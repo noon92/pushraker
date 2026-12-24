@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import collections
 import configparser
+import datetime
 import hashlib
 from html import escape as html_escape
 import hmac
@@ -1653,6 +1654,15 @@ class Host:
         if done:
             self._diag_adopt(os.path.join(d, done[-1]))
 
+    def _local_now(self, first: Any = ()) -> datetime.datetime:
+        """Now, in the time zone the printers' settings use (`first`'s
+        before the others'): a container's own clock is UTC."""
+        for p in list(first) + list(self.printers.values()):
+            tz = getattr(getattr(p, "component", None), "tz", None)
+            if tz is not None:
+                return datetime.datetime.now(tz)
+        return datetime.datetime.now()
+
     async def h_diagnostics(self, request: web.Request) -> web.Response:
         """Pushraker › About › Download diagnostics, standalone: every
         printer's diagnostics (each made by that printer's own pushraker),
@@ -1683,7 +1693,7 @@ class Host:
 
         async def run(say: Any) -> Any:
             folder = self._diag_dir()
-            stamp = time.strftime("%Y%m%d-%H%M")
+            stamp = self._local_now(printers).strftime("%Y%m%d-%H%M")
             name = f"pushraker-diagnostics-{stamp}.zip"
             part = os.path.join(folder, name + ".part")
             tmp = tempfile.mkdtemp(prefix="pushraker-diag-")
@@ -2352,14 +2362,15 @@ class Host:
             except Exception as e:
                 item["errors"].append(f"{name}: {e}")
                 say(f"!! {name}: {e}")
-        if b.get("plugins") and not p.component._busy():
-            # The plugins it has now, at once (no Klipper restart)
+        if b.get("plugins"):
+            # The plugins it has now, at once (no Klipper restart); while
+            # it prints, once that's over (_repick waits for it)
+            if p.component._busy():
+                say("The plugins take effect when the print is over")
             try:
                 await p.component._repick()
             except Exception as e:
                 log.info("[pushraker] %s: plugins: %s", p.display_name(), e)
-        elif b.get("plugins"):
-            say("The plugins take effect when the print is over")
         if b.get("helixscreen"):
             try:
                 await p.component._ep_screen(Request("POST",

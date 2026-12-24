@@ -97,9 +97,9 @@ def raw(value: Any) -> Any:
 
 
 # How many of pushraker's values one render may read. Each is worked out
-# on Moonraker's own thread when a notification renders, and that work
-# isn't the template's processor time: a loop reading one value a
-# million times kept Moonraker busy long after the template's 3 seconds
+# on Moonraker's own thread when a notification renders: that work counts
+# towards the render's 3 seconds (charge()), but the trips there and back
+# don't
 MAX_LOOKS = 20000
 
 
@@ -683,6 +683,15 @@ def _tick() -> None:
         raise TemplateTimeout(_too_long())
 
 
+def charge(seconds: float) -> None:
+    """Work done for this render in another thread (a live value read on
+    Moonraker's event loop): counted as the render's own."""
+    deadline = getattr(_RUN, "deadline", None)
+    if deadline is not None and seconds > 0:
+        _RUN.deadline = deadline - seconds
+        _tick()
+
+
 class _Namespace(Namespace):
     """namespace(): what a loop builds up in it stays within MAX_SIZE."""
 
@@ -1158,12 +1167,13 @@ class TemplateBusy(TemplateError):
     not the template's (so nothing is held against the template)."""
 
 
-def _deadline_tracer(deadline: float) -> Callable[..., Any]:
+def _deadline_tracer() -> Callable[..., Any]:
     """A trace function stopping the template's own code (its lines, not
-    the Python it calls) once the deadline passes."""
+    the Python it calls) once the render's deadline passes (charge()
+    brings it nearer)."""
     def line(frame: Any, event: str, _arg: Any) -> Any:
-        if event == "line" and _cpu_now() > deadline:
-            raise TemplateTimeout(_too_long())
+        if event == "line":
+            _tick()
         return line
 
     def call(frame: Any, event: str, _arg: Any) -> Any:
@@ -1205,7 +1215,7 @@ def render_vars(text: str, context: Dict[str, Any],
     _RUN.built = 0
     was_looks = getattr(_RUN, "looks", 0)
     _RUN.looks = 0
-    sys.settrace(_deadline_tracer(_RUN.deadline))
+    sys.settrace(_deadline_tracer())
     try:
         out: List[str] = []
         size = 0

@@ -151,9 +151,12 @@ def _sdcard(host: str, code: str) -> str:
 async def collect(client: Any, extra: Dict[str, Any], version: str,
                   printer: str, run_in_thread: Callable[..., Any],
                   progress: Optional[Callable[[int], None]] = None,
+                  now: Optional[datetime.datetime] = None,
                   ) -> Tuple[str, bytes]:
     """(file name, the .zip), like the Moonraker connector's collect().
-    `client`: the BambuClient."""
+    `client`: the BambuClient. `now`: when it was asked for, in the
+    settings' time zone (its name)."""
+    asked = now or datetime.datetime.now()
     notes: List[str] = []
     def say(pct: int, stage: str = "gathering") -> None:
         if progress:
@@ -236,7 +239,7 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
     texts = {
         "README.txt": __doc__.split("\n", 2)[2].strip() + "\n\n"
         + (("Notes:\n" + "\n".join(notes) + "\n") if notes else "")
-        + f"\npushraker {version}, {datetime.datetime.now():%Y-%m-%d %H:%M}\n",
+        + f"\npushraker {version}, {asked:%Y-%m-%d %H:%M}\n",
         "pushraker.json": json.dumps(extra, indent=1, default=str),
         "state.json": json.dumps(_no_ips(state), indent=1, default=str),
         "mqtt.jsonl": "\n".join(json.dumps(_no_ips(m), default=str)
@@ -262,4 +265,4 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
     say(100, "anonymizing")
     safe = re.sub(r"[^A-Za-z0-9_-]+", "-", printer).strip("-") or "printer"
     return (f"pushraker-diagnostics-{safe}-"
-            f"{datetime.datetime.now():%Y%m%d-%H%M}.zip", data)
+            f"{asked:%Y%m%d-%H%M}.zip", data)

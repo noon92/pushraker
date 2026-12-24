@@ -274,7 +274,9 @@ def _stream_into(z: "zipfile.ZipFile", arc: str, path: str, begin: int,
 async def collect(client: Any, extra: Dict[str, Any], version: str,
                   printer: str, run_in_thread: Callable[..., Any],
                   progress: Optional[Callable[..., None]] = None,
-                  out_path: str = "") -> Tuple[str, Any]:
+                  out_path: str = "",
+                  now: Optional[datetime.datetime] = None
+                  ) -> Tuple[str, Any]:
     """(file name, the .zip): with `out_path`, the .zip written there, a
     piece at a time, and that path given back (never all of it in memory);
     without, its bytes (an older caller). `client`: the connector's
@@ -282,7 +284,8 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
     `extra`: pushraker.json; `run_in_thread`: the work that isn't I/O
     (unzipping, scrubbing, zipping) at the lowest priority; `progress`:
     told how far along it is (0 to 100) and the stage, "gathering" then
-    "anonymizing" (the page's progress bar)."""
+    "anonymizing" (the page's progress bar); `now`: when it was asked for,
+    in the settings' time zone (its name)."""
     tmp = tempfile.mkdtemp(prefix="pushraker-diag-")
     notes: List[str] = []
     on_printer = bool(extra.get("on_printer"))
@@ -415,8 +418,10 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
         at(85)
         api = await run_in_thread(_api_check, client.url, client.headers())
         at(100)
-        made = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-        stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H%M")
+        # (now: when it was asked for, in the settings' time zone)
+        now = now or datetime.datetime.now()
+        made = now.strftime("%Y-%m-%d %H:%M")
+        stamp = now.strftime("%Y-%m-%d-%H%M")
         name = re.sub(r"[^A-Za-z0-9._-]+", "-", printer).strip("-") \
             or "printer"
         at(0, "anonymizing")

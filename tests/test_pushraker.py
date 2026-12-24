@@ -3284,9 +3284,19 @@ async def test_file_mode():
                             "2026-12-18 10:00:02,000 [x.py:a()] - other\n")
                 return True
         c.server.client = _LogClient()
+        # (the settings' time zone in its name: the printer's own clock is
+        # often UTC)
+        was_tz, c.tz = c.tz, datetime.timezone(
+            datetime.timedelta(hours=13, minutes=45))
+        stamps = [datetime.datetime.now(c.tz)]
         own = await c._ep_diagnostics(WebRequest(
             "POST", {"only": "pushraker"}))
+        stamps.append(datetime.datetime.now(c.tz))
+        c.tz = was_tz
         c.server.client = _was_client
+        check("diagnostics: the file's name in the settings' time zone",
+              any(t.strftime("-%Y-%m-%d-%H%M.zip") in own["name"]
+                  for t in stamps), (own["name"], stamps))
         with _zf.ZipFile(_io.BytesIO(base64.b64decode(own["data"]))) as z:
             names = z.namelist()
             mine = z.read("logs/moonraker-pushraker-lines.log").decode() \
@@ -3394,7 +3404,73 @@ async def test_file_mode():
             info = c._diag_info()
             check("...a cancelled run: nothing reported, no notification",
                   "error" not in info and not sent[1:], (info, sent))
+            # A new run started (21 Dec: the earlier file went at its
+            # start): the earlier one stays until the new one is there,
+            # also when the new one is refused or fails
+            async def start():
+                try:
+                    return await c._ep_diagnostics(WebRequest(
+                        "POST", {"action": "start"}))
+                except Exception as e:
+                    return str(e)
+
+            async def over():
+                for _ in range(200):
+                    p = await c._ep_diagnostics(WebRequest(
+                        "POST", {"action": "progress"}))
+                    if not p["running"]:
+                        return
+                    await asyncio.sleep(0.02)
+            r = await start()
+            await over()
+            info = c._diag_info()
+            check("a new run that fails: the last file is still there",
+                  r == {"started": True} and os.path.isfile(keep)
+                  and info.get("error") and info.get("name")
+                  == os.path.basename(keep), (r, info))
+            c._status["print_stats"]["state"] = "printing"
+            r = await start()
+            c._status["print_stats"]["state"] = was
+            check("...one refused (printing): too", "printing" in r
+                  and os.path.isfile(keep), r)
             c.diag_to_file = was_to_file
+            real_stamp, seen = pn.diagsend.stamp, []
+
+            def stamping(path):
+                seen.append((os.path.isfile(keep), c._diag_pending))
+                return real_stamp(path)
+            pn.diagsend.stamp = stamping
+            try:
+                r = await start()
+                twice = await start()
+                await over()
+            finally:
+                pn.diagsend.stamp = real_stamp
+            info = c._diag_info()
+            check("...one that works: the last file goes once the new one "
+                  "is made, and until then it's still said to be running",
+                  seen == [(True, True)] and not os.path.isfile(keep)
+                  and info and not info.get("error")
+                  and os.listdir(logs) == [info["name"]]
+                  and "already" in twice, (seen, info, os.listdir(logs)))
+            # Room for only one of them: the last one goes first, said
+            c._diag_drop()
+            with open(keep, "wb") as f:
+                f.truncate(120 << 20)
+            c._diag_adopt(keep)
+            was_d = shutil.disk_usage
+            shutil.disk_usage = lambda p: types.SimpleNamespace(
+                free=(10 << 20) + (0 if os.path.isfile(keep)
+                                   else 120 << 20))
+            try:
+                r = await start()
+                await over()
+            finally:
+                shutil.disk_usage = was_d
+            check("...no room for both: the last file deleted first, and "
+                  "said so", isinstance(r, dict) and "deleted" in r.get("note", "")
+                  and not os.path.isfile(keep)
+                  and not c._diag_info().get("error"), (r, c._diag_info()))
             c._diag_drop()
             was_d = shutil.disk_usage
             shutil.disk_usage = lambda p: types.SimpleNamespace(
@@ -8627,6 +8703,80 @@ async def test_harness_download():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+async def test_repick_waits():
+    """What a print must never see: the printer picked again under it (its
+    runout sensors, macro values and MMU state start over). A harness or
+    plugin that arrives during one waits for the print to end (24 Dec)."""
+    print("A harness or plugin that arrives during a print")
+    reset_world()
+    server, c = make({}, {"paused": [("ntfy", FakeService([], "ntfy"),
+                                      False)]})
+    STATE["print_stats"] = ps("standby")
+    await server.handlers["server:klippy_ready"]()
+    picked = []
+    real, poll = c._on_klippy_ready, getattr(pn, "REPICK_POLL", None)
+
+    async def ready():
+        picked.append((c._ps_state(), c._quiet_ready))
+        await real()
+    c._on_klippy_ready = ready
+    pn.REPICK_POLL = .05
+    reg, retry = pn.extensions.REGISTRY, pn.EXT_RETRY
+
+    def state(name):
+        STATE["print_stats"] = ps(name)
+        c._status["print_stats"].update(STATE["print_stats"])
+    try:
+        for how in ("a plugin change", "a late download", "a retry"):
+            for busy in ("printing", "paused"):
+                picked.clear()
+                state(busy)
+                c.hook_values = {"kept": 1}
+                if how == "a plugin change":
+                    done = await c._repick()
+                    check("a plugin change during a print: not applied yet",
+                          done is False)
+                elif how == "a late download":
+                    fut = asyncio.get_running_loop().create_future()
+                    fut.set_result(["snapmaker_u1"])
+                    c._late_extensions(fut)
+                else:
+                    pn.EXT_RETRY = (.01,)
+                    pn.extensions.REGISTRY = types.SimpleNamespace(
+                        ensure=lambda *a, **k: ["snapmaker_u1"],
+                        missing=lambda *a: [], stale=lambda i: False,
+                        catalog=reg.catalog)
+                    await c._retry_extensions([])
+                    pn.extensions.REGISTRY = reg
+                await asyncio.sleep(.3)
+                check(f"{how} while {busy}: the printer isn't picked again",
+                      not picked and c.hook_values == {"kept": 1}, picked)
+                state("complete")
+                await asyncio.sleep(.4)
+                check("...once, quietly, when the print is over",
+                      picked == [("complete", True)], picked)
+        picked.clear()
+        state("standby")
+        check("no print: at once", await c._repick() is True
+              and len(picked) == 1, picked)
+        # On the printer, a plugin's settings are saved during a print too:
+        # no plugin changed, so nothing is picked again, then or later
+        picked.clear()
+        saved = []
+        reg.set_auto = lambda *a: saved.append(a)
+        out = await c._ep_extensions(types.SimpleNamespace(
+            get_args=lambda: {"action": "auto", "id": "bmcu", "on": True},
+            get_action=lambda: "POST"))
+        check("a plugin's settings saved: the printer isn't picked again",
+              saved and not out.get("error") and not picked,
+              (out.get("error"), picked))
+    finally:
+        reg.__dict__.pop("set_auto", None)
+        pn.extensions.REGISTRY, pn.EXT_RETRY = reg, retry
+        if poll is not None:
+            pn.REPICK_POLL = poll
+
+
 async def test_print_recovery():
     """Power loss recovery on firmwares with their own record of the
     interrupted print job: Kiln OS (ad5x_resume), the FLSUN T1
@@ -9837,6 +9987,47 @@ async def test_template_limits():
     check("...until it's changed", "slow" in c._custom_was,
           c._custom_was)
 
+    # One the computer was too busy for: not looked at every 5 seconds
+    # again, but later, twice as long each time; at once when changed
+    calls.clear()
+    c._custom_was["slow"] = False
+    clock = [1000.]
+    real_time = pn.time
+    pn.time = types.SimpleNamespace(**{k: getattr(time, k) for k in dir(time)
+                                 if not k.startswith("__")})
+    pn.time.monotonic = lambda: clock[0]
+    asked = []
+
+    async def busy_render(text, ctx):
+        asked.append(clock[0] - 1000.)
+        raise jj.TemplateBusy("wasn't done in 20 seconds")
+    c._render = busy_render
+    try:
+        for _ in range(240):            # 20 minutes, every 5 seconds
+            await c._custom_check()
+            clock[0] += 5.
+        check("a When the computer was too busy for: looked at after 30 "
+              "seconds, a minute, two... at most every 5 minutes",
+              asked[:5] == [0., 30., 90., 210., 450.] and len(asked) == 7
+              and asked[-1] - asked[-2] == 300., asked)
+        check("...what it was before is kept (turning true meanwhile is "
+              "still news)", c._custom_was.get("slow") is False,
+              c._custom_was)
+        n = len(asked)
+        c.settings["custom"][0]["when"] = "1 == 1"
+        await c._custom_check()
+        check("...changed: looked at right away", len(asked) == n + 1,
+              asked)
+        c._render = real
+        clock[0] += 31.
+        await c._custom_check()
+        check("...worked out again: every look counts as before",
+              not c._custom_wait and c._custom_was.get("slow") is True,
+              (c._custom_wait, c._custom_was))
+    finally:
+        pn.time = real_time
+        c._render = real
+
 
 async def test_render_thread():
     """A template renders in a worker thread; the print job's values are
@@ -9864,6 +10055,29 @@ async def test_render_thread():
     check("job values read on the loop while rendering in a thread",
           got.startswith(pn.SAMPLE_FILE) and where
           and set(where) == {threading.get_ident()}, (got, where))
+    # The loop's work for a template counts as the template's: one that
+    # keeps the loop busy stops at its 3 seconds of work, like any other
+    looks = []
+
+    def heavy(path):
+        looks.append(threading.get_ident())
+        end = time.thread_time() + .05
+        while time.thread_time() < end:
+            pass
+        return 5
+    view = c._live_view(heavy, lambda p: False, lambda p: None, "job")
+    t0 = time.thread_time()
+    try:
+        await c._render_vars("{% for i in range(200) %}{{ job.layer }}"
+                             "{% endfor %}", {"job": view})
+        ended = "rendered"
+    except pn.jj.TemplateTimeout:
+        ended = "too long"
+    spent = time.thread_time() - t0
+    check("values that take long to work out on the loop: the render "
+          "stops at its 3 seconds of work", ended == "too long"
+          and spent < 5. and set(looks) == {threading.get_ident()},
+          (ended, round(spent, 1), len(looks)))
     raw = "a\n{% raw %}\n{% if x %}\n{{ y }}\n{% endraw %}\n" \
         "{% if 1 %}\nb\n{% endif %}"
     check("{% raw %}: kept as written, no blank lines from its tags",
@@ -10887,6 +11101,7 @@ async def run_component_tests():
               test_printer_camera_route, test_camera_error_line,
               test_print_recovery, test_dave_printers,
               test_harness_download,
+              test_repick_waits,
               test_software_updates):
         try:
             await t()
