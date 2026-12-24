@@ -490,6 +490,97 @@ async def test_job_pause_after_resume():
           c._pause_now)
 
 
+async def test_mark_changed_mid_print():
+    print("A progress mark's percentage changed during the print")
+    server, c, log = mk(GAP_ROWS)
+    await tp.start_job(server)
+    await asyncio.sleep(.2)
+    await at(c, 60, 50, 1000)
+    log.clear()
+    c.settings = dict(c.settings or {}, progress_values="25,50,55")
+    await at(c, 61, 51, 1010)
+    check("lowered under where the print is: not sent for a moment past",
+          not log, titles(log))
+    c.settings = dict(c.settings, progress_values="25,90,95")
+    await at(c, 62, 52, 1020)
+    await at(c, 91, 80, 2000)
+    await asyncio.sleep(.2)
+    check("one already sent, raised: sent when the print gets there",
+          len(log) == 1 and "90" in log[0]["title"], titles(log))
+
+
+async def test_status_rows_expire():
+    print("Status report and Upcoming pause don't arrive minutes late")
+    check("both expire", {"status_report", "upcoming_pause"}
+          <= set(pn.EXPIRING_ROWS) and all(
+              r in pn.ROW_IDS for r in ("status_report", "upcoming_pause")),
+          pn.EXPIRING_ROWS)
+    server, c, log = mk(["status_report"], fail=1)
+    was = pn.STATUS_EXPIRY, pn.SEND_RETRY_DELAYS
+    pn.STATUS_EXPIRY, pn.SEND_RETRY_DELAYS = .2, (.4, .4, .4, .4)
+    try:
+        ok = await c._send("status_report", "Status", "40%, layer 20")
+    finally:
+        pn.STATUS_EXPIRY, pn.SEND_RETRY_DELAYS = was
+    check("one that couldn't be sent in time isn't sent late",
+          not ok and not titles(log), log)
+
+
+async def test_limit_counts_what_arrived():
+    print("At most one every N minutes, after a send that reached nobody")
+    server, c, log = mk(["error"], fail=99)
+    c.settings = dict(c.settings or pn.cfgmod.defaults("U1"))
+    c.settings["templates"] = {"error": {"limit": 5}}
+    was = pn.SEND_RETRY_DELAYS, getattr(pn, "SEND_LATER_FOR", None)
+    pn.SEND_RETRY_DELAYS = (.01, .01, .01, .01)
+    pn.SEND_LATER_FOR = 0.
+    try:
+        first = await c._send("error", "Error", "one")
+        c.rows["error"][1][0].ap.fail = 0
+        second = await c._send("error", "Error", "two")
+        third = await c._send("error", "Error", "three")
+    finally:
+        pn.SEND_RETRY_DELAYS = was[0]
+        if was[1] is None:
+            del pn.SEND_LATER_FOR
+        else:
+            pn.SEND_LATER_FOR = was[1]
+    sent = [e["body"] for e in log if e["ok"]]
+    check("the next one is sent; the limit counts from the one that arrived",
+          (first, second, third) == (False, True, False)
+          and len(sent) == 1, (first, second, third, sent))
+
+
+async def test_power_loss_once_a_boot():
+    print("Power loss recovery, with Pushraker restarted soon after the boot")
+    server, c, log = mk(["power_loss"])
+    tp.STATE["virtual_sdcard"] = {"pl_env_valid": True}
+    c.printer.power_loss_env_paths = ["/nonexistent"]
+    c._boot_id = lambda: "boot-1"
+    await c._check_power_loss()
+    await c._check_power_loss()
+    check("sent once for a boot", len(titles(log)) == 1, titles(log))
+    c._low_sent = None          # Pushraker restarted: read from its file
+    c._pl_boot = ""
+    await c._check_power_loss()
+    check("...also after a restart of Pushraker", len(titles(log)) == 1,
+          titles(log))
+    c._boot_id = lambda: "boot-2"
+    await c._check_power_loss()
+    check("the next boot's is sent", len(titles(log)) == 2, titles(log))
+
+
+async def test_shutdown_off_error_on():
+    print("Klipper shut down in mid-print, Klipper shutdown off, Error on")
+    server, c, log = mk(["error"])
+    await tp.start_job(server)
+    c._klippy_shutdown = lambda: True
+    await job(server, JobEvent.ERROR, "error")
+    await asyncio.sleep(.3)
+    check("the print's Error is sent", len(log) == 1
+          and "Error" in log[0]["title"], titles(log))
+
+
 async def main():
     only = sys.argv[1:]
     for t in [v for k, v in globals().items() if k.startswith("test_")
