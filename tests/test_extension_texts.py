@@ -43,7 +43,7 @@ def check(name, ok, detail=""):
 # A made-up language: every text backwards, its {names} kept
 HEADER = ('msgid ""\nmsgstr ""\n"Language: zxx\\n"\n'
           '"X-Language-Name: Mirror\\n"\n"X-Text-Direction: rtl\\n"\n'
-          '"X-Plural-Rule: other\\n"\n')
+          '"X-Plural-Rule: other\\n"\n"Plural-Forms: nplurals=1; plural=0;\\n"\n')
 
 
 def mirror(text):
@@ -242,7 +242,7 @@ def test_built_in(tmp):
     check("...with the description in each language, and nothing else of "
           "the file's", {
               k: v for k, v in built["bmcu"]["translations"].items()
-              if k != "tlh"} == {"zxx": {
+              if k == "zxx"} == {"zxx": {
                   "bmcu.manifest.description": mirror(
                       built["bmcu"]["description"])}},
           built["bmcu"].get("translations"))

@@ -98,6 +98,8 @@ If your printer is missing, or some notifications don't work on it, see
   [AI assistant write one](docs/notification-files.md#writing-one-with-an-ai-assistant).
 - [Adding support for your printer](docs/adding-support.md) is for
   owners. [Contributing](CONTRIBUTING.md) is for developers.
+- [Translating Pushraker](docs/translating.md) is for people who want
+  Pushraker in their own language. It needs no programming.
 
 **Questions, problems and ideas** are welcome in the
 [pushraker channel ↗](https://discord.com/channels/1086575708903571536/1561488591228510308)

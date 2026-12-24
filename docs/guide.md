@@ -347,6 +347,10 @@ short countdown.
   it goes now.
 - **A backup from another printer model** can be restored. The window
   shows a warning first.
+- **Settings the backup doesn't mention:** a backup holds only what
+  differs from Pushraker's defaults. A setting that was at its default when
+  the backup was made goes back to its default. A setting that didn't exist
+  in the version of Pushraker that made the backup stays as it is.
 - **Don't restore** leaves a printer as it is.
 - **Create new printer** (standalone only) adds the printer again at the
   address in the backup, then restores onto it. If a printer with the

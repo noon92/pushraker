@@ -33,7 +33,7 @@ def files_of(folder):
     for dirpath, dirs, names in os.walk(folder):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
         for name in sorted(names):
-            if name.endswith((".pyc", ".pyo")) or name.startswith("."):
+            if name.endswith((".pyc", ".pyo", ".mo")) or name.startswith("."):
                 continue
             if name.endswith(".pot"):
                 # The English source of a locales folder: for translators,

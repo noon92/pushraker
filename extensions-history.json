@@ -3753,6 +3753,87 @@
    "type": "hardware",
    "url": "https://github.com/moggieuk/Happy-Hare",
    "version": "1.3.2"
+  },
+  {
+   "commit": "8cda60f39d344b36901009e9c7022b1053103a00",
+   "connector": "moonraker",
+   "description": "Snapmaker U1 with the extended firmware.",
+   "events": [
+    "snapmaker:exception_notification"
+   ],
+   "files": {
+    "__init__.py": "d066127066eff862503b5c42a646cb30db0c6297bb3a132026939721341f75c0",
+    "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
+    "harness.json": "93bea38ead950cd92ba1ea3d9e5d073be71688a7ae47095f6d927a5cc4a17e9a",
+    "locales/tlh.po": "84638fcb4ce2f3b06a10d55bf9c113a176df2349649bbc5299c38c5a83a64c48"
+   },
+   "id": "snapmaker_u1",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Snapmaker",
+   "match": {
+    "objects_any": [
+     "print_task_config"
+    ]
+   },
+   "models": [
+    "Snapmaker U1"
+   ],
+   "name": "Snapmaker U1",
+   "rows": [
+    "calibration",
+    "filament_change",
+    "power_loss",
+    "preprint_done",
+    "slot_empty",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 99972,
+   "translations": {
+    "tlh": {
+     "snapmaker_u1.manifest.description": "Snapmaker U1, extended firmware lo'bogh."
+    }
+   },
+   "version": "1.0.7"
+  },
+  {
+   "commit": "8cda60f39d344b36901009e9c7022b1053103a00",
+   "connector": "moonraker",
+   "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
+   "files": {
+    "__init__.py": "31da2803dedfc726c0345dd6c51d161ef6e2eda633fd4270c34f7c0ea14bcc3f",
+    "harness.json": "d1aa9260c24641aa771d7c05e019cd1cac74e87210c62cfcff5dbf4d6472fe9a",
+    "locales/tlh.po": "000e3f3b62640fc19c2bef8a54a3bb6b59c0b68cd3003d392203f3d28641a8ae"
+   },
+   "id": "creality",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Creality",
+   "match": {
+    "objects_any": [
+     "box",
+     "filament_rack"
+    ]
+   },
+   "models": [
+    "Creality Hi"
+   ],
+   "name": "Creality Hi",
+   "rows": [],
+   "size": 40993,
+   "standalone_requires": [
+    {
+     "import": "aiortc",
+     "pip": "aiortc>=1.6"
+    }
+   ],
+   "translations": {
+    "tlh": {
+     "creality.manifest.description": "Creality Hi: CFS, RFID gho laDwI', mIllogh qonwI' je."
+    }
+   },
+   "version": "1.0.12"
   }
  ]
 }

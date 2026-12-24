@@ -19,6 +19,14 @@ aren't on the settings page.
   settings page offers to save the corrected number.
 - Tokens and passwords are never in this file. They are kept in
   `printer_data/pushraker.secrets`.
+- A setting that is on or off can be written as `true` or `false`, `yes` or
+  `no`, `on` or `off`, `1` or `0`.
+- A destination or custom notification that Pushraker can't read (for
+  example, one with a misspelled type) isn't used. It stays in the file,
+  marked with a comment.
+- If something in a settings file can't be read at all, the next save keeps
+  a copy of the file as it was, in the same folder. The copy's name ends in
+  `.unread`.
 
 When Pushraker runs standalone, the files are in Pushraker's data
 folder (written `<data>` below):
@@ -36,6 +44,10 @@ folder (written `<data>` below):
 
 The comments after `#` explain each setting. The names of the printer,
 the addresses and the destinations are examples.
+
+A comment starts with a space and `#`. After a camera's name, a comment needs
+two spaces before the `#`. A title, a text or a condition can't have a
+comment after it: a `#` in it is part of the text.
 
 ```ini
 [pushraker]
@@ -70,6 +82,9 @@ error: on, max, email, to=push+d2
 # Each destination's channel for this printer: the ntfy topic, the email
 # recipients, another Telegram chat or Discord user
 dest_channels: {"push": "u1-printer", "d2": "me@gmail.com"}
+# The same for the system notifications (Pushraker's own). A destination
+# that isn't here uses the printer's channel
+system_channels: {"push": "pushraker-system"}
 # The buttons on each notification (Buttons/links)
 # "urls": each button's address (the Web UI's and Live Camera's port and path, Spoolman's whole address); "custom": your own buttons, chosen in a place by their id
 buttons: {"slots": [{"kind": "ui"}, {"kind": "camera"}, {"kind": "custom", "id": "c1"}], "fault": {"kind": "error"}, "urls": {"ui": ":4408/"}, "custom": [{"id": "c1", "name": "Bed camera", "url": "http://100.64.0.10:8081/"}]}
@@ -129,6 +144,7 @@ notification's name followed by one of these endings:
 | Ending | Setting |
 |---|---|
 | `_title`, `_contents` | The notification's title and text, as [templates](templates.md). `\n` starts a new line |
+| `_title_language`, `_contents_language` | The code of the language Pushraker was set to when you changed the title or the text, for example `pl`. Pushraker writes it, and leaves it out for English. It isn't the language of your text, and changing it doesn't translate anything |
 | `_image` | The picture: `none`, `render` (the model preview), `camera` or `graphic` (the spool picture) |
 | `_camera` | The camera to use, by its name on the settings page |
 | `_remaining` | `true` or `false`: whether the spool picture shows how much filament is left |
@@ -161,6 +177,29 @@ repeat: change
 
 [A custom notification's settings](notification-files.md#a-custom-notifications-settings)
 explains each value.
+
+## Going back to an older version
+
+An older version of Pushraker can't read everything in a newer version's
+settings files. Pushraker therefore keeps a copy of each file as it was, the
+first time a newer version saves an older version's settings. The copies are
+in the same folders as the files:
+
+- `pushraker.conf.before-upgrade`, beside `pushraker.conf`
+- `pushraker.secrets.before-upgrade`, beside `pushraker.secrets`. It holds
+  your tokens and passwords. A printer without any of its own has no such
+  copy.
+
+To go back to the older version:
+
+1. Stop Moonraker, or stop Pushraker if it runs standalone.
+2. Install the older version.
+3. Delete `pushraker.conf`, and `pushraker.secrets` if it has a copy.
+4. Rename the copies to `pushraker.conf` and `pushraker.secrets`.
+5. Start Moonraker or Pushraker again.
+
+Changes you made after the upgrade aren't in the copies. Standalone, each
+printer has its own copies.
 
 ## Other notification services
 

@@ -112,6 +112,10 @@ calibrations and drivers running hot.
 
 ## Good to know
 
+- On Zmod, the picture in the **Print canceled** notification is taken
+  before the printer parks only with Zmod 1.7.8 or newer. With an older
+  Zmod, the picture is taken when Pushraker sees that the print was
+  canceled.
 - On Zmod, power loss recovery only works when Pushraker is installed
   on the printer, not when it runs standalone.
 - If you used diehard-pushraker before: its add-ons are now part of

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+import gettext
 import html
 import logging
 import os
@@ -113,6 +114,7 @@ msgstr ""
 "Language: zxx\\n"
 "X-Language-Name: Mirror\\n"
 "X-Text-Direction: rtl\\n"
+"Plural-Forms: nplurals=1; plural=0;\\n"
 "X-Plural-Rule: other\\n"
 
 msgctxt "a.save"
@@ -298,8 +300,120 @@ def file_tests():
           "error (Pushraker didn't load)", i18n.read_file(folder) == "en")
 
 
+def translator_tests():
+    """docs/translating.md: a new language's files, and what check says of
+    a translator's mistakes (in a folder of the test's)."""
+    for name, (count, rule) in i18n.PLURAL_FORMS.items():
+        gettexts = gettext.c2py(rule)
+        got = [i18n.PLURALS[name](n) for n in range(1200)]
+        check(f"counting ({name}): Pushraker's rule is the one in the "
+              "file's Plural-Forms, and every form is used",
+              got == [gettexts(n) for n in range(1200)]
+              and set(got) == set(range(count)), got[:30])
+    check("...the page's script has the same rules", all(
+        f"'{name}': function (n) {{ return Number({rule}); }}"
+        in i18n.SCRIPT for name, (_n, rule) in i18n.PLURAL_FORMS.items())
+        and set(i18n.PLURALS) == set(i18n.PLURAL_FORMS)
+        == set(locales.COUNTS))
+    codes = " ".join(locales.COUNTS.values()).split()
+    check("...no language counts two ways", len(codes) == len(set(codes))
+          and [locales.counts_as(x) for x in ("pt-BR", "pt-PT", "qq")]
+          == ["french", "one-other", ""])
+    root = tempfile.mkdtemp()
+    try:
+        main_dir = os.path.join(root, "src", "pushraker", "locales")
+        dryer = os.path.join(root, "plugins", "dry_box")
+        os.makedirs(main_dir)
+        os.makedirs(os.path.join(dryer, "locales"))
+        with open(os.path.join(dryer, "plugin.json"), "w") as f:
+            f.write("{}")
+        for path, text in (
+                (os.path.join(main_dir, i18n.SOURCE), SOURCE),
+                (os.path.join(dryer, "locales", "dry_box.pot"),
+                 SOURCE.replace('msgctxt "', 'msgctxt "dry_box.'))):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+        said = locales.new("qq", "Qish", "polish", True, root)
+        path = os.path.join(main_dir, "qq.po")
+        header, entries = locales.read(path)
+        check("new: a file for Pushraker and one for each plugin, every "
+              "text in it, none translated or flagged",
+              len(said) == 2 and [e.key for e in entries] == [
+                  "a.save", "printer.off", "note.off", "a.hello", "a.files"]
+              and not any(any(e.text) or e.fuzzy or e.comment
+                          for e in entries)
+              and all(e.note for e in entries)
+              and len(entries[-1].text) == 3
+              and os.path.isfile(os.path.join(dryer, "locales", "qq.po")),
+              said)
+        check("...its header: the name, the direction, how it counts, no "
+              "argument", header["X-Language-Name"] == "Qish"
+              and header["X-Text-Direction"] == "rtl"
+              and header["X-Plural-Rule"] == "polish"
+              and header["Plural-Forms"].startswith("nplurals=3; plural=(n==1")
+              and header["Language"] == "qq"
+              and "X-Url-Argument" not in header, header)
+        by_key = {e.key: e for e in locales.read(
+            os.path.join(main_dir, i18n.SOURCE))[1]}
+
+        def wrong():
+            return locales._check_languages(main_dir, by_key, i18n.SOURCE)
+        check("...and nothing is wrong with it", wrong() == [], wrong())
+        by = {e.key: e for e in entries}
+        by["a.files"].text = ["{n} a", "{n} b", ""]
+        locales.write(path, header, entries)
+        check("check: a form left empty is said", wrong() == [
+            "qq.po: a.files: 2 of its 3 forms are translated"], wrong())
+        by["a.files"].text = ["{n} a", "{n} b", "{n} c", "{n} d"]
+        locales.write(path, header, entries)
+        check("...a form too many too", wrong() == [
+            "qq.po: a.files: 4 forms, the language has 3"], wrong())
+        by["a.files"].text = ["{n} a", "{n} b", "{n} c"]
+        locales.write(path, header, entries)
+        check("new again: what is there is left as it is",
+              "already there" in locales.new(
+                  "qq", "Other", "other", False, root)[0]
+              and locales.read(path)[1][-1].text == by["a.files"].text)
+        locales.write(path, dict(header, **{
+            "Plural-Forms": "nplurals=2; plural=(n != 1);"}), entries)
+        check("check: a Plural-Forms with other forms than the rule",
+              wrong() == ["qq.po: its Plural-Forms has 2 forms, its "
+                          "X-Plural-Rule 3"], wrong())
+        # What Poedit makes of a file: long texts over more lines, the
+        # English it was made from too
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('msgid ""\nmsgstr ""\n"X-Plural-Rule: polish\\n"\n\n'
+                    '#. A button.\n#, fuzzy\n#| msgctxt "x"\n#| msgid ""\n'
+                    '#| "Save "\n#| "it"\nmsgctxt "a.save"\nmsgid "Save"\n'
+                    'msgstr ""\n"evaS "\n"ti"\n')
+        locales.sync(main_dir)
+        header, entries = locales.read(path)
+        check("sync: a language with three forms gets three, its "
+              "Plural-Forms, and keeps a long English it was made from",
+              len(entries[-1].text) == 3 and header["Plural-Forms"]
+              == locales.plural_forms("polish")
+              and entries[0].previous == "Save it"
+              and entries[0].text == ["evaS ti"],
+              (header, entries[0].previous))
+        shutil.rmtree(main_dir)
+        os.makedirs(main_dir)
+        for code in ("aa", "bb"):
+            locales.write(os.path.join(main_dir, code + ".po"), dict(
+                locales.new_header(code, code, "other", False, "x"),
+                **{"X-Url-Argument": "same"}), list(by_key.values()))
+        check("check: an address argument two languages share",
+              wrong() == ["bb.po: its X-Url-Argument, same, is aa.po's"],
+              wrong())
+    finally:
+        shutil.rmtree(root)
+    with open(os.path.join(HERE, "serve_page.py"), encoding="utf-8") as f:
+        check("the page served for a look is in the language chosen on it",
+              "asked or i18n.language()" in f.read())
+
+
 def main():
     asked_tests()
+    translator_tests()
     real_dir = i18n.LOCALES_DIR
     tmp = tempfile.mkdtemp()
     try:
@@ -315,9 +429,10 @@ def main():
               and untranslated('<body><b title="Go">Hi</b><!--onboard-->')
               == ["Hi", "Go"], untranslated(page)[:8])
         langs = i18n.languages()
-        check("the language list that ships: English (Klingon isn't in "
-              "it)", langs == [{"code": "en", "name": "English",
-                                "dir": "ltr"}], langs)
+        check("the language list that ships: English first, and Klingon "
+              "isn't in it", langs[0] == {
+                  "code": "en", "name": "English", "dir": "ltr"}
+              and "tlh" not in [x["code"] for x in langs], langs)
         check("Klingon is only for a page opened with ?klingon, and can't "
               "be made Pushraker's language",
               i18n.by_argument({"klingon": ""}) == "tlh"

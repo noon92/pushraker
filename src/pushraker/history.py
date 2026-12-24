@@ -123,12 +123,16 @@ def load_keep(folder: str) -> int:
     try:
         # "<how many>" (before the size limit), or "<how many> <MB>"
         with open(_keep_file, encoding="utf-8") as f:
-            parts = f.read().split()
+            parts = [int(x) for x in f.read().split()]
         KEEP = clamp_keep(parts[0])
         if len(parts) > 1:
             MB = clamp_mb(parts[1])
-    except (OSError, ValueError, IndexError):
+    except FileNotFoundError:
         pass
+    except (OSError, ValueError, IndexError):
+        # There, but what it says is lost: the most that can be kept, so
+        # nothing saved is deleted for it
+        KEEP, MB = _cap or CAP
     for h in list(INSTANCES):
         h.set_keep(KEEP)
     return KEEP
@@ -138,21 +142,24 @@ def set_keep_all(n: Any, mb: Any = None, clamp: bool = False) -> int:
     """Pushraker › General's Keep (how many, and at most how many MB):
     saved, and every printer's history trimmed to it (or emptied: off).
     ValueError for a value that isn't allowed; with `clamp` (a restore)
-    the nearest allowed one is used instead."""
+    the nearest allowed one is used instead. OSError when it can't be
+    saved: then nothing changes."""
     global KEEP, MB
     n = clamp_keep(n) if clamp else check_keep(n)
     if mb is not None:
         mb = clamp_mb(mb) if clamp else check_mb(mb)
-    KEEP = n
-    if mb is not None:
-        MB = mb
+    else:
+        mb = MB
     if _keep_file:
-        try:
-            os.makedirs(os.path.dirname(_keep_file), exist_ok=True)
-            with open(_keep_file, "w", encoding="utf-8") as f:
-                f.write(f"{n} {MB}\n")
-        except OSError:
-            pass
+        os.makedirs(os.path.dirname(_keep_file), exist_ok=True)
+        # (whole or not at all: a full disk or a power cut left it empty)
+        tmp = _keep_file + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(f"{n} {mb}\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, _keep_file)
+    KEEP, MB = n, mb
     for h in list(INSTANCES):
         h.set_keep(n)
     return n

@@ -1084,7 +1084,7 @@
                 <label class="nt-hist-on"><input type="checkbox" id="nt-history-on"> [[t:gen.history]]</label><span class="nt-hist-warn" id="nt-history-warn" hidden>[[t:gen.history.off_warning]]</span>
             </div>
             <div class="nt-field" id="nt-remote-field" style="grid-column: 1 / -1">
-                <label for="nt-remote-host">[[t:gen.remote]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.remote.tip]]" aria-label="[[t:gen.remote.about]]">?</button><a class="nt-guide" href="#" id="nt-remote-ts" style="display:none">[[t:gen.remote.tailscale]]</a><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/buttons-links.md#away-from-home" target="_blank" rel="noopener">[[t:gen.remote.guide]]</a></label>
+                <label for="nt-remote-host">[[t:gen.remote]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.remote.tip]]" aria-label="[[t:gen.remote.about]]">?</button><a class="nt-guide" href="#" id="nt-remote-ts" style="display:none">[[t:gen.remote.tailscale]]</a><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/buttons-links.md#away-from-the-printers-network" target="_blank" rel="noopener">[[t:gen.remote.guide]]</a></label>
                 <div class="nt-fill-wrap" id="rh-fill-wrap">
                     <div class="nt-inline">
                         <input class="nt-input" id="nt-remote-host" autocomplete="off" spellcheck="false" aria-label="[[t:gen.remote.box]]">
@@ -5282,7 +5282,7 @@ window.Restore = {
                 const rows = {};
                 Object.keys(data.rows || {}).forEach(rid => { if (shown.has(rid)) rows[rid] = { to: [...(data.rows[rid].to || [])], enabled: data.rows[rid].enabled, priority: data.rows[rid].priority, email: data.rows[rid].email }; });
                 const page = { rows, custom: JSON.parse(JSON.stringify(data.custom || [])), dest_channels: Object.assign({}, data.dest_channels || {}) };
-                others[p.id] = { data, page, saved: JSON.stringify(page) };
+                others[p.id] = { data, page, saved: JSON.stringify(page), known: knownOf(data) };
             } catch (e) { others[p.id] = { error: e.message || T('dest.js2.printer.unreachable') }; }
             renderDestNav();
             dpRender();
@@ -5329,7 +5329,7 @@ window.Restore = {
         // (whose it is, for a missing one to be outlined: chanBad)
         inp.dataset.chanDest = d.id;
         inp.dataset.chanOf = pg.sys ? '*system' : (pg.name || '');
-        if (chanBadSet.has(d.id + '|' + inp.dataset.chanOf)) inp.classList.add('nt-live-bad');
+        if (chanBadSet.has(d.id + '|' + inp.dataset.chanOf) || chanSavedBad(pg, d, inp.value)) inp.classList.add('nt-live-bad');
         inp.oninput = () => {
             const v = inp.value.trim();
             if (pg.sys && (!v || (!own && v === shown))) delete pg.chan[d.id];
@@ -5376,17 +5376,29 @@ window.Restore = {
     // A missing topic or recipient outlined, wherever its field is shown
     // (and when it is drawn again: its tab opened later), until it's typed in
     const chanBadSet = new Set();
+    // One the server says is wrong as it is saved, and not changed since
+    // (standalone: any printer's, whichever page is open)
+    function chanSavedBad(pg, d, value) {
+        if (!window.PUSHRAKER_PRINTER) return false;
+        if (pg.sys) return sysProblem(d) && value === String((savedState.system_channels || {})[d.id] || (savedState.dest_channels || {})[d.id] || '');
+        return chanBadIds(d).some(id => {
+            const me = id === window.PUSHRAKER_PRINTER;
+            const src = me ? savedState : ctxs[id] ? ctxs[id].server : (others[id] || {}).data;
+            return (me ? pg.live : !pg.live && pg.name === printerName(id)) && value === String(((src || {}).dest_channels || {})[d.id] || '');
+        });
+    }
     function chanBad(destId, of) {
         chanBadSet.add(destId + '|' + of);
         document.querySelectorAll('input[data-chan-dest]').forEach(i => {
             if (i.dataset.chanDest === destId && i.dataset.chanOf === of) i.classList.add('nt-live-bad');
         });
     }
-    // The first missing topic or recipient, said as the page says it
-    // ('' when none): every printer's (standalone: before anything is
+    // Every missing topic or recipient outlined, the first said as the
+    // page says it ('' when none): every printer's (standalone: before anything is
     // saved, whichever page is open), then the System notifications'
     function chanMissing() {
         // (checked afresh each time: an outline from an earlier refusal goes)
+        let first = '';
         chanBadSet.clear();
         document.querySelectorAll('input[data-chan-dest].nt-live-bad').forEach(i => i.classList.remove('nt-live-bad'));
         const live = dests.filter(d => !d._removed);
@@ -5400,12 +5412,12 @@ window.Restore = {
                 if (pid && gone.has(pid)) continue;
                 const pg = pageOf(pid);
                 if (!pg || !pg.keys.some(k => pg.to(k).includes(d.id))) continue;
-                if (!String(pg.chan[d.id] || '').trim()) { chanBad(d.id, pg.name || ''); return pg.name ? T('dest.js2.chan.missing', { destination: d.name, channel: label, printer: pg.name }) : T('dest.js2.chan.missing.this', { destination: d.name, channel: label }); }
+                if (!String(pg.chan[d.id] || '').trim()) { chanBad(d.id, pg.name || ''); first = first || (pg.name ? T('dest.js2.chan.missing', { destination: d.name, channel: label, printer: pg.name }) : T('dest.js2.chan.missing.this', { destination: d.name, channel: label })); }
             }
             const sys = UNIVERSAL_ROWS.some(k => state.rows[k] && rowTr(k) && toOf(k).includes(d.id));
-            if (sys && !String((state.system_channels || {})[d.id] || chan[d.id] || '').trim()) { chanBad(d.id, '*system'); return T('dest.js2.chan.missing.system', { destination: d.name, channel: label }); }
+            if (sys && !String((state.system_channels || {})[d.id] || chan[d.id] || '').trim()) { chanBad(d.id, '*system'); first = first || T('dest.js2.chan.missing.system', { destination: d.name, channel: label }); }
         }
-        return '';
+        return first;
     }
     // Printer › General: each destination, how many notifications, channel
     function gdRender() {
@@ -5882,6 +5894,9 @@ window.Restore = {
         const u = bt.urls || {};
         bu.ui = u.ui || afterHost(uiLink()) || buUiDef();
         if (/^:\d+$/.test(bu.ui)) bu.ui += '/';
+        // (one nobody chose, the printer's own: shown, and saved as an
+        // address of the user's only once it's changed)
+        bu.uiShown = u.ui ? '' : bu.ui;
         let cam = u.camera || '';
         if (/^:\d+$/.test(cam)) cam += '/';
         const auto = btMeta.camera_auto || '';
@@ -5950,7 +5965,7 @@ window.Restore = {
         const custom = bt.custom.filter(c => c.name || c.url).map(c => ({ id: c.id, name: c.name || '', url: c.url || '' }));
         const one = b => b.kind === 'custom' ? (custom.some(c => c.id === b.id) ? { kind: 'custom', id: b.id } : { kind: 'none' }) : { kind: b.kind };
         const urls = {};
-        if (buAppUi()) { if (bt.urls.ui) urls.ui = bt.urls.ui; } else if (bu.ui) urls.ui = bu.ui;
+        if (buAppUi()) { if (bt.urls.ui) urls.ui = bt.urls.ui; } else if (bu.ui && bu.ui !== bu.uiShown) urls.ui = bu.ui;
         const ck = buCamKind();
         // (the camera's own address, or the bridge: nothing kept)
         // (one made from a saved port and path and not typed over: saved
@@ -6005,7 +6020,8 @@ window.Restore = {
         buRead();
         if (r) {
             const k = r.dataset.reset;
-            if (k === 'ui') bu.ui = buUiDef();
+            // (the printer's own again, not an address chosen: buInit)
+            if (k === 'ui') { bu.ui = bu.uiShown = buUiDef(); if (!buAppUi()) setUiLink(el('nt-remote-host').value.trim() ? remoteRoot() + bu.ui : ownAddress()); }
             else if (k === 'camera') { bu.camMode = 'bridge'; bu.camPath = buCamDef(); bu.camUrl = buCamUrlDef(); }
             else if (k === 'mmu') bu.mmu = buMmuDef();
             else bu.spoolman = buSpoolDef();
@@ -6752,15 +6768,31 @@ window.Restore = {
     // Every id a destination had on this page: never given out again (a
     // removed, unsaved one's ticks would come back with it)
     const destIdsUsed = new Set();
+    // What there was when this page read the settings: a save says it, so
+    // that a destination or custom notification added on another page
+    // since isn't taken for one removed here. destinations: the ones this
+    // page has; here: the ones there were when the open printer's settings
+    // were read (standalone: each printer's at its own time)
+    let known = { destinations: [], here: [], custom: [] };
+    function knownOf(data) {
+        const ids = (data.destinations || []).map(d => d.id);
+        return { destinations: ids, here: ids.slice(), custom: (data.custom || []).map(c => c.name) };
+    }
+    // For a printer's save (k: what its page knew). Those added on this
+    // page are its own
+    function knownFor(k) {
+        const mine = dests.map(d => d.id).filter(x => !known.destinations.includes(x));
+        return { destinations: known.destinations.concat(mine), here: k.here.concat(mine), custom: k.custom };
+    }
     function addDest() {
         storeDest();
         // No type until the user picks one (none is a better guess than
         // another): the list opens by itself
         const d = Object.assign(JSON.parse(JSON.stringify(state.meta.dest_defaults || {})), { type: '', enabled: true });
-        let i = 1;
         dests.forEach(x => destIdsUsed.add(x.id));
-        while (destIdsUsed.has('d' + i)) i++;
-        d.id = 'd' + i;
+        // (not the next number: another page open now would give its new
+        // one the same)
+        do d.id = 'd' + Math.random().toString(36).slice(2, 8); while (destIdsUsed.has(d.id));
         destIdsUsed.add(d.id);
         d.name = uniqueName(defaultDestName(''), d.id);
         dests.push(d);
@@ -6926,6 +6958,8 @@ window.Restore = {
             el('nt-hn').value = data._harness !== undefined ? data._harness : (me.harness || '');
         }
         dests = (data.destinations || []).map(d => Object.assign({}, d, { _orig: d._orig || Object.assign({}, d) }));
+        // (settings as the server has them, not a page put together here)
+        known = data._known || knownOf(data);
         if (!dests.some(d => d.id === curId)) curId = dests.length ? dests[0].id : '';
         el('ds-type').innerHTML = '<option value="" disabled>' + TH('dest.js2.type.choose') + '</option>'
             + (data.meta.dest_types || []).map(t => `<option value="${esc(t.type)}">${esc(t.label)}</option>`).join('');
@@ -7296,7 +7330,7 @@ window.Restore = {
     function showConsole(lines) {
         const box = el('pr-console');
         box.innerHTML = lines.map(l => {
-            const c = l.startsWith('!! ') ? 'err' : (l.startsWith('++ ') ? 'ok' : '');
+            const c = l.startsWith('!! ') ? 'err' : (/^(\+\+|✓) /.test(l) ? 'ok' : '');
             // [text](https://…) in a line: a link (the docs)
             const html = esc(l.replace(/^(!!|\+\+) /, '')).replace(/\[([^\]]+)\]\((https:\/\/[^)\s"]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
             return `<div class="${c}">${html}</div>`;
@@ -7712,11 +7746,13 @@ window.Restore = {
         // This printer's page as it is, to come back to
         storeDest();
         ctxs[from] = {
-            server: savedState, page: collect(false), saved, savedTpl, savedCustoms,
+            server: savedState, page: collect(false), saved, savedTpl, savedCustoms, known,
             customs, queued,
             snap: [...fieldSnap].filter(([c]) => c.isConnected).map(([c, v]) => [nodePath(c), v]).filter(x => x[0]),
             tab: (document.querySelector('.tb-tab.on[data-tab]') || {}).dataset ? document.querySelector('.tb-tab.on[data-tab]').dataset.tab : 'general'
         };
+        // (the destinations stay this page's, whatever is read next)
+        const knownDests = known.destinations;
         window.PUSHRAKER_PRINTER = id;
         base = `/p/${encodeURIComponent(id)}`;
         history.replaceState(null, '', `/p/${encodeURIComponent(id)}/${location.search}`);
@@ -7735,7 +7771,7 @@ window.Restore = {
             }
             // (Button/link URLs goes by the settings as saved)
             buSavedFor = kept.server;
-            render(Object.assign({}, kept.server, page, { meta: kept.server.meta, destinations: live }));
+            render(Object.assign({}, kept.server, page, { meta: kept.server.meta, destinations: live, _known: Object.assign({}, kept.known, { destinations: knownDests }) }));
             saved = kept.saved; savedTpl = kept.savedTpl; savedCustoms = kept.savedCustoms; savedState = kept.server;
             // What Discard goes back to: this printer's page as it was
             // loaded, but Pushraker's own notifications as they are saved
@@ -7761,14 +7797,16 @@ window.Restore = {
             fieldSnap = new Map(kept.snap.map(([p, v]) => [nodeAt(p), v]).filter(x => x[0]));
         } else {
             render(data);
+            known.destinations = knownDests;
             queued = [];
             // Changed from a destination's tab before it was opened
             const o = others[id];
             delete others[id];
             if (o && JSON.stringify(o.page) !== o.saved) {
                 Object.entries(o.page.rows).forEach(([rid, r]) => { if (state.rows[rid]) state.rows[rid].to = r.to; });
-                (o.page.custom || []).forEach((c, i) => { if (customs[i]) customs[i].to = c.to; });
+                (o.page.custom || []).forEach(c => { const x = customs.find(y => y.name === c.name); if (x) x.to = c.to; });
                 chan = Object.assign({}, o.page.dest_channels);
+                known.here = known.here.filter(x => o.known.here.includes(x));
                 stRefresh();
             }
         }
@@ -7812,7 +7850,7 @@ window.Restore = {
     async function saveAll() {
         showError('');
         const dbg = dbgChanged(), pf = pfChanged(), upa = upAutoChanged(), hk = hkChanged(), uni = uniChanged();
-        if (hk && hkBad()) { showError(hkBad()); el(el('hk-keep').classList.contains('nt-bad') ? 'hk-keep' : 'hk-mb').focus(); return; }
+        if (hk && hkBad()) { showError(T('save.js2.outlined')); el(el('hk-keep').classList.contains('nt-bad') ? 'hk-keep' : 'hk-mb').focus(); return; }
         const uniBody = uni ? uniPayload() : null;
         let payload;
         // Pushraker's own changes (standalone: printers, plugins, port,
@@ -7856,16 +7894,17 @@ window.Restore = {
         chanMissing();      // (outlined; saved as it is, said after)
         // This printer, then every other one with changes (the same
         // destinations for all: they're shared)
-        const jobs = meDirty ? [{ id: me, payload, queued }] : [];
+        const jobs = meDirty ? [{ id: me, payload, queued, known: knownFor(known) }] : [];
+        const uniKnown = knownFor(known);
         for (const [id, c] of Object.entries(ctxs)) {
             if (gone.has(id)) continue;
             const p = Object.assign({}, c.page, { destinations: payload.destinations });
-            if (c.queued.length || JSON.stringify(p) !== c.saved) jobs.push({ id, payload: p, queued: c.queued });
+            if (c.queued.length || JSON.stringify(p) !== c.saved) jobs.push({ id, payload: p, queued: c.queued, known: knownFor(c.known) });
         }
         // Printers changed from a destination's tab without being opened
         for (const [id, o] of Object.entries(others)) {
             if (gone.has(id) || ctxs[id] || JSON.stringify(o.page) === o.saved) continue;
-            jobs.push({ id, payload: Object.assign({}, o.page, { destinations: payload.destinations }), queued: [] });
+            jobs.push({ id, payload: Object.assign({}, o.page, { destinations: payload.destinations }), queued: [], known: knownFor(o.known) });
         }
         if (!home && !jobs.length && !dbg && !upa && !pf && !hk && !uni) { el('pr-status').textContent = T('save.js2.nothing'); return; }
         // Not ready (a Pushraker setting that can't be used): why, right of
@@ -7930,7 +7969,7 @@ window.Restore = {
             if (lines.length && lines[lines.length - 1] !== '') { lines.push(''); showConsole(lines); }
             const say = l => { lines.push(many && !l.startsWith('!! ') ? (l.startsWith('++ ') ? '++ ' : '') + T('save.js2.line', { printer: name, line: l.replace(/^\+\+ /, '') }) : l); showConsole(lines); };
             const address = job.payload._address, harness = job.payload._harness;
-            const body = Object.assign({}, job.payload);
+            const body = Object.assign({}, job.payload, { known: job.known });
             delete body._address;
             delete body._harness;
             try {
@@ -8003,7 +8042,7 @@ window.Restore = {
                 // As the page had them when Save & Apply was pressed (a
                 // printer saved just before has drawn the page again, with
                 // the System notifications as they were)
-                await api('/server/pushraker/universal', 'POST', uniBody);
+                await api('/server/pushraker/universal', 'POST', Object.assign({ known: uniKnown }, uniBody));
                 savedUni = JSON.stringify(uniBody);
                 lines.push('++ ' + T('save.js2.system.saved'));
                 // The page, with them as saved now. Something else failed
@@ -8137,9 +8176,11 @@ window.Restore = {
             .filter(([id]) => !gone.has(id)).flatMap(([id, cs]) => cs.filter(c => c._removed).map(c => ({ name: c._saved, at: id !== me ? printerName(id) : '' })));
         if (goneCustoms.length) groups.push({ title: T('save.js2.warn.custom', { n: goneCustoms.length }), names: named(goneCustoms), note: T('save.js2.warn.custom.note') });
         const pxGone = pick(q => q.kind === 'plugin' && q.action === 'remove');
+        // (FFmpeg and HelixScreen have no notifications of their own)
+        const pxNotes = pxGone.filter(q => q.needed && !['ffmpeg', 'helixscreen'].includes(q.id));
         if (pxGone.length) groups.push({ title: T('save.js2.warn.plugin', { n: pxGone.length }), names: named(pxGone),
             note: T('save.js2.warn.plugin.data', { n: pxGone.length }) + (pxGone.some(q => q.id === 'helixscreen') ? ' ' + T('save.js2.warn.plugin.helix') : '')
-                + (pxGone.some(q => q.needed) ? ' ' + T('save.js2.warn.plugin.stop', { n: pxGone.length }) : '') });
+                + (pxNotes.length ? ' ' + T('save.js2.warn.plugin.stop', { n: pxNotes.length }) : '') });
         // Pushraker taken off this printer's HelixScreen (its Settings)
         const scrGone = pick(q => q.kind === 'screen' && q.action === 'remove');
         if (scrGone.length) groups.push({ title: T('save.js2.warn.screen'), names: scrGone.map(x => x.at || printerName(me) || T('save.js2.warn.this')) });
@@ -9552,6 +9593,7 @@ window.Restore = {
         if (t.pid !== bkMe()) await switchPrinter(t.pid);
         // (that printer's page didn't open: never onto the one still open)
         if (t.pid !== bkMe()) return;
+        const before = JSON.stringify(collect(false));
         const keep = saved, was = savedState, wasUni = savedUni, wasTpl = savedTpl, wasCustoms = savedCustoms;
         let p;
         try {
@@ -9586,6 +9628,7 @@ window.Restore = {
             // The destinations as they stand here, with their saved-token
             // marks (the payload has only what was typed)
             merged.destinations = dests;
+            merged._known = known;      // (nothing read again)
             buSavedFor = was;
             render(merged);
             customs = kept;
@@ -9600,7 +9643,8 @@ window.Restore = {
         // Pushraker's own notifications' too, stay unsaved)
         saved = keep; savedState = was; savedUni = wasUni; savedTpl = wasTpl; savedCustoms = wasCustoms;
         markDirty();
-        bkSay(T('import.js2.done'));
+        // (the same as it is here: nothing to check or save)
+        bkSay(JSON.stringify(collect(false)) === before ? T('import.js2.same') : T('import.js2.done'));
     };
     // ---- Notification history (pushraker.history) ------------------------
     // What this printer sent, newest first: 9 a page (6 on a phone); a
@@ -9950,6 +9994,7 @@ window.Restore = {
         el('pr-unsaved').textContent = T('save.js2.unsaved');
         // (the last save's "Saved and applied" goes once there's more to save)
         const said = (id, ...texts) => { if (el(id) && texts.includes(el(id).textContent)) el(id).textContent = ''; };
+        if (d) said('bk-status', T('import.js2.same'));
         if (d) said('pr-status', T('save.js2.end.saved'), T('save.js2.end.partly'), T('save.js2.discarded'));
         else if (wasDirty) said('bk-status', T('import.js2.done'));
         wasDirty = d;

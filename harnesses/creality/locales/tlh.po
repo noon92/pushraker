@@ -87,6 +87,13 @@ msgctxt "creality.camera.no_start"
 msgid "the camera's live stream didn't start ({why})"
 msgstr "taghbe' mIllogh qonwI' DaH vIHbogh mIllogh ({why})"
 
+#. The reason in "the camera's live stream didn't start (...)": the printer answered with something Pushraker can't read.
+# Machine translated.
+#, fuzzy
+msgctxt "creality.camera.unusable"
+msgid "the printer's answer couldn't be used; it may work again in a minute"
+msgstr "QaplaHbe' jangbogh chenmoHwI'; Qapqa'laH tugh"
+
 #. Why there is no camera picture, in a notification's text and on the camera's page. {why} is the reason, a few words.
 # Machine translated.
 #, fuzzy

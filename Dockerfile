@@ -10,6 +10,8 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
+# (the Moonraker connector comes in the package: pyproject.toml)
+COPY harnesses/moonraker ./harnesses/moonraker
 RUN pip install --no-cache-dir ".[standalone]"
 ENV PUSHRAKER_DATA=/data
 # The port is the docker run -p's to set, not the page's

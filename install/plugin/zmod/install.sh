@@ -4,11 +4,9 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 #
 # pushraker on Zmod - run by Zmod's ENABLE_PLUGIN name=pushraker through the
-# plugin's install.sh (and, rerun by hand, to repair the links after a Zmod
-# update).
+# plugin's install.sh (and, rerun by hand, to repair Moonraker's link after a
+# Zmod update). Klipper's side is only the plugin's pushraker.cfg.
 #
-# On the host (Klipper):   links platform/zmod/pushraker_wrap.py into
-#                          Klipper's extras.
 # In Zmod's chroot (Moonraker): links moonraker/components/pushraker.py
 #                          into Moonraker's components, includes
 #                          pushraker.moonraker.conf, compiles the package.
@@ -28,39 +26,20 @@ CONFIG_DIR=$(CDPATH= cd -- "$PLUGIN_DIR/../../.." && pwd -P)
 
 # ---- host: Klipper ---------------------------------------------------------
 if [ ! -f /ZMOD ] && [ -z "${ZMOD_PUSHRAKER_CHROOT:-}" ]; then
-    MODULE=pushraker_wrap.py
-    SOURCE="$PLUGIN_DIR/platform/zmod/$MODULE"
-    linked=0
-    # The AD5X can have both the native Klipper and Zmod's Klipper 13: link
-    # into every extras directory rather than guessing which one runs.
+    # Up to 0.5.0b2 a Klipper module was linked here for the cancel
+    # picture. A Zmod update that replaced Klipper's folder took the link
+    # away, and Klipper didn't start without it: no longer used
     for EXTRAS_DIR in \
         /usr/prog/klipper/klippy/extras \
         /usr/data/zmod/klipper/klippy/extras \
         ${KLIPPER_DIR:+"$KLIPPER_DIR/klippy/extras"}
     do
-        [ -d "$EXTRAS_DIR" ] || continue
-        TARGET="$EXTRAS_DIR/$MODULE"
-        if [ -L "$TARGET" ] && [ ! -e "$TARGET" ]; then
-            rm "$TARGET"
-        fi
-        if [ -L "$TARGET" ]; then
-            if [ "$(readlink -f "$TARGET")" != "$SOURCE" ]; then
-                echo "$NAME: refusing to replace another link: $TARGET" >&2
-                exit 1
-            fi
-        elif [ -e "$TARGET" ]; then
-            echo "$NAME: refusing to replace $TARGET" >&2
-            exit 1
-        else
-            ln -s "$SOURCE" "$TARGET"
-        fi
-        linked=$((linked + 1))
+        TARGET="$EXTRAS_DIR/pushraker_wrap.py"
+        [ -L "$TARGET" ] || continue
+        case "$(readlink "$TARGET")" in
+            "$PLUGIN_DIR"/*|*/plugins/$NAME/*) rm -f "$TARGET" || true ;;
+        esac
     done
-    if [ "$linked" -eq 0 ]; then
-        echo "$NAME: no Klipper extras directory found" >&2
-        exit 1
-    fi
-    echo "$NAME: cancel hook linked into Klipper ($linked)"
 
     # Moonraker runs in Zmod's chroot (unless /ZMOD says there is none)
     if [ -n "${MOD:-}" ] && [ -d "$MOD" ]; then

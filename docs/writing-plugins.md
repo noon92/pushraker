@@ -179,7 +179,8 @@ T("my_dryer.tries", "{n} try", "{n} tries", n=count)
 The translations are gettext files in `locales/`: `my_dryer.pot` is the
 English source for translators, and each translation is named for its
 language's code (Polish would be `pl.po`). The header of a
-language file is described in [translating](translating.md#a-new-language).
+language file is described in
+[Translating Pushraker](translating.md#the-files-in-detail).
 Texts from `plugin.json` have these keys:
 
 - `my_dryer.manifest.description`

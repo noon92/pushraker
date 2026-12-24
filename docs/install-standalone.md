@@ -15,9 +15,9 @@ add your printers.
 - The computer must be able to reach each printer over the network. For
   a Klipper printer, that means the printer's Moonraker (the program
   that lets other software talk to Klipper), usually on port 7125.
-- Pushraker downloads only what your printers need. The part that talks
-  to a kind of printer, and the harness for each printer model, are
-  downloaded when you add the first printer that needs them.
+- Pushraker downloads only what your printers need. The harness for each
+  printer model is downloaded when you add the first printer that needs
+  it. The part that talks to Klipper printers comes with Pushraker.
 
 To install Pushraker on the printer itself instead, see
 [Installation](installation.md).

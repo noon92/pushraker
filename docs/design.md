@@ -29,7 +29,8 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Plugin changes are refused while printing** (decided 24 Dec): on a
   printer, and on standalone while any of its printers prints. What a
   plugin touches can't be judged plugin by plugin.
-- **Starting and running are protected** (bootguard.py): if Moonraker
+- **Starting and running are protected** (bootguard.py): each start is
+  counted before anything heavy is imported (start.py). If Moonraker
   goes down within 90 seconds of Pushraker starting, 3 times in a row,
   Pushraker loads paused: the printer starts as if it weren't there, and
   its page offers to turn it back on. A Moonraker that crashes later in a
@@ -413,7 +414,8 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   trust."), and then appear in the plugin list marked "Third party", with
   Remove.
 - Nothing the user doesn't need is downloaded or installed (printers can
-  be short on space): no harness or plugin files in the package, extra
+  be short on space): no harness or plugin files in the package
+  (the Moonraker connector is in it: every Klipper printer needs it), extra
   libraries only with the harness that needs them.
 
 ## Docs

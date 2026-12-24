@@ -134,6 +134,9 @@ from .compat import JobEvent
 from . import settings as cfgmod
 from . import values as pvalues
 from . import bootguard, extensions, lowprio, printers
+# (load_component: Moonraker's file for Pushraker imports it from here)
+from .start import (  # noqa: F401
+    PAGE_ENDPOINT, PAGE_SHORT, PAUSED_PAGE, Paused, load_component)
 from . import history as histmod
 from . import templating as tp
 from . import engine as jj
@@ -153,10 +156,6 @@ FIND_WEB_PAGES = discover.web_pages
 PROBE_IMAGE = discover.probe
 # Moonraker webcam services that show a web page, not a picture
 NO_PICTURE_SERVICES = ("iframe",)
-# The settings page, served by Moonraker (compat.register_page)
-PAGE_ENDPOINT = "/server/pushraker/page"
-# The same page at a short address (http://<printer>:7125/pushraker)
-PAGE_SHORT = "/pushraker"
 # The page as served, (what it was made from, its bytes): one copy for
 # every printer, kept as UTF-8. As text its few emoji make every character take
 # four bytes (600 KB of page: 2.4 MB, and standalone once per printer)
@@ -2441,12 +2440,18 @@ class PushNotifications:
         validation keep the last applied ones (the page shows why)."""
         if self.store is None:
             return
+        env = await self._env()
+        # (read and taken over with nothing in between: a save made while
+        # the cameras are asked is in what is read)
+        stored = self._stored()
+        if stored is None:
+            return
+        self.env = env
         self._applied_in = i18n.language()
         # (the maker's error page: by the model as it is now)
         self._error_index_for = (None, "")
-        self.env = await self._env()
         self.settings = self._bridged(self._own_camera(
-            self._universal_in(self.store.load())))
+            self._universal_in(stored)))
         # (the camera bridge's address, by the settings and cameras just
         # read: at a start there were none when the cameras were listed,
         # and a camera that only sends RTSP got no Live Camera button)
@@ -2485,6 +2490,26 @@ class PushNotifications:
         await self._history_own()
         logging.info("[pushraker] settings applied (%s)", i18n.in_english(why))
         await self._push_hooks()
+
+    # (said once that the settings can't be read, until they can)
+    _unread_said = False
+
+    def _stored(self) -> Optional[Dict[str, Any]]:
+        """The settings as stored; None when a file that is there can't
+        be read now (too many open files, say): what was applied last
+        stays, and the watcher tries again."""
+        assert self.store is not None
+        try:
+            stored = self.store.load()
+        except OSError as e:
+            if not self._unread_said:
+                logging.warning("[pushraker] settings not read (%s): trying "
+                                "again%s", e, ", the last ones used "
+                                "meanwhile" if self.settings else "")
+            self._unread_said = True
+            return None
+        self._unread_said = False
+        return stored
 
     async def _history_own(self) -> None:
         """Enable notification history (General): off, this printer's own
@@ -2716,7 +2741,9 @@ class PushNotifications:
         try:
             data2: Dict[str, Any] = {
                 "rows": rows, "templates": tpls,
-                "texts_language": data.get("texts_language")}
+                "texts_language": data.get("texts_language"),
+                # (the destinations the page knew: validate)
+                "known": data.get("known")}
             if chans is not None:
                 # Checked as a printer's own channels are
                 data2["system_channels"] = chans
@@ -2808,6 +2835,8 @@ class PushNotifications:
                      if not d.get("lookup_failed")}
             if not found:
                 return
+            if self.store.changed():
+                await self._refresh()
             now = json.loads(json.dumps(self.settings))
             if self.store.shared is not None:
                 now["destinations"] = self.store.shared.load()
@@ -3136,10 +3165,17 @@ class PushNotifications:
                 await self._reload("file changed")
             else:
                 self.env = await self._env()
-                # (each destination's problem marked: not sent to)
-                self.settings = cfgmod.mark_problems(self._bridged(
-                    self._own_camera(self._universal_in(
-                        self.store.load()))), self.env)
+                stored = self._stored()
+                if stored is not None:
+                    # (each destination's problem marked: not sent to)
+                    self.settings = cfgmod.mark_problems(self._bridged(
+                        self._own_camera(self._universal_in(stored))),
+                        self.env)
+            if not self.settings:
+                # Nothing to show or to change: said as it is
+                why = getattr(self.store, "_unread", None)
+                if why is not None:
+                    raise self.server.error(str(why), 503)
         else:
             self.env = await self._env()
 
@@ -3201,6 +3237,14 @@ class PushNotifications:
         view["notes"] = notes
         return view
 
+    def _checked(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """data over the settings as they are now, validated."""
+        # (a printer whose Live Camera is the camera bridge: on while a
+        # button is the Live Camera, after a Reset or a request that
+        # doesn't say, as at a start)
+        return self._bridged(self._universal_in(cfgmod.validate(
+            data, self.settings, self.env)))
+
     async def _save(self, data: Dict[str, Any],
                     own_only: bool = False) -> List[str]:
         """Validate, look up what the page can't (Telegram chat, Discord
@@ -3208,15 +3252,32 @@ class PushNotifications:
         own_only: something of this printer's own changed, not the
         destinations printers share (Store.save)."""
         assert self.store is not None
-        # (a printer whose Live Camera is the camera bridge: on while a
-        # button is the Live Camera, after a Reset or a request that
-        # doesn't say, as at a start)
-        s = self._bridged(self._universal_in(cfgmod.validate(
-            data, self.settings, self.env)))
+        s = self._checked(data)
+        notes: List[str] = []
+        if s["enabled"] and not own_only:
+            # What is written is worked out after the lookups, by the
+            # settings as they are then: another save or an incoming
+            # webhook added while they waited (up to 15 s) was undone.
+            # From there to the files nothing else runs, so no lock
+            asked = {d["id"]: json.dumps(d, sort_keys=True, default=str)
+                     for d in s.get("destinations") or []}
+            notes += await self.eventloop.run_in_thread(
+                cfgmod.dest_lookups, s)
+            looked = {d["id"]: d for d in s.get("destinations") or []}
+            if self.store.changed():
+                await self._refresh()
+            s = self._checked(data)
+            s["destinations"] = [
+                looked[d["id"]] if asked.get(d["id"]) == json.dumps(
+                    d, sort_keys=True, default=str) else d
+                for d in s.get("destinations") or []]
+        elif own_only:
+            # (nothing looked up: what wasn't found stays marked)
+            cfgmod.mark_problems(s, self.env)
         # ...and its address by the camera being saved, not the one
         # before (put back if the save is refused)
         try:
-            return await self._save_checked(s, own_only)
+            return notes + await self._save_checked(s, own_only)
         except BaseException:
             # (unless it got as far as applying them, then failed at
             # something after)
@@ -3228,15 +3289,10 @@ class PushNotifications:
 
     async def _save_checked(self, s: Dict[str, Any],
                             own_only: bool = False) -> List[str]:
+        """s written and applied. Nothing is awaited before it is."""
         assert self.store is not None
         notes: List[str] = []
-        if s["enabled"] and not own_only:
-            notes += await self.eventloop.run_in_thread(
-                cfgmod.dest_lookups, s)
-        elif own_only:
-            # (nothing looked up: what wasn't found stays marked)
-            cfgmod.mark_problems(s, self.env)
-        # (here, not before the lookups above: a page loaded meanwhile
+        # (here, not before _save's lookups: a page loaded meanwhile
         # reads the cameras again, by the settings from before)
         self.env.bridge_url = self._bridge_url(self._own_camera(dict(s)),
                                                self.env)
@@ -3380,12 +3436,17 @@ class PushNotifications:
                     # them otherwise: their keys never pass through a form)
                     gone = dict(self.settings or {}, hooks=[])
                     try:
-                        self.store.save(gone)
+                        # (its own files only: not the shared
+                        # destinations, which it may have older)
+                        self.store.save(gone, own_only=True)
                     except (OSError, cfgmod.SecretsNotRestored) as e:
                         raise self.server.error(
                             i18n.t("srv.cmp.backup.hooks_left", why=e),
                             500)
                     self.settings = gone
+                if "destinations" in keys and self.store.shared is None:
+                    # Their tokens are gone: from the copies kept too
+                    drop_copies(self.store)
                 return {"notes": notes}
         except cfgmod.ConfigError as e:
             raise self.server.error(str(e), 400)
@@ -3400,10 +3461,14 @@ class PushNotifications:
             return await self._restore_view(args.get("backup"))
         if how == "inspect":
             # The Restore dialog, before Restore: what doesn't fit here
-            return {"notes": cfgmod.restore_notes(
-                args.get("backup"), __version__,
-                self.printer.model(self._hostname),
-                sorted(self.printer.missing_rows()))}
+            try:
+                return {"notes": cfgmod.restore_notes(
+                    args.get("backup"), __version__,
+                    self.printer.model(self._hostname),
+                    sorted(self.printer.missing_rows()))}
+            except (TypeError, AttributeError, KeyError, ValueError):
+                raise self.server.error(
+                    i18n.t("srv.cmp.backup.unreadable"), 400)
         if how == "reset":
             # Reset…: the chosen sections as a new install has them, for
             # the page to load; Save & Apply saves it and drops the secrets
@@ -3918,6 +3983,11 @@ class PushNotifications:
                 takes = inspect.signature(diag.collect).parameters
                 # (an older connector names it by the computer's clock)
                 more = {"now": self._local_now()} if "now" in takes else {}
+                if "literals" in takes:
+                    # (names in the settings that say whose they are)
+                    from . import scrub as scrubmod
+                    more["literals"] = scrubmod.settings_literals(
+                        self.settings)
                 if "out_path" in takes:
                     name, _ = await diag.collect(
                         client, extra, __version__, self.name, lowprio.run,
@@ -4193,9 +4263,11 @@ class PushNotifications:
                                  "log: %s", i18n.in_english(e))
                     log = ""
             self._diag_percent, self._diag_stage = 50, "anonymizing"
+            settings = self.settings
 
             def build() -> None:
-                literals = scrubmod.literals_from(extra)
+                literals = scrubmod.literals_from(extra) + \
+                    scrubmod.settings_literals(settings)
                 with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED,
                                      compresslevel=1) as z:
                     z.writestr("pushraker.json", scrubmod.scrub_text(
@@ -4335,6 +4407,7 @@ class PushNotifications:
         folder = self.history.folder
         if not os.path.isdir(folder):
             return
+        literals = scrubmod.settings_literals(self.settings)
         try:
             left = self.DIAG_PHOTOS_MAX if self._on_printer else None
             with zipfile.ZipFile(path, "a", zipfile.ZIP_DEFLATED,
@@ -4349,7 +4422,8 @@ class PushNotifications:
                         arc = f"notification-history/{ident}/{name}"
                         if name == "entry.json":
                             with open(p, encoding="utf-8") as f:
-                                z.writestr(arc, scrubmod.scrub_text(f.read()))
+                                z.writestr(arc, scrubmod.scrub_text(
+                                    f.read(), literals))
                             continue
                         size = os.path.getsize(p)
                         if size > histmod.PICTURE_MAX or (
@@ -4529,6 +4603,11 @@ class PushNotifications:
             s["enabled"] = bool(data.get("enabled", s["enabled"]))
         except cfgmod.ConfigError as e:
             raise self.server.error(i18n.t("srv.cmp.restore.bad", why=e), 400)
+        except (TypeError, AttributeError, KeyError, ValueError):
+            # (a file with the wrong shape inside: as _ep_backup's)
+            logging.exception("pushraker: backup not readable")
+            raise self.server.error(
+                i18n.t("srv.cmp.backup.unreadable"), 400)
         out = cfgmod.public_view(s, self.env, self._busy(), __version__)
         out["meta"]["sending"] = (await self._view())["meta"]["sending"]
         self._page_meta(out)
@@ -4733,7 +4812,7 @@ class PushNotifications:
                         {"name": x, "key": secrets.token_urlsafe(30)}
                         for x in new_hooks])
                     try:
-                        self.store.save(made)
+                        self.store.save(made, own_only=True)
                         self.settings = made
                         notes.append(i18n.t("srv.cmp.restore.hooks",
                                             names=", ".join(new_hooks)))
@@ -4950,6 +5029,9 @@ class PushNotifications:
                         cfgmod.truthy(args.get("clamp")))
                 except ValueError as e:
                     raise self.server.error(str(e), 400)
+                except OSError as e:
+                    raise self.server.error(
+                        i18n.t("srv.hist.keep_unsaved", why=e), 500)
             else:
                 raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
         args = web_request.get_args()
@@ -15018,6 +15100,17 @@ class _HostedConfig:
         return getattr(self._config, name)
 
 
+def drop_copies(store: Any) -> None:
+    """The copies a settings store kept of its secrets, deleted: after a
+    reset of the destinations no token is left behind."""
+    for path in store.copies():
+        if ".secrets" in os.path.basename(path):
+            try:
+                os.remove(path)
+            except OSError as e:
+                logging.warning("[pushraker] %s not deleted: %s", path, e)
+
+
 def _b64_file(data: str) -> bytes:
     """An uploaded file sent as base64, at most extensions' size limit."""
     if len(data) > extensions.MAX_REPO_BYTES * 4 // 3 + 8:
@@ -15028,87 +15121,6 @@ def _b64_file(data: str) -> bytes:
         raise RuntimeError(i18n.t("srv.ext.file_none")) from None
 
 
-class Paused:
-    """Pushraker loaded inert (bootguard.py): starts in a row didn't get
-    to running steadily, or the connector isn't here yet. Nothing
-    connected, downloaded or run; only a page that says so, and a way
-    to turn Pushraker back on."""
-
-    def __init__(self, config: Any, guard: Any, why: str,
-                 key: str = "srv.paused.starts", lang_dir: str = "") -> None:
-        self.server = config.get_server()
-        self.guard = guard
-        # (why, in English: what the log says; key: the same on the page,
-        # in the language Pushraker was in)
-        self.why, self.key, self.lang_dir = why, key, lang_dir
-        logging.warning("[pushraker] paused: %s", i18n.in_english(why))
-        for path in (PAGE_ENDPOINT, PAGE_SHORT):
-            try:
-                compat.register_page(self.server, path, self._ep_page)
-            except Exception as e:
-                logging.info("[pushraker] paused page %s: %s", path,
-                             i18n.in_english(e))
-        try:
-            self.server.register_endpoint(
-                "/server/pushraker/resume", ["POST"], self._ep_resume)
-        except Exception as e:
-            logging.info("[pushraker] resume endpoint: %s", i18n.in_english(e))
-
-    async def _ep_page(self, web_request: Any) -> str:
-        code = i18n.read_file(self.lang_dir)
-        why = self.why if code == i18n.ENGLISH else i18n.t(
-            self.key, code, times=bootguard.TRIPS)
-        return i18n.localize(PAUSED_PAGE, code, only="").replace(
-            "{why}", html.escape(why))
-
-    async def _ep_resume(self, web_request: Any) -> Dict[str, Any]:
-        self.guard.resume()
-        return {"resumed": True}
-
-    async def close(self) -> None:
-        """Moonraker stopping on purpose: not a crash."""
-        self.guard.stopped()
-
-
-# The page while paused: plain, nothing loaded from anywhere
-PAUSED_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>[[t:srv.paused.title]]</title><style>
-body{background:#1a1a1a;color:#e0e0e0;font:15px system-ui,sans-serif;
-margin:0;padding:24px 16px}main{max-width:560px;margin:0 auto}
-h1{font-size:20px;color:#fff}button{background:#4fc3f7;color:#000;border:0;
-border-radius:8px;padding:10px 16px;font-size:15px;cursor:pointer}
-input{background:#111;color:#e0e0e0;border:1px solid #555;border-radius:8px;
-padding:10px;font-size:15px;box-sizing:border-box;width:100%}
-p.m{color:#888}</style></head><body><main><h1>[[t:srv.paused.heading]]</h1>
-<p>{why}</p><p>[[t:srv.paused.printer]]</p>
-<p id="login" hidden><label>[[t:srv.paused.key]]<br><input id="key"
-autocomplete="off" spellcheck="false"></label></p>
-<p><button id="go">[[t:srv.paused.go]]</button></p>
-<p class="m" id="msg" data-going="[[t:srv.paused.going]]"
-data-done="[[t:srv.paused.done]]" data-failed="[[t:srv.paused.failed]]"></p></main><script>
-const key = document.getElementById('key');
-// (the key the settings page was given in this browser)
-try { key.value = localStorage.getItem('pushraker.apiKey') || ''; } catch (e) {}
-async function post(path) {
-  const k = key.value.trim();
-  const r = await fetch(path, {method: 'POST', headers: k ? {'X-Api-Key': k} : {}});
-  // Moonraker asks for its key: the box for it
-  if (r.status === 401 || r.status === 403) document.getElementById('login').hidden = false;
-  if (!r.ok) throw 'HTTP ' + r.status;
-}
-document.getElementById('go').onclick = async () => {
-  const m = document.getElementById('msg');
-  m.textContent = m.dataset.going;
-  try {
-    await post('/server/pushraker/resume');
-    await post('/server/restart');
-    m.textContent = m.dataset.done;
-    setTimeout(() => location.reload(), 30000);
-  } catch (e) { m.textContent = m.dataset.failed + ' ' + e; }
-};
-</script></body></html>"""
-
 def _fetch_quietly(reg: Any, ext_id: str) -> None:
     try:
         lowprio.lower_this_thread()
@@ -15116,38 +15128,6 @@ def _fetch_quietly(reg: Any, ext_id: str) -> None:
     except Exception as e:
         logging.warning("[pushraker] downloading %s: %s", ext_id,
                         i18n.in_english(e))
-
-
-def load_component(config: ConfigHelper) -> Any:
-    """On the printer: Moonraker hosts the component (its pages, its
-    endpoints, its start), and everything else goes over the printer's
-    own API on 127.0.0.1, as off the printer (harnesses/moonraker).
-    First, it never keeps the printer from starting (bootguard.py)."""
-    server = config.get_server()
-    try:
-        app_args = server.get_app_args()
-    except Exception:
-        app_args = {}
-    if app_args.get("pushraker_remote"):
-        return PushNotifications(config)
-    data_path = app_args.get("data_path") or os.path.expanduser(
-        "~/printer_data")
-    guard = bootguard.BootGuard(data_path)
-    # This start first counted
-    guard.starting()
-    if guard.paused():
-        why = guard.why()
-        guard.pause()
-        return Paused(config, guard, why,
-                      lang_dir=data_path)
-    try:
-        return _load(config, server, app_args, data_path, guard)
-    except Exception:
-        # Pushraker failing to load (a setting, a connector that won't
-        # load) leaves Moonraker running without it: not a failed start,
-        # nor, at the next restart, a crash
-        guard.stopped()
-        raise
 
 
 def _live_key(cls: Any) -> Any:
@@ -15169,16 +15149,22 @@ def _live_key(cls: Any) -> Any:
 
 def _load(config: ConfigHelper, server: Any, app_args: Dict[str, Any],
           data_path: str, guard: Any) -> Any:
-    """load_component, once this start is counted."""
+    """start.load_component, once this start is counted."""
     reg = extensions.REGISTRY
     reg.configure(app_args.get("pushraker_extensions")
                   or os.path.join(data_path, "pushraker", "extensions"))
     if not reg.installed(CONNECTOR):
-        # (The installer normally fetched it already.) Moonraker's start
-        # never waits on the network: downloaded in the background, and
+        # (It comes in the package: only an odd install is without it.)
+        # Moonraker's start never waits on the network: downloaded in the
+        # background; meanwhile an earlier version's copy, or, with none,
         # Pushraker paused until the next start
+        earlier = reg.use_earlier(CONNECTOR) and \
+            reg.module(CONNECTOR) is not None
         threading.Thread(target=_fetch_quietly, args=(reg, CONNECTOR),
                          daemon=True).start()
+    else:
+        earlier = True
+    if not earlier:
         guard.stopped()     # not a failed start
         return Paused(config, guard,
                       "Pushraker is downloading what it needs (it needs "

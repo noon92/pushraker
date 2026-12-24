@@ -1099,9 +1099,11 @@ function warnings() {
                 + (hs.length ? ' ' + T('home.warn.remove.harness', {n: hs.length, names: hs.join(', ')}) : '')});
     }
     const gone = pxPending.filter(a => a.action === 'remove');
+    // (FFmpeg and HelixScreen have no notifications of their own)
+    const stops = gone.filter(a => (a.in_use || []).length && !['ffmpeg', 'helixscreen'].includes(a.id));
     if (gone.length) groups.push({title: T('home.warn.uninstall.title', {n: gone.length}), names: gone.map(a => a.name),
         note: T('home.warn.uninstall.data', {n: gone.length}) + (gone.some(a => a.id === 'helixscreen') ? ' ' + T('home.warn.uninstall.helixscreen') : '')
-            + (gone.some(a => (a.in_use || []).length) ? ' ' + T('home.warn.uninstall.stop', {n: gone.length}) : '')});
+            + (stops.length ? ' ' + T('home.warn.uninstall.stop', {n: stops.length}) : '')});
     // Taken off some printers (kept on the others), and Pushraker taken
     // off printers' HelixScreen: listed too
     const pname = id => (state.printers.find(p => p.id === id) || {}).name || id;

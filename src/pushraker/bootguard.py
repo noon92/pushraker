@@ -6,10 +6,10 @@
 
 On a printer, Pushraker runs inside Moonraker. An error in its code can't
 stop Moonraker (Moonraker starts without a component that fails), but
-load can: memory, CPU, a blocked loop. So every start is counted, and
-the count cleared once Moonraker has run STABLE seconds with Pushraker,
-or when Moonraker shuts down on purpose (a restart, a shutdown). If
-Moonraker went down while Pushraker was starting TRIPS times in a row (a
+load can: memory, CPU, a blocked loop. So every start is counted, before
+anything heavy is imported (start.py), and the count cleared once
+Moonraker has run STABLE seconds with Pushraker, or when Moonraker shuts
+down on purpose (a restart, a shutdown). If Moonraker went down while Pushraker was starting TRIPS times in a row (a
 crash, a kill, a power cut forced because the printer wouldn't answer),
 the next start loads Pushraker inert: nothing connected, downloaded or
 run. Moonraker and the printer start as if Pushraker weren't there, and
@@ -44,8 +44,14 @@ class BootGuard:
             with open(self.path, encoding="utf-8") as f:
                 d = json.load(f)
             return d if isinstance(d, dict) else {}
-        except (OSError, ValueError):
+        except Exception:   # (a garbled file, however garbled)
             return {}
+
+    @staticmethod
+    def _count(d: Dict[str, Any]) -> int:
+        """The starts in a row that didn't get there, in the record."""
+        n = d.get("unfinished")
+        return n if isinstance(n, int) and n > 0 else 0
 
     def _write(self, d: Dict[str, Any]) -> None:
         try:
@@ -56,7 +62,7 @@ class BootGuard:
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(tmp, self.path)
-        except OSError:
+        except Exception:
             pass        # never a reason not to start
 
     def why(self) -> str:
@@ -65,7 +71,7 @@ class BootGuard:
         if d.get("paused"):
             return str(d.get("why") or "Paused after failed starts.")
         # The start in progress is counted too: TRIPS before it failed
-        if int(d.get("unfinished") or 0) > TRIPS:
+        if self._count(d) > TRIPS:
             return (f"Moonraker stopped while Pushraker was starting, "
                     f"{TRIPS} times in a row, so Pushraker paused itself "
                     "to keep your printer starting.")
@@ -78,7 +84,7 @@ class BootGuard:
         """A start: counted until it proves good."""
         d = self._read()
         d.pop("crashes", None)      # the old crash count, no longer used
-        d["unfinished"] = int(d.get("unfinished") or 0) + 1
+        d["unfinished"] = self._count(d) + 1
         d["running"] = True
         d["last_start"] = time.strftime("%Y-%m-%d %H:%M:%S")
         self._write(d)

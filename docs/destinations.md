@@ -58,6 +58,12 @@ errors everywhere and progress reports to one quiet place.
   topic, and for email it is the recipients; both are required. For
   Telegram it is another chat, and for Discord direct messages another
   user; both are optional. The channel is set in the same two tables.
+- **System notifications** are Pushraker's own: its errors, its updates and
+  newly detected hardware. They belong to no printer, and have a line of
+  their own at the end of the table on a destination's tab. Their
+  **Channel** is optional: when it is empty, they go to a printer's. If
+  their channel is wrong, only the system notifications stop; the printers'
+  notifications are still sent to the destination.
 - A notification's template can also choose its destinations; see
   [Priority, topic, image](templates.md#priority-topic-image).
 

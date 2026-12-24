@@ -2,7 +2,7 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""The camera bridge for a camera that only sends RTSP (standalone): the
+"""The camera bridge for a camera that only sends RTSP: the
 camera's stream on a page of pushraker's own, since no browser opens
 RTSP. Through the FFmpeg plugin: the camera's own video passed on as it
 is (nothing decoded here, next to no processor time), or, for a browser
