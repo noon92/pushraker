@@ -154,6 +154,124 @@ async def test_picture_refused():
           and log[1]["attach"] is not None, log)
 
 
+async def pause(server, c, state, **kw):
+    tp.STATE["print_stats"] = tp.ps(state, **kw)
+    c._status["print_stats"].update(state=state)
+    await server.handlers["job_state:state_changed"](
+        JobEvent.PAUSED if state == "paused" else JobEvent.RESUMED, {},
+        tp.STATE["print_stats"])
+
+
+async def test_timelapse_pause():
+    print("A pause that nothing explains and that is over within moments "
+          "(a timelapse parking the head)")
+    was = pn.PAUSE_SNAPSHOT_DELAY
+    pn.PAUSE_SNAPSHOT_DELAY = 1.
+    try:
+        await timelapse_pause()
+    finally:
+        pn.PAUSE_SNAPSHOT_DELAY = was
+
+
+async def timelapse_pause():
+    server, c, log = mk(["paused", "resumed", "error"])
+    await tp.start_job(server)
+    for _ in range(3):
+        await pause(server, c, "paused")
+        await asyncio.sleep(.2)
+        await pause(server, c, "printing")
+        await asyncio.sleep(.3)
+    await asyncio.sleep(1.2)
+    check("neither Print paused nor Print resumed, layer after layer",
+          not log, titles(log))
+    check("job.pause isn't left set", c._pause_now is None, c._pause_now)
+
+    # One that lasts is told, and its resume after it
+    await pause(server, c, "paused")
+    await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + .3)
+    told = titles(log)
+    await pause(server, c, "printing")
+    await asyncio.sleep(.4)
+    got = titles(log)
+    check("a pause that lasts: Print paused, on time", len(told) == 1
+          and "paused" in told[0], told)
+    check("...and Print resumed after it", len(got) == 2
+          and "resumed" in got[1], got)
+
+    # One with a reason is told, however short
+    log.clear()
+    c._pause_said = (time.monotonic(), "Filament sensor says no")
+    await pause(server, c, "paused")
+    await pause(server, c, "printing")
+    await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + .5)
+    got = titles(log)
+    check("a pause with a reason, over at once: still told, then resumed",
+          len(got) == 2 and "paused" in got[0] and "resumed" in got[1]
+          and "Filament sensor says no" in log[0]["body"], log)
+
+    # Paused off, resumed on: the same
+    server, c, log = mk(["resumed"])
+    await tp.start_job(server)
+    await pause(server, c, "paused")
+    await pause(server, c, "printing")
+    await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + .4)
+    check("with Print paused off: no Print resumed at every layer either",
+          not log, titles(log))
+    await pause(server, c, "paused")
+    await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + .3)
+    await pause(server, c, "printing")
+    await asyncio.sleep(.4)
+    check("...a pause that lasted: Print resumed", len(log) == 1,
+          titles(log))
+
+
+async def test_runout_resumed_by_hand():
+    print("A runout with a backup spool expected, resumed by hand "
+          "meanwhile")
+    wait = pn.REFILL_WAIT
+    pn.REFILL_WAIT = 1.5
+    try:
+        server, c, log = mk(["error", "paused", "resumed", "cancelled"])
+        await tp.start_job(server)
+        ex = {"level": 2, "id": 523, "index": 0, "code": 0,
+              "message": "filament runout"}
+        c._refill_expected = lambda e: True
+        await pause(server, c, "paused", exception=ex)
+        await asyncio.sleep(.6)
+        await pause(server, c, "printing", exception=ex)
+        await asyncio.sleep(2.5)
+        got = titles(log)
+        check("Print resumed, and no Error: paused after it",
+              len(got) == 1 and "resumed" in got[0], got)
+        # No refill and nobody there: the error, as before
+        log.clear()
+        ex = dict(ex, id=524, index=1)
+        await pause(server, c, "paused", exception=ex)
+        await asyncio.sleep(2.6)
+        got = titles(log)
+        check("still paused when the wait is over: the error",
+              len(got) == 1 and "Error" in got[0], got)
+    finally:
+        pn.REFILL_WAIT = wait
+
+
+async def test_job_pause_after_resume():
+    print("job.pause after a quick resume")
+    server, c, log = mk(["paused", "resumed"])
+    await tp.start_job(server)
+    real = c._query
+
+    async def slow(objs, *a, **k):
+        await asyncio.sleep(.3)
+        return await real(objs, *a, **k)
+    c._query = slow
+    await pause(server, c, "paused")
+    await pause(server, c, "printing")
+    await asyncio.sleep(.8)
+    check("not set again once the print has resumed", c._pause_now is None,
+          c._pause_now)
+
+
 async def main():
     only = sys.argv[1:]
     for t in [v for k, v in globals().items() if k.startswith("test_")

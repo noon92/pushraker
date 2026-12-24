@@ -452,9 +452,11 @@ async def test_order_and_priority():
     server, c = make({}, {r: [("ntfy", ntfy, False)] for r in
                           ("paused", "resumed", "progress_25", "error")})
     await start_job(server)
-    # paused waits for its snapshot; resumed happens right after
+    # paused waits for its snapshot; resumed happens right after (a pause
+    # that is over before its picture isn't told: test_review_core.py)
     await server.handlers["job_state:state_changed"](
         JobEvent.PAUSED, {}, ps("paused"))
+    await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + 0.02)
     await server.handlers["job_state:state_changed"](
         JobEvent.RESUMED, {}, ps("printing"))
     await asyncio.sleep(0.6)
@@ -1880,6 +1882,7 @@ async def test_faults_over_a_job():
     # A plain pause an hour later must not be the old fault again
     STATE["print_stats"] = ps("paused", exception=ex)
     await events(JobEvent.PAUSED, {}, STATE["print_stats"])
+    await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + 0.05)
     STATE["print_stats"] = ps("printing", exception=ex)
     await events(JobEvent.RESUMED, {}, STATE["print_stats"])
     # ...nor a cancel from the print hook
