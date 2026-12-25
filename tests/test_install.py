@@ -126,6 +126,8 @@ def run_install_tests():
     src = open(os.path.join(ROOT, "install.py"), encoding="utf-8").read()
     try:
         ast.parse(src, "install.py", feature_version=(3, 7))
+        ast.parse(inst.LOADER.replace("@FOLDER@", "'x'"), "loader",
+                  feature_version=(3, 7))
         ok = True
     except SyntaxError as e:
         ok = e
@@ -269,19 +271,18 @@ def run_install_tests():
     whl = os.path.join(work, "pushraker-1.0-py3-none-any.whl")
     with zipfile.ZipFile(whl, "w") as z:
         z.writestr("pushraker/__init__.py", '__version__ = "1.0"\n')
-        for f in ("component.py", "__main__.py", "compat.py"):
+        for f in ("__main__.py", "compat.py"):
             z.writestr(f"pushraker/{f}", "")
+        z.writestr("pushraker/component.py", "load_component = None\n")
         z.writestr("pushraker-1.0.dist-info/METADATA", "Name: pushraker\n")
-    lib = os.path.join(work, "pr", "lib")
+    lib = os.path.join(work, "pr", "lib.new")
     os.makedirs(lib)
     open(os.path.join(lib, "stale.txt"), "w").close()
     v = inst.unpack(whl, lib)
-    check("unpacked into lib, replacing the older copy whole",
+    check("unpacked whole, nothing left of what was in the folder",
           v == "1.0" and os.path.isfile(os.path.join(
               lib, "pushraker", "component.py"))
-          and not os.path.exists(os.path.join(lib, "stale.txt"))
-          and not os.path.exists(lib + ".old")
-          and not os.path.exists(lib + ".new"))
+          and not os.path.exists(os.path.join(lib, "stale.txt")))
     bad = os.path.join(work, "bad.whl")
     with zipfile.ZipFile(bad, "w") as z:
         z.writestr("../evil.py", "")
@@ -289,8 +290,8 @@ def run_install_tests():
         inst.unpack(bad, lib)
         check("a wheel with ../ paths is refused", False)
     except inst.Stop:
-        check("a wheel with ../ paths is refused", os.path.isfile(
-            os.path.join(lib, "pushraker", "component.py")))
+        check("a wheel with ../ paths is refused", not os.path.exists(
+            os.path.join(os.path.dirname(lib), "evil.py")))
     old = os.path.join(work, "old.whl")
     with zipfile.ZipFile(old, "w") as z:
         z.writestr("pushraker/__init__.py", '__version__ = "0.3.7.1"\n')
@@ -300,8 +301,7 @@ def run_install_tests():
         check("a pushraker without compat.py (too old) is refused", False)
     except inst.Stop as e:
         check("a pushraker without compat.py (too old) is refused",
-              "too old" in str(e) and os.path.isfile(
-                  os.path.join(lib, "pushraker", "compat.py")))
+              "too old" in str(e) and not os.path.exists(lib))
 
     # Uninstall without the package: the component file and the section
     comps = os.path.join(work, "components")
@@ -487,6 +487,8 @@ def run_install_tests():
         for state, answer in (("printing", "echo printing"),
                               ("paused", "echo paused"),
                               ("standby", "echo standby"),
+                              ("complete", "echo complete"),
+                              ("something new", "echo purging"),
                               ("no answer", "exit 1")):
             py = os.path.join(work, "py")
             with open(py, "w") as f:
@@ -502,9 +504,12 @@ def run_install_tests():
                      '[ -x "$PY" ] || PY=python3\n', "")],
                 capture_output=True, universal_newlines=True)
             asks[state] = (r.returncode, os.path.exists(ask))
-        check(f"Zmod, {name}.sh: no reboot asked for while printing",
+        check(f"Zmod, {name}.sh: a reboot asked for only when it's known "
+              "that nothing prints",
               asks == {"printing": (0, False), "paused": (0, False),
-                       "standby": (0, True), "no answer": (0, True)}, asks)
+                       "standby": (0, True), "complete": (0, True),
+                       "something new": (0, False),
+                       "no answer": (0, False)}, asks)
 
     # With the macros (--klipper): Klipper restarted to load them, and the
     # settings page's short address printed when it answers
@@ -525,7 +530,8 @@ def run_install_tests():
             return {"klippy_state": "ready", "klippy_connected": True}
         if "print_stats" in path:
             state = doing.pop(0) if len(doing) > 1 else doing[0]
-            return {"status": {"print_stats": {"state": state}}}
+            return {"status": {"print_stats": {"state": state},
+                               "idle_timeout": {"state": "Idle"}}}
         return {}
     inst.api = answer
     restarts = []

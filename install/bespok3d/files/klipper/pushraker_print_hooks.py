@@ -5,12 +5,14 @@
 """Print hooks for printers on their stock firmware.
 
 When Klipper is ready, this takes over PRINT_END and CANCEL_PRINT: each
-first runs every macro named _PRINT_END_<anything> (or
-_CANCEL_PRINT_<anything>), in config order, then the printer's own
-PRINT_END (CANCEL_PRINT), unchanged. The same convention as the Snapmaker
-U1 extended firmware's hook system, which edits the stock macros instead;
-pushraker's _PRINT_END_NTFY and _CANCEL_PRINT_NTFY lift the toolhead and
-report the event there, so the snapshot is taken before the printer parks.
+first runs Pushraker's hook (_PRINT_END_NTFY, _CANCEL_PRINT_NTFY), then the
+printer's own PRINT_END (CANCEL_PRINT), unchanged. Only those two: another
+macro whose name starts the same (a _PRINT_END_PARK) is its owner's, and
+running it here would move the printer at the wrong moment.
+Those two are the old names, which stay for good, of pushraker's
+_PUSHRAKER_PRINT_END and _PUSHRAKER_CANCEL_PRINT: they lift the toolhead
+and report the event there, so the snapshot is taken before the printer
+parks.
 
 No file the printer maker ships is changed: the original commands are
 taken over in memory, the way Klipper's own rename_existing does. A hook
@@ -26,8 +28,10 @@ Klipper config:
 import logging
 import re
 
-# Command, then the prefix of the macros run before it
-HOOKED = (("PRINT_END", "_PRINT_END_"), ("CANCEL_PRINT", "_CANCEL_PRINT_"))
+# Command, the macro run before it, and the prefix by which a firmware that
+# runs such hooks itself finds them
+HOOKED = (("PRINT_END", "_PRINT_END_NTFY", "_PRINT_END_"),
+          ("CANCEL_PRINT", "_CANCEL_PRINT_NTFY", "_CANCEL_PRINT_"))
 MACRO = "gcode_macro "
 STATE = "pushraker_print_hooks"
 
@@ -42,10 +46,10 @@ class PushrakerPrintHooks:
         self.printer.register_event_handler("klippy:ready", self.take_over)
 
     def take_over(self):
-        for command, prefix in HOOKED:
-            self.take_over_command(command, prefix)
+        for command, hook, prefix in HOOKED:
+            self.take_over_command(command, hook, prefix)
 
-    def take_over_command(self, command, prefix):
+    def take_over_command(self, command, hook, prefix):
         if self.already_hooked(command, prefix):
             logging.info("pushraker_print_hooks: %s already runs %s* "
                          "macros; left alone", command, prefix)
@@ -60,12 +64,12 @@ class PushrakerPrintHooks:
         called = self.called_hooks(command, prefix)
 
         def with_hooks(gcmd):
-            self.run_hooks(prefix, skip=called)
+            self.run_hooks(hook, skip=called)
             original(gcmd)
         self.gcode.register_command(command, with_hooks, desc=help_text)
         self.taken_over.append(command)
-        logging.info("pushraker_print_hooks: %s runs %s* macros first",
-                     command, prefix)
+        logging.info("pushraker_print_hooks: %s runs %s first",
+                     command, hook)
 
     def gcode_help(self, command):
         return getattr(self.gcode, "gcode_help", {}).get(command)
@@ -82,7 +86,9 @@ class PushrakerPrintHooks:
 
     def called_hooks(self, command, prefix):
         """The prefix's macros the command's own macro calls by name
-        (upper case), e.g. a PRINT_END that runs _PRINT_END_NTFY."""
+        (upper case), e.g. a PRINT_END that runs _PRINT_END_NTFY. One
+        that runs _PUSHRAKER_PRINT_END needs nothing here: pushraker's
+        macros report an end once, whichever names are called."""
         configfile = self.printer.lookup_object("configfile", None)
         if configfile is None:
             return set()
@@ -91,16 +97,14 @@ class PushrakerPrintHooks:
         return {m.upper() for m in re.findall(
             r"(?<![\w])" + re.escape(prefix) + r"\w+", template, re.I)}
 
-    def hook_names(self, prefix):
-        names = []
-        for section, _macro in self.printer.lookup_objects("gcode_macro"):
-            name = section[len(MACRO):]
-            if name.upper().startswith(prefix):
-                names.append(name)
-        return names
+    def hook_names(self, hook):
+        """The hook as the config spells it; none when it isn't there."""
+        names = [section[len(MACRO):] for section, _macro
+                 in self.printer.lookup_objects("gcode_macro")]
+        return [name for name in names if name.upper() == hook]
 
-    def run_hooks(self, prefix, skip=()):
-        for name in self.hook_names(prefix):
+    def run_hooks(self, hook, skip=()):
+        for name in self.hook_names(hook):
             if name.upper() not in skip:
                 self.run_hook(name)
 
