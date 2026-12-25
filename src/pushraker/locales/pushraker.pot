@@ -7101,12 +7101,12 @@ msgctxt "plug.js1.banner.go_add"
 msgid "Add it in Plugins"
 msgstr ""
 
-#. What has an update, in the banner at the top of the page: Pushraker's macros on a printer. A version follows: "Voron macros v2". {printer}: the printer's name.
+#. The banner at the top of the page: newer Pushraker macros for a printer. {printer}: the printer's name. {version}: the version, for example v3. Keep <b> and </b>.
 msgctxt "plug.js1.banner.macros"
-msgid "{printer} macros"
+msgid "⬆️ <b>{printer}: Macros {version}</b> is available."
 msgstr ""
 
-#. The banner at the top of the page: its link, after "Voron macros v2 is available". It opens the Macros section of that printer.
+#. The banner at the top of the page: its link, after \"Voron: Macros v2 is available\". It opens the Macros section of that printer.
 msgctxt "plug.js1.banner.go_macros"
 msgid "Show macros"
 msgstr ""
