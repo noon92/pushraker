@@ -1168,7 +1168,7 @@ msgstr ""
 
 #. In red under the box for a printer's name: what it can hold.
 msgctxt "save.js2.live.name"
-msgid "Up to 32 letters, digits, spaces and . ( ) - _"
+msgid "Up to 60 characters"
 msgstr ""
 
 #. In red under the box for the printer's remote access address.
@@ -11624,7 +11624,7 @@ msgstr ""
 
 #. Shown when settings can't be saved (settings pages).
 msgctxt "srv.set.name"
-msgid "Printer name: up to 32 letters, digits, spaces and . _ - ( )"
+msgid "Printer name: up to 60 characters"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages).

@@ -1634,8 +1634,8 @@ msgstr "mI' poQlu': rav {low}, 'aqroS {high}."
 # Machine translated.
 #, fuzzy
 msgctxt "save.js2.live.name"
-msgid "Up to 32 letters, digits, spaces and . ( ) - _"
-msgstr "'aqroS 32: ngutlhmey, mI'mey, loghmey, . ( ) - _ je"
+msgid "Up to 60 characters"
+msgstr "'aqroS 60: ngutlhmey"
 
 #. In red under the box for the printer's remote access address.
 # Machine translated.
@@ -16195,8 +16195,8 @@ msgstr "SIrgh lanlu'ta' / lellu'ta': lanlu'ta', lellu'ta'"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.set.name"
-msgid "Printer name: up to 32 letters, digits, spaces and . _ - ( )"
-msgstr "chenmoHwI' pong: 'aqroS 32: ngutlhmey, mI'mey, loghmey, . _ - ( ) je"
+msgid "Printer name: up to 60 characters"
+msgstr "chenmoHwI' pong: 'aqroS 60: ngutlhmey"
 
 #. Shown when settings can't be saved (settings pages).
 # Machine translated.

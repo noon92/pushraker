@@ -7480,7 +7480,7 @@ window.Restore = {
             const v = Number(input.value), lo = Number(input.min), hi = Number(input.max);
             if (input.value === '' || !Number.isInteger(v) || v < lo || v > hi) bad = T('save.js2.live.range', { low: lo, high: hi });
         } else if (input.id === 'nt-name' || input.id === 'pf-name') {
-            if (input.value && !/^[\p{L}\p{N}_ .()\-]{1,32}$/u.test(input.value)) bad = T('save.js2.live.name');
+            if (input.value && !/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\ud800-\udfff]{1,60}$/u.test(input.value)) bad = T('save.js2.live.name');
             // (setting up a printer: the Printer screen asks for it)
             else if (input.id === 'nt-name' && !input.value.trim() && !(pfView && pfView.needed)) bad = T('save.js2.need.name');
         } else if (input.id === 'nt-upd-times') {

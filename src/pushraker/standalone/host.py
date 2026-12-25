@@ -299,7 +299,8 @@ class Printer:
             "pushraker_harness": conf.get("harness", "")})
         from ..component import PushNotifications
         self.component = PushNotifications(mr.Config(self.shim, {
-            "name": conf.get("name") or self.id}))
+            # (one added before names were checked can have any length)
+            "name": cfgmod.clean_name(conf.get("name")) or self.id}))
 
     def display_name(self) -> str:
         """The name the user gave it: its Printer name setting once its
@@ -669,7 +670,7 @@ class Host:
                           api_key: str = "", username: str = "",
                           password: str = "", harness: str = "",
                           kind: str = "") -> Printer:
-        name = name.strip()[:60]
+        name = cfgmod.clean_name(name)
         url = url.strip().rstrip("/")
         if kind == "bambu":
             url = "bambu://" + re.sub(r"^\w+://", "", url)
@@ -2255,7 +2256,7 @@ class Host:
         return web.json_response({"job": jid})
 
     def _check_new(self, body: Dict[str, Any]) -> Optional[str]:
-        name = str(body.get("name") or "").strip()
+        name = cfgmod.clean_name(body.get("name"))
         address = str(body.get("address") or body.get("url") or "").strip()
         if not name or not scan.is_ip_address(address):
             return i18n.t("srv.host.add.need")
