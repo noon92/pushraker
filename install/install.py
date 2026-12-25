@@ -831,6 +831,19 @@ def parse(argv):
     return p.parse_args(argv)
 
 
+def started_in(m):
+    """The current folder, when it is this Moonraker's install folder, or
+    "": the Update button of 0.5.0b1 and b2 runs install.py in the folder
+    Pushraker is in, and doesn't say that it isn't the usual one."""
+    try:
+        here = os.getcwd()
+    except OSError:             # (deleted)
+        return ""
+    was = read_marker(here)
+    return here if was and os.path.realpath(was["conf"]) == \
+        os.path.realpath(m["conf"]) else ""
+
+
 def find(a, proc="/proc"):
     procs = moonraker_processes(proc)
     if a.pid:
@@ -847,8 +860,8 @@ def find(a, proc="/proc"):
     m["components"] = components_dir(m)
     m["restart"] = restart_method(m, proc)
     install_dir = os.path.abspath(os.path.expanduser(
-        a.install_dir or os.path.join(os.path.dirname(m["data_path"]),
-                                      DEFAULT_DIR)))
+        a.install_dir or started_in(m)
+        or os.path.join(os.path.dirname(m["data_path"]), DEFAULT_DIR)))
     m["install_dir"] = install_dir
     m["lib"] = os.path.join(install_dir, "lib")
     m["port"] = moonraker_port(m["conf"])
