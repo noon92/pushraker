@@ -685,7 +685,6 @@ el('ts-copy').onclick = async () => {
     el('ts-copy').textContent = await copyText(el('ts-cmd').textContent) ? T('home.ts.copy.done') : T('home.ts.copy.selected');
     setTimeout(() => { el('ts-copy').textContent = T('home.ts.copy'); }, 1500);
 };
-tsLoad();
 function showTab(k) {
     document.querySelectorAll('.tb-tab[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === k));
     document.querySelectorAll('.tb-panel').forEach(p => { p.style.display = p.dataset.panel === k ? '' : 'none'; });
@@ -960,6 +959,7 @@ async function load() {
     resetSettings();
     render();
     rsShow();
+    tsLoad();       // (its list of printers)
 }
 function resetSettings() {
     el('hm-own-addr').value = state.address || '';
