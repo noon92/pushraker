@@ -146,6 +146,11 @@ def klippy_shutdown(server: Any) -> bool:
     return _klippy_state(server) == "shutdown"
 
 
+def klippy_starting(server: Any) -> bool:
+    """Whether Klipper is starting: its values aren't the printer's yet."""
+    return _klippy_state(server) == "startup"
+
+
 def klippy_ready(server: Any) -> bool:
     """Whether Klipper is ready for commands (where Moonraker can't say:
     yes, a command then fails)."""
