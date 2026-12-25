@@ -7915,11 +7915,6 @@ msgctxt "plug.js1.third.waiting"
 msgid "{file} is already waiting for Save & Apply."
 msgstr ""
 
-#. Standalone, a plugin's Settings: what a screen reader calls the round ? button beside one of the plugin's own settings.
-msgctxt "home.px.set.option.info"
-msgid "About"
-msgstr ""
-
 #. Standalone's Pushraker tabs: what a screen reader calls every round ? button. It opens a short explanation of the setting beside it.
 msgctxt "home.info"
 msgid "About"
@@ -17472,4 +17467,154 @@ msgstr ""
 #. The window that shows one sent notification: the Copy button after it was pressed.
 msgctxt "hist.item.code.copied"
 msgid "Copied"
+msgstr ""
+
+#. In the box for a plugin's access token, when one is stored: what is stored is not shown.
+msgctxt "plug.option.stored"
+msgid "Stored"
+msgstr ""
+
+#. Plugin settings, in a drop-down: which of the server's printers this printer is, not chosen yet.
+msgctxt "plug.option.choose"
+msgid "Choose…"
+msgstr ""
+
+#. Plugin settings, in the same drop-down: Obico doesn't have this printer.
+msgctxt "plug.option.none"
+msgid "Not in Obico"
+msgstr ""
+
+#. Print paused, after "Why: ": Obico (failure detection from the camera) paused the print. No full stop.
+msgctxt "srv.cmp.pause.obico"
+msgid "Obico found a possible print failure"
+msgstr ""
+
+#. The Obico plugin, on the Plugins page: its access token isn't stored (after a restore, or for a new server).
+msgctxt "srv.obico.no_token"
+msgid "Not connected: enter the access token."
+msgstr ""
+
+#. The Obico plugin, on the Plugins page: the server answered, with an empty list.
+msgctxt "srv.obico.no_printers"
+msgid "Connected, but this Obico account has no printers."
+msgstr ""
+
+#. The Obico plugin, on the Plugins page: these printers couldn't be matched to Obico's by name. {printers} is one name or several, with commas.
+msgctxt "srv.obico.choose"
+msgid "Connected. Choose which of Obico's printers this is: {printers}"
+msgstr ""
+
+#. The Obico plugin's Settings: the server answers and every printer was found there.
+msgctxt "srv.obico.connected"
+msgid "Connected"
+msgstr ""
+
+#. The preview of the notification "Obico isn't watching this print": a reason, as an example.
+msgctxt "srv.obico.sample"
+msgid "Alerts are muted for this print in Obico."
+msgstr ""
+
+#. A notification's name.
+msgctxt "srv.row.print_failure"
+msgid "Possible print failure"
+msgstr ""
+
+#. A notification's name.
+msgctxt "srv.row.obico_unwatched"
+msgid "Obico isn't watching this print"
+msgstr ""
+
+#. Default text of the notification "Obico isn't watching this print": its title. {name} is the printer's name.
+msgctxt "srv.tpl.obico_unwatched.title"
+msgid "👁️ {name} Obico isn't watching this print"
+msgstr ""
+
+#. Default text of the notification "Possible print failure": its title. {name} is the printer's name.
+msgctxt "srv.tpl.print_failure.title"
+msgid "⚠️ {name} possible print failure"
+msgstr ""
+
+#. Default text of the notification "Possible print failure": who saw it. Obico is a program that watches the camera.
+msgctxt "srv.tpl.print_failure.paused"
+msgid "Found by Obico, which paused the print."
+msgstr ""
+
+#. Default text of the notification "Possible print failure": who saw it, and the print goes on.
+msgctxt "srv.tpl.print_failure.running"
+msgid "Found by Obico. The print is still running."
+msgstr ""
+
+#. Default text of the notification "Possible print failure": the print's progress; the layer may follow after a comma.
+msgctxt "srv.tpl.print_failure.progress"
+msgid "{percent}% complete"
+msgstr ""
+
+#. Default text of the notification "Possible print failure": after "42% complete, ".
+msgctxt "srv.tpl.print_failure.layer_of"
+msgid "layer {layer} of {layers}"
+msgstr ""
+
+#. Default text of the notification "Possible print failure": after "42% complete, ".
+msgctxt "srv.tpl.print_failure.layer"
+msgid "layer {layer}"
+msgstr ""
+
+#. Template editor, the objects list: the group with what the Obico plugin knows.
+msgctxt "srv.tree.obico.tip"
+msgid "What Obico's failure detection says about this printer. Empty while Obico can't be reached."
+msgstr ""
+
+#. Template editor, the objects list: obico.score.
+msgctxt "srv.tree.obico.score"
+msgid "How much the print looks like a failure: 0 (fine) to 1 (failed). Empty while Obico isn't watching."
+msgstr ""
+
+#. Template editor, the objects list: obico.alert.
+msgctxt "srv.tree.obico.alert"
+msgid "Obico has alerted, and nobody has answered it in Obico yet"
+msgstr ""
+
+#. Template editor, the objects list: obico.watching.
+msgctxt "srv.tree.obico.watching"
+msgid "Obico is watching the print for failures"
+msgstr ""
+
+#. Template editor, the objects list: obico.reason.
+msgctxt "srv.tree.obico.reason"
+msgid "Why Obico isn't watching"
+msgstr ""
+
+#. Template editor, the objects list: obico.printer.
+msgctxt "srv.tree.obico.printer"
+msgid "The printer's name in Obico"
+msgstr ""
+
+#. Template editor, the objects list: obico.url.
+msgctxt "srv.tree.obico.url"
+msgid "The printer's page in Obico"
+msgstr ""
+
+#. Load example, a line of the drop-down.
+msgctxt "srv.example.obico"
+msgid "Obico's failure score stays high"
+msgstr ""
+
+#. Load example, "Obico's failure score stays high": the title. {printer} is the printer's name.
+msgctxt "srv.example.obico.title"
+msgid "⚠️ {printer} looks like a failing print"
+msgstr ""
+
+#. Load example, "Obico's failure score stays high": a comment in the template, for its owner.
+msgctxt "srv.example.obico.note"
+msgid "Sent when Obico's score stays over 0.6 for 3 minutes. Change both in When."
+msgstr ""
+
+#. Load example, "Obico's failure score stays high": the text. {score} is a number from 0 to 1.
+msgctxt "srv.example.obico.text"
+msgid "Obico's score: {score}"
+msgstr ""
+
+#. Load example, in brackets after a line that can't be used: the Obico plugin isn't set up for this printer.
+msgctxt "srv.example.no_obico"
+msgid "needs the Obico plugin"
 msgstr ""

@@ -1639,8 +1639,8 @@ function renderPlugins() {
         const sub = [x.description, x.in_use.length ? T('home.px.for', {printers: x.in_use.join(', ')}) : '', !x.installed && !x.repo && x.version ? 'v' + x.version + (x.build ? ' ' + x.build : '') + (x.size_text ? ', ' + x.size_text : '') : '', x.error || ''].filter(Boolean).map(esc).join(' · ');
         const link = x.url && !x.repo ? `${sub ? ' · ' : ''}<a href="${esc(x.url)}" target="_blank" rel="noopener">${TH('home.px.project')}</a>` : '';
         const guide = x.docs && !x.repo ? `${sub || link ? ' · ' : ''}<a href="${esc(x.docs)}" target="_blank" rel="noopener">${TH('home.px.docs')}</a>` : '';
-        const note = x.installed && x.note ? `<span class="px-note">${esc(x.note)}</span>` : '';
-        row.innerHTML = `<div><b>${esc(x.name)}${x.experimental ? `<span class="px-exp"> ${TH('home.px.experimental')}</span>` : ''}</b>${tags}${x.replaces ? `<span class="px-hx-models">${TH('home.px.replaces', {name: x.replaces})}</span>` : ''}<small>${sub}${link}${guide}</small>${note}${behind}</div>`;
+        const note = x.installed && x.note && !(x.status && x.status.text) ? `<span class="px-note">${esc(x.note)}</span>` : '';
+        row.innerHTML = `<div><b>${esc(x.name)}${x.experimental ? `<span class="px-exp"> ${TH('home.px.experimental')}</span>` : ''}</b>${tags}${x.replaces ? `<span class="px-hx-models">${TH('home.px.replaces', {name: x.replaces})}</span>` : ''}<small>${sub}${link}${guide}</small>${note}${behind}${x.status && x.status.ok === false ? `<span class="px-note bad">${esc(x.status.text)}</span>` : ''}</div>`;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'btn ' + (w ? 'btn-undo' : 'btn-secondary');
@@ -1792,24 +1792,11 @@ async function pxGear(x) {
         rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); };
     };
     rmDraw();
-    // The plugin's own settings (its manifest's options): a tick box each,
-    // with its ?
+    // The plugin's own settings (its manifest's options)
     const qo = pxPending.filter(a => a.action === 'option' && a.id === x.id);
-    const opts = document.createElement('div');
-    opts.className = 'px-gear-auto';
-    for (const o of x.options || []) {
-        const q = qo.find(a => a.key === o.id);
-        const row = document.createElement('div');
-        row.innerHTML = `<label><input type="checkbox" data-key="${esc(o.id)}"${(q ? q.value : o.value) ? ' checked' : ''}> ${esc(o.label || o.id)}</label>`
-            + (o.info ? `<button type="button" class="nt-i" aria-label="${TH('home.px.set.option.info')}">?</button><div class="nt-tip"></div>` : '');
-        if (o.info) {
-            row.querySelector('.nt-tip').textContent = o.info;
-            row.querySelector('.nt-i').onclick = () => row.querySelector('.nt-tip').classList.toggle('open');
-        }
-        opts.append(row);
-    }
+    const opts = PluginOptions(x, qo);
     if ((x.printers || []).length) box.append(list);
-    if ((x.options || []).length) box.append(opts);
+    if ((x.options || []).length) box.append(opts.el);
     if (!x.third_party) box.append(auto);
     box.append(rm);
     // Install another version: far left of the buttons (ours only)
@@ -1835,10 +1822,7 @@ async function pxGear(x) {
         return;
     }
     pxPending = pxPending.filter(a => a !== qp && a !== qa && !ql.includes(a) && !qo.includes(a));
-    for (const o of x.options || []) {
-        const v = opts.querySelector(`input[data-key="${CSS.escape(o.id)}"]`).checked;
-        if (v !== !!o.value) pxPending.push({action: 'option', id: x.id, name: x.name, key: o.id, value: v});
-    }
+    for (const {key, value} of opts.read()) pxPending.push({action: 'option', id: x.id, name: x.name, key, value});
     for (const [pid, lk] of Object.entries(links)) {
         const url = lk.value();
         if (url !== undefined) pxPending.push({action: 'link', id: x.id, name: x.name, printer: pid, url});

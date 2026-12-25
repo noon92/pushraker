@@ -38,8 +38,8 @@ Every plugin is listed in the Plugins and harnesses section, each with an
    plugin is installed, its **Settings** button
    pulses to show where to go: press **Settings**, press **Add** next to
    each printer, then **Save & Apply**. A printer where the
-   plugin's hardware wasn't detected can't be chosen. FFmpeg has no
-   printers to choose: one install serves every printer.
+   plugin's hardware wasn't detected can't be chosen. FFmpeg and
+   Obico have no printers to add: one install serves every printer.
 
 Pushraker never installs a plugin without your consent. When a printer has
 hardware that a plugin supports and the plugin isn't installed, a banner
@@ -303,3 +303,85 @@ printer only, press **Settings** next to the plugin, then **Uninstall**
 next to that printer.
 
 First written by [DIEHARDave ↗](https://projects.die-hard.net).
+
+### Obico
+
+**[experimental]**
+
+[Obico ↗](https://www.obico.io) is a program that watches a printer's
+camera with AI and looks for prints that are failing, such as a print
+that came loose and turned into a tangle of filament ("spaghetti"). When
+it sees one, Obico raises an alert, and it can pause the print.
+
+With this plugin, Pushraker reads what Obico sees and adds:
+
+- **Possible print failure**, sent when Obico raises an alert. It has
+  Obico's own picture, with the failure marked, and an **Obico** button
+  that opens the printer in Obico. Each new alert is a new notification.
+- **Obico isn't watching this print**, sent once for a print that Obico
+  doesn't watch, with the reason: AI failure detection is turned off for
+  the printer, alerts are muted for this print, the account is out of AI
+  Detection Hours, or the printer isn't connected to Obico. It is sent
+  about a minute after the print starts, or about a minute after Obico
+  stops watching.
+- The reason in **Print paused**, when it was Obico that paused the
+  print. **Possible print failure** isn't sent as well, unless **Print
+  paused** isn't sent to any destination.
+- [Values](values.md#obico-obico) for your own notifications, such as
+  `obico.score`, which says how much the print looks like a failure.
+
+Pushraker only reads from Obico. It doesn't send pictures to Obico, and
+it doesn't pause a print, cancel a print or answer an alert.
+
+**The plugin only works with an Obico server that you run yourself**
+("self-hosted"). It doesn't work with Obico's own cloud service,
+app.obico.io: there, a program can only connect after Obico has
+registered it, and Pushraker isn't registered.
+
+#### Make an access token
+
+An access token is a password that lets one program read from Obico. You
+make it on your Obico server's admin page, so you need the server's
+admin account.
+
+1. Open your Obico server in a browser, with
+   `/admin/oauth2_provider/accesstoken/add/` after its address. For
+   example: `http://192.168.1.20:3334/admin/oauth2_provider/accesstoken/add/`.
+2. Sign in with the admin account, if the page asks for it.
+3. **User**: choose the account that your printers belong to in Obico.
+4. **Token**: type a long, random password of letters and digits, for
+   example one from a password manager. Copy it: you need it in the next
+   section.
+5. **Token checksum**, if the page has it: type any letter. The server
+   fills it in itself when you save.
+6. **Expires**: choose a date far in the future. After that date the
+   token stops working and you have to make a new one.
+7. **Scope**: type `read`. The token can then only be used to read.
+8. Leave the other fields as they are, and press **Save**.
+
+#### Connect Pushraker to Obico
+
+1. Install the plugin, then press **Settings** next to it.
+2. **Obico server**: enter your server's address, for example
+   `http://192.168.1.20:3334`.
+3. **Access token**: enter the token.
+4. Press **Done**, then **Save & Apply**. The window that opens says
+   whether Pushraker could connect.
+
+Pushraker matches your printers to Obico's by their names. If a printer
+has another name in Obico, open the plugin's **Settings** again and
+choose the right one under **Printers in Obico**. Choose **Not in Obico**
+for a printer that Obico doesn't watch.
+
+#### Good to know
+
+- Pushraker asks Obico every 5 seconds during a print, and once a minute
+  otherwise.
+- When Obico can't be reached, the plugin's line in **Plugins and
+  harnesses** says why, and Pushraker keeps trying. You don't get a
+  notification about it.
+- The access token isn't in a backup. After you restore a backup, enter
+  the token again. It also has to be entered again when you change the
+  server's address.
+- Obico sends notifications of its own. To get only Pushraker's, turn
+  Obico's off in Obico.

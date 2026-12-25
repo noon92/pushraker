@@ -1,0 +1,119 @@
+msgid ""
+msgstr ""
+"X-Language-Name: English\n"
+"X-Language-Name-English: English\n"
+"Project-Id-Version: pushraker obico\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+msgctxt "obico.error.answer"
+msgid "{server} answers, but not as an Obico server does."
+msgstr ""
+
+#. The notification "Obico isn't watching this print": the reason.
+msgctxt "obico.why.off"
+msgid "AI failure detection is turned off for this printer in Obico."
+msgstr ""
+
+#. The notification "Obico isn't watching this print": the reason.
+msgctxt "obico.why.hours"
+msgid "Your Obico account is out of AI Detection Hours."
+msgstr ""
+
+#. The notification "Obico isn't watching this print": the reason.
+msgctxt "obico.why.muted"
+msgid "Alerts are muted for this print in Obico."
+msgstr ""
+
+#. The notification "Obico isn't watching this print": the reason.
+msgctxt "obico.why.agent"
+msgid "The printer isn't connected to Obico."
+msgstr ""
+
+#. The notification "Obico isn't watching this print": the reason.
+msgctxt "obico.why.other"
+msgid "Obico says: {reason}."
+msgstr ""
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+msgctxt "obico.error.address"
+msgid "{address} isn't a server's address. For example: http://192.168.1.20:3334"
+msgstr ""
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+msgctxt "obico.error.token_form"
+msgid "An access token has no spaces or special letters."
+msgstr ""
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+msgctxt "obico.error.away"
+msgid "The Obico server {server} doesn't answer."
+msgstr ""
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+msgctxt "obico.error.token"
+msgid "Obico didn't accept the access token. Make a new one, with the scope read."
+msgstr ""
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+msgctxt "obico.error.busy"
+msgid "Obico asks for fewer requests. Pushraker is waiting."
+msgstr ""
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+msgctxt "obico.error.server"
+msgid "The Obico server {server} has an error ({code})."
+msgstr ""
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+msgctxt "obico.error.certificate"
+msgid "{server}'s security certificate isn't valid."
+msgstr ""
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+msgctxt "obico.error.redirect"
+msgid "{server} sends Pushraker on to another address. Enter the address Obico itself has."
+msgstr ""
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+msgctxt "obico.manifest.description"
+msgid "Obico watches prints with AI: a notification for a possible print failure, and one when Obico isn't watching. Self-hosted Obico servers only."
+msgstr ""
+
+#. Plugins and harnesses, beside the installed Obico plugin: what is left to do. Settings is the button there.
+msgctxt "obico.manifest.installed_note"
+msgid "Settings: connect it to your Obico server"
+msgstr ""
+
+#. The Obico plugin's Settings.
+msgctxt "obico.manifest.options.server.label"
+msgid "Obico server"
+msgstr ""
+
+#. The Obico plugin's Settings.
+msgctxt "obico.manifest.options.server.info"
+msgid "Your own Obico server's address, as you open it in a browser."
+msgstr ""
+
+#. The Obico plugin's Settings.
+msgctxt "obico.manifest.options.token.label"
+msgid "Access token"
+msgstr ""
+
+#. The Obico plugin's Settings.
+msgctxt "obico.manifest.options.token.info"
+msgid "Made on your Obico server's admin page. The guide shows how."
+msgstr ""
+
+#. The Obico plugin's Settings.
+msgctxt "obico.manifest.options.printers.label"
+msgid "Printers in Obico"
+msgstr ""
+
+#. The Obico plugin's Settings.
+msgctxt "obico.manifest.options.printers.info"
+msgid "Which of Obico's printers is which of yours. Printers with the same name are matched by themselves."
+msgstr ""

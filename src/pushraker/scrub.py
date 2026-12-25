@@ -2084,4 +2084,7 @@ def settings_literals(settings: object) -> List[str]:
                 # (one with spaces, as Google writes its app passwords:
                 # its parts are too short to go on their own)
                 found.add(whole)
+    # (the Obico plugin's, kept with the plugins)
+    from . import obico
+    found.update(obico.private())
     return _matrix_servers(s) + sorted(found, key=len, reverse=True)

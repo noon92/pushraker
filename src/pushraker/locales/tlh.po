@@ -11039,13 +11039,6 @@ msgctxt "plug.js1.third.waiting"
 msgid "{file} is already waiting for Save & Apply."
 msgstr "«yIpol 'ej yIlo'» loStaH {file}."
 
-#. Standalone, a plugin's Settings: what a screen reader calls the round ? button beside one of the plugin's own settings.
-# Machine translated.
-#, fuzzy
-msgctxt "home.px.set.option.info"
-msgid "About"
-msgstr "De'"
-
 #. Standalone's Pushraker tabs: what a screen reader calls every round ? button. It opens a short explanation of the setting beside it.
 # Machine translated.
 #, fuzzy
@@ -24363,3 +24356,213 @@ msgstr "yIlIH"
 msgctxt "hist.item.code.copied"
 msgid "Copied"
 msgstr "lIHlu'pu'"
+
+#. In the box for a plugin's access token, when one is stored: what is stored is not shown.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.option.stored"
+msgid "Stored"
+msgstr "polta'"
+
+#. Plugin settings, in a drop-down: which of the server's printers this printer is, not chosen yet.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.option.choose"
+msgid "Choose…"
+msgstr "yIwIv…"
+
+#. Plugin settings, in the same drop-down: Obico doesn't have this printer.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.option.none"
+msgid "Not in Obico"
+msgstr "Obico-Daq tu'lu'be'"
+
+#. Print paused, after "Why: ": Obico (failure detection from the camera) paused the print. No full stop.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.pause.obico"
+msgid "Obico found a possible print failure"
+msgstr "luj 'e' DuHmoH Qu' 'e' tu' Obico"
+
+#. The Obico plugin, on the Plugins page: its access token isn't stored (after a restore, or for a new server).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.obico.no_token"
+msgid "Not connected: enter the access token."
+msgstr "rarbe': 'elmeH ngoq yI'el."
+
+#. The Obico plugin, on the Plugins page: the server answered, with an empty list.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.obico.no_printers"
+msgid "Connected, but this Obico account has no printers."
+msgstr "rar, 'ach chenmoHwI' Hutlh Obico mab."
+
+#. The Obico plugin, on the Plugins page: these printers couldn't be matched to Obico's by name. {printers} is one name or several, with commas.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.obico.choose"
+msgid "Connected. Choose which of Obico's printers this is: {printers}"
+msgstr "rar. Obico chenmoHwI' yIwIv: {printers}"
+
+#. The Obico plugin's Settings: the server answers and every printer was found there.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.obico.connected"
+msgid "Connected"
+msgstr "rar"
+
+#. The preview of the notification "Obico isn't watching this print": a reason, as an example.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.obico.sample"
+msgid "Alerts are muted for this print in Obico."
+msgstr "Obico-Daq Qu'vam ghuHmoHwI'mey tammoHlu'."
+
+#. A notification's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.row.print_failure"
+msgid "Possible print failure"
+msgstr "luj 'e' DuHmoH Qu'"
+
+#. A notification's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.row.obico_unwatched"
+msgid "Obico isn't watching this print"
+msgstr "Qu'vam bejbe' Obico"
+
+#. Default text of the notification "Obico isn't watching this print": its title. {name} is the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.obico_unwatched.title"
+msgid "👁️ {name} Obico isn't watching this print"
+msgstr "👁️ {name} Qu'vam bejbe' Obico"
+
+#. Default text of the notification "Possible print failure": its title. {name} is the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.print_failure.title"
+msgid "⚠️ {name} possible print failure"
+msgstr "⚠️ {name} luj 'e' DuHmoH Qu'"
+
+#. Default text of the notification "Possible print failure": who saw it. Obico is a program that watches the camera.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.print_failure.paused"
+msgid "Found by Obico, which paused the print."
+msgstr "tu'pu' Obico, Qu' yevmoHpu'."
+
+#. Default text of the notification "Possible print failure": who saw it, and the print goes on.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.print_failure.running"
+msgid "Found by Obico. The print is still running."
+msgstr "tu'pu' Obico. taHtaH Qu'."
+
+#. Default text of the notification "Possible print failure": the print's progress; the layer may follow after a comma.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.print_failure.progress"
+msgid "{percent}% complete"
+msgstr "{percent}% rIn"
+
+#. Default text of the notification "Possible print failure": after "42% complete, ".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.print_failure.layer_of"
+msgid "layer {layer} of {layers}"
+msgstr "'emDaq {layer} / {layers}"
+
+#. Default text of the notification "Possible print failure": after "42% complete, ".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.print_failure.layer"
+msgid "layer {layer}"
+msgstr "'emDaq {layer}"
+
+#. Template editor, the objects list: the group with what the Obico plugin knows.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tree.obico.tip"
+msgid "What Obico's failure detection says about this printer. Empty while Obico can't be reached."
+msgstr "chenmoHwI'vam bejtaHvIS Obico, nuq ja'. Obico SIchlaHbe'lu'chugh, chIm."
+
+#. Template editor, the objects list: obico.score.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tree.obico.score"
+msgid "How much the print looks like a failure: 0 (fine) to 1 (failed). Empty while Obico isn't watching."
+msgstr "luj 'e' DuHmoH Qu': 0 (QaQ) 1 (lujpu') je. bejbe'taHvIS Obico, chIm."
+
+#. Template editor, the objects list: obico.alert.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tree.obico.alert"
+msgid "Obico has alerted, and nobody has answered it in Obico yet"
+msgstr "ghuHmoHpu' Obico, wej jang vay'"
+
+#. Template editor, the objects list: obico.watching.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tree.obico.watching"
+msgid "Obico is watching the print for failures"
+msgstr "Qu' bejtaH Obico"
+
+#. Template editor, the objects list: obico.reason.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tree.obico.reason"
+msgid "Why Obico isn't watching"
+msgstr "qatlh bejbe' Obico"
+
+#. Template editor, the objects list: obico.printer.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tree.obico.printer"
+msgid "The printer's name in Obico"
+msgstr "Obico-Daq chenmoHwI' pong"
+
+#. Template editor, the objects list: obico.url.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tree.obico.url"
+msgid "The printer's page in Obico"
+msgstr "Obico-Daq chenmoHwI' nav"
+
+#. Load example, a line of the drop-down.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.obico"
+msgid "Obico's failure score stays high"
+msgstr "jentaH Obico luj mI'"
+
+#. Load example, "Obico's failure score stays high": the title. {printer} is the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.obico.title"
+msgid "⚠️ {printer} looks like a failing print"
+msgstr "⚠️ {printer} lujlaw' Qu'"
+
+#. Load example, "Obico's failure score stays high": a comment in the template, for its owner.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.obico.note"
+msgid "Sent when Obico's score stays over 0.6 for 3 minutes. Change both in When."
+msgstr "3 tup 0.6 jenqu' Obico mI' ngeHlu'. ghorgh: cha' yIchoH."
+
+#. Load example, "Obico's failure score stays high": the text. {score} is a number from 0 to 1.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.obico.text"
+msgid "Obico's score: {score}"
+msgstr "Obico mI': {score}"
+
+#. Load example, in brackets after a line that can't be used: the Obico plugin isn't set up for this printer.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.no_obico"
+msgid "needs the Obico plugin"
+msgstr "Obico chel'a' poQ"

@@ -43,6 +43,14 @@ Pushraker downloads the default branch.
 - **match:** when the plugin is used, from Klipper's object list:
   `objects_all` (all of these), `objects_any` (one of these). Without it,
   the plugin is never used on its own and never shows **Detected**.
+- **options:** the plugin's own settings, shown in its **Settings**: a list
+  of `{"id", "type", "default", "label", "info"}`. `type` is `bool` (a
+  tick box), `address` (a server's address) or `secret` (a password or
+  token: stored apart, never shown again or put in a backup). Pushraker
+  calls your module's `clean_option(key, value)`, if there is one, before
+  it stores an address or a secret. Read them with
+  `pushraker.extensions.REGISTRY.options("my_dryer")` and
+  `.secret("my_dryer", "token")`.
 - **url:** your project page. **docs:** your guide, a full `https://`
   address. Both are optional.
 

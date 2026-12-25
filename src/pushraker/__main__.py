@@ -574,7 +574,11 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
         print(f"WARNING: settings page server: {e}")
     if a.purge:
         # (and the copies kept beside them: one holds tokens)
+        from . import extensions as ex
         for path in [p["store"].settings_path, p["store"].secrets_path,
+                     # (a plugin's access token)
+                     os.path.join(a.data_dir, "pushraker", "extensions",
+                                  ex.SECRETS_FILE),
                      *p["store"].copies()]:
             if remove(path):
                 removed.append(path)
