@@ -215,6 +215,10 @@ def test_hostile():
           and not mod._follows("https://o.lan/x", "http://o.lan/x")
           and not mod._follows("http://o.lan/x", "https://p.lan/x")
           and not mod._follows("http://o.lan:3334/x", "http://o.lan:80/x"))
+    check("...on its own port or https's, not another program's",
+          mod._follows("http://o.lan:3334/x", "https://o.lan:3334/x")
+          and mod._follows("http://o.lan:3334/x", "https://o.lan/x")
+          and not mod._follows("http://o.lan:3334/x", "https://o.lan:9999/x"))
 
     def drip(h):
         h.send_response(200)
@@ -309,11 +313,16 @@ class Stub:
 def test_which():
     print("Which of Obico's printers is which")
 
-    def got(theirs, ours, **choices):
+    def got(theirs, ours, was=None, known=None, **choices):
         ob.LINK = ob.Link()
+        ob.LINK.server = "http://o"
+        if known is not None:
+            ob.LINK.configured = lambda: known
         ob.LINK.rows = [{"id": i, "name": n} for i, n in theirs]
         ob.LINK.choices = choices
         ob.LINK.watches = [Stub(k, n)._obico for k, n in ours]
+        for w in ob.LINK.watches:
+            w._kept = {"of": (was or {}).get(w.key())}
         return [(ob.LINK.row_of(w) or {}).get("id")
                 for w in ob.LINK.watches]
     check("by name, whatever its case", got(
@@ -333,6 +342,30 @@ def test_which():
     check("...and is no one else's by name", got(
         [(5, "x"), (6, "y")], [("a", "x"), ("b", "y")], a=6) == [6, None])
     check("not in Obico", got([(5, "x")], [("a", "x")], a="none") == [None])
+    two = [("a", "y"), ("b", "z")]
+    check("a match stays when a printer is added here", got(
+        [(5, "x")], two, was={"a": "http://o 5"}) == [5, None])
+    check("...or in Obico", got([(5, "x"), (6, "q")], [("a", "y")],
+                                was={"a": "http://o 5"}) == [5])
+    check("...and isn't taken by a new one with that very name", got(
+        [(5, "z")], two, was={"a": "http://o 5"}) == [5, None])
+    check("...until another is chosen, or it is chosen for another",
+          got([(5, "x"), (6, "q")], two, was={"a": "http://o 5"}, a=6)
+          == [6, None] and got([(5, "x")], two, was={"a": "http://o 5"},
+                               b=5) == [None, 5])
+    check("...or it is gone, or the server is another", got(
+        [(6, "q")], two, was={"a": "http://o 5"}) == [None, None]
+        and got([(5, "x"), (6, "q")], two, was={"a": "http://p 5"})
+        == [None, None])
+    check("chosen for a printer that isn't started: not the other's",
+          got([(5, "x")], [("b", "x")], a=5) == [None])
+    check("no guess while one isn't started", got(
+        [(5, "x")], [("b", "x")], known=["a", "b"]) == [None]
+        and got([(5, "x")], [("b", "x")], known=["b"]) == [5])
+    check("...what was chosen or matched before counts all the same", got(
+        [(5, "x")], [("b", "z")], known=["a", "b"], b=5) == [5]
+        and got([(5, "x")], [("b", "z")], known=["a", "b"],
+                was={"b": "http://o 5"}) == [5])
     check("chosen, and gone from the server", got([(5, "x")], [("a", "x")],
                                                   a=9) == [None])
 
@@ -417,9 +450,23 @@ async def test_pause():
     server, c, log = world()
     await tp.start_job(server)
     await link(c)
+    sent, send = [], c._send
+
+    async def noted(rid, *a, **k):
+        path = k.get("snapshot")
+        if path:
+            with open(path, "rb") as f:
+                sent.append((rid, f.read(), k["snapshot_ready"]))
+        return await send(rid, *a, **k)
+    c._send = noted
     p.alert()
+    pn.PAUSE_SNAPSHOT_DELAY, short = 3., pn.PAUSE_SNAPSHOT_DELAY
     await event(server, JobEvent.PAUSED, "paused")
-    await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + 2.5)
+    await tp.came(lambda: log)
+    pn.PAUSE_SNAPSHOT_DELAY = short
+    check("Print paused has Obico's picture", sent
+          == [("paused", fake.JPEG, True)] and log[0]["attach"], sent)
+    await asyncio.sleep(2.5)
     check("one notification: Print paused, and why", titles(log)
           == ["U1 print paused"] and "Obico found a possible print failure"
           in log[0]["body"], log)
@@ -457,6 +504,43 @@ async def test_pause():
     check("Print paused is off: Possible print failure in its place",
           titles(log) == ["U1 possible print failure"] and
           "which paused the print" in log[0]["body"], log)
+    await over(c)
+    # ...also when the look sees it before the printer has paused
+    p.start(12)
+    server, c, log = world(rows=("print_failure",))
+    connect(s)
+    await tp.start_job(server)
+    await link(c)
+    p.alert()
+    await asyncio.sleep(.8)
+    early = list(log)
+    await event(server, JobEvent.PAUSED, "paused")
+    await tp.came(lambda: log)
+    await asyncio.sleep(.5)
+    check("...which waits for the pause, and doesn't say it is still "
+          "running", not early and len(log) == 1
+          and "which paused the print" in log[0]["body"], (early, log))
+    await over(c)
+    # Its picture is slow: the camera's
+    p.start(13)
+    server, c, log = world()
+    connect(s)
+    await tp.start_job(server)
+    await link(c)
+    dropped = []
+
+    async def late(*_a):
+        await asyncio.sleep(1.5)
+        return "/tmp/late.jpg"
+    c._obico._picture = late
+    c._drop_picture = dropped.append
+    p.alert()
+    await event(server, JobEvent.PAUSED, "paused")
+    await tp.came(lambda: log)
+    await asyncio.sleep(2)
+    check("a picture that is late: the camera's, and it isn't left behind",
+          len(log) == 1 and log[0]["attach"]
+          and "/tmp/late.jpg" in dropped, (log, dropped))
     await over(c)
     # Muted print: paused is kept back, the failure isn't
     p.start(10)
@@ -517,9 +601,47 @@ async def test_slow():
     slow[0], ob.PRINTING = False, was
     ob.LINK.poke()
     await asyncio.sleep(3)
-    check("...and nothing about the same pause after it", len(log) == 1,
-          titles(log))
+    check("...and that it was a failure once Obico says so", titles(log)
+          == ["U1 print paused", "U1 possible print failure"]
+          and "which paused the print" in log[1]["body"], log)
     await over(c)
+    # Away at the pause, but the look before it had the pause already
+    p.start(8)
+    s.answer = None
+    server, c, log = world()
+    connect(s)
+    await tp.start_job(server)
+    await link(c)
+    p.alert()
+    await tp.came(lambda: c._obico._waits, 5)
+    s.answer = lambda h: h.send(503)
+    await event(server, JobEvent.PAUSED, "paused")
+    await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + 2.5)
+    check("known from the look before: one, with why", titles(log)
+          == ["U1 print paused"] and "Obico" in log[0]["body"], log)
+    await over(c)
+    # Headers that never end
+    s.answer = None
+    connect(s)
+    await ob.LINK.refresh()
+
+    def drip(h):
+        for _ in range(60):
+            h.wfile.write(b"H")
+            h.wfile.flush()
+            time.sleep(.1)
+    s.answer = drip
+    at = time.monotonic()
+    got = [await ob.LINK.look(.3) for _ in range(2)]
+    check("headers a letter at a time: let go in time, and said",
+          got == [False, False] and time.monotonic() - at < 4
+          and ob.LINK.trouble.kind == "away"
+          and "doesn't answer" in str(ob.LINK.trouble),
+          (got, time.monotonic() - at, ob.LINK.trouble))
+    at = time.monotonic()
+    await ob.LINK.refresh()
+    check("...and saving the settings doesn't wait for it",
+          time.monotonic() - at < 1, time.monotonic() - at)
     s.close()
 
 
@@ -741,6 +863,39 @@ async def test_two():
     s.close()
 
 
+async def test_added():
+    print("A second printer added: the first keeps its own")
+    s = fake.Server()
+    p = s.add(1, "Ender")
+    p.start(7)
+    connect(s)
+    server, c, log = world()
+    await tp.start_job(server)
+    await link(c)
+    _, d = tp.make({"name": "New"}, {})
+    d.printer_key = "new"
+    d._obico.path = told_file() + ".3"
+    ob.LINK.attach(d._obico)
+    p.alert()
+    await tp.came(lambda: log, 5)
+    check("still told of", titles(log) == ["U1 possible print failure"], log)
+    await over(c)
+    server, c, log = world(fresh=False)
+    connect(s)
+    ob.LINK.attach(d._obico)
+    await tp.start_job(server)
+    await link(c)
+    await asyncio.sleep(.4)
+    p.print["alert_acknowledged_at"] = fake.iso()
+    p.alert()
+    await tp.came(lambda: log, 5)
+    check("...after a restart too", titles(log)
+          == ["U1 possible print failure"], log)
+    await over(c)
+    await over(d)
+    s.close()
+
+
 async def test_shown():
     print("Shown only where the plugin is on")
     REG._forget_versions("obico")
@@ -826,7 +981,7 @@ async def main():
     test_settings()
     test_which()
     for t in (test_alerts, test_pause, test_slow, test_away, test_unwatched,
-              test_restart_same_print, test_two, test_shown, test_button,
+              test_restart_same_print, test_two, test_added, test_shown, test_button,
               test_score):
         await t()
     REG._forget_versions("obico")

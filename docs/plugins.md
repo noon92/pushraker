@@ -325,8 +325,10 @@ With this plugin, Pushraker reads what Obico sees and adds:
   about a minute after the print starts, or about a minute after Obico
   stops watching.
 - The reason in **Print paused**, when it was Obico that paused the
-  print. **Possible print failure** isn't sent as well, unless **Print
-  paused** isn't sent to any destination.
+  print, with Obico's picture. **Possible print failure** is then sent
+  only when **Print paused** isn't sent to any destination, or when Obico
+  took too long to answer and **Print paused** was sent without the
+  reason.
 - [Values](values.md#obico-obico) for your own notifications, such as
   `obico.score`, which says how much the print looks like a failure.
 
@@ -341,23 +343,28 @@ registered it, and Pushraker isn't registered.
 #### Make an access token
 
 An access token is a password that lets one program read from Obico. You
-make it on your Obico server's admin page, so you need the server's
-admin account.
+make it with a command on the computer that runs your Obico server.
 
-1. Open your Obico server in a browser, with
-   `/admin/oauth2_provider/accesstoken/add/` after its address. For
-   example: `http://192.168.1.20:3334/admin/oauth2_provider/accesstoken/add/`.
-2. Sign in with the admin account, if the page asks for it.
-3. **User**: choose the account that your printers belong to in Obico.
-4. **Token**: type a long, random password of letters and digits, for
-   example one from a password manager. Copy it: you need it in the next
-   section.
-5. **Token checksum**, if the page has it: type any letter. The server
-   fills it in itself when you save.
-6. **Expires**: choose a date far in the future. After that date the
-   token stops working and you have to make a new one.
-7. **Scope**: type `read`. The token can then only be used to read.
-8. Leave the other fields as they are, and press **Save**.
+1. On that computer, open a terminal, paste this command, and press
+   Enter:
+
+   ```
+   docker exec $(docker ps -qf publish=3334) python manage.py shell -c "import secrets, datetime; from django.utils.timezone import now; from app.models import Printer; from oauth2_provider.models import AccessToken; print('TOKEN:', AccessToken.objects.create(user=Printer.objects.first().user, token=secrets.token_hex(24), scope='read', expires=now() + datetime.timedelta(days=3650)).token)"
+   ```
+
+2. The last line that appears is `TOKEN:` followed by a long row of
+   letters and digits. Copy that row, without `TOKEN:`. You need it in
+   the next section.
+
+- The token can only read, and works for 10 years. It belongs to the
+  Obico account that has your printers, so connect a printer to Obico
+  before you run the command. If your server has several accounts, it is
+  the account of the first printer that was added.
+- 3334 is the port that Obico uses unless it was changed. If yours is
+  another, change the number in the command.
+- To remove a token, open `/admin/oauth2_provider/accesstoken/` on your
+  Obico server, tick the token, and run the action **Revoke selected
+  access tokens**.
 
 #### Connect Pushraker to Obico
 
@@ -368,7 +375,8 @@ admin account.
 4. Press **Done**, then **Save & Apply**. The window that opens says
    whether Pushraker could connect.
 
-Pushraker matches your printers to Obico's by their names. If a printer
+Pushraker matches your printers to Obico's by their names. A match stays
+until you choose another printer yourself. If a printer
 has another name in Obico, open the plugin's **Settings** again and
 choose the right one under **Printers in Obico**. Choose **Not in Obico**
 for a printer that Obico doesn't watch.

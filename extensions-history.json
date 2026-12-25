@@ -5533,6 +5533,66 @@
    "type": "software",
    "url": "https://www.obico.io",
    "version": "1.0.0"
+  },
+  {
+   "commit": "92259adb48fe648018f2e17cd3001b2f05f4d968",
+   "description": "Obico watches prints with AI: a notification for a possible print failure, and one when Obico isn't watching. Self-hosted Obico servers only.",
+   "docs": "plugins.md#obico",
+   "experimental": true,
+   "files": {
+    "__init__.py": "f7d2f57f1261d35919f407f4bd74aac2228229be8fd0816e3b306535ad5a874c",
+    "locales/tlh.po": "a60753560c4e7cfe502a849f1c9a883d53f7ed596b13262a69dccdad36602c20",
+    "plugin.json": "39f65dd0091900dd10291def1a3863ee2b728809923712901a595f5a79254dc3"
+   },
+   "global": true,
+   "id": "obico",
+   "installed_note": "Settings: connect it to your Obico server",
+   "kind": "plugin",
+   "made_for": "0.5.0b2",
+   "match": {},
+   "name": "Obico",
+   "options": [
+    {
+     "default": "",
+     "example": "http://192.168.1.20:3334",
+     "id": "server",
+     "info": "Your own Obico server's address, as you open it in a browser.",
+     "label": "Obico server",
+     "type": "address"
+    },
+    {
+     "default": "",
+     "id": "token",
+     "info": "Made on your Obico server's admin page. The guide shows how.",
+     "label": "Access token",
+     "type": "secret"
+    },
+    {
+     "default": {},
+     "id": "printers",
+     "info": "Which of Obico's printers is which of yours. Printers with the same name are matched by themselves.",
+     "label": "Printers in Obico",
+     "type": "printers"
+    }
+   ],
+   "requires_pushraker": "0.5.0b2",
+   "rows": [],
+   "size": 20776,
+   "translations": {
+    "tlh": {
+     "obico.manifest.description": "AI lo'taHvIS Qu' bej Obico: luj 'e' DuHmoHDI' Qu' ghuHmoH; bejbe'chugh Obico, ghuHmoH. Obico jabwI' DaghajnIS.",
+     "obico.manifest.installed_note": "SeHlaw: Obico jabwI'lIjDaq yIrar",
+     "obico.manifest.options.printers.info": "Obico chenmoHwI'mey, chenmoHwI'meylIj je. pong rap: nIteb rarlu'.",
+     "obico.manifest.options.printers.label": "Obico-Daq chenmoHwI'mey",
+     "obico.manifest.options.server.info": "Obico jabwI'lIj Daq, nejwI'Daq Dapoj'bogh.",
+     "obico.manifest.options.server.label": "Obico jabwI'",
+     "obico.manifest.options.token.info": "Obico jabwI'lIj loHwI' navDaq chenmoHlu'. DevwI' yIlaD.",
+     "obico.manifest.options.token.label": "'elmeH ngoq"
+    }
+   },
+   "type": "software",
+   "url": "https://www.obico.io",
+   "version": "1.0.1"
   }
  ]
 }
