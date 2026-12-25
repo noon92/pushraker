@@ -125,6 +125,7 @@
     .pr-modal-box { background: var(--card); border-radius: 8px; padding: 20px; max-width: 480px; width: 100%; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
     /* Every modal scrolls, never the page behind it (phones: iPhone SE) */
     html:has(.pr-modal.open), body:has(.pr-modal.open) { overflow: hidden; overscroll-behavior: none; }
+    .pr-modal-box:focus { outline: none; }
     .pr-modal-box h3 { color: #fff; margin-bottom: 12px; font-size: 16px; }
     .pr-modal-box p { white-space: pre-wrap; margin-bottom: 20px; font-size: 14px; line-height: 1.5; }
     .pr-modal-box .pr-buttons { display: flex; gap: 10px; justify-content: flex-end; }
@@ -1627,7 +1628,7 @@
     <div class="pr-modal-box">
         <h3 id="pr-run-title"></h3>
         <div class="pr-run-msg" id="pr-run-msg"></div>
-        <div class="pr-console" id="pr-console"></div>
+        <div class="pr-console" id="pr-console" tabindex="0" role="region" aria-labelledby="pr-run-title"></div>
         <div class="pr-buttons">
             <button type="button" class="btn btn-secondary" id="pr-run-close" disabled>[[t:save.console.close]]</button>
         </div>
@@ -1654,7 +1655,7 @@
         </div>
     </div>
 </div>
-<div class="pr-modal bk-modal" id="dg-modal" role="dialog" aria-labelledby="dg-title">
+<div class="pr-modal bk-modal" id="dg-modal" data-esc="dg-cancel" role="dialog" aria-labelledby="dg-title">
     <div class="pr-modal-box">
         <h3 id="dg-title">[[t:about.dg.title]]</h3>
         <div class="bk-to">
@@ -1668,7 +1669,7 @@
         </div>
     </div>
 </div>
-<div class="pr-modal bk-modal" id="bk-out" role="dialog" aria-labelledby="bk-out-title">
+<div class="pr-modal bk-modal" id="bk-out" data-esc="bk-cancel" role="dialog" aria-labelledby="bk-out-title">
     <div class="pr-modal-box">
         <h3 id="bk-out-title">[[t:backup.out.title]]</h3>
         <div class="bk-file" id="bk-out-file"></div>
@@ -1687,7 +1688,7 @@
     </div>
 </div>
 
-<div class="pr-modal bk-modal" id="rs-modal" role="alertdialog" aria-labelledby="rs-title">
+<div class="pr-modal bk-modal" id="rs-modal" data-esc="rs-no" role="alertdialog" aria-labelledby="rs-title">
     <div class="pr-modal-box">
         <h3 id="rs-title">⚠️ [[t:own.reset.title]]</h3>
         <div class="rs-list" id="rs-what"></div>
@@ -1709,7 +1710,7 @@
     </div>
 </div>
 
-<div class="pr-modal pr-data" id="pr-data" role="dialog" aria-labelledby="pr-data-title">
+<div class="pr-modal pr-data" id="pr-data" data-esc="pr-data-cancel" role="dialog" aria-labelledby="pr-data-title">
     <div class="pr-modal-box" data-loading="[[t:edit.loading]]">
         <h3 id="pr-data-title"></h3>
         <div class="pr-data-grid">
@@ -1790,7 +1791,7 @@
     </div>
 </div>
 
-<div class="pr-modal pr-objpop" id="pr-obj" role="dialog" aria-labelledby="pr-obj-title">
+<div class="pr-modal pr-objpop" id="pr-obj" data-esc="pr-obj-x" role="dialog" aria-labelledby="pr-obj-title">
     <div class="pr-modal-box">
         <div class="pr-objtop"><h3 id="pr-obj-title">[[t:edit.objects.title]]</h3><button type="button" class="pr-objx" id="pr-obj-x" aria-label="[[t:edit.objects.close]]">✕</button></div>
         <div id="pr-obj-host"></div>
@@ -1856,7 +1857,7 @@
     </div>
 </div>
 
-<div class="pr-modal pr-discard" id="pr-reset" role="alertdialog" aria-labelledby="pr-reset-title">
+<div class="pr-modal pr-discard" id="pr-reset" data-esc="pr-reset-no" role="alertdialog" aria-labelledby="pr-reset-title">
     <div class="pr-modal-box">
         <h3 id="pr-reset-title">⚠️ [[t:edit.reset.title]]</h3>
         <p id="pr-reset-text" style="white-space:pre-line"></p>
@@ -1867,7 +1868,7 @@
     </div>
 </div>
 
-<div class="pr-modal bk-modal" id="nx-modal" role="alertdialog" aria-labelledby="nx-title">
+<div class="pr-modal bk-modal" id="nx-modal" data-esc="nx-no" role="alertdialog" aria-labelledby="nx-title">
     <div class="pr-modal-box">
         <h3 id="nx-title">[[t:custom.import.title]]</h3>
         <div class="bk-file" id="nx-in-file"></div>
@@ -1883,7 +1884,7 @@
     </div>
 </div>
 
-<div class="pr-modal" id="pr-modal">
+<div class="pr-modal" id="pr-modal" role="dialog" aria-labelledby="pr-modal-title" data-esc="pr-modal-no">
     <div class="pr-modal-box">
         <h3 id="pr-modal-title"></h3>
         <p id="pr-modal-text"></p>
@@ -2042,6 +2043,7 @@ window.Restore = {
         if (!m) {
             m = document.createElement('div');
             m.className = 'pr-modal bk-modal';
+            m.dataset.esc = 'bk-no';
             m.id = 'bk-modal';
             m.setAttribute('role', 'alertdialog');
             m.setAttribute('aria-labelledby', 'bk-title');
@@ -2198,6 +2200,110 @@ window.Restore = {
     window.fetch = (url, options) => plain.call(window, typeof url === 'string'
         && /^(https?:\/\/[^/]+)?((\/p\/[^/?]+)?\/server\/pushraker|\/api)\//.test(url)
         ? url + (url.includes('?') ? '&' : '?') + 'lang=' + encodeURIComponent(I.language) : url, options);
+})();
+</script>
+<script>
+// The keyboard in a window (.pr-modal; the no-warranty notice too): it goes
+// into the window when it opens and stays there, and goes back to what
+// opened it when it closes. Escape presses the button data-esc names, in a
+// window that doesn't look out for Escape itself. By the class "open"
+// alone: a window needs nothing else for it. One copy, as Onboard's.
+(function () {
+    const STOPS = 'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable=true]';
+    const TYPED = 'textarea, [contenteditable=true], input:not([type=checkbox]):not([type=radio]):not([type=button])';
+    const seen = x => x.isConnected && x.getClientRects().length > 0 && getComputedStyle(x).visibility !== 'hidden'
+        && (!x.checkVisibility || x.checkVisibility());
+    // The window in front
+    const front = () => {
+        let best = null, at = -1;
+        document.querySelectorAll('.pr-modal.open, [role=dialog][aria-modal=true]:not(.pr-modal)').forEach(m => {
+            const z = Number(getComputedStyle(m).zIndex) || 0;
+            if (z >= at && seen(m)) { best = m; at = z; }
+        });
+        return best;
+    };
+    // What Tab stops at, in order (of a set of radio buttons, the chosen one)
+    const stops = box => [...box.querySelectorAll(STOPS)].filter(x => !x.disabled && seen(x)
+        && (x.tabIndex >= 0 || x.isContentEditable)
+        && !(x.type === 'radio' && !x.checked && x.name && [...box.querySelectorAll('input[type=radio]')].some(o => o.name === x.name && o.checked)));
+    const into = m => {
+        const box = m.firstElementChild || m;
+        box.tabIndex = -1;
+        box.focus({ preventScroll: true });
+    };
+    // What had the focus or was pressed (Safari gives a pressed button no
+    // focus), the latest last; and what of it came before each open window
+    const trail = [], before = new Map();
+    const note = x => {
+        if (!x || x === document.body || trail[trail.length - 1] === x) return;
+        trail.push(x);
+        if (trail.length > 8) trail.shift();
+    };
+    document.addEventListener('focusin', e => note(e.target), true);
+    document.addEventListener('click', e => {
+        if (document.activeElement === document.body && e.target.closest) note(e.target.closest(STOPS));
+    }, true);
+    // Drawn again meanwhile (a table's Edit): the one in its place
+    const now = x => {
+        if (x.isConnected) return x;
+        if (x.id) return document.getElementById(x.id);
+        const a = [...x.attributes].find(y => y.name.startsWith('data-') && y.value);
+        return a ? document.querySelector(`${x.localName}[${a.name}="${CSS.escape(a.value)}"]`) : null;
+    };
+    const opened = m => {
+        before.set(m, trail.filter(x => !m.contains(x)));
+        m.setAttribute('aria-modal', 'true');
+        if (front() === m && !m.contains(document.activeElement)) into(m);
+    };
+    const closed = m => {
+        const from = before.get(m).reverse(), has = document.activeElement;
+        before.delete(m);
+        // (the page has put it somewhere itself)
+        if (has && has !== document.body && !m.contains(has) && seen(has)) return;
+        const f = front();
+        // What opened it; that gone (a menu's line), what came before it,
+        // but no text box: a phone's keyboard would open
+        const to = from.map((x, i) => i && x.matches(TYPED) ? null : now(x))
+            .find(x => x && !x.disabled && seen(x) && (!f || f.contains(x)));
+        if (to) to.focus({ preventScroll: true });
+        else if (f) into(f);
+    };
+    new MutationObserver(list => {
+        const all = new Set(list.map(r => r.target));
+        for (const x of all) if (before.has(x) && !x.classList.contains('open')) closed(x);
+        for (const x of all) {
+            if (x.classList.contains('pr-modal')) { if (x.classList.contains('open') && !before.has(x)) opened(x); }
+            // A field outlined in red: said too
+            else if (x.matches('input, select, textarea')) {
+                if (/(^|\s)(nt-bad|nt-live-bad|pr-bad|bad)(\s|$)/.test(x.className)) x.setAttribute('aria-invalid', 'true');
+                else x.removeAttribute('aria-invalid');
+            }
+        }
+    }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    let was = null;     // (in front as the key went down: one Escape closes one window)
+    window.addEventListener('keydown', e => { was = e.key === 'Escape' ? front() : null; }, true);
+    window.addEventListener('keydown', e => {
+        if (e.defaultPrevented || e.isComposing || !['Escape', 'Tab'].includes(e.key)) return;
+        const m = front();
+        if (!m) return;
+        if (e.key === 'Escape') {
+            const no = m === was && m.dataset.esc ? document.getElementById(m.dataset.esc) : null;
+            if (no && seen(no)) no.click();
+            return;
+        }
+        if (e.ctrlKey || e.altKey || e.metaKey) return;
+        // Round and round: the window's own, then an open ?'s link
+        const own = stops(m), tip = [...document.querySelectorAll('.pr-tip')].filter(seen).flatMap(stops);
+        const all = own.concat(tip), has = document.activeElement, at = all.indexOf(has);
+        let to = null;
+        if (!all.length) to = m.firstElementChild || m;
+        else if (at < 0 && !m.contains(has)) to = all[e.shiftKey ? all.length - 1 : 0];
+        else if (e.shiftKey) { if (at === 0 || has === m.firstElementChild) to = all[all.length - 1]; else if (at >= own.length) to = all[at - 1]; }
+        else if (at >= own.length - 1) to = all[(at + 1) % all.length];
+        if (!to) return;
+        e.preventDefault();
+        to.focus();
+    });
 })();
 </script>
 <!--/onboard-->

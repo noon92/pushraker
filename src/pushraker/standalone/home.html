@@ -279,7 +279,7 @@
 </div>
 <!--modals-->
 <!-- Adding a printer: its macros, with the user's say-so -->
-<div class="pr-modal" id="hm-mq" role="dialog" aria-labelledby="mq-title" style="z-index:20">
+<div class="pr-modal" id="hm-mq" role="dialog" aria-labelledby="hm-mq-title" style="z-index:20">
     <div class="pr-modal-box">
         <h3 id="hm-mq-title"></h3>
         <p id="hm-mq-text"></p>
@@ -307,7 +307,7 @@
 <div class="pr-modal pr-run" id="run" role="dialog" aria-labelledby="run-title">
     <div class="pr-modal-box">
         <h3 id="run-title">[[t:home.run.saving]]</h3>
-        <div class="pr-console" id="con"></div>
+        <div class="pr-console" id="con" tabindex="0" role="region" aria-labelledby="run-title"></div>
         <div id="rep"></div>
         <div class="pr-buttons"><button type="button" class="btn btn-secondary" id="run-close" disabled>[[t:home.run.close]]</button></div>
     </div>
