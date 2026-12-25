@@ -147,6 +147,38 @@ the method. The default depends on the printer.
 - A [template](templates.md) can use any method, whichever is chosen:
   for example, `job.time.remaining.blend`.
 
+## Maintenance reminders
+
+A printer needs some jobs done now and then, such as greasing its rails. On a
+printer's **General** tab, **Maintenance reminders** is your own list of these
+jobs, each with how often it is due. When a job is due, Pushraker sends the
+[Maintenance due](notifications.md#maintenance-due) notification.
+
+To add a job, press **+ Add reminder** and fill in:
+
+- **Job:** what has to be done, for example "Grease the rails".
+- **Every:** how often, in hours of printing or in days. The printer's or the
+  part's manual usually says.
+- **Since it was last done:** how much is on the count already, for a job done
+  a while ago. With 0, the count starts now.
+
+Then press **Add** and **Save & Apply**. The list shows each job's count, for
+example "120 of 300 hours".
+
+When you have done a job, press **Done** beside it: its count starts over at
+once, without Save & Apply. If you pressed the wrong one, press **Undo**. Undo
+is shown for a week, and what was printed in the meantime stays on the count.
+
+**How the hours are counted.** All print jobs count, canceled ones too. The time
+a print is paused doesn't. Counting starts when you add the first reminder. On
+a Klipper printer, prints made while Pushraker wasn't running are added from the
+printer's job history; clearing that history changes nothing. A Bambu Lab
+printer doesn't give its history to other programs, so prints made while
+Pushraker isn't running aren't counted there.
+
+A [backup](#backup) holds the list and the counts. Restored on another printer,
+the counts start from 0.
+
 ## Mainsail sidebar link
 
 Mainsail is one of the web interfaces for Klipper printers. Pushraker
