@@ -24,6 +24,8 @@ from .client import CLIENTS
 from .words import T, Words, words
 
 # Why a print is paused, by the printer's stage (protocol.PAUSE_STAGES)
+# The stage of a pause somebody made (ha-bambulab: paused_user)
+USER_STAGE = 16
 PAUSES = {
     17: partial(T, "bambu.pause.cover", "Front cover falling"),
     20: partial(T, "bambu.pause.nozzle_temp",
@@ -95,7 +97,7 @@ class BambuPrinter(Printer):
     status_fields = dict(Printer.status_fields, bambu=[
         "stg_cur", "print_error", "hms", "mc_remaining_time",
         "gcode_state", "stage", "ams", "vt_tray", "home_flag", "pause_hms",
-        "cfg", "job_slots"])
+        "cfg", "job_slots", "print_ids", "print_time_known"])
     # What Bambu's own people call it
     mmu_word = "AMS"
 
@@ -281,10 +283,31 @@ class BambuPrinter(Printer):
                 text = ""
             if text:
                 return text, "hms"
-        # Nothing went wrong: someone paused it (the screen, Bambu's app or
-        # slicer); a pause the file asked for is told apart before this
-        return T("bambu.pause.user",
-                 "Paused on the printer or in Bambu's app"), "user"
+        # Someone paused it (the screen, Bambu's app or slicer); a pause the
+        # file asked for is told apart before this. In any other stage the
+        # printer doesn't say why (an A1 mini, for a moment, as filament is
+        # loaded again after a failed load)
+        if stg == USER_STAGE:
+            return T("bambu.pause.user",
+                     "Paused on the printer or in Bambu's app"), "user"
+        return None
+
+    def print_ids(self, status: Dict[str, Dict[str, Any]]
+                  ) -> Dict[str, str]:
+        ids = dict((status.get("bambu") or {}).get("print_ids") or {})
+        # (the same start can be said of two prints: only a later one says
+        # something)
+        start = ids.pop("gcode_start_time", None)
+        ids.pop("name", None)
+        try:
+            ids["start"] = str(float(start))
+        except (TypeError, ValueError):
+            pass
+        return ids
+
+    def print_time_known(self, status: Dict[str, Dict[str, Any]]) -> bool:
+        return (status.get("bambu") or {}).get(
+            "print_time_known") is not False
 
     def fault_there(self, fault: Dict[str, Any],
                     status: Dict[str, Dict[str, Any]]) -> bool:

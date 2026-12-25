@@ -502,10 +502,10 @@ async def test_restart():
     got = [texts(m) for m in W.messages.values()]
     check("the print isn't there any more: ended", all(
         "print ended" in t for t in got[4:]), got)
-    c._gcode_bytes = (1000, 11000)
-    c._onemsg_begin("Benchy.gcode", True)
+    c.printer.power_loss_env_paths = ["/nonexistent"]
+    tp.STATE["virtual_sdcard"] = {"file_position": 1500, "progress": .05}
+    await event(server, tp.JobEvent.STARTED, "printing")
     c._onemsg_due = 0.
-    c._job_active = True
     await to(server, 5)
     await quiet(c)
     got = [texts(m) for m in W.messages.values()]
@@ -516,6 +516,55 @@ async def test_restart():
     c._onemsgs, c._onemsg_read = [], False
     c._onemsg_load()
     check("a damaged file: as if there were none", c._onemsgs == [])
+
+
+class Hist:
+    """The printer's job history: [(id, file, status, seconds)]."""
+
+    def __init__(self, *jobs):
+        self.jobs = jobs
+        self.cached_job_ids = [j[0] for j in jobs]
+        self.current_job_id = next(
+            (j[0] for j in jobs if j[2] == "in_progress"), None)
+
+    async def get_job(self, job_id):
+        return next(({"job_id": i, "filename": f, "status": s,
+                      "print_duration": d, "end_time": None}
+                     for i, f, s, d in self.jobs if i == job_id), None)
+
+
+async def test_connection_lost():
+    print("Another print while the printer couldn't be reached")
+    for file, status, sign in (("Boat.gcode", "completed", "✅"),
+                               ("Benchy.gcode", "completed", "✅"),
+                               ("Benchy.gcode", "interrupted", "⏹️")):
+        tp.reset_world()
+        server, c = printer()
+        first = ("1", "Benchy.gcode", "in_progress", 0)
+        server.extra_components = {"history": Hist(first)}
+        await tp.start_job(server)
+        c._onemsg_due = 0.
+        await to(server, 60, total_duration=9000)
+        await quiet(c)
+        server.extra_components = {"history": Hist(
+            ("1", "Benchy.gcode", status, 9000),
+            ("2", file, "in_progress", 0))}
+        tp.STATE["print_stats"] = tp.ps("printing", file, total_duration=300,
+                                        info={"current_layer": 2})
+        tp.STATE["virtual_sdcard"] = {"file_position": 1500, "progress": .05}
+        server.same_klipper = True
+        await server.handlers["server:klippy_ready"]()
+        await quiet(c)
+        c._onemsg_due = 0.
+        await to(server, 5, file=file)
+        await quiet(c)
+        got = [texts(m) for m in W.messages.values()]
+        check(f"{'the same file' if file[1] == 'e' else 'another file'}, "
+              f"the first {status}: the first one's message says how it "
+              "ended, the second has its own", len(got) == 4
+              and all(sign in t and "5%" not in t for t in got[:2])
+              and all("5%" in t for t in got[2:]), got)
+        await c.close()
 
 
 async def test_choices():
@@ -627,6 +676,7 @@ async def main():
     await test_ends()
     await test_trouble()
     await test_restart()
+    await test_connection_lost()
     await test_choices()
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0

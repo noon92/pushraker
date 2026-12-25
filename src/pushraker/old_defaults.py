@@ -145,7 +145,8 @@ OLD_TEXTS: Dict[str, Dict[str, Tuple[str, ...]]] = {
         "title": (
             "55b006a63b1279df",),
         "contents": (
-            "192fe62c2589a744", "0132dbbd6754ee88",)},
+            "192fe62c2589a744", "0132dbbd6754ee88",
+            "817c5a607e7ebe23",)},
     "driver_hot": {
         "contents": (
             "8072f703ae3e7adb",)},

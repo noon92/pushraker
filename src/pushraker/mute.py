@@ -43,9 +43,6 @@ PASS_ROWS = ("chamber_fault", "dryer_fault", "test")
 MUTED_ROWS = ("macro",)
 # After the print: its own end is the last that isn't told
 END_ROWS = ("complete", "cancelled", "bed_cooled")
-# Two looks at the same print's start (before and after a restart) differ
-# by less than this many seconds
-SAME_PRINT = 180.
 
 RX_KEY = re.compile(r"[0-9a-f]{32}")
 CODE_MAX = 40          # a code's length as typed
@@ -137,8 +134,8 @@ def new_key() -> str:
 
 
 def load(path: str) -> Optional[Dict[str, Any]]:
-    """What was kept: {"key", "file", "start" (epoch s, when the print
-    began), "muted", "ended"}; None without a usable one."""
+    """What was kept: {"key", "print" (which print: whichprint's id),
+    "file", "muted", "ended"}; None without a usable one."""
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
@@ -147,12 +144,9 @@ def load(path: str) -> Optional[Dict[str, Any]]:
     if not isinstance(data, dict) or not RX_KEY.fullmatch(
             str(data.get("key") or "")):
         return None
-    try:
-        start = float(data.get("start") or 0.)
-    except (TypeError, ValueError):
-        start = 0.
     return {"key": str(data["key"]), "file": str(data.get("file") or ""),
-            "start": start, "muted": data.get("muted") is True,
+            "print": str(data.get("print") or ""),
+            "muted": data.get("muted") is True,
             "ended": data.get("ended") is True}
 
 
@@ -170,23 +164,10 @@ def save(path: str, state: Optional[Dict[str, Any]]) -> None:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({k: state.get(k) for k in
-                       ("key", "file", "start", "muted", "ended")}, f)
+                       ("key", "print", "file", "muted", "ended")}, f)
         os.replace(tmp, path)
     except OSError:
         pass
-
-
-def same_print(kept: Optional[Dict[str, Any]], filename: str,
-               start: Optional[float]) -> bool:
-    """Whether the print found running (after a restart) is the one that
-    was kept: the same file, begun at the same time. start: None when
-    the printer doesn't say how long the print has been going (then the
-    file decides)."""
-    if not kept or kept.get("ended") or kept.get("file") != filename:
-        return False
-    if start is None or not kept.get("start"):
-        return True
-    return abs(float(kept["start"]) - start) < SAME_PRINT
 
 
 # ---- the page a Mute this print button opens ---------------------------
