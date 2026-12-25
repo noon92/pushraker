@@ -619,6 +619,7 @@ def read_3mf(path: str, plate: int = 0) -> Dict[str, Any]:
             except ValueError:
                 pass
             used_m = 0.
+            grams: Dict[int, float] = {}
             fils = []
             for attrs in re.findall(r"<filament ([^>]*)/>", blk):
                 a = dict(re.findall(r'(\w+)="([^"]*)"', attrs))
@@ -626,9 +627,23 @@ def read_3mf(path: str, plate: int = 0) -> Dict[str, Any]:
                     used_m += float(a.get("used_m") or 0)
                 except ValueError:
                     pass
+                try:
+                    # (a filament on both nozzles is listed for each)
+                    n = int(a.get("id") or 0) - 1
+                    if 0 <= n < 256:
+                        grams[n] = grams.get(n, 0.) + float(
+                            a.get("used_g") or 0)
+                except ValueError:
+                    pass
                 fils.append(a)
             if used_m:
                 meta["filament_total"] = round(used_m * 1000., 1)
+            if any(grams.values()):
+                # By the slicer's filament, as Moonraker has them: 0 for
+                # one this plate doesn't use
+                meta["filament_weights"] = [
+                    round(grams.get(i, 0.), 2)
+                    for i in range(max(grams) + 1)]
             if fils:
                 meta["filament_type"] = ";".join(a.get("type", "")
                                                  for a in fils)

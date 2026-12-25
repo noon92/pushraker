@@ -830,7 +830,10 @@ What every Bambu printer has is the connector's `BambuPrinter`
 macros, the Klipper console, the Mainsail link and HelixScreen),
 `mmu_units()` (the AMS), `pause_reason()`, `fault_there()` (whether a
 fault is still reported: Repeat until dealt with ends when it isn't), `fault_row()` (an AMS spool
-taken over), `cameras()`/`snapshot()` (port 6000), `time_methods`/
+taken over), `own_spools()` (what the AMS says is left, for Not enough
+filament and Spool running low: `spools.py`, the shape in
+`printers.Printer`) and `spool_notes()` (what the two need, for their rows
+on the page), `cameras()`/`snapshot()` (port 6000), `time_methods`/
 `left_seconds()`, `mmu_word = "AMS"`. A model with no harness gets it as
 is (the connector's `FALLBACK`, `printers.detect`). A harness
 (`harnesses/bambu_a1/`) subclasses it for what its models add or change:
@@ -848,7 +851,9 @@ is (the connector's `FALLBACK`, `printers.detect`). A harness
 | Errors | `print.hms`: a list of {attr, code}; the code `HMS_<attr hex>_<code hex>` in groups of 4; severity = code >> 16 (1 fatal, 2 serious, 3 common, 4 info). `print.print_error`: one number, written `XXXX_XXXX`. Texts: `hms_en.json.gz` (ha-bambulab, MIT). |
 | Runout with a matching spool | `HMS_1200_2300_0003_0001` ("…filament has run out. Purging the old filament…") then `…_0003_0002` ("…automatically switched to the slot with the same filament"): no pause. Runout at the end-of-print unload: `HMS_1200_2200_0003_0001`, no pause either. |
 | Failed load | `print_error` 0x12008006 ("Unable to feed filament into the extruder…"), PAUSE. |
-| AMS | `print.ams.ams[].tray[]`: `tray_type`, `tray_color` (RRGGBBAA), `remain` (%, only with RFID spools), `tray_now` (255 = none; else unit × 4 + tray). A BMCU reports itself as an AMS Lite. `hw_switch_state`: the toolhead's filament sensor. |
+| AMS | `print.ams.ams[].tray[]`: `tray_type`, `tray_color` (RRGGBBAA), `remain` (% of `tray_weight` grams, whole numbers, only with RFID spools: `tag_uid` not all zeros; others say 100, 0 or -1, and 0 with a tag means not measured), `remain_g` (newer firmware: grams), `tray_now` (255 = none; else unit × 4 + tray). A BMCU reports itself as an AMS Lite. `hw_switch_state`: the toolhead's filament sensor. |
+| AMS amounts (from Bambu Studio's source, not seen on a printer) | Good only with "Update remaining capacity" on: `home_flag` bit 7, `cfg` bit 17 on newer firmware. A unit's `info` (hex), bits 30 and 31: 1 accurate, 0 a coarse estimate; Bambu Studio compares only accurate ones with a print's need, 5 % either way. `state` bits 5 to 7: still being read. |
+| Which slot a print uses | `ams_mapping` in the `project_file` command that starts it, repeated once on the report topic: by slicer filament, unit × 4 + tray, -1 unused, 16 to 23 an AMS HT. Newer firmware also has `mapping` in the status: unit × 256 + tray, 65535 unused. |
 | Job file | Implicit FTPS on 990 (`bblp` + access code; data connections reuse the control connection's TLS session). The job is `print.gcode_file` (e.g. `Cube.gcode.3mf`) at the SD card's top level; `/cache` holds plate G-code. A `.gcode.3mf` has `Metadata/plate_N.gcode`, `plate_N.png`, `slice_info.config` (prediction, weight, filament used per slot, objects). |
 | G-code | Layers: `; CHANGE_LAYER`; the slicer's pause: `M400 U1`. Machine start/end G-code is baked into each file by the slicer (no macros on the printer). |
 | Camera | A1/P1: TLS on 6000, an 80-byte login (`bblp` + access code), then JPEG frames behind a 16-byte header (about 1680×1080 on the A1 mini). X1/H2/P2S: RTSPS on 322 when LAN liveview is on. |
