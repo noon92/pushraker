@@ -1345,6 +1345,9 @@ class TemplateError(Exception):
     """A template that can't be read or run: the message says where."""
 
 
+# (kept: a condition is looked at every few seconds. A text with a
+# mistake isn't: its message comes in the language of the moment)
+@functools.lru_cache(maxsize=64)
 def compile_template(text: str) -> jinja2.Template:
     try:
         tpl = ENV.from_string(_tag_lines(text))
