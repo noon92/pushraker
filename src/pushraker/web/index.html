@@ -4420,7 +4420,12 @@ window.Restore = {
             editing.when = field('when').get();
             editing.evaluate = el('pr-check').value;
             editing.repeat = el('pr-repeat').value;
-            editing.repeat_minutes = Math.max(1, Math.min(1440, parseInt(el('pr-rmin').value, 10) || 10));
+            // As typed: one out of range is said (showErrors), not replaced.
+            // While another choice hides the box, the last one that fits
+            const rmin = el('pr-rmin').value.trim();
+            if (minutesOk(rmin)) editing.repeat_minutes = Number(rmin);
+            else if (editing.repeat === 'minutes') editing.repeat_minutes = rmin;
+            else if (!minutesOk(editing.repeat_minutes)) editing.repeat_minutes = state.meta.custom_default.repeat_minutes;
             el('pr-rmin-wrap').style.display = editing.repeat === 'minutes' ? '' : 'none';
             el('pr-data-title').textContent = editing.name || T('edit.js1.title_new');
         }
@@ -4431,17 +4436,18 @@ window.Restore = {
         clearTimeout(previewTimer);
         previewTimer = setTimeout(preview, 400);
     }
+    const minutesOk = v => /^\d+$/.test(v) && v >= 1 && v <= 1440;
     // The box each field is typed in (to outline when Done can't take it)
     function fieldBox(f) {
         return f === 'name' ? el('pr-cname-wrap') : f === 'when' ? (whenView ? el('pr-cm-when') : el('pr-when'))
-            : f === 'title' ? el('pr-t-title') : f === 'topic' ? el('pr-topic')
+            : f === 'title' ? el('pr-t-title') : f === 'topic' ? el('pr-topic') : f === 'repeat_minutes' ? el('pr-rmin')
             : (cmView ? el('pr-cm-host') : el('pr-data-text'));
     }
     let previewMsgs = [];
     // Fields typed in (or all, once Save was pressed): a blank one isn't
     // marked wrong before then
     let touched = new Set();
-    const FIELDS = ['name', 'when', 'title', 'contents', 'topic'];
+    const FIELDS = ['name', 'when', 'title', 'contents', 'topic', 'repeat_minutes'];
     function showErrors(r) {
         const err = el('pr-data-err');
         const msgs = [], bad = new Set();
@@ -4462,6 +4468,7 @@ window.Restore = {
             const nameBad = !RX_CUSTOM_NAME.test(editing.name) ? TH('edit.js1.err.name')
                 : customs.some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase()) ? TH('edit.js1.err.name_taken') : '';
             if (nameBad) add('name', nameBad, true);
+            if (editing.repeat === 'minutes' && !minutesOk(editing.repeat_minutes)) add('repeat_minutes', TH('edit.js1.err.minutes'));
             // State: what the condition is now (empty: never true)
             const st = !editing.when.trim() ? false : r && typeof r.when_now === 'boolean' ? r.when_now : null;
             el('pr-now').innerHTML = st === null ? '' : slots(TH('edit.js1.state'), { value: `<b class="${st ? 'yes' : 'no'}">${st ? TH('edit.js1.state_true') : TH('edit.js1.state_false')}</b>` });
@@ -4476,7 +4483,7 @@ window.Restore = {
         err.style.display = visible.length ? '' : 'none';
     }
     // What a preview is of, and the last one whose mistakes were read
-    const previewKey = () => JSON.stringify([editing.key, editing.name, editing.title, editing.contents, editing.when, editing.topic]);
+    const previewKey = () => JSON.stringify([editing.key, editing.name, editing.title, editing.contents, editing.when, editing.topic, editing.repeat, editing.repeat_minutes]);
     let previewOf = '';
     async function preview() {
         const r = await previewCheck();
@@ -4898,7 +4905,10 @@ window.Restore = {
         editorChanged();
         const id = Number(editing.key.slice(7));
         const c = customById(id);
-        if (!RX_CUSTOM_NAME.test(editing.name) || customs.some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase())) {
+        if (!RX_CUSTOM_NAME.test(editing.name) || customs.some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase())
+            || (editing.repeat === 'minutes' && !minutesOk(editing.repeat_minutes))) {
+            // (said even when the preview has no answer)
+            showErrors(null);
             preview();
             return false;
         }

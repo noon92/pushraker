@@ -4279,6 +4279,11 @@ msgctxt "edit.js1.err.name_taken"
 msgid "Name: another custom notification has that name."
 msgstr ""
 
+#. Notification editor: a red message about the box of Send: every # minutes.
+msgctxt "edit.js1.err.minutes"
+msgid "Minutes: 1 to 1440."
+msgstr ""
+
 #. Notification editor, under When: what the condition is at this moment. {value}: "True" or "False".
 msgctxt "edit.js1.state"
 msgid "State: {value}"
