@@ -66,6 +66,9 @@ SLOTS_FOR = 600.
 # An HMS message belongs to a pause when it came within this long of it
 # (seconds)
 HMS_NEAR = 30.
+# A print's end first heard of within this long of the last message before
+# it was seen, connection lost or not (seconds)
+SEEN = 60.
 # Printing hasn't begun: the layer, percentage and time left reported are
 # still the last print's
 BEFORE = ("PREPARE", "SLICING")
@@ -101,9 +104,12 @@ def _merge(into: Dict[str, Any], new: Dict[str, Any]) -> None:
 
 
 def _full_status(p: Dict[str, Any]) -> bool:
-    """The answer to a pushall: everything, not only what changed."""
+    """The answer to a pushall: everything, not only what changed. Its
+    "msg" is 0, as an X1's, which always sends everything, is or has none
+    (ha-bambulab). A message with only what changed has 1, and can have
+    these two fields all the same."""
     return p.get("command") == "push_status" and "gcode_state" in p and \
-        "nozzle_temper" in p
+        "nozzle_temper" in p and not _num(p.get("msg"))
 
 
 def _bits(v: Any) -> Optional[int]:
@@ -205,6 +211,10 @@ class Job:
         self.status = "in_progress"
         self.printing_since: Optional[float] = None
         self.printed = 0.            # seconds in RUNNING, not paused
+        # Whether all of it was seen, so that `printed` is its print time;
+        # and whether its end was, so that `end` is when it ended
+        self.whole = True
+        self.end_seen = True
         self.meta: Dict[str, Any] = {}
         # The last print's progress, still reported (PROGRESS): not this
         # one's until another value comes
@@ -240,8 +250,10 @@ class Job:
         end = self.end or now
         return {"job_id": self.id, "filename": self.filename,
                 "status": self.status, "start_time": self.start,
-                "end_time": self.end, "total_duration": end - self.start,
+                "end_time": self.end if self.end_seen else None,
+                "total_duration": end - self.start,
                 "print_duration": self.print_duration(end),
+                "print_time_known": self.whole,
                 "filament_used": 0., "metadata": dict(self.meta),
                 "exists": True}
 
@@ -320,6 +332,8 @@ class BambuClient:
         self.raw: Dict[str, Any] = {}
         self.version: Dict[str, Any] = {}
         self._heard = 0.
+        # (the same by the clock, which goes on while this machine sleeps)
+        self._heard_at = 0.
         self._full = asyncio.Event()
         self._sent: Dict[str, Dict[str, Any]] = {}
         self._subscribed = False
@@ -340,8 +354,10 @@ class BambuClient:
         self._slots: Optional[List[Any]] = None
         self._slots_at = 0.
         self._paused_at: Optional[float] = None
-        # Connected again: the first full status can be another job's
+        # Connected again: the first full status can be another job's.
+        # How things were when last heard of (_lost)
         self._rejoin = False
+        self._before = {"at": 0., "pct": 0., "layer": 0., "left": 0.}
         # What the printer reports, handled one at a time (_work)
         self._queue: "asyncio.Queue[Any]" = asyncio.Queue()
         self._worker: Optional[asyncio.Task] = None
@@ -942,6 +958,15 @@ class BambuClient:
         was = self.connected.is_set()
         self.connected.clear()
         self._rejoin = True
+        if was:
+            job = self.jobs[-1] if self.jobs else None
+            pct, layer, left = (0. if job is None or k in job.stale else
+                                _num(self.raw.get(k)) for k in (
+                                    "mc_percent", "layer_num",
+                                    "mc_remaining_time"))
+            self._before = {
+                "at": self._heard_at,
+                "pct": pct, "layer": layer, "left": left * 60.}
         if was and self.on_disconnect:
             try:
                 await self.on_disconnect()
@@ -960,6 +985,7 @@ class BambuClient:
     def _report(self, body: Dict[str, Any]) -> None:
         """One message from the printer (in the event loop)."""
         self._heard = time.monotonic()
+        self._heard_at = time.time()
         info = body.get("info")
         if isinstance(info, dict) and info.get("command") == "get_version":
             self.version = {str(m.get("name")): m.get("sw_ver")
@@ -1095,9 +1121,10 @@ class BambuClient:
                  was: Dict[str, Any]) -> Job:
         r = self.raw
         state = str(r.get("gcode_state") or "")
-        # (the one before is over, whether its end was seen or not)
+        # (the one before is over, and how it ended nobody saw: said to be
+        # nothing, rather than an error)
         if self.jobs and self.jobs[-1].status == "in_progress":
-            self._end_job(self.jobs[-1], now, "interrupted")
+            self._end_unseen(self.jobs[-1], now, "")
         name = self._job_name(p)
         self._job_n += 1
         job = Job(self._job_n, name, now)
@@ -1147,6 +1174,27 @@ class BambuClient:
         job.end, job.status = now, status
         job.release()
 
+    def _end_unseen(self, job: Job, now: float, status: str) -> None:
+        """A job that was over when the printer could be reached again:
+        when it ended isn't known. Its print time (for counting only) goes
+        on for no more than was left."""
+        at = self._before["at"]
+        if now - at > SEEN:
+            job.whole = job.end_seen = False
+            now = max(job.printing_since or 0.,
+                      min(now, at + self._before["left"]))
+        self._end_job(job, now, status)
+
+    def _went_back(self, state: str) -> bool:
+        """Connected again: it isn't as far as before the connection was
+        lost, so this is another print, of the same file. (Its layer alone
+        doesn't say: printed object by object it goes back.)"""
+        r, was = self.raw, self._before
+        pct, layer = (0. if state in BEFORE else _num(r.get(k))
+                      for k in ("mc_percent", "layer_num"))
+        return pct < was["pct"] and (
+            layer < was["layer"] or was["pct"] - pct >= 5)
+
     def _track_job(self, p: Dict[str, Any], was: Dict[str, Any],
                    full: bool) -> None:
         r, now = self.raw, time.time()
@@ -1154,25 +1202,32 @@ class BambuClient:
         job = self.jobs[-1] if self.jobs else None
         running = job is not None and job.status == "in_progress"
         active = state in ("PREPARE", "SLICING", "RUNNING", "PAUSE")
-        rejoined = full and self._rejoin
-        if rejoined:
-            self._rejoin = False
-        if running and active:
+        if self._rejoin and not full:
+            return      # (nothing is told from a part of the status)
+        rejoined, self._rejoin = self._rejoin, False
+        # (long enough to have missed something)
+        missed = rejoined and now - self._before["at"] > SEEN
+        if running and rejoined:
             ids = self._job_ids(p)
-            if rejoined and any(job.ids.get(k, v) != v
-                                for k, v in ids.items()):
+            if not active and not r.get("gcode_file"):
+                ids.pop("name", None)   # (over: only its project's name)
+            if any(job.ids.get(k, v) != v for k, v in ids.items()) or \
+                    active and self._went_back(state):
                 # Another print was started while disconnected (as far in
-                # as it says; how the one before ended, nobody saw)
+                # as it says, or over too)
                 log.info("[pushraker] %s: another print started while "
                          "disconnected", self.host)
                 self._state = state
                 job = self._new_job(now, p, {})
+                job.whole = state in BEFORE or not missed
+                job.ids = ids
                 if state == "RUNNING":
                     job.printing_since = now
-                job.ids = ids
+                elif not active:
+                    self._over(job, now, state, True)
                 return
-            if not self._rejoin:
-                job.ids = {**job.ids, **ids}
+        if running and active:
+            job.ids = {**job.ids, **self._job_ids(p)}
             name = self._job_name(p)
             if name and name != job.filename and (
                     not job.filename or state in BEFORE):
@@ -1194,22 +1249,37 @@ class BambuClient:
         if active and not running:
             # (joined mid-job: a job all the same, from now)
             job = self._new_job(now, p, was if old else {})
+            job.whole = state in BEFORE or bool(old) and not missed
             job.ids = self._job_ids(p)
+        elif running and active and missed:
+            job.whole = False   # (paused or resumed, nobody knows when)
         if job is None:
+            return
+        if job.status == "in_progress" and state in ("FINISH", "FAILED",
+                                                     "IDLE") and old:
+            self._over(job, now, state, rejoined)
             return
         if job.printing_since and state != "RUNNING":
             job.printed += now - job.printing_since
             job.printing_since = None
         if state == "RUNNING" and not job.printing_since:
             job.printing_since = now
-        if job.status == "in_progress" and state in ("FINISH", "FAILED",
-                                                     "IDLE") and old:
-            err = int(_num(r.get("print_error")))
-            self._end_job(job, now, "completed" if state == "FINISH" else (
-                "cancelled" if state == "IDLE" or not err or
-                err in bp.CANCEL_ERRORS else "error"))
-            if job.status == "error":
-                job.error = err
+
+    def _over(self, job: Job, now: float, state: str, unseen: bool) -> None:
+        """The job ended, as the printer's state has it; `unseen`: while
+        it couldn't be reached."""
+        err = int(_num(self.raw.get("print_error")))
+        status = "completed" if state == "FINISH" else (
+            # (idle after a time nobody saw it, switched off maybe)
+            "" if state == "IDLE" and unseen else
+            "cancelled" if state == "IDLE" or not err or
+            err in bp.CANCEL_ERRORS else "error")
+        if unseen:
+            self._end_unseen(job, now, status)
+        else:
+            self._end_job(job, now, status)
+        if status == "error":
+            job.error = err
 
     def _job_progress(self, job: Job, p: Dict[str, Any], state: str) -> None:
         """One message of the job running: whether its progress is this
@@ -1371,6 +1441,8 @@ class BambuClient:
                           else "", model=self.model_name,
                           serial=self.serial, firmware=self.version,
                           pause_hms=self._pause_hms(),
+                          print_ids=dict(job.ids) if job else {},
+                          print_time_known=job is None or job.whole,
                           job_slots=job.slots if job is not None and
                           job.status == "in_progress" else None),
         }
