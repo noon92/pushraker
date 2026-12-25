@@ -23751,20 +23751,6 @@ msgctxt "srv.svc.warn.matrix"
 msgid "Use a room without encryption: Pushraker can't encrypt."
 msgstr "pa' So'be'lu'bogh yIlo': So'laHbe' Pushraker."
 
-#. Custom notifications, Load example: why a line can't be chosen, after it in brackets: the printer has none.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.example.no_chamber"
-msgid "no chamber sensor"
-msgstr "pa' Hoqra' Hutlh"
-
-#. Custom notifications, Load example: why a line can't be chosen, after it in brackets.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.example.unknown"
-msgid "the printer isn't connected"
-msgstr "rarbe' ghItlhwI'"
-
 #. Load example: a line of the new notification's text. {time} is a time such as 2h 05m, {eta} a clock time.
 # Machine translated.
 #, fuzzy
@@ -23971,30 +23957,23 @@ msgstr "{time} noHlu', ETA {eta}"
 #. Custom notifications, Load example: a line of the drop-down.
 # Machine translated.
 #, fuzzy
-msgctxt "srv.example.night"
-msgid "The print finished during the night"
-msgstr "ramDaq rIn ghItlh"
+msgctxt "srv.example.morning"
+msgid "In the morning: a print is done"
+msgstr "po: ghItlh rIn"
 
 #. Load example: the new notification's title. {printer} is the printer's name.
 # Machine translated.
 #, fuzzy
-msgctxt "srv.example.night.title"
-msgid "🔔 {printer} finished during the night"
-msgstr "🔔 {printer}: ramDaq rIn"
+msgctxt "srv.example.morning.title"
+msgid "🔔 {printer} print is done"
+msgstr "🔔 {printer}: ghItlh rIn"
 
-#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields. send = false is code (not translated).
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
 # Machine translated.
 #, fuzzy
-msgctxt "srv.example.night.note"
-msgid "When is true at the end of every print. From 7:00 to 23:00, send = false stops the notification. For another time, change 7 and 23."
-msgstr "rInDI' Hoch ghItlh, vIt When. 7:00 - 23:00: ngeHbe'moH send = false. poH latlh DaneHchugh 7 23 je yIchoH."
-
-#. Load example: a line of the new notification's text. {time} is a time such as 9h 41m.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.example.night.text"
-msgid "Print time: {time}"
-msgstr "ghItlh poH: {time}"
+msgctxt "srv.example.morning.note"
+msgid "Sent at 7:00 when the last print is complete, once for each print: one that finished during the night doesn't wake you. For another hour, change 7 in When."
+msgstr "7:00 ngeHlu' rInchugh ghItlh Qav, wa' ghItlh wa'logh: ram rInDI' ghItlh, SoH vemmoHbe'. latlh rep DaneHchugh 7 yIchoH When."
 
 #. Custom notifications, Load example: a line of the drop-down.
 # Machine translated.
@@ -24443,13 +24422,6 @@ msgstr "3 tup 0.6 jenqu' Obico mI' ngeHlu'. ghorgh: cha' yIchoH."
 msgctxt "srv.example.obico.text"
 msgid "Obico's score: {score}"
 msgstr "Obico mI': {score}"
-
-#. Load example, in brackets after a line that can't be used: the Obico plugin isn't set up for this printer.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.example.no_obico"
-msgid "needs the Obico plugin"
-msgstr "Obico chel'a' poQ"
 
 #. A plugin's Settings: the switch at the top.
 # Machine translated.

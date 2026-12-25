@@ -3434,12 +3434,11 @@ window.Restore = {
     // ...with a condition ({condition})
     const EVALUATE_WHEN = { layer: TH('custom.js1.at_when.layer'), tool: TH('custom.js1.at_when.tool'), object: TH('custom.js1.at_when.object'),
         excluded: TH('custom.js1.at_when.excluded'), progress: TH('custom.js1.at_when.progress'), console: TH('custom.js1.at_when.console') };
-    // Load example: ready-made ones (examples.py), greyed out where this
-    // printer lacks what one needs
+    // Load example: ready-made ones, those for this printer (examples.py)
     const exampleMenu = () => {
         const list = state.meta.custom_examples || [];
         return !list.length ? '' : `<select class="nt-input" id="nt-example" aria-label="${TH('custom.js1.example')}"><option value="">${TH('custom.js1.example')}</option>`
-            + list.map(x => `<option value="${esc(x.id)}"${x.off ? ' disabled' : ''}>${esc(x.label + (x.off ? ' (' + x.off + ')' : ''))}</option>`).join('') + '</select>';
+            + list.map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('') + '</select>';
     };
     // Custom notifications' rows, and ➕ Add
     function renderCustomRows() {
@@ -3484,7 +3483,7 @@ window.Restore = {
         if (el('nt-example')) el('nt-example').onchange = e => {
             const x = (state.meta.custom_examples || []).find(o => o.id === e.target.value);
             e.target.value = '';
-            if (!x || x.off) return;
+            if (!x) return;
             const set = JSON.parse(JSON.stringify(x.set)), name = set.name;
             for (let n = 2; customs.some(c => c.name.toLowerCase() === set.name.toLowerCase()); n++) set.name = name + '_' + n;
             start(set);

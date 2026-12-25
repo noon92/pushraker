@@ -178,7 +178,7 @@ async def test_every_text():
     print("Every stock text and example")
     server, c, _ = await component()
     texts = [(k, k, *defaults.default(k), "") for k in st.TEMPLATE]
-    for e in examples.examples(CAVITY):
+    for e in examples.examples(CAVITY, True):
         s = e["set"]
         ev = s.get("evaluate", "poll")
         texts.append(("example " + e["id"], "custom_x" + (

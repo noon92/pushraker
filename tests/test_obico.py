@@ -1034,8 +1034,8 @@ async def test_shown():
     env = await c._env()
     check("not set up: neither notification, no values, no example",
           set(ob.ROWS) <= env.rows_missing and c._obico.values() == {})
-    ex = {x["id"]: x for x in pn.cfgmod.examples.examples("", True, False)}
-    check("...the example greyed out, and why", "Obico" in ex["obico"]["off"])
+    ex = {x["id"]: x for x in pn.cfgmod.examples.examples("", False)}
+    check("...the example isn't in the list", "obico" not in ex)
     s = fake.Server()
     p = s.add(1, "U1")
     p.start(7)

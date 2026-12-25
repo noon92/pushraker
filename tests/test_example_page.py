@@ -59,10 +59,10 @@ def test_u1(url, p):
         I.tab(pg, "custom")
         shot(pg, "examples-tab-1200")
         got = pg.evaluate(OPTIONS)
-        check("Load example, then the ten, and Obico's greyed out without its plugin",
-              got[0][1] == "Load example" and len(got) == 12
-              and [o[0] for o in got if o[2]] == ["obico"], got)
-        got = [o for o in got if not o[2]]
+        check("Load example, then the ten: no line for Obico without its "
+              "plugin, none greyed out", got[0][1] == "Load example"
+              and len(got) == 11 and "obico" not in [o[0] for o in got]
+              and not any(o[2] for o in got), got)
         a, i, x = pg.evaluate(ROW)
         check("the three on one line, level, Load example last and a bit "
               "apart", abs(a[2] - x[2]) <= 1 and abs(a[3] - x[3]) <= 1
@@ -130,10 +130,10 @@ def test_p1s(url, p):
     try:
         pg = opened(b, url, 1200)
         I.tab(pg, "custom")
-        off = [o for o in pg.evaluate(OPTIONS) if o[2] and o[0] != "obico"]
-        check("only the chamber's is greyed out, with why", off == [[
-            "chamber", "The chamber has been above 60° for 3 minutes "
-            "(no chamber sensor)", True]], off)
+        got = pg.evaluate(OPTIONS)
+        check("the chamber's isn't in the list, the nine others are",
+              len(got) == 10 and "chamber" not in [o[0] for o in got]
+              and not any(o[2] for o in got), got)
         load(pg, "nozzle")
         check("another one opens, no error", not pg.evaluate(EDITOR)[5],
               pg.evaluate(EDITOR))

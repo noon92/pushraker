@@ -17040,16 +17040,6 @@ msgctxt "srv.svc.warn.matrix"
 msgid "Use a room without encryption: Pushraker can't encrypt."
 msgstr ""
 
-#. Custom notifications, Load example: why a line can't be chosen, after it in brackets: the printer has none.
-msgctxt "srv.example.no_chamber"
-msgid "no chamber sensor"
-msgstr ""
-
-#. Custom notifications, Load example: why a line can't be chosen, after it in brackets.
-msgctxt "srv.example.unknown"
-msgid "the printer isn't connected"
-msgstr ""
-
 #. Load example: a line of the new notification's text. {time} is a time such as 2h 05m, {eta} a clock time.
 msgctxt "srv.example.left"
 msgid "{time} left, ETA {eta}"
@@ -17196,23 +17186,18 @@ msgid "Estimated {time}, ETA {eta}"
 msgstr ""
 
 #. Custom notifications, Load example: a line of the drop-down.
-msgctxt "srv.example.night"
-msgid "The print finished during the night"
+msgctxt "srv.example.morning"
+msgid "In the morning: a print is done"
 msgstr ""
 
 #. Load example: the new notification's title. {printer} is the printer's name.
-msgctxt "srv.example.night.title"
-msgid "🔔 {printer} finished during the night"
+msgctxt "srv.example.morning.title"
+msgid "🔔 {printer} print is done"
 msgstr ""
 
-#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields. send = false is code (not translated).
-msgctxt "srv.example.night.note"
-msgid "When is true at the end of every print. From 7:00 to 23:00, send = false stops the notification. For another time, change 7 and 23."
-msgstr ""
-
-#. Load example: a line of the new notification's text. {time} is a time such as 9h 41m.
-msgctxt "srv.example.night.text"
-msgid "Print time: {time}"
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+msgctxt "srv.example.morning.note"
+msgid "Sent at 7:00 when the last print is complete, once for each print: one that finished during the night doesn't wake you. For another hour, change 7 in When."
 msgstr ""
 
 #. Custom notifications, Load example: a line of the drop-down.
@@ -17533,11 +17518,6 @@ msgstr ""
 #. Load example, "Obico's failure score stays high": the text. {score} is a number from 0 to 1.
 msgctxt "srv.example.obico.text"
 msgid "Obico's score: {score}"
-msgstr ""
-
-#. Load example, in brackets after a line that can't be used: the Obico plugin isn't set up for this printer.
-msgctxt "srv.example.no_obico"
-msgid "needs the Obico plugin"
 msgstr ""
 
 #. A plugin's Settings: the switch at the top.

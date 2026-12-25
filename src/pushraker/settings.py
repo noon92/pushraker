@@ -8093,7 +8093,7 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         "title_max": TITLE_MAX, "contents_max": CONTENTS_MAX,
         "custom_default": CUSTOM_DEFAULT, "custom_max": CUSTOM_MAX,
         "custom_examples": examples.examples(
-            env.chamber, env.known, "print_failure" not in env.rows_missing),
+            env.chamber, "print_failure" not in env.rows_missing),
         # A new install's (the Stock notifications tab's guide card)
         "filament_default": {k: defaults()[k] for k in (
             "filament_low_percent", "filament_low_grams", "filament_unknown")},

@@ -28,10 +28,11 @@ MINUTE = 60.
 UTC = datetime.timezone.utc
 NOON = datetime.datetime(2026, 12, 25, 12, 0, tzinfo=UTC).timestamp()
 NIGHT = datetime.datetime(2026, 12, 26, 2, 30, tzinfo=UTC).timestamp()
+MORNING = datetime.datetime(2026, 12, 26, 7, 0, tzinfo=UTC).timestamp()
 
 
 def example(ident, chamber=CAVITY):
-    return next(e for e in examples.examples(chamber) if e["id"] == ident)
+    return next(e for e in examples.examples(chamber or CAVITY, True) if e["id"] == ident)
 
 
 class Print:
@@ -222,33 +223,32 @@ async def test_times():
     await p.go(5 * MINUTE)
     check("...a print of 9 hours: not sent", not p.log, p.log)
 
-    p = await Print().new("night", clock=NIGHT)
+    p = await Print().new("morning", clock=NIGHT)
     await p.start()
-    await p.go(30 * MINUTE)
-    check("still printing at night: nothing yet", not p.log, p.log)
     await p.end()
     await p.go(60 * MINUTE)
-    await once("The print finished during the night", p,
-               "U1 finished during the night", ("Print time: 30m",))
-    p = await Print().new("night", clock=NOON)
-    await p.start()
-    await p.end()
-    p.at = NIGHT
-    await p.go(30 * MINUTE)
-    check("...finished at noon: not sent, nor when night comes", not p.log,
-          p.log)
-    # Klipper goes away for a while in the night, the print long over
-    await p.server.handlers[
-        "server:klippy_shutdown"]()
-    await p.go(2 * MINUTE)
-    await p.server.handlers["server:klippy_ready"]()
-    await p.go(2 * MINUTE)
-    check("...nor when the printer was away for a while then", not p.log,
-          p.log)
-    p = await Print().new("night", clock=NIGHT)
+    check("finished at night: nothing yet", not p.log, p.log)
+    p.at = MORNING - 2 * MINUTE
+    await p.go(MINUTE)
+    check("...nor just before 7", not p.log, p.log)
+    await p.go(5 * MINUTE)
+    await once("In the morning: a print is done", p, "U1 print is done",
+               ("Benchy",))
+    await p.go(70 * MINUTE)
+    p.at = MORNING + 24 * 60 * MINUTE
+    await p.go(5 * MINUTE)
+    check("...not again the next morning", len(p.log) == 1, p.sent())
+    p = await Print().new("morning", clock=NIGHT)
     await p.start()
     await p.end(T.JobEvent.CANCELLED, "cancelled")
+    p.at = MORNING
+    await p.go(5 * MINUTE)
     check("...a print canceled at night: not sent", not p.log, p.log)
+    p = await Print().new("morning", clock=NIGHT)
+    await p.start()
+    p.at = MORNING
+    await p.go(5 * MINUTE)
+    check("...one still printing at 7: not sent", not p.log, p.log)
 
 
 async def test_lasting():
@@ -395,20 +395,20 @@ async def test_asa():
 
 def test_list():
     print("The list")
-    got = examples.examples(CAVITY)
+    got = examples.examples(CAVITY, True)
     check("eleven, in the order decided", [e["label"] for e in got] == [
         "Layer 120 is done", "Every 50 layers", "30 minutes left",
         "The print has been paused for 20 minutes",
         "The chamber has been above 60° for 3 minutes",
         "The bed is still hot 30 minutes after the print",
         "A print with ASA started", "A print longer than 10 hours started",
-        "The print finished during the night",
+        "In the morning: a print is done",
         "The nozzle is 10° below its target during a print",
         "Obico's failure score stays high"],
         [e["label"] for e in got])
     for lang in (i18n.ENGLISH, "tlh"):
         with i18n.asked(lang):
-            made = examples.examples(CAVITY)
+            made = examples.examples(CAVITY, True)
         for e in made:
             c = dict(e["set"])
             saved = cfg.clean_custom([c], strict=True)[0]
@@ -424,16 +424,12 @@ def test_list():
               == "🔔 X print still paused")
     finally:
         examples.T = was
-    for known, why in ((True, "no chamber sensor"),
-                       (False, "the printer isn't connected")):
-        off = {e["id"]: e["off"] for e in examples.examples(
-            "", known, True)}
-        check("no Obico plugin: its own is off, with why", {
-            e["id"]: e["off"] for e in examples.examples(CAVITY, known)
-            if e["off"]} == {"obico": "needs the Obico plugin"})
-        check(f"no chamber sensor known (connected: {known}): only that "
-              "one is off, with why", off.pop("chamber") == why
-              and not any(off.values()), off)
+    ids = [e["id"] for e in got]
+    for has, gone in (((CAVITY, False), {"obico"}), (("", True), {"chamber"}),
+                      (("", False), {"chamber", "obico"})):
+        check(f"without {' and '.join(sorted(gone))}: not in the list, the "
+              "others in the same order", [e["id"] for e in
+              examples.examples(*has)] == [x for x in ids if x not in gone])
     for objects, want in (
             (["extruder", "heater_bed", CAVITY], CAVITY),
             (["extruder", "heater_generic chamber",
