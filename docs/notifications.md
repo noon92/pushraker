@@ -620,7 +620,10 @@ printer.
   Pushraker. A report that was due in that time is sent when Pushraker is
   back.
 - A custom notification that is sent once per print job isn't sent again
-  in the same print.
+  in the same print. For one that is sent at most once in a number of
+  minutes, the minutes go on. One that was sent isn't sent again only
+  because Pushraker is still reading the print job's file.
+- "Lost" is still sent at most once an hour.
 - Nothing is sent about a print that Pushraker never followed. An
   example is a printer that is added to Pushraker in the middle of a
   print, or with a failed print from the day before.

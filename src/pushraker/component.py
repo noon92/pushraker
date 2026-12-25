@@ -543,6 +543,8 @@ CUSTOM_EVENT_GAP = 10.
 # Which conditions have been true for their "for 3 minutes" is written to
 # the disk at most this often (seconds)
 HOLDS_SAVE_EVERY = 60.
+# What job.* has without the print job's file
+JOB_LIVE = ("state", "file", "layer", "progress", "pause")
 # Events being evaluated at once, at most (a macro printing hundreds of
 # console lines): the rest are skipped
 CUSTOM_EVENT_PENDING = 20
@@ -1817,6 +1819,10 @@ class PushNotifications:
         # Since when (epoch s) the printer has been unreachable, once its
         # Connection lost was sent; None: it answers. Kept over a restart
         self._lost_kept: Optional[float] = None
+        # When the last Connection lost was sent: monotonic, for the hour
+        # until the next; and epoch s, kept over a restart
+        self._lost_sent_at: Optional[float] = None
+        self._lost_sent: Optional[float] = None
         # Mute this print (pushraker.mute): the running print's key and
         # whether it is muted, kept over a restart
         self._mute_path = os.path.join(data_path, "pushraker", "mute.json")
@@ -1895,6 +1901,9 @@ class PushNotifications:
         self._cm_dir = os.path.join(data_path, "pushraker", "codemirror")
         # Thumbnails read from G-code headers Moonraker didn't parse
         self._thumb_dir = os.path.join(data_path, "pushraker", "thumbs")
+        # Custom notifications, for a restart (_custom_load)
+        self._custom_path = os.path.join(data_path, "pushraker",
+                                         "custom.json")
         # 0.1 kept it under this name; moved on first read
         self._holds_path = os.path.join(data_path, "pushraker", "held.json")
         self._old_low_path = os.path.join(data_path, ".push_notifications.json")
@@ -2523,6 +2532,18 @@ class PushNotifications:
         self._custom_was: Dict[str, bool] = {}
         self._custom_sent: Dict[str, float] = {}
         self._custom_job: Dict[str, Tuple[int, int]] = {}
+        # When each was last sent (epoch s), kept over a restart; and the
+        # conditions that read job.* and were true at the last look before
+        # it: (the When, the print's id), until a look says how they are now
+        self._custom_at: Dict[str, float] = {}
+        self._custom_before: Dict[str, Tuple[str, str]] = {}
+        self._custom_disk: Optional[Dict[str, Any]] = None
+        # (how long before the start each was sent, by the clock then)
+        self._custom_ago: Dict[str, float] = {}
+        self._custom_from = time.monotonic()
+        self._custom_saved_at = 0.
+        # Files that arrived after their print job started, being read
+        self._files_reading = 0
         # The ones the kept print's record has (_marks_back) aren't back yet
         self._marks_due = True
         # Resumes so far (which pause a look into one belongs to), and
@@ -13735,13 +13756,92 @@ class PushNotifications:
                     kept.pop(name, None)
                 else:
                     kept[name] = was
-        elif sent and job[0] == self._job_number and \
+        if sent:
+            self._custom_at[name] = time.time()
+            self._custom_save(True)
+        if sent and job[0] == self._job_number and \
                 self._print is not None and self._print["id"] == pid:
             # Kept with the print, for a restart of Pushraker
             now = job[1] == self._resumes_told
             if self._print["sent"].get(name) is not now:
                 self._print["sent"][name] = now
                 self._print_keep()
+
+    def _custom_load(self) -> None:
+        """From before a restart: when each was last sent ("at most every
+        N minutes" goes on), and which conditions were true."""
+        if self._custom_disk is not None:
+            return
+        self._custom_disk = {}
+        try:
+            with open(self._custom_path, encoding="utf-8") as f:
+                data = json.load(f)
+            for name, d in data.items():
+                at = d.get("at")
+                if isinstance(at, (int, float)):
+                    self._custom_at[name] = float(at)
+                    ago = time.time() - at
+                    if ago >= 0:
+                        self._custom_ago.setdefault(name, ago)
+                if isinstance(d.get("when"), str):
+                    self._custom_before[name] = (d["when"],
+                                                 str(d.get("print") or ""))
+            self._custom_disk = data
+        except FileNotFoundError:
+            pass
+        except Exception as e:
+            logging.info("[pushraker] can't read %s: %s",
+                         self._custom_path, i18n.in_english(e))
+
+    def _custom_save(self, now: bool = False) -> None:
+        """Kept for a restart; when only conditions changed (`now` False),
+        not more often than HOLDS_SAVE_EVERY."""
+        self._custom_load()
+        data: Dict[str, Any] = {}
+        for c in (self.settings or {}).get("custom") or []:
+            name, d = c["name"], {}
+            if name in self._custom_at:
+                d["at"] = self._custom_at[name]
+            if name in self._custom_before:
+                d["when"], d["print"] = self._custom_before[name]
+            elif self._custom_was.get(name) and "job" in c["when"]:
+                d["when"], d["print"] = c["when"], self._print_id()
+            if d:
+                data[name] = d
+        at = time.monotonic()
+        if data == self._custom_disk or getattr(self, "_closed", False) or \
+                not now and at - self._custom_saved_at < HOLDS_SAVE_EVERY:
+            return
+        self._custom_saved_at = at
+        try:
+            os.makedirs(os.path.dirname(self._custom_path), exist_ok=True)
+            tmp = self._custom_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            os.replace(tmp, self._custom_path)
+            self._custom_disk = data
+        except OSError as e:
+            logging.warning("[pushraker] can't save %s: %s",
+                            self._custom_path, i18n.in_english(e))
+
+    def _custom_unknown(self, c: Dict[str, Any], text: str) -> bool:
+        """A condition reads false: whether that is only because what it
+        reads of the print job isn't known yet since Pushraker started (it
+        was true before, in this print)."""
+        when, pid = self._custom_before[c["name"]]
+        if when != c["when"]:
+            return False
+        if self._marks_due:
+            return True             # (which print the printer has isn't)
+        if pid != self._print_id() or not self._job_active:
+            return False
+        if all(root != "job" or path and path[0] in JOB_LIVE
+               for root, path in jj.chains(text)):
+            return False
+        files = self.server.lookup_component("file_manager", None)
+        coming = getattr(files, "coming", None)
+        return self._files_reading > 0 or \
+            callable(coming) and coming(self._job_filename)
 
     def _marks_back(self) -> None:
         """"Once per print job": what was sent in the followed print, from
@@ -13757,6 +13857,7 @@ class PushNotifications:
         seconds for an event); once per print job, or at most every N
         minutes, when asked."""
         name = c["name"]
+        self._custom_load()
         last = self._custom_sent.get(name)
         now = time.monotonic()
         gap = CUSTOM_GAP if c.get("evaluate", "poll") == "poll" \
@@ -13769,8 +13870,13 @@ class PushNotifications:
         if c["repeat"] == "job_pause":
             return self._custom_job.get(name) != (self._job_number,
                                                   self._resumes_told)
-        if c["repeat"] == "minutes" and last is not None:
-            return now - last >= c["repeat_minutes"] * 60.
+        if c["repeat"] == "minutes":
+            every = c["repeat_minutes"] * 60.
+            if last is not None:
+                return now - last >= every
+            # (sent before Pushraker restarted)
+            ago = self._custom_ago.get(name)
+            return ago is None or ago + now - self._custom_from >= every
         return True
 
     def _custom_waits(self, c: Dict[str, Any]) -> bool:
@@ -13825,6 +13931,7 @@ class PushNotifications:
             # condition that reads them waits for the next look
             left = [(c, t) for c, t, r in zip(items, texts, reads) if not r]
             items, texts = [c for c, _ in left], [t for _, t in left]
+        self._custom_load()
         at = time.monotonic()
         away = isinstance(ctx["printer"], NoAnswer) or \
             not compat.klippy_ready(self.server)
@@ -13871,6 +13978,10 @@ class PushNotifications:
                 continue
             self._custom_err.pop(name, None)
             self._custom_wait.pop(name, None)
+            if name in self._custom_before:
+                if not now and self._custom_unknown(c, text):
+                    continue
+                del self._custom_before[name]
             if look is not None:
                 self._holds_of(c).take(look)
             # The first look only learns the state: a condition already
@@ -13881,6 +13992,7 @@ class PushNotifications:
             if now and was is False and self._custom_due(c):
                 self._spawn(self._send_custom(c, "condition"))
         self._holds_save()
+        self._custom_save()
 
     # "for 3 minutes" in a When (engine.Holds)
 
@@ -16172,9 +16284,20 @@ class PushNotifications:
             0., self._job_read_at + wait - time.monotonic()))
         return not left
 
-    async def _on_file_ready(self, filename: str) -> None:
+    def _on_file_ready(self, filename: str) -> Awaitable[None]:
         """Standalone: the job's file arrived after the job started (its
-        first print here): read it now for the rest of the job."""
+        first print here): read it now for the rest of the job. (Counted
+        from the event on, not from when its turn comes.)"""
+        self._files_reading += 1
+        return self._file_arrived(filename)
+
+    async def _file_arrived(self, filename: str) -> None:
+        try:
+            await self._file_read_in(filename)
+        finally:
+            self._files_reading -= 1
+
+    async def _file_read_in(self, filename: str) -> None:
         if not self._job_active or filename != self._job_filename:
             return
         job = self._job_number
@@ -17715,7 +17838,7 @@ class PushNotifications:
                 or LOST_EVERY_MINUTES
         except (TypeError, ValueError):
             every = LOST_EVERY_MINUTES
-        last = getattr(self, "_lost_sent_at", None)
+        last = self._lost_sent_at
         if last is not None and time.monotonic() - last < every * 60:
             logging.info("[pushraker] Connection lost: not sent, sent %d s "
                          "ago", int(time.monotonic() - last))
@@ -17734,8 +17857,11 @@ class PushNotifications:
         # it went out
         if sent:
             self._lost_sent_at = time.monotonic()
+            self._lost_sent = time.time()
             if self._lost_announced:        # (it hasn't answered meanwhile)
-                self._lost_keep(since)
+                self._lost_kept = since
+            if not getattr(self, "_closed", False):
+                self._low_save()
         else:
             self._lost_announced = False
 
@@ -18839,6 +18965,11 @@ class PushNotifications:
                         "ids": ids if isinstance(ids, dict) else {}}
                 if isinstance(data.get("lost"), (int, float)):
                     self._lost_kept = float(data["lost"])
+                if isinstance(data.get("lost_sent"), (int, float)):
+                    self._lost_sent = float(data["lost_sent"])
+                    ago = time.time() - self._lost_sent
+                    if ago >= 0:        # (else the clock was set back)
+                        self._lost_sent_at = time.monotonic() - ago
                 th = data.get("thread")
                 if self._thread is None and isinstance(th, dict) and \
                         th.get("id") and "file" in th:
@@ -18866,6 +18997,8 @@ class PushNotifications:
                 state["print_end"] = self._print_end
             if self._lost_kept is not None:
                 state["lost"] = self._lost_kept
+            if self._lost_sent is not None:
+                state["lost_sent"] = self._lost_sent
             with open(tmp, "w") as f:
                 json.dump(state, f)
             os.replace(tmp, self._low_path)

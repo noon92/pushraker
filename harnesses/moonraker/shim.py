@@ -413,6 +413,10 @@ class FileManager:
         finally:
             self._fetching.pop(filename, None)
 
+    def coming(self, filename: str) -> bool:
+        """Whether the file is still being downloaded."""
+        return filename in self._fetching
+
     def _prune(self, keep: str) -> None:
         files = []
         for dirpath, _d, names in os.walk(self.gcodes):
