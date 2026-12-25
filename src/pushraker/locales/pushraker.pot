@@ -17474,11 +17474,6 @@ msgctxt "plug.option.stored"
 msgid "Stored"
 msgstr ""
 
-#. Plugin settings, in a drop-down: which of the server's printers this printer is, not chosen yet.
-msgctxt "plug.option.choose"
-msgid "Choose…"
-msgstr ""
-
 #. Plugin settings, in the same drop-down: Obico doesn't have this printer.
 msgctxt "plug.option.none"
 msgid "Not in Obico"
@@ -17492,16 +17487,6 @@ msgstr ""
 #. The Obico plugin, on the Plugins page: its access token isn't stored (after a restore, or for a new server).
 msgctxt "srv.obico.no_token"
 msgid "Not connected: enter the access token."
-msgstr ""
-
-#. The Obico plugin, on the Plugins page: the server answered, with an empty list.
-msgctxt "srv.obico.no_printers"
-msgid "Connected, but this Obico account has no printers."
-msgstr ""
-
-#. The Obico plugin, on the Plugins page: these printers couldn't be matched to Obico's by name. {printers} is one name or several, with commas.
-msgctxt "srv.obico.choose"
-msgid "Connected. Choose which of Obico's printers this is: {printers}"
 msgstr ""
 
 #. The Obico plugin's Settings: the server answers and every printer was found there.
@@ -17526,12 +17511,12 @@ msgstr ""
 
 #. Default text of the notification "Obico isn't watching this print": its title. {name} is the printer's name.
 msgctxt "srv.tpl.obico_unwatched.title"
-msgid "👁️ {name} Obico isn't watching this print"
+msgid "🕵️ {name} Obico isn't watching this print"
 msgstr ""
 
 #. Default text of the notification "Possible print failure": its title. {name} is the printer's name.
 msgctxt "srv.tpl.print_failure.title"
-msgid "⚠️ {name} possible print failure"
+msgid "🕵️ {name} possible print failure"
 msgstr ""
 
 #. Default text of the notification "Possible print failure": who saw it. Obico is a program that watches the camera.
@@ -17617,4 +17602,94 @@ msgstr ""
 #. Load example, in brackets after a line that can't be used: the Obico plugin isn't set up for this printer.
 msgctxt "srv.example.no_obico"
 msgid "needs the Obico plugin"
+msgstr ""
+
+#. A plugin's Settings: the switch at the top.
+msgctxt "plug.enable"
+msgid "Enable plugin"
+msgstr ""
+
+#. A plugin's Settings: the ? beside Enable plugin.
+msgctxt "plug.enable.tip"
+msgid "Turned off, the plugin does nothing. Its settings and notifications are kept."
+msgstr ""
+
+#. The FFmpeg plugin's Settings: the ? beside Enable plugin.
+msgctxt "plug.enable.tip_ffmpeg"
+msgid "Turned off, cameras that only send RTSP give no pictures and no live video. Everything is kept."
+msgstr ""
+
+#. The plugin list, in place of the dot: the plugin is turned off.
+msgctxt "plug.disabled"
+msgid "Disabled"
+msgstr ""
+
+#. The plugin list: the green dot of a plugin that is connected to its server.
+msgctxt "plug.dot.connected"
+msgid "Connected"
+msgstr ""
+
+#. The plugin list: the red dot of such a plugin.
+msgctxt "plug.dot.not_connected"
+msgid "Not connected"
+msgstr ""
+
+#. The Obico plugin's Settings, a button.
+msgctxt "plug.connect.go"
+msgid "Connect"
+msgstr ""
+
+#. The same button, once connected.
+msgctxt "plug.connect.again"
+msgid "Reconnect"
+msgstr ""
+
+#. Beside the button, while it connects.
+msgctxt "plug.connect.busy"
+msgid "Connecting…"
+msgstr ""
+
+#. A tick box under the server's address: the server runs on the computer that Pushraker runs on.
+msgctxt "plug.connect.same"
+msgid "Same computer as Pushraker"
+msgstr ""
+
+#. Under the list of printers: each is Not in Obico.
+msgctxt "plug.connect.none"
+msgid "No printer is associated yet."
+msgstr ""
+
+#. In place of it: the server has no printers to choose from.
+msgctxt "plug.connect.no_printers"
+msgid "Your Obico account has no printers yet."
+msgstr ""
+
+#. Custom notifications tab: the heading over the notifications that plugins bring; each plugin's name follows as a small heading.
+msgctxt "custom.plugins"
+msgid "Created by plugins"
+msgstr ""
+
+#. A plugin that can't be turned off. {id} is its id.
+msgctxt "srv.ext.no_switch"
+msgid "{id} has no Enable plugin switch"
+msgstr ""
+
+#. In the console, after Save & Apply. {plugin} is the plugin's name.
+msgctxt "srv.cmp.ext.enabled"
+msgid "{plugin}: enabled"
+msgstr ""
+
+#. In the console, after Save & Apply. {plugin} is the plugin's name.
+msgctxt "srv.cmp.ext.disabled"
+msgid "{plugin}: disabled"
+msgstr ""
+
+#. The Obico plugin's Settings, beside Connect: the plugin is turned off.
+msgctxt "srv.obico.off"
+msgid "The plugin is disabled."
+msgstr ""
+
+#. The Obico plugin's Settings, beside Connect: no token was typed, or the stored one is for another server.
+msgctxt "srv.obico.type_token"
+msgid "Enter the access token."
 msgstr ""

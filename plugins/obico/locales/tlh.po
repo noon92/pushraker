@@ -134,8 +134,8 @@ msgstr "Obico jabwI'"
 # Machine translated.
 #, fuzzy
 msgctxt "obico.manifest.options.server.info"
-msgid "Your own Obico server's address, as you open it in a browser."
-msgstr "Obico jabwI'lIj Daq, nejwI'Daq Dapoj'bogh."
+msgid "Your own Obico server's address, as you open it in a browser. One server and one access token serve all your printers."
+msgstr "Obico jabwI'lIj Daq, nejwI'Daq Dapoj'bogh. Hoch chenmoHwI'meylIjvaD yap wa' jabwI', wa' 'elmeH ngoq je."
 
 #. The Obico plugin's Settings.
 # Machine translated.
@@ -155,12 +155,12 @@ msgstr "Obico De'wI'Daq ra' lo'lu'taHvIS chenmoHlu'. DevwI' yIlaD."
 # Machine translated.
 #, fuzzy
 msgctxt "obico.manifest.options.printers.label"
-msgid "Printers in Obico"
-msgstr "Obico-Daq chenmoHwI'mey"
+msgid "Associate printers"
+msgstr "chenmoHwI'mey tIrar"
 
 #. The Obico plugin's Settings.
 # Machine translated.
 #, fuzzy
 msgctxt "obico.manifest.options.printers.info"
-msgid "Which of Obico's printers is which of yours. Printers with the same name are matched by themselves."
-msgstr "Obico chenmoHwI'mey, chenmoHwI'meylIj je. pong rap: nIteb rarlu'."
+msgid "Which of Obico's printers is each of these."
+msgstr "Obico chenmoHwI'mey, chenmoHwI'meylIj je: tIrar."

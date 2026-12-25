@@ -507,6 +507,24 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   under its button, nothing more. Installing or removing one takes
   effect at once, without restarting Klipper. A plugin's tag is
   **Installed**, never "In use".
+- **Enable plugin** (decided 25 Dec): a switch at the top of every plugin's
+  Settings, on by default; not HelixScreen's, which only installs
+  something. Off, the plugin isn't loaded or run anywhere, and is as if it
+  weren't installed; nothing it had is lost; the list says **Disabled** in
+  grey in place of its dot. Saved with Save & Apply, refused during a
+  print, in a backup.
+- **A plugin's own notifications** (decided 25 Dec) are on the Custom
+  notifications tab, below the user's own: **Created by plugins**, then the
+  plugin's name, then its rows (`settings.PLUGIN_ROWS`). Gone while it is
+  off, removed when it is uninstalled. A stock notification that a plugin
+  only feeds (a dryer's, an MMU's) stays where it is.
+- **A plugin with a server of its own (Obico) connects in its Settings, in
+  one round** (decided 25 Dec): address and token once for all printers,
+  **Connect** at once with its result beside it (then **Reconnect**), then
+  **Associate printers**, each **Not in Obico** until somebody chooses.
+  Never guessed by name. **Same computer as Pushraker** (standalone) shows
+  the address that is really used, never "localhost". The dot is green
+  when it is connected.
 - **Every plugin words its device's errors for people** (decided 18
   Dec). Making a plugin includes gathering every error the device or its
   software can report (its code, its docs, real logs). Where the device

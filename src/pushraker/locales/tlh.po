@@ -24364,13 +24364,6 @@ msgctxt "plug.option.stored"
 msgid "Stored"
 msgstr "polta'"
 
-#. Plugin settings, in a drop-down: which of the server's printers this printer is, not chosen yet.
-# Machine translated.
-#, fuzzy
-msgctxt "plug.option.choose"
-msgid "Choose…"
-msgstr "yIwIv…"
-
 #. Plugin settings, in the same drop-down: Obico doesn't have this printer.
 # Machine translated.
 #, fuzzy
@@ -24391,20 +24384,6 @@ msgstr "luj 'e' DuHmoH Qu' 'e' tu' Obico"
 msgctxt "srv.obico.no_token"
 msgid "Not connected: enter the access token."
 msgstr "rarbe': 'elmeH ngoq yI'el."
-
-#. The Obico plugin, on the Plugins page: the server answered, with an empty list.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.obico.no_printers"
-msgid "Connected, but this Obico account has no printers."
-msgstr "rar, 'ach chenmoHwI' Hutlh Obico mab."
-
-#. The Obico plugin, on the Plugins page: these printers couldn't be matched to Obico's by name. {printers} is one name or several, with commas.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.obico.choose"
-msgid "Connected. Choose which of Obico's printers this is: {printers}"
-msgstr "rar. Obico chenmoHwI' yIwIv: {printers}"
 
 #. The Obico plugin's Settings: the server answers and every printer was found there.
 # Machine translated.
@@ -24438,15 +24417,15 @@ msgstr "Qu'vam bejbe' Obico"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.obico_unwatched.title"
-msgid "👁️ {name} Obico isn't watching this print"
-msgstr "👁️ {name} Qu'vam bejbe' Obico"
+msgid "🕵️ {name} Obico isn't watching this print"
+msgstr "🕵️ {name} Qu'vam bejbe' Obico"
 
 #. Default text of the notification "Possible print failure": its title. {name} is the printer's name.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.print_failure.title"
-msgid "⚠️ {name} possible print failure"
-msgstr "⚠️ {name} luj 'e' DuHmoH Qu'"
+msgid "🕵️ {name} possible print failure"
+msgstr "🕵️ {name} luj 'e' DuHmoH Qu'"
 
 #. Default text of the notification "Possible print failure": who saw it. Obico is a program that watches the camera.
 # Machine translated.
@@ -24566,3 +24545,129 @@ msgstr "Obico mI': {score}"
 msgctxt "srv.example.no_obico"
 msgid "needs the Obico plugin"
 msgstr "Obico chel'a' poQ"
+
+#. A plugin's Settings: the switch at the top.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.enable"
+msgid "Enable plugin"
+msgstr "chelwI' yIchu'"
+
+#. A plugin's Settings: the ? beside Enable plugin.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.enable.tip"
+msgid "Turned off, the plugin does nothing. Its settings and notifications are kept."
+msgstr "chu'Ha'lu'chugh, vay' ta'be' chelwI'. SeHlaw ghuHmoHwI'mey je pollu'."
+
+#. The FFmpeg plugin's Settings: the ? beside Enable plugin.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.enable.tip_ffmpeg"
+msgid "Turned off, cameras that only send RTSP give no pictures and no live video. Everything is kept."
+msgstr "chu'Ha'lu'chugh, RTSP neH ngeHbogh mIllogh qonwI'mey: mIllogh Hutlh, yIntaHbogh HaSta je Hutlh. Hoch pollu'."
+
+#. The plugin list, in place of the dot: the plugin is turned off.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.disabled"
+msgid "Disabled"
+msgstr "chu'Ha'lu'"
+
+#. The plugin list: the green dot of a plugin that is connected to its server.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.dot.connected"
+msgid "Connected"
+msgstr "rar"
+
+#. The plugin list: the red dot of such a plugin.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.dot.not_connected"
+msgid "Not connected"
+msgstr "rarbe'"
+
+#. The Obico plugin's Settings, a button.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.connect.go"
+msgid "Connect"
+msgstr "yIrar"
+
+#. The same button, once connected.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.connect.again"
+msgid "Reconnect"
+msgstr "yIrarqa'"
+
+#. Beside the button, while it connects.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.connect.busy"
+msgid "Connecting…"
+msgstr "rarlI'…"
+
+#. A tick box under the server's address: the server runs on the computer that Pushraker runs on.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.connect.same"
+msgid "Same computer as Pushraker"
+msgstr "Pushraker De'wI' rap"
+
+#. Under the list of printers: each is Not in Obico.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.connect.none"
+msgid "No printer is associated yet."
+msgstr "wej rarlu' chenmoHwI'."
+
+#. In place of it: the server has no printers to choose from.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.connect.no_printers"
+msgid "Your Obico account has no printers yet."
+msgstr "wej chenmoHwI' ghaj Obico mablIj."
+
+#. Custom notifications tab: the heading over the notifications that plugins bring; each plugin's name follows as a small heading.
+# Machine translated.
+#, fuzzy
+msgctxt "custom.plugins"
+msgid "Created by plugins"
+msgstr "chelwI'mey ghuHmoHwI'mey"
+
+#. A plugin that can't be turned off. {id} is its id.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.ext.no_switch"
+msgid "{id} has no Enable plugin switch"
+msgstr "{id}: chu'wI' Hutlh chelwI'"
+
+#. In the console, after Save & Apply. {plugin} is the plugin's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.ext.enabled"
+msgid "{plugin}: enabled"
+msgstr "{plugin}: chu'lu'"
+
+#. In the console, after Save & Apply. {plugin} is the plugin's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.ext.disabled"
+msgid "{plugin}: disabled"
+msgstr "{plugin}: chu'Ha'lu'"
+
+#. The Obico plugin's Settings, beside Connect: the plugin is turned off.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.obico.off"
+msgid "The plugin is disabled."
+msgstr "chu'Ha'lu' chelwI'."
+
+#. The Obico plugin's Settings, beside Connect: no token was typed, or the stored one is for another server.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.obico.type_token"
+msgid "Enter the access token."
+msgstr "'elmeH ngoq yI'el."

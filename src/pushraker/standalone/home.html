@@ -1591,6 +1591,8 @@ async function loadPlugins() {
 function pxGlow() {
     const ids = pxOpenAfter;
     pxOpenAfter = [];
+    // (scrolled to: in a long list it glowed where nobody saw it)
+    if (ids.length && P && P.glow) { P.glow(ids.map(id => `.px-gear[data-id="${CSS.escape(id)}"]`)); return; }
     for (const id of ids) {
         const g = document.querySelector(`.px-gear[data-id="${CSS.escape(id)}"]`);
         if (g) pulse(g);
@@ -1617,7 +1619,7 @@ function renderPlugins() {
         const w = x.repo ? pxPending.find(a => (a.action === 'repo' && a.url === x.id) || (a.action === 'upload' && a.name === x.id)) : pxPending.find(a => a.id === x.id && ['install', 'remove'].includes(a.action));
         // Also waiting for Save & Apply: its update, its printers
         const wUp = pxPending.find(a => a.id === x.id && a.action === 'update');
-        const wPr = pxPending.find(a => a.id === x.id && ['printers', 'auto', 'link', 'option'].includes(a.action));
+        const wPr = pxPending.find(a => a.id === x.id && ['printers', 'auto', 'link', 'option', 'enable'].includes(a.action));
         const row = document.createElement('div');
         row.className = 'px-row' + (w ? ' hm-pending' : '') + (w && w.action === 'remove' ? ' hm-gone' : '');
         const tags = (x.type ? `<span class="px-tag">${x.type === 'software' ? TH('home.px.software') : TH('home.px.hardware')}</span>` : '') +
@@ -1665,9 +1667,9 @@ function renderPlugins() {
             pair.className = 'px-pair';
             // Green: installed on a printer; red: on none
             const dot = document.createElement('span');
-            const lit = x.global || (x.printers || []).some(p => p.on && p.fits);
+            const lit = x.status ? x.status.ok === true : x.global || (x.printers || []).some(p => p.on && p.fits);
             dot.className = 'px-dot' + (lit ? ' on' : '');
-            dot.title = x.global ? T('home.px.dot.global') : lit ? T('home.px.dot.on') : T('home.px.dot.off');
+            dot.title = x.status ? (lit ? T('plug.dot.connected') : T('plug.dot.not_connected')) : x.global ? T('home.px.dot.global') : lit ? T('home.px.dot.on') : T('home.px.dot.off');
             dot.setAttribute('role', 'img');
             dot.setAttribute('aria-label', dot.title);
             // Update: the newer plugin downloaded at Save & Apply (never
@@ -1694,9 +1696,12 @@ function renderPlugins() {
                 pair.append(u);
             }
             // Remove is in Settings; a removal waiting shows its Undo here
+            const off = document.createElement('span');
+            off.className = 'px-off';
+            off.textContent = T('plug.disabled');
             // (no dot for a plugin that has no way to say whether it's
             // active on a printer)
-            pair.append(...(w ? [b] : (x.matchable || x.id === 'helixscreen' ? [dot, g] : [g])));
+            pair.append(...(w ? [b] : x.enabled === false ? [off, g] : (x.matchable || x.status || x.id === 'helixscreen' ? [dot, g] : [g])));
             row.append(pair);
             list.append(row);
             continue;
@@ -1794,7 +1799,17 @@ async function pxGear(x) {
     rmDraw();
     // The plugin's own settings (its manifest's options)
     const qo = pxPending.filter(a => a.action === 'option' && a.id === x.id);
-    const opts = PluginOptions(x, qo);
+    const opts = PluginOptions(x, qo, async what => {
+        const d = await api('/api/plugins', 'POST', Object.assign({action: 'connect', id: x.id}, what));
+        if (d.error) throw new Error(d.error);
+        plugins = d.plugins;
+        return {connected: d.connected, plugin: d.plugins.find(y => y.id === x.id)};
+    });
+    // Enable plugin
+    const qe = pxPending.find(a => a.action === 'enable' && a.id === x.id);
+    const sw = PluginSwitch(x, qe, () => [list, opts.el]);
+    if (sw.el) box.append(sw.el);
+    sw.draw();
     if ((x.printers || []).length) box.append(list);
     if ((x.options || []).length) box.append(opts.el);
     if (!x.third_party) box.append(auto);
@@ -1814,14 +1829,15 @@ async function pxGear(x) {
         await pxVersions(x, 'plugin');
         return pxGear(x);
     }
-    if (!ok) return;
+    if (!ok) { renderPlugins(); return; }
     if (gone) {
         pxPending = pxPending.filter(a => a.id !== x.id);
         pxPending.push({action: 'remove', id: x.id, name: x.name, in_use: x.in_use});
         renderPlugins(); dirty();
         return;
     }
-    pxPending = pxPending.filter(a => a !== qp && a !== qa && !ql.includes(a) && !qo.includes(a));
+    pxPending = pxPending.filter(a => a !== qp && a !== qa && a !== qe && !ql.includes(a) && !qo.includes(a));
+    if (sw.changed()) pxPending.push({action: 'enable', id: x.id, name: x.name, on: sw.on()});
     for (const {key, value} of opts.read()) pxPending.push({action: 'option', id: x.id, name: x.name, key, value});
     for (const [pid, lk] of Object.entries(links)) {
         const url = lk.value();
