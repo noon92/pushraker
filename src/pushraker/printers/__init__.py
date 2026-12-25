@@ -57,6 +57,13 @@ class Printer:
         error_index_url is linked)."""
         return ""
 
+    # The maker's own page about looking after this printer (greasing,
+    # belts, screws): the Maintenance guide button of Maintenance due.
+    # Where the models' pages differ: {model, as model() names it: its
+    # page}; a model that isn't in it has maintenance_url
+    maintenance_url = ""
+    maintenance_urls: Dict[str, str] = {}
+
     # A printer whose faults have codes a user meets (in a notification,
     # on its screen): one as an example, as a notification writes it, and
     # what a code looks like once only its letters and digits are left,

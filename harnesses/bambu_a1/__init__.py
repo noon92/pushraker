@@ -36,6 +36,16 @@ class BambuA1(BambuPrinter):
     model_name = "Bambu Lab A1"
     prep_minutes = 6
     ams_name = "AMS Lite"
+    # The maker's page about maintenance (Maintenance due's button)
+    maintenance_urls = {
+        "Bambu Lab A1":
+            "https://wiki.bambulab.com/en/a1/maintenance/basic-maintenance",
+        "Bambu Lab A1 mini":
+            "https://wiki.bambulab.com/en/a1-mini/maintenance/"
+            "period-maintenance",
+        "Bambu Lab A2L":
+            "https://wiki.bambulab.com/en/a2l/maintenance/period-maintenance",
+    }
 
     @classmethod
     def matches(cls, objects: Any) -> bool:

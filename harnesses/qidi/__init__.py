@@ -16,6 +16,8 @@ class QidiQ2(Printer):
     # Qidi's error codes, a page each (the fault button). Not the Q2's
     # own "Error Code List": it has one entry
     error_index_url = "https://wiki.qidi3d.com/en/QDC"
+    # The maker's page about maintenance (Maintenance due's button)
+    maintenance_url = "https://wiki.qidi3d.com/en/Q2/Maintenance-Manual"
 
     @classmethod
     def matches(cls, objects: Sequence[str]) -> bool:
