@@ -555,14 +555,18 @@ async def test_webhook_text():
 async def test_webhook_picture_size():
     """A webhook's picture has a limit"""
     c, key, log = await hooked()
-    with patched(pn, API_PICTURE_MAX=1000):
-        for n, why in ((1001, "just over it"), (2000, "over it, not "
-                                                      "even decoded")):
+    decoded, real = [], base64.b64decode
+    with patched(pn, API_PICTURE_MAX=1000), patched(
+            base64, b64decode=lambda *a, **k: (decoded.append(1),
+                                               real(*a, **k))[1]):
+        for n, why in ((1001, "just over it"), (2000, "far over it")):
+            decoded.clear()
             said = await refused(c._ep_hook(Request("POST", {
                 "key": key, "title": "x",
                 "image": base64.b64encode(b"\xff" * n).decode()})))
             check(f"{why}: refused, nothing sent",
                   said.startswith("400") and "over" in said and not log, said)
+    check("...the last one not even decoded", not decoded, decoded)
 
 
 def test_password_with_spaces():
