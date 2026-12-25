@@ -126,6 +126,23 @@ def used_keys(root: str = SRC) -> Set[str]:
     return out
 
 
+def page_misses(root: str = SRC) -> List[str]:
+    """Keys a page asks for that it is never given: "srv." ones are for
+    Python only (i18n.SERVER), and a page would show the key itself."""
+    wrong: List[str] = []
+    for folder, _dirs, files in os.walk(root):
+        for name in files:
+            if name.endswith((".html", ".js")):
+                with open(os.path.join(folder, name), encoding="utf-8") as f:
+                    text = f.read()
+                for rx in RX_USES[:2]:
+                    wrong += [f"{k}: used in {name}, but a page isn't given "
+                              f"{i18n.SERVER} texts"
+                              for k in sorted(set(rx.findall(text)))
+                              if k.startswith(i18n.SERVER)]
+    return wrong
+
+
 def read(path: str) -> Tuple[Dict[str, str], List[i18n.Entry]]:
     # (some text editors put a byte order mark at the start)
     with open(path, encoding="utf-8-sig") as f:
@@ -263,6 +280,7 @@ def check(folder: str = i18n.LOCALES_DIR, root: str = SRC) -> List[str]:
               for k in sorted(used - set(by_key))]
     wrong += [f"{k}: in {i18n.SOURCE}, used nowhere"
               for k in sorted(set(by_key) - used)]
+    wrong += page_misses(root)
     return wrong + _check_languages(folder, by_key, i18n.SOURCE)
 
 

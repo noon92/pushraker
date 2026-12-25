@@ -7101,6 +7101,11 @@ msgctxt "plug.js1.banner.go_add"
 msgid "Add it in Plugins"
 msgstr ""
 
+#. What has an update, in the banner at the top of the page: Pushraker's macros on a printer. A version follows: "Voron macros v2". {printer}: the printer's name.
+msgctxt "plug.js1.banner.macros"
+msgid "{printer} macros"
+msgstr ""
+
 #. The banner at the top of the page: its link, after "Voron macros v2 is available". It opens the Macros section of that printer.
 msgctxt "plug.js1.banner.go_macros"
 msgid "Show macros"
@@ -14507,7 +14512,7 @@ msgctxt "srv.cmp.pause.runout"
 msgid "Filament ran out"
 msgstr ""
 
-#. What was updated, or can be, in the notification "Pushraker updates" and the banner at the top of the page: Pushraker's macros on a printer. A version follows: "Voron macros v2".
+#. What was updated, or can be, in the notification "Pushraker updates": Pushraker's macros on a printer. A version follows: "Voron macros v2".
 msgctxt "srv.cmp.macros.what"
 msgid "{printer} macros"
 msgstr ""
