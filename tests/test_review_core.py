@@ -987,6 +987,67 @@ async def test_save_doesnt_wait_for_klipper():
     held.set()
 
 
+async def harness_raising(method):
+    """A print's notifications with one of the harness's methods raising:
+    (titles sent, Pushraker errors sent)."""
+    tp.reset_world()
+    log, errors = [], []
+    svc = tp.FakeService(log, "ntfy")
+    rows = {r: [("ntfy", svc, False)] for r in (
+        "started", "paused", "resumed", "progress_50", "complete")}
+    rows["pushraker_error"] = [("telegram", tp.FakeService(
+        errors, "telegram"), False)]
+    server, c = tp.make({}, rows)
+    c.rows = {r: ("none", d) for r, (_i, d) in c.rows.items()}
+    cls = type(c.printer)
+
+    class Harness(cls):
+        pass
+
+    def boom(*a, **k):
+        raise KeyError("layer_info")
+    setattr(Harness, method, boom)
+    real = pn.printers.detect
+    pn.printers.detect = lambda *a, **k: Harness(a[0])
+    pn._HARNESS_FAILED.clear()
+    # (Pushraker errors come from what is logged)
+    quiet = logging.root.manager.disable
+    logging.disable(logging.WARNING)
+    try:
+        await server.handlers["server:klippy_ready"]()
+        await asyncio.sleep(.2)
+        log.clear()
+        await tp.start_job(server)
+        await asyncio.sleep(.4)
+        await c._on_status_update({
+            "virtual_sdcard": {"file_position": 6500, "progress": .55},
+            "print_stats": {"print_duration": 1200}}, 0.)
+        await asyncio.sleep(.3)
+        await pause(server, c, "paused")
+        await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + .4)
+        await pause(server, c, "printing")
+        await asyncio.sleep(.3)
+        await job(server, JobEvent.COMPLETE, "complete")
+        await asyncio.sleep(1.)
+    finally:
+        pn.printers.detect = real
+        logging.disable(quiet)
+    return titles(log), errors
+
+
+async def test_harness_method_raises():
+    print("A harness method that raises")
+    for method in ("adjust_status", "runout_sensors", "chamber_heaters",
+                   "model", "left_seconds", "pause_reason"):
+        got, errors = await harness_raising(method)
+        check(f"{method}: started, 50 %, paused, resumed and complete all "
+              "arrive", len(got) == 5, got)
+        if method != "left_seconds":    # (its caller says so itself)
+            check("...and Pushraker errors says so, once", len(errors) == 1
+                  and method in errors[0]["body"],
+                  [e["body"] for e in errors])
+
+
 async def main():
     only = sys.argv[1:]
     for t in [v for k, v in globals().items() if k.startswith("test_")
