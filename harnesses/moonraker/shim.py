@@ -49,7 +49,7 @@ from . import tornado_http as web_client
 from pushraker import compat, debuglog, discover
 from .client import MoonrakerClient, NotConnected, RpcError
 
-# The macros' remote method (pushraker.cfg here, _NTFY_SEND)
+# The macros' remote method (pushraker.cfg here, _PUSHRAKER_SEND)
 REMOTE_METHOD = "pushraker"
 
 log = logging.getLogger(__name__)

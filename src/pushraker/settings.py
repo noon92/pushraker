@@ -394,7 +394,8 @@ ERROR_ROWS = ("error", "warning", "shutdown")
 # Rows that read Spoolman (the first two need it; the switch works without)
 SPOOLMAN_ROWS = ("filament_short", "filament_low", "spool_switch")
 SPOOLMAN_ONLY = ("filament_short", "filament_low")
-# The rows the Klipper print hooks act on (_PRINT_END_NTFY, _CANCEL_PRINT_NTFY)
+# The rows the Klipper print hooks act on (_PUSHRAKER_PRINT_END,
+# _PUSHRAKER_CANCEL_PRINT)
 HOOK_ROWS = ("complete", "cancelled", "error")
 # Rows the webhook only gets when push or email is on for them (they make
 # the component do something of its own, like checking for updates)
