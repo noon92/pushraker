@@ -214,6 +214,13 @@ msgctxt "bambu.slot"
 msgid "slot"
 msgstr "lanmeH Daq"
 
+#. The ? beside the limit of the notification "AMS humidity high", in the settings.
+# Machine translated.
+#, fuzzy
+msgctxt "bambu.humid.tip"
+msgid "An AMS that shows a letter and no percentage: from level C (A is dry, E is damp). The AMS Lite doesn't measure humidity."
+msgstr "mI' 'angbe'bogh AMS: patlh C, D pagh E (QaD A, yIQ E). yIQtaHghach juvbe' AMS Lite."
+
 #. Why a print is paused, in the Print paused notification.
 # Machine translated.
 #, fuzzy

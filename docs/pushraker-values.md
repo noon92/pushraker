@@ -82,10 +82,10 @@ lists what each one has.
 | Notification | event |
 |---|---|
 | Error, Warning, Klipper shutdown | `.kind`, `.file`, `.fault.code` `.title` `.details` `.message` |
-| Print cancelled | `.kind`, `.file`, `.fault` |
+| Print cancelled | `.kind`, `.file`, `.fault`, `.filaments`, `.filament_grams` |
 | Layer complete, Progress | `.layer`, `.progress` |
 | Upcoming pause | `.layer`, `.layers_left`, `.pause.number` `.layer` |
-| Print complete | `.object.name` `.number` `.count` |
+| Print complete | `.filaments` (each: `name`, `label`, `grams`), `.filament_grams` (all together, whole grams); one object: `.object.name` `.number` `.count` |
 | Print paused | `.planned`, `.pause.number` `.layer` `.kind` `.message`, `.reason`, `.reason_source`, `.reason_detail` |
 | Incoming (external) | `.title`, `.message`, `.priority`, `.source`, `.webhook` |
 | Manual calibrations | `.calibration.name` `.result` `.next` |
@@ -94,6 +94,7 @@ lists what each one has.
 | Power loss recovery | `.file`; some printers: `.z`, `.duration`, `.resume` |
 | Bed cooled | `.kind`, `.file`, `.limit`, `.temperature`, `.cooled_in` |
 | Chamber | `.chamber.temperature` `.target`; faults: `.kind` `.stalled` |
+| MMU (AMS) humidity high | `.unit`, `.humidity` (%), `.level` (without a percentage), `.limit` |
 | Dryer | `.dryer`, `.chamber`, `.temperature`, `.humidity`, `.left`, `.fault`, `.fault_code` |
 | Filament loaded / unloaded | `.loaded`, `.extruder`, `.filament.name` `.grams_left` |
 | Not enough filament, Spool running low | `.count`, `.issues` (each: `extruder`, `name`, `grams_left`, `grams_needed`, `status`, …) |

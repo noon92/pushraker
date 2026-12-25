@@ -176,8 +176,20 @@ ETA. The interval counts print time, so the clock stops during a pause.
 
 ### Print complete
 
-- The notification gives the print time, and says what is left in the
-  job queue.
+- The notification gives the print time and the filament used, and says
+  what is left in the job queue.
+- **Filament used** is in grams. A print with several filaments also gets
+  a line for each filament. Filaments of half a gram or less are left
+  out.
+- On a Klipper printer, the amount is what the printer really used:
+  Pushraker takes the length that Klipper counted, and the weight of the
+  filament from the file. Where the printer doesn't count it, as on a
+  Bambu Lab printer, the amount is what the slicer planned.
+- **Print cancelled** gives the filament used only where the real amount
+  is known. When Pushraker can't tell which filament was used for which
+  part, it gives only the total, or nothing.
+- A file without filament weights gets no such line. The slicer needs the
+  filament's density to write them.
 - When the printer prints one object after another, Pushraker can also
   send "📦 object complete" as each object finishes. You choose between
   that and one notification for the print job. This needs the slicer's
@@ -241,6 +253,7 @@ them need extra hardware or software; the table says which.
 | 🧵 Spool running low | With Spoolman or a Bambu Lab AMS: when a spool is down to a percentage or weight you set | Spool |
 | 🔄 Switched to backup spool | When the printer continues from another spool during a print | Spools |
 | 🧵 Spool in MMU ran out | With multiACE: when the slot feeding a toolhead runs out | Spools |
+| 💧 AMS humidity high | With a Bambu Lab AMS that measures humidity: when it reaches the limit you set. Off until you turn it on | None |
 
 The spool pictures are drawn by Pushraker: each spool in the filament's
 colour, filled to show how much is left, and marked in red, orange or
@@ -366,6 +379,25 @@ cases:
 
 **Spool running low** is still sent in all three cases. It needs only
 the spool's own weight.
+
+### AMS humidity high
+
+This notification says when the air in a Bambu Lab AMS is damp, for
+example "AMS 1 humidity 45 %", so that you can replace the desiccant (the
+bags that keep the air dry) or dry it. It is off until you turn it on.
+
+- The limit is 40 % unless you change it.
+- An older AMS, or one with older firmware, gives a letter from A (dry)
+  to E (damp) in place of a percentage. The notification is then sent at
+  level C, from which Bambu Lab's wiki calls an AMS
+  [relatively humid ↗](https://wiki.bambulab.com/en/ams/manual/humidity-detection-function).
+- It is sent once, when the humidity has been at the limit for a minute.
+  It is sent again only after the humidity fell 5 points below the limit,
+  or stayed at level A or B for an hour.
+- Nothing is sent while the AMS is drying filament, or for an AMS that
+  was already over the limit when Pushraker started.
+- The AMS Lite doesn't measure humidity. The notification isn't listed
+  for a printer that has only an AMS Lite.
 
 ### Bambu Lab AMS
 
