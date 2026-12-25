@@ -19605,6 +19605,13 @@ msgctxt "srv.upd.failed"
 msgid "Not updated to {version}: {why}"
 msgstr "{version} jomlu'be': {why}"
 
+#. On About, under Updates: an update of Pushraker is downloaded, and Moonraker (the program on the printer that runs Pushraker) has not restarted since.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.upd.staged"
+msgid "{version} is downloaded. It starts when the printer is next switched on."
+msgstr "{version} lI'lu'ta'. chenmoHwI' chu'qa'lu'DI' taghlu'."
+
 #. An error while Pushraker checks for or installs its own update: pip is the program that installs it.
 # Machine translated.
 #, fuzzy
