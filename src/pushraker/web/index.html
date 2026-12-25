@@ -3279,6 +3279,17 @@ window.Restore = {
     function renderRows() {
         let group = null;
         if (flBox.parentNode) flBox.remove();    // kept across re-renders
+        // Maintenance due, sent again: every so many days (never), so many
+        // times (until done: hidden while never). A number typed into
+        // the file is in the list too
+        const maintRepeat = () => {
+            const pick = (id, label, now, from, words) => `<select class="nt-input nt-layer" id="${id}" aria-label="${label}">${[...new Set(from.concat(Number(now) || 0))].sort((a, b) => a - b).map(n =>
+                `<option value="${n}"${n === (Number(now) || 0) ? ' selected' : ''}>${words(n)}</option>`).join('')}</select>`;
+            const days = Number(state.maintenance_repeat_days) || 0;
+            return `<span class="nt-sub">${slots(TH('stock.js1.maint.repeat'), {
+                every: pick('nt-maint-days', TH('stock.js1.maint.days_about'), days, [0, 1, 2, 3, 4, 5, 6, 7, 14, 30], n => n ? TH('stock.js1.maint.days', { n }) : TH('stock.js1.maint.never')),
+                times: `<span id="nt-maint-times-in"${days ? '' : ' style="display:none"'}>${pick('nt-maint-times', TH('stock.js1.maint.times_about'), state.maintenance_repeat_times, [0, 1, 2, 3, 4, 5, 6, 7, 10, 14], n => n ? TH('stock.js1.maint.times', { n }) : TH('stock.js1.maint.until_done'))}</span>` })}${infoButton(T('stock.js1.maint.tip'))}</span>`;
+        };
         const rowHtml = meta => {
             const row = state.rows[meta.id];
             let html = '';
@@ -3358,7 +3369,7 @@ window.Restore = {
                 : meta.id === 'slot_empty'
                 ? '<span class="nt-sub">' + TH('stock.js1.sub.slot_empty') + '</span>'
                 : meta.id === 'maintenance'
-                ? `<span class="nt-sub">${slots(TH('stock.js1.sub.maintenance'), { list: `<a href="#" data-mr-list>${TH('gen.maint')}</a>` })}</span>`
+                ? `<span class="nt-sub">${slots(TH('stock.js1.sub.maintenance'), { list: `<a href="#" data-mr-list>${TH('gen.maint')}</a>` })}</span>${maintRepeat()}`
                 : (state.meta.spool_notes || {})[meta.id]
                 ? `<span class="nt-sub">${esc(state.meta.spool_notes[meta.id])}${infoButton(state.meta.spool_notes[meta.id + '.tip'])}</span>`
                 : meta.id === 'paused'
@@ -3394,6 +3405,7 @@ window.Restore = {
         wireTips(el('nt-prows'));
         stFill(el('nt-rows'));
         el('nt-rows').querySelectorAll('[data-mr-list]').forEach(a => { a.onclick = e => { e.preventDefault(); goToSetting('general', '#mr-sec'); }; });
+        if (el('nt-maint-days')) el('nt-maint-days').addEventListener('change', e => { el('nt-maint-times-in').style.display = e.target.value === '0' ? 'none' : ''; });
         // "once per object": what it needs, next to it
         el('nt-rows').querySelectorAll('[data-needs]').forEach(n => {
             const sel = el(n.dataset.needs);
@@ -4939,7 +4951,7 @@ window.Restore = {
         'event.issues': ['label', 'extruder', 'name', 'spool_id', 'status', 'grams_left', 'grams_full', 'grams_needed', 'enough', 'refill', 'refill_exact', 'backups', 'together.grams', 'together.status', 'together.unknown', 'quad_replenish.on', 'quad_replenish.where', 'blockers'],
         'event.drivers': ['name', 'temperature', 'hot'],
         'event.next': ['label', 'slot', 'name'],
-        'event.tasks': ['name', 'printed', 'every'],
+        'event.tasks': ['name', 'printed', 'every', 'repeats', 'waiting'],
         'event.updates': ['name', 'text', 'version', 'remote', 'kind'],
         'event.problems': ['name', 'text', 'why', 'version', 'remote', 'kind'],
         '.backups': ['label', 'ace', 'extruder', 'slot', 'name', 'spool_id', 'grams_left', 'grams_full', 'also_needed', 'exact'],
@@ -6670,7 +6682,7 @@ window.Restore = {
         } else cell.append(inp);
     }
     // A setting (its pushraker.conf name) and the field it is set in
-    const FIELD_INPUT = Object.assign({ driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', mmu_humidity: 'nt-mmu-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', mute_codes: 'nt-mute-codes', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
+    const FIELD_INPUT = Object.assign({ driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', mmu_humidity: 'nt-mmu-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', maintenance_repeat_days: 'nt-maint-days', maintenance_repeat_times: 'nt-maint-times', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', mute_codes: 'nt-mute-codes', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
         server: 'nt-server', email_host: 'nt-email-host', email_from: 'nt-email-from', email_username: 'nt-email-username', email_password: 'nt-email-password',
         gotify_server: 'nt-gt-server', pushover_user: 'nt-po-user', webhook_url: 'nt-wh-url',
         service_server: 'nt-sv-server', service_user: 'nt-sv-user', service_mention: 'nt-sv-mention' });
@@ -9157,6 +9169,8 @@ window.Restore = {
             mmu_humidity: el('nt-mmu-humidity') ? parseInt(el('nt-mmu-humidity').value, 10) || 40 : state.mmu_humidity,
             upcoming_pause_layers: el('nt-upcoming-layers') ? parseInt(el('nt-upcoming-layers').value, 10) || 3 : state.upcoming_pause_layers,
             report_interval: el('nt-report-interval') ? parseInt(el('nt-report-interval').value, 10) || 30 : state.report_interval,
+            maintenance_repeat_days: el('nt-maint-days') ? Number(el('nt-maint-days').value) : state.maintenance_repeat_days,
+            maintenance_repeat_times: el('nt-maint-times') ? Number(el('nt-maint-times').value) : state.maintenance_repeat_times,
             update_times: el('nt-upd-times') ? el('nt-upd-times').value.trim() : state.update_times,
             update_days: el('nt-upd-days') ? el('nt-upd-days').value : state.update_days,
             update_notify: el('nt-upd-notify') ? el('nt-upd-notify').value : state.update_notify,
