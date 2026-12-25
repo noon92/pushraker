@@ -101,6 +101,7 @@ stock notification Print complete, with a title of its own:
 | `remaining` | `true` / `false`: the spool picture shows what's left (with `graphic`) | `true` |
 | `card` | `true` / `false`: the status card on Discord and in email | `true` |
 | `limit` | at most one every N minutes: `0` (no limit), `1`, `2`, `3`, `5`, `10`, `20`, `30`, `60` | `0` |
+| `remind` | `paused`, `error` and `shutdown` only: repeated every N minutes until dealt with: `0` (not repeated), `5`, `10`, `15`, `30`, `60` | `0` |
 | `buttons` | what each of the three buttons opens, separated by commas: `ui`, `camera`, `error`, `spoolman`, `mmu`, `none`, or `custom:` and the name of a custom button. Empty: the button from the Buttons/links tab. For example, `",,mmu"` changes only the third | `",,"` |
 | *the row's own settings* | see below | |
 

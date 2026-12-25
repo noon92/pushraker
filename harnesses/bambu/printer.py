@@ -246,6 +246,22 @@ class BambuPrinter(Printer):
         return T("bambu.pause.user",
                  "Paused on the printer or in Bambu's app"), "user"
 
+    def fault_there(self, fault: Dict[str, Any],
+                    status: Dict[str, Dict[str, Any]]) -> bool:
+        b, code, now = status.get("bambu") or {}, fault.get("code"), set()
+        for h in b.get("hms") or []:
+            try:
+                now.add(protocol.hms_code(int(h["attr"]), int(h["code"])))
+            except (KeyError, TypeError, ValueError):
+                pass
+        try:
+            err = int(b.get("print_error") or 0)
+        except (TypeError, ValueError):
+            err = 0
+        if err:
+            now.add(protocol.error_code(err))
+        return code in now
+
     def adjust_status(self, data: Dict[str, Any],
                       status: Dict[str, Dict[str, Any]]) -> None:
         super().adjust_status(data, status)
