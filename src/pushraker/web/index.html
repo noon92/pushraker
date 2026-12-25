@@ -554,9 +554,49 @@
     .tb-moon button { position: absolute; top: -32px; width: 26px; height: 26px; padding: 5px; border: 0; background: none; color: #f5c542; cursor: pointer; border-radius: 6px; }
     .tb-moon button:hover { background: #ffffff1f; }
     .tb-moon svg { display: block; width: 16px; height: 16px; fill: currentColor; }
-    :is(.tb-tab, .tb-acc-head).has-moon { padding-inline-end: 30px; }
-    .tb-acc-head.has-moon { padding-inline-end: 12px; }
-    /* Do not disturb */
+    /* (its room in the line, as a letter two spaces after the name: it
+       wraps with the name's last word, and never lies over the arrow) */
+    .tb-moon-room { white-space: nowrap; }
+    .tb-moon-room::before { content: "\00a0\00a0"; }
+    .tb-moon-room::after { content: ""; display: inline-block; width: 16px; }
+    :is(.tb-tab, .tb-acc-head):has(> .tb-moon-room) { overflow-wrap: anywhere; }
+    .tb-acc-head > .tb-moon-room::after { width: 32px; }
+    .tb-acc-head:has(> .tb-moon-room) { position: relative; }
+    .tb-acc-head:has(> .tb-moon-room)::after { float: none; position: absolute; bottom: 9px; inset-inline-end: 12px; }
+    /* Do not disturb: each one a line with its switch, opened by a press */
+    #dn-add { margin: 0 0 10px; }
+    .dn-head { display: flex; align-items: center; gap: 12px; }
+    .dn-sw { flex: none; width: 44px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: #666; position: relative; cursor: pointer; transition: background .15s; }
+    .dn-sw::before { content: ""; position: absolute; inset: -10px -6px; }
+    .dn-sw i { position: absolute; top: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: #ddd; transition: inset-inline-start .15s; }
+    .dn-sw[aria-checked=true] { background: var(--accent); }
+    .dn-sw[aria-checked=true] i { inset-inline-start: 23px; background: #fff; }
+    .dn-sw:disabled { opacity: .6; cursor: default; }
+    .dn-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: #fff; font: inherit; text-align: start; cursor: pointer; }
+    .dn-open > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .dn-open b { display: block; font-size: 15px; }
+    .dn-open small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; margin-top: 2px; }
+    .dn-open small.dn-left { color: #f5c542; }
+    .dn-open::after { content: "▸"; color: #aaa; flex: none; }
+    [dir=rtl] .dn-open::after { transform: scaleX(-1); }
+    .dn-open[aria-expanded=true]::after { content: "▾"; }
+    .dn-rule.dn-is-off .dn-open :is(b, small) { color: #999; }
+    .dn-body { border-top: 1px solid #555; margin-top: 12px; padding-top: 10px; }
+    .dn-body[hidden] { display: none; }
+    .dn-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; color: #fff; font-size: 14px; }
+    .dn-row > .dn-of { flex: 0 0 52px; color: var(--muted); }
+    .dn-row .dn-name { flex: 1; min-width: 0; width: auto; height: 34px; padding: 4px 8px; box-sizing: border-box; font-family: inherit; }
+    .dn-row.dn-lasts { align-items: flex-start; }
+    .dn-row.dn-lasts > .dn-of { padding-top: 8px; }
+    .dn-lasts label { display: flex; align-items: center; gap: 8px; min-height: 34px; cursor: pointer; }
+    .dn-lasts .dn-hours { width: 60px; height: 34px; padding: 2px 6px; text-align: center; font-family: inherit; box-sizing: border-box; }
+    .dn-lasts input[type=radio] { flex: none; margin: 0; accent-color: var(--accent); }
+    .dn-seg { display: inline-flex; border: 1px solid #666; border-radius: 6px; overflow: hidden; }
+    .dn-seg button { padding: 7px 10px; border: 0; background: none; color: #ccc; font: inherit; font-size: 13px; cursor: pointer; }
+    .dn-seg button[aria-checked=true] { background: var(--accent); color: #000; font-weight: 600; }
+    .dn-row[hidden], .dn-when[hidden] { display: none; }
+    .dn-when { margin-top: 8px; }
+    .dn-del { margin-top: 12px; }
     [data-panel=dnd] .nt-section .nt-i { top: 0; vertical-align: middle; margin-inline-start: 4px; }
     #ds-dnd { font-size: 14px; margin-top: 18px; }
     #ds-dnd a { color: var(--accent); }
@@ -570,7 +610,7 @@
     .dn-who label.dn-apart { border-top: 1px dashed #777; margin-top: 6px; padding-top: 11px; }
     .dn-bad { color: var(--error); font-size: 13px; margin-inline-end: 44px; overflow-wrap: anywhere; min-height: 34px; }
     .dn-rule { background: var(--item); border-radius: 6px; padding: 12px; margin: 0 0 8px; position: relative; }
-    .dn-days { display: flex; gap: 4px; margin-inline-end: 40px; }
+    .dn-days { display: flex; gap: 4px; }
     .dn-day { flex: 1 1 0; min-width: 0; max-width: 56px; height: 34px; padding: 0; border-radius: 6px; border: 1px solid #666; background: none; color: #ccc; font: inherit; font-size: 13px; cursor: pointer; }
     .dn-day.on { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 600; }
     .dn-x { position: absolute; top: 12px; inset-inline-end: 12px; width: 34px; height: 34px; padding: 0; border-radius: 6px; border: 1px solid #666; background: none; color: #ccc; font-size: 16px; line-height: 1; cursor: pointer; }
@@ -1665,8 +1705,8 @@
     </div>
     <div class="tb-panel" data-panel="dnd" role="tabpanel">
         <div class="nt-section">[[t:dnd.title]]<button type="button" class="nt-i pr-info" data-info="[[t:dnd.tip]]" aria-label="[[t:dnd.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#do-not-disturb" target="_blank" rel="noopener">[[t:dnd.guide]]</a></div>
-        <div id="dn-rules"></div>
         <button type="button" class="btn btn-secondary" id="dn-add">[[t:dnd.add]]</button>
+        <div id="dn-rules"></div>
     </div>
     <div class="tb-panel" data-panel="history" role="tabpanel">
         <div class="nt-section">[[t:hist.title]] <button type="button" class="nt-i pr-info" data-info="[[t:hist.title.tip]]" aria-label="[[t:hist.title.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#notification-history" target="_blank" rel="noopener">[[t:hist.guide]]</a></div>
@@ -7736,12 +7776,14 @@ window.Restore = {
     // ---- Do not disturb: one list for the whole of Pushraker -----------------
     // Its lines as the settings file has them (settings.py: DND_KEY):
     // "mon,tue 22:00-07:00 lower,by2,faults to=* on=*",
-    // "sat 00:00-24:00 off to=d1+d2 on=voron+@pushraker". Each: the days it
-    // starts on, from and to, what it does (the priority lowered by so many
-    // steps and only faults and errors, both can be ticked; or nothing
-    // sent, then the other two aren't), and what it applies to: dests and
-    // printers, ids (null: all, also the ones added later). Saved on its
-    // own with Save & Apply, not with a printer (dnChanged)
+    // "now 8h off to=d1+d2 on=voron+@pushraker until=1798227600 name=Guests".
+    // Each: the days it starts on, from and to; or now: turned on by hand,
+    // for so many hours or (stay) until it is turned off. Then what it does
+    // (the priority lowered by so many steps and only faults and errors,
+    // both can be ticked; or nothing sent, then the other two aren't), and
+    // what it applies to: dests and printers, ids (null: all, also the ones
+    // added later). Saved on its own with Save & Apply, not with a printer
+    // (dnChanged); its switch is stored at once (dnTurn)
     const DN_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
     const DN_WHAT = ['lower', 'faults', 'off'];
     const DN_OWN = '@pushraker';
@@ -7749,26 +7791,70 @@ window.Restore = {
     const dnBy = n => Math.max(1, Math.min(DN_STEPS, Math.round(Number(n)) || 1));
     const dnIds = v => !v || v === '*' ? null : v === '-' ? [] : v.split('+');
     function dnParse(line) {
-        const m = /^(\S+) (\d\d:\d\d)-(\d\d:\d\d)(?: ((?!to=|on=)\S+))?(?: to=(\S+))?(?: on=(\S+))?$/.exec(line);
+        const m = new RegExp('^(?:now (?:([\\d.]+)h|stay)|(\\S+) (\\d\\d:\\d\\d)-(\\d\\d:\\d\\d))(?: ((?!(?:to|on|until|id|name)=|paused(?: |$))\\S+))?'
+            + '(?: to=(\\S+))?(?: on=(\\S+))?(?: (?:(paused)|until=(on|\\d+)))?(?: id=(\\S+))?(?: name=(.*))?$').exec(line);
         if (!m) return { bad: line };       // (typed into the file with a mistake)
-        const what = (m[4] || '').split(',');
+        const what = (m[5] || '').split(','), now = !m[2];
         // (a time box has no 24:00: until midnight is until 00:00, the next day)
-        if (m[3] === '24:00' && m[2] !== '00:00') m[3] = '00:00';
-        return { days: DN_DAYS.filter(x => m[1].split(',').includes(x)), from: m[2], to: m[3],
-            lower: what.includes('lower'), by: dnBy((/(?:^|,)by(\d)(?=,|$)/.exec(m[4] || '') || [])[1] || 1), faults: what.includes('faults'), off: what.includes('off'),
-            dests: dnIds(m[5]), printers: dnIds(m[6]) };
+        if (m[4] === '24:00' && m[3] !== '00:00') m[4] = '00:00';
+        return { now, hours: +m[1] || 8, stay: now && !m[1], until: !m[9] ? 0 : m[9] === 'on' ? -1 : +m[9], paused: !!m[8], id: m[10] || '', name: (m[11] || '').replace(/%23/g, '#').replace(/%25/g, '%'),
+            days: now ? [...DN_DAYS] : DN_DAYS.filter(x => m[2].split(',').includes(x)), from: m[3] || '22:00', to: m[4] || '07:00',
+            lower: what.includes('lower'), by: dnBy((/(?:^|,)by(\d)(?=,|$)/.exec(m[5] || '') || [])[1] || 1), faults: what.includes('faults'), off: what.includes('off'),
+            dests: dnIds(m[6]), printers: dnIds(m[7]) };
     }
-    const dnLine = r => r.bad !== undefined ? r.bad : [DN_DAYS.filter(x => r.days.includes(x)).join(',') || 'none', `${r.from}-${r.to}`,
+    const dnLine = r => r.bad !== undefined ? r.bad : [...(r.now ? ['now', r.stay ? 'stay' : r.hours + 'h'] : [DN_DAYS.filter(x => r.days.includes(x)).join(',') || 'none', `${r.from}-${r.to}`]),
         DN_WHAT.filter(w => r[w]).map(w => w === 'lower' && r.by > 1 ? `lower,by${r.by}` : w).join(','),
-        ...[['to', r.dests], ['on', r.printers]].map(([k, v]) => `${k}=${v ? v.join('+') || '-' : '*'}`)].filter(Boolean).join(' ');
+        ...[['to', r.dests], ['on', r.printers]].map(([k, v]) => `${k}=${v ? v.join('+') || '-' : '*'}`),
+        r.now ? r.until && 'until=' + (r.until < 0 ? 'on' : r.until) : r.paused && 'paused', r.id && 'id=' + r.id,
+        dnNamed(r.name) && 'name=' + dnNamed(r.name).replace(/%/g, '%25').replace(/#/g, '%23')].filter(Boolean).join(' ');
+    const dnNamed = n => String(n).replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+    const dnNew = () => 'xxxxxx'.replace(/x/g, () => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 32)]);
     let dnRules = [], dnSaved = null;
     const dnTimes = () => dnRules.map(dnLine);
     const dnChanged = () => dnSaved !== null && JSON.stringify(dnTimes()) !== dnSaved;
+    // The ones turned on by hand first, their switches within reach
+    const dnOrder = rules => rules.filter(r => r.now).concat(rules.filter(r => !r.now));
     // As stored (null: as they were read last, a Discard)
     function dnLoad(times) {
-        if (times) dnSaved = JSON.stringify(times.map(dnParse).map(dnLine));
-        dnRules = JSON.parse(dnSaved || '[]').map(dnParse);
+        if (times) dnSaved = JSON.stringify(dnOrder(times.map(dnParse)).map(dnLine));
+        const open = dnRules.filter(r => r._open).map(r => r.id || dnLine(r));
+        dnRules = JSON.parse(dnSaved || '[]').map(line => Object.assign(dnParse(line), { _saved: line }));
+        dnRules.forEach(r => { r._open = open.includes(r.id || r._saved); });
         if (document.querySelector('.tb-tab.on[data-tab="dnd"]')) dnRender();
+        dnHere();
+    }
+    // Pushraker's clock, not this device's (moonLoad)
+    let dnSkew = 0;
+    const dnClockNow = () => Date.now() / 1000 + dnSkew;
+    const dnOn = r => r.now ? r.until < 0 || r.until > dnClockNow() : !r.paused;
+    // Turned on or off, or run out, elsewhere: only that, not what is being
+    // changed here
+    function dnElsewhere(times) {
+        const there = new Map(times.map(dnParse).filter(r => r.id).map(r => [r.id, r]));
+        const as = r => { const o = there.get(r.id); if (o && r.id && o.now === r.now) { r.until = o.until; r.paused = o.paused; } return r; };
+        if (dnSaved !== null) dnSaved = JSON.stringify(JSON.parse(dnSaved).map(line => dnLine(as(dnParse(line)))));
+        dnRules.forEach(as);
+        dnHeads();
+        dnHere();
+    }
+    // Its switch: stored at once, as it is on the page, without Save & Apply
+    async function dnTurn(r, on) {
+        if (r._busy) return;
+        r._busy = true;
+        r.id = r.id || dnNew();
+        dnHeads();
+        try {
+            const times = (await api('/server/pushraker/do_not_disturb', 'POST', { switch: { line: dnLine(r), was: r._saved || null, on } })).times;
+            const kept = dnOrder(times.map(dnParse)), o = kept.find(x => x.id === r.id);
+            if (o) { r.until = o.until; r.paused = o.paused; r._saved = dnLine(o); }
+            dnSaved = JSON.stringify(kept.map(dnLine));
+            if (state) state.do_not_disturb = times;
+            if (savedState) savedState.do_not_disturb = times;
+            moonLoad();
+        } catch (e) { showError(T('dnd.js.switch.failed', { error: e.message })); }
+        r._busy = false;
+        markDirty();
+        dnHeads();
         dnHere();
     }
     // The week as this browser's region starts it (Sunday or Monday...)
@@ -7786,22 +7872,33 @@ window.Restore = {
     // Why these times do nothing ('' when they do something)
     function dnIdle(r) {
         const ps = dnPrinters().map(p => p.id).concat(DN_OWN), ds = dnDests().map(d => d.id);
-        return !r.days.length ? T('dnd.js.nodays') : !DN_WHAT.some(w => r[w]) ? T('dnd.js.nowhat')
+        return !r.now && !r.days.length ? T('dnd.js.nodays') : !DN_WHAT.some(w => r[w]) ? T('dnd.js.nowhat')
             : r.dests && !r.dests.some(x => ds.includes(x)) ? T('dnd.js.nodests')
             : r.printers && !r.printers.some(x => ps.includes(x)) ? T('dnd.js.noprinters') : '';
     }
     const dnClock = t => new Date(2000, 0, 1, ...t.split(':').map(Number)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const dnTime = r => {
+        const time = r.from === '00:00' && r.to === '24:00' ? T('dnd.js.allday') : T('dnd.js.range', { from: dnClock(r.from), to: dnClock(r.to) });
+        return r.days.length === 7 ? time : T('dnd.js.on_days', { days: dnWeek.filter(x => r.days.includes(x)).map(dnDayName).join(' '), time });
+    };
+    // When one turned on by hand is over: its day too, when that isn't
+    // within a day
+    const dnUntil = r => {
+        const at = new Date(r.until * 1000), long = r.until - dnClockNow() > 86400;
+        return at.toLocaleString([], Object.assign({ hour: '2-digit', minute: '2-digit' }, long ? { weekday: 'short', day: 'numeric', month: 'short' } : {}));
+    };
+    const dnLeft = r => {
+        const min = Math.max(1, Math.ceil((r.until - dnClockNow()) / 60)), h = Math.floor(min / 60);
+        return h ? min % 60 ? T('dnd.js.left.hm', { h, m: min % 60 }) : T('dnd.js.left.h', { h }) : T('dnd.js.left.m', { m: min });
+    };
     // On a destination's tab: when it is quiet, with the way there
     function dnHere() {
         const d = curDest(), box = el('ds-dnd');
         if (!box) return;
-        const on = d ? dnRules.filter(r => r.bad === undefined && !dnIdle(r) && (!r.dests || r.dests.includes(d.id))) : [];
+        const on = d ? dnRules.filter(r => r.bad === undefined && dnOn(r) && !dnIdle(r) && (!r.dests || r.dests.includes(d.id))) : [];
         box.hidden = !on.length;
         if (!on.length) return;
-        const said = [...new Set(on.map(r => {
-            const time = r.from === '00:00' && r.to === '24:00' ? T('dnd.js.allday') : T('dnd.js.range', { from: dnClock(r.from), to: dnClock(r.to) });
-            return r.days.length === 7 ? time : T('dnd.js.on_days', { days: dnWeek.filter(x => r.days.includes(x)).map(dnDayName).join(' '), time });
-        }))].join(', ');
+        const said = [...new Set(on.map(r => r.now ? r.until < 0 ? T('dnd.js.on') : T('dnd.js.on.until', { time: dnUntil(r) }) : dnTime(r)))].join(', ');
         box.innerHTML = slots(TH('dnd.js.here'), { times: `<a href="#">${esc(said)}</a>` });
         box.querySelector('a').onclick = e => { e.preventDefault(); dnOpen(); };
     }
@@ -7844,7 +7941,9 @@ window.Restore = {
         if (!document.hidden) try {
             moons = await api('/server/pushraker/do_not_disturb');
             wait = 61 - (moons.second || 0);
+            if (moons.now) dnSkew = moons.now - Date.now() / 1000;
             moonDraw();
+            if (moons.times) dnElsewhere(moons.times);
         } catch (e) { /* as they were, until it answers again */ }
         clearTimeout(moonTimer);
         moonTimer = setTimeout(moonLoad, wait * 1000);
@@ -7856,8 +7955,8 @@ window.Restore = {
         heads.concat([...el('ds-body').querySelectorAll('[data-dest]')].map(b => [b, moons.dests[b.dataset.dest]])).forEach(([line, on]) => {
             if (!line) return;
             let m = line._moon;
-            line.classList.toggle('has-moon', !!on);
-            if (!on) { if (m) m.remove(); line._moon = null; return; }
+            const room = line.querySelector('.tb-moon-room');
+            if (!on) { if (m) m.remove(); if (room) room.remove(); line._moon = null; return; }
             if (!m) {
                 m = line._moon = document.createElement('span');
                 m.className = 'tb-moon';
@@ -7873,16 +7972,20 @@ window.Restore = {
         document.querySelectorAll('#tb-navin .tb-moon').forEach(m => { if (!m.previousSibling || m.previousSibling._moon !== m) m.remove(); });
         moonPlace();
     }
-    // Right after the name (the end of its last line), wherever that is
+    // Two spaces after the name, in the room kept for it there: a button of
+    // its own (none can be inside the name's)
     function moonPlace() {
         document.querySelectorAll('#tb-navin .tb-moon').forEach(m => {
-            const line = m.previousSibling, words = document.createRange();
-            if (!line || !line.firstChild || !line.offsetParent) return;
-            words.selectNodeContents(line);
-            const at = [...words.getClientRects()].pop(), box = m.getBoundingClientRect();
-            if (!at) return;
-            const b = m.firstChild;
-            b.style.left = (RTL ? at.left - 28 : at.right + 2) - box.left + 'px';
+            const line = m.previousSibling;
+            if (!line || line._moon !== m) return;
+            let room = line.querySelector('.tb-moon-room');
+            // (a name written again took it away)
+            if (!room) { room = document.createElement('span'); room.className = 'tb-moon-room'; line.append(room); }
+            if (!line.offsetParent) return;
+            const at = [...room.getClientRects()].pop(), box = m.getBoundingClientRect(), b = m.firstChild;
+            // (in a printer's line, room for the arrow after it)
+            const past = line.classList.contains('tb-acc-head') ? 16 : 0;
+            b.style.left = (RTL ? at.left + past - 5 : at.right - past - 21) - box.left + 'px';
             b.style.top = at.top + at.height / 2 - 13 - box.top + 'px';
         });
     }
@@ -7891,31 +7994,68 @@ window.Restore = {
         document.querySelector('.tb-tab[data-tab="dnd"]').closest('.tb-acc').classList.add('open');
         showTab('dnd');
     }
+    // Each one's line: its switch, its name, and what it does. The time that
+    // is left goes down by itself
+    function dnHeads() {
+        el('dn-rules').querySelectorAll('.dn-rule').forEach(div => {
+            const r = div._rule;
+            if (!r || r.bad !== undefined) return;
+            const on = dnOn(r), sw = div.querySelector('.dn-sw'), open = div.querySelector('.dn-open');
+            const ds = dnDests(), ps = dnPrinters().concat({ id: DN_OWN, name: 'Pushraker' });
+            const names = (ids, all, any) => !ids ? any : all.filter(x => ids.includes(x.id)).map(x => x.name).join(', ');
+            const when = r.now ? r.stay ? T('dnd.js.stay') : T('dnd.js.hours.for', { n: r.hours })
+                : r.days.length === 7 ? T('dnd.js.every', { time: dnTime(r) }) : dnTime(r);
+            const what = [r.lower && T('dnd.js.lower', { steps: r.by }), r.faults && T('dnd.js.faults'), r.off && T('dnd.js.nothing')].filter(Boolean).join(' · ');
+            const who = [names(r.dests, ds, T('dnd.js.dests.all')), dnPrinters().length > 1 ? names(r.printers, ps, T('dnd.js.printers.all')) : ''].filter(Boolean).join(' · ');
+            const title = dnNamed(r.name) || when, left = r.now && on;
+            const small = (t, c) => t ? `<small${c ? ` class="${c}"` : ''}>${esc(t)}</small>` : '';
+            const html = `<span><b>${esc(title)}</b>`
+                + (left ? small(r.until < 0 ? T('dnd.js.on.stay') : T('dnd.js.on.left', { time: dnUntil(r), left: dnLeft(r) }), 'dn-left') + small(what)
+                    : small([title === when ? '' : when, what].filter(Boolean).join(' · ')))
+                + small(r._open ? '' : who) + '</span>';
+            if (open._html !== html) { open.innerHTML = html; open._html = html; }
+            open.setAttribute('aria-expanded', !!r._open);
+            sw.setAttribute('aria-checked', on);
+            sw.setAttribute('aria-label', title);
+            sw.disabled = !!r._busy;
+            div.classList.toggle('dn-is-off', !on);
+        });
+    }
+    setInterval(() => { if (!document.hidden && document.querySelector('.tb-tab.on[data-tab="dnd"]')) dnHeads(); }, 10000);
     function dnRender() {
         const box = el('dn-rules'), rules = dnRules;
-        box.replaceChildren(...rules.map((r, i) => {
+        box.replaceChildren(...rules.map(r => {
             const div = document.createElement('div');
             div.className = 'dn-rule';
-            const x = `<button type="button" class="dn-x" aria-label="${TH('dnd.js.remove')}" title="${TH('dnd.js.remove')}">✕</button>`;
+            div._rule = r;
             const q = sel => div.querySelector(sel);
-            const gone = () => { rules.splice(i, 1); markDirty(); dnRender(); };
+            const gone = () => { rules.splice(rules.indexOf(r), 1); markDirty(); dnRender(); };
             if (r.bad !== undefined) {
-                div.innerHTML = `<div class="dn-bad">${TH('dnd.js.unread', { rule: r.bad })}</div>` + x;
+                div.innerHTML = `<div class="dn-bad">${TH('dnd.js.unread', { rule: r.bad })}</div>`
+                    + `<button type="button" class="dn-x" aria-label="${TH('dnd.js.remove')}" title="${TH('dnd.js.remove')}">✕</button>`;
                 q('.dn-x').onclick = gone;
                 return div;
             }
-            const all = r.from === '00:00' && r.to === '24:00';
-            div.innerHTML = `<div class="dn-days" role="group" aria-label="${TH('dnd.js.days')}">`
+            const all = r.from === '00:00' && r.to === '24:00', group = 'dn-' + dnNew();
+            div.innerHTML = `<div class="dn-head"><button type="button" class="dn-sw" role="switch"><i></i></button><button type="button" class="dn-open"></button></div><div class="dn-idle"></div>`
+                + `<div class="dn-body"${r._open ? '' : ' hidden'}>`
+                + `<label class="dn-row"><span class="dn-of">${TH('dnd.js.name')}</span><input type="text" class="nt-input dn-name" maxlength="60" value="${esc(r.name)}"></label>`
+                + `<div class="dn-row"><span class="dn-of">${TH('dnd.js.starts')}</span><span class="dn-seg" role="radiogroup" aria-label="${TH('dnd.js.starts')}">`
+                + `<button type="button" role="radio" data-now="1">${TH('dnd.js.starts.hand')}</button><button type="button" role="radio" data-now="">${TH('dnd.js.starts.schedule')}</button></span></div>`
+                + `<div class="dn-row dn-lasts"><span class="dn-of">${TH('dnd.js.lasts')}</span><span><label><input type="radio" name="${group}" class="dn-for"${r.stay ? '' : ' checked'}> `
+                + `<span class="dn-lower">${slots(TH('dnd.js.hours'), { n: `<input type="number" class="nt-input dn-hours" min="0.5" max="720" step="0.5" inputmode="decimal" value="${r.hours}" aria-label="${TH('dnd.js.lasts')}">` })}</span></label>`
+                + `<label><input type="radio" name="${group}" class="dn-stay"${r.stay ? ' checked' : ''}> ${TH('dnd.js.stay')}</label></span></div>`
+                + `<div class="dn-when"><div class="dn-days" role="group" aria-label="${TH('dnd.js.days')}">`
                 + dnWeek.map(x => `<button type="button" class="dn-day${r.days.includes(x) ? ' on' : ''}" data-day="${x}" aria-pressed="${r.days.includes(x)}">${esc(dnDayName(x))}</button>`).join('') + '</div>'
-                + x
                 + `<div class="dn-time"><label><input type="checkbox" class="dn-all"${all ? ' checked' : ''}> ${TH('dnd.js.allday')}</label>`
                 + `<label class="dn-grey-with">${TH('dnd.js.from')} <input type="time" class="nt-input dn-from" value="${all ? '22:00' : esc(r.from)}" required></label>`
                 + `<label class="dn-grey-with">${TH('dnd.js.to')} <input type="time" class="nt-input dn-to" value="${all ? '07:00' : esc(r.to)}" required></label>`
-                + `<span class="dn-next"></span></div>`
+                + `<span class="dn-next"></span></div></div>`
                 + `<div class="dn-what"><label><input type="checkbox" data-what="lower"> <span class="dn-lower">${slots(TH('dnd.js.lower'), { steps: `<input type="number" class="nt-input dn-by" min="1" max="${DN_STEPS}" step="1" inputmode="numeric" value="${r.by}" aria-label="${TH('dnd.js.lower.steps')}">` })}</span>${infoButton(T('dnd.js.lower.tip'))}</label>`
                 + `<div class="dn-faults"><label><input type="checkbox" data-what="faults"> ${TH('dnd.js.faults')}${infoButton(T('dnd.js.faults.tip'))}</label><span class="dn-max" hidden>${TH('dnd.js.faults.max')}</span></div>`
-                + `<label><input type="checkbox" data-what="off"> ${TH('dnd.js.nothing')}</label></div><div class="dn-who"></div><div class="dn-idle"></div>`;
-            const idle = () => { q('.dn-idle').textContent = dnIdle(r); };
+                + `<label><input type="checkbox" data-what="off"> ${TH('dnd.js.nothing')}</label></div><div class="dn-who"></div>`
+                + `<button type="button" class="btn btn-secondary dn-del">${TH('dnd.js.delete')}</button></div>`;
+            const idle = () => { q('.dn-idle').textContent = dnIdle(r); dnHeads(); };
             const put = () => { idle(); markDirty(); };
             // (Send nothing unticked: what it had unticked is ticked again)
             let before = { lower: r.lower || !r.faults, faults: r.faults };
@@ -7945,12 +8085,31 @@ window.Restore = {
                 // (ending at or before its start: it runs into the next day)
                 q('.dn-next').textContent = q('.dn-to').value <= q('.dn-from').value ? T('dnd.js.nextday') : '';
             };
-            what(); times();
+            // Turned on by hand, or on a schedule
+            const kind = () => {
+                div.querySelectorAll('[data-now]').forEach(b => b.setAttribute('aria-checked', !!b.dataset.now === r.now));
+                q('.dn-lasts').hidden = !r.now;
+                q('.dn-when').hidden = r.now;
+                q('.dn-hours').disabled = r.stay;
+            };
+            kind(); what(); times();
+            q('.dn-sw').onclick = () => dnTurn(r, !dnOn(r));
+            q('.dn-open').onclick = () => { r._open = !r._open; q('.dn-body').hidden = !r._open; dnHeads(); };
+            q('.dn-name').oninput = () => { r.name = q('.dn-name').value; put(); };
+            div.querySelectorAll('[data-now]').forEach(b => b.onclick = () => {
+                if (r.now === !!b.dataset.now) return;
+                r.now = !!b.dataset.now; r.until = 0; r.paused = false;
+                kind(); put();
+            });
+            q('.dn-for').onchange = q('.dn-stay').onchange = () => { r.stay = q('.dn-stay').checked; kind(); put(); };
+            // (as it is typed; one that can't be: the nearest, or as it was)
+            q('.dn-hours').oninput = () => { const n = +q('.dn-hours').value; if (n >= .1 && n <= 720) { r.hours = Math.round(n * 10) / 10; put(); } };
+            q('.dn-hours').onchange = () => { const n = +q('.dn-hours').value; if (n > 0) r.hours = Math.round(Math.max(.1, Math.min(720, n)) * 10) / 10; q('.dn-hours').value = r.hours; put(); };
             div.querySelectorAll('.dn-day').forEach(b => b.onclick = () => {
                 const x = b.dataset.day, on = !r.days.includes(x);
                 r.days = on ? r.days.concat(x) : r.days.filter(y => y !== x);
                 b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
-                idle(); put();
+                put();
             });
             div.querySelectorAll('.dn-all, .dn-from, .dn-to').forEach(c => c.onchange = () => { times(); put(); });
             div.querySelectorAll('[data-what]').forEach(c => c.onchange = () => {
@@ -7964,20 +8123,23 @@ window.Restore = {
             // (as it is typed; one that can't be, as it was or the nearest)
             q('.dn-by').oninput = () => { if (/^[1-4]$/.test(q('.dn-by').value)) { r.by = +q('.dn-by').value; put(); } };
             q('.dn-by').onchange = () => { if (q('.dn-by').value) r.by = dnBy(q('.dn-by').value); q('.dn-by').value = r.by; put(); };
-            q('.dn-x').onclick = gone;
+            q('.dn-del').onclick = gone;
             dnWho(r, q('.dn-who'), put);
             return div;
         }));
         el('dn-add').hidden = rules.length >= dnMax;
+        dnHeads();
         wireTips(box);
         dnHere();
     }
     el('dn-add').onclick = () => {
-        // Every night, the priority lowered: the mildest, to change from
-        dnRules.push({ days: [...DN_DAYS], from: '22:00', to: '07:00', lower: true, by: 1, faults: false, off: false, dests: null, printers: null });
+        // First in the list, open, and off until it is turned on; the
+        // priority lowered: the mildest, to change from
+        dnRules.unshift({ now: true, hours: 8, stay: false, until: 0, paused: false, id: dnNew(), name: '', _open: true,
+            days: [...DN_DAYS], from: '22:00', to: '07:00', lower: true, by: 1, faults: false, off: false, dests: null, printers: null });
         markDirty();
         dnRender();
-        el('dn-rules').lastElementChild.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        el('dn-rules').firstElementChild.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
 
     // ---- a new destination's notifications -----------------------------------

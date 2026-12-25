@@ -477,12 +477,29 @@ only).
 
 ## Do not disturb
 
-Do not disturb makes Pushraker quieter at times that you choose, for
-example at night or on a day off. The times are on the **Do not
-disturb** tab under **Pushraker** in the settings page's menu. They can
-apply to every notification, or only to some destinations or printers.
+Do not disturb makes Pushraker quieter: on a schedule, for example every
+night, or whenever you turn it on, for example for a film. It is on the
+**Do not disturb** tab under **Pushraker** in the settings page's menu,
+and can apply to every notification, or only to some destinations or
+printers.
 
-Press **+ Add times** and choose:
+Press **➕ Add new**. A **name** is optional. Under **Starts**, choose:
+
+- **When I turn it on.** Do not disturb begins when you turn its switch
+  on. It lasts for the number of hours that you set, or **Until I turn it
+  off**. While it is on, the line under its name shows until when and how
+  much time is left. When the time is over, the switch goes off, and
+  everything you set stays for the next time.
+- **On a schedule.** Do not disturb begins by itself on the days and at
+  the time that you choose. Turning its switch off stops the schedule
+  without deleting it.
+
+**The switch works immediately**, without **Save & Apply**. Pushraker
+remembers it, so you can close the page or restart Pushraker. Everything
+else on the tab needs **Save & Apply**. If you use the switch while its
+settings have unsaved changes, those are saved with it.
+
+Press a name to open or close its settings. For a schedule:
 
 - **The days of the week.** A blue day is chosen.
 - **The time of day**, from one time to another, or **All day**. When
@@ -490,7 +507,10 @@ Press **+ Add times** and choose:
   07:00, the times run into the next day, and the days chosen are the
   days on which they start: with Friday chosen, Do not disturb lasts
   from Friday 22:00 to Saturday 07:00.
-- **What happens at those times:**
+
+For both:
+
+- **What it does:**
   - **Lower the priority by 1** sends each notification one priority
     lower, for example Default instead of High. With a larger number, up
     to 4, it is that many priorities lower. A notification's
@@ -511,7 +531,7 @@ Press **+ Add times** and choose:
     priority is Max.
   - **Send nothing** sends nothing at all. The other two boxes can be
     ticked together; this box replaces them.
-- **What the times apply to:**
+- **What it applies to:**
   - Under **Destinations**, **All destinations** includes every
     destination, also one that you add later. Clear it to choose the
     destinations yourself.
@@ -522,14 +542,15 @@ Press **+ Add times** and choose:
     With a single printer, the list is one checkbox, **Pushraker's own
     notifications**.
 
-Then press **Save & Apply**. The times apply to a notification when both
-its destination and its printer are included. Red text under a set of
-times says when it does nothing, for example because its only destination
+Then press **Save & Apply**. Do not disturb applies to a notification when
+both its destination and its printer are included. Red text under a name
+says when it does nothing, for example because its only destination
 was removed.
 
-You can add up to 8 sets of times, for example one that lowers the
-priority every night and one that sends nothing on Saturdays. Where two
-sets overlap, both apply; if both lower the priority, the larger number
+You can add up to 8, for example one that lowers the priority every night
+and one that sends nothing for the next two hours. The ones that you turn
+on yourself are listed first. The order changes nothing: where two
+overlap, both apply; if both lower the priority, the larger number
 counts.
 
 - A notification that isn't sent because of Do not disturb is never
@@ -538,18 +559,19 @@ counts.
   **Maintenance due**, and notifications about updates, which are sent at
   the next check for updates. [Notification history](#notification-history)
   shows it with **Not sent: Do not disturb** beside the destination.
-- The times are in the time zone of the printer that the notification is
+- A schedule's times are in the time zone of the printer that the notification is
   about, which is **Time zone** on the printer's **General** tab, and
   follow the clock when it changes for summer time.
-- While a set of times applies, a crescent moon stands beside the name of
+- While Do not disturb is on, a crescent moon stands beside the name of
   each printer and each destination that it applies to in the settings
   page's menu. Hovering over the moon shows until when. Pressing the moon
   opens the **Do not disturb** tab.
-- A destination's tab shows the times that apply to it, with a link to
+- A destination's tab shows the schedules that apply to it, and what is on now, with a link to
   the **Do not disturb** tab.
-- A [backup](#backup) that includes the destinations includes these
-  times. Restoring the destinations replaces the times, and **Reset** of
-  the destinations removes them.
+- A [backup](#backup) that includes the destinations includes Do
+  not disturb. Restoring the destinations replaces it, and **Reset** of
+  the destinations removes it. One that you turn on yourself is off after
+  a restore.
 - **Send Test** is always sent. When Do not disturb applies at that
   moment, the test's window says so.
 - When a notification's template chooses its destinations, Do not

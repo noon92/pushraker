@@ -813,6 +813,14 @@ DEST_FOLLOW = ("auth", "email_port", "email_security")
 # rule isn't lost there, it lowers by 1. The times are the
 # printer's (time_zone), by the clock on the wall: 22:00 is 22:00 on a day
 # the clock changes too. Nothing held back is sent later.
+# One without times is turned on by hand, for so many hours or until it is
+# turned off, and stays for the next time:
+#   3: now 8h faults to=* on=* until=1798227600 id=k3f9a2 name=Evening off
+#   4: now stay off to=d1 on=* id=p0x7c1 name=Guests
+# until: when it is over (seconds since 1970), or "on": it has no end; not
+# there: it is off. A set of times that is turned off has "paused" there.
+# id: the page's, to know it again; name: the rest of the line ("#" and "%"
+# in it as %23 and %25: "#" starts a comment in the file).
 DND_KEY = "do_not_disturb"
 DND_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 DND_WHAT = ("lower", "faults", "off")
@@ -823,9 +831,16 @@ DND_PAGE_MAX = 8
 DND_STEPS = 4               # from max to min
 RX_DND_TIME = re.compile(r"([01]?\d|2[0-4]):([0-5]\d)")
 RX_DND_BY = re.compile(r"(?:^|,)by(\d)(?=,|$)")
-RX_DND_RULE = re.compile(r"(\S+)\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})"
-                         r"(?:\s+((?!to=|on=)\S+))?"
-                         r"(?:\s+to=(\S+))?(?:\s+on=(\S+))?")
+DND_NAME = 60               # letters
+DND_HOURS = 24 * 30         # the most
+DND_ON = -1                 # "until": on, without an end
+RX_DND_RULE = re.compile(
+    r"(?:now\s+(?:(?P<hours>\d+(?:\.\d+)?)h|stay)"
+    r"|(?P<days>\S+)\s+(?P<from>\d{1,2}:\d{2})\s*-\s*(?P<to>\d{1,2}:\d{2}))"
+    r"(?:\s+(?P<does>(?!(?:to|on|until|id|name)=|paused(?:\s|$))\S+))?"
+    r"(?:\s+to=(?P<dests>\S+))?(?:\s+on=(?P<printers>\S+))?"
+    r"(?:\s+(?:(?P<paused>paused)|until=(?P<until>on|\d{1,12})))?"
+    r"(?:\s+id=(?P<id>[\w-]{1,20}))?(?:\s+name=(?P<name>.*))?", re.I)
 # "Only faults and errors": the stock notifications that say something
 # went wrong with the printer, its print or Pushraker. A custom or an
 # incoming notification has no kind: one sent at max priority counts
@@ -894,17 +909,27 @@ def _dnd_rule(r: Any) -> Optional[Dict[str, Any]]:
         m = RX_DND_RULE.fullmatch(" ".join(r.split()))
         if not m:
             return None
-        does = (m.group(4) or "").lower()
+        does = (m["does"] or "").lower()
         if does and not set(does.split(",")) & set(DND_WHAT):
             return None
         by = RX_DND_BY.search(does)
-        r = {"days": m.group(1), "from": m.group(2), "to": m.group(3),
+        over = (m["until"] or "").lower()
+        r = {"days": m["days"], "from": m["from"], "to": m["to"],
              **{w: True for w in does.split(",") if w in DND_WHAT},
-             "dests": m.group(5), "printers": m.group(6)}
+             "dests": m["dests"], "printers": m["printers"],
+             "now": m["days"] is None,
+             "hours": float(m["hours"]) if m["hours"] else None,
+             "until": DND_ON if over == "on" else int(over or 0),
+             "paused": bool(m["paused"]), "id": m["id"],
+             "name": (m["name"] or "").replace("%23", "#")
+             .replace("%25", "%")}
         if by and r.get("lower"):
             r["lower"] = max(1, int(by.group(1)))
     if not isinstance(r, dict):
         return None
+    if r.get("now"):
+        r = dict(r, days=[])
+        r["from"] = r["to"] = 0
     days = r.get("days")
     if isinstance(days, str):
         days = _dnd_days(days)
@@ -919,14 +944,31 @@ def _dnd_rule(r: Any) -> Optional[Dict[str, Any]]:
             "lower": 0 if off else _dnd_steps(r.get("lower")),
             "faults": bool(r.get("faults")) and not off, "off": off,
             "dests": _dnd_ids(r.get("dests")),
-            "printers": _dnd_ids(r.get("printers"))}
+            "printers": _dnd_ids(r.get("printers")),
+            "now": bool(r.get("now")), "hours": _dnd_hours(r.get("hours")),
+            "until": int(r.get("until") or 0) if r.get("now") else 0,
+            "paused": bool(r.get("paused")) and not r.get("now"),
+            "id": str(r.get("id") or ""),
+            "name": " ".join(RX_CONTROL.sub(" ", str(
+                r.get("name") or "")).split())[:DND_NAME].strip()}
+
+
+def _dnd_hours(raw: Any) -> Optional[float]:
+    """For how long one that is turned on by hand lasts (half an hour to
+    a month, by the tenth); None: until it is turned off."""
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return None
+    return round(max(0.1, min(DND_HOURS, raw)), 1)
 
 
 def dnd_rules(raw: Any) -> List[Dict[str, Any]]:
-    """The sets of times that can be read: [{"days": [0..6, Monday first],
-    "from", "to": minutes of the day, "lower": the steps (0: not lowered),
-    "faults", "off", "dests", "printers": ids (None: all)}]. raw: their
-    lines, or the same as dicts."""
+    """The ones that can be read: [{"days": [0..6, Monday first], "from",
+    "to": minutes of the day, "lower": the steps (0: not lowered),
+    "faults", "off", "dests", "printers": ids (None: all), "paused": a set
+    of times that is turned off, "now": it is turned on by hand (no days or
+    times), "hours": for so long (None: until it is turned off), "until":
+    when that is over (DND_ON: no end; 0: it is off), "id", "name"}]. raw:
+    their lines, or the same as dicts."""
     return [r for r in map(_dnd_rule, raw if isinstance(raw, list) else [])
             if r is not None]
 
@@ -938,10 +980,66 @@ def dnd_line(r: Dict[str, Any]) -> str:
 
     def ids(xs: Optional[List[str]]) -> str:
         return "*" if xs is None else "+".join(xs) or "-"
+    when = ("now", "stay" if r["hours"] is None else f"{r['hours']:g}h") \
+        if r["now"] else (
+            ",".join(DND_DAYS[d] for d in r["days"]) or "none",
+            f"{_dnd_clock(r['from'])}-{_dnd_clock(r['to'])}")
+    name = r["name"].replace("%", "%25").replace("#", "%23")
     return " ".join(x for x in (
-        ",".join(DND_DAYS[d] for d in r["days"]) or "none",
-        f"{_dnd_clock(r['from'])}-{_dnd_clock(r['to'])}", does,
-        f"to={ids(r['dests'])}", f"on={ids(r['printers'])}") if x)
+        *when, does, f"to={ids(r['dests'])}", f"on={ids(r['printers'])}",
+        "paused" if r["paused"] else "",
+        "" if not r["until"] else "until=on" if r["until"] < 0
+        else f"until={r['until']}",
+        f"id={r['id']}" if r["id"] else "",
+        f"name={name}" if name else "") if x)
+
+
+def _dnd_same(r: Dict[str, Any]) -> str:
+    """What one is known by again: its id, else its line without whether
+    it is on."""
+    return r["id"] or dnd_line(dict(r, until=0, paused=False))
+
+
+def dnd_keep(raw: Any, had: Any, now: float) -> List[str]:
+    """The list as a page saves it, each turned on or off as it is stored
+    (had): that is changed by its switch alone (dnd_switch), and a page
+    opened before then would undo it. More or fewer hours while it is on:
+    from when it was turned on."""
+    old = {_dnd_same(r): r for r in dnd_rules(had)}
+    out: List[str] = []
+    for x in dnd_clean(raw):
+        r = _dnd_rule(x)
+        o = old.get(_dnd_same(r)) if r is not None else None
+        if r is not None and o is not None and o["now"] == r["now"]:
+            until = o["until"]
+            if until and r["hours"] != o["hours"]:
+                until = DND_ON if r["hours"] is None else int(
+                    r["hours"] * 3600 + (now if o["hours"] is None
+                                         else until - o["hours"] * 3600))
+            x = dnd_line(dict(r, until=until, paused=o["paused"]))
+        out.append(x)
+    return out
+
+
+def dnd_switch(raw: Any, line: Any, was: Any, on: bool, now: float
+               ) -> Optional[List[str]]:
+    """The list with one turned on or off, as the page shows it (line) and
+    stored so; was: its line as stored (None: it is new, and goes first).
+    None: the line can't be read."""
+    r = _dnd_rule(line)
+    if r is None:
+        return None
+    r["paused"] = not on and not r["now"]
+    r["until"] = 0 if not on or not r["now"] else DND_ON \
+        if r["hours"] is None else int(now + r["hours"] * 3600)
+    out = dnd_clean(raw)
+    known = {_dnd_same(x) for x in (_dnd_rule(was), r) if x is not None}
+    for n, x in enumerate(out):
+        o = _dnd_rule(x)
+        if o is not None and _dnd_same(o) in known:
+            out[n] = dnd_line(r)
+            return out
+    return ([dnd_line(r)] + out)[:DND_MAX]
 
 
 def dnd_clean(raw: Any) -> List[str]:
@@ -982,7 +1080,8 @@ def dnd_only(raw: Any, dests: Any = None, printers: Any = None,
 
 def dnd_moved(raw: Any, dests: Any, printers: Any) -> List[str]:
     """A backup's list with the ids here: dests, printers: {its id there:
-    the one here}. One that isn't here goes out of its list."""
+    the one here}. One that isn't here goes out of its list. One that is
+    turned on by hand is off: it was on when the backup was made."""
     dests = dests if isinstance(dests, dict) else {}
     printers = dict(printers if isinstance(printers, dict) else {},
                     **{DND_OWN: DND_OWN})
@@ -993,7 +1092,7 @@ def dnd_moved(raw: Any, dests: Any, printers: Any) -> List[str]:
             for key, ids in (("dests", dests), ("printers", printers)):
                 if r[key] is not None:
                     r[key] = [str(ids[i]) for i in r[key] if ids.get(i)]
-            x = dnd_line(dict(r, dests=_dnd_ids(r["dests"]),
+            x = dnd_line(dict(r, dests=_dnd_ids(r["dests"]), until=0,
                               printers=_dnd_ids(r["printers"])))
         out.append(x)
     return out
@@ -1023,7 +1122,9 @@ def dnd_lines(raw: Any) -> List[str]:
     return ["", f"[{DND_SECTION}]",
             "# <days> <from>-<to> <what> to=<destination ids, joined by +> "
             "on=<printer ids>",
-            f"# (*: all, -: none, {DND_OWN}: Pushraker's own notifications)"
+            f"# (*: all, -: none, {DND_OWN}: Pushraker's own notifications;",
+            "# in place of <days> <from>-<to>: now <hours>h or now stay, "
+            "turned on on the page)"
             ] + [f"{n}: {x}" for n, x in enumerate(items, 1)] \
         if items else []
 
@@ -1046,8 +1147,14 @@ def dnd_end(raw: Any, when: datetime.datetime, dest: Optional[str],
     start = at = when.replace(tzinfo=None, second=0, microsecond=0)
     rules = [r for r in dnd_rules(raw) if _dnd_for(r, dest, printer)
              and any(r[w] for w in DND_WHAT)]
+    # (the ones turned on by hand: by the moment, on the same clock)
+    by_hand = [start + datetime.timedelta(days=7) if r["until"] < 0
+               else datetime.datetime.fromtimestamp(
+                   r["until"], when.tzinfo).replace(tzinfo=None)
+               for r in rules if _dnd_on(r, when)]
     while at - start < datetime.timedelta(days=7):
-        ends = [e for r in rules for e in [_dnd_until(r, at)] if e]
+        ends = [e for r in rules for e in [_dnd_until(r, at)] if e] + [
+            e for e in by_hand if e > at]
         if not ends:
             break
         at = max(ends)
@@ -1065,10 +1172,10 @@ def dnd_active(raw: Any, dests: List[str], zones: Dict[str, Any]
     left: Dict[Tuple[str, str], datetime.timedelta] = {}
     who = list(zones.items())
     who += [(DND_OWN, who[0][1])] if who else []
-    for pid, now in who:
-        now = now.replace(tzinfo=None, second=0, microsecond=0)
+    for pid, moment in who:
+        now = moment.replace(tzinfo=None, second=0, microsecond=0)
         for did in dests:
-            end = dnd_end(raw, now, did, pid)
+            end = dnd_end(raw, moment, did, pid)
             if end is None:
                 continue
             long = end - now
@@ -1091,10 +1198,17 @@ def _dnd_for(r: Dict[str, Any], dest: Optional[str],
         for who, ids in ((dest, r["dests"]), (printer, r["printers"])))
 
 
+def _dnd_on(r: Dict[str, Any], when: datetime.datetime) -> bool:
+    """Whether one that is turned on by hand is on at this moment."""
+    return r["until"] < 0 or when.timestamp() < r["until"]
+
+
 def _dnd_until(r: Dict[str, Any], when: datetime.datetime
                ) -> Optional[datetime.datetime]:
     """When a set of times that applies at this moment is over, by the
     clock; None: it doesn't apply."""
+    if r["now"] or r["paused"]:
+        return None
     now = when.hour * 60 + when.minute
     day = when.replace(tzinfo=None, hour=0, minute=0, second=0,
                        microsecond=0)
@@ -1122,7 +1236,8 @@ def dnd_now(raw: Any, when: datetime.datetime, dest: Optional[str] = None,
     shows, so right on a day the clock changes."""
     out: Dict[str, int] = {}
     for r in dnd_rules(raw):
-        if _dnd_for(r, dest, printer) and _dnd_until(r, when):
+        if _dnd_for(r, dest, printer) and (
+                _dnd_until(r, when) or _dnd_on(r, when)):
             for w in DND_WHAT:
                 if r[w]:
                     out[w] = max(out.get(w, 0), r[w])

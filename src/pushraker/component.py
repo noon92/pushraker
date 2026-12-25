@@ -3307,8 +3307,9 @@ class PushNotifications:
         """Pushraker › Do not disturb: {"times": its list}, for the whole
         of Pushraker (standalone: kept with the destinations every printer
         shares). From a backup, with "dests" and "printers": {an id there:
-        the one here}. GET: what it applies to at this moment (the moons in
-        the page's menu)."""
+        the one here}. {"switch": {"line", "was", "on"}}: one turned on or
+        off, stored at once (dnd_switch). GET: what it applies to at this
+        moment (the moons in the page's menu), and the list as it is."""
         assert self.store is not None
         await self._refresh()
         if web_request.get_action() == "GET":
@@ -3318,14 +3319,22 @@ class PushNotifications:
             return dict(cfgmod.dnd_active(
                 s.get(cfgmod.DND_KEY),
                 [d["id"] for d in s.get("destinations") or []], zones),
-                second=int(time.time()) % 60)
+                second=int(time.time()) % 60, now=time.time(),
+                times=s.get(cfgmod.DND_KEY) or [])
         data = web_request.get_args()
         times = data.get("times")
+        had = (self.settings or {}).get(cfgmod.DND_KEY)
+        turn = data.get("switch")
+        if isinstance(turn, dict):
+            times = cfgmod.dnd_switch(had, turn.get("line"), turn.get("was"),
+                                      bool(turn.get("on")), time.time())
         if not isinstance(times, list):
             raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
         if "dests" in data or "printers" in data:
             times = cfgmod.dnd_moved(times, data.get("dests"),
                                      data.get("printers"))
+        elif not isinstance(turn, dict):
+            times = cfgmod.dnd_keep(times, had, time.time())
         try:
             now = self._now()
             now[cfgmod.DND_KEY] = cfgmod.dnd_only(
