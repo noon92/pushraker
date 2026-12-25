@@ -12,7 +12,7 @@ ones refuse it themselves) or to Pushraker on another computer. It can't
 read an answer. So:
 
 - Pushraker's page sends a key with every request that changes something
-  (the "pk" argument). The key is made anew at each start and handed out
+  (the "pk" argument; to its own address also the X-Pushraker-Key header). The key is made anew at each start and handed out
   only in answers the other site can't read (status; standalone:
   /api/printers).
 - A request without the key is taken where the browser itself says it is
@@ -34,6 +34,7 @@ import sys
 from typing import Any, Mapping, Optional
 
 ARG = "pk"
+HEADER = "X-Pushraker-Key"
 KEY = secrets.token_urlsafe(24)
 REFUSED = 428       # (403 is Moonraker's "log in": the page asks for a key)
 READS = ("GET", "HEAD", "OPTIONS")
@@ -110,7 +111,7 @@ def allowed(web_request: Any) -> bool:
         return True
     req = http_request(action)
     if req is not None:
-        return from_here(req.headers)
+        return has_key(req.headers.get(HEADER)) or from_here(req.headers)
     # Not over HTTP as far as can be seen: Moonraker's websocket has a
     # connection; without one it is HTTP all the same, and unseen
     try:
@@ -123,18 +124,24 @@ def allowed(web_request: Any) -> bool:
 # its requests. No texts in it
 SCRIPT = """<script>
 /* Each request that changes something carries this Pushraker's key, which
-   pages of other sites can't read (door.py) */
+   pages of other sites can't read (door.py). To one of its endpoints: in
+   the request's JSON (Moonraker hands an endpoint nothing else), or in
+   the address when it has none. To this page's own address: as a header
+   too, which standalone reads. */
 (function () {
     var real = window.fetch, key = null, asking = null;
     if (!real) return;
+    var endpoint = /^(.*?)\\/server\\/(pushraker|push_notifications)\\/(?!hook([\\/?]|$))/;
     var from = function (u) {
-        var m = /^(.*?)\\/server\\/(pushraker|push_notifications)\\/(?!hook([\\/?]|$))/.exec(u);
+        var m = endpoint.exec(u);
         if (m) return m[1] + '/server/pushraker/status';
         return /^\\/(api|login|logout)(\\/|$|\\?)/.test(u) ? '/api/printers' : '';
     };
     var ask = function (where, init) {
-        var h = {}, own = (init && init.headers) || {};
+        var h = {}, own = (init && init.headers) || {}, I = window.PUSHRAKER_I18N;
         if (own['X-Api-Key']) h['X-Api-Key'] = own['X-Api-Key'];
+        /* (a page opened in a language of its own asks in it) */
+        if (I && I.chosen && I.language !== I.chosen) where += '?lang=' + encodeURIComponent(I.language);
         if (!asking) asking = real(where, { credentials: 'same-origin', headers: h, cache: 'no-store' })
             .then(function (r) { return r.json(); })
             .then(function (d) { key = String((d && (d.result || d).page_key) || ''); })
@@ -146,8 +153,25 @@ SCRIPT = """<script>
         var method = String((init && init.method) || 'GET').toUpperCase();
         var where = typeof input === 'string' && method !== 'GET' && method !== 'HEAD' ? from(input) : '';
         if (!where) return real.apply(this, arguments);
+        /* (standalone puts the key in the pages it serves) */
+        if (key === null && typeof window.PUSHRAKER_KEY === 'string') key = window.PUSHRAKER_KEY;
         var send = function () {
-            return real(input + (input.indexOf('?') < 0 ? '?' : '&') + 'pk=' + encodeURIComponent(key || ''), init);
+            var url = input, opts = {}, k, body = init.body, own = init.headers || {};
+            for (k in init) opts[k] = init[k];
+            if (endpoint.test(input)) {
+                if (typeof body === 'string' && /^\\s*\\{/.test(body)) {
+                    body = body.replace(/^\\s*\\{/, '');
+                    opts.body = '{"pk":' + JSON.stringify(key || '') + (/^\\s*\\}/.test(body) ? '' : ',') + body;
+                } else {
+                    url += (input.indexOf('?') < 0 ? '?' : '&') + 'pk=' + encodeURIComponent(key || '');
+                }
+            }
+            if (input.charAt(0) === '/' && input.charAt(1) !== '/') {
+                opts.headers = {};
+                for (k in own) opts.headers[k] = own[k];
+                opts.headers['X-Pushraker-Key'] = key || '';
+            }
+            return real(url, opts);
         };
         return (key === null ? ask(where, init) : Promise.resolve()).then(send).then(function (r) {
             /* (started again since, with a new key: read once more) */

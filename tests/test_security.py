@@ -203,6 +203,11 @@ async def test_other_sites_page():
                       dict(repo, pk=status["page_key"]))
     check("Pushraker's page, with the key that status gives: runs, and the "
           "key isn't handed on", said == "" and ran == [repo], (said, ran))
+    said = await http({"Host": "printer.local:7125", "User-Agent": BROWSER,
+                       "Origin": "http://other.example",
+                       "X-Pushraker-Key": status["page_key"]})
+    check("...the key as a header (as the page also sends it)",
+          said == "" and ran == [repo], (said, ran))
     said = await http({"Host": "printer.local", "User-Agent": BROWSER,
                        "Origin": "http://printer.local",
                        "Sec-Fetch-Site": "same-origin"})

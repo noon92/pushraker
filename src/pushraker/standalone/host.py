@@ -1123,7 +1123,8 @@ class Host:
             # page sends its key; without it, browsers say where a
             # request comes from, and programs (curl) aren't browsers
             # (door.py)
-            if not door.has_key(request.query.get(door.ARG)) and \
+            if not door.has_key(request.headers.get(door.HEADER)) and \
+                    not door.has_key(request.query.get(door.ARG)) and \
                     not door.from_here(request.headers, request.host):
                 return web.json_response({"error": {
                     "message": i18n.t("srv.host.door.site")}}, status=403)
@@ -1161,8 +1162,9 @@ class Host:
             raise web.HTTPFound(f"/p/{first.id}/" + (
                 "?" + request.query_string if request.query_string else "")
                 + "#printers")
-        countdown = "<script>window.PUSHRAKER_COUNTDOWN=%d;</script></head>" \
-            % self.countdown()
+        countdown = "<script>window.PUSHRAKER_COUNTDOWN=%d;" \
+            "window.PUSHRAKER_KEY=%s;</script></head>" % (
+                self.countdown(), json.dumps(door.KEY))
 
         def page() -> str:
             return door.in_page(i18n.localize(
@@ -3566,6 +3568,8 @@ class Host:
                    js(self.harnesses()))
         boot += "<script>window.PUSHRAKER_EMBED=true;" \
             "window.PUSHRAKER_COUNTDOWN=%s;</script>" % js(self.countdown())
+        # (what the page sends with a request that changes something)
+        boot += "<script>window.PUSHRAKER_KEY=%s;</script>" % js(door.KEY)
 
         def whole(page: str) -> bytes:
             panels, modals = _home_parts(dict(request.query))

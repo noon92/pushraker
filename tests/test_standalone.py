@@ -1465,6 +1465,14 @@ async def run_tests():
                   "status): let in, and the key isn't an argument",
                   key and key == st_key and r.status == 200
                   and key not in json.dumps(d), (r.status, d))
+            r = await client.post(
+                "/api/language", json={"language": "en"},
+                headers=dict(old, **{"X-Pushraker-Key": key}))
+            page = await (await client.get("/p/u1-martha/")).text()
+            check("...or with the key as a header, as the page sends it; "
+                  "the pages standalone serves have the key in them",
+                  r.status == 200
+                  and f'window.PUSHRAKER_KEY="{key}"' in page, r.status)
             r = await client.post(ext + "?pk=nope", json={"action": "none"},
                                   headers=old)
             check("...not with another key", r.status == 403, r.status)
