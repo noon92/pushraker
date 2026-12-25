@@ -2486,7 +2486,10 @@ def everything_set():
           "urls": {"ui": ":81/x", "spoolman": "http://spools.example.com"},
           "custom": [{"id": "c1", "name": "Grafana",
                       "url": "http://grafana.example.com"}]}
-    tpl = {r: {"title": "T " + r, "contents": "C " + r, "card": False,
+    # (what is set for the preview, of a value the contents use)
+    kept = {"job.file": "cube"}
+    tpl = {r: {"title": "T " + r, "contents": "C {{ job.file }} " + r,
+               "conditions": kept, "card": False,
                "limit": 5, "remind": 15, "topic": "own-topic", "camera": "case",
                "remaining": False, "buttons": "custom:c1,none,"}
            for r in st.TEMPLATE_KEYS}
@@ -2518,7 +2521,8 @@ def everything_set():
         "reminders": [{"id": "abcd1234", "name": "Grease", "every": 300,
                        "used": 12}],
         "custom": [dict(st.CUSTOM_DEFAULT, name="hot", when="1 > 0",
-                        title="Hot", contents="Very", image="render",
+                        title="Hot", contents="Very {{ job.file }}",
+                        conditions=kept, image="render",
                         camera="case", topic="own-topic", card=False,
                         limit=10, buttons="ui,none,custom:c1",
                         repeat="minutes", repeat_minutes=20, priority="max",
@@ -2710,9 +2714,12 @@ def run_restore_whole_tests():
         for f in whole:
             if f.endswith("_language"):
                 continue
-            one = dict(s, templates={key: {f: whole[f]}})
-            got = back(one, s, {"stock", "buttons"})["templates"]
-            if got != {key: {f: whole[f]}}:
+            # (conditions go with the text that uses them)
+            just = {k: whole[k] for k in (f, *(
+                ["contents"] if f == "conditions" else []))}
+            got = back(dict(s, templates={key: just}), s,
+                       {"stock", "buttons"})["templates"]
+            if got != {key: just}:
                 lost.append((key, f, got.get(key)))
     check("one field changed in the backup, all of them since: that one "
           "alone, for every field of every notification", not lost, lost[:2])

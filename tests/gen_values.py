@@ -193,6 +193,7 @@ def md_escape(text: str) -> str:
 
 
 def write_values_md(vals, examples) -> str:
+    from pushraker import value_texts
     out = ["[Pushraker](../README.md) › [Guide](guide.md) › "
            "[Notifications](notifications.md) › [Templates](templates.md) › "
            "Template values", "",
@@ -218,12 +219,23 @@ def write_values_md(vals, examples) -> str:
         out += ["| Value | Kind | Example | About |", "|---|---|---|---|"]
         for expr, v in items:
             n = v["node"]
-            about = " ".join(x for x in (n.get("hint", ""),
-                                         n.get("info", "")) if x)
+            # (what it is in its own sentences; what stands beside it in
+            # the list only where there are none)
+            about = n.get("info") or n.get("hint", "")
             if "item" in n:
                 about += (" " if about else "") + "Each item has: " + \
                     ", ".join(f"`{i}`" for i in n["item"]) + "."
-            if cid == "event":
+            by: Dict[str, List[str]] = {}
+            for e in sorted(v["events"]):
+                by.setdefault(value_texts.about(expr, e), []).append(e)
+            if cid == "event" and len(by) > 1:
+                # (not the same in every notification)
+                about = " ".join(
+                    ("In " if i == 0 else "<br>In ") + ", ".join(
+                        f"`{e.split('@')[0]}`" for e in dict.fromkeys(
+                            x.split("@")[0] for x in evs)) + f": {text}"
+                    for i, (text, evs) in enumerate(by.items()))
+            elif cid == "event":
                 ev = sorted(v["events"])
                 about += (" " if about else "") + "In: " + ", ".join(
                     f"`{e}`" if "@" not in e else

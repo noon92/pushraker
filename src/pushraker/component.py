@@ -159,7 +159,7 @@ from . import selfupdate
 from .compat import JobEvent
 from . import settings as cfgmod
 from . import values as pvalues
-from . import conditions
+from . import conditions, value_texts
 from . import bootguard, extensions, lowprio, maintenance, printers
 # (load_component: Moonraker's file for Pushraker imports it from here)
 from .start import (  # noqa: F401
@@ -8235,16 +8235,10 @@ class PushNotifications:
                             "children": self._value_tree("event", event) + [{
                                 "name": "time", "expr": "event.time",
                                 "hint": i18n.t("srv.tree.event.time"),
-                                "info": i18n.t("srv.tree.event.time.tip",
-                                               code="{{ event.time }}"),
                                 "formats": tp.format_options(tv["clock"]),
                                 "children": parts}, {
                                 "name": "card", "expr": "event.card",
-                                "hint": i18n.t("srv.tree.yes_no"),
-                                "info": i18n.t(
-                                    "srv.tree.event.card.tip",
-                                    code="{% if not event.card %}, ETA "
-                                    "{{ job.time.eta }}{% endif %}")}]})
+                                "hint": i18n.t("srv.tree.yes_no")}]})
         cats.insert(len(cats) - 1, {
             "id": "pushraker", "label": "📣 pushraker",
             "info": i18n.t("srv.tree.pushraker.tip"),
@@ -8263,20 +8257,31 @@ class PushNotifications:
             "srv.tree.cat.machine"),
                      "children": self._value_tree(
                          "machine", jj.prune(self._machine()))})
+        for cat in cats:
+            self._explain(cat["children"], key)
         return {"categories": [c for c in cats if c["children"]]}
+
+    def _explain(self, entries: List[Dict[str, Any]], note: str) -> None:
+        """What each value in the picker's tree is (value_texts.py). note:
+        the notification whose event.* it is."""
+        for n in entries:
+            said = value_texts.about(n["expr"], note, self._method_name()) \
+                if n.get("expr") else ""
+            if said:
+                n["info"] = said
+            self._explain(n.get("children") or [], note)
+
+    def _method_name(self) -> str:
+        """The time-left method in use, as the page calls it."""
+        return self._time_methods()[self._time_method()][0]
 
     def _obico_tree(self) -> List[Dict[str, Any]]:
         """obico.* for the Objects pane: all of it, known now or not."""
         now = self._obico.values()
         out = []
-        for name, info in (
-                ("score", i18n.t("srv.tree.obico.score")),
-                ("alert", i18n.t("srv.tree.obico.alert")),
-                ("watching", i18n.t("srv.tree.obico.watching")),
-                ("reason", i18n.t("srv.tree.obico.reason")),
-                ("printer", i18n.t("srv.tree.obico.printer")),
-                ("url", i18n.t("srv.tree.obico.url"))):
-            n = {"name": name, "expr": f"obico.{name}", "info": info}
+        for name in ("score", "alert", "watching", "reason", "printer",
+                     "url"):
+            n: Dict[str, Any] = {"name": name, "expr": f"obico.{name}"}
             if name in ("alert", "watching"):
                 n["hint"] = i18n.t("srv.tree.yes_no")
             elif name == "score":
@@ -8286,28 +8291,24 @@ class PushNotifications:
 
     def _pushraker_tree(self) -> List[Dict[str, Any]]:
         """pushraker.* for the Objects pane."""
-        def leaf(expr: str, hint: str = "", info: str = "",
+        def leaf(expr: str, hint: str = "",
                  kids: Optional[List[Dict[str, Any]]] = None
                  ) -> Dict[str, Any]:
             out: Dict[str, Any] = {"name": expr.rsplit(".", 1)[-1],
                                    "expr": expr}
             if hint:
                 out["hint"] = hint
-            if info:
-                out["info"] = info
             if kids:
                 out["children"] = kids
             return out
 
         def fired(p: str) -> List[Dict[str, Any]]:
             return [
-                leaf(f"{p}.fired", i18n.t("srv.tree.yes_no"), i18n.t("srv.tree.fired"), [
-                         leaf(f"{p}.fired.time", i18n.t("srv.tree.fired.time"),
-                              i18n.t("srv.tree.fired.time.tip")),
+                leaf(f"{p}.fired", i18n.t("srv.tree.yes_no"), [
+                         leaf(f"{p}.fired.time", i18n.t("srv.tree.fired.time")),
                          leaf(f"{p}.fired.ago", i18n.t("srv.tree.fired.ago"))]),
                 leaf(f"{p}.count", i18n.t("srv.tree.count")),
-                leaf(f"{p}.failed", i18n.t("srv.tree.yes_no"),
-                     i18n.t("srv.tree.failed"), [
+                leaf(f"{p}.failed", i18n.t("srv.tree.yes_no"), [
                          leaf(f"{p}.failed.count", i18n.t("srv.tree.failed.count"))])]
 
         def one(p: str, hint: str, custom: bool = False
@@ -8320,11 +8321,10 @@ class PushNotifications:
                     leaf(f"{p}.camera")] + fired(p) + [
                 leaf(f"{p}.job_count", i18n.t("srv.tree.job_count"))]
             if custom:
-                kids += [leaf(f"{p}.when", i18n.t("srv.tree.when"), "", [
-                    leaf(f"{p}.when.state", i18n.t("srv.tree.yes_no"),
-                         i18n.t("srv.tree.when.state"))]),
+                kids += [leaf(f"{p}.when", i18n.t("srv.tree.when"), [
+                    leaf(f"{p}.when.state", i18n.t("srv.tree.yes_no"))]),
                     leaf(f"{p}.evaluate", i18n.t("srv.tree.evaluate"))]
-            return leaf(p, hint, "", kids)
+            return leaf(p, hint, kids)
 
         s = self.settings or {}
         labels = {r: cfgmod.row_label(r) for r in cfgmod.ROW_IDS}
@@ -8333,34 +8333,30 @@ class PushNotifications:
         custom = [one(f"pushraker.{c['name']}", i18n.t("srv.tree.custom"), True)
                   for c in s.get("custom") or []]
         return [
-            leaf("pushraker.enabled", i18n.t("srv.tree.yes_no"), i18n.t("srv.tree.main")),
+            leaf("pushraker.enabled", i18n.t("srv.tree.yes_no")),
             leaf("pushraker.version"),
-            leaf("pushraker.started", i18n.t("srv.tree.started"), "", [
+            leaf("pushraker.started", i18n.t("srv.tree.started"), [
                 leaf("pushraker.started.ago", i18n.t("srv.tree.fired.ago"))]),
-            leaf("pushraker.push", "", "", [
+            leaf("pushraker.push", "", [
                 leaf("pushraker.push.enabled", i18n.t("srv.tree.yes_no")),
                 leaf("pushraker.push.service", i18n.t("srv.tree.service")),
                 leaf("pushraker.push.server"),
                 leaf("pushraker.push.topic")]),
-            leaf("pushraker.email", "", "", [
+            leaf("pushraker.email", "", [
                 leaf("pushraker.email.enabled", i18n.t("srv.tree.yes_no")),
                 leaf("pushraker.email.to", i18n.t("srv.tree.addresses"))]),
-            leaf("pushraker.do_not_disturb", "", "", [
+            leaf("pushraker.do_not_disturb", "", [
                 leaf("pushraker.do_not_disturb.active",
-                     i18n.t("srv.tree.yes_no"), i18n.t("srv.tree.dnd.active")),
+                     i18n.t("srv.tree.yes_no")),
                 leaf("pushraker.do_not_disturb.destinations",
-                     i18n.t("srv.tree.dnd.names"),
-                     i18n.t("srv.tree.dnd.dests", code='{% if "Phone" in '
-                            'pushraker.do_not_disturb.destinations %}'))]),
+                     i18n.t("srv.tree.dnd.names"))]),
             leaf("pushraker.last", i18n.t("srv.tree.last"),
-                 i18n.t("srv.tree.last.tip"),
                  [leaf("pushraker.last.name"),
-                  leaf("pushraker.last.fired", i18n.t("srv.tree.yes_no"), "", [
+                  leaf("pushraker.last.fired", i18n.t("srv.tree.yes_no"), [
                       leaf("pushraker.last.fired.time", i18n.t("srv.tree.fired.time")),
                       leaf("pushraker.last.fired.ago", i18n.t("srv.tree.fired.ago"))]),
                   leaf("pushraker.last.failed", i18n.t("srv.tree.yes_no"))]),
-            leaf("pushraker.failed", i18n.t("srv.tree.yes_no"),
-                 i18n.t("srv.tree.any_failed"), [
+            leaf("pushraker.failed", i18n.t("srv.tree.yes_no"), [
                      leaf("pushraker.failed.count",
                           i18n.t("srv.tree.any_failed.count"))]),
             {"name": i18n.t("srv.tree.stock"), "hint": i18n.t("srv.tree.by_name"),
@@ -8474,51 +8470,49 @@ class PushNotifications:
             return out
 
         default_label = methods[self._time_method()][0]
-        remaining = [leaf("time.remaining.default", hint=default_label,
-                          info=i18n.t("srv.tree.remaining",
-                                      method=default_label))]
+        remaining = [leaf("time.remaining.default", hint=default_label)]
         remaining += [leaf(f"time.remaining.{m}", info=methods[m][1])
                       for m in sorted(methods)]
         fil = [
             leaf("filament#.name"), leaf("filament#.material"),
             leaf("filament#.color"), leaf("filament#.vendor"),
-            leaf("filament#.grams", info=i18n.t("srv.tree.sliced")),
-            leaf("filament#.extruder", info=i18n.t("srv.tree.filament.toolhead")),
-        ] + ([leaf("filament#.slot", info=i18n.t("srv.tree.filament.slot"))]
+            leaf("filament#.grams"),
+            leaf("filament#.extruder"),
+        ] + ([leaf("filament#.slot")]
              if self._ace_on else []) + [
-            leaf("filament#.nozzle_temperature", info=i18n.t("srv.tree.filament.nozzle"), degree=True),
-            leaf("filament#.nozzle_diameter", info=i18n.t("srv.tree.sliced")),
-            leaf("filament#.bed_temperature", info=i18n.t("srv.tree.filament.bed"),
+            leaf("filament#.nozzle_temperature", degree=True),
+            leaf("filament#.nozzle_diameter"),
+            leaf("filament#.bed_temperature",
                  degree=True),
         ]
         queued = [leaf("queue.#.name"),
-                  leaf("queue.#.time", info=i18n.t("srv.tree.queue.time")),
-                  leaf("queue.#.eta", info=i18n.t("srv.tree.queue.eta")),
+                  leaf("queue.#.time"),
+                  leaf("queue.#.eta"),
                   leaf("queue.#.grams"), leaf("queue.#.meters"),
                   leaf("queue.#.materials")]
         nxt = [leaf("queue.next.name"),
-               leaf("queue.next.time", info=i18n.t("srv.tree.queue.time")),
-               leaf("queue.next.eta", info=i18n.t("srv.tree.queue.next_eta")),
+               leaf("queue.next.time"),
+               leaf("queue.next.eta"),
                leaf("queue.next.grams"), leaf("queue.next.meters"),
                leaf("queue.next.materials")]
         return [
             leaf("file"),
-            leaf("progress", info=i18n.t("srv.tree.job.progress")),
+            leaf("progress"),
             leaf("layer"), leaf("layers"),
-            leaf("plate", hint=i18n.t("srv.tree.job.plate"), info=i18n.t("srv.tree.job.plate.tip")),
+            leaf("plate", hint=i18n.t("srv.tree.job.plate")),
             n("time", children=[
                 n("remaining", children=remaining),
-                leaf("time.elapsed", info=i18n.t("srv.tree.job.elapsed")),
-                leaf("time.eta", info=i18n.t("srv.tree.job.eta")),
-                *([leaf("time.prep", info=i18n.t("srv.tree.job.prep"))]
+                leaf("time.elapsed"),
+                leaf("time.eta"),
+                *([leaf("time.prep")]
                   if self.printer.prep_minutes else []),
-                *([leaf("time.first_layer", info=i18n.t("srv.tree.job.first_layer"))]
+                *([leaf("time.first_layer")]
                   # (a printer that can't tell which calibrations a job
                   # chose never has it: the Creality Hi)
                   if self.printer.prep_minutes
                   and self.printer.preprint_calibrations else []),
-                leaf("time.started", info=i18n.t("srv.tree.job.started")),
-                leaf("time.sliced", info=i18n.t("srv.tree.job.sliced_at")),
+                leaf("time.started"),
+                leaf("time.sliced"),
             ]),
             n("filaments", hint=i18n.t("srv.tree.filaments"), children=[
                 leaf("filaments.names"), leaf("filaments.materials"),
@@ -8530,62 +8524,54 @@ class PushNotifications:
             n("extruders", hint=i18n.t("srv.tree.toolheads_used"), children=[
                 leaf("extruders.names"), leaf("extruders.count")]),
             n("queue", hint=i18n.t("srv.tree.queue"), children=[
-                leaf("queue.remaining", info=i18n.t("srv.tree.queue.remaining")),
+                leaf("queue.remaining"),
                 leaf("queue.list"),
                 n("next", children=nxt),
                 n("#", hint=i18n.t("srv.tree.queue.position"), info=i18n.t("srv.tree.queue.position.tip"), children=queued),
-                leaf("queue.time", info=i18n.t("srv.tree.queue.total")),
-                leaf("queue.eta", info=i18n.t("srv.tree.queue.total_eta")),
-                leaf("queue.materials", info=i18n.t("srv.tree.queue.materials")),
-                leaf("queue.grams", info=i18n.t("srv.tree.queue.amount")),
-                leaf("queue.meters", info=i18n.t("srv.tree.queue.amount")),
+                leaf("queue.time"),
+                leaf("queue.eta"),
+                leaf("queue.materials"),
+                leaf("queue.grams"),
+                leaf("queue.meters"),
             ]),
             n("objects", hint=i18n.t("srv.tree.objects"), children=[
                 leaf("objects.count"), leaf("objects.names"),
-                leaf("objects.current", info=i18n.t("srv.tree.objects.current")),
-                leaf("objects.excluded", info=i18n.t("srv.tree.objects.excluded")),
-                leaf("objects.by_object", info=i18n.t("srv.tree.objects.by_object"))]),
+                leaf("objects.current"),
+                leaf("objects.excluded"),
+                leaf("objects.by_object")]),
             n("pauses", hint=i18n.t("srv.tree.pauses"), info=i18n.t("srv.tree.pauses.tip"), children=[
                   leaf("pauses.count"),
-                  leaf("pauses.layers", info=i18n.t("srv.tree.pauses.layers")),
+                  leaf("pauses.layers"),
                   n("next", hint=i18n.t("srv.tree.pauses.next"),
                     info=i18n.t("srv.tree.pauses.next.tip"), children=[
-                        leaf("pauses.next.eta",
-                             info=i18n.t("srv.tree.pause.eta")),
-                        leaf("pauses.next.left",
-                             info=i18n.t("srv.tree.pause.left")),
+                        leaf("pauses.next.eta"),
+                        leaf("pauses.next.left"),
                         leaf("pauses.next.number"),
                         leaf("pauses.next.layer"),
                         leaf("pauses.next.message"),
                         leaf("pauses.next.kind")])]),
             n("pause#", hint=i18n.t("srv.tree.pause_number"), info=i18n.t("srv.tree.pause_number.tip"), children=[
-                  leaf("pause#.eta", info=i18n.t("srv.tree.pause.eta")),
-                  leaf("pause#.left", info=i18n.t("srv.tree.pause.left")),
-                  leaf("pause#.layer"), leaf("pause#.message",
-                                             info=i18n.t("srv.tree.pause.message")),
+                  leaf("pause#.eta"),
+                  leaf("pause#.left"),
+                  leaf("pause#.layer"), leaf("pause#.message"),
                   leaf("pause#.kind")]),
             n("preprint", token="job.preprint",
               hint=i18n.t("srv.tree.preprint"),
               info=i18n.t("srv.tree.preprint.tip"),
               children=[n(cid, children=[
-                  leaf(f"preprint.{cid}.enabled", hint=i18n.t("srv.tree.yes_no"),
-                       info=i18n.t("srv.tree.preprint.enabled")),
-                  *([leaf(f"preprint.{cid}.time", info=i18n.t("srv.tree.preprint.time"))]
+                  leaf(f"preprint.{cid}.enabled", hint=i18n.t("srv.tree.yes_no")),
+                  *([leaf(f"preprint.{cid}.time")]
                     if (getattr(self.printer, "prep_steps", None) or {})
                     .get(flag) else []),
-                  *([leaf(f"preprint.{cid}.toolheads", hint="T2, T3",
-                          info=i18n.t("srv.tree.preprint.toolheads"))]
+                  *([leaf(f"preprint.{cid}.toolheads", hint="T2, T3")]
                     if flag in self._preprint_per_tool() else [])])
                   for flag, cid in (getattr(self.printer, "preprint_ids",
                                             None) or {}).items()]),
-            n("state", hint=i18n.t("srv.tree.state"), token="job.state",
-              info=i18n.t("srv.tree.state.tip")),
+            n("state", hint=i18n.t("srv.tree.state"), token="job.state"),
             n("pause", hint=i18n.t("srv.tree.pause"), info=i18n.t("srv.tree.pause.tip"),
               children=[
-                  n("planned", token="job.pause.planned", hint=i18n.t("srv.tree.yes_no"),
-                    info=i18n.t("srv.tree.pause.planned")),
-                  n("number", token="job.pause.number",
-                    info=i18n.t("srv.tree.pause.number")),
+                  n("planned", token="job.pause.planned", hint=i18n.t("srv.tree.yes_no")),
+                  n("number", token="job.pause.number"),
                   n("layer", token="job.pause.layer"),
                   n("kind", token="job.pause.kind"),
                   n("message", token="job.pause.message")]),
@@ -8645,7 +8631,9 @@ class PushNotifications:
                                                    what=what)
             out["values"] = conditions.listed(rows, what, ctx, [
                 (str(self._ext_name(ch)), self._toolhead(ch))
-                for ch in range(len(self.printer.extruders))])
+                for ch in range(len(self.printer.extruders))],
+                lambda path: value_texts.about(path, key,
+                                               self._method_name()))
         if when.strip():
             # The condition with the printer's values now (the print job's
             # values: the sample's when none is running)

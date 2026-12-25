@@ -119,8 +119,7 @@ def layout(pg, width):
 
 def flow(pg, width):
     print(f"-- {width} px, a stock notification")
-    pg.set_viewport_size({"width": width, "height": 568 if width == 320
-                          else 844 if width == 390 else 900})
+    pg.set_viewport_size({"width": width, "height": {320: 568, 390: 844}.get(width, 900)})
     I.tab(pg, "stock")
     edit(pg, "complete")
     actual = pg.evaluate(PREVIEW)
@@ -134,9 +133,16 @@ def flow(pg, width):
     conditions(pg)
     names = pg.evaluate("[...document.querySelectorAll('.wi-row [data-wi]')]"
                         ".map(n => n.getAttribute('aria-label'))")
-    check("the window lists the values, the printer's name after the "
-          "print's", "Filaments: grams" in names and "ETA" in names
-          and names.index("Printer name") > names.index("File"), names)
+    check("the window lists the values, not the printer's name",
+          "Filaments: grams" in names and "ETA" in names
+          and "Next in queue: name" not in names and "File" in names
+          and not any("name" in n.lower() and "rinter" in n for n in names),
+          names)
+    tips = pg.evaluate("[...document.querySelectorAll('.wi-row .pr-info')]"
+                       ".map(n => n.dataset.info)")
+    check("...each with what it is", len(tips) == len(names) and all(
+        "." in t.split("\n")[0] and len(t.split("\n")[0]) > 20
+        for t in tips), tips)
     check("...by its title", pg.inner_text("#wi-title").startswith(
         "Set preview conditions"))
     put(pg, "File", "Vase")
@@ -149,11 +155,17 @@ def flow(pg, width):
     check("...three rows are marked, with what they are", pg.locator(
         ".wi-row.on").count() == 3 and "18h 51m" in row(
         pg, "Time elapsed").inner_text())
-    win, prev = pg.evaluate(BOX, "#pr-wi .pr-modal-box"), \
-        pg.evaluate(BOX, "#pr-prev-in")
-    check("the preview's text is not under the window",
-          prev[1] >= 0 and (prev[2] <= win[0] or prev[1] + 60 <= win[1]),
-          (win, prev))
+    win, prev, link = pg.evaluate(BOX, "#pr-wi .pr-modal-box"), \
+        pg.evaluate(BOX, "#pr-prev"), pg.evaluate(BOX, "#wi-open")
+    if width > 600:
+        check("right beside its link, at its height or as near as it fits, "
+              "not over the preview", 0 < win[0] - link[2] <= 16
+              and win[0] >= prev[2] and (
+                  abs(win[1] - link[1]) <= 2 or win[3] >= pg.viewport_size[
+                      "height"] - 14), (win, link, prev))
+    else:
+        check("the preview's text is not under the window",
+              prev[1] >= 0 and prev[1] + 60 <= win[1], (win, prev))
     check("the window is on the screen, its rows scroll in it",
           win[0] >= 0 and win[2] <= width and win[1] >= 0 and pg.evaluate(
               "(n => n.scrollHeight > n.clientHeight)(document"
@@ -176,8 +188,9 @@ def flow(pg, width):
     check("Escape closes the window, not the editor", not pg.locator(
         "#pr-wi.open").count() and pg.locator("#pr-data.open").count())
     label = pg.inner_text("#wi-lbl")
-    check("the label says what the preview goes by", "set by you" in label and pg.locator(
-              "#wi-undo").is_visible(), label)
+    check("the label says what the preview goes by", "set by you" in label, label)
+    check("no Undo there", not pg.locator("text=Undo").count() or
+          not pg.locator(".pr-lblrow >> text=Undo").count())
     shot(pg, f"3-marked-{width}")
     text = pg.evaluate(PREVIEW)
     said = press_test(pg)
@@ -189,11 +202,13 @@ def flow(pg, width):
     check("...right above the button, both in view", 0 <= b[1] - a[3] < 30
           and b[3] <= pg.viewport_size["height"], (a, b))
     shot(pg, f"4-sent-{width}")
-    pg.click("#wi-undo")
+    conditions(pg)
+    pg.click("#wi-reset")
     pg.wait_for_timeout(900)
-    check("Undo: the actual ones again", pg.evaluate(PREVIEW) == actual
-          and pg.inner_text("#wi-lbl") == "Preview"
-          and not pg.locator("#wi-undo").is_visible(), pg.evaluate(PREVIEW))
+    check("Reset: the actual ones again", pg.evaluate(PREVIEW) == actual
+          and pg.inner_text("#wi-lbl") == "Preview" and pg.locator(
+              "#wi-reset").is_disabled(), pg.evaluate(PREVIEW))
+    pg.click("#wi-x")
     # A change that isn't saved
     pg.fill("#pr-t-title", "Not saved {{ job.layer }}")
     said = press_test(pg)
@@ -213,7 +228,7 @@ def flow(pg, width):
     pg.click("#wi-x")
     close(pg)
     edit(pg, "complete")
-    check("closed without saving: the text and the conditions are gone",
+    check("closed without saving: the text and what was set are gone",
           "Vase" not in pg.evaluate(PREVIEW) and "Fine" not in
           pg.evaluate(PREVIEW) and pg.inner_text("#wi-lbl") == "Preview",
           pg.evaluate(PREVIEW))
@@ -266,14 +281,72 @@ def custom(pg, width):
     check("Save keeps the notification", not pg.locator(
         "#pr-data.open").count() and name in " ".join(pg.evaluate(I.NAMES)),
         pg.inner_text("#pr-block-pop"))
-    held = pg.evaluate("JSON.stringify(window.fetch ? 1 : 0)")
     pg.evaluate("n => [...document.querySelectorAll('#nt-crows tr')].find("
                 "r => r.textContent.includes(n)).querySelector('[data-ctpl]')"
                 ".click()", name)
     ready(pg)
-    check("...without the conditions", held and "Saturday 03:04" not in
-          pg.evaluate(PREVIEW) and "false" in pg.inner_text(
-              "#pr-now").lower(), pg.evaluate(PREVIEW))
+    check("...with what was set, marked, before anything else",
+          "ASA, PLA, Saturday 03:04" in pg.evaluate(PREVIEW)
+          and "4 set by you" in pg.inner_text("#wi-lbl")
+          and "true" in pg.inner_text("#pr-now").lower(),
+          (pg.evaluate(PREVIEW), pg.inner_text("#wi-lbl")))
+    pg.fill("#pr-data-text", "{{ event.time.weekday }}")
+    pg.wait_for_timeout(1100)
+    check("a text without the materials: one less", "3 set by you" in
+          pg.inner_text("#wi-lbl"), pg.inner_text("#wi-lbl"))
+    pg.fill("#pr-data-text", "{{ job.filaments.materials }}, "
+            "{{ event.time.weekday }} {{ event.time }}")
+    pg.wait_for_timeout(1100)
+    check("...typed back: there again", "4 set by you" in
+          pg.inner_text("#wi-lbl"), pg.inner_text("#wi-lbl"))
+    close(pg)
+
+
+def kept(pg):
+    print("-- saved, and there again")
+    pg.set_viewport_size({"width": 1200, "height": 900})
+    I.tab(pg, "stock")
+    edit(pg, "started")
+    conditions(pg)
+    put(pg, "File", "Vase")
+    pg.click("#wi-x")
+    pg.click("#pr-data-ok")
+    pg.wait_for_timeout(800)
+    check("a stock one's Save: unsaved changes, but no red * (it isn't "
+          "changed)", pg.evaluate("!!document.getElementById('pr-unsaved')"
+                                  ".offsetParent")
+          and "*" not in pg.inner_text("[data-tpl='started']"),
+          pg.inner_text("[data-tpl='started']"))
+    Q.save(pg)
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    I.tab(pg, "stock")
+    check("saved: nothing unsaved after a reload, still no *",
+          not pg.evaluate("!!document.getElementById('pr-unsaved')"
+                          ".offsetParent")
+          and "*" not in pg.inner_text("[data-tpl='started']"))
+    edit(pg, "started")
+    check("the preview with them, marked", "Vase" in pg.evaluate(PREVIEW)
+          and "1 set by you" in pg.inner_text("#wi-lbl"),
+          pg.evaluate(PREVIEW))
+    pg.click("#pr-data-cancel")
+    pg.wait_for_timeout(500)
+    check("Close: nothing changed, nothing asked", not pg.locator(
+        "#pr-data.open, #pr-reset.open").count())
+    edit(pg, "started")
+    conditions(pg)
+    pg.click("#wi-reset")
+    pg.wait_for_timeout(900)
+    pg.click("#wi-x")
+    pg.click("#pr-data-ok")
+    pg.wait_for_timeout(600)
+    Q.save(pg)
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    I.tab(pg, "stock")
+    edit(pg, "started")
+    check("Reset and saved: gone", "Vase" not in pg.evaluate(PREVIEW)
+          and pg.inner_text("#wi-lbl") == "Preview", pg.evaluate(PREVIEW))
     close(pg)
 
 
@@ -285,9 +358,10 @@ def test_all(url, p, address):
         pg.fill("#nt-server", address)
         pg.fill("#dp-table input[data-chan-of]", "u1")
         Q.save(pg)
-        for width in (1200, 390, 320):
+        for width in (1200, 1900, 390, 320):
             flow(pg, width)
             custom(pg, width)
+        kept(pg)
         check("no errors on the page", not pg.errors, pg.errors)
     finally:
         b.close()

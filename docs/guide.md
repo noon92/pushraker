@@ -86,7 +86,9 @@ The menu of the settings page has three parts.
   **Custom notifications** (the ones you write). A custom notification
   can wait until something
   [has lasted for a while](templates.md#something-that-lasts-for-3-minutes),
-  for example a pause of 10 minutes.
+  for example a pause of 10 minutes. To try out a notification before you
+  rely on it, [set the conditions for its
+  preview](templates.md#set-preview-conditions).
 
 ## Camera
 
@@ -1004,7 +1006,7 @@ Turn debug logging off when you are done.
 | [Notifications](notifications.md) | Every notification, and when it is sent |
 | [Destinations](destinations.md) | Setting up Discord, email, Home Assistant, ntfy, Telegram, a webhook and the others |
 | [Notification buttons/links](buttons-links.md) | The buttons shown on each notification |
-| [Templates](templates.md) | Editing a notification's text, and writing notifications of your own |
+| [Templates](templates.md) | Editing a notification's text, trying it out under conditions you set, and writing notifications of your own |
 | [Pushraker's values](pushraker-values.md) | The information a template can show |
 | [Incoming notifications](incoming.md) | Notifications sent by G-code, macros and other programs |
 | [Features by printer](printers.md) | What works on which printer |

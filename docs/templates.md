@@ -13,7 +13,12 @@ Templates are written in
 same template language that Klipper macros use. You don't need to know
 Jinja to make small changes: the editor inserts the pieces for you.
 
-[The editor](#the-editor) · [Writing one](#writing-one) ·
+To see what a notification says for another material, at another time or
+during a pause, [set the conditions for its preview](#set-preview-conditions).
+You don't have to start a print for it.
+
+[The editor](#the-editor) ·
+[Set preview conditions](#set-preview-conditions) · [Writing one](#writing-one) ·
 [Priority, topic, image](#priority-topic-image) ·
 [Buttons](#buttons) · [Filters](#filters) ·
 [Custom notifications](#custom-notifications)
@@ -53,32 +58,70 @@ buttons, updated as you type. Under the preview you choose what each
   uninstall it in **Plugins and harnesses**. The link is gone once it is
   installed.
 
-### Set preview conditions
+## Set preview conditions
 
-The preview goes by the printer as it is at that moment and, while nothing
-is printing, by a sample print job. To see the notification under other
-conditions, press **Preview conditions**, beside **Preview**. The window lists every
-value that this notification uses, in its condition, its title and its
-contents: the material, the print's state, a temperature, the date and
-time. Change any of them, and the preview shows the notification with
-them. For a custom notification, the line that says whether its condition
-is true goes by them too, and `for 3 minutes` counts as passed.
+A notification often depends on something that isn't happening while you
+write it: a certain material, a pause, a Tuesday morning. **Preview
+conditions**, beside **Preview**, is how you try the notification out
+without waiting for it. It opens the window **Set preview conditions**,
+which lists every value that the notification uses. Change any of them,
+and the preview shows the notification as it would be sent under those
+conditions.
 
-- A value with several parts, such as the materials of a print, is typed
-  with commas between them: `PLA, PETG`. A part that has a comma of its
+<img width="760" alt="The window Set preview conditions beside the preview: the material set to ASA, the date and time to a Tuesday morning, and the state of the condition: True" src="screenshots/editor-preview-conditions.png" /><br>
+<sub>Trying out a notification for prints with ASA</sub>
+
+**An example: ASA on a weekday.** Suppose you want a reminder to
+ventilate the room when a print with ASA starts, but only from Monday to
+Friday.
+
+1. On the **Custom notifications** tab, choose **A print with ASA started**
+   under **Load example**. The editor opens with the
+   notification filled in.
+2. Add the weekday at the end of **When**, so that it reads:
+
+   ```jinja
+   job.state == "printing" and "ASA" in job.filaments.materials and event.time.weekday_number <= 5
+   ```
+
+   The days are numbered from Monday, which is 1.
+3. Press **Preview conditions**. Set **Print state** to `printing`,
+   **Filaments: material** to `ASA`, and **Date and time** to a Tuesday.
+   **State**, at the top of the window, says **True**: the notification
+   would be sent, and the preview shows what it would say.
+4. Set **Date and time** to a Saturday. **State** changes to **False**:
+   the notification wouldn't be sent.
+5. Press [**Test**](#test) to receive the notification on your phone or
+   computer, then **Save**.
+
+Good to know when you fill in the window:
+
+- Some values have several parts, such as the materials of a print. Type
+  commas between the parts: `PLA, PETG`. A part that has a comma of its
   own goes in double quotes.
-- A length of time is typed as `1h 20m`. An empty box means that the value
-  isn't there.
-- **Date and time** sets the clock for the whole notification: the weekday,
-  the hour and the ETA follow from it. The ETA also follows from the time
-  remaining.
-- **Back to actual** undoes one change, **Reset** all of them. While any is
-  set, the line above the preview says so.
+- Type a length of time as `1h 20m`. An empty box means that the value
+  is empty.
+- **Date and time** sets the clock for the whole notification: the
+  weekday, the hour and the ETA follow from it. The ETA also follows from
+  the time remaining.
+- A condition that has to last, such as `for 3 minutes`, counts as having
+  lasted long enough.
+- **Back to actual** puts one value back to what it really is, and
+  **Reset** puts all of them back. While any value is set, the line above
+  the preview says how many: **2 set by you**, for example.
+- Values that are the same every time aren't listed, such as the
+  printer's name, its addresses and Pushraker's own settings. A value that
+  a template reads through a name it works out itself (`job[name]`) isn't
+  listed either.
 
-The conditions are only for the preview and for **Test**. Nothing changes on
-the printer, the notifications of a running print stay as they are, and the
-conditions are forgotten when the editor closes. A value that a template
-reads through a name it works out itself (`job[name]`) isn't listed.
+The conditions are saved with the notification when you press **Save** and
+then **Save & Apply**, so they are there the next time you open the editor.
+They are part of an exported notification and of a backup. They are only
+for the preview and for **Test**: the notifications that Pushraker sends
+by itself always go by what the printer is really doing.
+
+Until you set anything, the preview goes by the printer as it is at that
+moment. While nothing is printing, it shows a sample print job.
 
 ### Test
 
@@ -284,6 +327,11 @@ Pushraker adds these:
 
 ## Custom notifications
 
+> **Tip:** [**Preview conditions**](#set-preview-conditions), beside the
+> preview, shows whether your condition is true, and what the notification
+> says, for any material, print state, temperature or time you set. You can
+> try the notification out without starting a print.
+
 A custom notification is one you write yourself, sent when a condition
 you choose becomes true: the bed has cooled, a certain layer is
 reached, a message appears in the console. Custom notifications are on
@@ -296,7 +344,7 @@ sends the notification by this name, as `pushraker.<name>`.
 
 **When** is the condition, written like the condition of a Jinja `if`.
 Under the field, **State** shows whether the condition is true at the
-moment. The drop-down beside **When** chooses when Pushraker checks the
+moment, or under the [conditions you set](#set-preview-conditions). The drop-down beside **When** chooses when Pushraker checks the
 condition:
 
 - **every 5 seconds.** The notification is sent when the condition

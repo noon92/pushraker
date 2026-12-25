@@ -439,11 +439,11 @@ def said(text: str) -> str:
 # info, the value is a 0-1 fraction)
 HEATER_FIELDS = [
     ("temperature", "srv.tree.field.now", "", False),
-    ("target", "srv.tree.field.set", "srv.tree.field.off", False),
+    ("target", "srv.tree.field.set", "", False),
     ("power", "srv.tree.field.power", "", True)]
 EXTRUDER_FIELDS = [
     ("temperature", "srv.tree.field.nozzle_now", "", False),
-    ("target", "srv.tree.field.nozzle_set", "srv.tree.field.off", False),
+    ("target", "srv.tree.field.nozzle_set", "", False),
     ("power", "srv.tree.field.power", "", True),
     ("nozzle_diameter", "mm", "", False)]
 # Values whose decimals aren't a choice (a 0.4 nozzle is never "0")
@@ -454,7 +454,7 @@ DEGREE_FIELDS = {"temperature", "target", "nozzle_temperature",
 SENSOR_FIELDS = [("temperature", "srv.tree.field.now", "", False)]
 FAN_FIELDS = [
     ("speed", "", "", True),
-    ("rpm", "", "srv.tree.field.rpm", False)]
+    ("rpm", "", "", False)]
 THERMAL_TYPES = {"heater_bed": HEATER_FIELDS, "heater_generic": HEATER_FIELDS,
                  "temperature_sensor": SENSOR_FIELDS,
                  "temperature_host": SENSOR_FIELDS,
@@ -467,11 +467,6 @@ FAN_TYPES = {"fan": FAN_FIELDS, "fan_generic": FAN_FIELDS,
 GENERIC_HINTS = {"heater_bed": "srv.tree.object.bed",
                  "fan": "srv.tree.object.fan",
                  "temperature_host": "srv.tree.object.host"}
-FIELD_INFO = {
-    "filament_detected": "srv.tree.field.detected",
-    "enabled": "srv.tree.field.enabled",
-    "value": "srv.tree.field.value",
-}
 # Klipper's and Moonraker's internals: never offered (typing a token for
 # one still works)
 HIDDEN = {
@@ -515,7 +510,7 @@ def fields_tree(obj: str, values: Dict[str, Any], prefix: str = "",
                 if kids:
                     out.append(node(k, children=kids))
         elif isinstance(v, (int, float, str, bool)):
-            out.append(node(k, info=said(FIELD_INFO.get(k, "")),
+            out.append(node(k,
                             token=f"{obj}.{path}",
                             formats=format_options(v)))
     return out
