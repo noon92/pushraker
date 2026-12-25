@@ -5,9 +5,11 @@ whole, with the plugin's files at the repo's top, and Kiln OS has no pip.
 So for them Pushraker is also published as a plugin repo (default
 `<owner>/pushraker-install-plugins`): the release's Pushraker, the pure-Python
 packages it needs, and each platform's files, one commit and one `vX.Y.Z`
-tag per release, betas included (`v0.5.0b1`). The printers' update
-entries follow the release tags (`channel: stable`); a tester who sets
-`channel: beta` gets the betas too.
+tag per release, betas included (`v0.5.0b1`). Releases are on the branch
+`main`, which a new install clones and the printers' update entries follow
+(`channel: stable`). Betas are only on the branch `beta`, which has the
+releases too: a tester checks it out and sets `channel: beta` and
+`primary_branch: beta`.
 
 - `build.py` builds the plugin from the release's wheel
   (`python install/plugin/build.py --wheel X.whl --out DIR`).

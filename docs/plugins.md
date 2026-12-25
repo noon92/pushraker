@@ -45,8 +45,9 @@ Pushraker never installs a plugin without your consent. When a printer has
 hardware that a plugin supports and the plugin isn't installed, a banner
 at the top of the settings page says so, with a link to install it.
 
-Plugins and harnesses can't be installed, updated or removed while a
-printer that uses them is printing.
+Plugins and harnesses can't be installed, updated or removed during a
+print. When Pushraker runs standalone, that means while any of your
+printers is printing.
 
 To uninstall a plugin, press **Settings** next to it, then **Uninstall**,
 then **Save & Apply**. Its settings are removed with it.

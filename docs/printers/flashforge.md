@@ -38,8 +38,9 @@ your computer, and the console in Mainsail or Fluidd.
    is_system_service: False
    ```
 
-   To try beta versions of Pushraker, write `channel: beta` instead of
-   `channel: stable`.
+   To try beta versions of Pushraker, write `channel: beta` and
+   `primary_branch: beta` instead, and over SSH run:
+   `git -C /opt/config/mod_data/plugins/pushraker checkout beta`
 
 - After updating Pushraker, enter `REBOOT` in the console. On Zmod,
   `RESTART` doesn't load the new version.
@@ -63,8 +64,8 @@ Moonraker or the printer.
 Pushraker can also be installed the way it is on other Klipper
 printers.
 
-**With pip.** pip is the program that installs Python software. Run
-these commands with the pip and Python of the Python environment that
+**With pip** (Zmod only, because Kiln OS has no pip). pip is the program
+that installs Python software. Run these commands with the pip and Python of the Python environment that
 Moonraker runs in:
 
 ```sh

@@ -1907,6 +1907,29 @@ def test_two_printers(p):
               and pg.evaluate("window.PushrakerHome.anyChange()")
               and pg.is_visible("#pr-unsaved"), (waiting, sent))
         pg.unroute_all()
+        # Removing a printer when what Pushraker added there can't be
+        # looked up: said, and never taken for "nothing to take off"
+        pg.route("**/api/printers/beta/removal", lambda r: r.fulfill(
+            status=500, json={"error": {"message": "no idea"}}))
+        pg.evaluate("""() => { window.rmLeft = 'waiting';
+            window.PushrakerHome.unhookSteps({id: 'beta', name: 'Beta'})
+                .then(v => { window.rmLeft = v; }); }""")
+        pg.wait_for_timeout(800)
+        said = pg.inner_text("#hm-rm")
+        first = pg.evaluate("window.rmLeft")
+        shown = pg.is_visible("#hm-rm-retry")
+        if shown:
+            pg.click("#hm-rm-retry")
+            pg.wait_for_timeout(500)
+            pg.click("#hm-rm-go", timeout=10000)
+            pg.wait_for_timeout(300)
+        left = pg.evaluate("window.rmLeft")
+        check("removing a printer, the check failed: Cancel, Try again or "
+              "Remove anyway, and what may be left is in the report",
+              first == "waiting" and shown and "Couldn't check Beta" in said
+              and "no idea" in said
+              and left == ["whatever Pushraker added"], (first, said, left))
+        pg.unroute_all()
         check("an English page asks for no language",
               not [u for u in asked if "lang=" in u])
         # The Tailscale tab with the longest addresses there are
