@@ -564,6 +564,95 @@ async def test_timelapse():
           (edits, titles))
 
 
+async def test_restored_and_limits():
+    print("At most one every N minutes")
+    scaled(1.)
+    log = []
+    server, c = mk(["reconnected", "dryer_lost"], {"Phone": Svc(log, "ntfy")})
+    c.settings["templates"] = {"reconnected": {"limit": 60},
+                               "dryer_lost": {"limit": 60}}
+    c.reconnect_minutes = 0.
+    await c._on_connection_lost()
+    await asyncio.sleep(.2)
+    await c._on_reconnected(700.)
+    await asyncio.sleep(.2)
+    check("Connection restored follows its Connection lost within the "
+          "limit", len(got(log)) == 2, got(log))
+    await c._send("dryer_lost", "Dryer lost", "x", event={"kind": "lost"})
+    await c._send("dryer_lost", "Dryer back", "x", event={"kind": "back"})
+    more = await c._send("dryer_lost", "Dryer lost again", "x",
+                         event={"kind": "lost"})
+    check("...a dryer's \"answers again\" too; the next lost is still "
+          "limited", len(got(log)) == 4 and not more, got(log))
+    # A send that reached nobody doesn't use the limit up
+    k = 2000.
+    scaled(k)
+    log.clear()
+    dead = [True]
+    server, c = mk(["filament_low", "error"], {"Phone": Svc(
+        log, "ntfy", lambda *a: DOWN if dead[0] else "")})
+    c.settings["templates"] = {"filament_low": {"limit": 60},
+                               "error": {"limit": 60}}
+    a = await c._send_parts("filament_low", [("Low 1", "x", [ROW])])
+    dead[0] = False
+    b = await c._send_parts("filament_low", [("Low 2", "x", [ROW])])
+    d = await c._send_parts("filament_low", [("Low 3", "x", [ROW])])
+    check("a spool notification that reached nobody: the next one is "
+          "sent, the one after that is limited",
+          (bool(a), bool(b), bool(d)) == (False, True, False), (a, b, d))
+    # Pushraker errors about the only destination it would go to
+    scaled(1.)
+    log.clear()
+    server, c = mk([pn.ERROR_ROW], {"Phone": Svc(log, "ntfy")})
+    c.settings["templates"] = {pn.ERROR_ROW: {"limit": 60}}
+    only = c.rows[pn.ERROR_ROW][1][0]
+    await c._send(pn.ERROR_ROW, "Error 1", "x", skip=only)
+    sent = await c._send(pn.ERROR_ROW, "Error 2", "x")
+    check("a Pushraker error that went nowhere doesn't silence the next",
+          sent is True and len(got(log)) == 1, (sent, got(log)))
+    # A custom notification, once per print job, that reached nobody
+    k = 2000.
+    scaled(k)
+    log.clear()
+    dead[0] = True
+    server, c = mk(["custom_door"], {"Phone": Svc(
+        log, "ntfy", lambda *a: DOWN if dead[0] else "")})
+    cust = dict(st.CUSTOM_DEFAULT, name="door", repeat="job")
+    c.settings["custom"] = [cust]
+    await tp.start_job(server)
+    await c._send_custom(cust, "condition")
+    dead[0] = False
+    check("a custom notification \"once per print job\" that reached "
+          "nobody may be sent again", c._custom_due(cust),
+          c._custom_job)
+    await c._send_custom(cust, "condition")
+    check("...and once it arrived, it isn't", not c._custom_due(cust)
+          and len(got(log)) == 1, (c._custom_job, got(log)))
+
+
+async def test_muted_end_and_queue():
+    print("A muted print ends, the next one of the queue starts")
+    scaled(1.)
+    log = []
+    server, c = mk(["started", "complete"], {"Phone": Svc(log, "ntfy")},
+                   image="snapshot")
+
+    async def slow(*a, **kw):
+        await asyncio.sleep(.3)
+        return tp.snapshot_file()
+    c._fetch_snapshot = slow
+    await tp.start_job(server)
+    await asyncio.sleep(.6)
+    log.clear()
+    c._mute_set(True)
+    await job(server, JobEvent.COMPLETE, "complete")
+    await asyncio.sleep(.05)
+    await job(server, JobEvent.STARTED, "printing", filename="Next.gcode")
+    await asyncio.sleep(1.2)
+    check("its Print complete stays muted while the picture would be "
+          "taken", "complete" not in got(log), got(log))
+
+
 # ---- around the send ----------------------------------------------------------
 
 def trickle_server(trickle):

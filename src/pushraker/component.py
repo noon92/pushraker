@@ -9142,6 +9142,11 @@ class PushNotifications:
         except (TypeError, ValueError):
             limit = 0
         rate_before: Optional[Tuple[str, Optional[float], float]] = None
+        if key in ("reconnected", "dryer_lost") and \
+                (event or {}).get("kind") in ("restored", "back"):
+            # The limit is Connection lost's: the "restored" (or a dryer's
+            # "answers again") of one that was sent always follows it
+            limit = 0
         if limit and not again:
             last = self._last_sent.get(key)
             # (monotonic: a clock set back would hold it for as long)
@@ -9162,6 +9167,8 @@ class PushNotifications:
             dests = [d for d in dests if (d.channel, d.name, d.email) !=
                      (skip.channel, skip.name, skip.email)]
             if not dests:
+                if rate_before is not None:
+                    self._limit_back(*rate_before)
                 return False
         # Take a place in each channel's queue now, before any waiting
         tickets = [self._reserve(f"{d.channel}:{d.name}", rid) for d in dests]
@@ -12272,6 +12279,12 @@ class PushNotifications:
         # Grab the snapshot right away: the hook reports once the toolhead
         # has lifted, and the stock macro keeps raising it from there
         snapshot = None
+        if self._muted(rid, event):
+            # Asked before the picture: while that is taken, the next
+            # print of a queue can start, and its mute is another
+            self._light_ahead_over()
+            await self._mute_skipped(rid, rid, title, body)
+            return
         if row[0] == "snapshot":
             snapshot = await (self._fetch_snapshot(key=rid, rush=True)
                               if from_hook else self._fetch_snapshot(key=rid))
@@ -12557,9 +12570,10 @@ class PushNotifications:
             rid, f"🔔 {self.name} {c['name']}", "",
             filename=self._job_filename if self._job_active else "",
             event=event, sets=sets, append=added)
-        if sent is REFUSED and self._custom_sent.get(name) == mark:
-            # Its template said not to send: "once per print job" and
-            # "every N minutes" aren't used up by it
+        if not sent and self._custom_sent.get(name) == mark:
+            # Not sent (its template said not to, the print is muted,
+            # nobody could be reached): "once per print job" and "every
+            # N minutes" aren't used up by it
             for kept, was in zip((self._custom_sent, self._custom_job),
                                  before):
                 if was is None:
