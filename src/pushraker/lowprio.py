@@ -21,9 +21,10 @@ from __future__ import annotations
 
 import asyncio
 import os
+import subprocess
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Dict, Optional
 
 NICE = 19
 WORKERS = 8
@@ -51,6 +52,15 @@ def preexec() -> None:
         os.setpriority(os.PRIO_PROCESS, 0, NICE)
     except (AttributeError, OSError):
         pass
+
+
+def started() -> Dict[str, Any]:
+    """subprocess's arguments for a program started at the lowest CPU
+    priority (Windows takes no preexec_fn, and refuses to start it)."""
+    if os.name == "nt":
+        return {"creationflags": getattr(subprocess,
+                                         "IDLE_PRIORITY_CLASS", 0x40)}
+    return {"preexec_fn": preexec}
 
 
 # False: run_in_thread as the wrapped loop does it (the main test suite's

@@ -1002,7 +1002,7 @@ class Registry:
                     r = subprocess.run(
                         cmd, stdout=subprocess.PIPE,
                         stderr=subprocess.STDOUT, timeout=900,
-                        preexec_fn=lowprio.preexec)
+                        **lowprio.started())
                     out = r.stdout.decode("utf-8", "replace").splitlines()
                     lines.extend("  " + x for x in out
                                  if x.strip() and not x.startswith(

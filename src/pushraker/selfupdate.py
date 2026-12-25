@@ -291,7 +291,7 @@ def _pip(version: str) -> None:
         [sys.executable, "-m", "pip", "install", "--upgrade",
          "--disable-pip-version-check", f"pushraker=={version}"],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        universal_newlines=True, preexec_fn=lowprio.preexec, timeout=900)
+        universal_newlines=True, timeout=900, **lowprio.started())
     if r.returncode != 0:
         tail = " ".join(r.stdout.strip().splitlines()[-3:])
         raise RuntimeError(i18n.t("srv.upd.pip", version=version, why=tail))
@@ -319,7 +319,7 @@ def _start_installer(version: str, opener: Any = None) -> str:
             [sys.executable, script, "--version", version],
             stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
             cwd=folder, start_new_session=True,
-            preexec_fn=lowprio.preexec, close_fds=True)
+            close_fds=True, **lowprio.started())
     return out
 
 
