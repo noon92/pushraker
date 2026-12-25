@@ -2048,8 +2048,10 @@ def test_mac_findings(p):
         pg.fill("#gd-table input[data-chan-dest]", "alphas")
         save()
         got = lines()
+        # (both printers now: a new destination starts with each one's
+        # default notifications; an empty line sets the printers apart)
         check("an unfinished destination: saved as it is, every line green",
-              got and all(c == "ok" for c, _t in got), got)
+              got and all(c == "ok" for c, t in got if t), got)
         check("...and said above the buttons, with the link to it",
               "check configuration" in pg.inner_text("#pr-dest-bad"),
               pg.inner_text("#pr-dest-bad"))
@@ -3000,6 +3002,12 @@ def test_added_on_page(p):
         pg.wait_for_timeout(300)
         for who in ("Alpha", "Beta"):
             pg.fill(f"#dp-table input[data-chan-of='{who}']", "topic")
+        # (a new destination starts with the notifications that are on by
+        # default, on both: cleared here, to tick one by hand)
+        for n in range(2):
+            pg.locator("#dp-table td[data-dp-printer] .st-btn").nth(n).click()
+            pg.locator("#dp-table .st-menu .mn-i").nth(1).click()
+            pg.wait_for_timeout(150)
         tick("complete")
         tick("pushraker_update")
         pg.click("[data-printer-dot='beta']")

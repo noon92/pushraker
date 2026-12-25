@@ -15,6 +15,7 @@ file manager never serves it), as Moonraker does with its own secrets.
 
 from __future__ import annotations
 import configparser
+import datetime
 import errno
 import io
 import ipaddress
@@ -752,6 +753,169 @@ FACTS = ("enabled", "name", "timezone", "browser_timezone", "printer_url",
 # A destination's settings that have a default (the rest are its own facts)
 DEST_FOLLOW = ("auth", "email_port", "email_security")
 
+# Do not disturb, each destination's own (do_not_disturb in its section):
+# rules, "; " between them, each "<days> <from>-<to> <what>":
+#   mon,tue,wed,thu,fri 22:00-07:00 lower,faults; sat 00:00-24:00 off
+# days: the days a rule starts on (one that ends at or before its start
+# runs into the next day); what: lower (the priority one step down),
+# faults (only faults and errors), off (nothing is sent). The times are the
+# printer's (time_zone), by the clock on the wall: 22:00 is 22:00 on a day
+# the clock changes too. Nothing held back is sent later.
+DND_KEY = "do_not_disturb"
+DND_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+DND_WHAT = ("lower", "faults", "off")
+DND_MAX = 10
+RX_DND_TIME = re.compile(r"([01]?\d|2[0-4]):([0-5]\d)")
+RX_DND_RULE = re.compile(r"(\S+)\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})"
+                         r"(?:\s+(\S+))?")
+# "Only faults and errors": the stock notifications that say something
+# went wrong with the printer, its print or Pushraker. A custom or an
+# incoming notification has no kind: one sent at max priority counts
+# (dnd_fault)
+DND_FAULT_ROWS = ("error", "warning", "shutdown", "power_loss", "driver_hot",
+                  "chamber_fault", "dryer_fault", "reconnected",
+                  "pushraker_error")
+
+
+def _dnd_minutes(text: Any) -> Optional[int]:
+    if isinstance(text, int) and not isinstance(text, bool):
+        return text if 0 <= text <= 24 * 60 else None
+    m = RX_DND_TIME.fullmatch(str(text).strip())
+    if not m:
+        return None
+    n = int(m.group(1)) * 60 + int(m.group(2))
+    return n if n <= 24 * 60 else None
+
+
+def _dnd_clock(minutes: int) -> str:
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def _dnd_days(text: str) -> Optional[List[int]]:
+    """"mon,wed-fri" -> [0, 2, 3, 4]; "none": no day (a rule kept while it
+    is being made); None: not days."""
+    out: Set[int] = set()
+    if text.lower() in ("none", "-"):
+        return []
+    for part in text.lower().split(","):
+        a, _, b = part.partition("-")
+        if a in ("daily", "all") and not b:
+            out.update(range(7))
+            continue
+        if a not in DND_DAYS or (b and b not in DND_DAYS):
+            return None
+        i, j = DND_DAYS.index(a), DND_DAYS.index(b or a)
+        out.update(range(i, j + 1) if i <= j
+                   else list(range(i, 7)) + list(range(0, j + 1)))
+    return sorted(out)
+
+
+def dnd_rules(raw: Any) -> List[Dict[str, Any]]:
+    """A destination's Do not disturb rules, from its line in the file or
+    from the page (the same text, or a list of rules): [{"days": [0..6,
+    Monday first], "from", "to": minutes of the day, "lower", "faults",
+    "off"}]. A rule that can't be read is left out (then more is sent,
+    never less)."""
+    out: List[Dict[str, Any]] = []
+    if isinstance(raw, str):
+        items: List[Any] = []
+        for part in raw.split(";"):
+            m = RX_DND_RULE.fullmatch(part.strip())
+            if m:
+                items.append({"days": _dnd_days(m.group(1)),
+                              "from": m.group(2), "to": m.group(3),
+                              **{w: True for w in (m.group(4) or "")
+                                 .lower().split(",") if w in DND_WHAT}})
+    else:
+        items = list(raw) if isinstance(raw, list) else []
+    for r in items:
+        if not isinstance(r, dict):
+            continue
+        days = r.get("days")
+        if isinstance(days, str):
+            days = _dnd_days(days)
+        start, end = _dnd_minutes(r.get("from")), _dnd_minutes(r.get("to"))
+        if not isinstance(days, list) or start is None or end is None or \
+                start == 24 * 60 or not all(
+                    isinstance(x, int) and not isinstance(x, bool)
+                    and 0 <= x < 7 for x in days):
+            continue
+        off = bool(r.get("off"))
+        out.append({"days": sorted(set(days)), "from": start, "to": end,
+                    "lower": bool(r.get("lower")) and not off,
+                    "faults": bool(r.get("faults")) and not off,
+                    "off": off})
+    return out[:DND_MAX]
+
+
+def dnd_text(raw: Any) -> str:
+    """The rules as the file (and the page) has them."""
+    return "; ".join(
+        f"{','.join(DND_DAYS[x] for x in r['days']) or 'none'} "
+        f"{_dnd_clock(r['from'])}-{_dnd_clock(r['to'])} "
+        f"{','.join(w for w in DND_WHAT if r[w])}".rstrip()
+        for r in dnd_rules(raw))
+
+
+def dnd_now(raw: Any, when: datetime.datetime) -> Dict[str, bool]:
+    """What a destination's Do not disturb does at a moment (when: in the
+    printer's time zone): {} nothing, else "off", or "lower" and "faults"
+    (every rule that applies, together). By the day and the time the
+    clock shows, so right on a day the clock changes."""
+    now = when.hour * 60 + when.minute
+    today = when.weekday()
+    yesterday = (when.date() - datetime.timedelta(days=1)).weekday()
+    out: Dict[str, bool] = {}
+    for r in dnd_rules(raw):
+        if r["from"] < r["to"]:
+            on = today in r["days"] and r["from"] <= now < r["to"]
+        else:
+            # Over midnight (or a whole day from its start): the day it
+            # started on is the one ticked
+            on = (today in r["days"] and now >= r["from"]) or \
+                (yesterday in r["days"] and now < r["to"])
+        if on:
+            for w in DND_WHAT:
+                if r[w]:
+                    out[w] = True
+    if out.get("off"):
+        return {"off": True}
+    return out
+
+
+def dnd_fault(rid: str, priority: str = "") -> bool:
+    """Whether "Only faults and errors" lets a notification through."""
+    if rid.startswith(("custom_", "macro_")) or rid == "macro":
+        return priority == "max"
+    return rid in DND_FAULT_ROWS
+
+
+def _dnd_level(service: str, priority: str) -> Any:
+    """How a service treats a priority: two with the same level arrive
+    the same way."""
+    if service == "pushover":
+        return PUSHOVER_PRIORITY[priority]
+    if service == "telegram":
+        return priority in TELEGRAM_SILENT
+    if service in ("discord", "discord_dm"):
+        return (priority in TELEGRAM_SILENT, priority in DISCORD_PING)
+    return priority
+
+
+def dnd_lowered(service: str, priority: str) -> str:
+    """A priority lowered by 1, as the service has them: the next one
+    down that arrives differently there (Pushover has high for both high
+    and max: normal; Telegram has only with a sound and without: without;
+    Discord: with a mention, with a sound, without). The lowest stays
+    the lowest; email and a webhook have no priority."""
+    if service in ("email", "webhook") or priority not in PRIORITIES:
+        return priority
+    i = PRIORITIES.index(priority)
+    for p in reversed(PRIORITIES[:i]):
+        if _dnd_level(service, p) != _dnd_level(service, priority):
+            return p
+    return priority
+
 
 class SecretsNotRestored(OSError):
     """Saving failed after the secrets were written, and the previous
@@ -895,6 +1059,8 @@ DEST_DEFAULTS: Dict[str, Any] = {
     "email_from": "",
     "email_to": "",
     "webhook_url": "",
+    # Do not disturb: its rules as text (DND_KEY above); "": none
+    "do_not_disturb": "",
 }
 
 
@@ -1606,6 +1772,8 @@ def destination_lines(dests: List[Dict[str, Any]]) -> List[str]:
         for key in keys:
             lines.append(_setting(key, d[key], key in DEST_FOLLOW
                                   and d[key] == DEST_DEFAULTS[key]))
+        quiet = dnd_text(d.get(DND_KEY))
+        lines.append(_setting(DND_KEY, quiet, not quiet))
         # (its own: standalone's file of them has no [pushraker] section)
         lines.append(f"format: {SETTINGS_FORMAT}")
     return lines
@@ -1730,6 +1898,7 @@ def parse_destinations(cfg: Any) -> List[Dict[str, Any]]:
         for key in DEST_STRING_FIELDS:
             if key in sec:
                 d[key] = _string(sec, key)
+        d[DND_KEY] = dnd_text(plain(sec.get(DND_KEY, "")))
         try:
             d["email_port"] = int(plain(sec.get("email_port", d["email_port"])))
         except ValueError:
@@ -3591,7 +3760,7 @@ def merge_page(data: Dict[str, Any],
                 taken.add(d["name"].lower())
         data["destinations"] = out + [
             {k: d[k] for k in ("id", "type", "name", "enabled",
-                               "email_port") + DEST_STRING_FIELDS}
+                               "email_port", DND_KEY) + DEST_STRING_FIELDS}
             for d in new]
     # One value for each of several names: added, changed or removed
     # elsewhere and untouched here, as it is stored
@@ -3746,6 +3915,8 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
                                                 setting=key), key)
                 if plain(d[key], key) != d[key]:
                     raise _dest_error(d, i18n.t("srv.set.dest.hash"), key)
+        if DND_KEY in item:
+            d[DND_KEY] = dnd_text(item[DND_KEY])
         if "email_port" in item:
             try:
                 d["email_port"] = int(item["email_port"])

@@ -185,6 +185,23 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   channel of its own and no on/off box. A new custom notification starts
   with the destinations on all of them. Templates pick by name:
   `{% set destinations = [...] %}`, `{% set skip = [...] %}`.
+- **A new destination starts with the stock notifications that are on
+  by default** (decided 25 Dec), on every printer (by email: the ones
+  email has by default), ticked on the page as soon as its type is
+  chosen, so they can be cleared before it is saved. An existing
+  destination never changes. A printer with notifications enabled and
+  none chosen says so in red above the buttons: "No notifications
+  chosen. Choose".
+- **Do not disturb** (decided 25 Dec): each destination's own, on its
+  tab. Any number of times, each with its days of the week, from and to
+  (over midnight: the day it starts on; or All day) and its own
+  checkboxes: **Lower the priority by 1** and **Only faults and errors**
+  (both can be ticked), and **Disable "<name>"**, which unticks and
+  greys the other two. In the printer's time zone, by the clock. A
+  template's priority and destinations come first, Do not disturb last.
+  Nothing held back is ever sent later; Notification history says it
+  was held back. Send Test always goes through, and says when Do not
+  disturb applies.
 - Column headers line up whether or not they have a **?**; on phones the
   channel column's header is centred over its boxes.
 - **Links to a setting** (from another tab, a message, later a setup
