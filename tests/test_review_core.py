@@ -790,6 +790,30 @@ async def test_camera_none_not_chosen():
           c.store.load()["camera_none"])
 
 
+async def test_custom_repeat_not_used_up():
+    print("A custom notification whose template says not to send")
+    tp.reset_world()
+    log = []
+    server, c = tp.make({}, {})
+    await tp.start_job(server)
+    c.settings = dict(
+        c.settings or pn.cfgmod.defaults("U1"),
+        custom=pn.cfgmod.clean_custom([{
+            "name": "door", "title": "door", "when": "true",
+            "repeat": "job", "contents":
+            "{% if event.message != 'go' %}{% set send = false %}"
+            "{% endif %}hi"}]))
+    c.rows["custom_door"] = ("none", [pn.Destination(
+        "ntfy", tp.FakeService(log, "ntfy"), False)])
+    cu = c.settings["custom"][0]
+    await c._send_custom(cu, "console", values={"message": "not yet"})
+    check("nothing sent, and once per print job isn't used up",
+          not log and c._custom_due(cu), (len(log), c._custom_due(cu)))
+    await c._send_custom(cu, "console", values={"message": "go"})
+    check("the one it does send counts", len(log) == 1
+          and not c._custom_due(cu), (len(log), c._custom_due(cu)))
+
+
 async def main():
     only = sys.argv[1:]
     for t in [v for k, v in globals().items() if k.startswith("test_")
