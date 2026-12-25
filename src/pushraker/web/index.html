@@ -3751,7 +3751,7 @@ window.Restore = {
         };
         // General (address, port, password, backup and reset) first; a new
         // install still opens on Printers
-        pbody.append(bkTab, saTab(T('nav.js1.printers_tab'), 'printers', '/'), saTab(T('nav.js1.plugins_tab'), 'hm-plugins', '/#plugins'), saTab('Tailscale', 'hm-tailscale', '/#tailscale'), dnTab, hiTab, abTab);
+        pbody.append(bkTab, saTab(T('nav.js1.printers_tab'), 'printers', '/'), saTab(T('nav.js1.plugins_tab'), 'hm-plugins', '/#plugins'), dnTab, saTab('Tailscale', 'hm-tailscale', '/#tailscale'), hiTab, abTab);
         pacc.append(phead, pbody);
         if (/^#(backup|printers|plugins|tailscale)$/.test(location.hash)) pacc.classList.add('open');
         navin.append(pacc);

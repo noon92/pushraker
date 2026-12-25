@@ -2715,7 +2715,7 @@ msgstr ""
 
 #. Pushraker's Do not disturb tab: in red to the right of \"Only faults and errors\" and its ?, while that box is ticked. Max is the highest priority.
 msgctxt "dnd.js.faults.max"
-msgid "Custom notifications: max priority ones are treated as errors."
+msgid "Custom notifications: max priority treated as errors."
 msgstr ""
 
 #. Pushraker's Do not disturb tab: a checkbox. At these times nothing is sent.

@@ -3780,7 +3780,7 @@ msgstr "prInter Qaghmey, ghuHmey, rarHa'ghach, Pushraker Qaghmey je. 'elbogh ghu
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.faults.max"
-msgid "Custom notifications: max priority ones are treated as errors."
+msgid "Custom notifications: max priority treated as errors."
 msgstr "ghuHmoHwI' le': potlhqu'chugh, Qagh rur."
 
 #. Pushraker's Do not disturb tab: a checkbox. At these times nothing is sent.
