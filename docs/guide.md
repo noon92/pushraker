@@ -147,6 +147,16 @@ the method. The default depends on the printer.
 - A [template](templates.md) can use any method, whichever is chosen:
   for example, `job.time.remaining.blend`.
 
+## Progress in one message
+
+On Discord and Telegram, Pushraker can keep one message for each print and
+change its progress, time left and picture as the print goes on, instead of
+sending a new notification at each percentage. To turn this on, open the
+printer's **Stock notifications**, tick **One message that updates itself
+(Discord, Telegram)** under **Progress**, and press **Save & Apply**. Your
+phone doesn't make a sound when the message changes. See
+[Progress](notifications.md#progress) for the details.
+
 ## Mainsail sidebar link
 
 Mainsail is one of the web interfaces for Klipper printers. Pushraker
