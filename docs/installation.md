@@ -46,7 +46,9 @@ printer's `printer_data` folder:
 
 - `printer_data/config/pushraker.conf` holds your settings. See
   [Configuration file](configuration-file.md) for its format.
-- `printer_data/pushraker.secrets` holds tokens and passwords.
+- `printer_data/pushraker.secrets` holds tokens and passwords. A
+  plugin's own token is in
+  `printer_data/pushraker/extensions/_plugins.secrets`.
 - `printer_data/pushraker/extensions/` holds the printer's harness and
   your plugins.
 - `printer_data/pushraker/history/` holds the

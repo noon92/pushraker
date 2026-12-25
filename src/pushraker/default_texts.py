@@ -438,6 +438,8 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
            "time": "{{ event.duration }}"}),
          ("[[srv.tpl.mmu_change.number]]",
           {"number": "{{ event.number }}", "total": "{{ event.total }}"})]),
+    "obico_unwatched": (
+        [("[[srv.tpl.obico_unwatched.title]]", _NAME)], []),
     "paused": (
         [("[[srv.tpl.paused.title_planned]]", _NAME),
          ("[[srv.tpl.paused.title]]", _NAME)],
@@ -471,6 +473,18 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
           {"calibrations": "{{ job.preprint }}"}),
          _left("srv.tpl.preprint_done.left_eta",
                "srv.tpl.preprint_done.left", "")]),
+    "print_failure": (
+        [("[[srv.tpl.print_failure.title]]", _NAME)],
+        [("[[srv.tpl.print_failure.paused]]", {}),
+         ("[[srv.tpl.print_failure.running]]", {}),
+         ("[[srv.tpl.print_failure.progress]]",
+          {"percent": "{{ job.progress|round|int }}"}),
+         ("{% if job.layer %}, {% if job.layers %}"
+          "[[srv.tpl.print_failure.layer_of]]{% else %}"
+          "[[srv.tpl.print_failure.layer]]{% endif %}{% endif %}",
+          {"layer": "{{ job.layer }}", "layers": "{{ job.layers }}"},
+          "{% if job.layer %}, layer {{ job.layer }}{% if job.layers %} of "
+          "{{ job.layers }}{% endif %}{% endif %}")]),
     "printer_on": (
         [("[[srv.tpl.printer_on.title]]", _NAME)],
         [("[[srv.tpl.printer_on.booted]]", {"time": "{{ event.uptime }}"})]),

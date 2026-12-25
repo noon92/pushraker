@@ -49,6 +49,7 @@ from aiohttp import web
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
 from .. import debuglog, diagsend, i18n, livepage, old_defaults, resources
 from .. import door
+from .. import obico as obicomod
 from .. import scrub as scrubmod
 from . import tailscale
 from ..discover import netloc
@@ -682,8 +683,15 @@ class Host:
             self.conf.get("plugins_off") or {}).get(pid) or ()
         # (whose hardware is remembered: New supported hardware detected)
         p.component.printer_key = p.id
+        p.component._obico.shown = p.display_name
         self.printers[p.id] = p
         p.start()
+        # (what Obico sees of it, logged as this printer's too)
+        hostlog.PRINTER.set(p.display_name())
+        try:
+            obicomod.LINK.attach(p.component._obico)
+        finally:
+            hostlog.PRINTER.set("")
         return p
 
     def first_channels(self) -> Dict[str, Any]:
@@ -895,6 +903,7 @@ class Host:
         self.conf["printers"] = [c for c in self.conf["printers"]
                                  if c["id"] != pid]
         (self.conf.get("plugins_off") or {}).pop(pid, None)
+        await obicomod.gone(pid)
         # Saved now, before its folder goes: a failure further down (a
         # harness that can't be removed) used to leave the printer listed
         # with its settings gone, back at the next start with defaults
@@ -3096,7 +3105,7 @@ class Host:
         reg = extensions.REGISTRY
         out = []
         ups = {u["id"]: u for u in reg.updates()}
-        for x in reg.overview([], on_printer=False):
+        for x in obicomod.LINK.describe(reg.overview([], on_printer=False)):
             if x["kind"] == "harness" and not x["third_party"]:
                 continue
             man = reg.manifest(x["id"]) or {}
@@ -3153,6 +3162,8 @@ class Host:
                         "size_text": extensions.size_text(x["id"]),
                         "global": bool(man.get("global")),
                         "options": x.get("options") or [],
+                        # (Obico: how the connection to its server stands)
+                        "status": x.get("status"),
                         "build": extensions.build_name(
                             extensions.build_key())
                         if man.get("builds") is not None else "",
@@ -3280,6 +3291,8 @@ class Host:
                         str(body.get("key") or ""), body.get("value"))
                     done = i18n.t("srv.host.px.option", name=str(
                         (reg.manifest(ext_id) or {}).get("name") or ext_id))
+                    if ext_id == obicomod.ID:
+                        lines = [done] + await obicomod.saved()
                 elif action == "auto":
                     await loop.run_in_executor(
                         lowprio.POOL, reg.set_auto, ext_id,
@@ -3445,6 +3458,8 @@ class Host:
                     except Exception as e:
                         log.warning("[pushraker] %s: plugins: %s",
                                     p.conf.get("name"), e)
+            if action in obicomod.CHANGES:
+                await obicomod.LINK.refresh()
         return web.json_response({"plugins": self.plugins(
             await self.screens()), "done": done,
                                   "harness_list": self.harness_list(),
