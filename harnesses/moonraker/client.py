@@ -30,6 +30,9 @@ log = logging.getLogger(__name__)
 Handler = Callable[..., Awaitable[None]]
 RECONNECT = (1, 2, 5, 10, 30)      # seconds between tries, the last repeats
 REQUEST_TIMEOUT = 30.
+# Asking what answers at the address who it is: no answer by then, and
+# the connection goes on without
+WHO_TIMEOUT = 3.
 CONNECT_TIMEOUT = 20.
 
 
@@ -96,6 +99,13 @@ class MoonrakerClient:
         # Called after each (re)connection, before notifications flow
         self.on_connect: Optional[Callable[[], Awaitable[None]]] = None
         self.on_disconnect: Optional[Callable[[], Awaitable[None]]] = None
+        # Standalone: who answers at the address (pushraker.standalone.
+        # identity's Identity; None: not asked)
+        self.identity: Any = None
+        self._who_again = False
+        # Why it's refused: another printer answers there. Nothing is
+        # asked of that one, and no key is sent to it
+        self.refused = ""
         self.connected = asyncio.Event()
         self.last_error = ""
         self._task: Optional[asyncio.Task] = None
@@ -114,6 +124,8 @@ class MoonrakerClient:
         return self._session
 
     def headers(self) -> Dict[str, str]:
+        if self.refused:
+            raise NotConnected(self.refused)
         if self._token:
             return {"Authorization": f"Bearer {self._token}"}
         return {"X-Api-Key": self.api_key} if self.api_key else {}
@@ -168,11 +180,78 @@ class MoonrakerClient:
             url += "?token=" + urllib.parse.quote(str(token))
         return url
 
+    async def _who(self, ask: Callable[..., Awaitable[Any]]) -> None:
+        """Raises when another printer answers at the address."""
+        if self.identity is None:
+            return
+        asked = [asyncio.ensure_future(ask(m, p)) for m, p in (
+            ("machine.system_info", {}),
+            ("printer.objects.query", {"objects": {
+                "toolhead": ["axis_minimum", "axis_maximum"]}}),
+            ("printer.info", {}))]
+        try:
+            await asyncio.wait(asked, timeout=WHO_TIMEOUT)
+            info, size, klippy = (
+                t.result() if t.done() and not t.exception() else None
+                for t in asked)
+            size = (size or {}).get("status") or {}
+            why = self.identity.check(info, size.get("toolhead"), str(
+                (klippy or {}).get("hostname") or ""))
+        except Exception:
+            # (whatever it is, not a reason to stay without the printer)
+            log.info("[pushraker] %s: who answers there", self.url,
+                     exc_info=True)
+            why = ""
+        finally:
+            for t in asked:
+                t.cancel()
+        self._who_again = why is None
+        self.refused = why or ""
+        if why:
+            raise RpcError(why)
+
+    async def _who_http(self, method: str, params: Dict[str, Any]) -> Any:
+        """_who's questions without the API key or login: a Moonraker that
+        trusts this machine answers them."""
+        path = "/" + method.replace(".", "/")
+        if params:
+            path += "?toolhead=axis_minimum,axis_maximum"
+        async with self.session.get(self.url + path, timeout=web_client
+                                    .ClientTimeout(total=WHO_TIMEOUT)) as r:
+            data = await r.json(content_type=None) if r.status == 200 \
+                else None
+            return data.get("result") if isinstance(data, dict) else None
+
+    async def still_same(self) -> bool:
+        """Klipper is ready: asked again where it couldn't be told before.
+        False: another printer's, and the connection is closed."""
+        if self.identity is None or not self._who_again:
+            return True
+        if not self.identity.known:
+            # (added before this was kept, or just now: only learned, and
+            # nothing waits for it)
+            asyncio.ensure_future(self._who(self.call))
+            return True
+        try:
+            await self._who(self.call)
+        except RpcError:
+            if self._ws is not None:
+                await self._ws.close()
+            return False
+        self._who_again = False
+        return True
+
     async def _run(self) -> None:
         delays = iter(RECONNECT)
         delay = 1
         while not self._closing:
             try:
+                known = self.identity is not None and \
+                    bool(self.identity.known)
+                self._who_again = True
+                if known and (self.api_key or self.username):
+                    # (before the key goes out)
+                    await self._who(self._who_http)
                 # A printer switching off mid-connection can leave a
                 # connect hanging: give up after CONNECT_TIMEOUT and try
                 # again (a live connection's own check is the heartbeat)
@@ -185,6 +264,8 @@ class MoonrakerClient:
                     worker = asyncio.ensure_future(self._work(self._queue))
                     reader = asyncio.ensure_future(self._read(ws))
                     try:
+                        if known and self._who_again:
+                            await self._who(self.call)
                         ident = {
                             "version": __version__, "type": "agent",
                             "url": "https://github.com/noon92/pushraker",
@@ -235,6 +316,8 @@ class MoonrakerClient:
                         if self.on_connect:
                             await self.on_connect()
                         await reader
+                        if self.refused:
+                            raise RpcError(self.refused)
                         # (ended with no error: said, so a connection that
                         # keeps closing shows in the log)
                         if not self._closing:
@@ -402,6 +485,8 @@ class MoonrakerClient:
         False when it's missing or bigger than max_bytes (nothing kept).
         tail: a bigger file's last max_bytes instead (a long log's newest
         part)."""
+        if self.refused:
+            return False
         tmp = dest + ".part"
         got = 0
         headers = self.headers()

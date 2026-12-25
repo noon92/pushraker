@@ -140,6 +140,10 @@ class Job:
                 "exists": True}
 
 
+class OtherPrinter(Exception):
+    """Another printer's certificate at this printer's address."""
+
+
 class BambuClient:
     """One Bambu printer. `url`: bambu://<address>. The serial number
     comes as `username` and the LAN access code as `password` (the
@@ -194,6 +198,9 @@ class BambuClient:
         self.remote_taken: set = set()
         self.on_connect: Optional[Callable[[], Awaitable[None]]] = None
         self.on_disconnect: Optional[Callable[[], Awaitable[None]]] = None
+        # Standalone: whether the certificate is this printer's (pushraker.
+        # standalone.identity's Identity; None: not asked)
+        self.identity: Any = None
         self.connected = asyncio.Event()
         self.last_error = ""
         self._loop: Optional[asyncio.AbstractEventLoop] = None
@@ -706,7 +713,26 @@ class BambuClient:
         c.on_connect, c.on_disconnect, c.on_message = \
             on_connect, on_disconnect, on_message
         c.on_subscribe = on_subscribe
-        await loop.run_in_executor(None, c.connect, self.host, bp.MQTT_PORT, 30)
+        who, cert = self.identity, [b""]
+
+        def on_socket_open(_c: Any, _u: Any, sock: Any) -> None:
+            # The printer's certificate, which has its serial number,
+            # before the access code is sent
+            try:
+                cert[0] = sock.getpeercert(binary_form=True) or b""
+                other = who.cert_other(cert[0])
+            except Exception:
+                return
+            if other:
+                sock.close()
+                raise OtherPrinter()
+        if who is not None:
+            c.on_socket_open = on_socket_open
+        try:
+            await loop.run_in_executor(None, c.connect, self.host,
+                                       bp.MQTT_PORT, 30)
+        except OtherPrinter:
+            raise RpcError(who.cert_refused(cert[0]))
         c.loop_start()
         self._mqtt = c
         try:
@@ -715,7 +741,7 @@ class BambuClient:
             raise RpcError(T("bambu.connect.no_answer",
                              "no answer from the printer"))
         if failed:
-            raise RpcError(failed[0])
+            raise RpcError((who and who.cert_refused(cert[0])) or failed[0])
         self._full.clear()
         self._pushall()
         self._request({"info": {"sequence_id": "1",
@@ -723,7 +749,7 @@ class BambuClient:
         try:
             await asyncio.wait_for(self._full.wait(), CONNECT_TIMEOUT)
         except asyncio.TimeoutError:
-            raise RpcError(T(
+            raise RpcError((who and who.cert_refused(cert[0])) or T(
                 "bambu.connect.no_status", "connected, but the printer sent "
                 "no status (wrong serial number?)"))
         # The model it names itself (get_version): a moment more, so the
@@ -739,6 +765,8 @@ class BambuClient:
                           if isinstance(h, dict)}
         self._error_seen = int(_num(self.raw.get("print_error")))
         self.last_error = ""
+        if who is not None:
+            who.cert_good(cert[0])
         self.connected.set()
         self._subscribed = False
         if self.on_connect:

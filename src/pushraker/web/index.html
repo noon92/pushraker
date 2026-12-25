@@ -488,6 +488,8 @@
     .tb-tab.ds-gone { text-decoration: line-through; opacity: .6; }
     .tb-tab.ds-add { color: var(--accent); }
     .nt-offline { color: #e5484d; font-weight: 600; margin: 0 0 8px; }
+    .nt-other { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
+    .nt-other[hidden] { display: none; }
     #ds-form.ds-untyped .nt-section, #ds-form.ds-untyped #dp-table, #ds-form.ds-untyped #ds-test { display: none; }
     .ds-actions { display: flex; gap: 10px; margin: 18px 0 4px; flex-wrap: wrap; }
     .ds-gone-note { color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 12px; }
@@ -1089,6 +1091,7 @@
     <div class="tb-panel" data-panel="general" role="tabpanel">
         <a class="tb-guide" id="tb-general-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#setup" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>[[t:gen.start.title]]</b><small>[[t:gen.start.text]]</small></span><span class="tb-go">[[t:gen.start.guide]] ›</span></a>
         <div class="nt-offline" id="nt-offline" hidden></div>
+        <div class="nt-other" id="nt-other" hidden><button type="button" class="btn btn-secondary" id="nt-same">[[t:gen.other.same]]</button><button type="button" class="btn btn-secondary" id="nt-other-addr">[[t:gen.other.address]]</button></div>
         <div class="nt-harness" id="nt-harness"></div>
         <label class="nt-enable nt-enable-main"><input type="checkbox" id="nt-enabled"> [[t:gen.enable]]</label>
         <div class="nt-grid">
@@ -6982,7 +6985,10 @@ window.Restore = {
     // Standalone, the printer not answering: since when, and why
     function offlineLine(p) {
         const box = el('nt-offline');
+        // Another printer answers at its address: only that, and what to do
+        el('nt-other').hidden = !(p && p.connected === false && p.other);
         if (!p || p.connected !== false) { box.hidden = true; return; }
+        if (p.other) { box.textContent = p.error; box.hidden = false; return; }
         let line = T('gen.js2.offline');
         if (p.offline_since) {
             const at = new Date(p.offline_since * 1000), now = new Date();
@@ -6993,6 +6999,21 @@ window.Restore = {
         box.textContent = p.error ? T('gen.js2.offline.why', { line, error: p.error }) : line;
         box.hidden = false;
     }
+    el('nt-other-addr').onclick = () => { goToSetting('general', '#nt-addr-field'); el('nt-addr').focus({ preventScroll: true }); el('nt-addr').select(); };
+    el('nt-same').onclick = async () => {
+        const id = window.PUSHRAKER_PRINTER, p = (window.PUSHRAKER_PRINTERS || []).find(x => x.id === id);
+        el('nt-same').disabled = true;
+        try {
+            const r = await fetch(`/api/printers/${encodeURIComponent(id)}/same`, { method: 'POST', credentials: 'same-origin' });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error((d.error && d.error.message) || `HTTP ${r.status}`);
+            for (const k of ['connected', 'enabled', 'error', 'other', 'offline_since', 'harness_name']) p[k] = d[k];
+        } catch (e) { p.error = e.message; }
+        el('nt-same').disabled = false;
+        if (window.PUSHRAKER_PRINTER !== id) return;
+        offlineLine(p);
+        window.__statLines();
+    };
     // A harness in a list of them: its name, and what to know about it
     function harnessLabel(name, experimental, third) {
         if (experimental) name = T('gen.js2.harness.experimental', { name });
