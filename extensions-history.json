@@ -4868,7 +4868,7 @@
    "version": "1.2.9"
   },
   {
-   "commit": "b2c00fe6f489dd63cf6c2ca1bf1785fdbc3fcbdb",
+   "commit": "6ecbc23c97badcb203d778c20232254f0948b61e",
    "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
    "docs": "plugins.md#afc",
    "files": {

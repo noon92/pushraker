@@ -1,0 +1,561 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""Plugins' errors, missing values in templates, custom notifications while
+the printer doesn't answer, what services answer, installs.
+
+  python3 tests/test_plugin_fixes.py
+"""
+
+import asyncio
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+os.environ.pop("PUSHRAKER_PARITY", None)
+import test_pushraker as tp  # noqa: E402
+os.environ.pop("PUSHRAKER_PARITY", None)
+from pushraker import engine, extensions, lowprio, selfupdate  # noqa: E402
+
+pn = tp.pn
+STATE = tp.STATE
+_passes = _failures = 0
+
+
+def check(name, ok, detail=""):
+    global _passes, _failures
+    if ok:
+        _passes += 1
+        print(f"  ok    {name}")
+    else:
+        _failures += 1
+        print(f"  FAIL  {name}  {str(detail)[:500]}")
+
+
+def world(row="error", conf=None):
+    tp.reset_world()
+    log = []
+    server, c = tp.make(conf or {}, {
+        row: [("ntfy", tp.FakeService(log, "ntfy"), False)]})
+    c.settle_time = 0.05
+    return log, server, c
+
+
+def done(c):
+    for t in list(c._tasks):
+        t.cancel()
+
+
+HUB = "Hub is not clearing, filament may be stuck in hub"
+LOAD = ("lane3 FAILED TO LOAD, CHECK FILAMENT AT TRIGGER\n||==>--||----||\n"
+        "TRG   LOAD   HUB    TOOL")
+
+
+class AFC:
+    """AFC's messages as AFC keeps them: the status shows the oldest until
+    it's cleared; an error goes to the console too."""
+
+    def __init__(self, server, c):
+        self.server, self.c = server, c
+        self.queue, self.error_state = [], False
+
+    async def show(self):
+        text, kind = self.queue[0] if self.queue else ("", "")
+        STATE["AFC"] = {"message": {"message": text, "type": kind},
+                        "error_state": self.error_state}
+        self.c._status["AFC"] = STATE["AFC"]
+        await self.c._on_status_update({"AFC": STATE["AFC"]}, 0)
+
+    async def warn(self, text):
+        self.queue.append((text, "warning"))
+        await self.show()
+
+    async def fail(self, text):
+        self.server.handlers["server:gcode_response"]("!! " + text)
+        self.queue.append((text, "error"))
+        self.error_state = True
+        await self.show()
+
+    async def clear(self):
+        self.queue.pop(0)
+        await self.show()
+
+
+async def test_afc():
+    print("AFC: an error behind a message nobody cleared")
+    log, server, c = world()
+    c.printer.mmu_mods = [tp._ext("afc")]
+    afc = AFC(server, c)
+    await afc.show()
+    await afc.warn("Something to look at")
+    await afc.fail(HUB)
+    await asyncio.sleep(2.4)
+    check("an error behind a warning: sent, in plain words",
+          len(log) == 1 and "The hub isn't clearing" in log[0]["body"], log)
+    await afc.fail(LOAD)
+    await asyncio.sleep(2.4)
+    check("...and one behind that error",
+          len(log) == 2 and "lane3: the filament didn't load"
+          in log[-1]["body"], log)
+    c.repeat_interval = 0.      # (however much later they're cleared)
+    await afc.clear()
+    await afc.clear()
+    await asyncio.sleep(2.4)
+    check("...neither again when the messages before it are cleared",
+          len(log) == 2, [e["body"] for e in log])
+    await afc.clear()
+    await afc.fail(HUB)
+    await asyncio.sleep(2.4)
+    check("...the same error later: its own notification, once",
+          len(log) == 3, [e["body"] for e in log])
+    server.handlers["server:gcode_response"](
+        "!! Cannot eject lane while printer is printing")
+    await asyncio.sleep(2.4)
+    check("...an answer to a command typed wrong: not sent", len(log) == 3)
+
+    # What the pause says, and that the error isn't sent beside it
+    log.clear()
+    c._afc_on = True
+    c._faults_sent.clear()
+    c._console_errors.clear()
+    getattr(c, "_mmu_console", []).clear()
+    afc.queue = []
+    await afc.show()
+    await afc.warn("Something to look at")
+    await afc.fail(LOAD)
+    why = await c._pause_reason()
+    check("a pause gives the error as its reason, not the old warning",
+          why["reason"].startswith("lane3: the filament didn't load")
+          and why["reason_source"] == "afc", why)
+    await asyncio.sleep(2.4)
+    check("...and the error isn't sent a second time", not log, log)
+    c._console_errors.clear()
+    getattr(c, "_mmu_console", []).clear()
+    why = await c._pause_reason()
+    check("a warning is never the reason", why["reason"] == "", why)
+    afc.queue, afc.error_state = [(HUB, "error")], False
+    await afc.show()
+    why = await c._pause_reason()
+    check("nor an old error, once AFC is over it", why["reason"] == "", why)
+    done(c)
+
+
+async def test_loose_cable():
+    print("BMCU: a USB connection that comes and goes")
+    log, _server, c = world()
+    c.printer.mmu_mods = [tp._ext("bmcu")]
+    lost = {"code": "SIDECAR_IPC_UNAVAILABLE", "device": "bmcu0",
+            "channel": -1, "phase": "",
+            "details": "physical BMCU USB link disconnected"}
+
+    async def link(err):
+        c._status["bmcu"] = {"last_error": err}
+        await c._on_status_update({"bmcu": {"last_error": err}}, 0)
+    await link(None)
+    for _ in range(5):
+        await link(lost)
+        await link(None)
+    await asyncio.sleep(2.4)
+    check("lost five times within a second: one Error", len(log) == 1, log)
+    log.clear()
+    for key in list(c._faults_sent):
+        c._faults_sent[key] -= c.repeat_interval + 1
+    await link(lost)
+    await asyncio.sleep(2.4)
+    check("...again once the repeat interval is over", len(log) == 1, log)
+    done(c)
+
+
+def test_missing():
+    print("Templates: a value that isn't there")
+    view = engine.View(lambda p: None, lambda p: False, lambda p: None, [],
+                       "job")
+
+    def shows(text):
+        try:
+            return engine.render(text, {"job": view, "printer": {}})
+        except engine.TemplateError as e:
+            return f"ERROR {e}"
+    formats = ["|int", "|float", "|abs"] + [
+        pn.tp.jinja_filter(v, f) for v, f in (
+            (60.2, "0"), (60.2, "1"), (60.2, "2"), (0.4, "pct"),
+            (pn.tp.Duration(60), "H:MM"),
+            (pn.tp.ToolName("extruder1", 2), "T#"), ([1.5], "0"),
+            ([1.5], "line"))]
+    for f in formats:
+        got = [shows("{{ job.a%s }}" % f),
+               shows("{{ printer.heater_bed.temperature%s }}" % f)]
+        check(f"{f}: n/a", got == ["n/a", "n/a"], got)
+    check("...a default given to int or float is used",
+          [shows("{{ job.a|int(3) }}"), shows("{{ job.a|float(default=2.5)"
+                                              " }}")] == ["3", "2.5"])
+    check("...a value there is worked out as before",
+          [shows(t) for t in ("{{ '7.9'|float|int }}", "{{ 'x'|int }}",
+                              "{{ 'x'|int(4) }}", "{{ '1f'|int(0, 16) }}")]
+          == ["7", "0", "4", "31"])
+    check("...and is false in an if",
+          shows("{% if job.a|int > 5 %}a{% else %}b{% endif %}") == "b")
+
+
+def custom(c, when, contents="x"):
+    c.settings = dict(c.settings or pn.cfgmod.defaults("U1"),
+                      custom=pn.cfgmod.clean_custom([
+                          {"name": "x", "when": when, "title": "T",
+                           "contents": contents}]))
+    return c.settings["custom"][0]
+
+
+async def test_no_answer():
+    print("Custom notifications: a look the printer doesn't answer")
+    log, server, c = world("custom_x")
+    STATE["heater_bed"] = {"temperature": 25., "target": 0.}
+    await server.handlers["server:klippy_ready"]()
+    real = tp.Klippy.query_objects
+
+    async def nothing(*_a, **_k):
+        return {}
+
+    async def look(answers=True):
+        tp.Klippy.query_objects = real if answers else nothing
+        try:
+            await c._custom_check()
+        finally:
+            tp.Klippy.query_objects = real
+        await asyncio.sleep(0.1)
+    custom(c, "printer.heater_bed.temperature < 40 and "
+              "not printer.heater_bed.target")
+    await look()
+    await look(False)
+    await look()
+    check("true before and after: not sent", not log, log)
+    log.clear()
+    c._custom_sent.clear()
+    STATE["heater_bed"] = {"temperature": 60., "target": 60.}
+    await look()
+    await look(False)
+    STATE["heater_bed"] = {"temperature": 30., "target": 0.}
+    await look()
+    check("...what turned true meanwhile is sent at the next look",
+          len(log) == 1, log)
+    log.clear()
+    c._custom_was.clear()
+    c._custom_sent.clear()
+    STATE["heater_bed"] = {"temperature": 60., "target": 60.}
+    custom(c, "not printer.heater_bed.target")
+    await look()
+    await look(False)
+    check("a condition with not: not sent during the gap", not log, log)
+    log.clear()
+    c._custom_was.clear()
+    c._custom_sent.clear()
+    custom(c, "not extruders[0].target")
+    STATE["extruder"] = {"temperature": 200., "target": 200.}
+    await look()
+    await look(False)
+    check("...nor one that reads a toolhead", not log, log)
+    c._custom_was.clear()
+    custom(c, "not printer.nothing_like_it.target")
+    await look()
+    check("an object this printer hasn't got: looked at all the same",
+          c._custom_was.get("x") is True, c._custom_was)
+    # Klipper starting: every temperature reads 0
+    looks = []
+
+    async def note():
+        looks.append(1)
+    c._custom_check = note
+    c._ready_once = True
+    with mock.patch.object(pn, "CUSTOM_INTERVAL", 0.01):
+        for state in ("startup", "ready"):
+            looks.clear()
+            with mock.patch.object(pn.compat, "_klippy_state",
+                                   lambda _s, state=state: state):
+                task = asyncio.ensure_future(c._custom_watch())
+                await asyncio.sleep(0.1)
+                task.cancel()
+            check(f"Klipper {state}: " + ("looked at" if state == "ready"
+                                          else "not looked at"),
+                  bool(looks) == (state == "ready"), looks)
+    done(c)
+
+
+async def test_preview_zone():
+    print("Preview: a time zone the template sets")
+    log, server, c = world("custom_x", {"timezone": "UTC"})
+    await server.handlers["server:klippy_ready"]()
+    zone = '{% set timezone = "Asia/Tokyo" %}'
+    show = "{{ event.time.timezone }}"
+    for what, title, contents in (
+            ("contents", "a " + show, zone + show),
+            ("title", zone + "a " + show, show)):
+        log.clear()
+        x = dict(custom(c, "", contents), title=title)
+        c.settings["custom"] = [x]
+        got = await c._ep_preview(tp.WebRequest("POST", {
+            "key": "custom_x", "title": title, "contents": contents}))
+        await c._send_custom(x, "gcode")
+        await asyncio.sleep(0.2)
+        check(f"set in the {what}: both as they're sent",
+              log and (got["title"], got["text"], got["error"])
+              == (log[0]["title"], log[0]["body"], None)
+              and got["text"] == "Asia/Tokyo"
+              and got["title"] == "a Asia/Tokyo", (got, log))
+    got = await c._ep_preview(tp.WebRequest("POST", {
+        "key": "custom_x", "title": "{{", "contents": zone + show}))
+    check("...a mistake in the title is still said",
+          (got["error"] or {}).get("field") == "title", got)
+    done(c)
+
+
+class Answer:
+    def __init__(self, code, data):
+        self.status_code, self._data = code, data
+        self.text = json.dumps(data)
+        self.content = self.text.encode()
+        self.headers, self.ok = {}, code < 400
+
+    def json(self):
+        return self._data
+
+
+async def test_refusals():
+    print("What each service answers when it refuses")
+    import apprise
+    import requests
+    _log, _server, c = world()
+    calls, answer = [], [None]
+
+    def fake(*a, **k):
+        calls.append(a)
+        return answer[0]
+    hook = "discordwh://123456789012345678/abcdefghijklmnopqrstuvwxyz"
+    dm = "discorddm://%s.bbbbbb.%s@123456789012345678" % ("a" * 24, "c" * 30)
+    pover = "pover://%s@%s" % ("u" * 30, "a" * 30)
+    tgram = "tgram://123456789:%s/12345?format=html&image=no" % ("a" * 35)
+    image = os.path.join(tempfile.mkdtemp(prefix="plugfix_"), "p.jpg")
+    with open(image, "wb") as f:
+        f.write(b"\xff\xd8\xff\xe0" + b"0" * 64)
+    with mock.patch.object(requests, "post", fake), \
+            mock.patch.object(requests, "get", fake), \
+            mock.patch.object(requests, "request", fake), \
+            mock.patch.object(pn, "SEND_RETRY_DELAYS", (0, 0, 0, 0)):
+        for ch, url, code, data, picture, tries, cause in (
+                ("discord", hook, 401, {"code": 50027}, None, 1,
+                 "401 Unauthorized"),
+                ("discord", hook, 404, {"code": 10015}, None, 1,
+                 "404 Not Found"),
+                ("discord", hook, 429, {"message": "slower"}, None, 5,
+                 "429 Too Many Requests"),
+                ("discord", hook, 500, {}, None, 5,
+                 "500 Internal Server Error"),
+                ("discord", dm, 401, {"code": 0}, None, 1,
+                 "401 Unauthorized"),
+                ("discord", dm, 403, {"code": 50007}, None, 1,
+                 "403 Forbidden"),
+                ("pushover", pover, 400, {"status": 0}, None, 1,
+                 "400 Bad Request"),
+                ("pushover", pover, 400, {"status": 0}, image, 5,
+                 "400 Bad Request"),
+                ("pushover", pover, 429, {}, None, 5,
+                 "429 Too Many Requests"),
+                ("telegram", tgram, 401, {"ok": False}, None, 1,
+                 "401 Unauthorized")):
+            ap = apprise.Apprise()
+            assert ap.add(url), url
+            for service in ap:
+                service.request_rate_per_sec = 0
+            calls.clear()
+            pn.discord._dm_channels.clear()
+            answer[0] = Answer(code, data)
+            told, result = [], {}
+            c._pushraker_error = lambda *a, _t=told, **k: _t.append(a[1])
+            dest = pn.Destination(ch, ap, False, ch)
+            t = c._reserve(ch, "error")
+            ok = await c._attempts("error", dest, t, "t", "b", {}, picture,
+                                   result)
+            await t.gate.done(t.ticket)
+            check(f"{url[:9]} {code}{' with a picture' if picture else ''}: "
+                  f"{tries} tr{'y' if tries == 1 else 'ies'}, says why",
+                  not ok and result["attempts"] == tries
+                  and told == [cause], (result, told, len(calls)))
+    done(c)
+
+
+class Server(threading.Thread):
+    """Answers every request with `size` bytes; sent: how many went."""
+
+    def __init__(self, size, code=200):
+        super().__init__(daemon=True)
+        self.size, self.code, self.sent = size, code, 0
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(8)
+        self.port = self.sock.getsockname()[1]
+        self.start()
+
+    def run(self):
+        while True:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            self.sent = 0
+            conn.settimeout(10)
+            try:
+                # (the whole request: closing with some of it unread
+                # resets the connection, and the answer is lost)
+                ask = b""
+                while b"\r\n\r\n" not in ask:
+                    ask += conn.recv(65536)
+                head, _, body = ask.partition(b"\r\n\r\n")
+                size = re.search(rb"(?i)content-length: *(\d+)", head)
+                left = int(size.group(1)) - len(body) if size else 0
+                while left > 0:
+                    left -= len(conn.recv(65536))
+                conn.sendall(b"HTTP/1.1 %d X\r\nContent-Type: application/"
+                             b"json\r\nConnection: close\r\nContent-Length: "
+                             b"%d\r\n\r\n" % (self.code, self.size))
+                block = b" " * 65536
+                while self.sent < self.size:
+                    n = min(len(block), self.size - self.sent)
+                    conn.sendall(block[:n])
+                    self.sent += n
+            except OSError:
+                pass
+            conn.close()
+
+
+async def test_huge_answers():
+    print("A destination that answers with 50 MB: only its start is read")
+    import apprise
+    import requests
+    big = Server(50 << 20)
+    kept = []
+    real = requests.Session.send
+
+    def send(self, *a, **k):
+        r = real(self, *a, **k)
+        kept.append(len(r.content))
+        return r
+    # As the component makes them, from its settings' addresses
+    tp.reset_world()
+    at = f"127.0.0.1:{big.port}"
+    urls = {"webhook": f"json://{at}/hook",
+            "ntfy (Apprise's)": f"ntfy://{at}/topic",
+            "ntfy (Pushraker's)": f"pntfy://{at}/topic?secure=no&token=x",
+            "Gotify": f"gotify://{at}/tokentokentoken"}
+    c = pn.PushNotifications(tp.Config(tp.Server(), dict(
+        name="U1", settings="options",
+        error="\n".join(f"none, {u}" for u in urls.values()))))
+    dests = c.rows["error"][1]
+    check("the four destinations are there", len(dests) == 4, dests)
+    with mock.patch.object(requests.Session, "send", send):
+        for name, dest in zip(urls, dests):
+            kept.clear()
+            await dest.ap.async_notify(title="t", body="b")
+            await asyncio.sleep(0.2)
+            check(f"{name}: 64 kB kept, the rest never fetched",
+                  kept == [65536] and big.sent < 20 << 20,
+                  (kept, big.sent))
+        # Moonraker's own [notifier]: the same Apprise, in the same process
+        few = Server(1 << 20)
+        ap = apprise.Apprise()
+        ap.add(f"json://127.0.0.1:{few.port}/hook")
+        kept.clear()
+        ok = await ap.async_notify(title="t", body="b")
+        check("someone else's Apprise gets its answers whole",
+              ok and kept == [1 << 20], (ok, kept))
+        # A short answer is as it was
+        small = Server(20)
+        kept.clear()
+        ap = apprise.Apprise()
+        ap.add(f"json://127.0.0.1:{small.port}/hook")
+        pn.answers.limit(ap)
+        ok = await ap.async_notify(title="t", body="b")
+        check("a short answer: whole, and sent", ok and kept == [20],
+              (ok, kept))
+        no = Server(50 << 20, 500)
+        ap = apprise.Apprise()
+        ap.add(f"json://127.0.0.1:{no.port}/hook")
+        pn.answers.limit(ap)
+        ok = await ap.async_notify(title="t", body="b")
+        check("a refusal with a huge page: not sent", not ok, ok)
+    done(c)
+
+
+def test_windows():
+    print("Off the printer on Windows: a program can be started")
+    ran = []
+
+    def run(cmd, **k):
+        ran.append(k)
+        if k.get("preexec_fn") is not None:
+            raise ValueError("preexec_fn is not supported on Windows "
+                             "platforms")
+        return subprocess.CompletedProcess(cmd, 0, b"", b"")
+    tmp = tempfile.mkdtemp(prefix="plugfix_")
+    reg = extensions.Registry(tmp, dev=False, catalog={"creality": {
+        "id": "creality", "kind": "harness", "standalone_requires": [
+            {"pip": "nothing-here", "import": "nothing_here_x"}]}})
+    # (not os.name itself: tempfile and pathlib read it too)
+    windows = mock.Mock(wraps=os)
+    windows.name = "nt"
+    with mock.patch.object(lowprio, "os", windows), \
+            mock.patch.object(subprocess, "run", run):
+        got = reg.requirements_for("creality", [], force=True)
+        check("a harness's Python package is installed",
+              got == ["nothing-here"], got)
+        try:
+            selfupdate._pip("0.0.0")
+        except ValueError as e:
+            check("an update", False, e)
+    check("...and an update, both at the lowest priority",
+          len(ran) == 2 and all(k.get("creationflags") for k in ran), ran)
+    check("elsewhere: as before", getattr(lowprio, "started", dict)()
+          == {"preexec_fn": lowprio.preexec})
+
+
+def test_cut_off_install():
+    print("An install a power cut stopped while writing")
+    tmp = tempfile.mkdtemp(prefix="plugfix_")
+    old, new = os.path.join(tmp, ".part-old"), os.path.join(tmp, ".part-new")
+    third = os.path.join(tmp, "third_party", ".part-x")
+    for d in (old, new, third):
+        os.makedirs(d)
+        with open(os.path.join(d, "f"), "w") as f:
+            f.write("x")
+    for d in (old, third):
+        os.utime(d, (time.time() - 7200,) * 2)
+    extensions.Registry(tmp, dev=False, catalog={}).configure(tmp)
+    check("its folder goes at a later start",
+          not os.path.exists(old) and not os.path.exists(third))
+    check("...one being written now stays", os.path.exists(new))
+
+
+async def run_async():
+    for t in (test_afc, test_loose_cable, test_no_answer, test_preview_zone,
+              test_refusals, test_huge_answers):
+        try:
+            await t()
+        except Exception as e:
+            check(t.__name__, False, repr(e))
+
+
+if __name__ == "__main__":
+    test_missing()
+    asyncio.run(run_async())
+    test_windows()
+    test_cut_off_install()
+    print(f"\n{_passes} passed, {_failures} failed")
+    sys.exit(1 if _failures else 0)
