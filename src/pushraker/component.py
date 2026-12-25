@@ -2603,8 +2603,11 @@ class PushNotifications:
         if want == self._sidebar_want:
             return
         if not self._on_printer:
-            msg = await self._sidebar_remote(want)
-            self._sidebar_want = want
+            # (remembered only once it is so on the printer: one that
+            # couldn't be reached is written at the next look)
+            done, msg = await self._sidebar_write(want)
+            if done:
+                self._sidebar_want = want
             if msg:
                 logging.info("[pushraker] %s", i18n.in_english(msg))
             return
@@ -2618,9 +2621,9 @@ class PushNotifications:
         try:
             msg = await self.eventloop.run_in_thread(sidebar.apply, root,
                                                      want)
+            self._sidebar_want = want
         except Exception as e:
             msg = f"Mainsail sidebar link not changed: {e}"
-        self._sidebar_want = want
         if msg:
             logging.info("[pushraker] %s", i18n.in_english(msg))
 
@@ -2962,13 +2965,18 @@ class PushNotifications:
         """Standalone: the entry in the printer's navi.json, through
         Moonraker's file API (its config root), opening this printer's
         page here (page_url)."""
+        return (await self._sidebar_write(want))[1]
+
+    async def _sidebar_write(self, want: bool) -> Tuple[bool, str]:
+        """_sidebar_remote, and whether the printer's file is now as
+        wanted (False: it couldn't be read or written)."""
         client = getattr(self.server, "client", None)
         if client is None:
-            return ""
+            return True, ""
         href = self.page_url()
         if want and not href:
-            return ("Mainsail sidebar link not added: set the Pushraker "
-                    "address first")
+            return True, ("Mainsail sidebar link not added: set the "
+                          "Pushraker address first")
         path = "config/.theme/navi.json"
         try:
             status, text = await client.fetch("/server/files/" + path)
@@ -2977,19 +2985,20 @@ class PushNotifications:
             elif status == 404:
                 entries = []
             else:
-                return i18n.t("srv.cmp.sidebar.failed", why=f"HTTP {status}")
+                return False, i18n.t("srv.cmp.sidebar.failed",
+                                     why=f"HTTP {status}")
             new = sidebar.merged(entries, want, href or sidebar.HREF)
             if new == entries:
-                return ""
+                return True, ""
             if new:
                 await client.upload("config", "navi.json", (json.dumps(
                     new, indent=2) + "\n").encode(), path=".theme")
             else:
                 await client.delete_file(path)
-            return ("Mainsail sidebar link added" if want
-                    else "Mainsail sidebar link removed")
+            return True, ("Mainsail sidebar link added" if want
+                          else "Mainsail sidebar link removed")
         except Exception as e:
-            return i18n.t("srv.cmp.sidebar.failed", why=e)
+            return False, i18n.t("srv.cmp.sidebar.failed", why=e)
 
     async def _watch_settings(self) -> None:
         """Re-read the settings file when it is edited by hand."""
