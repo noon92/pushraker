@@ -2773,6 +2773,13 @@ msgctxt "dest.js2.missing.email.host"
 msgid "Enter the SMTP server."
 msgstr "SMTP turwI' yIghItlh."
 
+#. In red: what an Email destination still needs. The port is the box beside the SMTP server.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.js2.missing.email.port"
+msgid "Enter the port (1 to 65535)."
+msgstr "lojmIt mI' yIghItlh (rav 1, 'aqroS 65535)."
+
 #. In red: what an Email destination still needs.
 # Machine translated.
 #, fuzzy

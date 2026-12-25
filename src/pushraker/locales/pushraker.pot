@@ -1994,6 +1994,11 @@ msgctxt "dest.js2.missing.email.host"
 msgid "Enter the SMTP server."
 msgstr ""
 
+#. In red: what an Email destination still needs. The port is the box beside the SMTP server.
+msgctxt "dest.js2.missing.email.port"
+msgid "Enter the port (1 to 65535)."
+msgstr ""
+
 #. In red: what an Email destination still needs.
 msgctxt "dest.js2.missing.email.password"
 msgid "Enter email password."
