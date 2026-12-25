@@ -584,11 +584,11 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
     "maintenance": (
         [("[[srv.tpl.maintenance.title]]", _NAME)],
         [("[[srv.tpl.maintenance.hours]]",
-          {"task": "{{ t.name }}", "count": "{{ t.count }}",
+          {"task": "{{ t.name }}", "count": "{{ t.printed }}",
            "every_hours": "{{ t.every|plural("
                           "[[n:srv.tpl.maintenance.every_hours]]) }}"},
-          "{{ t.name }}: {{ t.count }} of {{ t.every }} hour"
-          "{% if t.every != 1 %}s{% endif %}")]),
+          "{{ t.name }}: {{ t.printed }} of "
+          '{{ t.every|plural("1 hour", "hours") }}')]),
     "updates": (
         [("[[srv.tpl.updates.title]]", _NAME)],
         [("[[srv.tpl.updates.blocked]]",

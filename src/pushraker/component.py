@@ -7384,7 +7384,7 @@ class PushNotifications:
                     "how": i18n.t(selfupdate.HOW["pip"])}
         if key == "maintenance":
             return {"count": 1, "tasks": [
-                {"name": i18n.t("srv.cmp.maint.sample"), "count": 304,
+                {"name": i18n.t("srv.cmp.maint.sample"), "printed": 304,
                  "every": 300}]}
         if key == "updates":
             return {"count": 2, "updates": [
@@ -13400,13 +13400,13 @@ class PushNotifications:
         if not due or "maintenance" not in self.rows or \
                 time.monotonic() < self._maint_not_before:
             return False
-        tasks = [{"name": i["name"], "count": self._maint.count(i),
+        tasks = [{"name": i["name"], "printed": self._maint.count(i),
                   "every": i["every"]} for i in due]
         got: List[bool] = []
         await self._send(
             "maintenance", self._title("maintenance"),
             self._lines(*(
-                f"{t['name']}: {t['count']} of {t['every']} hour"
+                f"{t['name']}: {t['printed']} of {t['every']} hour"
                 f"{'s' if t['every'] != 1 else ''}"
                 for t in tasks)),
             event={"count": len(tasks), "tasks": tasks,
