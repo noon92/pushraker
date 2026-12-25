@@ -187,6 +187,29 @@ async def test_custom_names():
         got)
 
 
+async def test_export():
+    print("Export leaves out where a notification goes")
+    c = await install({"enabled": True, "destinations": [dict(PHONE)]})
+    text = ("{% set topic = 'my-secret-topic' %}\n"
+            "{% set destinations = ['Phone'] %}\n"
+            "{% set priority = 'high' %}\nDone")
+    for kind, head in (("custom", {"name": "Door"}),
+                       ("stock", {"id": "complete"})):
+        r = await ask(c, how="notification", notification=dict(
+            head, pushraker_notification=1, kind=kind,
+            notification={"title": "T", "contents": text}))
+        n = r["file"]["notification"]
+        check(f"{kind}: without its topic and destinations lines, the rest "
+              "as it is", n["contents"]
+              == "{% set priority = 'high' %}\nDone", n["contents"])
+        check("...and says so", len(r["notes"]) == 1 and "topic, "
+              "destinations" in r["notes"][0], r["notes"])
+        r = await ask(c, how="notification", notification=dict(
+            head, pushraker_notification=1, kind=kind,
+            notification={"title": "T", "contents": "Done"}))
+        check("...nothing left out: nothing said", r["notes"] == [],
+              r["notes"])
+
 
 
 
@@ -198,6 +221,7 @@ async def main():
         await test_dnd()
         await test_two_steps()
         await test_custom_names()
+        await test_export()
     finally:
         shutil.rmtree(tp.WORK, ignore_errors=True)
 

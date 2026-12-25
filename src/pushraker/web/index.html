@@ -10453,6 +10453,9 @@ window.Restore = {
             a.href = url; a.download = data.name;
             document.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 10000);
+            // (what the file doesn't have)
+            pop.textContent = (data.notes || []).join(' ');
+            pop.style.display = pop.textContent ? '' : 'none';
         } catch (e) {
             pop.textContent = '⚠️ ' + e.message;
             pop.style.display = '';
