@@ -220,6 +220,61 @@ def run_names_tests():
                  "pin: !PA1", "at 12:30:05.250", "SET_PIN PIN=led VALUE=1",
                  "[pushraker] complete: sent (ntfy:0+slack:1)"):
         kept(f"not a Matrix name: {text}", text)
+    # A line of a config taken out with a # and no space isn't one
+    conf = ("[gcode_macro X]\n#variable_x:printer.toolhead\n"
+            "  #include:foo.cfg\n##other:foo.cfg\n$x:foo.bar\n"
+            "dir_pin: !EBBCan:gpio5\n")
+    kept("config lines that only look like a Matrix name", conf)
+    for name, text, private in (
+            ("account with a = in it", "User @dana=levi:levi-family.example",
+             "dana"),
+            ("account after a =", "$x=@dana:levi-family.example", "dana"),
+            ("account at an address in numbers", "User @eve:10.0.0.5:8448",
+             "eve"),
+            ("room in a file of many lines",
+             "a\nroom !QxSeedRoomZk:levi-family.example\n", "QxSeed"),
+            ("alias in a file of many lines",
+             "a\n10:00 #printers:levi-family.example\n", "levi"),
+            ("event", "event $15123seed:levi-family.example", "15123seed")):
+        gone(f"a Matrix {name}", text, private)
+    # A server whose name has no dot: by the Matrix destination's settings
+    said = ("not in room !Qx:synapse, @bob:synapse:8448, #farm:synapse; PUT "
+            "/_matrix/client/v3/rooms/%21QxSeed%3Asynapse/send refused")
+    pins = "dir_pin: !toolhead:PB3 on synapse:8008, !Qx:synapsed"
+    for name, dest, more in (
+            ("its server", {"type": "matrix",
+                            "service_server": "http://synapse:8008"}, {}),
+            ("its room", {"type": "matrix",
+                          "service_channel": "#farm:synapse"}, {}),
+            ("its channel for a printer", {"type": "matrix"},
+             {"dest_channels": {"d1": "!abcdefgh:synapse"}}),
+            ("an Other address", {"type": "custom", "secret":
+                                  "matrix://dana:SeedPw77@synapse/#farm"},
+             {})):
+        out = by(dict(dest), said, **more)
+        check(f"a Matrix server with no dot, by {name}: its ids are gone",
+              not [w for w in ("Qx", "bob", "farm") if w in out]
+              and "refused" in out, out)
+        out = by(dict(dest), pins, **more)
+        check("...and a board's pins stay", "!toolhead:PB3" in out
+              and "!Qx:synapsed" in out, out)
+    # The password in an "Other" address, where a log has it by itself
+    for address, password in (
+            ("mailtos://dana:Pa$$w0rd!x@mail.example.org", "Pa$$w0rd!x"),
+            ("mailtos://dana:S3cr+t/pw@mail.example.org", "S3cr+t/pw"),
+            ("mailtos://dana:S3cr%2Bt%2Fpw@mail.example.org/x", "S3cr+t/pw"),
+            ("mqtts://dana:ab#cd$ef!gh@mail.example.org:1/x", "ab#cd$ef!gh"),
+            ("json://dana:tr0ub4d&3x@mail.example.org", "tr0ub4d&3x"),
+            ("json://dana:a@b:c!d@mail.example.org", "a@b:c!d")):
+        out = by({"type": "custom", "secret": address},
+                 f"auth {password} rejected by server")
+        check(f"the password of {address}, alone in a line",
+              out == "auth <removed> rejected by server", out)
+    out = by({"type": "custom", "secret":
+              "ntfys://ntfy.example.org:8080/dana/@printer"},
+             "sent 8080 bytes for the printer")
+    check("...a port and a path aren't one",
+          out == "sent 8080 bytes for the printer", out)
     # A setting that is part of an e-mail address elsewhere
     for literal, text in (
             ("dana.levi", "Author: Dana <dana.levi@levi-family.example>"),
@@ -740,6 +795,14 @@ def run_scrub_tests():
     took = time.monotonic() - began
     check("one long line of dotted text: no address looked for at each dot",
           took < 3, took)
+    ids = (S.MatrixServer(":synapse"),)
+    for shape in ("@" * 3, "$a", "!a:", "@a=", "#a", "%40", "@a:synapse",
+                  "@" + "a" * 250 + " ", ":synapse", "\n#a:b.cd"):
+        began = time.monotonic()
+        S.scrub_text(shape * (600000 // len(shape)), ids)
+        took = time.monotonic() - began
+        check(f"600 KB of {shape[:12]!r}, as a Matrix name could start: "
+              "no longer than any text", took < 6, took)
     own = S._OWN_VERSION
     out = S.scrub_text('{"pushraker": "%s+arch1", "host": "192.168.0.9"}'
                        % own)
