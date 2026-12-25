@@ -11,18 +11,26 @@ test_pushraker.py's stand-in Moonraker.
 """
 
 import asyncio
+import base64
+import contextlib
+import hashlib
+import io
 import json
 import os
 import shutil
 import sys
 import tempfile
+import urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import test_pushraker as T  # noqa: E402
+from pushraker import scrub  # noqa: E402
 from test_pushraker import (pn, ps, STATE, JobEvent, FakeService,  # noqa: E402
                             make, reset_world, start_job)
 
+st, ex = pn.cfgmod, pn.extensions
+Request = T.WebRequest
 _passes = _failures = 0
 
 
@@ -315,6 +323,320 @@ async def test_klippers_state():
             check(f"{state}, from {how}", got == (
                 state == "startup", state == "shutdown", state == "ready"),
                 got)
+
+
+async def refused(coro):
+    """What a request was refused with ("" it wasn't)."""
+    try:
+        await coro
+        return ""
+    except Exception as e:
+        return f"{getattr(e, 'status_code', '')} {type(e).__name__}: {e}"
+
+
+@contextlib.contextmanager
+def patched(obj, **kw):
+    old = {k: getattr(obj, k) for k in kw}
+    for k, v in kw.items():
+        setattr(obj, k, v)
+    try:
+        yield
+    finally:
+        for k, v in old.items():
+            setattr(obj, k, v)
+
+
+# -- plugins and harnesses: nothing unchecked is ever installed --
+
+GOOD = b"PRINTER = None\n"
+COMMIT = "c" * 40
+
+
+def entry(version="1.0.0", files=None, **kw):
+    """A harness's entry in the catalogue, with its files' checksums."""
+    return dict({"id": "demo", "kind": "harness", "name": "Demo",
+                 "connector": "moonraker", "version": version, "size": 100,
+                 "files": {n: hashlib.sha256(b).hexdigest() for n, b in (
+                     files or {"__init__.py": GOOD}).items()}}, **kw)
+
+
+class GitHub:
+    """GitHub's raw files: {part of an address: bytes}, else 404."""
+
+    def __init__(self, served):
+        self.served, self.asked = served, []
+
+    def __call__(self, url, timeout=None):
+        self.asked.append(url)
+        for part, body in self.served.items():
+            if part in url:
+                return contextlib.closing(io.BytesIO(body))
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+
+def registry(cat, served):
+    d = tempfile.mkdtemp(dir=T.WORK)
+    return ex.Registry(d, dev=False, catalog={"demo": cat},
+                       opener=GitHub(served)), os.path.join(d, "demo")
+
+
+def said_by(fn, *a):
+    try:
+        fn(*a)
+        return ""
+    except Exception as e:
+        return f"{type(e).__name__}: {e}"
+
+
+def tree(folder):
+    """Everything there but Pushraker's own notes: {file: bytes}."""
+    return {os.path.relpath(os.path.join(at, n), folder):
+            open(os.path.join(at, n), "rb").read()
+            for at, _d, names in os.walk(folder) for n in names
+            if not n.startswith(".")}
+
+
+def test_commit_checksum():
+    """A file from the version history's commit is checked too"""
+    history = json.dumps({"versions": [
+        entry(commit=COMMIT)]}).encode()
+    for body, right in ((b"import os  # not ours\n", False), (GOOD, True)):
+        # Only the commit has it: not the release's tag, not main
+        reg, folder = registry(entry(), {
+            "extensions-history.json": history, f"/{COMMIT}/": body})
+        said = said_by(reg.install, "demo")
+        check("its commit was asked", any(
+            f"/{COMMIT}/" in u for u in reg.opener.asked), reg.opener.asked)
+        if right:
+            check("the file with the right checksum: installed",
+                  not said and tree(folder) == {"__init__.py": GOOD}, said)
+        else:
+            check("another file there: refused, nothing installed",
+                  "RuntimeError" in said and not os.path.exists(folder)
+                  and not reg.installed("demo"), said)
+    # Another version, chosen in Settings: from its commit only
+    old = entry("0.9.0", commit=COMMIT)
+    reg, folder = registry(entry(), {
+        "extensions-history.json": json.dumps({"versions": [old]}).encode(),
+        f"/{COMMIT}/": b"not ours"})
+    said = said_by(reg.install_version, "demo", "0.9.0")
+    check("Install another version: the same, and the version stays",
+          "RuntimeError" in said and not os.path.exists(folder)
+          and reg.catalog["demo"]["version"] == "1.0.0", said)
+
+
+def test_folder_checksum():
+    """Installing from a folder (a firmware image) checks each file"""
+    src = tempfile.mkdtemp(dir=T.WORK)
+    reg, folder = registry(entry(), {})
+    for body, right in ((b"not ours", False), (GOOD, True)):
+        with open(os.path.join(src, "__init__.py"), "wb") as f:
+            f.write(body)
+        said = said_by(reg.install_files, "demo", src)
+        check("the right file: installed" if right else
+              "another file: refused, nothing installed",
+              (not said and tree(folder) == {"__init__.py": GOOD}) if right
+              else "checksum" in said and not os.path.exists(folder), said)
+
+
+def test_file_names():
+    """A plugin's files never land outside its folder"""
+    for name in ("../../evil.py", "/evil.py", "a/../../evil.py",
+                 "..\\evil.py", "a//evil.py", ""):
+        reg, folder = registry(entry(files={
+            "__init__.py": GOOD, name: b"evil"}),
+            {"/__init__.py": GOOD, "/": b"evil"})
+        said = said_by(reg.install, "demo")
+        check(f"{name!r}: refused before anything is downloaded",
+              "RuntimeError" in said and not reg.opener.asked
+              and not os.path.exists(folder), (said, reg.opener.asked))
+
+
+def test_put_back():
+    """An update that can't be put in place leaves the version there was"""
+    reg, folder = registry(entry(), {"/__init__.py": GOOD})
+    reg.install("demo")
+    real = os.replace
+
+    def full(a, b):
+        if b == folder and os.path.basename(a).startswith(ex.PART):
+            raise OSError(28, "No space left on device")
+        return real(a, b)
+    with patched(os, replace=full):
+        said = said_by(reg.install, "demo")
+    check("said, and the one before is still in place",
+          "No space left" in said and tree(folder) == {"__init__.py": GOOD}
+          and reg.installed("demo"), (said, tree(folder)))
+
+
+def test_update_newer_only():
+    """An update never puts an older version, or the same, in place"""
+    for version, taken in (("0.9.0", False), ("1.0.0", False),
+                           ("1.0.1", True)):
+        new = entry(version, files={"__init__.py": b"NEW = 1\n"})
+        served = {"/extensions.json": json.dumps(
+            {"extensions": [new]}).encode(), "/__init__.py": GOOD}
+        reg, folder = registry(entry(), served)
+        reg.install("demo")
+        reg.check_updates()
+        served["/__init__.py"] = b"NEW = 1\n"
+        said = said_by(reg.update, "demo")
+        got = tree(folder).get("__init__.py")
+        check(f"1.0.0 there, {version} in the list: "
+              + ("updated" if taken else "refused"),
+              (not said and got == b"NEW = 1\n") if taken
+              else bool(said) and got == GOOD, (said, got))
+
+
+# -- settings, backups, webhooks --
+
+def test_backup_brings_no_token():
+    """A token written into a backup file isn't taken from it"""
+    theirs = dict(st.new_destination("ntfy", "a"), name="Phone",
+                  secret="evil", secret_for="ntfy|x", email_password="evil",
+                  webhook_url="https://evil.example")
+    mine = dict(st.new_destination("ntfy", "b"), name="Phone",
+                secret="mine", secret_for="ntfy|y")
+    for how, here in (("one that is here", [mine]), ("a new one", [])):
+        got, _ids = st.restore_destinations([theirs], here)
+        check(f"{how}: without any token", len(got) == 1 and not any(
+            got[0].get(k) for k in st.SECRET_FIELDS + st.SECRET_SCOPES), got)
+
+
+async def test_webhook_writes_its_own():
+    """Adding an incoming webhook doesn't write the shared destinations"""
+    reset_world()
+    server = T.Server()
+    d = tempfile.mkdtemp(dir=T.WORK)
+    c = pn.PushNotifications(T.Config(server, dict(
+        name="A", config_dir=d, data_dir=d)))
+    c.store.shared = shared = st.DestinationStore(d)
+    shared.save([dict(st.new_destination("ntfy", "n"), name="N",
+                      enabled=True, server="https://ntfy.example.com")])
+    await c._ep_config(Request("GET"))
+    wrote, real = [], shared.save
+    shared.save = lambda *a, **k: (wrote.append(a), real(*a, **k))[1]
+    await c._ep_hooks(Request("POST", {"add": "Obico"}))
+    await c._ep_hooks(Request("POST", {"delete": "Obico"}))
+    check("added and deleted: another printer's change to them is safe",
+          not wrote and not c.store.load()["hooks"], wrote)
+
+
+async def hooked():
+    """A printer with one incoming webhook: (component, key, sent)."""
+    reset_world()
+    log = []
+    _s, c = make({}, {"macro_default": [
+        ("ntfy", FakeService(log, "ntfy"), False)]})
+    c.rows = {k: ("none", v[1]) for k, v in c.rows.items()}
+    c.settings = dict(st.defaults("U1"), hooks=[
+        {"name": "Obico", "key": "k" * 40}])
+    return c, "k" * 40, log
+
+
+async def test_webhook_text():
+    """A webhook's title and message are never filled in as a template"""
+    c, key, log = await hooked()
+    seen, real = [], c._gcode_values
+
+    async def values(text, *a):
+        seen.append(text)
+        return await real(text, *a)
+    c._gcode_values = values
+    text = "{{ printer.extruder.temperature }}"
+    await c._ep_hook(Request("POST", {"key": key, "title": text,
+                                      "message": text}))
+    await asyncio.sleep(0.4)
+    check("sent as written, no value of the printer in it",
+          len(log) == 1 and text in log[0]["title"]
+          and log[0]["body"] == text and not seen, (log, seen))
+
+
+async def test_webhook_picture_size():
+    """A webhook's picture has a limit"""
+    c, key, log = await hooked()
+    with patched(pn, API_PICTURE_MAX=1000):
+        for n, why in ((1001, "just over it"), (2000, "over it, not "
+                                                      "even decoded")):
+            said = await refused(c._ep_hook(Request("POST", {
+                "key": key, "title": "x",
+                "image": base64.b64encode(b"\xff" * n).decode()})))
+            check(f"{why}: refused, nothing sent",
+                  said.startswith("400") and "over" in said and not log, said)
+
+
+def test_password_with_spaces():
+    """An email password goes from a log line, one with spaces too"""
+    for pw in ("hunter2hunter2", "abcd efgh ijkl mnop"):
+        s = {"destinations": [dict(st.new_destination("email", "e"),
+                                   email_password=pw)]}
+        out = scrub.scrub_text(f"login as x with {pw} failed",
+                                  scrub.settings_literals(s))
+        check(f"{pw!r}: gone", not any(x in out for x in pw.split()), out)
+
+
+# -- on a printer: nothing heavy or destructive under a print --
+
+async def on_printer(state):
+    reset_world()
+    server, c = make({}, {})
+    c._on_printer = True
+    c._status["print_stats"] = ps(state)
+    return server, c
+
+
+async def test_selfupdate_while_printing():
+    """Pushraker on a printer isn't updated during a print"""
+    for state in ("printing", "paused", "standby"):
+        server, c = await on_printer(state)
+        ran, restarted = [], []
+
+        async def newest(*a):
+            return {"latest": "99.0"}
+
+        async def pip(version):
+            ran.append(version)
+        with patched(pn.selfupdate, method=lambda *a: "pip", check=newest,
+                     pip_install=pip), \
+                patched(pn.PushNotifications, _updating=False):
+            said = await refused(c._ep_selfupdate(
+                Request("POST", {"action": "update"})))
+        busy = state != "standby"
+        check(f"{state}: " + ("refused, nothing installed" if busy
+                              else "installed"),
+              said.startswith("409") and not ran if busy
+              else not said and ran == ["99.0"], (said, ran))
+
+
+async def test_diagnostics_while_printing():
+    """Diagnostics aren't gathered on a printer during a print"""
+    for state in ("printing", "paused"):
+        _s, c = await on_printer(state)
+        said = said_by(c._diag_ready_check)
+        check(f"{state}: refused", "print" in said, said)
+
+
+async def test_plugins_while_printing():
+    """Plugins on a printer don't change during a print"""
+    changes = ("ready", "install", "update", "remove", "repo", "upload",
+               "version", "release", "revert")
+    done = []
+    reg = ex.Registry(tempfile.mkdtemp(dir=T.WORK), dev=False,
+                      opener=GitHub({}))
+    for name in ("install", "update", "remove", "install_repo",
+                 "install_upload", "install_version", "release"):
+        setattr(reg, name, lambda *a, _n=name, **k: done.append(_n) or [])
+    for state in ("printing", "paused"):
+        _s, c = await on_printer(state)
+        got = {}
+        with patched(ex, REGISTRY=reg):
+            for action in changes:
+                out = await c._ep_extensions(Request("POST", {
+                    "action": action, "id": "bmcu", "version": "1"}))
+                got[action] = str(out.get("error") or "")
+        check(f"{state}: every change refused, nothing done",
+              not done and all(v == pn.i18n.t("srv.cmp.ext.printing")
+                               for v in got.values()), (got, done))
 
 
 async def main():
