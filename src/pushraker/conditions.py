@@ -927,6 +927,8 @@ def label(path: Path) -> str:
     """A value's name in words, from the names the Objects list has."""
     if path == ("event", "time"):
         return i18n.t("srv.conditions.time")
+    if path == ("job", "state"):
+        return i18n.t("srv.conditions.state")
     if path[0] == "machine" and path[1:] == ("name",):
         return i18n.t("srv.conditions.printer")
     words: List[str] = []
