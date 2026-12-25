@@ -1119,7 +1119,7 @@ async def test_destination_changed():
     check("...and the old address isn't tried again",
           tries(old, t0, k, 95) == 0, tries(old, t0, k, 95))
     e = entry_of(c, "U1 A") or {}
-    check("...which its history says", "address was changed"
+    check("...which its history says", "settings were changed"
           in str(e.get("sends")), e.get("sends"))
 
     for what in ("removed", "disabled or unticked"):
@@ -1185,6 +1185,71 @@ async def test_destination_changed():
     check("a save in the middle of an attempt: that attempt counts, "
           "nothing twice", (got(old), got(new)) == (["D"], []),
           (got(old), got(new)))
+
+
+async def test_saved_while_retried():
+    print("A real save while a notification is tried again: its own "
+          "priority, Do not disturb and Mute this print link")
+    k = 200.
+    scaled(k)
+    pn.dest_is_local = lambda d: True
+    for name, template, want in (
+            ("Do not disturb", None, "high"),
+            ("its template's priority, and Do not disturb", "default",
+             "low")):
+        tp.reset_world()
+        server = tp.Server()
+        d = tempfile.mkdtemp(prefix="saved_", dir=tp.WORK)
+        c = pn.PushNotifications(tp.Config(server, dict(
+            name="U1", config_dir=d, data_dir=d)))
+        await c._ep_config(Request())
+        c._on_printer = True
+        dest = dict(
+            st.new_destination("ntfy", "n"), name="Phone",
+            server="https://ntfy.example.com", do_not_disturb="mon,tue,"
+            "wed,thu,fri,sat,sun 00:00-24:00 lower")
+        body = {
+            "enabled": True, "printer_url": "http://u1.home",
+            "destinations": [dest], "dest_channels": {"n": "one"},
+            "rows": {"error": {"enabled": True, "priority": "max",
+                               "image": "none", "to": ["n"]}}}
+        await c._save(body)
+        base, key = c._mute_url(), "a" * 32
+        c.env.mute_url = base
+        c._mute_swap = lambda: (base, base + "?k=" + key)
+        c._set_buttons = lambda rid, sets: [
+            ("mute", "Mute this print", base)]
+        if template:
+            compose = c._compose
+
+            async def set_priority(*a, **kw):
+                title, text, sets = await compose(*a, **kw)
+                return title, text, dict(sets, priority=template)
+            c._compose = set_priority
+        tried, down = [], [True]
+
+        async def notify(ap, **kw):
+            tried.append((ap[0].topics, ap[0].priority,
+                          key in str(vars(ap[0]))))
+            return not down[0]
+        c._notify = notify
+        sending = asyncio.ensure_future(c._send("error", "U1 fault", "x"))
+        await asyncio.sleep(20 / k)
+        await c._save(dict(body, dest_channels={"n": "two"}))
+        down[0] = False
+        sent = await asyncio.wait_for(sending, 10)
+        check(f"to the new topic, with {name} and its link",
+              sent and tried[0] == (["one"], want, True)
+              and tried[-1] == (["two"], want, True), tried)
+        await c.close()
+
+
+class Request:
+    def get_action(self):
+        return "GET"
+
+    def get_args(self):
+        return {}
 
 
 # ---- a destination that is down for hours -----------------------------------
