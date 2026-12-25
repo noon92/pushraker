@@ -6028,7 +6028,7 @@
    "version": "1.0.18"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "anycubic",
    "description": "Anycubic Kobra 3, 3 V2 and 3 Max in LAN mode, with or without an ACE: status, why it paused, error codes. Experimental: not yet tested on one.",
    "experimental": [
@@ -6058,7 +6058,7 @@
    "version": "1.0.1"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "anycubic",
    "description": "Anycubic Kobra 4 and Kobra X in LAN mode, with or without an ACE: status, why it paused, error codes, the camera (through the FFmpeg plugin). Experimental: not yet tested on one.",
    "experimental": [
@@ -6089,7 +6089,7 @@
    "version": "1.0.1"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "anycubic",
    "description": "Anycubic Kobra S1 and S1 Max in LAN mode, with or without an ACE: status, why it paused, error codes, the S1 Max's chamber temperature. Experimental: not yet tested on one.",
    "experimental": [
@@ -6117,7 +6117,7 @@
    "version": "1.0.1"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "bambu",
    "description": "Bambu Lab A1 and A1 mini, with or without the AMS Lite: status, HMS errors, the camera, the job's thumbnail. Experimental on the A2L (the same build, not yet tested).",
    "experimental": [
@@ -6158,7 +6158,7 @@
    "version": "1.0.3"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "bambu",
    "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
@@ -6197,7 +6197,7 @@
    "version": "1.0.7"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "bambu",
    "description": "Bambu Lab P1P and P1S, with or without an AMS: status, HMS errors, the camera, the job's thumbnail.",
    "files": {
@@ -6231,7 +6231,7 @@
    "version": "1.0.4"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "bambu",
    "description": "Bambu Lab P2S, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
@@ -6267,7 +6267,7 @@
    "version": "1.0.5"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "bambu",
    "description": "Bambu Lab X1, X1 Carbon and X1E, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: not yet tested on one.",
    "experimental": [
@@ -6310,7 +6310,7 @@
    "version": "1.0.4"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "bambu",
    "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
@@ -6346,7 +6346,7 @@
    "version": "1.0.7"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
@@ -6384,7 +6384,7 @@
    "version": "1.0.19"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "elegoo",
    "description": "Elegoo Centauri Carbon and Centauri with Elegoo's own firmware: prints, why one paused or failed, temperatures, the camera, the print's picture. Experimental: not yet tested on one.",
    "experimental": [
@@ -6414,7 +6414,7 @@
    "version": "1.0.1"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "elegoo",
    "description": "Elegoo Centauri Carbon 2 and Centauri 2, with or without a Canvas: prints, why one paused or failed, error codes, temperatures, the camera, the print's picture. Experimental: not yet tested on one.",
    "experimental": [
@@ -6444,7 +6444,7 @@
    "version": "1.0.1"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "moonraker",
    "description": "Elegoo Neptune 4 Pro, Plus and Max, with Elegoo's image or OpenNept4une: the model (by bed size), the bed's outer zone (not a chamber heater) and Fluidd as the Web UI. Experimental on the Plus and Max (the same board and bed zones, not yet tested).",
    "experimental": [
@@ -6499,7 +6499,7 @@
    "version": "1.1.5"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "moonraker",
    "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
    "files": {
@@ -6536,7 +6536,7 @@
    "version": "1.0.5"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "moonraker",
    "description": "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically.",
    "files": {
@@ -6569,7 +6569,7 @@
    "version": "1.0.6"
   },
   {
-   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
    "connector": "moonraker",
    "description": "Qidi Q2: its chamber heater and the Qidi Box (Happy Hare). Tested on a Q2 running mainline Klipper with Happy Hare driving the Box; a Q2 on Qidi's own firmware is experimental.",
    "experimental": [
@@ -6602,6 +6602,44 @@
     }
    },
    "version": "1.1.5"
+  },
+  {
+   "commit": "cff89de5d43af230b1c57403d5ec815d9584fd79",
+   "connector": "moonraker",
+   "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
+   "files": {
+    "__init__.py": "bbd47287801c47314df2c30ccef6bc2ff8fccbaf5dd08050c639146e0b43bfbc",
+    "harness.json": "08eba6cad20e904a3ce55e1e68f3fc2d98f4fa5e7ef5373c5989818b89f29991",
+    "locales/tlh.po": "c2ecb2f052e908c2a6a57c3faa04226c8742389e8bef37dfce96477a66ace665"
+   },
+   "id": "creality",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Creality",
+   "match": {
+    "objects_any": [
+     "box",
+     "filament_rack"
+    ]
+   },
+   "models": [
+    "Creality Hi"
+   ],
+   "name": "Creality Hi",
+   "rows": [],
+   "size": 49091,
+   "standalone_requires": [
+    {
+     "import": "aiortc",
+     "pip": "aiortc>=1.6"
+    }
+   ],
+   "translations": {
+    "tlh": {
+     "creality.manifest.description": "Creality Hi: CFS, RFID gho laDwI', mIllogh qonwI' je."
+    }
+   },
+   "version": "1.0.20"
   }
  ]
 }

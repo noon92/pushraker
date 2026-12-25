@@ -199,6 +199,21 @@ class Printer:
     # the harness reads and sets it (light_read, light_set)
     light_by_harness = False
 
+    # Calibrations before a print that only this printer has, where its
+    # preparation is watched (generic_preprint): id -> how a console line
+    # begins when it starts, when it is done, and one that means that what
+    # had started was something else ("": none); and each one's name
+    preprint_marks: Dict[str, Tuple[str, str, str]] = {}
+    preprint_names: Dict[str, str] = {}
+
+    def preprint_ahead(self, status: Dict[str, Dict[str, Any]]
+                       ) -> List[str]:
+        """The calibrations the printer's own start macro will run in the
+        print that starts now, where that can be told: preprint.BED_MESH,
+        Z_TILT, GANTRY, or an id of preprint_marks. For Print started; what ran is watched all the
+        same (generic_preprint)."""
+        return []
+
     def light(self) -> str:
         """The light's object ("led cavity_led"), "" when there is none."""
         if self.light_by_harness:

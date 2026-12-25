@@ -21,7 +21,8 @@ took, from what stock Klipper reports:
 Which ones will run isn't known in advance: a start macro decides (the Hi
 levels the bed on prints started from Fluidd, and as the Creality app was
 set on its own prints). So they're only reported once the first layer
-starts.
+starts. A harness that can tell from its printer's own start macro says so
+at the print's start (Printer.preprint_ahead: the Hi).
 """
 
 import re
@@ -36,6 +37,9 @@ GANTRY = "Gantry level"
 OBJECTS = ("bed_mesh", "z_tilt", "quad_gantry_level")
 STATUS_FIELDS = {"bed_mesh": ["profile_name"], "z_tilt": ["applied"],
                  "quad_gantry_level": ["applied"]}
+# The Z adjustments made within this long of a harness's own calibration
+# are its last step
+MARK_TILT = 5.
 MESH_DONE = "Mesh Bed Leveling Complete"
 TILT_MADE = "Making the following Z adjustments"
 RX_RETRIES = re.compile(r"Retries:\s*\d+/\d+\s+Probed points range:\s*"
@@ -56,12 +60,28 @@ def duration_text(seconds: float) -> str:
     return f"{m} min {s} s" if s and m < 10 else f"{m} min"
 
 
+def said(name: str, own: Optional[Dict[str, str]] = None) -> str:
+    """BED_MESH, Z_TILT or GANTRY in words, or one of the harness's own
+    (Printer.preprint_names)."""
+    key = {BED_MESH: "srv.cmp.preprint.bed_mesh",
+           Z_TILT: "srv.cmp.preprint.z_tilt",
+           GANTRY: "srv.cmp.preprint.gantry"}.get(name)
+    return i18n.t(key) if key else (own or {}).get(name, name)
+
+
 class PreprintWatch:
     """One job's start routine. Feed it the status updates and console
     lines until the first layer; `ran()` lists what completed."""
 
     def __init__(self, objects: Sequence[str],
-                 now: Optional[float] = None) -> None:
+                 now: Optional[float] = None,
+                 marks: Optional[Dict[str, Tuple[str, str, str]]] = None,
+                 names: Optional[Dict[str, str]] = None) -> None:
+        # The harness's own calibrations (Printer.preprint_marks), when the
+        # one that runs now began, and when the last was done
+        self.marks, self.names = marks or {}, names
+        self._mark_start: Dict[str, float] = {}
+        self._mark_done: Optional[float] = None
         self.gantry = "quad_gantry_level" in objects
         self.start = time.monotonic() if now is None else now
         self.done: List[Tuple[str, float]] = []
@@ -114,6 +134,17 @@ class PreprintWatch:
         text = line.strip()
         if text.startswith("// "):
             text = text[3:]
+        for name, (begin, end, other) in self.marks.items():
+            if text.startswith(begin):
+                self._mark_start.setdefault(name, now)
+            elif other and text.startswith(other):
+                self._mark_start.pop(name, None)
+            elif text.startswith(end) and name in self._mark_start:
+                self._finish(name, self._mark_start.pop(name), now)
+                self._mark_done = now
+        if text.startswith(TILT_MADE) and self._mark_done is not None \
+                and now - self._mark_done < MARK_TILT:
+            return              # (that one's own last step)
         if text.startswith(MESH_DONE):
             began, self._mesh_start = self._mesh_start, None
             self._finish(BED_MESH, began if began is not None
@@ -140,7 +171,4 @@ class PreprintWatch:
 
     def ran(self) -> List[str]:
         """["Bed mesh (3 min 20 s)", ...] in the order they finished."""
-        said = {BED_MESH: i18n.t("srv.cmp.preprint.bed_mesh"),
-                Z_TILT: i18n.t("srv.cmp.preprint.z_tilt"),
-                GANTRY: i18n.t("srv.cmp.preprint.gantry")}
-        return [f"{said[n]} ({duration_text(s)})" for n, s in self.done]
+        return [f"{said(n, self.names)} ({duration_text(s)})" for n, s in self.done]

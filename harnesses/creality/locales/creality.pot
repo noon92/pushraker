@@ -112,3 +112,8 @@ msgstr ""
 msgctxt "creality.camera.decode"
 msgid "ffmpeg couldn't decode the frame"
 msgstr ""
+
+#. A calibration that the printer runs before a print, in a list such as "Z alignment (25 s), Bed mesh (3 min 20 s)": the motors that lift the print head are levelled with each other.
+msgctxt "creality.preprint.z_align"
+msgid "Z alignment"
+msgstr ""

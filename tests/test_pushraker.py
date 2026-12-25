@@ -8505,6 +8505,48 @@ async def test_preprint_generic():
           not in [e["title"] for e in log], [e["title"] for e in log])
 
 
+async def test_preprint_ahead():
+    print("The Creality Hi: its bed mesh said at the start")
+    for prepare, listed in ((0, True), (1, False), (None, False)):
+        reset_world()
+        log = []
+        server, c = make({}, {r: [("ntfy", FakeService(log, "ntfy"), False)]
+                              for r in ("started", "preprint_done")})
+        STATE.pop("print_task_config", None)
+        STATE["box"] = {}
+        STATE["bed_mesh"] = {"profile_name": "default"}
+        STATE["gcode_macro START_PRINT"] = {} if prepare is None \
+            else {"prepare": prepare}
+        await server.handlers["server:klippy_ready"]()
+        await start_job(server)
+        await came(lambda: log, 5)
+        text = log[0]["body"] if log else ""
+        check(f"prepare {prepare}: {'listed' if listed else 'not listed'}",
+              c.printer.key == "creality" and len(log) == 1
+              and ("Pre-print calibrations selected: Z alignment, Bed mesh."
+                   in text)
+              == listed, (c.printer.key, text))
+        if not listed:
+            continue
+        # START_PRINT sets it back while it runs; what ran is still timed
+        for line in ("// send query_z_align cur_retries:0 oid=6 enable=1",
+                     "// START Z-UP",
+                     "// send query_z_align cur_retries:0 oid=5 enable=1",
+                     "// ZDOWN end",
+                     "// Making the following Z adjustments:\n// stepper_z = 0"):
+            c._on_gcode_response(line)
+        await c._on_status_update({"bed_mesh": {"profile_name": ""}}, 0)
+        c._on_gcode_response("// Mesh Bed Leveling Complete")
+        STATE["print_stats"]["info"] = {"current_layer": 1}
+        await c._on_status_update(
+            {"print_stats": {"info": {"current_layer": 1}}}, 0)
+        await came(lambda: len(log) > 1, 5)
+        check("...and at the first layer what ran, with its time",
+              [e for e in log[1:] if "Z alignment (0 s), Bed mesh (0 s) done."
+               in e["body"]],
+              [e["body"] for e in log[1:]])
+
+
 async def test_old_names():
     """0.1's names keep working: the remote method, the low-spool memory."""
     data = os.path.join(WORK, "data")
@@ -11179,7 +11221,7 @@ async def run_component_tests():
               test_faults_over_a_job, test_spool_switch, test_ace, test_bmcu_errors, test_file_pauses, test_hook_mid_print, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_fault_texts_per_printer, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_two_destinations, test_send_reasons_apart, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
               test_driver_hot, test_dryer, test_printer_on, test_bed_cooled, test_pushraker_values, test_incoming_webhooks,
               test_print_by_object,
-              test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic,
+              test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic, test_preprint_ahead,
               test_two_fixes, test_more_notifications, test_template_variants, test_templates_sending, test_custom_notifications, test_custom_events, test_camera_pictures,
               test_data, test_old_moonraker, test_page_current_moonraker,
               test_layers_turned_on_late, test_missing_hardware_rows,
