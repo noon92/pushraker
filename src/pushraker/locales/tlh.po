@@ -4593,6 +4593,13 @@ msgctxt "gen.js1.macros.skipped"
 msgid "The printer skips these macros."
 msgstr "ra' mIrmeyvam lo'be' chenmoHwI'."
 
+#. A printer's General tab, Macros: newer macros are on the printer, but Klipper hasn't restarted since. Klipper is the printer's firmware: don't translate.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js1.macros.waits"
+msgid "Takes effect when Klipper restarts."
+msgstr "taghqa'DI' Klipper, vang."
+
 #. A printer's General tab, Macros: button.
 # Machine translated.
 #, fuzzy
@@ -19144,6 +19151,20 @@ msgstr "{printer} macros"
 msgctxt "srv.cmp.macros.how"
 msgid "Replace them: the printer's General tab › Macros."
 msgstr "tamey: De'wI' General › Macros."
+
+#. The last line of the notification that a printer's macros were updated, when Klipper hasn't restarted since. Klipper is the printer's firmware: don't translate.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.macros.later"
+msgid "The macros take effect when Klipper restarts."
+msgstr "taghqa'DI' Klipper, vang ra' mIrmey."
+
+#. The notification Pushraker errors, after an update of a printer's macros that Klipper couldn't start with. Klipper's own error follows, after a colon. Klipper is the printer's firmware: don't translate.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.macros.back"
+msgid "Klipper couldn't start with the updated macros, so the earlier ones were put back"
+msgstr "taghlaHbe' Klipper ra' mIrmey chu' lo'taHvIS; cherqa'lu'ta' ra' mIrmey ngo'"
 
 #. The last line of the notification that a plugin has an update; the words after the colon are the page's menu and button.
 # Machine translated.
