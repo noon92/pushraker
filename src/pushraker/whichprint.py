@@ -24,6 +24,11 @@ The record, kept in print.json:
           printer has no print any more, and its end was never seen). What
           a restart of Pushraker compares the printer with (before), as a
           lost connection does. None: a record of a version that kept none
+  sent    the custom notifications sent in this print, by name: True, or
+          False once a pause since then was over ("once per print job,
+          again after a pause")
+  report  the print time (seconds) the next status report is due at; None:
+          not worked out yet
 """
 
 from __future__ import annotations
@@ -35,7 +40,8 @@ from typing import Any, Dict, Optional
 # Two looks at the same print's start differ by less than this (seconds:
 # it is worked out from the clock and the print's time)
 START_SLACK = 180.
-KEYS = ("id", "file", "ids", "start", "total", "pct", "over", "told")
+KEYS = ("id", "file", "ids", "start", "total", "pct", "over", "told",
+        "sent", "report")
 ENDS = ("complete", "cancelled", "error")
 TOLD = ("printing", "paused", "gone") + ENDS
 
@@ -70,7 +76,8 @@ def same(kept: Optional[Dict[str, Any]],
 def new(now: Dict[str, Any], told: str = "printing") -> Dict[str, Any]:
     """The record of a print that begins (`told`: as it is found)."""
     return dict({k: now.get(k) for k in KEYS}, id=secrets.token_hex(8),
-                over=False, told=told if told in TOLD else "printing")
+                over=False, told=told if told in TOLD else "printing",
+                sent={}, report=None)
 
 
 def settled(kept: Dict[str, Any]) -> bool:
@@ -99,7 +106,15 @@ def load(path: str) -> Optional[Dict[str, Any]]:
                for k in ("start", "total", "pct")}
         if not (isinstance(data["id"], str) and data["id"]):
             return None
-        return dict(num, id=data["id"], file=str(data["file"]),
+        # (these two: missing from an earlier version's record, and never a
+        # reason to give the print up)
+        sent, due = data.get("sent"), data.get("report")
+        return dict(num, sent={
+                        str(k): v is True for k, v in sent.items()}
+                    if isinstance(sent, dict) else {},
+                    report=float(due) if isinstance(due, (int, float))
+                    and not isinstance(due, bool) else None,
+                    id=data["id"], file=str(data["file"]),
                     ids={str(k): str(v) for k, v in data["ids"].items()},
                     over=data.get("over") is True,
                     told=data["told"] if data.get("told") in TOLD else None)

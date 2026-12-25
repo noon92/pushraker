@@ -255,7 +255,8 @@ phone doesn't make a sound when the message changes. See
 A printer needs some jobs done now and then, such as greasing its rails. On a
 printer's **General** tab, **Maintenance reminders** is your own list of these
 jobs, each with how often it is due. When a job is due, Pushraker sends the
-[Maintenance due](notifications.md#maintenance-due) notification.
+[Maintenance due](notifications.md#maintenance-due) notification, at least 10
+minutes after a print has ended.
 
 To add a job, press **+ Add reminder** and fill in:
 

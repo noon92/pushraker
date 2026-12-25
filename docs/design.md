@@ -416,6 +416,14 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   a comment first that says what to change. One that needs something the
   printer lacks is greyed out, with why. Each is proved by a print that
   sends it and one that doesn't (tests/test_examples.py).
+- **Maintenance due comes between prints** (decided by the owner, 25
+  Dec): at least 10 minutes after a print ended, whether it completed,
+  failed or was cancelled. Another print within those 10 minutes: it waits
+  for the next gap of 10 minutes. Due when the printer has been without a
+  print for that long: at once. It goes by when the last print really
+  ended, so a restart of Pushraker neither sends it during a print nor
+  starts the 10 minutes again; while it isn't known whether a print runs,
+  it waits. The same on every kind of printer.
 - **A notification's own buttons** (decided 24 Dec): directly under the
   preview's black box, one line: **Buttons** and its **?** at the left
   (Image's text size) and one drawn arrow over the middle drop-down;

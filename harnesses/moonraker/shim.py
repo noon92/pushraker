@@ -592,6 +592,8 @@ class Shim:
         self._ept_task: Optional[asyncio.Task] = None
         # When the printer stopped answering (None: it answers)
         self._lost_at: Optional[float] = None
+        # Whether it has answered since Pushraker started
+        self._answered = False
         client.notify.update({
             "notify_klippy_ready": self._on_ready,
             "notify_klippy_shutdown": self._on_shutdown,
@@ -833,6 +835,11 @@ class Shim:
         if self._lost_at is not None and answered:
             down, self._lost_at = time.time() - self._lost_at, None
             await self.emit("pushraker:reconnected", down)
+        elif answered and not self._answered:
+            # (the first answer since Pushraker started: a Connection lost
+            # from before gets its Connection restored)
+            await self.emit("pushraker:reconnected", 0.)
+        self._answered = self._answered or answered
         if failed is not None:
             raise failed
         if info.get("state") == "ready":
