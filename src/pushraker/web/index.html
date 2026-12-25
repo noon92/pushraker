@@ -5348,6 +5348,7 @@ window.Restore = {
             preview();
             const pop = el('pr-block-pop');
             pop.innerHTML = '⚠️ ' + previewMsgs.join('<br>⚠️ ');
+            pop.style.borderColor = '';
             pop.style.display = '';
             return;
         }
@@ -10458,6 +10459,7 @@ window.Restore = {
         if (!editing || go.disabled) return;
         go.disabled = true;
         pop.style.display = 'none';
+        pop.style.borderColor = '';
         try {
             const data = await api('/server/pushraker/backup', 'POST', { how: 'notification', via: 'download', notification: nxNow() });
             const url = URL.createObjectURL(new Blob([JSON.stringify(data.file, null, 2)], { type: 'application/json' }));
@@ -10467,6 +10469,7 @@ window.Restore = {
             setTimeout(() => URL.revokeObjectURL(url), 10000);
             // (what the file doesn't have)
             pop.textContent = (data.notes || []).join(' ');
+            pop.style.borderColor = 'var(--accent)';     // (not an error)
             pop.style.display = pop.textContent ? '' : 'none';
         } catch (e) {
             pop.textContent = '⚠️ ' + e.message;
