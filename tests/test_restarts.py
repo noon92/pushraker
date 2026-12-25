@@ -520,6 +520,44 @@ async def test_first_runout():
             await w.close()
 
 
+async def test_cold_bed():
+    print("Print complete on a bed that is cool already")
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake
+        try:
+            await w.start()
+            # (Bed cooled on, to the phone)
+            real = w.c._pushraker_values
+
+            def values():
+                v = real()
+                v["push"] = dict(v.get("push") or {}, enabled=True)
+                v["bed_cooled"] = dict(v.get("bed_cooled") or {}, push=True)
+                return v
+            w.c._pushraker_values = values
+            for bed, cold in ((60., False), (25., True)):
+                f.bed = bed
+                await f.begin("0001" if cold else "0002")
+                await told("started")
+                del SENT[:]
+                f.ended("completed")
+                await f.update(state="complete", print_duration=3600)
+                await wait_for(lambda: "complete" in rids(), 5)
+                text = dict(SENT).get("complete", "")
+                check("Bed cooled isn't announced: it won't come" if cold
+                      else "a hot bed: Bed cooled is announced",
+                      text and ("when bed has cooled" in text) != cold, SENT)
+                _t, body, _s = await w.c._compose(
+                    "complete", "", "", {"bed_cold": True} if cold else {})
+                check("...nor by the notification's own text" if cold
+                      else "...by the notification's own text too",
+                      ("when bed has cooled" in body) != cold, body)
+        finally:
+            del SENT[:]
+            await w.close()
+
+
 async def main():
     only = sys.argv[1:]
     back = stand_in()

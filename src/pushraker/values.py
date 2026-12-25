@@ -44,7 +44,7 @@ _ENV = _Env(extensions=["jinja2.ext.loopcontrols"])
 # use (tests/test_values.py goes through them), and the ones in minutes kept
 # for older templates (component.OLD_MINUTES)
 ALSO = frozenset({
-    "event.after_fault", "event.calibration.extruder",
+    "event.after_fault", "event.bed_cold", "event.calibration.extruder",
     "event.calibration.waiting_for", "event.chamber.stalled_minutes",
     "event.down_minutes", "event.ended_ago", "event.ended_minutes",
     "event.lane", "event.lane.label", "event.minutes", "event.part",

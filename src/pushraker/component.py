@@ -12645,11 +12645,14 @@ class PushNotifications:
                 shown(filename),
                 f"Print time: {format_duration(took)}" if took else "",
                 self._queue_line(filename, starting=False))
-            via = self._bed_cooled_via()
+            # (a bed that is cool already gets no Bed cooled: not
+            # announced then. event.bed_cold, for the template)
+            cold = await self._bed_cold()
+            via = "" if cold else self._bed_cooled_via()
             if via:
                 body += f"\n\nNotification will be sent via {via} when " \
                     "bed has cooled"
-            event: Dict[str, Any] = {}
+            event: Dict[str, Any] = {"bed_cold": True} if cold else {}
         elif ex is not None and fault_reported:
             rid, title = "cancelled", self._title("cancelled")
             body = f"{shown(filename)}\nAfter: {self._fault_text(ex)}"
@@ -12693,6 +12696,19 @@ class PushNotifications:
         self._light_ahead_over()
         await self._send(rid, title, body, snapshot=snapshot,
                          snapshot_ready=True, event=event)
+
+    async def _bed_cold(self) -> bool:
+        """Whether Bed cooled won't come because the bed is below its
+        temperature already, or there is no heated bed (_watch_bed_run).
+        Not known: no."""
+        try:
+            kapis: APIComp = self.server.lookup_component("klippy_apis")
+            state = await kapis.query_objects(
+                {"heater_bed": ["temperature"]})
+            temp = (state.get("heater_bed") or {}).get("temperature")
+            return temp is None or float(temp) < self.bed_cool
+        except Exception:
+            return False
 
     def _bed_cooled_via(self) -> str:
         """How Bed cooled will be sent (push & email, push, email), for

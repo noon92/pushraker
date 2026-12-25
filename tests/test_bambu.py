@@ -1115,7 +1115,8 @@ async def test_jobs(bp, bambu, tmp):
         at = len(sent)
         await away(0, gcode_state="FINISH", mc_percent=100, gcode_file="")
         check("a drop of moments: its print time is told",
-              rids(at) == ["complete"] and "Ended 0m ago" in body(sent[at])
+              rids(at) == ["complete"] and "Ended while" in body(sent[at])
+              and "0m ago" not in body(sent[at])
               and c.jobs[-1].whole, sent[at:])
 
         await begin("J", 90)
