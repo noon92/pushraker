@@ -126,6 +126,7 @@ name: U1
 # update_days: daily           # daily, weekdays, weekends, or days: mon, wed, fri
 # update_notify: changes       # changes: only when something new turns up; always
 # update_ignore:               # update manager entries left out, e.g. system, mainsail
+# mute_codes:                  # error codes that send no notification of their own, e.g. 0002-0532-0000-0002, 0003-0523-0000-0001 (Mute error codes)
 # When printing by object: each | once
 # first_layer_objects: each
 # complete_objects: each

@@ -475,7 +475,9 @@ AGENT_PREFIX = "/server/pushraker/"
 # What reaches Pushraker through the printer's Moonraker (anyone who can
 # reach that Moonraker, past standalone's password): HelixScreen's plugin's
 # settings and test, and only what that plugin changes (_screen_only)
-RELAYED = ("config", "test")
+# ...and Mute this print (get_mute, post_mute: a Home Assistant or phone
+# shortcut; whoever reaches that Moonraker can cancel the print anyway)
+RELAYED = ("config", "test", "mute")
 SCREEN_ROW_KEYS = ("enabled", "priority", "email")
 
 
