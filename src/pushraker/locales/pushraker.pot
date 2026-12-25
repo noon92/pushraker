@@ -4377,6 +4377,98 @@ msgctxt "edit.preview"
 msgid "Preview"
 msgstr ""
 
+#. The notification editor: a button beside the label Preview. It opens the window Set preview conditions, where the user sets values the notification uses (the print job's state, a temperature, the time of day); the preview then shows the notification with them.
+msgctxt "edit.conditions"
+msgid "Conditions"
+msgstr ""
+
+#. The notification editor: the title of the window the button Conditions opens.
+msgctxt "edit.conditions.title"
+msgid "Set preview conditions"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: the ? beside its title.
+msgctxt "edit.conditions.tip"
+msgid "The values this notification uses. Change any of them, and the preview shows the notification with your values. Nothing changes on the printer, and nothing is saved."
+msgstr ""
+
+#. Read out by screen readers: the ? of the Set preview conditions window.
+msgctxt "edit.conditions.about"
+msgid "About Set preview conditions"
+msgstr ""
+
+#. Read out by screen readers: the ✕ of the Set preview conditions window.
+msgctxt "edit.conditions.close"
+msgid "Close"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: a button. Every value is back to the actual one.
+msgctxt "edit.conditions.reset"
+msgid "Reset"
+msgstr ""
+
+#. The notification editor: a button beside Conditions, shown while the preview uses values the user set. The preview is back to the actual values.
+msgctxt "edit.conditions.undo"
+msgid "Undo"
+msgstr ""
+
+#. The notification editor: after the label Preview, in orange, while the preview uses values the user set in the Set preview conditions window. {n} is how many.
+msgctxt "edit.conditions.on"
+msgid "Uses {n} condition you set, not the printer's"
+msgid_plural "Uses {n} conditions you set, not the printer's"
+msgstr[0] ""
+msgstr[1] ""
+
+#. The Set preview conditions window of the notification editor: under a value the user changed. {value} is what it is without the change.
+msgctxt "edit.conditions.actual"
+msgid "Actual: {value}"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: a button under a value the user changed: it is the actual one again.
+msgctxt "edit.conditions.back"
+msgid "Back to actual"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: in place of a value there is none of now (no fault, no next pause).
+msgctxt "edit.conditions.none"
+msgid "none"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: a choice in a drop-down.
+msgctxt "edit.conditions.yes"
+msgid "yes"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: a choice in a drop-down.
+msgctxt "edit.conditions.no"
+msgid "no"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: in the ? of a value that is a list.
+msgctxt "edit.conditions.many"
+msgid "Several: with commas between them"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: shown when the notification uses no values.
+msgctxt "edit.conditions.empty"
+msgid "This notification uses no values."
+msgstr ""
+
+#. The notification editor: a blue button between Save and Close. It sends the notification at once, as the preview shows it.
+msgctxt "edit.test"
+msgid "Test"
+msgstr ""
+
+#. The notification editor: above the buttons, after Test was pressed.
+msgctxt "edit.test.sending"
+msgid "Sending…"
+msgstr ""
+
+#. The notification editor: above the buttons, when the test has been sent. {destinations}: the destinations' names, with commas.
+msgctxt "edit.test.sent"
+msgid "Sent to {destinations}"
+msgstr ""
+
 #. The notification editor, under the preview: label of three lists: what each button on the notification opens.
 msgctxt "edit.buttons"
 msgid "Buttons"
@@ -13537,6 +13629,61 @@ msgstr ""
 #. Send Test, a test notification, or a line about it in the window.
 msgctxt "srv.cmp.test.failed"
 msgid "{failed} of {count} test notifications were not delivered."
+msgstr ""
+
+#. The notification editor's Test: why nothing was sent.
+msgctxt "srv.cmp.test.note.nowhere"
+msgid "No destination is chosen for this notification."
+msgstr ""
+
+#. The notification editor's Test: why nothing was sent. A template can choose destinations by name.
+msgctxt "srv.cmp.test.note.left_out"
+msgid "The template leaves out every destination."
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: the name of a value.
+msgctxt "srv.conditions.time"
+msgid "Date and time"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: the name of a value: what the printer is called.
+msgctxt "srv.conditions.printer"
+msgid "Printer name"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+msgctxt "srv.conditions.number"
+msgid "Enter a number."
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used: how long something takes. The letters h and m stay as they are.
+msgctxt "srv.conditions.span"
+msgid "Enter a time, such as 1h 20m."
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+msgctxt "srv.conditions.clock"
+msgid "Enter a date and time."
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used. The words yes and no stay in English: they are what has to be typed.
+msgctxt "srv.conditions.yes_no"
+msgid "Enter yes or no."
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+msgctxt "srv.conditions.list"
+msgid "Put commas between the values."
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+msgctxt "srv.conditions.many"
+msgid "At most {max} values."
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: a value that can't be used.
+msgctxt "srv.conditions.long"
+msgid "At most {max} characters."
 msgstr ""
 
 #. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: the editor's coloured text (CodeMirror).

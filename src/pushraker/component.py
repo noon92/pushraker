@@ -52,6 +52,7 @@ import base64
 import hmac
 import secrets
 import collections
+import copy
 import datetime
 import html
 import http
@@ -74,7 +75,8 @@ import urllib.parse
 import urllib.request
 import urllib.error
 from typing import (
-    TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable, Deque, Dict, FrozenSet,
+    TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable, Deque, Dict,
+    Iterator, FrozenSet,
     Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple, Union
 )
 
@@ -155,6 +157,7 @@ from . import selfupdate
 from .compat import JobEvent
 from . import settings as cfgmod
 from . import values as pvalues
+from . import conditions
 from . import bootguard, extensions, lowprio, maintenance, printers
 # (load_component: Moonraker's file for Pushraker imports it from here)
 from .start import (  # noqa: F401
@@ -2056,6 +2059,8 @@ class PushNotifications:
                 for path, methods, handler in (
                         ("config", ["GET", "POST"], self._ep_config),
                         ("test", ["POST"], self._ep_test),
+                        ("test_notification", ["POST"],
+                         self._ep_test_notification),
                         ("logging", ["GET", "POST"], self._ep_logging),
                         ("agree", ["GET", "POST"], self._ep_agree),
                         ("printer", ["GET", "POST"], self._ep_printer),
@@ -6542,39 +6547,18 @@ class PushNotifications:
                 mine = AppriseLog.tag(ap)
                 self.apprise_log.take(channel, mine)
                 lines.append(i18n.t("srv.cmp.test.sending", destination=target))
-                sends = path if self._takes_picture(channel, ap) else None
-                pictured = bool(sends)
                 fmt = {"body_format": "text"} \
                     if channel == services.OTHER else {}
-                ok = await ap.async_notify(
-                    title=title, body=text or body, attach=sends, **fmt)
-                tries, why = 1, ""
-                if not ok and sends:
-                    why = short_cause(self.apprise_log.take(channel, mine))
-                    tlog.append([time.time(), "Attempt 1: "
-                                 + (why or "failed")])
-                    lines.append(i18n.t("srv.cmp.test.retry"))
-                    retry = (email_html.without_image(text)
-                             if text and text.startswith("<!doctype html>")
-                             and email_html else
-                             (text or body) + "\n" + i18n.t(
-                                 "srv.cmp.no_image"))
-                    ok = await ap.async_notify(title=title, body=retry,
-                                               **fmt)
-                    tries, pictured = 2, False
+                ok, pictured, tries, why = await self._test_out(
+                    ap, channel, mine, title, text or body, path, tlog,
+                    lambda: lines.append(i18n.t("srv.cmp.test.retry")),
+                    **fmt)
                 if ok:
-                    if services.no_picture(mine):
-                        pictured = False
                     lines.append("++ " + i18n.t(
                         "srv.cmp.test.sent", destination=target,
                         seconds=f"{time.monotonic() - t0:.0f}"))
-                    tlog.append([time.time(), f"Attempt {tries}: sent"])
                 else:
                     failed += 1
-                    why = short_cause(
-                        self.apprise_log.take(channel, mine)) or why
-                    tlog.append([time.time(), f"Attempt {tries}: "
-                                 + (why or "failed")])
                     lines.append("!! " + i18n.t(
                         "srv.cmp.test.undelivered", destination=target,
                         why=cause_text(why)))
@@ -6601,6 +6585,273 @@ class PushNotifications:
                 "srv.cmp.test.done"))
         return {"ok": failed == 0, "lines": lines}
 
+    async def _test_out(self, ap: Any, channel: str, mine: Any, title: str,
+                        text: str, path: Optional[str],
+                        log: List[List[Any]],
+                        again: Callable[[], Any] = lambda: None,
+                        **more: Any) -> Tuple[bool, bool, int, str]:
+        """A test on its way to one destination, at once: with its
+        picture; if that fails, once more without. No later attempts:
+        somebody is waiting for the answer. (sent, with its picture,
+        attempts, why not.) log: each attempt, for Notification history."""
+        sends = path if self._takes_picture(channel, ap) else None
+        pictured, tries, why = bool(sends), 1, ""
+        ok = await self._notify(ap, title=title, body=text, attach=sends,
+                                **more)
+        if not ok and sends:
+            why = "timed out" if ok is None else short_cause(
+                self.apprise_log.take(channel, mine))
+            log.append([time.time(), "Attempt 1: " + (why or "failed")])
+            again()
+            retry = email_html.without_image(text) \
+                if email_html and text.startswith("<!doctype html>") \
+                else text + "\n" + i18n.t("srv.cmp.no_image")
+            ok = await self._notify(ap, title=title, body=retry, **more)
+            tries, pictured = 2, False
+        if ok:
+            why = ""
+            pictured = pictured and not services.no_picture(mine)
+        else:
+            why = "timed out" if ok is None else short_cause(
+                self.apprise_log.take(channel, mine)) or why
+        log.append([time.time(), f"Attempt {tries}: "
+                    + ("sent" if ok else why or "failed")])
+        return bool(ok), pictured, tries, why
+
+    # ---- Test, in the notification editor ---------------------------------
+
+    async def _ep_test_notification(self, web_request: Any
+                                    ) -> Dict[str, Any]:
+        """The editor's Test: one notification sent now, as its preview
+        shows it, to its own destinations, with the settings the page
+        holds (saved or not). note: which one (key; a custom one's
+        name), and the values set in Set preview conditions. It counts for nothing: no
+        limit, no "once per print", no Do not disturb, no repeats, and a
+        real print's notifications go on as they were."""
+        assert self.store is not None
+        data = dict(web_request.get_args())
+        note = data.pop("note", None)
+        if not isinstance(note, dict):
+            raise self.server.error(i18n.t("srv.set.invalid_request"), 400)
+        data["enabled"] = True
+        data.pop("time_left", None)     # (as _ep_test)
+        await self._refresh()
+        try:
+            given = conditions.given(note.get("conditions"))
+            s = cfgmod.validate(data, self.settings, self.env)
+            await self.eventloop.run_in_thread(cfgmod.dest_lookups, s)
+        except (ValueError, cfgmod.ConfigError) as e:
+            raise self.server.error(str(e), 400)
+        key = str(note.get("key") or "")
+
+        async def quiet() -> Dict[str, Any]:
+            # (its own task: what goes wrong is said on the page, and no
+            # flag of this goes any further)
+            _NO_ERROR_REPORT.set(True)
+            return await self._test_note(s, key, given)
+        try:
+            return await asyncio.ensure_future(quiet())
+        except cfgmod.ConfigError as e:
+            raise self.server.error(str(e), 400)
+
+    def _as_edited(self, s: Dict[str, Any], key: str
+                   ) -> Tuple["PushNotifications", str, Dict[str, Any]]:
+        """This printer with other settings and only one notification
+        (key: its template's), to make a test of it with: a copy, so that
+        nothing here changes. Also the component's name for the
+        notification, and its template."""
+        s = json.loads(json.dumps(s))
+        row = ""
+        if key.startswith("custom_"):
+            mine = [c for c in s.get("custom") or []
+                    if cfgmod.custom_rid(c["name"]) == key.partition("@")[0]]
+            tpl = dict(mine[0]) if mine else {}
+            rid = cfgmod.custom_rid(tpl["name"]) if tpl else ""
+            s["custom"] = mine[:1]
+        else:
+            tpl = cfgmod.template(s, key) if key in cfgmod.TEMPLATE else {}
+            row = cfgmod.TEMPLATE[key][1] if tpl else ""
+            rid = {"progress": "progress_50", "macro": "macro_"
+                   + str((s["rows"].get("macro") or {}).get("priority")
+                         or "default")}.get(row, key)
+            s["custom"] = []
+        if not tpl:
+            raise cfgmod.ConfigError(i18n.t("srv.set.invalid_request"))
+        for name, r in s["rows"].items():
+            if name != row:
+                r.update(enabled=False, email=False, to=[])
+        # (Progress as one message: a test is a message of its own, and
+        # leaves the one of a real print alone)
+        s.update(progress_update=False, progress_marks="50")
+        me = copy.copy(self)
+        me.settings, me._row_services = s, {}
+        if self.env is not None:
+            env = me.env = copy.copy(self.env)
+            env.bridge_url = self._bridge_url(s, env)
+            env.mute_url = self._mute_url(s)
+            env.mmu_ui = self._mmu_ui(s)
+        # (applying settings also starts what a running print and the
+        # printer's light need: not for a test)
+        me._job_active = False
+        me.__dict__.pop("_light", None)
+        me._apply_options(cfgmod.render_options(s, me.env))
+        me._job_active, me._light = self._job_active, self._light
+        return me, rid, tpl
+
+    async def _test_note(self, s: Dict[str, Any], key: str,
+                         given: Dict[str, Optional[str]]) -> Dict[str, Any]:
+        me, rid, tpl = self._as_edited(s, key)
+        ask = {"key": key, "title": tpl["title"],
+               "contents": tpl["contents"], "when": tpl.get("when") or "",
+               "conditions": given}
+        # (rendered by this very printer, as the page's preview is)
+        out, sets, ctx = await self._preview(ask, by=me)
+        if out["error"]:
+            return {"ok": False, "error": out["error"]["message"],
+                    "field": out["error"]["field"]}
+        dests = (me.rows.get(rid) or ("", []))[1]
+        if not dests:
+            # (one chosen that isn't fully set up: what is missing)
+            to = (me.settings["custom"] or [me.settings["rows"].get(
+                cfgmod.TEMPLATE[key][1] if key in cfgmod.TEMPLATE
+                else "") or {}])[0].get("to") or []
+            for d in s.get("destinations") or []:
+                if d.get("id") in to and d.get("problem"):
+                    raise cfgmod.ConfigError(f"{d.get('name')}: "
+                                             f"{d['problem']}")
+            raise cfgmod.ConfigError(i18n.t("srv.cmp.test.note.nowhere"))
+        event = dict(ctx["event"])
+        own = dests
+        _topic, _swap, _mute, _btns, dests = me._with_sets(
+            rid, key, sets, event, own)
+        # (its template can say not to send it: this is somebody asking)
+        keep = me._picked(dests, {k: v for k, v in sets.items()
+                                  if k != "send"})
+        dests = dests if keep is None else keep
+        if not dests:
+            raise cfgmod.ConfigError(i18n.t("srv.cmp.test.note.left_out"))
+        title, body = out["title"], out["text"]
+        card, ctitle, cbody = None, title, body
+        if rid not in NO_CARD_ROWS and me._card_on(key, sets) and \
+                any(me._takes_card(d) for d in dests):
+            other, csets, cctx = await self._preview(
+                ask, card=True, by=me)
+            if not other["error"] and me._card_on(key, csets):
+                card = await me._status_card(rid)
+                if card is not None:
+                    ctitle, cbody = other["title"], other["text"]
+                    self._card_shown(card, rid, cctx, [
+                        tpl["title"], tpl["contents"]])
+        path, tmp, problem = await me._test_picture(key, tpl, sets)
+        body = with_camera_error(body, problem)
+        cbody = with_camera_error(cbody, problem)
+        named = await self.eventloop.run_in_thread(
+            me._named_copy, path, title,
+            str(conditions.read(ctx["job"], ["file"]) or ""))
+        hist = self.history.start(
+            "test", key, f"Send Test: {self._hist_label(rid, key)}", title,
+            body, me._links(rid), test=True)
+
+        async def one(d: Destination) -> Tuple[Destination, bool, str]:
+            carded = card if me._takes_card(d) else None
+            shown_title, text = (ctitle, cbody) if carded else (title, body)
+            t, b, headers = me._prepare(rid, d, shown_title, text, named,
+                                        carded)
+            if d.email:
+                for srv in d.ap:
+                    if hasattr(srv, "headers"):
+                        srv.headers = dict(headers)
+            if d.channel == "discord" and discord is not None:
+                discord.carry_card(d.ap, carded)
+            mine = AppriseLog.tag(d.ap)
+            self.apprise_log.take(d.channel, mine)
+            log: List[List[Any]] = []
+            ok, pictured, tries, why = await self._test_out(
+                d.ap, d.channel, mine, t, b.strip() or t, named, log,
+                notify_type=NOTIFY_TYPES.get(rid, "info"),
+                **self._format(d))
+            if hist is not None:
+                await self._hist_add(
+                    hist, d, shown_title, text if d.email else b, named,
+                    carded, {"ok": ok, "attempts": tries, "cause": why,
+                             "picture": pictured, "log": log})
+            return d, ok, why
+        try:
+            done = await asyncio.gather(*(one(d) for d in dests))
+        finally:
+            await self._hist_finish(hist)
+            if named and named != path:
+                shutil.rmtree(os.path.dirname(named), ignore_errors=True)
+            if tmp:
+                shutil.rmtree(os.path.dirname(tmp), ignore_errors=True)
+        return {"ok": all(ok for _d, ok, _w in done),
+                "sent": [d.name or d.channel for d, ok, _w in done if ok],
+                "failed": [i18n.t(
+                    "srv.cmp.test.undelivered",
+                    destination=d.name or d.channel, why=cause_text(why))
+                    for d, ok, why in done if not ok]}
+
+    async def _test_picture(
+            self, key: str, tpl: Dict[str, Any], sets: Dict[str, str]
+    ) -> Tuple[Optional[str], Optional[str], Any]:
+        """The picture the preview shows: (the file, the same if it is to
+        be deleted afterwards, the camera's trouble for the text)."""
+        kind = sets.get("image") or tpl["image"]
+        if kind == "camera":
+            cams = self.env.cameras if self.env else {}
+            url = str((cams.get(sets.get("camera") or tpl["camera"]) or {})
+                      .get("snapshot") or "") or self.snapshot_url
+            if not url:
+                return None, None, None
+            async with self._lit(url, wanted=bool(
+                    (self.settings or {}).get("picture_light"))):
+                path = await self.eventloop.run_in_thread(
+                    self._fetch_snapshot_sync, True, url)
+            if path or not getattr(path, "why", ""):
+                return path or None, path or None, path
+            return SAMPLE_RENDER, None, path
+        if kind == "render":
+            return SAMPLE_RENDER, None, None
+        drawn = await self._sample_graphic(key, bool(
+            tpl.get("remaining", True))) if kind == "graphic" else None
+        return drawn, drawn, None
+
+    def _card_shown(self, card: Dict[str, Any], rid: str,
+                    ctx: Dict[str, Any], texts: Sequence[str]) -> None:
+        """A test's status card says what its text says: the preview's
+        print job (the sample, or with values set in Set preview conditions), where the
+        notification is about one."""
+        chains = [c for t in texts for c in jj.chains(t)]
+        for name, obj in (("extruder", str(self._status["toolhead"].get(
+                "extruder") or "extruder")), ("bed", "heater_bed")):
+            now = ctx["printer"].get(obj) or {}
+            had = card.get(name)
+            if isinstance(now.get("temperature"), (int, float)):
+                card[name] = (float(now["temperature"]), float(
+                    now.get("target") if isinstance(now.get("target"), (
+                        int, float)) else had[1] if had else 0.))
+        if not any(root == "job" for root, _path in chains):
+            return
+
+        def job(*path: str) -> Any:
+            return conditions.read(ctx["job"], path)
+        state = CARD_ROW_STATE.get(rid) or str(job("state") or "")
+        card.update(state=state, file=str(job("file") or ""))
+        for name in ("progress", "layer", "layers", "eta", "eta_text",
+                     "print_time", "total_time"):
+            card.pop(name, None)
+        if state not in ("printing", "paused"):
+            return
+        done, eta, took = job("progress"), job("time", "eta"), \
+            job("time", "elapsed")
+        card.update(progress=float(done) / 100. if isinstance(
+            done, (int, float)) else 0., layer=job("layer"),
+            layers=job("layers"))
+        if isinstance(eta, tp.Clock):
+            card.update(eta=eta.at.timestamp(),
+                        eta_text=tp.fmt_value(eta, ""))
+        if isinstance(took, tp.Duration):
+            card["print_time"] = format_duration(took)
 
     # ---- notification data (templating.py) ----------------------------------
 
@@ -6620,10 +6871,12 @@ class PushNotifications:
     async def _template_context(
             self, texts: Sequence[str], sample: bool = False,
             event: Optional[Dict[str, Any]] = None,
-            wait: Optional[float] = None) -> Dict[str, Any]:
+            wait: Optional[float] = None,
+            what: Optional[conditions.Values] = None) -> Dict[str, Any]:
         """What a template reads: printer.* (one Moonraker query for the
         Klipper objects the templates name), job, extruders, event and
-        machine. pushraker's values are looked up when read."""
+        machine. pushraker's values are looked up when read. what: values
+        set by the user in the editor (Set preview conditions), for this render only."""
         tokens: List[tp.Token] = []
         need: Dict[str, Any] = {}
         all_exts = False
@@ -6695,15 +6948,19 @@ class PushNotifications:
             elif extra:
                 state = {o: v for o, v in state.items()
                          if o != "print_stats"}
+        if what is not None:
+            state = what.over("printer", state)
         if (queue or any(t.obj == tp.JOB for t in tokens)) and \
                 self._job_on(sample):
             await self._read_files(queue)
             await self._job_file_need(self._file_needs(texts),
                                       JOB_FILE_WAIT if wait is None else wait)
-        resolve = await self._resolver(tokens, state, sample)
+        resolve = await self._resolver(tokens, state, sample, what)
         # event.time: when the notification was set off (_send marks it)
         ev = dict(event or {})
         at = ev.pop("_at", None) or time.time()
+        if what is not None and what.at is not None:
+            at = what.at
         ev.pop("_ids", None)            # (Maintenance due's own)
         ev.pop("_got", None)
         ev.pop("_held", None)
@@ -6711,15 +6968,21 @@ class PushNotifications:
         who = self._dnd_who(str(ev.pop("_key", "")))
         ev = jj.prune(ev)
         ev["time"] = self._time_view(at)
-        return {"printer": state,
-                "job": self._job_view(resolve, sample),
-                "extruders": self._extruders_view(resolve, state, sample,
-                                                  current),
-                "event": ev,
-                "machine": self._machine(),
-                "mmu": self._mmus(),
-                "obico": self._obico.values(),
-                "pushraker": self._pushraker_view(at, who)}
+        out = {"printer": state,
+               "job": self._job_view(resolve, sample, what),
+               "extruders": self._extruders_view(resolve, state, sample,
+                                                 current),
+               "event": ev,
+               "machine": self._machine(),
+               "mmu": self._mmus(),
+               "obico": self._obico.values(),
+               "pushraker": self._pushraker_view(at, who, what)}
+        if what is not None:
+            for root in ("event", "machine", "mmu", "obico"):
+                out[root] = what.over(root, out[root])
+            for root in ("job", "extruders", "pushraker"):
+                out[root] = what.view(root, out[root])
+        return out
 
     # event.time: when the notification was set off, in its time zone;
     # {{ event.time }} is the clock time, its parts are fields
@@ -6753,7 +7016,8 @@ class PushNotifications:
         return jj.View(look, lambda p: p == ["time"], lambda p: None,
                        ["time"], name)
 
-    def _job_view(self, resolve: Any, sample: bool) -> jj.View:
+    def _job_view(self, resolve: Any, sample: bool,
+                  what: Optional[conditions.Values] = None) -> jj.View:
         def look(path: List[str]) -> Any:
             if not path:
                 return None
@@ -6779,7 +7043,7 @@ class PushNotifications:
                             ["pauses"]):
                 return None
             if base is None:
-                base = self._job_base(sample)
+                base = self._job_base(sample, what)
             if path == ["filaments"]:
                 return [dict(f) for f in base.get("filaments") or []
                         if f.get("used", True)]
@@ -6931,6 +7195,22 @@ class PushNotifications:
         container's own clock is often UTC)."""
         return datetime.datetime.now(self.tz)
 
+    @contextlib.contextmanager
+    def _clock_set(self, at: Optional[float]) -> Iterator[None]:
+        """What this thread works out meanwhile goes by another date and
+        time (Set preview conditions), None: by the clock."""
+        was = getattr(self._tz_here, "now", None)
+        self._tz_here.now = at
+        try:
+            yield
+        finally:
+            self._tz_here.now = was
+
+    def _wall(self) -> float:
+        """Now, for a template's values: the clock, or the one set for a preview."""
+        at = getattr(self._tz_here, "now", None)
+        return time.time() if at is None else at
+
     def _zone(self) -> Optional[datetime.tzinfo]:
         """The time zone for ETAs: a template's own, or the setting."""
         return getattr(self._tz_here, "tz", None) or self.tz
@@ -7043,6 +7323,12 @@ class PushNotifications:
         if tz is not None:
             t, tv = await self._render_vars(title, ctx, tz)
             c, cv = await self._render_vars(contents, ctx, tz)
+        return self._one_line(t), c, self._taken(tv, cv)
+
+    def _taken(self, tv: Dict[str, Any], cv: Dict[str, Any]
+               ) -> Dict[str, str]:
+        """What a title (tv) and contents (cv) set for their notification,
+        as far as it is something Pushraker knows."""
         sets: Dict[str, str] = {}
         for name, allowed in (("priority", PRIORITY_NAMES),
                               ("image", tuple(IMAGE_SET))):
@@ -7090,13 +7376,14 @@ class PushNotifications:
                 sets["card"] = "true"
             elif on in ("false", "no", "off", "0", "none", ""):
                 sets["card"] = "false"
-        return self._one_line(t), c, sets
+        return sets
 
     async def _resolver(self, tokens: Sequence[tp.Token],
-                        state: Dict[str, Any], sample: bool) -> Any:
+                        state: Dict[str, Any], sample: bool,
+                        what: Optional[conditions.Values] = None) -> Any:
         """Klipper's values from `state`; job.* and the values pushraker
         adds to an extruder (filament, slot) computed here."""
-        job = self._job_values(sample)
+        job = self._job_values(sample, what)
         spools: Dict[int, Optional[Dict[str, Any]]] = {}
         exts = list(self.printer.extruders)
         for t in tokens:
@@ -7201,7 +7488,20 @@ class PushNotifications:
             not sample and bool(self._job_filename) and
             time.monotonic() - self._job_ended < JOB_KEEP)
 
-    def _job_base(self, sample: bool) -> Dict[str, Any]:
+    def _job_base(self, sample: bool,
+                  what: Optional[conditions.Values] = None) -> Dict[str, Any]:
+        if what is not None:
+            # (all of it worked out here, by the clock set)
+            with self._clock_set(what.at):
+                base = what.job(self._job_base(sample))
+                left = base.get("time", {}).get("remaining", {}).get(
+                    "default")
+                if what.look("job", ["time", "remaining"])[0] and \
+                        left is not None:
+                    # (when it ends follows from how long it takes)
+                    base["time"]["eta"] = self._eta(
+                        left + (base["time"].get("prep") or 0.), sample)
+            return base
         if self._job_on(sample):
             return self._job_live()
         return self._job_sample() if sample else {}
@@ -7216,12 +7516,13 @@ class PushNotifications:
             q = base[part] = q()
         return q or {}
 
-    def _job_values(self, sample: bool = False) -> Any:
+    def _job_values(self, sample: bool = False,
+                    what: Optional[conditions.Values] = None) -> Any:
         """A resolver for job.* paths: pushraker's values about the print
         job (not Klipper's). `sample`: the preview, with a sample Benchy
         when no print job is running."""
         active = self._job_on(sample)
-        base = self._job_base(sample)
+        base = self._job_base(sample, what)
 
         def filament(n: int) -> Optional[Dict[str, Any]]:
             for f in base.get("filaments") or []:
@@ -7291,7 +7592,13 @@ class PushNotifications:
                     return None
                 return tp.dig(f, rest) if rest else f.get("name")
             return tp.dig(base, [head] + rest)
-        return value
+        if what is None:
+            return value
+
+        def by_its_clock(path: Sequence[str]) -> Any:
+            with self._clock_set(what.at):
+                return value(path)
+        return by_its_clock
 
     def _times(self, remaining: Dict[str, Optional[float]],
                default: Optional[float], elapsed: float,
@@ -7449,8 +7756,7 @@ class PushNotifications:
         tz = self._zone()
         if left is None or (tz is None and not sample):
             return None
-        now = datetime.datetime.now(tz) if tz else \
-            datetime.datetime.now()
+        now = datetime.datetime.fromtimestamp(self._wall(), tz)
         at = now + datetime.timedelta(seconds=max(0., left))
         return tp.Clock(at, (at.date() - now.date()).days)
 
@@ -7463,14 +7769,13 @@ class PushNotifications:
             return None
         tz = self._zone()
         if isinstance(at, datetime.datetime) and at.tzinfo is None:
-            today = (datetime.datetime.now(tz) if tz
-                     else datetime.datetime.now()).date()
+            today = datetime.datetime.fromtimestamp(self._wall(), tz).date()
             return tp.Clock(at, (at.date() - today).days)
         if tz is None and not sample:
             return None     # the printer's clock is UTC: needs the setting
         moment = at.astimezone(tz) if isinstance(at, datetime.datetime) \
             else datetime.datetime.fromtimestamp(float(at), tz)
-        now = datetime.datetime.now(tz) if tz else datetime.datetime.now()
+        now = datetime.datetime.fromtimestamp(self._wall(), tz)
         return tp.Clock(moment, (moment.date() - now.date()).days)
 
     def _started_at(self) -> Optional[float]:
@@ -7481,11 +7786,12 @@ class PushNotifications:
             start = getattr(getattr(hist, "current_job", None),
                             "start_time", None)
             if start:
-                return float(start)
+                # (another date and time set: as long before it)
+                return float(start) + self._wall() - time.time()
         except Exception:
             pass
         total = self._status["print_stats"].get("total_duration")
-        return time.time() - float(total) if total else None
+        return self._wall() - float(total) if total else None
 
     def _job_live(self) -> Dict[str, Any]:
         info = self._status["print_stats"].get("info") or {}
@@ -7681,9 +7987,10 @@ class PushNotifications:
                     prep=self._prep_allowance(sample=True)),
                              estimated=self._dur(46 * 3600 + 3 * 60),
                              started=self._clock_at(
-                                 time.time() - (18 * 3600 + 51 * 60), True),
-                             sliced=self._clock_at(datetime.datetime.now(
-                                 self._zone()).replace(
+                                 self._wall() - (18 * 3600 + 51 * 60), True),
+                             sliced=self._clock_at(
+                                 datetime.datetime.fromtimestamp(
+                                     self._wall(), self._zone()).replace(
                                      hour=22, minute=40, second=0,
                                      microsecond=0, tzinfo=None)
                                  - datetime.timedelta(days=1))),
@@ -8276,8 +8583,24 @@ class PushNotifications:
         """The editor's Preview: a notification's title and contents
         rendered with the printer's live values, a sample print job when
         none is running, and a sample of what the notification is about.
-        A mistake comes back as error (where and what), not raised."""
+        A mistake comes back as error (where and what), not raised.
+        values: also the values it uses (values), for Set preview conditions; conditions:
+        those the user set there, for this preview only."""
         args = dict(web_request.get_args())
+        try:
+            args["conditions"] = conditions.given(args.get("conditions"))
+        except ValueError as e:
+            raise self.server.error(str(e), 400)
+        return (await self._preview(args))[0]
+
+    async def _preview(self, args: Dict[str, Any], card: bool = False,
+                       by: Optional["PushNotifications"] = None
+                       ) -> Tuple[Dict[str, Any], Dict[str, str],
+                                  Dict[str, Any]]:
+        """The preview, what the template set for its notification, and
+        what it was rendered with. card: as a destination that shows the
+        status card gets it. by: whose buttons and cameras a template can
+        choose (_as_edited)."""
         key = str(args.get("key") or "started")
         title = cfgmod.clean_text(args.get("title", ""), cfgmod.TITLE_MAX)
         contents = cfgmod.clean_text(args.get("contents", ""),
@@ -8289,8 +8612,23 @@ class PushNotifications:
         when = cfgmod.clean_text(args.get("when", ""), cfgmod.WHEN_MAX)
         texts = [title, contents] + ([cfgmod.when_template(when)]
                                      if when.strip() else [])
-        ctx = await self._template_context(
-            texts, True, dict(self._sample_event(key), _key=key))
+        event = dict(self._sample_event(key), _key=key,
+                     **({"card": True} if card else {}))
+        ctx = await self._template_context(texts, True, event)
+        what: Optional[conditions.Values] = None
+        if args.get("conditions") or cfgmod.truthy(args.get("values")):
+            # (the condition's first: what somebody trying it out sets)
+            extra = SAMPLE_EXTRA.get(key) or {}
+            rows = conditions.rows(conditions.values(texts[2:] + texts[:2]), ctx,
+                               extra)
+            what = conditions.Values(rows, args.get("conditions") or {}, self.tz,
+                                 extra)
+            if what:
+                ctx = await self._template_context(texts, True, event,
+                                                   what=what)
+            out["values"] = conditions.listed(rows, what, ctx, [
+                (str(self._ext_name(ch)), self._toolhead(ch))
+                for ch in range(len(self.printer.extruders))])
         if when.strip():
             # The condition with the printer's values now (the print job's
             # values: the sample's when none is running)
@@ -8300,7 +8638,8 @@ class PushNotifications:
             if running is not None and running.when != when.strip():
                 running = None
             at = time.monotonic()
-            look = (running or jj.Holds(when)).look(at)
+            look = what.holds() if what else \
+                (running or jj.Holds(when)).look(at)
             try:
                 if mode and jj.holds(text):
                     raise jj.TemplateError(jj.check(text, mode))
@@ -8312,7 +8651,7 @@ class PushNotifications:
                     {"time": label, "now": i in look.since,
                      "done": look.since.get(i) == -math.inf,
                      "so_far": self._so_far(at - look.since[i])
-                     if running is not None and
+                     if not what and running is not None and
                      look.since.get(i, -math.inf) != -math.inf else ""}
                     for i, (_s, label) in enumerate(jj.holds(text))]
             except jj.TemplateError as e:
@@ -8332,9 +8671,11 @@ class PushNotifications:
                 except jj.TemplateError:
                     pass            # (said below)
         tz = self._set_zone(zones["title"], zones["text"])
+        took: Dict[str, Dict[str, Any]] = {"title": {}, "text": {}}
         for field, text in (("title", title), ("text", contents)):
             try:
                 out[field], got = await self._render_vars(text, ctx, tz)
+                took[field] = got
                 for i, name in enumerate(SET_BUTTONS):
                     if name in got:
                         btns[i] = str(got[name]).strip()[:64]
@@ -8343,7 +8684,10 @@ class PushNotifications:
             except jj.TemplateError as e:
                 out["error"] = {"field": "title" if field == "title"
                                 else "contents", "message": str(e)}
-        return out
+        sets = (by or self)._taken(took["title"], took["text"])
+        # (the picture the template chose, for the preview's)
+        out.update({k: sets[k] for k in ("image", "camera") if k in sets})
+        return out, sets, ctx
 
     def _sample_issue(self, low: bool = False) -> Dict[str, Any]:
         """A sample toolhead at risk (Toolhead 2, its refill on Toolhead
@@ -8564,6 +8908,14 @@ class PushNotifications:
                              name="Elegoo PETG HF Black", status="ink",
                              match=i18n.t("srv.pic.exact"))])]
         return []
+
+    async def _sample_graphic(self, key: str, amounts: bool
+                              ) -> Optional[str]:
+        rows = self._sample_rows(key)
+        if rows and not amounts:
+            rows = self._no_amounts(rows)
+        return await self.eventloop.run_in_thread(self._render_rows, rows) \
+            if rows else None
 
     def _loaded_status(self, remaining: Optional[float],
                        full: Optional[float]) -> str:
@@ -8963,14 +9315,8 @@ class PushNotifications:
                     return {"image": None, "error": why}
             path = tmp
         elif kind == "graphic" and key in cfgmod.TEMPLATE:
-            rows = self._sample_rows(key)
-            if rows and str(args.get("remaining", "true")).lower() \
-                    == "false":
-                rows = self._no_amounts(rows)
-            if rows:
-                tmp = await self.eventloop.run_in_thread(
-                    self._render_rows, rows)
-                path = tmp
+            path = tmp = await self._sample_graphic(key, str(
+                args.get("remaining", "true")).lower() != "false")
         if not path or not os.path.isfile(path):
             return {"image": None}
         try:
@@ -9821,25 +10167,9 @@ class PushNotifications:
                     card = await self._status_card(rid)
                 if card is None:
                     ctitle, cbody = title, body
-            topic = sets.get("topic") or self._template(key).get("topic") \
-                or ""
-            swap = self._error_swap(rid, event)
-            ERROR_PAGE.set(swap)
-            # (the Mute this print button: this print's own link)
-            mute = self._mute_swap()
-            MUTE_PAGE.set(mute)
-            btns = self._set_buttons(rid, sets)
-            if rid == "maintenance":
-                btns = self._maint_button(event, sets, btns)
-            elif rid in obicomod.ROWS:
-                btns = self._obico_button(rid, event, sets, btns)
-            if mute is None:
-                btns = self._no_mute(rid, btns)
             own = dests
-            if sets.get("priority") or topic or swap or mute or \
-                    btns is not None:
-                dests = self._at_priority(rid, dests, sets.get("priority"),
-                                          topic, swap, btns, mute)
+            topic, swap, mute, btns, dests = self._with_sets(
+                rid, key, sets, event, own)
             # Each destination's Do not disturb, after everything the
             # template set: a lower priority, or not sent (never later)
             dests, quiet = self._quieted(rid, own, dests,
@@ -9968,6 +10298,35 @@ class PushNotifications:
             for t in tickets:
                 await t.gate.done(t.ticket)
         return await going
+
+    def _with_sets(self, rid: str, key: str, sets: Dict[str, str],
+                   event: Dict[str, Any], dests: List[Destination]
+                   ) -> Tuple[str, Optional[Tuple[str, str]],
+                              Optional[Tuple[str, str]],
+                              Optional[List[Tuple[str, str, str]]],
+                              List[Destination]]:
+        """What its template set and the print it is about make of a
+        notification's destinations: (topic, the fault's own page, the
+        Mute this print link, the buttons, the destinations with them)."""
+        topic = sets.get("topic") or self._template(key).get("topic") \
+            or ""
+        swap = self._error_swap(rid, event)
+        ERROR_PAGE.set(swap)
+        # (the Mute this print button: this print's own link)
+        mute = self._mute_swap()
+        MUTE_PAGE.set(mute)
+        btns = self._set_buttons(rid, sets)
+        if rid == "maintenance":
+            btns = self._maint_button(event, sets, btns)
+        elif rid in obicomod.ROWS:
+            btns = self._obico_button(rid, event, sets, btns)
+        if mute is None:
+            btns = self._no_mute(rid, btns)
+        if sets.get("priority") or topic or swap or mute or \
+                btns is not None:
+            dests = self._at_priority(rid, dests, sets.get("priority"),
+                                      topic, swap, btns, mute)
+        return topic, swap, mute, btns, dests
 
     def _send_off(
         self, rid: str, at: float,
@@ -14288,7 +14647,7 @@ class PushNotifications:
         it started. A dict's "" is the value of the name itself (fired is
         yes/no and has .time and .ago)."""
         s = self.settings or {}
-        now = time.time()
+        now = self._wall()
         rows = s.get("rows") or {}
 
         def stats(row: str) -> Dict[str, Any]:
@@ -14369,7 +14728,8 @@ class PushNotifications:
             out.setdefault(name, v)
         return out
 
-    def _pushraker_view(self, at: float, who: str) -> jj.View:
+    def _pushraker_view(self, at: float, who: str,
+                        what: Optional[conditions.Values] = None) -> jj.View:
         """pushraker.* for a template: read when the template reads it, on
         Moonraker's event loop (what was sent changes under a render). at,
         who: when, and whose the notification is, for Do not disturb."""
@@ -14378,8 +14738,9 @@ class PushNotifications:
         def node(path: List[str]) -> Any:
             nonlocal values
             if values is None:
-                values = dict(self._pushraker_values(),
-                              do_not_disturb=self._dnd_values(at, who))
+                with self._clock_set(what.at if what else None):
+                    values = dict(self._pushraker_values(),
+                                  do_not_disturb=self._dnd_values(at, who))
             cur: Any = values
             for p in path:
                 if not isinstance(cur, dict) or p == "":

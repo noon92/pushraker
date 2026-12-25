@@ -6102,6 +6102,133 @@ msgctxt "edit.preview"
 msgid "Preview"
 msgstr "mIllogh nungbogh"
 
+#. The notification editor: a button beside the label Preview. It opens the window Set preview conditions, where the user sets values the notification uses (the print job's state, a temperature, the time of day); the preview then shows the notification with them.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions"
+msgid "Conditions"
+msgstr "ghu'mey"
+
+#. The notification editor: the title of the window the button Conditions opens.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.title"
+msgid "Set preview conditions"
+msgstr "cha'meH ghu'mey yIwIv"
+
+#. The Set preview conditions window of the notification editor: the ? beside its title.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.tip"
+msgid "The values this notification uses. Change any of them, and the preview shows the notification with your values. Nothing changes on the printer, and nothing is saved."
+msgstr "ghuHvam lo'taHghach patlhmey. yIchoH: ghuH cha'. jan choHbe'; pagh polbe'."
+
+#. Read out by screen readers: the ? of the Set preview conditions window.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.about"
+msgid "About Set preview conditions"
+msgstr "ghu'mey QIj"
+
+#. Read out by screen readers: the ✕ of the Set preview conditions window.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.close"
+msgid "Close"
+msgstr "SoQmoH"
+
+#. The Set preview conditions window of the notification editor: a button. Every value is back to the actual one.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.reset"
+msgid "Reset"
+msgstr "choHqa'"
+
+#. The notification editor: a button beside Conditions, shown while the preview uses values the user set. The preview is back to the actual values.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.undo"
+msgid "Undo"
+msgstr "yIqIl"
+
+#. The notification editor: after the label Preview, in orange, while the preview uses values the user set in the Set preview conditions window. {n} is how many.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.on"
+msgid "Uses {n} condition you set, not the printer's"
+msgid_plural "Uses {n} conditions you set, not the printer's"
+msgstr[0] "{n} ghu' DachoHpu'bogh lo', janvo' ghaHbe'"
+
+#. The Set preview conditions window of the notification editor: under a value the user changed. {value} is what it is without the change.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.actual"
+msgid "Actual: {value}"
+msgstr "teH: {value}"
+
+#. The Set preview conditions window of the notification editor: a button under a value the user changed: it is the actual one again.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.back"
+msgid "Back to actual"
+msgstr "teHwI' cheghmoH"
+
+#. The Set preview conditions window of the notification editor: in place of a value there is none of now (no fault, no next pause).
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.none"
+msgid "none"
+msgstr "pagh"
+
+#. The Set preview conditions window of the notification editor: a choice in a drop-down.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.yes"
+msgid "yes"
+msgstr "HIja'"
+
+#. The Set preview conditions window of the notification editor: a choice in a drop-down.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.no"
+msgid "no"
+msgstr "ghobe'"
+
+#. The Set preview conditions window of the notification editor: in the ? of a value that is a list.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.many"
+msgid "Several: with commas between them"
+msgstr "law': chevmeH tlhegh yIlo'"
+
+#. The Set preview conditions window of the notification editor: shown when the notification uses no values.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.empty"
+msgid "This notification uses no values."
+msgstr "patlh lo'be' ghuHvam."
+
+#. The notification editor: a blue button between Save and Close. It sends the notification at once, as the preview shows it.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.test"
+msgid "Test"
+msgstr "waH"
+
+#. The notification editor: above the buttons, after Test was pressed.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.test.sending"
+msgid "Sending…"
+msgstr "ngeHtaH…"
+
+#. The notification editor: above the buttons, when the test has been sent. {destinations}: the destinations' names, with commas.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.test.sent"
+msgid "Sent to {destinations}"
+msgstr "{destinations}Daq ngeHlu'pu'"
+
 #. The notification editor, under the preview: label of three lists: what each button on the notification opens.
 # Machine translated.
 #, fuzzy
@@ -18863,6 +18990,83 @@ msgstr "waHmeH ghuH ngeHlu'ta'."
 msgctxt "srv.cmp.test.failed"
 msgid "{failed} of {count} test notifications were not delivered."
 msgstr "{count} waHmeH ghuHvo' {failed} HIjlu'be'."
+
+#. The notification editor's Test: why nothing was sent.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.test.note.nowhere"
+msgid "No destination is chosen for this notification."
+msgstr "ghuHvamvaD DoS wIvlu'be'."
+
+#. The notification editor's Test: why nothing was sent. A template can choose destinations by name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.test.note.left_out"
+msgid "The template leaves out every destination."
+msgstr "Hoch DoS lo'be' chenmoHwI'."
+
+#. The Set preview conditions window of the notification editor: the name of a value.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.time"
+msgid "Date and time"
+msgstr "jaj poH je"
+
+#. The Set preview conditions window of the notification editor: the name of a value: what the printer is called.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.printer"
+msgid "Printer name"
+msgstr "jan pong"
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.number"
+msgid "Enter a number."
+msgstr "mI' yI'el."
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used: how long something takes. The letters h and m stay as they are.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.span"
+msgid "Enter a time, such as 1h 20m."
+msgstr "poH yI'el: 1h 20m rur."
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.clock"
+msgid "Enter a date and time."
+msgstr "jaj poH je yI'el."
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used. The words yes and no stay in English: they are what has to be typed.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.yes_no"
+msgid "Enter yes or no."
+msgstr "yes pagh no yI'el."
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.list"
+msgid "Put commas between the values."
+msgstr "patlhmey chevmeH tlhegh yIlo'."
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.many"
+msgid "At most {max} values."
+msgstr "{max} patlhmey neH."
+
+#. The Set preview conditions window of the notification editor: a value that can't be used.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.long"
+msgid "At most {max} characters."
+msgstr "{max} ngutlhmey neH."
 
 #. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: the editor's coloured text (CodeMirror).
 # Machine translated.
