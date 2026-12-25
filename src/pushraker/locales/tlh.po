@@ -2328,8 +2328,8 @@ msgstr "{total}vo' {number}"
 # Machine translated.
 #, fuzzy
 msgctxt "dest.js2.count.tip"
-msgid "How many of this printer's notifications go here. Add to all or remove from all of them at once; a new custom notification starts with the destinations on all of them."
-msgstr "naDev chenmoHwI'vam ghuHmoHwI'mey lungeHlu'bogh mI'. wa'logh HochvaD ghoch yIchel pagh Hochvo' yIteq. taghDI' ghuHmoHwI' le' chu', ghochmey lo'bogh Hoch ghuHmoHwI' lo'."
+msgid "How many of this printer's notifications go here. Add to all or remove from all of them at once."
+msgstr "naDev chenmoHwI'vam ghuHmoHwI'mey lungeHlu'bogh mI'. wa'logh HochvaD ghoch yIchel pagh Hochvo' yIteq."
 
 #. The ? beside a printer's ntfy topic.
 # Machine translated.
@@ -4053,8 +4053,8 @@ msgstr "HevwI'"
 # Machine translated.
 #, fuzzy
 msgctxt "gen.js2.dest.channel.tip"
-msgid "Where this printer's notifications go on each destination: the ntfy topic, the email recipients, the Telegram chat, the Discord user."
-msgstr "Hoch ghochDaq chenmoHwI'vam ghuHmoHwI'mey HevwI': ntfy qech, De'wI' QIn HevwI'pu', Telegram ja'chuqghach, Discord lo'wI' ghap."
+msgid "Where this printer's notifications go on each destination, for example the ntfy topic, the email recipients or the Telegram chat."
+msgstr "Hoch ghochDaq chenmoHwI'vam ghuHmoHwI'mey HevwI': ntfy qech, De'wI' QIn HevwI'pu', Telegram ja'chuqghach ghap."
 
 #. A printer's General tab, under its address, when Telegram is a destination. {dot} is a period sign and {example} an example address. Web UI and Live Camera are buttons in a notification; Fill in is a button beside the address. Keep <b> and </b>.
 # Machine translated.
@@ -5132,8 +5132,8 @@ msgstr "⚠️ ra' mIrmey Dateq'a'?"
 # Machine translated.
 #, fuzzy
 msgctxt "gen.js1.macros.remove_text"
-msgid "Completed and cancelled prints no longer get a picture."
-msgstr "mIllogh Hevbe'choH rInta'bogh Qu'mey, Qu'mey luqIllu'ta'bogh je."
+msgid "Pictures of completed and cancelled prints are taken after the print head parks."
+msgstr "mejta'DI' nach, rInta'bogh Qu'mey, Qu'mey luqIllu'ta'bogh je mIllogh qonlu'."
 
 #. Text of the window "Remove the macros?", its second sentence, when a Pushraker is installed on the printer itself too.
 # Machine translated.
@@ -5223,8 +5223,8 @@ msgstr "ra' mIrmey Dachel'a'?"
 # Machine translated.
 #, fuzzy
 msgctxt "gen.js1.macros.add_text"
-msgid "Completed and cancelled prints get a picture. Printer may restart."
-msgstr "mIllogh Hev rInta'bogh Qu'mey, Qu'mey luqIllu'ta'bogh je. chaq chenmoHwI' taghqa'lu'."
+msgid "For a picture before the print head parks. Printer may restart."
+msgstr "mejpa' nach mIllogh qonmeH. chaq chenmoHwI' taghqa'lu'."
 
 #. Button of the window "Add the macros?".
 # Machine translated.
@@ -5398,8 +5398,8 @@ msgstr "chenmoHwI'"
 # Machine translated.
 #, fuzzy
 msgctxt "gen.js2.name.tip"
-msgid "Shown by default in every title, e.g. \"✅ {name} complete\"."
-msgstr "motlh Hoch perDaq 'anglu', \"✅ rInta' {name}\" rur."
+msgid "Shown by default in every title, e.g. \"✅ {name} print complete\"."
+msgstr "motlh Hoch perDaq 'anglu', \"✅ {name}: rInta' Qu'\" rur."
 
 #. In place of {name} in that example, when the printer has no name.
 # Machine translated.
@@ -6318,12 +6318,12 @@ msgctxt "edit.js1.set.button_hint"
 msgid "what it opens"
 msgstr "Doch poSmoHbogh"
 
-#. Notification editor, the list of objects: the ? tooltip beside "button1". ui, camera, error, spoolman, mmu and none are typed as they are: don't translate them. {number}: 1, 2 or 3.
+#. Notification editor, the list of objects: the ? tooltip beside "button1". ui, camera, error, spoolman, mmu, mute and none are typed as they are: don't translate them. {number}: 1, 2 or 3.
 # Machine translated.
 #, fuzzy
 msgctxt "edit.js1.set.button"
-msgid "What button {number} opens: ui, camera, error, spoolman, mmu, none, or a custom button's name."
-msgstr "Doch poSmoHbogh leQ {number}: ui, camera, error, spoolman, mmu, none, leQ le' pong ghap."
+msgid "What button {number} opens: ui, camera, error, spoolman, mmu, mute, none, or a custom button's name."
+msgstr "Doch poSmoHbogh leQ {number}: ui, camera, error, spoolman, mmu, mute, none, leQ le' pong ghap."
 
 #. Notification editor, the list of objects: small text beside "timezone". ETA: when the print will be done.
 # Machine translated.
