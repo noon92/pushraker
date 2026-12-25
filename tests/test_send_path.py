@@ -927,6 +927,46 @@ async def test_history_before_the_end():
           and "Attempt 1" in str(mail[0]["log"]), e)
 
 
+async def test_history_written_by_several():
+    print("Four destinations done at the same moment, on real threads")
+    from pushraker import lowprio
+    scaled(100.)
+    log, slow = [], [.003]
+    server, c = mk(["complete"], {n: Svc(log, "ntfy") for n in "ABCD"},
+                   image="snapshot")
+
+    # (test_pushraker.py's stand-in does the work in place)
+    async def in_thread(fn, *args):
+        return await asyncio.get_running_loop().run_in_executor(
+            lowprio.POOL, fn, *args)
+    c.eventloop.run_in_thread = in_thread
+    c.history.keep = 200         # (one folder for all of these tests)
+    replace = os.replace
+
+    def slowly(a, b):
+        if "entry.json" in str(a):
+            time.sleep(slow[0])         # a printer's memory card
+        return replace(a, b)
+    os.replace = slowly
+    try:
+        for i in range(20):
+            await c._send("complete", f"U1 several {i}", "x", plain=True,
+                          snapshot=picture(), snapshot_ready=True)
+        await asyncio.sleep(.5)
+    finally:
+        os.replace = replace
+    entries = [e for e in c.history.entries()
+               if e["title"].startswith("U1 several ")]
+    lost = [e["title"] for e in entries for x in e["sends"]
+            if not x["picture"] or not c.history.picture_path(
+                e["id"], x["picture"])]
+    check("each has its entry, with all four destinations",
+          len(entries) == 20 and all(len(e["sends"]) == 4 for e in entries),
+          len(entries))
+    check("...and its picture", not lost, lost)
+    await c.close()
+
+
 async def test_last_by_when_it_happened():
     print("pushraker.last with an older notification given up later")
     k = 200.
@@ -1017,6 +1057,36 @@ async def test_limit_while_failing():
           "says why", (await first, await second, got(log))
           == (True, False, ["A"]) and "at most one every"
           in str(e.get("sends")), (got(log), e.get("sends")))
+    sent = c._sent.get("paused") or {}
+    check("...and it counts neither as sent nor as failed",
+          (sent.get("count"), sent.get("failed_count"), sent.get("failed"))
+          == (1, 0, False), sent)
+    # More than one behind the first: one of them is sent, no more
+    scaled(k)
+    log, down = [], [True]
+    server, c = mk(["paused"], {
+        "Phone": Svc(log, "ntfy", lambda *a: DOWN if down[0] else ""),
+        "Tablet": Svc(log, "gotify", lambda *a: DOWN if down[0] else "")})
+    c.settings["templates"] = {"paused": {"limit": 60}}
+    t0 = time.monotonic()
+    sends = [asyncio.ensure_future(c._send("paused", "U1 L0", "x",
+                                           plain=True))]
+    for i in range(1, 5):
+        await asyncio.sleep(60 / k)
+        sends.append(asyncio.ensure_future(
+            c._send("paused", f"U1 L{i}", "x", plain=True)))
+    await asyncio.sleep(max(0, t0 + 630 / k - time.monotonic()))
+    # (one that comes after the first was given up, before any arrived)
+    sends.append(asyncio.ensure_future(
+        c._send("paused", "U1 L5", "x", plain=True)))
+    await asyncio.sleep(1 / k)
+    down[0] = False
+    await asyncio.wait(sends, timeout=300 / k)
+    await asyncio.sleep(120 / k)
+    phone, tablet = got(log, "ntfy"), got(log, "gotify")
+    check("five waited behind the first, which was given up: one of them "
+          "arrives, once at a destination", len(set(phone + tablet)) == 1
+          and len(phone) < 2 and len(tablet) < 2, (phone, tablet))
 
 
 
@@ -1050,7 +1120,7 @@ async def test_destination_changed():
     check("...and the old address isn't tried again",
           tries(old, t0, k, 95) == 0, tries(old, t0, k, 95))
     e = entry_of(c, "U1 A") or {}
-    check("...which its history says", "address was changed"
+    check("...which its history says", "settings were changed"
           in str(e.get("sends")), e.get("sends"))
 
     for what in ("removed", "disabled or unticked"):
@@ -1116,6 +1186,71 @@ async def test_destination_changed():
     check("a save in the middle of an attempt: that attempt counts, "
           "nothing twice", (got(old), got(new)) == (["D"], []),
           (got(old), got(new)))
+
+
+async def test_saved_while_retried():
+    print("A real save while a notification is tried again: its own "
+          "priority, Do not disturb and Mute this print link")
+    k = 200.
+    scaled(k)
+    pn.dest_is_local = lambda d: True
+    for name, template, want in (
+            ("Do not disturb", None, "high"),
+            ("its template's priority, and Do not disturb", "default",
+             "low")):
+        tp.reset_world()
+        server = tp.Server()
+        d = tempfile.mkdtemp(prefix="saved_", dir=tp.WORK)
+        c = pn.PushNotifications(tp.Config(server, dict(
+            name="U1", config_dir=d, data_dir=d)))
+        await c._ep_config(Request())
+        c._on_printer = True
+        dest = dict(
+            st.new_destination("ntfy", "n"), name="Phone",
+            server="https://ntfy.example.com", do_not_disturb="mon,tue,"
+            "wed,thu,fri,sat,sun 00:00-24:00 lower")
+        body = {
+            "enabled": True, "printer_url": "http://u1.home",
+            "destinations": [dest], "dest_channels": {"n": "one"},
+            "rows": {"error": {"enabled": True, "priority": "max",
+                               "image": "none", "to": ["n"]}}}
+        await c._save(body)
+        base, key = c._mute_url(), "a" * 32
+        c.env.mute_url = base
+        c._mute_swap = lambda: (base, base + "?k=" + key)
+        c._set_buttons = lambda rid, sets: [
+            ("mute", "Mute this print", base)]
+        if template:
+            compose = c._compose
+
+            async def set_priority(*a, **kw):
+                title, text, sets = await compose(*a, **kw)
+                return title, text, dict(sets, priority=template)
+            c._compose = set_priority
+        tried, down = [], [True]
+
+        async def notify(ap, **kw):
+            tried.append((ap[0].topics, ap[0].priority,
+                          key in str(vars(ap[0]))))
+            return not down[0]
+        c._notify = notify
+        sending = asyncio.ensure_future(c._send("error", "U1 fault", "x"))
+        await asyncio.sleep(20 / k)
+        await c._save(dict(body, dest_channels={"n": "two"}))
+        down[0] = False
+        sent = await asyncio.wait_for(sending, 10)
+        check(f"to the new topic, with {name} and its link",
+              sent and tried[0] == (["one"], want, True)
+              and tried[-1] == (["two"], want, True), tried)
+        await c.close()
+
+
+class Request:
+    def get_action(self):
+        return "GET"
+
+    def get_args(self):
+        return {}
 
 
 # ---- a destination that is down for hours -----------------------------------
@@ -1201,6 +1336,32 @@ async def test_long_line():
 
 
 # ---- Pushraker errors -------------------------------------------------------
+
+async def test_burst():
+    print("Many notifications at once for a destination that takes them")
+    scaled(100.)
+    log, gap = [], pn.SEND_GAP
+    pn.SEND_GAP = {"ntfy": .05}
+    before = temp_folders()
+    try:
+        server, c = mk(["complete"], {"Phone": Svc(log, "ntfy")},
+                       image="snapshot")
+        for n, want in ((10, 10), (pn.LINE_MOST, pn.BURST_PICTURES + 1)):
+            del log[:]
+            await asyncio.gather(*(c._send(
+                "complete", f"U1 b{i}", "x", plain=True, snapshot=picture(),
+                snapshot_ready=True) for i in range(n)))
+            await asyncio.sleep(.2)
+            pictured = [bool(e["attach"]) for e in log if e["ok"]]
+            # (the first can be on its way before the last take a place)
+            check(f"{n} at once: all arrive, {'each' if n == 10 else 'the first %d or so' % pn.BURST_PICTURES} "
+                  "with its picture", len(pictured) == n
+                  and (all(pictured) if n == 10 else pn.BURST_PICTURES
+                       <= sum(pictured) <= want), pictured)
+    finally:
+        pn.SEND_GAP = gap
+    check("no pictures left behind", temp_folders() == before)
+
 
 async def test_pushraker_error_sent():
     print("A Pushraker error after one destination failed")

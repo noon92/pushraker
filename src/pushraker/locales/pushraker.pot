@@ -3483,6 +3483,81 @@ msgctxt "gen.maint.name"
 msgid "Job"
 msgstr ""
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: the first line of the Job drop-down, until a job is chosen.
+msgctxt "gen.maint.choose"
+msgid "Choose a job"
+msgstr ""
+
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down: grease the linear rails.
+msgctxt "gen.maint.job.rails"
+msgid "Grease the rails"
+msgstr ""
+
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down: oil the smooth rods.
+msgctxt "gen.maint.job.rods"
+msgid "Oil the rods"
+msgstr ""
+
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down: grease the lead screws, which move the bed or the gantry up and down.
+msgctxt "gen.maint.job.screws"
+msgid "Grease the lead screws"
+msgstr ""
+
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down.
+msgctxt "gen.maint.job.belts"
+msgid "Tighten the belts"
+msgstr ""
+
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down.
+msgctxt "gen.maint.job.clean_nozzle"
+msgid "Clean the nozzle"
+msgstr ""
+
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down.
+msgctxt "gen.maint.job.new_nozzle"
+msgid "Replace the nozzle"
+msgstr ""
+
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down: the gears that push the filament.
+msgctxt "gen.maint.job.gears"
+msgid "Clean the extruder gears"
+msgstr ""
+
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down: the plate that prints are made on.
+msgctxt "gen.maint.job.bed"
+msgid "Clean the bed"
+msgstr ""
+
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down.
+msgctxt "gen.maint.job.fans"
+msgid "Clean the fans"
+msgstr ""
+
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down.
+msgctxt "gen.maint.job.filter"
+msgid "Replace the air filter"
+msgstr ""
+
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down: whether the printer's screws are still tight.
+msgctxt "gen.maint.job.tighten"
+msgid "Check the screws"
+msgstr ""
+
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: the last line of the Job drop-down: makes it a text box, for a job that isn't in the list.
+msgctxt "gen.maint.other"
+msgid "Other…"
+msgstr ""
+
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: read out by screen readers: the chevron at the end of the Job text box, which brings the drop-down back.
+msgctxt "gen.maint.to_list"
+msgid "Show the list of jobs"
+msgstr ""
+
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: shown when Add is pressed and no job is chosen in the drop-down.
+msgctxt "gen.maint.need_choice"
+msgid "Choose a job"
+msgstr ""
+
 #. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): the label of a number: how often the job is due.
 msgctxt "gen.maint.every"
 msgid "Every"
@@ -12770,6 +12845,11 @@ msgstr ""
 #. A button of the notification "Maintenance due": opens the list of maintenance reminders.
 msgctxt "srv.set.title.maintenance"
 msgid "Maintenance"
+msgstr ""
+
+#. A button of the notification "Maintenance due": opens the printer maker's own page about maintenance.
+msgctxt "srv.set.title.guide"
+msgid "Maintenance guide"
 msgstr ""
 
 #. A button of a notification: opens the printer's web page.

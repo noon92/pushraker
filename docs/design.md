@@ -397,7 +397,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   No numbers. The preview shows the buttons the notification will have,
   each opening its address in a new tab. Default: as Buttons/links has
   that button; on an error the third is the maker's error page, neither
-  red nor locked. **A template wins over the editor**
+  red nor locked; on Maintenance due the second is the maker's page about
+  maintenance (from the harness) and the third the list of reminders
+  (decided 25 Dec). **A template wins over the editor**
   (`{% set button3 = "mmu" %}`), as it does for the priority.
 - Removing a printer (its box at Save & Apply): offer to download a backup of its settings;
   say plainly what goes with it (its settings, and its harness when no

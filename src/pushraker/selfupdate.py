@@ -131,6 +131,12 @@ tried_file = ""
 tried: Tuple[str, bool] = ("", False)
 # ...taken back by the installer's loader: its reason is in update.log
 _undone = ""
+# Whether it is time to say an update that was taken back (a while after
+# the start: the installer has written why by then), and whether it was
+# said. Until it is, each printer asks at its first ready: one whose
+# settings weren't read yet couldn't say it
+back_due = False
+_back_said = False
 
 
 def load_auto(folder: str) -> None:
@@ -140,6 +146,8 @@ def load_auto(folder: str) -> None:
     notified_file = os.path.join(folder, "update_notified")
     auto = not os.path.exists(auto_file)
     global closed, closed_file, failed, tried_file, tried, _undone
+    global back_due, _back_said
+    back_due = _back_said = False
     tried_file = os.path.join(folder, "update_tried")
     tried, _undone = _read_tried(), ""
     told = os.environ.pop(putback.TOLD, "")
@@ -193,12 +201,20 @@ def forget_tried() -> None:
         pass
 
 
+def back_said() -> None:
+    """The update that was taken back has been said (or there is none, or
+    the printer asked has Pushraker errors off): not again."""
+    global _back_said
+    _back_said = True
+    forget_tried()
+
+
 def taken_back() -> Tuple[str, str]:
     """An update that was in place and that this start found taken back:
     what to say of it in a Pushraker error, and why it was. Two empty
-    texts: none."""
+    texts: none, or said already."""
     version, why = _not_updated()
-    if not version or _installer is not None or \
+    if _back_said or not version or _installer is not None or \
             newer(__version__, version) or version == __version__:
         return "", ""
     key = "srv.upd.back.security" if tried == (version, True) \

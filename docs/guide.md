@@ -340,7 +340,10 @@ jobs, each with how often it is due. When a job is due, Pushraker sends the
 
 To add a job, press **+ Add reminder** and fill in:
 
-- **Job:** what has to be done, for example "Grease the rails".
+- **Job:** what has to be done. The drop-down has common jobs, such as
+  "Grease the rails" and "Tighten the belts". For a job that isn't in it,
+  choose **Other…**, the last line: the drop-down becomes a text box. The
+  arrow at the end of the text box brings the list back.
 - **Every:** how often, in hours of printing. The printer's or the part's
   manual usually says.
 - **Since last done (optional):** the hours the printer has already printed

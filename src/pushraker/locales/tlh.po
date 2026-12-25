@@ -4854,6 +4854,96 @@ msgctxt "gen.maint.name"
 msgid "Job"
 msgstr "Qu'"
 
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.choose"
+msgid "Choose a job"
+msgstr "Qu' yIwIv"
+
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.job.rails"
+msgid "Grease the rails"
+msgstr "tlhegh naQmey yIngoH"
+
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.job.rods"
+msgid "Oil the rods"
+msgstr "naQmey yIngoH"
+
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.job.screws"
+msgid "Grease the lead screws"
+msgstr "'uSmey yIngoH"
+
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.job.belts"
+msgid "Tighten the belts"
+msgstr "baghneQmey yISeH"
+
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.job.clean_nozzle"
+msgid "Clean the nozzle"
+msgstr "ghong yISay'moH"
+
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.job.new_nozzle"
+msgid "Replace the nozzle"
+msgstr "ghong yItam"
+
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.job.gears"
+msgid "Clean the extruder gears"
+msgstr "gho'Ha'mey yISay'moH"
+
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.job.bed"
+msgid "Clean the bed"
+msgstr "raS yISay'moH"
+
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.job.fans"
+msgid "Clean the fans"
+msgstr "SuSmey yISay'moH"
+
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.job.filter"
+msgid "Replace the air filter"
+msgstr "muD Say'moHwI' yItam"
+
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.job.tighten"
+msgid "Check the screws"
+msgstr "'uSmey yI'ol"
+
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.other"
+msgid "Other…"
+msgstr "latlh…"
+
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.to_list"
+msgid "Show the list of jobs"
+msgstr "Qu' tetlh yI'agh"
+
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.need_choice"
+msgid "Choose a job"
+msgstr "Qu' yIwIv"
+
 #. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): the label of a number: how often the job is due.
 # Machine translated.
 #, fuzzy
@@ -17791,6 +17881,12 @@ msgstr "chu'lu'ta' (cherlu'be')"
 msgctxt "srv.set.title.maintenance"
 msgid "Maintenance"
 msgstr "leH"
+
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.title.guide"
+msgid "Maintenance guide"
+msgstr "leH paq"
 
 #. A button of a notification: opens the printer's web page.
 # Machine translated.

@@ -435,6 +435,20 @@ async def test_klipper_shutdown():
             check("...its repeats go on", ok and "Shut down for" in
                   SENT[0][1], SENT)
 
+            # Restarted and shut down again, for another reason, with
+            # the connection away: nothing of it was heard
+            async def again():
+                f.klippy, f.message = "shutdown", "ADC out of range"
+            await w.drop(again)
+            new = [t for r, t in SENT if "ADC out of range" in t]
+            check("another shutdown while the connection was away, in a "
+                  "shutdown that was told: told when it is back",
+                  rids()[:1] == ["shutdown"] and new
+                  and "Shut down for" not in new[0], SENT)
+            await w.drop()
+            check("...once", not [t for r, t in SENT
+                                  if "Shut down for" not in t], SENT)
+
             await f.klipper_restarts()
             await wait_for(lambda: "klipper_restart" in rids() or
                            compat.klippy_state(w.c.server) == "ready", 5)

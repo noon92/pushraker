@@ -65,6 +65,10 @@ class SnapmakerU1(Printer):
                     "flow_calibrate": "flow_calibration"}
     error_index_url = ("https://wiki.snapmaker.com/en/snapmaker_u1/"
                        "troubleshooting/u1_error_codes")
+    # The maker's page about maintenance (Maintenance due's button)
+    maintenance_url = (
+        "https://wiki.snapmaker.com/en/snapmaker_u1/troubleshooting/"
+        "Core_Components_Maintenance_Guide")
     # Mute error codes: a code as the notifications write it (level,
     # module, index, code), also taken without its level
     fault_code_example = "0002-0532-0000-0002"

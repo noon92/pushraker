@@ -300,6 +300,8 @@ class Entry:
             "links": links, "pictures": [], "sends": []}
         self._pics: Dict[str, str] = {}     # source path -> file name
         self._lock = threading.Lock()
+        # Two destinations done at once each write the entry, on threads
+        self.writing = threading.Lock()
 
     @property
     def folder(self) -> str:
@@ -394,19 +396,21 @@ class History:
                 self._open.discard(entry)
         if not self.on:
             return
-        data = dict(entry.data)
-        data["sends"] = sorted(data["sends"], key=lambda s: s.get("name")
-                               or "")
-        try:
-            os.makedirs(entry.folder, exist_ok=True)
-            tmp = os.path.join(entry.folder, "entry.json.part")
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(data, f, default=str)
-            os.replace(tmp, os.path.join(entry.folder, "entry.json"))
-            self._mark(entry.folder, str(data.get("rid") or ""))
-        except OSError:
-            shutil.rmtree(entry.folder, ignore_errors=True)
-            return
+        with entry.writing:
+            data = dict(entry.data)
+            data["sends"] = sorted(data["sends"],
+                                   key=lambda s: s.get("name") or "")
+            try:
+                os.makedirs(entry.folder, exist_ok=True)
+                tmp = os.path.join(entry.folder, "entry.json.part")
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(data, f, default=str)
+                os.replace(tmp, os.path.join(entry.folder, "entry.json"))
+                self._mark(entry.folder, str(data.get("rid") or ""))
+            except OSError:
+                if done:        # (else it is written again, or was before)
+                    shutil.rmtree(entry.folder, ignore_errors=True)
+                return
         if done:
             self.prune()
 
