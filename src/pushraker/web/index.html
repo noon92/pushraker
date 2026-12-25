@@ -818,8 +818,9 @@
         #nt-import-said:not(:empty) { flex: 1 1 100%; }
     }
     /* As wide as its own words, not as its longest line */
-    #nt-example { width: 9.5em; padding-block: 5px; margin-block: 0 6px; margin-inline: 0 6px; }
+    #nt-example { width: 9.5em; padding-block: 5px; margin-block: 0 6px; margin-inline: 14px 6px; }
     @supports (field-sizing: content) { #nt-example { width: auto; field-sizing: content; } }
+    @media (max-width: 700px) { #nt-example { margin-inline: auto 7px; } }     /* at the right, under Edit */
     .nt-add .nt-data-btn { margin-block: 0 6px; margin-inline: 0 6px; }   /* apart, also when they wrap */
     tr.nt-topic-bad, tr.nt-bad { outline: 2px solid var(--error); outline-offset: -2px; }
     input.nt-bad, select.nt-bad, input.nt-live-bad, select.nt-live-bad,
@@ -3263,7 +3264,7 @@ window.Restore = {
                 <td class="nt-c nt-col-push" data-st="c:${id}"></td>
             </tr>`;
         }).join('') + (customsKept().length < max
-            ? '<tr class="nt-add"><td colspan="3"><button type="button" class="btn btn-secondary nt-data-btn" id="nt-add-custom">' + TH('custom.js1.add') + '</button> ' + exampleMenu() + ' <button type="button" class="btn btn-secondary nt-data-btn" id="nt-import-custom">' + TH('custom.js1.import') + '</button> <span class="bk-status" id="nt-import-said" role="status"></span></td></tr>' : '');
+            ? '<tr class="nt-add"><td colspan="3"><button type="button" class="btn btn-secondary nt-data-btn" id="nt-add-custom">' + TH('custom.js1.add') + '</button> <button type="button" class="btn btn-secondary nt-data-btn" id="nt-import-custom">' + TH('custom.js1.import') + '</button> ' + exampleMenu() + ' <span class="bk-status" id="nt-import-said" role="status"></span></td></tr>' : '');
         const rows = el('nt-crows');
         nameRows(rows);
         stFill(rows);

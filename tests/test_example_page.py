@@ -30,7 +30,7 @@ EDITOR = """() => [document.getElementById('pr-cname').value,
     document.getElementById('pr-data-text').value,
     document.getElementById('pr-repeat').value,
     [...document.querySelectorAll('#pr-data .pr-bad')].length]"""
-ROW = """['nt-add-custom', 'nt-example', 'nt-import-custom'].map(i => {
+ROW = """['nt-add-custom', 'nt-import-custom', 'nt-example'].map(i => {
     const r = document.getElementById(i).getBoundingClientRect();
     return [r.left, r.right, r.top, r.bottom].map(Math.round); })"""
 
@@ -59,13 +59,15 @@ def test_u1(url, p):
         I.tab(pg, "custom")
         shot(pg, "examples-tab-1200")
         got = pg.evaluate(OPTIONS)
-        check("Load example, then the ten, none greyed out",
-              got[0][1] == "Load example" and len(got) == 11
-              and not any(o[2] for o in got), got)
-        a, x, i = pg.evaluate(ROW)
-        check("the three on one line, level", abs(a[2] - x[2]) <= 1
-              and abs(a[3] - x[3]) <= 1 and a[1] < x[0] and x[1] < i[0]
-              and i[2] == a[2], (a, x, i))
+        check("Load example, then the ten, and Obico's greyed out without its plugin",
+              got[0][1] == "Load example" and len(got) == 12
+              and [o[0] for o in got if o[2]] == ["obico"], got)
+        got = [o for o in got if not o[2]]
+        a, i, x = pg.evaluate(ROW)
+        check("the three on one line, level, Load example last and a bit "
+              "apart", abs(a[2] - x[2]) <= 1 and abs(a[3] - x[3]) <= 1
+              and a[1] < i[0] and i[2] == a[2]
+              and i[0] - a[1] < x[0] - i[1] < 40, (a, i, x))
         for ident, label, _off in got[1:]:
             load(pg, ident)
             name, when, title, text, _r, bad = pg.evaluate(EDITOR)
@@ -97,6 +99,16 @@ def test_u1(url, p):
                   m[1] <= n[0] or m[3] <= n[2]
                   for m, n in zip(boxes, boxes[1:])), boxes)
         shot(pg, "examples-tab-390")
+        for width in (390, 360):
+            pg.set_viewport_size({"width": width, "height": 844})
+            pg.wait_for_timeout(200)
+            a, i, x = pg.evaluate(ROW)
+            edge = pg.evaluate("document.querySelector('.nt-add')"
+                               ".getBoundingClientRect().right")
+            check(f"at {width} px: one line, Load example at the right",
+                  abs(a[2] - x[2]) <= 1 and i[2] == a[2] and i[1] < x[0]
+                  and edge - x[1] < 16, (a, i, x, edge))
+        pg.set_viewport_size({"width": 390, "height": 844})
         load(pg, "nozzle")
         shot(pg, "example-nozzle-390")
         close(pg)
@@ -118,7 +130,7 @@ def test_p1s(url, p):
     try:
         pg = opened(b, url, 1200)
         I.tab(pg, "custom")
-        off = [o for o in pg.evaluate(OPTIONS) if o[2]]
+        off = [o for o in pg.evaluate(OPTIONS) if o[2] and o[0] != "obico"]
         check("only the chamber's is greyed out, with why", off == [[
             "chamber", "The chamber has been above 60° for 3 minutes "
             "(no chamber sensor)", True]], off)
