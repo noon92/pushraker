@@ -2859,12 +2859,14 @@ window.Restore = {
     // For a screen reader, by the words already beside them: a setting in a
     // notification's row is named by its line, Edit and ✕ by the
     // notification too
+    const rowName = tr => [...tr.querySelectorAll('.nt-name, .nt-name ~ select, .nt-icon + select')].map((x, i) =>
+        x.id || (x.id = `nr-${tr.dataset.row || 'c' + tr.dataset.crow}-n${i}`));
     function nameRows(box) {
         const id = (x, name) => x.id || (x.id = name);
         box.querySelectorAll('tr').forEach(tr => {
             const row = tr.dataset.row || (tr.dataset.crow ? 'c' + tr.dataset.crow : '');
             if (!row) return;
-            const own = [...tr.querySelectorAll('.nt-name, .nt-name ~ select, .nt-icon + select')].map((x, i) => id(x, `nr-${row}-n${i}`));
+            const own = rowName(tr);
             tr.querySelectorAll('.nt-sub').forEach((line, i) => line.querySelectorAll('input, select').forEach(x => {
                 if (!x.labels.length && !x.hasAttribute('aria-label')) x.setAttribute('aria-labelledby', id(line, `nr-${row}-l${i}`));
             }));
@@ -5770,6 +5772,8 @@ window.Restore = {
     function stHeads() {
         const live = liveDests();
         document.querySelectorAll('.nt-st-h').forEach(th => { th.textContent = live.length === 1 ? live[0].name : T('dest.js2.sendto.head'); });
+        // (and beside each checkbox: it may have been renamed since)
+        if (live.length === 1) document.querySelectorAll('.st-one .st-name').forEach(n => { n.textContent = live[0].name; });
     }
     function stFill(root) {
         const live = liveDests();
@@ -5779,14 +5783,19 @@ window.Restore = {
         if (tbl) tbl.classList.toggle('st-single', live.length === 1);
         root.querySelectorAll('td[data-st]').forEach(td => {
             const key = td.dataset.st;
+            // For a screen reader: the notification, then the destination
+            // (or how many)
+            const named = (x, last) => { last.id = 'st-' + key.replace(':', ''); x.setAttribute('aria-labelledby', [...rowName(td.parentNode), last.id].join(' ')); };
             if (live.length === 1) {
                 td.innerHTML = `<label class="st-one"><span class="st-name">${esc(live[0].name)}</span><input type="checkbox"${toOf(key).includes(live[0].id) ? ' checked' : ''}></label>`;
+                named(td.querySelector('input'), td.querySelector('.st-name'));
                 td.querySelector('input').onchange = e => {
                     const ids = toOf(key).filter(x => x !== live[0].id);
                     setTo(key, e.target.checked ? ids.concat(live[0].id) : ids);
                 };
             } else if (live.length) {
                 td.innerHTML = `<span class="st-dd"><button type="button" class="st-btn"><span class="st-lab">${stLabel(key)}</span> ▾</button></span>`;
+                named(td.querySelector('.st-btn'), td.querySelector('.st-lab'));
                 td.querySelector('.st-btn').onclick = e => { e.stopPropagation(); stMenu(td.firstChild, key); };
             } else td.innerHTML = '';
         });
@@ -5895,6 +5904,14 @@ window.Restore = {
             stOpen = menu;
         };
     }
+    // For a screen reader: a row's button and box in the Destinations and
+    // Printers tables, by the row's name (id, on it) and what they are
+    function nameCells(tr, id) {
+        tr.querySelectorAll('.st-btn, input[data-chan-dest]').forEach((x, i) => {
+            x.id = `${id}-${i}`;
+            x.setAttribute('aria-labelledby', `${id} ${x.id}`);
+        });
+    }
     function afterBulk() { stRefresh(); dpRender(); renderDestNav(); markDirty(); }
     function chanCell(cell, pg, d, placeholder) {
         const label = (state.meta.channel_labels || {})[d.type];
@@ -5902,6 +5919,7 @@ window.Restore = {
         const inp = document.createElement('input');
         inp.className = 'nt-input';
         const optional = CHANNEL_OPTIONAL.includes(d.type);
+        inp.setAttribute('aria-label', placeholder || label);
         inp.placeholder = optional ? T('dest.js2.chan.optional', { what: placeholder || label }) : (placeholder || label);
         // (the System notifications have none of their own: this printer's,
         // which is what is used; it isn't theirs until it is changed)
@@ -6015,11 +6033,12 @@ window.Restore = {
         el('gd-wrap').hidden = !live.length;
         if (t.contains(document.activeElement)) return;     // typing in it
         t.innerHTML = `<thead><tr><th>${TH('gen.js2.dest.head')}</th><th class="c">${TH('gen.js2.dest.notifications')} ${infoButton(TIP_COUNT)}</th><th class="ch">${TH('gen.js2.dest.channel')} ${infoButton(T('gen.js2.dest.channel.tip'))}</th></tr></thead><tbody></tbody>`;
-        live.forEach(d => {
+        live.forEach((d, i) => {
             const tr = document.createElement('tr');
-            tr.innerHTML = `<td>${esc(d.name)}</td><td class="c"></td><td></td>`;
+            tr.innerHTML = `<td id="gd-n${i}">${esc(d.name)}</td><td class="c"></td><td></td>`;
             countMenu(tr.children[1], pg, d);
             chanCell(tr.children[2], pg, d);
+            nameCells(tr, 'gd-n' + i);
             t.tBodies[0].append(tr);
         });
         wireTips(t);
@@ -6034,7 +6053,7 @@ window.Restore = {
         const ids = window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(p => p.id)
             .sort((a, b) => String(printerName(a)).localeCompare(String(printerName(b)))) : [''];
         t.innerHTML = `<thead><tr><th>${TH('dest.js2.table.printer')}</th><th class="c">${TH('dest.js2.table.notifications')} ${infoButton(TIP_COUNT)}</th>${label ? `<th class="ch">${esc(label)} ${infoButton(chanTip(d.type))}</th>` : '<th></th>'}</tr></thead><tbody></tbody>`;
-        ids.forEach(pid => {
+        ids.forEach((pid, i) => {
             const pg = pageOf(pid);
             if (!pg) {
                 // Every printer has its row: one still loading, or one
@@ -6048,10 +6067,11 @@ window.Restore = {
             const tr = document.createElement('tr');
             // Green: some notification of this printer goes here; yellow: none
             const used = pg.keys.some(k => pg.to(k).includes(d.id));
-            tr.innerHTML = `<td><span class="dp-dot ${used ? 'on' : 'off'}" title="${used ? TH('dest.js2.table.used') : TH('dest.js2.table.unused')}"></span>${esc(pg.name)}</td><td class="c"></td><td></td>`;
+            tr.innerHTML = `<td><span class="dp-dot ${used ? 'on' : 'off'}" title="${used ? TH('dest.js2.table.used') : TH('dest.js2.table.unused')}"></span><span id="dp-n${i}">${esc(pg.name)}</span></td><td class="c"></td><td></td>`;
             countMenu(tr.children[1], pg, d);
             tr.children[1].dataset.dpPrinter = pg.keys.some(k => pg.to(k).includes(d.id)) ? 'some' : 'none';
             chanCell(tr.children[2], pg, d, label);
+            nameCells(tr, 'dp-n' + i);
             t.tBodies[0].append(tr);
         });
         // The system notifications (Pushraker's errors and its updates):
@@ -6065,9 +6085,10 @@ window.Restore = {
             gap.className = 'dp-gap';
             gap.innerHTML = '<td colspan="3"><div></div></td>';
             const tr = document.createElement('tr');
-            tr.innerHTML = '<td>' + TH('dest.js2.table.system.row') + '</td><td class="c"></td><td></td>';
+            tr.innerHTML = '<td id="dp-nsys">' + TH('dest.js2.table.system.row') + '</td><td class="c"></td><td></td>';
             countMenu(tr.children[1], sys, d);
             chanCell(tr.children[2], sys, d, label);
+            nameCells(tr, 'dp-nsys');
             t.tBodies[0].append(gap, tr);
         }
         wireTips(t);
