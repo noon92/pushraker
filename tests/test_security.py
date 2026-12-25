@@ -338,6 +338,12 @@ async def test_other_sites_page():
     check("the page is served with the script that sends the key, before "
           "any other", "<head><script>" in page.replace("\n", "")
           and "page_key" in page[:page.index("</script>")], page[:200])
+    first = page[:page.index("</script>")]
+    check("...and the one that shows only a link when another site has "
+          "the page in a frame (Moonraker sends no header for that)",
+          "window.top" in first and "pushraker-by-itself" in first
+          and first.index("window.top") < first.index("page_key"),
+          first[:300])
     # Every endpoint that changes something goes through the check
     evil = {"Host": "printer.local:7125", "User-Agent": BROWSER,
             "Origin": "http://evil.example"}

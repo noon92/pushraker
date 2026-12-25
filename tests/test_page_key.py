@@ -55,10 +55,18 @@ class Stand(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         SEEN.append(("GET", self.path, self.headers.get("X-Api-Key")))
         path = self.path.split("?")[0]
-        if path == "/":
+        if path == "/frame":
+            # (a page that shows the address given, as another site would)
+            self._send(200, "<html><body><iframe id='f' src='%s'></iframe>"
+                       "</body></html>" % self.path.partition("?")[2],
+                       "text/html")
+        elif path == "/":
             self._send(200, door.in_page(
-                "<html><head><title>t</title></head><body></body></html>"),
-                "text/html")
+                "<html><head><title>t</title></head><body>"
+                "<button id='save'>Save</button><script>"
+                "setTimeout(function () { var m = document.createElement("
+                "'button'); m.id = 'later'; document.body.appendChild(m); "
+                "}, 50);</script></body></html>"), "text/html")
         elif path.endswith("/server/pushraker/status"):
             self._send(200, json.dumps({"result": {"page_key": KEY[0]}}))
         elif path == "/api/printers":
@@ -189,6 +197,54 @@ def run(p, url):
         b.close()
 
 
+SHOWN = """() => new Promise(done => setTimeout(() => done([
+    ['save', 'later'].map(id => { const e = document.getElementById(id);
+        return !!e && getComputedStyle(e).display !== 'none'; }),
+    [...document.querySelectorAll('a.pushraker-by-itself')].map(
+        a => [a.href, a.target, a.textContent])]), 300))"""
+
+
+def run_framed(p, url, other):
+    """url: the page; other: the same computer on another port."""
+    print("Another site can't show the page in a frame and lead clicks "
+          "onto it")
+    port = url.rsplit(":", 1)[1].strip("/")
+    b = browser(p)
+    try:
+        pg = b.new_page()
+        pg.goto(url)
+        check("opened by itself: the page as it is",
+              pg.evaluate(SHOWN) == [[True, True], []], pg.evaluate(SHOWN))
+
+        def framed(by):
+            pg.goto(f"{by}/frame?{url}")
+            frame = pg.frame_locator("#f")
+            frame.locator("body").wait_for(state="attached")
+            return pg.frames[1].evaluate(SHOWN)
+        got = framed(f"http://localhost:{port}")
+        check("in a frame of another site: nothing of the page, only a "
+              "link that opens it by itself",
+              got == [[False, False], [[url, "_blank", url]]], got)
+        got = framed(url.rstrip("/"))
+        check("in a frame of its own address: as it is",
+              got == [[True, True], []], got)
+        got = framed(other)
+        check("in a frame of the same computer on another port (the "
+              "printer's web interface): as it is",
+              got == [[True, True], []], got)
+        # (a site that hides where its frame is shown from)
+        pg.goto(f"http://localhost:{port}/")
+        pg.set_content(
+            "<meta name='referrer' content='no-referrer'><iframe id='f' "
+            f"referrerpolicy='no-referrer' src='{url}'></iframe>")
+        pg.frame_locator("#f").locator("body").wait_for(state="attached")
+        got = pg.frames[1].evaluate(SHOWN)
+        check("...and of one that doesn't say where it is from",
+              got[0] == [False, False] and len(got[1]) == 1, got)
+    finally:
+        b.close()
+
+
 def main():
     try:
         from playwright.sync_api import sync_playwright
@@ -197,6 +253,8 @@ def main():
         return 0
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Stand)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
+    srv2 = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Stand)
+    threading.Thread(target=srv2.serve_forever, daemon=True).start()
     try:
         with sync_playwright() as p:
             try:
@@ -205,8 +263,11 @@ def main():
                 print(f"skipped: no Chrome or Chromium ({e})")
                 return 0
             run(p, f"http://127.0.0.1:{srv.server_address[1]}/")
+            run_framed(p, f"http://127.0.0.1:{srv.server_address[1]}/",
+                       f"http://127.0.0.1:{srv2.server_address[1]}")
     finally:
         srv.shutdown()
+        srv2.shutdown()
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0
 
