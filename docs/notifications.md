@@ -428,6 +428,12 @@ button opens Snapmaker's list of
 [U1 error codes ↗](https://wiki.snapmaker.com/en/snapmaker_u1/troubleshooting/u1_error_codes).
 Bambu Lab printers also send their own fault codes and text.
 
+A fault you don't want to hear about can be muted by its code: enter the
+code under **Mute error codes** on the printer's **General** tab. A
+muted code sends no Error or Warning notification. A print that pauses
+or is cancelled because of the fault is still reported, with the code.
+See [Mute error codes](guide.md#mute-error-codes).
+
 ### Power loss recovery
 
 - The notification carries a picture of the print as the camera sees it
@@ -573,6 +579,10 @@ See [Incoming notifications](incoming.md).
   buttons, and fault notifications also carry an **Error page** button.
   You choose the buttons on each printer's
   [Buttons/links](buttons-links.md) tab.
+- **Mute this print:** the notifications about the print that is
+  running can be stopped from the printer's **General** tab, or from a
+  **Mute this print** button on a notification. Faults still arrive. See
+  [Mute this print](guide.md#mute-this-print).
 - **Long messages** are split into several to fit the destination's
   limit. A toolhead's lines are never split across two messages.
 - **A picture that a service refuses** never holds the text up. Slack,

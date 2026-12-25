@@ -1756,6 +1756,48 @@ async def run_tests():
                                   json={"key": "nope"})
             check("...but not the incoming webhooks (their own keys)",
                   r.status == 401 and "unknown key" in await r.text())
+            # Mute this print, from a notification's button: opened on a
+            # phone that isn't logged in; the print's key is the lock
+            mc = host.printers["u1-martha"].component
+            ps_was = dict(mc._status["print_stats"])
+            mc._status["print_stats"].update(state="printing",
+                                             filename="Benchy.gcode")
+            mc._mute_new("Benchy.gcode")
+            mkey = mc._mute["key"]
+            r = await client.get("/p/u1-martha/server/pushraker/mute_print"
+                                 f"?k={mkey}", allow_redirects=False)
+            text = await r.text()
+            check("...nor the Mute this print page of a running print: "
+                  "shown, and nothing muted by opening it",
+                  r.status == 200 and 'id="go"' in text and "Benchy" in text
+                  and r.content_type == "text/html"
+                  and not mc._mute["muted"], (r.status, text[-200:]))
+            r = await client.get("/p/u1-martha/server/pushraker/mute_print"
+                                 "?k=" + "0" * 32, allow_redirects=False)
+            text = await r.text()
+            check("...with another key it names no printer and no file",
+                  r.status == 200 and 'id="go"' not in text
+                  and "Benchy" not in text and "Martha" not in text,
+                  (r.status, text[-200:]))
+            r = await client.post("/p/u1-martha/server/pushraker/mute_press",
+                                  json={"key": "0" * 32, "mute": True})
+            check("...and its button does nothing", r.status == 410
+                  and not mc._mute["muted"], r.status)
+            r = await client.post("/p/u1-martha/server/pushraker/mute_press",
+                                  json={"key": mkey, "mute": True})
+            d = await r.json()
+            check("...the page's button mutes with the print's key",
+                  r.status == 200 and d["result"] == {"muted": True}
+                  and mc._mute["muted"], (r.status, d))
+            r = await client.post("/p/u1-martha/server/pushraker/mute",
+                                  json={"mute": False})
+            check("...muting without the key needs the password",
+                  r.status == 401 and mc._mute["muted"], r.status)
+            mc._mute = None
+            pn_mute = sys.modules["pushraker.mute"]
+            pn_mute.save(mc._mute_path, None)
+            mc._status["print_stats"].clear()
+            mc._status["print_stats"].update(ps_was)
             r = await client.post("/login", data={"password": "wrong"},
                                   allow_redirects=False)
             check("a wrong password: refused", r.status == 401)
@@ -3026,9 +3068,22 @@ async def test_diagnostics():
                   and res["rows"]["complete"]["priority"] == "high",
                   (res.get("name"), (res.get("rows") or {}).get("complete")))
             relayed = sorted(p.client.requests)
-            check("...and nothing but settings and test relayed",
-                  relayed == ["get_config", "post_config", "test"]
+            check("...and nothing but settings, test and Mute this print "
+                  "relayed",
+                  relayed == ["get_config", "get_mute", "post_config",
+                              "post_mute", "test"]
                   and 80 not in fake.relayed, relayed)
+            # Mute this print for a Home Assistant or a phone shortcut,
+            # through the printer's Moonraker
+            for ws in fake.ws:
+                if not ws.closed:
+                    await ws.send_json({"jsonrpc": "2.0", "method":
+                                        "get_mute", "params": {}, "id": 81})
+            await wait_for(lambda: 81 in fake.relayed, 5)
+            res = (fake.relayed.get(81) or {}).get("result")
+            check("a relayed get_mute says whether a print is muted",
+                  isinstance(res, dict) and res.get("muted") is False
+                  and "printing" in res, fake.relayed.get(81))
             # HelixScreen: added and removed on the user's say-so
             url = f"/p/{pid}/server/pushraker/screen"
             r = await client.get(url)
