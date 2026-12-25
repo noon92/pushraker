@@ -386,9 +386,10 @@ def test_printer_page(p):
                            ".querySelectorAll('#px-list .px-gear')].map(g => "
                            "[g.dataset.id, !!g.parentNode.querySelector("
                            "'.px-dot')]))")
-        check("no dot beside FFmpeg, which serves every printer; the others "
-              "have theirs", dots.pop("ffmpeg", None) is False
-              and dots and all(dots.values()), dots)
+        check("no dot beside FFmpeg and CodeMirror, which serve every "
+              "printer; the others have theirs",
+              dots.pop("ffmpeg", None) is False
+              and dots.pop("codemirror", None) is False and dots and all(dots.values()), dots)
         shot(pg, "04-ffmpeg", "#px-list .px-gear[data-id=ffmpeg]")
 
         # The macros' line, where it has no place

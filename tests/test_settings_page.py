@@ -1752,9 +1752,12 @@ def serve_standalone():
     import asyncio
     import tempfile
     sys.path.insert(0, HERE)
+    import codemirror_files
     import test_standalone as S
     from aiohttp.test_utils import TestClient, TestServer
     from pushraker.standalone import host
+    codemirror_files.apart(host.extensions.REGISTRY,
+                           codemirror_files.github())
 
     async def run():
         client = TestClient(TestServer(host.Host(tempfile.mkdtemp()).app()))

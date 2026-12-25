@@ -12,7 +12,7 @@ plugins/<id>/); extensions.json, built into each release
 (tools/catalog.py), lists them with what they match and their files'
 checksums. One a printer needs is downloaded from the repository at this
 version's release tag and checked against those checksums before it is
-written, the same way CodeMirror is (component.CODEMIRROR).
+written.
 
 Third-party ones install from a GitHub repository by hand, at the user's
 own risk: there is no checksum to hold them to.
@@ -102,6 +102,9 @@ RESERVED = {"third_party"}
 MAX_UNPACKED = 20 * 1024 * 1024
 # A third-party repository's download, at most
 MAX_REPO_BYTES = 5 * 1024 * 1024
+# An official one with more than this to download says how far it is
+# (Registry.downloading); a smaller one is there at once
+SHOWN_FROM = 200 * 1024
 # Files and folders in one (thousands of empty ones are a few KB packed)
 MAX_ENTRIES = 5000
 # Where an official extension's "docs" (a page and anchor) are
@@ -350,6 +353,11 @@ class Registry:
         # A download that just failed (when, why): not tried again by
         # the next printer that was waiting for it
         self._dl_failed: Dict[str, Tuple[float, str]] = {}
+        # A large one being downloaded: how much of it is here, 0 to 1
+        self.downloading: Dict[str, float] = {}
+        # Folders an extension had before it was one (codemirror.take_over):
+        # they go with it
+        self.former: Dict[str, Set[str]] = {}
         # Packages that failed to install: not tried again before this
         self._req_retry: Dict[str, float] = {}
         # Runs pip (the tests replace it)
@@ -820,8 +828,8 @@ class Registry:
                 try:
                     with (self.opener or urllib.request.urlopen)(
                             url, timeout=TIMEOUT) as r:
-                        body = r.read(int(entry.get("size") or 0) * 2
-                                      + 65536)
+                        body = self._read(ext_id, r,
+                                          int(entry.get("size") or 0))
                 except urllib.error.HTTPError as e:
                     if e.code == 404:
                         log.debug("not there (404): %s", url)
@@ -845,8 +853,8 @@ class Registry:
                     try:
                         with (self.opener or urllib.request.urlopen)(
                                 url, timeout=TIMEOUT) as r:
-                            body = r.read(int(entry.get("size") or 0) * 2
-                                          + 65536)
+                            body = self._read(ext_id, r,
+                                              int(entry.get("size") or 0))
                         if hashlib.sha256(body).hexdigest() == digest:
                             data = body
                     except Exception:
@@ -867,6 +875,24 @@ class Registry:
         if program is not None:
             got[program[0]] = program[1]
         return got, program
+
+    def _read(self, ext_id: str, r: Any, size: int) -> bytes:
+        """One file of an extension of this size in all, no more than an
+        honest one has; how far it is noted when that takes a while."""
+        most = size * 2 + 65536
+        if size < SHOWN_FROM:
+            return bytes(r.read(most))
+        body = b""
+        try:
+            while len(body) < most:
+                piece = r.read(min(16384, most - len(body)))
+                if not piece:
+                    break
+                body += piece
+                self.downloading[ext_id] = min(1., len(body) / size)
+        finally:
+            self.downloading.pop(ext_id, None)
+        return body
 
     def _build(self, ext_id: str, entry: Dict[str, Any],
                lines: List[str]) -> Tuple[str, bytes]:
@@ -946,6 +972,14 @@ class Registry:
             os.chmod(os.path.join(self._official_dir(ext_id) or "",
                                   program[0]), 0o755)
         self.forget(ext_id)
+
+    def put(self, ext_id: str, files: Dict[str, bytes]) -> None:
+        """An official extension from files that are here already, with
+        their checksums (AS_INSTALLED): an earlier version of it."""
+        with self._lock:
+            self._set_declined(ext_id, False)
+            self._write(self._official_dir(ext_id), files)
+            self.forget(ext_id)
 
     def _write(self, dest: Optional[str], files: Dict[str, bytes]) -> None:
         if not dest:
@@ -1695,6 +1729,8 @@ class Registry:
         if (self.catalog.get(ext_id) or {}).get("kind") == "plugin":
             self._set_declined(ext_id, True)
         self._forget_versions(ext_id)
+        for d in self.former.pop(ext_id, ()):
+            shutil.rmtree(d, ignore_errors=True)
         for d in (self._official_dir(ext_id), self._third_dir(ext_id)):
             if d and ext_id and ID_RE.match(ext_id):
                 shutil.rmtree(d + ".old", ignore_errors=True)

@@ -11,6 +11,10 @@ a file (docs/translating.md).
 
 SERVE_PRINTER=bambu: a stand-in Bambu Lab P1S with an AMS, in place of the
 U1 (bambu_no_ams: without one).
+
+The CodeMirror plugin isn't installed at first, and installs from this
+checkout. SERVE_CODEMIRROR=before: left by a version from before it was a
+plugin, and no network. /test/printing?on=1 (on=): the printer prints.
 """
 
 import asyncio
@@ -23,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.argv = sys.argv[:1] + sys.argv[1:2]
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import codemirror_files  # noqa: E402
 import test_pushraker as T  # noqa: E402  (sets up the stand-in Moonraker)
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 7813
@@ -100,28 +105,17 @@ async def make():
         T.Webcam("nozzle", f"http://127.0.0.1:{PORT}/webcam/nozzle.jpg", "/webcam2/webrtc")])}
     data = os.path.join(T.WORK, "data")
     os.makedirs(os.path.join(data, "config"), exist_ok=True)
+    old = os.environ.get("SERVE_CODEMIRROR") == "before"
+    codemirror_files.apart(T.pn.extensions.REGISTRY, codemirror_files.github(
+        lambda: old, lambda: float(os.environ.get("SERVE_SLOW") or 0)))
+    if old:
+        codemirror_files.before(os.path.join(data, "pushraker", "codemirror"))
     c = T.pn.PushNotifications(T.Config(server, dict(name="U1-martha")))
     await server.handlers["server:klippy_ready"]()
     c._ace_on = True
     T.pn.obicomod.LINK.attach(c._obico)
     return server, c
 
-
-def local_codemirror(self, log=None):
-    """CodeMirror from this checkout's codemirror/ folder (no download)."""
-    import shutil as sh
-    js, info = self._cm_paths()
-    if log is not None:
-        log.append("Copying from this checkout's codemirror/ (test server)")
-    os.makedirs(self._cm_dir, exist_ok=True)
-    sh.copy(os.path.join(HERE, "..", "codemirror", T.pn.CODEMIRROR["file"]),
-            js)
-    with open(info, "w") as f:
-        json.dump({"version": T.pn.CODEMIRROR["version"],
-                   "sha256": T.pn.CODEMIRROR["sha256"]}, f)
-
-
-T.pn.PushNotifications._cm_download_sync = local_codemirror
 
 LOOP = asyncio.new_event_loop()
 threading.Thread(target=LOOP.run_forever, daemon=True).start()
@@ -159,6 +153,10 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, open(os.path.join(
                 HERE, "..", "src", "pushraker", "web", "sample-render.jpg"),
                 "rb").read(), "image/jpeg")
+        if path == "/test/printing":
+            COMP._status.setdefault("print_stats", {})["state"] = \
+                "printing" if self.path.endswith("on=1") else "standby"
+            return self._send(200, {})
         if path.startswith("/server/") or path.startswith("/machine/"):
             from urllib.parse import parse_qsl, urlsplit
             args = dict(parse_qsl(urlsplit(self.path).query))
