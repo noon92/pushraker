@@ -107,6 +107,10 @@ recovery, the model preview and the time left all work.
 - Layer notifications need layer information in the file. Turn on
   layer information in your slicer.
 - Camera pictures need a camera that is set up in Moonraker.
+- **Turn on light for pictures** (experimental) turns on the printer's
+  own light while the camera takes a picture. It hasn't been tested on a
+  Flashforge printer yet. See
+  [Turn on light for pictures](../guide.md#turn-on-light-for-pictures).
 
 These aren't available on these printers: error codes, manual
 calibrations and drivers running hot.

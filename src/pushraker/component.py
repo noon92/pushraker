@@ -940,6 +940,12 @@ LIGHT_AHEAD_MAX = 180.
 # most this long, looked at this often
 LIGHT_PIN_WAIT = 2.5
 LIGHT_PIN_LOOK = .1
+# A light that isn't Klipper's: how long its answer may take, to a question
+# and to a command. None: no picture asks for it again for LIGHT_DEAF, so
+# that they don't all come later (putting it back is always tried)
+LIGHT_OWN_ASK = 1.5
+LIGHT_OWN_SET = 2.5
+LIGHT_DEAF = 600.
 # Macros to bring up to date, with the printer printing: looked at again
 # this often
 MACROS_EVERY = 3600.
@@ -2786,6 +2792,7 @@ class PushNotifications:
         self._light = lights.PictureLight(
             lambda: self.printer.light(), self._light_ask, self._light_send,
             lambda: self.printer.light_by_client or
+            self.printer.light_by_harness or
             self.printer.light_direct and self._light_request,
             self._light_free, self._light_ready, self._spawn, self._light_keep,
             lambda: lights.load(self._light_path), self._light_config)
@@ -2794,6 +2801,7 @@ class PushNotifications:
         # The printer's own request for the light is there (looked up:
         # _light_probe); until that's known, SET_LED
         self._light_request = self._light_looked = False
+        self._light_deaf = 0.
         self._ahead: Optional[asyncio.Event] = None
         self._ahead_next: Optional[float] = None
         self._ahead_said = ""
@@ -3005,7 +3013,8 @@ class PushNotifications:
                           picture_light=bool(self.printer.light()),
                           # (only for the line under the light's setting)
                           mmu=bool(getattr(self.printer, "mmu_mods", None))
-                          and not self.printer.light_by_client,
+                          and not self.printer.light_by_client
+                          and not self.printer.light_by_harness,
                           own_spools=self._knows_spools(),
                           spool_notes=self.printer.spool_notes(self._status)
                           if self._knows_spools() else {},
@@ -9629,6 +9638,7 @@ class PushNotifications:
         if wanted is None:
             wanted = bool((self.settings or {}).get("picture_light"))
         return wanted and bool(self.printer.light()) and \
+            time.monotonic() >= self._light_deaf and \
             not getattr(self, "_closed", False) and self._light_ready()
 
     def _light_ready(self) -> bool:
@@ -9675,18 +9685,52 @@ class PushNotifications:
         return self._same_host[host]
 
     async def _light_ask(self, name: str) -> Any:
-        if lights.is_pin(name):
-            value = (await self._query({name: ["value"]})
-                     ).get(name, {}).get("value")
-            return None if value is None else [[0., 0., 0., value]]
-        return (await self._query({name: ["color_data"]})
-                ).get(name, {}).get("color_data")
+        own = self._light_own_read(name)
+        if own is not None:
+            try:
+                value = await asyncio.wait_for(own, LIGHT_OWN_ASK)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                self._light_silent(name, e)
+                return None
+        else:
+            got = (await self._query({name: ["color_data", "value"]})
+                   ).get(name) or {}
+            if got.get("color_data") is not None:
+                return got["color_data"]
+            value = got.get("value")
+        return None if value is None else [[0., 0., 0., float(value)]]
+
+    def _light_own_read(self, name: str) -> Any:
+        """Asking a light that is in no object: the harness's or the
+        connector's coroutine."""
+        if self.printer.light_by_harness:
+            return self.printer.light_read()
+        read = getattr(getattr(self.server, "client", None), "read_light",
+                       None) if self.printer.light_by_client else None
+        return read(name) if read is not None else None
+
+    def _light_silent(self, name: str, e: BaseException) -> None:
+        self._light_deaf = time.monotonic() + LIGHT_DEAF
+        logging.info("[pushraker] the light for pictures (%s) doesn't "
+                     "answer (%s: %s): pictures without it for %d minutes",
+                     name, type(e).__name__, i18n.in_english(e),
+                     LIGHT_DEAF / 60)
 
     async def _light_config(self, name: str) -> Any:
         """Read once after each start of Klipper (ahead: _light_look): the
         whole configuration comes with it."""
+        if self.printer.light_by_harness:
+            return lights.SWITCH
         if self.printer.light_by_client:
-            return None
+            # (an object with colours is the connector's to explain)
+            own = hasattr(getattr(self.server, "client", None), "read_light")
+            return lights.SWITCH if own or (await self._query(
+                {name: ["value"]})).get(name, {}).get("value") is not None \
+                else None
+        if not lights.is_led(name) and not lights.is_pin(name):
+            return lights.SWITCH
         if name not in self._light_section:
             got = ((await self._query({"configfile": ["settings"]})
                     ).get("configfile") or {}).get("settings")
@@ -9697,8 +9741,19 @@ class PushNotifications:
 
     async def _light_send(self, name: str, want: lights.Colors) -> None:
         client = getattr(self.server, "client", None)
-        if self.printer.light_by_client:
-            await client.set_light(name, want)
+        on = max(want[0]) > .5
+        if self.printer.light_by_client or self.printer.light_by_harness:
+            try:
+                if self.printer.light_by_client:
+                    await client.set_light(name, want)
+                else:
+                    await asyncio.wait_for(self.printer.light_set(on),
+                                           LIGHT_OWN_SET)
+            except asyncio.TimeoutError as e:
+                if any(max(c) > .5 for c in want):
+                    self._light_silent(name, e)
+                raise
+            self._light_deaf = 0.
             return
         if self.printer.light_direct and self._light_request and \
                 client is not None:
@@ -9716,20 +9771,29 @@ class PushNotifications:
         if lights.is_pin(name):
             await gcode(lights.pin_script(
                 name, want, await self._light_config(name)))
-            await self._light_pin_there(name, want)
+            await self._light_there(name, want)
+            return
+        if not lights.is_led(name):
+            text = self.printer.light_gcode(name, on)
+            if not text:
+                raise RuntimeError("the harness has no G-code for it")
+            await gcode(text)
+            await self._light_there(name, want)
             return
         await gcode(lights.script(name, want))
 
-    async def _light_pin_there(self, name: str, want: lights.Colors) -> None:
-        """SET_PIN is done at once, but the pin follows the moves planned so
-        far: done when it has its value, and the printer is as far as the
-        time it was given for it."""
+    async def _light_there(self, name: str, want: lights.Colors) -> None:
+        """Done when the light has its value. SET_PIN itself is done at
+        once, but the pin follows the moves planned so far: done when the
+        printer is as far as the time it was given for it."""
         until = time.monotonic() + LIGHT_PIN_WAIT
         while not lights.same(lights.colors(await self._light_ask(name)),
                               want):
             if time.monotonic() >= until:
-                raise asyncio.TimeoutError("the pin hasn't changed yet")
+                raise asyncio.TimeoutError("the light hasn't changed yet")
             await asyncio.sleep(LIGHT_PIN_LOOK)
+        if not lights.is_pin(name):
+            return
         head = (await self._query({"toolhead": [
             "print_time", "estimated_print_time"]})).get("toolhead") or {}
         with contextlib.suppress(TypeError, ValueError, KeyError):
@@ -16004,6 +16068,7 @@ class PushNotifications:
         self._spawn(self._hardware_check(list(objs)))
         # A light switched on for a picture before a restart: put back
         self._light_request = self._light_looked = False
+        self._light_deaf = 0.
         self._same_host = {}
         self._light_section = {}
         self._spawn(self._light.recover())

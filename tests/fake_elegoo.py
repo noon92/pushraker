@@ -76,7 +76,7 @@ class CentauriCarbon:
     """A Centauri Carbon. `parks`: the state it shows all through a print
     (13, or 20 as firmware 1.4.46 does). `keeps_end`: whether "complete"
     is still there at the next look."""
-    KNOWN = (0, 1, 321)
+    KNOWN = (0, 1, 321, 403)
 
     def __init__(self, parks=13, keeps_end=True, pushes=True,
                  model="Centauri Carbon", board=BOARD):
@@ -91,6 +91,8 @@ class CentauriCarbon:
         self.camera = None
         self.answers_scan = False   # (firmware 1.4.49 doesn't)
         self.udp_port, self.udp_asked = 0, 0
+        self.light_ack = 0          # Cmd 403's answer; None: none
+        self.light_asked = []       # what came with it
         self.silent = False         # never says by itself what it is
         self.no_records = False     # doesn't answer Cmd 321
         self.opened = 0             # WebSockets, ever
@@ -196,6 +198,18 @@ class CentauriCarbon:
             await self.drop()
             return
         answer = {"Ack": 0}
+        if cmd == 403:
+            light = data.get("LightStatus")
+            if set(data) != {"LightStatus"} or \
+                    set(light) != {"SecondLight", "RgbLight"}:
+                self.crashed = True
+                return
+            self.light_asked.append(light["SecondLight"])
+            if self.light_ack is None:
+                return
+            answer = {"Ack": self.light_ack}
+            if self.light_ack == 0:
+                self.status["LightStatus"] = light
         if cmd == 321 and self.no_records:
             return
         if cmd == 321:
@@ -208,7 +222,7 @@ class CentauriCarbon:
                 "RequestID": d["Data"]["RequestID"],
                 "MainboardID": self.board, "TimeStamp": self.now()},
             "Topic": f"sdcp/response/{self.board}"}))
-        if cmd == 0:
+        if cmd in (0, 403):
             await ws.send_str(self._status())
         if cmd == 1:
             await ws.send_str(self._attributes())
@@ -436,7 +450,7 @@ class Broker:
 
 class Centauri2:
     """A Centauri Carbon 2."""
-    KNOWN = (1001, 1002, 1036, 1045, 1046, 2005)
+    KNOWN = (1001, 1002, 1029, 1036, 1045, 1046, 2005)
     MOST = 4
 
     def __init__(self, code="Ab3dEf", canvas=True, layers_told=False,
@@ -454,6 +468,8 @@ class Centauri2:
         self.crashed = False
         self.others = 0             # places taken by other programs
         self.mute = False           # answers nobody
+        self.light_error = 0        # 1029's answer; None: none
+        self.light_asked = []       # what came with it
         self.sent_to = []           # (when, what) came to api_request
         self.logged_out = set()     # clients it has forgotten
         self.lan = 1
@@ -548,6 +564,13 @@ class Centauri2:
                                        "mcu_version": "00.00.00.00"})
         elif method == 1002:
             r = self.status
+        elif method == 1029:
+            self.light_asked.append(p["power"])
+            if self.light_error is None:
+                return
+            r = {"error_code": self.light_error}
+            if self.light_error == 0:
+                self.push(led={"status": p["power"]})
         elif method == 1036:
             r["history_task_list"] = self.history
         elif method == 1046:

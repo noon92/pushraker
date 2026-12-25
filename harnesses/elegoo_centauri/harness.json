@@ -1,7 +1,7 @@
 {
   "id": "elegoo_centauri",
   "name": "Elegoo Centauri Carbon / Centauri",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "maker": "Elegoo",
   "models": [],
   "description": "Elegoo Centauri Carbon and Centauri with Elegoo's own firmware: prints, why one paused or failed, temperatures, the camera, the print's picture. Experimental: not yet tested on one.",

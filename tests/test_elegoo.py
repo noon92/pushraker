@@ -1270,6 +1270,106 @@ async def test_adding():
                 await w.close()
 
 
+async def light_test(w, make_state, refuse):
+    """Turn on light for pictures, on either way. `make_state`(on): the
+    light as the printer has it, set and told; `refuse`(how): 0 it does it,
+    None no answer, another number refused."""
+    from pushraker import lights
+    f, c, cl = w.fake, w.c, w.p.client
+    lights.EXPOSURE, lights.LINGER = .2, .3
+    lights.LATE_EVERY, w.m["base"].LIGHT_STALE = .2, .3
+    w.m["sdcp"].LIGHT_TIMEOUT = w.m["cc2"].LIGHT_TIMEOUT = .5
+    seen = []
+
+    def shot(*_a, **_k):
+        seen.append(cl._light_now())
+        return None, "none"
+    c.printer.snapshot = shot
+
+    async def picture(on=True):
+        c.settings = dict(c.settings, picture_light=on)
+        t = time.monotonic()
+        await c._fetch_snapshot(url="printer:camera")
+        return time.monotonic() - t
+
+    async def later():
+        await wait_for(lambda: c._light._rec is None, 4)
+        await asyncio.sleep(1.)
+    await make_state(0)
+    await wait_for(lambda: cl._light_now() is False)
+    check("the setting is there", c.printer.light() == "elegoo_light"
+          and (await c._env()).picture_light, c.printer.light())
+    await picture(False)
+    await asyncio.sleep(.5)
+    check("at No: no command", f.light_asked == [])
+    await picture()
+    await later()
+    check("on, the picture, off", seen[-1] is True
+          and f.light_asked == [1, 0] and cl._light_now() is False,
+          (seen, f.light_asked))
+    f.light_asked.clear()
+    await make_state(1)
+    await wait_for(lambda: cl._light_now() is True)
+    await picture()
+    await later()
+    check("on already: left alone", f.light_asked == [], f.light_asked)
+    await make_state(0)
+    await wait_for(lambda: cl._light_now() is False)
+    refuse(7)
+    took = await picture()
+    await later()
+    check("refused: the picture without it", f.light_asked == [1]
+          and seen[-1] is False and took < 1., (f.light_asked, took))
+    refuse(None)
+    f.light_asked.clear()
+    took = await picture()
+    again = await picture()
+    check("no answer: in time, and the next picture doesn't ask again",
+          took < 1.5 and again < .3 and f.light_asked.count(1) == 1,
+          (took, again, f.light_asked))
+    refuse(0)
+    await later()
+    check("nothing else was sent, and it goes on", not f.crashed
+          and cl.connected.is_set())
+
+
+@world(fe.CentauriCarbon)
+async def test_light(w):
+    """Centauri Carbon: its light for pictures"""
+    async def state(on):
+        await w.fake.push(LightStatus={"SecondLight": on,
+                                       "RgbLight": [0, 0, 0]})
+
+    def refuse(how):
+        w.fake.light_ack = how
+    await light_test(w, state, refuse)
+
+
+@world(fe.Centauri2)
+async def test_light2(w):
+    """Centauri Carbon 2: its light for pictures"""
+    async def state(on):
+        w.fake.push(led={"status": on})
+
+    def refuse(how):
+        w.fake.light_error = how
+    await light_test(w, state, refuse)
+
+
+@world(lambda: without_light(fe.CentauriCarbon()))
+async def test_no_light(w):
+    """Centauri: a printer that reports no light"""
+    check("no setting", w.c.printer.light() == "")
+    w.c.settings = dict(w.c.settings, picture_light=True)
+    await w.c._fetch_snapshot(url="printer:camera")
+    check("nothing sent", w.fake.light_asked == [])
+
+
+def without_light(f):
+    del f.status["LightStatus"]
+    return f
+
+
 def main():
     logging.disable(0 if os.environ.get("ELEGOO_LOG") else logging.CRITICAL)
     if os.environ.get("ELEGOO_LOG"):

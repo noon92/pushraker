@@ -62,3 +62,7 @@ power loss recovery.
 - Layer notifications need layer information in the file. Turn on
   layer information in your slicer.
 - Camera pictures need a camera that is set up in Moonraker.
+- **Turn on light for pictures** (experimental) turns on the light
+  inside the printer while the camera takes a picture. It hasn't been
+  tested on a Q2 yet. See
+  [Turn on light for pictures](../guide.md#turn-on-light-for-pictures).

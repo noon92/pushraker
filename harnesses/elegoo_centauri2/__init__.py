@@ -32,6 +32,9 @@ MODELS = ("elegoo_model centauri_carbon_2", "elegoo_model centauri_2")
 class Centauri2(ElegooPrinter):
     name = "Elegoo Centauri Carbon 2 / Centauri 2"
     model_name = "Elegoo Centauri Carbon 2"
+    # Its light for pictures (harnesses/elegoo/NOTICE.md: method 1029, tried on
+    # a Centauri Carbon 2; the Centauri 2: by its status, if it has one)
+    picture_light = _base.LIGHT
     error_index_url = _codes.WIKI_CC2
     # Mute error codes: the number its screen shows
     fault_code_example = "1243"

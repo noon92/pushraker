@@ -1,7 +1,7 @@
 {
   "id": "bambu_p2s",
   "name": "Bambu Lab P2S",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "maker": "Bambu Lab",
   "models": [],
   "description": "Bambu Lab P2S, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",

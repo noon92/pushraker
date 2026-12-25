@@ -22,7 +22,8 @@ the Moonraker connector instead.
   words.py      its texts in Pushraker's language (locales/)
   NOTICE.md     where each fact comes from, and what isn't known
 
-It only reads: each client's READS is every request it can send.
+It only reads, but for the light (Turn on light for pictures): each client's
+READS and CHANGES are every request it can send.
 """
 
 from typing import Any

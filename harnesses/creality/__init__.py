@@ -135,6 +135,16 @@ H264_UDS = "/var/run/h264_uds"
 # aiortc, which pushraker installs off the printer for this harness only
 # (harness.json's standalone_requires), never on a printer
 WEBRTC_PORT = 8000
+# The printer's light: Creality's own program has it, not Klipper (whose pin
+# LED changes and lights nothing the camera sees). Its WebSocket sends the
+# printer's status as JSON, "lightSw" 1 or 0 among it, and takes
+# {"method": "set", "params": {"lightSw": 1}}. Read on a Hi and set there,
+# its answer within half a second, 26 Dec 2026; the same in
+# github.com/3dg1luk43/ha_creality_ws (light.py), which lists the Hi's light
+LIGHT_PORT = 9999
+LIGHT_WAIT = 1.2            # for its status
+LIGHT_SET_WAIT = 2.         # for it to say that the light has changed
+LIGHT_MESSAGE_MAX = 4 * 1024 * 1024
 WEBRTC_PATH = "/call/webrtc_local"
 WEBRTC_LIMIT = 12.
 STREAM_LIMIT = 2.5
@@ -222,6 +232,9 @@ class Creality(Printer):
     timelapse = TIMELAPSE
     print_refer = PRINT_REFER
     proc = "/proc"
+    # Turn on light for pictures (light_read, light_set)
+    picture_light = "creality_light"
+    light_by_harness = True
 
     def __init__(self, objects: Sequence[str]) -> None:
         super().__init__(objects)
@@ -231,6 +244,51 @@ class Creality(Printer):
         # The firmware's own ffmpeg (the Hi has one): no ffmpeg, no camera
         self.ffmpeg = shutil.which("ffmpeg") or (
             "/usr/bin/ffmpeg" if os.path.exists("/usr/bin/ffmpeg") else None)
+
+    # -- the light --
+
+    async def _light_talk(self, want: Optional[bool], wait: float) -> bool:
+        """What the printer says of its light; with `want`, told to switch
+        it first, and waited for until it says so. One connection, closed
+        again."""
+        # (tornado: Moonraker's own, and standalone has it too)
+        from tornado.websocket import websocket_connect
+        from pushraker import discover
+
+        async def talk() -> bool:
+            ws = await websocket_connect(
+                f"ws://{discover.netloc(self.remote_host or '127.0.0.1')}:"
+                f"{LIGHT_PORT}/", connect_timeout=wait,
+                max_message_size=LIGHT_MESSAGE_MAX)
+            try:
+                if want is not None:
+                    await ws.write_message(json.dumps(
+                        {"method": "set", "params": {"lightSw": int(want)}}))
+                while True:
+                    said = await ws.read_message()
+                    if said is None:
+                        raise OSError("the printer closed the connection")
+                    try:
+                        d = json.loads(said)
+                    except ValueError:
+                        continue
+                    if not isinstance(d, dict) or d.get("lightSw") is None:
+                        continue
+                    on = str(d["lightSw"]) not in ("0", "False")
+                    if want is None or on == want:
+                        return on
+            finally:
+                ws.close()
+        return await asyncio.wait_for(talk(), wait)
+
+    async def light_read(self) -> Optional[bool]:
+        return await self._light_talk(None, LIGHT_WAIT)
+
+    async def light_set(self, on: bool) -> None:
+        await self._light_talk(on, LIGHT_SET_WAIT)
+        if on:
+            # (not the picture from before it, again)
+            self._last_picture = None
 
     # -- the camera --
 

@@ -9,7 +9,8 @@ On these printers one program does everything, the print too, and a command
 it doesn't know can crash it. So only the three commands in READS are ever
 sent, each in the form the protocol's maker describes, with the printer's
 own board id: they ask for the status, for what the printer is, and for the
-record of one print. Until the board id is known, nothing is sent. The
+record of one print. And, where somebody chose Turn on light for pictures,
+the one in CHANGES. Until the board id is known, nothing is sent. The
 printer takes at most five connections; Pushraker has one, closed properly.
 
 What the printer says of a print once it is over is little: its name and
@@ -41,6 +42,9 @@ FIND_PORT, FIND = 3000, b"M99999"
 # How long the printer has to say its board id by itself, once connected
 WHO_WAIT = 2.
 STATUS, ATTRIBUTES, PRINT_RECORD = 0, 1, 321
+# The light: this command changes whatever is named in it (NOTICE.md)
+CHANGE = 403
+LIGHT_TIMEOUT = 2.
 # Asked for a status when none came for this long (seconds): printing, not
 POLL, POLL_IDLE = 4., 10.
 PING_EVERY = 20.            # (silent for 60 s, it is disconnected)
@@ -133,6 +137,7 @@ class SdcpClient(ElegooBase):
              "ping": "keeps the connection open",
              "UDP M99999": "which printer it is, where it didn't say so "
                            "by itself"}
+    CHANGES = {"Cmd 403": "the light on or off, for a picture"}
 
     def __init__(self, *a: Any, **k: Any) -> None:
         super().__init__(*a, **k)
@@ -313,6 +318,9 @@ class SdcpClient(ElegooBase):
             raw = self._merged(status)
             if raw is None:
                 return              # (far too long for a status)
+            light = status.get("LightStatus")
+            if isinstance(light, dict):
+                self._light_says(light.get("SecondLight"))
             self._looks.put(state, raw)
             self._first.set()
         elif isinstance(data, dict):
@@ -335,8 +343,8 @@ class SdcpClient(ElegooBase):
 
     async def _send(self, cmd: int, data: Optional[Dict[str, Any]] = None
                     ) -> str:
-        """One of READS, never another."""
-        if cmd not in (STATUS, ATTRIBUTES, PRINT_RECORD):
+        """One of READS or CHANGES, never another."""
+        if cmd not in (STATUS, ATTRIBUTES, PRINT_RECORD, CHANGE):
             raise ValueError(f"Cmd {cmd} is never sent")
         rid, board = uuid.uuid4().hex, self._board or self.serial
         if not board:
@@ -347,6 +355,29 @@ class SdcpClient(ElegooBase):
                      "MainboardID": board, "TimeStamp": int(time.time()),
                      "From": 0}}))
         return rid
+
+    # ---- the light -------------------------------------------------------
+
+    async def _switch_light(self, on: bool) -> None:
+        """In the very form elegoo-ha sends it to Elegoo's own firmware
+        (NOTICE.md), and only to a printer that reports this light."""
+        if self._light_told[0] is None:
+            raise RpcError("the printer reports no light")
+        rid = await self._send(CHANGE, {"LightStatus": {
+            "SecondLight": int(on),
+            "RgbLight": [255, 255, 255] if on else [0, 0, 0]}})
+        f = self._answers[rid] = asyncio.get_running_loop().create_future()
+        try:
+            got = await asyncio.wait_for(f, LIGHT_TIMEOUT)
+        except asyncio.CancelledError:
+            if f.cancelled():           # (hung up meanwhile: maybe over it)
+                raise asyncio.TimeoutError() from None
+            raise
+        finally:
+            self._answers.pop(rid, None)
+        ack = number(got.get("Ack"), -1.) if isinstance(got, dict) else -1.
+        if ack != 0:
+            raise RpcError(f"the printer refused (Ack {ack:g})")
 
     # ---- a print's record ------------------------------------------------
 

@@ -76,6 +76,12 @@ CREATOR_5 = "mcu eheaterboard"
 class Flashforge(Printer):
     name = "Flashforge"
     web_page_name = "Web UI"
+    # The chamber light, one white LED: in Flashforge's own configuration of
+    # the Adventurer 5M, the AD5X and the Creator 5 (github.com/ghzserg/zmod,
+    # Native_firmware/config), and on all three printers this was made from.
+    # Zmod's SET_LED does nothing until its start is over, then what
+    # Klipper's does
+    picture_light = "led chamber_led"
     # ADC values Flashforge's configs read through temperature_sensor
     hidden_objects = (
         "temperature_sensor weightValue", "temperature_sensor filamentValue",

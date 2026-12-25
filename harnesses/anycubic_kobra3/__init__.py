@@ -33,6 +33,14 @@ class Kobra3(AnycubicPrinter):
         "https://wiki.anycubic.com/en/fdm-3d-printer/"
         "kobra-3-combo/maintenance-recommendations")
 
+    def __init__(self, objects: Any) -> None:
+        super().__init__(objects)
+        if "anycubic_model kobra3" in self.objects:
+            # The camera's light (harnesses/anycubic/NOTICE.md: rinkhals, on
+            # a Kobra 3). Nobody has written down which light a 3 V2 or a
+            # 3 Max has
+            self.light_type = 3
+
     @classmethod
     def matches(cls, objects: Any) -> bool:
         return any(o in objects for o in MODELS)

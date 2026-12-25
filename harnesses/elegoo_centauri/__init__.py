@@ -31,6 +31,9 @@ MODELS = ("elegoo_model centauri_carbon", "elegoo_model centauri")
 class Centauri(ElegooPrinter):
     name = "Elegoo Centauri Carbon / Centauri"
     model_name = "Elegoo Centauri Carbon"
+    # Its light for pictures (harnesses/elegoo/NOTICE.md: Cmd 403, tried on a
+    # Centauri Carbon by several; the Centauri: by its status, if it has one)
+    picture_light = _base.LIGHT
     web_page = "http://{host}/"
     web_page_name = "Elegoo"
 

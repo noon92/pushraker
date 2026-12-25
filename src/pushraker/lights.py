@@ -26,11 +26,16 @@ only then: what a macro did to it meanwhile is seen, and a light no picture
 waits for any more isn't switched on. Firmware can have a request that waits
 for nothing (light_direct in its harness).
 
-A light can also be a plain output pin (output_pin: the Creality Hi, the Qidi
-Q2, the Neptune 4). Its value, 0 to 1, stands here as an LED's white. SET_PIN
-has no SYNC=0: while printing it takes effect after the moves planned so far, up
-to about two seconds later (pin_there() in component.py waits for that). One
-that can only be on or off can't be marked; one that dims is set to 0.99.
+Which light it is, the printer's harness says, never a name that sounds like
+one: the Creality Hi has a pin called LED that isn't its light.
+
+A light can also be a plain output pin (output_pin: the Qidi Q2, the Neptune
+4) or anything else that is on or off: set by the harness's G-code, by a
+request of the harness's own, or by the connector (_light_send in
+component.py). Its value, 0 to 1, stands here as an LED's white. SET_PIN has
+no SYNC=0: while printing it takes effect after the moves planned so far, up
+to about two seconds later (_light_there waits for that). A light that can
+only be on or off can't be marked; a pin that dims is set to 0.99.
 
 The light's state from before is also in a small file while Pushraker has it
 on, for a restart of Moonraker in between.
@@ -43,11 +48,9 @@ import contextlib
 import json
 import logging
 import os
-import re
 import time
 from typing import (
-    Any, AsyncIterator, Awaitable, Callable, Dict, List, Optional, Sequence,
-    Tuple)
+    Any, AsyncIterator, Awaitable, Callable, Dict, List, Optional, Tuple)
 
 ON_WAIT = 3.        # a picture waits this long for the light, at most
 RUSH_WAIT = .5      # ...one at a print's end, before the printer parks
@@ -70,18 +73,15 @@ Colors = List[Color]
 ALL_FOUR: Color = (1., 1., 1., 1.)
 
 KINDS = ("led", "neopixel", "dotstar", "pca9533", "pca9632")
-RX_LIGHT = re.compile(
-    r"(?:^|[_\-\s])(?:chamber|cavity|case|(?:case|chamber|cavity)?"
-    r"(?:light|lamp)s?)\d*(?:$|[_\-\s])", re.I)
-
-# An output pin can be anything (a fan, a heater's relay): only one whose
-# whole name is a light's
 PIN = "output_pin"
-RX_PIN = re.compile(
-    r"(?:(?:case|chamber|cavity|frame|part|bed|top|work|main|printer)[_\-]?)?"
-    r"(?:light|lamp|led)s?(?:[_\-]?pin)?\d*", re.I)
-# channels() for one: on or off only, or dimmed
+# channels() for one that isn't an LED: on or off only, or dimmed
 ON_OFF, DIMS = "on/off", "dims"
+# What stands in for the configuration of a light that has none: on or off
+SWITCH: Dict[str, Any] = {"on/off": True}
+
+
+def is_led(name: str) -> bool:
+    return name.partition(" ")[0] in KINDS
 
 
 def is_pin(name: str) -> bool:
@@ -90,17 +90,6 @@ def is_pin(name: str) -> bool:
 
 def _say(what: str, *args: Any) -> None:
     logging.debug("[pushraker] the light for pictures: " + what, *args)
-
-
-def find(objects: Sequence[str]) -> str:
-    """The one light whose name says it lights the printer ("led
-    chamber_led", "neopixel caselight", else "output_pin LED"); "" for none,
-    or several."""
-    got = [o for o in objects if o.partition(" ")[0] in KINDS
-           and RX_LIGHT.search(o.partition(" ")[2])] or [
-        o for o in objects if is_pin(o)
-        and RX_PIN.fullmatch(o.partition(" ")[2])]
-    return got[0] if len(got) == 1 else ""
 
 
 def colors(data: Any) -> Optional[Colors]:
@@ -124,6 +113,8 @@ def channels(name: str, section: Any, count: int) -> Optional[List[str]]:
     own code reads it; None when that can't be told."""
     if not isinstance(section, dict):
         return None
+    if section.get("on/off"):
+        return [ON_OFF] * count
     kind = name.partition(" ")[0]
     if kind == PIN:
         # (static_value: fixed, Klipper has no command for it)

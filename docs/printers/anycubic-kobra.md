@@ -90,8 +90,7 @@ You don't need a password or a code. Next,
 ## What doesn't work
 
 - **Camera pictures on the Kobra 3 and Kobra S1.** Their camera has to be
-  switched on by a command first. Pushraker only reads, and doesn't send
-  that command.
+  switched on by a command first. Pushraker doesn't send that command.
 - **Live Camera** through Pushraker's own camera page, on any Kobra. An
   address of your own (**Custom URL**) can be used.
 - **How a print ended, when the printer doesn't say.** This can happen
@@ -121,7 +120,16 @@ You don't need a password or a code. Next,
   have. Pushraker can't be used with such a printer. Please
   [send us a diagnostics file](#send-us-a-diagnostics-file).
 - Pushraker only asks the printer how it is. It never sends a command
-  that changes anything.
+  that changes anything, with one exception: the printer's light, if you
+  set **Turn on light for pictures** to **Yes**.
+- **Turn on light for pictures** (experimental) turns on the printer's
+  light while the camera takes a picture: the light at the camera on the
+  Kobra 4, Kobra X and Kobra 3, and the light inside the printer on the
+  Kobra S1 and S1 Max. It hasn't been tested on a Kobra yet. The Kobra 3 V2
+  and Kobra 3 Max don't show the setting, because it isn't known which
+  light they have. It has no effect as long as Pushraker can't take camera
+  pictures, as on the Kobra 3 and Kobra S1. See
+  [Turn on light for pictures](../guide.md#turn-on-light-for-pictures).
 
 ## Printers with Rinkhals
 

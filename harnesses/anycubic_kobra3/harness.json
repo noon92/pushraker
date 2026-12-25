@@ -1,7 +1,7 @@
 {
   "id": "anycubic_kobra3",
   "name": "Anycubic Kobra 3 / 3 V2 / 3 Max",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "maker": "Anycubic",
   "models": [],
   "description": "Anycubic Kobra 3, 3 V2 and 3 Max in LAN mode, with or without an ACE: status, why it paused, error codes. Experimental: not yet tested on one.",

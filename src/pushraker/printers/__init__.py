@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from .. import dryers, extensions, lights, preprint
+from .. import dryers, extensions, preprint
 
 
 class Frame(bytes):
@@ -179,33 +179,50 @@ class Printer:
     time_methods: Dict[str, Tuple[str, str]] = {}
     time_default = "blend"
     # The light over the print, for "Turn on light for pictures"
-    # (pushraker.lights): Klipper's name of it ("led cavity_led"). "": the
-    # one light whose name says so, if there is just one.
+    # (pushraker.lights): its object, as this printer has it. Only a harness
+    # says so, never a name that sounds like one: the Creality Hi has a pin
+    # called LED that isn't its light. "": the setting isn't shown.
+    #   "led cavity_led"         (neopixel, dotstar...) by SET_LED
+    #   "output_pin caselight"   by SET_PIN
+    #   any other object with a "value", 1 on and 0 off: by light_gcode
     picture_light = ""
     # Its firmware can have requests of its own (light_requests), which
     # don't wait for the G-code Klipper is running, as SET_LED does:
     # Pushraker looks whether the first one's address is there
     light_direct = False
     # A printer without Klipper: its connector's client sets the light
-    # (client.set_light), which waits for nothing the printer is running
+    # (client.set_light), which waits for nothing the printer is running,
+    # and says how it is: an object of picture_light's name, with
+    # "color_data" or "value", or client.read_light, asked when needed
     light_by_client = False
+    # The light isn't Klipper's (another program on the printer has it):
+    # the harness reads and sets it (light_read, light_set)
+    light_by_harness = False
 
     def light(self) -> str:
-        """The light's object ("led cavity_led"), "" when there is none.
-        With light_by_client, the harness's own to say."""
-        if not self.klipper:
+        """The light's object ("led cavity_led"), "" when there is none."""
+        if self.light_by_harness:
+            return self.picture_light
+        if not (self.klipper or self.light_by_client):
             return ""
-        if self.picture_light:
-            return self.picture_light if self.picture_light in \
-                self.objects else ""
-        # (asked at every status update of a print: looked for among all
-        # the objects once, and again when the list is another)
-        had = getattr(self, "_light_found", None)
-        if had is None or had[0] is not self.objects or \
-                had[1] != len(self.objects):
-            had = self._light_found = (self.objects, len(self.objects),
-                                       lights.find(self.objects))
-        return had[2]
+        return self.picture_light if self.picture_light in self.objects \
+            else ""
+
+    def light_gcode(self, name: str, on: bool) -> str:
+        """The G-code that turns a light with a "value" on or off."""
+        return ""
+
+    async def light_read(self) -> Optional[bool]:
+        """With light_by_harness: whether the light is on; None: this
+        printer doesn't say. Never blocks the event loop. Raises when it
+        can't be asked: the light is then left alone for a while."""
+        return None
+
+    async def light_set(self, on: bool) -> None:
+        """With light_by_harness: turn it on or off. Done once the printer
+        says that it is so; raises asyncio.TimeoutError when it doesn't
+        answer (it may still do it), anything else when it refuses."""
+        raise NotImplementedError
 
     def light_requests(self, name: str, colors: List[Tuple[
             float, float, float, float]]) -> List[Tuple[str, Dict[str, Any]]]:

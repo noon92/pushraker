@@ -252,35 +252,6 @@ def test_services_kept():
               srv.send.__wrapped__, "__wrapped__", None) is None, twice)
 
 
-def test_light_found_once():
-    print("The printer's light is looked for once")
-    from pushraker import lights, printers
-    looks = []
-    real = lights.find
-
-    def find(objects):
-        looks.append(len(objects))
-        return real(objects)
-    lights.find = find
-    try:
-        p = printers.Printer(["extruder", "led chamber_light", "fan"])
-        got = [p.light() for _ in range(5)]
-        check("asked five times: looked for once",
-              got == ["led chamber_light"] * 5 and looks == [3],
-              (got, looks))
-        p.objects.append("neopixel case_light")
-        check("another light added to the list: looked for again",
-              p.light() == "" and len(looks) == 2, (p.light(), looks))
-        p.objects = ["neopixel case_light"]
-        check("another list: looked for again",
-              p.light() == "neopixel case_light" and len(looks) == 3, looks)
-        q = printers.Printer(["extruder"])
-        check("a printer without one: none, also looked for once",
-              [q.light(), q.light()] == ["", ""] and len(looks) == 4, looks)
-    finally:
-        lights.find = real
-
-
 async def test_page_packed():
     print("Standalone: the settings page is sent packed")
     sys.path.insert(0, HERE)
@@ -464,7 +435,6 @@ if __name__ == "__main__":
     test_template_kept()
     test_unchanged_files()
     test_history_sizes()
-    test_light_found_once()
     asyncio.run(test_page_packed())
     asyncio.run(test_download_paced())
     print(f"\n{_passes} passed, {_failures} failed")

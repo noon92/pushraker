@@ -54,6 +54,11 @@ class AnycubicPrinter(Printer):
         ace_humidity=["units"])
     humidity_object = "ace_humidity"
     mmu_word = "ACE"
+    # The light for pictures: set by the client (set_light). Which of its
+    # lights a model's harness says, by the printer's own number (NOTICE.md):
+    # 2 the chamber's, 3 the camera's. 0: none that is known
+    light_by_client = True
+    light_type = 0
 
     def __init__(self, objects: Any) -> None:
         super().__init__(objects)
@@ -65,6 +70,11 @@ class AnycubicPrinter(Printer):
     @classmethod
     def matches(cls, objects: Any) -> bool:
         return "anycubic" in objects
+
+    def light(self) -> str:
+        # (in no object: it's asked for before a picture, and only then)
+        return f"anycubic_light {self.light_type}" if self.light_type and \
+            hasattr(Printer, "light_by_harness") else ""
 
     def model(self, hostname: str = "") -> str:
         # (a model that isn't known here: as the printer names itself)

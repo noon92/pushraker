@@ -141,47 +141,46 @@ async def picture(x, took=.02, **kw):
     return lit, waited
 
 
+def objects(name):
+    with open(os.path.join(HERE, "fixtures", f"objects-{name}.json")) as fh:
+        objs = json.load(fh)
+    objs = objs.get("result", objs) if isinstance(objs, dict) else objs
+    return objs.get("objects", objs) if isinstance(objs, dict) else objs
+
+
+def harness(key, objs):
+    return extensions.REGISTRY.module(key).PRINTER(objs)
+
+
 async def test_names():
-    print("Which light")
-    f = lights.find
-    check("the one light whose name says so", [f(["extruder", o]) for o in (
-        "led chamber_led", "neopixel caselight", "neopixel Case_Light",
-        "dotstar lamp", "led cavity_led", "neopixel light1")]
-        == ["led chamber_led", "neopixel caselight", "neopixel Case_Light",
-            "dotstar lamp", "led cavity_led", "neopixel light1"])
-    check("no other", [f(x) for x in (
-        ["neopixel sb_leds"], [],
-        ["led _qidi_slot_0"], ["neopixel showcase"], ["neopixel highlight"],
-        ["led case_light", "led chamber_light"])] == [""] * 6)
-    check("an output pin whose whole name is a light's", [
-        f(["extruder", "output_pin " + n]) for n in (
-            "LED", "caselight", "case_light", "Chamber_Light", "light_pin",
-            "lamp", "led1")] == ["output_pin " + n for n in (
-                "LED", "caselight", "case_light", "Chamber_Light",
-                "light_pin", "lamp", "led1")])
-    check("...never a pin that may be anything else", [
-        f(["output_pin " + n]) for n in (
-            "case_fan", "chamber", "chamber_heater", "light_fan", "status_led",
-            "led_power", "case", "fan0", "beeper", "LED_enable",
-            "relay_pin", "highlight")] == [""] * 12)
-    check("...an LED light comes first; two pins: none", f(
-        ["output_pin LED", "led chamber_led"]) == "led chamber_led"
-        and f(["output_pin LED", "output_pin caselight"]) == "")
-    n4 = extensions.REGISTRY.module("elegoo_neptune4").PRINTER(
-        ["output_pin Part_Light", "output_pin Frame_Light"])
+    print("Which light: the one the harness names, and no other")
+    for key, name, want in (
+            ("flashforge", "flashforge-ad5x-zmod", "led chamber_led"),
+            ("flashforge", "flashforge-ad5x-kiln", "led chamber_led"),
+            ("flashforge", "flashforge-creator5-zmod", "led chamber_led"),
+            ("qidi", "qidi-q2-happy-hare", "output_pin caselight"),
+            ("flsun_t1", "flsun-t1-pro", "t1_box_light"),
+            # (it has an output pin LED, which isn't its light)
+            ("creality", "creality-hi", "creality_light")):
+        objs = objects(name)
+        got = harness(key, objs).light()
+        check(f"{name}: {want}", got == want, got)
+    for objs in (["led chamber_led"], ["neopixel caselight"],
+                 ["output_pin LED"], ["output_pin caselight"],
+                 objects("generic")):
+        got = printers.Printer(objs).light()
+        check(f"no harness, {objs[0]}...: none", got == "", got)
+    for key, objs in (("flashforge", ["extruder", "led other_light"]),
+                      ("qidi", ["output_pin LED"]),
+                      ("elegoo_neptune4", ["output_pin Part_Light"]),
+                      ("snapmaker_u1", ["led chamber_led"])):
+        got = harness(key, objs).light()
+        check(f"{key}, without the light its harness names: none",
+              got == "", got)
+    n4 = harness("elegoo_neptune4",
+                 ["output_pin Part_Light", "output_pin Frame_Light"])
     check("the Neptune 4: the one on its frame", n4.light()
           == "output_pin Frame_Light", n4.light())
-    for name, want in (("flashforge-ad5x-zmod", "led chamber_led"),
-                       ("flashforge-creator5-zmod", "led chamber_led"),
-                       ("qidi-q2-happy-hare", "output_pin caselight"),
-                       ("creality-hi", "output_pin LED"),
-                       ("generic", "")):
-        with open(os.path.join(HERE, "fixtures",
-                               f"objects-{name}.json")) as fh:
-            objs = json.load(fh)
-        objs = objs.get("result", objs) if isinstance(objs, dict) else objs
-        objs = objs.get("objects", objs) if isinstance(objs, dict) else objs
-        check(f"{name}: {want or 'none'}", f(objs) == want, f(objs))
     u1 = extensions.REGISTRY.module("snapmaker_u1").PRINTER(
         ["print_task_config", "led cavity_led"])
     check("the Snapmaker U1: its own, by its own request", u1.light()
@@ -189,7 +188,7 @@ async def test_names():
               "led cavity_led", [(1.,) * 4]) == [("/printer/control/led", {
                   "led": "cavity_led", "red": 1., "green": 1., "blue": 1.,
                   "white": 1., "index": 1, "transmit": 1, "SYNC": 0})])
-    p = printers.Printer(["led chamber_led"])
+    p = harness("flashforge", ["led chamber_led"])
     p.klipper = False
     check("not a Klipper printer: none", p.light() == "")
     c = [(1., 0., 0., 0.), (.25, 0., 0., 0.), (1., 0., 0., 0.)]
@@ -663,6 +662,7 @@ async def test_pin():
         server, c, _ = await world()
         name = "output_pin LED"
         c.printer = printers.Printer(["extruder", name])
+        c.printer.picture_light = name
         c._light_section = {}
         tp.STATE["configfile"] = {"settings": {name.lower(): section}}
         tp.STATE[name] = {"value": was}
@@ -718,6 +718,215 @@ async def test_pin():
         check("...fixed, or its configuration not read: nothing sent",
               not [x for x in tp.GCODE if x], tp.GCODE)
         await c.close()
+
+
+async def with_printer(printer, name, was):
+    """The component with another printer's harness; `name`: its light's
+    object, if it has one."""
+    server, c, _ = await world()
+    c.printer = printer
+    c._light_section = {}
+    if name:
+        tp.STATE[name] = {"value": was}
+    tp.STATE["toolhead"] = {"print_time": 5., "estimated_print_time": 5.}
+    return server, c
+
+
+async def test_own_gcode():
+    print("A light with a G-code command of its own (FLSUN T1, T1 Pro)")
+    real = pn.LIGHT_PIN_WAIT, pn.LIGHT_PIN_LOOK
+    pn.LIGHT_PIN_WAIT, pn.LIGHT_PIN_LOOK = .3, .01
+    name = "t1_box_light"
+    _, c = await with_printer(harness("flsun_t1", objects("flsun-t1-pro")),
+                              name, 0)
+    does = {"it": True}
+
+    async def run_gcode(self, text, default=None):
+        tp.GCODE.append(text)
+        if text.startswith("F106"):
+            if does["it"] == "refuse":
+                raise RuntimeError("Unknown command")
+            if does["it"]:
+                tp.STATE[name] = {"value": int(text[-1])}
+    tp.Klippy.run_gcode = run_gcode
+    c._fetch_snapshot_sync = lambda quiet=False, url=None: (
+        c.seen.append(tp.STATE[name]["value"]), tp.snapshot_file())[1]
+    sent = lambda: [x for x in tp.GCODE if x]
+    await c._fetch_snapshot()
+    await asyncio.sleep(.6)
+    check("on, the picture, off", c.seen == [1]
+          and sent() == ["F106 S1", "F106 S0"]
+          and tp.STATE[name]["value"] == 0, (c.seen, sent()))
+    tp.GCODE.clear()
+    tp.STATE[name] = {"value": 1}
+    await c._fetch_snapshot()
+    await asyncio.sleep(.5)
+    check("on already: left alone", not sent(), sent())
+    tp.STATE[name] = {"value": 0}
+    does["it"] = "refuse"
+    began = time.monotonic()
+    path = await c._fetch_snapshot()
+    check("refused: the picture without it", path and c.seen[-1] == 0
+          and time.monotonic() - began < .3)
+    await asyncio.sleep(.5)
+    does["it"] = False
+    began = time.monotonic()
+    path = await c._fetch_snapshot()
+    check("nothing happens: the picture without it, in time", path
+          and time.monotonic() - began < 1., time.monotonic() - began)
+    does["it"] = True
+    await asyncio.sleep(1.)
+    tp.GCODE.clear()
+    c.settings["picture_light"] = False
+    await c._fetch_snapshot()
+    check("at No: nothing sent", not tp.GCODE, tp.GCODE)
+    await c.close()
+    pn.LIGHT_PIN_WAIT, pn.LIGHT_PIN_LOOK = real
+
+
+class Hi:
+    """The Creality Hi's own program: its WebSocket with lightSw."""
+
+    def __init__(self):
+        self.on, self.sets, self.opened = 0, [], 0
+        self.does = ""          # "silent", "refuse" (closes), "deaf" (says
+        #                         how it is, does nothing)
+
+    async def start(self):
+        from aiohttp import web
+        app = web.Application()
+        app.router.add_get("/", self._ws)
+        self.runner = web.AppRunner(app)
+        await self.runner.setup()
+        site = web.TCPSite(self.runner, "127.0.0.1", 0)
+        await site.start()
+        return site._server.sockets[0].getsockname()[1]
+
+    async def _ws(self, request):
+        from aiohttp import web
+        self.opened += 1
+        if self.does == "refuse":
+            raise web.HTTPForbidden()
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        if self.does != "silent":
+            await ws.send_str("not json")
+            await ws.send_json({"nozzleTemp": "25.0"})
+            await ws.send_json({"lightSw": self.on, "model": "F018"})
+        async for m in ws:
+            d = json.loads(m.data)
+            assert d["method"] == "set" and list(d["params"]) == ["lightSw"]
+            self.sets.append(d["params"]["lightSw"])
+            if not self.does:
+                await asyncio.sleep(.03)
+                self.on = d["params"]["lightSw"]
+                await ws.send_json({"lightSw": self.on})
+        return ws
+
+
+async def test_hi():
+    print("A light another program on the printer has (Creality Hi)")
+    hi = Hi()
+    port = await hi.start()
+    mod = extensions.REGISTRY.module("creality")
+    was = {k: getattr(mod, k) for k in (
+        "LIGHT_PORT", "LIGHT_WAIT", "LIGHT_SET_WAIT")}
+    mod.LIGHT_PORT, mod.LIGHT_WAIT, mod.LIGHT_SET_WAIT = port, .15, .2
+    try:
+        _, c = await with_printer(mod.PRINTER(objects("creality-hi")), "", 0)
+        c._fetch_snapshot_sync = lambda quiet=False, url=None: (
+            c.seen.append(hi.on), tp.snapshot_file())[1]
+        c.settings["picture_light"] = False
+        await c._fetch_snapshot()
+        check("at No: not even connected to", hi.opened == 0
+              and not tp.GCODE)
+        c.settings["picture_light"] = True
+        env = await c._env()
+        check("the page: the setting, without the line about an MMU",
+              env.picture_light and not env.mmu)
+        await c._fetch_snapshot()
+        await asyncio.sleep(.7)
+        check("on, the picture, off; nothing goes to Klipper",
+              c.seen[-1] == 1 and hi.sets == [1, 0] and hi.on == 0
+              and not any(tp.GCODE), (c.seen, hi.sets, tp.GCODE))
+        hi.sets.clear()
+        hi.on = 1
+        await c._fetch_snapshot()
+        await asyncio.sleep(.6)
+        check("on already: left alone", hi.sets == [] and hi.on == 1)
+        hi.on = 0
+        for does in ("refuse", "silent"):
+            hi.does, hi.opened, c._light_deaf = does, 0, 0.
+            began = time.monotonic()
+            path = await c._fetch_snapshot()
+            took = time.monotonic() - began
+            n = hi.opened
+            for _ in range(3):
+                await c._fetch_snapshot()
+            check(f"{does}: the picture without it, and the next ones "
+                  "don't ask again", path and took < .5 and n == 1
+                  and hi.opened == 1 and hi.sets == []
+                  and c.seen[-1] == 0, (took, n, hi.opened))
+        hi.does, c._light_deaf = "deaf", 0.
+        began = time.monotonic()
+        await c._fetch_snapshot()
+        took = time.monotonic() - began
+        n = len(hi.sets)
+        await c._fetch_snapshot()
+        check("told, and nothing changes: in time, and not told to again",
+              took < .7 and hi.sets.count(1) == 1 == n, (took, hi.sets))
+        hi.does = ""
+        await asyncio.sleep(1.)
+        # On long after: a restart in between
+        hi.on, hi.sets, c._light_deaf = 0, [], 0.
+        async with c._light.on():
+            on = hi.on
+            kept = lights.load(c._light_path)
+        check("on, and written down meanwhile", on == 1 and kept
+              and kept["light"] == "creality_light", (on, kept))
+        await c.close()
+        check("Pushraker closing: off", hi.on == 0, hi.sets)
+        _, c = await with_printer(mod.PRINTER(objects("creality-hi")), "", 0)
+        hi.on = 1
+        lights.save(c._light_path, kept)
+        await c._light.recover()
+        await asyncio.sleep(.2)
+        check("left on by a crash: off at the next start", hi.on == 0
+              and not os.path.exists(c._light_path), hi.sets)
+        await c.close()
+    finally:
+        for k, v in was.items():
+            setattr(mod, k, v)
+        await hi.runner.cleanup()
+
+
+async def test_no_harness():
+    print("A printer without a harness, whose settings say Yes")
+    _, c = await with_printer(
+        printers.Printer(["extruder", "led chamber_led", "output_pin LED"]),
+        "led chamber_led", 0)
+    asked = []
+    real = c._query
+
+    async def query(o):
+        asked.append(o)
+        return await real(o)
+    c._query = query
+    path = await c._fetch_snapshot()
+    await asyncio.sleep(.4)
+    check("a picture; nothing asked, nothing sent", path and not asked
+          and not any(tp.GCODE), (asked, tp.GCODE))
+    env = await c._env()
+    check("the setting isn't shown", not env.picture_light)
+    s = dict(st.defaults("X"), picture_light=True)
+    view = st.public_view(s, env, False, "1")
+    # As the page sends it back: without it, or as it got it
+    for sent in (view, {k: v for k, v in view.items()
+                        if k != "picture_light"}):
+        kept = st.validate(sent, s, env)["picture_light"]
+        check("...a saved Yes stays", kept is True, kept)
+    await c.close()
+
 
 
 async def test_component():

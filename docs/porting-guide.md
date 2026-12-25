@@ -679,18 +679,31 @@ pre-print calibration there.
 | `preprint_ids` | each pre-print calibration's id in templates (`job.preprint.<id>`) |
 | `msm_other` | states of the printer that aren't calibrations; every other state is then reported as one |
 | `remote_host` | standalone: the printer's address, set by Pushraker; None on the printer itself |
-| `picture_light`, `light_direct`, `light_requests()`, `light_by_client` | the light for **Turn on light for pictures** (§5.10) |
+| `picture_light`, `light_gcode()`, `light_direct`, `light_requests()`, `light_by_harness`, `light_read()`, `light_set()`, `light_by_client` | the light for **Turn on light for pictures** (§5.10) |
 
-### 5.10 The light for pictures: `picture_light`, `light_requests()`
+### 5.10 The light for pictures: `picture_light`
 
-**Turn on light for pictures** (`lights.py`) needs one Klipper light: an object with `color_data` (`led`, `neopixel`, `dotstar`, `pca9533`, `pca9632`). Without a harness, it is the only one whose name says so (chamber, cavity, case, light, lamp); with none, or several, the setting isn't shown. Where there is no such light, an `output_pin` is taken when it is the only one whose whole name is a light's (`LED`, `caselight`, `Chamber_Light`: `lights.RX_PIN`); any other pin may be a fan or a heater's relay, and needs a harness that names it.
+**Turn on light for pictures** (`lights.py`) uses the light that the printer's harness names, in the way the harness says, and no other. A printer without a harness, or whose harness names no light, or whose named light isn't among its objects, doesn't show the setting. A Yes that was saved before stays in the settings and does nothing.
 
-- `picture_light = "led cavity_led"`: which light, where the name doesn't say or there are several. An `output_pin` works too (the Neptune 4: `"output_pin Frame_Light"`).
-- Pushraker sets it with `SET_LED ... SYNC=0 TRANSMIT=1`, after an empty command has shown that Klipper is free. While printing, Klipper runs it between two lines of the file; a heat-up, homing or a macro (PRINT_END) is one command, and holds it up to its end. A picture waits 3 seconds at most; one taken by the print-end or cancel hook doesn't wait at all, so the light goes on about 30 seconds before a print's end.
+Which of these ways to use:
+
+| The light is | In the harness | Example |
+|---|---|---|
+| a Klipper light with `color_data` (`led`, `neopixel`, `dotstar`, `pca9533`, `pca9632`) | `picture_light = "led cavity_led"` | Snapmaker U1, Flashforge |
+| a Klipper `output_pin` | `picture_light = "output_pin caselight"` | Qidi Q2, Neptune 4 |
+| another Klipper object with a `value` (1 on, 0 off), and a command of its own | `picture_light` and `light_gcode(name, on)`, which returns the G-code | FLSUN T1 |
+| not Klipper's: another program on the printer has it | `picture_light` (any name), `light_by_harness = True`, `light_read()`, `light_set(on)` | Creality Hi |
+| a printer without Klipper | `picture_light` and `light_by_client = True`; the connector's client has `set_light` | Bambu Lab, Elegoo Centauri, Anycubic |
+
+Before you name a light, turn it on and off yourself with the same command, and look at a camera picture each time. A name proves nothing: the Creality Hi has an `output_pin LED` that changes when it is set and lights nothing the camera sees. Write where you know it from (the printer's configuration, a public description, your own test) in a comment. Then add the printer to the table in [Turn on light for pictures](guide.md#turn-on-light-for-pictures), as experimental until the setting itself has been seen working on a real one.
+
+- Pushraker sets a light with `color_data` with `SET_LED ... SYNC=0 TRANSMIT=1`, after an empty command has shown that Klipper is free. While printing, Klipper runs it between two lines of the file; a heat-up, homing or a macro (PRINT_END) is one command, and holds it up to its end. A picture waits 3 seconds at most; one taken by the print-end or cancel hook doesn't wait at all, so the light goes on about 30 seconds before a print's end.
 - An `output_pin` is set with `SET_PIN`, in its own `scale`. Klipper answers at once, but while printing the pin follows the moves planned so far, up to about 2 seconds: Pushraker waits until the pin has its value and the printer has reached that moment. One with a `static_value`, or whose configuration can't be read, is left alone.
 - `light_direct = True` and `light_requests(name, colors)`, only for firmware with a request of its own that doesn't wait: the `(path, JSON)` POST requests to Moonraker that set each LED's red, green, blue and white (0 to 1). Pushraker looks for the first address after each start of Klipper, with a method Moonraker has for no request (PUT: 405 where it exists, 404 where it doesn't), and uses `SET_LED` where it isn't there. The Snapmaker U1: `/printer/control/led`, in the Klipper that Snapmaker publishes, not in firmware 2.2.0.
 - White is set to 1 where the light has it (Klipper's `configfile`: `white_pin`, `color_order` with W), else red, green and blue; never all four. A trace of 0.01 in a colour the light doesn't have (white at 0.99 where it has all four) marks the state as Pushraker's (an `output_pin` that dims: 0.99; one that is only on or off can't be marked), so that a light set to full by another program is left as it is.
-- `light_by_client = True`, for a printer without Klipper: `light()` returns the name of an object with `color_data` that the connector makes, and Pushraker sets it with `await client.set_light(name, colors)`. That returns when the printer has done it, and raises `TimeoutError` when the printer doesn't answer (it may still do it) or another exception, with the reason, when it refuses. The object must then read exactly as it was set, and otherwise once somebody else has set the light. The Bambu connector is the example (`harnesses/bambu/client.py`).
+- `light_gcode(name, on)`: sent as `SET_LED` is, when Klipper is free. Pushraker then waits until the object's `value` is what was asked for.
+- `light_by_harness = True`: `await light_read()` returns whether the light is on (None: it isn't known, and the light is left alone), `await light_set(on)` changes it and returns when the printer says that it has changed. Both raise an exception when the printer refuses or can't be asked, and `asyncio.TimeoutError` when it doesn't answer. Neither may block the event loop. They are called only for a picture, and only when the setting is Yes. A light that doesn't answer isn't asked again for ten minutes (`LIGHT_DEAF`), so that it can't delay every picture; putting it back is always tried.
+- `light_by_client = True`, for a printer without Klipper: `picture_light` is the name of an object that the connector makes, with `color_data` or with `value`. If the printer reports its light only when asked, there is no object: the client then has `await client.read_light(name)`, and the harness's `light()` returns the name (Anycubic). Pushraker sets it with `await client.set_light(name, colors)`. That returns when the printer has done it, and raises `TimeoutError` when the printer doesn't answer (it may still do it) or another exception, with the reason, when it refuses. The object must then read exactly as it was set, and otherwise once somebody else has set the light. The Bambu connector is the example (`harnesses/bambu/client.py`). Which lights a model has is its own harness's to say, not the connector's.
 
 ## 6. Testing
 

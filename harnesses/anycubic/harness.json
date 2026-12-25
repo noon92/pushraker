@@ -1,7 +1,7 @@
 {
   "id": "anycubic",
   "name": "Anycubic",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Anycubic Kobra printers with LAN mode turned on, over their local network API (MQTT, camera): the connector the Anycubic printer harnesses run on. Experimental.",
   "connector": "anycubic",
   "standalone_requires": [

@@ -48,13 +48,21 @@ state.json tells it from a printer that is busy.
 
 ## Requests sent
 
-Only these, all of which only ask: `info/query`, `multiColorBox/getInfo`,
+All but one of these only ask: `info/query`, `multiColorBox/getInfo`,
 `peripherie/query`, and once for each print `file/fileDetails` (its picture
 and filament). `GET /info` and `POST /ctrl` to connect. For a picture, the
 camera's stream is opened (`GET`, port 18088) and closed again: on a
 Kobra X the printer turns its camera light on for that (link). The camera
 sends to one program at a time (link, a Kobra 4 and X); which one gets it
 when a second one asks, no source says.
+Only where somebody set **Turn on light for pictures** to Yes, and only
+around a picture: `light/query`, which asks for the lights, and
+`light/control` (`{"type", "status", "brightness"}`), which switches one, and
+is answered by a `light/report` within about 0.2 s (control). `type` 2 is the
+chamber's light on a Kobra S1 (lan) and S1 Max (local); 3 is the camera's
+light on a Kobra 4 (link), a Kobra X (control) and a Kobra 3 (rinkhals, which
+calls its type 1 the print head's light: not used). Nobody says what a
+Kobra 3 V2 or 3 Max has: none is used there.
 `video/startCapture`, which the Kobra 3 and S1 need before their camera
 sends anything, isn't sent. Pushraker's search for camera servers and web
 pages, which it does on other printers, is off. A diagnostics download also

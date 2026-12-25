@@ -29,6 +29,7 @@ from pushraker.standalone import host as hostmod  # noqa: E402
 
 FIX = os.path.join(HERE, "fixtures")
 SERIAL, CODE = "03000A000000001", "12345678"
+H2D = "09400A000000001"
 JPG = b"\xff\xd8 a picture \xff\xd9"
 _passes = _failures = 0
 
@@ -114,6 +115,9 @@ def is_on(p, node="chamber_light"):
 class World:
     """One printer in a real host, its MQTT connection stood in for."""
 
+    def __init__(self, serial=SERIAL, key="bambu_a1"):
+        self.serial, self.key = serial, key
+
     async def start(self, p, on=True, data=None):
         self.p = p
         self.dir = data or tempfile.mkdtemp(prefix="bambulight_")
@@ -142,7 +146,7 @@ class World:
         await self.host.ensure_connector()
         if data is None:
             self.pr = await self.host.add_printer(
-                "A1", "127.0.0.1", "", SERIAL, CODE, kind="bambu")
+                "A1", "127.0.0.1", "", self.serial, CODE, kind="bambu")
         else:
             await self.host._startup(None)
             await self.until(lambda: self.host.printers)
@@ -153,7 +157,7 @@ class World:
         async def send(rid, *a, **k):
             self.sends.append(rid)
         self.comp._send = send
-        await self.until(lambda: self.comp.printer.key == "bambu_a1"
+        await self.until(lambda: self.comp.printer.key == self.key
                          and self.comp._ready_once)
         self.set(on)
         await asyncio.sleep(.1)
@@ -222,7 +226,7 @@ async def test_plain():
     p.now["chamber_light"] = "off"
     p.report()
     check("an older Pushraker, which can't set it: no setting",
-          w.comp.printer.light() == "bambu_lights")
+          w.comp.printer.light() == "bambu_lights chamber_light")
     had = printers.Printer.light_by_client
     del printers.Printer.light_by_client
     try:
@@ -270,7 +274,7 @@ async def test_troubles():
     path, took = await w.picture()
     check("...the next isn't held up again", path and took < .1
           and len(p.sent) == 1, (took, p.sent))
-    w.c._light_deaf = 0.
+    w.c._light_deaf = w.comp._light_deaf = 0.
     await asyncio.sleep(.3)
     p.does["chamber_light"] = "late"
     p.sent.clear()
@@ -281,7 +285,7 @@ async def test_troubles():
     check("on long after it was asked for: seen, and put back",
           p.sent[0] == ("chamber_light", "on") and not is_on(p), p.sent)
     p.does.clear()
-    w.c._light_deaf = 0.
+    w.c._light_deaf = w.comp._light_deaf = 0.
     await w.close()
     # Off isn't answered at first
     p = Printer()
@@ -329,7 +333,7 @@ async def test_others():
         p.say({"print": {"command": "push_status", "msg": 1, "lights_report":
                          [{"node": "chamber_light", "mode": "off"}]}})
         check("a status from before the command: not believed", lit
-              and w.c._light_colors() == [cm.LIT])
+              and w.c._light_colors(["chamber_light"]) == [cm.LIT])
         p.report()
     await asyncio.sleep(.6)
     check("...put back all the same", not is_on(p) and len(p.sent) == 2,
@@ -338,7 +342,7 @@ async def test_others():
         p.now["chamber_light"] = "off"
         p.report()
         await asyncio.sleep(.75)
-        check("...but it is when no other came", w.c._light_colors()
+        check("...but it is when no other came", w.c._light_colors(["chamber_light"])
               == [cm.DARK])
     await asyncio.sleep(.5)
     # A printer that doesn't say so by itself
@@ -354,7 +358,7 @@ async def test_others():
 async def test_two():
     print("Two lights (H2)")
     p = Printer(chamber_light="off", chamber_light2="off", work_light="on")
-    w = await World().start(p)
+    w = await World(H2D, "bambu_h2").start(p)
     await w.picture()
     check("both on", is_on(p) and is_on(p, "chamber_light2"), p.now)
     await asyncio.sleep(.7)
@@ -385,7 +389,7 @@ async def test_two():
     await w.close()
     # One goes on, but too late to say so in time
     p = Printer(chamber_light="off", chamber_light2="off")
-    w = await World().start(p)
+    w = await World(H2D, "bambu_h2").start(p)
     p.does["chamber_light2"] = "late"
     await w.picture()
     p.does.clear()
@@ -401,7 +405,7 @@ async def test_two():
 async def test_restart():
     print("Pushraker stopped while the light was on")
     p = Printer()
-    w = await World().start(p)
+    w = await World(H2D, "bambu_h2").start(p)
     held = w.comp._light.on()
     await held.__aenter__()
     check("on", is_on(p))
@@ -419,7 +423,7 @@ async def test_restart():
 async def test_print_end():
     print("A print's end")
     p = Printer()
-    w = await World().start(p)
+    w = await World(H2D, "bambu_h2").start(p)
     w.comp.rows = dict(w.comp.rows or {}, complete=("snapshot", []))
     w.comp.snapshot_url = "printer:camera"
 

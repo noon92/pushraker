@@ -182,7 +182,7 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
             "read_as": client._status(),
             "canvas": getattr(client, "canvas", None),
             "jobs": [j.kept() for j in client.jobs],
-            "requests": client.READS},
+            "requests": dict(client.READS, **client.CHANGES)},
         "recent.jsonl": list(client.recent),
         "recording.jsonl": recording, "last-print.json": record}
     # (a serial number, whichever way it was written)

@@ -34,6 +34,9 @@ class BambuX1(BambuPrinter):
     name = "Bambu Lab X1 / X1 Carbon / X1E"
     model_name = "Bambu Lab X1 Carbon"
     ams_name = "AMS"
+    # Its light for pictures: every model's in
+    # github.com/greghesp/ha-bambulab (pybambu, Lights)
+    light_nodes = ("chamber_light",)
     # Its chamber sensor (the connector's chamber object), shown in the
     # values
     chamber_sensor = _protocol.CHAMBER_OBJECT
