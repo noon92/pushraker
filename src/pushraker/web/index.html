@@ -488,7 +488,26 @@
     .tb-tab.ds-gone { text-decoration: line-through; opacity: .6; }
     .tb-tab.ds-add { color: var(--accent); }
     .nt-offline { color: #e5484d; font-weight: 600; margin: 0 0 8px; }
-    #ds-form.ds-untyped .nt-section, #ds-form.ds-untyped #dp-table, #ds-form.ds-untyped #ds-test { display: none; }
+    #ds-form.ds-untyped .nt-section, #ds-form.ds-untyped #dp-table, #ds-form.ds-untyped #ds-test, #ds-form.ds-untyped #dn-wrap { display: none; }
+    /* Do not disturb: a destination's own times */
+    #dn-wrap { margin-top: 22px; }
+    #dn-wrap .nt-section .nt-i { top: 0; vertical-align: middle; margin-inline-start: 4px; }
+    .dn-rule { background: var(--item); border-radius: 6px; padding: 12px; margin: 0 0 8px; position: relative; }
+    .dn-days { display: flex; gap: 4px; margin-inline-end: 40px; }
+    .dn-day { flex: 1 1 0; min-width: 0; max-width: 56px; height: 34px; padding: 0; border-radius: 6px; border: 1px solid #666; background: none; color: #ccc; font: inherit; font-size: 13px; cursor: pointer; }
+    .dn-day.on { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 600; }
+    .dn-x { position: absolute; top: 12px; inset-inline-end: 12px; width: 34px; height: 34px; padding: 0; border-radius: 6px; border: 1px solid #666; background: none; color: #ccc; font-size: 16px; line-height: 1; cursor: pointer; }
+    .dn-x:hover { color: #fff; border-color: #999; }
+    .dn-time { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; margin: 12px 0 8px; color: #fff; font-size: 14px; min-height: 34px; }
+    .dn-time label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+    .dn-time input[type=time] { width: 112px; height: 34px; padding: 4px 8px; box-sizing: border-box; font-family: inherit; }
+    .dn-time .dn-span { display: inline-flex; align-items: center; gap: 8px 10px; flex-wrap: nowrap; }
+    .dn-time .dn-span[hidden] { display: none; }
+    .dn-time .dn-next { color: var(--muted); font-size: 12px; }
+    .dn-what label { display: flex; align-items: center; gap: 8px; padding: 5px 0; color: #fff; font-size: 14px; cursor: pointer; }
+    .dn-what label.dn-grey { color: var(--muted); cursor: default; }
+    .dn-what .nt-i { top: 0; flex: none; }
+    .dn-rule input[type=checkbox] { flex: none; }
     .ds-actions { display: flex; gap: 10px; margin: 18px 0 4px; flex-wrap: wrap; }
     .ds-gone-note { color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 12px; }
     .ds-gone-note .btn-undo { margin-inline-start: 10px; }
@@ -1437,6 +1456,11 @@
         </div>
         </div>
         <table class="dt" id="dp-table" style="margin-top:24px"></table>
+        <div id="dn-wrap">
+            <div class="nt-section">[[t:dnd.title]]<button type="button" class="nt-i pr-info" data-info="[[t:dnd.tip]]" aria-label="[[t:dnd.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/destinations.md#do-not-disturb" target="_blank" rel="noopener">[[t:dnd.guide]]</a></div>
+            <div id="dn-rules"></div>
+            <button type="button" class="btn btn-secondary" id="dn-add">[[t:dnd.add]]</button>
+        </div>
         <div class="ds-actions" style="margin-top:20px"><button type="button" class="btn btn-secondary" id="ds-test">[[t:dest.test]]</button><button type="button" class="btn btn-secondary" id="ds-remove">[[t:dest.remove]]</button></div>
         </div>
     </div>
@@ -1611,6 +1635,7 @@
 <div class="nt-public" id="nt-stored-error" style="display:none; margin: 0 0 12px"></div>
 <div class="pr-actions">
     <div class="pr-off-all" id="pr-off-all" style="display:none"><span id="pr-off-text">[[t:save.disabled]]</span><a id="pr-enable" role="button" tabindex="0">[[t:save.disabled.enable]]</a></div>
+    <div class="pr-off-all" id="pr-none" style="display:none"></div>
     <div class="pr-off-all pr-dest-bad" id="pr-dest-bad" style="display:none"></div>
     <div class="pr-unsaved" id="pr-unsaved" style="display:none">[[t:save.unsaved]]</div>
     <span class="pr-save-wrap">
@@ -3056,6 +3081,7 @@ window.Restore = {
         const n = onMyTab() ? titleName : '';
         // "<printer>: notifications are disabled" only on that printer's tabs
         if (el('nt-enabled')) el('pr-off-all').style.display = el('nt-enabled').checked || !onMyTab() ? 'none' : '';
+        if (typeof noneChosenRender === 'function') noneChosenRender();
         document.querySelector('h1 > span').textContent = 'Pushraker' + (n ? ' - ' + n : '');
         document.title = n ? `${n} · Pushraker` : 'Pushraker';
     }
@@ -5213,6 +5239,7 @@ window.Restore = {
         el('nt-crows').querySelectorAll('tr[data-crow]').forEach(tr => mark(tr, toOf('c:' + tr.dataset.crow)));
         stHeads();
         if (typeof gdRender === 'function') gdRender();
+        if (typeof noneChosenRender === 'function') noneChosenRender();
     }
 
     // ---- Where each notification goes ---------------------------------------
@@ -5356,6 +5383,7 @@ window.Restore = {
     // Another printer's notifications, for the destination tab (standalone)
     // All at once, each shown as it arrives; one that failed is tried
     // again next time (a destination tab opened)
+    let othersBusy = Promise.resolve();
     async function loadOthers() {
         const me = window.PUSHRAKER_PRINTER;
         if (!me) return;
@@ -5369,12 +5397,15 @@ window.Restore = {
                 const page = { rows, custom: JSON.parse(JSON.stringify(data.custom || [])), dest_channels: Object.assign({}, data.dest_channels || {}) };
                 others[p.id] = { data, page, saved: JSON.stringify(page), opened: { was: copyOf(page), loaded: loadedOf(data) } };
             } catch (e) { others[p.id] = { error: e.message || T('dest.js2.printer.unreachable') }; }
+            // (a destination added meanwhile: its notifications here too)
+            dests.forEach(destDefaults);
             renderDestNav();
             dpRender();
         };
-        await Promise.all((window.PUSHRAKER_PRINTERS || [])
+        othersBusy = Promise.all([othersBusy].concat((window.PUSHRAKER_PRINTERS || [])
             .filter(p => p.id !== me && !ctxs[p.id] && !(others[p.id] && (others[p.id].page || others[p.id].loading)))
-            .map(one));
+            .map(one)));
+        await othersBusy;
     }
     function countMenu(cell, pg, d) {
         const n = pg.keys.filter(k => pg.to(k).includes(d.id)).length, m = pg.keys.length;
@@ -6520,6 +6551,7 @@ window.Restore = {
         const who = window.PUSHRAKER_PRINTER ? (el('nt-name').value.trim() || (state && state.name) || '') : '';
         el('pr-off-text').textContent = who ? T('gen.js2.off.named', { printer: who }) : T('gen.js2.off');
         if (!on && el('pr-status').textContent === T('save.js2.status.disabled')) el('pr-status').textContent = '';
+        noneChosenRender();
     }
 
     // ---- destinations: where notifications go --------------------------------
@@ -6672,6 +6704,7 @@ window.Restore = {
         if (k === 'push' && t.secret) o.secret = t.secret;
         if (k === 'email' && t.email_password) o.email_password = t.email_password;
         if (k === 'webhook' && t.webhook_url) o.webhook_url = t.webhook_url;
+        o.do_not_disturb = d.do_not_disturb || '';
         return o;
     }
     // The form from a destination (sets values only: no events)
@@ -6749,6 +6782,7 @@ window.Restore = {
         updatePublicWarning();
         markChanged();
         dpRender();
+        dnRender();
     }
     // The form back into the open destination
     function storeDest() {
@@ -6780,6 +6814,7 @@ window.Restore = {
             webhook_url: k === 'webhook' ? v('nt-wh-url') : ''
         };
         el('ds-heading').textContent = d.name || defaultDestName(d.type);
+        dnNames();
         dpNudge();
     }
     // The Destinations tabs: one each (a green dot when set up and on),
@@ -6932,6 +6967,7 @@ window.Restore = {
         if (!d.name || d.name === base || new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\d+$`).test(d.name)) d.name = uniqueName(defaultDestName(to), d.id);
         d.type = to;
         loadDest(d);
+        destDefaults(d);
         renderDestNav();
         updateRowDimming();
         markDirty();
@@ -6974,6 +7010,170 @@ window.Restore = {
         markDirty();
     };
     el('ds-test').onclick = () => test(curId);
+
+    // ---- Do not disturb: a destination's own times ---------------------------
+    // d.do_not_disturb is its rules as the settings file has them:
+    // "mon,tue 22:00-07:00 lower,faults; sat 00:00-24:00 off" (settings.py:
+    // DND_KEY). Each rule: the days it starts on, from and to, and what it
+    // does: the priority one step lower, only faults and errors (both can
+    // be ticked), or the destination disabled (then the other two aren't)
+    const DN_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+    const DN_WHAT = ['lower', 'faults', 'off'];
+    function dnParse(text) {
+        return String(text || '').split(';').map(part => {
+            const m = /^(\S+)\s+(\d\d:\d\d)-(\d\d:\d\d)(?:\s+(\S+))?$/.exec(part.trim());
+            if (!m) return null;
+            const what = (m[4] || '').split(',');
+            // (a time box has no 24:00: until midnight is until 00:00, the next day)
+            if (m[3] === '24:00' && m[2] !== '00:00') m[3] = '00:00';
+            return { days: DN_DAYS.filter(x => m[1].split(',').includes(x)), from: m[2], to: m[3],
+                lower: what.includes('lower'), faults: what.includes('faults'), off: what.includes('off') };
+        }).filter(Boolean);
+    }
+    const dnText = rules => rules.map(r => `${DN_DAYS.filter(x => r.days.includes(x)).join(',') || 'none'} ${r.from}-${r.to} ${DN_WHAT.filter(w => r[w]).join(',')}`.trim()).join('; ');
+    // The week as this browser's region starts it (Sunday or Monday...)
+    const dnWeek = (() => {
+        let first = 1;
+        try { const l = new Intl.Locale(navigator.language); const w = l.weekInfo || (l.getWeekInfo && l.getWeekInfo()); if (w && w.firstDay) first = w.firstDay; } catch (e) { /* Monday */ }
+        return DN_DAYS.map((_, i) => DN_DAYS[(i + first - 1) % 7]);
+    })();
+    const dnDayName = x => ({ mon: T('dnd.js.day.mon'), tue: T('dnd.js.day.tue'), wed: T('dnd.js.day.wed'), thu: T('dnd.js.day.thu'),
+        fri: T('dnd.js.day.fri'), sat: T('dnd.js.day.sat'), sun: T('dnd.js.day.sun') })[x];
+    let dnMax = 10;
+    // "Disable "<name>"": the name as it is typed
+    function dnNames() {
+        const d = curDest();
+        if (!d) return;
+        document.querySelectorAll('#dn-rules .dn-off-name').forEach(n => { n.textContent = T('dnd.js.off', { destination: d.name || defaultDestName(d.type) }); });
+    }
+    function dnRender() {
+        const d = curDest(), box = el('dn-rules');
+        if (!d || !box) return;
+        const rules = dnParse(d.do_not_disturb);
+        const put = () => { d.do_not_disturb = dnText(rules); markDirty(); };
+        box.replaceChildren(...rules.map((r, i) => {
+            const div = document.createElement('div');
+            div.className = 'dn-rule';
+            const all = r.from === '00:00' && r.to === '24:00';
+            div.innerHTML = `<div class="dn-days" role="group" aria-label="${TH('dnd.js.days')}">`
+                + dnWeek.map(x => `<button type="button" class="dn-day${r.days.includes(x) ? ' on' : ''}" data-day="${x}" aria-pressed="${r.days.includes(x)}">${esc(dnDayName(x))}</button>`).join('') + '</div>'
+                + `<button type="button" class="dn-x" aria-label="${TH('dnd.js.remove')}" title="${TH('dnd.js.remove')}">✕</button>`
+                + `<div class="dn-time"><label><input type="checkbox" class="dn-all"${all ? ' checked' : ''}> ${TH('dnd.js.allday')}</label>`
+                + `<span class="dn-span"${all ? ' hidden' : ''}><label>${TH('dnd.js.from')} <input type="time" class="nt-input dn-from" value="${all ? '22:00' : esc(r.from)}" required></label>`
+                + `<label>${TH('dnd.js.to')} <input type="time" class="nt-input dn-to" value="${all ? '07:00' : esc(r.to)}" required></label></span>`
+                + `<span class="dn-next"></span></div>`
+                + `<div class="dn-what"><label><input type="checkbox" data-what="lower"> ${TH('dnd.js.lower')}${infoButton(T('dnd.js.lower.tip'))}</label>`
+                + `<label><input type="checkbox" data-what="faults"> ${TH('dnd.js.faults')}${infoButton(T('dnd.js.faults.tip'))}</label>`
+                + `<label><input type="checkbox" data-what="off"> <span class="dn-off-name"></span></label></div>`;
+            const q = sel => div.querySelector(sel);
+            // What it does: Disable unticks and greys the other two
+            const what = () => {
+                div.querySelectorAll('[data-what]').forEach(c => {
+                    const grey = r.off && c.dataset.what !== 'off';
+                    c.checked = !!r[c.dataset.what] && !grey;
+                    c.disabled = grey;
+                    c.closest('label').classList.toggle('dn-grey', grey);
+                });
+            };
+            const times = () => {
+                const on = q('.dn-all').checked;
+                div.querySelectorAll('.dn-span').forEach(n => { n.hidden = on; });
+                if (on) { r.from = '00:00'; r.to = '24:00'; }
+                else {
+                    // (a box emptied: as it was)
+                    if (!q('.dn-from').value) q('.dn-from').value = r.from === '00:00' && r.to === '24:00' ? '22:00' : r.from;
+                    if (!q('.dn-to').value) q('.dn-to').value = r.to === '24:00' ? '07:00' : r.to;
+                    r.from = q('.dn-from').value; r.to = q('.dn-to').value;
+                }
+                // (ending at or before its start: it runs into the next day)
+                q('.dn-next').textContent = !on && r.to <= r.from ? T('dnd.js.nextday') : '';
+            };
+            what(); times();
+            div.querySelectorAll('.dn-day').forEach(b => b.onclick = () => {
+                const x = b.dataset.day, on = !r.days.includes(x);
+                r.days = on ? r.days.concat(x) : r.days.filter(y => y !== x);
+                b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+                put();
+            });
+            div.querySelectorAll('.dn-all, .dn-from, .dn-to').forEach(c => c.onchange = () => { times(); put(); });
+            div.querySelectorAll('[data-what]').forEach(c => c.onchange = () => {
+                r[c.dataset.what] = c.checked;
+                if (r.off) { r.lower = false; r.faults = false; }
+                what(); put();
+            });
+            q('.dn-x').onclick = () => { rules.splice(i, 1); put(); dnRender(); };
+            return div;
+        }));
+        el('dn-add').disabled = rules.length >= dnMax;
+        dnNames();
+        wireTips(box);
+    }
+    el('dn-add').onclick = () => {
+        const d = curDest();
+        if (!d) return;
+        // Every night, the priority lowered: the mildest, to change from
+        d.do_not_disturb = dnText(dnParse(d.do_not_disturb).concat({ days: [...DN_DAYS], from: '22:00', to: '07:00', lower: true, faults: false, off: false }));
+        markDirty();
+        dnRender();
+        const last = el('dn-rules').lastElementChild;
+        if (last) last.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    };
+
+    // ---- a new destination's notifications -----------------------------------
+    // A destination added on this page starts with the stock notifications
+    // that are on by default (by email: email's), on every printer: ticked
+    // as soon as its type is chosen, so they are seen, and can be cleared,
+    // before it is saved. One whose ticks were changed by hand since is
+    // left as it is (its type changed again); a printer read later gets
+    // them then (loadOthers)
+    function destDefaults(d) {
+        if (!d || d._orig || d._removed || !d.type) return;
+        const kind = destKind(d.type), dflt = {};
+        (state.meta.rows || []).forEach(m => { dflt[m.id] = m.default || {}; });
+        const want = k => !!dflt[k] && !!(kind === 'email' ? dflt[k].email : dflt[k].enabled);
+        d._auto = d._auto || {};
+        let changed = false;
+        (window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(p => p.id) : ['']).forEach(pid => {
+            const pg = pageOf(pid);
+            if (!pg) return;
+            const keys = pg.keys.filter(k => !k.startsWith('c:'));
+            const mine = () => keys.filter(k => pg.to(k).includes(d.id)).sort().join();
+            if (d._auto[pid] !== undefined && d._auto[pid] !== mine()) return;
+            keys.forEach(k => {
+                const has = pg.to(k).includes(d.id), on = want(k);
+                if (on && !has) { pg.setTo(k, pg.to(k).concat(d.id)); changed = true; }
+                else if (!on && has) { pg.setTo(k, pg.to(k).filter(x => x !== d.id)); changed = true; }
+            });
+            d._auto[pid] = mine();
+        });
+        if (changed) afterBulk();
+    }
+
+    // ---- notifications enabled, none chosen ----------------------------------
+    // In red above the buttons, on the printer's own tabs: every stock and
+    // custom notification of it goes nowhere. "Choose" opens Stock
+    // notifications
+    function noneChosenRender() {
+        const box = el('pr-none');
+        if (!box || !state || !state.rows || !el('nt-enabled')) return;
+        const live = liveDests().map(d => d.id), pg = pageOf();
+        const none = el('nt-enabled').checked && onMyTab() && live.length > 0 && pg.keys.length > 0
+            && !pg.keys.some(k => pg.to(k).some(x => live.includes(x)));
+        box.style.display = none ? '' : 'none';
+        if (!none) { box.replaceChildren(); return; }
+        const a = document.createElement('a');
+        a.role = 'button';
+        a.tabIndex = 0;
+        a.id = 'pr-none-go';
+        a.textContent = T('gen.js2.none.choose');
+        const go = () => goToSetting('stock', '#nt-rows td[data-st]');
+        a.onclick = go;
+        a.onkeydown = e => { if (e.key === 'Enter') go(); };
+        const who = window.PUSHRAKER_PRINTER && (window.PUSHRAKER_PRINTERS || []).length > 1 ? (el('nt-name').value.trim() || state.name || '') : '';
+        box.replaceChildren();
+        if (who) putText(box, T('gen.js2.none.named'), { printer: who, choose: a });
+        else putText(box, T('gen.js2.none'), { choose: a });
+    }
 
     // ---- load / collect ----------------------------------------------------
     // What's saved (Discard changes goes back to it; a restore or reset
@@ -7969,6 +8169,9 @@ window.Restore = {
     }
     async function saveAll() {
         showError('');
+        // A destination added now: every printer's page read first (its
+        // notifications are ticked on each: destDefaults)
+        if (window.PUSHRAKER_PRINTER && dests.some(d => !d._orig && !d._removed && d.type)) await othersBusy;
         const dbg = dbgChanged(), pf = pfChanged(), upa = upAutoChanged(), hk = hkChanged(), uni = uniChanged();
         if (hk && hkBad()) { showError(T('save.js2.outlined')); el(el('hk-keep').classList.contains('nt-bad') ? 'hk-keep' : 'hk-mb').focus(); return; }
         const uniBody = uni ? uniPayload() : null;
@@ -9914,8 +10117,11 @@ window.Restore = {
             return;
         }
         grid.innerHTML = list.map((n, i) => {
-            const sends = n.sends || [], bad = sends.filter(s => !s.ok).length;
-            const flag = !sends.length || bad === sends.length ? '<span class="hi-flag bad">' + TH('hist.js2.notsent') + '</span>'
+            // (held back by a destination's Do not disturb: not a failure)
+            const held = (n.sends || []).filter(s => s.held).length;
+            const sends = (n.sends || []).filter(s => !s.held), bad = sends.filter(s => !s.ok).length;
+            const flag = held && !sends.length ? '<span class="hi-flag">' + TH('hist.js2.held') + '</span>'
+                : !sends.length || bad === sends.length ? '<span class="hi-flag bad">' + TH('hist.js2.notsent') + '</span>'
                 : bad ? `<span class="hi-flag">${TH('hist.js2.somefailed', { n: bad })}</span>` : '';
             const pic = (n.pictures || [])[0];
             return `<button type="button" class="hi-n" data-hi="${i}">
@@ -10016,8 +10222,8 @@ window.Restore = {
         }
         const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         el('hi-sends').innerHTML = sends.map(s => `<tr><td>${esc(s.name || hiType(s.type) || s.type)}${s.name && HI_TYPE[s.type] && s.name !== HI_TYPE[s.type] ? ` <span class="hi-ty">(${esc(hiType(s.type))})</span>` : ''}</td>`
-            + `<td class="${s.ok ? 'hi-ok' : 'hi-er'}">${s.ok ? TH('hist.js2.delivered') : s.cause ? slots(TH('hist.js2.undelivered.why'), { error: esc(s.cause) }) : TH('hist.js2.undelivered')}</td>`
-            + `<td>${esc(s.tries || 1)}</td><td>${esc(clock(s.at || n.time))}</td></tr>`).join('')
+            + `<td class="${s.ok ? 'hi-ok' : s.held ? '' : 'hi-er'}">${s.ok ? TH('hist.js2.delivered') : s.held === 'off' ? TH('hist.js2.held.off') : s.held ? TH('hist.js2.held.faults') : s.cause ? slots(TH('hist.js2.undelivered.why'), { error: esc(s.cause) }) : TH('hist.js2.undelivered')}</td>`
+            + `<td>${s.held ? '' : esc(s.tries || 1)}</td><td>${esc(clock(s.at || n.time))}</td></tr>`).join('')
             || '<tr><td colspan="4">' + TH('hist.js2.nowhere') + '</td></tr>';
         const log = [];
         sends.forEach(s => (s.log || []).forEach(([t, line]) => log.push([t, `${s.name || HI_TYPE[s.type] || s.type}: ${line}`])));
