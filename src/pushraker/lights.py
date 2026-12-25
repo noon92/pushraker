@@ -26,6 +26,12 @@ only then: what a macro did to it meanwhile is seen, and a light no picture
 waits for any more isn't switched on. Firmware can have a request that waits
 for nothing (light_direct in its harness).
 
+A light can also be a plain output pin (output_pin: the Creality Hi, the Qidi
+Q2, the Neptune 4). Its value, 0 to 1, stands here as an LED's white. SET_PIN
+has no SYNC=0: while printing it takes effect after the moves planned so far, up
+to about two seconds later (pin_there() in component.py waits for that). One
+that can only be on or off can't be marked; one that dims is set to 0.99.
+
 The light's state from before is also in a small file while Pushraker has it
 on, for a restart of Moonraker in between.
 """
@@ -68,6 +74,19 @@ RX_LIGHT = re.compile(
     r"(?:^|[_\-\s])(?:chamber|cavity|case|(?:case|chamber|cavity)?"
     r"(?:light|lamp)s?)\d*(?:$|[_\-\s])", re.I)
 
+# An output pin can be anything (a fan, a heater's relay): only one whose
+# whole name is a light's
+PIN = "output_pin"
+RX_PIN = re.compile(
+    r"(?:(?:case|chamber|cavity|frame|part|bed|top|work|main|printer)[_\-]?)?"
+    r"(?:light|lamp|led)s?(?:[_\-]?pin)?\d*", re.I)
+# channels() for one: on or off only, or dimmed
+ON_OFF, DIMS = "on/off", "dims"
+
+
+def is_pin(name: str) -> bool:
+    return name.partition(" ")[0] == PIN
+
 
 def _say(what: str, *args: Any) -> None:
     logging.debug("[pushraker] the light for pictures: " + what, *args)
@@ -75,9 +94,12 @@ def _say(what: str, *args: Any) -> None:
 
 def find(objects: Sequence[str]) -> str:
     """The one light whose name says it lights the printer ("led
-    chamber_led", "neopixel caselight"); "" for none, or several."""
+    chamber_led", "neopixel caselight", else "output_pin LED"); "" for none,
+    or several."""
     got = [o for o in objects if o.partition(" ")[0] in KINDS
-           and RX_LIGHT.search(o.partition(" ")[2])]
+           and RX_LIGHT.search(o.partition(" ")[2])] or [
+        o for o in objects if is_pin(o)
+        and RX_PIN.fullmatch(o.partition(" ")[2])]
     return got[0] if len(got) == 1 else ""
 
 
@@ -103,6 +125,10 @@ def channels(name: str, section: Any, count: int) -> Optional[List[str]]:
     if not isinstance(section, dict):
         return None
     kind = name.partition(" ")[0]
+    if kind == PIN:
+        # (static_value: fixed, Klipper has no command for it)
+        return None if section.get("static_value") is not None else \
+            [DIMS if section.get("pwm") else ON_OFF] * count
     if kind == "led":
         has = "".join(k for k, pin in zip("rgbw", (
             "red_pin", "green_pin", "blue_pin", "white_pin"))
@@ -126,6 +152,8 @@ def is_full(now: Colors, has: Optional[List[str]]) -> bool:
     """At its brightest already: white, or red, green and blue, whichever
     the light has."""
     def full(c: Color, h: str) -> bool:
+        if h in (ON_OFF, DIMS):
+            return c[3] >= .99
         rgb = [x for k, x in zip("rgb", c) if k in h]
         return "w" in h and c[3] >= .99 or bool(rgb) and min(rgb) >= .99
     return all(full(c, h) for c, h in zip(now, has or ["rgbw"] * len(now)))
@@ -137,6 +165,8 @@ def on_from(now: Colors, has: Optional[List[str]]) -> Colors:
         # (not known: red, green and blue, unless white is what shines)
         if h is None:
             h = "rgbw" if c[3] > 2 * MARK else "rgb"
+        if h in (ON_OFF, DIMS):
+            return (0., 0., 0., 1. if h == ON_OFF else 1. - MARK)
         if "w" not in h:
             return (1., 1., 1., MARK)
         for i, k in enumerate("rgb"):
@@ -163,6 +193,14 @@ def script(name: str, want: Colors) -> str:
             + (f" INDEX={i}" if i is not None else "")
             + f" SYNC=0 TRANSMIT={1 if n == len(each) - 1 else 0}")
     return "\n".join(lines)
+
+
+def pin_script(name: str, want: Colors, section: Any) -> str:
+    """The G-code for an output pin's value (its own scale: pwm only)."""
+    if not isinstance(section, dict):
+        raise RuntimeError("the pin's configuration can't be read")
+    scale = float(section.get("scale") or 1.) if section.get("pwm") else 1.
+    return f"SET_PIN PIN={name.split()[-1]} VALUE={want[0][3] * scale:.6g}"
 
 
 class PictureLight:
@@ -265,6 +303,10 @@ class PictureLight:
                 _say("can't be read")
                 return False
             has = await self._channels(name, len(now))
+            if has is None and is_pin(name):
+                _say("%s: its configuration can't be read, or it is fixed",
+                     name)
+                return False
             if self._rec is None and is_full(now, has):
                 _say("at its brightest already: %s", now)
                 return True             # nothing to do, nothing to undo

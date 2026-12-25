@@ -150,12 +150,31 @@ async def test_names():
         == ["led chamber_led", "neopixel caselight", "neopixel Case_Light",
             "dotstar lamp", "led cavity_led", "neopixel light1"])
     check("no other", [f(x) for x in (
-        ["neopixel sb_leds"], ["output_pin caselight"], [],
+        ["neopixel sb_leds"], [],
         ["led _qidi_slot_0"], ["neopixel showcase"], ["neopixel highlight"],
-        ["led case_light", "led chamber_light"])] == [""] * 7)
+        ["led case_light", "led chamber_light"])] == [""] * 6)
+    check("an output pin whose whole name is a light's", [
+        f(["extruder", "output_pin " + n]) for n in (
+            "LED", "caselight", "case_light", "Chamber_Light", "light_pin",
+            "lamp", "led1")] == ["output_pin " + n for n in (
+                "LED", "caselight", "case_light", "Chamber_Light",
+                "light_pin", "lamp", "led1")])
+    check("...never a pin that may be anything else", [
+        f(["output_pin " + n]) for n in (
+            "case_fan", "chamber", "chamber_heater", "light_fan", "status_led",
+            "led_power", "case", "fan0", "beeper", "LED_enable",
+            "relay_pin", "highlight")] == [""] * 12)
+    check("...an LED light comes first; two pins: none", f(
+        ["output_pin LED", "led chamber_led"]) == "led chamber_led"
+        and f(["output_pin LED", "output_pin caselight"]) == "")
+    n4 = extensions.REGISTRY.module("elegoo_neptune4").PRINTER(
+        ["output_pin Part_Light", "output_pin Frame_Light"])
+    check("the Neptune 4: the one on its frame", n4.light()
+          == "output_pin Frame_Light", n4.light())
     for name, want in (("flashforge-ad5x-zmod", "led chamber_led"),
                        ("flashforge-creator5-zmod", "led chamber_led"),
-                       ("qidi-q2-happy-hare", ""), ("creality-hi", ""),
+                       ("qidi-q2-happy-hare", "output_pin caselight"),
+                       ("creality-hi", "output_pin LED"),
                        ("generic", "")):
         with open(os.path.join(HERE, "fixtures",
                                f"objects-{name}.json")) as fh:
@@ -627,6 +646,78 @@ async def world(on=True, has=False, rows=("complete",)):
     server.client.sent.clear()
     tp.GCODE.clear()
     return server, c, log
+
+
+async def test_pin():
+    print("A light that is an output pin")
+    want = lights.pin_script
+    check("its command", want("output_pin LED", [(0., 0., 0., 1.)], {})
+          == "SET_PIN PIN=LED VALUE=1"
+          and want("output_pin caselight", [(0., 0., 0., .99)],
+                   {"pwm": True, "scale": 255.})
+          == "SET_PIN PIN=caselight VALUE=252.45")
+    pn.LIGHT_PIN_WAIT, pn.LIGHT_PIN_LOOK = .3, .01
+    for section, was, lit in (
+            ({"pwm": False, "value": 0.}, 0., 1.),
+            ({"pwm": True, "scale": 1.}, .25, .99)):
+        server, c, _ = await world()
+        name = "output_pin LED"
+        c.printer = printers.Printer(["extruder", name])
+        c._light_section = {}
+        tp.STATE["configfile"] = {"settings": {name.lower(): section}}
+        tp.STATE[name] = {"value": was}
+        tp.STATE["toolhead"] = {"print_time": 5.2,
+                                "estimated_print_time": 5.}
+        mode = {"late": .05, "never": False}
+
+        async def run_gcode(self, text, default=None):
+            tp.GCODE.append(text)
+            if text.startswith("SET_PIN") and not mode["never"]:
+                # Klipper answers at once; the pin follows the planned moves
+                asyncio.get_event_loop().call_later(
+                    mode["late"], tp.STATE[name].update,
+                    {"value": float(text.rsplit("=", 1)[1])})
+        tp.Klippy.run_gcode = run_gcode
+        c._fetch_snapshot_sync = lambda quiet=False, url=None: (
+            c.seen.append(tp.STATE[name]["value"]), tp.snapshot_file())[1]
+        t = time.monotonic()
+        await c._fetch_snapshot()
+        took = time.monotonic() - t
+        kind = "dims" if section["pwm"] else "on or off"
+        check(f"{kind}: on for the picture, once it is really on",
+              c.seen == [lit] and took >= .2 + lights.EXPOSURE,
+              (c.seen, took))
+        await asyncio.sleep(.8)
+        check("...then as it was", tp.STATE[name]["value"] == was
+              and [x for x in tp.GCODE if x] == [
+                  f"SET_PIN PIN=LED VALUE={lit:g}",
+                  f"SET_PIN PIN=LED VALUE={was:g}"], tp.GCODE)
+        tp.GCODE.clear()
+        tp.STATE[name]["value"] = 1.
+        await c._fetch_snapshot()
+        await asyncio.sleep(.5)
+        check("...on already: left alone", not [
+            x for x in tp.GCODE if x] and tp.STATE[name]["value"] == 1.,
+            tp.GCODE)
+        # It changes only after the picture was given up on
+        tp.STATE[name]["value"], mode["late"] = was, .5
+        await c._fetch_snapshot()
+        await asyncio.sleep(1.5)
+        check("...one that changes too late: put back all the same",
+              tp.STATE[name]["value"] == was, tp.STATE[name])
+        tp.GCODE.clear()
+        c.settings["picture_light"] = False
+        await c._fetch_snapshot()
+        check("...at No: nothing sent", not tp.GCODE, tp.GCODE)
+        c.settings["picture_light"] = True
+        for bad in ({"static_value": 1.}, None):
+            c._light_section = {}
+            tp.STATE["configfile"] = {"settings": {name.lower(): bad}
+                                      if bad else {}}
+            await c._fetch_snapshot()
+        check("...fixed, or its configuration not read: nothing sent",
+              not [x for x in tp.GCODE if x], tp.GCODE)
+        await c.close()
 
 
 async def test_component():
