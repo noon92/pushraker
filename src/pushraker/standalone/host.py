@@ -792,7 +792,8 @@ class Host:
                 f"/server/files/{folder}/.installed-by-pushraker")
             # Only when this install put it there (another pushraker's
             # stays)
-            if mark is not None and mark.split()[2:3] == [p.client.agent]:
+            if mark is not None and mark.split()[2:3] == [
+                    getattr(p.client, "saved_agent", p.client.agent)]:
                 await p.client.http_json(
                     "DELETE", f"/server/files/directory?path={folder}"
                     "&force=true")
@@ -933,7 +934,8 @@ class Host:
             folder = "config/helixscreen/plugins/pushraker"
             mark = await p.client.fetch_text(
                 f"/server/files/{folder}/.installed-by-pushraker")
-            if mark is not None and mark.split()[2:3] == [p.client.agent]:
+            if mark is not None and mark.split()[2:3] == [
+                    getattr(p.client, "saved_agent", p.client.agent)]:
                 await p.client.http_json(
                     "DELETE", f"/server/files/directory?path={folder}"
                     "&force=true")

@@ -3118,14 +3118,17 @@ class PushNotifications:
         client = getattr(self.server, "client", None)
         if client is None:
             return []
-        mine = getattr(client, "agent", "pushraker")
+        # (its own names: the one in use and the saved one, which an
+        # earlier connection of its own may still hold for a moment)
+        mine = {getattr(client, "agent", "pushraker"),
+                getattr(client, "saved_agent", "pushraker")}
         try:
             res = await client.call("server.extensions.list")
         except Exception:
             return []
         return [str(a.get("name")) for a in (res or {}).get("agents") or []
                 if str(a.get("name") or "").startswith("pushraker")
-                and a.get("name") != mine]
+                and a.get("name") not in mine]
 
     def _busy(self) -> bool:
         return self._status["print_stats"].get("state") in (

@@ -45,6 +45,8 @@ class NotConnected(RpcError):
 
 
 AGENT = "pushraker"
+# Its name taken at Moonraker: tried again after these, then another name
+AGENT_WAITS = (1., 2., 3.)
 
 
 class MoonrakerClient:
@@ -69,6 +71,11 @@ class MoonrakerClient:
         # printer's own pushraker and any standalone ones never clash and
         # other programs (HelixScreen) can be pointed at one of them
         self.agent = agent or AGENT
+        # The name this install is known by (kept by the host; the
+        # HelixScreen plugin on a printer calls it, and what Pushraker
+        # put on a printer is marked with it). `agent` is the one in use:
+        # another only for as long as a connection needs it
+        self.saved_agent = self.agent
         # (A session passed in from elsewhere isn't Tornado's: its own)
         self._session = session if isinstance(
             session, web_client.ClientSession) else None
@@ -190,15 +197,28 @@ class MoonrakerClient:
                             "url": "https://github.com/noon92/pushraker",
                             **({"api_key": self.api_key}
                                if self.api_key else {})}
-                        try:
-                            await self.call("server.connection.identify",
-                                            {"client_name": self.agent,
-                                             **ident})
-                        except RpcError as e:
-                            if "already" not in str(e).lower():
-                                raise
-                            # Taken all the same (two installs sharing one
-                            # saved name): one of its own for now
+                        # Each connection under the saved name: a
+                        # name taken for want of it is never kept
+                        self.agent = self.saved_agent
+                        for wait in AGENT_WAITS + (None,):
+                            try:
+                                await self.call(
+                                    "server.connection.identify",
+                                    {"client_name": self.agent, **ident})
+                                break
+                            except RpcError as e:
+                                if "already" not in str(e).lower():
+                                    raise
+                            if wait is not None:
+                                # After a drop only this side noticed,
+                                # Moonraker still holds the connection
+                                # from before, under that name, for a
+                                # moment: tried again
+                                await asyncio.sleep(wait)
+                                continue
+                            # Taken all the same (another pushraker with
+                            # that name): one of its own for this
+                            # connection
                             self.agent = AGENT + "-" + secrets.token_hex(3)
                             log.info("[pushraker] %s: another pushraker is "
                                      "connected; joining as %s", self.url,
