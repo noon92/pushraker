@@ -2,7 +2,9 @@ name: platforms
 # The printer plugin for Kiln OS, Zmod and the FLSUN T1 (install/plugin/): the
 # release's wheel, its pure-Python packages and each platform's files,
 # committed to the plugin repo and tagged vX.Y.Z there, so the printers'
-# update entries (channel: stable) get the release.
+# update entries (channel: stable) get the release. A release goes to the
+# branch main, which a new install clones; a pre-release only to the branch
+# beta, which testers follow.
 #
 # publish.yml runs it after each release. Run it by hand (Actions >
 # platforms > Run workflow) for a release that is already out.
@@ -69,26 +71,42 @@ jobs:
           cd plugin-repo
           git remote add origin "https://x-access-token:${TOKEN}@github.com/$PLUGIN_REPO.git"
           git fetch -q --tags origin
-          if git rev-parse -q --verify refs/remotes/origin/main >/dev/null; then
-            git checkout -q -B main origin/main
-          fi
       - name: Commit and tag it
         run: |
           cd plugin-repo
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
             echo "$PLUGIN_REPO has $TAG already"; exit 0
           fi
-          git checkout -B main
+          # A new install clones main and runs what is there: never a beta
+          case "$TAG" in
+            *a[0-9]*|*b[0-9]*|*rc[0-9]*) onto=beta other=main ;;
+            *) onto=main other=beta ;;
+          esac
           # The new release replaces every file (one commit on top of the
-          # last, never a rewrite: the printers' clones pull it)
-          git rm -rq --ignore-unmatch .
+          # last, never a rewrite: the printers' clones pull it). The other
+          # branch is a parent too when it is ahead: a printer on a beta
+          # then goes on to the release that follows it
+          parents=
+          for branch in $onto $other; do
+            ref="refs/remotes/origin/$branch"
+            git rev-parse -q --verify "$ref" >/dev/null || continue
+            # (the parent before has it already)
+            test -z "$parents" || ! git merge-base --is-ancestor "$ref" "refs/remotes/origin/$onto" || continue
+            parents="$parents -p $(git rev-parse "$ref")"
+          done
           cp -a ../plugin/. .
           git add -A
-          git -c user.name="github-actions[bot]" \
+          commit=$(git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit -q -m "pushraker ${TAG#v}" \
-              -m "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+              commit-tree $parents -m "pushraker ${TAG#v}" \
+              -m "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" \
+              "$(git write-tree)")
           # A lightweight tag: Moonraker's update manager lists only tags
           # that point at commits
-          git tag "$TAG"
-          git push origin main "refs/tags/$TAG"
+          git tag "$TAG" "$commit"
+          # (a release goes to the testers as well; a new repo gets its main)
+          targets="$commit:refs/heads/beta"
+          if test $onto = main || ! git rev-parse -q --verify refs/remotes/origin/main >/dev/null; then
+            targets="$targets $commit:refs/heads/main"
+          fi
+          git push origin $targets "refs/tags/$TAG"

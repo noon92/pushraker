@@ -2527,9 +2527,22 @@ async def test_hook_mid_print():
         await server.handlers["job_state:state_changed"](
             JobEvent.COMPLETE, {}, ps("complete"))
         await asyncio.sleep(3.6)
+        await c._on_remote("complete")
         check("...by the hook", len([e for e in log if "complete"
                                      in e["title"]]) == 1,
               [e["title"] for e in log])
+        # CANCEL_PRINT runs PRINT_END, with macros of any version
+        log.clear()
+        await start_job(server)
+        await asyncio.sleep(0.3)
+        await c._on_remote("cancelled")
+        await c._on_remote("complete")
+        await server.handlers["job_state:state_changed"](
+            JobEvent.CANCELLED, {}, ps("cancelled"))
+        await asyncio.sleep(3.6)
+        check("both hooks in one end: Print cancelled only (off here), no "
+              "Print complete", not [e for e in log if "complete"
+                                     in e["title"]], log)
     finally:
         pn.HOOK_RECHECK = recheck
 
@@ -3668,7 +3681,7 @@ async def test_file_mode():
           GCODE)
     macros = open(os.path.join(HERE, "..", "harnesses", "moonraker",
                                "pushraker.cfg")).read()
-    send = macros[macros.index("[gcode_macro _NTFY_SEND]"):]
+    send = macros[macros.index("[gcode_macro _PUSHRAKER_SEND]"):]
     send = send[:send.index("\n[", 1)]
     check("the hooks report only through the console line",
           'RESPOND PREFIX=pushraker_hook MSG="{params.EVENT}"' in send

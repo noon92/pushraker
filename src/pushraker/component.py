@@ -8,7 +8,7 @@
 # Sources:
 #  * Moonraker job events: started, paused, resumed, error (and complete /
 #    cancelled as a fallback when the print hooks did not report them).
-#  * The Klipper print hooks (`_PRINT_END_NTFY`, `_CANCEL_PRINT_NTFY`), via
+#  * The Klipper print hooks (`_PUSHRAKER_PRINT_END`, `_PUSHRAKER_CANCEL_PRINT`), via
 #    the `pushraker` remote method (`push_notification` in 0.1), so complete/cancelled snapshots
 #    are taken before the printer parks.
 #  * Snapmaker's exception manager: coded faults and warnings, including
@@ -388,7 +388,8 @@ UPDATE_WAKE = 300.
 # ...and a check that comes due while printing waits this long and tries
 # again (Moonraker doesn't look for updates during a print job)
 UPDATE_BUSY_RETRY = 900.
-# The Klipper macro holding what the print hooks do (harnesses/moonraker/pushraker.cfg)
+# The Klipper macro holding what the print hooks do (harnesses/moonraker/pushraker.cfg).
+# It keeps its name: older Pushrakers on the same printer set it too
 HOOKS_MACRO = "_NTFY_HOOKS"
 ORDINALS = {1: "1st", 2: "2nd", 3: "3rd"}
 SNAPSHOT_TIMEOUT = 5.
@@ -413,12 +414,12 @@ MACRO_PREFIX = "notify "
 # RESPOND PREFIX=notify_custom MSG=pushraker.<name>: send a custom
 # notification; MSG="pushraker.<name> <Jinja added at the end>"
 CUSTOM_PREFIX = "notify_custom "
-# RESPOND PREFIX=notify_pause MSG="<why>" (or _NTFY_PAUSE_REASON MSG=...,
+# RESPOND PREFIX=notify_pause MSG="<why>" (or _PUSHRAKER_PAUSE_REASON MSG=...,
 # pushraker.cfg), just before a macro pauses the print job: why, for the
 # Print paused notification. Used once, by a pause within this long
 PAUSE_PREFIX = "notify_pause "
 # The print hooks on a Moonraker without remote methods (the Creality
-# Hi's): _NTFY_SEND says RESPOND PREFIX=pushraker_hook MSG="<event>"
+# Hi's): _PUSHRAKER_SEND says RESPOND PREFIX=pushraker_hook MSG="<event>"
 HOOK_PREFIX = "pushraker_hook "
 # The Moonraker connector (harnesses/moonraker): what the printer
 # harnesses run on, on and off the printer
@@ -772,6 +773,11 @@ LIGHT_AHEAD_MAX = 180.
 # Macros to bring up to date, with the printer printing: looked at again
 # this often
 MACROS_EVERY = 3600.
+# After Pushraker restarted Klipper for new macros: how often, and how long,
+# to look whether it started with them...
+MACROS_START = (2., 120.)
+# ...and how often until it has, when it restarts later
+MACROS_WATCH = 60.
 # Whether a camera's name is the printer's: a picture waits this long for DNS
 HOST_WAIT = 1.
 # An update that waited for a print's end: Moonraker restarts once nothing is
@@ -1750,6 +1756,9 @@ class PushNotifications:
                 logging.error("[pushraker] incoming webhook endpoint: %s",
                               i18n.in_english(e))
             self._spawn(self._watch_settings())
+            # (new macros from before this start that Klipper hadn't
+            # started with yet)
+            self._spawn(self._macros_watch())
             self._spawn(self._custom_watch())
             self._spawn(self._update_watch())
             self._spawn(self._cm_follow())
@@ -3022,7 +3031,7 @@ class PushNotifications:
             return
         values = cfgmod.hook_values(self.settings, self.env)
         values["lift_ceiling"] = self.printer.lift_ceiling
-        # The hooks report through the console line (macros version 2 do
+        # The hooks report through the console line (macros version 2 on do
         # nothing else; an earlier copy is told to)
         values["via_console"] = 1
         # Another pushraker on this printer (its own and a standalone one):
@@ -3689,15 +3698,44 @@ class PushNotifications:
         if told.get(key) == now or not await self.macros_update(
                 was, now, False):
             return
-        await self.eventloop.run_in_thread(
-            reg._write_json, "macros.json", dict(told, **{key: now}))
+        await self._macros_note(**{"": now})
 
-    async def macros_update(self, was: int, now: int, done: bool) -> bool:
-        """Pushraker updates, for this printer's macros: updated (done),
-        or a newer version available. True when it went out."""
+    async def _macros_note(self, **notes: Any) -> None:
+        """This printer's notes in macros.json: "" the newest version it
+        was told of, "failed" one Klipper couldn't start with, "kept" the
+        macros from before an update Klipper hasn't started with yet
+        (None: gone)."""
+        key = str(getattr(self, "printer_key", "printer"))
+        reg = extensions.REGISTRY
+
+        def write() -> None:
+            # (every printer's in one file: read and written in one step)
+            with reg._lock:
+                have = reg._read_json("macros.json", {})
+                for name, value in notes.items():
+                    k = f"{key}:{name}" if name else key
+                    if value is None:
+                        have.pop(k, None)
+                    else:
+                        have[k] = value
+                reg._write_json("macros.json", have)
+        await self.eventloop.run_in_thread(write)
+
+    async def _macros_noted(self, name: str) -> Any:
+        key = str(getattr(self, "printer_key", "printer"))
+        return (await self.eventloop.run_in_thread(
+            extensions.REGISTRY._read_json, "macros.json", {})).get(
+                f"{key}:{name}")
+
+    async def macros_update(self, was: int, now: int, done: bool,
+                            later: bool = False) -> bool:
+        """Pushraker updates, for this printer's macros: updated (done;
+        later: Klipper has yet to restart), or a newer version available.
+        True when it went out."""
         if "pushraker_update" not in self.rows:
             return False
-        how = "" if done else self._with_page(i18n.t("srv.cmp.macros.how"))
+        how = (i18n.t("srv.cmp.macros.later") if later else "") if done \
+            else self._with_page(i18n.t("srv.cmp.macros.how"))
         event = {"what": i18n.t("srv.cmp.macros.what", printer=self.name),
                  "version": f"v{now}", "current": f"v{was}", "date": "",
                  "security": False, "updated": done, "how": how}
@@ -3732,7 +3770,8 @@ class PushNotifications:
                     client, list(self.printer.objects), own_only=own)
                 was, now = st["printer_version"], st["version"]
                 if not st["included"] or st["elsewhere"] or \
-                        st["compare"] != "older" and not st["outdated"]:
+                        st["compare"] != "older" and not st["outdated"] or \
+                        await self._macros_noted("failed") == now:
                     self.macros_old = None
                     return
                 if not st["outdated"] or not (self.settings or {}).get(
@@ -3742,14 +3781,8 @@ class PushNotifications:
                     self.macros_old = {"current": was, "latest": now}
                     await self._macros_told(was, now)
                     return
-                if await macros.idle(client):
-                    await macros.install(
-                        client, list(self.printer.objects), own_only=own)
-                    logging.info("[pushraker] %s: macros updated from "
-                                 "version %s to %s", self.name, was, now)
-                    self.macros_old = None
-                    await self.macros_update(was, now, True)
-                    await macros.restart_if_idle(client)
+                if not await macros.printing(client):
+                    await self._macros_replace(client, st)
                     return
                 await asyncio.sleep(MACROS_EVERY)
         except asyncio.CancelledError:
@@ -3759,6 +3792,101 @@ class PushNotifications:
             self._macros_looked = False
             logging.info("[pushraker] %s: macros not looked at: %s",
                          self.name, i18n.in_english(e))
+
+    async def _macros_replace(self, client: Any, st: Dict[str, Any]) -> None:
+        """An earlier version replaced, the old text kept until Klipper has
+        started with the new one. Klipper is restarted only when that
+        costs nothing; else it has them at its next start."""
+        was, now = st["printer_version"], st["version"]
+        old = await client.fetch_text(
+            "/server/files/config/" + macros.MACRO_FILE)
+        if not old:
+            raise RuntimeError("Couldn't read the macros")
+        await self._macros_note(kept={"now": now, "old": old,
+                                      "new": st["macros"]})
+        try:
+            await macros.install(client, list(self.printer.objects),
+                                 own_only=self._on_printer)
+        except Exception:
+            await self._macros_note(kept=None)
+            raise
+        logging.info("[pushraker] %s: macros updated from version %s to %s",
+                     self.name, was, now)
+        self.macros_old = None
+        started: Optional[bool] = None
+        try:
+            # (another Pushraker on this printer may have been first)
+            if (await macros.running(client) or 0) < now and \
+                    await macros.nothing_to_lose(client):
+                await client.call("printer.restart")
+                started = await self._macros_started(MACROS_START[1])
+            elif (await macros.running(client) or 0) >= now:
+                started = await self._macros_started(0.)
+        except Exception as e:
+            logging.info("[pushraker] %s: Klipper not restarted for the "
+                         "macros: %s", self.name, i18n.in_english(e))
+        if started is None:
+            self._spawn(self._macros_watch())
+        if started is not False:
+            await self.macros_update(was, now, True, later=started is None)
+
+    async def _macros_started(self, wait: float) -> Optional[bool]:
+        """Klipper looked at, for `wait` seconds at most, after new macros
+        were written: True, it runs them (or they're gone since); False,
+        it couldn't start with them and the old ones are back; None:
+        neither yet."""
+        until = time.monotonic() + wait
+        while not getattr(self, "_closed", False):
+            try:
+                got = await self._macros_look_at()
+                if got is not None:
+                    return got
+            except Exception as e:
+                # (Klipper or the printer on its way up)
+                logging.debug("[pushraker] %s: macros: %s", self.name,
+                              i18n.in_english(e))
+            if time.monotonic() >= until:
+                break
+            await asyncio.sleep(MACROS_START[0])
+        return None
+
+    async def _macros_look_at(self) -> Optional[bool]:
+        client = self.server.client
+        kept = await self._macros_noted("kept")
+        if not isinstance(kept, dict):
+            return True
+        info = await client.call("printer.info")
+        if (info or {}).get("state") == "ready":
+            runs = await macros.running(client)
+            if runs is None or runs >= int(kept.get("now") or 0):
+                await self._macros_note(kept=None)
+                return True
+            return None
+        why = macros.blamed(info)
+        if not why:
+            return None
+        back = await macros.put_back(client, str(kept.get("old") or ""),
+                                     str(kept.get("new") or ""))
+        await self._macros_note(kept=None, **(
+            {"failed": kept.get("now")} if back else {}))
+        if not back:
+            return True         # changed since, by someone else
+        try:
+            await client.call("printer.restart")
+        except Exception as e:
+            logging.info("[pushraker] %s: Klipper not restarted: %s",
+                         self.name, i18n.in_english(e))
+        self._pushraker_error(i18n.t("srv.cmp.macros.back"), why, mine=True)
+        return False
+
+    async def _macros_watch(self) -> None:
+        """New macros Klipper hasn't started with yet: looked at until it
+        has, also after Pushraker itself was restarted meanwhile."""
+        while not getattr(self, "_closed", False):
+            await asyncio.sleep(MACROS_WATCH)
+            if getattr(self.server, "client", None) is None or \
+                    await self._macros_started(0.) is not None:
+                return
 
     async def _ep_selfupdate(self, web_request: Any) -> Dict[str, Any]:
         """Updating pushraker itself (pushraker.selfupdate), on the
@@ -9943,6 +10071,11 @@ class PushNotifications:
 
     async def _on_remote(self, event: str = "", **_kw: Any) -> None:
         if event in ("complete", "cancelled"):
+            if self._job_done_sent:
+                # A CANCEL_PRINT that runs PRINT_END: both hooks report.
+                # (_hook_mid_print clears it for one that came mid-print)
+                self._skip(event, "already reported by the print hook")
+                return
             self._job_done_sent = True
             at = self._reading()
             state = await self._query({"print_stats": None})
