@@ -566,6 +566,8 @@
     .dn-who label { display: flex; align-items: center; gap: 8px; padding: 5px 0; color: #fff; font-size: 14px; cursor: pointer; overflow-wrap: anywhere; min-width: 0; }
     .dn-who label.dn-grey { color: var(--muted); cursor: default; }
     .dn-who .nt-i { top: 0; flex: none; }
+    /* (Pushraker itself, among the printers) */
+    .dn-who label.dn-apart { border-top: 1px dashed #777; margin-top: 6px; padding-top: 11px; }
     .dn-bad { color: var(--error); font-size: 13px; margin-inline-end: 44px; overflow-wrap: anywhere; min-height: 34px; }
     .dn-rule { background: var(--item); border-radius: 6px; padding: 12px; margin: 0 0 8px; position: relative; }
     .dn-days { display: flex; gap: 4px; margin-inline-end: 40px; }
@@ -7809,7 +7811,7 @@ window.Restore = {
         const ps = dnPrinters();
         const own = { id: DN_OWN, name: 'Pushraker', tip: T('dnd.js.own.tip') };
         const list = (key, title, all, items) => `<div><small>${title}</small><label><input type="checkbox" data-all="${key}"${r[key] ? '' : ' checked'}> ${all}</label>`
-            + items.map(x => `<label${r[key] ? '' : ' class="dn-grey"'}><input type="checkbox" data-of="${key}" value="${esc(x.id)}"${!r[key] || r[key].includes(x.id) ? ' checked' : ''}${r[key] ? '' : ' disabled'}> <span>${esc(x.name)}</span>${x.tip ? infoButton(x.tip) : ''}</label>`).join('') + '</div>';
+            + items.map(x => `<label class="${r[key] ? '' : 'dn-grey'}${x.id === DN_OWN ? ' dn-apart' : ''}"><input type="checkbox" data-of="${key}" value="${esc(x.id)}"${!r[key] || r[key].includes(x.id) ? ' checked' : ''}${r[key] ? '' : ' disabled'}> <span>${esc(x.name)}</span>${x.tip ? infoButton(x.tip) : ''}</label>`).join('') + '</div>';
         // One printer: only whether Pushraker's own notifications are in it
         const one = ps.length === 1 && (!r.printers || r.printers.join() === ps[0].id);
         box.innerHTML = `<b>${TH('dnd.js.applies')}</b>` + list('dests', TH('dnd.js.dests'), TH('dnd.js.dests.all'), dnDests())
