@@ -119,6 +119,8 @@ def _ext(ext_id):
 
 
 pn.SEND_RETRY_DELAYS = (0.2, 0.2, 0.2, 0.2)
+# (tried on for minutes after those: tests/test_review_core.py)
+pn.SEND_LATER_FOR = 0.
 pn.INTERNET_POLL = 0.05
 # The tests never ask the internet (the no-internet test sets its own)
 pn.has_internet = lambda *a: True
