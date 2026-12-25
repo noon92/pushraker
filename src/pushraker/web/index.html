@@ -1774,6 +1774,7 @@
         <h3 id="mr-title"></h3>
         <div class="mr-f"><label for="mr-name">[[t:gen.maint.name]]</label><input class="nt-input" id="mr-name" autocomplete="off"></div>
         <div class="mr-f"><label for="mr-every">[[t:gen.maint.every]]</label><div class="mr-num"><input class="nt-input" id="mr-every" type="number" min="1" inputmode="numeric"><span>[[t:gen.maint.unit.hours]]</span></div></div>
+        <div class="mr-f"><label for="mr-used">[[t:gen.maint.used]]</label><div class="mr-num"><input class="nt-input" id="mr-used" type="number" min="0" inputmode="numeric"><span>[[t:gen.maint.unit.hours]]</span></div></div>
         <div class="mr-msg" id="mr-err" hidden></div>
         <div class="pr-buttons">
             <button type="button" class="btn btn-save" id="mr-ok"></button>
@@ -2749,7 +2750,9 @@ window.Restore = {
         el('mr-name').maxLength = mrLimits().name_max;
         el('mr-name').value = x ? x.name : '';
         el('mr-every').value = x ? x.every : '';
-        ['mr-name', 'mr-every'].forEach(id => el(id).classList.remove('nt-bad'));
+        // (never filled in: the count in the list is the printer's)
+        el('mr-used').value = '';
+        ['mr-name', 'mr-every', 'mr-used'].forEach(id => el(id).classList.remove('nt-bad'));
         mrSay('mr-err', '');
         el('mr-modal').classList.add('open');
         document.addEventListener('keydown', mrKey);
@@ -2767,21 +2770,30 @@ window.Restore = {
     function mrOk() {
         const most = mrLimits().every_max;
         const name = el('mr-name').value.trim().replace(/\s+/g, ' ');
-        const typed = el('mr-every').value.trim(), n = /^\d+$/.test(typed) ? Number(typed) : NaN;
-        const every = n >= 1 && n <= most ? n : NaN;
+        const num = (id, least) => { const t = el(id).value.trim(), n = /^\d+$/.test(t) ? Number(t) : NaN; return n >= least && n <= most ? n : NaN; };
+        const every = num('mr-every', 1);
+        // (left empty: from 0, or the count it has; a number box says
+        // empty for what isn't a number too)
+        const used = el('mr-used').value.trim() || el('mr-used').validity.badInput ? num('mr-used', 0) : null;
+        const usedBad = used !== null && isNaN(used);
         el('mr-name').classList.toggle('nt-bad', !name);
         el('mr-every').classList.toggle('nt-bad', isNaN(every));
-        if (!name || isNaN(every)) {
-            mrSay('mr-err', !name ? T('gen.maint.need_name') : T('gen.maint.need_number', { least: 1, most }));
-            el(!name ? 'mr-name' : 'mr-every').focus();
+        el('mr-used').classList.toggle('nt-bad', usedBad);
+        if (!name || isNaN(every) || usedBad) {
+            mrSay('mr-err', !name ? T('gen.maint.need_name') : T('gen.maint.need_number', { least: isNaN(every) ? 1 : 0, most }));
+            el(!name ? 'mr-name' : isNaN(every) ? 'mr-every' : 'mr-used').focus();
             return;
         }
         const x = mrEditing;
         const id = () => [...crypto.getRandomValues(new Uint8Array(4))].map(n => n.toString(16).padStart(2, '0')).join('');
-        if (!x) reminders.push({ id: id(), name, every, used: 0, _new: true });
+        if (!x) reminders.push({ id: id(), name, every, used: used || 0, _new: true });
         else {
-            if (x.name !== name || x.every !== every) x._chg = true;
+            if (x.name !== name || x.every !== every || used !== null) x._chg = true;
             Object.assign(x, { name, every });
+            // Its count typed in: a count of its own from Save & Apply on
+            // (the server keeps a count by id and never takes one it has
+            // from the page)
+            if (used !== null) Object.assign(x, { id: id(), used });
         }
         mrClose();
         mrRender();

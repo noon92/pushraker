@@ -4685,6 +4685,13 @@ msgctxt "gen.maint.every"
 msgid "Every"
 msgstr "Hoch"
 
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): the label of a number that can be left empty: how many hours were already printed since the job was last done.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.used"
+msgid "Since last done (optional)"
+msgstr "qaSpu'DI' (wIvlu'chugh)"
+
 #. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): after the number, in the window that adds one: "Every 300 hours of printing".
 # Machine translated.
 #, fuzzy
