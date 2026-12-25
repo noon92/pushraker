@@ -29,8 +29,9 @@ from pushraker import old_defaults, settings as st  # noqa: E402
 check = page.check
 SHOTS = next((a.split("=", 1)[1] for a in sys.argv
               if a.startswith("--shots=")), "")
-CALL = ("Now add _PUSHRAKER_PRINT_END to your PRINT_END macro, and "
-        "_PUSHRAKER_CANCEL_PRINT to CANCEL_PRINT.")
+CALL = ("This printer has no PRINT_END or END_PRINT macro: add "
+        "_PUSHRAKER_PRINT_END at the start of the end G-code in your "
+        "slicer.")
 # As 0.4 to 0.5.0b2 had them
 WERE = {"started": "▶️ {{ machine.name }} started",
         "cancelled": "🚫 {{ machine.name }} cancelled",
@@ -158,32 +159,41 @@ class Printer:
     def __init__(self, state="standby", **config):
         self.config, self.state, self.asked = config, state, 0
 
-    async def call(self, _method, params):
-        if "configfile" in params["objects"]:
+    async def fetch_text(self, path):
+        return None
+
+    async def call(self, _method, params=None):
+        if "configfile" in ((params or {}).get("objects") or {}):
             self.asked += 1
-            return {"status": {"configfile": {"settings": {
+            return {"status": {"configfile": {"config": {
                 f"gcode_macro {k}": {"gcode": v}
                 for k, v in self.config.items()}}}}
-        return {"status": {"print_stats": {"state": self.state}}}
+        return {"objects": [],
+                "status": {"print_stats": {"state": self.state}}}
 
 
 def test_macros():
-    print("Whether the printer's own macros call Pushraker's")
+    print("What is left to the owner once the macros are added")
 
-    def called(**k):
-        return asyncio.run(macros.called(Printer(**k)))
+    def left(**k):
+        config = asyncio.run(macros.klipper_config(Printer(**k)))
+        return macros.uncovered(config, macros.wants(config))
     end, cancel = "_PUSHRAKER_PRINT_END\nPARK", "  _pushraker_cancel_print"
-    check("both", called(print_end=end, cancel_print=cancel) is True)
-    check("...by their older names", called(
+    check("the printer's macros run the hooks themselves: nothing",
+          left(print_end=end, cancel_print=cancel) == [])
+    check("...by their older names", left(
         end_print="_PRINT_END_NTFY", cancel_print="_CANCEL_PRINT_NTFY")
-        is True)
-    check("one of them", called(print_end=end, cancel_print="G28") is False)
-    check("in a comment, or only in Pushraker's own: not called", called(
-        print_end="# " + end, cancel_print=cancel) is False and called(
-        _print_end_ntfy=end, _cancel_print_ntfy=cancel) is False)
+        == [])
+    check("a PRINT_END that doesn't: nothing either, Pushraker runs "
+          "before it", left(print_end="PARK", cancel_print="G28") == [])
+    check("no macro for the end of a print (the hook in a comment, or "
+          "only in Pushraker's own, isn't one): the end", left(
+              cancel_print="# " + end) == ["end"] and left(
+              _print_end_ntfy=end, _cancel_print_ntfy=cancel) == ["end"])
     p = Printer("printing", print_end="")
     check("printing: Klipper isn't asked for its configuration",
-          asyncio.run(macros.called(p)) is True and not p.asked)
+          asyncio.run(macros.page_status(p)).get("missing") is None
+          and not p.asked)
 
 
 def test_start_line():
@@ -234,9 +244,10 @@ def test_printer_page(p):
         pg = b.new_page(viewport={"width": 1280, "height": 900})
         errors = []
         pg.on("pageerror", lambda e: errors.append(str(e)[:300]))
-        mx = {"file": True, "included": True, "current": True, "version": 3,
-              "printer_version": 3, "running": 3, "compare": "",
-              "elsewhere": False, "called": False}
+        mx = {"file": True, "included": True, "current": True, "version": 4,
+              "printer_version": 4, "running": 4, "compare": "",
+              "elsewhere": False, "called": False, "missing": ["end"],
+              "wraps": ["CANCEL_PRINT"], "wrap_wanted": ["CANCEL_PRINT"]}
         pg.route("**/server/pushraker/macros", lambda r: r.fulfill(
             json={"result": mx}))
 
@@ -318,7 +329,8 @@ def test_printer_page(p):
             "tr[data-row=macro]"))
         tab(pg, "general")
         call = pg.inner_text("#mx-call")
-        check("macros added: what is left to do, with the guide",
+        check("macros added, on a printer with no macro for the end of a "
+              "print: what is left to do and why, with the guide",
               call == CALL + " Guide" and pg.get_attribute(
                   "#mx-call a", "href").endswith("#print-end-macros"), call)
         shot(pg, "22-macros", "#mx-call")
@@ -381,7 +393,10 @@ def test_printer_page(p):
 
         # The macros' line, where it has no place
         for what, change in (
-                ("the printer's macros call them", {"called": True}),
+                ("the printer has a print-end macro, which Pushraker runs "
+                 "before", {"called": True, "missing": []}),
+                ("not known now (printing)", {"called": None,
+                                              "missing": None}),
                 ("the firmware brings them", {"elsewhere": True}),
                 ("older ones, without these names", {
                     "current": False, "compare": "older",
@@ -476,9 +491,10 @@ def test_home_page(p):
                 async (t, html) => { const d = document.createElement('p');
                     d.innerHTML = html; said = d.textContent; });
             return said; }""")
-        check("the macros are an offer", asked == "Pushraker can add macros "
-              "to Voron, for a picture before the print head parks. Printer "
-              "may restart. Learn more", asked)
+        check("the macros are an offer, which says what changes", asked ==
+              "Pushraker can add macros to Voron: a picture is then taken "
+              "at the start of its print-end and cancel macros, before the "
+              "print head parks. Printer may restart. Learn more", asked)
         if SHOTS:
             # (in the page's own box, as its ask() shows it)
             pg.evaluate("""() => { Onboard.ask({name: 'Martha', model:

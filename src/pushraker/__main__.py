@@ -503,10 +503,10 @@ def cmd_install(a: argparse.Namespace) -> int:
     if not changed:
         print("Already installed; nothing changed.")
     if p["klipper_include"] in changed:
-        print("For pictures before the print head parks: add "
-              "_PUSHRAKER_PRINT_END as the first line of your PRINT_END "
-              "macro, and _PUSHRAKER_CANCEL_PRINT as the first line of "
-              "your CANCEL_PRINT macro.")
+        print("For pictures before the print head parks, Pushraker "
+              "writes pushraker_wrap.conf once Klipper is ready: a picture "
+              "is then taken at the start of PRINT_END and CANCEL_PRINT. "
+              "Your own macros are not edited.")
     # install.py restarts Moonraker itself and says what to open
     if not os.environ.get("PUSHRAKER_INSTALLER"):
         print(f"Pushraker {__version__} is set up. Restart Moonraker"
@@ -528,6 +528,12 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
         from . import macros as _macros
         write(p["klipper_include"], _macros.STUB, owner=a.owner)
         stubbed = True
+        # (the wrappers go with them: PRINT_END and CANCEL_PRINT are the
+        # printer's own again when Klipper restarts)
+        wraps = os.path.join(os.path.dirname(p["klipper_include"]),
+                             _macros.WRAP_FILE)
+        if os.path.isfile(wraps):
+            write(wraps, _macros.WRAP_NONE, owner=a.owner)
         print(f"Left do-nothing stand-ins in {p['klipper_include']}: "
               "take the _PUSHRAKER_PRINT_END, _PUSHRAKER_CANCEL_PRINT and "
               "_PUSHRAKER_PAUSE_REASON lines (_PRINT_END_NTFY, "

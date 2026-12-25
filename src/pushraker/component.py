@@ -893,6 +893,9 @@ MACROS_EVERY = 3600.
 MACROS_START = (2., 120.)
 # ...and how often until it has, when it restarts later
 MACROS_WATCH = 60.
+# Klipper restarting: looked at this often, for this long at most, in case
+# it can't start because of a wrapper (_wraps_heal)
+WRAPS_WATCH = (3., 300.)
 # Whether a camera's name is the printer's: a picture waits this long for DNS
 HOST_WAIT = 1.
 # An update that waited for a print's end: Moonraker restarts once nothing is
@@ -1927,6 +1930,9 @@ class PushNotifications:
             "server:klippy_shutdown", self._on_klippy_shutdown)
         self.server.register_event_handler(
             "server:klippy_ready", self._on_klippy_ready)
+        # (the wrappers: a Klipper that can't start with one)
+        self.server.register_event_handler(
+            "server:klippy_disconnect", self._on_klippy_gone)
         # Standalone: the printer answering again after a time unreachable
         self.server.register_event_handler(
             "pushraker:reconnected", self._on_reconnected)
@@ -2044,6 +2050,7 @@ class PushNotifications:
             # (new macros from before this start that Klipper hadn't
             # started with yet)
             self._spawn(self._macros_watch())
+            self._spawn(self._wraps_watch())
             self._spawn(self._custom_watch())
             self._spawn(self._update_watch())
             self._spawn(self._maint_watch())
@@ -4206,12 +4213,119 @@ class PushNotifications:
     def _macros_look(self) -> None:
         """Klipper's first ready since Pushraker started: its macros,
         brought up to date where they are an earlier version."""
-        if self._macros_looked or getattr(
-                self.server, "client", None) is None or \
+        if getattr(self.server, "client", None) is None or \
                 self._on_printer and selfupdate.method() == "firmware":
             return
+        if self._macros_looked:
+            # (every later ready: only the wrappers, which follow the
+            # printer's own macros)
+            self._spawn(self._wraps_follow())
+            return
         self._macros_looked = True
-        self._spawn(self._macros_keep_up())
+        self._spawn(self._macros_first())
+
+    async def _macros_first(self) -> None:
+        await self._macros_keep_up()
+        await self._wraps_follow()
+
+    # The wrappers Klipper was last restarted for (once for each set:
+    # never a second restart for the same thing)
+    _wraps_restarted: Optional[str] = None
+
+    async def _wraps_follow(self) -> None:
+        """Klipper is ready: the wrappers (macros.wrap_sync) follow the
+        printer's own macros as Klipper runs them now: one for a
+        PRINT_END, END_PRINT or CANCEL_PRINT macro that came, none for
+        one that went or runs the hook itself. Only where Pushraker's
+        macros were added from here, with Keep macros up to date on, and
+        never under a print. Klipper is restarted for them only when
+        that costs nothing; else they wait for its next start."""
+        client = getattr(self.server, "client", None)
+        if client is None or not (self.settings or {}).get(
+                "macros_update", True):
+            return
+        try:
+            st = await macros.status(client, list(self.printer.objects),
+                                     own_only=self._on_printer)
+            if not (st["file"] and st["included"]) or st["elsewhere"] \
+                    or st["wraps"] is None:
+                return
+            config = await macros.klipper_config(client)
+            if config is None:
+                return
+            want = await macros.wrap_sync(client, config)
+            if want is None:
+                return
+            key = ",".join(sorted(c for _, c in want))
+            if key == ",".join(sorted(macros.wrapping(config))) or \
+                    self._wraps_restarted == key:
+                return
+            logging.info("[pushraker] %s: wrappers now for: %s", self.name,
+                         key or "nothing")
+            if await macros.nothing_to_lose(client):
+                self._wraps_restarted = key
+                await client.call("printer.restart")
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logging.info("[pushraker] %s: wrappers not looked at: %s",
+                         self.name, i18n.in_english(e))
+
+    async def _on_klippy_gone(self) -> None:
+        """Klipper stopped or restarts: looked at until it is ready, in
+        case it can't start because of a wrapper (_wraps_heal)."""
+        if not getattr(self, "_wraps_watching", False):
+            self._spawn(self._wraps_watch())
+
+    async def _wraps_watch(self) -> None:
+        self._wraps_watching = True
+        try:
+            until = time.monotonic() + WRAPS_WATCH[1]
+            while not getattr(self, "_closed", False) and \
+                    time.monotonic() < until:
+                await asyncio.sleep(WRAPS_WATCH[0])
+                try:
+                    if await self._wraps_heal() is not None:
+                        return
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:
+                    logging.debug("[pushraker] %s: wrappers: %s",
+                                  self.name, i18n.in_english(e))
+        finally:
+            self._wraps_watching = False
+
+    async def _wraps_heal(self) -> Optional[str]:
+        """Klipper refuses to start with a wrapper whose macro is gone
+        from the printer's configuration (rename_existing with nothing to
+        rename): that wrapper is taken out and Klipper restarted, which
+        loses nothing, as it isn't running. Whatever Keep macros up to
+        date says: a printer that doesn't start is never left so.
+        Returns the command ("": Klipper is ready, or its trouble is not
+        the wrappers'); None: not known yet."""
+        client = getattr(self.server, "client", None)
+        if client is None:
+            return ""
+        info = await client.call("printer.info")
+        state = (info or {}).get("state")
+        if state == "ready":
+            return ""
+        if state != "error":
+            return None
+        command = await macros.heal(client, info)
+        if not command:
+            return ""
+        logging.info("[pushraker] %s: Klipper couldn't start without %s: "
+                     "its wrapper is out", self.name, command)
+        try:
+            await client.call("printer.restart")
+        except Exception as e:
+            logging.info("[pushraker] %s: Klipper not restarted: %s",
+                         self.name, i18n.in_english(e))
+        self._pushraker_error(
+            i18n.t("srv.cmp.macros.unwrapped", macro=command),
+            macros.blamed_line(info), mine=True)
+        return command
 
     async def _macros_keep_up(self) -> None:
         client = self.server.client
