@@ -1933,6 +1933,8 @@ async function pxGear(x) {
         const d = await api('/api/plugins', 'POST', Object.assign({action: 'connect', id: x.id}, what));
         if (d.error) throw new Error(d.error);
         plugins = d.plugins;
+        // (a printer that was associated before has Obico's notifications)
+        if (window.PushrakerPage && window.PushrakerPage.rowsNow) window.PushrakerPage.rowsNow().catch(() => {});
         return {connected: d.connected, plugin: d.plugins.find(y => y.id === x.id)};
     });
     // Enable plugin

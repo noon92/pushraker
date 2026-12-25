@@ -492,6 +492,26 @@ def test_standalone(p):
         check("kept", {x["id"]: x["value"] for x in o["options"]}[
             "printers"] == {"beta": 2} and o["status"]["ok"]
             and s.token not in conf, o)
+        # Associated by something other than this page's Save & Apply (what
+        # version 1.0 had matched, taken over at the first look): there at
+        # once after Connect
+        pg.goto(url + "p/beta/")
+        pg.wait_for_timeout(2500)
+        change = """v => fetch('/api/plugins', {method: 'POST', headers:
+            {'Content-Type': 'application/json'}, body: JSON.stringify(
+            {action: 'option', id: 'obico', key: 'printers',
+             value: {beta: v}})}).then(r => r.json())"""
+        pg.evaluate(change, "")
+        pg.reload()
+        pg.wait_for_timeout(2500)
+        check("(not associated: no section)", by_plugins(pg) == [])
+        pg.evaluate(change, 2)
+        tab(pg, "hm-plugins")
+        settings(pg)
+        connect(pg)
+        pg.wait_for_timeout(500)
+        check("connected: the section is there without a reload",
+              by_plugins(pg) == BOTH, by_plugins(pg))
         pg.goto(url + "p/beta/")
         pg.wait_for_timeout(2500)
         check("the associated printer has the section", by_plugins(pg)

@@ -864,6 +864,8 @@
     .pr-prev img { display: block; max-width: 100%; max-height: 340px; border-radius: 6px; margin-top: 10px; }
     .pr-prev .pr-room { display: flex; align-items: center; justify-content: center; border-radius: 6px; margin-top: 10px; background: #222; }
     .pr-prev img.pr-room { display: block; object-fit: contain; }
+    .pr-prev img.pr-fade { animation: pr-fade .3s ease-out; }
+    @keyframes pr-fade { from { opacity: 0; } }
     .mini-spin { width: 26px; height: 26px; border: 3px solid rgba(127,127,127,.3); border-top-color: var(--accent); border-radius: 50%; animation: pr-spin .8s linear infinite; }
     .pr-jj { background: #1e1e1e; border: 1px solid #444; border-radius: 6px; padding: 8px 10px 6px; margin-bottom: 10px; font-size: 13px; }
     .pr-jj .pr-lbl { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
@@ -3266,6 +3268,14 @@ window.Restore = {
     // that knows its spools itself (spool_notes: what each needs)
     const ownSpools = meta => Object.keys(meta.spool_notes || {}).length > 0;
     const noSpools = meta => !meta.spoolman && !ownSpools(meta);
+    // Which notifications there are, read again: a plugin that connected
+    // can have its own from then on. What was typed stays
+    async function rowsNow() {
+        const now = await api('/server/pushraker/config');
+        state.meta = now.meta;
+        renderRows();
+        renderCustomRows();
+    }
     function renderRows() {
         let group = null;
         if (flBox.parentNode) flBox.remove();    // kept across re-renders
@@ -4574,6 +4584,7 @@ window.Restore = {
             const d = await api('/server/pushraker/extensions', 'POST', Object.assign({ action: 'connect', id: x.id }, what));
             if (d.error) throw new Error(d.error);
             pxLast = d;
+            rowsNow().catch(() => {});
             return { connected: d.connected, plugin: d.extensions.find(y => y.id === x.id) };
         });
         // Enable plugin
@@ -5415,13 +5426,18 @@ window.Restore = {
     // What a preview is of, and the last one whose mistakes were read
     const previewKey = () => JSON.stringify([wiSet, editing.key, editing.name, editing.title, editing.contents, editing.when, editing.topic, editing.repeat, editing.repeat_minutes]);
     let previewOf = '';
+    // (the editor stays under its placeholder until the first one is drawn)
+    let previewDrawn = null;
     async function preview() {
         const r = await previewCheck();
         if (!r) return;
         // The picture the template chose, in place of the editor's
         const shows = Object.assign({}, editing, r.image ? { image: r.image } : {}, r.camera ? { camera: r.camera } : {});
         const seq = previewSeq, size = imageSize(shows);
-        const draw = pic => { el('pr-prev-in').innerHTML = `<div class="pr-pt">${esc(r.title || '')}</div>${esc(r.text || '')}${pic}`; };
+        const draw = pic => {
+            el('pr-prev-in').innerHTML = `<div class="pr-pt">${esc(r.title || '')}</div>${esc(r.text || '')}${pic}`;
+            if (previewDrawn) previewDrawn();
+        };
         // The room for the picture, as wide and high as it will be, until it
         // is here: nothing around it moves
         const room = size ? `class="pr-room" style="aspect-ratio:${size[0]}/${size[1]};width:min(100%,${Math.min(size[0], Math.round(340 * size[0] / size[1]))}px)"` : '';
@@ -5429,11 +5445,13 @@ window.Restore = {
         const coming = imageFor(shows);
         coming.then(() => { here = true; });
         await Promise.resolve();
-        if (!here && size) draw(`<div ${room}><span class="mini-spin" role="img" aria-label="${TH('edit.js1.prev.waiting')}"></span></div>`);
+        const waited = !here && !!size;
+        if (waited) draw(`<div ${room}><span class="mini-spin" role="img" aria-label="${TH('edit.js1.prev.waiting')}"></span></div>`);
         const img = await coming;
         if (seq !== previewSeq || !editing) return;
         const why = !img && shows.image === 'camera' && camWhy(shows) ? `<div class="pr-now">${slots(TH('edit.js1.prev.no_camera'), { why: esc(camWhy(shows)) })}</div>` : '';
-        draw(img ? `<img src="${img}" alt="" ${room}>` : why);
+        // (one that had to be waited for fades in)
+        draw(img ? `<img src="${img}" alt="" ${waited ? room.replace('pr-room', 'pr-room pr-fade') : room}>` : why);
     }
     // The preview's text and what's wrong with it (null: another one began
     // since, or there's no answer)
@@ -5966,13 +5984,19 @@ window.Restore = {
         wiShut();
         testSaid('', true);
         previewOf = '';
+        // (its text and the picture's room, or no answer for too long)
+        const drawn = new Promise(r => { previewDrawn = r; });
         try {
             await cmRefresh();
             await mountEditor();
             fillEditor();
             activeField = isCustom(key) && !editing.when ? 'when' : 'contents';
             await renderPicker(await loadCatalogue(catKey(key)));
+            clearTimeout(previewTimer);
+            preview();
+            await Promise.race([drawn, new Promise(r => setTimeout(r, 1500))]);
         } finally {
+            previewDrawn = null;
             el('pr-data').classList.remove('pr-ed-loading');
         }
         // From the top (a new one: on its name)
@@ -9373,7 +9397,7 @@ window.Restore = {
         return false;
     }
     // For the Pushraker panels (standalone/home.html, embedded)
-    window.PushrakerPage = { addressTyped: () => { if (typeof btRender === 'function' && state) { btRender(); buRender(); } }, goToSetting: (...a) => goToSetting(...a), pulse: t => pulse(t), glow: sels => pxGlowWhenShown(sels), hxLoad: () => hxLoad(), confirmDanger: (...a) => confirmDanger(...a), afterClose: f => afterClose.push(f), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
+    window.PushrakerPage = { addressTyped: () => { if (typeof btRender === 'function' && state) { btRender(); buRender(); } }, goToSetting: (...a) => goToSetting(...a), pulse: t => pulse(t), glow: sels => pxGlowWhenShown(sels), hxLoad: () => hxLoad(), rowsNow: () => rowsNow(), confirmDanger: (...a) => confirmDanger(...a), afterClose: f => afterClose.push(f), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
     // First launch: pushraker comes with no warranty; Agree (kept by the
     // server) or Exit (closes the tab). Self-contained: it runs on the
     // printer's page and on standalone's own.
@@ -10009,9 +10033,13 @@ window.Restore = {
         if (home && gone.has(me) && !homeWaits) await runHome();
         showConsole(lines);
         // A plugin came, went or was switched: its own notifications are
-        // on the page, or gone from it, at once (everything is saved: an
-        // edit that isn't stays as typed until the next load)
-        if (plugged && ok && !gone.has(me)) try { render(await api('/server/pushraker/config')); } catch (e) { /* the next load shows them */ }
+        // on the page, or gone from it, at once (something
+        // couldn't be saved: only which notifications there are is read
+        // again, and what was typed stays)
+        if (plugged && !gone.has(me)) try {
+            if (ok) render(await api('/server/pushraker/config'));
+            else await rowsNow();
+        } catch (e) { /* the next load shows them */ }
         if (H && !after && !homeWaits) H.reload();
         // The banner as things are now (a plugin just added, say)
         if (!after) try { pxBanner(); } catch (e) { /* the next load */ }
