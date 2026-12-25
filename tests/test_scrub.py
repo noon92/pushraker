@@ -10,6 +10,8 @@ meshes, versions, object names).
   python3 tests/test_scrub.py
 """
 
+import io
+import json
 import os
 import sys
 
@@ -138,6 +140,130 @@ def run_settings_scrub_tests():
             ("a list of numbers", '"mesh": [[0.1, 0.2]], "names": ["a"]'),
             ("webhooks.py", 'File "klippy/webhooks.py", line 20')):
         kept(name, text)
+
+
+def run_forms_tests():
+    """The forms private data takes in configs and logs, a line each
+    (tests/test_privacy.py puts more of them through the real gathering
+    code)."""
+    key, user = "azGDORePK8gMaC0QOYAMyEEuzJnyUi", "uQiRzpo4DXghDmr9QzzfQu27cmV"
+    for name, text, *private in (
+            ("curl's form, quoted", f'command: curl --form-string "token={key}"'
+             f' --form-string "user={user}" https://api.pushover.net/1/m',
+             key, user),
+            ("curl's form, not quoted", f"command: curl -F token={key} -F "
+             f"user={user} https://api.pushover.net/1/m", key, user),
+            ("a login after -u", "running curl -u robin:plug77 http://a.lan/x",
+             "plug77", "robin"),
+            ("a login after -u, no known program", "x -u robin:plug77",
+             "plug77"),
+            ("mosquitto's -P", "command: mosquitto_pub -u a -P mqtt88 -m off",
+             "mqtt88"),
+            ("sshpass", "command: sshpass -p mqtt88 ssh pi@10.0.0.2",
+             "mqtt88"),
+            ("a bare word of a command", "command: /home/pi/x.sh mqtt88",
+             "mqtt88"),
+            ("a command below its name", "command:\n    a.sh -q mqtt88",
+             "mqtt88"),
+            ("--authkey", "tailscale up --authkey tskey-auth-kABC1-abc2DEF3",
+             "kABC1", "abc2DEF3"),
+            ("on the next line", "[mqtt]\npassword:\n    next99\nport: 1",
+             "next99"),
+            ("quoted in a log line", 'connect(host="a.lan", password="q 55")',
+             "q 55", "a.lan"),
+            ("name: value in a log line", "12:00 INFO mqtt password: q55",
+             "q55"),
+            ("a notifier of any service", "url: pbul://o.gn5kj6nfhv",
+             "gn5kj6nfhv"),
+            ("Twilio's phone number", "url: twilio://A:b@+15551234567/+1555765",
+             "1234567", "1555765"),
+            ("an address in an address",
+             "/x?url=http%3A%2F%2Frobin%3Apass9%4010.0.0.9%2Fsnap", "pass9",
+             "10.0.0.9"),
+            ("an e-mail address in one", "to=robin%40example.net", "robin"),
+            ("a Discord bot's token", "token rejected: MTk4NjIyNDgzNDcxOTI1Mj"
+             "Q4.Cl2FMQ.ZnCjm1XVW7vRze4b7Cq4se7kKWs", "ZnCjm1", "MTk4"),
+            ("a Gotify token", "Gotify token AbCdEf123456.78 refused",
+             "AbCdEf"),
+            ("a login in base64", "sent dXNlcjpsZXRtZWluOQ== there",
+             "dXNlcjps"),
+            ("a password in a camera's path",
+             "http://10.0.0.9:88/admin/pass9/snap.jpg", "pass9"),
+            ("JSON in a text", r'{"m": "{\"token\": \"abc12\"}"}', "abc12"),
+            ("lines in a text", r'{"m": "IP:\n10.0.0.9\npassword: abc 12"}',
+             "10.0.0.9", "abc", "12"),
+            ("a private key", "-----BEGIN RSA PRIVATE KEY-----\nMIIabc\nxyz1"
+             "\n-----END RSA PRIVATE KEY-----", "MIIabc", "xyz1"),
+            ("a Wi-Fi name in quotes", "associate with SSID 'Cohen Family 5G'",
+             "Cohen", "Family"),
+            ("a Wi-Fi name with spaces", "wlan0: SSID=Cohen Family 5G freq=24",
+             "Cohen", "Family"),
+            ("...and wherever else it is", "SSID 'Cohen 5G'\nCohen 5G is up",
+             "Cohen"),
+            ("a board's id", "can't open usb-Klipper_rp2040_E6617C93E3-if00",
+             "E6617C93E3"),
+            ("a board's id that isn't hex",
+             "usb-FTDI_FT232R_USB_UART_A50285BI-if00", "A50285BI"),
+            ("a serial number", "serial number: 01S00C123, SN 01S00C456",
+             "01S00C"),
+            ("a CAN board's id", "canbus_uuid: 1a2b3c4d5e6f", "1a2b3c"),
+            ("a MAC address with no colons", "b827eb123456 b827.eb12.3456",
+             "b827"),
+            ("names on a home network", "a-mac.lan robin.local nas.fritz.box",
+             "a-mac", "robin", "nas"),
+            ("an address as a name", "ip-192-168-1-50", "168"),
+            ("a stick's folder", "/media/robin/USB", "robin"),
+            ("a phone: six groups", "+33 6 12 34 56 78", "34 56"),
+            ("a phone: tel:", "tel:+15551234567", "1234567"),
+            ("a phone: wa.me", "https://wa.me/972541234567", "541234567"),
+            ("a phone: a slash", "030/1234567", "1234567"),
+            ("a phone: long dashes", "054\u2013123\u20134567", "4567"),
+            ("a phone: a direction mark", "+972\u200f54-1234567", "1234567"),
+            ("a phone: other digits", "\u0660\u0665\u0664\u0661\u0662"
+             "\u0663\u0664\u0665\u0666\u0667", "\u0664\u0665"),
+            ("a phone beside another number", "054-1234567 12 5", "1234567")):
+        gone(name, text, *private)
+    for name, text in (
+            ("a firmware's version", '"firmware": "1.3.3.36", version 2.3.4.5'),
+            ("rows of numbers", "0 1000 2000 300\n123 456 789"),
+            ("a printer's error", "error 0300 0100 0001 0001"),
+            ("a board with no id", "usb-1a86_USB_Serial-if00"),
+            ("a stick", "/media/usb0/x.gcode"),
+            ("a command's program and options",
+             "command: python3 /home/pi/scripts/led.py --on --quiet"),
+            ("a word about curl", "curl failed, ssh is off"),
+            ("a header's empty settings under it",
+             "; printhost_password = \n; printhost_port = \n; x = 1"),
+            ("Python's own", "threading.local() at self.lan")):
+        kept(name, text)
+    gone("...but not a private address after \"version\"",
+         "version: 192.168.1.5", "192.168")
+    # A Wi-Fi or a computer called by an ordinary word
+    text = ("[homing_override]\nHome all, print started\nprint_stats\n"
+            "[include mainsail.cfg]\nzed_offset zed")
+    for name in ("print", "mainsail", "Home", "G28", "123"):
+        found = S.literals_from({"hostname": name, "n": {"ssid": name}})
+        check(f"a computer or Wi-Fi called {name}: no word of the files goes",
+              S.scrub_text(text, found) == text, S.scrub_text(text, found))
+    out = S.scrub_text(text, S.literals_from({"hostname": "zed"}))
+    check("...a short name of its own: only where it stands by itself",
+          "zed_offset <removed>" in out, out)
+    check("...a name that isn't in plain letters, as JSON writes it",
+          "u05e8" not in S.scrub_text(json.dumps("x \u05e8\u05d5\u05e0\u05d9"),
+                                      ["\u05e8\u05d5\u05e0\u05d9"]))
+    lots = "x: 1\n" * 13106 + "password:\n    next99\n" + "x: 1\n" * 20000
+    check("a value on the next line isn't parted from its name where a long "
+          "file is cut", "next99" not in S.scrub_text(lots))
+    groups = list(S.pieces(io.StringIO("a\nb:\n  c\n  d\ne\n"), 3))
+    check("...nor where a log is read a piece at a time",
+          ["b:\n", "  c\n", "  d\n"] == groups[0][-3:]
+          and sum(groups, []) == ["a\n", "b:\n", "  c\n", "  d\n", "e\n"],
+          groups)
+    used = set()
+    names = [S.scrub_name(f"order {x}@example.net.gcode", (), used)
+             for x in ("robin", "dana")]
+    check("the names of files: scrubbed, and never two the same",
+          names == ["order (email).gcode", "order (email) (2).gcode"], names)
 
 
 def run_scrub_tests():
@@ -500,6 +626,7 @@ def run_scrub_tests():
           "abcDEF" not in out and "123456789012345678" not in out
           and out.endswith("HTTP/1.1"), out)
     run_settings_scrub_tests()
+    run_forms_tests()
     import time
     began = time.monotonic()
     line = "x http://10.0.0.1/ " + "a." * 20000
