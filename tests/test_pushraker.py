@@ -454,6 +454,12 @@ def reset_world():
     META.update(gcode_start_byte=1000, gcode_end_byte=11000,
                 estimated_time=3600)
     SPOOLS.clear()
+    # (a new world: not the last one's print, which a component that
+    # starts would take for the print it followed before a restart)
+    try:
+        os.remove(os.path.join(WORK, "data", "pushraker", "print.json"))
+    except OSError:
+        pass
 
 
 # ---- component tests -------------------------------------------------------
@@ -8165,7 +8171,9 @@ async def test_pushraker_values():
           == "no 0 yes no ntfy yes")
     await start_job(server)
     STATE["print_stats"] = ps("complete")
-    STATE["heater_bed"] = {"temperature": 30.0, "target": 0.0}
+    # (still hot: a bed below its temperature already gets no Bed cooled,
+    # and none is announced, tests/test_restarts.py)
+    STATE["heater_bed"] = {"temperature": 60.0, "target": 0.0}
     events = server.handlers["job_state:state_changed"]
     await events(JobEvent.COMPLETE, {}, STATE["print_stats"])
     await asyncio.sleep(0.4)

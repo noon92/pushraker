@@ -545,6 +545,29 @@ Some of them, the TMC2240 and the TMC5160, report their temperature.
   under **At most one every** in the notification's editor. "Restored"
   is sent only after a "lost" that was sent.
 
+### While Pushraker was away
+
+Pushraker can miss what a printer does: while Pushraker restarts (for
+an update, or when the printer's own software restarts), and, when
+Pushraker runs on another computer, while that computer can't reach the
+printer.
+
+- When Pushraker is back, it compares the printer with what Pushraker
+  last sent about the print. A print that paused, resumed, failed, was
+  cancelled or completed in that time gets its notification then. For a
+  print that ended a minute or more before, the notification says how
+  long ago.
+- **Klipper shutdown** is sent in the same way when the printer's
+  firmware (Klipper) shut down in that time.
+- The layers and progress marks that a print passed in that time are
+  not sent.
+- Nothing is sent about a print that Pushraker never followed. An
+  example is a printer that is added to Pushraker with a failed print
+  from the day before.
+- If Pushraker was stopped while a notification was being sent, the
+  notification is sent again when Pushraker is back. It can then arrive
+  twice.
+
 ### Repeat until dealt with
 
 **Print paused**, **Error** and **Klipper shutdown** are about a printer
