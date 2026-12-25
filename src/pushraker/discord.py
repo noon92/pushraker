@@ -327,9 +327,9 @@ def send_webhook(body: str, title: str, notify_type: Any, attach: Any,
     if code == UNKNOWN_WEBHOOK or r.status_code == 401:
         log.warning("Discord: the webhook no longer exists or the URL is "
                     "wrong; copy it again from the channel's Integrations "
-                    "settings")
+                    "settings (error=%d)", r.status_code)
     else:
-        log.warning("Discord: HTTP %d, %s", r.status_code, msg or "error")
+        log.warning("Discord: error=%d, %s", r.status_code, msg or "error")
     return False
 
 
@@ -396,9 +396,9 @@ def send_dm(body: str, title: str, notify_type: Any, attach: Any,
                 if r.status_code == 401:
                     log.warning("Discord: the bot token is wrong or was "
                                 "reset; copy a new one from the Developer "
-                                "Portal (Bot > Reset Token)")
+                                "Portal (Bot > Reset Token) (error=401)")
                 else:
-                    log.warning("Discord: could not open the DM: HTTP %d, %s",
+                    log.warning("Discord: could not open the DM: error=%d, %s",
                                 r.status_code, msg or "error")
                 return False
             channel = str(r.json()["id"])
@@ -419,7 +419,7 @@ def send_dm(body: str, title: str, notify_type: Any, attach: Any,
         log.warning("Discord: the bot can't message you. Discord only "
                     "allows it when you and the bot share a server, and "
                     "your Privacy settings allow DMs from members of that "
-                    "server.%s", how)
+                    "server.%s (error=%d)", how, r.status_code)
     else:
-        log.warning("Discord: HTTP %d, %s", r.status_code, msg or "error")
+        log.warning("Discord: error=%d, %s", r.status_code, msg or "error")
     return False
