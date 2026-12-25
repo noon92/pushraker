@@ -814,6 +814,72 @@ async def test_custom_repeat_not_used_up():
           and not c._custom_due(cu), (len(log), c._custom_due(cu)))
 
 
+async def test_update_pressed_twice():
+    print("Update pressed twice on a printer")
+    from pushraker import selfupdate
+    server, c, log = mk([])
+    runs = []
+    was = (selfupdate.pip_install, selfupdate.method, selfupdate.check,
+           selfupdate.newer, c._on_printer)
+
+    async def pip(version):
+        runs.append(version)
+        await asyncio.sleep(.3)
+
+    async def newest():
+        return {"latest": "99.0.0"}
+    selfupdate.pip_install, selfupdate.method = pip, lambda: "pip"
+    selfupdate.check, selfupdate.newer = newest, lambda v: True
+    c._on_printer = True
+    try:
+        async def press():
+            try:
+                await c._ep_selfupdate(tp.WebRequest(
+                    "POST", {"action": "update"}))
+                return 200
+            except Exception as e:
+                return getattr(e, "status_code", 0)
+        got = await asyncio.gather(press(), press())
+    finally:
+        (selfupdate.pip_install, selfupdate.method, selfupdate.check,
+         selfupdate.newer, c._on_printer) = was
+        pn.PushNotifications._updating = False
+    check("one update runs, the other is told so", len(runs) == 1
+          and sorted(got) == [200, 409], (runs, got))
+
+
+async def test_filament_colour_after_the_print():
+    print("A filament loaded after a print")
+    if pn.images is None:
+        return
+    server, c, log = mk([])
+    red = {"filament_color_rgba": ["FF0000FF"], "filament_color_multi": [
+        {"colors": ["FF0000"]}]}
+    blue = {"filament_color_rgba": ["0000FFFF"], "filament_color_multi": [
+        {"colors": ["0000FF"]}]}
+    c._job_ptc = dict(red)
+    c._job_active = True
+    c._status["print_task_config"] = dict(blue)
+    during = c._spool_colour(None, 0)
+    c._job_active = False
+    after = c._spool_colour(None, 0)
+    check("drawn in its own colour, not the last print's",
+          during == (255, 0, 0) and after == (0, 0, 255), (during, after))
+
+
+async def test_harness_chosen_quietly():
+    print("A harness chosen on Pushraker > Printer")
+    server, c, log = mk(["klipper_restart"])
+    await server.handlers["server:klippy_ready"]()
+    await asyncio.sleep(.2)
+    log.clear()
+    job = {"lines": []}
+    await c._pf_apply("", job)
+    await asyncio.sleep(.3)
+    check("no Firmware restarted for it", not log and job.get("done"),
+          (titles(log), job.get("error")))
+
+
 async def main():
     only = sys.argv[1:]
     for t in [v for k, v in globals().items() if k.startswith("test_")
