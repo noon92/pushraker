@@ -163,6 +163,10 @@ KINDS = {
     "can't be imported in Moonraker":
         IN_MOONRAKER + "raise ImportError('no')\n" + WORKS,
     "fails to load": "def load_component(config):\n    raise ValueError(1)\n",
+    "raises an odd error":
+        "class Odd(Exception):\n    def __str__(self):\n"
+        "        raise ValueError(2)\n"
+        "def load_component(config):\n    raise Odd()\n",
     "hangs Moonraker": "import time\ndef load_component(config):\n"
                        "    time.sleep(600)\n",
     "ends Moonraker": "import os\ndef load_component(config):\n"
@@ -297,6 +301,56 @@ def printer(*a):
         yield p
     finally:
         p.gone()
+
+
+def page_says(p):
+    """What About shows of the last update, in the Moonraker that runs now
+    (a new process: it didn't start the installer itself)."""
+    # (not for the whole file: the stand-in Moonraker loads its own)
+    src = os.path.join(HERE, "..", "src")
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    from pushraker import selfupdate
+    selfupdate._installer, selfupdate.failed = None, ("", "")
+    return selfupdate.status(pkg=os.path.join(p.m["lib"], "pushraker"))[
+        "failed"]
+
+
+def run_page():
+    print("what the page says of an update, after Moonraker has restarted")
+    with printer() as p:
+        p.install("2.0")
+        check("one that works: nothing", page_says(p) == "", page_says(p))
+        p.install("3.0", "fails to load")
+        check("one that doesn't load: its version, and why",
+              page_says(p) == "Not updated to 3.0: ValueError: 1",
+              page_says(p))
+        p.install("3.1", "hangs Moonraker")
+        check("one with which Moonraker doesn't answer", page_says(p) ==
+              "Not updated to 3.1: Moonraker, the printer's server, didn't "
+              "start with it.", page_says(p))
+        p.install("3.2", args=["--no-restart"])
+        said = page_says(p)
+        check("one that waits for the next start", said.startswith(
+            "3.2 is downloaded. It starts when "), said)
+        p.boot()
+        check("...and is being tried: nothing", page_says(p) == "",
+              page_says(p))
+        p.boot()        # (switched off before it had proven itself)
+        said = page_says(p)
+        check("the printer switched off too soon after it", said ==
+              "Not updated to 3.2: The printer restarted before the update "
+              "had run for 3 minutes." and p.which() == "2.0", said)
+        p.install("4.0")
+        check("the next one that works: nothing", page_says(p) == ""
+              and p.which() == "4.0", page_says(p))
+    # What was raised can be anything: the way back never stops at it
+    with printer() as p:
+        p.install("2.0", "raises an odd error")
+        said = page_says(p)
+        check("an error that can't be written down: still taken back",
+              p.which() == p.boot() == "1.0"
+              and said.startswith("Not updated to 2.0"), said)
 
 
 def run_updates():
@@ -468,6 +522,7 @@ def run_power_cuts():
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--moonraker"]:
         moonraker(sys.argv[2], int(sys.argv[3]))
+    run_page()
     run_updates()
     run_prints()
     run_full_disk()
