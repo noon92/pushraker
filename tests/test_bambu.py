@@ -1210,6 +1210,15 @@ async def test_jobs(bp, bambu, tmp):
             at = await restarted(followed=False, **over)
             check("...nor of a print that was never followed",
                   rids(at) == [], sent[at:])
+        # (its first look finds it idle; a calibration ends after that)
+        at = await restarted(gcode_state="IDLE", print_error=0,
+                             print_type="idle")
+        c._report({"print": dict(full, command="push_status",
+                                 gcode_state="FINISH", mc_percent=100)})
+        full.update(gcode_state="FINISH")
+        await asyncio.sleep(.5)
+        check("something ends that was never a print: no job is made of it",
+              not c.jobs and rids(at) == [], (sent[at:], c.jobs))
         await begin("Q", 60)
         at = await restarted(gcode_state="RUNNING", mc_percent=61)
         await feed(.5, gcode_state="FINISH", mc_percent=100, gcode_file="")

@@ -1241,7 +1241,8 @@ class BambuClient:
                 job.filename = name
                 self._read_file(job)
             self._job_progress(job, p, state)
-        if job is None and full and state in ("FINISH", "FAILED") and \
+        if job is None and full and not self._state and \
+                state in ("FINISH", "FAILED") and \
                 str(r.get("print_type") or "") != "system":
             # Over already at the first look since Pushraker started: a job
             # all the same, over, so that the component can tell the end of
