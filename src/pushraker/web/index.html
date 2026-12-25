@@ -6574,6 +6574,7 @@ window.Restore = {
             case 'discord_dm': return secret ? '' : bad('nt-dc-token', T('dest.js2.missing.discord_dm'));
             case 'email':
                 if (!has('email_host')) return bad('nt-email-host', T('dest.js2.missing.email.host'));
+                if (!(d.email_port >= 1 && d.email_port <= 65535)) return bad('nt-email-port', T('dest.js2.missing.email.port'));
                 if (has('email_username') && !t.email_password && !d.has_email_password) return bad('nt-email-password', T('dest.js2.missing.email.password'));
                 if (!has('email_from')) return bad('nt-email-from', T('dest.js2.missing.email.from'));
                 // To: the destination's own, or this printer's
@@ -6675,7 +6676,8 @@ window.Restore = {
         return o;
     }
     // The form from a destination (sets values only: no events)
-    function fillDest(d) {
+    // kept: as it is saved, so nothing is filled in that isn't in it
+    function fillDest(d, kept) {
         const k = destKind(d.type), t = d._typed || {};
         el('ds-type').value = d.type;
         // A new one before its type is chosen: only Type and Name
@@ -6709,13 +6711,13 @@ window.Restore = {
         el('nt-wh-url').value = t.webhook_url || '';
         el('nt-wh-url').placeholder = d.has_webhook_url ? T('dest.js2.saved.webhook') : 'https://example.com/hook';
         el('nt-email-host').value = d.email_host || '';
-        el('nt-email-port').value = d.email_port || 587;
+        el('nt-email-port').value = d.email_port === undefined ? 587 : d.email_port || '';
         el('nt-email-security').value = d.email_security || 'starttls';
         el('nt-email-username').value = d.email_username || '';
         el('nt-email-from').value = d.email_from || '';
         el('nt-email-to').value = d.email_to || '';
-        el('nt-email-preset').value = presetFor(d.email_host || '');
-        if (!d.email_host && k === 'email') {
+        el('nt-email-preset').value = kept && !d.email_host ? 'other' : presetFor(d.email_host || '');
+        if (!d.email_host && k === 'email' && !kept) {
             const p = state.meta.email_presets[el('nt-email-preset').value];
             if (p) {
                 el('nt-email-host').value = p.host;
@@ -6737,9 +6739,9 @@ window.Restore = {
         if (!d) return;
         // The changed marks: against what's saved (a new one has none)
         const ctls = [...el('ds-form').querySelectorAll('input, select, textarea')];
-        fillDest(d._orig || d);
+        fillDest(d._orig || d, !!d._orig);
         ctls.forEach(c => fieldSnap.set(c, ctlValue(c)));
-        fillDest(d);
+        fillDest(d, !!d._orig && d._orig.type === d.type);
         el('ds-gone-note').hidden = !d._removed;
         el('ds-remove').hidden = !!d._removed;
         el('ds-test').disabled = !!d._removed;
@@ -6769,7 +6771,7 @@ window.Restore = {
             });
         } else if (k === 'email') {
             Object.assign(d, {
-                email_host: v('nt-email-host'), email_port: parseInt(el('nt-email-port').value, 10) || 0,
+                email_host: v('nt-email-host'), email_port: /^\d+$/.test(v('nt-email-port')) ? Number(v('nt-email-port')) : 0,
                 email_security: el('nt-email-security').value, email_username: v('nt-email-username'),
                 email_from: v('nt-email-from'), email_to: v('nt-email-to')
             });
