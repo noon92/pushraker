@@ -1519,7 +1519,7 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
                     raise ConfigError(i18n.t("srv.set.custom.number",
                                              name=name,
                                              value=left))
-                bad = engine.check(text)
+                bad = engine.check(text, evaluate if field == "When" else "")
                 if bad:
                     if field == "When":
                         bad = when_error(bad, c["when"])
