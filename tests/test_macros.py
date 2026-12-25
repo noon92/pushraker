@@ -313,7 +313,7 @@ def run_cancel_ends():
 def run_mixes():
     check("the version Klipper is asked for is the file's",
           Klipper(NEW).vars["_NTFY_HOOKS"]["version"]
-          == macros.macro_version(NEW) == 3)
+          == macros.macro_version(NEW) == 4)
     old_end = macro("PRINT_END", OLD_END, "PARK", "HEATERS_OFF")
     old_cancel = macro("CANCEL_PRINT", OLD_CANCEL, "PARK", "HEATERS_OFF")
     done = (["pushraker_hook complete"], 1, True)

@@ -3790,12 +3790,21 @@ window.Restore = {
         b.style.display = '';
         // (old_include: the same macros, by a line in printer.cfg that
         // Klipper skipped)
-        const replace = m.file && (!m.current || m.old_include);
+        // The printer's own macros Pushraker runs before (PRINT_END,
+        // CANCEL_PRINT): as the file has them, and as the printer's
+        // configuration asks for now. Not the same: Replace writes them
+        const mxSet = a => (a || []).slice().sort().join(',');
+        const rewrap = !!(on && m.current && !m.old_include && m.wraps && m.wrap_wanted && mxSet(m.wraps) !== mxSet(m.wrap_wanted));
+        const replace = m.file && (!m.current || m.old_include || rewrap);
         const vers = { theirs: m.printer_version, ours: m.version };
-        // (older ones don't have these names; not once the printer's own
-        // macros call them)
-        el('mx-call').hidden = !on || replace || m.called === true;
-        if (replace && m.current) el('mx-status').textContent = T('gen.js1.macros.skipped');
+        const wrapNames = a => a.length > 1 ? T('gen.js1.macros.and', { names: a.slice(0, -1).join(', '), last: a[a.length - 1] }) : a.join('');
+        // What Add or Replace changes for them, where it does
+        const wrapNew = m.wrap_wanted && m.wrap_wanted.length && mxSet(m.wraps) !== mxSet(m.wrap_wanted) ? wrapNames(m.wrap_wanted) : '';
+        // (only where Pushraker can't run before the print head parks by
+        // itself: a printer with no macro for the end of a print)
+        el('mx-call').hidden = !on || replace || !(m.missing && m.missing.includes('end'));
+        if (rewrap) el('mx-status').textContent = T('gen.js1.macros.rewrap');
+        else if (replace && m.current) el('mx-status').textContent = T('gen.js1.macros.skipped');
         else if (replace) el('mx-status').textContent = m.compare === 'newer' ? T('gen.js1.macros.has_newer', vers)
             : m.compare !== 'older' ? T('gen.js1.macros.has_other', vers)
             : m.printer_version ? T('gen.js1.macros.has_older', vers) : T('gen.js1.macros.has_unnumbered', vers);
@@ -3808,12 +3817,12 @@ window.Restore = {
             // macros (and reads version 2's console line from 0.5 on)
             const shared = m.printer_pushraker ? ' ' + T('gen.js1.macros.remove_shared') : '';
             if (remove && !await confirmDanger(T('gen.js1.macros.remove_title'), T('gen.js1.macros.remove_text') + shared, T('gen.js1.macros.remove_yes'))) return;
-            const swap = m.current ? T('gen.js1.macros.skipped') : m.compare === 'newer' ? T('gen.js1.macros.replace_newer', vers)
+            const swap = rewrap ? T('gen.js1.macros.rewrap') : m.current ? T('gen.js1.macros.skipped') : m.compare === 'newer' ? T('gen.js1.macros.replace_newer', vers)
                 : m.compare !== 'older' ? T('gen.js1.macros.replace_other', vers)
                 : m.printer_version ? T('gen.js1.macros.replace_older', vers) : T('gen.js1.macros.replace_unnumbered', vers);
-            if (replace && !await confirmModal(T('gen.js1.macros.replace_title'), swap + (m.printer_pushraker ? ' ' + T('gen.js1.macros.replace_shared') : '') + ' ' + T('gen.js1.macros.replace_restart'), T('gen.js1.macros.replace_yes'), T('gen.js1.macros.replace_no'))) return;
+            if (replace && !await confirmModal(T('gen.js1.macros.replace_title'), swap + (wrapNew ? ' ' + T('gen.js1.macros.replace_wraps', { macros: wrapNew }) : '') + (m.printer_pushraker ? ' ' + T('gen.js1.macros.replace_shared') : '') + ' ' + T('gen.js1.macros.replace_restart'), T('gen.js1.macros.replace_yes'), T('gen.js1.macros.replace_no'))) return;
             // Adding restarts Klipper (when it isn't busy): said first
-            if (!remove && !replace && !await confirmModal(T('gen.js1.macros.add_title'), T('gen.js1.macros.add_text'), T('gen.js1.macros.add_yes'), T('gen.js1.macros.add_no'))) return;
+            if (!remove && !replace && !await confirmModal(T('gen.js1.macros.add_title'), wrapNew ? T('gen.js1.macros.add_wraps', { macros: wrapNew }) : T('gen.js1.macros.add_text'), T('gen.js1.macros.add_yes'), T('gen.js1.macros.add_no'))) return;
             b.disabled = true;
             el('mx-status').textContent = remove ? T('gen.js1.macros.removing') : T('gen.js1.macros.adding');
             try {
@@ -8552,9 +8561,10 @@ window.Restore = {
         let ok = true;
         if (ans.macros) {
             try {
-                await api('/server/pushraker/macros', 'POST', { action: 'add', restart: false });
+                const mr = await api('/server/pushraker/macros', 'POST', { action: 'add', restart: false });
                 say(T('setup.js2.macros.added'));
-                say(T('setup.js2.macros.call'));
+                // (only a printer with no macro for the end of a print)
+                if (mr && mr.missing && mr.missing.includes('end')) say(T('setup.js2.macros.call'));
             } catch (e) { ok = false; say('!! ' + T('setup.js2.macros.failed', { error: e.message })); }
         }
         for (const id of ans.plugins) {

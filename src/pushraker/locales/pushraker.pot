@@ -3570,12 +3570,12 @@ msgctxt "gen.macros.more"
 msgid "Learn more"
 msgstr ""
 
-#. A printer's General tab, Macros, once they are added: what is left for the user to do. The words in capitals are names: don't translate them. A link, "Guide", comes after it.
+#. A printer's General tab, Macros, once they are added, on a printer where Pushraker can't run before the print head parks by itself, and why: what is left for the user to do. The words in capitals are names: don't translate them. G-code is the printer's language; a slicer is the program that prepares a print. A link, \"Guide\", comes after it.
 msgctxt "gen.macros.call"
-msgid "Now add _PUSHRAKER_PRINT_END to your PRINT_END macro, and _PUSHRAKER_CANCEL_PRINT to CANCEL_PRINT."
+msgid "This printer has no PRINT_END or END_PRINT macro: add _PUSHRAKER_PRINT_END at the start of the end G-code in your slicer."
 msgstr ""
 
-#. A printer's General tab, Macros: the link after "Now add _PUSHRAKER_PRINT_END…".
+#. A printer's General tab, Macros: the link after the sentence on what is left for the user to do (gen.macros.call).
 msgctxt "gen.macros.call.guide"
 msgid "Guide"
 msgstr ""
@@ -3720,6 +3720,16 @@ msgctxt "gen.js1.macros.replace_other"
 msgid "The printer's other macros are replaced with this Pushraker's (v{ours})."
 msgstr ""
 
+#. Text of the window \"Replace the macros?\", after the sentence on which macros are replaced: what changes for the printer's own macros. {macros} is their names, such as \"PRINT_END and CANCEL_PRINT\".
+msgctxt "gen.js1.macros.replace_wraps"
+msgid "A picture is then taken at the start of {macros}, before the print head parks."
+msgstr ""
+
+#. A printer's General tab, Macros, beside the button Replace macros, and the first sentence of the window \"Replace the macros?\": Pushraker's macros are current, but the printer's own print-end or cancel macros are not the ones they were written for.
+msgctxt "gen.js1.macros.rewrap"
+msgid "The printer's own macros have changed."
+msgstr ""
+
 #. Text of the window "Replace the macros?", its second sentence, when a Pushraker is installed on the printer itself too.
 msgctxt "gen.js1.macros.replace_shared"
 msgid "The Pushraker installed on this printer needs version 0.5 or newer to use them."
@@ -3748,6 +3758,16 @@ msgstr ""
 #. Text of the window "Add the macros?".
 msgctxt "gen.js1.macros.add_text"
 msgid "For a picture before the print head parks. Printer may restart."
+msgstr ""
+
+#. Text of the window \"Add the macros?\", for a printer whose own macros Pushraker found. {macros} is their names, such as \"PRINT_END and CANCEL_PRINT\". Parks: moves out of the way when a print ends.
+msgctxt "gen.js1.macros.add_wraps"
+msgid "Adds two files to the printer's configuration. A picture is then taken at the start of {macros}, before the print head parks. Printer may restart."
+msgstr ""
+
+#. A list of macro names in the windows \"Add the macros?\" and \"Replace the macros?\": {names} is all but the last, with commas between them, {last} the last.
+msgctxt "gen.js1.macros.and"
+msgid "{names} and {last}"
 msgstr ""
 
 #. Button of the window "Add the macros?".
@@ -6737,7 +6757,7 @@ msgstr ""
 
 #. The questions asked when a printer is added: macros are small programs on the printer. Parks: moves out of the way when a print ends. {printer} is the printer's model, or "This printer" (setup.add.this_printer).
 msgctxt "setup.add.macros"
-msgid "Pushraker can add macros to {printer}, for a picture before the print head parks. Printer may restart."
+msgid "Pushraker can add macros to {printer}: a picture is then taken at the start of its print-end and cancel macros, before the print head parks. Printer may restart."
 msgstr ""
 
 #. The questions asked when a printer is added: in place of the printer's model when it isn't known, at the start of "… requires added macros".
@@ -6850,9 +6870,9 @@ msgctxt "setup.js2.macros.added"
 msgid "Macros added"
 msgstr ""
 
-#. Setting up a printer, a console line after "Macros added": what is left for the user to do. The words in capitals are names: don't translate them.
+#. Setting up a printer, a console line after \"Macros added\", only on a printer with no macro for the end of a print: what is left for the user to do. The words in capitals are names: don't translate them.
 msgctxt "setup.js2.macros.call"
-msgid "Now add _PUSHRAKER_PRINT_END to your PRINT_END macro, and _PUSHRAKER_CANCEL_PRINT to CANCEL_PRINT."
+msgid "This printer has no PRINT_END or END_PRINT macro: add _PUSHRAKER_PRINT_END at the start of the end G-code in your slicer."
 msgstr ""
 
 #. Setting up a printer, a console line: adding the macros failed. {error} is why.
@@ -11343,7 +11363,7 @@ msgstr ""
 
 #. Standalone, the box that shows a printer being removed: in the list of what stays on the printer. pushraker.cfg is a file; the include line is a line in the printer's configuration.
 msgctxt "srv.host.added.macros.long"
-msgid "Macros: pushraker.cfg and its include line"
+msgid "Macros: pushraker.cfg, pushraker_wrap.conf and their include lines"
 msgstr ""
 
 #. Standalone, the box that shows a printer being removed: a thing Pushraker added to it, as in “Mainsail sidebar link removed”.
@@ -11620,9 +11640,9 @@ msgctxt "srv.host.macros.added"
 msgid "Macros added"
 msgstr ""
 
-#. Standalone, a line of the console while a printer is added, after the macros were added: what is left for the user to do. The words in capitals are names: don't translate them.
+#. Standalone, a line of the console while a printer is added, after the macros were added, only on a printer with no macro for the end of a print: what is left for the user to do. The words in capitals are names: don't translate them.
 msgctxt "srv.host.macros.call"
-msgid "Now add _PUSHRAKER_PRINT_END to your PRINT_END macro, and _PUSHRAKER_CANCEL_PRINT to CANCEL_PRINT."
+msgid "This printer has no PRINT_END or END_PRINT macro: add _PUSHRAKER_PRINT_END at the start of the end G-code in your slicer."
 msgstr ""
 
 #. Standalone, a line of the console while a printer is added: macros are small Klipper programs. {error} is the reason.
@@ -14550,6 +14570,11 @@ msgstr ""
 #. The notification Pushraker errors, after an update of a printer's macros that Klipper couldn't start with. Klipper's own error follows, after a colon. Klipper is the printer's firmware: don't translate.
 msgctxt "srv.cmp.macros.back"
 msgid "Klipper couldn't start with the updated macros, so the earlier ones were put back"
+msgstr ""
+
+#. The notification Pushraker errors, when a macro of the printer that Pushraker ran before (such as PRINT_END) was deleted and Klipper refused to start. {macro} is its name. Klipper's own error follows, after a colon. Klipper is the printer's firmware: don't translate.
+msgctxt "srv.cmp.macros.unwrapped"
+msgid "Klipper couldn't start after the {macro} macro was removed, so Pushraker took its own step out of {macro} and restarted Klipper"
 msgstr ""
 
 #. The last line of the notification that a plugin has an update; the words after the colon are the page's menu and button.
