@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import tempfile
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -133,6 +134,128 @@ async def test_file_sets_no_topic():
               got == (text if want is None else want), got)
 
 
+class MoonRequest(tp.WebRequest):
+    """Moonraker's own request: it knows its websocket (none over HTTP)."""
+    connection = None
+
+    def get_client_connection(self):
+        return self.connection
+
+
+class Tornado:
+    """Moonraker's HTTP handler as it calls an endpoint: the request and
+    its headers are its own, the endpoint gets the arguments."""
+
+    def __init__(self, method, headers):
+        self.request = types.SimpleNamespace(method=method, headers=headers)
+
+    async def _process_http_request(self, endpoint, args):
+        return await endpoint(MoonRequest(self.request.method, args))
+
+    async def post(self, endpoint, args):
+        return await self._process_http_request(endpoint, args)
+
+
+async def test_other_sites_page():
+    print("Another site's page can't change anything on a printer")
+    tp.reset_world()
+    c = component()
+    await c._ep_config(Request("GET"))
+    ran = []
+
+    async def act(web_request):
+        ran.append(dict(web_request.get_args()))
+        return {"done": True}
+    ep = c._own_errors(act)
+    BROWSER = "Mozilla/5.0 (X11; Linux x86_64) Firefox/133.0"
+    repo = {"action": "repo", "url": "https://github.com/someone/x"}
+
+    async def http(headers, args=repo, method="POST"):
+        ran.clear()
+        return await refused(Tornado(method, headers).post(ep, dict(args)))
+    said = await http({"Host": "printer.local:7125", "User-Agent": BROWSER,
+                       "Origin": "http://evil.example",
+                       "Content-Type": "application/x-www-form-urlencoded"})
+    check("a form posted by another site's page: refused, nothing run",
+          said.startswith("428") and "another site" in said and not ran,
+          (said, ran))
+    said = await http({"Host": "printer.local:7125", "User-Agent": BROWSER,
+                       "Sec-Fetch-Site": "cross-site"})
+    check("...also when the browser only says cross-site",
+          said.startswith("428") and not ran, said)
+    said = await http({"Host": "printer.local:7125", "User-Agent": BROWSER,
+                       "Origin": "null"})
+    check("...and from a page that hides where it's from",
+          said.startswith("428") and not ran, said)
+    said = await http({"Host": "printer.local:7125", "User-Agent": BROWSER})
+    check("...and from a browser that doesn't say where it's from",
+          said.startswith("428") and not ran, said)
+    said = await http({"Host": "printer.local:7125", "User-Agent": BROWSER,
+                       "Origin": "http://evil.example"},
+                      dict(repo, pk="guessed"))
+    check("...a key that isn't Pushraker's doesn't help",
+          said.startswith("428") and not ran, said)
+    status = await c._ep_status(Request("GET"))
+    said = await http({"Host": "printer.local:7125", "User-Agent": BROWSER,
+                       "Origin": "http://printer.local"},
+                      dict(repo, pk=status["page_key"]))
+    check("Pushraker's page, with the key that status gives: runs, and the "
+          "key isn't handed on", said == "" and ran == [repo], (said, ran))
+    said = await http({"Host": "printer.local", "User-Agent": BROWSER,
+                       "Origin": "http://printer.local",
+                       "Sec-Fetch-Site": "same-origin"})
+    check("a page opened before the update (no key), at the printer's own "
+          "address: runs", said == "" and ran == [repo], (said, ran))
+    said = await http({"Host": "127.0.0.1:7125", "User-Agent": BROWSER,
+                       "X-Forwarded-Host": "printer.local",
+                       "Origin": "http://printer.local"})
+    check("...also behind a web server that names itself in Host",
+          said == "" and ran, said)
+    said = await http({"Host": "printer.local:7125",
+                       "User-Agent": "curl/8.5.0"})
+    check("a program (curl, a script): runs", said == "" and ran, said)
+    said = await http({"Host": "printer.local:7125", "User-Agent": BROWSER,
+                       "Origin": "http://evil.example"}, {}, "GET")
+    check("reading is never refused", said == "" and ran, said)
+    # Moonraker's websocket (HelixScreen's page): it has a connection, and
+    # its own request is the GET that opened it
+    ws = MoonRequest("POST", dict(repo))
+    ws.connection = object()
+    ran.clear()
+    said = await refused(Tornado("GET", {
+        "Origin": "http://printer.local"}).post(
+            lambda _r: ep(ws), None))
+    check("Moonraker's websocket: runs", said == "" and ran, said)
+    ran.clear()
+    said = await refused(ep(MoonRequest("POST", dict(repo))))
+    check("over HTTP with nothing of the request to be seen: only with "
+          "the key", said.startswith("428") and not ran, said)
+    said = await refused(ep(MoonRequest("POST", dict(
+        repo, pk=status["page_key"]))))
+    check("...and with the key: runs", said == "" and ran == [repo], said)
+    ran.clear()
+    said = await refused(ep(Request("POST", dict(repo))))
+    check("a call from inside Pushraker (standalone's relay): runs",
+          said == "" and ran, said)
+    page = await c._ep_page(Request("GET"))
+    check("the page is served with the script that sends the key, before "
+          "any other", "<head><script>" in page.replace("\n", "")
+          and "page_key" in page[:page.index("</script>")], page[:200])
+    # Every endpoint that changes something goes through the check
+    evil = {"Host": "printer.local:7125", "User-Agent": BROWSER,
+            "Origin": "http://evil.example"}
+    open_ = []
+    for path, h in c.server.endpoints.items():
+        if path.endswith(("/hook", "/page", "/live", "/live.why")) \
+                or path == pn.PAGE_SHORT:
+            continue
+        said = await refused(Tornado("POST", evil).post(h, {}))
+        if not said.startswith("428"):
+            open_.append((path, said))
+    check("every endpoint but the pages and the incoming webhooks refuses "
+          "it", not open_ and len(c.server.endpoints) > 40, open_)
+
+
 def workflow_jobs(text):
     """A workflow's jobs, each as its own text (no YAML reader here)."""
     body = text.split("\njobs:\n", 1)[1]
@@ -187,6 +310,7 @@ def test_workflows():
 async def main():
     test_workflows()
     await test_file_sets_no_topic()
+    await test_other_sites_page()
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0
 
