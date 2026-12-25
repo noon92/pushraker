@@ -987,7 +987,7 @@ async def test_reconnected():
     c._at_priority = real
     # Lost again within the hour: not sent again
     log.clear()
-    c._lost_sent_at = time.time()
+    c._lost_sent_at = time.monotonic()
     c._lost_announced = False
     await c._on_connection_lost()
     await asyncio.sleep(0.5)

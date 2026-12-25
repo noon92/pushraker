@@ -734,10 +734,13 @@ class Shim:
                 break
             if up is None:
                 return False
+            # (up for less than it would be by now: not by this machine's
+            # clock, which can be set while the printer stays on)
+            due = self.printer_uptime()
             self._uptime = float(up)
             self._uptime_at = time.monotonic()
             booted = time.time() - self._uptime
-            new = bool(self._boot) and abs(booted - float(self._boot)) > 30
+            new = due is not None and self._uptime < due - 30
             if not self._boot or new:
                 self._boot = str(int(booted))
             return new
