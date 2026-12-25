@@ -4003,9 +4003,9 @@ window.Restore = {
     function nodeHtml(n, depth) {
         const pad = 10 + depth * 16;
         const opens = !!(n.children || n.formats);
-        const leaf = !opens && (n.expr || n.set);
+        const leaf = !opens && (n.expr || n.set || n.hold);
         const hint = n.hint ? ` <small>${esc(n.hint)}</small>` : '';
-        let html = `<div class="pr-row${leaf ? ' pr-leaf' : ''}" style="padding-inline-start:${pad}px" data-node${n.set ? ` data-set="${esc(n.set)}"` : ''}>` +
+        let html = `<div class="pr-row${leaf ? ' pr-leaf' : ''}" style="padding-inline-start:${pad}px" data-node${n.set ? ` data-set="${esc(n.set)}"` : ''}${n.hold ? ' data-hold' : ''}>` +
             `<span class="pr-ar">${opens ? '▸' : ''}</span><code>${esc(n.name)}</code>${hint}${infoButton(n.info)}</div>`;
         if (opens) {
             html += `<div class="pr-kids" style="display:none">`;
@@ -4114,6 +4114,19 @@ window.Restore = {
         { name: 'destinations', hint: T('edit.js1.set.dests_hint'), set: '{% set destinations = ["ntfy"] %}', info: T('edit.js1.set.dests') },
         { name: 'skip', hint: T('edit.js1.set.skip_hint'), set: '{% set skip = ["Email"] %}', info: T('edit.js1.set.skip') },
         { name: 'send', hint: T('edit.js1.set.send_hint'), set: '{% set send = false %}', info: T('edit.js1.set.send') }] };
+    // "for 3 minutes" at the end of a condition: only in When, and only
+    // where it is evaluated every few seconds
+    const HOLD = { id: 'hold', label: '⏱️ ' + T('edit.js1.hold.name'), children: [
+        { name: 'for 3 minutes', hint: T('edit.js1.hold.hint'), hold: true, info: T('edit.js1.hold.tip') }] };
+    function insertHold() {
+        const typing = activeField === 'when';
+        activeField = 'when';
+        const f = field(), v = f.get();
+        const at = typing ? f.sel()[0] : v.length;
+        f.replace(at, at, '', at, at);
+        const sp = at && !/\s$/.test(v.slice(0, at)) ? ' ' : '';
+        insertText(sp + 'for 3 minutes', sp.length + 4, 1);
+    }
     function withSets(cats) {
         const pr = cats.find(c => c.id === 'pushraker');
         if (pr && !pr.children.includes(SETS)) pr.children = pr.children.concat(SETS);
@@ -4123,6 +4136,7 @@ window.Restore = {
         lastCats = cats;
         if (omode === 'advanced' && cats.length) cats = byDomain(cats);
         if (cats.length) cats = withSets(cats.map(c => Object.assign({}, c)));
+        if (cats.length && editing && isCustom(editing.key) && catKey(editing.key) === 'custom') cats = [HOLD, ...cats];
         const pick = el('pr-pick');
         if (!cats.length) {
             pick.innerHTML = `<div class="pr-any">${slots(TH('edit.js1.pick.none'), { example: '<code>{{ printer.object.field }}</code>' })}</div>`;
@@ -4138,6 +4152,7 @@ window.Restore = {
             row.onclick = e => {
                 if (e.target.closest('a')) return;
                 if (e.target.closest('.pr-info')) return;
+                if (row.dataset.hold !== undefined) { insertHold(); return; }
                 if (row.dataset.set) { insertText(row.dataset.set); return; }
                 if (row.dataset.expr) { insertValue(row.dataset.expr, '', !!row.dataset.ph); return; }
                 const kids = row.nextElementSibling;
@@ -4464,7 +4479,10 @@ window.Restore = {
             if (nameBad) add('name', nameBad, true);
             // State: what the condition is now (empty: never true)
             const st = !editing.when.trim() ? false : r && typeof r.when_now === 'boolean' ? r.when_now : null;
-            el('pr-now').innerHTML = st === null ? '' : slots(TH('edit.js1.state'), { value: `<b class="${st ? 'yes' : 'no'}">${st ? TH('edit.js1.state_true') : TH('edit.js1.state_false')}</b>` });
+            el('pr-now').innerHTML = st === null ? '' : slots(TH('edit.js1.state'), { value: `<b class="${st ? 'yes' : 'no'}">${st ? TH('edit.js1.state_true') : TH('edit.js1.state_false')}</b>` })
+                // Each "for 3 minutes" in it: whether that is counting
+                + (r && r.holds || []).map(h => '<br>⏱️ ' + slots(h.done ? TH('edit.js1.hold.done') : !h.now ? TH('edit.js1.hold.no')
+                    : h.so_far ? TH('edit.js1.hold.so_far') : TH('edit.js1.hold.new'), { time: esc(h.time), so_far: esc(h.so_far) })).join('');
         }
         previewError = msgs.length ? msgs.join(' ') : null;
         previewMsgs = msgs;

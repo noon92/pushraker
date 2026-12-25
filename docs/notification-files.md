@@ -145,7 +145,7 @@ Which of these a printer can send: [values by printer](values-by-printer.md).
 |---|---|---|
 | `enabled`, `email`, `priority` | as above | `true`, `false`, `default` |
 | `evaluate` | when the condition is checked: `poll` (every 5 seconds), `layer` (each layer change), `tool` (each tool change), `object` (each object, printing by object), `excluded` (an object excluded), `progress` (each 1 %), `console` (each console line) | `poll` |
-| `when` | the condition: a Jinja expression, as in `{% if … %}` without the tags, up to 1000 characters. `poll`: sent when it **turns** true. An event: sent each time it's true. Empty: only from G-code (`poll`), or every time (an event) | `""` |
+| `when` | the condition: a Jinja expression, as in `{% if … %}` without the tags, up to 1000 characters. `poll`: sent when it **turns** true. An event: sent each time it's true. With `poll`, a condition can end with how long it has to stay true: `… for 3 minutes`. Empty: only from G-code (`poll`), or every time (an event) | `""` |
 | `title`, `contents` | Jinja templates | `🔔 {{ machine.name }} {{ event.name }}`, `""` |
 | `image` | `none`, `render`, `camera` | `camera` |
 | `camera` | as above | `""` |
@@ -219,7 +219,21 @@ print job:
    "repeat": "job"}}
 ```
 
-**4. Every 5th layer,** with a picture from the camera:
+**4. A condition that lasts.** This one is sent when a print has been
+paused for 10 minutes. After `for` stands a number, then `seconds`,
+`minutes` or `hours`:
+
+```json
+{"pushraker_notification": 1, "kind": "custom", "name": "paused_10_minutes",
+ "notification": {
+   "evaluate": "poll",
+   "when": "job.state == \"paused\" for 10 minutes",
+   "title": "⏸️ {{ machine.name }}: paused for 10 minutes",
+   "contents": "{{ job.file }}, layer {{ job.layer }} of {{ job.layers }}",
+   "priority": "high"}}
+```
+
+**5. Every 5th layer,** with a picture from the camera:
 
 ```json
 {"pushraker_notification": 1, "kind": "custom", "name": "every_5th_layer",
@@ -231,7 +245,7 @@ print job:
    "image": "camera", "priority": "low"}}
 ```
 
-**5. A tool change** to a toolhead loaded with TPU:
+**6. A tool change** to a toolhead loaded with TPU:
 
 ```json
 {"pushraker_notification": 1, "kind": "custom", "name": "tpu_now",
@@ -241,7 +255,7 @@ print job:
    "title": "🔧 {{ machine.name }}: now on {{ event.toolhead|toolhead }} (TPU)"}}
 ```
 
-**6. A console message.** This one is sent when a console message
+**7. A console message.** This one is sent when a console message
 contains "Probe", at most once every 30 minutes:
 
 ```json
@@ -253,7 +267,7 @@ contains "Probe", at most once every 30 minutes:
    "priority": "high", "repeat": "minutes", "repeat_minutes": 30}}
 ```
 
-**7. Several conditions, once per print.** This one is sent on
+**8. Several conditions, once per print.** This one is sent on
 Wednesdays, at layer 35, if the print uses PLA, with the model preview
 instead of a camera picture. `weekday_number` runs from 1 (Monday) to
 7, in the time zone set on the printer's **General** tab.
@@ -310,6 +324,15 @@ The rest of this section is for the AI assistant. These are its rules:
   topics or server settings.
 - `when` is an expression without `{% %}`; strings in it use double
   quotes escaped for JSON (`\"TPU\"`). Titles are one line.
+- For something that has to stay true for a while, end the condition with
+  `for <number> seconds`, `minutes` or `hours` (1 second to 24 hours):
+  `printer.heater_bed.temperature > 60 for 3 minutes`. The number is
+  written out, not a value. This is Pushraker's own, not Jinja's; it
+  works only in `when`, and only with `"evaluate": "poll"`. It belongs to
+  the one comparison before it. With `and` or `or`, always use brackets:
+  `(a and b) for 3 minutes` (both, for that long) or
+  `a and (b for 3 minutes)`. Without brackets the file is refused. Don't
+  build a timer of your own with `event.time`.
 - Prefer an event (`layer`, `tool`, `progress`…) over `poll` when the
   request is about something that happens at a moment.
 - The person imports it with **Restore / Import…** and checks the notices the

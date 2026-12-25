@@ -6,7 +6,9 @@ This page describes every notification Pushraker can send, when each
 one is sent, and what it contains. The notifications that come with
 Pushraker are called stock notifications; they are listed on each
 printer's **Stock notifications** tab. You can also
-[write your own](templates.md#custom-notifications).
+[write your own](templates.md#custom-notifications), sent when a
+condition becomes true or has been true for some time, such as "the
+chamber has been above 60 °C for 3 minutes".
 
 Each notification has its own
 [destinations](destinations.md#which-notifications-go-where), its own

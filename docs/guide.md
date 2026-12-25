@@ -46,7 +46,10 @@ The menu of the settings page has three parts.
 - **Printers** lists each printer, with the printer's own tabs:
   **General**, [**Buttons/links**](buttons-links.md), **Stock
   notifications** (the notifications that come with Pushraker) and
-  **Custom notifications** (the ones you write).
+  **Custom notifications** (the ones you write). A custom notification
+  can wait until something
+  [has lasted for a while](templates.md#something-that-lasts-for-3-minutes),
+  for example a pause of 10 minutes.
 
 Sections of this guide: [Camera](#camera) ·
 [Time left and ETA](#time-left-and-eta) ·

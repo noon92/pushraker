@@ -440,6 +440,9 @@ CUSTOM_BUSY_MAX = 300.
 # Evaluated at an event (layer change, tool change...): sent each time it's
 # true then, but not again within CUSTOM_EVENT_GAP seconds
 CUSTOM_EVENT_GAP = 10.
+# Which conditions have been true for their "for 3 minutes" is written to
+# the disk at most this often (seconds)
+HOLDS_SAVE_EVERY = 60.
 # Events being evaluated at once, at most (a macro printing hundreds of
 # console lines): the rest are skipped
 CUSTOM_EVENT_PENDING = 20
@@ -926,6 +929,11 @@ def describe(ex: Dict[str, Any], paths: Sequence[str] = ()) -> str:
         return f"{code}: {msg}"
     return "\n".join(x for x in (f"{code}: {title.strip()}",
                                  details.strip()) if x)
+
+
+class NoAnswer(Dict[str, Any]):
+    """printer.* when the printer didn't answer: every value reads n/a,
+    which says nothing about how things are."""
 
 
 def fault_event(ex: Dict[str, Any], paths: Sequence[str] = ()
@@ -1553,6 +1561,7 @@ class PushNotifications:
         # Thumbnails read from G-code headers Moonraker didn't parse
         self._thumb_dir = os.path.join(data_path, "pushraker", "thumbs")
         # 0.1 kept it under this name; moved on first read
+        self._holds_path = os.path.join(data_path, "pushraker", "held.json")
         self._old_low_path = os.path.join(data_path, ".push_notifications.json")
         # Where the settings come from: pushraker.conf (the page edits it,
         # the component re-reads it), or, when the [pushraker]
@@ -2152,6 +2161,13 @@ class PushNotifications:
         self._boot_at = time.time()
         # A custom notification's When as last evaluated
         self._custom_state: Dict[str, bool] = {}
+        # Each "for 3 minutes" of a When: how long it has been true. Kept
+        # in a file: the ones that have been for their time (by name: the
+        # When, their numbers), so that a restart doesn't send them again
+        self._holds: Dict[str, jj.Holds] = {}
+        self._holds_kept: Optional[Dict[str, Tuple[str, List[int]]]] = None
+        self._holds_disk: Dict[str, Tuple[str, List[int]]] = {}
+        self._holds_saved_at: Optional[float] = None
         # job.pause: the pause now (planned in the file or not)
         self._pause_now: Optional[Dict[str, Any]] = None
         self._pause_at: Any = None      # the file position it paused at
@@ -5623,6 +5639,8 @@ class PushNotifications:
             except Exception as e:
                 logging.warning("[pushraker] template query: %s",
                                 i18n.in_english(e))
+            if not state:
+                state = NoAnswer()
         if (queue or any(t.obj == tp.JOB for t in tokens)) and \
                 self._job_on(sample):
             await self._read_files(queue)
@@ -7100,6 +7118,11 @@ class PushNotifications:
                   n("message", token="job.pause.message")]),
         ]
 
+    @staticmethod
+    def _so_far(seconds: float) -> str:
+        return format_duration(seconds) if seconds >= 60 else \
+            f"{int(seconds)}s"
+
     async def _ep_preview(self, web_request: Any) -> Dict[str, Any]:
         """The editor's Preview: a notification's title and contents
         rendered with the printer's live values, a sample print job when
@@ -7122,9 +7145,27 @@ class PushNotifications:
         if when.strip():
             # The condition with the printer's values now (the print job's
             # values: the sample's when none is running)
+            text = cfgmod.when_template(when)
+            name, _, mode = key[len("custom_"):].partition("@")
+            running = self._holds.get(name)
+            if running is not None and running.when != when.strip():
+                running = None
+            at = time.monotonic()
+            look = (running or jj.Holds(when)).look(at)
             try:
+                if mode and jj.holds(text):
+                    raise jj.TemplateError(jj.check(text, mode))
                 out["when_now"] = (await self._render(
-                    cfgmod.when_template(when), ctx)) == "1"
+                    text, dict(ctx, **{jj.HOLDS: look}))) == "1"
+                # Each "for 3 minutes": whether it's true now, and for how
+                # long (saved: it has been counting)
+                out["holds"] = [
+                    {"time": label, "now": i in look.since,
+                     "done": look.since.get(i) == -math.inf,
+                     "so_far": self._so_far(at - look.since[i])
+                     if running is not None and
+                     look.since.get(i, -math.inf) != -math.inf else ""}
+                    for i, (_s, label) in enumerate(jj.holds(text))]
             except jj.TemplateError as e:
                 out["error"] = {"field": "when",
                                 "message": cfgmod.when_error(str(e), when)}
@@ -10559,6 +10600,8 @@ class PushNotifications:
         for name in list(self._custom_was):
             if name not in live:
                 del self._custom_was[name]
+        if self.settings is not None:
+            self._holds_prune({c["name"]: c["when"] for c in items})
         items = [c for c in items if not self._custom_waits(c)]
         if not items:
             return
@@ -10572,12 +10615,23 @@ class PushNotifications:
                 return
             items, texts = [c for c, _ in ready], [t for _, t in ready]
         ctx = await self._template_context(texts)
+        at = time.monotonic()
+        away = isinstance(ctx["printer"], NoAnswer) or \
+            not compat.klippy_ready(self.server)
         for c, text in zip(items, texts):
             name = c["name"]
+            look = None
+            if jj.holds(text):
+                if away:
+                    # "not ... for 3 minutes" isn't true because nobody
+                    # answers: this look says nothing (Holds.gap)
+                    continue
+                look = self._holds_of(c).look(at)
             try:
                 now = (await self._render(text, dict(
                     ctx, event=dict(ctx["event"], name=name,
-                                    trigger="condition")))
+                                    trigger="condition"),
+                    **{jj.HOLDS: look}))
                 ) == "1"
             except jj.TemplateTimeout as e:
                 self._custom_stuck[name] = c["when"]
@@ -10601,6 +10655,8 @@ class PushNotifications:
                 continue
             self._custom_err.pop(name, None)
             self._custom_wait.pop(name, None)
+            if look is not None:
+                self._holds_of(c).take(look)
             # The first look only learns the state: a condition already
             # true when pushraker starts isn't news
             was = self._custom_was.get(name)
@@ -10608,6 +10664,76 @@ class PushNotifications:
             self._custom_state[name] = bool(now)
             if now and was is False and self._custom_due(c):
                 self._spawn(self._send_custom(c, "condition"))
+        self._holds_save()
+
+    # "for 3 minutes" in a When (engine.Holds)
+
+    def _holds_load(self) -> Dict[str, Tuple[str, List[int]]]:
+        """What the file had, until a notification's first look takes it."""
+        if self._holds_kept is None:
+            self._holds_kept = {}
+            try:
+                with open(self._holds_path) as f:
+                    for name, h in json.load(f).items():
+                        self._holds_kept[str(name)] = (
+                            str(h["when"]), [int(i) for i in h["held"]])
+            except FileNotFoundError:
+                pass
+            except Exception as e:
+                logging.info("[pushraker] can't read %s: %s",
+                             self._holds_path, i18n.in_english(e))
+            self._holds_disk = dict(self._holds_kept)
+        return self._holds_kept
+
+    def _holds_of(self, c: Dict[str, Any]) -> jj.Holds:
+        """A custom notification's times: new ones once its When changed."""
+        name, when = c["name"], c["when"]
+        holds = self._holds.get(name)
+        if holds is None or holds.when != when:
+            was, done = self._holds_load().pop(name, ("", []))
+            holds = self._holds[name] = jj.Holds(
+                when, done if was == when else ())
+        return holds
+
+    def _holds_prune(self, live: Dict[str, str]) -> None:
+        """Forget those of notifications that are off, gone or changed."""
+        kept = self._holds_load()
+        for name in list(self._holds):
+            if self._holds[name].when != live.get(name):
+                del self._holds[name]
+        for name in list(kept):
+            if kept[name][0] != live.get(name):
+                del kept[name]
+        self._holds_save()
+
+    def _holds_save(self) -> None:
+        now = dict(self._holds_load())
+        now.update((name, (h.when, h.done()))
+                   for name, h in self._holds.items() if h.done())
+        at, last = time.monotonic(), self._holds_saved_at
+        if now == self._holds_disk or (
+                last is not None and at - last < HOLDS_SAVE_EVERY):
+            return
+        self._holds_saved_at = at
+        try:
+            os.makedirs(os.path.dirname(self._holds_path), exist_ok=True)
+            tmp = self._holds_path + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump({n: {"when": w, "held": i}
+                           for n, (w, i) in now.items()}, f)
+            os.replace(tmp, self._holds_path)
+            self._holds_disk = now
+        except Exception as e:
+            logging.warning("[pushraker] can't save %s: %s",
+                            self._holds_path, i18n.in_english(e))
+
+    def _custom_sleep(self) -> float:
+        """Seconds to the next look at the conditions: sooner than
+        CUSTOM_INTERVAL when a "for 3 minutes" is up before then."""
+        now = time.monotonic()
+        left = [due - now for due in (h.due() for h in self._holds.values())
+                if due is not None and due > now]
+        return max(.2, min([CUSTOM_INTERVAL] + left))
 
     def _mark_sent(self, rid: str, at: float, ok: bool) -> None:
         """pushraker.*: a notification was sent (ok: it got through to
@@ -10873,9 +10999,9 @@ class PushNotifications:
 
     async def _custom_watch(self) -> None:
         """Custom notifications' conditions, every CUSTOM_INTERVAL
-        seconds while Klipper is up."""
+        seconds while Klipper is up, and when a "for 3 minutes" is up."""
         while True:
-            await asyncio.sleep(CUSTOM_INTERVAL)
+            await asyncio.sleep(self._custom_sleep())
             if not self._ready_once or self._klippy_shutdown():
                 continue
             try:
