@@ -45,7 +45,8 @@ templates written with them, but aren't offered any more.
 | `job.filament1.extruder` | Its toolhead (`\|toolhead` → `Toolhead 3`) |
 | `job.filament1.nozzle_temperature` `.nozzle_diameter` `.bed_temperature` | As sliced |
 | `job.extruders.names` `.count` | Toolheads the job uses |
-| `job.pauses` | Pauses in the file: `.count`, `.layers`, or a list (`layer`, `message`, `kind`) |
+| `job.pauses` | Pauses in the file: `.count`, `.layers`, or a list (`eta`, `left`, `number`, `layer`, `message`, `kind`) |
+| `job.pauses.next` | The next one: `.eta`, `.left`, `.number`, `.layer`, `.message`, `.kind`. One pause: `job.pause2.eta` |
 | `job.pause.planned` | While paused: the pause was in the file |
 | `job.preprint` | Pre-print calibrations |
 | `job.objects` | `.count`, `.names`, `.current`, `.by_object` |
@@ -100,6 +101,9 @@ lists what each one has.
 | Spool in MMU ran out | `.extruder`, `.slot.label` `.name`, `.next` |
 | Software updates | `.count`, `.updates` (each: `name`, `text`, `version`, `remote`, `url`) |
 
+- `event.repeat`: in a notification sent again by
+  [Repeat until dealt with](notifications.md#repeat-until-dealt-with):
+  `.number`, `.waiting` (how long), `.last` (yes in the last one).
 - `event.mmu`: the MMU it's about, with `.slot`.
 - `event.card`: yes in the text sent with a
   [status card](destinations.md#status-card).

@@ -827,7 +827,8 @@ then runs on it unchanged, and so does the component. The connector:
 What every Bambu printer has is the connector's `BambuPrinter`
 (`harnesses/bambu/printer.py`): `klipper = False` (the page leaves out
 macros, the Klipper console, the Mainsail link and HelixScreen),
-`mmu_units()` (the AMS), `pause_reason()`, `fault_row()` (an AMS spool
+`mmu_units()` (the AMS), `pause_reason()`, `fault_there()` (whether a
+fault is still reported: Repeat until dealt with ends when it isn't), `fault_row()` (an AMS spool
 taken over), `cameras()`/`snapshot()` (port 6000), `time_methods`/
 `left_seconds()`, `mmu_word = "AMS"`. A model with no harness gets it as
 is (the connector's `FALLBACK`, `printers.detect`). A harness

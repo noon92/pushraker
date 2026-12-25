@@ -3,3 +3,7 @@
 {% if job.time.remaining %}
 ~{{ job.time.remaining }} left{% if job.time.eta and not event.card %}, ETA {{ job.time.eta }}{% endif %}
 {% endif %}
+{# The next pause written into the file, by how the print has gone so far #}
+{% if job.pauses.next.eta %}
+Next planned pause: ~{{ job.pauses.next.eta }}
+{% endif %}

@@ -124,6 +124,11 @@ sent. A notification that would be sent again within the time you
 choose is dropped. The time can be from 1 minute to 1 hour. There is no
 limit unless you set one.
 
+**Repeat until dealt with**, in the editor of **Print paused**, **Error**
+and **Klipper shutdown**, does the opposite: it sends the notification
+again for as long as the printer waits. See
+[Repeat until dealt with](notifications.md#repeat-until-dealt-with).
+
 <img width="340" alt="A pause written into the print job, sent at the highest priority, in the ntfy app" src="screenshots/ntfy-paused-by-print-job.png" /><br>
 <sub>A pause planned in the print job, sent at max priority</sub>
 

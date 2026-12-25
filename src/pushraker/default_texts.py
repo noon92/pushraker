@@ -477,7 +477,9 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
           "[[srv.tpl.resumed.title]]{% endif %}", _NAME,
           "▶️ {{ machine.name }} resumed{% if event.recovered %} after power "
           "loss{% endif %}")],
-        [_left("srv.tpl.resumed.left_eta", "srv.tpl.resumed.left")]),
+        [_left("srv.tpl.resumed.left_eta", "srv.tpl.resumed.left"),
+         ("[[srv.tpl.resumed.next_pause]]",
+          {"time": "{{ job.pauses.next.eta }}"})]),
     "shutdown": ([("[[srv.tpl.shutdown.title]]", _NAME)], []),
     "slot_empty": (
         [("[[srv.tpl.slot_empty.title]]", _NAME)],
@@ -540,6 +542,8 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
           '"pauses") }}{% if job.pauses.layers %} (layer'
           "{% if job.pauses.count > 1 %}s{% endif %} "
           "{{ job.pauses.layers }}){% endif %}."),
+         ("[[srv.tpl.started.first_pause]]",
+          {"time": "{{ job.pauses.next.eta }}"}),
          ("[[srv.tpl.started.preprint]]",
           {"calibrations": "{{ job.preprint }}"})]),
     "status_report": (

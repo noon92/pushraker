@@ -273,7 +273,7 @@ TEMPLATES = [
 TEMPLATE_KEYS = [t[0] for t in TEMPLATES]
 TEMPLATE = {t[0]: t for t in TEMPLATES}
 TEMPLATE_FIELDS = ("title", "contents", "image", "camera", "remaining",
-                   "card", "topic", "limit", "buttons")
+                   "card", "topic", "limit", "buttons", "remind")
 # An edited title or contents: which language's default it was written in
 # place of (left out for English). It is only ever compared with that
 # default: a text the same as another language's default is still the
@@ -291,6 +291,23 @@ def clean_limit(v: Any) -> Optional[int]:
     except (TypeError, ValueError, OverflowError):
         return None
     return n if n in LIMITS else None
+
+
+# "Repeat until dealt with" (minutes; 0: off): the notifications about
+# something that waits for a person, sent again for as long as it does
+REMIND_KEYS = ("paused", "error", "shutdown")
+REMINDS = (0, 5, 10, 15, 30, 60)
+
+
+def clean_remind(v: Any) -> Optional[int]:
+    """How often a notification is repeated as one of REMINDS, or None."""
+    try:
+        n = int(v or 0)
+    except (TypeError, ValueError):
+        return None
+    return n if n in REMINDS else None
+
+
 # Template fields that are yes/no (true|false in pushraker.conf)
 BOOL_TEMPLATE_FIELDS = ("remaining", "card")
 # A notification's own topic (ntfy: a topic on the same server; Telegram:
@@ -1734,7 +1751,9 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
                  "30 or 60; 0: no limit), _buttons (what its three "
                  "buttons open: ui, camera, error,")
     lines.append("# spoolman, mmu, none or custom:<id>, comma-separated; "
-                 "empty: as in buttons above)")
+                 "empty: as in buttons above),")
+    lines.append("# _remind (paused, error, shutdown: repeated every N "
+                 "minutes until dealt with: 5, 10, 15, 30 or 60; 0: not)")
     for key in TEMPLATE_KEYS:
         t = s["templates"].get(key) or {}
         for field in TEMPLATE_FIELDS:
@@ -2451,6 +2470,10 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
                 t[field] = truthy(raw)
             elif field == "limit":
                 n = clean_limit(raw)
+                if n is not None:
+                    t[field] = n
+            elif field == "remind":
+                n = clean_remind(raw)
                 if n is not None:
                     t[field] = n
             elif field == "buttons":
@@ -4295,7 +4318,7 @@ def template_default(key: str, language: Optional[str] = None
     return {"title": title, "contents": contents,
             "image": TEMPLATE[key][3], "camera": "", "remaining": True,
             "card": True, "topic": "", "limit": 0,
-            "buttons": NOTE_BUTTONS_DEFAULT}
+            "buttons": NOTE_BUTTONS_DEFAULT, "remind": 0}
 
 
 def clean_templates(tpls: Dict[str, Any],
@@ -4351,6 +4374,14 @@ def clean_templates(tpls: Dict[str, Any],
                 if n is None:
                     if strict:
                         raise ConfigError(i18n.t("srv.set.tpl.no_limit",
+                                                 notification=row_label(key)))
+                    continue
+                v = n
+            elif field == "remind":
+                n = clean_remind(v) if key in REMIND_KEYS else 0
+                if n is None:
+                    if strict:
+                        raise ConfigError(i18n.t("srv.set.tpl.no_remind",
                                                  notification=row_label(key)))
                     continue
                 v = n
@@ -5595,7 +5626,7 @@ def backup_knows(printer: Dict[str, Any], version: str = "") -> List[str]:
         knows.add("limit")
     if s.get("custom_kept") is not None:
         knows.add("custom_kept")
-    old = set(TEMPLATE_FIELDS) - {"limit", "buttons"}
+    old = set(TEMPLATE_FIELDS) - {"limit", "buttons", "remind"}
     return [k for k in BACKUP_KNOWS if k in knows | old]
 
 
