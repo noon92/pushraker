@@ -10573,6 +10573,14 @@ class PushNotifications:
         when, until, _wait = self._custom_wait.get(c["name"], ("", 0., 0.))
         return when == c["when"] and time.monotonic() < until
 
+    async def _answers(self) -> bool:
+        """Whether the printer answers a query at all."""
+        try:
+            return bool(await asyncio.wait_for(
+                self._query({"print_stats": ["state"]}), DATA_QUERY_TIMEOUT))
+        except Exception:
+            return False
+
     async def _custom_check(self) -> None:
         """One look at every custom notification's condition: one query
         for all of them; one that turns true (false before) is sent."""
@@ -10598,6 +10606,14 @@ class PushNotifications:
                 return
             items, texts = [c for c, _ in ready], [t for _, t in ready]
         ctx = await self._template_context(texts)
+        reads = [any(root in ("printer", "extruders")
+                     for root, _path in jj.chains(t)) for t in texts]
+        if not ctx["printer"] and any(reads) and not await self._answers():
+            # The printer didn't answer (Klipper restarting, a lost
+            # connection): its values are missing, not false. A condition
+            # that reads them waits for the next look
+            left = [(c, t) for c, t, r in zip(items, texts, reads) if not r]
+            items, texts = [c for c, _ in left], [t for _, t in left]
         for c, text in zip(items, texts):
             name = c["name"]
             try:
@@ -10902,7 +10918,9 @@ class PushNotifications:
         seconds while Klipper is up."""
         while True:
             await asyncio.sleep(CUSTOM_INTERVAL)
-            if not self._ready_once or self._klippy_shutdown():
+            # (nor while it's starting: its temperatures read 0 then)
+            if not self._ready_once or self._klippy_shutdown() or \
+                    compat.klippy_starting(self.server):
                 continue
             try:
                 await self._custom_check()
