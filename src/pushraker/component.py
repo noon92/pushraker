@@ -12520,7 +12520,7 @@ class PushNotifications:
         when, until, _wait = self._custom_wait.get(c["name"], ("", 0., 0.))
         return when == c["when"] and time.monotonic() < until
 
-    async def _answers(self) -> bool:
+    async def _printer_answers(self) -> bool:
         """Whether the printer answers a query at all."""
         try:
             return bool(await asyncio.wait_for(
@@ -12557,7 +12557,7 @@ class PushNotifications:
         ctx = await self._template_context(texts)
         reads = [any(root in ("printer", "extruders")
                      for root, _path in jj.chains(t)) for t in texts]
-        if not ctx["printer"] and any(reads) and not await self._answers():
+        if not ctx["printer"] and any(reads) and not await self._printer_answers():
             # The printer didn't answer (Klipper restarting, a lost
             # connection): its values are missing, not false. A condition
             # that reads them waits for the next look
@@ -12955,11 +12955,11 @@ class PushNotifications:
         seconds while Klipper is up, and when a "for 3 minutes" is up."""
         while True:
             await asyncio.sleep(self._custom_sleep())
-            # (nor while it's starting: its temperatures read 0 then)
-            if not self._ready_once or self._klippy_shutdown() or \
-                    compat.klippy_starting(self.server):
-                continue
             try:
+                # (nor while it's starting: its temperatures read 0 then)
+                if not self._ready_once or self._klippy_shutdown() or \
+                        compat.klippy_starting(self.server):
+                    continue
                 await self._custom_check()
             except asyncio.CancelledError:
                 raise
