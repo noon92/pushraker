@@ -8171,7 +8171,9 @@ async def test_pushraker_values():
           == "no 0 yes no ntfy yes")
     await start_job(server)
     STATE["print_stats"] = ps("complete")
-    STATE["heater_bed"] = {"temperature": 30.0, "target": 0.0}
+    # (still hot: a bed below its temperature already gets no Bed cooled,
+    # and none is announced, tests/test_restarts.py)
+    STATE["heater_bed"] = {"temperature": 60.0, "target": 0.0}
     events = server.handlers["job_state:state_changed"]
     await events(JobEvent.COMPLETE, {}, STATE["print_stats"])
     await asyncio.sleep(0.4)
