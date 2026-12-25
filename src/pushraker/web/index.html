@@ -529,6 +529,11 @@
     .nt-field .nt-hint a { color: var(--accent); }
     .pr-off-all a { color: var(--accent); margin-inline-start: 8px; cursor: pointer; }
     .pr-dest-bad a { margin-inline-start: 0; }
+    .pr-bad-all { display: none; }
+    @media (max-width: 700px) {
+        .pr-many > div { display: none; }
+        .pr-many > .pr-bad-all { display: block; }
+    }
     /* Destinations: one removed is struck out until saved */
     .tb-tab.ds-gone { text-decoration: line-through; opacity: .6; }
     .tb-tab.ds-add { color: var(--accent); }
@@ -555,6 +560,8 @@
     .dn-what label.dn-grey { color: var(--muted); cursor: default; }
     .dn-what .nt-i { top: 0; flex: none; }
     .dn-rule input[type=checkbox] { flex: none; }
+    .dn-idle { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .dn-idle:empty { display: none; }
     .ds-actions { display: flex; gap: 10px; margin: 18px 0 4px; flex-wrap: wrap; }
     .ds-gone-note { color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 12px; }
     .ds-gone-note .btn-undo { margin-inline-start: 10px; }
@@ -2734,16 +2741,16 @@ window.Restore = {
         on('back', x => { x._gone = false; mrRender(); });
     }
     async function mrCall(action, x, b) {
-        const of = state;
+        const asked = window.PUSHRAKER_PRINTER;
         b.disabled = true;
         mrSay('mr-msg', '');
         try {
             const r = await api('/server/pushraker/maintenance', 'POST', { action, id: x.id });
-            of.meta.maintenance = r.maintenance;
+            metaNow(asked, 'maintenance', r.maintenance);
         } catch (e) {
-            if (of === state) mrSay('mr-msg', T('gen.maint.failed', { name: x.name, error: e.message }));
+            if (asked === window.PUSHRAKER_PRINTER) mrSay('mr-msg', T('gen.maint.failed', { name: x.name, error: e.message }));
         }
-        if (of === state) mrRender();       // (another printer's page may be open by now)
+        if (asked === window.PUSHRAKER_PRINTER) mrRender();       // (another printer's page may be open by now)
     }
     let mrEditing = null;
     function mrOpen(x) {
@@ -2874,12 +2881,14 @@ window.Restore = {
     // For a screen reader, by the words already beside them: a setting in a
     // notification's row is named by its line, Edit and ✕ by the
     // notification too
+    const rowName = tr => [...tr.querySelectorAll('.nt-name, .nt-name ~ select, .nt-icon + select')].map((x, i) =>
+        x.id || (x.id = `nr-${tr.dataset.row || 'c' + tr.dataset.crow}-n${i}`));
     function nameRows(box) {
         const id = (x, name) => x.id || (x.id = name);
         box.querySelectorAll('tr').forEach(tr => {
             const row = tr.dataset.row || (tr.dataset.crow ? 'c' + tr.dataset.crow : '');
             if (!row) return;
-            const own = [...tr.querySelectorAll('.nt-name, .nt-name ~ select, .nt-icon + select')].map((x, i) => id(x, `nr-${row}-n${i}`));
+            const own = rowName(tr);
             tr.querySelectorAll('.nt-sub').forEach((line, i) => line.querySelectorAll('input, select').forEach(x => {
                 if (!x.labels.length && !x.hasAttribute('aria-label')) x.setAttribute('aria-labelledby', id(line, `nr-${row}-l${i}`));
             }));
@@ -3118,19 +3127,32 @@ window.Restore = {
         el('mp-note').textContent = mpNow.muted ? T('gen.js1.mute.faults') : '';
         el('mp-btn').textContent = mpNow.muted ? T('gen.js1.mute.unmute') : T('gen.js1.mute.mute');
     }
-    async function mpLoad() {
-        try { mpShow(await api('/server/pushraker/mute')); } catch (e) { /* keeps what it shows */ }
+    // An answer about a printer that is given at once (Mute this print, a
+    // reminder's count): kept for that printer's page, in what Discard
+    // changes and coming back to it draw too. True when that page is open
+    function metaNow(pid, key, value) {
+        const here = pid === window.PUSHRAKER_PRINTER;
+        (here ? [state, savedState] : [(ctxs[pid] || {}).server]).forEach(d => { if (d && d.meta) d.meta[key] = value; });
+        return here;
     }
+    async function mpLoad(body) {
+        // (a slow answer for a printer since left: not shown on this one)
+        const asked = window.PUSHRAKER_PRINTER;
+        const m = await api('/server/pushraker/mute', body ? 'POST' : 'GET', body);
+        if (metaNow(asked, 'mute', m)) mpShow(m);
+    }
+    const mpAgain = () => mpLoad().catch(() => { /* keeps what it shows */ });
     el('mp-btn').onclick = async () => {
         if (!mpNow) return;
+        const asked = window.PUSHRAKER_PRINTER;
         el('mp-btn').disabled = true;
-        try { mpShow(await api('/server/pushraker/mute', 'POST', { mute: !mpNow.muted })); }
-        catch (e) { await mpLoad(); }
-        el('mp-btn').disabled = false;
+        try { await mpLoad({ mute: !mpNow.muted }); }
+        catch (e) { await mpAgain(); }
+        if (asked === window.PUSHRAKER_PRINTER) el('mp-btn').disabled = false;
     };
     // (a print that starts or ends while the page is open)
     clearInterval(mpTimer);
-    mpTimer = setInterval(() => { if (state && !document.hidden && document.querySelector('.tb-tab.on[data-tab="general"]')) mpLoad(); }, 30000);
+    mpTimer = setInterval(() => { if (state && !document.hidden && document.querySelector('.tb-tab.on[data-tab="general"]')) mpAgain(); }, 30000);
 
     // ---- notification templates ------------------------------------------
     // Each notification's title, contents (Jinja) and image. Only what
@@ -4883,9 +4905,12 @@ window.Restore = {
     const imgWhy = {};          // why a picture is missing, by the same id
     const camWhy = t => imgWhy['camera:' + (t.camera || el('nt-camera').value)];
     function growTitle() {
-        const t = el('pr-t-title');
+        // (measured at its least height: the editor is shorter for that
+        // moment, and would jump up from under a press on its buttons)
+        const t = el('pr-t-title'), box = t.closest('.pr-modal-box'), at = box.scrollTop;
         t.style.height = 'auto';
         t.style.height = (t.scrollHeight + 2) + 'px';
+        box.scrollTop = at;
     }
     function editorChanged() {
         if (!editing || filling) return;
@@ -5748,7 +5773,7 @@ window.Restore = {
         if (String(key).startsWith('c:')) {
             const c = customById(Number(String(key).slice(2)));
             if (!c) return [];
-            if (!Array.isArray(c.to)) c.to = allTo();
+            if (!Array.isArray(c.to)) c.to = usualTo();
             return c.to;
         }
         const r = state.rows[key];
@@ -5775,17 +5800,25 @@ window.Restore = {
     // The notifications shown on this printer: stock rows, custom ones
     const shownKeys = () => rowQ('tr[data-row]').map(tr => tr.dataset.row)
         .concat(customsKept().map(c => 'c:' + c._id));
-    // A destination on every notification (a new custom notification
-    // starts with these)
-    function allTo() {
-        const keys = rowQ('tr[data-row]').map(tr => tr.dataset.row);
-        return liveDests().filter(d => keys.length && keys.every(k => toOf(k).includes(d.id))).map(d => d.id);
+    // The stock notifications a new destination of this kind starts with
+    const stockDefaults = kind => (state.meta.rows || []).filter(m => (m.default || {})[kind === 'email' ? 'email' : 'enabled']).map(m => m.id);
+    // What a new custom notification starts with: each destination that
+    // most of those (of the ones shown here) go to, so not one kept for a
+    // few things
+    function usualTo() {
+        const shown = pageOf().keys;
+        return liveDests().filter(d => {
+            const keys = stockDefaults(destKind(d.type)).filter(k => shown.includes(k));
+            return keys.filter(k => toOf(k).includes(d.id)).length * 2 > keys.length;
+        }).map(d => d.id);
     }
     // The Send to column: one destination, its checkbox under its name;
     // several, a drop-down of checkboxes
     function stHeads() {
         const live = liveDests();
         document.querySelectorAll('.nt-st-h').forEach(th => { th.textContent = live.length === 1 ? live[0].name : T('dest.js2.sendto.head'); });
+        // (and beside each checkbox: it may have been renamed since)
+        if (live.length === 1) document.querySelectorAll('.st-one .st-name').forEach(n => { n.textContent = live[0].name; });
     }
     function stFill(root) {
         const live = liveDests();
@@ -5795,14 +5828,19 @@ window.Restore = {
         if (tbl) tbl.classList.toggle('st-single', live.length === 1);
         root.querySelectorAll('td[data-st]').forEach(td => {
             const key = td.dataset.st;
+            // For a screen reader: the notification, then the destination
+            // (or how many)
+            const named = (x, last) => { last.id = 'st-' + key.replace(':', ''); x.setAttribute('aria-labelledby', [...rowName(td.parentNode), last.id].join(' ')); };
             if (live.length === 1) {
                 td.innerHTML = `<label class="st-one"><span class="st-name">${esc(live[0].name)}</span><input type="checkbox"${toOf(key).includes(live[0].id) ? ' checked' : ''}></label>`;
+                named(td.querySelector('input'), td.querySelector('.st-name'));
                 td.querySelector('input').onchange = e => {
                     const ids = toOf(key).filter(x => x !== live[0].id);
                     setTo(key, e.target.checked ? ids.concat(live[0].id) : ids);
                 };
             } else if (live.length) {
                 td.innerHTML = `<span class="st-dd"><button type="button" class="st-btn"><span class="st-lab">${stLabel(key)}</span> ▾</button></span>`;
+                named(td.querySelector('.st-btn'), td.querySelector('.st-lab'));
                 td.querySelector('.st-btn').onclick = e => { e.stopPropagation(); stMenu(td.firstChild, key); };
             } else td.innerHTML = '';
         });
@@ -5911,6 +5949,14 @@ window.Restore = {
             stOpen = menu;
         };
     }
+    // For a screen reader: a row's button and box in the Destinations and
+    // Printers tables, by the row's name (id, on it) and what they are
+    function nameCells(tr, id) {
+        tr.querySelectorAll('.st-btn, input[data-chan-dest]').forEach((x, i) => {
+            x.id = `${id}-${i}`;
+            x.setAttribute('aria-labelledby', `${id} ${x.id}`);
+        });
+    }
     function afterBulk() { stRefresh(); dpRender(); renderDestNav(); markDirty(); }
     function chanCell(cell, pg, d, placeholder) {
         const label = (state.meta.channel_labels || {})[d.type];
@@ -5918,6 +5964,7 @@ window.Restore = {
         const inp = document.createElement('input');
         inp.className = 'nt-input';
         const optional = CHANNEL_OPTIONAL.includes(d.type);
+        inp.setAttribute('aria-label', placeholder || label);
         inp.placeholder = optional ? T('dest.js2.chan.optional', { what: placeholder || label }) : (placeholder || label);
         // (the System notifications have none of their own: this printer's,
         // which is what is used; it isn't theirs until it is changed)
@@ -6031,11 +6078,12 @@ window.Restore = {
         el('gd-wrap').hidden = !live.length;
         if (t.contains(document.activeElement)) return;     // typing in it
         t.innerHTML = `<thead><tr><th>${TH('gen.js2.dest.head')}</th><th class="c">${TH('gen.js2.dest.notifications')} ${infoButton(TIP_COUNT)}</th><th class="ch">${TH('gen.js2.dest.channel')} ${infoButton(T('gen.js2.dest.channel.tip'))}</th></tr></thead><tbody></tbody>`;
-        live.forEach(d => {
+        live.forEach((d, i) => {
             const tr = document.createElement('tr');
-            tr.innerHTML = `<td>${esc(d.name)}</td><td class="c"></td><td></td>`;
+            tr.innerHTML = `<td id="gd-n${i}">${esc(d.name)}</td><td class="c"></td><td></td>`;
             countMenu(tr.children[1], pg, d);
             chanCell(tr.children[2], pg, d);
+            nameCells(tr, 'gd-n' + i);
             t.tBodies[0].append(tr);
         });
         wireTips(t);
@@ -6050,7 +6098,7 @@ window.Restore = {
         const ids = window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(p => p.id)
             .sort((a, b) => String(printerName(a)).localeCompare(String(printerName(b)))) : [''];
         t.innerHTML = `<thead><tr><th>${TH('dest.js2.table.printer')}</th><th class="c">${TH('dest.js2.table.notifications')} ${infoButton(TIP_COUNT)}</th>${label ? `<th class="ch">${esc(label)} ${infoButton(chanTip(d.type))}</th>` : '<th></th>'}</tr></thead><tbody></tbody>`;
-        ids.forEach(pid => {
+        ids.forEach((pid, i) => {
             const pg = pageOf(pid);
             if (!pg) {
                 // Every printer has its row: one still loading, or one
@@ -6064,10 +6112,11 @@ window.Restore = {
             const tr = document.createElement('tr');
             // Green: some notification of this printer goes here; yellow: none
             const used = pg.keys.some(k => pg.to(k).includes(d.id));
-            tr.innerHTML = `<td><span class="dp-dot ${used ? 'on' : 'off'}" title="${used ? TH('dest.js2.table.used') : TH('dest.js2.table.unused')}"></span>${esc(pg.name)}</td><td class="c"></td><td></td>`;
+            tr.innerHTML = `<td><span class="dp-dot ${used ? 'on' : 'off'}" title="${used ? TH('dest.js2.table.used') : TH('dest.js2.table.unused')}"></span><span id="dp-n${i}">${esc(pg.name)}</span></td><td class="c"></td><td></td>`;
             countMenu(tr.children[1], pg, d);
             tr.children[1].dataset.dpPrinter = pg.keys.some(k => pg.to(k).includes(d.id)) ? 'some' : 'none';
             chanCell(tr.children[2], pg, d, label);
+            nameCells(tr, 'dp-n' + i);
             t.tBodies[0].append(tr);
         });
         // The system notifications (Pushraker's errors and its updates):
@@ -6081,9 +6130,10 @@ window.Restore = {
             gap.className = 'dp-gap';
             gap.innerHTML = '<td colspan="3"><div></div></td>';
             const tr = document.createElement('tr');
-            tr.innerHTML = '<td>' + TH('dest.js2.table.system.row') + '</td><td class="c"></td><td></td>';
+            tr.innerHTML = '<td id="dp-nsys">' + TH('dest.js2.table.system.row') + '</td><td class="c"></td><td></td>';
             countMenu(tr.children[1], sys, d);
             chanCell(tr.children[2], sys, d, label);
+            nameCells(tr, 'dp-nsys');
             t.tBodies[0].append(gap, tr);
         }
         wireTips(t);
@@ -7214,6 +7264,18 @@ window.Restore = {
             else putText(line, T('dest.js2.disabled'), { destination: name, check: a });
             return line;
         }));
+        // More than three, on a phone: one line for them all (its link
+        // opens the first; that one fixed, the next)
+        const many = bad.length > 3;
+        box.classList.toggle('pr-many', many);
+        if (!many) return;
+        const all = document.createElement('div'), first = box.querySelector('a'), a = first.cloneNode(true);
+        all.className = 'pr-bad-all';
+        a.title = bad.map(d => d.name || defaultDestName(d.type)).join(', ');
+        a.onclick = first.onclick;
+        a.onkeydown = first.onkeydown;
+        putText(all, T('dest.js2.disabled.many', { n: bad.length }), { check: a });
+        box.append(all);
     }
     function destOutline(d) {
         document.querySelectorAll('#ds-form .nt-live-bad, #ds-type.nt-live-bad').forEach(n => n.classList.remove('nt-live-bad'));
@@ -7474,8 +7536,8 @@ window.Restore = {
         stRefresh();
         curId = d.id;
         loadDest(d);
+        renderDestNav();        // (its line in the menu first: the page's title goes by the open one)
         showTab('dest');
-        renderDestNav();
         updateRowDimming();
         markDirty();
         const sel = el('ds-type');
@@ -7603,8 +7665,12 @@ window.Restore = {
                 + `<span class="dn-next"></span></div>`
                 + `<div class="dn-what"><label><input type="checkbox" data-what="lower"> ${TH('dnd.js.lower')}${infoButton(T('dnd.js.lower.tip'))}</label>`
                 + `<label><input type="checkbox" data-what="faults"> ${TH('dnd.js.faults')}${infoButton(T('dnd.js.faults.tip'))}</label>`
-                + `<label><input type="checkbox" data-what="off"> <span class="dn-off-name"></span></label></div>`;
+                + `<label><input type="checkbox" data-what="off"> <span class="dn-off-name"></span></label></div><div class="dn-idle"></div>`;
             const q = sel => div.querySelector(sel);
+            // These times do nothing: why
+            const idle = () => { q('.dn-idle').textContent = !r.days.length ? T('dnd.js.nodays') : DN_WHAT.some(w => r[w]) ? '' : T('dnd.js.nowhat'); };
+            // (Disable unticked: what it had unticked is ticked again)
+            let before = { lower: r.lower || !r.faults, faults: r.faults };
             // What it does: Disable unticks and greys the other two
             const what = () => {
                 div.querySelectorAll('[data-what]').forEach(c => {
@@ -7613,6 +7679,7 @@ window.Restore = {
                     c.disabled = grey;
                     c.closest('label').classList.toggle('dn-grey', grey);
                 });
+                idle();
             };
             const times = () => {
                 const on = q('.dn-all').checked;
@@ -7632,12 +7699,15 @@ window.Restore = {
                 const x = b.dataset.day, on = !r.days.includes(x);
                 r.days = on ? r.days.concat(x) : r.days.filter(y => y !== x);
                 b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
-                put();
+                idle(); put();
             });
             div.querySelectorAll('.dn-all, .dn-from, .dn-to').forEach(c => c.onchange = () => { times(); put(); });
             div.querySelectorAll('[data-what]').forEach(c => c.onchange = () => {
                 r[c.dataset.what] = c.checked;
-                if (r.off) { r.lower = false; r.faults = false; }
+                if (r.off) {
+                    if (r.lower || r.faults) before = { lower: r.lower, faults: r.faults };
+                    r.lower = false; r.faults = false;
+                } else if (c.dataset.what === 'off') Object.assign(r, before);
                 what(); put();
             });
             q('.dn-x').onclick = () => { rules.splice(i, 1); put(); dnRender(); };
@@ -7667,9 +7737,7 @@ window.Restore = {
     // them then (loadOthers)
     function destDefaults(d) {
         if (!d || d._orig || d._removed || !d.type) return;
-        const kind = destKind(d.type), dflt = {};
-        (state.meta.rows || []).forEach(m => { dflt[m.id] = m.default || {}; });
-        const want = k => !!dflt[k] && !!(kind === 'email' ? dflt[k].email : dflt[k].enabled);
+        const dflt = stockDefaults(destKind(d.type)), want = k => dflt.includes(k);
         d._auto = d._auto || {};
         let changed = false;
         (window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(p => p.id) : ['']).forEach(pid => {
@@ -7915,6 +7983,7 @@ window.Restore = {
         cmRefresh();
         renderTimeMethods();
         renderMuteCodes();
+        el('mp-btn').disabled = false;      // (pressed on another printer's page)
         mpShow(data.meta.mute);
         renderCameras();
         renderTimezones();
@@ -8733,6 +8802,7 @@ window.Restore = {
         loadDest(curDest());
         renderDestNav();
         if (hooksWired) hookCall();
+        if (kept) mpAgain();        // (its print may have ended since)
         mxLoad();
         hxLoad();
         const tab = toTab || (kept ? kept.tab : (document.querySelector('.tb-tab.on[data-tab]') || { dataset: { tab: 'general' } }).dataset.tab);
@@ -9060,6 +9130,11 @@ window.Restore = {
             catch (e) { return; }
         } else ps = [{ id: '', name: (state && state.name) || T('save.js2.enable.this'), enabled: el('nt-enabled').checked }];
         if (!ps.length || ps.some(p => p.enabled)) return;
+        // Another window opened before the answer: never over it (over a
+        // console, that one couldn't be read or closed). Asked once a
+        // console is closed; over any other, not at all
+        if (el('pr-run').classList.contains('open')) { afterClose.push(enableAsk); return; }
+        if (document.querySelector('.pr-modal.open')) return;
         const pick = await enableBox(ps);
         if (!pick.length) return;
         runStart(T('save.js2.enable.run'), TH('save.js2.enable.running'));
@@ -9111,21 +9186,21 @@ window.Restore = {
         const goneDests = dests.filter(d => d._removed && d._orig).map(d => d.name || defaultDestName(d.type));
         if (goneDests.length) groups.push({ title: T('save.js2.warn.dest', { n: goneDests.length }), names: goneDests });
         // This printer's queue and every other printer's kept one (all are
-        // saved; standalone), each name with its printer's when several
+        // saved; standalone), each name with its printer's when there are several
         const me = window.PUSHRAKER_PRINTER || '', gone = H ? H.removing() : new Set();
+        const at = id => (window.PUSHRAKER_PRINTERS || []).length > 1 ? printerName(id) : '';
         const qs = [[me, queued], ...Object.entries(ctxs).filter(([id]) => id !== me && !gone.has(id)).map(([id, c]) => [id, c.queued || []])];
         const pick = f => {
-            const hit = qs.map(([id, q]) => [id, q.filter(f)]).filter(([, q]) => q.length);
-            return hit.flatMap(([id, q]) => q.map(x => ({ ...x, at: hit.length > 1 || id !== me ? printerName(id) : '' })));
+            return qs.map(([id, q]) => [id, q.filter(f)]).flatMap(([id, q]) => q.map(x => ({ ...x, at: at(id) })));
         };
         const named = xs => xs.map(x => x.at ? T('save.js2.warn.at', { name: x.name, printer: x.at }) : x.name);
         const goneHooks = named(pick(q => q.kind === 'hook-del'));
         if (goneHooks.length) groups.push({ title: T('save.js2.warn.hook', { n: goneHooks.length }), names: goneHooks, note: T('save.js2.warn.hook.note') });
         const goneCustoms = [[me, customs], ...Object.entries(ctxs).filter(([id]) => id !== me).map(([id, c]) => [id, c.customs])]
-            .filter(([id]) => !gone.has(id)).flatMap(([id, cs]) => cs.filter(c => c._removed).map(c => ({ name: c._saved, at: id !== me ? printerName(id) : '' })));
+            .filter(([id]) => !gone.has(id)).flatMap(([id, cs]) => cs.filter(c => c._removed).map(c => ({ name: c._saved, at: at(id) })));
         if (goneCustoms.length) groups.push({ title: T('save.js2.warn.custom', { n: goneCustoms.length }), names: named(goneCustoms), note: T('save.js2.warn.custom.note') });
         const goneMr = [[me, reminders], ...Object.entries(ctxs).filter(([id]) => id !== me).map(([id, c]) => [id, c.reminders || []])]
-            .filter(([id]) => !gone.has(id)).flatMap(([id, xs]) => xs.filter(x => x._gone).map(x => ({ name: x.name, at: id !== me ? printerName(id) : '' })));
+            .filter(([id]) => !gone.has(id)).flatMap(([id, xs]) => xs.filter(x => x._gone).map(x => ({ name: x.name, at: at(id) })));
         if (goneMr.length) groups.push({ title: T('save.js2.warn.maint', { n: goneMr.length }), names: named(goneMr) });
         const pxGone = pick(q => q.kind === 'plugin' && q.action === 'remove');
         // (FFmpeg and HelixScreen have no notifications of their own)
