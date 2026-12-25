@@ -5380,6 +5380,18 @@ class PushNotifications:
                 tpl["camera"] = mine.get("camera", "")
         # (for the restore to say)
         data["_cameras_gone"] = sorted(map(str, gone))
+        # Muted error codes another make writes in another way: the ones
+        # that are codes here; none is: the ones muted here stay
+        if data.get("mute_codes") and \
+                data["mute_codes"] != now.get("mute_codes"):
+            good, bad = mutemod.parse_codes(
+                data["mute_codes"], str((getattr(
+                    self.env, "fault_codes", None) or {}).get("pattern")
+                    or ""))
+            if bad:
+                data["mute_codes"] = ", ".join(good) if good \
+                    else now.get("mute_codes", "")
+                data["_codes_gone"] = bad
         # Another printer model's backup: its UI link is that
         # printer's address; the one here stays (same model: restored).
         # While this one is off its model isn't known: by its name
@@ -5423,6 +5435,10 @@ class PushNotifications:
             if gone:
                 said.append(i18n.t("srv.cmp.restore.cameras",
                                    names=", ".join(gone)))
+            gone = made.pop("_codes_gone", None)
+            if gone:
+                said.append(i18n.t("srv.cmp.restore.codes",
+                                   codes=", ".join(gone)))
             restored.clear()
             if dests is not None:
                 restored.update(str(x.get("id")) for x in
@@ -5609,10 +5625,11 @@ class PushNotifications:
                 notes.append(i18n.t(cfgmod.IMPORT_NOTES["buttons"],
                                     names=", ".join(gone)))
             data = self._restore_clean(data, other, now)
-            if "general" in parts and str(printer.get("name") or "").lower() \
-                    != str(now.get("name") or "").lower():
-                # Another printer's list: its hours aren't this one's
-                self._maint_afresh(data)
+            if "general" in parts:
+                self._maint_restored(
+                    data, printer["settings"], other,
+                    str(printer.get("name") or "").lower()
+                    != str(now.get("name") or "").lower(), notes)
         if dests is not None:
             data["destinations"] = dests
         # The backup's incoming webhooks that aren't here: made again, by
@@ -15452,6 +15469,27 @@ class PushNotifications:
         return dict(s, reminders=[
             dict(i, used=min(self._maint.count(i), maintenance.EVERY_MAX))
             for i in s["reminders"]])
+
+    def _maint_restored(self, data: Dict[str, Any], file: Dict[str, Any],
+                        other: bool, renamed: bool,
+                        notes: List[str]) -> None:
+        """A backup's reminders on this printer: with the hours they had,
+        or from 0 when they are another printer's (another model's, or
+        under another name while this one has counted hours of its own).
+        Under another name on an install that never counted any it is taken
+        for the same printer, installed again. Said wherever the hours
+        aren't certain to be meant. file: the settings as the backup has
+        them."""
+        had = [i for i in file.get("reminders") or []
+               if isinstance(i, dict) and maintenance.number(i.get("used"))
+               and str(i.get("id")) not in self._maint.marks]
+        if not other and renamed and self._maint.marks:
+            other = True
+        if other:
+            self._maint_afresh(data)
+        if had and (other or renamed):
+            notes.append(i18n.t("srv.cmp.restore.maint_zero" if other
+                                else "srv.cmp.restore.maint_kept"))
 
     @staticmethod
     def _maint_afresh(data: Dict[str, Any]) -> None:

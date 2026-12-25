@@ -12873,6 +12873,21 @@ msgctxt "srv.cmp.restore.cameras"
 msgid "Not restored, no such camera on this printer: {names}"
 msgstr ""
 
+#. Restore, a line of the console: the backup's Mute error codes has codes ({codes}) that aren't written like this printer's error codes.
+msgctxt "srv.cmp.restore.codes"
+msgid "Not restored, not error codes of this printer: {codes}"
+msgstr ""
+
+#. Restore, a line of the console, about General › Maintenance reminders: the hours printed since each job was last done were in the backup.
+msgctxt "srv.cmp.restore.maint_kept"
+msgid "Maintenance reminders: the hours from the backup are kept."
+msgstr ""
+
+#. Restore, a line of the console, about General › Maintenance reminders: the hours printed since each job was last done aren't taken from the backup.
+msgctxt "srv.cmp.restore.maint_zero"
+msgid "Maintenance reminders: the backup is from another printer, so the hours start from 0."
+msgstr ""
+
 #. An error on the settings pages: a line about what was restored.
 msgctxt "srv.cmp.restore.off"
 msgid "Notifications restored switched off: a setting needs attention."
