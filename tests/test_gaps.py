@@ -242,7 +242,6 @@ async def test_restart_mid_print():
 async def test_unseen_end_then_new_job():
     s, c, log = await job(("complete",))
     await start_job(s)
-    real = c._report_unseen
 
     async def slow(*a, **k):
         await asyncio.sleep(0.3)
@@ -644,7 +643,7 @@ async def test_selfupdate_while_printing():
     """Pushraker on a printer isn't updated during a print"""
     for state in ("printing", "paused", "standby"):
         server, c = await on_printer(state)
-        ran, restarted = [], []
+        ran = []
 
         async def newest(*a):
             return {"latest": "99.0"}

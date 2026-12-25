@@ -365,7 +365,8 @@ async def test_refusals():
                  "403 Forbidden"),
                 ("pushover", pover, 400, {"status": 0}, None, 1,
                  "400 Bad Request"),
-                ("pushover", pover, 400, {"status": 0}, image, 5,
+                # (the second without the picture)
+                ("pushover", pover, 400, {"status": 0}, image, 2,
                  "400 Bad Request"),
                 ("pushover", pover, 429, {}, None, 5,
                  "429 Too Many Requests"),
