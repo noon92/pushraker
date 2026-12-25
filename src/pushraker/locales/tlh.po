@@ -21489,146 +21489,204 @@ msgid "Log in"
 msgstr "yI'el"
 
 #. A button of a notification: opens a page of Pushraker's own with one button that stops the notifications about the print that is running.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.set.title.mute"
 msgid "Mute this print"
-msgstr ""
+msgstr "chenmoHghachvam yItamHa'moH"
 
 #. Shown when settings can't be saved (settings pages): a printer's General tab, the box "Mute error codes". {code}: what was typed that isn't an error code. {example}: an error code of this printer.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.set.mute_codes.bad"
 msgid "“{code}” isn't an error code. Example: {example}"
-msgstr ""
+msgstr "“{code}” Qagh ngoq 'oHbe'. chovnatlh: {example}"
 
 #. Shown when settings can't be saved (settings pages): a printer's General tab, the box "Mute error codes" holds too many codes. {max}: a number.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.set.mute_codes.many"
 msgid "Mute error codes: at most {max} codes"
-msgstr ""
+msgstr "Qagh ngoqmey tamHa'moHlu'bogh: {max} ngoqmey neH"
 
 #. Answer to a program that asked to mute the running print when the printer isn't printing.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.mute.none"
 msgid "No print is running"
-msgstr ""
+msgstr "DaH chenmoHbe' jan"
 
 #. The page a notification's "Mute this print" button opens: its title and its one button.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.mute.page.mute"
 msgid "Mute this print"
-msgstr ""
+msgstr "chenmoHghachvam yItamHa'moH"
 
 #. The page a notification's "Mute this print" button opens: its button once the print is muted.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.mute.page.unmute"
 msgid "Unmute"
-msgstr ""
+msgstr "yIjatlhqa'moH"
 
 #. The page a notification's "Mute this print" button opens: said once the print is muted.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.mute.page.muted"
 msgid "This print is muted."
-msgstr ""
+msgstr "tamHa'moHlu'pu' chenmoHghachvam."
 
 #. The page a notification's "Mute this print" button opens: under the button, what pressing it does. Faults: the notifications about something going wrong (errors, warnings).
+# Machine translated.
+#, fuzzy
 msgctxt "srv.mute.page.what"
 msgid "No more notifications about this print. Faults still arrive."
-msgstr ""
+msgstr "chenmoHghachvam bopbogh QIn ngeHbe'lu'. Qagh QInmey ngeHlu'taH."
 
 #. The page a notification's "Mute this print" button opens: under the button, once the print is muted. Faults: the notifications about something going wrong (errors, warnings).
+# Machine translated.
+#, fuzzy
 msgctxt "srv.mute.page.faults"
 msgid "Faults still arrive."
-msgstr ""
+msgstr "Qagh QInmey ngeHlu'taH."
 
 #. The page a notification's "Mute this print" button opens, when the print the button was for is over.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.mute.page.over"
 msgid "This print has ended."
-msgstr ""
+msgstr "rInpu' chenmoHghachvam."
 
 #. The page a notification's "Mute this print" button opens: the button was pressed and Pushraker didn't answer.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.mute.page.failed"
 msgid "Couldn't reach Pushraker. Try again."
-msgstr ""
+msgstr "Pushraker SIchlaHbe'. yInIDqa'."
 
 #. A printer's General tab: label of a box to type error codes in. Faults with these codes send no notification.
+# Machine translated.
+#, fuzzy
 msgctxt "gen.mute_codes"
 msgid "Mute error codes"
-msgstr ""
+msgstr "Qagh ngoqmey tamHa'moH"
 
 #. A printer's General tab, "Mute error codes": the explanation that opens from its ? button.
+# Machine translated.
+#, fuzzy
 msgctxt "gen.mute_codes.tip"
 msgid "Faults with these codes send no notification of their own. A pause or cancel a muted code causes is still sent. Separate codes with commas."
-msgstr ""
+msgstr "ngoqmeyvam ghajbogh Qaghmey: QIn ngeHbe'. yev pagh mev chenmoHghach 'e' qaSmoHchugh ngoq, QIn ngeHlu'taH. ngoqmey chevmeH ',' yIlo'."
 
 #. A printer's General tab: what a screen reader says for the ? button beside "Mute error codes".
+# Machine translated.
+#, fuzzy
 msgctxt "gen.mute_codes.about"
 msgid "About Mute error codes"
-msgstr ""
+msgstr "Qagh ngoqmey tamHa'moH: De'"
 
 #. A printer's General tab, "Mute error codes": the example in the empty box. {code}: an error code of this printer.
+# Machine translated.
+#, fuzzy
 msgctxt "gen.js1.mute_codes.eg"
 msgid "e.g. {code}"
-msgstr ""
+msgstr "chovnatlh: {code}"
 
 #. A printer's General tab, while it prints: a line under "Enable notifications", beside the button "Mute this print". {file}: the name of the file being printed.
+# Machine translated.
+#, fuzzy
 msgctxt "gen.js1.mute.printing"
 msgid "Printing {file}"
-msgstr ""
+msgstr "{file} chenmoHlI'"
 
 #. A printer's General tab, while it prints and the file's name isn't known: a line beside the button "Mute this print".
+# Machine translated.
+#, fuzzy
 msgctxt "gen.js1.mute.printing_now"
 msgid "Printing"
-msgstr ""
+msgstr "chenmoHlI'"
 
 #. A printer's General tab, while it prints: a button. Pressing it stops the notifications about the print that is running.
+# Machine translated.
+#, fuzzy
 msgctxt "gen.js1.mute.mute"
 msgid "Mute this print"
-msgstr ""
+msgstr "chenmoHghachvam yItamHa'moH"
 
 #. A printer's General tab, while a muted print runs: a button. Pressing it lets the notifications about this print through again.
+# Machine translated.
+#, fuzzy
 msgctxt "gen.js1.mute.unmute"
 msgid "Unmute"
-msgstr ""
+msgstr "yIjatlhqa'moH"
 
 #. A printer's General tab, while a muted print runs: a line beside the button "Unmute".
+# Machine translated.
+#, fuzzy
 msgctxt "gen.js1.mute.muted"
 msgid "This print is muted"
-msgstr ""
+msgstr "tamHa'moHlu'pu' chenmoHghachvam"
 
 #. A printer's General tab, while a muted print runs: small text under "This print is muted". Faults: the notifications about something going wrong (errors, warnings).
+# Machine translated.
+#, fuzzy
 msgctxt "gen.js1.mute.faults"
 msgid "Faults still arrive."
-msgstr ""
+msgstr "Qagh QInmey ngeHlu'taH."
 
 #. Buttons/links and the notification editor: the name of a notification's button that opens Pushraker's page for muting the print that is running.
+# Machine translated.
+#, fuzzy
 msgctxt "btn.js2.name.mute"
 msgid "Mute this print"
-msgstr ""
+msgstr "chenmoHghachvam yItamHa'moH"
 
 #. Notification history: a small mark on a notification that wasn't sent because its print was muted.
+# Machine translated.
+#, fuzzy
 msgctxt "hist.js2.why.mute"
 msgid "Muted"
-msgstr ""
+msgstr "tamHa'moHlu'"
 
 #. Notification history: a small mark on a fault's notification that wasn't sent because its error code is in "Mute error codes".
+# Machine translated.
+#, fuzzy
 msgctxt "hist.js2.why.mute_code"
 msgid "Code muted"
-msgstr ""
+msgstr "ngoq tamHa'moHlu'"
 
 #. An opened notification in the history: why it wasn't sent.
+# Machine translated.
+#, fuzzy
 msgctxt "hist.js2.why.mute.long"
 msgid "Not sent: this print was muted."
-msgstr ""
+msgstr "ngeHbe'lu': tamHa'moHlu'pu' chenmoHghachvam."
 
 #. An opened notification in the history: why it wasn't sent. "General › Mute error codes" is where the setting is.
+# Machine translated.
+#, fuzzy
 msgctxt "hist.js2.why.mute_code.long"
 msgid "Not sent: this error code is muted (General › Mute error codes)."
-msgstr ""
+msgstr "ngeHbe'lu': Qagh ngoqvam tamHa'moHlu' (General › Mute error codes)."
 
 #. The window that shows one sent notification: before a fault's error code.
+# Machine translated.
+#, fuzzy
 msgctxt "hist.item.code"
 msgid "Error code"
-msgstr ""
+msgstr "Qagh ngoq"
 
 #. The window that shows one sent notification: a button that copies the fault's error code.
+# Machine translated.
+#, fuzzy
 msgctxt "hist.item.code.copy"
 msgid "Copy"
-msgstr ""
+msgstr "yIlIH"
 
 #. The window that shows one sent notification: the Copy button after it was pressed.
+# Machine translated.
+#, fuzzy
 msgctxt "hist.item.code.copied"
 msgid "Copied"
-msgstr ""
+msgstr "lIHlu'pu'"
