@@ -8,9 +8,9 @@ without a toolhead map of its own: what changed on its Klipper objects.
 AFC exposes an `AFC` object (current_load: the lane loaded into the
 toolhead, or None) and one object per lane (AFC_lane, AFC_stepper in older
 releases: status, map: the tool it stands for, extruder, material, color,
-spool_id, weight: grams left). Only its objects are read, never its
-messages: a backup lane taking over (infinite spool) shows as that lane's
-status, Infinite Runout, while AFC swaps.
+spool_id, weight: grams left). What its lanes do is read from its objects,
+never its messages: a backup lane taking over (infinite spool) shows as
+that lane's status, Infinite Runout, while AFC swaps.
 
 Tracker.changes() says what changed since the last look; the component
 sends the notifications (it has Spoolman and the settings)."""
@@ -288,8 +288,22 @@ def mmu_error(status: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         else str(msg or "")
     kind = str((msg or {}).get("type") or "") if isinstance(msg, dict) \
         else ""
-    if not text or not (st.get("error_state") or kind == "error"):
+    # (error_state with a warning in front: the error is behind it, and
+    # console_error has it)
+    if not text or not (kind == "error" or not kind and st.get("error_state")):
         return None
+    return _error(text)
+
+
+def console_error(response: str) -> Optional[Dict[str, Any]]:
+    """An AFC failure from the console, where AFC writes each as "!! <its
+    message>". Its status shows only its oldest message until that is
+    cleared, so a later error isn't there. Same shape as mmu_error."""
+    text = str(response or "").strip()
+    return _error(text[3:].strip()) if text.startswith("!! ") else None
+
+
+def _error(text: str) -> Optional[Dict[str, Any]]:
     flat = _tidy(text)
     if not any(re.search(p, flat) for p, _w in PLAIN):
         return None

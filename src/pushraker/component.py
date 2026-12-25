@@ -115,6 +115,7 @@ except Exception as e:
     logging.warning("[pushraker] Discord unavailable: %s", e)
     discord = None  # type: ignore
 
+from . import answers
 from . import compat
 from . import diagsend
 from . import door
@@ -687,6 +688,9 @@ AUTH_CAUSES = ("401", "403", "530", "534", "535")
 # not "wait" or "try again": 408, 425, 429): the same without the picture,
 # at once
 RX_REFUSED = re.compile(r"4(?!08|25|29)\d\d ")
+# ...and by service: Pushover answers 400 to a wrong token or user key,
+# Discord 404 to a webhook that was removed
+REFUSED_CAUSES = {"pushover": ("400",), "discord": ("404",)}
 # Failures that may only mean there's no internet: the attempt is taken
 # again once the internet is back, not counted (INTERNET_WAIT at most)
 UNREACHABLE_CAUSES = ("timed out", "server not found", "connection refused",
@@ -2065,6 +2069,7 @@ class PushNotifications:
                 ap = apprise.Apprise()
                 if not ap.add(url):
                     raise ValueError(f"{key}: invalid notification URL")
+                answers.limit(ap)
                 for srv in ap:
                     srv.socket_read_timeout = max(
                         srv.socket_read_timeout, SEND_READ_TIMEOUT)
@@ -2257,6 +2262,11 @@ class PushNotifications:
         self._pause_said: Optional[Tuple[float, str]] = None
         self._console_errors: Deque[Tuple[float, str]] = \
             collections.deque(maxlen=5)
+        # MMU errors heard in the console (when, plugin, error), and those
+        # its status may still show later: AFC's shows one message at a time
+        self._mmu_console: Deque[Tuple[float, str, Dict[str, Any]]] = \
+            collections.deque(maxlen=5)
+        self._mmu_heard: Set[Tuple[str, str]] = set()
         self._runout_sensors: List[str] = []
         # Each runout sensor's last filament_detected, and when it last went
         # from filament to none (monotonic)
@@ -5073,6 +5083,7 @@ class PushNotifications:
         ap = apprise.Apprise()
         if not ap.add(url):
             raise self.server.error(i18n.t("srv.cmp.file.address"), 400)
+        answers.limit(ap)
         for srv in ap:
             srv.socket_connect_timeout = max(
                 srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
@@ -5831,6 +5842,7 @@ class PushNotifications:
                         "srv.cmp.test.address", destination=target))
                     failed += 1
                     continue
+                answers.limit(ap)
                 for srv in ap:
                     srv.socket_connect_timeout = max(
                         srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
@@ -6293,6 +6305,24 @@ class PushNotifications:
         """A title is one line: a template's line breaks become spaces."""
         return " ".join(t.strip() for t in title.splitlines() if t.strip())
 
+    @staticmethod
+    def _set_zone(tv: Dict[str, Any], cv: Dict[str, Any]
+                  ) -> Optional[datetime.tzinfo]:
+        """{% set timezone = "Europe/Warsaw" %} in a title or contents
+        (what each set): both are rendered again, with the times in that
+        time zone. None: not set, or there is no such one."""
+        zone = str(cv.get("timezone", tv.get("timezone", "")) or "").strip()
+        if not zone:
+            return None
+        if cfgmod.RX_TIMEZONE.fullmatch(zone):
+            try:
+                from zoneinfo import ZoneInfo
+                return ZoneInfo(zone)
+            except Exception:
+                pass
+        logging.info("[pushraker] no such time zone: %r", zone)
+        return None
+
     async def _render_pair(self, title: str, contents: str,
                            ctx: Dict[str, Any]
                            ) -> Tuple[str, str, Dict[str, str]]:
@@ -6301,22 +6331,10 @@ class PushNotifications:
         the row's)."""
         t, tv = await self._render_vars(title, ctx)
         c, cv = await self._render_vars(contents, ctx)
-        # {% set timezone = "Europe/Warsaw" %}: rendered again, with the
-        # ETAs in that time zone
-        zone = str(cv.get("timezone", tv.get("timezone", "")) or "").strip()
-        if zone:
-            tz = None
-            if cfgmod.RX_TIMEZONE.fullmatch(zone):
-                try:
-                    from zoneinfo import ZoneInfo
-                    tz = ZoneInfo(zone)
-                except Exception:
-                    tz = None
-            if tz is None:
-                logging.info("[pushraker] no such time zone: %r", zone)
-            else:
-                t, tv = await self._render_vars(title, ctx, tz)
-                c, cv = await self._render_vars(contents, ctx, tz)
+        tz = self._set_zone(tv, cv)
+        if tz is not None:
+            t, tv = await self._render_vars(title, ctx, tz)
+            c, cv = await self._render_vars(contents, ctx, tz)
         sets: Dict[str, str] = {}
         for name, allowed in (("priority", PRIORITY_NAMES),
                               ("image", tuple(IMAGE_SET))):
@@ -7491,9 +7509,19 @@ class PushNotifications:
         # What the template set its buttons to, for the preview's (""
         # nothing): by name, as the page may have buttons not saved yet
         btns = out["buttons"] = [""] * cfgmod.BUTTON_SLOTS
+        # As it is sent (_render_pair): first what each sets, then again in
+        # the time zone set, if one is
+        zones: Dict[str, Dict[str, Any]] = {"title": {}, "text": {}}
+        for field, text in (("title", title), ("text", contents)):
+            if "timezone" in text:
+                try:
+                    zones[field] = (await self._render_vars(text, ctx))[1]
+                except jj.TemplateError:
+                    pass            # (said below)
+        tz = self._set_zone(zones["title"], zones["text"])
         for field, text in (("title", title), ("text", contents)):
             try:
-                out[field], got = await self._render_vars(text, ctx)
+                out[field], got = await self._render_vars(text, ctx, tz)
                 for i, name in enumerate(SET_BUTTONS):
                     if name in got:
                         btns[i] = str(got[name]).strip()[:64]
@@ -9769,7 +9797,10 @@ class PushNotifications:
             log.append([time.time(), f"Attempt {attempt + 1}: "
                         f"{cause or 'failed'}"])
             result.update(cause=cause, attempts=attempts)
-            if cause.startswith(AUTH_CAUSES):
+            if cause.startswith(AUTH_CAUSES) or (
+                    cause[:3] in REFUSED_CAUSES.get(dest.channel, ())
+                    # (400 may be about the picture)
+                    and not (pictured and cause.startswith("400"))):
                 # A wrong password or token: retrying can't fix it
                 auth = True
                 result.update(attempts=attempt + 1)
@@ -10756,6 +10787,9 @@ class PushNotifications:
             if isinstance(err, dict) and err.get("key"):
                 out.append((str(getattr(mod, "MMU_TYPE", "") or
                                 getattr(mod, "__name__", "")), err))
+        now = time.monotonic()
+        out.extend((name, err) for at, name, err in self._mmu_console
+                   if now - at <= PAUSE_CONSOLE_WAIT)
         return out
 
     def _fault_text(self, ex: Dict[str, Any]) -> str:
@@ -10775,7 +10809,8 @@ class PushNotifications:
 
     def _console_mmu_error(self, response: str) -> None:
         """An MMU error its plugin finds in the console (Happy Hare outside
-        a print): Error, once per repeat interval."""
+        a print; AFC, whose status shows it only once the messages before
+        it are cleared): Error, once per repeat interval."""
         if "!!" not in response or "error" not in self.rows:
             return
         for mod in getattr(self.printer, "mmu_mods", None) or []:
@@ -10789,7 +10824,12 @@ class PushNotifications:
             if not isinstance(err, dict) or not err.get("key"):
                 continue
             name = str(getattr(mod, "MMU_TYPE", "") or "")
-            key = ("console", name, str(err["key"]))
+            key = ("mmu", name, str(err["key"]))
+            # One the MMU's status has too: its pause or fault may say it
+            both = callable(getattr(mod, "mmu_error", None))
+            if both:
+                self._mmu_console.append((time.monotonic(), name, err))
+                self._mmu_heard.add((name, str(err["key"])))
             if self._fault_recent(key):
                 self._skip("error", f"{name} error already reported")
                 return
@@ -10798,6 +10838,9 @@ class PushNotifications:
                      "message": str(err.get("message") or ""),
                      "code": str(err.get("code") or ""),
                      "where": str(err.get("where") or ""), "mmu": name}
+            if both:
+                self._spawn(self._send_mmu_error(str(err["key"]), event))
+                return
             self._spawn(self._send(
                 "error", self._title("error", kind=event["kind"]),
                 self._lines(event["message"]), event=event))
@@ -10862,6 +10905,15 @@ class PushNotifications:
         self._mmu_err[name] = key
         if not key or "error" not in self.rows:
             return
+        if (name, str(key)) in self._mmu_heard:
+            self._mmu_heard.discard((name, str(key)))
+            return                  # sent when the console said it
+        # (one that comes and goes, a loose cable: once per repeat interval)
+        sent = ("mmu", name, str(key))
+        if self._fault_recent(sent):
+            self._skip("error", f"{name} error already reported")
+            return
+        self._faults_sent[sent] = time.monotonic()
         event = {"kind": str(err.get("kind") or name),
                  "message": str(err.get("message") or ""),
                  "code": str(err.get("code") or ""),
@@ -11305,6 +11357,14 @@ class PushNotifications:
         when, until, _wait = self._custom_wait.get(c["name"], ("", 0., 0.))
         return when == c["when"] and time.monotonic() < until
 
+    async def _answers(self) -> bool:
+        """Whether the printer answers a query at all."""
+        try:
+            return bool(await asyncio.wait_for(
+                self._query({"print_stats": ["state"]}), DATA_QUERY_TIMEOUT))
+        except Exception:
+            return False
+
     async def _custom_check(self) -> None:
         """One look at every custom notification's condition: one query
         for all of them; one that turns true (false before) is sent."""
@@ -11330,6 +11390,14 @@ class PushNotifications:
                 return
             items, texts = [c for c, _ in ready], [t for _, t in ready]
         ctx = await self._template_context(texts)
+        reads = [any(root in ("printer", "extruders")
+                     for root, _path in jj.chains(t)) for t in texts]
+        if not ctx["printer"] and any(reads) and not await self._answers():
+            # The printer didn't answer (Klipper restarting, a lost
+            # connection): its values are missing, not false. A condition
+            # that reads them waits for the next look
+            left = [(c, t) for c, t, r in zip(items, texts, reads) if not r]
+            items, texts = [c for c, _ in left], [t for _, t in left]
         for c, text in zip(items, texts):
             name = c["name"]
             try:
@@ -11638,7 +11706,9 @@ class PushNotifications:
         seconds while Klipper is up."""
         while True:
             await asyncio.sleep(CUSTOM_INTERVAL)
-            if not self._ready_once or self._klippy_shutdown():
+            # (nor while it's starting: its temperatures read 0 then)
+            if not self._ready_once or self._klippy_shutdown() or \
+                    compat.klippy_starting(self.server):
                 continue
             try:
                 await self._custom_check()
@@ -12734,6 +12804,7 @@ class PushNotifications:
         # compared with (left to the first update, that update's own
         # error was taken as the starting point and never sent)
         self._mmu_err = {}
+        self._mmu_heard.clear()
         for mod in getattr(self.printer, "mmu_mods", None) or []:
             if callable(getattr(mod, "mmu_error", None)):
                 self._track_mmu_error(mod)
@@ -13687,13 +13758,24 @@ class PushNotifications:
             if isinstance(msg, dict) else str(msg or "")
         kind = str((msg or {}).get("type") or "") \
             if isinstance(msg, dict) else ""
-        if text and (afc.get("error_state") or kind == "error"):
+        # AFC shows its oldest message until it's cleared: an error still
+        # there from before isn't why it pauses now. The console has each
+        just = [line for at, line in reversed(self._console_errors)
+                if now - at <= PAUSE_CONSOLE_WAIT and line]
+        shows = text.strip().split("\n")[0].strip()
+        if afc.get("error_state") and just and shows not in just:
+            text, kind = just[0], "error"
+        if text and (kind == "error" or not kind and afc.get("error_state")) \
+                and (afc.get("error_state") is not False or shows in just):
             # The same error's own notification (mmu_error) stands down
+            shows, said = text.strip().split("\n")[0].strip(), None
             for _name, err in self._mmu_errors():
-                if str(err.get("details") or "") == text:
+                if str(err.get("details") or "").split(
+                        "\n")[0].strip() == shows:
                     self._cover_mmu_error(str(err["key"]))
-            return found(self._mmu_said("afc", "plain_text", text) or text,
-                         "afc")
+                    said = str(err.get("message") or "")
+            return found(said or self._mmu_said("afc", "plain_text", text)
+                         or text, "afc")
         # A runout sensor that went from filament to none just before (the
         # latest first), and is still on and still empty
         for s, at in sorted(self._runout_at.items(), key=lambda x: -x[1]):

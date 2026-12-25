@@ -536,8 +536,9 @@ meant for looking into a notification that arrived late or not at all.
 - **Attempts.** Pushraker tries five times: at once, then 6, 16, 30 and
   60 seconds after the first attempt. The last attempt is sent without
   the picture, in case the picture is what the server refuses.
-- **A wrong password or token** (the server answers 401 or 403, or an
-  email login is refused) isn't retried, because trying again can't
+- **A wrong password or token** (the server answers 401 or 403, an
+  email login is refused, Pushover answers 400, or a Discord webhook was
+  deleted) isn't retried, because trying again can't
   succeed. Pushraker reports it at once with **Pushraker errors**.
 - **No internet.** When a service on the internet can't be reached,
   Pushraker checks whether there is an internet connection at all, by
