@@ -621,6 +621,23 @@ async def test_connection_restored():
                   SENT[0][1] == "Unreachable for 10m.", SENT)
             await w.restart()
             check("...once", await told(wait=1.), SENT)
+
+            async def lost_again():
+                await w.c._on_connection_lost()
+                return await told("reconnected", wait=1.5)
+            await w.restart()
+            check("unreachable again within the hour, Pushraker restarted "
+                  "in between: not sent", not await lost_again()
+                  and not SENT, SENT)
+            await w.c._on_reconnected(700.)
+            check("...nor its Connection restored", await told(wait=1.), SENT)
+            path, rec = w.kept(".pushraker.json")
+
+            async def an_hour_ago():
+                with open(path, "w") as fh:
+                    json.dump(dict(rec, lost_sent=time.time() - 3601), fh)
+            await w.restart(an_hour_ago)
+            check("...after an hour, sent", await lost_again(), SENT)
         finally:
             del MORE[:], SENT[:]
             OPTIONS.clear()
@@ -769,6 +786,129 @@ async def test_custom_once_per_print():
                       'earlier version'}: the print is still followed",
                       w.kept()[1]["id"] == before and w.c._job_active,
                       w.kept()[1])
+        finally:
+            del MORE[:], CUSTOM[:], SENT[:]
+            await w.close()
+
+
+async def test_custom_each_time():
+    print("custom notifications sent each time, over a restart")
+    base = {"title": "x", "contents": "x", "evaluate": "poll",
+            "repeat_minutes": 30}
+    CUSTOM[:] = [dict(base, name="long", repeat="change",
+                      when="job.time.estimated > 3600"),
+                 dict(base, name="layer", repeat="change",
+                      when="job.layer > 2"),
+                 dict(base, name="bed", repeat="minutes",
+                      when="printer.heater_bed.temperature > 50")]
+    MORE[:] = ["custom_long", "custom_layer", "custom_bed"]
+    name = "benchy.gcode"
+
+    def knows(what):
+        files = w.c.server.lookup_component("file_manager")
+        files.meta[name] = {"estimated_time": 7200} if what else {}
+
+    async def look():
+        del SENT[:]
+        await w.c._custom_check()
+        await asyncio.sleep(.4)
+        return sorted(r for r in rids() if r.startswith("custom"))
+
+    def coming(on):
+        w.c.server.lookup_component("file_manager").coming = \
+            lambda f: on and f == name
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake
+        try:
+            f.bed = 20.
+            await w.start()
+            await f.begin("0001")
+            await told("started")
+            knows(False)
+            await look()
+            knows(True)
+            f.bed = 60.
+            check("sent when they turn true", await look() ==
+                  ["custom_bed", "custom_long"], SENT)
+            await f.update(info={"current_layer": 3, "total_layer": 50})
+            check("...the layer too", await look() == ["custom_layer"], SENT)
+            w.c._custom_save(True)
+            path, rec = w.kept("custom.json")
+
+            await w.restart()
+            w.c._custom_was.clear()
+            knows(False)
+            coming(True)
+            f.bed = 20.
+            await f.update(info={"current_layer": 1, "total_layer": 50})
+            # (as it was read at the start: a look may have been already)
+            with open(path, "w") as fh:
+                json.dump(rec, fh)
+            w.c._custom_disk = None
+            w.c._custom_load()
+            got = [await look(), await look()]
+            knows(True)
+            coming(False)
+            f.bed = 60.
+            await f.update(info={"current_layer": 3, "total_layer": 50})
+            got.append(await look())
+            check("Pushraker restarted, the file's values come later: not "
+                  "sent again; nor the one with its minutes; what doesn't "
+                  "need the file is", got == [[], [], ["custom_layer"]], got)
+            knows(False)
+            await look()
+            knows(True)
+            w.c._custom_sent.clear()
+            check("...false and true again after that: sent",
+                  await look() == ["custom_long"], SENT)
+
+            # On disk, by itself, and through the start
+            w.c._custom_save(True)
+            path, rec = w.kept("custom.json")
+            check("what was true, and when each was sent, is kept",
+                  rec["long"]["print"] == w.kept()[1]["id"]
+                  and "when" not in rec["bed"]
+                  and all("at" in x for x in rec.values()), rec)
+
+            async def half_an_hour_ago():
+                f.bed = 20.
+                with open(path, "w") as fh:
+                    json.dump({k: dict(v, at=v["at"] - 1801)
+                               for k, v in rec.items()}, fh)
+            await w.restart(half_an_hour_ago)
+            await look()
+            f.bed = 60.
+            check("...its minutes are over: sent", await look() ==
+                  ["custom_bed"], SENT)
+
+            async def next_print():
+                f.jobs.insert(0, dict(job("0002", "in_progress"),
+                                      start_time=time.time()))
+                f.ps = dict(f.ps, state="printing", print_duration=5,
+                            total_duration=5)
+            await w.restart(next_print)
+            w.c._custom_was.clear()
+            w.c._custom_before["long"] = tuple(
+                rec["long"][k] for k in ("when", "print"))
+            knows(False)
+            coming(True)
+            await look()
+            knows(True)
+            check("another print began while Pushraker restarted: sent",
+                  "custom_long" in await look(), SENT)
+            for text in ("[]", "{", '{"long": 5}', '{"long": {"at": "x"}}'):
+                async def damaged():
+                    with open(path, "w") as fh:
+                        fh.write(text)
+                await w.restart(damaged)
+                try:
+                    await look()
+                    ok = w.c._custom_was
+                except Exception as e:
+                    ok = repr(e)
+                check(f"custom.json damaged ({text}): the looks go on",
+                      isinstance(ok, dict) and len(ok) == 3, ok)
         finally:
             del MORE[:], CUSTOM[:], SENT[:]
             await w.close()
