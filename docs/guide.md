@@ -278,8 +278,11 @@ printer's job history; clearing that history changes nothing. A Bambu Lab
 printer doesn't give its history to other programs, so prints made while
 Pushraker isn't running aren't counted there.
 
-A [backup](#backup) holds the list and the counts. Restored on another printer,
-the counts start from 0.
+A [backup](#backup) holds the list and the counts. When you restore it on a new
+installation of Pushraker, the counts go on from the ones in the backup. On
+another model of printer, or on a printer of another name that already has
+counts of its own, they start from 0. If the backup is from a printer of
+another name or model, the restore says which it did.
 
 ## Mainsail sidebar link
 
