@@ -325,7 +325,7 @@ def run_forms_tests():
              "mqtt88"),
             ("a command below its name", "command:\n    a.sh -q mqtt88",
              "mqtt88"),
-            ("--authkey", "tailscale up --authkey tskey-auth-kABC1-abc2DEF3",
+            ("--authkey", "tailscale up --authkey tskey" "-auth-kABC1-abc2DEF3",
              "kABC1", "abc2DEF3"),
             ("on the next line", "[mqtt]\npassword:\n    next99\nport: 1",
              "next99"),
