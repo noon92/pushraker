@@ -3781,6 +3781,10 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
     # webhook). A stored one is only reused for the service, and for ntfy
     # and Gotify the host, it was entered for: never sent anywhere else.
     # (The port, scheme, path or auth mode can change.)
+    if v["provider"] in services.TYPES and \
+            v["provider"] not in services.SECRETS:
+        # (Signal has none: one left from the type it was before)
+        v["secret"] = ""
     scope = secret_scope(v)
     was = v.get("secret_for", "")
     if was:

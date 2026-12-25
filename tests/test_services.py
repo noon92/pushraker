@@ -614,6 +614,14 @@ def t_settings():
     v = st.view(dict(st.defaults("U1"), enabled=True), d)
     check("Slack with a server left over from another type: Slack's own",
           "192.0.2.50" not in st.row_url(v, "complete", "high", ENV))
+    was = st.validate(dict(enabled=True, destinations=[dest("slack")]),
+                      st.defaults("U1"), ENV)
+    now = dest("signal", secret="")
+    got = st.validate(dict(enabled=True, destinations=[now]), was,
+                      ENV)["destinations"][0]
+    check("Slack changed to Signal, which has no token: Slack's is gone, "
+          "and nothing is wrong", not got["secret"]
+          and got.get("problem_field") in (None, "service_channel"), got)
     import configparser
     all_ = [dict(dest(k), id=f"d{i}", name=k)
             for i, k in enumerate(services.TYPES)]
