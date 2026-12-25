@@ -411,6 +411,9 @@ REMINDER: "contextvars.ContextVar[Optional[Tuple[Dict[str, Any], int]]]" = \
 # ...how often that is looked at, and how many times it is repeated at most
 REMIND_POLL = 5.
 REMIND_MOST = 12
+# A repeat that Do not disturb or Mute this print holds back: looked at
+# again this often
+REMIND_HELD = 60.
 # After a restart of Pushraker, the next one not sooner than this
 REMIND_RESTART = 60.
 # ...and forgotten when the printer couldn't be asked for this long
@@ -1756,6 +1759,9 @@ class PushNotifications:
         # (not before then, and then after how long: a failed send)
         self._maint_not_before = 0.
         self._maint_wait = MAINT_RETRY[0]
+        # Maintenance due held back by a destination's Do not disturb: the
+        # jobs each one wasn't told of, by its name
+        self._maint_owed: Dict[str, Set[str]] = {}
         # Software updates: what the last check reported (notify: changes)
         self._updates_path = os.path.join(data_path, "pushraker",
                                           "updates.json")
@@ -6218,6 +6224,7 @@ class PushNotifications:
         at = ev.pop("_at", None) or time.time()
         ev.pop("_ids", None)            # (Maintenance due's own)
         ev.pop("_got", None)
+        ev.pop("_held", None)
         ev = jj.prune(ev)
         ev["time"] = self._time_view(at)
         return {"printer": state,
@@ -9215,6 +9222,8 @@ class PushNotifications:
                 left = [i for i, d in enumerate(dests)
                         if keep is None or d in keep]
                 held = [(dests[i], quiet[i]) for i in left if i in quiet]
+                if "_held" in event:
+                    event["_held"] += [d.name for d, _ in held]
                 left = [i for i in left if i not in quiet]
                 for i, t in enumerate(tickets):
                     if i not in left:
@@ -9435,6 +9444,12 @@ class PushNotifications:
                 return "lower", low
         return "", ""
 
+    def _dnd_holds(self, rid: str) -> List[bool]:
+        """Each of a row's destinations: whether its Do not disturb
+        would hold the row's notification back now."""
+        return [self._dnd(rid, d, None, None)[0] in ("off", "faults")
+                for d in (self.rows.get(rid) or ("", []))[1]]
+
     def _quiet_one(self, rid: str, own: List[Destination], i: int,
                    prio: Optional[str], topic: str,
                    swap: Optional[Tuple[str, str]],
@@ -9647,6 +9662,16 @@ class PushNotifications:
                 c["every"] = every
                 self._remind_keep()
             if not every or now < c["due"]:
+                continue
+            held = self._dnd_holds(c["key"])
+            if self._muted(c["key"], c["event"]) or held and (
+                    all(held) or any(held) and c["n"] + 1 >= REMIND_MOST):
+                # Nobody would get it now (Do not disturb, Mute this
+                # print): it isn't one of the REMIND_MOST, and goes out
+                # when somebody can, saying how long it has waited. The
+                # last one waits for every destination, so that one held
+                # back all night still hears of it
+                c["due"] = now + min(every, REMIND_HELD)
                 continue
             c["n"] += 1
             c["last"], c["due"] = now, now + every
@@ -15599,12 +15624,30 @@ class PushNotifications:
                 self._maint_save()
         if self._busy():
             return False                # told after the print
-        due = self._maint.to_tell(self._maint_items())
-        if not due or "maintenance" not in self.rows or \
-                time.monotonic() < self._maint_not_before:
+        items = self._maint_items()
+        due = self._maint.to_tell(items)
+        if "maintenance" not in self.rows:
+            return False
+        # Told, but held back from a destination by its Do not disturb:
+        # it gets what is still due once that is over
+        names = [d.name for d in self.rows["maintenance"][1]]
+        owed = self._maint_owed = {
+            n: ids & {i["id"] for i in items if self._maint.due(i)}
+            for n, ids in self._maint_owed.items() if n in names}
+        only = ""
+        if not due:
+            awake = [n for n, held in zip(
+                names, self._dnd_holds("maintenance"))
+                if not held and owed.get(n)]
+            if not awake:
+                return False
+            only = awake[0]         # (the next one at the next look)
+            due = [i for i in items if i["id"] in owed[only]]
+        if time.monotonic() < self._maint_not_before:
             return False
         tasks = [{"name": i["name"], "printed": self._maint.count(i),
                   "every": i["every"]} for i in due]
+        held: List[str] = []
         got = await self._send(
             "maintenance", self._title("maintenance"),
             self._lines(*(
@@ -15612,13 +15655,18 @@ class PushNotifications:
                 f"{'s' if t['every'] != 1 else ''}"
                 for t in tasks)),
             event={"count": len(tasks), "tasks": tasks,
-                   "_ids": [i["id"] for i in due]})
+                   "_ids": [i["id"] for i in due], "_held": held},
+            sets={"destinations": only} if only else None)
         # (one destination that got it is enough: sent again for the
         # others, it would arrive twice there)
         if got:
             self._maint.told(due)
             self._maint_save()
             self._maint_not_before, self._maint_wait = 0., MAINT_RETRY[0]
+            if only not in held:
+                owed.pop(only, None)
+            for n in held:
+                owed.setdefault(n, set()).update(i["id"] for i in due)
         else:
             self._maint_not_before = time.monotonic() + self._maint_wait
             self._maint_wait = min(self._maint_wait * 2, MAINT_RETRY[1])

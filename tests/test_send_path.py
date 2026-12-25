@@ -369,6 +369,57 @@ def night(c, t0, k, start=(22, 30)):
             seconds=(time.monotonic() - t0) * k)
 
 
+async def test_repeat_do_not_disturb():
+    print("Repeat until dealt with, through a night of Do not disturb")
+    k = 2000.
+    scaled(k)
+    for mixed in (False, True):
+        log = []
+        dests = {"Phone": Svc(log, "ntfy")}
+        if mixed:
+            dests["Chat"] = Svc(log, "discord")
+        server, c = mk(["paused", "resumed"], dests)
+        c.settings["destinations"][0]["do_not_disturb"] = \
+            "daily 22:00-07:00 faults"
+        c.settings["templates"] = {"paused": {"remind": 30}}
+        c._remind_every = lambda key, c=c: \
+            pn.PushNotifications._remind_every(c, key) / k
+        c.history.own = True
+        c.history.clear()
+        t0 = time.monotonic()
+        night(c, t0, k)
+        await tp.start_job(server)
+        await job(server, JobEvent.PAUSED, "paused")
+        await asyncio.sleep(8.2 * 3600 / k)                 # to 06:42
+        phone, chat = got(log, "ntfy"), got(log, "discord")
+        if mixed:
+            check("one destination awake: it gets the pause and 11 "
+                  "repeats, the last one is kept for the morning",
+                  phone == [] and len(chat) == 12
+                  and c._remind is not None, (len(chat), c._remind))
+        else:
+            check("held back all night: nothing arrives, and none of the "
+                  "12 repeats is used up", phone == []
+                  and c._remind is not None and c._remind["n"] == 0,
+                  (phone, c._remind and c._remind["n"]))
+            held = [e for e in c.history.entries() if e["rid"] == "paused"]
+            check("...and Notification history says it once, not at each "
+                  "repeat", len(held) <= 1, len(held))
+        if c._remind is not None:
+            c._remind["since"] -= 8.5 * 3600    # (as long, on the clock)
+        await asyncio.sleep(.7 * 3600 / k)                  # to 07:24
+        body = next((e["body"] for e in log if e["ok"]
+                     and e["channel"] == "ntfy"), "")
+        check("in the morning one repeat arrives, saying how long the "
+              "printer has waited", len(got(log, "ntfy")) == 1
+              and "8h" in body, (got(log, "ntfy"), body))
+        if mixed:
+            check("...the last one, for both", "ast" in body
+                  and len(got(log, "discord")) == 13 and c._remind is None,
+                  (body, len(got(log, "discord"))))
+        c._remind_over()
+
+
 async def test_repeat_pace():
     print("Repeats with one destination dead")
     k = 200.
@@ -392,6 +443,65 @@ async def test_repeat_pace():
     check("...and the dead one isn't tried with a repeat that the next "
           "one has overtaken", late == [], len(late))
     c._remind_over()
+
+
+async def test_maintenance_do_not_disturb():
+    print("Maintenance due at night")
+    scaled(1.)
+    log = []
+    server, c = mk(["maintenance"], {"Phone": Svc(log, "ntfy"),
+                                     "Chat": Svc(log, "discord")})
+    c.settings["destinations"][0]["do_not_disturb"] = \
+        "daily 22:00-07:00 off"
+    now = [datetime.datetime(2026, 12, 25, 23, 0)]
+    c._dnd_at = lambda ev=None: now[0]
+    item = {"id": "belts", "name": "Belts", "every": 1}
+    c._maint_items = lambda: [item]
+    c._maint.on = True
+    c._maint.follow([item])
+    c._maint.total += 2 * 3600
+    c._ready_once = True
+    c._maint_look = False
+    c.history.own = True
+    c.history.clear()
+    first = await c._maint_check()
+    again = await c._maint_check()
+    check("the destination that is awake gets it, once",
+          first and not again
+          and [e["channel"] for e in log] == ["discord"],
+          (first, again, [(e["channel"], e["title"]) for e in log]))
+    now[0] = datetime.datetime(2026, 12, 26, 7, 1)
+    await c._maint_check()
+    await c._maint_check()
+    check("the one held back gets it once its Do not disturb is over; "
+          "the other not a second time",
+          sorted(e["channel"] for e in log) == ["discord", "ntfy"],
+          [e["channel"] for e in log])
+    # Held back everywhere: said once, sent once in the morning
+    log.clear()
+    c.history.clear()
+    c.settings["destinations"][1]["do_not_disturb"] = \
+        "daily 22:00-07:00 off"
+    c._maint.done("belts")
+    c._maint.total += 2 * 3600
+    now[0] = datetime.datetime(2026, 12, 26, 23, 0)
+    for _ in range(3):
+        await c._maint_check()
+    entries = [e for e in c.history.entries() if e["rid"] == "maintenance"]
+    check("held back everywhere: nothing sent, one entry in the history",
+          log == [] and len(entries) == 1, (log, len(entries)))
+    now[0] = datetime.datetime(2026, 12, 27, 7, 1)
+    for _ in range(3):
+        await c._maint_check()
+    check("...and each destination gets it once in the morning",
+          sorted(e["channel"] for e in log) == ["discord", "ntfy"],
+          [e["channel"] for e in log])
+    log.clear()
+    c._maint_owed = {"Phone": {"belts"}}
+    c._maint.done("belts")
+    await c._maint_check()
+    check("done meanwhile: nothing more is owed", log == []
+          and not any(c._maint_owed.values()), (log, c._maint_owed))
 
 
 # ---- what is out of date, or isn't news --------------------------------------
