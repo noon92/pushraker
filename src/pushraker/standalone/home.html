@@ -42,6 +42,8 @@
     .hm-row .nt-input { flex: 1 1 220px; }
     /* A button beside a text box or drop-down: the same height */
     .hm-row > .btn { align-self: stretch; }
+    /* (a link drawn as a button: its words in its middle, as a button's) */
+    .hm-row > a.btn { display: inline-flex; align-items: center; justify-content: center; }
     .hm-narrow { max-width: 320px; }
     .hm-addrport { align-items: flex-start; }
     .hm-addrport #hm-own-addr { width: 200px; }
@@ -73,6 +75,7 @@
     .ts-table { border-collapse: collapse; font-size: 13px; margin: 6px 0; width: 100%; max-width: 560px; }
     .ts-table th { text-align: start; color: var(--muted); font-weight: normal; padding-block: 4px; padding-inline: 0 8px; }
     .ts-table td { padding-block: 4px; padding-inline: 0 8px; vertical-align: top; }
+    .ts-table td, .ts-approve td { overflow-wrap: anywhere; }
     .ts-table td code { font-size: 12px; white-space: nowrap; }
     .ts-table td:first-child { width: 22px; }
     .ts-test { padding: 4px 10px; font-size: 13px; }
@@ -242,8 +245,8 @@
         <a class="tb-guide" id="hm-px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>[[t:home.px.guide.title]]</b></span><span class="tb-go">[[t:home.px.guide.go]]</span></a>
         <div id="hm-px-list"><div class="pr-loading">[[t:home.px.loading]]</div></div>
         <div class="hm-third">
-            <div class="nt-section">[[t:home.px.third]]</div>
-            <div class="hm-row px-add-row"><input class="nt-input" id="hm-px-url" placeholder="https://github.com/someone/their-plugin" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-px-add">[[t:home.px.third.add]]</button><button type="button" class="btn btn-secondary" id="hm-px-up" title="[[t:home.px.third.upload.tip]]">[[t:home.px.third.upload]]</button><input type="file" id="hm-px-file" accept=".zip,application/zip" hidden></div>
+            <div class="nt-section" id="hm-px-url-lbl">[[t:home.px.third]]</div>
+            <div class="hm-row px-add-row"><input class="nt-input" id="hm-px-url" aria-labelledby="hm-px-url-lbl" placeholder="https://github.com/someone/their-plugin" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-px-add">[[t:home.px.third.add]]</button><button type="button" class="btn btn-secondary" id="hm-px-up" title="[[t:home.px.third.upload.tip]]">[[t:home.px.third.upload]]</button><input type="file" id="hm-px-file" accept=".zip,application/zip" hidden></div>
             <p class="px-warn">[[t:home.px.third.warning]]</p>
             <div id="hm-px-msg" class="hm-msg"></div>
         </div>
@@ -279,7 +282,7 @@
 </div>
 <!--modals-->
 <!-- Adding a printer: its macros, with the user's say-so -->
-<div class="pr-modal" id="hm-mq" role="dialog" aria-labelledby="mq-title" style="z-index:20">
+<div class="pr-modal" id="hm-mq" role="dialog" aria-labelledby="hm-mq-title" style="z-index:20">
     <div class="pr-modal-box">
         <h3 id="hm-mq-title"></h3>
         <p id="hm-mq-text"></p>
@@ -307,7 +310,7 @@
 <div class="pr-modal pr-run" id="run" role="dialog" aria-labelledby="run-title">
     <div class="pr-modal-box">
         <h3 id="run-title">[[t:home.run.saving]]</h3>
-        <div class="pr-console" id="con"></div>
+        <div class="pr-console" id="con" tabindex="0" role="region" aria-labelledby="run-title"></div>
         <div id="rep"></div>
         <div class="pr-buttons"><button type="button" class="btn btn-secondary" id="run-close" disabled>[[t:home.run.close]]</button></div>
     </div>
