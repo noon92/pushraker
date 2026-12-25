@@ -9492,6 +9492,10 @@ class PushNotifications:
                     # Taken ahead, then the template chose another image
                     self._drop_picture(snapshot)
             # (from here on the tickets are the sending's own)
+            given_to = functools.partial(
+                self._as_sent, rid, sets.get("priority"), topic, swap, btns,
+                mute, event)
+            tickets = [t._replace(given=given_to) for t in tickets]
             going, tickets = self._send_off(rid, event["_at"], [
                 (d, t, [(ctitle, cbody, named)], card)
                 if card and self._takes_card(d) else
@@ -10227,8 +10231,8 @@ class PushNotifications:
         changed (corrected, another topic), under a new name too; None
         when the notification no longer goes there (the destination
         removed or disabled, the notification unticked). A new address is
-        the row's own: a priority, topic or button that a template set
-        for this one notification isn't worked out again."""
+        the row's own (Ticket.given gives it what this notification
+        has)."""
         was = t.dest
         if was is None:
             return dest
@@ -10246,6 +10250,33 @@ class PushNotifications:
         if any(d.url == was.url if was.url else d.ap is was.ap for d in now):
             return dest
         return now[0]
+
+    def _as_sent(self, rid: str, prio: Optional[str], topic: str,
+                 swap: Optional[Tuple[str, str]],
+                 buttons: Optional[List[Tuple[str, str, str]]],
+                 mute: Optional[Tuple[str, str]],
+                 event: Dict[str, Any], dest: Destination) -> Destination:
+        """One of the row's destinations as they are now (_dest_now), with
+        what its template set, its own Mute this print link and its Do not
+        disturb, as when the notification was put together."""
+        own = (self.rows.get(rid) or ("", []))[1]
+        at = next((i for i, d in enumerate(own) if d is dest), None)
+        if at is None:
+            return dest
+        base = getattr(self.env, "mute_url", "") if self.env else ""
+        if mute is not None:
+            # (this print's key, at the page's address as it is now)
+            mute = (base, base + mute[1][len(mute[0]):]) if base else None
+        moved = own
+        if prio or topic or swap or mute or buttons is not None:
+            moved = self._at_priority(rid, own, prio, topic, swap, buttons,
+                                      mute)
+        token = MUTE_PAGE.set(mute)
+        try:
+            return self._quieted(rid, own, moved, prio, topic, swap,
+                                 buttons, event)[0][at]
+        finally:
+            MUTE_PAGE.reset(token)
 
     def _prepare(
         self, rid: str, dest: Destination, title: str, body: str,
@@ -10866,10 +10897,13 @@ class PushNotifications:
                     return False
                 if now is not dest:
                     # Its address was changed since (corrected, perhaps):
-                    # to the new one, not the old one for 10 minutes
-                    log.append([time.time(), "The destination's address "
-                                "was changed: sent to the new one"])
-                    dest, ap, t = now, now.ap, t._replace(dest=now)
+                    # to the new one, not the old one for 10 minutes. The
+                    # priority and the buttons are part of an address
+                    log.append([time.time(), "The settings were changed: "
+                                "sent with the new ones"])
+                    t = t._replace(dest=now)
+                    dest = t.given(now) if t.given else now
+                    ap = dest.ap
                     fmt = self._format(dest)
                     if not self._takes_picture(dest.channel, ap):
                         path = None
@@ -19865,6 +19899,8 @@ class PushNotifications:
                                           btns, mute) \
                     if prio or topic or mute or btns is not None else dests
                 at = dests.index(d)
+                tickets[at] = tickets[at]._replace(given=functools.partial(
+                    self._as_sent, rid, prio, topic, None, btns, mute, when))
                 sent_to.append(moved[at] if len(moved) == len(dests) else d)
                 # Its Do not disturb, after what the template set
                 lowered, what = self._quiet_one(rid, dests, at, prio, topic,
