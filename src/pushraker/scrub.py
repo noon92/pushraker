@@ -1864,10 +1864,12 @@ def settings_literals(settings: object) -> List[str]:
     for h in s.get("hooks") or []:
         add(h.get("key"), 6)
     for d in s.get("destinations") or []:
-        for key in ("server", "gotify_server", "webhook_url"):
+        for key in ("server", "gotify_server", "webhook_url",
+                    "service_server"):
             host(d.get(key))
         for key in ("topic", "pushover_user", "telegram_chat",
-                    "discord_user", "email_from", "email_to"):
+                    "discord_user", "email_from", "email_to",
+                    "service_user", "service_channel", "service_mention"):
             add(d.get(key))
         for key in ("username", "email_username", "pushover_device"):
             add(d.get(key), 5)

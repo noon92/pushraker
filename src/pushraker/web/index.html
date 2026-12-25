@@ -1372,6 +1372,30 @@
                 <div class="nt-hint">[[t:dest.discord.mention_hint]]</div>
             </div>
         </div>
+        <!-- Slack, Matrix, Signal... and any Apprise address: one form, its
+             boxes and their names by type (meta.services, services.py) -->
+        <div class="nt-grid" id="nt-svc">
+            <div class="nt-field">
+                <label for="nt-sv-server"><span class="nt-sv-l"></span> <button type="button" class="nt-i pr-info" data-info="" aria-label="[[t:dest.svc.about]]">?</button></label>
+                <input class="nt-input" id="nt-sv-server" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="nt-field">
+                <label for="nt-sv-user"><span class="nt-sv-l"></span> <button type="button" class="nt-i pr-info" data-info="" aria-label="[[t:dest.svc.about]]">?</button></label>
+                <input class="nt-input" id="nt-sv-user" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="nt-field">
+                <label for="nt-sv-secret"><span class="nt-sv-l"></span> <button type="button" class="nt-i pr-info" data-info="" aria-label="[[t:dest.svc.about]]">?</button></label>
+                <div class="nt-secret">
+                    <input class="nt-input" id="nt-sv-secret" type="password" autocomplete="new-password" spellcheck="false">
+                    <button type="button" class="btn btn-secondary" data-toggle="nt-sv-secret">[[t:dest.svc.show]]</button>
+                </div>
+            </div>
+            <div class="nt-field">
+                <label for="nt-sv-mention"><span class="nt-sv-l"></span> <button type="button" class="nt-i pr-info" data-info="" aria-label="[[t:dest.svc.about]]">?</button></label>
+                <input class="nt-input" id="nt-sv-mention" autocomplete="off" spellcheck="false">
+            </div>
+        </div>
+        <div class="nt-public" id="nt-sv-problem" role="alert" hidden></div>
         <div class="nt-grid" id="nt-ntfy">
             <div class="nt-field" id="nt-server-field">
                 <label for="nt-server">[[t:dest.ntfy.server]]</label>
@@ -4908,7 +4932,10 @@ window.Restore = {
             discord: T('edit.js1.prio.discord'),
             discord_dm: T('edit.js1.prio.discord_dm'),
             pushover: T('edit.js1.prio.pushover')
-        }[t])).filter((x, i, a) => x && a.indexOf(x) === i).join(' ');
+        }[t])).concat([['matrix', 'homeassistant', 'bark'], ['slack', 'mattermost', 'rocketchat'], ['signal', 'pushbullet', 'apprise']].map((g, i) => {
+            const names = g.filter(t => types.has(t)).map(t => svcOf(t).label).join(', ');
+            return !names ? '' : i === 0 ? T('edit.js1.prio.quiet', { names }) : i === 1 ? T('edit.js1.prio.mention', { names }) : T('edit.js1.prio.none', { names });
+        })).filter((x, i, a) => x && a.indexOf(x) === i).join(' ');
         el('pr-prio-info').dataset.info = (on ? T('edit.js1.prio.on') + ' ' + how : T('edit.js1.prio.off')) + ' ' + T('edit.js1.prio.tpl');
     }
     el('pr-prio').onchange = () => { if (editing) editing.priority = el('pr-prio').value; };
@@ -5543,7 +5570,7 @@ window.Restore = {
     function chanTip(type) {
         return { ntfy: T('dest.js2.chan.ntfy'), email: T('dest.js2.chan.email'),
             telegram: T('dest.js2.chan.telegram'),
-            discord_dm: T('dest.js2.chan.discord') }[type] || '';
+            discord_dm: T('dest.js2.chan.discord') }[type] || svcOf(type).channel_tip || '';
     }
     const CHANNEL_OPTIONAL = ['telegram', 'discord_dm'];
     function pageOf(pid) {
@@ -5634,7 +5661,7 @@ window.Restore = {
             if (pg.live && !pg.sys && !(state.system_channels || {})[d.id]) document.querySelectorAll('input[data-chan-of="*system"]').forEach(i => { if (i.dataset.chanDest === d.id) i.value = v; });
             inp.classList.remove('nt-live-bad'); chanBadSet.delete(d.id + '|' + inp.dataset.chanOf); markDirty(); renderDestNav();
         };
-        if (optional && !placeholder) {
+        if ((optional || svcOf(d.type).channel_tip) && !placeholder) {
             const w = document.createElement('div');
             w.className = 'dt-opt';
             w.append(inp);
@@ -5645,8 +5672,9 @@ window.Restore = {
     // A setting (its pushraker.conf name) and the field it is set in
     const FIELD_INPUT = Object.assign({ driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
         server: 'nt-server', email_host: 'nt-email-host', email_from: 'nt-email-from', email_username: 'nt-email-username', email_password: 'nt-email-password',
-        gotify_server: 'nt-gt-server', pushover_user: 'nt-po-user', webhook_url: 'nt-wh-url' });
-    const DEST_FIELDS_BAD = ['server', 'email_host', 'email_from', 'email_username', 'email_password', 'email_port', 'gotify_server', 'pushover_user', 'webhook_url'];
+        gotify_server: 'nt-gt-server', pushover_user: 'nt-po-user', webhook_url: 'nt-wh-url',
+        service_server: 'nt-sv-server', service_user: 'nt-sv-user', service_mention: 'nt-sv-mention' });
+    const DEST_FIELDS_BAD = ['server', 'email_host', 'email_from', 'email_username', 'email_password', 'email_port', 'gotify_server', 'pushover_user', 'webhook_url', 'service_server', 'service_user', 'service_mention'];
     // A refused save: the field the server named, outlined until it's
     // changed (a destination's own: when that destination is the open
     // one, or once it is opened)
@@ -5662,7 +5690,7 @@ window.Restore = {
     function outlineProblem(pb, printer) {
         if (!pb || !pb.field) return;
         if (pb.dest && pb.field === 'system_channels') { chanBad(pb.dest, '*system'); return; }
-        if (pb.dest && (pb.field === 'topic' || pb.field === 'email_to')) { chanBad(pb.dest, printer || ''); return; }
+        if (pb.dest && ['topic', 'email_to', 'service_channel'].includes(pb.field)) { chanBad(pb.dest, printer || ''); return; }
         if (pb.dest && DEST_FIELDS_BAD.includes(pb.field)) {
             if (curId === pb.dest) outlineInput(FIELD_INPUT[pb.field]);
             else destBadLater = { dest: pb.dest, id: FIELD_INPUT[pb.field] };
@@ -5702,7 +5730,7 @@ window.Restore = {
         // (a printer about to be removed needs none)
         const gone = window.PushrakerHome ? window.PushrakerHome.removing() : new Set();
         for (const d of live) {
-            if (!['ntfy', 'email'].includes(d.type)) continue;
+            if (!['ntfy', 'email'].includes(d.type) && !svcOf(d.type).channel_tip) continue;
             const label = (state.meta.channel_labels || {})[d.type] || T('dest.js2.chan.word');
             const pids = window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(x => x.id) : [''];
             for (const pid of pids) {
@@ -5834,7 +5862,11 @@ window.Restore = {
         ntfy: 'destinations.md#ntfy', 'ntfy-server': 'destinations.md#ntfy-server',
         gotify: 'destinations.md#gotify', pushover: 'destinations.md#pushover',
         telegram: 'destinations.md#telegram', discord: 'destinations.md#discord',
-        email: 'destinations.md#email', webhook: 'destinations.md#webhook'
+        email: 'destinations.md#email', webhook: 'destinations.md#webhook',
+        slack: 'destinations.md#slack', matrix: 'destinations.md#matrix', signal: 'destinations.md#signal',
+        mattermost: 'destinations.md#mattermost', rocketchat: 'destinations.md#rocketchat',
+        homeassistant: 'destinations.md#home-assistant', bark: 'destinations.md#bark',
+        pushbullet: 'destinations.md#pushbullet', apprise: 'destinations.md#other-apprise-address'
     };
     const guideHref = a => DOCS + (GUIDE_AT[a] || 'guide.md#' + a);
     const guideLink = (anchor, text) =>
@@ -5851,7 +5883,8 @@ window.Restore = {
         webhook: [T('dest.js2.type.webhook'), 'webhook']
     };
     function setTypeTip(type) {
-        const b = el('ds-type-info'), t = TYPE_TIPS[type];
+        const svc = svcOf(type);
+        const b = el('ds-type-info'), t = TYPE_TIPS[type] || (svc.tip ? [svc.tip, type] : null);
         b.hidden = !t;
         b.dataset.info = t ? t[0] : '';
         b.dataset.guide = t ? t[1] : '';
@@ -6415,9 +6448,9 @@ window.Restore = {
         // As the destinations that are on show them: buttons (ntfy), links
         // in the text, or Pushover's one link
         const types = onTypes(), has = t => types.has(t);
-        el('nt-printer-url-i').dataset.info = !has('ntfy') && ['gotify', 'telegram', 'discord', 'discord_dm', 'email'].some(has)
+        el('nt-printer-url-i').dataset.info = !has('ntfy') && ['gotify', 'telegram', 'discord', 'discord_dm', 'email', 'slack', 'matrix', 'signal', 'mattermost', 'rocketchat', 'pushbullet', 'apprise'].some(has)
             ? T('gen.js2.links.text')
-            : !has('ntfy') && has('pushover')
+            : !has('ntfy') && (has('pushover') || has('bark'))
                 ? T('gen.js2.links.pushover')
                 : T('gen.js2.links.buttons');
         const host = hostOf(url);
@@ -6675,11 +6708,43 @@ window.Restore = {
         el('nt-dc-hook').placeholder = savedSecret('discord') ? T('dest.js2.saved.discord') : 'https://discord.com/api/webhooks/...';
         el('nt-dc-token').placeholder = savedSecret('discord_dm') ? T('dest.js2.saved.discord_dm') : '';
         el('nt-tg-token').placeholder = savedSecret('telegram') ? T('dest.js2.saved.telegram') : '123456789:ABC...';
+        updateService(provider);
         updatePublicWarning();
         updateAuth();
         updatePrinterUrl();
         if (el('nt-rows').children.length) updateRowDimming();
     }
+
+    // Slack, Matrix, Signal...: what the server says of each type (its
+    // boxes, their names and tips), and the box of each setting
+    const svcOf = t => ((state && state.meta && state.meta.services) || {})[t] || {};
+    const SVC_BOX = { service_server: 'nt-sv-server', service_user: 'nt-sv-user', secret: 'nt-sv-secret', service_mention: 'nt-sv-mention' };
+    function updateService(type) {
+        const svc = svcOf(type);
+        el('nt-svc').style.display = svc.fields ? '' : 'none';
+        serviceProblem(type);
+        if (svc.warning) el('nt-provider-hint').innerHTML = '<div class="nt-public">' + esc(svc.warning) + '</div>';
+        Object.keys(SVC_BOX).forEach(key => {
+            const f = (svc.fields || []).find(x => x.key === key), input = el(SVC_BOX[key]), box = input.closest('.nt-field');
+            box.hidden = !f;
+            if (!f) return;
+            box.querySelector('.nt-sv-l').textContent = f.optional ? T('dest.svc.optional', { label: f.label }) : f.label;
+            const info = box.querySelector('.pr-info');
+            info.style.display = f.tip ? '' : 'none';
+            info.dataset.info = f.tip;
+            info.dataset.guide = type;
+            input.placeholder = key === 'secret' && savedSecret(type) ? T('dest.svc.saved') : f.example;
+        });
+    }
+
+    // What the server found wrong with it as it is saved (a service this
+    // Apprise hasn't got, say), until something is typed
+    function serviceProblem(type) {
+        const d = curDest(), why = d && svcOf(type).fields && d.type === (d._orig || {}).type && d.problem && !CHAN_FIELDS.concat('system_channels').includes(d.problem_field || '') ? d.problem : '';
+        el('nt-sv-problem').textContent = why;
+        el('nt-sv-problem').hidden = !why;
+    }
+    el('nt-svc').addEventListener('input', () => { el('nt-sv-problem').hidden = true; });
 
     function updateAuth() {
         const auth = el('nt-auth').value;
@@ -6747,11 +6812,12 @@ window.Restore = {
     // The push services' token or password field
     const SECRET_BOX = { ntfy: 'nt-secret', pushover: 'nt-po-token', gotify: 'nt-gt-token', telegram: 'nt-tg-token',
         discord: 'nt-dc-hook', discord_dm: 'nt-dc-token' };
+    const secretBox = t => SECRET_BOX[t] || (svcOf(t).fields ? 'nt-sv-secret' : '');
     // A token saved for this destination, still for the same service
     const savedSecret = t => { const d = curDest(); return !!d && !!d.has_secret && !!d._orig && d._orig.type === t && d.type === t; };
     const DEST_NAMES = { ntfy: 'ntfy', gotify: 'Gotify', pushover: 'Pushover', telegram: 'Telegram', discord: 'Discord',
         discord_dm: 'Discord', email: 'Email', webhook: 'Webhook' };
-    const defaultDestName = t => DEST_NAMES[t] || t || T('dest.js2.name.new');
+    const defaultDestName = t => DEST_NAMES[t] || svcOf(t).name || t || T('dest.js2.name.new');
     function uniqueName(base, self) {
         const taken = n => dests.some(d => d.id !== self && !d._removed && (d.name || '').toLowerCase() === n.toLowerCase());
         if (!taken(base)) return base;
@@ -6796,6 +6862,8 @@ window.Restore = {
                 return '';
             case 'webhook': return t.webhook_url || d.has_webhook_url ? '' : bad('nt-wh-url', T('dest.js2.missing.webhook'));
         }
+        const empty = (svcOf(d.type).fields || []).find(f => !f.optional && !(f.key === 'secret' ? secret : has(f.key)));
+        if (empty) return bad(SVC_BOX[empty.key], T('dest.svc.missing', { label: empty.label }));
         return '';
     }
     // The open destination's missing field outlined (cleared when it's
@@ -6807,8 +6875,8 @@ window.Restore = {
     function destProblemOutline(d) {
         const f = d.problem_field || '';
         if (f === 'system_channels') { chanBad(d.id, '*system'); return; }
-        if (f === 'topic' || f === 'email_to') { chanBad(d.id, window.PUSHRAKER_PRINTER ? (state.name || '') : ''); return; }
-        const id = f === 'secret' ? SECRET_BOX[d.type] : FIELD_INPUT[f] || PROBLEM_INPUT[f];
+        if (['topic', 'email_to', 'service_channel'].includes(f)) { chanBad(d.id, window.PUSHRAKER_PRINTER ? (state.name || '') : ''); return; }
+        const id = f === 'secret' ? secretBox(d.type) : FIELD_INPUT[f] || PROBLEM_INPUT[f];
         if (id) outlineInput(id);
     }
     // Above the buttons, on every tab: each saved destination that isn't
@@ -6816,7 +6884,7 @@ window.Restore = {
     // A problem with this printer's channel (its topic, recipients…):
     // standalone, it's this printer's alone; the destination still sends
     // for the others
-    const CHAN_FIELDS = ['topic', 'email_to', 'telegram_chat', 'discord_user'];
+    const CHAN_FIELDS = ['topic', 'email_to', 'telegram_chat', 'discord_user', 'service_channel'];
     // One with only the System notifications' own: every printer's still go
     const sysProblem = d => !!d.problem && d.problem_field === 'system_channels';
     const chanProblem = d => !!(window.PUSHRAKER_PRINTER && d.problem && CHAN_FIELDS.includes(d.problem_field || ''));
@@ -6875,7 +6943,7 @@ window.Restore = {
         input.addEventListener('change', () => input.classList.remove('nt-live-bad'), { once: true });
     }
     const PUSH_KEYS = ['server', 'topic', 'auth', 'username', 'pushover_user', 'pushover_device', 'gotify_server',
-        'telegram_chat', 'discord_user', 'discord_mention'];
+        'telegram_chat', 'discord_user', 'discord_mention', 'service_server', 'service_user', 'service_channel', 'service_mention'];
     const EMAIL_KEYS = ['email_host', 'email_port', 'email_security', 'email_username', 'email_from', 'email_to'];
     // What Save & Apply sends for one: its kind's settings, a token only
     // when typed (empty keeps the saved one)
@@ -6919,8 +6987,11 @@ window.Restore = {
         el('nt-topic').value = d.topic || '';
         el('nt-auth').value = d.auth || 'none';
         el('nt-username').value = d.username || '';
-        Object.values(SECRET_BOX).forEach(id => { el(id).value = ''; });
-        if (k === 'push' && t.secret) el(SECRET_BOX[d.type]).value = t.secret;
+        el('nt-sv-server').value = d.service_server || '';
+        el('nt-sv-user').value = d.service_user || '';
+        el('nt-sv-mention').value = d.service_mention || '';
+        Object.values(SECRET_BOX).concat('nt-sv-secret').forEach(id => { el(id).value = ''; });
+        if (k === 'push' && t.secret) el(secretBox(d.type)).value = t.secret;
         el('nt-email-password').value = t.email_password || '';
         el('nt-wh-url').value = t.webhook_url || '';
         el('nt-wh-url').placeholder = d.has_webhook_url ? T('dest.js2.saved.webhook') : 'https://example.com/hook';
@@ -6982,7 +7053,9 @@ window.Restore = {
                 server: v('nt-server'), topic: v('nt-topic'), auth: el('nt-auth').value, username: v('nt-username'),
                 pushover_user: v('nt-po-user'), pushover_device: v('nt-po-device'),
                 gotify_server: v('nt-gt-server').replace(/\/+$/, ''), telegram_chat: v('nt-tg-chat'),
-                discord_user: v('nt-dc-user'), discord_mention: v('nt-dc-mention').replace(/^@/, '')
+                discord_user: v('nt-dc-user'), discord_mention: v('nt-dc-mention').replace(/^@/, ''),
+                service_server: v('nt-sv-server').replace(/\/+$/, ''), service_user: v('nt-sv-user'),
+                service_mention: v('nt-sv-mention').replace(/^@/, '')
             });
         } else if (k === 'email') {
             Object.assign(d, {
@@ -6992,7 +7065,7 @@ window.Restore = {
             });
         }
         d._typed = {
-            secret: k === 'push' ? v(SECRET_BOX[d.type]) : '',
+            secret: k === 'push' ? v(secretBox(d.type)) : '',
             email_password: k === 'email' ? el('nt-email-password').value : '',
             webhook_url: k === 'webhook' ? v('nt-wh-url') : ''
         };
@@ -7468,6 +7541,8 @@ window.Restore = {
         if (!dests.some(d => d.id === curId)) curId = dests.length ? dests[0].id : '';
         el('ds-type').innerHTML = '<option value="" disabled>' + TH('dest.js2.type.choose') + '</option>'
             + (data.meta.dest_types || []).map(t => `<option value="${esc(t.type)}">${esc(t.label)}</option>`).join('');
+        // (the form goes by this one, never seen)
+        Object.keys(data.meta.services || {}).forEach(t => { if (![...el('nt-provider').options].some(o => o.value === t)) el('nt-provider').add(new Option(t, t)); });
         el('nt-name').value = data.name;
         // The printer's name in the page header and the browser tab, so
         // each printer's page is easy to tell apart
@@ -10218,7 +10293,7 @@ window.Restore = {
             customs = kept;
             renderCustomRows();
             const box = { ntfy: 'nt-secret', pushover: 'nt-po-token', gotify: 'nt-gt-token', telegram: 'nt-tg-token',
-                discord: 'nt-dc-hook', discord_dm: 'nt-dc-token' }[merged.provider];
+                discord: 'nt-dc-hook', discord_dm: 'nt-dc-token' }[merged.provider] || secretBox(merged.provider);
             if (typed.secret && box) el(box).value = typed.secret;
             if (typed.email_password) el('nt-email-password').value = typed.email_password;
             if (typed.webhook_url) el('nt-wh-url').value = typed.webhook_url;
@@ -10236,10 +10311,11 @@ window.Restore = {
     let hiData = null, hiPage = 0, hiOpen = null;
     const hiPics = {};
     // The most complete first: the one a notification opens as
-    const HI_ORDER = ['email', 'discord', 'discord_dm', 'ntfy', 'telegram', 'pushover', 'gotify', 'webhook'];
+    const HI_ORDER = ['email', 'discord', 'discord_dm', 'ntfy', 'telegram', 'slack', 'matrix', 'mattermost', 'rocketchat', 'signal', 'pushbullet', 'homeassistant', 'pushover', 'gotify', 'bark', 'apprise', 'webhook'];
     const HI_TYPE = { email: 'Email', discord: 'Discord', discord_dm: 'Discord', ntfy: 'ntfy', telegram: 'Telegram', pushover: 'Pushover', gotify: 'Gotify', webhook: 'Webhook' };
     // Its name on the page (HI_TYPE is what a saved entry is compared with)
-    const hiType = t => t === 'email' ? T('hist.js2.type.email') : t === 'webhook' ? T('hist.js2.type.webhook') : HI_TYPE[t];
+    const hiKind = t => HI_TYPE[t] || svcOf(t).label;
+    const hiType = t => t === 'email' ? T('hist.js2.type.email') : t === 'webhook' ? T('hist.js2.type.webhook') : HI_TYPE[t] || svcOf(t).label;
     const hiPer = () => matchMedia('(max-width: 700px)').matches ? 6 : 9;
     const hiMB = b => b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
     function hiWhen(t, secs) {
@@ -10418,11 +10494,15 @@ window.Restore = {
         }
         let h = esc(t);
         const link = (name, url) => `<a href="${url}" target="_blank" rel="noopener">${name}</a>`;
-        if (/discord|gotify/.test(type || '')) {
+        if (type === 'slack') {
+            // <address|name>, and &amp; &lt; &gt; as they were
+            h = h.replace(/&lt;(https?:\/\/[^|\s]+?)\|(.+?)&gt;/g, (m, url, name) => link(name, url.replace(/&amp;amp;/g, '&amp;')))
+                .replace(/&amp;(amp|lt|gt);/g, '&$1;');
+        } else if (/discord|gotify|mattermost|rocketchat/.test(type || '')) {
             h = h.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, name, url) => link(name, url))
                 .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
                 .replace(/\\([\\_*~`|>#\-\[\]().!+])/g, '$1');
-        } else if (/telegram/.test(type || '')) {
+        } else if (/telegram|matrix/.test(type || '')) {
             h = h.replace(/&lt;a href=&quot;(https?:\/\/[^&\s]*(?:&amp;[^&\s]*)*)&quot;&gt;([\s\S]*?)&lt;\/a&gt;/g, (m, url, name) => link(name, url))
                 .replace(/&lt;(\/?)(b|i|u|s|code)&gt;/g, '<$1$2>')
                 .replace(/&amp;(amp|lt|gt|quot);/g, '&$1;');
@@ -10432,7 +10512,7 @@ window.Restore = {
     async function hiView(n, s) {
         const v = el('hi-view');
         v.classList.toggle('dark', !s || s.type !== 'email');
-        const links = !s || s.type === 'webhook' ? [] : s.type === 'pushover' ? (n.links || []).slice(0, 1) : (n.links || []);
+        const links = !s || s.type === 'webhook' ? [] : ['pushover', 'bark'].includes(s.type) ? (n.links || []).slice(0, 1) : (n.links || []);
         // The picture, then the title and the text as the destination shows them
         v.innerHTML = (s && s.picture ? '<img alt="" id="hi-vimg">' : '')
             + `<div class="hi-vt">${hiText(s && s.type, (s ? s.title : n.title) || '')}</div>`
@@ -10474,12 +10554,12 @@ window.Restore = {
                 .map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('') + '</table>';
         }
         const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        el('hi-sends').innerHTML = sends.map(s => `<tr><td>${esc(s.name || hiType(s.type) || s.type)}${s.name && HI_TYPE[s.type] && s.name !== HI_TYPE[s.type] ? ` <span class="hi-ty">(${esc(hiType(s.type))})</span>` : ''}</td>`
+        el('hi-sends').innerHTML = sends.map(s => `<tr><td>${esc(s.name || hiType(s.type) || s.type)}${s.name && hiKind(s.type) && s.name !== hiKind(s.type) ? ` <span class="hi-ty">(${esc(hiType(s.type))})</span>` : ''}</td>`
             + `<td class="${s.ok ? 'hi-ok' : s.held ? '' : 'hi-er'}">${s.ok ? TH('hist.js2.delivered') : s.held === 'off' ? TH('hist.js2.held.off') : s.held ? TH('hist.js2.held.faults') : s.cause ? slots(TH('hist.js2.undelivered.why'), { error: esc(s.cause) }) : TH('hist.js2.undelivered')}</td>`
             + `<td>${s.held ? '' : esc(s.tries || 1)}</td><td>${esc(clock(s.at || n.time))}</td></tr>`).join('')
             || '<tr><td colspan="4">' + TH('hist.js2.nowhere') + '</td></tr>';
         const log = [];
-        sends.forEach(s => (s.log || []).forEach(([t, line]) => log.push([t, `${s.name || HI_TYPE[s.type] || s.type}: ${line}`])));
+        sends.forEach(s => (s.log || []).forEach(([t, line]) => log.push([t, `${s.name || hiKind(s.type) || s.type}: ${line}`])));
         log.sort((a, b) => a[0] - b[0]);
         el('hi-log').textContent = log.map(([t, line]) => `${clock(t)} ${line}`).join('\n');
         el('hi-log').style.display = log.length ? '' : 'none';

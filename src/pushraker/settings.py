@@ -30,11 +30,11 @@ from typing import (Any, Callable, Dict, List, Optional, Sequence, Set,
                     Tuple)
 from urllib.parse import quote, urlparse
 
-from . import i18n, old_defaults
+from . import i18n, old_defaults, services
 from . import updates as updmod
 
 PROVIDERS = ["ntfy", "gotify", "pushover", "telegram", "discord",
-             "discord_dm"]
+             "discord_dm", *services.TYPES, services.OTHER]
 EMAIL_SECURITY = ["starttls", "ssl", "none"]
 PRIORITIES = ["min", "low", "default", "high", "max"]
 # Pushover emergency (2) repeats until acknowledged, beyond ntfy's "max";
@@ -318,7 +318,7 @@ def with_topic(url: str, topic: str) -> Optional[str]:
     """A push address sent to another topic (None: the service has none,
     or the topic isn't one it takes)."""
     topic = str(topic or "").strip()
-    if not RX_TOPIC.fullmatch(topic):
+    if not RX_TOPIC.fullmatch(topic) or services.kind_of(url):
         return None
     m = RX_NTFY_URL.fullmatch(url)
     if m:
@@ -684,6 +684,10 @@ BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode",
 DEST_PUSH_FIELDS = ("server", "topic", "auth", "username", "pushover_user",
                     "pushover_device", "gotify_server", "telegram_chat",
                     "discord_user", "discord_mention")
+# The settings the newer services share (services.py)
+DEST_SERVICE_FIELDS = ("service_server", "service_user", "service_channel",
+                       "service_mention")
+DEST_PUSH_FIELDS += DEST_SERVICE_FIELDS
 DEST_EMAIL_FIELDS = ("email_host", "email_security", "email_username",
                      "email_from", "email_to")
 DEST_STRING_FIELDS = DEST_PUSH_FIELDS + DEST_EMAIL_FIELDS
@@ -700,11 +704,12 @@ MAX_DESTINATIONS = 20
 # Where each kind of destination sends a printer's notifications: set per
 # printer (dest_channels); the kinds not here have none of their own
 CHANNEL_FIELD = {"ntfy": "topic", "telegram": "telegram_chat",
-                 "discord_dm": "discord_user", "email": "email_to"}
+                 "discord_dm": "discord_user", "email": "email_to",
+                 **{t: "service_channel" for t in services.CHANNELS}}
 CHANNEL_MAX = 600
 # Those a notification can't go without (Telegram finds its chat, and a
 # Discord bot messages its owner, when left empty)
-CHANNEL_REQUIRED = ("ntfy", "email")
+CHANNEL_REQUIRED = ("ntfy", "email", *services.CHANNELS)
 # The settings before destinations, in [pushraker] (read once, then
 # written as destinations)
 LEGACY_STRING_FIELDS = ("provider",) + DEST_STRING_FIELDS
@@ -899,6 +904,16 @@ def _dnd_level(service: str, priority: str) -> Any:
         return priority in TELEGRAM_SILENT
     if service in ("discord", "discord_dm"):
         return (priority in TELEGRAM_SILENT, priority in DISCORD_PING)
+    if service in ("slack", "rocketchat"):      # a mention, or none
+        return priority in ("high", "max")
+    if service == "mattermost":     # urgent, important, or neither
+        return priority if priority in ("high", "max") else ""
+    if service == "matrix":
+        return priority in ("min", "low")
+    if service == "bark":
+        return {"min": 0, "low": 0, "default": 1}.get(priority, 2)
+    if service in ("signal", "pushbullet", services.OTHER):
+        return ""
     return priority
 
 
@@ -1048,6 +1063,12 @@ DEST_DEFAULTS: Dict[str, Any] = {
     # file, and one's failed lookup is nothing to another
     "lookup_failed": "",
     "discord_mention": "",
+    # Slack, Matrix, Signal... (services.py): the server's address, the
+    # account beside the token, each printer's channel, who is mentioned
+    "service_server": "",
+    "service_user": "",
+    "service_channel": "",
+    "service_mention": "",
     "secret": "",
     "secret_for": "",       # the service the push secret belongs to
     "email_host": "",
@@ -1770,6 +1791,9 @@ def destination_lines(dests: List[Dict[str, Any]]) -> List[str]:
         keys = DEST_PUSH_FIELDS if kind == "push" else \
             DEST_EMAIL_FIELDS + ("email_port",) if kind == "email" else ()
         for key in keys:
+            if key in DEST_SERVICE_FIELDS and not d[key] \
+                    and d["type"] not in services.TYPES:
+                continue
             lines.append(_setting(key, d[key], key in DEST_FOLLOW
                                   and d[key] == DEST_DEFAULTS[key]))
         quiet = dnd_text(d.get(DND_KEY))
@@ -3544,7 +3568,9 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                           and rid not in env.rows_missing))]
         own = [r for r in users if r not in UNIVERSAL_ROWS]
         if own and not str(view(s, d).get(field) or "").strip():
-            _mark(d, i18n.t(
+            _mark(d, i18n.t("srv.svc.missing", printer=s["name"],
+                            channel=services.channel_labels()[d["type"]])
+                  if d["type"] in services.CHANNELS else i18n.t(
                 {"ntfy": "srv.set.missing.topic",
                  "email": "srv.set.missing.recipients"}[d["type"]],
                 printer=s["name"]), field, missing=not wrong.get(d["id"]))
@@ -3554,7 +3580,9 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         system = [r for r in users if r in UNIVERSAL_ROWS]
         theirs = str(view(ss, d).get(field) or "").strip()
         if (system or (users and not own)) and not theirs:
-            _mark(d, i18n.t(
+            _mark(d, i18n.t("srv.svc.missing.system",
+                            channel=services.channel_labels()[d["type"]])
+                  if d["type"] in services.CHANNELS else i18n.t(
                 {"ntfy": "srv.set.missing.system_topic",
                  "email": "srv.set.missing.system_recipients"}[d["type"]]),
                 "system_channels")
@@ -4090,11 +4118,12 @@ def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
         # secret's (these go to pushraker.conf and into backups): a
         # login inside a server's address, a webhook's address pasted
         # into a field for a name
-        for key in ("server", "gotify_server"):
+        for key in ("server", "gotify_server", "service_server"):
             if isinstance(d.get(key), str) and "@" in d[key]:
                 d[key] = address_without_login(d[key])
         for key in ("discord_mention", "discord_user", "telegram_chat",
-                    "username", "pushover_device"):
+                    "username", "pushover_device", "service_user",
+                    "service_mention"):
             if isinstance(d.get(key), str) and "/webhooks/" in d[key]:
                 d[key] = ""
         # A token or password entered for another service or server is
@@ -4134,6 +4163,10 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
     # webhook). A stored one is only reused for the service, and for ntfy
     # and Gotify the host, it was entered for: never sent anywhere else.
     # (The port, scheme, path or auth mode can change.)
+    if v["provider"] in services.TYPES and \
+            v["provider"] not in services.SECRETS:
+        # (Signal has none: one left from the type it was before)
+        v["secret"] = ""
     scope = secret_scope(v)
     was = v.get("secret_for", "")
     if was:
@@ -4214,6 +4247,11 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
         if v["discord_user"] and not RX_DISCORD_ID.fullmatch(
                 v["discord_user"]):
             raise ConfigError(i18n.t("srv.set.dest.discord_user"), "discord_user")
+    elif v["provider"] in LABELLED_SERVICES:
+        if v["enabled"] or v["secret"] or v["service_server"]:
+            wrong = services.problem(v, _server_ok)
+            if wrong:
+                raise ConfigError(*wrong)
     else:
         if v["enabled"] or v["pushover_user"]:
             if not RX_PUSHOVER_KEY.fullmatch(v["pushover_user"]):
@@ -4224,6 +4262,18 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
             raise ConfigError(i18n.t("srv.set.dest.pushover_device"), "pushover_device")
     for key in DEST_FIELDS:
         d[key] = v[key]
+
+
+LABELLED_SERVICES = (*services.TYPES, services.OTHER)
+
+
+def _server_ok(address: str) -> bool:
+    """A server's address (it may sit under a path behind a proxy)."""
+    try:
+        return bool(RX_GOTIFY_SERVER.fullmatch(address)
+                    and urlparse(address).port != 0)
+    except ValueError:
+        return False
 
 
 def clean_text(value: Any, cap: int) -> str:
@@ -4428,6 +4478,8 @@ def secret_scope(s: Dict[str, Any]) -> str:
         return f"ntfy|{_hostname(s.get('server'))}"
     if s["provider"] == "gotify":
         return f"gotify|{_hostname(s.get('gotify_server'))}"
+    if s["provider"] in services.SERVERS:
+        return f"{s['provider']}|{_hostname(services.server_of(s))}"
     return s["provider"]
 
 
@@ -4443,7 +4495,7 @@ def stored_scope(stored: str) -> str:
     token|https://host|" has its host; "ntfy" alone has none: "" (it
     belongs to the server saved with it)."""
     parts = str(stored or "").split("|")
-    if parts[0] not in ("ntfy", "gotify"):
+    if parts[0] not in ("ntfy", "gotify", *services.SERVERS):
         return parts[0]
     if len(parts) == 1:
         return ""
@@ -4463,7 +4515,8 @@ def dest_label(dtype: str) -> str:
     """A destination type's name in the page's list of them."""
     keys = {"email": "srv.set.type.email", "webhook": "srv.set.type.webhook",
             "discord": "srv.set.type.discord",
-            "discord_dm": "srv.set.type.discord_dm"}
+            "discord_dm": "srv.set.type.discord_dm",
+            services.OTHER: "srv.svc.type.other"}
     return i18n.t(keys[dtype]) if dtype in keys else type_name(dtype)
 
 
@@ -4472,7 +4525,8 @@ def type_name(dtype: str) -> str:
     is stored."""
     return {"email": "Email", "webhook": "Webhook",
             "discord": "Discord (server channel)",
-            "discord_dm": "Discord (direct message)"}.get(
+            "discord_dm": "Discord (direct message)",
+            services.OTHER: "Other (Apprise address)"}.get(
         dtype, PROVIDER_LABELS.get(dtype, dtype))
 
 
@@ -4816,6 +4870,8 @@ def push_configured(s: Dict[str, Any]) -> bool:
         return bool(s["secret"])
     if s["provider"] == "discord_dm":
         return bool(s["secret"] and s["discord_user"])
+    if s["provider"] in LABELLED_SERVICES:
+        return services.ready(s)
     return False
 
 
@@ -5230,6 +5286,8 @@ def with_buttons(url: str, items: Sequence[Tuple[str, str, str]]) -> str:
     ntfy's actions, Pushover's one link). The others have their links in
     the text, which isn't in the address."""
     scheme = url.split("://", 1)[0]
+    if services.kind_of(url):
+        return services.with_buttons(url, items)
     if scheme in ("ntfy", "ntfys", "pntfy"):
         names, new = ("actions",), {"actions": ntfy_actions(items)} \
             if items else {}
@@ -5250,6 +5308,8 @@ def query(params: Dict[str, Any]) -> str:
 
 def row_url(s: Dict[str, Any], rid: str, priority: str, env: Env) -> str:
     """Apprise URL for one notification row."""
+    if s["provider"] in LABELLED_SERVICES:
+        return services.row_url(s, priority, button_items(s, rid, env))
     btns = links(s, rid, env)
     if s["provider"] == "pushover":
         # One link only: the Web UI, or the error index for faults when no
@@ -5411,7 +5471,7 @@ def email_url(s: Dict[str, Any], inline: bool = True) -> str:
 
 PROVIDER_LABELS = {"ntfy": "ntfy", "gotify": "Gotify", "pushover": "Pushover",
                    "telegram": "Telegram", "discord": "Discord",
-                   "discord_dm": "Discord"}
+                   "discord_dm": "Discord", **services.LABELS}
 # Reset…: the page's sections, in its order, with the settings each one
 # puts back to a new install's and the secret it drops
 RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
@@ -6090,6 +6150,7 @@ def _backup_own(own: Any, dests: Any = None) -> Optional[Dict[str, Any]]:
 BACKUP_PUSH = {"ntfy": "", "telegram": "", "discord": "", "discord_dm": "",
                "pushover": "srv.set.backup.pushover",
                "gotify": "srv.set.backup.gotify"}
+# (services.py sends pictures only)
 
 
 def backup(s: Dict[str, Any], version: str, created: str,
@@ -6835,7 +6896,8 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
     pv, ev, wv = push_views(s), email_views(s), webhook_views(s)
     # Links in the text: email and Telegram have no buttons
     text_links = ev or any(v["provider"] in (
-        "gotify", "telegram", "discord", "discord_dm") for v in pv)
+        "gotify", "telegram", "discord", "discord_dm",
+        *services.TEXT_LINKS) for v in pv)
     if text_links and s["printer_url"] and is_app_url(s["printer_url"]):
         out["web_ui_url"] = s["printer_url"]
         out["web_ui_label"] = app_button(s, env)
@@ -6875,7 +6937,7 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
 
     def push(rid: str, prio: str, kind: str) -> str:
         return "\n".join(
-            f"{'none' if v['provider'] == 'gotify' else kind}, "
+            f"{'none' if v['provider'] in ('gotify', 'bark') else kind}, "
             f"{row_url(v, rid, prio, env)}" for v in _views_to(cur[0][0], to))
 
     def push_urls(rid: str, prio: str) -> str:
@@ -7178,14 +7240,19 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         "priorities": PRIORITIES,
         "providers": PROVIDERS,
         "dest_types": [{"type": t, "label": dest_label(t),
-                        "kind": dest_kind(t)} for t in DEST_TYPES],
+                        "kind": dest_kind(t)}
+                       # (what is for everything else, last)
+                       for t in sorted(DEST_TYPES,
+                                       key=lambda t: t == services.OTHER)],
         "dest_defaults": dict(DEST_DEFAULTS, **{k: "" for k in SECRET_FIELDS}),
         "max_destinations": MAX_DESTINATIONS,
         "channel_labels": {
             "ntfy": i18n.t("srv.set.channel.topic"),
             "telegram": i18n.t("srv.set.channel.chat"),
             "discord_dm": i18n.t("srv.set.channel.user"),
-            "email": i18n.t("srv.set.channel.recipients")},
+            "email": i18n.t("srv.set.channel.recipients"),
+            **services.channel_labels()},
+        "services": services.describe(),
         "cameras": {name: {"snapshot": bool(c.get("snapshot")),
                            "stream": bool(c.get("stream"))}
                     for name, c in env.cameras.items()},

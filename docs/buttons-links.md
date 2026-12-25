@@ -122,6 +122,10 @@ Not every destination can show buttons.
 | --- | --- |
 | ntfy, email | As buttons |
 | Pushover | Only the first button |
+| Home Assistant | As buttons |
+| Bark | Opens the first button's address when the notification is tapped |
+| Slack, Matrix, Mattermost, Rocket.Chat | As links in the notification's text |
+| Signal, Pushbullet, Other (Apprise address) | As addresses under the notification's text |
 | Telegram, Discord, Gotify | As links in the notification's text. Telegram ignores an address without a dot in its name, such as `http://u1` |
 | Webhook | As fields in the data |
 
