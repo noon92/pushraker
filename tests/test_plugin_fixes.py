@@ -279,10 +279,11 @@ async def test_no_answer():
     with mock.patch.object(pn, "CUSTOM_INTERVAL", 0.01):
         for state in ("startup", "ready"):
             looks.clear()
-            with mock.patch.object(pn.compat, "_klippy_state",
+            with mock.patch.object(pn.compat, "klippy_state",
                                    lambda _s, state=state: state):
                 task = asyncio.ensure_future(c._custom_watch())
-                await asyncio.sleep(0.1)
+                # (a look comes 0.2 s apart at the soonest)
+                await asyncio.sleep(0.5)
                 task.cancel()
             check(f"Klipper {state}: " + ("looked at" if state == "ready"
                                           else "not looked at"),
