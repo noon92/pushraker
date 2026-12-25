@@ -12203,6 +12203,11 @@ msgctxt "srv.set.dest.unnamed"
 msgid "Destination"
 msgstr ""
 
+#. At the top of the settings pages: a rule of a destination's Do not disturb, typed into the settings file by hand, has a mistake. {name} is the destination, {rule} the rule as it was typed.
+msgctxt "srv.set.dnd.unread"
+msgid "{name}: this Do not disturb rule can't be read: {rule}. Set its times on the destination's tab."
+msgstr ""
+
 #. Shown when settings can't be saved (settings pages): {setting} is a setting's name in the settings file, in English.
 msgctxt "srv.set.dest.control"
 msgid "{setting}: control characters are not allowed"

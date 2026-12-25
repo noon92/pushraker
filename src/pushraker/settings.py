@@ -891,6 +891,38 @@ def dnd_text(raw: Any) -> str:
         for r in dnd_rules(raw))
 
 
+def _dnd_sorted(raw: Any) -> Tuple[Any, List[str]]:
+    """(the rules that can be read, the ones that can't as typed): a time
+    without its minutes, a word that isn't lower, faults or off."""
+    if not isinstance(raw, str):
+        return raw, []
+    good: List[str] = []
+    bad: List[str] = []
+    for part in raw.split(";"):
+        part = " ".join(RX_CONTROL.sub(" ", part).split())
+        m = RX_DND_RULE.fullmatch(part)
+        if part and (not dnd_rules(part) or (m and m.group(4) and not set(
+                m.group(4).lower().split(",")) & set(DND_WHAT))):
+            bad.append(part[:200])
+        elif part:
+            good.append(part)
+    return "; ".join(good), bad[:DND_MAX]
+
+
+def dnd_unread(raw: Any) -> List[str]:
+    """The rules typed into the file that can't be read: they do nothing,
+    and the page says so (component._view)."""
+    return _dnd_sorted(raw)[1]
+
+
+def dnd_kept(raw: Any) -> str:
+    """dnd_text, and after it the rules that can't be read: they stay in
+    the file until that destination's rules are changed on the page (it
+    sends only the ones it shows then)."""
+    good, bad = _dnd_sorted(raw)
+    return "; ".join([x for x in [dnd_text(good)] if x] + bad)
+
+
 def dnd_now(raw: Any, when: datetime.datetime) -> Dict[str, bool]:
     """What a destination's Do not disturb does at a moment (when: in the
     printer's time zone): {} nothing, else "off", or "lower" and "faults"
@@ -1862,7 +1894,7 @@ def destination_lines(dests: List[Dict[str, Any]]) -> List[str]:
                 continue
             lines.append(_setting(key, d[key], key in DEST_FOLLOW
                                   and d[key] == DEST_DEFAULTS[key]))
-        quiet = dnd_text(d.get(DND_KEY))
+        quiet = dnd_kept(d.get(DND_KEY))
         lines.append(_setting(DND_KEY, quiet, not quiet))
         # (its own: standalone's file of them has no [pushraker] section)
         lines.append(f"format: {SETTINGS_FORMAT}")
@@ -1988,7 +2020,7 @@ def parse_destinations(cfg: Any) -> List[Dict[str, Any]]:
         for key in DEST_STRING_FIELDS:
             if key in sec:
                 d[key] = _string(sec, key)
-        d[DND_KEY] = dnd_text(plain(sec.get(DND_KEY, "")))
+        d[DND_KEY] = dnd_kept(plain(sec.get(DND_KEY, "")))
         try:
             d["email_port"] = int(plain(sec.get("email_port", d["email_port"])))
         except ValueError:
@@ -4040,7 +4072,7 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
                 if plain(d[key], key) != d[key]:
                     raise _dest_error(d, i18n.t("srv.set.dest.hash"), key)
         if DND_KEY in item:
-            d[DND_KEY] = dnd_text(item[DND_KEY])
+            d[DND_KEY] = dnd_kept(item[DND_KEY])
         if "email_port" in item:
             try:
                 d["email_port"] = int(item["email_port"])

@@ -95,6 +95,44 @@ def test_numbers():
           == [None, None, None, 5])
 
 
+async def test_dnd():
+    print("A Do not disturb rule typed by hand with a mistake")
+    bad, good = "mon-fri 22-7 off", "sat 00:00-24:00 off"
+    c = await install({"destinations": [dict(PHONE)]})
+    path = c.store.settings_path
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    assert "# do_not_disturb:\n" in text
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text.replace("# do_not_disturb:\n",
+                             f"do_not_disturb: {bad}; {good}\n"))
+    c.store.look_again()
+    view = await c._ep_config(Request("GET"))
+    meta = view["meta"]
+    check("the page names the destination and the rule",
+          "Phone" in meta["stored_error"] and bad in meta["stored_error"]
+          and meta["sending"] == "repaired", meta["stored_error"])
+    d = c.settings["destinations"][0]
+    check("...the other rule applies, and the destination is sent to",
+          [r["off"] for r in st.dnd_rules(d["do_not_disturb"])] == [True]
+          and not d.get("problem"), d)
+    await c._save({"driver_temp": 77})
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    check("another setting saved: the rule is still in the file",
+          f"do_not_disturb: {good}; {bad}\n" in text, text[-500:])
+    await c._save({"destinations": [dict(PHONE, do_not_disturb=good)]})
+    view = await c._ep_config(Request("GET"))
+    check("the rules changed on the page: gone, and nothing to say",
+          c.store.now()["destinations"][0]["do_not_disturb"] == good
+          and not view["meta"]["stored_error"], view["meta"]["stored_error"])
+    check("a word that is none of its words: said too",
+          st.dnd_unread("mon 22:00-07:00 of; tue 10:00-11:00")
+          == ["mon 22:00-07:00 of"])
+    check("a line break can't be brought into the file",
+          "\n" not in st.dnd_kept("x\n[pushraker]\nenabled: false; "
+                                  + good))
+
 
 
 
@@ -106,6 +144,7 @@ async def main():
     try:
         test_numbers()
         await test_mute_codes()
+        await test_dnd()
     finally:
         shutil.rmtree(tp.WORK, ignore_errors=True)
 
