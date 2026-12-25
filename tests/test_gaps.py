@@ -297,6 +297,26 @@ async def test_settings_written_whole():
           modes == [0o600], modes)
 
 
+async def test_klippers_state():
+    """Klipper's state, on every Moonraker that can say it"""
+    from pushraker import compat
+
+    class Getter:
+        """Moonraker with nothing but its own function for it."""
+        def __init__(self, state):
+            self.get_klippy_state = lambda: state
+    for state in ("startup", "shutdown", "ready"):
+        for how, server in (("its function", Getter(state)),
+                            ("its connection", type("S", (), {
+                                "klippy_connection": type(
+                                    "C", (), {"state": state})})())):
+            got = (compat.klippy_starting(server),
+                   compat.klippy_shutdown(server), compat.klippy_ready(server))
+            check(f"{state}, from {how}", got == (
+                state == "startup", state == "shutdown", state == "ready"),
+                got)
+
+
 async def main():
     for t in [v for k, v in globals().items() if k.startswith("test_")
               and callable(v) and (not sys.argv[1:] or k in sys.argv[1:])]:
