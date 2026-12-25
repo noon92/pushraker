@@ -113,7 +113,9 @@ fi
 
 echo "$NAME installed; settings page: http://<printer>/server/pushraker/page"
 # Not while printing: a reboot would end the print. Moonraker is asked (it
-# only reads, and gives up after 5 seconds: no answer, no reason to wait)
+# only reads, and gives up after 5 seconds). No answer (a busy printer
+# answers late) counts as printing. idle_timeout isn't asked: this runs
+# from a console command, so it can say busy because of this command
 STATE=$("$PY" -c '
 import json, urllib.request as u
 print(json.load(u.urlopen("http://127.0.0.1:7125/printer/objects/query"
@@ -122,5 +124,8 @@ print(json.load(u.urlopen("http://127.0.0.1:7125/printer/objects/query"
 case "$STATE" in
     printing|paused)
         echo "$NAME: the printer is $STATE: reboot it when the print is over" ;;
-    *) echo "REBOOT" >/tmp/printer ;;
+    standby|complete|cancelled|error) echo "REBOOT" >/tmp/printer ;;
+    *)
+        echo "$NAME: couldn't tell whether the printer is printing: reboot" \
+            "it yourself when nothing is printing" ;;
 esac

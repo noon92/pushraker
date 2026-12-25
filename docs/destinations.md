@@ -182,10 +182,15 @@ Pushraker runs on) and your phone must be able to reach the server.
    The second command prints the token, which starts with `tk_`.
 
    It is safer to give Pushraker an account that can only publish
-   notifications and can't read them. To do that, create a second user
-   with `ntfy user add printer`, allow it to write to your topic only
-   with `ntfy access printer u1 write-only` (here the topic is `u1`),
-   and create its token with `ntfy token add printer`.
+   notifications and can't read them. To do that, create a second user,
+   allow it to write to your topic only (in this example, `u1`), and
+   create its token:
+
+   ```
+   docker exec -it ntfy ntfy user add printer
+   docker exec -it ntfy ntfy access printer u1 write-only
+   docker exec -it ntfy ntfy token add printer
+   ```
 
 5. In Pushraker, open the ntfy destination's tab. Enter the server's
    address in **Server URL** (in this example,

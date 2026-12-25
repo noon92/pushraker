@@ -206,14 +206,18 @@ def run_packaging_tests():
             t = jinja2.Environment("{%", "%}", "{", "}").from_string(
                 zc["gcode_macro " + name]["gcode"])
             hooks[name] = [t.render(params=call, printer=dict.fromkeys(
-                have)).split() for have in (
-                    ["gcode_macro _PRINT_END_NTFY",
-                     "gcode_macro _CANCEL_PRINT_NTFY"], [])]
+                "gcode_macro " + m for m in have)).split() for have in (
+                    ["_PUSHRAKER_PRINT_END", "_PUSHRAKER_CANCEL_PRINT",
+                     "_PRINT_END_NTFY", "_CANCEL_PRINT_NTFY"],
+                    ["_PRINT_END_NTFY", "_CANCEL_PRINT_NTFY"], [])]
         check("Zmod: print end through _NOTIFY TYPE=end, cancel through "
-              "_BEFORE_CANCEL_PRINT; nothing called that isn't there",
-              hooks == {"_NOTIFY": [["_PRINT_END_NTFY"], []],
+              "_BEFORE_CANCEL_PRINT, by the older names with older macros; "
+              "nothing called that isn't there",
+              hooks == {"_NOTIFY": [["_PUSHRAKER_PRINT_END"],
+                                    ["_PRINT_END_NTFY"], []],
                         "_BEFORE_CANCEL_PRINT":
-                        [["_CANCEL_PRINT_NTFY"], []]}, hooks)
+                        [["_PUSHRAKER_CANCEL_PRINT"],
+                         ["_CANCEL_PRINT_NTFY"], []]}, hooks)
         zi = read(out, "platform", "zmod", "install.sh")
         check("Zmod: install.sh links the component, includes the "
               "Moonraker part, refuses diehard's link",
@@ -276,38 +280,77 @@ def run_packaging_tests():
               "diehard-pushraker" in fi
               and 'CONF="pushraker-plugin.conf"' in fi)
 
-        # Klipper restarted only when it says nothing is printing: no
-        # answer (Moonraker still starting, a print job running) never
-        # reads as idle. Each script's own lines, against stand-ins.
+        # Klipper restarted only when the printer says it does nothing,
+        # Moonraker only when it says it isn't printing: no answer
+        # (Moonraker still starting, a printer too busy to answer in
+        # time) never reads as idle. Each script's own lines, against
+        # stand-ins.
         if shutil.which("bash"):
             pre = ('msg() { :; }; warn() { :; }; sleep() { :; }\n'
                    'sudo() { "$@"; }\n'
-                   'systemctl() { echo "RESTARTED $2"; }\n'
-                   'print_state() { printf %s "$STATE"; }\n'
-                   'curl() { [ -z "$STATE" ] || '
-                   'printf \'{"state": "%s"}\' "$STATE"; }\n'
-                   'restart_klipper=1\n')
+                   'wait_update_manager() { :; }\n'
+                   'systemctl() { [ "$1" != is-active ] || '
+                   '[ "$DOWN" != "$3" ] || return 1\n'
+                   '  [ "$1" = is-active ] || echo "RESTARTED $2"; }\n'
+                   'curl() { case "$*" in\n'
+                   '  *server/info*) printf \'{"result": {"klippy_state": '
+                   '"%s"}}\' "${KLIPPY:-ready}" ;;\n'
+                   '  *) [ -z "$STATE" ] || printf \'{"result": {"status": '
+                   '{"print_stats": {"state": "%s"}, "idle_timeout": '
+                   '{"state": "%s"}}}}\' "$STATE" "$IDLE" ;;\n'
+                   '  esac; }\n'
+                   'restart_klipper=1; restart_moonraker=1; sum=new\n'
+                   'STAMP="$WORK/stamp"\n')
             su = read(out, "platform", "flsun", "uninstall.sh")
             sy = read(out, "platform", "flsun", "sync.sh")
             parts = {
-                "uninstall.sh": su[su.index("sudo systemctl restart "
-                                            "moonraker") + 32:
+                "uninstall.sh": su[su.index("doing() {"):
                                    su.index('msg "Done.')],
-                "sync.sh": sy[sy.index('if [ "$restart_klipper" = 1 ]'):
-                              sy.index('msg "pushraker $(')],
+                "sync.sh": sy[sy.index("query() {"):
+                              sy.index("# After an update, Moonraker")]
+                + sy[sy.index('if [ "$restart_moonraker" = 1 ]'):
+                     sy.index('msg "pushraker $(')],
             }
+            both, neither = (True, True), (False, False)
             for name, part in parts.items():
-                got = {}
-                for state in ("", "printing", "paused", "standby"):
+                got, stamp = {}, {}
+                for what, env in (
+                        ("no answer", {"STATE": ""}),
+                        ("printing", {"STATE": "printing"}),
+                        ("paused", {"STATE": "paused"}),
+                        ("busy", {"STATE": "standby", "IDLE": "Printing"}),
+                        ("idle", {"STATE": "standby", "IDLE": "Ready"}),
+                        ("Klipper stopped with an error",
+                         {"STATE": "", "KLIPPY": "error"})):
                     r = subprocess.run(
-                        ["bash", "-c", pre + part], text=True,
-                        capture_output=True, env=dict(os.environ,
-                                                      STATE=state))
-                    got[state] = "RESTARTED klipper" in r.stdout
-                check(f"FLSUN {name}: Klipper restarted when idle, never "
-                      "while printing, paused or not answering",
-                      got == {"": False, "printing": False, "paused": False,
-                              "standby": True}, got)
+                        ["bash", "-ec", pre + part], text=True,
+                        capture_output=True, env=dict(
+                            dict(os.environ, IDLE="Idle", KLIPPY="",
+                                 DOWN="", WORK=work), **env))
+                    got[what] = ("RESTARTED moonraker" in r.stdout,
+                                 "RESTARTED klipper" in r.stdout)
+                    if name == "sync.sh":
+                        stamp[what] = read(work, "stamp").strip()
+                want = {"no answer": neither, "printing": neither,
+                        "paused": neither, "busy": (True, False),
+                        "idle": both, "Klipper stopped with an error":
+                        both if name == "sync.sh" else neither}
+                check(f"FLSUN {name}: Moonraker restarted unless printing, "
+                      "paused or not answering, Klipper only when idle",
+                      got == want, got)
+                if name == "sync.sh":
+                    check("...and a Moonraker that wasn't restarted is at "
+                          "the next run", {k: bool(v) for k, v
+                                           in stamp.items()}
+                          == {k: v[0] for k, v in want.items()}, stamp)
+                    r = subprocess.run(
+                        ["bash", "-ec", pre + part], text=True,
+                        capture_output=True, env=dict(
+                            os.environ, STATE="", IDLE="", KLIPPY="",
+                            DOWN="klipper", WORK=work))
+                    check("...nor is it kept from restarting where Klipper "
+                          "isn't running", "RESTARTED moonraker" in r.stdout
+                          and "RESTARTED klipper" not in r.stdout, r)
 
         # ---- every script ----
         bad = []
@@ -355,11 +398,86 @@ def run_packaging_tests():
         check("the workflow: skipped without the plugin repo, one commit "
               "and a lightweight vX.Y.Z tag per release, never a rewrite",
               "if: vars.PLUGIN_REPO != ''" in wf
-              and re.search(r'git tag "\$TAG"\n', wf) is not None
+              and re.search(r'git tag "\$TAG" "\$commit"\n', wf) is not None
               and "--force" not in wf and "push -f" not in wf)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return _failures
+
+
+def run_plugin_repo_tests():
+    """platforms.yml's steps on the plugin repo, against a local one."""
+    wf = read(ROOT, ".github", "workflows", "platforms.yml")
+    steps = [re.sub(r"(?m)^ {10}", "", m) for m in re.findall(
+        r"        run: \|\n((?:          .*\n|\n)+)",
+        wf[wf.index("- name: The plugin repo"):])]
+    work = tempfile.mkdtemp(prefix="pushraker_plugin_repo_")
+    bare = os.path.join(work, "bare.git")
+    env = dict(os.environ, TOKEN="T", PLUGIN_REPO="o/r",
+               GITHUB_REPOSITORY="o/p", GIT_CONFIG_COUNT="1",
+               GIT_CONFIG_KEY_0=f"url.{bare}.insteadOf",
+               GIT_CONFIG_VALUE_0="https://x-access-token:T@github.com/"
+                                  "o/r.git")
+
+    def git(*a):
+        return subprocess.run(["git", "-C", bare] + list(a), text=True,
+                              capture_output=True).stdout.strip()
+
+    def release(tag):
+        for d in ("plugin", "plugin-repo"):
+            shutil.rmtree(os.path.join(work, d), ignore_errors=True)
+        os.makedirs(os.path.join(work, "plugin"))
+        for name in ("VERSION", "only-" + tag):
+            with open(os.path.join(work, "plugin", name), "w") as f:
+                f.write(tag[1:])
+        for step in steps:
+            r = subprocess.run(["bash", "-e", "-c", step], cwd=work,
+                               env=dict(env, TAG=tag), text=True,
+                               capture_output=True)
+            if r.returncode:
+                return r.stderr
+        return ""
+
+    def at(branch):
+        return git("show", f"{branch}:VERSION")
+
+    def has(old, new):
+        return subprocess.run(["git", "-C", bare, "merge-base",
+                               "--is-ancestor", old, new]).returncode == 0
+    try:
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", bare],
+                       check=True)
+        # As the repo is today: one line of commits, a beta its last
+        seed = os.path.join(work, "seed")
+        subprocess.run(
+            ["bash", "-ec", f"git init -q -b main {seed}; cd {seed}; "
+             "git config user.name x; git config user.email x@example.com; "
+             "for v in 0.4.8 0.5.0b2; do echo -n $v >VERSION; "
+             "git add -A; git commit -qm $v; git tag v$v; done; "
+             f"git push -q {bare} main --tags"], check=True)
+        said = [release("v0.5.0b3")]
+        check("a pre-release: on the branch beta only; a new install (the "
+              "branch main) doesn't get it", said == [""]
+              and at("beta") == "0.5.0b3" and at("main") == "0.5.0b2"
+              and has("v0.5.0b2", "v0.5.0b3"),
+              (said, at("beta"), at("main")))
+        said = [release("v0.5.0"), release("v0.5.1b1"), release("v0.5.1b2"),
+                release("v0.5.1b2")]
+        check("a release: on both; the betas after it on beta only",
+              said == [""] * 4 and at("main") == "0.5.0"
+              and at("beta") == "0.5.1b2"
+              and git("ls-tree", "--name-only", "main").split()
+              == ["VERSION", "only-v0.5.0"],
+              (said, at("main"), at("beta")))
+        said = [release("v0.5.1")]
+        check("...and every printer can go on to the next release, from "
+              "any version, a beta too, with nothing rewritten",
+              said == [""] and at("main") == at("beta") == "0.5.1"
+              and all(has(v, "main") for v in (
+                  "v0.4.8", "v0.5.0b2", "v0.5.0b3", "v0.5.0", "v0.5.1b2")),
+              said)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def run_publish_tests():
@@ -408,6 +526,7 @@ def run_publish_tests():
 
 if __name__ == "__main__":
     run_publish_tests()
+    run_plugin_repo_tests()
     run_packaging_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

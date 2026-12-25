@@ -45,19 +45,29 @@ docker run -d --name pushraker --network host -v pushraker-data:/data \
   to `-p 8080:4665` instead. In Docker, the **Port** field on
   Pushraker's settings page can't be changed.
 - **To update,** run `docker rm -f pushraker`, then the same two
-  commands again.
+  commands again, with any options you added.
 
 ## With pip
 
-pip is the program that installs Python software. On a computer with
-Python 3.9 or newer, run:
+pip is the program that installs Python software. On a Raspberry Pi, or
+another computer with Debian or Ubuntu, copy this whole command and run
+it. The computer needs Python 3.9 or newer.
 
 ```sh
-pip install "pushraker[standalone]"
-python -m pushraker standalone
+sudo apt install -y python3-venv && \
+python3 -m venv ~/pushraker-env && \
+~/pushraker-env/bin/pip install "pushraker[standalone]" && \
+~/pushraker-env/bin/python -m pushraker standalone
 ```
 
-- The second command starts Pushraker with its own web server.
+- On a Mac or another kind of Linux, leave out the first line. On
+  Windows, use Docker.
+- The command installs Pushraker in a folder of its own,
+  `~/pushraker-env`, together with a copy of Python. Debian, Ubuntu and
+  Raspberry Pi OS don't allow pip to install software outside such a
+  folder ("externally managed environment").
+- The last line starts Pushraker with its own web server. To start
+  Pushraker later, run only that line.
   (`python -m pushraker install` is a different command: it installs
   Pushraker on a printer. See [Installation](installation.md).)
 - Your settings and Pushraker's log (`pushraker.log`) are kept in the
@@ -68,7 +78,9 @@ python -m pushraker standalone
 - Pushraker stops when you log out of the computer. To keep it running,
   run it as a service, the way you would any other program (with
   systemd on Linux, for example).
-- **To update,** run `pip install --upgrade "pushraker[standalone]"`,
+- **To update,** press **Update** in Pushraker under **Pushraker ›
+  About**. You can also run
+  `~/pushraker-env/bin/pip install --upgrade "pushraker[standalone]"`,
   then restart Pushraker.
 
 ## Adding your printers
@@ -79,7 +91,8 @@ opens on **Pushraker › Printers**.
 1. Press **Scan**. Pushraker looks for printers on your network and
    lists them under **Found printers…**. Choose your printer. If it
    isn't found, choose **Manually enter IP address**, type the printer's
-   IP address and press **Test**.
+   IP address and press **Test**. **Scan** only works when you opened
+   Pushraker at its computer's IP address, not at `localhost`.
 2. **Printer harness** chooses the harness, which is the part of
    Pushraker that knows one printer model. Leave it on **Detect
    automatically** unless Pushraker picks the wrong model. The choices
@@ -92,11 +105,16 @@ opens on **Pushraker › Printers**.
      Moonraker requires a login, and enter the API key, or the user name
      and password.
    - **Bambu Lab printers:** enter the printer's **Access code**. See
-     [Bambu Lab](printers/bambu-lab.md) for where to find it.
+     [Bambu Lab](printers/bambu-lab.md) for where to find it. If you
+     typed the IP address, enter the **Serial number** too.
 4. Press **Add printer**, then **Save & Apply**. For each new Klipper
    printer, Pushraker asks whether to add the
    [print-end macros](guide.md#print-end-macros), which let Pushraker
-   take the Print complete picture before the print head parks. For a
+   take the Print complete picture before the print head parks. After
+   adding the macros, call them from your own `PRINT_END` and
+   `CANCEL_PRINT` macros; [Print-end macros](guide.md#print-end-macros)
+   has the two lines. Without them, the picture is taken after the print
+   head has parked. For a
    Bambu Lab printer, one line in the slicer does the same; see
    [Picture before the park](printers/bambu-lab.md#picture-before-the-park).
 5. Each printer now has its own settings, under **Printers** in the

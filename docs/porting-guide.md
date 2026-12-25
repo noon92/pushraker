@@ -401,6 +401,9 @@ browser on the network gets to it. Pick the first row the survey allows:
 | d | **Moonraker's own port**: `http://<printer>:7125/server/pushraker/page` | Moonraker listens on 0.0.0.0 (`ports`) and `[authorization]` trusts the browser's network (or the user enters an API key on the page) | nothing |
 | – | none of these | no nginx you may change, Moonraker on 127.0.0.1 only | not supported without a web server: report it |
 
+The `--page-*` and `--nginx-*` options belong to `python -m pushraker
+install`; `install/install.py` has none of them.
+
 (c) and (b) need nginx to accept the change: install runs `nginx -t` first
 and puts the file back if it fails, then reloads nginx (`--nginx-test`,
 `--nginx-reload` for a firmware that runs nginx another way, e.g. `-c` with its
@@ -629,6 +632,15 @@ pre-print calibration there.
 | `time_methods`, `time_default`, `left_seconds()` | the vendor's own time-left estimate |
 | `hidden_objects`, `hint()`, `fan_catalogue()` | the template editor's object picker |
 | `lift_ceiling` | the print-end snapshot lift's Z limit |
+| `error_index_url`, `error_page(code)`, `error_index(model)` | the maker's page of error codes, its page for one code, and its page for one model when a harness covers several (the Error page button) |
+| `recovery_kind()`, `interrupted_print()`, `RESUME`, `recovery_resume()` | a firmware's own power-loss recovery: which one is there, its record of the interrupted print, and how to resume (`harnesses/flashforge`, `harnesses/flsun_t1`). `find_recovery()` calls `recovery_kind()` at Klippy ready, unless `power_loss_env_paths` is set |
+| `chamber_heaters()`, `runout_sensors()`; `find_mmu()`, `mmu_heaters` | which heaters and filament sensors are the printer's own, not an MMU's. Override `chamber_heaters()` when a `heater_generic` isn't the chamber's (`harnesses/elegoo_neptune4`) |
+| `find_model()` | the model, read from Klipper's settings at connect, where the manifest has `model_by` |
+| `app_urls` | the maker's phone app as a choice for the first button (Bambu Handy) |
+| `own_addresses()` | on the printer: network addresses that Moonraker leaves out of its list (Tailscale) |
+| `preprint_ids` | each pre-print calibration's id in templates (`job.preprint.<id>`) |
+| `msm_other` | states of the printer that aren't calibrations; every other state is then reported as one |
+| `remote_host` | standalone: the printer's address, set by Pushraker; None on the printer itself |
 | `picture_light`, `light_direct`, `light_requests()` | the light for **Turn on light for pictures** (§5.10) |
 
 ### 5.10 The light for pictures: `picture_light`, `light_requests()`
