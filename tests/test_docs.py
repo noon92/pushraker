@@ -133,7 +133,7 @@ def english(key):
 def run_page_tests():
     print("Docs: the settings page's names and defaults")
     guide = read("docs", "guide.md")
-    menu = guide.split("### The settings page")[1].split("\nSections of")[0]
+    menu = guide.split("## The settings page")[1].split("\n## ")[0]
     tabs = [english("nav.tab." + k) for k in (
         "general", "printer", "plugins", "history", "about",
         "printer_general", "buttons", "stock", "custom")]
