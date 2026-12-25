@@ -528,6 +528,11 @@
     .nt-field .nt-hint a { color: var(--accent); }
     .pr-off-all a { color: var(--accent); margin-inline-start: 8px; cursor: pointer; }
     .pr-dest-bad a { margin-inline-start: 0; }
+    .pr-bad-all { display: none; }
+    @media (max-width: 700px) {
+        .pr-many > div { display: none; }
+        .pr-many > .pr-bad-all { display: block; }
+    }
     /* Destinations: one removed is struck out until saved */
     .tb-tab.ds-gone { text-decoration: line-through; opacity: .6; }
     .tb-tab.ds-add { color: var(--accent); }
@@ -554,6 +559,8 @@
     .dn-what label.dn-grey { color: var(--muted); cursor: default; }
     .dn-what .nt-i { top: 0; flex: none; }
     .dn-rule input[type=checkbox] { flex: none; }
+    .dn-idle { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .dn-idle:empty { display: none; }
     .ds-actions { display: flex; gap: 10px; margin: 18px 0 4px; flex-wrap: wrap; }
     .ds-gone-note { color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 12px; }
     .ds-gone-note .btn-undo { margin-inline-start: 10px; }
@@ -7232,6 +7239,18 @@ window.Restore = {
             else putText(line, T('dest.js2.disabled'), { destination: name, check: a });
             return line;
         }));
+        // More than three, on a phone: one line for them all (its link
+        // opens the first; that one fixed, the next)
+        const many = bad.length > 3;
+        box.classList.toggle('pr-many', many);
+        if (!many) return;
+        const all = document.createElement('div'), first = box.querySelector('a'), a = first.cloneNode(true);
+        all.className = 'pr-bad-all';
+        a.title = bad.map(d => d.name || defaultDestName(d.type)).join(', ');
+        a.onclick = first.onclick;
+        a.onkeydown = first.onkeydown;
+        putText(all, T('dest.js2.disabled.many', { n: bad.length }), { check: a });
+        box.append(all);
     }
     function destOutline(d) {
         document.querySelectorAll('#ds-form .nt-live-bad, #ds-type.nt-live-bad').forEach(n => n.classList.remove('nt-live-bad'));
@@ -7621,8 +7640,12 @@ window.Restore = {
                 + `<span class="dn-next"></span></div>`
                 + `<div class="dn-what"><label><input type="checkbox" data-what="lower"> ${TH('dnd.js.lower')}${infoButton(T('dnd.js.lower.tip'))}</label>`
                 + `<label><input type="checkbox" data-what="faults"> ${TH('dnd.js.faults')}${infoButton(T('dnd.js.faults.tip'))}</label>`
-                + `<label><input type="checkbox" data-what="off"> <span class="dn-off-name"></span></label></div>`;
+                + `<label><input type="checkbox" data-what="off"> <span class="dn-off-name"></span></label></div><div class="dn-idle"></div>`;
             const q = sel => div.querySelector(sel);
+            // These times do nothing: why
+            const idle = () => { q('.dn-idle').textContent = !r.days.length ? T('dnd.js.nodays') : DN_WHAT.some(w => r[w]) ? '' : T('dnd.js.nowhat'); };
+            // (Disable unticked: what it had unticked is ticked again)
+            let before = { lower: r.lower || !r.faults, faults: r.faults };
             // What it does: Disable unticks and greys the other two
             const what = () => {
                 div.querySelectorAll('[data-what]').forEach(c => {
@@ -7631,6 +7654,7 @@ window.Restore = {
                     c.disabled = grey;
                     c.closest('label').classList.toggle('dn-grey', grey);
                 });
+                idle();
             };
             const times = () => {
                 const on = q('.dn-all').checked;
@@ -7650,12 +7674,15 @@ window.Restore = {
                 const x = b.dataset.day, on = !r.days.includes(x);
                 r.days = on ? r.days.concat(x) : r.days.filter(y => y !== x);
                 b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
-                put();
+                idle(); put();
             });
             div.querySelectorAll('.dn-all, .dn-from, .dn-to').forEach(c => c.onchange = () => { times(); put(); });
             div.querySelectorAll('[data-what]').forEach(c => c.onchange = () => {
                 r[c.dataset.what] = c.checked;
-                if (r.off) { r.lower = false; r.faults = false; }
+                if (r.off) {
+                    if (r.lower || r.faults) before = { lower: r.lower, faults: r.faults };
+                    r.lower = false; r.faults = false;
+                } else if (c.dataset.what === 'off') Object.assign(r, before);
                 what(); put();
             });
             q('.dn-x').onclick = () => { rules.splice(i, 1); put(); dnRender(); };
