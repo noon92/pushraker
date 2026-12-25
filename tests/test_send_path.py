@@ -1207,9 +1207,9 @@ async def test_saved_while_retried():
         c._on_printer = True
         dest = dict(
             st.new_destination("ntfy", "n"), name="Phone",
-            server="https://ntfy.example.com", do_not_disturb="mon,tue,"
-            "wed,thu,fri,sat,sun 00:00-24:00 lower")
+            server="https://ntfy.example.com")
         body = {
+            "do_not_disturb": ["daily 00:00-24:00 lower"],
             "enabled": True, "printer_url": "http://u1.home",
             "destinations": [dest], "dest_channels": {"n": "one"},
             "rows": {"error": {"enabled": True, "priority": "max",
