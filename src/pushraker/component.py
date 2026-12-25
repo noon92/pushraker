@@ -333,6 +333,7 @@ TITLES = {
     "chamber_reached": "🌡️ {name} chamber temperature reached",
     "chamber_timeout": "⚠️ {name} timed out waiting for chamber "
                        "temperature, printing anyway",
+    "chamber_off": "⚠️ {name} chamber heating turned off",
     "chamber_stalled": "⚠️ {name} chamber not heating",
     "chamber_fault": "⚠️ {name} chamber heater fault",
     "chamber_disconnected": "⚠️ {name} chamber heater disconnected",
@@ -8151,7 +8152,7 @@ class PushNotifications:
             return [self._low_row(self._sample_issue(low=True))]
         if key == "filament_change":
             name, _sid, rem, col = SAMPLE_SPOOLS[0]
-            return [dict(toolhead=self._toolhead(0), word="",
+            return [dict(toolhead=self._head_shown(0), word="",
                          status=self._loaded_status(rem, 1000.), needs="",
                          remaining=rem, full=1000., colour=col, name=name)]
         if key == "spool_switch":
@@ -14140,12 +14141,10 @@ class PushNotifications:
                                        filename, state(last, T), "Printing…",
                                        event=dict(temperature=last, target=T))
                 else:
-                    self._chamber_send("chamber_fault", "chamber_timeout",
-                                       filename, state(last, T),
-                                       "Printing below target chamber "
-                                       "temperature…", event=dict(
-                                           kind="timeout", temperature=last,
-                                           target=T))
+                    self._chamber_send(
+                        "chamber_fault", "chamber_off", filename,
+                        f"Chamber {deg(last)}, target was {deg(T)}.",
+                        event=dict(kind="off", temperature=last, target=T))
             ch["phase"] = "done"
         if ch["phase"] in ("none", "waiting") and temp is not None:
             if layer >= 1 or self._chamber_printing(ch, ps, source, now):
@@ -14474,7 +14473,7 @@ class PushNotifications:
             left)
         # The spool picture: its colour from Spoolman or the printer, the
         # amount only when Spoolman knows it
-        row = dict(toolhead=self._toolhead(ch), word="",
+        row = dict(toolhead=self._head_shown(ch), word="",
                    status=self._loaded_status(remaining,
                                               self._full_weight(spool)),
                    needs="", remaining=remaining, full=self._full_weight(spool),
@@ -16108,7 +16107,7 @@ class PushNotifications:
         spool = await self._spool(sid) if sid and self._spoolman_active() \
             else None
         name = self._spool_name(spool) or self._printer_filament(ptc, ch)
-        return dict(toolhead=self._toolhead(ch), word="Ran out.",
+        return dict(toolhead=self._head_shown(ch), word="Ran out.",
                     status="red", needs="", remaining=0., full=None,
                     colour=self._spool_colour(spool, ch), name=name)
 
@@ -17703,6 +17702,14 @@ class PushNotifications:
             return str(labels[channel])
         return i18n.t("srv.cmp.toolhead", number=channel + 1)
 
+    def _head_shown(self, channel: int) -> str:
+        """...over its spool in a picture: "" for a printer's only
+        toolhead, which has no name of its own."""
+        if len(self.printer.extruders) == 1 and not \
+                self.printer.toolhead_labels:
+            return ""
+        return self._toolhead(channel)
+
     @staticmethod
     def _spool_name(spool: Optional[Dict[str, Any]]) -> str:
         fil = (spool or {}).get("filament") or {}
@@ -18160,13 +18167,13 @@ class PushNotifications:
         lines = [f"{self._low_desc(it['ch'], it['name'], it['sid'], cap, it)}"
                  f": {left}.",
                  self._low_need_line(it) if it["need"] else ""]
-        for b in it["backups"]:
+        for n, b in enumerate(it["backups"]):
             if b.get("ace"):
-                lines.append(f"Quad Replenish is on: "
-                             f"{self._bdesc(b, cap)} is an exact match.")
+                lines.append(self._quad_line(n, self._bdesc(b, cap)))
                 continue
             lines.append(
-                f"Refill is on. Next: {self._bdesc(b, cap)}"
+                ("Then" if n else "Refill is on. Next")
+                + f": {self._bdesc(b, cap)}"
                 + (f", {b['rem']:.0f} g left" if b["rem"] > 0
                    else ", amount left unknown")
                 + f", {self._match_text(b)}.")
@@ -18179,6 +18186,12 @@ class PushNotifications:
             lines.extend(self._ace_none_lines(it["ch"]))
         lines.extend(self._blocker_lines(it))
         return self._lines(*lines)
+
+    @staticmethod
+    def _quad_line(n: int, slot: str) -> str:
+        """Quad Replenish's slot for a toolhead, the `n`th from 0."""
+        return f"Then: {slot}, an exact match." if n else \
+            f"Quad Replenish is on: {slot} is an exact match."
 
     @staticmethod
     def _match_text(b: Dict[str, Any]) -> str:
@@ -18287,13 +18300,13 @@ class PushNotifications:
             lines = [f"{desc}: {what} Needs ~{it['need']:.0f} g, "
                      f"{it['rem']:.0f} g left."]
         if it["backups"]:
-            for b in it["backups"]:
+            for n, b in enumerate(it["backups"]):
                 if b.get("ace"):
-                    lines.append(f"Quad Replenish is on: "
-                                 f"{self._bdesc(b, cap)} is an exact match.")
+                    lines.append(self._quad_line(n, self._bdesc(b, cap)))
                     continue
                 lines.append(
-                    f"Refill is on. Next: {self._bdesc(b, cap)}"
+                    ("Then" if n else "Refill is on. Next")
+                    + f": {self._bdesc(b, cap)}"
                     + (f", {b['rem']:.0f} g left" if b["rem"] > 0
                        else ", amount left unknown")
                     + f", {self._match_text(b)}." + (
@@ -18352,7 +18365,7 @@ class PushNotifications:
 
     def _issue_row(self, it: Dict[str, Any]) -> Dict[str, Any]:
         slot = (it.get("mmu") or {}).get("slot") or {}
-        row = dict(toolhead=slot.get("label") or self._toolhead(it["ch"]),
+        row = dict(toolhead=slot.get("label") or self._head_shown(it["ch"]),
                    word=i18n.t({"red": "srv.pic.short",
                                 "orange": "srv.pic.close",
                                 "unknown": "srv.pic.amount"}[it["status"]]),
@@ -19434,8 +19447,9 @@ class PushNotifications:
     def _ace_next_lines(self, ch: int, runs_out: str) -> List[str]:
         nxt = self._ace_candidates(ch)
         if nxt:
-            return [f"Next: {self._bdesc(b)}, an exact match."
-                    for b in self._ace_backups(ch)]
+            return [f"{'Then' if n else 'Next'}: {self._bdesc(b)}, an "
+                    "exact match."
+                    for n, b in enumerate(self._ace_backups(ch))]
         none = self._ace_none_lines(ch)
         if none:
             none[-1] = none[-1].rstrip(".") + f": {runs_out}"

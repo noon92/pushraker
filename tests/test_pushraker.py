@@ -1745,7 +1745,7 @@ async def test_filament_alerts():
           "Toolhead 1 (X PLA, spool #10): not enough filament. Needs ~120 g, "
           "100 g left.\nRefill is on. Next: Toolhead 2 (X PLA, spool #20), "
           "24 g left, an exact match. This print also needs ~20 g from it.\n"
-          "Refill is on. Next: Toolhead 3 (X PLA, spool #30), 300 g left, an "
+          "Then: Toolhead 3 (X PLA, spool #30), 300 g left, an "
           "exact match.\nTogether 404 g: enough for this print." in body,
           body)
     check("...orange says may be insufficient",
@@ -2324,7 +2324,7 @@ async def test_ace():
     check("...naming the slot, the toolhead and the next slots",
           "ACE 1 slot 4 (Generic PLA), feeding Toolhead 4, has run out."
           in body and "Next: ACE 1 slot 2 (Generic PLA), an exact match."
-          in body and "Next: ACE 1 slot 3 (Generic PLA)" in body, body)
+          in body and "Then: ACE 1 slot 3 (Generic PLA)" in body, body)
     check("...with a spool picture", log and log[0].get("attach"))
     await c._on_status_update({"ace": {"aces": STATE["ace"]["aces"]}}, 0)
     await asyncio.sleep(0.3)
@@ -2414,10 +2414,12 @@ async def test_ace():
         body = log[0]["body"] if log else ""
         lines = body.splitlines()
         ace_at = next((i for i, l in enumerate(lines)
-                       if l.startswith("Quad Replenish is on: ACE 1 slot 1")),
+                       if l.startswith("Quad Replenish is on: ACE 1 slot 1"
+                                       if first else "Then: ACE 1 slot 1")),
                       -1)
         th_at = next((i for i, l in enumerate(lines)
-                      if l.startswith("Refill is on. Next: Toolhead 1")), -1)
+                      if l.startswith("Then: Toolhead 1" if first else
+                                      "Refill is on. Next: Toolhead 1")), -1)
         check(f"forecast lists the ACE slots and the toolhead "
               f"(quad_first={first})",
               ace_at >= 0 and th_at >= 0

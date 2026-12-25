@@ -139,14 +139,15 @@ OLD_TEXTS: Dict[str, Dict[str, Tuple[str, ...]]] = {
         "contents": (
             "fbcc87d2152bd277",)},
     "chamber_fault": {
+        "title": (
+            "fc6b2d071a48b790",),
         "contents": (
-            "887d5610e145c1a5", "db0a88c37c984755",)},
+            "887d5610e145c1a5", "db0a88c37c984755", "f2966f2b3728455b",)},
     "complete": {
         "title": (
             "55b006a63b1279df",),
         "contents": (
-            "192fe62c2589a744", "0132dbbd6754ee88",
-            "817c5a607e7ebe23",)},
+            "192fe62c2589a744", "0132dbbd6754ee88", "817c5a607e7ebe23",)},
     "driver_hot": {
         "contents": (
             "8072f703ae3e7adb",)},
@@ -164,10 +165,10 @@ OLD_TEXTS: Dict[str, Dict[str, Tuple[str, ...]]] = {
         "title": (
             "2579de4dfb6c55a0",),
         "contents": (
-            "77e495aa4b8e4b62",)},
+            "77e495aa4b8e4b62", "cdfb831d8e91e3d1",)},
     "filament_short": {
         "contents": (
-            "24dadf8556404f0c",)},
+            "24dadf8556404f0c", "b69ae89886da6af4",)},
     "first_layer": {
         "contents": (
             "5d0e0ecf532db5f1",)},
@@ -209,7 +210,12 @@ OLD_TEXTS: Dict[str, Dict[str, Tuple[str, ...]]] = {
             "ea7948362000d3fb",)},
     "slot_empty": {
         "title": (
-            "4dd8d77fd8c68417",)},
+            "4dd8d77fd8c68417",),
+        "contents": (
+            "2630c5c621ff4e86",)},
+    "spool_switch": {
+        "contents": (
+            "a0d3febb98ce94db",)},
     "started": {
         "title": (
             "a01ca81f6b9f1c05",),
