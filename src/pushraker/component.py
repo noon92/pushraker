@@ -9896,6 +9896,11 @@ class PushNotifications:
 
     async def _on_remote(self, event: str = "", **_kw: Any) -> None:
         if event in ("complete", "cancelled"):
+            if self._job_done_sent:
+                # A CANCEL_PRINT that runs PRINT_END: both hooks report.
+                # (_hook_mid_print clears it for one that came mid-print)
+                self._skip(event, "already reported by the print hook")
+                return
             self._job_done_sent = True
             at = self._reading()
             state = await self._query({"print_stats": None})
