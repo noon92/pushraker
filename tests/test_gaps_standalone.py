@@ -217,7 +217,7 @@ async def test_selfupdate():
         async def newest(*a):
             return {"latest": "99.0.0"}
 
-        async def pip(version):
+        async def pip(version, standalone=False):
             pips.append(version)
             await asyncio.wait_for(gate.wait(), 5)
             if len(pips) == 1:

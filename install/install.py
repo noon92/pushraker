@@ -95,7 +95,7 @@ PAGE_SHORT = "/pushraker"     # the same page, where Moonraker serves it
 # A start that finds "trying" follows one that didn't get there: the
 # version before is put back. install.py says when an update works; when
 # nobody watches (a restart after a print), it has PROVEN seconds of a
-# running Moonraker to prove it. Python 3.7, and nothing here may keep
+# running Moonraker to prove it, or until Moonraker stops on purpose. Python 3.7, and nothing here may keep
 # Pushraker from loading.
 LOADER = '''# Pushraker: Moonraker loads components from this folder; this file hands
 # over to Pushraker's own folder. Written by Pushraker's install.py.
@@ -199,6 +199,22 @@ def ours():
             if n == "pushraker" or n.startswith("pushraker.")]
 
 
+def on_close(part):
+    """Moonraker stopping on purpose while the update runs: it works too
+    (a crash or a power cut doesn't come by here)."""
+    close = getattr(part, "close", None)
+    if close is None:
+        return
+
+    def closing(*args, **kwargs):
+        try:
+            confirm()
+        except Exception as e:
+            logging.info("[pushraker] update: %s", e)
+        return close(*args, **kwargs)
+    part.close = closing
+
+
 def load(config):
     if LIB not in sys.path:
         sys.path.append(LIB)
@@ -238,6 +254,7 @@ def load_component(config):
         try:
             asyncio.get_event_loop().call_later(PROVEN, lambda: (
                 threading.Thread(target=confirm, daemon=True).start()))
+            on_close(part)
         except Exception as e:
             logging.info("[pushraker] update: %s", e)
     return part
@@ -1111,7 +1128,14 @@ def back_to_before(m, names, version, was_loaded, need_klippy):
         try:
             names["put_state"]("undo")
         except OSError:
-            pass        # (a full disk: "trying" is undone as well)
+            # (a full disk: over the word that is there. Moonraker
+            # stopping would otherwise say that the update works)
+            try:
+                with open(names["STATE"], "r+") as f:
+                    f.write("undo")
+                    f.truncate()
+            except OSError:
+                pass
     kept = f"Pushraker {version} didn't work. "
     if not restart_idle(m, rescue=True):
         raise Stop(kept + "The version before is put back when Moonraker "

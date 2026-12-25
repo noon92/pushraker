@@ -16428,6 +16428,13 @@ msgstr "Daq mI': rav 1, 'aqroS {max}"
 #. Standalone, Pushraker › Tailscale tab: an error message.
 # Machine translated.
 #, fuzzy
+msgctxt "srv.host.ts.part"
+msgid "Not changed for {printers}: {error}"
+msgstr "{printers}: choHlu'be': {error}"
+
+#. Standalone, Pushraker › Tailscale tab: an error message.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.host.ts.none"
 msgid "Pushraker can't reach Tailscale on this computer"
 msgstr "De'wI'vamDaq Tailscale SIchlaHbe' Pushraker"
@@ -19467,6 +19474,13 @@ msgstr "pagh ngaq: Moonraker rarwI' motlh (Klipper)"
 msgctxt "srv.upd.odd"
 msgid "PyPI gave an odd version: {version}"
 msgstr "Segh taQ nobpu' PyPI: {version}"
+
+#. Pushraker › About, after Update: why the new version isn't there. {why} is a program's own message, in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.upd.failed"
+msgid "Not updated to {version}: {why}"
+msgstr "{version} jomlu'be': {why}"
 
 #. An error while Pushraker checks for or installs its own update: pip is the program that installs it.
 # Machine translated.

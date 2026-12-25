@@ -186,7 +186,7 @@ def main():
 
     code = open(su.__file__).read()
     check("programs it starts run at low priority",
-          code.count("**lowprio.started()") == 2)
+          code.count("**lowprio.started()") == 3)
 
 
 if __name__ == "__main__":
