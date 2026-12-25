@@ -165,8 +165,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Destination types, in every list** (decided 25 Dec): the popular
   ones first (Discord, Email, Home Assistant, ntfy, Telegram, Webhook),
   then the rest, each alphabetical; **Other** always last. A type's limit
-  ("Free accounts: up to 500 notifications per month.") is in red
-  directly under the Type drop-down.
+  ("Text only: Bark can't be sent a picture from a printer.") is in red
+  directly under the Type drop-down. Rocket.Chat, Mattermost and
+  Pushbullet aren't offered (decided 25 Dec).
 - **A destination not fully set up is saved as it is** (decided 20 Dec):
   its missing or wrong fields outlined red, red text above the buttons
   ("Destination Email disabled, check configuration", the link opening
@@ -398,6 +399,12 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   or discarded.
 - **Progress as one message** (decided 25 Dec): the picture is a new one
   with every update, with the light for pictures too.
+- **Load example** (decided 25 Dec): a drop-down beside + Add custom
+  notification, ten ready-made ones (examples.py) that open the editor
+  unsaved, as + Add does. They are there to teach too: short conditions,
+  a comment first that says what to change. One that needs something the
+  printer lacks is greyed out, with why. Each is proved by a print that
+  sends it and one that doesn't (tests/test_examples.py).
 - **A notification's own buttons** (decided 24 Dec): directly under the
   preview's black box, one line: **Buttons** and its **?** at the left
   (Image's text size) and one drawn arrow over the middle drop-down;

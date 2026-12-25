@@ -31,7 +31,7 @@ from typing import (Any, Callable, Dict, List, Optional, Sequence, Set,
                     Tuple)
 from urllib.parse import quote, urlparse
 
-from . import i18n, old_defaults, services
+from . import examples, i18n, old_defaults, services
 from . import mute as mutemod
 from . import maintenance
 from . import updates as updmod
@@ -1147,15 +1147,13 @@ def _dnd_level(service: str, priority: str) -> Any:
         return priority in TELEGRAM_SILENT
     if service in ("discord", "discord_dm"):
         return (priority in TELEGRAM_SILENT, priority in DISCORD_PING)
-    if service in ("slack", "rocketchat"):      # a mention, or none
+    if service == "slack":          # a mention, or none
         return priority in ("high", "max")
-    if service == "mattermost":     # urgent, important, or neither
-        return priority if priority in ("high", "max") else ""
     if service == "matrix":
         return priority in ("min", "low")
     if service == "bark":
         return {"min": 0, "low": 0, "default": 1}.get(priority, 2)
-    if service in ("signal", "pushbullet", services.OTHER):
+    if service in ("signal", services.OTHER):
         return ""
     return priority
 
@@ -1218,6 +1216,8 @@ class Env:
                     address isn't set
       known         the printer has said what it is since Pushraker started:
                     False while it's off (time_default is then not its own)
+      chamber       its chamber sensor, as the printer names it (Load
+                    example); "": none
       app_urls      the maker's app as UI link choices: [{"menu": Fill
                     in's entry, "button": the notification button's name,
                     "url"}] (one per phone system)
@@ -1241,8 +1241,9 @@ class Env:
                  fault_codes: Optional[Dict[str, str]] = None,
                  own_spools: bool = False,
                  spool_notes: Optional[Dict[str, str]] = None,
-                 known: bool = True) -> None:
+                 known: bool = True, chamber: str = "") -> None:
         self.known = known
+        self.chamber = chamber
         # The printer itself knows what is left on its spools (a Bambu Lab
         # printer's AMS), and what its two notifications need, for their
         # rows; empty: nothing there to know it now, the rows aren't shown
@@ -7828,6 +7829,7 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
                       for t in TEMPLATES],
         "title_max": TITLE_MAX, "contents_max": CONTENTS_MAX,
         "custom_default": CUSTOM_DEFAULT, "custom_max": CUSTOM_MAX,
+        "custom_examples": examples.examples(env.chamber, env.known),
         # A new install's (the Stock notifications tab's guide card)
         "filament_default": {k: defaults()[k] for k in (
             "filament_low_percent", "filament_low_grams", "filament_unknown")},
