@@ -46,9 +46,12 @@ buttons, updated as you type. Under the preview you choose what each
   editor, puts the default back.
 - Pushraker stores only what you change. Everything else follows
   Pushraker's defaults, including improved defaults in later versions.
-- **Install CodeMirror** adds a better text editor to the editing
-  fields, with line numbers, colours and autocomplete. CodeMirror is a
-  free code-editing component; it is a download of about 330 KB.
+- **Install CodeMirror**, above **Contents**, adds a better text editor to
+  the editing fields, with line numbers, colours and autocomplete. It is
+  installed at once, and what you have typed stays. It is one of
+  Pushraker's [plugins](plugins.md#codemirror): turn it off, update it or
+  uninstall it in **Plugins and harnesses**. The link is gone once it is
+  installed.
 
 ### Set preview conditions
 

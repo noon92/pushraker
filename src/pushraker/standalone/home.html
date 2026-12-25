@@ -2323,6 +2323,9 @@ async function ready(why, warned) {
     return true;
 }
 window.PushrakerHome = {anyChange, apply, fieldsOk, ready, warnings, pluginsWait: () => pxPending.length > 0, discard, loadPlugins, unhookSteps,
+    // Installed or turned on from the notification editor, at once: not
+    // left waiting for Save & Apply too
+    pluginDone: did => { if (pxPending.some(did)) { pxPending = pxPending.filter(a => !did(a)); dirty(); } loadPlugins(); },
     removing: () => new Set(removing), printers: () => state.printers,
     // The address as typed ("" none), null while it isn't one (or not read)
     ownAddress: () => !state || !('address' in state) || addrError(el('hm-own-addr').value) ? null : el('hm-own-addr').value.trim(),

@@ -843,8 +843,6 @@
     .nt-live-msg { color: var(--error); font-size: 12px; margin-inline-start: 8px; }
     .nt-field > .nt-live-msg { display: block; margin: 4px 0 0; }
     #nt-stored-error { border-color: var(--error); }
-    .pr-cm .pr-console { height: auto; min-height: 0; max-height: 200px; margin: 12px 0 0; display: none; }
-    .pr-cm .pr-console.on { display: block; }
     .pr-data h3 { font-size: 18px; margin-bottom: 10px; }
     .pr-modes { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 14px; }
     .pr-lblrow { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
@@ -876,14 +874,12 @@
     .nt-mini { min-height: 0; padding: 2px 9px; font-size: 12px; margin-inline-start: 6px; vertical-align: baseline; }
     .pr-cm .pr-modal-box { max-width: 520px; }
     .pr-cm p { font-size: 14px; line-height: 1.45; color: var(--text); margin-bottom: 10px; }
-    .pr-cm table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; font-size: 13px; }
-    .pr-cm td { padding: 5px 0; border-bottom: 1px solid #333; color: var(--text); }
-    .pr-cm td:first-child { color: var(--muted); width: 42%; }
-    .pr-cm .pr-note { font-size: 12px; }
+    .pr-cm p.pr-note { font-size: 13px; color: var(--muted); }
+    .pr-cm .pr-note a { color: var(--accent); }
+    #pr-cm-bar { width: 180px; height: 8px; accent-color: var(--accent); vertical-align: middle; }
     .pr-cm .pr-buttons { justify-content: flex-start; gap: 12px; margin-top: 14px; }
     .pr-cm .pr-buttons .btn { margin-inline-start: 0; }
-    .pr-cm .pr-cm-msg { font-size: 13px; margin-top: 10px; min-height: 18px; color: var(--text); }
-    .pr-cm .pr-cm-msg.err { color: var(--error); }
+    .pr-cm p.pr-cm-msg { color: var(--error); }
     .btn-remove { background: #c62828; color: #fff; border: none; }
     .btn-remove:hover { background: #d32f2f; }
     .pr-modes label { display: inline-flex; gap: 6px; align-items: center; color: #fff; cursor: pointer; font-size: 14px; }
@@ -2034,7 +2030,7 @@
                 </div>
                 <div class="pr-lbl" id="pr-title-lbl">[[t:edit.title]]</div>
                 <textarea class="nt-input pr-code" id="pr-t-title" aria-labelledby="pr-title-lbl" rows="1" spellcheck="false" autocomplete="off"></textarea>
-                <div class="pr-lblrow"><div class="pr-lbl" id="pr-contents-lbl">[[t:edit.contents]]</div><span class="pr-lbltools"><button type="button" class="pr-link pr-objbtn" id="pr-obj-open">[[t:edit.objects.open]]</button><span><span class="pr-rec" id="pr-cm-rec">[[t:edit.cm.recommended]] </span><button type="button" class="pr-link" id="pr-cm-link">[[t:edit.cm.install]]</button></span></span></div>
+                <div class="pr-lblrow"><div class="pr-lbl" id="pr-contents-lbl">[[t:edit.contents]]</div><span class="pr-lbltools"><button type="button" class="pr-link pr-objbtn" id="pr-obj-open">[[t:edit.objects.open]]</button><span id="pr-cm-tool"><span class="pr-rec" id="pr-cm-rec">[[t:edit.cm.recommended]] </span><button type="button" class="pr-link" id="pr-cm-link">[[t:edit.cm.install]]</button></span></span></div>
                 <textarea class="nt-input" id="pr-data-text" aria-labelledby="pr-contents-lbl" spellcheck="false" autocomplete="off"></textarea>
                 <div id="pr-cm-host"></div>
                 <div class="pr-data-err" id="pr-data-err" style="display:none"></div>
@@ -2121,21 +2117,14 @@
     </div>
 </div>
 
-<div class="pr-modal pr-cm" id="pr-cm" role="dialog" aria-labelledby="pr-cm-title">
+<div class="pr-modal pr-cm" id="pr-cm" data-esc="pr-cm-no" role="dialog" aria-labelledby="pr-cm-title">
     <div class="pr-modal-box">
         <h3 id="pr-cm-title"></h3>
         <p>[[t:edit.cm.text]]</p>
-        <table>
-            <tr><td>[[t:edit.cm.size]]</td><td id="pr-cm-size"></td></tr>
-            <tr><td>[[t:edit.cm.storage]]</td><td id="pr-cm-free"></td></tr>
-            <tr><td>[[t:edit.cm.version]]</td><td id="pr-cm-version"></td></tr>
-            <tr><td>[[t:edit.cm.licence]]</td><td>MIT (<a id="pr-cm-licence" target="_blank">[[t:edit.cm.licence.text]]</a>)</td></tr>
-            <tr><td>[[t:edit.cm.project]]</td><td><a href="https://codemirror.net/" target="_blank">codemirror.net</a></td></tr>
-        </table>
-        <p class="pr-note">[[t:edit.cm.note]]</p>
-        <div class="pr-buttons" id="pr-cm-buttons"></div>
-        <div class="pr-cm-msg" id="pr-cm-msg"></div>
-        <div class="pr-console" id="pr-cm-log"></div>
+        <p class="pr-note"><span id="pr-cm-size"></span><a id="pr-cm-licence" target="_blank" rel="noopener">[[t:edit.cm.licence]]</a> · <a href="https://codemirror.net/" target="_blank" rel="noopener">codemirror.net</a></p>
+        <p id="pr-cm-going" hidden><progress id="pr-cm-bar" max="100" value="0" aria-labelledby="pr-cm-title"></progress> <span id="pr-cm-pct"></span></p>
+        <p class="pr-cm-msg" id="pr-cm-msg" role="alert" hidden></p>
+        <div class="pr-buttons"><button type="button" class="btn btn-save" id="pr-cm-yes"></button><button type="button" class="btn btn-secondary" id="pr-cm-no"></button></div>
     </div>
 </div>
 
@@ -5978,6 +5967,7 @@ window.Restore = {
         testSaid('', true);
         previewOf = '';
         try {
+            await cmRefresh();
             await mountEditor();
             fillEditor();
             activeField = isCustom(key) && !editing.when ? 'when' : 'contents';
@@ -6201,15 +6191,16 @@ window.Restore = {
         ti.addEventListener(ev, updateJinjaPane);
     });
 
-    // -- CodeMirror: line numbers, colours and autocomplete in the
-    // contents, when installed (on request, from the dialog)
+    // -- The CodeMirror plugin: line numbers, colours and autocomplete in
+    // the contents. Managed in the list of plugins; from here it is only
+    // installed or turned on (the link above Contents, gone once it is)
     let cmStatus = null;
-    const kb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.round(n / 1e3) + ' KB';
     async function cmRefresh() {
         try { cmStatus = await api('/server/pushraker/codemirror'); } catch (e) { cmStatus = null; }
-        el('pr-cm-link').textContent = cmStatus && cmStatus.installed ? T('edit.js1.cm.manage') : T('edit.js1.cm.install');
-        el('pr-cm-link').style.display = cmStatus ? '' : 'none';
-        el('pr-cm-rec').style.display = cmStatus && !cmStatus.installed ? '' : 'none';
+        const to = !cmStatus || cmStatus.installed ? '' : cmStatus.off ? 'enable' : 'install';
+        el('pr-cm-link').textContent = to === 'enable' ? T('edit.js1.cm.enable') : T('edit.js1.cm.install');
+        el('pr-cm-tool').style.display = to ? '' : 'none';
+        el('pr-cm-rec').style.display = to === 'install' ? '' : 'none';
         return cmStatus;
     }
     async function cmLoad() {
@@ -6272,6 +6263,8 @@ window.Restore = {
     }
     async function mountEditor() {
         const host = el('pr-cm-host');
+        // (turned off or uninstalled since: the plain boxes)
+        if (cmStatus && !cmStatus.installed) unmountEditor();
         if (cmView) return;
         if (!cmStatus || !cmStatus.installed || !(await cmLoad())) {
             ta.style.display = '';
@@ -6290,7 +6283,7 @@ window.Restore = {
                         if (u.focusChanged && u.view.hasFocus) { activeField = 'contents'; updateJinjaPane(); }
                     })
         ];
-        cmView = new C.EditorView({ parent: host, state: C.EditorState.create({ doc: ta.value, extensions: cmExt }) });
+        cmView = new C.EditorView({ parent: host, state: C.EditorState.create({ doc: ta.value, selection: { anchor: ta.selectionStart }, extensions: cmExt }) });
         cmView.pushrakerExt = cmExt;
         ta.style.display = 'none';
         // When: an expression on its own (no {{ }}), with the same colours
@@ -6326,52 +6319,64 @@ window.Restore = {
             el('pr-when').style.display = '';
         }
     }
-    function cmDialog() {
+    function cmOpen(error) {
         const st = cmStatus || {};
-        el('pr-cm-title').textContent = st.installed ? T('edit.js1.cm.title_manage') : T('edit.js1.cm.title_install');
-        el('pr-cm-size').textContent = '~' + kb(st.size || 0);
-        el('pr-cm-free').textContent = st.free != null ? T('edit.js1.cm.free', { free: kb(st.free), total: kb(st.total) }) : T('edit.js1.cm.free_unknown');
-        el('pr-cm-version').textContent = T('edit.js1.cm.version', { version: st.version || '', pushraker: st.pushraker || '' });
+        el('pr-cm-title').textContent = st.off ? T('edit.js1.cm.enable') : T('edit.js1.cm.install');
+        el('pr-cm-size').textContent = st.off || !st.size_text ? '' : st.size_text + ' · ';
         el('pr-cm-licence').href = st.licence_url || 'https://codemirror.net/';
-        el('pr-cm-buttons').innerHTML = st.installed
-            ? '<button type="button" class="btn btn-secondary" id="pr-cm-update">' + TH('edit.js1.cm.check') + '</button><button type="button" class="btn btn-remove" id="pr-cm-remove">' + TH('edit.js1.cm.remove') + '</button><button type="button" class="btn btn-secondary" id="pr-cm-close">' + TH('edit.js1.cm.close') + '</button>'
-            : '<button type="button" class="btn btn-save" id="pr-cm-install">' + TH('edit.js1.cm.install_yes') + '</button><button type="button" class="btn btn-secondary" id="pr-cm-close">' + TH('edit.js1.cm.close') + '</button>';
-        const msg = (text, err) => { el('pr-cm-msg').textContent = text; el('pr-cm-msg').classList.toggle('err', !!err); };
-        const log = el('pr-cm-log');
-        const run = async (action, busy) => {
-            el('pr-cm-buttons').querySelectorAll('button').forEach(b => { b.disabled = true; });
-            msg(busy);
-            log.classList.add('on');
-            log.innerHTML = `<div>${esc(busy)}</div>`;
-            let r = null;
-            try { r = await api('/server/pushraker/codemirror', 'POST', { action }); } catch (e) { r = { error: e.message }; }
-            log.innerHTML = ((r && r.log) || []).map(l => `<div>${esc(l)}</div>`).join('') +
-                (r && r.error ? `<div class="err">${slots(TH('edit.js1.cm.error'), { error: esc(r.error) })}</div>` : `<div class="ok">${TH('edit.js1.cm.done')}</div>`);
-            await cmRefresh();
-            cmDialog();
-            if (r && r.error) { msg(T('edit.js1.cm.failed'), true); return; }
-            if (action === 'remove') { unmountEditor(); msg(T('edit.js1.cm.removed')); }
-            else if (action === 'install') { if (editing) { await mountEditor(); field('contents').set(editing.contents); } msg(T('edit.js1.cm.installed')); }
-            else msg(r && r.up_to_date ? T('edit.js1.cm.latest') : T('edit.js1.cm.updated'));
-        };
-        el('pr-cm-close').onclick = () => el('pr-cm').classList.remove('open');
-        if (el('pr-cm-install')) el('pr-cm-install').onclick = () => run('install', T('edit.js1.cm.installing'));
-        if (el('pr-cm-update')) el('pr-cm-update').onclick = () => run('update', T('edit.js1.cm.checking'));
-        if (el('pr-cm-remove')) el('pr-cm-remove').onclick = async () => {
-            el('pr-cm').classList.remove('open');
-            const yes = await confirmDanger(T('edit.js1.cm.off_title'), T('edit.js1.cm.off_text'), T('edit.js1.cm.off_yes'));
-            el('pr-cm').classList.add('open');
-            if (yes) run('remove', T('edit.js1.cm.removing'));
-        };
+        el('pr-cm-yes').textContent = st.off ? T('edit.js1.cm.enable_yes') : T('edit.js1.cm.install_yes');
+        cmSay(error);
         el('pr-cm').classList.add('open');
+    }
+    // Under way (its bar, and Close: it goes on without the window), or not
+    function cmSay(error, going) {
+        el('pr-cm-msg').textContent = error || '';
+        el('pr-cm-msg').hidden = !error;
+        el('pr-cm-going').hidden = !going;
+        el('pr-cm-bar').value = 0;
+        el('pr-cm-pct').textContent = '0%';
+        el('pr-cm-yes').disabled = !!going;
+        el('pr-cm-no').textContent = going ? T('edit.js1.cm.close') : T('edit.js1.cm.cancel');
+    }
+    // At once, not at Save & Apply: the editor stays as it is, and its
+    // boxes become CodeMirror's with what is typed in them
+    async function cmGo() {
+        const action = cmStatus && cmStatus.off ? 'enable' : 'install';
+        cmSay('', action === 'install');
+        el('pr-cm-link').disabled = el('pr-cm-yes').disabled = true;
+        const poll = action === 'install' && setInterval(async () => {
+            let st = null;
+            try { st = await api('/server/pushraker/codemirror'); } catch (e) { return; }
+            if (!st || st.downloading == null) return;
+            el('pr-cm-bar').value = Math.max(el('pr-cm-bar').value, Math.round(st.downloading * 100));
+            el('pr-cm-pct').textContent = el('pr-cm-bar').value + '%';
+        }, 400);
+        let error = '';
+        try {
+            const d = await api('/server/pushraker/extensions', 'POST', { action, id: 'codemirror', on: true });
+            error = (d && d.error) || '';
+        } catch (e) { error = e.message; }
+        clearInterval(poll);
+        el('pr-cm-link').disabled = false;
+        await cmRefresh();
+        if (error) { cmOpen(error); return; }
+        el('pr-cm').classList.remove('open');
+        if (editing) { await mountEditor(); editorChanged(); }
+        // The list of plugins: as it is now, with nothing left to do there
+        const did = q => q.id === 'codemirror' && ['install', 'enable'].includes(q.action);
+        if (window.PushrakerHome) { window.PushrakerHome.pluginDone(did); return; }
+        if (queued.some(did)) { queued = queued.filter(q => !did(q)); markDirty(); }
+        if (pxLoaded) loadPlugins();
     }
     el('pr-cm-link').onclick = async () => {
         await cmRefresh();
-        el('pr-cm-msg').textContent = '';
-        el('pr-cm-log').classList.remove('on');
-        cmDialog();
+        if (!cmStatus) return;
+        if (cmStatus.installed) { await mountEditor(); return; }
+        if (cmStatus.off) cmGo(); else cmOpen();
     };
-    el('pr-cm').onclick = e => { if (e.target === el('pr-cm')) el('pr-cm').classList.remove('open'); };
+    el('pr-cm-yes').onclick = cmGo;
+    el('pr-cm-no').onclick = () => el('pr-cm').classList.remove('open');
+    el('pr-cm').onclick = e => { if (e.target === el('pr-cm')) el('pr-cm-no').click(); };
 
     // A row is dimmed where it sends nothing; "no push" where none of its
     // destinations is a push service (its priority does nothing)
@@ -7618,7 +7623,6 @@ window.Restore = {
     document.addEventListener('keydown', e => {
         if (e.key !== 'Escape' || e.defaultPrevented) return;
         closeFill();
-        if (el('pr-cm').classList.contains('open')) el('pr-cm').classList.remove('open');
     });
 
     function updatePublicWarning() {

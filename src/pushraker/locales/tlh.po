@@ -6628,61 +6628,19 @@ msgctxt "edit.objects.close"
 msgid "Close"
 msgstr "yISoQmoH"
 
-#. The box "Install CodeMirror". CodeMirror and Jinja (the language of templates) are names: don't translate.
+#. The box "Install CodeMirror", in the notification editor. CodeMirror is a name: don't translate. Stripped-down: most of its own functions were left out.
 # Machine translated.
 #, fuzzy
 msgctxt "edit.cm.text"
-msgid "CodeMirror is a code editor for web pages. It replaces the template text box with one that has line numbers, colours for Jinja (values, tags, comments) and autocomplete for every value, filter and Jinja word. Templates work the same without it."
-msgstr "web navmeyvaD ngoq choHwI' 'oH CodeMirror'e'. chovnatlh mu' 'aplo' qa' 'ej mu'tlhegh mI'mey, Jinja rItlhmey (De', per, QIn) je 'ang; Hoch De', Hoch filter, Hoch Jinja mu' je rInmoH nIteb. CodeMirror Hutlhchugh vay', Qaptaj Dobbe': rap chovnatlhmey."
+msgid "CodeMirror is a better text editor, with line numbers, colours and autocomplete. This is a stripped-down version of it, made for Pushraker: it has only what the notification editor needs."
+msgstr "ghItlhwI' QaQ law' 'oH CodeMirror'e': tlhegh mI'mey, nguvmey, mu' chupwI' je ghaj. machqu' chovnatlhvam, Pushraker-vaD chenmoHlu'pu': ghum choHwI' poQbogh Dochmey neH ngaS."
 
-#. The box "Install CodeMirror": label in a table: how big the download is.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.cm.size"
-msgid "Size"
-msgstr "De' mI'"
-
-#. The box "Install CodeMirror": label in a table: the free space on the printer.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.cm.storage"
-msgid "Printer storage"
-msgstr "chenmoHwI' polmeH Daq"
-
-#. The box "Install CodeMirror": label in a table.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.cm.version"
-msgid "Version"
-msgstr "Segh"
-
-#. The box "Install CodeMirror": label in a table. After it: "MIT (text)".
+#. The box "Install CodeMirror", in the notification editor. A link to the licence's text. MIT is its name.
 # Machine translated.
 #, fuzzy
 msgctxt "edit.cm.licence"
-msgid "Licence"
-msgstr "chaw'"
-
-#. The box "Install CodeMirror": the link in "MIT (text)": it opens the licence's text.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.cm.licence.text"
-msgid "text"
-msgstr "mu'mey"
-
-#. The box "Install CodeMirror": label in a table: the project's website follows.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.cm.project"
-msgid "Project"
-msgstr "jInmol"
-
-#. The box "Install CodeMirror": a note under the table. A checksum proves the file is the right one.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.cm.note"
-msgid "Downloaded from Pushraker's release on GitHub and checked against the checksum this Pushraker version expects. Upgrading Pushraker updates it too. Removable at any time. Safe during a print job."
-msgstr "GitHubDaq Pushraker Seghvo' lI'lu' 'ej 'olmeH mI' pIHbogh Pushraker Seghvam lo'taHvIS 'ollu'. Pushraker chu'moHlu'DI', CodeMirror chu'moHlu' je. reH DateqlaH. chenmoHtaHvIS Qobbe'."
+msgid "MIT licence"
+msgstr "MIT chaw'"
 
 #. Title of the box asked after Reset in the notification editor. A ⚠️ comes before it.
 # Machine translated.
@@ -7604,13 +7562,6 @@ msgstr "tIwoD"
 #. Notification editor: a link under the Contents box. CodeMirror is a program, an editor with colours: don't translate.
 # Machine translated.
 #, fuzzy
-msgctxt "edit.js1.cm.manage"
-msgid "Manage CodeMirror"
-msgstr "CodeMirror yISeH"
-
-#. Notification editor: a link under the Contents box. CodeMirror is a program, an editor with colours: don't translate.
-# Machine translated.
-#, fuzzy
 msgctxt "edit.js1.cm.install"
 msgid "Install CodeMirror"
 msgstr "CodeMirror yIjom"
@@ -7664,55 +7615,6 @@ msgctxt "edit.js1.auto.timezone"
 msgid "times in this zone"
 msgstr "poH mIchvam lo' repmey"
 
-#. Title of the window about CodeMirror (an editor with colours: don't translate the name), when it is installed.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.title_manage"
-msgid "Manage CodeMirror"
-msgstr "CodeMirror yISeH"
-
-#. Title of the window about CodeMirror (an editor with colours: don't translate the name), when it isn't installed.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.title_install"
-msgid "Install CodeMirror"
-msgstr "CodeMirror yIjom"
-
-#. The window about CodeMirror: disk space. {free} and {total}: sizes ("1.2 GB").
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.free"
-msgid "{free} free of {total}"
-msgstr "{total}vo' chIm {free}"
-
-#. The window about CodeMirror: in place of the free disk space.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.free_unknown"
-msgid "unknown"
-msgstr "Sovlu'be'"
-
-#. The window about CodeMirror. {version}: its version. {pushraker}: the version of Pushraker it was made for.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.version"
-msgid "{version} (built for Pushraker {pushraker})"
-msgstr "{version} (Pushraker {pushraker}vaD chenmoHlu'pu')"
-
-#. The window about CodeMirror: button.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.check"
-msgid "Check for updates"
-msgstr "chu'moHghach yInej"
-
-#. The window about CodeMirror: button: uninstalls CodeMirror.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.remove"
-msgid "Remove"
-msgstr "yIteq"
-
 #. The window about CodeMirror: button.
 # Machine translated.
 #, fuzzy
@@ -7727,96 +7629,26 @@ msgctxt "edit.js1.cm.install_yes"
 msgid "Install"
 msgstr "yIjom"
 
-#. The window about CodeMirror: the last line of its report. {error}: what went wrong.
+#. The notification editor: a link, and its box's title. The plugin is installed, but turned off (Enable plugin).
 # Machine translated.
 #, fuzzy
-msgctxt "edit.js1.cm.error"
-msgid "Error: {error}"
-msgstr "Qagh: {error}"
+msgctxt "edit.js1.cm.enable"
+msgid "Enable CodeMirror"
+msgstr "CodeMirror yIchu'"
 
-#. The window about CodeMirror: the last line of its report.
+#. The box "Enable CodeMirror": the button.
 # Machine translated.
 #, fuzzy
-msgctxt "edit.js1.cm.done"
-msgid "Done."
-msgstr "rInta'."
+msgctxt "edit.js1.cm.enable_yes"
+msgid "Enable"
+msgstr "yIchu'"
 
-#. The window about CodeMirror: under the buttons; the report is below it.
+#. The box "Install CodeMirror", in the notification editor. The button that closes it.
 # Machine translated.
 #, fuzzy
-msgctxt "edit.js1.cm.failed"
-msgid "Failed: see below."
-msgstr "lujta': bIngDaq yIlegh."
-
-#. The window about CodeMirror: under the buttons.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.removed"
-msgid "Removed."
-msgstr "teqlu'ta'."
-
-#. The window about CodeMirror: under the buttons.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.installed"
-msgid "Installed."
-msgstr "jomlu'ta'."
-
-#. The window about CodeMirror: under the buttons, after Check for updates: there is nothing newer.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.latest"
-msgid "Up to date."
-msgstr "Segh chu'qu' 'oH."
-
-#. The window about CodeMirror: under the buttons, after Check for updates: a newer version was installed.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.updated"
-msgid "Updated."
-msgstr "chu'moHlu'ta'."
-
-#. The window about CodeMirror: while it is installed.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.installing"
-msgid "Installing…"
-msgstr "jomlI'…"
-
-#. The window about CodeMirror: after Check for updates.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.checking"
-msgid "Checking…"
-msgstr "nejlI'…"
-
-#. Title of the window that asks before CodeMirror (an editor with colours) is removed.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.off_title"
-msgid "⚠️ Remove CodeMirror?"
-msgstr "⚠️ CodeMirror Dateq'a'?"
-
-#. Text of the window "Remove CodeMirror?".
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.off_text"
-msgid "Notifications are edited in plain text boxes again."
-msgstr "ghuHmoHwI'mey choHmeH mu' 'aplo' nap lo'qa'lu'."
-
-#. Button of the window "Remove CodeMirror?".
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.off_yes"
-msgid "Remove"
-msgstr "yIteq"
-
-#. The window about CodeMirror: while it is removed.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.js1.cm.removing"
-msgid "Removing…"
-msgstr "teqlI'…"
+msgctxt "edit.js1.cm.cancel"
+msgid "Cancel"
+msgstr "yIqIl"
 
 #. Buttons/links: the name of a notification's button that opens the printer maker's app, when the app's own name isn't known.
 # Machine translated.
@@ -19292,13 +19124,6 @@ msgctxt "srv.conditions.long"
 msgid "At most {max} characters."
 msgstr "{max} ngutlhmey neH."
 
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: the editor's coloured text (CodeMirror).
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.cm.removed"
-msgid "Removed {folder}"
-msgstr "{folder} teqlu'ta'"
-
 #. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: a user rarely sees it.
 # Machine translated.
 #, fuzzy
@@ -19340,69 +19165,6 @@ msgstr "Pushraker Doch 'oH {plugin}'e'"
 msgctxt "srv.cmp.ext.back"
 msgid "{plugin}: back to Pushraker's release"
 msgstr "{plugin}: Pushraker Segh cherqa'lu'ta'"
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: the editor's coloured text (CodeMirror).
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.cm.downloading"
-msgid "Downloading {address}"
-msgstr "{address} lI'lI'"
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: after a download was tried.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.cm.not_there"
-msgid "Not there (404)"
-msgstr "pa' tu'lu'be' (404)"
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.cm.failed"
-msgid "Download failed: {why}"
-msgstr "lI'laHbe': {why}"
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.cm.not_found"
-msgid "Download failed: not found on GitHub"
-msgstr "lI'laHbe': GitHubDaq tu'lu'be'"
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.cm.downloaded"
-msgid "Downloaded {size} bytes"
-msgstr "{size} bytes lI'lu'ta'"
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: a checksum tells whether a download is what it should be.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.cm.checksum_bad"
-msgid "Checksum {got} doesn't match the expected {want}; not installed"
-msgstr "pIm 'olmeH mI' {got} 'olmeH mI' pIHlu'bogh {want} je; jomlu'be'"
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.cm.checksum_ok"
-msgid "Checksum OK (sha256 {got}…)"
-msgstr "lugh 'olmeH mI' (sha256 {got}…)"
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.cm.written"
-msgid "Written to {file}"
-msgstr "{file}Daq ghItlhlu'ta'"
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: CodeMirror is the editor's name.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.cmp.cm.current"
-msgid "CodeMirror {version} is the build Pushraker {pushraker} expects: up to date"
-msgstr "CodeMirror {version} pIH Pushraker {pushraker}: Segh chu'qu' 'oH"
 
 #. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: in place of the picture in the notification editor.
 # Machine translated.

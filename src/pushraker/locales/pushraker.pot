@@ -4175,10 +4175,12 @@ msgstr ""
 #. A printer's General tab, the list of harnesses: none, only the connection to an Elegoo Centauri printer.
 msgctxt "gen.js2.harness.none.elegoo"
 msgid "None: generic Elegoo connector"
+msgstr ""
 
 #. A printer's General tab, the list of harnesses: none, only the connection to an Anycubic printer.
 msgctxt "gen.js2.harness.none.anycubic"
 msgid "None: generic Anycubic connector"
+msgstr ""
 
 #. A printer's General tab, the list of harnesses: none, only the connection to a printer that runs Marlin.
 msgctxt "gen.js2.harness.none.marlin"
@@ -4752,44 +4754,14 @@ msgctxt "edit.objects.close"
 msgid "Close"
 msgstr ""
 
-#. The box "Install CodeMirror". CodeMirror and Jinja (the language of templates) are names: don't translate.
+#. The box "Install CodeMirror", in the notification editor. CodeMirror is a name: don't translate. Stripped-down: most of its own functions were left out.
 msgctxt "edit.cm.text"
-msgid "CodeMirror is a code editor for web pages. It replaces the template text box with one that has line numbers, colours for Jinja (values, tags, comments) and autocomplete for every value, filter and Jinja word. Templates work the same without it."
+msgid "CodeMirror is a better text editor, with line numbers, colours and autocomplete. This is a stripped-down version of it, made for Pushraker: it has only what the notification editor needs."
 msgstr ""
 
-#. The box "Install CodeMirror": label in a table: how big the download is.
-msgctxt "edit.cm.size"
-msgid "Size"
-msgstr ""
-
-#. The box "Install CodeMirror": label in a table: the free space on the printer.
-msgctxt "edit.cm.storage"
-msgid "Printer storage"
-msgstr ""
-
-#. The box "Install CodeMirror": label in a table.
-msgctxt "edit.cm.version"
-msgid "Version"
-msgstr ""
-
-#. The box "Install CodeMirror": label in a table. After it: "MIT (text)".
+#. The box "Install CodeMirror", in the notification editor. A link to the licence's text. MIT is its name.
 msgctxt "edit.cm.licence"
-msgid "Licence"
-msgstr ""
-
-#. The box "Install CodeMirror": the link in "MIT (text)": it opens the licence's text.
-msgctxt "edit.cm.licence.text"
-msgid "text"
-msgstr ""
-
-#. The box "Install CodeMirror": label in a table: the project's website follows.
-msgctxt "edit.cm.project"
-msgid "Project"
-msgstr ""
-
-#. The box "Install CodeMirror": a note under the table. A checksum proves the file is the right one.
-msgctxt "edit.cm.note"
-msgid "Downloaded from Pushraker's release on GitHub and checked against the checksum this Pushraker version expects. Upgrading Pushraker updates it too. Removable at any time. Safe during a print job."
+msgid "MIT licence"
 msgstr ""
 
 #. Title of the box asked after Reset in the notification editor. A ⚠️ comes before it.
@@ -5448,11 +5420,6 @@ msgid "Discard"
 msgstr ""
 
 #. Notification editor: a link under the Contents box. CodeMirror is a program, an editor with colours: don't translate.
-msgctxt "edit.js1.cm.manage"
-msgid "Manage CodeMirror"
-msgstr ""
-
-#. Notification editor: a link under the Contents box. CodeMirror is a program, an editor with colours: don't translate.
 msgctxt "edit.js1.cm.install"
 msgid "Install CodeMirror"
 msgstr ""
@@ -5492,41 +5459,6 @@ msgctxt "edit.js1.auto.timezone"
 msgid "times in this zone"
 msgstr ""
 
-#. Title of the window about CodeMirror (an editor with colours: don't translate the name), when it is installed.
-msgctxt "edit.js1.cm.title_manage"
-msgid "Manage CodeMirror"
-msgstr ""
-
-#. Title of the window about CodeMirror (an editor with colours: don't translate the name), when it isn't installed.
-msgctxt "edit.js1.cm.title_install"
-msgid "Install CodeMirror"
-msgstr ""
-
-#. The window about CodeMirror: disk space. {free} and {total}: sizes ("1.2 GB").
-msgctxt "edit.js1.cm.free"
-msgid "{free} free of {total}"
-msgstr ""
-
-#. The window about CodeMirror: in place of the free disk space.
-msgctxt "edit.js1.cm.free_unknown"
-msgid "unknown"
-msgstr ""
-
-#. The window about CodeMirror. {version}: its version. {pushraker}: the version of Pushraker it was made for.
-msgctxt "edit.js1.cm.version"
-msgid "{version} (built for Pushraker {pushraker})"
-msgstr ""
-
-#. The window about CodeMirror: button.
-msgctxt "edit.js1.cm.check"
-msgid "Check for updates"
-msgstr ""
-
-#. The window about CodeMirror: button: uninstalls CodeMirror.
-msgctxt "edit.js1.cm.remove"
-msgid "Remove"
-msgstr ""
-
 #. The window about CodeMirror: button.
 msgctxt "edit.js1.cm.close"
 msgid "Close"
@@ -5537,69 +5469,19 @@ msgctxt "edit.js1.cm.install_yes"
 msgid "Install"
 msgstr ""
 
-#. The window about CodeMirror: the last line of its report. {error}: what went wrong.
-msgctxt "edit.js1.cm.error"
-msgid "Error: {error}"
+#. The notification editor: a link, and its box's title. The plugin is installed, but turned off (Enable plugin).
+msgctxt "edit.js1.cm.enable"
+msgid "Enable CodeMirror"
 msgstr ""
 
-#. The window about CodeMirror: the last line of its report.
-msgctxt "edit.js1.cm.done"
-msgid "Done."
+#. The box "Enable CodeMirror": the button.
+msgctxt "edit.js1.cm.enable_yes"
+msgid "Enable"
 msgstr ""
 
-#. The window about CodeMirror: under the buttons; the report is below it.
-msgctxt "edit.js1.cm.failed"
-msgid "Failed: see below."
-msgstr ""
-
-#. The window about CodeMirror: under the buttons.
-msgctxt "edit.js1.cm.removed"
-msgid "Removed."
-msgstr ""
-
-#. The window about CodeMirror: under the buttons.
-msgctxt "edit.js1.cm.installed"
-msgid "Installed."
-msgstr ""
-
-#. The window about CodeMirror: under the buttons, after Check for updates: there is nothing newer.
-msgctxt "edit.js1.cm.latest"
-msgid "Up to date."
-msgstr ""
-
-#. The window about CodeMirror: under the buttons, after Check for updates: a newer version was installed.
-msgctxt "edit.js1.cm.updated"
-msgid "Updated."
-msgstr ""
-
-#. The window about CodeMirror: while it is installed.
-msgctxt "edit.js1.cm.installing"
-msgid "Installing…"
-msgstr ""
-
-#. The window about CodeMirror: after Check for updates.
-msgctxt "edit.js1.cm.checking"
-msgid "Checking…"
-msgstr ""
-
-#. Title of the window that asks before CodeMirror (an editor with colours) is removed.
-msgctxt "edit.js1.cm.off_title"
-msgid "⚠️ Remove CodeMirror?"
-msgstr ""
-
-#. Text of the window "Remove CodeMirror?".
-msgctxt "edit.js1.cm.off_text"
-msgid "Notifications are edited in plain text boxes again."
-msgstr ""
-
-#. Button of the window "Remove CodeMirror?".
-msgctxt "edit.js1.cm.off_yes"
-msgid "Remove"
-msgstr ""
-
-#. The window about CodeMirror: while it is removed.
-msgctxt "edit.js1.cm.removing"
-msgid "Removing…"
+#. The box "Install CodeMirror", in the notification editor. The button that closes it.
+msgctxt "edit.js1.cm.cancel"
+msgid "Cancel"
 msgstr ""
 
 #. Buttons/links: the name of a notification's button that opens the printer maker's app, when the app's own name isn't known.
@@ -9295,10 +9177,12 @@ msgstr ""
 #. Pushraker › Printers, the list: the kind of printer, while its model isn't known.
 msgctxt "home.printers.elegoo"
 msgid "Elegoo printer"
+msgstr ""
 
 #. Standalone, Pushraker › Printers tab: under a printer's name, when its model isn't known. Anycubic is a maker.
 msgctxt "home.printers.anycubic"
 msgid "Anycubic printer"
+msgstr ""
 
 #. Pushraker › Printers, the list: the kind of printer, while its model isn't known. Marlin is a printer's firmware.
 msgctxt "home.printers.marlin"
@@ -9461,10 +9345,12 @@ msgstr ""
 #. Add a printer (standalone), the last choices of the list of harnesses: none, only the connection to an Elegoo Centauri printer.
 msgctxt "home.add.harness.none.elegoo"
 msgid "None: generic Elegoo connector"
+msgstr ""
 
 #. Standalone, Pushraker › Printers tab, Add a printer: an entry of the drop-down of harnesses: no harness. A connector is the part of Pushraker that talks to a kind of printer.
 msgctxt "home.add.harness.none.anycubic"
 msgid "None: generic Anycubic connector"
+msgstr ""
 
 #. Add a printer (standalone), the last choices of the list of harnesses: none, only the connection to a printer that runs Marlin.
 msgctxt "home.add.harness.none.marlin"
@@ -12141,6 +12027,7 @@ msgstr ""
 #. Standalone, Add a printer, red text: an Anycubic printer answered, an earlier model. LAN mode is a setting on the printer's screen.
 msgctxt "srv.host.add.anycubic.none"
 msgid "This Anycubic printer has no LAN mode that Pushraker can use"
+msgstr ""
 
 #. Standalone, Add a printer, red text: OctoPrint is the program that runs the printer, on a computer beside it.
 msgctxt "srv.host.add.octoprint.key"
@@ -13839,11 +13726,6 @@ msgctxt "srv.conditions.long"
 msgid "At most {max} characters."
 msgstr ""
 
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: the editor's coloured text (CodeMirror).
-msgctxt "srv.cmp.cm.removed"
-msgid "Removed {folder}"
-msgstr ""
-
 #. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: a user rarely sees it.
 msgctxt "srv.cmp.unknown_action"
 msgid "Unknown action"
@@ -13872,51 +13754,6 @@ msgstr ""
 #. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done.
 msgctxt "srv.cmp.ext.back"
 msgid "{plugin}: back to Pushraker's release"
-msgstr ""
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: the editor's coloured text (CodeMirror).
-msgctxt "srv.cmp.cm.downloading"
-msgid "Downloading {address}"
-msgstr ""
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: after a download was tried.
-msgctxt "srv.cmp.cm.not_there"
-msgid "Not there (404)"
-msgstr ""
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done.
-msgctxt "srv.cmp.cm.failed"
-msgid "Download failed: {why}"
-msgstr ""
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done.
-msgctxt "srv.cmp.cm.not_found"
-msgid "Download failed: not found on GitHub"
-msgstr ""
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done.
-msgctxt "srv.cmp.cm.downloaded"
-msgid "Downloaded {size} bytes"
-msgstr ""
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: a checksum tells whether a download is what it should be.
-msgctxt "srv.cmp.cm.checksum_bad"
-msgid "Checksum {got} doesn't match the expected {want}; not installed"
-msgstr ""
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done.
-msgctxt "srv.cmp.cm.checksum_ok"
-msgid "Checksum OK (sha256 {got}…)"
-msgstr ""
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done.
-msgctxt "srv.cmp.cm.written"
-msgid "Written to {file}"
-msgstr ""
-
-#. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: CodeMirror is the editor's name.
-msgctxt "srv.cmp.cm.current"
-msgid "CodeMirror {version} is the build Pushraker {pushraker} expects: up to date"
 msgstr ""
 
 #. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: in place of the picture in the notification editor.
@@ -14797,10 +14634,12 @@ msgstr ""
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
 msgctxt "srv.ext.harness_elegoo"
 msgid "No harness: the generic Elegoo connector"
+msgstr ""
 
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
 msgctxt "srv.ext.harness_anycubic"
 msgid "No harness: the generic Anycubic connector"
+msgstr ""
 
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
 msgctxt "srv.ext.harness_marlin"

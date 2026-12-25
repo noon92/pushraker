@@ -328,7 +328,8 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   saved.
 - Plugins (install, add, remove) and deleting an incoming webhook wait
   for Save & Apply.
-  (Exception: onboarding, below. Answering its box is the go-ahead.)
+  (Exceptions: onboarding, below: answering its box is the go-ahead; and
+  Install or Enable CodeMirror in the notification editor.)
 - **Onboarding** (decided 20 Dec): whenever a printer is added, period
   (Add printer, either Restore, a new install on the printer), it goes
   through one routine (`window.Onboard` in web/index.html, one copy;
@@ -405,7 +406,15 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   and Close with a bit more room on either side. On a phone the objects
   (and if / elif / else / for each / set) open in a pop-up from
   **Objects** on the Contents line. The links above the boxes (Objects,
-  CodeMirror, Preview conditions) all look the same: no buttons there.
+  Install CodeMirror, Preview conditions) all look the same: no buttons
+  there.
+- **CodeMirror is a plugin** (decided 25 Dec), managed in the list of
+  plugins like any other. The editor has one link for it, and only while
+  there is something to do: **Install CodeMirror** (a small window: what it
+  is, its size, its licence, Install, Cancel) or, turned off, **Enable
+  CodeMirror**. Either works at once, with the editor open and what is
+  typed kept. Wherever it is described, it says that it is a stripped-down
+  version of CodeMirror, made for Pushraker.
 - **Set preview conditions and Test** (decided 25 Dec): **Preview conditions**, on
   the Preview's line, opens a window with every value the notification
   uses, and only those; the preview follows what is set there, and says in

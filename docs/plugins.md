@@ -39,8 +39,9 @@ Every plugin is listed in the Plugins and harnesses section, each with an
    plugin is installed, its **Settings** button
    pulses to show where to go: press **Settings**, press **Add** next to
    each printer, then **Save & Apply**. A printer where the
-   plugin's hardware wasn't detected can't be chosen. FFmpeg and
-   Obico have no printers to add: one install serves every printer.
+   plugin's hardware wasn't detected can't be chosen. FFmpeg, Obico
+   and CodeMirror have no printers to add: one install serves every
+   printer.
 
 Pushraker never installs a plugin without your consent. When a printer has
 hardware that a plugin supports and the plugin isn't installed, a banner
@@ -300,6 +301,30 @@ RTSP streams and writes one JPEG picture. It's built from
 [FFmpeg ↗](https://ffmpeg.org) (LGPL 3) and
 [Mbed TLS ↗](https://www.trustedfirmware.org/projects/mbed-tls/)
 (Apache 2.0); each release lists the exact sources it was built from.
+
+### CodeMirror
+
+[CodeMirror ↗](https://codemirror.net) is a free text editor for web
+pages. With this plugin, the boxes in which you write a notification's
+contents and conditions have line numbers, colours and autocomplete: as
+you type, a list offers the values and words that fit.
+
+The plugin is a stripped-down version of CodeMirror, made for Pushraker.
+It has only what the notification editor needs, which keeps the download
+at about 340 KB.
+
+- You can install it like any other plugin, or while you are editing a
+  notification: press **Install CodeMirror** above **Contents**, then
+  **Install**. It is then installed at once, without **Save & Apply**, and
+  what you have typed stays.
+- One install serves every printer.
+- Your notifications work the same with and without it. If you turn it off
+  or uninstall it, you write them in plain text boxes.
+- If you installed CodeMirror in an earlier version of Pushraker, updating
+  Pushraker turns it into this plugin. There is nothing you need to do.
+
+CodeMirror runs in your browser, not on the printer. It is under the MIT
+licence.
 
 ### HelixScreen
 

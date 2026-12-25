@@ -1,14 +1,21 @@
 #!/bin/sh
-# Builds pushraker-codemirror.js (one file, minified) and LICENSE.txt (the
-# licences of everything in it) from the versions pinned in
-# package-lock.json. The printer downloads that file when CodeMirror is
-# installed, and checks it against the checksum in component.py
-# (CODEMIRROR): rebuild, then update that.
+# Builds the CodeMirror plugin's two files, plugins/codemirror/
+# pushraker-codemirror.js (one file, minified) and LICENSE.txt (the licences
+# of everything in it), from the versions pinned in package-lock.json.
+# After a change: raise the plugin's version (its plugin.json, whose
+# description also says CodeMirror's own) and run tools/catalog.py.
+#
+# pushraker-codemirror.js and LICENSE.txt in this folder are not built any
+# more, and must stay as they are: Pushraker up to 0.5.0b2, from before
+# CodeMirror was a plugin, downloads them from this address on main and
+# checks them against a checksum of its own. Moved, changed or deleted, its
+# Install CodeMirror would fail.
 set -e
 cd "$(dirname "$0")"
+to=../plugins/codemirror
 npm ci --no-audit --no-fund
 npx esbuild entry.js --bundle --minify --format=iife --legal-comments=none \
-  --outfile=pushraker-codemirror.js
+  --outfile="$to/pushraker-codemirror.js"
 {
   echo "pushraker-codemirror.js bundles these packages, each under the MIT licence:"
   echo
@@ -22,6 +29,6 @@ npx esbuild entry.js --bundle --minify --format=iife --legal-comments=none \
     cat "$lic"
     echo
   done
-} > LICENSE.txt
-sha256sum pushraker-codemirror.js
-wc -c pushraker-codemirror.js
+} > "$to/LICENSE.txt"
+sha256sum "$to/pushraker-codemirror.js"
+wc -c "$to/pushraker-codemirror.js"

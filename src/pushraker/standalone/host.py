@@ -4392,10 +4392,12 @@ class Host:
                 body = None
             if isinstance(body, dict):
                 args.update(body)
-        if (path.endswith("/screen") and request.method == "POST"
-                and args.get("action") in ("add", "remove")) or \
-                (path.endswith("/extensions") and request.method == "POST"
-                 and str(args.get("action") or "") not in PLUGIN_LOOKS):
+        if request.method == "POST" and (
+                path.endswith("/codemirror")
+                or path.endswith("/screen")
+                and args.get("action") in ("add", "remove")
+                or path.endswith("/extensions")
+                and str(args.get("action") or "") not in PLUGIN_LOOKS):
             # As every plugin change: not while any printer prints (the
             # printer's own Pushraker only knows of itself)
             try:

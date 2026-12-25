@@ -71,6 +71,7 @@ import tempfile
 import concurrent.futures
 import threading
 import time
+import types
 import urllib.parse
 import urllib.request
 import urllib.error
@@ -87,6 +88,7 @@ import apprise
 from . import applite
 applite.install()
 
+from . import codemirror
 from . import mmu as mmumod
 from . import mute as mutemod
 from . import obico as obicomod
@@ -1183,29 +1185,6 @@ RENDER_POOL = concurrent.futures.ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="pushraker-render",
     initializer=lowprio.lower_this_thread)
 
-# CodeMirror for the template editor, installed on request: the build in
-# this version's codemirror/ folder on GitHub (codemirror/build.sh),
-# checked against this checksum. Upgrading pushraker updates it.
-CODEMIRROR = {
-    "version": "6.36.8",
-    "file": "pushraker-codemirror.js",
-    "sha256": "dc239946479e8a3d28ee9cb914e4c0d2f7ae77f501414a232cdaa373795aad45",
-    "size": 327508,
-    "url": "https://raw.githubusercontent.com/noon92/pushraker/{ref}/"
-           "codemirror/{file}",
-    "licence_url": "https://raw.githubusercontent.com/noon92/pushraker/"
-                   "{ref}/codemirror/LICENSE.txt",
-    "project": "https://codemirror.net/",
-}
-CODEMIRROR_TIMEOUT = 60.
-
-
-def cm_refs(version: str) -> List[str]:
-    """Where on GitHub this version's CodeMirror build is: its release tag
-    (a test build, 0.4.3+test2, uses its release's: it has no tag of its
-    own), then main. The checksum decides whether what's there is right."""
-    return ["v" + version.split("+")[0], "main"]
-
 # The preview's render: the sample print job (four 3DBenchy, public
 # domain since 2025, drawn from the official model)
 SAMPLE_RENDER = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -1820,6 +1799,9 @@ class PushNotifications:
         extensions.REGISTRY.configure(
             app_args.get("pushraker_extensions")
             or os.path.join(data_path, "pushraker", "extensions"))
+        # (installed by a version from before it was a plugin)
+        codemirror.take_over(extensions.REGISTRY, os.path.join(
+            data_path, "pushraker", "codemirror"))
         # printer_data/config, also when moonraker.conf lives elsewhere
         config_dir = compat.config_dir(app_args, data_path)
         self._low_path = os.path.join(data_path, ".pushraker.json")
@@ -1938,8 +1920,6 @@ class PushNotifications:
         self._update_links: List[Dict[str, Any]] = []
         # Where `python -m pushraker install` records the page's own server
         self._page_record_dir = data_path
-        # CodeMirror, when installed: <data>/pushraker/codemirror/
-        self._cm_dir = os.path.join(data_path, "pushraker", "codemirror")
         # Thumbnails read from G-code headers Moonraker didn't parse
         self._thumb_dir = os.path.join(data_path, "pushraker", "thumbs")
         # Custom notifications, for a restart (_custom_load)
@@ -2169,7 +2149,6 @@ class PushNotifications:
             self._spawn(self._custom_watch())
             self._spawn(self._update_watch())
             self._spawn(self._maint_watch())
-            self._spawn(self._cm_follow())
             self._retire()
 
     async def _ep_live_page(self, web_request: Any) -> str:
@@ -8962,135 +8941,29 @@ class PushNotifications:
         return "orange" if remaining <= self._low_threshold(full) \
             else "green"
 
-    # ---- CodeMirror ----------------------------------------------------
-
-    def _cm_paths(self) -> Tuple[str, str]:
-        return (os.path.join(self._cm_dir, CODEMIRROR["file"]),
-                os.path.join(self._cm_dir, "installed.json"))
-
-    def _cm_installed(self) -> Optional[Dict[str, Any]]:
-        js, info = self._cm_paths()
-        try:
-            with open(info) as f:
-                meta = json.load(f)
-            if os.path.isfile(js):
-                return meta
-        except Exception:
-            pass
-        return None
-
-    def _cm_status(self) -> Dict[str, Any]:
-        meta = self._cm_installed()
-        try:
-            du = shutil.disk_usage(os.path.dirname(self._cm_dir)
-                                   if os.path.isdir(os.path.dirname(
-                                       self._cm_dir))
-                                   else os.path.dirname(os.path.dirname(
-                                       self._cm_dir)))
-            free, total = du.free, du.total
-        except Exception:
-            free = total = None
-        fmt = {"ref": cm_refs(__version__)[0], "file": CODEMIRROR["file"]}
-        return {"installed": meta is not None,
-                "installed_version": (meta or {}).get("version"),
-                "up_to_date": bool(meta) and meta.get("sha256")
-                == CODEMIRROR["sha256"],
-                "version": CODEMIRROR["version"], "size": CODEMIRROR["size"],
-                "free": free, "total": total,
-                "licence": "MIT",
-                "licence_url": CODEMIRROR["licence_url"].format(**fmt),
-                "project": CODEMIRROR["project"],
-                "pushraker": __version__}
-
-    def _cm_download_sync(self, log: Optional[List[str]] = None) -> None:
-        """Download this pushraker version's build, check it, put it in
-        place (a failed download leaves what was there). What it did goes
-        to `log`, for the page."""
-        log = log if log is not None else []
-        data = b""
-        for ref in cm_refs(__version__):
-            url = CODEMIRROR["url"].format(ref=ref, file=CODEMIRROR["file"])
-            log.append(i18n.t("srv.cmp.cm.downloading", address=url))
-            try:
-                with urllib.request.urlopen(
-                        url, timeout=CODEMIRROR_TIMEOUT) as resp:
-                    data = resp.read(CODEMIRROR["size"] * 2 + 1)
-            except urllib.error.HTTPError as e:
-                if e.code == 404:
-                    log.append(i18n.t("srv.cmp.cm.not_there"))
-                    continue
-                raise RuntimeError(i18n.t("srv.cmp.cm.failed", why=e)) from None
-            except Exception as e:
-                raise RuntimeError(i18n.t("srv.cmp.cm.failed", why=e)) from None
-            if hashlib.sha256(data).hexdigest() == CODEMIRROR["sha256"]:
-                break
-        if not data:
-            raise RuntimeError(i18n.t("srv.cmp.cm.not_found"))
-        log.append(i18n.t("srv.cmp.cm.downloaded", size=len(data)))
-        digest = hashlib.sha256(data).hexdigest()
-        if digest != CODEMIRROR["sha256"]:
-            raise RuntimeError(i18n.t("srv.cmp.cm.checksum_bad", got=digest,
-                                      want=CODEMIRROR['sha256']))
-        log.append(i18n.t("srv.cmp.cm.checksum_ok", got=digest[:16]))
-        js, info = self._cm_paths()
-        os.makedirs(self._cm_dir, exist_ok=True)
-        tmp = js + ".part"
-        with open(tmp, "wb") as f:
-            f.write(data)
-        os.replace(tmp, js)
-        with open(info, "w") as f:
-            json.dump({"version": CODEMIRROR["version"],
-                       "sha256": CODEMIRROR["sha256"],
-                       "pushraker": __version__}, f)
-        log.append(i18n.t("srv.cmp.cm.written", file=js))
-
-    async def _cm_follow(self) -> None:
-        """After an upgrade: an installed CodeMirror that isn't the build
-        this version expects is updated."""
-        meta = self._cm_installed()
-        if meta and meta.get("sha256") != CODEMIRROR["sha256"]:
-            try:
-                await self.eventloop.run_in_thread(self._cm_download_sync)
-                logging.info("[pushraker] CodeMirror updated to %s",
-                             CODEMIRROR["version"])
-            except Exception as e:
-                logging.warning("[pushraker] CodeMirror update: %s",
-                                i18n.in_english(e))
+    # ---- plugins -------------------------------------------------------
 
     async def _ep_codemirror(self, web_request: Any) -> Dict[str, Any]:
-        """GET: whether CodeMirror is installed, its size, the printer's
-        free space. POST action=install|update|remove."""
-        args = dict(web_request.get_args())
-        # Only a POST does anything: a GET (any link or picture address a
-        # browser loads by itself) only reads
-        action = str(args.get("action") or "") \
-            if web_request.get_action() == "POST" else ""
+        """GET: the CodeMirror plugin, as the editor needs to know it
+        (codemirror.status). POST action=install|update|remove: from a page
+        of before it was a plugin, still open after an upgrade; what the
+        plugin's own list does (_ep_extensions)."""
+        reg = extensions.REGISTRY
         log: List[str] = []
+        error = ""
         if web_request.get_action() == "POST":
-            try:
-                if action in ("install", "update"):
-                    if action == "install" or not self._cm_status()[
-                            "up_to_date"]:
-                        await self.eventloop.run_in_thread(
-                            self._cm_download_sync, log)
-                    else:
-                        log.append(i18n.t("srv.cmp.cm.current",
-                                          version=CODEMIRROR['version'],
-                                          pushraker=__version__))
-                elif action == "remove":
-                    shutil.rmtree(self._cm_dir, ignore_errors=True)
-                    log.append(i18n.t("srv.cmp.cm.removed",
-                                      folder=self._cm_dir))
-                else:
-                    raise RuntimeError(i18n.t("srv.cmp.unknown_action"))
-            except Exception as e:
-                out = self._cm_status()
-                out["error"] = str(e)
-                out["log"] = log
-                return out
-        out = self._cm_status()
-        out["log"] = log
-        return out
+            action = str(web_request.get_args().get("action") or "")
+            st = await self.eventloop.run_in_thread(codemirror.status, reg)
+            if action not in ("install", "update", "remove"):
+                error = i18n.t("srv.cmp.unknown_action")
+            elif action != "update":
+                body = {"id": codemirror.ID, "on": True, "action": "enable"
+                        if action == "install" and st["off"] else action}
+                got = await self._ep_extensions(types.SimpleNamespace(
+                    get_action=lambda: "POST", get_args=lambda: body))
+                log, error = got["log"], got["error"]
+        out = await self.eventloop.run_in_thread(codemirror.status, reg)
+        return dict(out, log=log, **({"error": error} if error else {}))
 
     async def _ep_extensions(self, web_request: Any) -> Dict[str, Any]:
         """The Plugins tab: GET lists the harnesses and plugins and where
@@ -9325,15 +9198,10 @@ class PushNotifications:
                                    "connect")}
 
     async def _ep_codemirror_js(self, web_request: Any) -> Dict[str, Any]:
-        """The installed CodeMirror, for the page to load (None when it
-        isn't installed)."""
-        js, _info = self._cm_paths()
-        if not self._cm_installed():
-            return {"js": None}
-        def read() -> str:
-            with open(js, encoding="utf-8") as f:
-                return f.read()
-        return {"js": await self.eventloop.run_in_thread(read)}
+        """The CodeMirror plugin's script, for the page to load (None when
+        it isn't installed, or is turned off)."""
+        return {"js": await self.eventloop.run_in_thread(
+            codemirror.read, extensions.REGISTRY)}
 
     async def _ep_preview_image(self, web_request: Any) -> Dict[str, Any]:
         """The editor's image: what a notification would send (the

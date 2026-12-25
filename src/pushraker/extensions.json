@@ -859,6 +859,33 @@
    "version": "1.2.6"
   },
   {
+   "description": "A better text editor for writing notifications, with line numbers, colours and autocomplete. This is a stripped-down version of CodeMirror 6.36.8 (MIT licence), made for Pushraker: it has only what the notification editor needs. One for every printer.",
+   "docs": "plugins.md#codemirror",
+   "files": {
+    "LICENSE.txt": "d63dae400d4beae2e52086fcb1b2276aa501b2320941084c3e4e18b97bf3c45f",
+    "__init__.py": "a50ad8a31de46db8ac6fe5a2b1a759d246397d958f2b9dfbd3ad3e9f806672e4",
+    "locales/tlh.po": "53cbeb9a571804ee06e80ab19355e3b2a3bb66cde8168abb2c89ab89ac0296f4",
+    "plugin.json": "e88d2446bf949b84aa9b0a818167cb171c35d09cf953e532597d02199c8595b8",
+    "pushraker-codemirror.js": "dc239946479e8a3d28ee9cb914e4c0d2f7ae77f501414a232cdaa373795aad45"
+   },
+   "global": true,
+   "id": "codemirror",
+   "kind": "plugin",
+   "match": {},
+   "name": "CodeMirror",
+   "requires_pushraker": "0.5.0b2",
+   "rows": [],
+   "size": 344665,
+   "translations": {
+    "tlh": {
+     "codemirror.manifest.description": "ghum ghItlhlu'meH ghItlhwI' QaQ law': tlhegh mI'mey, nguvmey, mu' chupwI' je. CodeMirror 6.36.8 (MIT chaw') machqu' 'oH, Pushraker-vaD chenmoHlu'pu': ghum choHwI' poQbogh Dochmey neH ngaS. Hoch chenmoHwI'vaD wa' yap."
+    }
+   },
+   "type": "software",
+   "url": "https://codemirror.net",
+   "version": "1.0.0"
+  },
+  {
    "description": "The Flashforge VDS filament dryer through ff-vds: drying done, faults, not responding, humidity high.",
    "docs": "plugins.md#flashforge-vds",
    "files": {
