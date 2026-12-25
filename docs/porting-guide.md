@@ -90,7 +90,7 @@ src/pushraker/            the core (the PyPI package)
 harnesses/<id>/           one printer: harness.json + Python
 harnesses/moonraker/      the Moonraker connector: the API client every
                           printer is read through, the macro file
-                          (pushraker.cfg), diagnostics.py, api_check.py
+                          (pushraker.cfg; §1.3), diagnostics.py, api_check.py
 plugins/<id>/             extra hardware: plugin.json + Python
   locales/                (a harness's too) its texts in other languages
 tools/catalog.py          regenerates extensions.json from the folders
@@ -99,7 +99,8 @@ install/                  ways to install: install.py (the one-line install over
                           plugin/ (the plugin installs: Zmod, Kiln OS, FLSUN)
 tests/                    test_pushraker.py (the component against a
                           stand-in Moonraker), test_standalone.py,
-                          test_extensions.py and the other test_*.py
+                          test_extensions.py and the other test_*.py;
+                          klipper/: the wrappers on Klipper itself (§1.3)
 ```
 
 ### 1.2 How a harness reaches a printer
@@ -110,6 +111,36 @@ tests/                    test_pushraker.py (the component against a
 - A firmware image or an offline printer gets them at build time: `python -m pushraker extensions install <id>`.
 - Chosen by hand instead of detected: standalone's Add printer (when the model isn't recognised), or on the printer `harness:` under `[pushraker]` in `moonraker.conf` (written by `python -m pushraker install --harness`); on a printer install, otherwise chosen on Pushraker › Printer at first launch. `moonraker` or `generic` means none: a plain Klipper printer.
 - A build from a branch whose harnesses aren't on main yet: `tools/catalog.py --ref <branch>`, so downloads come from that branch.
+
+### 1.3 The print hooks and their wrappers
+
+For a picture before the print head parks, something has to run at the start of the printer's print-end and cancel macros. `harnesses/moonraker/pushraker.cfg` has the hooks (`_PUSHRAKER_PRINT_END`, `_PUSHRAKER_CANCEL_PRINT`: lift, then a console line every Pushraker reads). Three ways get them run, and a port uses the first that applies:
+
+1. **The firmware's own macros call them** (the Snapmaker U1's extended firmware, by the older names). `macros.status` says `elsewhere`; Pushraker adds and changes nothing.
+2. **A firmware mechanism made for it** (Zmod's `_NOTIFY`, Kiln OS's plugin file, the Bespok3d package's Klipper module): `install/plugin/`, `install/bespok3d/`.
+3. **The wrappers**, everywhere else (`src/pushraker/macros.py`: `wants`, `wrap_text`, `wrap_sync`, `heal`). Add macros writes a second file, `pushraker_wrap.conf`, with one section for each of `PRINT_END`, `END_PRINT` and `CANCEL_PRINT` (`macros.WRAPPED`) that the printer has a macro of its own for:
+
+   ```
+   [gcode_macro print_end]
+   description: Pushraker: a picture, then this printer's PRINT_END
+   rename_existing: _PUSHRAKER_WRAPPED_PRINT_END
+   gcode:
+       {% if "gcode_macro _PUSHRAKER_PRINT_END" in printer %}
+       _PUSHRAKER_PRINT_END
+       {% endif %}
+       _PUSHRAKER_WRAPPED_PRINT_END {rawparams}
+   ```
+
+   **The owner's macros are never edited** (design.md, Consent and the printer). What makes this work, each point found by running Klipper itself (`tests/klipper/prove.py`: klippy's batch mode on mainline of December 2021, 2022, 2023, 2024 and 2026 and on Kalico; `tests/klipper/mini.py`: the real `gcode.py`, `configfile.py` and `gcode_macro.py` of Creality's K1, K2 and Hi sources and of Snapmaker's U1 source):
+
+   - A section's name is kept as written; its command is the name in capitals. `[gcode_macro print_end]` beside `[gcode_macro PRINT_END]` is another section, another object (`printer["gcode_macro PRINT_END"]` and `SET_GCODE_VARIABLE MACRO=PRINT_END` stay the owner's) and the same command. The wrapper's section name is the macro's in other case (`wants` picks one no macro of the printer has).
+   - A macro without `rename_existing` takes its command when its section is read; one with it takes the command over at `klippy:connect`, in the order the sections were read. So a wrapper always comes after a plain macro, whatever the order. A macro with a `rename_existing` of its own (CANCEL_PRINT on most printers) is only wrapped from outside when the wrapper is read after it: read before it, everything still runs once, but the hook runs after the owner's macro (after the park). So the wrappers' include is kept **the last line of printer.cfg** (`_wrap_last`, before SAVE_CONFIG's block), and the file's name doesn't end in `.cfg`, so an owner's `[include *.cfg]` doesn't read it early.
+   - `{rawparams}` hands on exactly what the command was called with (quotes, `;`, `*`, lower case); Klipper has it since November 2021. A line Klipper refuses (`PRINT_END S1`) is refused the same with and without a wrapper.
+   - A macro's text is rendered whole before its commands run, and an error stops the chain: the wrapper reads nothing of the printer but whether the hook exists, so nothing in it can fail before the owner's macro runs. An unknown command is only said (`Unknown command`), also in the makers' Klippers.
+   - **`rename_existing` with nothing to rename keeps Klipper from starting**: "Existing command 'PRINT_END' not found in gcode_macro rename" (Creality wraps the same words in JSON). No configuration can prevent that: a second section that would supply the command either collides with the owner's or, read after it, silently replaces the owner's macro, which is worse. So: wrappers only for macros the running configuration has (`configfile`'s `config`); `component._wraps_follow` brings the file in line each time Klipper is ready; `component._wraps_heal` (run after every Klipper disconnect and when Pushraker starts) reads Klipper's error, takes that wrapper out, restarts Klipper and reports a Pushraker error; and the comment above the include line in printer.cfg tells an owner without Pushraker what to delete. `CANCEL_PRINT` has Klipper's own command under it (`[pause_resume]`), so its wrapper survives the owner's macro going.
+   - A macro that already runs the hook gets no wrapper. Where both happen (the hook reached through another macro), the hooks report each end once: they remember the print job and the place in its file.
+
+   A port needs nothing for this unless the printer's end macro has another name: then add the name to `macros.WRAPPED` with its hook, and a case to `tests/test_wrappers.py`.
 
 ## 2. Ground rules
 
@@ -759,6 +790,8 @@ ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pus
 | *Bed cooled* missing after an update | a Moonraker restart while the bed was hot | resumed at Klippy ready from Moonraker's job history |
 | moonraker.log tracebacks "Command (ss -ltn) failed" | Moonraker's webcam `convert_local` needs `ss` | Pushraker converts local addresses itself |
 | a camera choice that never gives a picture | an iframe webcam or a dead snapshot URL | not offered unless already chosen |
+| Klipper: "Existing command 'PRINT_END' not found in gcode_macro rename" | the owner deleted or renamed a macro that Pushraker wraps (§1.3) | Pushraker mends it by itself when it runs (`_wraps_heal`); by hand: delete `[include pushraker_wrap.con?]` from printer.cfg |
+| a second `print_end` / `cancel_print` in Mainsail's macro list | the wrappers (§1.3): a section per wrapped macro | harmless; hide them in the web interface's macro settings |
 | a camera frame shows a person | test captures | keep frames local, delete them, never commit or publish |
 
 ## 9. Done checklist
