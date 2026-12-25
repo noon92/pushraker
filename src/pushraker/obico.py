@@ -59,6 +59,8 @@ PAUSE_WAIT = 15.
 SAME_ALERT = 60.
 # Not watching, and the same reason for it, for this long: told
 UNWATCHED_FOR = 60.
+# No usable answer from Obico during a print, for this long: told too
+UNREACHED_FOR = 300.
 # Values are known for so long after an answer (seconds, or intervals)
 KNOWN = (30., 2.5)
 
@@ -127,6 +129,9 @@ class Link:
     def detach(self, w: "Watch") -> None:
         if w in self.watches:
             self.watches.remove(w)
+            if w._timer is not None and \
+                    not w._timer.get_loop().is_closed():
+                w._timer.cancel()
         if not self.watches and self._task is not None:
             task, self._task = self._task, None
             if not task.get_loop().is_closed():
@@ -247,6 +252,8 @@ class Link:
                              i18n.in_english(trouble))
             self.trouble = trouble
             self.fails += 1
+            for w in list(self.watches):
+                w.context.run(w.unreached)
             if trouble.hold:
                 self.hold = time.monotonic() + trouble.hold
             return False
@@ -522,6 +529,7 @@ class Watch:
         self._why = ""              # not watching: why, since when, and
         self._since: Optional[float] = None         # the look before
         self._looked = 0.
+        self._timer: Optional["asyncio.Task[None]"] = None
 
     def key(self) -> str:
         return str(getattr(self.c, "printer_key", "") or "printer")
@@ -731,6 +739,36 @@ class Watch:
                          i18n.in_english(e))
             return None
 
+    def unreached(self) -> None:
+        """Obico gave no usable answer: told once for a print, when it stays
+        so for UNREACHED_FOR of it. (By its own clock: the requests get
+        rare while a server is away.)"""
+        if self.here() and self.c._ps_state() == "printing" and (
+                self._timer is None or self._timer.done()):
+            self._timer = asyncio.ensure_future(self._unreached())
+
+    async def _unreached(self) -> None:
+        job, since, at = self.c._print_id(), time.monotonic(), LINK.at
+        step = max(.01, min(10., UNREACHED_FOR / 10.))
+        while self.busy() and self.c._print_id() == job and self.here() \
+                and LINK.trouble is not None and LINK.at == at and job \
+                and self.kept().get("unwatched") != job:
+            if time.monotonic() - since >= UNREACHED_FOR and \
+                    self.c._ps_state() == "printing":
+                self._tell_unwatched(job, i18n.t(
+                    "srv.obico.refused" if LINK.trouble.kind == "token"
+                    else "srv.obico.unreached",
+                    minutes=round(UNREACHED_FOR / 60.)), "")
+                return
+            await asyncio.sleep(step)
+
+    def _tell_unwatched(self, job: str, reason: str, url: str) -> None:
+        self.keep(unwatched=job)
+        file = str(self.c._status["print_stats"].get("filename") or "")
+        self.c._spawn(self.c._send(
+            UNWATCHED, self.c._title(UNWATCHED), file, filename=file,
+            event={"reason": reason, "url": url}))
+
     def _unwatched(self, r: Dict[str, Any]) -> None:
         """Obico isn't watching the print: told once for each, when the
         same reason has stood for UNWATCHED_FOR (a print that has only just
@@ -751,12 +789,7 @@ class Watch:
             self._why, self._since = r["why"], now
         if now - self._since < UNWATCHED_FOR:
             return
-        self.keep(unwatched=job)
-        file = str(self.c._status["print_stats"].get("filename") or "")
-        self.c._spawn(self.c._send(
-            UNWATCHED, self.c._title(UNWATCHED), file, filename=file,
-            event={"reason": self.why(r), "url": r["url"]}))
-
+        self._tell_unwatched(job, self.why(r), r["url"])
 
 def button(rid: str, event: Dict[str, Any], slots: Callable[[], List[Any]]
            ) -> Optional[List[Any]]:

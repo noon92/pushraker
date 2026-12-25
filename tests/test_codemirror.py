@@ -262,9 +262,13 @@ def test_old_address():
     with open(os.path.join(HERE, "..", "codemirror", "package.json"),
               encoding="utf-8") as f:
         view = json.load(f)["dependencies"]["@codemirror/view"]
-    check("the plugin says which CodeMirror it is, and that it's a "
-          "stripped-down one", f"CodeMirror {view} " in man["description"]
-          and "stripped-down" in man["description"], man["description"])
+    with open(os.path.join(HERE, "..", "docs", "plugins.md"),
+              encoding="utf-8") as f:
+        docs = f.read()
+    check("the list says shortly that it's a stripped-down one, and the "
+          "guide which CodeMirror it is", "stripped-down" in
+          man["description"] and len(man["description"]) < 120
+          and view in docs, (man["description"], view in docs))
 
 
 async def main():

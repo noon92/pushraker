@@ -352,7 +352,8 @@ async def test_alerts():
     await asyncio.sleep(.6)
     check("a new one is, once", titles(log)
           == ["U1 possible print failure"], log)
-    check("...with who saw it", "Found by Obico. The print is still running."
+    check("...with who saw it, and the score", "Found by Obico. The print is "
+          "still running." in log[0]["body"] and "Failure score: "
           in log[0]["body"] and "Benchy" in log[0]["body"], log[0]["body"])
     got = [x for x in s.asked if x[1].startswith("/media/")]
     check("...and Obico's picture", len(got) == 1 and got[0][2] is None, got)
@@ -752,10 +753,38 @@ async def test_unwatched():
     connect(s)
     await tp.start_job(server)
     await link(c)
+    long, ob.UNREACHED_FOR = ob.UNREACHED_FOR, 2.5
     s.answer = lambda h: h.send(502)
     await asyncio.sleep(1.6)
-    check("a server that can't be reached is no reason", log == [], log)
+    check("a server that can't be reached: not at once", log == [], log)
+    s.answer = None
+    ob.LINK.poke()
+    await asyncio.sleep(1.5)
+    check("...nor one that answers again in time", log == [], log)
+    s.answer = lambda h: h.send(502)
+    ob.LINK.poke()
+    await tp.came(lambda: log, 6)
+    check("away for as long as that: told, and what it means", titles(log)
+          == ["U1 Obico isn't watching this print"]
+          and "hasn't answered for" in log[0]["body"]
+          and "127.0.0.1" not in log[0]["body"], log)
+    await asyncio.sleep(3)
+    check("...once for the print", len(log) == 1, titles(log))
     await over(c)
+    # Away before the print began, and the token refused
+    server, c, log = world()
+    connect(s)
+    await link(c)
+    await asyncio.sleep(3)
+    check("not while nothing prints", log == [], titles(log))
+    s.answer = lambda h: h.send(401)
+    await tp.start_job(server)
+    ob.LINK.poke()
+    await tp.came(lambda: log, 6)
+    check("a refused token: that reason", len(log) == 1
+          and "access token" in log[0]["body"], log)
+    await over(c)
+    ob.UNREACHED_FOR = long
     s.close()
 
 

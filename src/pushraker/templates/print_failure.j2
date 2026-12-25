@@ -4,6 +4,10 @@ Found by Obico, which paused the print.
 {% elif job.state == "printing" %}
 Found by Obico. The print is still running.
 {% endif %}
+{# How sure Obico is, 0 to 1 #}
+{% if event.score is number %}
+Failure score: {{ (event.score * 100)|round|int }}%
+{% endif %}
 {# Progress and layer: left out when the status card shows them #}
 {% if job.progress and not event.card %}
 {{ job.progress|round|int }}% complete{% if job.layer %}, layer {{ job.layer }}{% if job.layers %} of {{ job.layers }}{% endif %}{% endif %}.
