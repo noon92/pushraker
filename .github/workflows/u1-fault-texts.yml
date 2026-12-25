@@ -7,6 +7,12 @@
 # image, the version paxx's extended firmware builds on (its vars.mk), the
 # same way his build unpacks it. A change opens a pull request; nothing is
 # committed straight to a branch.
+#
+# Two jobs. "texts" runs the other repository's Makefile, so it can only
+# read: no token of this repository is left where that Makefile could find
+# one, and all it hands on is the one file and two names, each checked.
+# "propose" runs only this repository's own code, and is the one that may
+# push a branch and open the pull request.
 name: U1 fault texts
 
 on:
@@ -18,44 +24,99 @@ on:
         description: Branch the pull request goes to
         default: architecture
 
+# Actions are pinned to the commit each tag had when this was written (a
+# tag can be moved)
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+  contents: read
 
 jobs:
   texts:
     runs-on: ubuntu-24.04
-    env:
-      BASE: ${{ inputs.base || 'architecture' }}
-      DEST: harnesses/snapmaker_u1/exception_en-GB.json
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.names.outputs.version }}
+      file: ${{ steps.names.outputs.file }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.BASE }}
-
-      - uses: actions/checkout@v4
+      # (the branch that follows the newest stock firmware: not pinned,
+      # which is why nothing in this job can write)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           repository: paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware
           ref: develop
           path: paxx
           submodules: recursive
+          persist-credentials: false
 
       - name: Tools
         run: sudo apt-get update -q && sudo apt-get install -yq squashfs-tools build-essential
 
+      # Read as text, never run: a version and a file name, of the
+      # letters such names have
       - name: Stock firmware version
-        run: grep -E '^FIRMWARE_(FILE|VERSION)=' paxx/vars.mk >> "$GITHUB_ENV"
+        id: names
+        run: |
+          version=$(sed -n 's/^FIRMWARE_VERSION=//p' paxx/vars.mk | head -1)
+          file=$(sed -n 's/^FIRMWARE_FILE=//p' paxx/vars.mk | head -1)
+          for v in "$version" "$file"; do
+            if ! printf '%s' "$v" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'; then
+              echo "vars.mk: not a version or a file name" >&2; exit 1
+            fi
+          done
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
 
       - name: Download and unpack it (checked against paxx's sha256)
         run: make -C paxx extract
 
       - name: Take the texts
-        id: take
         run: |
           src=$(find paxx/tmp/extracted-*/rootfs -path '*/resource/text/exception_en-GB.json' | head -1)
           if [ -z "$src" ]; then echo "exception_en-GB.json not in the image" >&2; exit 1; fi
-          python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$src"
+          mkdir out
+          cp "$src" out/exception_en-GB.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: texts
+          path: out/exception_en-GB.json
+          if-no-files-found: error
+          retention-days: 1
+
+  propose:
+    needs: texts
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      BASE: ${{ inputs.base || 'architecture' }}
+      DEST: harnesses/snapmaker_u1/exception_en-GB.json
+      FIRMWARE_VERSION: ${{ needs.texts.outputs.version }}
+      FIRMWARE_FILE: ${{ needs.texts.outputs.file }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          ref: ${{ env.BASE }}
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          name: texts
+          path: ${{ runner.temp }}/texts
+
+      # What the other job handed on: one file (JSON, of a size such a
+      # file has) and the two names
+      - name: Check and take the texts
+        id: take
+        run: |
+          for v in "$FIRMWARE_VERSION" "$FIRMWARE_FILE"; do
+            printf '%s' "$v" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$' || { echo "not a version or a file name" >&2; exit 1; }
+          done
+          src="$RUNNER_TEMP/texts/exception_en-GB.json"
+          test -f "$src" && test ! -L "$src"
+          test "$(stat -c %s "$src")" -le 2000000
+          python3 -c "import json,sys; json.load(open(sys.argv[1], encoding='utf-8'))" "$src"
           mkdir -p "$(dirname "$DEST")"
           cp "$src" "$DEST"
           if git diff --quiet -- "$DEST" && git ls-files --error-unmatch "$DEST" >/dev/null 2>&1; then
@@ -63,6 +124,16 @@ jobs:
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # The catalogue is made by loading every harness and plugin: with
+      # what they need installed, as the tests workflow has it
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        if: steps.take.outputs.changed == 'true'
+        with:
+          python-version: "3.12"
+      - name: What the catalogue needs
+        if: steps.take.outputs.changed == 'true'
+        run: pip install -e ".[standalone]" paho-mqtt
 
       - name: Pull request
         if: steps.take.outputs.changed == 'true'
