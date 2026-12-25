@@ -24,6 +24,10 @@ class ElegooPrinter(Printer):
     name = "Elegoo printer"
     model_name = "Elegoo printer"
     klipper = False
+    # (its camera is known, and has very few places: on a Centauri Carbon 2
+    # it is on 8080, where a camera server would be looked for)
+    finds_cameras = False
+    web_ports = (80,)
     # (its own calibrations, loads and unloads, and the question after a
     # power cut aren't told apart yet: nobody recorded them. A pause in the
     # file can't be announced: the printer doesn't give the file away while

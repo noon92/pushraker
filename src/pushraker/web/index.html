@@ -2330,6 +2330,8 @@ window.Restore = {
         // printer not restored has its parts greyed out; another model
         // gets a warning
         let left = ctx.countdown, timer = null;
+        // (as long as Add a printer takes it)
+        const codeOk = (i, v) => (rd.printers[i].connector === 'elegoo' ? /^\S{4,64}$/ : /^\S{4,16}$/).test(v.trim());
         const show = () => {
             let any = ['bk-dest', 'bk-own', 'bk-addr', 'bk-ts', 'bk-plug', 'bk-plug3'].some(on), noCode = false;
             // (advertising goes with Tailscale)
@@ -2343,7 +2345,7 @@ window.Restore = {
                 const code = map.querySelector(`[data-mc="${i}"]`);
                 if (code) {
                     code.hidden = !make;
-                    if (make && !/^\S{4,16}$/.test(code.querySelector('input').value.trim())) noCode = true;
+                    if (make && !codeOk(i, code.querySelector('input').value)) noCode = true;
                 }
                 map.querySelectorAll(`[data-mp="${i}"]`).forEach(b => {
                     b.disabled = !t;
@@ -2364,7 +2366,7 @@ window.Restore = {
             el('bk-yes').textContent = left > 0 ? T('backup.in.yes_wait', { seconds: left }) : T('backup.in.yes');
             map.querySelectorAll('[data-code]').forEach(inp => {
                 const shown = !inp.closest('.bk-code').hidden;
-                inp.classList.toggle('nt-live-bad', shown && !/^\S{4,16}$/.test(inp.value.trim()));
+                inp.classList.toggle('nt-live-bad', shown && !codeOk(+inp.dataset.code, inp.value));
             });
         };
         map.oninput = e => { if (e.target.dataset && 'code' in e.target.dataset) show(); };

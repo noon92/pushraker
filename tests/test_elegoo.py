@@ -381,6 +381,9 @@ async def test_cc_whole(w):
     check("...with its number of layers", c._status["print_stats"]["info"]
           == {"total_layer": 50, "current_layer": 1},
           c._status["print_stats"])
+    check("no camera server or web page looked for where its own programs "
+          "are", c.printer.finds_cameras is False
+          and c.printer.web_ports == (80,) and c._cams_checked)
     check("one connection to the printer, the camera's let go",
           len(f.sockets) == 1 and f.camera_open == 0,
           (len(f.sockets), f.camera_open))
@@ -1217,6 +1220,19 @@ async def test_cc2_details(w):
 
 async def test_adding():
     """What the add-printer form asks and gets"""
+    # A Centauri Carbon 2's camera is where a camera server is looked for
+    from pushraker import discover
+    f = fe.Centauri2()
+    f.address = "127.0.9.7"
+    await f.start()
+    t0 = time.monotonic()
+    got = await asyncio.get_running_loop().run_in_executor(
+        None, discover.probe, f"http://127.0.9.7:{f.camera_port}/snapshot")
+    check("a video stream isn't a camera server's picture, and isn't read "
+          "for ever", got is False and time.monotonic() - t0 < 2
+          and await wait_for(lambda: f.camera_open == 0, 3),
+          (got, time.monotonic() - t0, f.camera_open))
+    await f.close()
     print("adding: the test, a missing code, a printer that is off")
     for make in (fe.CentauriCarbon, fe.Centauri2):
         with tempfile.TemporaryDirectory() as data:

@@ -18,6 +18,7 @@ import http.client
 import os
 import re
 import socket
+import time
 import urllib.parse
 import urllib.request
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
@@ -89,14 +90,24 @@ def port_open(url: str, timeout: float = CONNECT_TIMEOUT) -> bool:
 
 def probe(url: str, timeout: float = GET_TIMEOUT,
           max_bytes: int = MAX_BYTES) -> bool:
-    """Whether the address returns one real JPEG or PNG, quickly."""
+    """Whether the address returns one real JPEG or PNG, quickly. (A video
+    stream never ends: given up at its first bytes, which aren't a
+    picture's.)"""
     if not port_open(url):
         return False
+    data, end = b"", time.monotonic() + 2 * timeout
     try:
         with urllib.request.urlopen(url, timeout=timeout) as r:
             if r.status != 200:
                 return False
-            data = r.read(max_bytes + 1)
+            while len(data) <= max_bytes:
+                part = r.read1(65536)
+                if not part:
+                    break
+                data += part
+                if len(data) >= 8 and not is_image(data) or \
+                        time.monotonic() > end:
+                    return False
     except (OSError, ValueError, http.client.HTTPException):
         # (HTTPException: something there that isn't a web server)
         return False

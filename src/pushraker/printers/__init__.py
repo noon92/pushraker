@@ -41,6 +41,12 @@ class Printer:
     # A Klipper printer (False: another kind, Bambu Lab's, through its own
     # connector: no macros, Klipper console, Mainsail link or HelixScreen)
     klipper = True
+    # Whether camera servers that Moonraker doesn't list are looked for on
+    # the printer (discover.py), and on which ports its web pages are (None:
+    # the usual ones). A printer with a program of its own on those ports is
+    # left alone
+    finds_cameras = True
+    web_ports: Optional[Tuple[int, ...]] = None
     # What people with this printer call an MMU, in what the page shows
     mmu_word = "MMU"
     # The harness's id (set when it's loaded; values_map's profile key)
