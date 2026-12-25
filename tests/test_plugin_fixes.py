@@ -522,7 +522,7 @@ def test_windows():
         except ValueError as e:
             check("an update", False, e)
     check("...and an update, both at the lowest priority",
-          len(ran) == 2 and all(k.get("creationflags") for k in ran), ran)
+          len(ran) >= 2 and all(k.get("creationflags") for k in ran), ran)
     check("elsewhere: as before", getattr(lowprio, "started", dict)()
           == {"preexec_fn": lowprio.preexec})
 

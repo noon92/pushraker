@@ -4263,7 +4263,7 @@ class PushNotifications:
             raise self.server.error(i18n.t("srv.cmp.upd.printing"), 409)
         # One update at a time (Update pressed twice, two tabs: two pips
         # wrote the same files, and Moonraker restarted under the second)
-        if PushNotifications._updating:
+        if PushNotifications._updating or selfupdate.installer_running():
             raise self.server.error(i18n.t("srv.cmp.upd.running"), 409)
         PushNotifications._updating = True
         try:
@@ -4278,6 +4278,9 @@ class PushNotifications:
         client = getattr(self.server, "client", None)
         if client is None:
             PushNotifications._updating = False
+                # (it runs beside this, and restarts Moonraker. When it
+                # stops before that, another can be started)
+                PushNotifications._updating = False
             return {"version": new, "restarting": False}
         # Answered first: Moonraker restarts right after
         asyncio.get_event_loop().call_later(
@@ -4313,6 +4316,8 @@ class PushNotifications:
         data = self._data_path
         if self._on_printer:
             logs = self._logs_dir
+            # (Update can be pressed again)
+            PushNotifications._updating = False
             paths = [os.path.join(data, "pushraker")] + [
                 os.path.join(logs, n) for n in (
                     os.listdir(logs) if os.path.isdir(logs) else [])

@@ -3725,7 +3725,7 @@ class Host:
                 "message": i18n.t("srv.host.update.running")}}, status=409)
         self._updating = True
         try:
-            await selfupdate.pip_install(new)
+            await selfupdate.pip_install(new, standalone=True)
         except Exception as e:
             self._updating = False
             return web.json_response({"error": {"message": str(e)}},
