@@ -10,11 +10,14 @@ computer costs it as little as it can.
 """
 
 import os
+import shutil
+import stat
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
-from pushraker import engine  # noqa: E402
+from pushraker import engine, settings as st  # noqa: E402
 
 _passes = 0
 _failures = 0
@@ -65,7 +68,81 @@ def test_template_kept():
         engine.ENV.from_string = real
 
 
+def forced(run):
+    """The files forced to the disk while run() runs, by name."""
+    names = []
+    real = os.fsync
+
+    def fsync(fd):
+        names.append(os.path.basename(os.readlink(f"/proc/self/fd/{fd}"))
+                     if os.path.isdir("/proc/self/fd") else "?")
+        real(fd)
+    os.fsync = fsync
+    try:
+        run()
+    finally:
+        os.fsync = real
+    return [n[:-len(".tmp")] if n.endswith(".tmp") else n for n in names]
+
+
+def test_unchanged_files():
+    print("A save writes only the files that change")
+    tmp = tempfile.mkdtemp()
+    try:
+        shared = st.DestinationStore(tmp)
+        stores = []
+        for name in ("a", "b"):
+            os.makedirs(os.path.join(tmp, name))
+            stores.append(st.Store(os.path.join(tmp, name),
+                                   os.path.join(tmp, name), name, shared))
+        a, b = stores
+        s = a.load()
+        s.update(enabled=True, destinations=[dict(
+            st.new_destination("ntfy", "d1"), name="Phone", enabled=True,
+            server="https://ntfy.example.com", auth="token", secret="tk_1",
+            secret_for="ntfy|ntfy.example.com")])
+        a.save(s)
+        b.save(dict(b.load(), enabled=True))
+        b.load()
+        files = [shared.settings_path, shared.secrets_path,
+                 a.settings_path]
+        for f in files:
+            os.utime(f, ns=(10 ** 18, 10 ** 18))
+        b.load()
+        check("(the other printer has read everything)", not b.changed())
+        s = a.load()
+        wrote = forced(lambda: a.save(s))
+        check("the same again: no file written", wrote == [] and all(
+            os.stat(f).st_mtime_ns == 10 ** 18 for f in files), wrote)
+        s["driver_temp"] = 99
+        wrote = forced(lambda: a.save(s))
+        check("one setting of the printer's own: its file alone",
+              wrote == [st.CONF_NAME], wrote)
+        check("...the destinations' files as they were", all(
+            os.stat(f).st_mtime_ns == 10 ** 18 for f in files[:2]))
+        check("...and the other printer has nothing to read again",
+              not b.changed())
+        check("...what was saved is in the file",
+              a.load()["driver_temp"] == 99)
+        s = a.load()
+        s["destinations"][0]["name"] = "Tablet"
+        wrote = forced(lambda: a.save(s))
+        check("a destination renamed: its file written, the secrets not",
+              wrote == ["destinations.conf"], wrote)
+        check("...and the other printer reads it", b.changed()
+              and b.load()["destinations"][0]["name"] == "Tablet")
+        if os.name == "posix":
+            os.chmod(shared.secrets_path, 0o644)
+            a.save(a.load())
+            mode = stat.S_IMODE(os.stat(shared.secrets_path).st_mode)
+            check("a secrets file others can read: written again, private",
+                  mode == 0o600, oct(mode))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     test_template_kept()
+    test_unchanged_files()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
