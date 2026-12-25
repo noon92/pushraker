@@ -247,6 +247,36 @@ printer's **Stock notifications**, tick **One message that updates itself
 phone doesn't make a sound when the message changes. See
 [Progress](notifications.md#progress) for the details.
 
+## Maintenance reminders
+
+A printer needs some jobs done now and then, such as greasing its rails. On a
+printer's **General** tab, **Maintenance reminders** is your own list of these
+jobs, each with how often it is due. When a job is due, Pushraker sends the
+[Maintenance due](notifications.md#maintenance-due) notification.
+
+To add a job, press **+ Add reminder** and fill in:
+
+- **Job:** what has to be done, for example "Grease the rails".
+- **Every:** how often, in hours of printing. The printer's or the part's
+  manual usually says.
+
+Then press **Add** and **Save & Apply**. The job's count starts at 0, and the
+list shows it, for example "120 of 300 hours".
+
+When you have done a job, press **Done** beside it: its count starts over at
+once, without Save & Apply. If you pressed the wrong one, press **Undo**. Undo
+is shown for a week, and what was printed in the meantime stays on the count.
+
+**How the hours are counted.** All print jobs count, canceled ones too. The time
+a print is paused doesn't. Counting starts when you add the first reminder. On
+a Klipper printer, prints made while Pushraker wasn't running are added from the
+printer's job history; clearing that history changes nothing. A Bambu Lab
+printer doesn't give its history to other programs, so prints made while
+Pushraker isn't running aren't counted there.
+
+A [backup](#backup) holds the list and the counts. Restored on another printer,
+the counts start from 0.
+
 ## Mainsail sidebar link
 
 Mainsail is one of the web interfaces for Klipper printers. Pushraker

@@ -32,7 +32,7 @@ _passes = _failures = 0
 FACTS = {"enabled", "name", "timezone", "browser_timezone", "printer_url",
          "live_camera", "remote_host", "format", "camera_none",
          "destinations", "dest_channels", "system_channels", "plugin_links",
-         "hooks", "custom_kept"}
+         "hooks", "custom_kept", "reminders"}
 PARTS = {"rows", "buttons", "templates", "custom"}
 # Another default, and a value somebody chose, where any text won't do
 TEXTS = {"first_layer_objects": ("once", "each"),
@@ -196,7 +196,9 @@ def test_every_notification():
         base = st.row_default(rid)
         on, prio = base["enabled"], base["priority"]
         new = "min" if prio != "min" else "low"
-        for old in (False, True):
+        # (one made since: no file from before it has it)
+        for old in (False, True) if rid in st.old_defaults.ROWS \
+                else (False,):
             for listed in (False, True):
                 def made(**kw):
                     s = st.defaults("U1")

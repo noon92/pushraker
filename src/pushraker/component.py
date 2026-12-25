@@ -153,7 +153,7 @@ from . import selfupdate
 from .compat import JobEvent
 from . import settings as cfgmod
 from . import values as pvalues
-from . import bootguard, extensions, lowprio, printers
+from . import bootguard, extensions, lowprio, maintenance, printers
 # (load_component: Moonraker's file for Pushraker imports it from here)
 from .start import (  # noqa: F401
     PAGE_ENDPOINT, PAGE_SHORT, PAUSED_PAGE, Paused, load_component)
@@ -174,6 +174,15 @@ REMOTE_METHOD = "pushraker"
 FIND_CAMERAS = discover.discover
 FIND_WEB_PAGES = discover.web_pages
 PROBE_IMAGE = discover.probe
+# Maintenance reminders (maintenance.py): how often the print time is
+# looked at, and a sample one for the previews
+MAINT_EVERY = 60.
+# (after a print ends: its own notification goes first)
+MAINT_SETTLE = 5.
+# A Maintenance due that couldn't be sent: tried again, less and less often
+MAINT_RETRY = (3600., 86400.)
+# Jobs asked for at a time from the printer's job history, and how often
+MAINT_JOBS, MAINT_PAGES = 50, 40
 # Moonraker webcam services that show a web page, not a picture
 NO_PICTURE_SERVICES = ("iframe",)
 # The page as served, (what it was made from, its bytes): one copy for
@@ -196,6 +205,7 @@ ROW_IDS = (
     "filament_short", "filament_low", "spool_switch", "slot_empty",
     "printer_on", "klipper_restart", "reconnected", "pushraker_error",
     "dryer_done", "dryer_fault", "dryer_lost", "dryer_humid",
+    "maintenance",
     "updates", "pushraker_update", "pushraker_hardware",
     "pushraker_diagnostics",
 )
@@ -337,6 +347,7 @@ TITLES = {
     "reconnected_lost": "🔗 {name} unreachable",
     "pushraker_error": "⚠️ Pushraker error",
     "klipper_restart": "🔄 {name} firmware restarted",
+    "maintenance": "🔧 {name} maintenance due",
     "updates": "⬆️ {name} software updates",
     "pushraker_update": "⬆️ {what} {version} available",
     "pushraker_hardware": "🧩 {name} new supported hardware detected",
@@ -595,7 +606,7 @@ CARD_ROW_STATE = {"complete": "complete", "cancelled": "cancelled",
 # event.ended_minutes (event.ended_ago), a dryer's event.minutes
 # (event.left), event.chamber.stalled_minutes (event.chamber.stalled)
 OLD_MINUTES = ("down_minutes", "ended_minutes", "minutes")
-NO_CARD_ROWS = frozenset({"updates", "pushraker_error", "pushraker_update",
+NO_CARD_ROWS = frozenset({"maintenance", "updates", "pushraker_error", "pushraker_update",
                           "pushraker_hardware", "pushraker_diagnostics"})
 # pushraker's own errors (the pushraker errors notification): the same
 # error (where, why) is reported at most once in ERROR_EVERY, with how
@@ -1721,6 +1732,20 @@ class PushNotifications:
             # Check for updates automatically (About), and the version last
             # notified (standalone: the host's)
             selfupdate.load_auto(os.path.join(data_path, "pushraker"))
+        # Maintenance reminders: the print time counted for them
+        self._maint = maintenance.Counter(os.path.join(
+            data_path, "pushraker", "maintenance.json"))
+        # (made by _maint_watch: on Python 3.9 one belongs to the event
+        # loop it is made on)
+        self._maint_wake: Optional[asyncio.Event] = None
+        # Moonraker's job history has something to look at (a start, a
+        # print's end, the printer back)
+        self._maint_look = True
+        self._maint_left: Optional[float] = None
+        self._maint_at = 0.
+        # (not before then, and then after how long: a failed send)
+        self._maint_not_before = 0.
+        self._maint_wait = MAINT_RETRY[0]
         # Software updates: what the last check reported (notify: changes)
         self._updates_path = os.path.join(data_path, "pushraker",
                                           "updates.json")
@@ -1859,6 +1884,8 @@ class PushNotifications:
                         ("macros", ["GET", "POST"], self._ep_macros),
                         ("selfupdate", ["GET", "POST"],
                          self._ep_selfupdate),
+                        ("maintenance", ["GET", "POST"],
+                         self._ep_maintenance),
                         ("updates_check", ["POST"],
                          self._ep_updates_check),
                         ("history", ["GET", "POST"], self._ep_history),
@@ -1936,6 +1963,7 @@ class PushNotifications:
             self._spawn(self._macros_watch())
             self._spawn(self._custom_watch())
             self._spawn(self._update_watch())
+            self._spawn(self._maint_watch())
             self._spawn(self._cm_follow())
             self._retire()
 
@@ -2808,6 +2836,7 @@ class PushNotifications:
         self._stored_said = said
         self._stored_fixes = (fixes, getattr(self.store, "saves", 0))
         await self._history_own()
+        self._maint_follow()
         logging.info("[pushraker] settings applied (%s)", i18n.in_english(why))
         await self._push_hooks()
 
@@ -3369,6 +3398,13 @@ class PushNotifications:
         assert self.store is not None
         out = cfgmod.public_view(self.settings, self.env, self._busy(),
                                  __version__)
+        # Each maintenance reminder's count, and whether a notification's
+        # button can open them
+        out["meta"]["maintenance"] = self._maint_view()
+        url = self._maint_url()
+        out["meta"]["maintenance_button"] = {
+            "title": i18n.t("srv.set.title.maintenance"), "url": url} \
+            if url else None
         # What is being sent right now: the file's settings, the ones from
         # before a change that can't be applied, or nothing (it couldn't
         # be applied since the start)
@@ -3638,6 +3674,7 @@ class PushNotifications:
             check(opts)
         self.store.save(s, own_only=own_only)
         self.settings = live
+        self._maint_follow()
         try:
             self._apply_options(opts)
         except ValueError as e:
@@ -3794,7 +3831,7 @@ class PushNotifications:
             s = self.settings
         now = datetime.datetime.now(self.tz)
         # Never tokens or passwords: no endpoint hands them out
-        data = cfgmod.backup(s, __version__,
+        data = cfgmod.backup(self._maint_counted(s), __version__,
                              now.isoformat(timespec="seconds"),
                              model=self.printer.model(self._hostname),
                              env=self.env)
@@ -3811,7 +3848,7 @@ class PushNotifications:
                 parts = args.get("parts") or []
                 # assignments: the destinations go in the file too
                 out: Dict[str, Any] = {"printer": cfgmod.backup_printer(
-                    s, __version__, model, parts,
+                    self._maint_counted(s), __version__, model, parts,
                     bool(args.get("assignments", True)), self.env)
                     if parts else None}
                 if args.get("destinations"):
@@ -5345,6 +5382,7 @@ class PushNotifications:
             data["printer_url"] = now.get("printer_url", "")
             data.pop(cfgmod.UI_DEFAULT, None)
             data["remote_host"] = now.get("remote_host", "")
+            self._maint_afresh(data)
         return data
 
     async def _apply_backup(self, printer: Any, parts: Any, dests: Any,
@@ -5563,6 +5601,10 @@ class PushNotifications:
                 notes.append(i18n.t(cfgmod.IMPORT_NOTES["buttons"],
                                     names=", ".join(gone)))
             data = self._restore_clean(data, other, now)
+            if "general" in parts and str(printer.get("name") or "").lower() \
+                    != str(now.get("name") or "").lower():
+                # Another printer's list: its hours aren't this one's
+                self._maint_afresh(data)
         if dests is not None:
             data["destinations"] = dests
         # The backup's incoming webhooks that aren't here: made again, by
@@ -6161,6 +6203,8 @@ class PushNotifications:
         # event.time: when the notification was set off (_send marks it)
         ev = dict(event or {})
         at = ev.pop("_at", None) or time.time()
+        ev.pop("_ids", None)            # (Maintenance due's own)
+        ev.pop("_got", None)
         ev = jj.prune(ev)
         ev["time"] = self._time_view(at)
         return {"printer": state,
@@ -7803,6 +7847,10 @@ class PushNotifications:
                     "date": "2026-12-20", "security": False,
                     "updated": False,
                     "how": i18n.t(selfupdate.HOW["pip"])}
+        if key == "maintenance":
+            return {"count": 1, "tasks": [
+                {"name": i18n.t("srv.cmp.maint.sample"), "printed": 304,
+                 "every": 300}]}
         if key == "updates":
             return {"count": 2, "updates": [
                 {"name": "klipper", "kind": "git_repo",
@@ -9133,6 +9181,8 @@ class PushNotifications:
             mute = self._mute_swap()
             MUTE_PAGE.set(mute)
             btns = self._set_buttons(rid, sets)
+            if rid == "maintenance":
+                btns = self._maint_button(event, sets, btns)
             own = dests
             if sets.get("priority") or topic or swap or mute or \
                     btns is not None:
@@ -9267,6 +9317,8 @@ class PushNotifications:
                     else:
                         self._last_sent[rate_before[0]] = rate_before[1]
                 self._mark_sent(rid, event["_at"], all(results))
+                if any(results) and "_got" in event:
+                    event["_got"].append(True)
                 self._console_report(report)
                 await self._hist_finish(hist)
             finally:
@@ -11302,6 +11354,7 @@ class PushNotifications:
     ) -> None:
         ps = new_stats
         filename = ps.get("filename") or ""
+        self._maint_job(job_event, prev_stats, ps)
         ex = self._live_fault(ps)
         if job_event in (JobEvent.STARTED, JobEvent.RESUMED) or \
                 job_event.finished:
@@ -14071,6 +14124,8 @@ class PushNotifications:
             # Mute this print link is good for nothing more)
             self._mute_end()
         self._onemsg_settle(ps)
+        self._maint_look = True
+        self._maint_poke()
         # A print that ended just before a restart: its Bed cooled
         self._spawn(self._resume_bed_watch())
         # Not while a print job runs: nothing is waiting to be resumed
@@ -15342,6 +15397,249 @@ class PushNotifications:
     # ---- power loss ----------------------------------------------------
 
     # ---- software updates -------------------------------------------------
+
+    # ---- maintenance reminders (maintenance.py) ---------------------------
+
+    def _maint_items(self) -> List[Dict[str, Any]]:
+        return list((self.settings or {}).get("reminders") or [])
+
+    def _maint_ps(self) -> Tuple[str, float, bool]:
+        ps = self._status["print_stats"]
+        try:
+            pd = float(ps.get("print_duration") or 0.)
+        except (TypeError, ValueError):
+            pd = 0.
+        return str(ps.get("filename") or ""), pd, self._busy()
+
+    def _maint_follow(self) -> None:
+        """The list as it is in the settings now."""
+        was = self._maint.on
+        self._maint.follow(self._maint_items(), *self._maint_ps())
+        if self._maint.on and not was:
+            self._maint_look = True
+        self._maint_save()
+        self._maint_not_before = 0.
+        self._maint_poke()
+
+    def _maint_poke(self) -> None:
+        if self._maint_wake is not None:
+            self._maint_wake.set()
+
+    def _maint_save(self) -> None:
+        if not self._maint.on and not os.path.exists(self._maint.path):
+            return
+        try:
+            self._maint.save()
+        except OSError as e:
+            logging.warning("[pushraker] can't save %s: %s",
+                            self._maint.path, e)
+
+    def _maint_view(self) -> Dict[str, Any]:
+        return self._maint.view(self._maint_items())
+
+    def _maint_counted(self, s: Dict[str, Any]) -> Dict[str, Any]:
+        """Settings for a backup: each reminder with its count today."""
+        if not s.get("reminders"):
+            return s
+        return dict(s, reminders=[
+            dict(i, used=min(self._maint.count(i), maintenance.EVERY_MAX))
+            for i in s["reminders"]])
+
+    @staticmethod
+    def _maint_afresh(data: Dict[str, Any]) -> None:
+        for i in data.get("reminders") or []:
+            if isinstance(i, dict):
+                i["used"] = 0
+
+    def _maint_job(self, event: Any, prev: Dict[str, Any],
+                   ps: Dict[str, Any]) -> None:
+        """A print job started or ended."""
+        if not self._maint.on:
+            return
+        if event == JobEvent.STARTED:
+            self._maint.begin(str(ps.get("filename") or ""),
+                              ps.get("print_duration"))
+        elif event.finished:
+            self._maint_live(dict(prev, **ps))
+        else:
+            return
+        self._maint_save()
+        self._maint_look = True
+        self._maint_poke()
+
+    def _maint_live(self, ps: Optional[Dict[str, Any]] = None) -> None:
+        """What the job printed since the last look at it."""
+        file, pd, active = self._maint_ps()
+        if ps is not None:
+            file, pd = str(ps.get("filename") or file), ps.get(
+                "print_duration", pd)
+            active = False
+        # A printer without a print time of its own (Bambu Lab: worked out
+        # from its state): its end wasn't seen when it couldn't be reached
+        # meanwhile, so no more than was left then
+        gap = time.monotonic() - self._maint_at
+        left = max(0., self._maint_left) if not active \
+            and self._maint_left is not None and gap > MAINT_EVERY * 5 \
+            and not getattr(self.printer, "klipper", True) else None
+        self._maint.live(file, pd, active, left)
+        self._maint_at = time.monotonic()
+        if active:
+            try:
+                self._maint_left = self._left_seconds(self._time_method())
+            except Exception:
+                self._maint_left = None
+
+    async def _maint_past(self) -> bool:
+        """Moonraker's job history since the last look: what was printed
+        while Pushraker wasn't there. False: not answered (tried again)."""
+        client = getattr(self.server, "client", None)
+        if client is None or not getattr(self.printer, "klipper", True):
+            return True         # (none: only what is seen is counted)
+        jobs: List[Dict[str, Any]] = []
+        floor = self._maint.floor
+        if floor is None:
+            r = await client.call("server.history.list",
+                                  {"limit": 5, "order": "desc"})
+            jobs = list((r or {}).get("jobs") or [])
+        else:
+            for _ in range(MAINT_PAGES):
+                r = await client.call("server.history.list", {
+                    "limit": MAINT_JOBS, "order": "asc", "since": floor})
+                got = [j for j in (r or {}).get("jobs") or []
+                       if isinstance(j, dict)]
+                jobs += got
+                last = max([maintenance.number(j.get("start_time"))
+                            for j in got] or [0.])
+                if len(got) < MAINT_JOBS or last <= floor:
+                    break
+                floor = last
+        # (nothing awaited since the answer: the job as it is now)
+        self._maint.past(jobs, *self._maint_ps())
+        return True
+
+    async def _maint_watch(self) -> None:
+        """Counts, and tells what is due: every MAINT_EVERY, and when a
+        print ends or the list changes."""
+        self._maint_wake = asyncio.Event()
+        self._maint_wake.set()
+        while True:
+            try:
+                await asyncio.wait_for(self._maint_wake.wait(), MAINT_EVERY)
+                self._maint_wake.clear()
+                await asyncio.sleep(MAINT_SETTLE)
+            except asyncio.TimeoutError:
+                pass
+            try:
+                await self._maint_check()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logging.warning("[pushraker] maintenance reminders: %s",
+                                i18n.in_english(e))
+
+    async def _maint_check(self) -> bool:
+        """One look. True when a notification went out."""
+        if not self._maint.on or not self._ready_once or \
+                self._klippy_shutdown() or not self._maint_reached():
+            return False
+        if self._maint_look:
+            try:
+                if await self._maint_past():
+                    self._maint_look = False
+            except Exception as e:
+                # (no job history on this printer, or no answer)
+                logging.debug("[pushraker] job history: %s",
+                              i18n.in_english(e))
+                self._maint_look = "not found" not in str(e).lower()
+            self._maint_live()
+            self._maint_save()
+        else:
+            self._maint_live()
+            if self._maint.save_due():
+                self._maint_save()
+        if self._busy():
+            return False                # told after the print
+        due = self._maint.to_tell(self._maint_items())
+        if not due or "maintenance" not in self.rows or \
+                time.monotonic() < self._maint_not_before:
+            return False
+        tasks = [{"name": i["name"], "printed": self._maint.count(i),
+                  "every": i["every"]} for i in due]
+        got: List[bool] = []
+        await self._send(
+            "maintenance", self._title("maintenance"),
+            self._lines(*(
+                f"{t['name']}: {t['printed']} of {t['every']} hour"
+                f"{'s' if t['every'] != 1 else ''}"
+                for t in tasks)),
+            event={"count": len(tasks), "tasks": tasks,
+                   "_ids": [i["id"] for i in due], "_got": got})
+        # (one destination that got it is enough: sent again for the
+        # others, it would arrive twice there)
+        if got:
+            self._maint.told(due)
+            self._maint_save()
+            self._maint_not_before, self._maint_wait = 0., MAINT_RETRY[0]
+        else:
+            self._maint_not_before = time.monotonic() + self._maint_wait
+            self._maint_wait = min(self._maint_wait * 2, MAINT_RETRY[1])
+        return bool(got)
+
+    def _maint_reached(self) -> bool:
+        """The printer answers (standalone: it can be off)."""
+        on = getattr(getattr(self.server, "client", None), "connected", None)
+        return bool(on.is_set()) if hasattr(on, "is_set") else True
+
+    def _maint_url(self) -> str:
+        """The list, on this printer's page as a phone reaches it; "" when
+        the page's address isn't known. Opening it changes nothing:
+        messaging apps open links by themselves, for a preview."""
+        if self._on_printer:
+            m = re.match(r"(https?://[^/?#]+)", str(
+                (self.settings or {}).get("printer_url") or ""))
+            base = m.group(1) + PAGE_ENDPOINT if m else ""
+        else:
+            base = self.page_url()
+        return base + "#maintenance" if base else ""
+
+    def _maint_button(self, event: Dict[str, Any], sets: Dict[str, str],
+                      items: Optional[List[Tuple[str, str, str]]]
+                      ) -> Optional[List[Tuple[str, str, str]]]:
+        """Maintenance due's buttons: the third opens the list, unless the
+        third was chosen (in its editor or by its template)."""
+        s = self.settings or {}
+        url = self._maint_url()
+        if not url or sets.get(SET_BUTTONS[2]) or \
+                cfgmod.note_buttons(s, "maintenance")[2]:
+            return items
+        slots = cfgmod.button_slots(s, "maintenance", self.env, {
+            i: sets[name] for i, name in enumerate(SET_BUTTONS)
+            if sets.get(name)})
+        ids = ",".join(event.get("_ids") or [])
+        slots[2] = ("maintenance", i18n.t("srv.set.title.maintenance"),
+                    url + (f"={ids}" if ids else ""))
+        items = [x for x in slots if x]
+        NOTE_BUTTONS.set(("maintenance", items))
+        return items
+
+    async def _ep_maintenance(self, web_request: Any) -> Dict[str, Any]:
+        """The reminders' counts; POST {id, action: done|undo}: its count
+        starts over at once, or goes back to what it was. (Never by GET.)"""
+        if web_request.get_action() != "GET":
+            args = web_request.get_args()
+            what = {"done": self._maint.done, "undo": self._maint.undo}.get(
+                str(args.get("action") or ""))
+            if what is None or not self._maint.on:
+                raise self.server.error(i18n.t("srv.cmp.invalid_request"),
+                                        400)
+            if self._ready_once and self._maint_reached():
+                # (up to this moment; not before the printer was read: what
+                # it printed since the last look would be passed over)
+                self._maint_live()
+            if not what(str(args.get("id") or "")):
+                raise self.server.error(i18n.t("srv.cmp.maint.gone"), 404)
+            self._maint_save()
+        return {"maintenance": self._maint_view()}
 
     async def _update_watch(self) -> None:
         """Check Moonraker's update manager at the times set (the Software

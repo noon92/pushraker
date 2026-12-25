@@ -1,0 +1,4 @@
+{# The jobs of General › Maintenance reminders that are due. event.tasks: each one's name, printed (the hours printed since it was last done) and every (how often, in hours of printing) #}
+{% for t in event.tasks %}
+{{ t.name }}: {{ t.printed }} of {{ t.every|plural("1 hour", "hours") }}
+{% endfor %}

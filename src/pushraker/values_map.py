@@ -96,6 +96,7 @@ VALUES: Dict[str, Tuple[str, ...]] = {
     'event.slot.label': ('creality', 'generic', 'snapmaker_u1'),
     'event.slot.name': ('creality', 'generic', 'snapmaker_u1'),
     'event.source': ('creality', 'generic', 'snapmaker_u1'),
+    'event.tasks': ('creality', 'generic', 'snapmaker_u1'),
     'event.temperature': ('creality', 'generic', 'snapmaker_u1'),
     'event.time': ('creality', 'generic', 'snapmaker_u1'),
     'event.time.date': ('creality', 'generic', 'snapmaker_u1'),

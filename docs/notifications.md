@@ -371,7 +371,22 @@ of them are off until you turn them on, and none carries a picture.
 |---|---|
 | 🟢 Printer on (off) | When the printer is ready after being switched on |
 | 🔄 Firmware restarted (off) | When the printer's firmware (Klipper) is ready again after a restart. A restart of Moonraker alone doesn't send it |
+| 🔧 Maintenance due | When a job in your list of maintenance reminders is due |
 | ⬆️ Software updates (off) | When Moonraker's update manager has updates for the printer's software |
+
+### Maintenance due
+
+Sent when a job in the printer's list of
+[maintenance reminders](guide.md#maintenance-reminders) is due, with its count:
+"Grease the rails: 304 of 300 hours". If a print is running, the notification
+comes after it. Each job is told once: the next time is after you press **Done**
+beside the job and its hours have been printed again. With an empty list, nothing
+is sent.
+
+The notification's third button, **Maintenance**, opens the list on the
+printer's page, where **Done** is. Opening the link changes nothing by itself.
+In Docker or on another computer, the button needs the
+[Pushraker address](guide.md#address-port-and-password).
 
 ### Software updates
 

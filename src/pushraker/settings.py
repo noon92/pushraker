@@ -17,6 +17,7 @@ from __future__ import annotations
 import configparser
 import datetime
 import errno
+import hashlib
 import io
 import ipaddress
 import json
@@ -32,6 +33,7 @@ from urllib.parse import quote, urlparse
 
 from . import i18n, old_defaults, services
 from . import mute as mutemod
+from . import maintenance
 from . import updates as updmod
 
 PROVIDERS = ["ntfy", "gotify", "pushover", "telegram", "discord",
@@ -120,6 +122,10 @@ ROWS = [
     # klipper_restart (settings from before keep working)
     ("printer_on", "Printer on", "🟢", False, "high", None, "printer", False),
     ("klipper_restart", "Firmware restarted", "🔄", False, "default", None,
+     "printer", False),
+    # The user's own list of jobs (General › Maintenance reminders), one of
+    # them due: told once, after the print
+    ("maintenance", "Maintenance due", "🔧", True, "default", None,
      "printer", False),
     # Moonraker's update manager, checked at update_times on update_days:
     # what has an update (off by default; the webhook only gets it when
@@ -255,6 +261,8 @@ TEMPLATES = [
      ("none",)),
     ("klipper_restart", "klipper_restart", "Firmware restarted", "none",
      ("none", "camera")),
+    ("maintenance", "maintenance", "Maintenance due", "none",
+     ("none", "camera")),
     ("updates", "updates", "Software updates", "none", ("none",)),
     ("pushraker_update", "pushraker_update", "Pushraker updates", "none",
      ("none",)),
@@ -376,6 +384,7 @@ ROW_LABELS = {
     "slot_empty": "srv.row.slot_empty",
     "printer_on": "srv.row.printer_on",
     "klipper_restart": "srv.row.klipper_restart",
+    "maintenance": "srv.row.maintenance",
     "updates": "srv.row.updates",
     "dryer_done": "srv.row.dryer_done",
     "dryer_fault": "srv.row.dryer_fault",
@@ -1218,6 +1227,11 @@ def _defaults(name: str) -> Dict[str, Any]:
         # the default: {key: {title, contents, image, camera, remaining}}.
         # What isn't here follows the default, also after an upgrade.
         "templates": {},
+        # Maintenance reminders, the user's own list: {id, name, every
+        # (print hours), used (counted when it was put on the list: a
+        # backup's)}.
+        # What is counted since is in maintenance.json (maintenance.py)
+        "reminders": [],
         # Notifications of the user's own: [pushraker custom <name>]
         "custom": [],
         # ...and the ones in the file that couldn't be loaded, kept as
@@ -1758,6 +1772,13 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
                      "(plugin: address)")
         lines.append("plugin_links: " + json.dumps(
             s["plugin_links"], ensure_ascii=False))
+    if s.get("reminders"):
+        lines.append("# Maintenance reminders: every so many print hours; "
+                     "used: how many were on the")
+        lines.append("# count when it was added. A new id starts a new "
+                     "count")
+        lines.append("reminders: " + json.dumps(
+            s["reminders"], ensure_ascii=False))
     lines.append("# Templates (Jinja; \\n for a line break) and images, "
                  "where they differ from the")
     lines.append("# defaults: <notification>_title, _contents, _image "
@@ -2437,6 +2458,11 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
         try:
             s["plugin_links"] = clean_plugin_links(
                 _json(sec.get("plugin_links")))
+        except (ValueError, ConfigError):
+            pass
+    if sec.get("reminders"):
+        try:
+            s["reminders"] = clean_reminders(_json(sec.get("reminders")))
         except (ValueError, ConfigError):
             pass
     migrate_remote(s)
@@ -3448,6 +3474,8 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if "plugin_links" in data:
         # (a backup's; the page sets them through the plugin's Settings)
         s["plugin_links"] = clean_plugin_links(data["plugin_links"] or {})
+    if "reminders" in data:
+        s["reminders"] = clean_reminders(data["reminders"] or [], True)
     if "templates" in data:
         tpls = data["templates"]
         if not isinstance(tpls, dict):
@@ -4687,6 +4715,59 @@ def clean_plugin_links(raw: Any) -> Dict[str, str]:
         if len(v) > 500 or not RX_PRINTER_URL.fullmatch(v):
             raise ConfigError(i18n.t("srv.set.plugin.address", plugin=k))
         out[k] = v
+    return out
+
+
+def clean_reminders(raw: Any, strict: bool = False
+                    ) -> List[Dict[str, Any]]:
+    """The maintenance reminders, checked. strict (saving): one that isn't
+    right is refused; else (the file, edited by hand) it is left out."""
+    if not isinstance(raw, list):
+        raise ConfigError(i18n.t("srv.set.invalid_request"))
+    out: List[Dict[str, Any]] = []
+    ids: Set[str] = set()
+    for x in raw:
+        try:
+            if not isinstance(x, dict):
+                raise ConfigError(i18n.t("srv.set.invalid_request"))
+            name = " ".join(str(x.get("name") or "").split())
+            if not name or len(name) > maintenance.NAME_MAX or \
+                    RX_CONTROL.search(name):
+                raise ConfigError(i18n.t("srv.set.reminder.name",
+                                         most=maintenance.NAME_MAX),
+                                  "reminders")
+            most = maintenance.EVERY_MAX
+            try:
+                every, used = int(x.get("every") or 0), int(
+                    x.get("used") or 0)
+            except (TypeError, ValueError, OverflowError):
+                every = used = -1
+            if not 1 <= every <= most or not 0 <= used <= most:
+                raise ConfigError(i18n.t("srv.set.reminder.number",
+                                         name=name, most=most), "reminders")
+        except ConfigError:
+            if strict:
+                raise
+            continue
+        ident = str(x.get("id") or "")
+        if not maintenance.RX_ID.fullmatch(ident) or ident in ids:
+            # (none, typed into the file by hand: one that stays the same
+            # each time it is read)
+            n = 0
+            while True:
+                ident = hashlib.sha256(
+                    f"{name}/{n}".encode()).hexdigest()[:8]
+                if ident not in ids:
+                    break
+                n += 1
+        ids.add(ident)
+        out.append({"id": ident, "name": name, "every": every,
+                    "used": used})
+    if len(out) > maintenance.MAX:
+        if strict:
+            raise ConfigError(i18n.t("srv.set.reminder.many",
+                                     most=maintenance.MAX), "reminders")
+        out = out[:maintenance.MAX]
     return out
 
 
@@ -7360,6 +7441,9 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
             "email": i18n.t("srv.set.channel.recipients"),
             **services.channel_labels()},
         "services": services.describe(),
+        "reminders": {"max": maintenance.MAX,
+                      "name_max": maintenance.NAME_MAX,
+                      "every_max": maintenance.EVERY_MAX},
         "cameras": {name: {"snapshot": bool(c.get("snapshot")),
                            "stream": bool(c.get("stream"))}
                     for name, c in env.cameras.items()},
