@@ -1616,6 +1616,20 @@ msgctxt "save.warn.end"
 msgid "This cannot be undone."
 msgstr "choHHa'laHbe' vay'."
 
+#. The box that asks before Save & Apply loses something, under a plugin that will be uninstalled: a tick box, not ticked. The user changed some of the plugin's own notifications; {names} are their names.
+# Machine translated.
+#, fuzzy
+msgctxt "save.warn.notes.delete"
+msgid "Also delete the {plugin} notifications you changed: {names}"
+msgstr "{plugin} ghuHmoHwI'mey DachoHpu'bogh tIQaw' je: {names}"
+
+#. Under that tick box, small.
+# Machine translated.
+#, fuzzy
+msgctxt "save.warn.notes.kept"
+msgid "Not ticked: they are kept for when you install {plugin} again."
+msgstr "wIvbe'lu'chugh: polHa'be'lu', {plugin} Dajomqa'DI' tu'lu'."
+
 #. Beside Save & Apply: a setting is wrong.
 # Machine translated.
 #, fuzzy
@@ -2179,9 +2193,9 @@ msgstr[0] "chelwI' yIjomHa'"
 # Machine translated.
 #, fuzzy
 msgctxt "save.js2.warn.plugin.data"
-msgid "All its data goes with it (settings, links)."
-msgid_plural "All their data goes with them (settings, links)."
-msgstr[0] "Hoch De'Daj Qaw'lu' je (SeHlaw, rarmey)."
+msgid "Its settings, tokens and links go with it."
+msgid_plural "Their settings, tokens and links go with them."
+msgstr[0] "SeHlawDaj, ngoqmeyDaj, rarmeyDaj je Qaw'lu'."
 
 #. Under that heading, for the HelixScreen plugin. HelixScreen is the software of the printer's screen.
 # Machine translated.
@@ -5801,6 +5815,27 @@ msgctxt "gen.js2.harness.none.bambu"
 msgid "None: generic Bambu Lab connector"
 msgstr "pagh: Bambu Lab rarwI' motlh"
 
+#. A printer's General tab, the list of harnesses: none, only the connection to an Elegoo Centauri printer.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.harness.none.elegoo"
+msgid "None: generic Elegoo connector"
+msgstr "pagh: Elegoo rarwI' motlh"
+
+#. A printer's General tab, the list of harnesses: none, only the connection to an Anycubic printer.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.harness.none.anycubic"
+msgid "None: generic Anycubic connector"
+msgstr "pagh: Anycubic rarwI' motlh"
+
+#. A printer's General tab, the list of harnesses: none, only the connection to a printer that runs Marlin.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.harness.none.marlin"
+msgid "None: generic Marlin connector"
+msgstr "pagh: Marlin rarwI' motlh"
+
 #. A printer's General tab, the list of harnesses: none, only the connection to a Klipper printer. Moonraker and Klipper are the printer's software.
 # Machine translated.
 #, fuzzy
@@ -6078,8 +6113,8 @@ msgstr "mu'mey"
 # Machine translated.
 #, fuzzy
 msgctxt "edit.objects.open"
-msgid "{ } Objects"
-msgstr "{ } Dochmey"
+msgid "Objects"
+msgstr "Dochmey"
 
 #. The notification editor, before the link "Install CodeMirror".
 # Machine translated.
@@ -6101,6 +6136,133 @@ msgstr "CodeMirror yIjom"
 msgctxt "edit.preview"
 msgid "Preview"
 msgstr "mIllogh nungbogh"
+
+#. The notification editor: a button beside the label Preview. It opens the window Set preview conditions, where the user sets values the notification uses (the print job's state, a temperature, the time of day); the preview then shows the notification with them.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions"
+msgid "Preview conditions"
+msgstr "ghu'mey DawIvbogh"
+
+#. The notification editor: the title of the window the button Preview conditions opens.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.title"
+msgid "Set preview conditions"
+msgstr "cha'meH ghu'mey yIwIv"
+
+#. The Set preview conditions window of the notification editor: the ? beside its title.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.tip"
+msgid "The values this notification uses. Change any of them, and the preview shows the notification with your values. Nothing changes on the printer, and nothing is saved."
+msgstr "ghuHvam lo'taHghach patlhmey. yIchoH: ghuH cha'. jan choHbe'; pagh polbe'."
+
+#. Read out by screen readers: the ? of the Set preview conditions window.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.about"
+msgid "About Set preview conditions"
+msgstr "ghu'mey QIj"
+
+#. Read out by screen readers: the ✕ of the Set preview conditions window.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.close"
+msgid "Close"
+msgstr "SoQmoH"
+
+#. The Set preview conditions window of the notification editor: a button. Every value is back to the actual one.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.reset"
+msgid "Reset"
+msgstr "choHqa'"
+
+#. The notification editor: a button beside Preview conditions, shown while the preview uses values the user set. The preview is back to the actual values.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.undo"
+msgid "Undo"
+msgstr "yIqIl"
+
+#. The notification editor: after the label Preview, in orange, while the preview uses values the user set in the Set preview conditions window. {n} is how many.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.on"
+msgid "{n} set by you"
+msgid_plural "{n} set by you"
+msgstr[0] "{n} DachoHpu'"
+
+#. The Set preview conditions window of the notification editor: under a value the user changed. {value} is what it is without the change.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.actual"
+msgid "Actual: {value}"
+msgstr "teH: {value}"
+
+#. The Set preview conditions window of the notification editor: a button under a value the user changed: it is the actual one again.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.back"
+msgid "Back to actual"
+msgstr "teHwI' cheghmoH"
+
+#. The Set preview conditions window of the notification editor: in place of a value there is none of now (no fault, no next pause).
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.none"
+msgid "none"
+msgstr "pagh"
+
+#. The Set preview conditions window of the notification editor: a choice in a drop-down.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.yes"
+msgid "yes"
+msgstr "HIja'"
+
+#. The Set preview conditions window of the notification editor: a choice in a drop-down.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.no"
+msgid "no"
+msgstr "ghobe'"
+
+#. The Set preview conditions window of the notification editor: in the ? of a value that is a list.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.many"
+msgid "Several: with commas between them"
+msgstr "law': chevmeH tlhegh yIlo'"
+
+#. The Set preview conditions window of the notification editor: shown when the notification uses no values.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.conditions.empty"
+msgid "This notification uses no values."
+msgstr "patlh lo'be' ghuHvam."
+
+#. The notification editor: a blue button between Save and Close. It sends the notification at once, as the preview shows it.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.test"
+msgid "Test"
+msgstr "waH"
+
+#. The notification editor: above the buttons, after Test was pressed.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.test.sending"
+msgid "Sending…"
+msgstr "ngeHtaH…"
+
+#. The notification editor: above the buttons, when the test has been sent. {destinations}: the destinations' names, with commas.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.test.sent"
+msgid "Sent to {destinations}"
+msgstr "{destinations}Daq ngeHlu'pu'"
 
 #. The notification editor, under the preview: label of three lists: what each button on the notification opens.
 # Machine translated.
@@ -8975,6 +9137,27 @@ msgctxt "backup.in.code.note"
 msgid "On the printer's screen, under its network settings. It isn't in a backup."
 msgstr "chenmoHwI' HaStaDaq, De'wI' mIr SeHlawDaq yInej. ngoqvam ngaSbe' velqa'."
 
+#. Restore a backup: a printer that is added again. The label of a text box.
+# Machine translated.
+#, fuzzy
+msgctxt "backup.in.okey"
+msgid "OctoPrint API key"
+msgstr "OctoPrint API ngaQHa'moHwI'"
+
+#. Restore a backup: the same text box, for a screen reader.
+# Machine translated.
+#, fuzzy
+msgctxt "backup.in.okey.box"
+msgid "{printer}: OctoPrint API key"
+msgstr "{printer}: OctoPrint API ngaQHa'moHwI'"
+
+#. Restore a backup: under that text box.
+# Machine translated.
+#, fuzzy
+msgctxt "backup.in.okey.note"
+msgid "In OctoPrint: Settings › Application Keys. It isn't in a backup."
+msgstr "OctoPrintDaq: Settings › Application Keys. choqlu'pu'bogh De'Daq tu'lu'be'."
+
 #. The box "Restore this backup?": in red above the buttons. A ⚠️ comes before it.
 # Machine translated.
 #, fuzzy
@@ -11158,6 +11341,34 @@ msgctxt "home.add.ip"
 msgid "IP address"
 msgstr "IP Daq"
 
+#. Add a printer (standalone), a printer that runs Marlin: the label of a text box.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.octoprint.key"
+msgid "OctoPrint API key"
+msgstr "OctoPrint API ngaQHa'moHwI'"
+
+#. Add a printer (standalone), a printer that runs Marlin: the ? of that text box. Settings, Application Keys and Generate are what OctoPrint's page says, in English.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.octoprint.key.tip"
+msgid "In OctoPrint, open Settings › Application Keys, enter pushraker and press Generate. Pushraker only reads: it never sends the printer a command."
+msgstr "OctoPrintDaq Settings › Application Keys yIpoSmoH, pushraker yIghItlh, Generate yI'uy. laD neH Pushraker: chenmoHwI'vaD not ra' ngeH."
+
+#. Add a printer (standalone), a printer that runs Marlin: after Test connection.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.octoprint.ok"
+msgid "OctoPrint accepts the API key"
+msgstr "API ngaQHa'moHwI' lajpu' OctoPrint"
+
+#. Add a printer (standalone), a printer that runs Marlin: red text when Add printer is pressed without it.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.need.octoprint.key"
+msgid "Enter OctoPrint's API key"
+msgstr "OctoPrint API ngaQHa'moHwI' yIghItlh"
+
 #. Standalone, Pushraker › Printers tab: a button: checks that a printer answers at the address.
 # Machine translated.
 #, fuzzy
@@ -11227,6 +11438,20 @@ msgstr "'elmeH ngoq"
 msgctxt "home.add.code.tip"
 msgid "On the printer's screen: Settings › Network (A1, P1) or Settings › LAN Only (X1). Pushraker only reads the printer: it never sends it commands."
 msgstr "chenmoHwI' HaStaDaq: Settings › Network (A1, P1), Settings › LAN Only (X1) ghap. chenmoHwI' laD neH Pushraker: not ra' ngeHbe'."
+
+#. Add a printer (standalone), an Elegoo Centauri printer: the ? of the text box Access code. LAN Only is what the printer's screen says, in English.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.elegoo.code.tip"
+msgid "Only the Centauri Carbon 2 and Centauri 2 have one: on the printer's screen, in its network settings, where LAN Only mode has to be on."
+msgstr "'elmeH ngoq ghaj Centauri Carbon 2, Centauri 2 je neH: chenmoHwI' HaStaDaq, network settings. LAN Only yIchu'."
+
+#. Add a printer (standalone), an Elegoo Centauri printer: in red when the printer says that it is off. LAN Only is what the printer's screen says, in English.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.elegoo.lan"
+msgid "Turn on LAN Only mode on the printer first, in its network settings."
+msgstr "wa'DIch chenmoHwI'Daq LAN Only yIchu', network settings."
 
 #. Standalone, Pushraker › Printers tab: opens the boxes for an API key, or a user name and password, for a printer that asks for them.
 # Machine translated.
@@ -12741,6 +12966,27 @@ msgctxt "home.printers.bambu"
 msgid "Bambu Lab printer"
 msgstr "Bambu Lab chenmoHwI'"
 
+#. Pushraker › Printers, the list: the kind of printer, while its model isn't known.
+# Machine translated.
+#, fuzzy
+msgctxt "home.printers.elegoo"
+msgid "Elegoo printer"
+msgstr "Elegoo chenmoHwI'"
+
+#. Standalone, Pushraker › Printers tab: under a printer's name, when its model isn't known. Anycubic is a maker.
+# Machine translated.
+#, fuzzy
+msgctxt "home.printers.anycubic"
+msgid "Anycubic printer"
+msgstr "Anycubic ghItlhwI'"
+
+#. Pushraker › Printers, the list: the kind of printer, while its model isn't known. Marlin is a printer's firmware.
+# Machine translated.
+#, fuzzy
+msgctxt "home.printers.marlin"
+msgid "Marlin printer"
+msgstr "Marlin chenmoHwI'"
+
 #. Standalone, Pushraker › Printers tab: under a printer's name, when its model isn't known. Klipper is a printer firmware.
 # Machine translated.
 #, fuzzy
@@ -12834,9 +13080,9 @@ msgstr[0] "chelwI' yIjomHa'"
 # Machine translated.
 #, fuzzy
 msgctxt "home.warn.uninstall.data"
-msgid "All its data goes with it (settings, links)."
-msgid_plural "All their data goes with them (settings, links)."
-msgstr[0] "Hoch De'Daj Qaw'lu' je (SeHlaw, rarmey)."
+msgid "Its settings, tokens and links go with it."
+msgid_plural "Their settings, tokens and links go with them."
+msgstr[0] "SeHlawDaj, ngoqmeyDaj, rarmeyDaj je Qaw'lu'."
 
 #. Standalone, the box that asks before Save & Apply loses something: a sentence under the names of the plugins that will be uninstalled. HelixScreen is a program on a printer's screen.
 # Machine translated.
@@ -12939,6 +13185,27 @@ msgctxt "home.add.harness.none.bambu"
 msgid "None: generic Bambu Lab connector"
 msgstr "pagh: Bambu Lab rarwI' motlh"
 
+#. Add a printer (standalone), the last choices of the list of harnesses: none, only the connection to an Elegoo Centauri printer.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.harness.none.elegoo"
+msgid "None: generic Elegoo connector"
+msgstr "pagh: Elegoo rarwI' motlh"
+
+#. Standalone, Pushraker › Printers tab, Add a printer: an entry of the drop-down of harnesses: no harness. A connector is the part of Pushraker that talks to a kind of printer.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.harness.none.anycubic"
+msgid "None: generic Anycubic connector"
+msgstr "pagh: Anycubic rarwI' motlh"
+
+#. Add a printer (standalone), the last choices of the list of harnesses: none, only the connection to a printer that runs Marlin.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.harness.none.marlin"
+msgid "None: generic Marlin connector"
+msgstr "pagh: Marlin rarwI' motlh"
+
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address. {model} is the printer's model. Keep <b> and </b>.
 # Machine translated.
 #, fuzzy
@@ -12959,6 +13226,13 @@ msgstr "[wej waHlu']"
 msgctxt "home.add.detected.bambu"
 msgid "Found a Bambu Lab printer; model not recognised"
 msgstr "Bambu Lab chenmoHwI' tu'lu'ta'; SeghDaj Sovlu'be'"
+
+#. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.detected.anycubic"
+msgid "Found an Anycubic printer; model not recognised"
+msgstr "Anycubic ghItlhwI' tu'lu'; Segh ghovlu'be'"
 
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address. Klipper is a printer firmware.
 # Machine translated.
@@ -13029,6 +13303,20 @@ msgstr "{model} 'oH: 'elmeH ngoqDaj yIghItlh, ghIq chenmoHwI' yIchel"
 msgctxt "home.add.is.bambu"
 msgid "This is a Bambu Lab printer: enter its access code, then Add printer"
 msgstr "Bambu Lab chenmoHwI' 'oH: 'elmeH ngoqDaj yIghItlh, ghIq chenmoHwI' yIchel"
+
+#. Standalone, Pushraker › Printers tab, Add a printer: red text while an Anycubic printer is being added whose LAN mode isn't known to be on. LAN mode is a setting on the printer's screen; the Anycubic app is the maker's app for phones.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.lan"
+msgid "LAN mode has to be on. Turning it on removes the printer from your Anycubic account: the Anycubic app no longer reaches the printer. Turning LAN mode off again doesn't bring the printer back; it has to be added to the app again."
+msgstr "LAN mode chu'nISlu'. chu'lu'chugh, Anycubic mI'maj'e' teqlu': ghItlhwI' SIchlaHbe' Anycubic app. LAN mode chu'Ha'lu'chugh, cheghbe' ghItlhwI'; app chelqa'nISlu'."
+
+#. Standalone, Pushraker › Printers tab, Add a printer: a link after home.add.lan, to the guide's page about these printers.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.lan.link"
+msgid "Guide"
+msgstr "DevwI'"
 
 #. Standalone, Pushraker › Printers tab, Add a printer: Pushraker doesn't know this model. A harness is the part of Pushraker that knows one printer model; Klipper is a printer firmware.
 # Machine translated.
@@ -16616,6 +16904,48 @@ msgctxt "srv.host.add.code"
 msgid "Give the printer's access code"
 msgstr "chenmoHwI' 'elmeH ngoq yInob"
 
+#. Standalone, Add a printer, red text: an Anycubic printer answered. LAN mode is a setting on the printer's screen.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.add.anycubic.lan"
+msgid "The printer's LAN mode is off. Read what turning it on does before you turn it on"
+msgstr "ghItlhwI' LAN mode chu'Ha'lu'pu'. chu'lu'pa', qaSbogh wanI' yIlaD"
+
+#. Standalone, Add a printer, red text: an Anycubic printer answered, an earlier model. LAN mode is a setting on the printer's screen.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.add.anycubic.none"
+msgid "This Anycubic printer has no LAN mode that Pushraker can use"
+msgstr "Pushraker lo'laHbogh LAN mode ghajbe' Anycubic ghItlhwI'vam"
+
+#. Standalone, Add a printer, red text: OctoPrint is the program that runs the printer, on a computer beside it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.add.octoprint.key"
+msgid "OctoPrint doesn't accept this API key"
+msgstr "API ngaQHa'moHwI'vam lajbe' OctoPrint"
+
+#. Standalone, Add a printer, red text: OctoPrint is the program that runs the printer, on a computer beside it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.add.octoprint.none"
+msgid "OctoPrint doesn't answer at this address"
+msgstr "DaqvamDaq jangbe' OctoPrint"
+
+#. Standalone, Add a printer, red text: a printer that runs Marlin, reached through OctoPrint.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.add.octoprint.need"
+msgid "Enter OctoPrint's API key"
+msgstr "OctoPrint API ngaQHa'moHwI' yIghItlh"
+
+#. Standalone, Add a printer or Restore a backup, red text. Marlin is a printer's firmware, OctoPrint a program.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.add.octoprint.only"
+msgid "Printers that run Marlin are only reached through OctoPrint"
+msgstr "Marlin lo'bogh chenmoHwI'mey: OctoPrint neH lo'lu'"
+
 #. Standalone, a line of the console while a printer is added: the user chose no harness (the part of Pushraker that knows a printer model).
 # Machine translated.
 #, fuzzy
@@ -17211,6 +17541,20 @@ msgstr "pong Sovlu'be': IP Daq yIlo'"
 msgctxt "srv.host.probe.refused"
 msgid "No printer answered at this address."
 msgstr "mIchvamDaq jangta' pagh chenmoHwI'."
+
+#. Standalone, Add a printer, Test connection: red text after 127.0.0.1 or localhost was entered and nothing answered.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.probe.docker"
+msgid "Pushraker runs in Docker: enter this computer's network address, not localhost"
+msgstr "DockerDaq Qap Pushraker: De'wI'vam jojlu'meH Daq yIghItlh, localhost yIghItlhQo'"
+
+#. Standalone, Add a printer, or a printer's new address: red text. {port} is a number, 23 for example.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.probe.serial"
+msgid "Port {port} isn't a web address"
+msgstr "Web Daq 'oHbe' lojmIt {port}'e'"
 
 #. Standalone, Add a printer: what is at an address: red text. Moonraker is a program on the printer.
 # Machine translated.
@@ -18864,6 +19208,90 @@ msgctxt "srv.cmp.test.failed"
 msgid "{failed} of {count} test notifications were not delivered."
 msgstr "{count} waHmeH ghuHvo' {failed} HIjlu'be'."
 
+#. The notification editor's Test: why nothing was sent.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.test.note.nowhere"
+msgid "No destination is chosen for this notification."
+msgstr "ghuHvamvaD DoS wIvlu'be'."
+
+#. The notification editor's Test: why nothing was sent. A template can choose destinations by name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.test.note.left_out"
+msgid "The template leaves out every destination."
+msgstr "Hoch DoS lo'be' chenmoHwI'."
+
+#. The Set preview conditions window of the notification editor: the name of a value.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.time"
+msgid "Date and time"
+msgstr "jaj poH je"
+
+#. The Set preview conditions window of the notification editor: the name of a value: whether the print job is printing, paused, complete...
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.state"
+msgid "Print state"
+msgstr "Qap'a' jan"
+
+#. The Set preview conditions window of the notification editor: the name of a value: what the printer is called.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.printer"
+msgid "Printer name"
+msgstr "jan pong"
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.number"
+msgid "Enter a number."
+msgstr "mI' yI'el."
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used: how long something takes. The letters h and m stay as they are.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.span"
+msgid "Enter a time, such as 1h 20m."
+msgstr "poH yI'el: 1h 20m rur."
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.clock"
+msgid "Enter a date and time."
+msgstr "jaj poH je yI'el."
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used. The words yes and no stay in English: they are what has to be typed.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.yes_no"
+msgid "Enter yes or no."
+msgstr "yes pagh no yI'el."
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.list"
+msgid "Put commas between the values."
+msgstr "patlhmey chevmeH tlhegh yIlo'."
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.many"
+msgid "At most {max} values."
+msgstr "{max} patlhmey neH."
+
+#. The Set preview conditions window of the notification editor: a value that can't be used.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.long"
+msgid "At most {max} characters."
+msgstr "{max} ngutlhmey neH."
+
 #. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: the editor's coloured text (CodeMirror).
 # Machine translated.
 #, fuzzy
@@ -20200,6 +20628,27 @@ msgstr "ngaq: {name}"
 msgctxt "srv.ext.harness_bambu"
 msgid "No harness: the generic Bambu Lab connector"
 msgstr "pagh ngaq: Bambu Lab rarwI' motlh"
+
+#. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.ext.harness_elegoo"
+msgid "No harness: the generic Elegoo connector"
+msgstr "pagh ngaq: Elegoo rarwI' motlh"
+
+#. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.ext.harness_anycubic"
+msgid "No harness: the generic Anycubic connector"
+msgstr "luch tu'lu'be': Anycubic rarwI' motlh"
+
+#. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.ext.harness_marlin"
+msgid "No harness: the generic Marlin connector"
+msgstr "harness Hutlh: Marlin rarwI' motlh"
 
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
 # Machine translated.
@@ -24371,13 +24820,6 @@ msgctxt "plug.option.stored"
 msgid "Stored"
 msgstr "polta'"
 
-#. Plugin settings, in a drop-down: which of the server's printers this printer is, not chosen yet.
-# Machine translated.
-#, fuzzy
-msgctxt "plug.option.choose"
-msgid "Choose…"
-msgstr "yIwIv…"
-
 #. Plugin settings, in the same drop-down: Obico doesn't have this printer.
 # Machine translated.
 #, fuzzy
@@ -24398,20 +24840,6 @@ msgstr "luj 'e' DuHmoH Qu' 'e' tu' Obico"
 msgctxt "srv.obico.no_token"
 msgid "Not connected: enter the access token."
 msgstr "rarbe': 'elmeH ngoq yI'el."
-
-#. The Obico plugin, on the Plugins page: the server answered, with an empty list.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.obico.no_printers"
-msgid "Connected, but this Obico account has no printers."
-msgstr "rar, 'ach chenmoHwI' Hutlh Obico mab."
-
-#. The Obico plugin, on the Plugins page: these printers couldn't be matched to Obico's by name. {printers} is one name or several, with commas.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.obico.choose"
-msgid "Connected. Choose which of Obico's printers this is: {printers}"
-msgstr "rar. Obico chenmoHwI' yIwIv: {printers}"
 
 #. The Obico plugin's Settings: the server answers and every printer was found there.
 # Machine translated.
@@ -24445,15 +24873,15 @@ msgstr "Qu'vam bejbe' Obico"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.obico_unwatched.title"
-msgid "👁️ {name} Obico isn't watching this print"
-msgstr "👁️ {name} Qu'vam bejbe' Obico"
+msgid "🕵️ {name} Obico isn't watching this print"
+msgstr "🕵️ {name} Qu'vam bejbe' Obico"
 
 #. Default text of the notification "Possible print failure": its title. {name} is the printer's name.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.print_failure.title"
-msgid "⚠️ {name} possible print failure"
-msgstr "⚠️ {name} luj 'e' DuHmoH Qu'"
+msgid "🕵️ {name} possible print failure"
+msgstr "🕵️ {name} luj 'e' DuHmoH Qu'"
 
 #. Default text of the notification "Possible print failure": who saw it. Obico is a program that watches the camera.
 # Machine translated.
@@ -24573,3 +25001,129 @@ msgstr "Obico mI': {score}"
 msgctxt "srv.example.no_obico"
 msgid "needs the Obico plugin"
 msgstr "Obico chel'a' poQ"
+
+#. A plugin's Settings: the switch at the top.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.enable"
+msgid "Enable plugin"
+msgstr "chelwI' yIchu'"
+
+#. A plugin's Settings: the ? beside Enable plugin.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.enable.tip"
+msgid "Turned off, the plugin does nothing. Its settings and notifications are kept."
+msgstr "chu'Ha'lu'chugh, vay' ta'be' chelwI'. SeHlaw ghuHmoHwI'mey je pollu'."
+
+#. The FFmpeg plugin's Settings: the ? beside Enable plugin.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.enable.tip_ffmpeg"
+msgid "Turned off, cameras that only send RTSP give no pictures and no live video. Everything is kept."
+msgstr "chu'Ha'lu'chugh, RTSP neH ngeHbogh mIllogh qonwI'mey: mIllogh Hutlh, yIntaHbogh HaSta je Hutlh. Hoch pollu'."
+
+#. The plugin list, in place of the dot: the plugin is turned off.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.disabled"
+msgid "Disabled"
+msgstr "chu'Ha'lu'"
+
+#. The plugin list: the green dot of a plugin that is connected to its server.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.dot.connected"
+msgid "Connected"
+msgstr "rar"
+
+#. The plugin list: the red dot of such a plugin.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.dot.not_connected"
+msgid "Not connected"
+msgstr "rarbe'"
+
+#. The Obico plugin's Settings, a button.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.connect.go"
+msgid "Connect"
+msgstr "yIrar"
+
+#. The same button, once connected.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.connect.again"
+msgid "Reconnect"
+msgstr "yIrarqa'"
+
+#. Beside the button, while it connects.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.connect.busy"
+msgid "Connecting…"
+msgstr "rarlI'…"
+
+#. A tick box under the server's address: the server runs on the computer that Pushraker runs on.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.connect.same"
+msgid "Same computer as Pushraker"
+msgstr "Pushraker De'wI' rap"
+
+#. Under the list of printers: each is Not in Obico.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.connect.none"
+msgid "No printer is associated yet."
+msgstr "wej rarlu' chenmoHwI'."
+
+#. In place of it: the server has no printers to choose from.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.connect.no_printers"
+msgid "Your Obico account has no printers yet."
+msgstr "wej chenmoHwI' ghaj Obico mablIj."
+
+#. Custom notifications tab: the heading over the notifications that plugins bring; each plugin's name follows as a small heading.
+# Machine translated.
+#, fuzzy
+msgctxt "custom.plugins"
+msgid "Created by plugins"
+msgstr "chelwI'mey ghuHmoHwI'mey"
+
+#. A plugin that can't be turned off. {id} is its id.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.ext.no_switch"
+msgid "{id} has no Enable plugin switch"
+msgstr "{id}: chu'wI' Hutlh chelwI'"
+
+#. In the console, after Save & Apply. {plugin} is the plugin's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.ext.enabled"
+msgid "{plugin}: enabled"
+msgstr "{plugin}: chu'lu'"
+
+#. In the console, after Save & Apply. {plugin} is the plugin's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.ext.disabled"
+msgid "{plugin}: disabled"
+msgstr "{plugin}: chu'Ha'lu'"
+
+#. The Obico plugin's Settings, beside Connect: the plugin is turned off.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.obico.off"
+msgid "The plugin is disabled."
+msgstr "chu'Ha'lu' chelwI'."
+
+#. The Obico plugin's Settings, beside Connect: no token was typed, or the stored one is for another server.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.obico.type_token"
+msgid "Enter the access token."
+msgstr "'elmeH ngoq yI'el."

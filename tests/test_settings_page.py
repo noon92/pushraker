@@ -1034,11 +1034,11 @@ def test_editor_and_save_checks(pg, errors):
         check(f"...Save, Close, Reset and Export on one line, nothing "
               "wider than the screen", got["rows"] == 1 and got["n"] >= 4
               and got["right"] <= width and not got["wide"], got)
-        check("...the objects not on the page: a { } Objects button on "
+        check("...the objects not on the page: a Objects button on "
               "the Contents line", not got["side"] and got["obj"], got)
         pg.click("#pr-obj-open")
         pg.wait_for_timeout(300)
-        check("...{ } Objects: a pop-up with if / for each and the objects",
+        check("...Objects: a pop-up with if / for each and the objects",
               pg.is_visible("#pr-obj") and pg.is_visible("#pr-obj #pr-jj")
               and pg.is_visible("#pr-obj #pr-pick"))
         was = pg.evaluate("() => document.querySelector("

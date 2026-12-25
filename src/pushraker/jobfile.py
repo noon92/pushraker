@@ -32,6 +32,7 @@ RX_M73_DONE = re.compile(rb"[ \t]P(\d+(?:\.\d+)?)", re.I)
 RX_PAUSE_CMD = re.compile(rb"^(PAUSE|M601|M226|M0|M1|M600|M25|M400(?=[ \t]+U1\b))"
                           rb"\b[ \t]*([^;\r\n]*)"
                           rb"(?:;[ \t]*([^\r\n]*))?", re.I)
+RX_M0_TIME = re.compile(rb"^(?:[SP]\d+(?:\.\d+)?(?:[ \t]+|$))+", re.I)
 RX_PAUSE_MARK = re.compile(rb"^;[ \t]*PAUSE_PRINT\b", re.I)
 # (not "; layer_change_gcode = ...", in the settings Bambu Studio writes at
 # the top of the file: with it every pause was at layer 1)
@@ -231,6 +232,9 @@ def scan(path: str, want: Collection[str],
                 kind = ("filament change"
                         if m.group(1).upper() == b"M600" else "")
                 msg = (m.group(3) or b"").strip()
+                if not msg and m.group(1).upper() in (b"M0", b"M1"):
+                    # (Marlin's "M0 S30 Insert the magnets")
+                    msg = RX_M0_TIME.sub(b"", m.group(2)).strip()
                 if not msg and pos - m117[1] <= PAUSE_MERGE:
                     msg = m117[0]
                 text = msg.decode("utf-8", "replace")

@@ -1156,6 +1156,16 @@ msgctxt "save.warn.end"
 msgid "This cannot be undone."
 msgstr ""
 
+#. The box that asks before Save & Apply loses something, under a plugin that will be uninstalled: a tick box, not ticked. The user changed some of the plugin's own notifications; {names} are their names.
+msgctxt "save.warn.notes.delete"
+msgid "Also delete the {plugin} notifications you changed: {names}"
+msgstr ""
+
+#. Under that tick box, small.
+msgctxt "save.warn.notes.kept"
+msgid "Not ticked: they are kept for when you install {plugin} again."
+msgstr ""
+
 #. Beside Save & Apply: a setting is wrong.
 msgctxt "save.js2.status.attention"
 msgid "Needs attention"
@@ -1565,8 +1575,8 @@ msgstr[1] ""
 
 #. Under that heading: what goes with {n} plugins.
 msgctxt "save.js2.warn.plugin.data"
-msgid "All its data goes with it (settings, links)."
-msgid_plural "All their data goes with them (settings, links)."
+msgid "Its settings, tokens and links go with it."
+msgid_plural "Their settings, tokens and links go with them."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -4162,6 +4172,19 @@ msgctxt "gen.js2.harness.none.bambu"
 msgid "None: generic Bambu Lab connector"
 msgstr ""
 
+#. A printer's General tab, the list of harnesses: none, only the connection to an Elegoo Centauri printer.
+msgctxt "gen.js2.harness.none.elegoo"
+msgid "None: generic Elegoo connector"
+
+#. A printer's General tab, the list of harnesses: none, only the connection to an Anycubic printer.
+msgctxt "gen.js2.harness.none.anycubic"
+msgid "None: generic Anycubic connector"
+
+#. A printer's General tab, the list of harnesses: none, only the connection to a printer that runs Marlin.
+msgctxt "gen.js2.harness.none.marlin"
+msgid "None: generic Marlin connector"
+msgstr ""
+
 #. A printer's General tab, the list of harnesses: none, only the connection to a Klipper printer. Moonraker and Klipper are the printer's software.
 msgctxt "gen.js2.harness.none.klipper"
 msgid "None: generic Moonraker connector (Klipper)"
@@ -4359,7 +4382,7 @@ msgstr ""
 
 #. The notification editor on a phone: a button that opens the list of values a notification can use. Keep { }.
 msgctxt "edit.objects.open"
-msgid "{ } Objects"
+msgid "Objects"
 msgstr ""
 
 #. The notification editor, before the link "Install CodeMirror".
@@ -4375,6 +4398,98 @@ msgstr ""
 #. The notification editor: label above the notification as it will look.
 msgctxt "edit.preview"
 msgid "Preview"
+msgstr ""
+
+#. The notification editor: a button beside the label Preview. It opens the window Set preview conditions, where the user sets values the notification uses (the print job's state, a temperature, the time of day); the preview then shows the notification with them.
+msgctxt "edit.conditions"
+msgid "Preview conditions"
+msgstr ""
+
+#. The notification editor: the title of the window the button Preview conditions opens.
+msgctxt "edit.conditions.title"
+msgid "Set preview conditions"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: the ? beside its title.
+msgctxt "edit.conditions.tip"
+msgid "The values this notification uses. Change any of them, and the preview shows the notification with your values. Nothing changes on the printer, and nothing is saved."
+msgstr ""
+
+#. Read out by screen readers: the ? of the Set preview conditions window.
+msgctxt "edit.conditions.about"
+msgid "About Set preview conditions"
+msgstr ""
+
+#. Read out by screen readers: the ✕ of the Set preview conditions window.
+msgctxt "edit.conditions.close"
+msgid "Close"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: a button. Every value is back to the actual one.
+msgctxt "edit.conditions.reset"
+msgid "Reset"
+msgstr ""
+
+#. The notification editor: a button beside Preview conditions, shown while the preview uses values the user set. The preview is back to the actual values.
+msgctxt "edit.conditions.undo"
+msgid "Undo"
+msgstr ""
+
+#. The notification editor: after the label Preview, in orange, while the preview uses values the user set in the Set preview conditions window. {n} is how many.
+msgctxt "edit.conditions.on"
+msgid "{n} set by you"
+msgid_plural "{n} set by you"
+msgstr[0] ""
+msgstr[1] ""
+
+#. The Set preview conditions window of the notification editor: under a value the user changed. {value} is what it is without the change.
+msgctxt "edit.conditions.actual"
+msgid "Actual: {value}"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: a button under a value the user changed: it is the actual one again.
+msgctxt "edit.conditions.back"
+msgid "Back to actual"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: in place of a value there is none of now (no fault, no next pause).
+msgctxt "edit.conditions.none"
+msgid "none"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: a choice in a drop-down.
+msgctxt "edit.conditions.yes"
+msgid "yes"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: a choice in a drop-down.
+msgctxt "edit.conditions.no"
+msgid "no"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: in the ? of a value that is a list.
+msgctxt "edit.conditions.many"
+msgid "Several: with commas between them"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: shown when the notification uses no values.
+msgctxt "edit.conditions.empty"
+msgid "This notification uses no values."
+msgstr ""
+
+#. The notification editor: a blue button between Save and Close. It sends the notification at once, as the preview shows it.
+msgctxt "edit.test"
+msgid "Test"
+msgstr ""
+
+#. The notification editor: above the buttons, after Test was pressed.
+msgctxt "edit.test.sending"
+msgid "Sending…"
+msgstr ""
+
+#. The notification editor: above the buttons, when the test has been sent. {destinations}: the destinations' names, with commas.
+msgctxt "edit.test.sent"
+msgid "Sent to {destinations}"
 msgstr ""
 
 #. The notification editor, under the preview: label of three lists: what each button on the notification opens.
@@ -6433,6 +6548,21 @@ msgctxt "backup.in.code.note"
 msgid "On the printer's screen, under its network settings. It isn't in a backup."
 msgstr ""
 
+#. Restore a backup: a printer that is added again. The label of a text box.
+msgctxt "backup.in.okey"
+msgid "OctoPrint API key"
+msgstr ""
+
+#. Restore a backup: the same text box, for a screen reader.
+msgctxt "backup.in.okey.box"
+msgid "{printer}: OctoPrint API key"
+msgstr ""
+
+#. Restore a backup: under that text box.
+msgctxt "backup.in.okey.note"
+msgid "In OctoPrint: Settings › Application Keys. It isn't in a backup."
+msgstr ""
+
 #. The box "Restore this backup?": in red above the buttons. A ⚠️ comes before it.
 msgctxt "backup.in.warning"
 msgid "Restoring this backup will replace existing settings. Tokens, passwords and webhook URLs stay as they are."
@@ -8000,6 +8130,26 @@ msgctxt "home.add.ip"
 msgid "IP address"
 msgstr ""
 
+#. Add a printer (standalone), a printer that runs Marlin: the label of a text box.
+msgctxt "home.add.octoprint.key"
+msgid "OctoPrint API key"
+msgstr ""
+
+#. Add a printer (standalone), a printer that runs Marlin: the ? of that text box. Settings, Application Keys and Generate are what OctoPrint's page says, in English.
+msgctxt "home.add.octoprint.key.tip"
+msgid "In OctoPrint, open Settings › Application Keys, enter pushraker and press Generate. Pushraker only reads: it never sends the printer a command."
+msgstr ""
+
+#. Add a printer (standalone), a printer that runs Marlin: after Test connection.
+msgctxt "home.add.octoprint.ok"
+msgid "OctoPrint accepts the API key"
+msgstr ""
+
+#. Add a printer (standalone), a printer that runs Marlin: red text when Add printer is pressed without it.
+msgctxt "home.add.need.octoprint.key"
+msgid "Enter OctoPrint's API key"
+msgstr ""
+
 #. Standalone, Pushraker › Printers tab: a button: checks that a printer answers at the address.
 msgctxt "home.add.test"
 msgid "Test"
@@ -8048,6 +8198,16 @@ msgstr ""
 #. Standalone, Pushraker › Printers tab: the explanation behind the ? beside Access code. The menus are on a Bambu Lab printer's screen: use the words shown there in your language. A1, P1 and X1 are models.
 msgctxt "home.add.code.tip"
 msgid "On the printer's screen: Settings › Network (A1, P1) or Settings › LAN Only (X1). Pushraker only reads the printer: it never sends it commands."
+msgstr ""
+
+#. Add a printer (standalone), an Elegoo Centauri printer: the ? of the text box Access code. LAN Only is what the printer's screen says, in English.
+msgctxt "home.add.elegoo.code.tip"
+msgid "Only the Centauri Carbon 2 and Centauri 2 have one: on the printer's screen, in its network settings, where LAN Only mode has to be on."
+msgstr ""
+
+#. Add a printer (standalone), an Elegoo Centauri printer: in red when the printer says that it is off. LAN Only is what the printer's screen says, in English.
+msgctxt "home.add.elegoo.lan"
+msgid "Turn on LAN Only mode on the printer first, in its network settings."
 msgstr ""
 
 #. Standalone, Pushraker › Printers tab: opens the boxes for an API key, or a user name and password, for a printer that asks for them.
@@ -9132,6 +9292,19 @@ msgctxt "home.printers.bambu"
 msgid "Bambu Lab printer"
 msgstr ""
 
+#. Pushraker › Printers, the list: the kind of printer, while its model isn't known.
+msgctxt "home.printers.elegoo"
+msgid "Elegoo printer"
+
+#. Standalone, Pushraker › Printers tab: under a printer's name, when its model isn't known. Anycubic is a maker.
+msgctxt "home.printers.anycubic"
+msgid "Anycubic printer"
+
+#. Pushraker › Printers, the list: the kind of printer, while its model isn't known. Marlin is a printer's firmware.
+msgctxt "home.printers.marlin"
+msgid "Marlin printer"
+msgstr ""
+
 #. Standalone, Pushraker › Printers tab: under a printer's name, when its model isn't known. Klipper is a printer firmware.
 msgctxt "home.printers.klipper"
 msgid "Klipper printer"
@@ -9204,8 +9377,8 @@ msgstr[1] ""
 
 #. Standalone, the box that asks before Save & Apply loses something: under the names of the plugins that will be uninstalled. {n} is how many; it isn't shown.
 msgctxt "home.warn.uninstall.data"
-msgid "All its data goes with it (settings, links)."
-msgid_plural "All their data goes with them (settings, links)."
+msgid "Its settings, tokens and links go with it."
+msgid_plural "Their settings, tokens and links go with them."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -9285,6 +9458,19 @@ msgctxt "home.add.harness.none.bambu"
 msgid "None: generic Bambu Lab connector"
 msgstr ""
 
+#. Add a printer (standalone), the last choices of the list of harnesses: none, only the connection to an Elegoo Centauri printer.
+msgctxt "home.add.harness.none.elegoo"
+msgid "None: generic Elegoo connector"
+
+#. Standalone, Pushraker › Printers tab, Add a printer: an entry of the drop-down of harnesses: no harness. A connector is the part of Pushraker that talks to a kind of printer.
+msgctxt "home.add.harness.none.anycubic"
+msgid "None: generic Anycubic connector"
+
+#. Add a printer (standalone), the last choices of the list of harnesses: none, only the connection to a printer that runs Marlin.
+msgctxt "home.add.harness.none.marlin"
+msgid "None: generic Marlin connector"
+msgstr ""
+
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address. {model} is the printer's model. Keep <b> and </b>.
 msgctxt "home.add.detected"
 msgid "Detected: <b>{model}</b>"
@@ -9298,6 +9484,11 @@ msgstr ""
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address.
 msgctxt "home.add.detected.bambu"
 msgid "Found a Bambu Lab printer; model not recognised"
+msgstr ""
+
+#. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address.
+msgctxt "home.add.detected.anycubic"
+msgid "Found an Anycubic printer; model not recognised"
 msgstr ""
 
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address. Klipper is a printer firmware.
@@ -9348,6 +9539,16 @@ msgstr ""
 #. Standalone, Pushraker › Printers tab, Add a printer: a Bambu Lab printer answered, its model unknown. Add printer is the button.
 msgctxt "home.add.is.bambu"
 msgid "This is a Bambu Lab printer: enter its access code, then Add printer"
+msgstr ""
+
+#. Standalone, Pushraker › Printers tab, Add a printer: red text while an Anycubic printer is being added whose LAN mode isn't known to be on. LAN mode is a setting on the printer's screen; the Anycubic app is the maker's app for phones.
+msgctxt "home.add.lan"
+msgid "LAN mode has to be on. Turning it on removes the printer from your Anycubic account: the Anycubic app no longer reaches the printer. Turning LAN mode off again doesn't bring the printer back; it has to be added to the app again."
+msgstr ""
+
+#. Standalone, Pushraker › Printers tab, Add a printer: a link after home.add.lan, to the guide's page about these printers.
+msgctxt "home.add.lan.link"
+msgid "Guide"
 msgstr ""
 
 #. Standalone, Pushraker › Printers tab, Add a printer: Pushraker doesn't know this model. A harness is the part of Pushraker that knows one printer model; Klipper is a printer firmware.
@@ -11932,6 +12133,35 @@ msgctxt "srv.host.add.code"
 msgid "Give the printer's access code"
 msgstr ""
 
+#. Standalone, Add a printer, red text: an Anycubic printer answered. LAN mode is a setting on the printer's screen.
+msgctxt "srv.host.add.anycubic.lan"
+msgid "The printer's LAN mode is off. Read what turning it on does before you turn it on"
+msgstr ""
+
+#. Standalone, Add a printer, red text: an Anycubic printer answered, an earlier model. LAN mode is a setting on the printer's screen.
+msgctxt "srv.host.add.anycubic.none"
+msgid "This Anycubic printer has no LAN mode that Pushraker can use"
+
+#. Standalone, Add a printer, red text: OctoPrint is the program that runs the printer, on a computer beside it.
+msgctxt "srv.host.add.octoprint.key"
+msgid "OctoPrint doesn't accept this API key"
+msgstr ""
+
+#. Standalone, Add a printer, red text: OctoPrint is the program that runs the printer, on a computer beside it.
+msgctxt "srv.host.add.octoprint.none"
+msgid "OctoPrint doesn't answer at this address"
+msgstr ""
+
+#. Standalone, Add a printer, red text: a printer that runs Marlin, reached through OctoPrint.
+msgctxt "srv.host.add.octoprint.need"
+msgid "Enter OctoPrint's API key"
+msgstr ""
+
+#. Standalone, Add a printer or Restore a backup, red text. Marlin is a printer's firmware, OctoPrint a program.
+msgctxt "srv.host.add.octoprint.only"
+msgid "Printers that run Marlin are only reached through OctoPrint"
+msgstr ""
+
 #. Standalone, a line of the console while a printer is added: the user chose no harness (the part of Pushraker that knows a printer model).
 msgctxt "srv.host.add.generic"
 msgid "The generic Bambu Lab connector, no harness: chosen"
@@ -12357,6 +12587,16 @@ msgstr ""
 #. Standalone, Add a printer: nothing answers at the address typed in. Also why a printer isn't connected.
 msgctxt "srv.host.probe.refused"
 msgid "No printer answered at this address."
+msgstr ""
+
+#. Standalone, Add a printer, Test connection: red text after 127.0.0.1 or localhost was entered and nothing answered.
+msgctxt "srv.host.probe.docker"
+msgid "Pushraker runs in Docker: enter this computer's network address, not localhost"
+msgstr ""
+
+#. Standalone, Add a printer, or a printer's new address: red text. {port} is a number, 23 for example.
+msgctxt "srv.host.probe.serial"
+msgid "Port {port} isn't a web address"
 msgstr ""
 
 #. Standalone, Add a printer: what is at an address: red text. Moonraker is a program on the printer.
@@ -13539,6 +13779,66 @@ msgctxt "srv.cmp.test.failed"
 msgid "{failed} of {count} test notifications were not delivered."
 msgstr ""
 
+#. The notification editor's Test: why nothing was sent.
+msgctxt "srv.cmp.test.note.nowhere"
+msgid "No destination is chosen for this notification."
+msgstr ""
+
+#. The notification editor's Test: why nothing was sent. A template can choose destinations by name.
+msgctxt "srv.cmp.test.note.left_out"
+msgid "The template leaves out every destination."
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: the name of a value.
+msgctxt "srv.conditions.time"
+msgid "Date and time"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: the name of a value: whether the print job is printing, paused, complete...
+msgctxt "srv.conditions.state"
+msgid "Print state"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: the name of a value: what the printer is called.
+msgctxt "srv.conditions.printer"
+msgid "Printer name"
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+msgctxt "srv.conditions.number"
+msgid "Enter a number."
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used: how long something takes. The letters h and m stay as they are.
+msgctxt "srv.conditions.span"
+msgid "Enter a time, such as 1h 20m."
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+msgctxt "srv.conditions.clock"
+msgid "Enter a date and time."
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used. The words yes and no stay in English: they are what has to be typed.
+msgctxt "srv.conditions.yes_no"
+msgid "Enter yes or no."
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+msgctxt "srv.conditions.list"
+msgid "Put commas between the values."
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: under a value that can't be used.
+msgctxt "srv.conditions.many"
+msgid "At most {max} values."
+msgstr ""
+
+#. The Set preview conditions window of the notification editor: a value that can't be used.
+msgctxt "srv.conditions.long"
+msgid "At most {max} characters."
+msgstr ""
+
 #. Why something in Plugins and harnesses or the template editor didn't work, or a line about what was done: the editor's coloured text (CodeMirror).
 msgctxt "srv.cmp.cm.removed"
 msgid "Removed {folder}"
@@ -14492,6 +14792,19 @@ msgstr ""
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
 msgctxt "srv.ext.harness_bambu"
 msgid "No harness: the generic Bambu Lab connector"
+msgstr ""
+
+#. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
+msgctxt "srv.ext.harness_elegoo"
+msgid "No harness: the generic Elegoo connector"
+
+#. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
+msgctxt "srv.ext.harness_anycubic"
+msgid "No harness: the generic Anycubic connector"
+
+#. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
+msgctxt "srv.ext.harness_marlin"
+msgid "No harness: the generic Marlin connector"
 msgstr ""
 
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
@@ -17479,11 +17792,6 @@ msgctxt "plug.option.stored"
 msgid "Stored"
 msgstr ""
 
-#. Plugin settings, in a drop-down: which of the server's printers this printer is, not chosen yet.
-msgctxt "plug.option.choose"
-msgid "Choose…"
-msgstr ""
-
 #. Plugin settings, in the same drop-down: Obico doesn't have this printer.
 msgctxt "plug.option.none"
 msgid "Not in Obico"
@@ -17497,16 +17805,6 @@ msgstr ""
 #. The Obico plugin, on the Plugins page: its access token isn't stored (after a restore, or for a new server).
 msgctxt "srv.obico.no_token"
 msgid "Not connected: enter the access token."
-msgstr ""
-
-#. The Obico plugin, on the Plugins page: the server answered, with an empty list.
-msgctxt "srv.obico.no_printers"
-msgid "Connected, but this Obico account has no printers."
-msgstr ""
-
-#. The Obico plugin, on the Plugins page: these printers couldn't be matched to Obico's by name. {printers} is one name or several, with commas.
-msgctxt "srv.obico.choose"
-msgid "Connected. Choose which of Obico's printers this is: {printers}"
 msgstr ""
 
 #. The Obico plugin's Settings: the server answers and every printer was found there.
@@ -17531,12 +17829,12 @@ msgstr ""
 
 #. Default text of the notification "Obico isn't watching this print": its title. {name} is the printer's name.
 msgctxt "srv.tpl.obico_unwatched.title"
-msgid "👁️ {name} Obico isn't watching this print"
+msgid "🕵️ {name} Obico isn't watching this print"
 msgstr ""
 
 #. Default text of the notification "Possible print failure": its title. {name} is the printer's name.
 msgctxt "srv.tpl.print_failure.title"
-msgid "⚠️ {name} possible print failure"
+msgid "🕵️ {name} possible print failure"
 msgstr ""
 
 #. Default text of the notification "Possible print failure": who saw it. Obico is a program that watches the camera.
@@ -17622,4 +17920,94 @@ msgstr ""
 #. Load example, in brackets after a line that can't be used: the Obico plugin isn't set up for this printer.
 msgctxt "srv.example.no_obico"
 msgid "needs the Obico plugin"
+msgstr ""
+
+#. A plugin's Settings: the switch at the top.
+msgctxt "plug.enable"
+msgid "Enable plugin"
+msgstr ""
+
+#. A plugin's Settings: the ? beside Enable plugin.
+msgctxt "plug.enable.tip"
+msgid "Turned off, the plugin does nothing. Its settings and notifications are kept."
+msgstr ""
+
+#. The FFmpeg plugin's Settings: the ? beside Enable plugin.
+msgctxt "plug.enable.tip_ffmpeg"
+msgid "Turned off, cameras that only send RTSP give no pictures and no live video. Everything is kept."
+msgstr ""
+
+#. The plugin list, in place of the dot: the plugin is turned off.
+msgctxt "plug.disabled"
+msgid "Disabled"
+msgstr ""
+
+#. The plugin list: the green dot of a plugin that is connected to its server.
+msgctxt "plug.dot.connected"
+msgid "Connected"
+msgstr ""
+
+#. The plugin list: the red dot of such a plugin.
+msgctxt "plug.dot.not_connected"
+msgid "Not connected"
+msgstr ""
+
+#. The Obico plugin's Settings, a button.
+msgctxt "plug.connect.go"
+msgid "Connect"
+msgstr ""
+
+#. The same button, once connected.
+msgctxt "plug.connect.again"
+msgid "Reconnect"
+msgstr ""
+
+#. Beside the button, while it connects.
+msgctxt "plug.connect.busy"
+msgid "Connecting…"
+msgstr ""
+
+#. A tick box under the server's address: the server runs on the computer that Pushraker runs on.
+msgctxt "plug.connect.same"
+msgid "Same computer as Pushraker"
+msgstr ""
+
+#. Under the list of printers: each is Not in Obico.
+msgctxt "plug.connect.none"
+msgid "No printer is associated yet."
+msgstr ""
+
+#. In place of it: the server has no printers to choose from.
+msgctxt "plug.connect.no_printers"
+msgid "Your Obico account has no printers yet."
+msgstr ""
+
+#. Custom notifications tab: the heading over the notifications that plugins bring; each plugin's name follows as a small heading.
+msgctxt "custom.plugins"
+msgid "Created by plugins"
+msgstr ""
+
+#. A plugin that can't be turned off. {id} is its id.
+msgctxt "srv.ext.no_switch"
+msgid "{id} has no Enable plugin switch"
+msgstr ""
+
+#. In the console, after Save & Apply. {plugin} is the plugin's name.
+msgctxt "srv.cmp.ext.enabled"
+msgid "{plugin}: enabled"
+msgstr ""
+
+#. In the console, after Save & Apply. {plugin} is the plugin's name.
+msgctxt "srv.cmp.ext.disabled"
+msgid "{plugin}: disabled"
+msgstr ""
+
+#. The Obico plugin's Settings, beside Connect: the plugin is turned off.
+msgctxt "srv.obico.off"
+msgid "The plugin is disabled."
+msgstr ""
+
+#. The Obico plugin's Settings, beside Connect: no token was typed, or the stored one is for another server.
+msgctxt "srv.obico.type_token"
+msgid "Enter the access token."
 msgstr ""

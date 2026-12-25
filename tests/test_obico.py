@@ -63,11 +63,12 @@ def world(rows=ROWS, fresh=True, name="U1"):
 
 
 def connect(s, **choices):
+    """Set up, its first printer associated (or as given)."""
     ob.LINK = ob.Link()
+    choices = choices or {"printer": s.printers[0].id if s.printers else 1}
     REG.set_option("obico", "server", s.url)
     REG.set_option("obico", "token", s.token)
-    if choices:
-        REG.set_option("obico", "printers", choices)
+    REG.set_option("obico", "printers", choices)
 
 
 async def link(c):
@@ -215,6 +216,10 @@ def test_hostile():
           and not mod._follows("https://o.lan/x", "http://o.lan/x")
           and not mod._follows("http://o.lan/x", "https://p.lan/x")
           and not mod._follows("http://o.lan:3334/x", "http://o.lan:80/x"))
+    check("...on its own port or https's, not another program's",
+          mod._follows("http://o.lan:3334/x", "https://o.lan:3334/x")
+          and mod._follows("http://o.lan:3334/x", "https://o.lan/x")
+          and not mod._follows("http://o.lan:3334/x", "https://o.lan:9999/x"))
 
     def drip(h):
         h.send_response(200)
@@ -260,7 +265,7 @@ def test_settings():
     row = next(x for x in REG.overview([]) if x["id"] == "obico")
     check("...nor on the page, which only learns that there is one",
           "s3cret" not in json.dumps(row)
-          and [x.get("has") for x in row["options"]] == [None, True, None],
+          and [x.get("has") for x in row["options"]] == [None, None, True, None],
           row["options"])
     check("...and taken out of logs and diagnostics", {
         "s3cret-token", "10.0.0.5"} <= set(
@@ -307,7 +312,7 @@ class Stub:
 
 
 def test_which():
-    print("Which of Obico's printers is which")
+    print("Which of Obico's printers is which: as chosen, never guessed")
 
     def got(theirs, ours, **choices):
         ob.LINK = ob.Link()
@@ -316,22 +321,12 @@ def test_which():
         ob.LINK.watches = [Stub(k, n)._obico for k, n in ours]
         return [(ob.LINK.row_of(w) or {}).get("id")
                 for w in ob.LINK.watches]
-    check("by name, whatever its case", got(
-        [(1, "Martha"), (2, "snapmaker  U1")],
-        [("a", "Snapmaker U1"), ("b", "martha")]) == [2, 1])
-    check("one and one: that one", got([(5, "x")], [("a", "y")]) == [5])
-    check("two and one: not guessed", got([(5, "x"), (6, "z")],
-                                          [("a", "y")]) == [None])
-    check("one and two: not guessed", got([(5, "x")], [
-        ("a", "y"), ("b", "z")]) == [None, None])
-    check("two of a name: not guessed", got([(5, "x"), (6, "X")],
-                                            [("a", "x")]) == [None]
-          and got([(5, "x")], [("a", "x"), ("b", "x")]) == [None, None])
-    check("a choice wins", got([(5, "x"), (6, "y")], [("a", "x"),
-                                                      ("b", "y")],
-                               a=6, b=5) == [6, 5])
-    check("...and is no one else's by name", got(
-        [(5, "x"), (6, "y")], [("a", "x"), ("b", "y")], a=6) == [6, None])
+    check("the same name, one and one: still not guessed",
+          got([(5, "x")], [("a", "x")]) == [None])
+    check("as chosen", got([(5, "x"), (6, "y")], [("a", "x"), ("b", "y")],
+                           a=6, b=5) == [6, 5])
+    check("a choice for one that isn't started is not the other's",
+          got([(5, "x")], [("b", "x")], a=5) == [None])
     check("not in Obico", got([(5, "x")], [("a", "x")], a="none") == [None])
     check("chosen, and gone from the server", got([(5, "x")], [("a", "x")],
                                                   a=9) == [None])
@@ -417,9 +412,23 @@ async def test_pause():
     server, c, log = world()
     await tp.start_job(server)
     await link(c)
+    sent, send = [], c._send
+
+    async def noted(rid, *a, **k):
+        path = k.get("snapshot")
+        if path:
+            with open(path, "rb") as f:
+                sent.append((rid, f.read(), k["snapshot_ready"]))
+        return await send(rid, *a, **k)
+    c._send = noted
     p.alert()
+    pn.PAUSE_SNAPSHOT_DELAY, short = 3., pn.PAUSE_SNAPSHOT_DELAY
     await event(server, JobEvent.PAUSED, "paused")
-    await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + 2.5)
+    await tp.came(lambda: log)
+    pn.PAUSE_SNAPSHOT_DELAY = short
+    check("Print paused has Obico's picture", sent
+          == [("paused", fake.JPEG, True)] and log[0]["attach"], sent)
+    await asyncio.sleep(2.5)
     check("one notification: Print paused, and why", titles(log)
           == ["U1 print paused"] and "Obico found a possible print failure"
           in log[0]["body"], log)
@@ -457,6 +466,43 @@ async def test_pause():
     check("Print paused is off: Possible print failure in its place",
           titles(log) == ["U1 possible print failure"] and
           "which paused the print" in log[0]["body"], log)
+    await over(c)
+    # ...also when the look sees it before the printer has paused
+    p.start(12)
+    server, c, log = world(rows=("print_failure",))
+    connect(s)
+    await tp.start_job(server)
+    await link(c)
+    p.alert()
+    await asyncio.sleep(.8)
+    early = list(log)
+    await event(server, JobEvent.PAUSED, "paused")
+    await tp.came(lambda: log)
+    await asyncio.sleep(.5)
+    check("...which waits for the pause, and doesn't say it is still "
+          "running", not early and len(log) == 1
+          and "which paused the print" in log[0]["body"], (early, log))
+    await over(c)
+    # Its picture is slow: the camera's
+    p.start(13)
+    server, c, log = world()
+    connect(s)
+    await tp.start_job(server)
+    await link(c)
+    dropped = []
+
+    async def late(*_a):
+        await asyncio.sleep(1.5)
+        return "/tmp/late.jpg"
+    c._obico._picture = late
+    c._drop_picture = dropped.append
+    p.alert()
+    await event(server, JobEvent.PAUSED, "paused")
+    await tp.came(lambda: log)
+    await asyncio.sleep(2)
+    check("a picture that is late: the camera's, and it isn't left behind",
+          len(log) == 1 and log[0]["attach"]
+          and "/tmp/late.jpg" in dropped, (log, dropped))
     await over(c)
     # Muted print: paused is kept back, the failure isn't
     p.start(10)
@@ -517,9 +563,47 @@ async def test_slow():
     slow[0], ob.PRINTING = False, was
     ob.LINK.poke()
     await asyncio.sleep(3)
-    check("...and nothing about the same pause after it", len(log) == 1,
-          titles(log))
+    check("...and that it was a failure once Obico says so", titles(log)
+          == ["U1 print paused", "U1 possible print failure"]
+          and "which paused the print" in log[1]["body"], log)
     await over(c)
+    # Away at the pause, but the look before it had the pause already
+    p.start(8)
+    s.answer = None
+    server, c, log = world()
+    connect(s)
+    await tp.start_job(server)
+    await link(c)
+    p.alert()
+    await tp.came(lambda: c._obico._waits, 5)
+    s.answer = lambda h: h.send(503)
+    await event(server, JobEvent.PAUSED, "paused")
+    await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + 2.5)
+    check("known from the look before: one, with why", titles(log)
+          == ["U1 print paused"] and "Obico" in log[0]["body"], log)
+    await over(c)
+    # Headers that never end
+    s.answer = None
+    connect(s)
+    await ob.LINK.refresh()
+
+    def drip(h):
+        for _ in range(60):
+            h.wfile.write(b"H")
+            h.wfile.flush()
+            time.sleep(.1)
+    s.answer = drip
+    at = time.monotonic()
+    got = [await ob.LINK.look(.3) for _ in range(2)]
+    check("headers a letter at a time: let go in time, and said",
+          got == [False, False] and time.monotonic() - at < 4
+          and ob.LINK.trouble.kind == "away"
+          and "doesn't answer" in str(ob.LINK.trouble),
+          (got, time.monotonic() - at, ob.LINK.trouble))
+    at = time.monotonic()
+    await ob.LINK.refresh()
+    check("...and saving the settings doesn't wait for it",
+          time.monotonic() - at < 1, time.monotonic() - at)
     s.close()
 
 
@@ -584,9 +668,9 @@ async def test_away():
           and len(s.asked) == n and log == [],
           (ob.LINK.status(), len(s.asked) - n))
     REG.set_option("obico", "token", s.token)
-    said = await ob.saved()
-    check("...the right one works at once", said == ["Obico: Connected"],
-          said)
+    await ob.LINK.changed()
+    check("...the right one works at once", ob.LINK.status()["ok"],
+          ob.LINK.status())
     await over(c)
     s.close()
 
@@ -707,7 +791,7 @@ async def test_two():
     a, b = s.add(1, "U1"), s.add(2, "Martha")
     a.start(7)
     b.start(8)
-    connect(s)
+    connect(s, printer=1, martha=2)
     server, c, log = world()
     log2 = []
     _, d = tp.make({"name": "Martha"}, {r: [
@@ -730,7 +814,7 @@ async def test_two():
     said = ob.LINK.describe(REG.overview([]))
     o = next(x for x in said if x["id"] == "obico")
     check("the page's choices", o["status"]["ok"] and [
-        (x["name"], x["now"]) for x in o["options"][2]["printers"]]
+        (x["name"], x["said"]) for x in o["options"][3]["printers"]]
         == [("Martha", 2), ("U1", 1)], o)
     check("...without a key of theirs", fake.AGENT_KEY
           not in json.dumps(said))
@@ -738,6 +822,177 @@ async def test_two():
     await over(c)
     check("the last one gone: no more requests", ob.LINK._task is None)
     ob.PRINTING = ob.IDLE = .15
+    s.close()
+
+
+async def test_adopted():
+    print("A match that version 1.0 made by itself")
+    s = fake.Server()
+    p = s.add(1, "Ender")
+    p.start(7)
+    server, c, log = world()
+    connect(s, other=5)
+    with open(told_file(), "w") as f:
+        json.dump({"of": f"{s.url} 1", "print": "7", "alert": None,
+                   "pause": None}, f)
+    await tp.start_job(server)
+    await link(c)
+    check("is that printer's choice from now on", REG.options("obico")[
+        "printers"] == {"other": 5, "printer": 1} and c._obico.here(),
+        REG.options("obico"))
+    p.alert()
+    await tp.came(lambda: log, 5)
+    check("...and its alerts go on", titles(log)
+          == ["U1 possible print failure"], log)
+    REG.set_option("obico", "printers", {"printer": ""})
+    await ob.LINK.changed()
+    check("...once: Not in Obico stays so", REG.options("obico")["printers"]
+          == {"other": 5} and not c._obico.here(), REG.options("obico"))
+    await over(c)
+    server, c, log = world()
+    connect(s, other=5)
+    await link(c)
+    check("a new printer: Not in Obico", not c._obico.here()
+          and ob.LINK.status()["ok"], ob.LINK.status())
+    await over(c)
+    s.close()
+
+
+async def test_connect():
+    print("Connect")
+    REG._forget_versions("obico")
+    s = fake.Server()
+    s.add(1, "Ender")
+    _, c, _log = world()
+    ob.LINK = ob.Link()
+    await link_quiet(c)
+    say = await ob.connect({"server": s.url, "token": "wrong"})
+    check("a wrong token: said, nothing kept", not say["ok"]
+          and "access token" in say["text"]
+          and REG.options("obico")["server"] == ""
+          and REG.secret("obico", "token") == "", say)
+    say = await ob.connect({"server": s.url, "token": ""})
+    check("no token", say == {"ok": False, "text":
+                              "Enter the access token."}, say)
+    say = await ob.connect({"server": "ftp://x", "token": "x"})
+    check("no address", not say["ok"] and "address" in say["text"], say)
+    say = await ob.connect({"server": s.url + "/printers/",
+                            "token": s.token})
+    check("connected, and kept at once", say["ok"] and say["text"]
+          == "Connected" and REG.options("obico")["server"] == s.url
+          and REG.secret("obico", "token") == s.token, say)
+    say = await ob.connect({"server": s.url, "token": ""})
+    check("again, with the token that is stored", say["ok"], say)
+    n = len(s.asked)
+    other = fake.Server()
+    say = await ob.connect({"server": other.url, "token": ""})
+    check("...which goes to no other server", not say["ok"]
+          and other.asked == [] and len(s.asked) == n, say)
+    s.answer = lambda h: h.send(503)
+    say = await ob.connect({"server": s.url, "token": s.token})
+    check("a failed Reconnect: said, what was stored stays",
+          not say["ok"] and "503" in say["text"]
+          and REG.secret("obico", "token") == s.token, say)
+    s.answer = None
+    # The same Obico by another address
+    REG.set_option("obico", "printers", {"printer": 1})
+    await ob.LINK.changed()
+    by_name = s.url.replace("127.0.0.1", "localhost")
+    say = await ob.connect({"server": by_name, "token": s.token})
+    check("by another address: the printers stay associated", say["ok"]
+          and REG.options("obico")["server"] == by_name
+          and REG.options("obico")["printers"] == {"printer": 1},
+          REG.options("obico"))
+    check("on a printer there is no Same computer", (await ob.connect(
+        {"same": True, "server": "", "token": "x"}))["ok"] is False)
+    # Same computer as Pushraker
+    keep = (ob.PORT, ob.on_network, ob.in_docker, ob.gateway, ob.DOCKER_HOST)
+    ob.PORT = s.port
+    ob.LINK.own = lambda: "192.168.7.7"
+    asked = []
+    ob.on_network = lambda h: asked.append(h) or False
+    say = await ob.connect({"same": True, "token": s.token,
+                            "page_host": "pushraker.example.com"})
+    check("Same computer: found, and shown as it is reached", say["ok"]
+          and REG.options("obico")["server"] == f"http://localhost:{s.port}"
+          and asked == ["pushraker.example.com", "192.168.7.7"],
+          (say, REG.options("obico"), asked))
+    check("...its page by the computer's address, for a phone",
+          ob.LINK.rows[0]["url"].startswith(
+              f"http://pushraker.example.com:{s.port}/printers/1/"),
+          ob.LINK.rows[0]["url"])
+    said = next(x for x in ob.LINK.describe(REG.overview([]))
+                if x["id"] == "obico")["options"][0]
+    check("...and the page is told", said["same"] is True and said["own"]
+          == f"http://192.168.7.7:{s.port}", said)
+    ob.on_network = lambda h: True
+    ob.in_docker = lambda: True
+    ob.gateway = lambda: "172.17.0.1"
+    check("the order: the page's address, Pushraker's own, then Docker's "
+          "ways", ob.own_addresses("192.168.0.199", "192.168.7.7") == [
+              f"http://{h}:{s.port}" for h in (
+                  "192.168.0.199", "192.168.7.7", "host.docker.internal",
+                  "172.17.0.1", "localhost")],
+          ob.own_addresses("192.168.0.199", "192.168.7.7"))
+    ob.LINK.same, ob.LINK.own = "", lambda: ""
+    check("nothing that a phone could open: no address, not a wrong one",
+          ob.LINK.outside("http://host.docker.internal:3334/x") == ""
+          and ob.LINK.outside("http://172.17.0.1:3334/x") == ""
+          and ob.LINK.outside("http://10.0.0.4:3334/x")
+          == "http://10.0.0.4:3334/x")
+    ob.PORT, ob.on_network, ob.in_docker, ob.gateway, ob.DOCKER_HOST = keep
+    check("the token goes by itself to the local network only",
+          ob.on_network("192.168.0.199") and ob.on_network("100.90.1.2")
+          and ob.on_network("127.0.0.1") and not ob.on_network("8.8.8.8")
+          and not ob.on_network("no.such.host.invalid"))
+    await over(c)
+    s.close()
+    other.close()
+
+
+async def link_quiet(c):
+    """Attached, with nothing set up yet."""
+    ob.LINK.attach(c._obico)
+    await asyncio.sleep(.2)
+
+
+async def test_disabled():
+    print("Enable plugin, off")
+    s = fake.Server()
+    p = s.add(1, "U1")
+    p.start(7)
+    p.score = .9
+    connect(s)
+    server, c, log = world()
+    await tp.start_job(server)
+    await link(c)
+    REG.set_enabled("obico", False)
+    await ob.LINK.refresh()
+    n = len(s.asked)
+    p.alert()
+    await asyncio.sleep(.6)
+    got = await c._render_template(
+        "{% if obico.score > 0.6 %}yes{% else %}no{% endif %}|"
+        "{{ obico.printer }}")
+    env = await c._env()
+    check("nothing asked, told or known", len(s.asked) == n and log == []
+          and "yes" not in got and "U1" not in got
+          and set(ob.ROWS) <= env.rows_missing, (len(s.asked) - n, log, got))
+    row = next(x for x in ob.LINK.describe(REG.overview([]))
+               if x["id"] == "obico")
+    check("in the list: installed, not enabled, no status", row["installed"]
+          and row["enabled"] is False and "status" not in row, row)
+    check("Connect says why it can't", (await ob.connect(
+        {"server": s.url, "token": s.token}))["text"]
+        == "The plugin is disabled.")
+    check("its settings stay", REG.secret("obico", "token") == s.token
+          and REG.options("obico")["printers"] == {"printer": 1})
+    REG.set_enabled("obico", True)
+    await ob.LINK.changed()
+    await tp.came(lambda: log, 5)
+    check("on again: as before", ob.LINK.status()["ok"] and titles(log)
+          == ["U1 possible print failure"], (ob.LINK.status(), log))
+    await over(c)
     s.close()
 
 
@@ -826,7 +1081,8 @@ async def main():
     test_settings()
     test_which()
     for t in (test_alerts, test_pause, test_slow, test_away, test_unwatched,
-              test_restart_same_print, test_two, test_shown, test_button,
+              test_restart_same_print, test_two, test_adopted, test_connect,
+              test_disabled, test_shown, test_button,
               test_score):
         await t()
     REG._forget_versions("obico")

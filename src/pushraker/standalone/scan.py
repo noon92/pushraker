@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import json
+import re
 import socket
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
@@ -62,9 +64,35 @@ def split_address(address: str) -> Optional[Tuple[str, Optional[int]]]:
     return host, int(port)
 
 
+def bare(address: Any) -> str:
+    """What the user typed, as an address: also one copied from the browser
+    (http://192.168.1.50:5000/), and localhost, this computer."""
+    a = re.sub(r"(?i)^https?://", "", str(address or "").strip())
+    return re.sub(r"(?i)^localhost(?=$|:)", "127.0.0.1", a.split("/")[0])
+
+
+def loopback(address: str) -> bool:
+    """Whether it is this computer's own address for itself."""
+    split = split_address(address)
+    return split is not None and ipaddress.ip_address(split[0]).is_loopback
+
+
 def is_ip_address(address: str) -> bool:
     """An IP address, maybe with a port."""
     return split_address(address) is not None
+
+
+# Where a Wi-Fi module in a printer has the printer's serial port: a web
+# request there would go to the printer, and at 2323 (ESP-Link) it restarts
+# it. Nothing is ever sent there
+SERIAL_PORTS = (23, 2323)
+
+
+def no_web_address(address: str) -> str:
+    """Why nothing is asked at this address, "" when it can be."""
+    port = (split_address(address) or ("", None))[1]
+    return i18n.t("srv.host.probe.serial", port=port) \
+        if port in SERIAL_PORTS else ""
 
 
 def base_urls(address: str) -> List[str]:
@@ -114,13 +142,15 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
     """Moonraker at an address: {"found": True, "protocol": "moonraker",
     "url", "hostname", "klippy_state", "objects", "harness", ...}, or
     {"found": False, "error_kind", "error"} (the first port's reason).
-    "login": Moonraker wants an API key or a user's login."""
+    "login": Moonraker wants an API key or a user's login. A redirect isn't
+    followed with either: it would go with it."""
     first: Dict[str, Any] = {}
     to = aiohttp.ClientTimeout(total=timeout)
     for base in base_urls(address):
         try:
             async with session.get(base + "/server/info", headers=headers,
-                                   timeout=to) as r:
+                                   timeout=to,
+                                   allow_redirects=not headers) as r:
                 if r.status in (401, 403):
                     # Moonraker's refusal is its JSON error; a router's
                     # sign-in page isn't a printer
@@ -156,7 +186,8 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
         objects: List[str] = []
         try:
             async with session.get(base + "/printer/objects/list",
-                                   headers=headers, timeout=to) as r:
+                                   headers=headers, timeout=to,
+                                   allow_redirects=not headers) as r:
                 objects = list((((await r.json(content_type=None))
                                  or {}).get("result") or {})
                                .get("objects") or [])
@@ -164,7 +195,8 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
             pass
         try:
             async with session.get(base + "/printer/info", headers=headers,
-                                   timeout=to) as r:
+                                   timeout=to,
+                                   allow_redirects=not headers) as r:
                 pi = ((await r.json(content_type=None)) or {}) \
                     .get("result") or {}
                 out["hostname"] = pi.get("hostname", "")
@@ -176,7 +208,8 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
         # plugin is offered with the rest
         try:
             async with session.get(base + "/server/webcams/list",
-                                   headers=headers, timeout=to) as r:
+                                   headers=headers, timeout=to,
+                                   allow_redirects=not headers) as r:
                 cams = (((await r.json(content_type=None)) or {})
                         .get("result") or {}).get("webcams") or []
             if any(str(c.get("stream_url") or "").lower().startswith("rtsp")
@@ -195,7 +228,8 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
             try:
                 async with session.get(
                         base + "/printer/objects/query?configfile=settings",
-                        headers=headers, timeout=to) as r:
+                        headers=headers, timeout=to,
+                        allow_redirects=not headers) as r:
                     st = (((await r.json(content_type=None)) or {})
                           .get("result") or {}).get("status") or {}
                 out["model"] = extensions.model_by_config(
@@ -299,7 +333,7 @@ async def has_folder(session: aiohttp.ClientSession, base: str,
     try:
         async with session.get(
                 base + "/server/files/directory?path=" + path,
-                headers=headers,
+                headers=headers, allow_redirects=not headers,
                 timeout=aiohttp.ClientTimeout(total=timeout)) as r:
             return r.status == 200
     except Exception:
@@ -317,6 +351,7 @@ async def macros_present(session: aiohttp.ClientSession, base: str,
     try:
         async with session.get(
                 base + "/printer/objects/list", headers=headers,
+                allow_redirects=not headers,
                 timeout=aiohttp.ClientTimeout(total=timeout)) as r:
             if r.status != 200:
                 return False
@@ -325,7 +360,7 @@ async def macros_present(session: aiohttp.ClientSession, base: str,
             return False
         async with session.get(
                 base + "/server/files/config/" + macros.MACRO_FILE,
-                headers=headers,
+                headers=headers, allow_redirects=not headers,
                 timeout=aiohttp.ClientTimeout(total=timeout)) as r:
             if r.status == 200 and macros.is_stub(await r.text()):
                 return False
@@ -453,29 +488,309 @@ async def listen_bambu(heard: Dict[str, Dict[str, str]]) -> List[Any]:
     return out
 
 
+# Elegoo's Centauri printers (harnesses/elegoo/). Each of their two
+# protocols has a question that every such printer answers over UDP without
+# a login: (port, what is asked). A Centauri Carbon with newer firmware may
+# not answer it: it says what it is by itself to whoever connects to its
+# WebSocket
+ELEGOO_ASK = ((3000, b"M99999"), (52700, b'{"id": 0, "method": 7000}'))
+ELEGOO_PORT = 3030
+ELEGOO_LISTEN = 2.5         # seconds it has to say so
+# What they call themselves -> the connector's model key (elegoo_model
+# <key>, which the harnesses match) and name (harnesses/elegoo/base.py)
+ELEGOO_MODELS = {
+    "centauri carbon 2": ("centauri_carbon_2", "Elegoo Centauri Carbon 2"),
+    "centauri 2": ("centauri_2", "Elegoo Centauri 2"),
+    "centauri carbon": ("centauri_carbon", "Elegoo Centauri Carbon"),
+    "centauri": ("centauri", "Elegoo Centauri")}
+
+
+def elegoo_entry(ip: str, d: Any) -> Dict[str, Any]:
+    """The scan's fields for what an Elegoo printer said of itself (an
+    answer to ELEGOO_ASK, or its attributes); {} for anything else, and for
+    a model Pushraker has no support for (their resin printers)."""
+    if not isinstance(d, dict):
+        return {}
+    r, cc2 = d.get("result"), True
+    if not isinstance(r, dict):
+        r, cc2 = d.get("Attributes") or d.get("Data"), False
+    if not isinstance(r, dict):
+        return {}
+
+    def said(name: str) -> str:
+        v = str(r.get(name) or "").strip()[:64]
+        return v if v.isprintable() else ""
+    model = re.sub(r"^elegoo ", "", said(
+        "machine_model" if cc2 else "MachineName").lower())
+    name = next((m for m in sorted(ELEGOO_MODELS, key=len, reverse=True)
+                 if model == m or model.startswith(m + " ")), "")
+    if not name:
+        return {}
+    key, label = ELEGOO_MODELS[name]
+    serial = said("sn" if cc2 else "MainboardID")
+    out = identify(["elegoo_model " + key])
+    out.pop("objects", None)
+    out.update(found=True, protocol="elegoo", kind="elegoo", address=ip,
+               way="cc2" if cc2 else "sdcp", model=label,
+               serial=serial if re.fullmatch(r"[0-9A-Za-z_-]{6,64}", serial)
+               else "", url=("elegoo2://" if cc2 else "elegoo://")
+               + discover.netloc(ip),
+               hostname=said("host_name" if cc2 else "Name"),
+               firmware=said("FirmwareVersion"))
+    if cc2 and "lan_status" in r:
+        # Its LAN Only mode off: it lets nobody in on this network
+        out["lan_off"] = str(r["lan_status"]).lower() in ("0", "false")
+    return out
+
+
+class _ElegooAnswers(asyncio.DatagramProtocol):
+    """What answered, by address; {} for something else that did (a resin
+    printer): it is left alone then."""
+
+    def __init__(self, heard: Dict[str, Dict[str, Any]]) -> None:
+        self.heard = heard
+
+    def datagram_received(self, data: bytes, addr: Any) -> None:
+        try:
+            ip, d = str(addr[0]), json.loads(data[:8192])
+        except (ValueError, RecursionError):
+            return
+        entry = elegoo_entry(ip, d)
+        if entry or isinstance(d, dict):
+            self.heard[ip] = entry or self.heard.get(ip) or {}
+
+
+async def ask_elegoo(hosts: List[str], heard: Dict[str, Dict[str, Any]],
+                     wait: float, times: int = 2) -> None:
+    """Every address asked, the answers into heard (ip -> entry)."""
+    loop = asyncio.get_running_loop()
+    try:
+        t, _ = await loop.create_datagram_endpoint(
+            lambda: _ElegooAnswers(heard),
+            local_addr=("::" if ":" in hosts[0] else "0.0.0.0", 0))
+    except OSError:
+        return
+    try:
+        for _n in range(times):
+            for i, ip in enumerate(hosts):
+                for port, what in ELEGOO_ASK:
+                    t.sendto(what, (ip, port))
+                if i % 32 == 31:
+                    await asyncio.sleep(.02)
+            await asyncio.sleep(wait / times)
+            if len(hosts) == 1 and heard:
+                return
+    finally:
+        t.close()
+
+
+async def probe_elegoo(session: aiohttp.ClientSession, address: str,
+                       headers: Optional[Dict[str, str]] = None,
+                       timeout: float = PROBE_TIMEOUT) -> Dict[str, Any]:
+    """An Elegoo Centauri printer at an IP address, by what it says of
+    itself without a login. (Asked over UDP by Test only: a scan asks every
+    address at once.) Over the WebSocket nothing is sent: a request has to
+    name the printer's board, which isn't known yet, and what it doesn't
+    expect can crash the printer's program and the print."""
+    split = split_address(address.split("://", 1)[-1])
+    if split is None or split[1] not in (None, ELEGOO_PORT, 1883):
+        return {"found": False}
+    ip = split[0]
+    heard: Dict[str, Dict[str, Any]] = {}
+    if timeout >= PROBE_TIMEOUT:
+        await ask_elegoo([ip], heard, 1.6)
+        if heard:
+            return next(iter(heard.values())) or {"found": False}
+
+    async def listen(ws: Any) -> Dict[str, Any]:
+        async for msg in ws:
+            if msg.type != aiohttp.WSMsgType.TEXT:
+                break
+            try:
+                d = json.loads(re.sub(r"^\d+(?=\{)", "", msg.data))
+            except (ValueError, RecursionError):
+                continue
+            if isinstance(d, dict) and "Attributes" in d:
+                return elegoo_entry(ip, d)
+        return {}
+    ws = None
+    try:
+        ws = await asyncio.wait_for(session.ws_connect(
+            f"ws://{discover.netloc(ip)}:{ELEGOO_PORT}/websocket",
+            max_msg_size=1 << 20), min(timeout, ELEGOO_LISTEN))
+        got = await asyncio.wait_for(listen(ws), ELEGOO_LISTEN)
+    except Exception:
+        got = {}
+    finally:
+        if ws is not None:
+            await ws.close()
+    return got or {"found": False}
+
+
+# Anycubic Kobra: says which printer it is on 18910, without a login,
+# whether its LAN mode is on or not (harnesses/anycubic/NOTICE.md: from
+# whom that is known). Its model's number -> the Anycubic client's model
+# object (harnesses/anycubic/protocol.py MODELS), its name
+ANYCUBIC_PORT = 18910
+ANYCUBIC_MODELS = {"20024": ("kobra3", "Anycubic Kobra 3"),
+                   "20027": ("kobra3_v2", "Anycubic Kobra 3 V2"),
+                   "20026": ("kobra3_max", "Anycubic Kobra 3 Max"),
+                   "20025": ("kobra_s1", "Anycubic Kobra S1"),
+                   "20029": ("kobra_s1_max", "Anycubic Kobra S1 Max"),
+                   "20028": ("kobra4", "Anycubic Kobra 4"),
+                   "20030": ("kobra_x", "Anycubic Kobra X")}
+
+
+async def _all_of(r: aiohttp.ClientResponse, most: int) -> bytes:
+    """An answer's whole body, in however many pieces it comes."""
+    out = b""
+    async for piece in r.content.iter_chunked(16384):
+        out += piece
+        if len(out) > most:
+            raise ValueError("too long")
+    return out
+
+
+async def probe_anycubic(session: aiohttp.ClientSession, address: str,
+                         headers: Optional[Dict[str, str]] = None,
+                         timeout: float = PROBE_TIMEOUT) -> Dict[str, Any]:
+    """An Anycubic printer at an IP address: its model and serial number,
+    and "lan": whether its LAN mode is on. Only its address is asked,
+    nothing it names; nothing secret it says is passed on."""
+    split = split_address(address.split("://", 1)[-1])
+    if split is None or split[1] not in (None, ANYCUBIC_PORT):
+        return {"found": False}
+    try:
+        async with session.get(
+                f"http://{discover.netloc(split[0])}:{ANYCUBIC_PORT}/info",
+                timeout=aiohttp.ClientTimeout(total=timeout),
+                allow_redirects=False) as r:
+            d = json.loads(await _all_of(r, 65536)) \
+                if r.status == 200 else None
+    except Exception:
+        return {"found": False}
+    if not isinstance(d, dict) or d.get("ctrlType") not in ("lan", "cloud") \
+            and "anycubic" not in str(d.get("modelName")).lower():
+        return {"found": False}
+    key, name = ANYCUBIC_MODELS.get(str(d.get("modelId")), ("", ""))
+    said = " ".join(re.sub(r"[^\w .()/+-]", "",
+                           str(d.get("modelName") or ""))[:60].split())
+    serial = str(d.get("cn") or "").strip()
+    out = identify(["anycubic_model " + key] if key else [])
+    out.pop("objects", None)
+    out.update(found=True, protocol="anycubic", kind="anycubic",
+               url="anycubic://" + discover.netloc(split[0]), hostname="",
+               model=name or said or "Anycubic printer",
+               serial=serial if re.fullmatch(r"[\w-]{4,64}", serial)
+               else "", lan=d.get("ctrlType") == "lan" and bool(d.get("token")))
+    out["plugins"] = extensions.REGISTRY.suggestions(
+        [str(x) for x in (extensions.REGISTRY.manifest(out["harness"])
+                          or {}).get("hardware") or []], False)
+    if not out["lan"]:
+        # (an earlier Kobra 2 answers without either: lan, deskhub)
+        out["error"] = i18n.t("srv.host.add.anycubic.lan"
+                              if d.get("ctrlType") == "cloud" else
+                              "srv.host.add.anycubic.none")
+    return out
+
+
+# OctoPrint: its own port, then the web server's in front of it (OctoPi)
+OCTOPRINT_PORTS = (5000, 80)
+MARLIN_HARNESS = "marlin_generic"
+
+
+async def probe_octoprint(session: aiohttp.ClientSession, address: str,
+                          headers: Optional[Dict[str, str]] = None,
+                          timeout: float = PROBE_TIMEOUT) -> Dict[str, Any]:
+    """OctoPrint at an IP address, by what it answers without a login: the
+    description it announces itself with, or its application keys' probe
+    (both are plugins that come with it, and either can be off). Whether
+    the key in `headers` is right is asked too. A redirect isn't followed:
+    the key would go with it."""
+    split = split_address(address.split("://", 1)[-1])
+    if split is None or split[1] in SERIAL_PORTS:
+        return {"found": False}
+    to = aiohttp.ClientTimeout(total=timeout)
+    for port in ([split[1]] if split[1] else OCTOPRINT_PORTS):
+        base = f"http://{discover.netloc(split[0])}" + (
+            "" if port == 80 else f":{port}")
+        try:
+            async with session.get(
+                    base + "/plugin/discovery/discovery.xml", timeout=to,
+                    allow_redirects=False) as r:
+                body = (await r.content.read(20000)).decode(
+                    "utf-8", "replace") if r.status == 200 else ""
+            here = "The OctoPrint Project" in body
+            if not here:
+                async with session.get(base + "/plugin/appkeys/probe",
+                                       timeout=to,
+                                       allow_redirects=False) as r:
+                    here = r.status == 204
+        except asyncio.TimeoutError:
+            if timeout < PROBE_TIMEOUT:
+                break           # (a scan: nobody is there at all)
+            continue
+        except Exception:
+            continue
+        if not here:
+            continue
+        out: Dict[str, Any] = {
+            "found": True, "protocol": "octoprint", "kind": "marlin",
+            "url": base, "hostname": "", "objects": 0,
+            "harness": MARLIN_HARNESS, "model": "OctoPrint",
+            "harness_installed": extensions.REGISTRY.installed(
+                MARLIN_HARNESS)}
+        key = (headers or {}).get("X-Api-Key")
+        if key:
+            try:
+                async with session.get(base + "/api/version", timeout=to,
+                                       headers={"X-Api-Key": key},
+                                       allow_redirects=False) as r:
+                    out["key_ok"] = r.status == 200
+            except Exception:
+                pass
+        return out
+    return {"found": False}
+
+
 PROBERS: List[Any] = [("moonraker", probe_moonraker),
-                      ("bambu", probe_bambu)]
+                      ("bambu", probe_bambu),
+                      ("anycubic", probe_anycubic),
+                      ("elegoo", probe_elegoo),
+                      ("octoprint", probe_octoprint)]
 
 
 async def probe(session: aiohttp.ClientSession, address: str,
-                headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-    """What's at an address, by each prober in turn."""
+                headers: Optional[Dict[str, str]] = None,
+                kind: str = "") -> Dict[str, Any]:
+    """What's at an address, by each prober in turn. kind "marlin": by
+    OctoPrint's first (a computer can have Moonraker as well)."""
     last: Dict[str, Any] = {}
-    for _name, fn in PROBERS:
-        r = await fn(session, address, headers)
+    why = no_web_address(address)
+    if why:
+        return {"found": False, "error_kind": "serial", "error": why}
+    for name, fn in sorted(PROBERS, key=lambda x: not (
+            kind == "marlin" and x[0] == "octoprint")):
+        # (OctoPrint's key is for OctoPrint alone)
+        r = await fn(session, address, headers if kind != "marlin"
+                     or name == "octoprint" else None)
         if r.get("found"):
             return r
         last = last or r
     return last
 
 
-def network_guess(host_header: str = "") -> str:
-    """The network to scan: the one the browser reached this page on
-    (its Host header, when it's a private IPv4 address), else this
-    machine's own; as a /24."""
+def network_guess(host_header: str = "", saved: str = "",
+                  docker: bool = False) -> str:
+    """The network to scan, as a /24: the one the browser reached this page
+    on (its Host header: a private IPv4 address, or a name that leads to
+    one), else this machine's own, or that of the address it was opened at
+    before (saved). In a container that one goes first: its own network is
+    only Docker's."""
     host = host_header.rsplit(":", 1)[0] if host_header.count(":") <= 1 \
         else ""
-    for cand in (host, _own_address()):
+    rest = (saved, _own_address()) if docker else (_own_address(), saved)
+    for cand in (host, _NAMES.get(host.lower(), ""), *rest):
         try:
             ip = ipaddress.ip_address(cand)
         except ValueError:
@@ -483,6 +798,45 @@ def network_guess(host_header: str = "") -> str:
         if ip.version == 4 and ip.is_private and not ip.is_loopback:
             return str(ipaddress.ip_network(f"{ip}/24", strict=False))
     return ""
+
+
+# The names this page was opened by -> their address
+_NAMES: Dict[str, str] = {}
+
+
+async def learn_name(host_header: str) -> None:
+    """Looks up the name the browser reached this page by, once."""
+    host = host_header.rsplit(":", 1)[0].lower()
+    if ":" in host or host in _NAMES or len(_NAMES) > 20 or \
+            not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,250}", host) or \
+            re.fullmatch(r"[0-9.]+", host):
+        return
+    _NAMES[host] = ""
+    try:
+        got = await asyncio.wait_for(asyncio.get_running_loop().getaddrinfo(
+            host, None, family=socket.AF_INET), 2.)
+        _NAMES[host] = str(got[0][4][0])
+    except (OSError, asyncio.TimeoutError, IndexError, UnicodeError):
+        pass
+
+
+# The web servers' ports, which pass Moonraker or OctoPrint on
+_THROUGH = (None, 80, 443, 4408, 4409)
+
+
+def same_printer(found: Dict[str, Any], conf: Dict[str, Any]) -> bool:
+    """Whether what a scan found is this printer (its conf): the same kind,
+    address and port. A computer can have a Moonraker and an OctoPrint."""
+    a, b = (urllib.parse.urlsplit(str(x.get("url") or ""))
+            for x in (found, conf))
+    if (found.get("kind") or "moonraker") != (
+            conf.get("connector") or "moonraker"):
+        return False
+    host = b.hostname or ""
+    if found.get("own") and is_ip_address(host) and loopback(host):
+        host = a.hostname or ""
+    return a.hostname == host and (
+        a.port == b.port or a.port in _THROUGH or b.port in _THROUGH)
 
 
 def _own_address() -> str:
@@ -514,8 +868,10 @@ async def scan(session: aiohttp.ClientSession, network: str,
                timeout: float = SCAN_TIMEOUT,
                progress: Optional[Dict[str, int]] = None
                ) -> List[Dict[str, Any]]:
-    """Every printer a prober recognises on a network (192.168.1.0/24),
-    sorted by address. progress, when given, is kept up to date as
+    """Every printer a prober recognises on a network (192.168.1.0/24) and
+    on this computer ("own": true), sorted by address: each kind that
+    answers at an address (Moonraker for one printer, OctoPrint for
+    another). progress, when given, is kept up to date as
     {"done": addresses checked, "total": addresses} for the page's bar."""
     net = check_network(network)
     hosts = [str(h) for h in net.hosts()]
@@ -526,6 +882,15 @@ async def scan(session: aiohttp.ClientSession, network: str,
     found: List[Dict[str, Any]] = []
     heard: Dict[str, Dict[str, str]] = {}
     listening = await listen_bambu(heard)
+    elegoos: Dict[str, Dict[str, Any]] = {}
+    asking = asyncio.ensure_future(ask_elegoo(hosts, elegoos, 4.))
+
+    async def elegoo_here(session: aiohttp.ClientSession, ip: str,
+                          headers: Any, timeout: float) -> Dict[str, Any]:
+        # (what answered over UDP needs no connection)
+        await asyncio.wait([asking])
+        return {"found": False} if ip in elegoos else \
+            await probe_elegoo(session, ip, headers, timeout)
 
     async def one(ip: str) -> None:
         try:
@@ -535,17 +900,26 @@ async def scan(session: aiohttp.ClientSession, network: str,
 
     async def probe_one(ip: str) -> None:
         async with sem:
-            for _name, fn in PROBERS:
-                try:
-                    r = await fn(session, ip, None, timeout)
-                except Exception:
-                    continue
-                if r.get("found"):
-                    r["address"] = ip
-                    found.append(r)
-                    return
+            # (the others together: an address nobody has takes no longer
+            # than it did with one of them)
+            probers = [elegoo_here if name == "elegoo" else fn
+                       for name, fn in PROBERS]
+            for some in (probers[:1], probers[1:]):
+                for r in await asyncio.gather(
+                        *(fn(session, ip, None, timeout) for fn in some),
+                        return_exceptions=True):
+                    if isinstance(r, dict) and r.get("found"):
+                        r["address"] = ip
+                        found.append(r)
+
+    # This computer too, whatever network is scanned: also what only
+    # answers here (127.0.0.1). By its network address where that answers:
+    # other devices open its links
+    own = _own_address()
+    here = [x for x in ("127.0.0.1", own) if x and x not in hosts]
     try:
-        await asyncio.gather(*(one(h) for h in hosts))
+        await asyncio.gather(*(one(h) for h in hosts),
+                             *(probe_one(h) for h in here))
         # Announcements come every few seconds: give them time to arrive
         if listening:
             await asyncio.sleep(max(0., ANNOUNCE_WAIT - (
@@ -553,10 +927,18 @@ async def scan(session: aiohttp.ClientSession, network: str,
     finally:
         for t in listening:
             t.close()
+    for r in found:
+        if r["address"] in ("127.0.0.1", own):
+            r["own"] = True
+    by_net = {r["protocol"] for r in found if r["address"] == own}
+    if own != "127.0.0.1":
+        found[:] = [r for r in found if r["address"] != "127.0.0.1"
+                    or r["protocol"] not in by_net]
     # What the announcements add: the printer's own name, firmware and
     # mode for those found, and Bambus the address scan missed (another
     # subnet, or a slow reply)
-    by_ip = {r["address"]: r for r in found}
+    by_ip = {r["address"]: r for r in found
+             if r.get("protocol") != "octoprint"}
     for ip, head in heard.items():
         entry = announce_entry(ip, head)
         if ip in by_ip and by_ip[ip].get("protocol") == "bambu":
@@ -564,6 +946,11 @@ async def scan(session: aiohttp.ClientSession, network: str,
                 if entry[k]:
                     by_ip[ip][k] = entry[k]
         elif ip not in by_ip and entry["serial"]:
+            found.append(entry)
+    # The Elegoo printers that answered
+    await asyncio.wait([asking])
+    for ip, entry in elegoos.items():
+        if entry and ip not in by_ip:
             found.append(entry)
     def order(r: Dict[str, Any]) -> Tuple[int, int]:
         # (an IPv6 address among IPv4 ones can't be compared: by kind,

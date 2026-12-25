@@ -1,0 +1,1289 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""The Elegoo connector (harnesses/elegoo/) and its two harnesses, against
+stand-in printers (fake_elegoo.py: by public sources, no printer was here):
+Pushraker standalone as it runs, whole prints, checked at a notification
+service on localhost (a webhook). A restart is the host closed and a new
+one on the same folder.
+
+  python3 tests/test_elegoo.py [test_name ...]     (needs aiohttp, paho)
+"""
+
+import asyncio
+import io
+import json
+import logging
+import os
+import re
+import sys
+import tempfile
+import time
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "src"))
+import fake_elegoo as fe  # noqa: E402
+
+_passes = _failures = 0
+ROWS = ("started", "paused", "resumed", "complete", "cancelled", "error",
+        "warning", "bed_cooled", "started_layer", "first_layer")
+TOLD = []           # (event, title, message, picture?)
+
+
+def check(name, ok, detail=""):
+    global _passes, _failures
+    if ok:
+        _passes += 1
+        print(f"  ok    {name}")
+    else:
+        _failures += 1
+        print(f"  FAIL  {name}  {detail}")
+
+
+async def wait_for(what, seconds=8.):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if what():
+            return True
+        await asyncio.sleep(.05)
+    return bool(what())
+
+
+def events():
+    return [t[0] for t in TOLD]
+
+
+async def told(*want, wait=10.):
+    """Exactly these, in this order, and nothing after them."""
+    await wait_for(lambda: len(TOLD) >= len(want), wait if want else 0)
+    await asyncio.sleep(1.2)
+    return events() == list(want)
+
+
+def connector():
+    """The connector's modules."""
+    from pushraker import extensions
+    extensions.REGISTRY.install_dir = None
+    mod = extensions.REGISTRY.module("elegoo")
+    return {n: sys.modules[f"{mod.__name__}.{n}"] for n in (
+        "base", "sdcp", "cc2", "codes", "camera", "printer")}
+
+
+def quicker(m):
+    """The waits shortened."""
+    from pushraker import component as comp
+    m["base"].ASK_AGAIN = (0., .3, .6)
+    m["base"].RECONNECT_MAX = 1.
+    m["base"].LATE = 1.
+    m["sdcp"].POLL = m["sdcp"].POLL_IDLE = .6
+    m["sdcp"].WHO_WAIT = .5
+    m["cc2"].SPACING = .1
+    m["cc2"].RUNOUT_ALONE = 1.
+    m["cc2"].WHOLE_EVERY = 5.
+    m["cc2"].REFUSED_WAIT = m["sdcp"].TOO_MANY_WAIT = 1.
+    comp.PAUSE_SNAPSHOT_DELAY = .2
+    comp.BED_COOL_POLL = .5
+
+
+class World:
+    """A printer, a notification service, and Pushraker on a folder."""
+
+    def __init__(self, data, fake):
+        self.data, self.fake = data, fake
+        self.m = connector()
+        quicker(self.m)
+        self.host = self.client = self.c = None
+        self.cc2 = isinstance(fake, fe.Centauri2)
+
+    async def open(self):
+        from aiohttp import web
+        await self.fake.start()
+        app = web.Application(client_max_size=1 << 26)
+        app.router.add_post("/hook", self._hook)
+        self.hook = web.AppRunner(app)
+        await self.hook.setup()
+        site = web.TCPSite(self.hook, "127.0.0.1", 0)
+        await site.start()
+        self.hook_port = site._server.sockets[0].getsockname()[1]
+        way = self.m["cc2" if self.cc2 else "sdcp"]
+        way.PORT = self.fake.port
+        cls = way.Cc2Client if self.cc2 else way.SdcpClient
+        cls.CAMERA_PORT = self.fake.camera_port
+        self.m["cc2"].FIND_PORT = self.fake.udp_port if self.cc2 else 9
+        self.m["sdcp"].FIND_PORT = 9 if self.cc2 else \
+            self.fake.udp_port or 9
+        from pushraker.standalone import scan
+        scan.ELEGOO_PORT = 9 if self.cc2 else self.fake.port
+        scan.ELEGOO_ASK = tuple((self.m[n].FIND_PORT, self.m[n].FIND)
+                                for n in ("sdcp", "cc2"))
+        await self.start()
+
+    async def _hook(self, request):
+        from aiohttp import web
+        d = await request.json()
+        if re.match("progress|status_report|first_layer",
+                    str(d.get("event"))):
+            return web.json_response({"ok": True})
+        TOLD.append((d.get("event"), d.get("title"), d.get("message"),
+                     bool(d.get("image") or d.get("attachments"))))
+        if os.environ.get("ELEGOO_TOLD"):
+            print("   ", TOLD[-1])
+        return web.json_response({"ok": True})
+
+    async def start(self):
+        from aiohttp.test_utils import TestClient, TestServer
+        from pushraker import extensions as exmod
+        from pushraker.standalone import host as hostmod
+        exmod.REGISTRY.install_dir = None
+        self.host = hostmod.Host(self.data)
+        self.client = TestClient(TestServer(self.host.app()))
+        await self.client.start_server()
+        if not self.host.conf["printers"]:
+            self.job = await self.add()
+            await self.set_up()
+        self.p = next(iter(self.host.printers.values()))
+        self.c = self.p.component
+        await wait_for(lambda: self.c._ready_once or self.fake_off(), 20)
+        await asyncio.sleep(.5)
+
+    def fake_off(self):
+        return getattr(self.fake, "off", False)
+
+    async def add(self, **more):
+        r = await self.client.post("/api/printers", json=dict({
+            "kind": "elegoo", "name": "Centauri", "address": "127.0.0.1",
+            "access_code": self.fake.code if self.cc2 else ""}, **more))
+        d = await r.json()
+        if r.status != 200:
+            return d
+        for _ in range(500):
+            j = await (await self.client.get("/api/jobs/" + d["job"])).json()
+            if j.get("done"):
+                return j
+            await asyncio.sleep(.1)
+        return {}
+
+    async def set_up(self):
+        base = "/p/" + next(iter(self.host.printers)) + \
+            "/server/pushraker/config"
+        c = await (await self.client.get(base)).json()
+        rows = (c.get("result") or c)["rows"]
+        for r, x in rows.items():
+            x.update(enabled=r in ROWS, to=["hook"], email=False)
+        self.config = {"enabled": True, "timezone": "UTC",
+                       "destinations": [{
+                           "id": "hook", "type": "webhook", "name": "Hook",
+                           "webhook_url":
+                           f"http://127.0.0.1:{self.hook_port}/hook"}],
+                       "rows": rows, "bed_cool_temp": 40}
+        r = await self.client.post(base, json=self.config)
+        if r.status != 200:
+            print(await r.text())
+
+    async def stop(self):
+        await self.client.close()
+        self.host = self.client = self.c = None
+
+    async def restart(self, meanwhile=None):
+        await self.stop()
+        if meanwhile is not None:
+            await meanwhile()
+        del TOLD[:]
+        await self.start()
+
+    async def drop(self, meanwhile=None):
+        """The connection lost, and back."""
+        cl = self.p.client
+        if meanwhile is not None:
+            self.fake.off = True
+            if self.cc2:
+                await self.fake.broker.stop()
+                self.fake.registered.clear()
+            else:
+                await self.fake.drop()
+            await wait_for(lambda: not cl.connected.is_set(), 10)
+            await meanwhile()
+            del TOLD[:]
+            self.fake.off = False
+            if self.cc2:
+                await self.fake.broker.start()
+        else:
+            await self.fake.drop()
+            await wait_for(lambda: not cl.connected.is_set(), 10)
+        await wait_for(cl.connected.is_set, 20)
+        await asyncio.sleep(.6)
+
+    async def close(self):
+        if self.client is not None:
+            await self.stop()
+        await self.hook.cleanup()
+        await self.fake.close()
+
+
+def world(make):
+    """A test on a World of its own."""
+    def deco(fn):
+        async def run():
+            print((fn.__doc__ or fn.__name__).strip())
+            del TOLD[:]
+            with tempfile.TemporaryDirectory() as data:
+                w = World(data, make())
+                try:
+                    await w.open()
+                    await fn(w)
+                    check("nothing sent that the printer doesn't know",
+                          not w.fake.crashed and set(w.fake.asked) <=
+                          set(w.fake.KNOWN) | {"ping"}, w.fake.asked)
+                finally:
+                    await w.close()
+        run.__name__ = fn.__name__
+        run.test = True
+        return run
+    return deco
+
+
+def test_codes():
+    """States and codes in words"""
+    print("states and codes in words")
+    m = connector()
+    codes, sdcp, cc2, base = (m[k] for k in ("codes", "sdcp", "cc2", "base"))
+    check("a reason, one that isn't known, none",
+          codes.reason_text(45) == "Filament ran out"
+          and "reason 99" in codes.reason_text(99)
+          and codes.reason_text(0) == "")
+    check("every code of the Centauri Carbon 2 marked as from one source "
+          "has words", all(codes.error_text(n) for n in codes.ONE_SOURCE))
+    check("a code that isn't known", codes.error_text(4242) == ""
+          and codes.error_fault(4242)["message"] == "No description known")
+    check("Elegoo's page only where one is known",
+          codes.error_page("1231").endswith("errorcode-1231")
+          and codes.error_page("101") == codes.error_page("x") == "")
+    st = {"CurrentStatus": [1], "PrintInfo": {
+        "Status": 13, "Filename": "/local/a b.gcode", "TaskId": "t1",
+        "CurrentLayer": 5, "TotalLayer": 10, "CurrentTicks": 100.5,
+        "TotalTicks": 400, "Progress": 50}}
+
+    def info(machine, **k):
+        return sdcp.look({"CurrentStatus": machine,
+                          "PrintInfo": dict(st["PrintInfo"], **k)})
+    s = sdcp.look(st)
+    check("a status: running, its name without the folder, layer, time left",
+          s.running and s.file == "a b.gcode" and s.layer == 5
+          and s.left == 299.5 and s.pct == .5, s)
+    check("no state but 9 is complete, no state but 8 is cancelled",
+          [n for n in range(40) if info([0], Status=n).end == "completed"]
+          == [9] and [n for n in range(40)
+                      if info([0], Status=n).end == "cancelled"] == [8])
+    check("14 while the machine is busy: stopped, not over; idle: an error",
+          info([1], Status=14).failed and not info([1], Status=14).end
+          and info([0], Status=14).end == "error")
+    check("a machine busy with something else is neither printing nor idle",
+          not info([10], Status=0).running and not info([10],
+                                                        Status=0).idle)
+    check("nonsense is no status", not sdcp.look({}).running
+          and not sdcp.look({"PrintInfo": [1], "CurrentStatus": "x"}).idle
+          and not sdcp.look({"PrintInfo": {"Status": "nan"}}).running
+          and not cc2.look({"machine_status": 3}).running)
+    check("a message with its length in front, one that isn't JSON",
+          sdcp.parse('12{"a": 1}') == {"a": 1} and sdcp.parse("pong") is None
+          and sdcp.parse("[1]") is None)
+
+    def two(status, sub, **p):
+        return cc2.look({"machine_status": {"status": status,
+                                            "sub_status": sub},
+                         "print_status": p})
+    check("Centauri Carbon 2: only 2077 is complete, only 2504 stopped",
+          [n for n in range(1000, 6000) if two(2, n).end] == [2077, 2504]
+          and two(2, 2077).end == "completed")
+    check("...2075 in another state (a failed update) isn't a print",
+          not two(9, 2075).running)
+    check("...paused", two(2, 2502).paused and two(2, 2505).paused
+          and not two(2, 2501).paused)
+    check("a name with a path, one that is too long, control characters",
+          base.file_name("/usb/x/cube.gcode") == "cube.gcode"
+          and len(base.file_name("a" * 400 + ".gcode")) == 255
+          and base.file_name("a\nb") == "" and base.file_name("..") == "")
+    check("models: with and without the maker's name, unknown ones",
+          base.model_of("ELEGOO Centauri Carbon 2")[0]
+          == "centauri_carbon_2"
+          and base.model_of("Centauri Carbon")[0] == "centauri_carbon"
+          and base.model_of("Centauri")[0] == "centauri"
+          and base.model_of("Saturn 4 Ultra") == ("", "Saturn 4 Ultra"))
+    from pushraker.standalone import scan
+    check("the scan's table is the connector's",
+          scan.ELEGOO_MODELS == base.MODELS)
+    e = scan.elegoo_entry("10.0.0.5", {"Id": "x", "Data": {
+        "Name": "X", "MachineName": "Centauri Carbon",
+        "MainboardID": fe.BOARD, "FirmwareVersion": "V1.1.46"}})
+    check("what a Centauri Carbon answers to a scan",
+          e["kind"] == "elegoo" and e["way"] == "sdcp"
+          and e["harness"] == "elegoo_centauri"
+          and e["url"] == "elegoo://10.0.0.5" and e["serial"] == fe.BOARD, e)
+    e = scan.elegoo_entry("10.0.0.6", {"id": 0, "result": {
+        "host_name": "X", "machine_model": "Centauri Carbon 2",
+        "sn": "F01", "lan_status": 0}})
+    check("...a Centauri Carbon 2 with LAN Only mode off",
+          e["way"] == "cc2" and e["harness"] == "elegoo_centauri2"
+          and e["lan_off"] is True and e["serial"] == "", e)
+    check("...and a resin printer isn't offered",
+          scan.elegoo_entry("10.0.0.7", {"Data": {
+              "MachineName": "Saturn 4 Ultra"}}) == {}
+          and scan.elegoo_entry("10.0.0.7", [1]) == {})
+
+
+@world(fe.CentauriCarbon)
+async def test_cc_whole(w):
+    """Centauri Carbon: added, a whole print, its picture, the next one"""
+    f, c = w.fake, w.c
+    check("added by its address alone", w.job.get("done") and not
+          w.job.get("error") and "Connected" in w.job["lines"], w.job)
+    check("its harness, model and board id",
+          c.printer.key == "elegoo_centauri"
+          and c.printer.model() == "Elegoo Centauri Carbon"
+          and w.p.conf["url"] == "elegoo://127.0.0.1"
+          and w.p.conf["username"] == fe.BOARD, w.p.conf)
+    check("the way it is reached, for the page and a backup",
+          w.p.way() == "sdcp" and w.p.summary()["kind"] == "elegoo")
+    check("a chamber sensor on the Carbon",
+          c.printer.chamber_sensor == "temperature_sensor chamber")
+    await f.begin()
+    await f.printing(1)
+    check("started, with the picture of the model", await told("started")
+          and "benchy" in TOLD[0][2] and TOLD[0][3], TOLD)
+    await f.printing(25)
+    await asyncio.sleep(.8)
+    ps = c._status["print_stats"]
+    check("layer, progress, the printer's time left",
+          ps["info"] == {"total_layer": 50, "current_layer": 25}
+          and abs(c.printer._left - 1800) < 2, (ps, c.printer._left))
+    del TOLD[:]
+    await f.printing(49)
+    await asyncio.sleep(.8)
+    await f.complete()
+    check("complete, once, with a camera picture",
+          await told("complete") and TOLD[0][3], TOLD)
+    check("...and the print time the printer gave",
+          "1h 00m" in TOLD[0][2], TOLD)
+    del TOLD[:]
+    await f.push(0, {"Status": 0}, TempOfHotbed=30.)
+    check("bed cooled", await told("bed_cooled"), TOLD)
+    del TOLD[:]
+    await asyncio.sleep(1.2)
+    await f.begin("/local/benchy.gcode")
+    await f.printing(1)
+    check("the same file again is another print, not told as past its "
+          "first layer", await told("started"), TOLD)
+    check("...with its number of layers", c._status["print_stats"]["info"]
+          == {"total_layer": 50, "current_layer": 1},
+          c._status["print_stats"])
+    check("no camera server or web page looked for where its own programs "
+          "are", c.printer.finds_cameras is False
+          and c.printer.web_ports == (80,) and c._cams_checked)
+    check("one connection to the printer, the camera's let go",
+          len(f.sockets) == 1 and f.camera_open == 0,
+          (len(f.sockets), f.camera_open))
+
+
+@world(lambda: fe.CentauriCarbon(parks=20, keeps_end=False, pushes=False))
+async def test_cc_1_4_46(w):
+    """Centauri Carbon that stays on one state, says nothing of the end and
+    pushes nothing"""
+    f = w.fake
+    await f.begin()
+    await f.printing(1)
+    check("started", await told("started"), TOLD)
+    await f.printing(30)
+    await asyncio.sleep(1.)
+    del TOLD[:]
+    await f.complete()
+    check("complete, by the printer's record of the print",
+          await told("complete"), TOLD)
+    await asyncio.sleep(.5)
+    del TOLD[:]
+    await f.begin("two.gcode")
+    await f.printing(3)
+    await told("started")
+    del TOLD[:]
+    await f._over(0, 3)
+    check("cancelled, by its record", await told("cancelled"), TOLD)
+    await asyncio.sleep(.5)
+    del TOLD[:]
+    await f.begin("three.gcode")
+    await f.printing(3)
+    await told("started")
+    del TOLD[:]
+    await f._over(0, 0)
+    check("a record that doesn't say how: nothing told, never complete",
+          await told(), TOLD)
+
+
+@world(fe.CentauriCarbon)
+async def test_cc_pauses(w):
+    """Centauri Carbon: pauses and why, errors, a cancel"""
+    f = w.fake
+    await f.begin()
+    await f.printing(5)
+    await told("started")
+    del TOLD[:]
+    await f.pause()
+    check("paused by a person: no reason made up",
+          await told("paused") and "Why" not in TOLD[0][2], TOLD)
+    await f.resume()
+    check("resumed once, through its warming up",
+          await told("paused", "resumed"), TOLD)
+    del TOLD[:]
+    await f.printing(6)
+    await f.pause(45)
+    check("a runout: paused, filament ran out",
+          await told("paused") and "Filament ran out" in TOLD[0][2], TOLD)
+    await f.resume()
+    await told("paused", "resumed")
+    del TOLD[:]
+    await f.printing(7)
+    await f.pause(6)
+    check("a clog: told once, with why", await told("error")
+          and "Filament jam or clog" in TOLD[0][2], TOLD)
+    await f.resume()
+    await wait_for(lambda: "resumed" in events())
+    del TOLD[:]
+    await f.printing(8)
+    await f.error(1)
+    check("stopped by an error, not over: told with why",
+          await told("error") and "too hot" in TOLD[0][2], TOLD)
+    del TOLD[:]
+    await f.give_up(1)
+    check("...and that it failed, when it is over", await told("error"),
+          TOLD)
+    del TOLD[:]
+    await asyncio.sleep(1.2)
+    await f.begin("two.gcode")
+    await f.printing(2)
+    await told("started")
+    del TOLD[:]
+    await f.cancel()
+    check("cancelled, once", await told("cancelled"), TOLD)
+
+
+@world(fe.CentauriCarbon)
+async def test_cc_away(w):
+    """Centauri Carbon: Pushraker restarts, the connection drops, the power
+    goes"""
+    f = w.fake
+
+    async def nothing():
+        pass
+    await f.begin()
+    await f.printing(10)
+    await told("started")
+    del TOLD[:]
+    await w.drop()
+    check("a short drop: nothing told", await told(), TOLD)
+    await w.restart(nothing)
+    check("Pushraker restarted in a print: nothing told", await told(), TOLD)
+    await w.restart(lambda: f.pause(45))
+    check("paused meanwhile: told once, with why",
+          await told("paused") and "ran out" in TOLD[0][2], TOLD)
+    await w.restart(nothing)
+    check("...not again after another restart", await told(), TOLD)
+    await w.restart(f.resume)
+    check("resumed meanwhile", await told("resumed"), TOLD)
+    f.keeps_end = False
+    await w.restart(f.complete)
+    check("complete while Pushraker was off, and the printer shows nothing "
+          "of it: told by the printer's record", await told("complete"),
+          TOLD)
+    await w.restart(nothing)
+    check("...not again", await told(), TOLD)
+    del TOLD[:]
+    await f.begin("two.gcode")
+    await f.printing(4)
+    await told("started")
+
+    async def another():
+        await f.cancel()
+        await f.begin("three.gcode")
+        await f.printing(2)
+    await w.drop(another)
+    ok = await wait_for(lambda: len(TOLD) >= 2)
+    check("cancelled and another begun while the connection was lost: both "
+          "told", ok and sorted(events()) == ["cancelled", "started"]
+          and "two" in dict((t[0], t[2]) for t in TOLD)["cancelled"], TOLD)
+    await f.printing(9)
+    await asyncio.sleep(.8)
+    del TOLD[:]
+    task = f.info["TaskId"]
+    await f.power_cut()
+    await asyncio.sleep(1.)
+    f.off = False
+    await wait_for(w.p.client.connected.is_set, 20)
+    check("power cut: how the print ended isn't known, so nothing is said "
+          "to be complete or cancelled", await told(), TOLD)
+    f.records[task]["TaskStatus"] = 0
+    await f.push(1, {"Status": 13, "Filename": "three.gcode", "TaskId": task,
+                     "CurrentLayer": 10, "TotalLayer": 50,
+                     "CurrentTicks": 720, "TotalTicks": 3600,
+                     "Progress": 20})
+    await asyncio.sleep(1.5)
+    check("resumed after it, the same print goes on",
+          w.p.client.job is not None and w.p.client.job.task == task
+          and not {"complete", "cancelled", "error"} & set(events()), TOLD)
+    del TOLD[:]
+    f.keeps_end = True
+    await f.complete()
+    check("...and its end is told", await told("complete"), TOLD)
+
+
+@world(fe.CentauriCarbon)
+async def test_cc_connection(w):
+    """Centauri Carbon: another printer at its address, too many programs,
+    the camera, diagnostics"""
+    f, cl = w.fake, w.p.client
+    await f.begin("/local/anna@example.com vase.gcode")
+    await f.printing(2)
+    await told("started")
+    ctx = {}
+    loop = asyncio.get_running_loop()
+    jpg, why = await loop.run_in_executor(
+        None, w.c.printer.snapshot, "camera", ctx)
+    check("a camera picture", jpg == fe.JPG and not why, why)
+    r = await w.client.get(f"/p/{w.p.id}/live.mjpeg")
+    if r.status == 404:
+        w.c.settings["live_camera"] = "bridge"
+        r = await w.client.get(f"/p/{w.p.id}/live.mjpeg")
+    got = b""
+    while got.count(b"--frame") < 2:
+        part = await r.content.read(4096)
+        if not part:
+            break
+        got += part
+    total = f.camera_total
+    jpg, why = await loop.run_in_executor(
+        None, w.c.printer.snapshot, "camera", ctx)
+    check("the live view, and a picture from it without a second "
+          "connection", got.count(fe.JPG) >= 1 and jpg == fe.JPG
+          and f.camera_total == total, (got[:80], total, f.camera_total))
+    r.close()
+    check("...its connection closed once nobody watches",
+          await wait_for(lambda: f.camera_open == 0, 10), f.camera_open)
+    # -- diagnostics --
+    import importlib
+    diag = importlib.import_module(
+        type(cl).__module__.rsplit(".", 1)[0] + ".diagnostics")
+    diag.RECORD = 2.
+
+    async def in_thread(fn, *a):
+        return await loop.run_in_executor(None, fn, *a)
+    total = f.camera_total
+    name, data = await diag.collect(cl, {"harness": "elegoo_centauri"},
+                                    "0.5", "Centauri", in_thread)
+    z = zipfile.ZipFile(io.BytesIO(data))
+    texts = {n: z.read(n).decode() for n in z.namelist()}
+    every = "\n".join(texts.values())
+    check("diagnostics: what is in the file is what its README says",
+          sorted(texts) == sorted((
+              "README.txt", "pushraker.json", "printer.json", "state.json",
+              "recent.jsonl", "recording.jsonl", "last-print.json",
+              "camera.txt", "ports.txt"))
+          and all(n in texts["README.txt"] for n in texts), sorted(texts))
+    check("...one connection to the camera, for the picture",
+          f.camera_total == total + 1 and "a picture of" in
+          texts["camera.txt"] and "3031" not in texts["ports.txt"]
+          and "8080" not in texts["ports.txt"],
+          (f.camera_total - total, texts["camera.txt"]))
+    check("...the model, the firmware, the messages, the print's record",
+          "V1.4.49" in texts["printer.json"]
+          and "Centauri Carbon" in texts["printer.json"]
+          and '"CurrentTicks"' in texts["recording.jsonl"]
+          and "ErrorStatusReason" in texts["last-print.json"], texts)
+    check("...nothing private: board id, addresses, the printer's name, an "
+          "e-mail in a file's name",
+          not [x for x in (fe.BOARD, fe.BOARD.upper(), "192.168.1.77",
+                           "00:11:22", "Anna's", "anna@example.com")
+               if x in every],
+          [x for x in (fe.BOARD, "192.168.1.77", "00:11:22", "Anna's",
+                       "anna@example.com") if x in every])
+    # -- another printer at its address --
+    f.board = "ffffffff80103147000001c000000000"
+    await f.drop()
+    ok = await wait_for(lambda: cl.last_error and
+                        not cl.connected.is_set(), 10)
+    await asyncio.sleep(1.5)
+    check("another printer at its address: refused, and said",
+          ok and not cl.connected.is_set() and w.p.other(),
+          cl.last_error)
+    del TOLD[:]
+    await f.complete()
+    check("...nothing of its prints told", await told(), TOLD)
+    f.board = fe.BOARD
+    check("...back when it is this printer again",
+          await wait_for(cl.connected.is_set, 15), cl.last_error)
+    # -- too many --
+    import aiohttp
+    async with aiohttp.ClientSession() as s:
+        await f.drop()
+        others = [await s.ws_connect(f"ws://127.0.0.1:{f.port}/websocket")
+                  for _ in range(5 - len(f.sockets))]
+        ok = await wait_for(lambda: "too many programs" in cl.last_error, 10)
+        check("no place left: said in words", ok, cl.last_error)
+        for o in others:
+            await o.close()
+        check("...connected once there is one",
+              await wait_for(cl.connected.is_set, 15), cl.last_error)
+
+
+@world(fe.Centauri2)
+async def test_cc2_whole(w):
+    """Centauri Carbon 2: added with its access code, whole prints, the
+    Canvas"""
+    f, c = w.fake, w.c
+    check("added", w.job.get("done") and not w.job.get("error")
+          and "Connected" in w.job["lines"], w.job)
+    check("its harness, model, serial number; the code kept as the password",
+          c.printer.key == "elegoo_centauri2"
+          and c.printer.model() == "Elegoo Centauri Carbon 2"
+          and w.p.conf["url"] == "elegoo2://127.0.0.1"
+          and w.p.conf["username"] == fe.SERIAL
+          and w.p.conf["password"] == f.code, w.p.conf)
+    page = await (await w.client.get(f"/p/{w.p.id}/")).text()
+    r = await (await w.client.get("/api/printers")).text()
+    check("the access code isn't on a page", f.code not in page + r)
+    await asyncio.sleep(.5)
+    units = c.printer.mmu_units(c._status)
+    check("the Canvas: four slots, the one in use, an empty one",
+          len(units) == 1 and units[0]["type"] == "canvas"
+          and [s["status"] for s in units[0]["slots"]]
+          == ["ready", "loaded", "ready", "empty"]
+          and units[0]["slots"][1]["label"] == "Canvas slot 2", units)
+    await f.begin()
+    await f.printing(1)
+    check("started, with the picture of the model",
+          await told("started") and TOLD[0][3], TOLD)
+    await f.printing(20)
+    await asyncio.sleep(1.)
+    ps = c._status["print_stats"]
+    check("the number of layers from the file's details; time left",
+          ps["info"] == {"total_layer": 50, "current_layer": 20}
+          and c.printer._left == 2160, (ps, c.printer._left))
+    del TOLD[:]
+    await f.complete()
+    check("complete, once, though its name goes in the same message",
+          await told("complete") and "benchy" in TOLD[0][2], TOLD)
+    await asyncio.sleep(1.)
+    del TOLD[:]
+    await f.begin("two.gcode")
+    await f.printing(4)
+    await told("started")
+    del TOLD[:]
+    await f.complete(said=False)
+    check("a complete that wasn't said: told by the printer's list",
+          await told("complete"), TOLD)
+    await asyncio.sleep(1.)
+    del TOLD[:]
+    await f.begin("three.gcode")
+    await f.printing(4)
+    await told("started")
+    del TOLD[:]
+    await f.cancel()
+    check("cancelled", await told("cancelled"), TOLD)
+    gaps = [b - a for a, b in zip(f.at, f.at[1:])]
+    check("never two requests at once", min(gaps) >= .09, min(gaps))
+
+
+@world(fe.Centauri2)
+async def test_cc2_pauses(w):
+    """Centauri Carbon 2: pauses and why, error codes"""
+    f = w.fake
+    await f.begin()
+    await f.printing(5)
+    await told("started")
+    del TOLD[:]
+    await f.pause()
+    check("paused by a person", await told("paused")
+          and "Why" not in TOLD[0][2], TOLD)
+    await f.resume()
+    await told("paused", "resumed")
+    for with_it in (True, False):
+        del TOLD[:]
+        await f.printing(6)
+        await f.pause(109, with_it)
+        check("a runout" + ("" if with_it else
+                            ", its code just after the pause"),
+              await told("paused") and "Filament ran out" in TOLD[0][2],
+              TOLD)
+        await f.resume()
+        await told("paused", "resumed")
+    del TOLD[:]
+    await f.printing(7)
+    await f.pause(1243)
+    check("a clog: told once, with its code and Elegoo's words for it in "
+          "ours", await told("error") and "1243" in TOLD[0][2]
+          and "clogged" in TOLD[0][2], TOLD)
+    await f.resume()
+    await wait_for(lambda: "resumed" in events())
+    del TOLD[:]
+    await f.printing(8)
+    f.push({"exception_status": [1211]})
+    ok = await wait_for(lambda: TOLD, 6)
+    check("a runout the print goes on after (the Canvas takes another "
+          "spool): a warning", ok and events() == ["warning"], TOLD)
+    f.push({"exception_status": []})
+    del TOLD[:]
+    f.push({"exception_status": [701]})
+    check("an error with the print going on",
+          await told("error") and "701" in TOLD[0][2], TOLD)
+    del TOLD[:]
+    f.push({"exception_status": [701, 9876]})
+    check("a code nobody has described: its number",
+          await told("error") and "9876" in TOLD[0][2], TOLD)
+
+
+@world(fe.Centauri2)
+async def test_cc2_away(w):
+    """Centauri Carbon 2: Pushraker restarts, drops, a power cut, no place"""
+    f = w.fake
+
+    async def nothing():
+        pass
+    f.push({"exception_status": [2002]})
+    await f.begin()
+    await f.printing(10)
+    await wait_for(lambda: "started" in events())
+    await asyncio.sleep(1.)
+    await w.restart(nothing)
+    check("restarted in a print, with an error there from before: nothing "
+          "told", await told(), TOLD)
+    await w.drop()
+    check("a drop: nothing told", await told(), TOLD)
+    await w.restart(lambda: f.pause(109))
+    check("paused by a runout meanwhile", await told("paused")
+          and "ran out" in TOLD[0][2], TOLD)
+    await w.restart(f.resume)
+    check("resumed meanwhile", await told("resumed"), TOLD)
+    await w.restart(f.complete)
+    check("complete meanwhile, and the printer shows nothing of it",
+          await told("complete"), TOLD)
+    await w.restart(nothing)
+    check("...not again", await told(), TOLD)
+    del TOLD[:]
+    await f.begin("two.gcode")
+    await f.printing(4)
+    await told("started")
+    del TOLD[:]
+    await f.power_cut()
+    await asyncio.sleep(1.)
+    await f.broker.start()
+    await wait_for(w.p.client.connected.is_set, 20)
+    check("a power cut: how it ended isn't known, nothing told",
+          await told(), TOLD)
+    f.others = f.MOST
+    await f.drop()
+    cl = w.p.client
+    check("no place left at the printer: said in words",
+          await wait_for(lambda: "too many programs" in cl.last_error, 10),
+          cl.last_error)
+    f.others = 0
+    check("...connected once there is one",
+          await wait_for(cl.connected.is_set, 15), cl.last_error)
+    f.broker.password = "other"
+    await f.drop()
+    check("the access code changed: said in words",
+          await wait_for(lambda: "refused the access code" in cl.last_error,
+                         10), cl.last_error)
+    n = len(f.broker.logins)
+    f.lan = 0
+    check("...LAN Only mode off: what to do",
+          await wait_for(lambda: "LAN Only" in cl.last_error, 10),
+          cl.last_error)
+    f.lan, f.broker.password = 1, f.code
+    f.serial = "F01OTHER0000001"
+    await asyncio.sleep(1.5)
+    n = len(f.broker.logins)
+    await asyncio.sleep(3.)
+    check("another printer at its address: the access code never goes "
+          "there", len(f.broker.logins) <= n + 1
+          and not cl.connected.is_set() and w.p.other(),
+          (cl.last_error, f.broker.logins[n:]))
+    import importlib
+    diag = importlib.import_module(
+        type(cl).__module__.rsplit(".", 1)[0] + ".diagnostics")
+    diag.RECORD = 1.
+    loop = asyncio.get_running_loop()
+
+    async def in_thread(fn, *a):
+        return await loop.run_in_executor(None, fn, *a)
+    _n, data = await diag.collect(cl, {}, "0.5", "Centauri", in_thread)
+    z = zipfile.ZipFile(io.BytesIO(data))
+    every = "\n".join(z.read(n).decode() for n in z.namelist())
+    seen = [x for x in (f.code, fe.SERIAL, "192.168.1.78", "AA:BB:CC",
+                        "Anna's") if x in every]
+    check("diagnostics without a connection: made all the same, says so, "
+          "nothing private", "wasn't connected" in every and not seen, seen)
+
+
+@world(fe.CentauriCarbon)
+async def test_cc_board(w):
+    """Centauri Carbon: nothing is sent without its own board id"""
+    f, cl = w.fake, w.p.client
+    check("what it says by itself isn't asked for", 1 not in f.asked,
+          f.asked)
+    await f.begin()
+    await f.printing(3)
+    await told("started")
+    await f.pause()
+    await told("started", "paused")
+    await w.drop()
+    check("paused, it doesn't say who it is: asked by the id it had",
+          cl.connected.is_set() and not f.crashed and 1 in f.asked, f.asked)
+    # -- its id isn't known, and it doesn't say it --
+    f.silent, had = True, cl.serial
+    cl.serial = ""
+    await f.drop()
+    ok = await wait_for(lambda: "serial number" in cl.last_error, 10)
+    n = len(f.asked)
+    await asyncio.sleep(2.)
+    check("...not known at all: said in words, and nothing sent",
+          ok and len(f.asked) == n and not cl.connected.is_set(),
+          (cl.last_error, f.asked[n:]))
+    await f.answer_udp()
+    w.m["sdcp"].FIND_PORT = f.udp_port
+    check("...asked over UDP, connected", await wait_for(
+        cl.connected.is_set, 15) and cl.serial == had, cl.last_error)
+    # -- a record it doesn't answer --
+    w.m["sdcp"].ASK_TIMEOUT = .5
+    try:
+        f.silent, f.no_records = False, True
+        await f.resume()
+        n = f.asked.count(321)
+        for _ in range(3):
+            await f.pause()
+            await asyncio.sleep(1.)
+            await f.resume()
+            await asyncio.sleep(.5)
+        check("Cmd 321 not answered: not asked again on this connection",
+              f.asked.count(321) == n + 1, f.asked.count(321) - n)
+        f.no_records = False
+        await w.drop()
+        await f.pause(45)
+        await asyncio.sleep(1.)
+        check("...on the next one it is", f.asked.count(321) > n + 1)
+    finally:
+        w.m["sdcp"].ASK_TIMEOUT = 6.
+
+
+async def test_scan_asks_nothing():
+    """A scan and Test send a Centauri Carbon nothing over its WebSocket"""
+    print((test_scan_asks_nothing.__doc__ or "").strip())
+    import aiohttp
+    from pushraker.standalone import scan
+    old = scan.ELEGOO_PORT, scan.ELEGOO_ASK, scan.ELEGOO_LISTEN, \
+        scan.ANNOUNCE_WAIT, scan.PROBERS
+    f = fe.CentauriCarbon()
+    f.address = "127.0.9.1"
+    await f.start()
+    try:
+        scan.ELEGOO_PORT, scan.ELEGOO_LISTEN = f.port, 1.
+        scan.ELEGOO_ASK = ((9, b"M99999"),)
+        scan.ANNOUNCE_WAIT = 0.
+        scan.PROBERS = [("elegoo", scan.probe_elegoo)]
+        async with aiohttp.ClientSession() as s:
+            r = await scan.probe_elegoo(s, "127.0.9.1")
+            check("Test: found by what it says by itself", r.get("found")
+                  and r["serial"] == fe.BOARD and f.asked == [], (r, f.asked))
+            got = await scan.scan(s, "127.0.9.0/30")
+            check("a scan too", [x["address"] for x in got] == ["127.0.9.1"]
+                  and f.asked == [], (got, f.asked))
+            f.silent = True
+            r = await scan.probe_elegoo(s, "127.0.9.1")
+            check("one that says nothing isn't asked", not r.get("found")
+                  and f.asked == [] and not f.crashed, (r, f.asked))
+            f.silent, f.model = False, "Saturn 4 Ultra"
+            await f.answer_udp()
+            scan.ELEGOO_ASK = ((f.udp_port, b"M99999"),)
+            n = f.opened
+            got = await scan.scan(s, "127.0.9.0/30")
+            r = await scan.probe_elegoo(s, "127.0.9.1")
+            check("a resin printer that answered over UDP: not even "
+                  "connected to, not offered", got == [] and not
+                  r.get("found") and f.opened == n and f.udp_asked,
+                  (got, r, f.opened - n))
+            check("no connection is left open",
+                  await wait_for(lambda: not f.sockets, 3))
+    finally:
+        scan.ELEGOO_PORT, scan.ELEGOO_ASK, scan.ELEGOO_LISTEN, \
+            scan.ANNOUNCE_WAIT, scan.PROBERS = old
+        await f.close()
+
+
+@world(fe.Centauri2)
+async def test_cc2_forgotten(w):
+    """Centauri Carbon 2: the printer forgets the client but goes on sending
+    its status"""
+    f, cl, cc2 = w.fake, w.p.client, w.m["cc2"]
+    old = cc2.PING_EVERY, cc2.QUIET, cc2.ASK_TIMEOUT
+    try:
+        cc2.PING_EVERY, cc2.QUIET, cc2.ASK_TIMEOUT = .5, 3., .6
+        await f.drop()
+        await wait_for(lambda: not cl.connected.is_set())
+        await wait_for(cl.connected.is_set, 15)
+        await f.begin()
+        await f.printing(1)
+        await told("started")
+        del TOLD[:]
+        cid, n = cl._cid, len(f.broker.logins)
+        f.logged_out.add(cid)
+        t0 = time.monotonic()
+        while len(f.broker.logins) == n and time.monotonic() - t0 < 12:
+            await f.printing(2)
+            await asyncio.sleep(.2)
+        took = time.monotonic() - t0
+        check("noticed though its status keeps coming, and logged in again",
+              len(f.broker.logins) > n and took < cc2.QUIET + 2, took)
+        check("...by the same name", {x[0] for x in f.broker.logins} == {cid},
+              f.broker.logins)
+        await wait_for(cl.connected.is_set, 10)
+        await asyncio.sleep(1.5)
+        f.logged_out.add(cid)
+        await asyncio.sleep(1.4)
+        await f.complete(said=False)
+        check("an end it doesn't say, just then: asked again once "
+              "reconnected, and told", await told("complete", wait=15), TOLD)
+    finally:
+        cc2.PING_EVERY, cc2.QUIET, cc2.ASK_TIMEOUT = old
+
+
+@world(fe.Centauri2)
+async def test_cc2_pace(w):
+    """Centauri Carbon 2: what is sent, by the clock (130 s, shortened
+    tenfold)"""
+    f, cl, cc2 = w.fake, w.p.client, w.m["cc2"]
+    old = {k: getattr(cc2, k) for k in ("PING_EVERY", "SPACING",
+                                        "CANVAS_EVERY", "WHOLE_EVERY")}
+    try:
+        cc2.PING_EVERY, cc2.SPACING, cc2.CANVAS_EVERY, cc2.WHOLE_EVERY = \
+            1., .2, 6., 6.
+        await f.drop()
+        await wait_for(lambda: not cl.connected.is_set())
+        await wait_for(cl.connected.is_set, 15)
+        await f.begin()
+        del f.sent_to[:]
+        end = time.monotonic() + 13.
+        while time.monotonic() < end:
+            await f.printing(3)
+            await asyncio.sleep(.25)
+        at = [t for t, _ in f.sent_to]
+        kinds = {k for _, k in f.sent_to}
+        close = [c - a for a, c in zip(at, at[2:])]
+        check("a PING, the status and the Canvas, never three within twice "
+              "the spacing", {"PING", 1002, 2005} <= kinds
+              and min(close) >= .38, (min(close), f.sent_to))
+    finally:
+        for k, v in old.items():
+            setattr(cc2, k, v)
+
+
+@world(fe.Centauri2)
+async def test_cc2_code_kept(w):
+    """Centauri Carbon 2: the access code only goes to the printer"""
+    f, cl = w.fake, w.p.client
+    check("its serial number is kept once it let us in",
+          w.p.conf["identity"] == {"serial": fe.SERIAL}, w.p.conf)
+    f.udp.close()
+    n = len(f.broker.logins)
+    await f.drop()
+    await wait_for(lambda: not cl.connected.is_set())
+    await asyncio.sleep(5.)
+    check("something at its address that doesn't say which printer it is: "
+          "no login", len(f.broker.logins) == n
+          and not cl.connected.is_set(), f.broker.logins[n:])
+    f.udp_port = w.m["cc2"].FIND_PORT
+    f.udp = await fe.udp_server(f, f.udp_port, lambda d: json.dumps({
+        "id": 0, "result": {"machine_model": f.model, "sn": f.serial,
+                            "lan_status": 1}}).encode())
+    check("...connected once it does", await wait_for(
+        cl.connected.is_set, 20), cl.last_error)
+
+
+async def test_cc2_unproved():
+    """A serial number from before the login isn't kept"""
+    print((test_cc2_unproved.__doc__ or "").strip())
+    m = connector()
+    quicker(m)
+
+    class Identity:
+        known, kept = {}, []
+
+        def serial_other(self, *_a):
+            return False
+
+        def serial_good(self, s):
+            self.kept.append(s)
+    f = fe.Centauri2()
+    await f.start()
+    m["cc2"].PORT, m["cc2"].FIND_PORT = f.port, f.udp_port
+    cl = m["cc2"].Cc2Client("elegoo2://127.0.0.1", session=object(),
+                            password="wrong")
+    cl.identity = Identity()
+    cl.start()
+    await wait_for(lambda: "refused" in cl.last_error, 10)
+    check("the login refused: not kept", cl.last_error
+          and Identity.kept == [], (cl.last_error, Identity.kept))
+    await cl.close()
+    await f.close()
+
+
+async def test_memory():
+    """What a hostile printer sends doesn't fill the memory"""
+    print((test_memory.__doc__ or "").strip())
+    import tracemalloc
+    m = connector()
+    big = "x" * (1 << 20)
+    tracemalloc.start()
+
+    def held(name, fn):
+        before = tracemalloc.get_traced_memory()[0]
+        c = fn()
+        mb = (tracemalloc.get_traced_memory()[0] - before) / 2 ** 20
+        check(f"{name}: {mb:.0f} MB", mb < 30, mb)
+        return c
+
+    def sdcp(make):
+        def run():
+            c = m["sdcp"].SdcpClient("elegoo://127.0.0.1", session=object())
+            for i in range(400):
+                c._message(json.dumps(make(i)))
+            return c
+        return run
+    held("400 messages of 1 MB", sdcp(lambda i: {"n": i, "pad": big}))
+    held("400 of 60 KB", sdcp(lambda i: {"n": i, "pad": big[:60000]}))
+    c = held("400 statuses, each with a new name", sdcp(lambda i: {
+        "Status": {"CurrentStatus": [i], f"k{i}": big[:200000]}}))
+    check("...and what was there before is still read",
+          c.raw["CurrentStatus"] == [0] and len(c._looks._waiting) <= 50)
+
+    def cc2():
+        c = m["cc2"].Cc2Client("elegoo2://127.0.0.1", session=object(),
+                               username=fe.SERIAL, password="1234")
+        top = f"elegoo/{fe.SERIAL}/"
+        c._message(top + "x/api_response", {"id": 1, "method": 1002,
+                   "result": {"machine_status": {"status": 1}}}, 90)
+        for i in range(400):
+            d = {"id": i, "method": 6000, "result": {f"k{i}": big[:200000]}}
+            c._message(top + "api_status", d, 200040)
+            c._message(top + "x/api_response", {
+                "id": 9, "method": 1001, "result": {"pad": big + str(i)}},
+                len(big))
+        return c
+    held("Centauri Carbon 2: the same", cc2)
+    tracemalloc.stop()
+
+
+async def test_kept_messages():
+    """What a diagnostics file is wanted for stays in `recent`"""
+    print((test_kept_messages.__doc__ or "").strip())
+    m = connector()
+    c = m["cc2"].Cc2Client("elegoo2://127.0.0.1", session=object(),
+                           username=fe.SERIAL, password="1234")
+    top = f"elegoo/{fe.SERIAL}/"
+
+    def whole(i, sub):
+        c._message(top + "x/api_response", {
+            "id": i, "method": 1002, "result": {
+                "extruder": {"temperature": 200 + i % 7},
+                "machine_status": {"status": 2, "sub_status": sub},
+                "print_status": {"uuid": "t", "print_duration": i}}}, 200)
+        c._message(top + "x/api_response", {
+            "id": i, "method": 2005, "result": {"canvas_info": {}}}, 50)
+    whole(0, 1405)
+    whole(1, 2502)
+    for i in range(1000):
+        whole(i, 2075)
+    subs = [x["msg"]["result"]["machine_status"]["sub_status"]
+            for x in c.recent if x["msg"]["method"] == 1002]
+    check("a day of whole statuses: the start and the pause are still there",
+          subs == [1405, 2502, 2075] and len(c.recent) == 4, len(c.recent))
+    c = m["sdcp"].SdcpClient("elegoo://127.0.0.1", session=object())
+    for i in range(1000):
+        c._message(json.dumps({"Id": str(i), "Data": {
+            "Cmd": 0, "Data": {"Ack": 0}, "RequestID": str(i)}}))
+    check("...nor does a Centauri Carbon's \"asked\" count",
+          len(c.recent) == 0, len(c.recent))
+    looks = m["base"].Looks()
+    for i, state in enumerate((1, 1, 1, 9, 0, 0)):
+        looks.put(state, json.dumps({"n": i}))
+    got = [(await looks.get())["n"] for _ in range(3)]
+    check("statuses that wait: every state in order, the newest of each",
+          got == [2, 3, 5] and not looks._waiting, got)
+
+
+async def test_dropped_at_once():
+    """A printer that lets Pushraker in and drops it at once"""
+    print((test_dropped_at_once.__doc__ or "").strip())
+    m = connector()
+    base = m["base"]
+    waits, real = [], asyncio.sleep
+
+    class Client(base.ElegooBase):
+        async def _connect(self):
+            pass
+
+        async def _watch(self):
+            raise base.RpcError("gone")
+
+        async def _hang_up(self):
+            if len(waits) > 6:
+                self._closing = True
+
+    async def sleep(s, *a):
+        waits.append(s)
+        await real(0)
+    old, base.RECONNECT_MAX = base.RECONNECT_MAX, 30.
+    asyncio.sleep = sleep
+    try:
+        await Client("elegoo://127.0.0.1", session=object())._run()
+        check("is asked less and less often", waits[:6] ==
+              [1., 2., 4., 8., 16., 30.], waits)
+        del waits[:]
+        base.STEADY, steady = 0., base.STEADY
+        await Client("elegoo://127.0.0.1", session=object())._run()
+        check("...one that held for a while: soon again",
+              set(waits) == {1.}, waits)
+        base.STEADY = steady
+    finally:
+        asyncio.sleep, base.RECONNECT_MAX = real, old
+
+
+@world(fe.CentauriCarbon)
+async def test_cc_details(w):
+    """What is known of a print that Pushraker didn't see begin"""
+    f, base = w.fake, w.m["base"]
+
+    async def nothing():
+        pass
+
+    async def late():
+        await f.begin("/local/late.gcode")
+        await f.printing(25)
+    steady, base.SEEN = base.SEEN, .1
+    try:
+        await w.drop(late)
+        ok = await wait_for(lambda: TOLD, 10)
+        job = w.p.client.job
+        check("begun half an hour ago, while the printer couldn't be "
+              "reached: how long ago is told", ok and events() == ["started"]
+              and "30m ago" in TOLD[0][2]
+              and abs(time.time() - job.start - 1800) < 30,
+              (TOLD, time.time() - job.start))
+    finally:
+        base.SEEN = steady
+    await wait_for(lambda: w.p.client.job.thumb)
+    await w.restart(nothing)
+    await wait_for(lambda: w.p.client.job.thumb, 10)
+    job = w.p.client.job
+    check("after a restart: the model's picture and the slicer's time are "
+          "asked for again", job.thumb == fe.PNG
+          and job.meta["estimated_time"] == 3600, job.meta)
+    check("...nothing told", await told(), TOLD)
+
+
+@world(fe.Centauri2)
+async def test_cc2_details(w):
+    """Centauri Carbon 2: a restart in a pause; UDP that is blocked"""
+    f = w.fake
+
+    async def nothing():
+        pass
+    await f.begin()
+    await f.printing(5)
+    await told("started")
+    await f.pause(1243)
+    await wait_for(lambda: "error" in events())
+    await asyncio.sleep(1.)
+    await w.restart(nothing)
+    why = w.c.printer.pause_reason(w.c._status)
+    check("why it paused is still known", why and "clogged" in why[0], why)
+    check("...and not told again", await told(), TOLD)
+    cl = w.p.client
+    f.udp.close()
+    await f.drop()
+    check("it doesn't say which one it is: said so, not \"no answer\"",
+          await wait_for(lambda: "didn't say which one" in cl.last_error,
+                         12), cl.last_error)
+    await f.broker.stop()
+    check("...off: no answer", await wait_for(
+        lambda: "no answer" in cl.last_error, 12), cl.last_error)
+
+
+async def test_adding():
+    """What the add-printer form asks and gets"""
+    # A Centauri Carbon 2's camera is where a camera server is looked for
+    from pushraker import discover
+    f = fe.Centauri2()
+    f.address = "127.0.9.7"
+    await f.start()
+    t0 = time.monotonic()
+    got = await asyncio.get_running_loop().run_in_executor(
+        None, discover.probe, f"http://127.0.9.7:{f.camera_port}/snapshot")
+    check("a video stream isn't a camera server's picture, and isn't read "
+          "for ever", got is False and time.monotonic() - t0 < 2
+          and await wait_for(lambda: f.camera_open == 0, 3),
+          (got, time.monotonic() - t0, f.camera_open))
+    await f.close()
+    print("adding: the test, a missing code, a printer that is off")
+    for make in (fe.CentauriCarbon, fe.Centauri2):
+        with tempfile.TemporaryDirectory() as data:
+            w = World(data, make())
+            try:
+                await w.open()
+                r = await (await w.client.post("/api/probe", json={
+                    "address": "127.0.0.1"})).json()
+                check("Test: the model, the harness, the way",
+                      r.get("found") and r["kind"] == "elegoo"
+                      and r["model"] == w.p.component.printer.model()
+                      and r["harness"] == w.p.component.printer.key
+                      and r["way"] == w.p.way(), r)
+                r = await w.client.post(f"/api/printers/{w.p.id}/address",
+                                        json={"address": "127.0.0.1"})
+                check("its address set again to where it is",
+                      r.status == 200, await r.text())
+                if w.cc2:
+                    r = await w.client.post("/api/printers", json={
+                        "kind": "elegoo", "way": "cc2", "name": "B",
+                        "address": "127.0.0.2"})
+                    check("a Centauri Carbon 2 needs its access code",
+                          r.status == 400 and "access code" in
+                          await r.text())
+                j = await w.add(name="Off", address="127.0.0.3",
+                                harness="elegoo_centauri"
+                                if not w.cc2 else "elegoo_centauri2")
+                conf = next(c for c in w.host.conf["printers"]
+                            if c["name"] == "Off")
+                check("one that is off is added as its harness says, and "
+                      "waits", j.get("done") and not j.get("error")
+                      and conf["url"] == ("elegoo2" if w.cc2 else "elegoo")
+                      + "://127.0.0.3", (j, conf))
+            finally:
+                await w.close()
+
+
+def main():
+    logging.disable(0 if os.environ.get("ELEGOO_LOG") else logging.CRITICAL)
+    if os.environ.get("ELEGOO_LOG"):
+        logging.basicConfig(level=logging.INFO)
+    tests = [(n, f) for n, f in globals().items() if n.startswith("test_")]
+    for name, fn in tests:
+        if sys.argv[1:] and name not in sys.argv[1:]:
+            continue
+        r = fn()
+        if asyncio.iscoroutine(r):
+            asyncio.run(r)
+    print(f"{_passes} passed, {_failures} failed")
+    sys.exit(1 if _failures else 0)
+
+
+if __name__ == "__main__":
+    main()

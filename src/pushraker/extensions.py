@@ -114,7 +114,9 @@ log = logging.getLogger(__name__)
 
 
 # A harness's connector, as its row's tag names it (Plugins and harnesses)
-CONNECTOR_LABELS = {"moonraker": "Klipper", "bambu": "Bambu"}
+CONNECTOR_LABELS = {"moonraker": "Klipper", "bambu": "Bambu",
+                    "elegoo": "Elegoo", "anycubic": "Anycubic",
+                    "marlin": "Marlin"}
 # A plugin's program built for each kind of computer (a manifest's
 # "builds": the FFmpeg plugin): release assets, gzipped, checked against
 # the manifest's checksums
@@ -331,6 +333,8 @@ class Registry:
         self.version = version
         self.ref = catalog_ref() if catalog is None else ""
         self._modules: Dict[str, ModuleType] = {}
+        # The plugins turned off (Settings › Enable plugin); None: not read
+        self._disabled: Optional[Set[str]] = None
         self._failed: Dict[str, str] = {}
         # Installed for an earlier version, and this version's copy isn't
         # here yet (offline after an upgrade): used meanwhile
@@ -356,6 +360,7 @@ class Registry:
     def configure(self, install_dir: str) -> None:
         if install_dir != self.install_dir:
             self.install_dir = install_dir
+            self._disabled = None
         # (before anything reads what's installed; not while an install
         # is between its two renames. Never waited for: this runs on the
         # event loop, on a printer Moonraker's, and an install can hold
@@ -601,6 +606,8 @@ class Registry:
                     if self.catalog[i].get("kind") == "plugin"
                     and self.catalog[i].get("match")
                     and i != "helixscreen"
+                    # (turned off on purpose: not offered)
+                    and not self.disabled(i)
                     # One for every printer, already here: nothing to add
                     and not (self.catalog[i].get("global")
                              and self.installed(i))]
@@ -1515,6 +1522,37 @@ class Registry:
             st["auto_off"] = off
             self._save_state(st)
 
+    def can_disable(self, ext_id: str) -> bool:
+        """A plugin that does something here. Not HelixScreen: it only
+        puts Pushraker on a printer's screen."""
+        return ext_id != "helixscreen" and \
+            (self.manifest(ext_id) or {}).get("kind") == "plugin"
+
+    def disabled(self, ext_id: str) -> bool:
+        """Turned off by the user (Enable plugin): installed, with all its
+        settings, but as if it weren't there."""
+        if self._disabled is None:
+            off = self._state().get("disabled")
+            self._disabled = {str(i) for i in off} \
+                if isinstance(off, list) else set()
+        return ext_id in self._disabled and self.can_disable(ext_id)
+
+    def set_enabled(self, ext_id: str, on: bool) -> None:
+        if not self.installed(ext_id) or not self.can_disable(ext_id):
+            raise RuntimeError(i18n.t("srv.ext.no_switch", id=ext_id))
+        with self._lock:
+            st = self._state()
+            off = [i for i in st.get("disabled") or [] if i != ext_id]
+            st["disabled"] = off if on else off + [ext_id]
+            self._save_state(st)
+            self._disabled = None
+        # (what it still runs ends: FFmpeg's live video)
+        stop = None if on else getattr(self._modules.get(ext_id),
+                                       "turned_off", None)
+        if stop is not None:
+            stop()
+        self.forget(ext_id)
+
     def options(self, ext_id: str) -> Dict[str, Any]:
         """A plugin's own settings (its manifest's "options"), as chosen,
         else their defaults. A secret one is always "" here (secret())."""
@@ -1566,6 +1604,8 @@ class Registry:
             # (as the plugin itself wants it; what it can't use is refused)
             clean = getattr(self.module(ext_id), "clean_option", None)
             value = clean(key, value) if clean else str(value or "").strip()
+        elif kind == "own":
+            value = str(value or "")[:253]
         elif kind == "printers":
             # {printer: which of the server's it is}: only what is named
             # changes
@@ -1631,6 +1671,9 @@ class Registry:
                 if ext_id in (st.get(k) or {}):
                     st[k].pop(ext_id)
                     hit = True
+            if ext_id in (st.get("disabled") or []):
+                st["disabled"] = [i for i in st["disabled"] if i != ext_id]
+                self._disabled, hit = None, True
             if hit:
                 self._save_state(st)
             every = self._secrets()
@@ -1673,7 +1716,10 @@ class Registry:
             sys.modules.pop(k, None)
 
     def module(self, ext_id: str) -> Optional[ModuleType]:
-        """An installed extension's module (imported once), or None."""
+        """An installed extension's module (imported once), or None (one
+        that is turned off isn't loaded either)."""
+        if self.disabled(ext_id):
+            return None
         if ext_id in self._modules:
             return self._modules[ext_id]
         if ext_id in self._failed:
@@ -1866,6 +1912,9 @@ class Registry:
                 # this computer included)
                 "size_text": size_text(ext_id),
                 "global": bool(man.get("global")),
+                # Enable plugin: None, it has no such switch
+                "enabled": not self.disabled(ext_id)
+                if self.can_disable(ext_id) else None,
                 # Its own settings (its Settings): each declared one, with
                 # its value now
                 # (a secret one: only whether it's stored)
@@ -2126,4 +2175,10 @@ def harness_line(harness: str, connector: str) -> str:
             (f" {v}" if v else "")
     return (i18n.t("srv.ext.harness_bambu")
             if connector == "bambu" else
+            i18n.t("srv.ext.harness_elegoo")
+            if connector == "elegoo" else
+            i18n.t("srv.ext.harness_anycubic")
+            if connector == "anycubic" else
+            i18n.t("srv.ext.harness_marlin")
+            if connector == "marlin" else
             i18n.t("srv.ext.harness_moonraker"))

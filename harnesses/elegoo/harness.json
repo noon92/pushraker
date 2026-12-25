@@ -1,0 +1,14 @@
+{
+  "id": "elegoo",
+  "name": "Elegoo",
+  "version": "1.0.0",
+  "description": "Elegoo's Centauri printers, over their own local network API: the connector the Elegoo Centauri harnesses run on.",
+  "connector": "elegoo",
+  "standalone_requires": [
+    {
+      "pip": "paho-mqtt>=1.6",
+      "import": "paho"
+    }
+  ],
+  "rows": []
+}
