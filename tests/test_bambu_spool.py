@@ -312,8 +312,8 @@ async def test_refill():
     got = await said(ams(tray(0, 20), same), [[0, 0]], [900.], flag=ON)
     check("not enough together: both slots said",
           [t for t, _b in got] == [SHORT] and
-          "Refill is on: AMS slot 2 (Bambu Lab PLA Basic), 600 g left, is "
-          "an exact match.\nTogether 800 g: still not enough."
+          "Refill is on. Next: AMS slot 2 (Bambu Lab PLA Basic), 600 g "
+          "left, an exact match.\nTogether 800 g: still not enough."
           in got[0][1], got)
     got = await said(ams(tray(0, 20), tray(1, 0)), [[0, 0]], [900.],
                      flag=ON)
