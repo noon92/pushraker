@@ -43,6 +43,9 @@ INSTALLER = ("https://raw.githubusercontent.com/noon92/pushraker/"
              "v{version}/install/install.py")
 # The installer's own marker (install/install.py MARKER)
 INSTALL_MARKER = ".pushraker-install.json"
+# What its updates are at, in its folder: a word (install.py's LOADER),
+# then the update's version and why it didn't work, a line each
+UPDATE_STATE = "update-state"
 # The Snapmaker U1's extended firmware
 FIRMWARE_DIRS = ("/usr/local/share/firmware-config/extended",)
 TIMEOUT = 20.
@@ -355,6 +358,15 @@ def status(latest_version: str = "", error: str = "",
     automatic check found (the banner)."""
     how = method(pkg)
     no, why = _not_updated()
+    waits = ""
+    if not no and not installer_running():
+        # (Moonraker started again since, or never did: _installer is gone,
+        # or ended well)
+        state, was, reason = _update_state(pkg)
+        if state == "failed":
+            no, why = was, reason
+        elif state == "staged":
+            waits = was
     latest_version = latest_version or str(last.get("latest") or "")
     return {"version": __version__, "method": how,
             "latest": latest_version,
@@ -370,9 +382,10 @@ def status(latest_version: str = "", error: str = "",
             # version now (not a firmware that may not have it yet)
             "checkable": how in CHECKABLE,
             "commands": DOCKER_COMMANDS if how == "docker" else "",
-            # The last update, when it didn't work: why
+            # The last update, when it didn't work: why; or that it waits
             "failed": i18n.t("srv.upd.failed", version=no, why=why)
-            if no else "",
+            if no else i18n.t("srv.upd.staged", version=waits)
+            if waits else "",
             "error": error}
 
 
@@ -494,6 +507,22 @@ def _not_updated() -> Tuple[str, str]:
     # (install.py ends with its reason, after a ⚠️)
     why = " ".join(said.rpartition("⚠️")[2].split())
     return version, why[-500:] or f"exit {code}"
+
+
+def _update_state(pkg: Optional[str] = None) -> Tuple[str, str, str]:
+    """What install.py and its loader wrote about the last update: a word
+    ("failed", "staged"...), the update's version and why it failed."""
+    folder = installer_dir(pkg)
+    if not folder:
+        return "", "", ""
+    try:
+        with open(os.path.join(folder, UPDATE_STATE), encoding="utf-8",
+                  errors="replace") as f:
+            said = f.read(2000).split("\n")
+    except OSError:
+        said = []
+    word, version, why = (said + ["", "", ""])[:3]
+    return word.strip(), version.strip(), why.strip()
 
 
 def _start_installer(version: str, opener: Any = None) -> str:

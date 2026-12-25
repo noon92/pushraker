@@ -250,6 +250,30 @@ def test_printer_page(p):
         pg.route("**/server/pushraker/extensions", extensions)
         opened(pg, url)
 
+        # An update that was taken back while nobody looked: About says so
+        why = "Not updated to 99.0.0: ValueError: <b>1</b>"
+        upd = {"version": "0.5.0", "method": "installer", "latest": "99.0.0",
+               "date": "", "security": False, "auto": True,
+               "auto_offered": True, "closed": "", "newer": True,
+               "can_update": True, "checkable": True, "commands": "",
+               "failed": why, "error": ""}
+        about = b.new_page(viewport={"width": 1280, "height": 900})
+        about.route("**/server/pushraker/selfupdate*", lambda r: r.fulfill(
+            json={"result": upd}))
+        opened(about, url)
+        tab(about, "about")
+        about.wait_for_selector("#up-go", state="visible")
+        check("an update that didn't work: About still says why, beside "
+              "Update", about.is_visible("#up-text")
+              and about.inner_text("#up-text") == why,
+              about.inner_text("#up-sec + *"))
+        upd["failed"] = ""
+        opened(about, url)
+        tab(about, "about")
+        about.wait_for_selector("#up-go", state="visible")
+        check("...nothing without one", not about.is_visible("#up-text"))
+        about.close()
+
         # Save & Apply without a destination
         tab(pg, "general")
         check("without a destination: nothing about ticking one",

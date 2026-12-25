@@ -91,6 +91,9 @@ PAGE_SHORT = "/pushraker"     # the same page, where Moonraker serves it
 #                  undo:   it didn't work
 #                  failed: it didn't work, and lib is the version before
 #                  (no file: nothing is going on)
+#                  After staged and failed, a line with the update's
+#                  version; after failed, one with why. Pushraker's page
+#                  shows them (selfupdate.py)
 #
 # A start that finds "trying" follows one that didn't get there: the
 # version before is put back. install.py says when an update works; when
@@ -115,10 +118,23 @@ PROVEN = 180.
 
 def state():
     try:
-        with open(STATE) as f:
-            return f.read().strip()
+        with open(STATE, encoding="utf-8", errors="replace") as f:
+            return f.readline().strip()
     except (OSError, ValueError):
         return ""
+
+
+def update_version():
+    """The update's version, wherever its files are now."""
+    for folder in (LIB, BAD, NEW) if os.path.isdir(OLD) else (BAD, NEW):
+        try:
+            with open(os.path.join(folder, "pushraker", "__init__.py")) as f:
+                for line in f:
+                    if line.startswith("__version__"):
+                        return line.split('"')[1]
+        except (OSError, ValueError, IndexError):
+            pass
+    return ""
 
 
 def on_disk():
@@ -134,7 +150,7 @@ def on_disk():
 
 
 def put_state(word):
-    with open(STATE + ".tmp", "w") as f:
+    with open(STATE + ".tmp", "w", encoding="utf-8", errors="replace") as f:
         f.write(word)
         f.flush()
         os.fsync(f.fileno())
@@ -142,8 +158,17 @@ def put_state(word):
     on_disk()
 
 
-def undo():
-    """The version before, back in place."""
+def undo(why="The printer restarted before the update had run for 3 "
+         "minutes."):
+    """The version before, back in place. why (a text or what was raised):
+    for Pushraker's page."""
+    version = update_version()
+    try:
+        if isinstance(why, Exception):
+            why = "%s: %s" % (type(why).__name__, why)
+        why = " ".join(why.split())[:300]
+    except Exception:
+        why = ""
     if os.path.isdir(OLD):
         if os.path.isdir(LIB):
             shutil.rmtree(BAD, ignore_errors=True)
@@ -153,7 +178,7 @@ def undo():
         on_disk()
     shutil.rmtree(BAD, ignore_errors=True)
     try:
-        put_state("failed")
+        put_state("failed\\n%s\\n%s" % (version, why))
     except OSError:             # (a full disk)
         os.remove(STATE)
 
@@ -170,7 +195,9 @@ def settle():
     """At each start: an update put in place, or taken back. Whether the
     version in lib is one still to prove itself."""
     now = state()
-    if now in ("trying", "undo") or (
+    if now == "undo":
+        undo("Moonraker, the printer's server, didn't start with it.")
+    elif now == "trying" or (
             os.path.isdir(OLD) and not os.path.isdir(LIB)):
         undo()
     elif now == "staged" and os.path.isdir(NEW) and not (
@@ -187,8 +214,8 @@ def settle():
             on_disk()
             os.rename(NEW, LIB)
             on_disk()
-        except OSError:
-            undo()
+        except OSError as e:
+            undo(e)
             raise
         return True
     return False
@@ -239,7 +266,7 @@ def load_component(config):
             raise
         logging.exception("[pushraker] the update doesn't load: back to "
                           "the version before")
-        undo()
+        undo(e)
         if not getattr(e, "pushraker_import", False):
             # (part of it is in Moonraker already: the next start)
             raise
@@ -249,7 +276,7 @@ def load_component(config):
     if trying and ran is not None and sys.modules.get("pushraker") is ran:
         # Moonraker restarted in the same process, and the version that
         # ran before went on (pushraker/start.py): so do its files
-        undo()
+        undo("The version before was still running.")
     elif trying:
         try:
             asyncio.get_event_loop().call_later(PROVEN, lambda: (
@@ -831,6 +858,19 @@ def parse(argv):
     return p.parse_args(argv)
 
 
+def started_in(m):
+    """The current folder, when it is this Moonraker's install folder, or
+    "": the Update button of 0.5.0b1 and b2 runs install.py in the folder
+    Pushraker is in, and doesn't say that it isn't the usual one."""
+    try:
+        here = os.getcwd()
+    except OSError:             # (deleted)
+        return ""
+    was = read_marker(here)
+    return here if was and os.path.realpath(was["conf"]) == \
+        os.path.realpath(m["conf"]) else ""
+
+
 def find(a, proc="/proc"):
     procs = moonraker_processes(proc)
     if a.pid:
@@ -847,8 +887,8 @@ def find(a, proc="/proc"):
     m["components"] = components_dir(m)
     m["restart"] = restart_method(m, proc)
     install_dir = os.path.abspath(os.path.expanduser(
-        a.install_dir or os.path.join(os.path.dirname(m["data_path"]),
-                                      DEFAULT_DIR)))
+        a.install_dir or started_in(m)
+        or os.path.join(os.path.dirname(m["data_path"]), DEFAULT_DIR)))
     m["install_dir"] = install_dir
     m["lib"] = os.path.join(install_dir, "lib")
     m["port"] = moonraker_port(m["conf"])
@@ -1108,7 +1148,7 @@ def prepare(a, m, names):
         owned_by_moonraker(m)
         if update:
             os.sync()
-            names["put_state"]("staged")
+            names["put_state"]("staged\n" + version)
     except BaseException as e:
         shutil.rmtree(new, ignore_errors=True)
         if isinstance(e, (Stop, OSError, zipfile.BadZipFile)):
