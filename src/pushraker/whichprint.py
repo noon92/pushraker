@@ -19,6 +19,11 @@ The record, kept in print.json:
   total   its total_duration when last seen; None: not a clock to go by
   pct     how far it was, by the printer
   over    its end was seen: nothing goes on with it any more
+  told    what was last told about it (TOLD), written once its notification
+          is out: "printing", "paused", how it ended, or "gone" (the
+          printer has no print any more, and its end was never seen). What
+          a restart of Pushraker compares the printer with (before), as a
+          lost connection does. None: a record of a version that kept none
 """
 
 from __future__ import annotations
@@ -30,7 +35,9 @@ from typing import Any, Dict, Optional
 # Two looks at the same print's start differ by less than this (seconds:
 # it is worked out from the clock and the print's time)
 START_SLACK = 180.
-KEYS = ("id", "file", "ids", "start", "total", "pct", "over")
+KEYS = ("id", "file", "ids", "start", "total", "pct", "over", "told")
+ENDS = ("complete", "cancelled", "error")
+TOLD = ("printing", "paused", "gone") + ENDS
 
 
 def same(kept: Optional[Dict[str, Any]],
@@ -60,10 +67,27 @@ def same(kept: Optional[Dict[str, Any]],
     return True if ids else None
 
 
-def new(now: Dict[str, Any]) -> Dict[str, Any]:
-    """The record of a print that begins."""
+def new(now: Dict[str, Any], told: str = "printing") -> Dict[str, Any]:
+    """The record of a print that begins (`told`: as it is found)."""
     return dict({k: now.get(k) for k in KEYS}, id=secrets.token_hex(8),
-                over=False)
+                over=False, told=told if told in TOLD else "printing")
+
+
+def settled(kept: Dict[str, Any]) -> bool:
+    """Nothing more to tell about the kept print: its end was told, or it
+    was gone from the printer."""
+    return kept.get("told") in ENDS + ("gone",)
+
+
+def before(kept: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The kept print as the printer's print_stats when it was last told
+    of, for Pushraker's first look at the printer after it started. None:
+    nothing to compare with (never a print, or a record of a version that
+    kept none), so nothing is told."""
+    if not kept or kept.get("told") not in TOLD:
+        return None
+    return {"state": kept["told"], "filename": kept["file"],
+            "total_duration": kept.get("total")}
 
 
 def load(path: str) -> Optional[Dict[str, Any]]:
@@ -77,7 +101,8 @@ def load(path: str) -> Optional[Dict[str, Any]]:
             return None
         return dict(num, id=data["id"], file=str(data["file"]),
                     ids={str(k): str(v) for k, v in data["ids"].items()},
-                    over=data.get("over") is True)
+                    over=data.get("over") is True,
+                    told=data["told"] if data.get("told") in TOLD else None)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return None
 
