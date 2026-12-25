@@ -307,7 +307,11 @@ until you turn it on.
 
 - Some printers continue a print from another spool of the same
   filament when one runs out. This notification says that it happened.
-  The runout that caused the switch isn't also sent as an error.
+- On the Snapmaker U1, **Print paused** says at once that the filament
+  ran out and that the printer is refilling from the backup spool. The
+  runout is sent as an error only when the printer reports that it
+  couldn't refill, or when nothing has happened after two and a half
+  minutes (three minutes when an Anycubic ACE feeds the toolhead).
 - With multiACE, the notification is also sent when multiACE's Quad
   Replenish feature reloads from another slot.
 - With AFC, it is sent when a backup lane takes over.

@@ -469,22 +469,23 @@ async def test_runout_resumed_by_hand():
         await tp.start_job(server)
         ex = {"level": 2, "id": 523, "index": 0, "code": 0,
               "message": "filament runout"}
-        c._refill_expected = lambda e: True
+        c._refill_expected = lambda *a: True
         await pause(server, c, "paused", exception=ex)
         await asyncio.sleep(.6)
         await pause(server, c, "printing", exception=ex)
         await asyncio.sleep(2.5)
         got = titles(log)
-        check("Print resumed, and no Error: paused after it",
-              len(got) == 1 and "resumed" in got[0], got)
+        check("Print paused, Print resumed, and no Error: paused after it",
+              len(got) == 2 and "paused" in got[0] and "resumed" in got[1]
+              and "refilling" in log[0]["body"], got)
         # No refill and nobody there: the error, as before
         log.clear()
-        ex = dict(ex, id=524, index=1)
+        ex = dict(ex, index=1)
         await pause(server, c, "paused", exception=ex)
         await asyncio.sleep(2.6)
         got = titles(log)
         check("still paused when the wait is over: the error",
-              len(got) == 1 and "Error" in got[0], got)
+              len(got) == 2 and "Error" in got[1], got)
     finally:
         pn.REFILL_WAIT = wait
 

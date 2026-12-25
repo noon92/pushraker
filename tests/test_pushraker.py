@@ -2113,7 +2113,7 @@ async def test_spool_switch():
             check("no Spoolman and no switch row: the runout error is sent "
                   "(never a silent refill)", titles == ["Error: paused"],
                   titles)
-    pn.REFILL_WAIT = 25.
+    pn.REFILL_WAIT = 150.
     tangle = {"id": 523, "index": 0, "code": 38,
               "message": "detect filament tangled!", "level": 2}
     check("a tangle (same module id) is not held as a runout",

@@ -20340,6 +20340,20 @@ msgctxt "srv.cmp.pause.runout"
 msgid "Filament ran out"
 msgstr "Dorpu' SIrgh"
 
+#. Why a print paused, in the notification "Print paused": after "Why: ". The printer continues by itself.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.pause.refilling"
+msgid "Filament ran out, refilling from the backup spool"
+msgstr "Dorpu' SIrgh, vaj SIrgh DIr choSwI' lo'taH"
+
+#. Why a print paused, in the notification "Print paused": after "Why: ".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.pause.not_refilled"
+msgid "Filament ran out, couldn't refill from the backup spool"
+msgstr "Dorpu' SIrgh; SIrgh DIr choSwI' lo'laHbe'"
+
 #. What was updated, or can be, in the notification "Pushraker updates": Pushraker's macros on a printer. A version follows: "Voron macros v2".
 # Machine translated.
 #, fuzzy
