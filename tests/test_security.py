@@ -226,9 +226,18 @@ async def test_file_sets_no_topic():
               got == (text if want is None else want), got)
 
 
-class MoonRequest(tp.WebRequest):
+class MoonRequest:
     """Moonraker's own request: it knows its websocket (none over HTTP)."""
     connection = None
+
+    def __init__(self, action, args=None):
+        self.action, self.args = action, args or {}
+
+    def get_action(self):
+        return self.action
+
+    def get_args(self):
+        return self.args
 
     def get_client_connection(self):
         return self.connection
@@ -357,6 +366,170 @@ async def test_other_sites_page():
             open_.append((path, said))
     check("every endpoint but the pages and the incoming webhooks refuses "
           "it", not open_ and len(c.server.endpoints) > 40, open_)
+
+
+def moonrakers():
+    """Moonraker's own classes on a request's way to an endpoint, as they
+    were from November 2021 to today: by the name of each time, the request
+    class, how its HTTP handler and its websocket call an endpoint, and
+    the two ways in that no browser has. The names of the classes and of
+    their methods are Moonraker's."""
+    class Old:                      # to February 2023
+        def __init__(self, endpoint, args, action="", conn=None):
+            self.endpoint, self.args = endpoint, args
+            self.action, self.conn = action, conn
+
+        def get_action(self):
+            return self.action
+
+        def get_args(self):
+            return self.args
+
+        def get_connection(self):
+            return self.conn
+
+    class New(Old):                 # since: only a websocket or a socket
+        get_connection = None
+
+        def get_client_connection(self):
+            return self.conn if isinstance(self.conn, Socket) else None
+
+    class Handler:
+        def __init__(self, method, headers):
+            self.request = types.SimpleNamespace(method=method,
+                                                 headers=headers)
+
+    class DynamicRequestHandler(Handler):
+        # (conn: what ?connection_id= names, one of its websockets)
+        async def post(self, kind, ep, args, conn=None):
+            return await self._process_http_request(kind, ep, args, conn)
+
+        async def _process_http_request(self, kind, ep, args, conn):
+            return await ep(kind("/x", args, self.request.method, conn))
+
+    class RPCHandler(Handler):      # POST /server/jsonrpc, since Nov 2023
+        async def post(self, kind, ep, args, conn=None):
+            return await JsonRPC().dispatch(kind, ep, args, self)
+
+    class JsonRPC:
+        async def dispatch(self, kind, ep, args, conn):
+            return await self.execute_method(kind, ep, args, conn)
+
+        async def execute_method(self, kind, ep, args, conn):
+            return await ep(kind("/x", args, "POST", conn))
+
+    class Socket:
+        async def _process_message(self, kind, ep, args):
+            return await JsonRPC().dispatch(kind, ep, args, self)
+
+    class WebSocket(Handler, Socket):
+        pass
+
+    class UnixSocketClient(Socket):
+        pass
+
+    class MQTTClient:
+        async def _process_api_request(self, kind, ep, args):
+            return await JsonRPC().dispatch(
+                kind, ep, args, self if kind is New else None)
+
+    class InternalTransport:
+        async def call_method(self, kind, ep, args):
+            return await ep(kind("/x", args, "POST",
+                                 self if kind is New else None))
+    return types.SimpleNamespace(
+        kinds={"2021 to February 2023": Old, "since": New},
+        Http=DynamicRequestHandler, Rpc=RPCHandler, WebSocket=WebSocket,
+        Unix=UnixSocketClient, Mqtt=MQTTClient, Inside=InternalTransport)
+
+
+async def test_every_moonraker():
+    print("The same on every Moonraker there is, from November 2021 on")
+    tp.reset_world()
+    c = component()
+    ran = []
+
+    async def act(web_request):
+        ran.append(dict(web_request.get_args()))
+        return {"done": True}
+    ep = c._own_errors(act)
+    mr = moonrakers()
+    browser = {"Host": "printer.local:7125",
+               "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/133.0"}
+    evil = dict(browser, Origin="http://evil.example")
+    own = dict(browser, Origin="http://printer.local:7125")
+    curl = {"Host": "printer.local:7125", "User-Agent": "curl/8.5.0"}
+    key = (await c._ep_status(Request("GET")))["page_key"]
+    args = {"action": "repo"}
+
+    async def runs(coro):
+        """Whether it ran, and the key wasn't handed on."""
+        ran.clear()
+        said = await refused(coro)
+        return said == "" and ran == [args], said
+
+    async def no(name, coro):
+        ok, said = await runs(coro)
+        check(name, not ok and said.startswith("428") and not ran, said)
+
+    async def yes(name, coro):
+        ok, said = await runs(coro)
+        check(name, ok, (said, ran))
+    for when, kind in mr.kinds.items():
+        ws = mr.WebSocket("GET", own)
+
+        def http(headers, handler=mr.Http, conn=None, **more):
+            return handler("POST", headers).post(
+                kind, ep, dict(args, **more), conn)
+        await no(f"{when}: a form posted by another site's page: refused, "
+                 "nothing run", http(evil))
+        await no(f"{when}: ...one that only says cross-site", http(dict(
+            browser, **{"Sec-Fetch-Site": "cross-site"})))
+        await no(f"{when}: ...one that names a websocket "
+                 "(?connection_id=)", http(evil, conn=ws))
+        await yes(f"{when}: the page's own save, with its key",
+                  http(own, pk=key))
+        await yes(f"{when}: ...and from a page opened before the update",
+                  http(own))
+        await yes(f"{when}: curl, a script", http(curl))
+        await yes(f"{when}: the websocket (HelixScreen)",
+                  ws._process_message(kind, ep, dict(args)))
+        await yes(f"{when}: Moonraker's Unix socket",
+                  mr.Unix()._process_message(kind, ep, dict(args)))
+        await yes(f"{when}: its MQTT client",
+                  mr.Mqtt()._process_api_request(kind, ep, dict(args)))
+        await yes(f"{when}: another part of Moonraker",
+                  mr.Inside().call_method(kind, ep, dict(args)))
+
+        class Webhook(mr.Http):
+            async def _process_http_request(self, kind, ep, args, conn):
+                return await mr.Inside().call_method(kind, ep, args)
+        await no(f"{when}: ...but not when another site's request led to it",
+                 http(evil, Webhook))
+        await no(f"{when}: nothing to be seen of how it came: refused",
+                 ep(kind("/x", dict(args), "POST")))
+    kind = mr.kinds["since"]
+    await yes("JSON-RPC over HTTP: a script", mr.Rpc("POST", curl).post(
+        kind, ep, dict(args)))
+    await no("...another site's page", mr.Rpc("POST", evil).post(
+        kind, ep, dict(args)))
+
+    class Bare:                     # a Moonraker nobody has seen yet
+        def get_action(self):
+            return "POST"
+
+        def get_args(self):
+            return dict(args)
+    await no("a request that says nothing of its connection isn't one "
+             "from inside", ep(Bare()))
+    await no("...nor one that is no request at all", ep(
+        types.SimpleNamespace(get_args=lambda: {}, get_action=lambda: "")))
+    # Standalone, what the connector relays (HelixScreen, through the
+    # printer's Moonraker): its request class is the connector's own, of
+    # any version
+    c._on_printer = False
+    await yes("standalone: what an earlier connector relays still runs",
+              ep(Bare()))
 
 
 def workflow_jobs(text):
@@ -516,6 +689,7 @@ async def main():
     test_docker_user()
     await test_file_sets_no_topic()
     await test_other_sites_page()
+    await test_every_moonraker()
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0
 
