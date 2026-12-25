@@ -828,6 +828,9 @@ SEND_TOGETHER = 1.
 # pictures, which are in the temp folder, the memory of many printers
 LINE_MOST = 50
 LINE_PICTURES = 5
+# The cause of a notification that "at most one every" dropped while it
+# waited (_stale): not one that failed
+LIMITED = "at most one every"
 # (power_loss_env_paths: printers.py)
 PL_WAIT_TIME = 60.
 BOOT_WINDOW = 600.
@@ -1274,13 +1277,16 @@ class Ticket(NamedTuple):
     gate: ChannelGate
     ticket: Tuple[int, int]
     created: float              # monotonic time the notification happened
-    # "At most one every": the notification's key and the earlier one it
-    # goes behind (_limit_turn)
-    behind: Optional[Tuple[str, float]] = None
+    # "At most one every": the notification's key, its own time and the
+    # limit in seconds (_limit_turn)
+    limit: Optional[Tuple[str, float, float]] = None
     # The destination as its notification's row had it then, and its id
     # in the settings (_dest_now)
     dest: Optional["Destination"] = None
     ident: str = ""
+    # What gives another address of its row the priority, topic and
+    # buttons this notification has (_as_sent)
+    given: Optional[Callable[["Destination"], "Destination"]] = None
 
 
 # Console lines (Fluidd/Mainsail): what was sent, to which services, and
@@ -2580,8 +2586,6 @@ class PushNotifications:
         self._bad_webcams: Set[str] = set()
         # Each notification's last send, for its "at most one every"
         self._last_sent: Dict[str, float] = {}
-        # ...and the one that is on its way while nobody has it yet
-        self._limit_way: Dict[str, float] = {}
         # Progress as one message that is updated: each print's record, when
         # the next update is due, when the next picture that needs the light
         # is, the places that asked to wait, those a failure was said of
@@ -9302,7 +9306,7 @@ class PushNotifications:
             limit = int(self._template(key).get("limit") or 0)
         except (TypeError, ValueError):
             limit = 0
-        lim: Optional[Tuple[str, float, Optional[float]]] = None
+        lim: Optional[Tuple[str, float, float]] = None
         if key in ("reconnected", "dryer_lost") and \
                 (event or {}).get("kind") in ("restored", "back"):
             # The limit is Connection lost's: the "restored" (or a dryer's
@@ -9504,7 +9508,7 @@ class PushNotifications:
                           List[Tuple[str, str, Optional[str]]],
                           Optional[Dict[str, Any]]]],
         hist: Optional[histmod.Entry], drop: Callable[[], None],
-        lim: Optional[Tuple[str, float, Optional[float]]] = None
+        lim: Optional[Tuple[str, float, float]] = None
     ) -> Awaitable[bool]:
         """The sending itself, the same for every notification: to each
         destination (it, its place in its line, its messages, its status
@@ -9516,8 +9520,8 @@ class PushNotifications:
             asyncio.get_running_loop().create_future()
         report: List[Dict[str, Any]] = []
         left = [len(sends)]
-        if lim is not None and lim[2] is not None:
-            sends = [(d, t._replace(behind=(lim[0], lim[2])), msgs, card)
+        if lim is not None:
+            sends = [(d, t._replace(limit=lim), msgs, card)
                      for d, t, msgs, card in sends]
         # A destination with a line already (it is down, or far behind):
         # the text alone, so the pictures of those that wait for it don't
@@ -9592,14 +9596,15 @@ class PushNotifications:
         return self._went_out(got, self._spawn(rest()))
 
     def _limit_turn(self, key: str, limit: int
-                    ) -> Optional[Tuple[str, float, Optional[float]]]:
+                    ) -> Optional[Tuple[str, float, float]]:
         """"At most one every": None when one was sent within the limit
         (this one is dropped); else what _limit_done and the sending
         need. The limit counts from when one destination has a
         notification. While one is on its way and nobody has it yet, the
-        next isn't dropped: it goes behind it in each line, and is sent
-        only where the first was given up (_stale), so a destination that
-        is down for a while doesn't lose both."""
+        next ones aren't dropped: they wait behind it in each line, and
+        the first of them all that gets through is the one that is sent
+        (_stale drops the others within the limit), so a destination that
+        is down for a while doesn't lose every one."""
         # (monotonic: a clock set back would hold it for as long)
         now = time.monotonic()
         last = self._last_sent.get(key)
@@ -9608,22 +9613,15 @@ class PushNotifications:
                          "(at most one every %d min)", key, int(now - last),
                          limit)
             return None
-        way = self._limit_way.get(key)
-        if way is None:
-            self._limit_way[key] = now
-        return key, now, way
+        return key, now, limit * 60.
 
-    def _limit_done(self, lim: Optional[Tuple[str, float, Optional[float]]],
+    def _limit_done(self, lim: Optional[Tuple[str, float, float]],
                     sent: bool) -> None:
         """"At most one every": this one reached a destination (it counts),
         or nobody will get it (it doesn't: the next one is sent)."""
-        if lim is None:
-            return
-        key, mine, _behind = lim
-        if sent:
+        if lim is not None and sent:
+            key, mine, _limit = lim
             self._last_sent[key] = max(mine, self._last_sent.get(key, mine))
-        if self._limit_way.get(key) == mine:
-            del self._limit_way[key]
 
     @staticmethod
     async def _went_out(got: "asyncio.Future[bool]",
@@ -11014,12 +11012,15 @@ class PushNotifications:
         if about is not None and not await self._remind_wanted(*about):
             return ("dealt with meanwhile", "dealt with meanwhile",
                     "dealt with")
-        if t.behind is not None and \
-                self._last_sent.get(t.behind[0]) == t.behind[1]:
-            # ("at most one every", _limit_turn)
-            return ("at most one every: the one before it was sent late",
-                    "the one before it was sent (at most one every)",
-                    "at most one every")
+        if t.limit is not None:
+            # (one from before it, within the limit, that got through
+            # after this one happened. Not itself, at another destination)
+            key, mine, limit = t.limit
+            last = self._last_sent.get(key)
+            if last is not None and last < mine and mine - last < limit:
+                return ("at most one every: one before it was sent late",
+                        "one before it was sent (at most one every)",
+                        LIMITED)
         if self._expired(rid, t):
             return ("too old", "too old (sent more than %d min after it "
                     "happened)" % (STATUS_EXPIRY // 60), "too old")
@@ -19738,7 +19739,7 @@ class PushNotifications:
         event: Optional[Dict[str, Any]] = None,
         event_fn: Any = None,
         spool_instead: bool = False,
-        lim: Optional[Tuple[str, float, Optional[float]]] = None,
+        lim: Optional[Tuple[str, float, float]] = None,
     ) -> bool:
         """Send one or more messages, each with its own spool picture, to
         each of the row's destinations, in their channels' turn. Either
