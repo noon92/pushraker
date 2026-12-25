@@ -40,7 +40,7 @@ import logging
 import os
 import time
 from enum import Enum
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Set
 
 # Talking to Moonraker: on Tornado, everywhere (Moonraker's own library, so
 # on every printer; standalone installs it). One client, one code path.
@@ -326,6 +326,8 @@ class FileManager:
         self.on_printer = local
         self.meta = Metadata()
         self._fetching: Dict[str, asyncio.Task] = {}
+        # Files whose details were asked for and didn't come
+        self._no_meta: Set[str] = set()
 
     def get_directory(self, root: str = "gcodes") -> str:
         return self.gcodes
@@ -345,17 +347,21 @@ class FileManager:
             return None
         return dest
 
-    async def fetch_metadata(self, filename: str) -> None:
+    async def fetch_metadata(self, filename: str,
+                             keep: bool = False) -> None:
         """The file's metadata and thumbnails (small, waited for). Again
-        when the file changed on the printer (sliced again, same name)."""
+        when the file changed on the printer (sliced again, same name).
+        keep: the copy here is the file as it is now."""
         if not filename or self.local(filename) is None:
             return
+        self._no_meta.add(filename)
         try:
             meta = await self.shim.client.call("server.files.metadata",
                                                {"filename": filename})
         except Exception as e:
             log.info("[pushraker] metadata of %s: %s", filename, e)
             return
+        self._no_meta.discard(filename)
         old = self.meta.get(filename) or {}
         changed = (old.get("modified"), old.get("size")) != (
             meta.get("modified"), meta.get("size"))
@@ -363,7 +369,7 @@ class FileManager:
         if (not changed and old) or self.on_printer:
             return
         dest = self.local(filename)
-        if dest and os.path.isfile(dest):
+        if dest and os.path.isfile(dest) and not keep:
             os.remove(dest)         # the old file: fetched again
         folder = os.path.dirname(filename)
         for th in meta.get("thumbnails") or []:
@@ -387,11 +393,19 @@ class FileManager:
     async def _fetch(self, filename: str) -> None:
         try:
             dest = self.local(filename)
-            if dest is None or os.path.isfile(dest):
+            # (a Bambu Lab printer can still be downloading the file when
+            # its print starts: its details once it has it)
+            late = filename in self._no_meta and \
+                getattr(self.shim.client, "LATE_FILES", False)
+            if dest is None or (os.path.isfile(dest) and not late):
                 return
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             ok = await self.shim.client.download(
                 "/server/files/gcodes/" + _quote(filename), dest, GCODE_MAX)
+            if late:
+                await self.fetch_metadata(filename, keep=ok)
+                if not ok and filename not in self._no_meta:
+                    self.shim.send_event("pushraker:file_ready", filename)
             if ok:
                 self._prune(keep=dest)
                 # The job started before its file was here: read it now
