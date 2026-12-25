@@ -256,7 +256,10 @@ A printer needs some jobs done now and then, such as greasing its rails. On a
 printer's **General** tab, **Maintenance reminders** is your own list of these
 jobs, each with how often it is due. When a job is due, Pushraker sends the
 [Maintenance due](notifications.md#maintenance-due) notification, at least 10
-minutes after a print has ended.
+minutes after a print has ended. It can be
+[repeated](notifications.md#maintenance-due) every so many days until the job is
+done: set **Repeat** under **Maintenance due**, on the printer's **Stock
+notifications** tab.
 
 To add a job, press **+ Add reminder** and fill in:
 

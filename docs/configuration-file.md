@@ -123,6 +123,8 @@ name: U1
 # dryer_humidity: 40           # %, a dryer chamber that isn't drying (Dryer humidity high)
 # mmu_humidity: 40             # %, an AMS that isn't drying (AMS humidity high)
 # upcoming_pause_layers: 3     # layers before each pause in the file (Upcoming pause)
+# maintenance_repeat_days: 0   # Maintenance due sent again every so many days while a job is due; 0: never
+# maintenance_repeat_times: 0  # ...so many times; 0: until it is done
 # update_times: 09:00          # Software updates: when to check (HH:MM, comma-separated)
 # update_days: daily           # daily, weekdays, weekends, or days: mon, wed, fri
 # update_notify: changes       # changes: only when something new turns up; always

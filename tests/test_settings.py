@@ -2505,6 +2505,7 @@ def everything_set():
         "progress_update": True,
         "time_left": "slicer_first_layer", "mainsail_link": "shown",
         "driver_temp": 99, "bed_cool_temp": 33, "reconnect_minutes": 7,
+        "maintenance_repeat_days": 3, "maintenance_repeat_times": 4,
         "countdown": 9, "upcoming_pause_layers": 5, "report_interval": 45,
         "dryer_humidity": 22, "mmu_humidity": 23, "update_times": "07:15", "update_days": "mon",
         "update_notify": "always", "update_ignore": "klipper",

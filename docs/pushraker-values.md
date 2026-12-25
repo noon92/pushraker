@@ -100,12 +100,14 @@ lists what each one has.
 | Not enough filament, Spool running low | `.count`, `.issues` (each: `extruder`, `name`, `grams_left`, `grams_needed`, `status`, …) |
 | Switched to backup spool | `.from`, `.to` (`label`, `extruder`, `name`, `grams_left`) |
 | Spool in MMU ran out | `.extruder`, `.slot.label` `.name`, `.next` |
-| Maintenance due | `.count`, `.tasks` (each: `name`, `printed`, `every`) |
+| Maintenance due | `.count`, `.tasks` (each: `name`, `printed`, `every`, `repeats`, `waiting`) |
 | Software updates | `.count`, `.updates` (each: `name`, `text`, `version`, `remote`, `url`) |
 
 - `event.repeat`: in a notification sent again by
   [Repeat until dealt with](notifications.md#repeat-until-dealt-with):
-  `.number`, `.waiting` (how long), `.last` (yes in the last one).
+  `.number`, `.waiting` (how long), `.last` (yes in the last one). Also in a
+  repeated [Maintenance due](notifications.md#maintenance-due), where
+  `.waiting` is the time since the first notification.
 - `event.mmu`: the MMU it's about, with `.slot`.
 - `event.card`: yes in the text sent with a
   [status card](destinations.md#status-card).

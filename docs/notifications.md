@@ -457,11 +457,39 @@ Sent when a job in the printer's list of
 least 10 minutes after a print has completed, failed or been cancelled. If the
 next print starts within those 10 minutes, the notification waits until the
 printer has been without a print for 10 minutes. If the printer has had no print
-for that long when a job becomes due, the notification is sent at once. Each job is told once: the next time is after you press **Done**
-beside the job and its hours have been printed again. With an empty list, nothing
-is sent. A destination whose [Do not disturb](guide.md#do-not-disturb)
+for that long when a job becomes due, the notification is sent at once. Each job
+is told once, unless you choose otherwise under **Repeat**: the next time is
+after you press **Done** beside the job and its hours have been printed again.
+With an empty list, nothing is sent. A destination whose [Do not disturb](guide.md#do-not-disturb)
 holds the notification back gets it once that time is over; the other
 destinations get it only once.
+
+**Repeat**, under the notification, sends it again while a job is still due.
+Choose how often, from every day to every 30 days, and then either **until
+done** or how many times. It is **never** unless you change it.
+
+- The repeats of a job end when you press **Done** beside it, delete it, or
+  give it more hours, so that it is no longer due.
+- A repeat is sent at the time of day of the first notification. If a print is
+  running then, or ended less than 10 minutes ago, the repeat waits in the same
+  way as the first notification.
+- If Pushraker or the printer is off on the day of a repeat, one repeat is sent
+  when both are on again. The ones that were missed aren't sent later.
+- A repeat waits while Do not disturb holds it back from every destination. It
+  is then sent once.
+- Several jobs that are due are repeated in one notification. Each job has its
+  own count of repeats.
+- In a template, `event.repeat.number` says which repeat it is,
+  `event.repeat.waiting` how long ago the first notification was sent, and
+  `event.repeat.last` whether it is the last one. For several jobs, these are
+  the values of the job that has been told the most times and the longest. In a
+  notification that tells of any job for the first time, `event.repeat` is
+  empty. Each job in `event.tasks` has its own `repeats` and `waiting`. For
+  example:
+
+  ```jinja
+  {% if event.repeat %}Due for {{ event.repeat.waiting|duration("D") }} days{% endif %}
+  ```
 
 The notification's second button, **Maintenance guide**, opens the printer
 maker's own web page about maintenance, such as greasing and tightening belts.
