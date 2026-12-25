@@ -19,6 +19,11 @@ msgid "the camera is off: it runs while Anycubic's slicer shows it"
 msgstr ""
 
 #. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "anycubic.camera.taken"
+msgid "no picture from the camera: another program, such as Anycubic's slicer, may be showing it"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
 msgctxt "anycubic.camera.no_ffmpeg"
 msgid "pictures from this camera need the FFmpeg plugin (Pushraker › Plugins and harnesses)"
 msgstr ""

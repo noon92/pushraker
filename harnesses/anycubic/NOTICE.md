@@ -48,6 +48,8 @@ Only these, all of which only ask: `info/query`, `multiColorBox/getInfo`,
 `peripherie/query`, and once for each print `file/fileDetails` (its picture
 and filament). `GET /info` and `POST /ctrl` to connect. For a picture, the
 camera's stream is opened (`GET`, port 18088) and closed again: on a
-Kobra X the printer turns its camera light on for that (link).
+Kobra X the printer turns its camera light on for that (link). The camera
+sends to one program at a time (link, a Kobra 4 and X); which one gets it
+when a second one asks, no source says.
 `video/startCapture`, which the Kobra 3 and S1 need before their camera
 sends anything, isn't sent.

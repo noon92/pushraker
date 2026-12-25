@@ -37,7 +37,8 @@ import threading
 import time
 import urllib.parse
 import uuid
-from typing import Any, Awaitable, Callable, Deque, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Deque, Dict, List, Optional, \
+    Tuple
 
 from . import camera
 from . import protocol as ap
@@ -70,7 +71,12 @@ SEEN = 60.                  # away for longer: something may be missed
 # with no word of how it ended
 GONE = 10.
 KEEP_EVERY = 30.
-MESSAGE_MAX = 8 * 1024 * 1024
+# What is kept of what it says has a limit, whatever stands at its address:
+# the longest message read (a file's picture is up to 3 MB), how many wait to
+# be, how many temperatures and fans it can have
+MESSAGE_MAX = 4 * 1024 * 1024
+WAITING = 20
+READINGS = 40
 RECENT = 500
 HISTORY = 10
 
@@ -188,6 +194,43 @@ class Job:
             return None
 
 
+class Kept:
+    """The last messages, for diagnostics: so many, and not more than so
+    many bytes of them as they came. One that is very long is kept as its
+    size."""
+
+    ONE, ALL = 64 * 1024, 2 * 1024 * 1024
+
+    def __init__(self, most: int) -> None:
+        self.most, self.size = most, 0
+        self.rows: Deque[Any] = collections.deque()
+
+    def __iter__(self) -> Any:
+        return iter([row for _n, row in self.rows])
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+    @classmethod
+    def short(cls, clean: Any, size: int) -> Tuple[Any, int]:
+        """(the message as it is kept, its size). `size`: as it came."""
+        if size <= cls.ONE:
+            return clean, size
+        # (its picture is out already: most are short without it)
+        size = len(json.dumps(clean, default=str))
+        if size <= cls.ONE:
+            return clean, size
+        return {"type": ap.text(clean.get("type"), 40),
+                "action": ap.text(clean.get("action"), 40),
+                "left out": f"{size} characters"}, 200
+
+    def append(self, row: Any, size: int) -> None:
+        self.rows.append((size, row))
+        self.size += size
+        while len(self.rows) > self.most or self.size > self.ALL:
+            self.size -= self.rows.popleft()[0]
+
+
 class AnycubicClient:
     """One printer. `url`: anycubic://<address>. The serial number comes
     as `username`, where the printer gave one; there is no password."""
@@ -247,7 +290,7 @@ class AnycubicClient:
         # The certificate the printer gives out, once one is asked for
         self._with_cert = False
         self.cert_used = False
-        self.recent: Deque[Any] = collections.deque(maxlen=RECENT)
+        self.recent = Kept(RECENT)
         # What went wrong with the connection, how often (diagnostics)
         self.trouble: Dict[str, int] = {}
         # Prints, the newest last; one that seems gone since, and when
@@ -533,14 +576,26 @@ class AnycubicClient:
         def on_disconnect(*_a: Any) -> None:
             soon(dropped.set)
 
+        room = threading.Semaphore(WAITING)
+
+        def take(topic: str, body: Any, size: int) -> None:
+            try:
+                self._message(topic, body, size)
+            finally:
+                room.release()
+
         def on_message(_c: Any, _u: Any, m: Any) -> None:
             if len(m.payload) > MESSAGE_MAX or self._mqtt is not c:
+                return
+            # (one that talks faster than it can be read waits)
+            if not room.acquire(timeout=CONNECT_TIMEOUT):
                 return
             try:
                 body = json.loads(m.payload)
             except (ValueError, RecursionError):
+                room.release()
                 return
-            soon(self._message, m.topic, body)
+            soon(take, m.topic, body, len(m.payload))
         c.on_connect, c.on_subscribe = on_connect, on_subscribe
         c.on_disconnect, c.on_message = on_disconnect, on_message
         self._mqtt = c
@@ -626,9 +681,9 @@ class AnycubicClient:
 
     # ---- what the printer says ----------------------------------------------
 
-    def _message(self, topic: str, body: Any) -> None:
-        """One message (in the event loop). Nothing in it can stop the
-        next one."""
+    def _message(self, topic: str, body: Any, size: int = 0) -> None:
+        """One message (in the event loop), `size` bytes long. Nothing in
+        it can stop the next one."""
         if self._closing or not isinstance(body, dict):
             return
         self._heard = time.monotonic()
@@ -639,12 +694,13 @@ class AnycubicClient:
                 body.get("data") is None and "state" not in body:
             return              # (an empty answer, or a question)
         try:
-            self._report(kind, body)
+            self._report(kind, body, size)
         except Exception:
             log.exception("[pushraker] %s: a %s message", self.host, kind)
-        clean = ap.secrets_out(body)
+        clean, size = Kept.short(ap.secrets_out(body), size)
         if kind != "tempature" and body.get("action") != "getSliceParam":
-            self.recent.append({"t": round(time.time(), 1), "msg": clean})
+            self.recent.append({"t": round(time.time(), 1), "msg": clean},
+                               size)
         if self.tap is not None:
             try:
                 self.tap("mqtt", clean)
@@ -652,7 +708,8 @@ class AnycubicClient:
                 pass
         self._changed()
 
-    def _report(self, kind: str, body: Dict[str, Any]) -> None:
+    def _report(self, kind: str, body: Dict[str, Any],
+                size: int = 0) -> None:
         data = body.get("data")
         data = data if isinstance(data, dict) else {}
         if kind == "info":
@@ -661,7 +718,9 @@ class AnycubicClient:
             urls = data.get("urls")
             if isinstance(urls, dict):
                 self._camera = str(urls.get("rtspUrl") or "")[:500]
-            self.info = ap.secrets_out(data)
+            self.info = ap.secrets_out(data) if size <= Kept.ONE else {
+                k: ap.text(data.get(k)) for k in (
+                    "version", "state", "print_speed_mode", "printerName")}
             self._numbers(self.temps, data.get("temp"))
             self._numbers(self.fans, data)
             self._follow(data)
@@ -692,7 +751,7 @@ class AnycubicClient:
                 n = ap.num(v)
                 if n is not None and re.fullmatch(
                         r"(curr|target)_\w{1,20}_temp|\w{0,10}fan_\w{1,12}",
-                        str(k)):
+                        str(k)) and (k in into or len(into) < READINGS):
                     into[k] = n
 
     # ---- prints ----------------------------------------------------------
