@@ -318,7 +318,8 @@ class Printer:
             "pushraker_harness": conf.get("harness", "")})
         from ..component import PushNotifications
         self.component = PushNotifications(mr.Config(self.shim, {
-            "name": conf.get("name") or self.id}))
+            # (one added before names were checked can have any length)
+            "name": cfgmod.clean_name(conf.get("name")) or self.id}))
 
     def _tell_other(self, why: str) -> bool:
         """Another printer answers at its address: said once. False while
@@ -341,7 +342,17 @@ class Printer:
         settings are loaded (renamed on its General tab), else the name it
         was added with."""
         s = getattr(self.component, "settings", None) or {}
-        return str(s.get("name") or self.conf.get("name") or self.id)
+        return str(s.get("name") or self.conf.get("renamed")
+                   or self.conf.get("name") or self.id)
+
+    def keep_name(self) -> None:
+        """Renamed: known by that name too while its settings aren't read
+        (after a restart, until it answers or its page is opened)."""
+        name = str((self.component.settings or {}).get("name") or "")
+        if name and name != (self.conf.get("renamed")
+                             or self.conf.get("name")):
+            self.conf["renamed"] = name
+            self.host.save()
 
     def start(self) -> None:
         # Its connection's tasks (and so its notifications) log as it
@@ -366,6 +377,7 @@ class Printer:
             # Kept, so removing it while it's offline still knows
             self.conf["detected"] = key
             self.host.save()
+        self.keep_name()
         return {"id": self.id, "name": self.display_name(),
                 "url": self.conf["url"],
                 "login": bool(self.conf.get("api_key")
@@ -699,18 +711,21 @@ class Host:
         await asyncio.get_event_loop().run_in_executor(
             lowprio.POOL, connector, name)
 
-    async def add_printer(self, name: str, url: str,
-                          api_key: str = "", username: str = "",
-                          password: str = "", harness: str = "",
-                          kind: str = "") -> Printer:
-        name = name.strip()[:60]
-        url = url.strip().rstrip("/")
-        if kind == "bambu":
-            url = "bambu://" + re.sub(r"^\w+://", "", url)
-        elif not re.match(r"^https?://[^\s/]+", url):
-            url = "http://" + url
-        if not name:
-            raise ValueError(i18n.t("srv.host.add.name"))
+    def _name_of(self, conf: Dict[str, Any]) -> str:
+        """A saved printer's name, as renamed since it was added. One that
+        couldn't start yet: the name it was added with."""
+        p = self.printers.get(str(conf.get("id")))
+        return p.display_name() if p is not None else \
+            str(conf.get("name") or conf.get("id"))
+
+    def name_taken(self, name: str, but: str = "") -> bool:
+        """Whether a printer other than `but` (an id) has this name."""
+        return any(self._name_of(c).casefold() == name.casefold()
+                   for c in self.conf["printers"] if c.get("id") != but)
+
+    def _check_free(self, name: str, url: str) -> None:
+        """ValueError when a printer was added at this address, or has this
+        name (what names a printer, a backup say, would mean either)."""
         # One printer, once: not again at an address already added
         # (the same IP and port: Klipper instances on one machine differ
         # by port)
@@ -721,13 +736,31 @@ class Host:
         same = next((c for c in self.conf["printers"]
                      if where(str(c.get("url") or "")) == where(url)), None)
         if same is not None:
-            raise ValueError(i18n.t(
-                "srv.host.add.already",
-                name=same.get("name") or same.get("id")))
+            raise ValueError(i18n.t("srv.host.add.already",
+                                    name=self._name_of(same)))
+        if self.name_taken(name):
+            raise ValueError(i18n.t("srv.host.name_taken", name=name))
+
+    async def add_printer(self, name: str, url: str,
+                          api_key: str = "", username: str = "",
+                          password: str = "", harness: str = "",
+                          kind: str = "") -> Printer:
+        name = cfgmod.clean_name(name)
+        url = url.strip().rstrip("/")
+        if kind == "bambu":
+            url = "bambu://" + re.sub(r"^\w+://", "", url)
+        elif not re.match(r"^https?://[^\s/]+", url):
+            url = "http://" + url
+        if not name:
+            raise ValueError(i18n.t("srv.host.add.name"))
+        self._check_free(name, url)
         if harness and not extensions.REGISTRY.manifest(harness):
             raise ValueError(i18n.t("srv.host.add.no_harness",
                                     name=repr(harness)))
         await self.ensure_connector(name=kind or CONNECTOR)
+        # (again: another tab may have added it meanwhile. From here on
+        # nothing is waited for until it's stored)
+        self._check_free(name, url)
         base = slug(name)
         pid, n = base, 2
         taken = set(self.printers) | {c.get("id")
@@ -1446,6 +1479,17 @@ class Host:
                                       i18n.t("srv.host.printer.address.none",
                                              address=address)}},
                                      status=400)
+        # A printer of another kind there, or another Bambu Lab printer than
+        # this one (its serial number): this one's settings, plugins and
+        # way of connecting aren't that one's
+        bambu = (p.conf.get("connector") or CONNECTOR) == "bambu"
+        serial = str(p.conf.get("username") or "").upper()
+        if bambu != (r.get("kind") == "bambu") or (
+                bambu and serial and r.get("serial")
+                and str(r["serial"]).upper() != serial):
+            return web.json_response({"error": {"message": i18n.t(
+                "srv.host.printer.address.other", address=address)}},
+                status=400)
         # (another printer answering at that address now. One that's off,
         # its old address given to this one by the router, doesn't hold it)
         other = next((o for o in self.printers.values()
@@ -1454,8 +1498,7 @@ class Host:
         if other is not None:
             return web.json_response({"error": {"message": i18n.t(
                 "srv.host.printer.address.taken",
-                name=other.conf.get("name") or other.id,
-                address=address)}}, status=400)
+                name=other.display_name(), address=address)}}, status=400)
         async with self._printer_lock(p.id):
             if self.printers.get(p.id) is None:
                 # (removed)
@@ -1683,6 +1726,29 @@ class Host:
             except Exception as e:
                 log.warning("[pushraker] %s: removed destinations' topics "
                             "not cleared: %s", p.display_name(), e)
+
+    async def _off_without_dests(self) -> List[str]:
+        """Notifications off on each printer that has them on and nowhere
+        left to send them: as they were, every save for it would be
+        refused until a destination is added. The names of those; one that
+        fails is only logged."""
+        out: List[str] = []
+        for p in list(self.printers.values()):
+            try:
+                now = p.component.store.now() if p.component.store else {}
+                if now.get("destinations") or not now.get("enabled"):
+                    continue
+                # (one added meanwhile: left on)
+                await p.component._save(
+                    lambda s: {} if s.get("destinations")
+                    else {"enabled": False}, own_only=True)
+                if not p.component.settings.get("enabled"):
+                    out.append(p.display_name())
+            except Exception as e:
+                log.warning("[pushraker] %s: notifications not turned off "
+                            "after the last destination was removed: %s",
+                            p.display_name(), e)
+        return sorted(out, key=str.lower)
 
     async def h_destinations_reset(self, request: web.Request
                                    ) -> web.Response:
@@ -2369,7 +2435,7 @@ class Host:
         return web.json_response({"job": jid})
 
     def _check_new(self, body: Dict[str, Any]) -> Optional[str]:
-        name = str(body.get("name") or "").strip()
+        name = cfgmod.clean_name(body.get("name"))
         address = str(body.get("address") or body.get("url") or "").strip()
         if not name or not scan.is_ip_address(address):
             return i18n.t("srv.host.add.need")
@@ -2785,6 +2851,16 @@ class Host:
             off[pid] = ids + [ext_id]
         self.conf["plugins_off"] = off
         self.save()
+
+    def _third_off(self, got: List[str], here: Set[str]) -> None:
+        """Third-party extensions just installed (got): a plugin that's new
+        is on no printer yet. One that was here already (here) is a new
+        version of it, and stays on the printers it's on."""
+        reg = extensions.REGISTRY
+        for i in got:
+            if i not in here and not reg.custom(i) and \
+                    (reg.manifest(i) or {}).get("kind") == "plugin":
+                self._plugin_off_everywhere(i)
 
     def printing(self, but: str = "") -> List[str]:
         """The printers that are printing (or paused), by name. One that
@@ -3204,17 +3280,16 @@ class Host:
                     done = "" if lines else i18n.t(
                         "srv.host.px.same", name=name)
                 elif action == "repo":
+                    here = set(reg.third_party())
                     got = await loop.run_in_executor(
                         lowprio.POOL, reg.install_repo,
                         str(body.get("url") or ""), None,
                         bool(body.get("replace")))
                     done = i18n.t("srv.host.px.third", names=", ".join(got))
-                    for i in got:
-                        if (reg.manifest(i) or {}).get("kind") == "plugin" \
-                                and not reg.custom(i):
-                            self._plugin_off_everywhere(i)
+                    self._third_off(got, here)
                 elif action == "upload":
                     from ..component import _b64_file
+                    here = set(reg.third_party())
                     blob = await loop.run_in_executor(
                         lowprio.POOL, _b64_file, str(body.get("data") or ""))
                     got = await loop.run_in_executor(
@@ -3222,10 +3297,7 @@ class Host:
                         str(body.get("name") or ""),
                         bool(body.get("replace")))
                     done = i18n.t("srv.host.px.third", names=", ".join(got))
-                    for i in got:
-                        if (reg.manifest(i) or {}).get("kind") == "plugin" \
-                                and not reg.custom(i):
-                            self._plugin_off_everywhere(i)
+                    self._third_off(got, here)
                 elif action == "versions":
                     # Settings › Install another version: the list only
                     vs = await loop.run_in_executor(
@@ -3869,6 +3941,44 @@ class Host:
             return size is not None and size <= HOOK_KEYLESS_BODY
         return p.component._hook_for(str(key)) is not None
 
+    async def _last_dest_gone(self, res: Any) -> None:
+        """A save removed the last destination: the printers it left with
+        notifications on and nowhere to send them, in its answer."""
+        off = await self._off_without_dests()
+        if off and isinstance(res, dict):
+            res["notes"] = list(res.get("notes") or []) + [i18n.t(
+                "srv.host.dests.none_left", printers=", ".join(off))]
+
+    def _name_checked(self, p: Printer, path: str,
+                      args: Dict[str, Any]) -> str:
+        """A save or a restore that would give a printer another one's
+        name. A save: why it's refused ("" when it isn't); a restore keeps
+        the name the printer has. Printers that share a name since before
+        this can be saved as they are."""
+        def taken(name: Any) -> bool:
+            name = str(name or "").strip()
+            return name.casefold() != p.display_name().casefold() and \
+                self.name_taken(name, p.id)
+        page = args.get("page")
+        was = page.get("was") if isinstance(page, dict) else None
+        if path.endswith("/config") and taken(args.get("name")) and not (
+                # (sent as it was when the page was opened: not renamed)
+                isinstance(was, dict) and was.get("name") == args["name"]):
+            why = i18n.t("srv.host.name_taken",
+                         name=str(args["name"]).strip())
+            # (what the page asks for next, to outline the field)
+            p.component._save_problem = {"message": why, "field": "name",
+                                         "dest": ""}
+            return why
+        printer = args.get("printer")
+        if path.endswith("/backup") and args.get("how") == "apply" and \
+                isinstance(printer, dict) and \
+                isinstance(printer.get("settings"), dict) and \
+                taken(printer["settings"].get("name")):
+            args["printer"] = dict(printer, settings={
+                k: v for k, v in printer["settings"].items() if k != "name"})
+        return ""
+
     async def h_api(self, request: web.Request) -> web.Response:
         p = self._printer(request)
         path = "/server/pushraker/" + request.match_info["name"]
@@ -3906,14 +4016,24 @@ class Host:
             except RuntimeError as e:
                 return web.json_response({"error": {"message": str(e)}},
                                          status=409)
+        if request.method == "POST":
+            refused = self._name_checked(p, path, args)
+            if refused:
+                return web.json_response({"error": {"message": refused}},
+                                         status=400)
         shared = cfgmod.DestinationStore(self.data_dir)
         had: Set[str] = set()
         try:
             if path.endswith("/config") and "destinations" in args:
                 had = {d["id"] for d in shared.load()}
             res = await handler(Request(request.method, args))
+            if request.method == "POST":
+                p.keep_name()
             if had:
-                self._dests_gone(had - {d["id"] for d in shared.load()}, p)
+                left = {d["id"] for d in shared.load()}
+                self._dests_gone(had - left, p)
+                if not left:
+                    await self._last_dest_gone(res)
         except Exception as e:
             if type(e).__name__ != "ServerError":
                 log.exception("[pushraker] %s", path)
