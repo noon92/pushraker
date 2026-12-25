@@ -31,6 +31,7 @@ Which notifications a printer can send, and which template values have data on i
 | Spool in MMU ran out (`slot_empty`) | ✅ | ❌ | ❌ |
 | Printer on (`printer_on`) | ✅ | ✅ | ✅ |
 | Firmware restarted (`klipper_restart`) | ✅ | ✅ | ✅ |
+| Maintenance due (`maintenance`) | ✅ | ✅ | ✅ |
 | Software updates (`updates`) | ✅ | ✅ | ✅ |
 | Drying done (`dryer_done`) | ❌ | ❌ | ❌ |
 | Dryer faults (`dryer_fault`) | ❌ | ❌ | ❌ |

@@ -1,0 +1,4 @@
+{# The jobs of General › Maintenance reminders that are due. event.tasks: each one's name, count (how much is on its count), every (how often) and unit (hours of printing, or days) #}
+{% for t in event.tasks %}
+{{ t.name }}: {{ t.count }} of {{ t.every }} {% if t.unit == "days" %}day{% if t.every != 1 %}s{% endif %}{% else %}hour{% if t.every != 1 %}s{% endif %}{% endif %}
+{% endfor %}

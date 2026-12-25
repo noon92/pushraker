@@ -135,6 +135,7 @@ stock notification Print complete, with a title of its own:
 | `reconnected` | Connection lost / restored | `reconnect_minutes`: 1 to 1440 |
 | `pushraker_error` | Pushraker errors (its text can't be changed) | |
 | `pushraker_update` | Pushraker updates | |
+| `maintenance` | Maintenance due | |
 | `updates` | Software updates | `update_times`: `"09:00"` or times like `"09:00, 21:00"`; `update_days`: `daily`, `weekdays`, `weekends` or days like `"mon, thu"`; `update_notify`: `changes` or `always`; `update_ignore`: update manager entries left out, like `"system, mainsail"` |
 
 Which of these a printer can send: [values by printer](values-by-printer.md).

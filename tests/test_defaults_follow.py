@@ -32,7 +32,7 @@ _passes = _failures = 0
 FACTS = {"enabled", "name", "timezone", "browser_timezone", "printer_url",
          "live_camera", "remote_host", "format", "camera_none",
          "destinations", "dest_channels", "system_channels", "plugin_links",
-         "hooks", "custom_kept"}
+         "hooks", "custom_kept", "reminders"}
 PARTS = {"rows", "buttons", "templates", "custom"}
 # Another default, and a value somebody chose, where any text won't do
 TEXTS = {"first_layer_objects": ("once", "each"),

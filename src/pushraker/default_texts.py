@@ -581,6 +581,18 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
           "{{ event.pause.number }} of {{ job.pauses.count }}{% endif %} at "
           "layer {{ event.pause.layer }}, in {{ event.layers_left }} layer"
           "{% if event.layers_left != 1 %}s{% endif %}.")]),
+    "maintenance": (
+        [("[[srv.tpl.maintenance.title]]", _NAME)],
+        [("{% if t.unit == \"days\" %}[[srv.tpl.maintenance.days]]{% else %}"
+          "[[srv.tpl.maintenance.hours]]{% endif %}",
+          {"task": "{{ t.name }}", "count": "{{ t.count }}",
+           "every_days": "{{ t.every|plural("
+                         "[[n:srv.tpl.maintenance.every_days]]) }}",
+           "every_hours": "{{ t.every|plural("
+                          "[[n:srv.tpl.maintenance.every_hours]]) }}"},
+          "{{ t.name }}: {{ t.count }} of {{ t.every }} {% if t.unit == "
+          "\"days\" %}day{% if t.every != 1 %}s{% endif %}{% else %}hour"
+          "{% if t.every != 1 %}s{% endif %}{% endif %}")]),
     "updates": (
         [("[[srv.tpl.updates.title]]", _NAME)],
         [("[[srv.tpl.updates.blocked]]",

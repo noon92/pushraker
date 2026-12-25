@@ -1,0 +1,594 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""Maintenance reminders (pushraker/maintenance.py): the count of print
+hours against a made-up printer whose true print time is known, and the
+component's part (when it tells, Done, Undo, backups, the button).
+
+  python3 tests/test_maintenance.py
+"""
+
+import asyncio
+import json
+import os
+import random
+import shutil
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+os.environ["PUSHRAKER_PARITY"] = "1"
+import test_pushraker as tp  # noqa: E402
+from pushraker import maintenance as mt  # noqa: E402
+from pushraker import settings as st  # noqa: E402
+
+pn = tp.pn
+JobEvent = tp.JobEvent
+_passes = _failures = 0
+WORK = tempfile.mkdtemp(prefix="maint_")
+
+
+def check(name, ok, detail=""):
+    global _passes, _failures
+    if ok:
+        _passes += 1
+        print(f"  ok    {name}")
+    else:
+        _failures += 1
+        print(f"  FAIL  {name}  {str(detail)[:600]}")
+
+
+class Clock:
+    """Stands in for the time module in maintenance.py."""
+
+    def __init__(self):
+        self.now, self.mono = 1.8e9, 1000.
+
+    def time(self):
+        return self.now
+
+    def monotonic(self):
+        return self.mono
+
+    def go(self, s):
+        self.now += s
+        self.mono += s
+
+
+class Printer:
+    """A Klipper printer: what it really printed, its print_stats and its
+    job history as Moonraker keeps it."""
+
+    def __init__(self, clock):
+        self.clock, self.true = clock, 0.
+        self.history, self.job, self.n = [], None, 0
+        self.stats = {"state": "standby", "filename": "", "pd": 0.}
+
+    def go(self, s, paused=False):
+        self.clock.go(s)
+        if self.job and not paused:
+            self.true += s
+            self.stats["pd"] += s
+
+    def start(self, file="a.gcode", pd=0.):
+        self.stats = {"state": "printing", "filename": file, "pd": pd}
+        self.n += 1
+        self.job = {"job_id": "%06X" % self.n, "filename": file,
+                    "status": "in_progress", "print_duration": 0.,
+                    "start_time": self.clock.now, "end_time": None}
+        self.history.append(self.job)
+
+    def end(self, status="completed"):
+        self.job.update(status=status, end_time=self.clock.now,
+                        print_duration=self.stats["pd"])
+        self.stats["state"] = "complete"
+        self.job = None
+
+    def since(self, floor):
+        return [dict(j) for j in self.history
+                if floor is None or j["start_time"] > floor]
+
+    def now(self):
+        return (self.stats["filename"], self.stats["pd"],
+                self.stats["state"] in ("printing", "paused"))
+
+
+GREASE = {"id": "grease01", "name": "Grease", "every": 300, "unit": "hours",
+          "used": 0}
+FANS = {"id": "fans0001", "name": "Fans", "every": 90, "unit": "days",
+        "used": 0}
+
+
+def world(name="c.json"):
+    clock = Clock()
+    mt.time = clock
+    path = os.path.join(WORK, name)
+    if os.path.exists(path):
+        os.remove(path)
+    return clock, Printer(clock), path
+
+
+def look(c, p):
+    c.past(p.since(c.floor), *p.now())
+    c.live(*p.now())
+
+
+def hours(c):
+    return round(c.total / 3600., 2)
+
+
+def run_count_tests():
+    print("The count of print hours")
+    clock, p, path = world()
+    p.start("old.gcode")
+    p.go(50 * 3600)
+    p.end()
+    c = mt.Counter(path)
+    c.follow([GREASE], *p.now())
+    look(c, p)
+    check("what was printed before the first reminder isn't counted",
+          c.total == 0 and c.count(GREASE) == 0, c.total)
+    p.go(60)
+    p.start()
+    c.begin(*p.now()[:2])
+    for _ in range(120):
+        p.go(60)
+        c.live(*p.now())
+    check("a print is counted while it runs", hours(c) == 2., hours(c))
+    for _ in range(60):
+        p.go(60, paused=True)
+        c.live(*p.now())
+    check("...not while it's paused", hours(c) == 2., hours(c))
+    p.go(30)
+    p.end("cancelled")
+    look(c, p)
+    look(c, p)
+    check("a cancelled print's time counts, once",
+          abs(c.total - 7230) < 1, c.total)
+
+    # Pushraker off while two prints run, one of them the same file
+    c.save()
+    for t in (3, 5):
+        p.go(600)
+        p.start()
+        p.go(t * 3600)
+        p.end()
+    p.go(9999)
+    c = mt.Counter(path)
+    look(c, p)
+    check("prints made while Pushraker wasn't running: from the job history",
+          abs(c.total - 7230 - 8 * 3600) < 1, hours(c))
+    was = c.total
+    p.history.clear()
+    look(c, p)
+    check("the history cleared: nothing changes", c.total == was)
+    p.start("b.gcode")
+    c.begin(*p.now()[:2])
+    p.go(3600)
+    c.live(*p.now())
+    p.end()
+    look(c, p)
+    check("...and counting goes on", abs(c.total - was - 3600) < 1,
+          c.total - was)
+
+    # Restarted in the middle of a print, away for a part of it
+    was = c.total
+    p.start("c.gcode")
+    c.begin(*p.now()[:2])
+    look(c, p)
+    p.go(3600)
+    c.live(*p.now())
+    c.save()
+    p.go(7200)
+    c = mt.Counter(path)
+    look(c, p)
+    check("restarted during a print: the part in between is counted",
+          abs(c.total - was - 3 * 3600) < 1, (c.total - was) / 3600)
+    # Moonraker restarted under it: its history says interrupted
+    p.job.update(status="server_exit", print_duration=5000.,
+                 end_time=clock.now)
+    p.go(600)
+    c.save()
+    c = mt.Counter(path)
+    look(c, p)
+    p.go(3000)
+    c.live(*p.now())
+    p.stats["state"], p.job = "complete", None
+    look(c, p)
+    check("...Moonraker restarted under it: once, though its history calls "
+          "it interrupted", abs(c.total - was - 4 * 3600) < 1,
+          (c.total - was) / 3600)
+
+    # A print resumed after a power cut says the hours from before it
+    was = c.total
+    p.go(60)
+    p.start("d.gcode")
+    c.begin(*p.now()[:2])
+    p.go(5 * 3600)
+    c.live(*p.now())
+    c.save()
+    p.history[-1].update(status="interrupted", end_time=clock.now)
+    p.job = None
+    p.stats = {"state": "standby", "filename": "", "pd": 0.}
+    p.go(8 * 3600)
+    c = mt.Counter(path)
+    look(c, p)
+    p.start("d.gcode", pd=5 * 3600 - 300)
+    c.begin(*p.now()[:2])
+    look(c, p)
+    p.go(3600)
+    c.live(*p.now())
+    p.end()
+    look(c, p)
+    check("a print resumed after a power cut: its first hours aren't "
+          "counted twice", abs(c.total - was - 6 * 3600) < 1,
+          (c.total - was) / 3600)
+
+    was = c.total
+    c.live("d.gcode", 9e9, True)
+    check("a wrong value from the printer can't make it jump",
+          c.total - was <= 10, c.total - was)
+    c.live("d.gcode", None, True)
+    c.live("d.gcode", "x", True)
+    c.live("d.gcode", float("nan"), True)
+    c.live("d.gcode", -5, True)
+    check("...nor bring it down", c.total >= was)
+    check("a job from years ahead doesn't hold up the ones after it",
+          (p.history.append({"status": "completed", "filename": "z",
+                             "start_time": clock.now + 9e8,
+                             "end_time": clock.now + 9e8,
+                             "print_duration": 9e8}),
+           look(c, p), c.floor < clock.now)[-1], c.floor)
+
+    # A printer without a history or a print time of its own: no more than
+    # was left when it was last seen
+    clock, p, path = world()
+    c = mt.Counter(path)
+    c.follow([GREASE])
+    c.begin("x", 0)
+    clock.go(3600)
+    c.live("x", 3600, True)
+    clock.go(36000)
+    c.live("x", 39600, False, 600)
+    check("away for a print's end: no more than it had left",
+          c.total <= 4200 + 5, c.total)
+
+
+def run_random_tests():
+    print("Made-up weeks: the count against what was really printed")
+    worst, down, over = 0., [], []
+    for seed in range(400):
+        rnd = random.Random(seed)
+        clock, p, path = world("r.json")
+        c = mt.Counter(path)
+        c.follow([GREASE], *p.now())
+        look(c, p)
+        c.save()
+        up, last = True, 0.
+        for _ in range(60):
+            what = rnd.random()
+            if p.job is None and what < .5:
+                p.go(rnd.randint(1, 4000))
+                p.start(rnd.choice("ab"))
+                if up:
+                    c.begin(*p.now()[:2])
+                    c.save()
+                    if rnd.random() < .8:
+                        look(c, p)
+            elif p.job is not None and what < .3:
+                p.go(rnd.randint(0, 60))
+                p.end(rnd.choice(("completed", "cancelled", "error")))
+                if up:
+                    c.live(*p.now())
+                    c.save()
+                    if rnd.random() < .7:
+                        look(c, p)
+            elif what < .4:
+                if up:
+                    if rnd.random() < .5:
+                        c.save()
+                    up = False
+                else:
+                    up = True
+                    c = mt.Counter(path)
+                    look(c, p)
+                    c.save()
+            else:
+                s, stop = rnd.randint(60, 9000), rnd.random() < .2
+                if up:
+                    for _ in range(s // 60):
+                        p.go(60, stop)
+                        c.live(*p.now())
+                        if c.save_due():
+                            c.save()
+                else:
+                    p.go(s, stop)
+            if c.total < last - 601:        # (what wasn't saved yet)
+                down.append((seed, last, c.total))
+            last = c.total
+        if not up:
+            c = mt.Counter(path)
+        look(c, p)
+        if p.job is not None:
+            p.go(5)
+            p.end()
+        look(c, p)
+        if c.total > p.true + 60:
+            over.append((seed, c.total, p.true))
+        worst = max(worst, p.true - c.total)
+    check("never more than was printed", not over, over[:3])
+    check("never less than before", not down, down[:3])
+    check("no print lost", worst < 60, worst)
+
+
+def run_reminder_tests():
+    print("The reminders")
+    clock, p, path = world()
+    c = mt.Counter(path)
+    late = dict(GREASE, id="late0001", used=120)
+    c.follow([GREASE, late, dict(FANS, used=89)])
+    fans = dict(FANS, used=89)
+    check("hours and days already on the count",
+          (c.count(GREASE), c.count(late), c.count(fans)) == (0, 120, 89))
+    clock.go(86400)
+    check("days count by the calendar, hours by the prints",
+          (c.count(GREASE), c.count(fans)) == (0, 90)
+          and c.due(fans) and not c.due(late))
+    check("due: told, then not again for a week",
+          c.to_tell([GREASE, late, fans]) == [fans]
+          and (c.told([fans]), c.to_tell([fans]))[1] == []
+          and (clock.go(6.9 * 86400), c.to_tell([fans]))[1] == []
+          and (clock.go(.2 * 86400), c.to_tell([fans]))[1] == [fans])
+    c.told([fans])
+    c.total += 200 * 3600
+    c.done("late0001")
+    c.done("fans0001")
+    check("Done: its count starts over, the others' go on",
+          (c.count(late), c.count(fans), c.count(GREASE)) == (0, 0, 200))
+    c.total += 3600
+    clock.go(3600)
+    c.save()
+    c = mt.Counter(path)
+    c.undo("late0001")
+    check("Undo, after a restart too: the count from before, with what was "
+          "printed since", c.count(late) == 321, c.count(late))
+    check("...once", not c.undo("late0001") and c.count(late) == 321)
+    c.done("fans0001")
+    c.done("fans0001")
+    c.undo("fans0001")
+    check("Done pressed twice: Undo still brings back the count",
+          c.count(fans) == 0 or c.count(fans) >= 90, c.count(fans))
+    clock.now = 1e9
+    check("the clock not set yet: nothing is told",
+          c.to_tell([GREASE, late, fans]) == [])
+    clock.now = 1.81e9
+    n = c.count(GREASE)
+    c.follow([])
+    c.follow([GREASE])
+    check("a list that was gone for a moment (a mistake in the file): the "
+          "count is still there", c.count(GREASE) == n)
+    with open(path, "w") as f:
+        f.write("{broken")
+    check("a damaged file: starts, with the count it was added with",
+          mt.Counter(path).count(late) == 120)
+
+
+def run_settings_tests():
+    print("In the settings")
+    good = st.clean_reminders([GREASE, FANS], True)
+    check("kept as they are", good == [GREASE, FANS], good)
+
+    def refused(**kw):
+        try:
+            st.clean_reminders([dict(GREASE, **kw)], True)
+            return False
+        except st.ConfigError as e:
+            return e.field == "reminders"
+    check("no name, a name too long, no number, 0, text: refused",
+          all(refused(**k) for k in (
+              {"name": " "}, {"name": "x" * 61}, {"every": None},
+              {"every": 0}, {"every": "often"}, {"every": 1e999},
+              {"used": -1}, {"every": 100001})))
+    by_hand = [{"name": "Belts", "every": 500}, {"name": "", "every": 1}]
+    one = st.clean_reminders(by_hand)
+    check("typed into the file: the same id each time, a wrong one left out",
+          one == st.clean_reminders(by_hand) and len(one) == 1
+          and mt.RX_ID.fullmatch(one[0]["id"]), one)
+    s = st.defaults("U1")
+    s["reminders"] = good
+    text = "".join(st.section_lines(s))
+    import configparser
+    cfg = configparser.RawConfigParser(strict=False)
+    cfg.read_string(text)
+    back = st.parse_section(cfg["pushraker"], st.defaults("U1"))
+    check("in pushraker.conf and back", back["reminders"] == good,
+          back["reminders"])
+    check("none: no line in it", "reminders" not in "".join(
+        st.section_lines(st.defaults("U1"))))
+    check("Reset of the General settings empties the list",
+          st.reset(s, st.defaults("U1"), ["general"])[0]["reminders"] == []
+          and st.reset(s, st.defaults("U1"), ["stock"])[0]["reminders"]
+          == good)
+
+
+class Client:
+    """The connection to Moonraker: its job history."""
+
+    def __init__(self):
+        self.jobs, self.asked, self.fail = [], [], None
+
+    async def call(self, method, params=None):
+        self.asked.append((method, params))
+        if self.fail:
+            raise self.fail
+        jobs = [j for j in self.jobs
+                if j["start_time"] > (params.get("since") or 0)]
+        jobs.sort(key=lambda j: j["start_time"],
+                  reverse=params.get("order") == "desc")
+        return {"count": len(jobs), "jobs": jobs[:params["limit"]]}
+
+
+async def run_component_tests():
+    print("The notification")
+    import time
+    mt.time = time
+    pn.MAINT_SETTLE = .05
+    tp.reset_world()
+    log = []
+    server, c = tp.make({}, {"maintenance": [
+        ("ntfy", tp.FakeService(log, "ntfy"), False)]})
+    server.client = Client()
+    c.rows["maintenance"] = ("none", c.rows["maintenance"][1])
+    tp.STATE["print_stats"] = tp.ps("standby", "")
+    await server.handlers["server:klippy_ready"]()
+    if os.path.exists(c._maint.path):
+        os.remove(c._maint.path)
+    c._maint = mt.Counter(c._maint.path)
+
+    async def ep(method="GET", **args):
+        return (await c._ep_maintenance(
+            tp.WebRequest(method, args)))["maintenance"]
+    c.settings = dict(c.settings or st.defaults("U1"), reminders=[])
+    c._maint_follow()
+    await c._maint_check()
+    check("an empty list: nothing counted, asked, written or sent",
+          not log and not server.client.asked
+          and not os.path.exists(c._maint.path))
+    late = dict(GREASE, id="late0001", name="Belts", used=299)
+    c.settings["reminders"] = [dict(GREASE, used=300), late, FANS]
+    ps = tp.ps("printing", "x.gcode", print_duration=100.)
+    c._status["print_stats"].update(ps)
+    c._maint_follow()
+    await c._maint_check()
+    check("due during a print: not told yet", not log)
+    server.client.jobs = [{"start_time": time.time() - 5000,
+                           "status": "in_progress", "filename": "x.gcode",
+                           "print_duration": 0.}]
+    c._maint.seen -= 4000
+    done = tp.ps("complete", "x.gcode", print_duration=3750.)
+    c._maint_job(JobEvent.COMPLETE, ps, done)
+    c._status["print_stats"].update(done)
+    await c._maint_check()
+    check("...after it, in one notification, with the count",
+          len(log) == 1 and log[0]["title"] == "🔧 U1 maintenance due"
+          and log[0]["body"] == "Grease: 301 of 300 hours\n"
+                                "Belts: 300 of 300 hours", log)
+    bad = [x for x in pn.PARITY_LOG if x[0] == "maintenance"
+           and x[1] != "ok"]
+    check("...the default text says the same, in pieces too", not bad, bad)
+    await c._maint_check()
+    check("...once", len(log) == 1)
+    c._maint.marks["late0001"]["told"] -= 8 * 86400
+    await c._maint_check()
+    check("a week later: only the one told a week ago",
+          len(log) == 2 and log[1]["body"] == "Belts: 300 of 300 hours", log)
+
+    before = await ep()
+    for how in ("done", "undo"):
+        try:
+            await ep("GET", action=how, id="late0001")
+        except Exception:
+            pass
+    check("a link that is only fetched counts as nothing",
+          await ep() == before)
+    r = await ep("POST", action="done", id="late0001")
+    check("Done: at once, saved", r["late0001"]["count"] == 0
+          and r["late0001"]["undo"] and not r["late0001"]["due"]
+          and mt.Counter(c._maint.path).count(late) == 0, r)
+    r = await ep("POST", action="undo", id="late0001")
+    check("Undo", r["late0001"]["count"] == 300 and r["late0001"]["due"], r)
+    for args in ({"action": "done", "id": "gone"}, {"action": "x"},
+                 {"action": "undo", "id": "late0001"}):
+        try:
+            await ep("POST", **args)
+            check(f"refused: {args}", False)
+        except Exception as e:
+            check(f"refused: {args}", getattr(e, "status_code", 0)
+                  in (400, 404), e)
+
+    # Not delivered: tried again later, not every minute
+    c._maint.marks["late0001"]["told"] = 0
+    n, dests = len(log), c.rows["maintenance"]
+    c.rows["maintenance"] = ("none", [])
+    ok = c._send
+
+    async def nothing(*_a, **_k):
+        n_sent.append(1)
+        return False
+    n_sent = []
+    c._send = nothing
+    await c._maint_check()
+    await c._maint_check()
+    check("not delivered: not tried again at once, and still to be told",
+          len(n_sent) == 1 and not c._maint.marks["late0001"]["told"])
+    c._send, c.rows["maintenance"] = ok, dests
+    c._maint_not_before = 0
+    await c._maint_check()
+    check("...then sent", len(log) == n + 1, len(log) - n)
+
+    # No job history on this printer: only what's seen, no errors
+    server.client.fail = RuntimeError("Method not found")
+    c._maint_look = True
+    await c._maint_check()
+    check("a printer without a job history: not asked for ever",
+          c._maint_look is False)
+    server.client.fail = RuntimeError("timed out")
+    c._maint_look = True
+    await c._maint_check()
+    check("...one that didn't answer: asked again", c._maint_look is True)
+    server.client.fail = None
+
+    print("Its button, backups")
+    ids = {"_ids": ["late0001"]}
+    c.settings = dict(c.settings, printer_url="http://u1.home/x")
+    items = c._maint_button(ids, {}, None)
+    want = "http://u1.home/server/pushraker/page#maintenance=late0001"
+    check("the third button opens the list, on the printer's own page",
+          items and items[-1][0] == "maintenance" and items[-1][2] == want,
+          items)
+    check("...in the text's links too", ("Maintenance", want)
+          in c._links("maintenance"), c._links("maintenance"))
+    check("...not when the template chose the third",
+          c._maint_button(ids, {"button3": "none"}, None) is None)
+    c.settings = dict(c.settings, templates={
+        "maintenance": {"buttons": ",,ui"}})
+    check("...or its editor", c._maint_button(ids, {}, None) is None)
+    c.settings = dict(c.settings, printer_url="", templates={})
+    check("...nor without an address", c._maint_button(ids, {}, None)
+          is None)
+    from pushraker.standalone import host
+    check("a login in between keeps where the link leads (the # part)",
+          "this.action=location.href" in host.LOGIN_HTML)
+    s = c._maint_counted(c.settings)
+    check("a backup has today's counts",
+          [i["used"] for i in s["reminders"]] == [301, 300, 0]
+          and c.settings["reminders"][1]["used"] == 299,
+          s["reminders"])
+    file = {"name": c.settings["name"], "model": "", "parts": ["general"],
+            "settings": json.loads(json.dumps(s))}
+
+    def back(**kw):
+        return [i["used"] for i in c._restored(
+            c.settings, dict(file, **kw), ["general"], None, None, None,
+            None, [], [])["reminders"]]
+    check("restored on the same printer: with them", back() == [301, 300, 0])
+    check("...on another printer: from 0", back(name="Other") == [0, 0, 0])
+    await c.close()
+
+
+def main():
+    run_count_tests()
+    run_random_tests()
+    run_reminder_tests()
+    run_settings_tests()
+    asyncio.run(run_component_tests())
+    shutil.rmtree(WORK, ignore_errors=True)
+    print(f"\n{_passes} passed, {_failures} failed")
+    return 1 if _failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

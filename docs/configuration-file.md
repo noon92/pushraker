@@ -143,6 +143,9 @@ system_channels: {"push": "pushraker-system"}
 # The buttons on each notification (Buttons/links)
 # "urls": each button's address (the Web UI's and Live Camera's port and path, Spoolman's whole address); "custom": your own buttons, chosen in a place by their id
 buttons: {"slots": [{"kind": "auto"}, {"kind": "auto"}, {"kind": "custom", "id": "c1"}], "fault": {"kind": "auto"}, "urls": {"ui": ":8123/"}, "custom": [{"id": "c1", "name": "Bed camera", "url": "http://100.64.0.10:8081/"}]}
+# Maintenance reminders (General): each job, how often (every) in unit (hours of printing, or days), and how much was on
+# its count when it was added (used). A new id starts a new count
+reminders: [{"id": "5f0c1a2b", "name": "Grease the rails", "every": 300, "unit": "hours", "used": 120}]
 # Templates and images, where they differ from the defaults (\n for a line break):
 # <notification>_title, _contents, _image (none|render|camera|graphic),
 # _camera (a camera name from the page), _remaining (true|false: filament
