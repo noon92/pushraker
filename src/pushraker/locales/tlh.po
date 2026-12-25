@@ -21487,3 +21487,661 @@ msgstr "pegh mu'"
 msgctxt "login.go"
 msgid "Log in"
 msgstr "yI'el"
+
+#. The list of destination types: any service Apprise knows, by its address. Apprise is a program's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.type.other"
+msgid "Other (Apprise address)"
+msgstr "latlh (Apprise Daq)"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.token"
+msgid "access refused, check the token"
+msgstr "'elmeH chaw' lajQo'lu', ngoq yI'ol"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Slack's apps have permissions.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.scope"
+msgid "the Slack app lacks a permission"
+msgstr "chaw' Hutlh Slack ngoqDe'"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.channel"
+msgid "channel not found"
+msgstr "He tu'lu'be'"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.join"
+msgid "the bot isn't allowed to post in the channel, add it there"
+msgstr "HeDaq ghItlhlaHbe' qoq, HeDaq yIchel"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Matrix: a room is a group chat.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.invite"
+msgid "the account isn't in the room, invite it"
+msgstr "pa'Daq ghaHbe' lo'wI' mI', yIrIt"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Signal.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.number"
+msgid "the sender's number isn't linked to the Signal server"
+msgstr "Signal turwI'vaD ngeHwI' mI' rarlu'be'"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Signal.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.recipient"
+msgid "a recipient isn't on Signal"
+msgstr "Signal lo'be' wa' HevwI'"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Notify action is Home Assistant's term.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.action"
+msgid "Home Assistant refused the notify action, check its name"
+msgstr "ghuHmoHmeH Qu' lajQo' Home Assistant, pong yI'ol"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Bark's app shows a device key.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.device"
+msgid "device key not known"
+msgstr "jan ngoq Sovlu'be'"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Pushbullet's free accounts have a monthly limit.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.quota"
+msgid "the month's limit is used up"
+msgstr "jar vuS SIchlu'pu'"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.busy"
+msgid "the service asked to wait"
+msgstr "loS 'e' tlhob turwI'"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.large"
+msgid "too large for the service"
+msgstr "tInqu', lajlaHbe' turwI'"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. The server sent Pushraker to another address, often from http to https.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.moved"
+msgid "the server has another address, check http or https"
+msgstr "latlh Daq ghaj turwI', http https joq yI'ol"
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.odd"
+msgid "unexpected answer, check the server URL"
+msgstr "jangpu' 'ach pIHlu'be', turwI' Daq yI'ol"
+
+#. In red, when a destination's setting is wrong.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.other.shape"
+msgid "Enter an Apprise address. It starts with the service's name and ://"
+msgstr "Apprise Daq yIghItlh. turwI' pong, :// je tagh"
+
+#. In red, when a destination's setting is wrong. {kind}: dbus://, for example.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.other.local"
+msgid "{kind} shows notifications on the computer Pushraker runs on: not supported"
+msgstr "Pushraker De'wI'Daq ghuHmoHwI'mey 'ang {kind}: lo'laHbe'lu'"
+
+#. In red, when a destination's setting is wrong. {kind}: zulip://, for example. {version}: Apprise's.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.other.unknown"
+msgid "The Apprise installed here ({version}) has no {kind}"
+msgstr "{kind} Hutlh naDev Apprise ({version})"
+
+#. In red, when a destination's setting is wrong. {kind}: mqtt://, for example.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.other.library"
+msgid "{kind} needs a library that isn't installed here"
+msgstr "ngoq Hutlhlu'bogh poQ {kind}"
+
+#. In red, when a destination's setting is wrong. {kind}: zulip://, for example.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.other.parts"
+msgid "Something is missing or wrong in the {kind} address"
+msgstr "{kind} Daq 'ay' Hutlhlu' pagh lughbe' 'ay'"
+
+#. In red, when a destination's setting is wrong. {service}: a service's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.server"
+msgid "{service} server URL must look like {example}"
+msgstr "{example} rurnIS {service} turwI' Daq"
+
+#. In red, when a destination's setting is wrong.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.number"
+msgid "Sender's number must look like +15551234567, with the country code"
+msgstr "+15551234567 rurnIS ngeHwI' mI'; Sep mI' yIghItlh"
+
+#. In red, when a destination's setting is wrong. {service}: a service's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.user"
+msgid "{service} user ID is missing or invalid"
+msgstr "{service} lo'wI' mI' tu'lu'be' pagh lughbe'"
+
+#. In red, when a destination's setting is wrong. {service}: a service's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.token"
+msgid "{service} access token is missing or invalid"
+msgstr "{service} 'elmeH ngoq tu'lu'be' pagh lughbe'"
+
+#. In red, when a destination's setting is wrong. The words are on Slack's own pages.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.slack"
+msgid "Slack bot token is missing or invalid. It starts with xoxb-"
+msgstr "Slack qoq ngoq tu'lu'be' pagh lughbe'. xoxb- tagh"
+
+#. In red, when a destination's setting is wrong.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.bark"
+msgid "Bark device key is missing or invalid"
+msgstr "Bark jan ngoq tu'lu'be' pagh lughbe'"
+
+#. In red, when a destination's setting is wrong. {service}: a service's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.mention"
+msgid "{service}: who is mentioned isn't valid"
+msgstr "{service}: lughbe' qImmoHlu'bogh ghot"
+
+#. In red, when a destination's setting is wrong.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.channel.slack"
+msgid "Slack channel ID must look like C0123456789, or be a link to a message"
+msgstr "C0123456789 rurnIS Slack He mI', pagh QIn Daq 'oHnIS"
+
+#. In red, when a destination's setting is wrong. example.com: a server's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.channel.matrix"
+msgid "Matrix room must look like #printer:example.com or !id:example.com, or be a link to a message"
+msgstr "#printer:example.com pagh !id:example.com rurnIS Matrix pa', pagh QIn Daq 'oHnIS"
+
+#. In red, when a destination's setting is wrong.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.channel.mattermost"
+msgid "Mattermost channel ID is 26 letters and digits, or a link to a message"
+msgstr "26 mu'tlheghmey, mI'mey je 'oH Mattermost He mI''e', pagh QIn Daq"
+
+#. In red, when a destination's setting is wrong.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.channel.rocketchat"
+msgid "Rocket.Chat channel must look like #printer or @name, or be a link to a message"
+msgstr "#printer pagh @pong rurnIS Rocket.Chat He, pagh QIn Daq 'oHnIS"
+
+#. In red, when a destination's setting is wrong.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.channel.signal"
+msgid "Signal recipients must be numbers such as +15551234567, usernames or group IDs, {max} at most, separated by commas"
+msgstr "Signal HevwI'pu': mI'mey (+15551234567 rur), lo'wI' pongmey, ghom mI'mey ghap; 'aqroS {max}; chevmeH ',' yIlo'"
+
+#. In red, when a destination's setting is wrong. The word is Home Assistant's.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.channel.homeassistant"
+msgid "Notify action must look like mobile_app_my_phone"
+msgstr "mobile_app_my_phone rurnIS ghuHmoHmeH Qu'"
+
+#. In red: a printer has no channel for a destination. {channel}: Channel ID, Room, Recipients...
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.missing"
+msgid "{channel} for {printer} is missing"
+msgstr "{printer}vaD {channel} tu'lu'be'"
+
+#. In red: the System notifications have no channel for a destination. {channel}: Channel ID, Room, Recipients...
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.missing.system"
+msgid "{channel} for System notifications is missing"
+msgstr "pat ghuHmoHwI'meyvaD {channel} tu'lu'be'"
+
+#. The Channel column of the Destinations table: what goes in the box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.slack"
+msgid "Channel ID"
+msgstr "He mI'"
+
+#. The Channel column of the Destinations table: what goes in the box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.matrix"
+msgid "Room"
+msgstr "pa'"
+
+#. The Channel column of the Destinations table: what goes in the box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.signal"
+msgid "Recipients"
+msgstr "HevwI'pu'"
+
+#. The Channel column of the Destinations table: what goes in the box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.mattermost"
+msgid "Channel ID"
+msgstr "He mI'"
+
+#. The Channel column of the Destinations table: what goes in the box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.rocketchat"
+msgid "Channel"
+msgstr "He"
+
+#. The Channel column of the Destinations table: what goes in the box. Home Assistant's own term.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.homeassistant"
+msgid "Notify action"
+msgstr "ghuHmoHmeH Qu'"
+
+#. The ? in the Channel column of the Destinations table. The words are Slack's.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.slack.tip"
+msgid "The ID at the bottom of the channel's details in Slack. Or a link to a message: notifications go in its thread."
+msgstr "SlackDaq He De' bIngDaq mI'. pagh QIn Daq yIghItlh: mawDaj luchel ghuHmoHwI'mey."
+
+#. The ? in the Channel column of the Destinations table.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.matrix.tip"
+msgid "The room's address (#printer:example.com) or ID. Or a link to a message: notifications go in its thread."
+msgstr "pa' Daq (#printer:example.com) pagh mI'Daj. pagh QIn Daq yIghItlh: mawDaj luchel ghuHmoHwI'mey."
+
+#. The ? in the Channel column of the Destinations table.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.signal.tip"
+msgid "Numbers with the country code, usernames or group IDs, separated by commas."
+msgstr "mI'mey (Sep mI' yIghItlh), lo'wI' pongmey, ghom mI'mey ghap; chevmeH ',' yIlo'."
+
+#. The ? in the Channel column of the Destinations table. The words are Mattermost's.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.mattermost.tip"
+msgid "The ID in the channel's View Info. Or a link to a message: notifications go in its thread."
+msgstr "He View Info mI'. pagh QIn Daq yIghItlh: mawDaj luchel ghuHmoHwI'mey."
+
+#. The ? in the Channel column of the Destinations table.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.rocketchat.tip"
+msgid "#channel, or @name for a direct message. Or a link to a message: notifications go in its thread."
+msgstr "#He, pagh @pong peghmeH QIn. pagh QIn Daq yIghItlh: mawDaj luchel ghuHmoHwI'mey."
+
+#. The ? in the Channel column of the Destinations table. The name of an action in Home Assistant.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.homeassistant.tip"
+msgid "The phone's notify action in Home Assistant, such as mobile_app_my_phone."
+msgstr "Home AssistantDaq ghogh HablI' ghuHmoHmeH Qu', mobile_app_my_phone rur."
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.tip.slack"
+msgid "Slack: works with the free plan. Notifications come from an app you make in your workspace."
+msgstr "Slack: yap nab Huch poQbe'bogh. ghomlIjDaq ngoqDe' Dachenmoqbogh lo'."
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.tip.matrix"
+msgid "Matrix: free and open source. Use a public server or a self-hosted one. Low and min priority arrive as notices."
+msgstr "Matrix: Huch poQbe', Hal poS ghaj. turwI' poS pagh turwI' DaSeHbogh yIlo'. notices mojpu' potlh patlh 'eS 'eSqu' je."
+
+#. The ? beside a destination's Type: what the service is and what it costs. signal-cli-rest-api is a program's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.tip.signal"
+msgid "Signal: free. Needs signal-cli-rest-api, a small self-hosted server linked to your Signal account."
+msgstr "Signal: Huch poQbe'. signal-cli-rest-api poQ: turwI' mach DaSeHbogh, Signal lo'wI' mI'lIjvaD rarlu'bogh."
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.tip.mattermost"
+msgid "Mattermost: free when self-hosted. Notifications come from a bot account."
+msgstr "Mattermost: turwI' DaSeHchugh, Huch poQbe'. ghuHmoHwI'mey ngeH qoq."
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.tip.rocketchat"
+msgid "Rocket.Chat: free when self-hosted."
+msgstr "Rocket.Chat: turwI' DaSeHchugh, Huch poQbe'."
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.tip.homeassistant"
+msgid "Home Assistant: free and open source, self-hosted. Notifications arrive in its phone app."
+msgstr "Home Assistant: Huch poQbe', Hal poS ghaj, turwI' DaSeHbogh lo'. ghogh HablI' ngoqDe'DajDaq paw ghuHmoHwI'mey."
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.tip.bark"
+msgid "Bark: free and open source, for iPhone. Use the public server or a self-hosted one."
+msgstr "Bark: Huch poQbe', Hal poS ghaj, iPhonevaD. turwI' poS pagh turwI' DaSeHbogh yIlo'."
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.tip.pushbullet"
+msgid "Pushbullet: free for up to 500 notifications a month."
+msgstr "Pushbullet: wa' jar 500 ghuHmoHwI'mey 'aqroS, Huch poQbe'."
+
+#. The ? beside a destination's Type: what the service is and what it costs. Apprise is the program Pushraker sends with.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.tip.other"
+msgid "Any other service that Apprise, the software Pushraker sends with, can reach."
+msgstr "latlh turwI' SIchlaHbogh Apprise; ngeHmeH Apprise lo' Pushraker."
+
+#. A destination's tab: label of a box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.server"
+msgid "Server URL"
+msgstr "turwI' Daq"
+
+#. A destination's tab: the ? beside a box. signal-cli-rest-api is a program's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.server.signal.tip"
+msgid "The address of your signal-cli-rest-api server."
+msgstr "signal-cli-rest-api turwI'lIj Daq."
+
+#. A destination's tab: label of a box. Signal.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.user.signal"
+msgid "Sender's number"
+msgstr "ngeHwI' mI'"
+
+#. A destination's tab: the ? beside a box. Signal.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.user.signal.tip"
+msgid "The number of the Signal account linked to the server, with the country code."
+msgstr "turwI'vaD rarlu'bogh Signal lo'wI' mI'; Sep mI' yIghItlh."
+
+#. A destination's tab: label of a box. Rocket.Chat.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.user.rocketchat"
+msgid "User ID"
+msgstr "lo'wI' mI'"
+
+#. A destination's tab: the ? beside a box. Rocket.Chat.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.user.rocketchat.tip"
+msgid "Shown once, together with the personal access token."
+msgstr "wa'logh 'anglu', 'elmeH ngoq tlhej."
+
+#. A destination's tab: label of a box. The words are Slack's.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.slack"
+msgid "Bot User OAuth Token"
+msgstr "Bot User OAuth Token"
+
+#. A destination's tab: the ? beside a box. The words are on Slack's own pages.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.slack.tip"
+msgid "At api.slack.com/apps: your app > OAuth & Permissions. Needs the scopes chat:write and files:write."
+msgstr "api.slack.com/appsDaq: ngoqDe'lIj > OAuth & Permissions. chaw'mey poQ: chat:write, files:write."
+
+#. A destination's tab: label of a box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.matrix"
+msgid "Access token"
+msgstr "'elmeH ngoq"
+
+#. A destination's tab: the ? beside a box. Element is an app for Matrix; the words after it are its menus.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.matrix.tip"
+msgid "In Element, signed in as the account that sends: Settings > Help & About > Access Token."
+msgstr "ElementDaq, ngeHbogh lo'wI' Dalo'taHvIS: Settings > Help & About > Access Token."
+
+#. A destination's tab: label of a box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.mattermost"
+msgid "Bot token"
+msgstr "qoq ngoq"
+
+#. A destination's tab: the ? beside a box. The words are Mattermost's menus.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.mattermost.tip"
+msgid "In Mattermost: Integrations > Bot Accounts > Add Bot Account."
+msgstr "MattermostDaq: Integrations > Bot Accounts > Add Bot Account."
+
+#. A destination's tab: label of a box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.rocketchat"
+msgid "Personal access token"
+msgstr "'elmeH ngoq pegh"
+
+#. A destination's tab: the ? beside a box. The words are Rocket.Chat's menus.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.rocketchat.tip"
+msgid "In Rocket.Chat: your profile > Personal Access Tokens, with Ignore Two Factor Authentication ticked."
+msgstr "Rocket.ChatDaq: De'lIj > Personal Access Tokens; Ignore Two Factor Authentication yIwIv."
+
+#. A destination's tab: label of a box. Home Assistant's own term.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.homeassistant"
+msgid "Long-lived access token"
+msgstr "'elmeH ngoq taHbogh"
+
+#. A destination's tab: the ? beside a box. The words are Home Assistant's menus.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.homeassistant.tip"
+msgid "In Home Assistant: your profile > Security. Pictures need an administrator's token."
+msgstr "Home AssistantDaq: De'lIj > Security. mIlloghmeyvaD loHwI' ngoq poQlu'."
+
+#. A destination's tab: label of a box. Bark.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.bark"
+msgid "Device key"
+msgstr "jan ngoq"
+
+#. A destination's tab: the ? beside a box. Bark.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.bark.tip"
+msgid "In the Bark app: the part of your address after the server's name."
+msgstr "Bark ngoqDe'Daq: DaqlIj 'ay', turwI' pong tlha'bogh."
+
+#. A destination's tab: label of a box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.pushbullet"
+msgid "Access token"
+msgstr "'elmeH ngoq"
+
+#. A destination's tab: the ? beside a box. The words are Pushbullet's menus.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.pushbullet.tip"
+msgid "At pushbullet.com: Settings > Account > Create Access Token."
+msgstr "pushbullet.comDaq: Settings > Account > Create Access Token."
+
+#. A destination's tab: label of a box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.other"
+msgid "Apprise address"
+msgstr "Apprise Daq"
+
+#. A destination's tab: the ? beside a box. Apprise is a program's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.other.tip"
+msgid "How to write a service's address is at appriseit.com. Kept as a secret."
+msgstr "appriseit.comDaq turwI' Daq ghItlhmeH mIw tu'lu'. pegh 'oH."
+
+#. A destination's tab: label of a box. Who a message mentions.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.mention"
+msgid "Mention"
+msgstr "qImmoHlu'bogh ghot"
+
+#. A destination's tab: the ? beside a box. The words here, channel and everyone are typed as they are.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.mention.slack.tip"
+msgid "High and max priority mention this member ID, here, channel or everyone. Slack alerts phones for mentions only, unless told otherwise."
+msgstr "jenchugh pagh jenqu'chugh potlh patlh, ghotvam mI', here, channel, everyone ghap qImmoH. qImmoHlu'chugh neH ghum Slack ghogh HablI', latlh Dara'be'chugh."
+
+#. A destination's tab: the ? beside a box. The words here, channel and all are typed as they are.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.mention.mattermost.tip"
+msgid "High and max priority mention this username, here, channel or all."
+msgstr "jenchugh pagh jenqu'chugh potlh patlh, lo'wI' pongvam, here, channel, all ghap qImmoH."
+
+#. A destination's tab: the ? beside a box. The words here and all are typed as they are.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.mention.rocketchat.tip"
+msgid "High and max priority mention this username, here or all."
+msgstr "jenchugh pagh jenqu'chugh potlh patlh, lo'wI' pongvam, here, all ghap qImmoH."
+
+#. A destination's tab, in red under its type: a limit of the service.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.warn.other"
+msgid "Only the text is sure to arrive, and perhaps the picture. Buttons, priority and channels don't apply."
+msgstr "paw mu'mey 'e' DaSovlaH neH, chaq mIllogh je. leQmey, potlh patlh, Hemey je lo'be'lu'."
+
+#. A destination's tab, in red under its type: a limit of the service.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.warn.bark"
+msgid "Text only: Bark can't be sent a picture from a printer."
+msgstr "mu'mey neH: chenmoHwI' mIllogh Hevbe' Bark."
+
+#. A destination's tab, in red under its type: a limit of the service.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.warn.matrix"
+msgid "Use a room without encryption: Pushraker can't encrypt."
+msgstr "pa' So'be'lu'bogh yIlo': So'laHbe' Pushraker."
+
+#. A destination's tab, in red under its type: a limit of the service.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.warn.pushbullet"
+msgid "A free account stops at 500 notifications a month."
+msgstr "wa' jar 500 ghuHmoHwI'mey ngeHDI', mev lo'wI' mI' Huch poQbe'bogh."
+
+#. For screen readers: the name of the ? beside a box of a destination's tab.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.svc.about"
+msgid "About this setting"
+msgstr "SeHvam De'"
+
+#. A destination's tab: the button beside a token. It shows what is hidden behind dots.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.svc.show"
+msgid "Show"
+msgstr "yI'ang"
+
+#. A destination's tab: a box that can stay empty. {label}: the box's label.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.svc.optional"
+msgid "{label} (optional)"
+msgstr "{label} (poQlu'be')"
+
+#. Inside an empty token box: one is saved, and stays if the box is left empty.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.svc.saved"
+msgid "Saved (leave empty to keep)"
+msgstr "pollu'ta' (chImchugh, pollu'taH)"
+
+#. In red: what a destination still needs. {label}: a box's label.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.svc.missing"
+msgid "Fill in {label}."
+msgstr "{label} yIghItlh."
+
+#. The ? beside a notification's Priority. {names}: services, separated by commas.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.js1.prio.quiet"
+msgid "{names}: Min and Low arrive silently."
+msgstr "{names}: tamtaHvIS paw 'eSqu' 'eS je."
+
+#. The ? beside a notification's Priority. {names}: services, separated by commas.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.js1.prio.mention"
+msgid "{names}: High and Max mention whoever is set in Mention."
+msgstr "{names}: qImmoHlu'bogh ghot wIvlu'pu'bogh luqImmoH jen jenqu' je."
+
+#. The ? beside a notification's Priority. {names}: services, separated by commas.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.js1.prio.none"
+msgid "{names}: priorities make no difference."
+msgstr "{names}: pagh choH potlh patlh."

@@ -40,10 +40,10 @@ from typing import Any, Dict, Iterable, Optional, Set
 
 log = logging.getLogger(__name__)
 
-# Pushraker's own kinds (ntfy.py, discord.py), registered by Apprise's
+# Pushraker's own kinds (ntfy.py, discord.py, services.py), registered by Apprise's
 # decorator, which first asks whether the kind is taken: not a reason to
 # load everything
-OWN = {"pntfy", "discordwh", "discorddm"}
+OWN = {"pntfy", "discordwh", "discorddm", "psvc"}
 
 _lock = threading.RLock()
 _local = threading.local()
@@ -291,6 +291,40 @@ def need(urls: Iterable[str]) -> None:
         kind = str(url or "").strip().partition("://")[0].lower()
         if kind and kind not in OWN:
             _want(kind)
+
+
+def _table() -> Any:
+    """The installed Apprise's table by address kind, whichever version
+    it is (from 1.7 on a manager, before that a plain dict)."""
+    if _mgr is not None:
+        return _mgr._schema_map
+    import importlib
+    for where, name in (("apprise.plugins", "N_MGR"),
+                        ("apprise.manager_plugins", "NotificationManager"),
+                        ("apprise.common", "NOTIFY_SCHEMA_MAP")):
+        try:
+            got = getattr(importlib.import_module(where), name)
+        except (ImportError, AttributeError):
+            continue
+        return got() if isinstance(got, type) else got
+    return {}
+
+
+def has(kind: str) -> bool:
+    """Whether the installed Apprise has a service for this kind of
+    address. Nothing is loaded for it (where services load one by one):
+    a typo must not load them all."""
+    if _installed and not _full:
+        return dict.__contains__(_mgr._schema_map, kind) or kind in index()
+    return kind in _table()
+
+
+def usable(kind: str) -> bool:
+    """False: its service needs a library that isn't installed."""
+    try:
+        return bool(getattr(_table()[kind], "enabled", True))
+    except Exception:
+        return True
 
 
 def state() -> Dict[str, Any]:

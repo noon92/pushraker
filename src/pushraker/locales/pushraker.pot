@@ -15411,3 +15411,473 @@ msgstr ""
 msgctxt "login.go"
 msgid "Log in"
 msgstr ""
+
+#. The list of destination types: any service Apprise knows, by its address. Apprise is a program's name.
+msgctxt "srv.svc.type.other"
+msgid "Other (Apprise address)"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.token"
+msgid "access refused, check the token"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Slack's apps have permissions.
+msgctxt "srv.svc.why.scope"
+msgid "the Slack app lacks a permission"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.channel"
+msgid "channel not found"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.join"
+msgid "the bot isn't allowed to post in the channel, add it there"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Matrix: a room is a group chat.
+msgctxt "srv.svc.why.invite"
+msgid "the account isn't in the room, invite it"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Signal.
+msgctxt "srv.svc.why.number"
+msgid "the sender's number isn't linked to the Signal server"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Signal.
+msgctxt "srv.svc.why.recipient"
+msgid "a recipient isn't on Signal"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Notify action is Home Assistant's term.
+msgctxt "srv.svc.why.action"
+msgid "Home Assistant refused the notify action, check its name"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Bark's app shows a device key.
+msgctxt "srv.svc.why.device"
+msgid "device key not known"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Pushbullet's free accounts have a monthly limit.
+msgctxt "srv.svc.why.quota"
+msgid "the month's limit is used up"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.busy"
+msgid "the service asked to wait"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.large"
+msgid "too large for the service"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. The server sent Pushraker to another address, often from http to https.
+msgctxt "srv.svc.why.moved"
+msgid "the server has another address, check http or https"
+msgstr ""
+
+#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.odd"
+msgid "unexpected answer, check the server URL"
+msgstr ""
+
+#. In red, when a destination's setting is wrong.
+msgctxt "srv.svc.other.shape"
+msgid "Enter an Apprise address. It starts with the service's name and ://"
+msgstr ""
+
+#. In red, when a destination's setting is wrong. {kind}: dbus://, for example.
+msgctxt "srv.svc.other.local"
+msgid "{kind} shows notifications on the computer Pushraker runs on: not supported"
+msgstr ""
+
+#. In red, when a destination's setting is wrong. {kind}: zulip://, for example. {version}: Apprise's.
+msgctxt "srv.svc.other.unknown"
+msgid "The Apprise installed here ({version}) has no {kind}"
+msgstr ""
+
+#. In red, when a destination's setting is wrong. {kind}: mqtt://, for example.
+msgctxt "srv.svc.other.library"
+msgid "{kind} needs a library that isn't installed here"
+msgstr ""
+
+#. In red, when a destination's setting is wrong. {kind}: zulip://, for example.
+msgctxt "srv.svc.other.parts"
+msgid "Something is missing or wrong in the {kind} address"
+msgstr ""
+
+#. In red, when a destination's setting is wrong. {service}: a service's name.
+msgctxt "srv.svc.bad.server"
+msgid "{service} server URL must look like {example}"
+msgstr ""
+
+#. In red, when a destination's setting is wrong.
+msgctxt "srv.svc.bad.number"
+msgid "Sender's number must look like +15551234567, with the country code"
+msgstr ""
+
+#. In red, when a destination's setting is wrong. {service}: a service's name.
+msgctxt "srv.svc.bad.user"
+msgid "{service} user ID is missing or invalid"
+msgstr ""
+
+#. In red, when a destination's setting is wrong. {service}: a service's name.
+msgctxt "srv.svc.bad.token"
+msgid "{service} access token is missing or invalid"
+msgstr ""
+
+#. In red, when a destination's setting is wrong. The words are on Slack's own pages.
+msgctxt "srv.svc.bad.slack"
+msgid "Slack bot token is missing or invalid. It starts with xoxb-"
+msgstr ""
+
+#. In red, when a destination's setting is wrong.
+msgctxt "srv.svc.bad.bark"
+msgid "Bark device key is missing or invalid"
+msgstr ""
+
+#. In red, when a destination's setting is wrong. {service}: a service's name.
+msgctxt "srv.svc.bad.mention"
+msgid "{service}: who is mentioned isn't valid"
+msgstr ""
+
+#. In red, when a destination's setting is wrong.
+msgctxt "srv.svc.bad.channel.slack"
+msgid "Slack channel ID must look like C0123456789, or be a link to a message"
+msgstr ""
+
+#. In red, when a destination's setting is wrong. example.com: a server's name.
+msgctxt "srv.svc.bad.channel.matrix"
+msgid "Matrix room must look like #printer:example.com or !id:example.com, or be a link to a message"
+msgstr ""
+
+#. In red, when a destination's setting is wrong.
+msgctxt "srv.svc.bad.channel.mattermost"
+msgid "Mattermost channel ID is 26 letters and digits, or a link to a message"
+msgstr ""
+
+#. In red, when a destination's setting is wrong.
+msgctxt "srv.svc.bad.channel.rocketchat"
+msgid "Rocket.Chat channel must look like #printer or @name, or be a link to a message"
+msgstr ""
+
+#. In red, when a destination's setting is wrong.
+msgctxt "srv.svc.bad.channel.signal"
+msgid "Signal recipients must be numbers such as +15551234567, usernames or group IDs, {max} at most, separated by commas"
+msgstr ""
+
+#. In red, when a destination's setting is wrong. The word is Home Assistant's.
+msgctxt "srv.svc.bad.channel.homeassistant"
+msgid "Notify action must look like mobile_app_my_phone"
+msgstr ""
+
+#. In red: a printer has no channel for a destination. {channel}: Channel ID, Room, Recipients...
+msgctxt "srv.svc.missing"
+msgid "{channel} for {printer} is missing"
+msgstr ""
+
+#. In red: the System notifications have no channel for a destination. {channel}: Channel ID, Room, Recipients...
+msgctxt "srv.svc.missing.system"
+msgid "{channel} for System notifications is missing"
+msgstr ""
+
+#. The Channel column of the Destinations table: what goes in the box.
+msgctxt "srv.svc.chan.slack"
+msgid "Channel ID"
+msgstr ""
+
+#. The Channel column of the Destinations table: what goes in the box.
+msgctxt "srv.svc.chan.matrix"
+msgid "Room"
+msgstr ""
+
+#. The Channel column of the Destinations table: what goes in the box.
+msgctxt "srv.svc.chan.signal"
+msgid "Recipients"
+msgstr ""
+
+#. The Channel column of the Destinations table: what goes in the box.
+msgctxt "srv.svc.chan.mattermost"
+msgid "Channel ID"
+msgstr ""
+
+#. The Channel column of the Destinations table: what goes in the box.
+msgctxt "srv.svc.chan.rocketchat"
+msgid "Channel"
+msgstr ""
+
+#. The Channel column of the Destinations table: what goes in the box. Home Assistant's own term.
+msgctxt "srv.svc.chan.homeassistant"
+msgid "Notify action"
+msgstr ""
+
+#. The ? in the Channel column of the Destinations table. The words are Slack's.
+msgctxt "srv.svc.chan.slack.tip"
+msgid "The ID at the bottom of the channel's details in Slack. Or a link to a message: notifications go in its thread."
+msgstr ""
+
+#. The ? in the Channel column of the Destinations table.
+msgctxt "srv.svc.chan.matrix.tip"
+msgid "The room's address (#printer:example.com) or ID. Or a link to a message: notifications go in its thread."
+msgstr ""
+
+#. The ? in the Channel column of the Destinations table.
+msgctxt "srv.svc.chan.signal.tip"
+msgid "Numbers with the country code, usernames or group IDs, separated by commas."
+msgstr ""
+
+#. The ? in the Channel column of the Destinations table. The words are Mattermost's.
+msgctxt "srv.svc.chan.mattermost.tip"
+msgid "The ID in the channel's View Info. Or a link to a message: notifications go in its thread."
+msgstr ""
+
+#. The ? in the Channel column of the Destinations table.
+msgctxt "srv.svc.chan.rocketchat.tip"
+msgid "#channel, or @name for a direct message. Or a link to a message: notifications go in its thread."
+msgstr ""
+
+#. The ? in the Channel column of the Destinations table. The name of an action in Home Assistant.
+msgctxt "srv.svc.chan.homeassistant.tip"
+msgid "The phone's notify action in Home Assistant, such as mobile_app_my_phone."
+msgstr ""
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+msgctxt "srv.svc.tip.slack"
+msgid "Slack: works with the free plan. Notifications come from an app you make in your workspace."
+msgstr ""
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+msgctxt "srv.svc.tip.matrix"
+msgid "Matrix: free and open source. Use a public server or a self-hosted one. Low and min priority arrive as notices."
+msgstr ""
+
+#. The ? beside a destination's Type: what the service is and what it costs. signal-cli-rest-api is a program's name.
+msgctxt "srv.svc.tip.signal"
+msgid "Signal: free. Needs signal-cli-rest-api, a small self-hosted server linked to your Signal account."
+msgstr ""
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+msgctxt "srv.svc.tip.mattermost"
+msgid "Mattermost: free when self-hosted. Notifications come from a bot account."
+msgstr ""
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+msgctxt "srv.svc.tip.rocketchat"
+msgid "Rocket.Chat: free when self-hosted."
+msgstr ""
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+msgctxt "srv.svc.tip.homeassistant"
+msgid "Home Assistant: free and open source, self-hosted. Notifications arrive in its phone app."
+msgstr ""
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+msgctxt "srv.svc.tip.bark"
+msgid "Bark: free and open source, for iPhone. Use the public server or a self-hosted one."
+msgstr ""
+
+#. The ? beside a destination's Type: what the service is and what it costs.
+msgctxt "srv.svc.tip.pushbullet"
+msgid "Pushbullet: free for up to 500 notifications a month."
+msgstr ""
+
+#. The ? beside a destination's Type: what the service is and what it costs. Apprise is the program Pushraker sends with.
+msgctxt "srv.svc.tip.other"
+msgid "Any other service that Apprise, the software Pushraker sends with, can reach."
+msgstr ""
+
+#. A destination's tab: label of a box.
+msgctxt "srv.svc.server"
+msgid "Server URL"
+msgstr ""
+
+#. A destination's tab: the ? beside a box. signal-cli-rest-api is a program's name.
+msgctxt "srv.svc.server.signal.tip"
+msgid "The address of your signal-cli-rest-api server."
+msgstr ""
+
+#. A destination's tab: label of a box. Signal.
+msgctxt "srv.svc.user.signal"
+msgid "Sender's number"
+msgstr ""
+
+#. A destination's tab: the ? beside a box. Signal.
+msgctxt "srv.svc.user.signal.tip"
+msgid "The number of the Signal account linked to the server, with the country code."
+msgstr ""
+
+#. A destination's tab: label of a box. Rocket.Chat.
+msgctxt "srv.svc.user.rocketchat"
+msgid "User ID"
+msgstr ""
+
+#. A destination's tab: the ? beside a box. Rocket.Chat.
+msgctxt "srv.svc.user.rocketchat.tip"
+msgid "Shown once, together with the personal access token."
+msgstr ""
+
+#. A destination's tab: label of a box. The words are Slack's.
+msgctxt "srv.svc.secret.slack"
+msgid "Bot User OAuth Token"
+msgstr ""
+
+#. A destination's tab: the ? beside a box. The words are on Slack's own pages.
+msgctxt "srv.svc.secret.slack.tip"
+msgid "At api.slack.com/apps: your app > OAuth & Permissions. Needs the scopes chat:write and files:write."
+msgstr ""
+
+#. A destination's tab: label of a box.
+msgctxt "srv.svc.secret.matrix"
+msgid "Access token"
+msgstr ""
+
+#. A destination's tab: the ? beside a box. Element is an app for Matrix; the words after it are its menus.
+msgctxt "srv.svc.secret.matrix.tip"
+msgid "In Element, signed in as the account that sends: Settings > Help & About > Access Token."
+msgstr ""
+
+#. A destination's tab: label of a box.
+msgctxt "srv.svc.secret.mattermost"
+msgid "Bot token"
+msgstr ""
+
+#. A destination's tab: the ? beside a box. The words are Mattermost's menus.
+msgctxt "srv.svc.secret.mattermost.tip"
+msgid "In Mattermost: Integrations > Bot Accounts > Add Bot Account."
+msgstr ""
+
+#. A destination's tab: label of a box.
+msgctxt "srv.svc.secret.rocketchat"
+msgid "Personal access token"
+msgstr ""
+
+#. A destination's tab: the ? beside a box. The words are Rocket.Chat's menus.
+msgctxt "srv.svc.secret.rocketchat.tip"
+msgid "In Rocket.Chat: your profile > Personal Access Tokens, with Ignore Two Factor Authentication ticked."
+msgstr ""
+
+#. A destination's tab: label of a box. Home Assistant's own term.
+msgctxt "srv.svc.secret.homeassistant"
+msgid "Long-lived access token"
+msgstr ""
+
+#. A destination's tab: the ? beside a box. The words are Home Assistant's menus.
+msgctxt "srv.svc.secret.homeassistant.tip"
+msgid "In Home Assistant: your profile > Security. Pictures need an administrator's token."
+msgstr ""
+
+#. A destination's tab: label of a box. Bark.
+msgctxt "srv.svc.secret.bark"
+msgid "Device key"
+msgstr ""
+
+#. A destination's tab: the ? beside a box. Bark.
+msgctxt "srv.svc.secret.bark.tip"
+msgid "In the Bark app: the part of your address after the server's name."
+msgstr ""
+
+#. A destination's tab: label of a box.
+msgctxt "srv.svc.secret.pushbullet"
+msgid "Access token"
+msgstr ""
+
+#. A destination's tab: the ? beside a box. The words are Pushbullet's menus.
+msgctxt "srv.svc.secret.pushbullet.tip"
+msgid "At pushbullet.com: Settings > Account > Create Access Token."
+msgstr ""
+
+#. A destination's tab: label of a box.
+msgctxt "srv.svc.secret.other"
+msgid "Apprise address"
+msgstr ""
+
+#. A destination's tab: the ? beside a box. Apprise is a program's name.
+msgctxt "srv.svc.secret.other.tip"
+msgid "How to write a service's address is at appriseit.com. Kept as a secret."
+msgstr ""
+
+#. A destination's tab: label of a box. Who a message mentions.
+msgctxt "srv.svc.mention"
+msgid "Mention"
+msgstr ""
+
+#. A destination's tab: the ? beside a box. The words here, channel and everyone are typed as they are.
+msgctxt "srv.svc.mention.slack.tip"
+msgid "High and max priority mention this member ID, here, channel or everyone. Slack alerts phones for mentions only, unless told otherwise."
+msgstr ""
+
+#. A destination's tab: the ? beside a box. The words here, channel and all are typed as they are.
+msgctxt "srv.svc.mention.mattermost.tip"
+msgid "High and max priority mention this username, here, channel or all."
+msgstr ""
+
+#. A destination's tab: the ? beside a box. The words here and all are typed as they are.
+msgctxt "srv.svc.mention.rocketchat.tip"
+msgid "High and max priority mention this username, here or all."
+msgstr ""
+
+#. A destination's tab, in red under its type: a limit of the service.
+msgctxt "srv.svc.warn.other"
+msgid "Only the text is sure to arrive, and perhaps the picture. Buttons, priority and channels don't apply."
+msgstr ""
+
+#. A destination's tab, in red under its type: a limit of the service.
+msgctxt "srv.svc.warn.bark"
+msgid "Text only: Bark can't be sent a picture from a printer."
+msgstr ""
+
+#. A destination's tab, in red under its type: a limit of the service.
+msgctxt "srv.svc.warn.matrix"
+msgid "Use a room without encryption: Pushraker can't encrypt."
+msgstr ""
+
+#. A destination's tab, in red under its type: a limit of the service.
+msgctxt "srv.svc.warn.pushbullet"
+msgid "A free account stops at 500 notifications a month."
+msgstr ""
+
+#. For screen readers: the name of the ? beside a box of a destination's tab.
+msgctxt "dest.svc.about"
+msgid "About this setting"
+msgstr ""
+
+#. A destination's tab: the button beside a token. It shows what is hidden behind dots.
+msgctxt "dest.svc.show"
+msgid "Show"
+msgstr ""
+
+#. A destination's tab: a box that can stay empty. {label}: the box's label.
+msgctxt "dest.svc.optional"
+msgid "{label} (optional)"
+msgstr ""
+
+#. Inside an empty token box: one is saved, and stays if the box is left empty.
+msgctxt "dest.svc.saved"
+msgid "Saved (leave empty to keep)"
+msgstr ""
+
+#. In red: what a destination still needs. {label}: a box's label.
+msgctxt "dest.svc.missing"
+msgid "Fill in {label}."
+msgstr ""
+
+#. The ? beside a notification's Priority. {names}: services, separated by commas.
+msgctxt "edit.js1.prio.quiet"
+msgid "{names}: Min and Low arrive silently."
+msgstr ""
+
+#. The ? beside a notification's Priority. {names}: services, separated by commas.
+msgctxt "edit.js1.prio.mention"
+msgid "{names}: High and Max mention whoever is set in Mention."
+msgstr ""
+
+#. The ? beside a notification's Priority. {names}: services, separated by commas.
+msgctxt "edit.js1.prio.none"
+msgid "{names}: priorities make no difference."
+msgstr ""
