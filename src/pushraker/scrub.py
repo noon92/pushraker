@@ -113,7 +113,8 @@ _SECRET_WORDS = (r"(?:pass|password|passwd|passphrase|token|tokens|secret|"
                  r"user_key|userkey|user_id|channel_id|recipient|recipients|"
                  r"sender|sn|usn|ssid|essid|chat|pw|pwd|passcode|cred|creds|"
                  r"jwt|discord_user|discord_mention|pushover_user|"
-                 r"pushover_device|remote_host|tailnet|dns_name)")
+                 r"pushover_device|remote_host|tailnet|dns_name|service_user|"
+                 r"service_channel|service_mention)")
 _SECRET_NAME = (r"(?:[A-Za-z0-9]+[_.-])*" + _SECRET_WORDS +
                 r"(?:[_.-][A-Za-z0-9]+)*(?![A-Za-z0-9])")
 JSON_SECRET = re.compile(r'(?i)("' + _SECRET_NAME + r'"\s*:\s*)'
@@ -157,7 +158,8 @@ def _secret_name(name: str) -> bool:
 # Notification addresses Apprise uses: everything after the scheme
 NOTIFY_URL = re.compile(r"(?i)\b(ntfys?|gotifys?|pover|tgram|discord|"
                         r"mailtos?|jsons?|xmls?|forms?|pushover|telegram|"
-                        r"slack|matrixs?|signals?|apprises?)://[^\s\"'<>]+")
+                        r"slack|matrixs?|signals?|apprises?|psvc|pntfy|"
+                        r"discordwh|discorddm)://[^\s\"'<>]+")
 # An address up to its ? or #, and the rest (parts of it may be removed
 # already)
 URL_REST = re.compile(
@@ -674,10 +676,12 @@ def settings_literals(settings: object) -> List[str]:
     for h in s.get("hooks") or []:
         add(h.get("key"), 6)
     for d in s.get("destinations") or []:
-        for key in ("server", "gotify_server", "webhook_url"):
+        for key in ("server", "gotify_server", "webhook_url",
+                    "service_server"):
             host(d.get(key))
         for key in ("topic", "pushover_user", "telegram_chat",
-                    "discord_user", "email_from", "email_to"):
+                    "discord_user", "email_from", "email_to",
+                    "service_user", "service_channel", "service_mention"):
             add(d.get(key))
         for key in ("username", "email_username", "pushover_device"):
             add(d.get(key), 5)

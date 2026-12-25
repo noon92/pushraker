@@ -195,7 +195,8 @@ If the printer has nothing for the value (`mmu` on a printer without an
 MMU, for example), or no custom button has that name, the line changes
 nothing.
 
-Telegram, Discord and Gotify show the buttons as links in the text, and
+Telegram, Discord, Gotify, Slack, Matrix, Signal, Mattermost,
+Rocket.Chat and Pushbullet show the buttons as links in the text, and
 Pushover shows only the first one. A webhook's fields follow the
 drop-downs, but not a button set by a template.
 
