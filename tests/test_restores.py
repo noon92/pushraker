@@ -211,6 +211,36 @@ async def test_export():
               r["notes"])
 
 
+async def test_clock():
+    print("A time of day over the night the clock changes")
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo("Europe/Berlin")
+    except Exception:
+        print("  skipped: no time zones here")
+        return
+    c = await install()
+    real = datetime.datetime
+    for zone, start, want in (
+            ("Europe/Berlin", (2027, 3, 27, 21), "+1d 07:00"),
+            ("Europe/Berlin", (2027, 10, 30, 20), "+1d 05:00"),
+            ("America/New_York", (2027, 3, 14, 3), "+1d 07:00"),
+            ("Europe/Berlin", (2027, 7, 1, 10), "20:00")):
+        at = real(*start, tzinfo=datetime.timezone.utc)
+
+        class Fixed(real):
+            @classmethod
+            def now(cls, tz=None):
+                return at.astimezone(tz)
+        c._zone = lambda zone=zone: ZoneInfo(zone)
+        pn.datetime.datetime = Fixed
+        try:
+            got = c._clock(8 * 3600)
+        finally:
+            pn.datetime.datetime = real
+        check(f"{zone}, 8 hours from {at:%d %b}: as the clock will show",
+              got == want, got)
+
 
 
 async def main():
@@ -222,6 +252,7 @@ async def main():
         await test_two_steps()
         await test_custom_names()
         await test_export()
+        await test_clock()
     finally:
         shutil.rmtree(tp.WORK, ignore_errors=True)
 

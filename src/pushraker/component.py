@@ -10681,8 +10681,12 @@ class PushNotifications:
         tz = self._zone()
         if tz is None:
             return ""
-        now = datetime.datetime.now(tz)
-        at = now + datetime.timedelta(seconds=seconds_from_now)
+        # (added in UTC: on a zone's own times it would be by the clock on
+        # the wall, an hour off over a night the clock changes)
+        utc = datetime.datetime.now(datetime.timezone.utc)
+        now = utc.astimezone(tz)
+        at = (utc + datetime.timedelta(
+            seconds=seconds_from_now)).astimezone(tz)
         days = (at.date() - now.date()).days
         return at.strftime("%H:%M") if days == 0 else \
             f"+{days}d {at.strftime('%H:%M')}"
