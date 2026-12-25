@@ -714,7 +714,21 @@ meant for looking into a notification that arrived late or not at all.
 - **Notifications that are too late to matter.** Status notifications,
   such as **Progress** and **Layer complete**, are dropped if they are
   still unsent 5 minutes after they happened. Faults and **Print
-  complete** are never dropped.
+  complete** are never dropped for that reason.
+- **A destination that can't be reached for a long time.** Each
+  notification is tried as described above, so the later ones wait for
+  the earlier ones. A notification whose turn comes more than 11 minutes
+  after it happened is tried once. At most 50 notifications wait for one
+  destination: when another one comes, the oldest waiting notification
+  that isn't a fault is given up. **Pushraker errors** reports that once,
+  and **Pushraker › History** says so beside the destination for each
+  notification. While 5 or more notifications wait for a destination, a
+  new one is sent to that destination without its picture.
+- **A destination that is changed while a notification waits.** When
+  you correct a destination's address and press **Save & Apply**, a
+  notification that is still being tried goes to the new address at its
+  next attempt. A notification that waits for a destination that was
+  removed or disabled isn't tried again.
 - **Do not disturb.** A destination can have times at which
   notifications are sent to it at a lower priority, only when they
   report a fault or an error, or not at all:
