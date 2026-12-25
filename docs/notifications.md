@@ -555,17 +555,17 @@ Pushraker runs on another computer, while that computer can't reach the
 printer.
 
 - When Pushraker is back, it compares the printer with what Pushraker
-  last sent about the print. A print that paused, resumed, failed, was
-  cancelled or completed in that time gets its notification then. For a
-  print that ended a minute or more before, the notification says how
-  long ago.
+  last sent about the print. A print that started, paused, resumed,
+  failed, was cancelled or completed in that time gets its notification
+  then. For a print that started or ended a minute or more before, the
+  notification says how long ago.
 - **Klipper shutdown** is sent in the same way when the printer's
   firmware (Klipper) shut down in that time.
 - The layers and progress marks that a print passed in that time are
   not sent.
 - Nothing is sent about a print that Pushraker never followed. An
-  example is a printer that is added to Pushraker with a failed print
-  from the day before.
+  example is a printer that is added to Pushraker in the middle of a
+  print, or with a failed print from the day before.
 - If Pushraker was stopped while a notification was being sent, the
   notification is sent again when Pushraker is back. It can then arrive
   twice.
