@@ -573,6 +573,21 @@ class Printer:
         sensors, the console)."""
         return None
 
+    def print_ids(self, status: Dict[str, Dict[str, Any]]
+                  ) -> Dict[str, str]:
+        """The printer's own ids for the print it has (name: id), where it
+        has any beside the job history's: the same ids are the same print,
+        whatever happened in between (pushraker.whichprint). "start": when
+        the printer says that it began (epoch s); a later one is
+        another print's."""
+        return {}
+
+    def print_time_known(self, status: Dict[str, Dict[str, Any]]) -> bool:
+        """Whether print_stats has the whole print's time. False: the
+        printer doesn't say it, and Pushraker didn't see all of the print
+        (a Bambu Lab printer's, joined part-way): then it isn't told."""
+        return True
+
     def fault_there(self, fault: Dict[str, Any],
                     status: Dict[str, Dict[str, Any]]) -> bool:
         """Whether the printer still reports this fault (event.fault: its

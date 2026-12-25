@@ -6,7 +6,7 @@ Object {{ event.object.number }} of {{ event.object.count }}: {{ event.object.na
 ~{{ job.time.remaining }} left{% if job.time.eta and not event.card %}, ETA {{ job.time.eta }}{% endif %}
 {% endif %}
 {% else %}
-Print time: {{ job.time.elapsed|default("0m") }}
+Print time: {{ job.time.elapsed }}
 {# Objects excluded during the print job #}
 {% if job.objects.excluded %}
 {{ job.objects.excluded|plural("1 object", "objects") }} excluded
