@@ -802,6 +802,7 @@ async def test_jobs(bp, bambu, tmp):
     print("print jobs: the messages of an evening")
     from pushraker import extensions as exmod
     from pushraker.standalone import host as hostmod
+    from pushraker import component as pn
     cm = sys.modules[bambu.__name__ + ".client"]
     real = (cm.BambuClient._connect, bp.download, bp.snapshot,
             getattr(cm, "FILE_AGAIN", 0), cm.QUIET_PUSHALL)
@@ -1041,7 +1042,7 @@ async def test_jobs(bp, bambu, tmp):
         check("another print started while disconnected: a job of its own, "
               "and its end has its own name",
               len(c.jobs) == n + 1
-              and c.jobs[-2].status == "interrupted"
+              and c.jobs[-2].status == ""
               and rids(at) == ["complete"]
               and "Other" in str(sent[at][1]), (rids(at), sent[at:], c.jobs[-2].status,
                comp._job_filename, comp._job_active, c._subscribed,
@@ -1058,6 +1059,109 @@ async def test_jobs(bp, bambu, tmp):
         await asyncio.wait_for(c.connected.wait(), 30)
         check("...and the same print after a reconnect: the same job",
               len(c.jobs) == n and c.jobs[-1].status == "in_progress")
+
+        # What happened while it couldn't be reached for an hour
+        reload = comp._reload
+
+        async def reloaded(*a, **k):
+            got = await reload(*a, **k)
+            rows()
+            return got
+        comp._reload = reloaded
+
+        async def away(minutes, **kw):
+            c._heard_at -= minutes * 60
+            link.clear()
+            c._dropped.set()
+            await until(lambda: not c.connected.is_set())
+            full.update(kw)
+            link.set()
+            await asyncio.wait_for(c.connected.wait(), 40)
+            await until(lambda: c._subscribed)
+            await asyncio.sleep(1.)
+            rows()
+
+        def body(x):
+            return x[1]() if callable(x[1]) else x[1]
+
+        async def begin(name, pct=0, **kw):
+            await feed(.6, gcode_state="PREPARE", subtask_name=name,
+                       gcode_file=name + ".gcode.3mf", **dict(fresh, **kw))
+            await feed(.3, gcode_state="RUNNING", layer_num=pct // 2,
+                       mc_percent=pct, mc_remaining_time=1)
+        await begin("H", 98)
+        at = len(sent)
+        await away(300, gcode_state="FINISH", mc_percent=100, layer_num=75,
+                   gcode_file="", print_type="idle", mc_remaining_time=0)
+        j = c.jobs[-1].record(time.time())
+        check("a print that ended while the printer couldn't be reached: "
+              "told without a time it took or a time it ended",
+              rids(at) == ["complete"] and "Print time" not in body(sent[at])
+              and "Ended while" in body(sent[at])
+              and sent[at][2]["ended_ago"] == "", sent[at:])
+        check("...and counted with no more than was left of it",
+              j["end_time"] is None and j["print_duration"] < 70, j)
+        await begin("I", 50)
+        at = len(sent)
+        await away(0, gcode_state="FINISH", mc_percent=100, gcode_file="")
+        check("a drop of moments: its print time is told",
+              rids(at) == ["complete"] and "Ended 0m ago" in body(sent[at])
+              and c.jobs[-1].whole, sent[at:])
+
+        await begin("J", 90)
+        at, n = len(sent), len(c.jobs)
+        first = comp._print["id"]
+        await away(60, gcode_state="RUNNING", mc_percent=10, layer_num=5,
+                   mc_remaining_time=9)
+        check("the same file sent again over the network meanwhile: another "
+              "print, and nothing said of how the first ended",
+              len(c.jobs) == n + 1 and rids(at) == []
+              and comp._print["id"] != first, (sent[at:], len(c.jobs) - n))
+        await feed(.2, layer_num=40, mc_percent=55)
+        await feed(.5, gcode_state="FINISH", mc_percent=100, gcode_file="")
+        check("...its own progress is told, and its end without a print "
+              "time (its start wasn't seen)",
+              rids(at) == ["progress_50", "complete"]
+              and "Print time" not in body(sent[-1]), sent[at:])
+
+        await begin("K", 60, task_id="71", subtask_id="72")
+        at = len(sent)
+        await away(60, gcode_state="FINISH", mc_percent=100, layer_num=75,
+                   task_id="81", subtask_id="82", gcode_file="",
+                   subtask_name="L")
+        check("another print that is over too: only that one is told, "
+              "nothing of the first", rids(at) == ["complete"]
+              and c.jobs[-2].status == "" and c.jobs[-1].whole is False,
+              sent[at:])
+
+        # Pushraker restarts in the middle of a muted print
+        for kw, pct, same in (({}, 62, True), ({}, 10, False), (dict(
+                task_id="91", subtask_id="92"), 62, True)):
+            await begin("M", 60, **kw)
+            comp._mute_set(True)
+            comp._print_seen = 0.
+            comp._print_saved = -1e9
+            await feed(.3, mc_percent=61)
+            key = comp._mute["key"]
+            kept = pn.whichprint.load(comp._print_path)
+            # (started afresh: the connector knows of no print before this)
+            c.jobs, c._state = [], ""
+            comp._job_active, comp._print = False, kept
+            comp._mute = pn.mutemod.load(comp._mute_path)
+            await away(0, mc_percent=pct, layer_num=pct // 2)
+            check("Pushraker restarted in a muted print: " + (
+                "still muted" if same else "another print of the same file, "
+                "less far: not muted") + (", by its ids" if kw else ""),
+                (comp._mute["key"] == key) is same
+                and comp._mute["muted"] is same, (comp._mute, kept,
+                                                  comp._print))
+            comp._mute_set(False)
+            at = len(sent)
+            await feed(.5, gcode_state="FINISH", mc_percent=100,
+                       gcode_file="")
+            check("...and its end has no print time",
+                  rids(at) == ["complete"]
+                  and "Print time" not in body(sent[at]), sent[at:])
 
         # A printer that has gone quiet
         await asyncio.sleep(.5)
@@ -1095,6 +1199,29 @@ def test_pause_and_ams(bp, bambu):
           and why(stg_cur=17)[0] == "Front cover falling"
           and why(stg_cur=0, print_error=0x12008006)[1] == "print_error",
           (why(stg_cur=16), why(stg_cur=17)))
+    check("a pause in another stage with no error: no reason made up",
+          why(stg_cur=4) is None and why(stg_cur=255) is None,
+          why(stg_cur=4))
+    with open(os.path.join(FIX, "bambu-a1mini-cube.jsonl")) as f:
+        prints = [json.loads(x)["msg"].get("print") for x in f]
+    prints = [p for p in prints if isinstance(p, dict)]
+    whole = [len(p) for p in prints if client._full_status(p)]
+    check("a real print: only the answers with everything are taken for "
+          "that, not a change of state", len(whole) == 4
+          and min(whole) > 60, whole)
+    c = client.BambuClient("bambu://127.0.0.1", username=SERIAL,
+                           password=CODE)
+    c.connected.set()
+    reasons, was = [], None
+    for p in prints:
+        c._report({"print": p})
+        b = c._status()["bambu"]
+        if b["gcode_state"] != was and b["gcode_state"] == "PAUSE":
+            got = pr.pause_reason({"bambu": b})
+            reasons.append(got and got[1])
+        was = b["gcode_state"]
+    check("...its failed load: the error, then a pause of the printer's own "
+          "with no reason", reasons == ["print_error", None], reasons)
     check("...one that came with the pause is",
           why(stg_cur=16, pause_hms=[old])[1] == "hms")
     c = client.BambuClient("bambu://127.0.0.1", username=SERIAL,
