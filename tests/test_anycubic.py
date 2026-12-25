@@ -497,7 +497,8 @@ async def test_missed(tmp):
                        curr_layer=3)
             await away(another)
             await w.told("x", "x", after=2.)
-            got = sorted((t.lower(), b) for t, b in w.last)
+            got = sorted(((t.lower(), b) for t, b in w.last),
+                         key=lambda x: "started" in x[0])
             check(f"{name}: another print by now: that one is told of; and "
                   "of the first that how it ended isn't known", len(got) == 2
                   and "error" in got[0][0] and "cube" in got[0][1]

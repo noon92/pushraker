@@ -1435,8 +1435,8 @@ function pickChanged(user) {
     setKind(KINDS[f.kind] ? f.kind : '');
     if (f.kind === 'bambu') { el('hm-serial').value = f.serial || ''; el('hm-code').focus(); }
     if (f.login) el('hm-auth').open = true;
-    // Ready to add: the button glows
-    if (user) pulse(el('hm-add'));
+    // Ready to add: the button glows (not while its LAN mode is off)
+    if (user && !(f.kind === 'anycubic' && !f.lan)) pulse(el('hm-add'));
 }
 el('hm-pick').onchange = () => {
     if (el('hm-pick').value === 'range') {
