@@ -3555,7 +3555,7 @@ msgstr "yInuQQo'"
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.tip"
-msgid "At the times set here, notifications to this destination are sent at a lower priority or not sent, never later. The times are in the printer's time zone."
+msgid "At the times set here, notifications to this destination are sent at a lower priority, or not at all. What isn't sent isn't sent later either. The times are in the printer's time zone."
 msgstr "poHmeyvam, ghochvamDaq ghuHmoHwI'mey potlh patlh nup ngeHlu' pagh ngeHlu'be'; ghIq not ngeHlu'. prIntervaD poH mIch lo'lu'."
 
 #. Read out by screen readers: the round ? button beside \"Do not disturb\".
@@ -20833,7 +20833,7 @@ msgstr "naDev {names} pong ghajbogh leQ le' tu'lu'be': motlh lo'lu'."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.set.import.marks"
-msgid "The file doesn't have its percentages: the ones set here stay."
+msgid "The file doesn't say the Progress percentages: the ones set here stay."
 msgstr "teywI'Daq vatlhvI'mey tu'lu'be': naDev vatlhvI'mey polta'."
 
 #. A line in the window Import, about the file of one notification: {name} is a notification's name.
@@ -21416,7 +21416,7 @@ msgstr "yevtaH"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.cmp.progress.error"
-msgid "❌ {name} stopped by an error"
+msgid "❌ {name} print stopped by an error"
 msgstr "❌ {name}: mevmoHpu' Qagh"
 
 #. Title of the Progress message that updates itself, once the print is over and it isn't known how it ended. {name} is the printer's name.
@@ -23141,21 +23141,21 @@ msgstr "qImmoHlu'bogh ghot"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.mention.slack.tip"
-msgid "High and max priority mention this member ID, here, channel or everyone. Slack alerts phones for mentions only, unless told otherwise."
+msgid "High and max priority mention whoever is entered here: a member ID, or the word here, channel or everyone. Slack alerts phones for mentions only, unless told otherwise."
 msgstr "jenchugh pagh jenqu'chugh potlh patlh, ghotvam mI', here, channel, everyone ghap qImmoH. qImmoHlu'chugh neH ghum Slack ghogh HablI', latlh Dara'be'chugh."
 
 #. A destination's tab: the ? beside a box. The words here, channel and all are typed as they are.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.mention.mattermost.tip"
-msgid "High and max priority mention this username, here, channel or all."
+msgid "High and max priority mention whoever is entered here: a username, or the word here, channel or all."
 msgstr "jenchugh pagh jenqu'chugh potlh patlh, lo'wI' pongvam, here, channel, all ghap qImmoH."
 
 #. A destination's tab: the ? beside a box. The words here and all are typed as they are.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.mention.rocketchat.tip"
-msgid "High and max priority mention this username, here or all."
+msgid "High and max priority mention whoever is entered here: a username, or the word here or all."
 msgstr "jenchugh pagh jenqu'chugh potlh patlh, lo'wI' pongvam, here, all ghap qImmoH."
 
 #. A destination's tab, in red under its type: a limit of the service.
@@ -23330,7 +23330,7 @@ msgstr "Qagh ngoqmey tamHa'moH"
 # Machine translated.
 #, fuzzy
 msgctxt "gen.mute_codes.tip"
-msgid "Faults with these codes send no notification of their own. A pause or cancel a muted code causes is still sent. Separate codes with commas."
+msgid "Faults with these codes send no notification of their own. If a muted code pauses or cancels the print, that is still sent. Separate codes with commas."
 msgstr "ngoqmeyvam ghajbogh Qaghmey: QIn ngeHbe'. yev pagh mev chenmoHghach 'e' qaSmoHchugh ngoq, QIn ngeHlu'taH. ngoqmey chevmeH ',' yIlo'."
 
 #. A printer's General tab: what a screen reader says for the ? button beside "Mute error codes".
