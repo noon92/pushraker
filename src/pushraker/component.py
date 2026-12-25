@@ -16594,6 +16594,9 @@ class PushNotifications:
         if not self._on_printer:
             return
         await asyncio.sleep(selfupdate.AUTO_FIRST)
+        # (by now the installer has written why)
+        self.update_taken_back()
+        selfupdate.forget_tried()
         while True:
             if selfupdate.auto:
                 try:
@@ -16609,6 +16612,16 @@ class PushNotifications:
                     logging.info("[pushraker] plugin update check: %s",
                                  i18n.in_english(e))
             await asyncio.sleep(selfupdate.AUTO_EVERY)
+
+    def update_taken_back(self) -> bool:
+        """An update that didn't work was taken back, and the version
+        before runs (selfupdate.taken_back): said once, as a Pushraker
+        error. False: nothing to say, or not by this printer."""
+        what, why = selfupdate.taken_back()
+        if not what or ERROR_ROW not in self.rows:
+            return False
+        self._pushraker_error(what, why, key="update")
+        return True
 
     async def pushraker_update(self, info: Dict[str, Any]) -> bool:
         """Pushraker updates: a newer release than this one, not notified

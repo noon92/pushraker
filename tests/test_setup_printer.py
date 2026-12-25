@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -167,6 +168,85 @@ async def test_installer_stops():
         check("...again", got == 200, got)
         await ended()
     selfupdate._installer = None
+
+
+async def test_taken_back():
+    print("An update that was taken back: a Pushraker error says so")
+    d = tempfile.mkdtemp()
+    data = os.path.join(d, "data")
+    os.makedirs(data)
+    kept = {n: getattr(selfupdate, n) for n in (
+        "auto_file", "notified_file", "closed_file", "tried_file", "tried",
+        "failed", "_undone", "auto", "closed")}
+
+    def state(word):
+        with open(os.path.join(d, "update-state"), "w") as f:
+            f.write(word)
+
+    async def started(version="0.5.0", error_on=True):
+        """What a start of this version sends."""
+        _server, c, log = rc.mk(["pushraker_error"] if error_on
+                                else ["complete"])
+        pn._ERRORS_SEEN.clear()
+        with patched(selfupdate, __version__=version, AUTO_FIRST=0.,
+                     installer_dir=lambda pkg=None: d, _installer=None), \
+                patched(pn, __version__=version):
+            selfupdate.load_auto(data)
+            selfupdate.auto = False
+            loop = asyncio.ensure_future(c._update_loop())
+            await asyncio.sleep(.3)
+            loop.cancel()
+        return [e["body"] for e in log]
+    script = b"print('\xe2\x9a\xa0\xef\xb8\x8f  Pushraker 0.5.1 didn\\'t "\
+        b"work. The version before is back, and running.')"
+    try:
+        with patched(selfupdate, installer_dir=lambda pkg=None: d,
+                     last={"latest": "0.5.1", "security": True},
+                     _installer=None):
+            selfupdate.load_auto(data)
+            selfupdate._start_installer(
+                "0.5.1", lambda url, timeout=None: io.BytesIO(script))
+            selfupdate._installer.wait()
+        state("trying")
+        got = await started("0.5.1")
+        check("the new version, starting: nothing said", got == [], got)
+        state("failed")
+        got = await started()
+        check("the version before, back: says that the security update "
+              "didn't work, and why", len(got) == 1 and
+              "The security update to 0.5.1 didn't work, so 0.5.0 is back: "
+              "Pushraker 0.5.1 didn't work." in got[0]
+              and "running.." not in got[0], got)
+        got = await started()
+        check("...once: not at the next start", got == [], got)
+        # One that never got as far as a start (its download failed)
+        state("")
+        with open(os.path.join(data, "update_tried"), "w") as f:
+            f.write("0.5.2\n")
+        got = await started()
+        check("an update that changed nothing: nothing said, then or later",
+              got == [] and not os.path.exists(
+                  os.path.join(data, "update_tried")), got)
+        # Standalone: by the first printer that has Pushraker errors on
+        from pushraker.standalone import host as hostmod
+        said = []
+
+        def printer(name, on):
+            return types.SimpleNamespace(
+                display_name=lambda: name, component=types.SimpleNamespace(
+                    update_taken_back=lambda: on and not said.append(name)))
+        me = types.SimpleNamespace(printers={
+            "c": printer("C", True), "b": printer("b", True),
+            "a": printer("A", False)})
+        with patched(hostmod, TAKEN_BACK_AFTER=0.):
+            loop = asyncio.ensure_future(
+                hostmod.Host._update_loop(me))
+            await asyncio.sleep(.1)
+            loop.cancel()
+        check("standalone: one printer says it", said == ["b"], said)
+    finally:
+        for n, v in kept.items():
+            setattr(selfupdate, n, v)
 
 
 async def test_restart_fails():
