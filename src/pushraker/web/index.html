@@ -714,6 +714,11 @@
     .nt-crow code { font-size: 11px; }
     .nt-gone .nt-name { text-decoration: line-through; opacity: .6; }
     .nt-add td { padding-top: 10px; }
+    /* What Import… says: beside the button, under both on a phone */
+    @media (max-width: 700px) {
+        .nt-table .nt-add td { flex-wrap: wrap; }
+        #nt-import-said:not(:empty) { flex: 1 1 100%; }
+    }
     .nt-add .nt-data-btn { margin-block: 0 6px; margin-inline: 0 6px; }   /* apart, also when they wrap */
     tr.nt-topic-bad, tr.nt-bad { outline: 2px solid var(--error); outline-offset: -2px; }
     input.nt-bad, select.nt-bad, input.nt-live-bad, select.nt-live-bad,
@@ -3051,7 +3056,7 @@ window.Restore = {
                 <td class="nt-c nt-col-push" data-st="c:${id}"></td>
             </tr>`;
         }).join('') + (customsKept().length < max
-            ? '<tr class="nt-add"><td colspan="3"><button type="button" class="btn btn-secondary nt-data-btn" id="nt-add-custom">' + TH('custom.js1.add') + '</button> <button type="button" class="btn btn-secondary nt-data-btn" id="nt-import-custom">' + TH('custom.js1.import') + '</button></td></tr>' : '');
+            ? '<tr class="nt-add"><td colspan="3"><button type="button" class="btn btn-secondary nt-data-btn" id="nt-add-custom">' + TH('custom.js1.add') + '</button> <button type="button" class="btn btn-secondary nt-data-btn" id="nt-import-custom">' + TH('custom.js1.import') + '</button> <span class="bk-status" id="nt-import-said" role="status"></span></td></tr>' : '');
         const rows = el('nt-crows');
         nameRows(rows);
         stFill(rows);
@@ -3065,7 +3070,7 @@ window.Restore = {
             setTimeout(markDirty, 0);
         }; });
         // Import…: a notification file (or a backup), as Restore / Import… on General
-        if (el('nt-import-custom')) el('nt-import-custom').onclick = e => { e.preventDefault(); el('bk-restore').click(); };
+        if (el('nt-import-custom')) el('nt-import-custom').onclick = e => { e.preventDefault(); bkPick(); };
         if (el('nt-add-custom')) el('nt-add-custom').onclick = e => {
             e.preventDefault();
             draft = Object.assign({ _id: ++customSeq, _saved: null, name: '' }, JSON.parse(JSON.stringify(state.meta.custom_default)));
@@ -9342,7 +9347,15 @@ window.Restore = {
     const bkMenu = el('bk-menu');
     let bkHow = '', bkIn = null;
     // bad: what went wrong (red)
-    const bkSay = (t, bad) => { el('bk-status').textContent = t; el('bk-status').classList.toggle('err', !!bad); };
+    // Said where the user is: beside the button on General, beside Import…
+    // on Custom notifications, else by Save & Apply, which every tab has
+    const bkSay = (t, bad) => {
+        const all = [el('bk-status'), el('nt-import-said')].filter(Boolean);
+        const at = all.find(n => n.offsetParent) || el('pr-status');
+        all.forEach(n => { n.textContent = ''; });
+        at.textContent = t;
+        if (at !== el('pr-status')) at.classList.toggle('err', !!bad);
+    };
     const BK_SA = Array.isArray(window.PUSHRAKER_PRINTERS);
     const bkMe = () => BK_SA ? window.PUSHRAKER_PRINTER : '';
     const bkPrinters = () => BK_SA
@@ -10173,11 +10186,13 @@ window.Restore = {
         el('rs-modal').classList.remove('open');
         bkDone(T('reset.js2.complete'), lines, go);
     };
-    el('bk-restore').onclick = () => {
-        // (said before a file is picked and its choices made, not after)
-        if (dirtyPrinters().length) { bkSay(T('backup.js2.unsaved'), true); return; }
-        if (state) { el('bk-file').value = ''; el('bk-file').click(); }
-    };
+    function bkPick() {
+        if (!state) return;
+        bkSay('');
+        el('bk-file').value = '';
+        el('bk-file').click();
+    }
+    el('bk-restore').onclick = bkPick;
     el('bk-file').onchange = async () => {
         const f = el('bk-file').files[0];
         if (!f) return;
@@ -10241,6 +10256,9 @@ window.Restore = {
             bkSay(T('backup.js2.cant.what', { file: f.name }), true);
             return;
         }
+        // (a restore reloads the page; a notification above goes in beside
+        // what is unsaved. Said before the choices are made, not after)
+        if (dirtyPrinters().length) { bkSay(T('backup.js2.unsaved'), true); return; }
         let rd;
         try {
             rd = await bkApi(bkMe(), { how: 'read', backup: data });
