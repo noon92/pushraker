@@ -15,7 +15,7 @@ Each printer has its own page with the steps:
 | [Snapmaker U1](printers/snapmaker-u1.md) | Built into the extended firmware, or added with Bespok3d on the stock firmware |
 | [Creality Hi](printers/creality-hi.md) | One command over SSH |
 | [Qidi Q2](printers/qidi-q2.md) | With pip, or one command over SSH |
-| [Flashforge AD5X, Adventurer 5M, Creator 5](printers/flashforge.md) | As a plugin of the Zmod or Kiln OS firmware, with pip, or one command over SSH |
+| [Flashforge AD5X, Adventurer 5M, Creator 5](printers/flashforge.md) | As a plugin of the Zmod or Kiln OS firmware, with pip (Zmod only), or one command over SSH |
 | [FLSUN T1, T1 Pro](printers/flsun-t1.md) | As a plugin, with pip, or one command over SSH |
 | [Elegoo Neptune 4 Pro, Plus, Max](printers/elegoo-neptune-4.md) | With pip, or one command over SSH |
 | [Bambu Lab A1, A1 mini, P1, X1, H2, X2D, P2S](printers/bambu-lab.md) | Standalone only |
