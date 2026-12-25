@@ -42,5 +42,8 @@ try:
     bad += lost
 except ImportError:
     print("  (pyflakes isn't installed: names not checked)")
+    if os.environ.get("CI"):
+        bad.append("pyflakes")
+        print("  FAIL  skipped in CI")
 print(f"\n{2 - bool(bad)} passed, {len(bad)} failed")
 sys.exit(1 if bad else 0)

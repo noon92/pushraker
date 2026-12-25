@@ -1125,6 +1125,8 @@ def test_note_buttons(pg, errors):
                    printer_url="http://192.168.1.5/")
         res["meta"].update(
             camera_auto="http://192.168.1.5/webcam/", mmu_ui="MMU",
+            # (there once the printer's address is known)
+            mute_url="http://192.168.1.5/server/pushraker/mute",
             mmu_link={"plugin": "bmcu", "name": "MMU", "typed": "",
                       "default": mmu})
         res["buttons"] = {"slots": [{"kind": "ui"}, {"kind": "camera"},
@@ -1203,7 +1205,7 @@ def test_note_buttons(pg, errors):
     check("...a drop-down: Default, what this printer has (no Spoolman "
           "here), the custom buttons, None", opts == [
               "Default", "Web UI", "Live Camera", "MFG error page", "MMU",
-              "Shop cam", "None"], opts)
+              "Mute this print", "Shop cam", "None"], opts)
     choose(2, "mmu")
     choose(0, "custom:c1")
     choose(1, "none")

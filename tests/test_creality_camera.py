@@ -11,6 +11,7 @@ last self-contained frame of an H.264 stream decodes.
   python3 tests/test_creality_camera.py
 """
 
+import contextlib
 import os
 import shutil
 import stat
@@ -119,6 +120,23 @@ class FakeStream:
             pass
 
 
+@contextlib.contextmanager
+def long_waits(**names):
+    """The harness's own waits made so long that "at once" can't be taken
+    for one of them, however busy this computer is: 60 s, or as given."""
+    had = {n: getattr(creality, n) for n in names}
+    for n, v in names.items():
+        setattr(creality, n, v)
+    try:
+        yield
+    finally:
+        for n, v in had.items():
+            setattr(creality, n, v)
+
+
+AT_ONCE = 20.       # (seconds; the waits are 60 then)
+
+
 def run_stream_tests(c, work, tl, calls, refer_switch, cap):
     """The live stream first; `capture 0` only when it gives nothing."""
     sockdir = tempfile.mkdtemp(dir="/tmp", prefix="crs")
@@ -149,15 +167,18 @@ def run_stream_tests(c, work, tl, calls, refer_switch, cap):
                                frame(b"UDS"), pframe(b"P03")])
         fresh()
         t0 = time.monotonic()
-        data, why = c.snapshot("camera", {"state": "printing"})
+        with long_waits(LAYER_HOLD=60., FRAME_WAIT=60., STREAM_LIMIT=60.):
+            data, why = c.snapshot("camera", {"state": "printing"})
         took = time.monotonic() - t0
         check("live stream: its keyframe, nothing written, no capture",
               data == b"\xff\xd8\xffUDS" and untouched(), (data, why))
         check("...at once, also printing (no wait for Creality's frame)",
-              took < 0.8, took)
+              took < AT_ONCE, took)
         check("...a fresh picture: no age", getattr(data, "taken", None)
               is None)
-        time.sleep(0.3)
+        end = time.monotonic() + AT_ONCE
+        while not fs.closed_by_client and time.monotonic() < end:
+            time.sleep(0.05)
         check("...the connection closed again (the server's next send "
               "fails)", fs.closed_by_client == 1, fs.closed_by_client)
         # After a print, during Creality's video: still the stream, no wait
@@ -167,13 +188,15 @@ def run_stream_tests(c, work, tl, calls, refer_switch, cap):
             f.write(b"/usr/bin/ffmpeg\x00-i\x00" + tl.encode() + b"\x00")
         fresh()
         t0 = time.monotonic()
-        data, why = c.snapshot("camera", {"state": "complete",
-                                          "since_end": 0.5})
+        with long_waits(ASSEMBLY_DUE=60., ASSEMBLY_MAX=60.,
+                        STREAM_LIMIT=60.):
+            data, why = c.snapshot("camera", {"state": "complete",
+                                              "since_end": 0.5})
         took = time.monotonic() - t0
         shutil.rmtree(d)
         check("...just after a print, the video being made: the stream at "
               "once, the file untouched", data == b"\xff\xd8\xffUDS"
-              and took < 0.8 and untouched(), (data, took))
+              and took < AT_ONCE and untouched(), (data, took))
         fs.close()
 
         # A slow sender: the keyframe in pieces, within the limit
@@ -208,11 +231,12 @@ def run_stream_tests(c, work, tl, calls, refer_switch, cap):
         fs = FakeStream(path, [], refuse=True)
         fresh()
         t0 = time.monotonic()
-        data, why = c.snapshot("camera", {"state": "standby",
-                                          "since_end": None})
+        with long_waits(STREAM_LIMIT=60.):
+            data, why = c.snapshot("camera", {"state": "standby",
+                                              "since_end": None})
         took = time.monotonic() - t0
         check("refused (6 clients): the capture fallback, quickly",
-              data == b"\xff\xd8\xffNEW" and took < 1.0 and fs.clients == 1,
+              data == b"\xff\xd8\xffNEW" and took < AT_ONCE and fs.clients == 1,
               (data, took, fs.clients))
         fs.close()
 
@@ -408,11 +432,11 @@ else:
     st["virtual_sdcard"]["layer"] = 5
     c.adjust_status({"virtual_sdcard": {"layer": 5}}, st)
     t0 = time.monotonic()
-    data, why = c.snapshot("camera", {"state": "printing"})
+    with long_waits(FRAME_WAIT=60.):
+        data, why = c.snapshot("camera", {"state": "printing"})
     took = time.monotonic() - t0
     check("a layer just changed: ours waits until LAYER_HOLD after it",
-          creality.LAYER_HOLD - 0.1 <= took < creality.FRAME_WAIT + 1,
-          took)
+          creality.LAYER_HOLD - 0.1 <= took < AT_ONCE, took)
     check("...then a fresh frame, the file restored",
           data == b"\xff\xd8\xffNEW" and untouched(), (data, why))
     c._layer_changed -= 100
@@ -520,18 +544,22 @@ else:
     check("...the file restored exactly", end_untouched())
     end_file()
     t0 = time.monotonic()
-    data, why = c.snapshot("camera", {"state": "complete", "since_end": 0.2})
+    with long_waits(ASSEMBLY_MAX=60.):
+        data, why = c.snapshot("camera", {"state": "complete",
+                                          "since_end": 0.2})
     took = time.monotonic() - t0
     check("...no video made within ASSEMBLY_DUE (timelapse empty, say): "
           "a fresh frame after it", data == b"\xff\xd8\xffNEW"
-          and creality.ASSEMBLY_DUE - 0.4 <= took
-          < creality.ASSEMBLY_DUE + 1.5 and end_untouched(), (data, took))
+          and creality.ASSEMBLY_DUE - 0.4 <= took < AT_ONCE
+          and end_untouched(), (data, took))
     end_file()
     t0 = time.monotonic()
-    data, why = c.snapshot("camera", {"state": "complete", "since_end": 30.})
+    with long_waits(ASSEMBLY_DUE=25., ASSEMBLY_MAX=60.):
+        data, why = c.snapshot("camera", {"state": "complete",
+                                          "since_end": 30.})
     took = time.monotonic() - t0
     check("...later on (the video made by then): a fresh frame at once",
-          data == b"\xff\xd8\xffNEW" and took < 1.5 and end_untouched(),
+          data == b"\xff\xd8\xffNEW" and took < AT_ONCE and end_untouched(),
           (data, took))
     end_file()
     data, why = c.snapshot("camera", {"state": "standby", "since_end": None})
@@ -562,10 +590,13 @@ else:
     refer_switch(0)
     end_file()
     t0 = time.monotonic()
-    data, why = c.snapshot("camera", {"state": "complete", "since_end": 0.1})
+    with long_waits(ASSEMBLY_DUE=60., ASSEMBLY_MAX=60.):
+        data, why = c.snapshot("camera", {"state": "complete",
+                                          "since_end": 0.1})
+    took = time.monotonic() - t0
     check("...timelapse off: no wait for a video", data ==
-          b"\xff\xd8\xffNEW" and time.monotonic() - t0 < 1.5
-          and end_untouched(), (data, why))
+          b"\xff\xd8\xffNEW" and took < AT_ONCE
+          and end_untouched(), (data, why, took))
     os.remove(tl)
     os.remove(calls)
     data, why = c.snapshot("camera", {"state": "complete",

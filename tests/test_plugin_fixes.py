@@ -276,17 +276,22 @@ async def test_no_answer():
         looks.append(1)
     c._custom_check = note
     c._ready_once = True
-    with mock.patch.object(pn, "CUSTOM_INTERVAL", 0.01):
+    turns = []
+    # (never more often than every 0.2 s by itself)
+    with mock.patch.object(c, "_custom_sleep",
+                           lambda: turns.append(1) or 0.01):
         for state in ("startup", "ready"):
             looks.clear()
-            with mock.patch.object(pn.compat, "_klippy_state",
+            turns.clear()
+            with mock.patch.object(pn.compat, "klippy_state",
                                    lambda _s, state=state: state):
                 task = asyncio.ensure_future(c._custom_watch())
-                await asyncio.sleep(0.1)
+                await tp.came(lambda: len(turns) > 5)
                 task.cancel()
             check(f"Klipper {state}: " + ("looked at" if state == "ready"
                                           else "not looked at"),
-                  bool(looks) == (state == "ready"), looks)
+                  len(turns) > 5 and bool(looks) == (state == "ready"),
+                  (looks, turns))
     done(c)
 
 

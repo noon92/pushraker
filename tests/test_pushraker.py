@@ -433,6 +433,14 @@ async def start_job(server, filename="Benchy.gcode"):
         JobEvent.STARTED, {}, STATE["print_stats"])
 
 
+async def came(cond, limit=20.):
+    """Until it's so, for at most `limit` seconds: on a busy computer what
+    takes a moment takes longer. The check after it is what says."""
+    end = time.monotonic() + limit
+    while not cond() and time.monotonic() < end:
+        await asyncio.sleep(0.02)
+
+
 def push_dest(provider="ntfy", **kw):
     """Settings with one push destination (and nothing else to send to)."""
     return [dict(pn.cfgmod.new_destination(provider, "push"), **kw)]
@@ -1467,7 +1475,7 @@ async def test_discord_status_card():
     check("{% set send = false %}: the notification isn't sent",
           len(Payloads.posted) == before, Payloads.posted[before:])
     check("...nor counted as sent (pushraker.<it>.count, fired, last)",
-          was_sent is False
+          was_sent is pn.REFUSED and not was_sent
           and json.dumps(c._sent, sort_keys=True, default=str) == counted,
           (was_sent, c._sent))
     # The text sent with the card is rendered with event.card, so it can
@@ -7018,10 +7026,11 @@ async def test_chamber():
     log, c = await setup({DB: {"temperature": 25, "target": 0},
                           "dragonbreath": {"connected": True, "fault": False}})
     await upd(c, db={"temperature": 30, "target": 45})
-    await asyncio.sleep(0.3)       # the wait counts after CHAMBER_WAIT_MIN
+    await came(lambda: log)        # the wait counts after CHAMBER_WAIT_MIN
     await upd(c, db={"temperature": 38})
     await upd(c, db={"temperature": 41})
     await upd(c, layer=1, db={"temperature": 42})
+    await came(lambda: len(log) > 1)
     await asyncio.sleep(0.4)
     check("waiting, then reached when the first layer starts within 5 °C",
           out(log) == [("🌡️ U1 waiting for chamber temperature",
@@ -7036,6 +7045,7 @@ async def test_chamber():
     await upd(c, layer=2, dragonbreath={"fault": True,
                                          "fault_reason": "PTC element over-temp"})
     await upd(c, layer=3, dragonbreath={"connected": False})
+    await came(lambda: len(log) > 1)
     await asyncio.sleep(0.4)
     check("a fault while printing (once), and losing DragonBreath",
           out(log) == [("⚠️ U1 chamber heater fault",
@@ -7067,6 +7077,7 @@ async def test_chamber():
     await idle(dragonbreath={"fault": True, "fault_reason": "PTC element "
                                                             "over-temp"})
     await idle(dragonbreath={"connected": False})
+    await came(lambda: len(log) > 1)
     await asyncio.sleep(0.4)
     check("not printing: a fault (once), and losing it while it heats; "
           "not losing it while it's off",
@@ -7083,13 +7094,15 @@ async def test_chamber():
                           "dragonbreath": {"connected": True, "fault": False}})
     nc_mod.CHAMBER_STALL_TIME = 0.1
     await upd(c, db={"temperature": 33, "target": 45})
-    await asyncio.sleep(0.3)
+    await came(lambda: log)
+    await asyncio.sleep(0.1)
     await upd(c, db={"temperature": 33.5})
-    await asyncio.sleep(0.15)
+    await came(lambda: len(log) > 1)
     await upd(c, db={"temperature": 33.6})
     await upd(c, db={"temperature": 33.6})
     await upd(c, dragonbreath={"fault": True, "fault_reason": "chamber over-temp"})
     await upd(c, layer=1, db={"temperature": 34})
+    await came(lambda: len(log) > 3)
     await asyncio.sleep(0.4)
     nc_mod.CHAMBER_STALL_TIME = 600.
     bodies = [b for _t, b in out(log)]
@@ -7118,10 +7131,11 @@ async def test_chamber():
             "machine_state_manager": {"main_state": 1, "action_code": 0}})
         await upd(c, machine_state_manager={"action_code": 3},
                   cav={"temperature": 32})
-        await asyncio.sleep(0.4)   # minutes apart on a printer
+        await came(lambda: log)    # minutes apart on a printer
         await upd(c, cav={"temperature": final})
         await upd(c, machine_state_manager={"action_code": 0})
         await upd(c, layer=1)
+        await came(lambda: len(log) > 1)
         await asyncio.sleep(0.4)
         check(f"Snapmaker's chamber wait ending at {final} °C",
               [t for t, _b in out(log)] == [
@@ -8206,7 +8220,7 @@ async def test_print_by_object():
     with open(os.path.join(GCODES, "Benchy.gcode"), "w") as f:
         f.write("; gcode\n" + tail.replace("by object", "by layer"))
 
-    async def run(filename, mode):
+    async def run(filename, mode, sends):
         log = []
         ntfy = FakeService(log, "ntfy")
         server, c = make({"first_layer_objects": mode},
@@ -8232,10 +8246,11 @@ async def test_print_by_object():
                      "exclude_object": {"current_object": obj}}, 0)
             await c._on_status_update(
                 {"exclude_object": {"current_object": None}}, 0)
-        await asyncio.sleep(0.3)
+        await came(lambda: len(log) >= sends)
+        await asyncio.sleep(0.3)       # (and nothing more)
         return c, [(e["title"].split(" ", 2)[2], e["body"]) for e in log]
 
-    c, sent = await run("Assembly.gcode", "each")
+    c, sent = await run("Assembly.gcode", "each", 6)
     check("by-object print job is recognised", c._by_object)
     check("first layer started: once, when layer 1 begins",
           [t for t, _ in sent if t == "first layer started"]
@@ -8250,11 +8265,11 @@ async def test_print_by_object():
           and "Object 2 of 3" in done[1], done)
     check("object complete says how long is left",
           done and "left" in done[0], done[:1])
-    c, sent = await run("Assembly.gcode", "once")
+    c, sent = await run("Assembly.gcode", "once", 4)
     check("or once per print job",
           [t for t, _ in sent if t.startswith("2nd")] == ["2nd layer complete"]
           and len([t for t, _ in sent if t == "object complete"]) == 2)
-    c, sent = await run("Benchy.gcode", "each")
+    c, sent = await run("Benchy.gcode", "each", 2)
     check("a by-layer print job ignores the object markers",
           not c._by_object and [t for t, _ in sent]
           == ["first layer started", "2nd layer complete"], sent)
@@ -8636,7 +8651,8 @@ async def test_more_notifications():
             had = c.rows.get(state)
             c.rows[state] = had or c.rows["complete"]
             await c._on_klippy_ready()
-            await asyncio.sleep(0.4)
+            # (the job is over once its end is told)
+            await came(lambda: not c._job_active)
             if had is None:
                 del c.rows[state]
             got = [x for x in log if title in x["title"].lower()]
@@ -8950,7 +8966,16 @@ async def test_print_recovery():
               "loss or a crash at Z 12.40 mm. Resume it with "
               "RESUME_INTERRUPTED CONFIRM=1. Don't move the bed or the "
               "toolhead first.", log and log[-1])
+        # Once for each time the printer is switched on: the record is
+        # still there when Moonraker restarts
+        log.clear()
+        await c._check_interrupted()
+        check("...not again before the printer is switched off", not log, log)
+        set_boot(100., "boot-2")
+        await c._check_interrupted()
+        check("...the next power loss is told", len(log) == 1, log)
         STATE.pop("ad5x_resume")
+        set_boot(100., "boot-3")
         # The FLSUN T1: was_interrupted in save_variables
         c.printer = FlsunT1(["print_stats", "save_variables",
                              "t1_power_loss"])
@@ -8972,6 +8997,7 @@ async def test_print_recovery():
               "screen offers to resume it. Don't move the bed or the "
               "toolhead first.", log and log[-1])
         STATE.pop("save_variables")
+        set_boot(100., "boot-4")
         # Zmod: its mod_data folder, the record only after a cut-off print
         os.makedirs(zdir, exist_ok=True)
         c.printer = Flashforge(["print_stats", "zmod_color"])
@@ -9003,6 +9029,7 @@ async def test_print_recovery():
               and "power_loss" not in u1.rows_unavailable, u1.recovery)
     finally:
         rc.ZMOD_RESTORE = real_zmod
+        set_boot(100000.)
         shutil.rmtree(zdir, ignore_errors=True)
 
 
@@ -9071,11 +9098,12 @@ async def test_template_variants():
         c._job_done_sent = False
         c._faults_sent.clear()
         await start_job(server)
+        await came(lambda: log)        # (Print started)
         st = ps("error", message=msg, **({"exception": ex} if ex else {}))
         STATE["print_stats"] = st
         await server.handlers["job_state:state_changed"](
             JobEvent.ERROR, {}, st)
-        await asyncio.sleep(0.3)
+        await came(lambda: len(log) > 1)
         check(f"error ending the job ({'coded' if ex else 'message'})",
               any(e["title"] == "⚠️ U1 error" for e in log),
               [e["title"] for e in log])
@@ -9745,7 +9773,7 @@ async def test_template_limits():
             "{{ d.pop('a') }}{{ d.setdefault('c', 3) }}{{ d|length }}": "132"}
     got = {t: jj.render(t, {}) for t in fine}
     check("...ordinary use still works", got == fine, got)
-    t0 = time.monotonic()
+    t0 = time.thread_time()        # (the processor's, as the limit is)
     try:
         jj.render("{% for a in range(1000) %}{% for b in range(1000) %}"
                   "{% for c in range(1000) %}{% endfor %}{% endfor %}"
@@ -9754,7 +9782,8 @@ async def test_template_limits():
     except jj.TemplateTimeout:
         stopped = True
     check("a loop that runs too long stops itself",
-          stopped and time.monotonic() - t0 < 1. and sys.gettrace() is None)
+          stopped and time.thread_time() - t0 < 1. and sys.gettrace() is None,
+          time.thread_time() - t0)
     # The limit counts the processor's time, not the clock's: a template
     # that waits (a slow, busy computer: here, a filter that sleeps past
     # the limit) isn't stopped for it
@@ -10070,7 +10099,7 @@ async def test_template_limits():
           and issubclass(jj.TemplateBusy, jj.TemplateError))
     # Inside one line too: filters over a long list never reach the next
     # line of the template, where the tracer looks
-    t0 = time.monotonic()
+    t0 = time.thread_time()
     try:
         jj.render("{% set a = ['a'] * 50000 %}{{ a" + "|map('upper')"
                   "|map('lower')" * 40 + "|map('length')|sum }}", {},
@@ -10079,7 +10108,7 @@ async def test_template_limits():
     except jj.TemplateTimeout:
         stopped = True
     check("...filters over a long list too", stopped
-          and time.monotonic() - t0 < 1.5, time.monotonic() - t0)
+          and time.thread_time() - t0 < 1.5, time.thread_time() - t0)
     # A format text of "{" and colons: read once, not once per colon (a
     # search nothing can stop, so Moonraker itself waited for it)
     t0 = time.monotonic()
