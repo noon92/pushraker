@@ -57,6 +57,9 @@ log = logging.getLogger(__name__)
 # A print job's G-code copied here: at most this big, and this many kept
 GCODE_MAX = 300 * 1024 * 1024
 GCODE_KEEP = 3
+# ...and a download that was stopped half-way (its .part file), once it
+# hasn't grown for this long
+PART_KEEP = 3600.
 # How long a status update with a new print job waits for its metadata
 META_WAIT = 5.
 # Seconds between looks at Klipper's clock
@@ -402,9 +405,17 @@ class FileManager:
             if ".thumbs" in dirpath.split(os.sep):
                 continue
             for n in names:
-                if n.endswith(".part"):
-                    continue
                 p = os.path.join(dirpath, n)
+                if n.endswith(".part"):
+                    # A download in progress; one stopped half-way
+                    # (Pushraker closed) is never finished: gone once
+                    # nothing has been written to it for an hour
+                    try:
+                        if time.time() - os.path.getmtime(p) > PART_KEEP:
+                            os.remove(p)
+                    except OSError:
+                        pass
+                    continue
                 files.append((os.path.getmtime(p), p))
         files.sort(reverse=True)
         for _t, p in files[GCODE_KEEP:]:
