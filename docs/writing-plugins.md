@@ -124,9 +124,11 @@ happened, where, what to do.
   the text isn't the MMU's.
 - `pause_text(text)`: only for an MMU whose pause reason Pushraker reads
   itself (Happy Hare: its reason and hint).
-- `console_error(response)`: an error the MMU only writes to the console
-  (Happy Hare outside a print), in `mmu_error`'s shape; None for other
-  lines. Sent once per repeat interval.
+- `console_error(response)`: an error the MMU writes to the console
+  (Happy Hare outside a print; AFC, whose status shows only its oldest
+  message), in `mmu_error`'s shape; None for other lines. Sent once per
+  repeat interval. With `mmu_error` as well, an error that both report
+  (the same key) is sent once.
 
 A slot's status is `loaded`, `ready`, `empty` or `unknown`. Name units
 and slots the way the MMU names them, never by their place in a list.

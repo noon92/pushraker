@@ -2161,6 +2161,11 @@ class PushNotifications:
         self._pause_said: Optional[Tuple[float, str]] = None
         self._console_errors: Deque[Tuple[float, str]] = \
             collections.deque(maxlen=5)
+        # MMU errors heard in the console (when, plugin, error), and those
+        # its status may still show later: AFC's shows one message at a time
+        self._mmu_console: Deque[Tuple[float, str, Dict[str, Any]]] = \
+            collections.deque(maxlen=5)
+        self._mmu_heard: Set[Tuple[str, str]] = set()
         self._runout_sensors: List[str] = []
         # Each runout sensor's last filament_detected, and when it last went
         # from filament to none (monotonic)
@@ -10012,6 +10017,9 @@ class PushNotifications:
             if isinstance(err, dict) and err.get("key"):
                 out.append((str(getattr(mod, "MMU_TYPE", "") or
                                 getattr(mod, "__name__", "")), err))
+        now = time.monotonic()
+        out.extend((name, err) for at, name, err in self._mmu_console
+                   if now - at <= PAUSE_CONSOLE_WAIT)
         return out
 
     def _fault_text(self, ex: Dict[str, Any]) -> str:
@@ -10031,7 +10039,8 @@ class PushNotifications:
 
     def _console_mmu_error(self, response: str) -> None:
         """An MMU error its plugin finds in the console (Happy Hare outside
-        a print): Error, once per repeat interval."""
+        a print; AFC, whose status shows it only once the messages before
+        it are cleared): Error, once per repeat interval."""
         if "!!" not in response or "error" not in self.rows:
             return
         for mod in getattr(self.printer, "mmu_mods", None) or []:
@@ -10045,7 +10054,12 @@ class PushNotifications:
             if not isinstance(err, dict) or not err.get("key"):
                 continue
             name = str(getattr(mod, "MMU_TYPE", "") or "")
-            key = ("console", name, str(err["key"]))
+            key = ("mmu", name, str(err["key"]))
+            # One the MMU's status has too: its pause or fault may say it
+            both = callable(getattr(mod, "mmu_error", None))
+            if both:
+                self._mmu_console.append((time.monotonic(), name, err))
+                self._mmu_heard.add((name, str(err["key"])))
             if self._fault_recent(key):
                 self._skip("error", f"{name} error already reported")
                 return
@@ -10054,6 +10068,9 @@ class PushNotifications:
                      "message": str(err.get("message") or ""),
                      "code": str(err.get("code") or ""),
                      "where": str(err.get("where") or ""), "mmu": name}
+            if both:
+                self._spawn(self._send_mmu_error(str(err["key"]), event))
+                return
             self._spawn(self._send(
                 "error", self._title("error", kind=event["kind"]),
                 self._lines(event["message"]), event=event))
@@ -10118,6 +10135,15 @@ class PushNotifications:
         self._mmu_err[name] = key
         if not key or "error" not in self.rows:
             return
+        if (name, str(key)) in self._mmu_heard:
+            self._mmu_heard.discard((name, str(key)))
+            return                  # sent when the console said it
+        # (one that comes and goes, a loose cable: once per repeat interval)
+        sent = ("mmu", name, str(key))
+        if self._fault_recent(sent):
+            self._skip("error", f"{name} error already reported")
+            return
+        self._faults_sent[sent] = time.monotonic()
         event = {"kind": str(err.get("kind") or name),
                  "message": str(err.get("message") or ""),
                  "code": str(err.get("code") or ""),
@@ -11915,6 +11941,7 @@ class PushNotifications:
         # compared with (left to the first update, that update's own
         # error was taken as the starting point and never sent)
         self._mmu_err = {}
+        self._mmu_heard.clear()
         for mod in getattr(self.printer, "mmu_mods", None) or []:
             if callable(getattr(mod, "mmu_error", None)):
                 self._track_mmu_error(mod)
@@ -12837,13 +12864,24 @@ class PushNotifications:
             if isinstance(msg, dict) else str(msg or "")
         kind = str((msg or {}).get("type") or "") \
             if isinstance(msg, dict) else ""
-        if text and (afc.get("error_state") or kind == "error"):
+        # AFC shows its oldest message until it's cleared: an error still
+        # there from before isn't why it pauses now. The console has each
+        just = [line for at, line in reversed(self._console_errors)
+                if now - at <= PAUSE_CONSOLE_WAIT and line]
+        shows = text.strip().split("\n")[0].strip()
+        if afc.get("error_state") and just and shows not in just:
+            text, kind = just[0], "error"
+        if text and (kind == "error" or not kind and afc.get("error_state")) \
+                and (afc.get("error_state") is not False or shows in just):
             # The same error's own notification (mmu_error) stands down
+            shows, said = text.strip().split("\n")[0].strip(), None
             for _name, err in self._mmu_errors():
-                if str(err.get("details") or "") == text:
+                if str(err.get("details") or "").split(
+                        "\n")[0].strip() == shows:
                     self._cover_mmu_error(str(err["key"]))
-            return found(self._mmu_said("afc", "plain_text", text) or text,
-                         "afc")
+                    said = str(err.get("message") or "")
+            return found(said or self._mmu_said("afc", "plain_text", text)
+                         or text, "afc")
         # A runout sensor that went from filament to none just before (the
         # latest first), and is still on and still empty
         for s, at in sorted(self._runout_at.items(), key=lambda x: -x[1]):
