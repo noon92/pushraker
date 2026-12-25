@@ -175,7 +175,14 @@ class Printer:
         if self.picture_light:
             return self.picture_light if self.picture_light in \
                 self.objects else ""
-        return lights.find(self.objects)
+        # (asked at every status update of a print: looked for among all
+        # the objects once, and again when the list is another)
+        had = getattr(self, "_light_found", None)
+        if had is None or had[0] is not self.objects or \
+                had[1] != len(self.objects):
+            had = self._light_found = (self.objects, len(self.objects),
+                                       lights.find(self.objects))
+        return had[2]
 
     def light_requests(self, name: str, colors: List[Tuple[
             float, float, float, float]]) -> List[Tuple[str, Dict[str, Any]]]:
