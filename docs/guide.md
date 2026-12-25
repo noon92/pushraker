@@ -89,7 +89,7 @@ Sections of this guide: [Camera](#camera) ·
 |---|---|
 | [Installation](installation.md) | Installing Pushraker on each printer, or [standalone](install-standalone.md) on another computer |
 | [Notifications](notifications.md) | Every notification, and when it is sent |
-| [Destinations](destinations.md) | Setting up ntfy, Pushover, Telegram, Discord, Slack, Matrix, Signal, Home Assistant, email and the others |
+| [Destinations](destinations.md) | Setting up Discord, email, Home Assistant, ntfy, Telegram, a webhook and the others |
 | [Notification buttons/links](buttons-links.md) | The buttons shown on each notification |
 | [Templates](templates.md) | Editing a notification's text, and writing notifications of your own |
 | [Pushraker's values](pushraker-values.md) | The information a template can show |
@@ -566,7 +566,8 @@ and not the topics or recipients.
 Press **Restore / Import…** under **Pushraker › General** and choose a
 backup file. The restore window asks which printer each printer in the
 backup should be restored onto. The restore happens at once, after a
-short countdown.
+short countdown. If the page has unsaved changes, save or discard them
+first.
 
 - **Tokens and passwords** stay as they are in this install.
 - **Destinations** in the backup are matched to the destinations in this
