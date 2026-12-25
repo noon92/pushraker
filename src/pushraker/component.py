@@ -11841,8 +11841,10 @@ class PushNotifications:
 
     async def _on_job_event(
         self, job_event: JobEvent, prev_stats: Dict[str, Any],
-        new_stats: Dict[str, Any]
+        new_stats: Dict[str, Any], found: bool = False
     ) -> None:
+        # (found: it happened while the printer couldn't be reached, or
+        # Pushraker was restarting)
         ps = new_stats
         filename = ps.get("filename") or ""
         self._maint_job(job_event, prev_stats, ps)
@@ -11897,11 +11899,11 @@ class PushNotifications:
             rec = self._pause_rec = {
                 "at": time.monotonic(), "over": False, "told": None,
                 "decided": asyncio.Event()}
-            if ex is not None and "error" in self.rows and \
-                    self._refill_expected(ex):
+            if ex is not None and self._refill_expected(ex, found):
                 self._pause_decided(rec, True)
                 self._mark_fault(fault_key(ex))
-                self._tell("paused", self._runout_hold(filename, ex))
+                self._tell("paused", self._runout_hold(filename, ex,
+                                                          found))
             elif ex is not None and "error" in self.rows:
                 self._pause_decided(rec, True)
                 self._mark_fault(fault_key(ex))
@@ -12666,7 +12668,8 @@ class PushNotifications:
             self._mark_past()
         was, state = before.get("state"), ps.get("state")
         if was == "printing" and state == "paused":
-            await self._on_job_event(JobEvent.PAUSED, before, dict(ps))
+            await self._on_job_event(JobEvent.PAUSED, before, dict(ps),
+                                     found=True)
         elif was == "paused" and state == "printing":
             await self._on_job_event(JobEvent.RESUMED, before, dict(ps))
 
@@ -14560,6 +14563,7 @@ class PushNotifications:
     async def _on_exception(self, excep: Dict[str, Any]) -> None:
         if fault_key(excep) == self._stale_fault:
             self._stale_fault = None    # it happened again
+        self._refill_failed(excep)
         self._spawn(self._handle_exception(dict(excep)))
 
     async def _on_klippy_shutdown(self) -> None:
@@ -15033,7 +15037,7 @@ class PushNotifications:
                                            check_start=False)
                 if paused and self._job_active:
                     await self._on_job_event(JobEvent.PAUSED, before,
-                                             dict(ps))
+                                             dict(ps), found=True)
                 elif kept is not None and not other and self._job_active \
                         and before.get("state") == "paused" \
                         and ps.get("state") == "printing":
@@ -16146,20 +16150,31 @@ class PushNotifications:
         event = {"planned": False, **why}
         if why["reason_source"] == "runout_sensor":
             # Filament ran out: the empty spool instead of the camera
-            row = await self._runout_row()
-            await self._send_parts("paused", [(
-                self._title("paused"), self._lines(shown(filename), line),
-                [row])], event=event, spool_instead=True)
+            await self._ran_out_alert(filename, why["reason"], None,
+                                      why["reason_detail"])
             return
         await self._send("paused", self._title("paused"),
                          self._lines(shown(filename), line),
                          delay=delay, event=event)
 
-    async def _runout_row(self) -> Dict[str, Any]:
-        """The toolhead in use, drawn as an empty spool in its filament's
-        colour, with its name when known."""
-        m = RX_EXTRUDER.fullmatch(await self._current_extruder())
-        ch = int(m.group(1) or 0) if m else 0
+    async def _ran_out_alert(self, filename: str, reason: str,
+                             ch: Optional[int], detail: str = "") -> None:
+        """Print paused because filament ran out, on toolhead `ch` (None:
+        the one in use)."""
+        line = f"Why: {reason}" + (f" ({detail})" if detail else "") + "."
+        row = await self._runout_row(ch)
+        await self._send_parts("paused", [(
+            self._title("paused"), self._lines(shown(filename), line),
+            [row])], event={"planned": False, "reason": reason,
+                            "reason_source": "runout_sensor",
+                            "reason_detail": detail}, spool_instead=True)
+
+    async def _runout_row(self, ch: Optional[int] = None) -> Dict[str, Any]:
+        """The toolhead (the one in use), drawn as an empty spool in its
+        filament's colour, with its name when known."""
+        if ch is None:
+            m = RX_EXTRUDER.fullmatch(await self._current_extruder())
+            ch = int(m.group(1) or 0) if m else 0
         ptc = self._status.get("print_task_config") or {}
         ids = list(ptc.get("filament_spool_id") or [])
         sid = ids[ch] if ch < len(ids) else 0
@@ -19125,57 +19140,147 @@ class PushNotifications:
             await self._short_alert(filename, issues)
         await self._low_alert(lows)
 
-    def _refill_expected(self, ex: Dict[str, Any]) -> bool:
+    def _refilling(self) -> bool:
+        """The printer says that it is refilling from a backup spool."""
+        code = self.printer.action_refilling
+        return code is not None and self._status[
+            "machine_state_manager"].get("action_code") == code
+
+    def _refill_expected(self, ex: Dict[str, Any],
+                         found: bool = False) -> bool:
         """A filament runout on a toolhead with a backup spool the printer
-        will refill from by itself. Only when the refill would be reported
-        (the Switched to backup spool row): a held-and-dropped error with
-        nothing in its place would make the refill invisible."""
-        if "spool_switch" not in self.rows:
+        will refill from by itself. Only when something says so in place of
+        the error (Print paused, or Switched to backup spool): nothing at
+        all would make the refill invisible. `found`: a pause found when
+        the printer was back, however old: the printer has to say that it
+        is refilling (an ACE doesn't: that one is waited for)."""
+        if not ("paused" in self.rows or
+                "error" in self.rows and "spool_switch" in self.rows):
             return False
+        ch = self._runout_ch(ex)
+        ptc = self._status["print_task_config"]
+        if found and not self._refilling() and \
+                not self._ace_candidates(ch):
+            return False
+        return ch >= 0 and bool(
+            self._backups(ptc, ch, self._job_ptc or None)
+            or self._ace_candidates(ch) or self._feeder_backup(ch))
+
+    def _runout_ch(self, ex: Dict[str, Any]) -> int:
+        """The toolhead that ran out, by the printer's fault; -1: the fault
+        is another."""
         try:
             # 523 is the whole toolhead module (tangles, pickup and park
             # failures too); code 0 with "runout" is the runout itself
-            runout = self.printer.runout_exception_id is not None and \
-                int(ex.get("id", -1)) == self.printer.runout_exception_id and \
-                int(ex.get("code", -1)) == 0 and \
-                "runout" in str(ex.get("message", "")).lower()
-            ch = int(ex.get("index", -1))
+            if self.printer.runout_exception_id is not None and \
+                    int(ex.get("id", -1)) == \
+                    self.printer.runout_exception_id and \
+                    int(ex.get("code", -1)) == 0 and \
+                    "runout" in str(ex.get("message", "")).lower():
+                return int(ex.get("index", -1))
         except (TypeError, ValueError):
-            return False
-        ptc = self._status["print_task_config"]
-        return runout and ch >= 0 and bool(
-            self._backups(ptc, ch, self._job_ptc or None)
-            or self._ace_candidates(ch))
+            pass
+        return -1
 
-    async def _runout_hold(self, filename: str, ex: Dict[str, Any]) -> None:
+    def _feeder_backup(self, ch: int) -> bool:
+        """A new spool already in the same toolhead's feeder: the printer
+        loads it by itself (print_task_config.py,
+        cmd_INNER_AUTO_REPLENISH_FILAMENT). Not where an ACE feeds the
+        toolhead: the feeder's sensor is the ACE's slot then."""
+        if not self._status["print_task_config"].get(
+                "auto_replenish_filament") or self._ace_head(ch) is not None:
+            return False
+        for obj in self._feeds:
+            f = (self._status.get(obj) or {}).get(f"extruder{ch}")
+            if isinstance(f, dict):
+                return f.get("filament_detected") is True and \
+                    f.get("module_exist") is True and \
+                    f.get("disable_auto") is False
+        return False
+
+    # The runout whose refill is waited for (_runout_hold), None: none; and
+    # the last one the printer reported as a fault, and when
+    _runout_held: Optional[Dict[str, Any]] = None
+    _runout_raised: Tuple[Optional[FaultKey], float] = (None, 0.)
+
+    def _refill_failed(self, excep: Dict[str, Any]) -> None:
+        """A fault the printer reports while a runout's refill is waited
+        for: the runout itself (it couldn't refill), or one of a toolhead's
+        or a feeder's of the toolheads concerned (the refill went wrong).
+        The error waits no longer, and says this one."""
+        if self._runout_ch(excep) >= 0:
+            self._runout_raised = (fault_key(excep), time.monotonic())
+        held = self._runout_held
+        try:
+            if held is None or held["failed"] is not None or \
+                    int(excep.get("level") or 0) < 2 or \
+                    int(excep.get("id", -1)) not in \
+                    self.printer.refill_fault_ids and \
+                    self._runout_ch(excep) < 0 or \
+                    int(excep.get("index", -1)) not in held["heads"]:
+                return
+        except (TypeError, ValueError):
+            return
+        held["failed"] = dict(excep)
+        self._mark_fault(fault_key(excep))      # (told by the hold)
+
+    async def _runout_hold(self, filename: str, ex: Dict[str, Any],
+                           found: bool = False) -> None:
+        """A runout with a backup spool: Print paused says so at once, the
+        error only when the refill fails (_refill_failed) or doesn't
+        come."""
         refills = self._refills
-        ch = int(ex.get("index", -1))
+        ch = self._runout_ch(ex)
         ace = self._ace_head(ch) is not None
+        ptc = self._status["print_task_config"]
+        held: Dict[str, Any] = {"failed": None, "heads": {
+            ch, *self._backups(ptc, ch, self._job_ptc or None)}}
+        raised, at = self._runout_raised
+        start = time.monotonic()
+        if raised == fault_key(ex) and start - at < REFILL_REFUSED:
+            held["failed"] = ex     # (its word came before the pause)
+        calm = None
+        if held["failed"] is None and "paused" in self.rows and (
+                self._refilling() or not found):
+            calm = self._spawn(self._ran_out_alert(
+                filename, i18n.t("srv.cmp.pause.refilling"), ch))
+        self._runout_held = held
         if ace:
             self._ace_runouts.add(ch)
-        deadline = time.monotonic() + (ACE_REFILL_WAIT if ace else REFILL_WAIT)
         try:
-            while time.monotonic() < deadline:
+            while held["failed"] is None:
                 await asyncio.sleep(0.5)
-                if self._refills != refills:
-                    self._skip("error", "runout refilled from a backup "
-                               "spool (reported as Switched to backup spool)")
-                    return
                 state = self._status["print_stats"].get("state")
                 if state == "printing":
-                    # Printing again without a refill being seen (resumed
-                    # by hand): over, and Print resumed has said so. Not
-                    # "Error: paused, tap play" after it
-                    self._skip("error", "the runout's pause is over")
+                    # Refilled, or resumed by hand: over, and Print resumed
+                    # has said so. Not "Error: paused, tap play" after it
+                    self._skip("error", "runout refilled from a backup spool"
+                               if self._refills != refills
+                               else "the runout's pause is over")
                     return
                 if state != "paused":
                     break   # ended without a refill being seen
+                begun = self._refills != refills or self._refilling()
+                if time.monotonic() - start >= (
+                        REFILL_MOST if begun else
+                        ACE_REFILL_WAIT if ace else REFILL_WAIT):
+                    break
         finally:
             self._ace_runouts.discard(ch)
-        await self._send("error", self._title("error", kind="paused"),
-                         f"{shown(filename)}\n{self._fault_text(ex)}",
-                         event={"kind": "paused", "file": shown(filename),
-                                "fault": self._fault_event(ex)})
+            if self._runout_held is held:
+                self._runout_held = None
+        ex = held["failed"] or ex
+        if "error" in self.rows:
+            await self._send("error", self._title("error", kind="paused"),
+                             f"{shown(filename)}\n{self._fault_text(ex)}",
+                             event={"kind": "paused", "file": shown(filename),
+                                    "fault": self._fault_event(ex)})
+        elif self._status["print_stats"].get("state") == "paused":
+            # (Error is off: Print paused said that it was refilling)
+            await self._ran_out_alert(
+                filename, i18n.t("srv.cmp.pause.not_refilled"), ch)
+        if calm is not None:
+            await asyncio.wait([calm])
 
     def _check_spool_switch(self) -> None:
         """A slicer filament moved to another toolhead mid-print: the

@@ -47,6 +47,11 @@ class SnapmakerU1(Printer):
                      "exception_en-GB.json"),
     )
     runout_exception_id = 523
+    # MODULE_ID_TOOLHEAD, MODULE_ID_FEEDING (exception_manager.py; multiACE
+    # reports a failed Quad Replenish as the second, code 210);
+    # PRINT_REPLENISHING (machine_state_manager.py)
+    refill_fault_ids = (523, 525)
+    action_refilling = 131
     # The extended firmware's web UI, served by its nginx at "/" (which
     # also serves this page at /notifications/); seen on a U1,
     # 2026-11-21
