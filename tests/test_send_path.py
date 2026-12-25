@@ -506,6 +506,64 @@ async def test_maintenance_do_not_disturb():
 
 # ---- what is out of date, or isn't news --------------------------------------
 
+async def test_timelapse():
+    print("A timelapse that pauses and resumes at every layer")
+    scaled(1.)
+    pn.PAUSE_SNAPSHOT_DELAY = .4
+    pn.CUSTOM_EVENT_GAP = 0.
+    log = []
+    server, c = mk(["paused", "resumed", "driver_hot", "custom_cam"],
+                   {"Phone": Svc(log, "ntfy")})
+    c.settings["custom"] = [dict(st.CUSTOM_DEFAULT, name="cam",
+                                 when="job.layer >= 2", evaluate="layer",
+                                 repeat="job_pause")]
+    edits = []
+
+    async def edit(rec, picture=True, paused=None):
+        edits.append(paused)
+    c._onemsg_update = edit
+    c.rows["progress_live"] = c.rows["paused"]
+    await tp.start_job(server)
+    c.printer.drivers = {"tmc2240 stepper_x": "X"}
+    c._status.setdefault("tmc2240 stepper_x", {})
+    c._onemsg_now()["sent"] = {"k": {"id": "1"}}
+    c._onemsg_due = time.monotonic() + 999
+    for layer in range(1, 9):
+        await c._on_status_update({
+            "print_stats": tp.ps("printing", info={"current_layer": layer}),
+            "tmc2240 stepper_x": {"temperature": 108.}}, None)
+        await asyncio.sleep(.05)
+        await job(server, JobEvent.PAUSED, "paused")
+        await asyncio.sleep(.02)
+        await job(server, JobEvent.RESUMED, "printing")
+        await asyncio.sleep(.5)
+    await asyncio.sleep(.3)
+    titles = got(log)
+    hot = [t for t in titles if t == "hot"]
+    check("Driver running hot once, not at every layer", len(hot) == 1,
+          titles)
+    check("a custom notification \"again after a pause\": once",
+          titles.count("cam") == 1, titles)
+    check("the Progress message isn't edited for them", edits == [], edits)
+    check("...and no Print paused or resumed",
+          len(titles) == 2, titles)
+    # A pause that is told: all three as before
+    await job(server, JobEvent.PAUSED, "paused")
+    await asyncio.sleep(.9)
+    await job(server, JobEvent.RESUMED, "printing")
+    await asyncio.sleep(.3)
+    await c._on_status_update({
+        "print_stats": tp.ps("printing", info={"current_layer": 9}),
+        "tmc2240 stepper_x": {"temperature": 108.}}, None)
+    await asyncio.sleep(.3)
+    titles = got(log)
+    check("a pause that is told: the Progress message says paused and "
+          "resumed, and both notifications may come again",
+          edits == [True, False]
+          and titles.count("cam") == 2 and titles.count("hot") == 2,
+          (edits, titles))
+
+
 # ---- around the send ----------------------------------------------------------
 
 def trickle_server(trickle):
