@@ -62,10 +62,21 @@ lists what the file holds and what is removed.
 
 ## Next steps
 
-**Send us the diagnostics file.** Open a
+**Send us the diagnostics file.**
+
+1. In **Pushraker › About**, press **Send to Pushraker team** next to
+   the finished file, then **Send**. The file is stored privately and
+   isn't made public.
+2. When the upload is complete, press **Open a GitHub issue**. The issue
+   form opens with the file's identifier already filled in, so that we
+   can match the file to your issue. Issues are public: anyone can read
+   what you write in the form.
+
+If **Send to Pushraker team** isn't shown, open a
 [printer support issue](https://github.com/noon92/pushraker/issues/new?template=issue.yml)
-and attach the file. Issues are public: anyone can read them and
-download the file.
+and attach the file. Anyone can then download the file.
+[Sending the file to the Pushraker team](guide.md#sending-the-file-to-the-pushraker-team)
+in the guide says more.
 
 ### Rather not share your diagnostics?
 

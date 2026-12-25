@@ -16,7 +16,8 @@ from a plain request.
 - **To save a notification as a file,** open the notification's editor
   and press **Export**. The file is downloaded.
 - **To load a notification file,** press **Restore / Import…** under
-  **Pushraker › General**. The same button restores a backup.
+  **Pushraker › General**. The same button restores a backup. You can
+  also press **Import…** on the printer's **Custom notifications** tab.
 
 Importing checks the file the same way saving a notification does, and
 the import window says what in the file doesn't fit your printer.
@@ -107,7 +108,7 @@ stock notification Print complete, with a title of its own:
 | `card` | `true` / `false`: the status card on Discord and in email | `true` |
 | `limit` | at most one every N minutes: `0` (no limit), `1`, `2`, `3`, `5`, `10`, `20`, `30`, `60` | `0` |
 | `remind` | `paused`, `error` and `shutdown` only: repeated every N minutes until dealt with: `0` (not repeated), `5`, `10`, `15`, `30`, `60` | `0` |
-| `buttons` | what each of the three buttons opens, separated by commas: `ui`, `camera`, `error`, `spoolman`, `mmu`, `none`, or `custom:` and the name of a custom button. Empty: the button from the Buttons/links tab. For example, `",,mmu"` changes only the third | `",,"` |
+| `buttons` | what each of the three buttons opens, separated by commas: `ui`, `camera`, `error`, `spoolman`, `mmu`, `mute`, `none`, or `custom:` and the name of a custom button. Empty: the button from the Buttons/links tab. For example, `",,mmu"` changes only the third | `",,"` |
 | *the row's own settings* | see below | |
 
 | `id` | Notification | Its own settings |
