@@ -2940,10 +2940,10 @@ msgstr ""
 
 #. Custom notifications: button under the list: starts a new one.
 msgctxt "custom.js1.add"
-msgid "➕ Add custom notification"
+msgid "➕ Add new"
 msgstr ""
 
-#. Custom notifications: a drop-down beside ➕ Add custom notification: opens the editor with a ready-made notification to change.
+#. Custom notifications: a drop-down beside ➕ Add new: opens the editor with a ready-made notification to change.
 msgctxt "custom.js1.example"
 msgid "Load example"
 msgstr ""

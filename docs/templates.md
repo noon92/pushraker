@@ -232,8 +232,8 @@ Pushraker adds these:
 A custom notification is one you write yourself, sent when a condition
 you choose becomes true: the bed has cooled, a certain layer is
 reached, a message appears in the console. Custom notifications are on
-each printer's **Custom notifications** tab. Press **➕ Add custom
-notification** to open the editor, which has three more fields for a
+each printer's **Custom notifications** tab. Press **➕ Add
+new** to open the editor, which has three more fields for a
 custom notification.
 
 **Name** is the notification's name: letters, digits and `_`. G-code
@@ -320,7 +320,7 @@ extruders.current.filament.material == "TPU"
 
 ### Examples to load
 
-**Load example**, beside **➕ Add custom notification**, opens the editor
+**Load example**, beside **➕ Add new**, opens the editor
 with a ready-made notification. Nothing is saved until you press **Save**
 in the editor and then **Save & Apply**. The first line of its
 **Contents** is a comment that says what to change. An example that needs
