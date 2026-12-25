@@ -337,7 +337,7 @@ extruders.current.filament.material == "TPU"
 
 ### Examples to load
 
-**Load example**, beside **➕ Add new**, opens the editor
+**Load example**, to the right of **Import…**, opens the editor
 with a ready-made notification. Nothing is saved until you press **Save**
 in the editor and then **Save & Apply**. The first line of its
 **Contents** is a comment that says what to change. An example that needs
