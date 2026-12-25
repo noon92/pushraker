@@ -219,7 +219,7 @@ async def test_selfupdate():
 
         async def pip(version):
             pips.append(version)
-            await gate.wait()
+            await asyncio.wait_for(gate.wait(), 5)
             if len(pips) == 1:
                 raise RuntimeError("pip failed")
 

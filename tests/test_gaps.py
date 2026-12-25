@@ -579,6 +579,57 @@ def test_password_with_spaces():
         check(f"{pw!r}: gone", not any(x in out for x in pw.split()), out)
 
 
+async def test_reset_leaves_no_token():
+    """Destinations reset on a printer: no token stays in a kept copy"""
+    reset_world()
+    server = T.Server()
+    d = tempfile.mkdtemp(dir=T.WORK)
+    c = pn.PushNotifications(T.Config(server, dict(
+        name="A", config_dir=d, data_dir=d)))
+    await c._ep_config(Request("GET"))
+    c._put(dict(c.settings, destinations=[dict(
+        st.new_destination("ntfy", "n"), name="N", enabled=True,
+        server="https://ntfy.example.com", auth="token", topic="t",
+        secret="tk_abcdef", secret_for="ntfy|ntfy.example.com")]))
+    kept = [c.store.secrets_path + st.BEFORE_UPGRADE,
+            c.store.secrets_path + st.UNREAD]
+    for path in kept:
+        shutil.copyfile(c.store.secrets_path, path)
+
+    def holding():
+        return sorted(os.path.relpath(os.path.join(at, n), d)
+                      for at, _d, names in os.walk(d) for n in names
+                      if b"tk_abcdef" in open(os.path.join(at, n),
+                                              "rb").read())
+    was = holding()
+    await c._ep_backup(Request("POST", {
+        "how": "reset_now", "sections": ["destinations"]}))
+    check("the token was in the settings and both copies; now in none",
+          len(was) >= 3 and not holding(), (was, holding()))
+
+
+async def test_restart_when_idle():
+    """Klipper isn't restarted for the macros while anything goes on"""
+    from pushraker import macros
+
+    class Client:
+        async def call(self, method, params):
+            return {"status": self.status}
+    c = Client()
+    for what, state, timeout, unsaved, want in (
+            ("nothing going on", "standby", "Idle", False, True),
+            ("printing", "printing", "Printing", False, False),
+            ("paused", "paused", "Idle", False, False),
+            ("homing or heating", "standby", "Printing", False, False),
+            ("a calibration not saved yet", "standby", "Idle", True, False)):
+        c.status = {"print_stats": {"state": state},
+                    "idle_timeout": {"state": timeout},
+                    "configfile": {"save_config_pending": unsaved}}
+        got = await macros.idle(c)
+        check(f"{what}: " + ("may restart" if want else "not"),
+              got is want, got)
+
+
 # -- on a printer: nothing heavy or destructive under a print --
 
 async def on_printer(state):
