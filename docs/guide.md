@@ -122,9 +122,10 @@ before the print ends. It goes back to how it was when the printer has
 finished its own steps at the end of the print, such as parking and unloading.
 
 The setting is shown only for a printer whose light Pushraker can control:
-the Snapmaker U1, and other printers with Klipper that have one light named
-as such in Klipper's configuration (for example `[led chamber_led]` or
-`[neopixel caselight]`).
+the Snapmaker U1, the Creality Hi, and other printers with Klipper that have
+one light named as such in Klipper's configuration (for example
+`[led chamber_led]`, `[neopixel caselight]` or `[output_pin LED]`). On an
+Elegoo Neptune 4 with OpenNept4une, Pushraker uses the light on the frame.
 
 The light's power supply must be able to run the light at full brightness.
 This matters for LED strips that are powered by the printer's control board:

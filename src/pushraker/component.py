@@ -936,6 +936,10 @@ JOB_FILE_PAUSED = 60.
 # (seconds), and off again when the print goes on longer than that by far
 LIGHT_AHEAD = 30.
 LIGHT_AHEAD_MAX = 180.
+# A light that is an output pin changes after the moves planned so far: at
+# most this long, looked at this often
+LIGHT_PIN_WAIT = 2.5
+LIGHT_PIN_LOOK = .1
 # Macros to bring up to date, with the printer printing: looked at again
 # this often
 MACROS_EVERY = 3600.
@@ -9668,6 +9672,10 @@ class PushNotifications:
         return self._same_host[host]
 
     async def _light_ask(self, name: str) -> Any:
+        if lights.is_pin(name):
+            value = (await self._query({name: ["value"]})
+                     ).get(name, {}).get("value")
+            return None if value is None else [[0., 0., 0., value]]
         return (await self._query({name: ["color_data"]})
                 ).get(name, {}).get("color_data")
 
@@ -9696,8 +9704,31 @@ class PushNotifications:
                 if getattr(e, "code", 0) != 404:
                     raise
                 self._light_request = False
-        await self.server.lookup_component("klippy_apis").run_gcode(
-            lights.script(name, want))
+        gcode = self.server.lookup_component("klippy_apis").run_gcode
+        if lights.is_pin(name):
+            await gcode(lights.pin_script(
+                name, want, await self._light_config(name)))
+            await self._light_pin_there(name, want)
+            return
+        await gcode(lights.script(name, want))
+
+    async def _light_pin_there(self, name: str, want: lights.Colors) -> None:
+        """SET_PIN is done at once, but the pin follows the moves planned so
+        far: done when it has its value, and the printer is as far as the
+        time it was given for it."""
+        until = time.monotonic() + LIGHT_PIN_WAIT
+        while not lights.same(lights.colors(await self._light_ask(name)),
+                              want):
+            if time.monotonic() >= until:
+                raise asyncio.TimeoutError("the pin hasn't changed yet")
+            await asyncio.sleep(LIGHT_PIN_LOOK)
+        head = (await self._query({"toolhead": [
+            "print_time", "estimated_print_time"]})).get("toolhead") or {}
+        with contextlib.suppress(TypeError, ValueError, KeyError):
+            ahead = float(head["print_time"]) - \
+                float(head["estimated_print_time"])
+            if ahead > 0:
+                await asyncio.sleep(min(ahead, LIGHT_PIN_WAIT))
 
     async def _light_free(self) -> None:
         # (an empty script: Klipper runs it in its turn, and it isn't shown

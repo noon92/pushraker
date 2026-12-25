@@ -683,12 +683,13 @@ pre-print calibration there.
 
 ### 5.10 The light for pictures: `picture_light`, `light_requests()`
 
-**Turn on light for pictures** (`lights.py`) needs one Klipper light: an object with `color_data` (`led`, `neopixel`, `dotstar`, `pca9533`, `pca9632`). Without a harness, it is the only one whose name says so (chamber, cavity, case, light, lamp); with none, or several, the setting isn't shown.
+**Turn on light for pictures** (`lights.py`) needs one Klipper light: an object with `color_data` (`led`, `neopixel`, `dotstar`, `pca9533`, `pca9632`). Without a harness, it is the only one whose name says so (chamber, cavity, case, light, lamp); with none, or several, the setting isn't shown. Where there is no such light, an `output_pin` is taken when it is the only one whose whole name is a light's (`LED`, `caselight`, `Chamber_Light`: `lights.RX_PIN`); any other pin may be a fan or a heater's relay, and needs a harness that names it.
 
-- `picture_light = "led cavity_led"`: which light, where the name doesn't say or there are several. An `output_pin` isn't supported.
+- `picture_light = "led cavity_led"`: which light, where the name doesn't say or there are several. An `output_pin` works too (the Neptune 4: `"output_pin Frame_Light"`).
 - Pushraker sets it with `SET_LED ... SYNC=0 TRANSMIT=1`, after an empty command has shown that Klipper is free. While printing, Klipper runs it between two lines of the file; a heat-up, homing or a macro (PRINT_END) is one command, and holds it up to its end. A picture waits 3 seconds at most; one taken by the print-end or cancel hook doesn't wait at all, so the light goes on about 30 seconds before a print's end.
+- An `output_pin` is set with `SET_PIN`, in its own `scale`. Klipper answers at once, but while printing the pin follows the moves planned so far, up to about 2 seconds: Pushraker waits until the pin has its value and the printer has reached that moment. One with a `static_value`, or whose configuration can't be read, is left alone.
 - `light_direct = True` and `light_requests(name, colors)`, only for firmware with a request of its own that doesn't wait: the `(path, JSON)` POST requests to Moonraker that set each LED's red, green, blue and white (0 to 1). Pushraker looks for the first address after each start of Klipper, with a method Moonraker has for no request (PUT: 405 where it exists, 404 where it doesn't), and uses `SET_LED` where it isn't there. The Snapmaker U1: `/printer/control/led`, in the Klipper that Snapmaker publishes, not in firmware 2.2.0.
-- White is set to 1 where the light has it (Klipper's `configfile`: `white_pin`, `color_order` with W), else red, green and blue; never all four. A trace of 0.01 in a colour the light doesn't have (white at 0.99 where it has all four) marks the state as Pushraker's, so that a light set to full by another program is left as it is.
+- White is set to 1 where the light has it (Klipper's `configfile`: `white_pin`, `color_order` with W), else red, green and blue; never all four. A trace of 0.01 in a colour the light doesn't have (white at 0.99 where it has all four) marks the state as Pushraker's (an `output_pin` that dims: 0.99; one that is only on or off can't be marked), so that a light set to full by another program is left as it is.
 
 ## 6. Testing
 
