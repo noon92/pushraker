@@ -2673,6 +2673,16 @@ class Host:
         self.conf["plugins_off"] = off
         self.save()
 
+    def _third_off(self, got: List[str], here: Set[str]) -> None:
+        """Third-party extensions just installed (got): a plugin that's new
+        is on no printer yet. One that was here already (here) is a new
+        version of it, and stays on the printers it's on."""
+        reg = extensions.REGISTRY
+        for i in got:
+            if i not in here and not reg.custom(i) and \
+                    (reg.manifest(i) or {}).get("kind") == "plugin":
+                self._plugin_off_everywhere(i)
+
     def _not_printing(self, ext_id: str, but: str = "") -> None:
         """Refused while any printer prints: a plugin change works every
         printer's plugins out again, and what a plugin touches can't be
@@ -3077,17 +3087,16 @@ class Host:
                     done = "" if lines else i18n.t(
                         "srv.host.px.same", name=name)
                 elif action == "repo":
+                    here = set(reg.third_party())
                     got = await loop.run_in_executor(
                         lowprio.POOL, reg.install_repo,
                         str(body.get("url") or ""), None,
                         bool(body.get("replace")))
                     done = i18n.t("srv.host.px.third", names=", ".join(got))
-                    for i in got:
-                        if (reg.manifest(i) or {}).get("kind") == "plugin" \
-                                and not reg.custom(i):
-                            self._plugin_off_everywhere(i)
+                    self._third_off(got, here)
                 elif action == "upload":
                     from ..component import _b64_file
+                    here = set(reg.third_party())
                     blob = await loop.run_in_executor(
                         lowprio.POOL, _b64_file, str(body.get("data") or ""))
                     got = await loop.run_in_executor(
@@ -3095,10 +3104,7 @@ class Host:
                         str(body.get("name") or ""),
                         bool(body.get("replace")))
                     done = i18n.t("srv.host.px.third", names=", ".join(got))
-                    for i in got:
-                        if (reg.manifest(i) or {}).get("kind") == "plugin" \
-                                and not reg.custom(i):
-                            self._plugin_off_everywhere(i)
+                    self._third_off(got, here)
                 elif action == "versions":
                     # Settings › Install another version: the list only
                     vs = await loop.run_in_executor(
