@@ -1442,6 +1442,38 @@ async def run_tests():
             check("...and from a page that hides where it's from (a "
                   "sandboxed frame: Origin null)", r.status == 403
                   and not host.conf.get("password"), r.status)
+            # ...and a browser that says nothing of where a request is
+            # from; Pushraker's page sends its key (door.py)
+            old = {"User-Agent": "Mozilla/5.0 (Windows NT 6.1) Firefox/52.0"}
+            ext = "/p/u1-martha/server/pushraker/extensions"
+            r = await client.post(ext, data={
+                "action": "repo", "url": "https://github.com/a/b"},
+                headers=old)
+            check("a form from a browser that doesn't say where it's from: "
+                  "refused", r.status == 403, r.status)
+            key = (await (await client.get("/api/printers")).json()).get(
+                "page_key")
+            st_key = (await (await client.get(
+                "/p/u1-martha/server/pushraker/status")).json())[
+                    "result"].get("page_key")
+            r = await client.post("/p/u1-martha/server/pushraker/preview"
+                                  f"?pk={key}", json={"title": "{{ pk }}x",
+                                                      "contents": ""},
+                                  headers=dict(old, Origin="http://other"))
+            d = await r.json()
+            check("with the page's key (from /api/printers, or a printer's "
+                  "status): let in, and the key isn't an argument",
+                  key and key == st_key and r.status == 200
+                  and key not in json.dumps(d), (r.status, d))
+            r = await client.post(ext + "?pk=nope", json={"action": "none"},
+                                  headers=old)
+            check("...not with another key", r.status == 403, r.status)
+            r = await client.post(
+                "/api/language", json={"language": "en"},
+                headers=dict(old, Origin=f"http://{client.host}:"
+                             f"{client.port}"))
+            check("a page opened before the update (no key) at this "
+                  "address: let in", r.status == 200, r.status)
             r = await client.get("/api/printers",
                                  headers={"Host": "evil.example"})
             check("a host name that isn't this machine's (DNS rebinding): "

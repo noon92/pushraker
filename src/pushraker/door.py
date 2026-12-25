@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""Who may change something: Pushraker's own page, a program, never a page
+of another site open in the same browser.
+
+A browser sends a request to any address a page asks it to, with the
+user's sign-in or from the user's trusted network: another site's page can
+post a form to a printer's Moonraker (older Moonrakers answer it; current
+ones refuse it themselves) or to Pushraker on another computer. It can't
+read an answer. So:
+
+- Pushraker's page sends a key with every request that changes something
+  (the "pk" argument). The key is made anew at each start and handed out
+  only in answers the other site can't read (status; standalone:
+  /api/printers).
+- A request without the key is taken where the browser itself says it is
+  from this address (Origin), and from a program that isn't a browser
+  (curl, a script, HelixScreen): so a page opened before an update, and
+  whatever was written against the endpoints, keep working.
+- Anything else is refused with 428; the page then reads the key again
+  and repeats the request (Pushraker started again since: a new key).
+
+Reading (GET) is never refused: no endpoint changes anything on GET.
+G-code and the incoming webhooks have their own ways in.
+"""
+
+from __future__ import annotations
+
+import hmac
+import secrets
+import sys
+from typing import Any, Mapping, Optional
+
+ARG = "pk"
+KEY = secrets.token_urlsafe(24)
+REFUSED = 428       # (403 is Moonraker's "log in": the page asks for a key)
+READS = ("GET", "HEAD", "OPTIONS")
+
+
+def has_key(value: Any) -> bool:
+    return isinstance(value, str) and hmac.compare_digest(
+        value.encode("utf-8", "replace"), KEY.encode("ascii"))
+
+
+def _host(value: Any) -> str:
+    return str(value or "").split("://", 1)[-1].strip().lower()
+
+
+def from_here(headers: Mapping[str, Any], host: Any = None) -> bool:
+    """Whether a request without the key may change something, by what
+    its browser says of it: sent by a page of this same address, or not by
+    a browser at all. host: the address it was sent to (else its Host)."""
+    origin = headers.get("Origin")
+    site = str(headers.get("Sec-Fetch-Site") or "").strip().lower()
+    if site == "cross-site":
+        return False
+    if origin:
+        # ("null": a page that hides where it's from, as a sandboxed
+        # frame on any site does; never one of ours)
+        # (X-Forwarded-Host: behind a web server that puts its own name
+        # in Host. A form or a plain request of another site can't set it)
+        here = {_host(host if host is not None else headers.get("Host")),
+                _host(headers.get("X-Forwarded-Host"))} - {""}
+        return origin != "null" and _host(origin) in here
+    if site:
+        return site in ("same-origin", "none")
+    # Neither: a program, or a browser too old to say where a request is
+    # from. A browser isn't taken at its word
+    return "mozilla" not in str(headers.get("User-Agent") or "").lower()
+
+
+def http_request(action: str) -> Optional[Any]:
+    """The HTTP request Moonraker is answering by calling this endpoint
+    (tornado's, with its headers): Moonraker hands an endpoint the
+    arguments only, so it is looked for up the calls that led here.
+    None: not over HTTP (Moonraker's websocket, which checks where a
+    connection is from itself), or not to be found."""
+    try:
+        frame = sys._getframe(1)
+        for _ in range(16):
+            frame = frame.f_back        # type: ignore[assignment]
+            if frame is None:
+                return None
+            req = getattr(frame.f_locals.get("self"), "request", None)
+            if req is not None and hasattr(req, "headers") \
+                    and hasattr(req, "method"):
+                # (a websocket's own request is the GET that opened it)
+                return req if str(req.method).upper() == action else None
+    except Exception:
+        return None
+    return None
+
+
+def allowed(web_request: Any) -> bool:
+    """Whether Moonraker's request may change something (on a printer).
+    Takes the key out of its arguments."""
+    connection = getattr(web_request, "get_client_connection", None)
+    try:
+        action = str(web_request.get_action()).upper()
+        args = web_request.get_args()
+    except AttributeError:
+        connection = action = args = None
+    key = args.pop(ARG, None) if isinstance(args, dict) else None
+    if connection is None:
+        # Not Moonraker's own request: a call from inside the program
+        return True
+    if action in READS or has_key(key):
+        return True
+    req = http_request(action)
+    if req is not None:
+        return from_here(req.headers)
+    # Not over HTTP as far as can be seen: Moonraker's websocket has a
+    # connection; without one it is HTTP all the same, and unseen
+    try:
+        return connection() is not None
+    except Exception:
+        return False
+
+
+# The page's part, put into every page as it is served: one place for all
+# its requests. No texts in it
+SCRIPT = """<script>
+/* Each request that changes something carries this Pushraker's key, which
+   pages of other sites can't read (door.py) */
+(function () {
+    var real = window.fetch, key = null, asking = null;
+    if (!real) return;
+    var from = function (u) {
+        var m = /^(.*?)\\/server\\/(pushraker|push_notifications)\\/(?!hook([\\/?]|$))/.exec(u);
+        if (m) return m[1] + '/server/pushraker/status';
+        return /^\\/(api|login|logout)(\\/|$|\\?)/.test(u) ? '/api/printers' : '';
+    };
+    var ask = function (where, init) {
+        var h = {}, own = (init && init.headers) || {};
+        if (own['X-Api-Key']) h['X-Api-Key'] = own['X-Api-Key'];
+        if (!asking) asking = real(where, { credentials: 'same-origin', headers: h, cache: 'no-store' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) { key = String((d && (d.result || d).page_key) || ''); })
+            .catch(function () { key = ''; })
+            .then(function () { asking = null; });
+        return asking;
+    };
+    window.fetch = function (input, init) {
+        var method = String((init && init.method) || 'GET').toUpperCase();
+        var where = typeof input === 'string' && method !== 'GET' && method !== 'HEAD' ? from(input) : '';
+        if (!where) return real.apply(this, arguments);
+        var send = function () {
+            return real(input + (input.indexOf('?') < 0 ? '?' : '&') + 'pk=' + encodeURIComponent(key || ''), init);
+        };
+        return (key === null ? ask(where, init) : Promise.resolve()).then(send).then(function (r) {
+            /* (started again since, with a new key: read once more) */
+            if (r.status !== 428 && r.status !== 403) return r;
+            return ask(where, init).then(send);
+        });
+    };
+})();
+</script>"""
+
+
+def in_page(page: str) -> str:
+    """A page with the script first in its head."""
+    at = page.find("<head>")
+    if at < 0:
+        return SCRIPT + page
+    return page[:at + 6] + SCRIPT + page[at + 6:]

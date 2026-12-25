@@ -117,6 +117,7 @@ except Exception as e:
 
 from . import compat
 from . import diagsend
+from . import door
 from . import i18n
 from . import livepage
 from . import debuglog
@@ -1794,8 +1795,8 @@ class PushNotifications:
 
         def made(code: str) -> bytes:
             with open(path, encoding="utf-8") as f:
-                return i18n.localize(extensions.docs_links(f.read()),
-                                     code).encode("utf-8")
+                return door.in_page(i18n.localize(
+                    extensions.docs_links(f.read()), code)).encode("utf-8")
 
         def page() -> str:
             global _PAGE
@@ -3468,7 +3469,10 @@ class PushNotifications:
                 "busy": self._busy(),
                 "rows": sorted(self.rows),
                 "cameras": sorted(self.env.cameras),
-                "spoolman": bool(self.env.spoolman_url)}
+                "spoolman": bool(self.env.spoolman_url),
+                # What the page sends with a request that changes
+                # something (door.py); nothing to keep, new at each start
+                "page_key": door.KEY}
 
     async def _ep_backup(self, web_request: Any) -> Dict[str, Any]:
         """The saved settings as a backup file (no tokens, passwords or
@@ -13726,6 +13730,11 @@ class PushNotifications:
                 lang = await i18n.prepare(
                     (web_request.get_args() or {}).pop("lang", None))
                 with i18n.asked(lang, web_request.get_action() == "GET"):
+                    # Another site's page, in a browser that reaches this
+                    # printer, changes nothing here (door.py)
+                    if not door.allowed(web_request):
+                        raise self.server.error(
+                            i18n.t("srv.host.door.site"), door.REFUSED)
                     return await handler(web_request)
             except kind:
                 raise
