@@ -1125,6 +1125,8 @@ def test_note_buttons(pg, errors):
                    printer_url="http://192.168.1.5/")
         res["meta"].update(
             camera_auto="http://192.168.1.5/webcam/", mmu_ui="MMU",
+            # (there once the printer's address is known)
+            mute_url="http://192.168.1.5/server/pushraker/mute",
             mmu_link={"plugin": "bmcu", "name": "MMU", "typed": "",
                       "default": mmu})
         res["buttons"] = {"slots": [{"kind": "ui"}, {"kind": "camera"},
