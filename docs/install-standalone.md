@@ -129,6 +129,9 @@ opens on **Pushraker › Printers**.
      [Bambu Lab](printers/bambu-lab.md) for where to find it. The
      **Serial number** is filled in by itself, by **Scan** or **Test**.
      If it is empty, enter it too.
+   - **Anycubic Kobra printers:** the printer's LAN mode has to be on.
+     Read [LAN mode](printers/anycubic-kobra.md#lan-mode) before you turn
+     it on: it removes the printer from your Anycubic account.
 4. Press **Add printer**, then **Save & Apply**. For each new Klipper
    printer, Pushraker asks whether to add the
    [print-end macros](guide.md#print-end-macros), which let Pushraker

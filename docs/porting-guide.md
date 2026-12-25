@@ -930,6 +930,19 @@ is (the connector's `FALLBACK`, `printers.detect`). A harness
 3. `tests/test_bambu.py` replays a recording against a stand-in printer:
    record one of the new model and add it as a fixture.
 
+<a id="anycubic"></a>
+### 11.4 Anycubic Kobra (experimental)
+
+The **Anycubic connector** (`harnesses/anycubic/`) is built the same way
+as the Bambu one: `AnycubicClient` looks like Moonraker to the component,
+and a harness per model group (`anycubic_kobra3`, `anycubic_kobra_s1`,
+`anycubic_kobra4`) runs on it. Nobody has tried it on a printer:
+`harnesses/anycubic/NOTICE.md` says which public source each fact is
+from, where the sources differ, and every request that is sent.
+`tests/anycubic_printer.py` is a stand-in printer that speaks the
+protocol by those sources. A Kobra with Rinkhals has Moonraker and doesn't
+use this connector.
+
 ## 12. Adding your harness to Pushraker
 
 A harness is a folder: `harness.json` and its Python (§5). Three ways to

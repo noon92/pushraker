@@ -1,0 +1,149 @@
+[Pushraker](../../README.md) › [Installation](../installation.md) › Anycubic Kobra printers
+
+# Anycubic Kobra printers
+
+Pushraker sends notifications for Anycubic Kobra printers over your own
+network, without Anycubic's cloud. The printer's **LAN mode** has to be
+on. **Read [LAN mode](#lan-mode) before you turn LAN mode on:** it
+removes the printer from your Anycubic account.
+
+⚠️ **Support for these printers is experimental.** It was written from
+public descriptions of how the printers talk, and tested with a program
+that imitates a printer. Nobody has tried it on a real printer yet. If
+you have one of these printers, you can help: see
+[Send us a diagnostics file](#send-us-a-diagnostics-file).
+
+| Printer | Works with Pushraker |
+|---|---|
+| Kobra 3, Kobra 3 V2, Kobra 3 Max | Experimental, in LAN mode |
+| Kobra S1, Kobra S1 Max | Experimental, in LAN mode |
+| Kobra 4, Kobra X | Experimental, in LAN mode |
+| Kobra 2 Pro, Plus and Max | No. As far as we know, Anycubic's firmware for these printers has no LAN mode |
+| Any Kobra with Rinkhals | As a Klipper printer: see [Printers with Rinkhals](#printers-with-rinkhals) |
+
+## LAN mode
+
+LAN mode is a setting on the printer's screen. It lets programs on your
+network, such as Pushraker, talk to the printer directly. Know this
+before you turn it on:
+
+- **Turning LAN mode on removes the printer from your Anycubic
+  account.** The Anycubic app on your phone no longer shows the printer,
+  and you can't watch or control the printer through Anycubic's cloud.
+- **Turning LAN mode off again doesn't bring the printer back.**
+  Restarting the printer doesn't either. You have to add the printer to
+  the Anycubic app again, as if it were new.
+- While LAN mode is on, Anycubic Slicer Next can still reach the printer
+  over your own network.
+
+An owner of a Kobra S1 (firmware 2.7.2.7) tested this, and others report
+the same. We don't know whether every model and every firmware version
+does it. Expect that yours does.
+
+If you use the Anycubic app, decide first which of the two you want.
+Pushraker never turns LAN mode on or off.
+
+To turn LAN mode on, open **Settings › Network › LAN Mode** on the
+printer's screen. The names can differ a little between models.
+
+## Install
+
+Nothing is installed on the printer. Pushraker runs standalone, on
+another computer on the same network as the printer. First
+[install Pushraker standalone](../install-standalone.md), with Docker
+or pip.
+
+1. Turn on [LAN mode](#lan-mode) on the printer.
+2. On Pushraker's **Printers** tab, under **Add a printer**, press
+   **Scan** and choose the printer under **Found printers…**. If the
+   printer isn't found, choose **Manually enter IP address**, type the
+   printer's IP address and press **Test**.
+3. Press **Add printer**, then **Save & Apply**.
+
+You don't need a password or a code. Next,
+[set up Pushraker](../guide.md).
+
+## What should work
+
+- **The print job:** started, first layer, paused, resumed, complete and
+  cancelled; progress, layers, and the time left, which is the printer's
+  own estimate.
+- **Why a print paused:** someone paused it, the filament ran out, or an
+  error, such as stuck or tangled filament.
+- **Errors,** with their code. Common codes are in plain words. For other
+  codes you get the words that the printer sends, which can be in
+  Chinese.
+- **The ACE** (Anycubic's four-spool unit): the material and colour in
+  each slot, and which slot is in use. Templates can show the slots as
+  `mmu.ace`.
+- **ACE humidity high,** if your ACE reports its humidity. Some report 0
+  all the time; the notification then isn't offered.
+- **The model preview,** as the printer's picture of the file.
+- **Camera pictures on the Kobra 4 and Kobra X,** with the
+  [FFmpeg plugin](../plugins.md#ffmpeg). The Kobra X turns its camera
+  light on when a program opens the camera.
+
+## What doesn't work
+
+- **Camera pictures on the Kobra 3 and Kobra S1.** Their camera has to be
+  switched on by a command first. Pushraker only reads, and doesn't send
+  that command.
+- **Live Camera** through Pushraker's own camera page, on any Kobra. An
+  address of your own (**Custom URL**) can be used.
+- **How a print ended, when nobody saw it.** If the power goes out during
+  a print, the printer doesn't say what became of the print, so Pushraker
+  doesn't either. Pushraker never guesses that a print is complete.
+- **Not enough filament and Spool running low.** The printers don't
+  report how much filament is left in a way that can be relied on.
+- **Upcoming pauses, power loss recovery, macros, the Klipper console,
+  the Mainsail link and HelixScreen.**
+
+## Good to know
+
+- **Some of these printers accept only one or two connections at a
+  time.** Pushraker uses one. If Anycubic Slicer Next can't connect,
+  remove the printer from Pushraker or stop Pushraker for a while. If the
+  slicer was first, Pushraker says "the printer takes no more
+  connections" and tries again after a minute, then less often.
+- Pushraker only asks the printer how it is. It never sends a command
+  that changes anything.
+
+## Printers with Rinkhals
+
+[Rinkhals ↗](https://github.com/rinkhals-community/Rinkhals) is a
+community add-on to the firmware of the Kobra 2 Pro, Kobra 3, Kobra 3 V2,
+Kobra 3 Max, Kobra S1 and Kobra S1 Max. It adds Moonraker, so add such a
+printer as a Klipper printer, by its IP address. It doesn't need LAN mode
+for Pushraker. This hasn't been tested on a real printer either. From
+reading Rinkhals' code, we expect:
+
+- Print started, paused, resumed and complete work.
+- **Print cancelled may not arrive,** because these printers can report a
+  cancelled print as if there had been none.
+- Don't press **Add macros**. The macros need a restart that Rinkhals
+  refuses, because it can make the printer hang until it is switched off
+  and on.
+
+## Send us a diagnostics file
+
+A diagnostics file from your printer shows us what is right and what
+isn't. To make one:
+
+1. In Pushraker, go to **Pushraker › About** and turn on **Debug
+   logging**.
+2. Start a small print. After the first layer, pause it on the printer's
+   screen, wait a minute, and resume it.
+3. Let the print finish. Then start it again, and cancel it after the
+   first layer.
+4. Go to **Pushraker › About** and press **Download diagnostics**. Then
+   turn **Debug logging** off.
+5. Send us the file in a
+   [printer support issue ↗](https://github.com/noon92/pushraker/issues/new?template=issue.yml).
+   Say which notifications arrived, and which didn't or were wrong.
+
+If you have more time, [Adding support for your printer](../adding-support.md)
+has a longer list of steps.
+
+The printer's login, its serial number, its name and your addresses are
+removed from the file. **It may still contain identifying information,**
+such as the names of the files you printed. Use caution when sharing.
