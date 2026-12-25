@@ -473,10 +473,20 @@ PAUSE_SNAPSHOT_DELAY = 3.
 # Print resumed waits this long at most to hear whether its pause is told
 PAUSE_DECIDE_WAIT = 90.
 # A runout pause on a toolhead the printer can refill from a backup spool:
-# the printer swaps toolheads within ~10 s and resumes by itself, so the
-# error is held this long and dropped if the refill happens (the "Switched
-# to backup spool" notification says it instead)
-REFILL_WAIT = 25.
+# Print paused says at once that it is refilling, and the error waits. The
+# printer says itself when it can't (the Snapmaker U1 reports the runout as
+# a fault only then: filament_switch_sensor.py, _runout_event_handler); with
+# no word from it, the error goes out after this long. A whole refill
+# (heating, loading, purging) was timed at 1 min 53 s
+REFILL_WAIT = 150.
+# ...and after this long when the printer has begun one (the toolhead map
+# moved, or it says that it is refilling) and still hasn't gone on
+REFILL_MOST = 600.
+# A refill the printer refused this shortly before its pause was seen
+REFILL_REFUSED = 10.
+# A print found printing that began less than this long ago may still be
+# told by its own start
+STARTED_JUST = 5.
 # After the printer couldn't be reached for longer than this (by the
 # print's own clock), the layers and progress marks passed meanwhile
 # aren't told
@@ -12603,6 +12613,46 @@ class PushNotifications:
                          snapshot_ready=True, plain=True,
                          event=dict(event, **self._ended_event(ago)))
 
+    def _began_unseen(self, ps: Dict[str, Any]) -> bool:
+        """Whether the print the printer has began while Pushraker
+        couldn't reach it or was restarting: certainly another than the
+        one it knows of (whichprint), so never one that was told. (Not one
+        the printer goes on with after a power loss, a new job of its
+        own.)"""
+        now, rec = self._print_facts(ps), self._print
+        if not now["running"]:
+            return False
+        if rec is None:
+            return True
+        if whichprint.same(rec, now) is not False:
+            return False
+        return not (rec["file"] == now["file"] and not rec.get("over") and
+                    (self.printer.power_loss_env_paths or
+                     self.printer.recovery))
+
+    async def _started_unseen(self, filename: str, start: Optional[float],
+                              job: int) -> None:
+        """Print started for a print that began while the printer couldn't
+        be reached: now, with how long ago."""
+        ago = None if start is None else max(0., time.time() - start)
+        if ago is None or ago < STARTED_JUST:
+            # (its own start may still be on its way here: that tells it)
+            await asyncio.sleep(STARTED_JUST - (ago or 0.))
+            if job != self._job_number:
+                return
+        if "started" not in self.rows:
+            return
+        known = ago is not None and ago >= 60
+        line = (f"Started {format_duration(ago)} ago, while Pushraker "
+                "couldn't reach the printer." if known else
+                "Started while Pushraker couldn't reach the printer.")
+        text = self._started_text(filename)
+        await self._send(
+            "started", self._title("started"),
+            lambda: self._lines(text(), line), filename=filename,
+            event={"unseen": True,
+                   "started_ago": tp.Duration(ago) if known else ""})
+
     async def _caught_up(self, before: Dict[str, Any]) -> None:
         """The same print after Klipper's ready: what it passed while the
         printer couldn't be reached isn't told (it is over), that it
@@ -14686,6 +14736,10 @@ class PushNotifications:
         first_ready = not self._ready_once or \
             bool(getattr(self.server, "new_boot", False))
         self._ready_once = True
+        self._low_load()
+        # Whether Pushraker has seen this printer before (a print that
+        # began meanwhile is news then)
+        met = self._klipper_told is not None
         self._klipper_keep("ready")
         # Klipper restarted: its macro variables are back at their defaults,
         # and macros Pushraker removed are gone from it
@@ -14948,6 +15002,7 @@ class PushNotifications:
         kept = self._kept_print(ps)
         if kept is not None:
             before = kept
+        began = met and self._began_unseen(ps)
         other = await self._catch_up(before, first_ready, kept is not None)
         if ps.get("state") in ("printing", "paused"):
             fn = ps.get("filename") or ""
@@ -14969,7 +15024,11 @@ class PushNotifications:
                 await self._start_job(fn, query=False)
                 # (its emails: this file's thread if it has one from
                 # before a restart, never the print before's)
-                self._thread_start(fn, True)
+                self._thread_start(fn, not began)
+                if began and not paused:
+                    self._spawn(self._started_unseen(
+                        fn, self._print_facts(ps)["start"],
+                        self._job_number))
                 self._start_filament_watch(fn, self._progress(),
                                            check_start=False)
                 if paused and self._job_active:

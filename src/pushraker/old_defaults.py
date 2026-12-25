@@ -221,7 +221,7 @@ OLD_TEXTS: Dict[str, Dict[str, Tuple[str, ...]]] = {
             "a01ca81f6b9f1c05",),
         "contents": (
             "d0ad3410b61eb253", "3f65d1b16dc0b4c4", "c13c23e41e558c4f",
-            "3c0c0dbe13e0b6d3", "9101024575b34407",)},
+            "3c0c0dbe13e0b6d3", "9101024575b34407", "3b78f557c34a08c7",)},
     "status_report": {
         "contents": (
             "7048accb70c24730",)},

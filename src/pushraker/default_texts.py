@@ -575,7 +575,9 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
          ("[[srv.tpl.started.first_pause]]",
           {"time": "{{ job.pauses.next.eta }}"}),
          ("[[srv.tpl.started.preprint]]",
-          {"calibrations": "{{ job.preprint }}"})]),
+          {"calibrations": "{{ job.preprint }}"}),
+         _ended("srv.tpl.started.started_ago", "srv.tpl.started.unseen",
+                "started")]),
     "status_report": (
         [("[[srv.tpl.status_report.title]]", _NAME)],
         [("[[srv.tpl.status_report.progress]]",

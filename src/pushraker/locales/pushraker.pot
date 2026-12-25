@@ -11100,6 +11100,16 @@ msgctxt "srv.tpl.started.preprint"
 msgid "📐 Pre-print calibrations selected: {calibrations}."
 msgstr ""
 
+#. Default text of the notification "Print started": {time} is a length of time (12m).
+msgctxt "srv.tpl.started.started_ago"
+msgid "Started {time} ago, while Pushraker couldn't reach the printer."
+msgstr ""
+
+#. Default text of the notification "Print started": the same when it isn't known how long ago.
+msgctxt "srv.tpl.started.unseen"
+msgid "Started while Pushraker couldn't reach the printer."
+msgstr ""
+
 #. Default text of the notification "Status report": its title. {name} is the printer's name.
 msgctxt "srv.tpl.status_report.title"
 msgid "⏱️ {name} status report"
