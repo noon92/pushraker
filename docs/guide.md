@@ -16,6 +16,13 @@ and turned notifications on.
 1. Open Pushraker's settings page. Its address depends on how you
    installed Pushraker; the [installation](installation.md) page for
    your printer gives it.
+
+   When Pushraker is installed on the printer, it may first ask which
+   printer it is on, and show only the **Printer** tab. Check **Printer
+   harness** (the part of Pushraker that knows your printer model) and
+   **Name**, then press **Save & Apply**. Pushraker then offers the
+   [print-end macros](#print-end-macros) and the plugins for the
+   printer's hardware, and shows the rest of the menu.
 2. Add a destination. A destination is a place notifications go: a push
    service on your phone, an email account or a webhook. Under
    **Destinations** in the menu, press **+ Add destination**, choose its
@@ -49,7 +56,9 @@ The menu of the settings page has three parts.
   [**History**](#notification-history) and **About** (updates, logging
   and diagnostics). When Pushraker runs standalone, this part also has
   **Printers**, where you add printers, and
-  [**Tailscale**](tailscale.md).
+  [**Tailscale**](tailscale.md). When Pushraker is installed on the
+  printer, a new install also has **Printer**, where you check which
+  printer it is on.
 - **Destinations** has one tab for each destination.
 - **Printers** lists each printer, with the printer's own tabs:
   **General**, [**Buttons/links**](buttons-links.md), **Stock
@@ -62,6 +71,8 @@ The menu of the settings page has three parts.
 Sections of this guide: [Camera](#camera) ·
 [Time left and ETA](#time-left-and-eta) ·
 [Muting](#muting) ·
+[Progress in one message](#progress-in-one-message) ·
+[Maintenance reminders](#maintenance-reminders) ·
 [Mainsail sidebar link](#mainsail-sidebar-link) ·
 [Plugins](#plugins) · [Print-end macros](#print-end-macros) ·
 [Standalone](#standalone-off-the-printer) ·
@@ -130,7 +141,7 @@ together.
 
 The light can't change while the printer is heating up, homing or running a
 macro. A notification sent at such a moment has a picture without the light.
-This includes the picture of a canceled print, unless the light was already
+This includes the picture of a cancelled print, unless the light was already
 on.
 
 With an MMU (such as AFC), the light may not behave predictably during
@@ -271,7 +282,7 @@ When you have done a job, press **Done** beside it: its count starts over at
 once, without Save & Apply. If you pressed the wrong one, press **Undo**. Undo
 is shown for a week, and what was printed in the meantime stays on the count.
 
-**How the hours are counted.** All print jobs count, canceled ones too. The time
+**How the hours are counted.** All print jobs count, cancelled ones too. The time
 a print is paused doesn't. Counting starts when you add the first reminder. On
 a Klipper printer, prints made while Pushraker wasn't running are added from the
 printer's job history; clearing that history changes nothing. A Bambu Lab

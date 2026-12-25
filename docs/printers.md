@@ -87,7 +87,7 @@ and what to know about that printer:
 ¹⁷ Needs the [print-end macros](guide.md#print-end-macros).  
 ¹⁸ Needs HelixScreen, a touchscreen app for Klipper printers, and its [plugin](plugins.md#helixscreen).  
 ¹⁹ Needs [one line in the slicer's end G-code](printers/bambu-lab.md#picture-before-the-park).  
-²⁰ Standalone, the button opens Pushraker's own [live view](printers/bambu-lab.md#camera-bridge), or an address of your own.  
+²⁰ Standalone, the button opens Pushraker's own [camera bridge](printers/bambu-lab.md#camera-bridge), or an address of your own.  
 ²¹ For calibrations started from the printer's menu (Settings › Calibration): bed levelling, vibration compensation and motor noise.  
 ²² No chamber notifications are sent. On the X1, H2, X2D and P2S, a template can show the chamber temperature.  
 ²³ The X1, H2, X2D and P2S need the [FFmpeg plugin](plugins.md#ffmpeg) and the printer's **LAN Mode Liveview** setting turned on.  
