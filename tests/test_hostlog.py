@@ -176,6 +176,26 @@ def run_hostlog_tests():
               "SECRETKEY123" not in text
               and "hook?key=<removed>&x=1" in text, text[-300:])
 
+        # ...nor the key of a Mute this print link, nor the page's own
+        for line in ("GET /p/u1/server/pushraker/mute_print?k=MUTEKEY12345 "
+                     "HTTP/1.1",
+                     "POST /p/u1/server/pushraker/mute_press?x=1&k="
+                     "MUTEKEY12345 HTTP/1.1",
+                     "POST /p/u1/server/pushraker/test?pk=PAGEKEY12345&a=1 "
+                     "HTTP/1.1"):
+            logging.getLogger("aiohttp.access").info(
+                '%s "%s" 200', "10.0.0.7", line)
+        for h in root.handlers:
+            h.flush()
+        with open(log, encoding="utf-8") as f:
+            text = f.read()
+        check("a request's line: a mute link's key and the page's key left "
+              "out, the rest as it was",
+              "MUTEKEY12345" not in text and "PAGEKEY12345" not in text
+              and "mute_print?k=<removed> HTTP" in text
+              and "mute_press?x=1&k=<removed>" in text
+              and "test?pk=<removed>&a=1" in text, text[-500:])
+
         # A printer's diagnostics .zip with the logs added, scrubbed
         logging.info("[pushraker] from 192.168.0.5 key=zzz")
         for h in root.handlers:
