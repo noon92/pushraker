@@ -88,6 +88,12 @@ async def test_mute_codes():
               "mute_codes"))
 
 
+def test_numbers():
+    print("A number too large to read")
+    check("Repeat until dealt with: not one of its numbers",
+          [st.clean_remind(x) for x in (float("inf"), float("nan"), 7, 5)]
+          == [None, None, None, 5])
+
 
 
 
@@ -98,6 +104,7 @@ async def test_mute_codes():
 async def main():
     tp.reset_world()
     try:
+        test_numbers()
         await test_mute_codes()
     finally:
         shutil.rmtree(tp.WORK, ignore_errors=True)
