@@ -685,6 +685,7 @@
     .pr-whenlbl select { background: #2a2a2a; color: #eee; border: 1px solid #555; border-radius: 6px; padding: 0 6px; height: 36px; font-size: 13px; margin: 0 1px; }
     .pr-whenlbl .pr-info { margin-inline-start: 6px; }
     .pr-now { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+    #pr-now { display: flex; flex-wrap: wrap; gap: 2px 28px; }
     .pr-now b { font-weight: 600; }
     .pr-now b.yes { color: var(--success); } .pr-now b.no { color: var(--muted); }
     /* The name with its fixed pushraker. in front, in one box */
@@ -4983,10 +4984,10 @@ window.Restore = {
             if (editing.repeat === 'minutes' && !minutesOk(editing.repeat_minutes)) add('repeat_minutes', TH('edit.js1.err.minutes'));
             // State: what the condition is now (empty: never true)
             const st = !editing.when.trim() ? false : r && typeof r.when_now === 'boolean' ? r.when_now : null;
-            el('pr-now').innerHTML = st === null ? '' : slots(TH('edit.js1.state'), { value: `<b class="${st ? 'yes' : 'no'}">${st ? TH('edit.js1.state_true') : TH('edit.js1.state_false')}</b>` })
+            el('pr-now').innerHTML = st === null ? '' : '<span>' + slots(TH('edit.js1.state'), { value: `<b class="${st ? 'yes' : 'no'}">${st ? TH('edit.js1.state_true') : TH('edit.js1.state_false')}</b>` }) + '</span>'
                 // Each "for 3 minutes" in it: whether that is counting
-                + (r && r.holds || []).map(h => '<br>⏱️ ' + slots(h.done ? TH('edit.js1.hold.done') : !h.now ? TH('edit.js1.hold.no')
-                    : h.so_far ? TH('edit.js1.hold.so_far') : TH('edit.js1.hold.new'), { time: esc(h.time), so_far: esc(h.so_far) })).join('');
+                + (r && r.holds || []).map(h => '<span>⏱️ ' + slots(h.done ? TH('edit.js1.hold.done') : !h.now ? TH('edit.js1.hold.no')
+                    : h.so_far ? TH('edit.js1.hold.so_far') : TH('edit.js1.hold.new'), { time: esc(h.time), so_far: esc(h.so_far) }) + '</span>').join('');
         }
         previewError = msgs.length ? msgs.join(' ') : null;
         previewMsgs = msgs;
