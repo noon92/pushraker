@@ -653,7 +653,85 @@ async def test_muted_end_and_queue():
           "taken", "complete" not in got(log), got(log))
 
 
+async def test_cancelled_while_seeding():
+    print("Cancelled during its set-up, the next print started at once")
+    scaled(1.)
+    log = []
+    server, c = mk(["started", "progress_50"], {"Phone": Svc(log, "ntfy")})
+    await server.handlers["server:klippy_ready"]()
+    real = c._start_job
+    gate = asyncio.Event()
+
+    async def start(filename):
+        if filename == "Big.gcode":
+            await gate.wait()
+            return 0.
+        return await real(filename)
+    c._start_job = start
+    tp.STATE["print_stats"] = tp.ps("printing", "Big.gcode")
+    first = asyncio.ensure_future(server.handlers[
+        "job_state:state_changed"](JobEvent.STARTED, {},
+                                   tp.STATE["print_stats"]))
+    await asyncio.sleep(.05)
+    await job(server, JobEvent.CANCELLED, "cancelled", filename="Big.gcode")
+    tp.STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
+    await job(server, JobEvent.STARTED, "printing", filename="Small.gcode")
+    await asyncio.sleep(.2)
+    active = c._job_active
+    gate.set()
+    await first
+    check("the second print is still followed once the first one's "
+          "set-up ends", active and c._job_active, (active, c._job_active))
+
+
 # ---- around the send ----------------------------------------------------------
+
+async def test_spool_picture_no_temp():
+    print("A temp folder that can't be written: spool notifications")
+    scaled(1.)
+    log = []
+    server, c = mk(["filament_low"], {"Phone": Svc(log, "ntfy")})
+    real = tempfile.mkdtemp
+
+    def refuse(*a, **kw):
+        raise OSError(30, "Read-only file system")
+    tempfile.mkdtemp = refuse
+    try:
+        sent = await c._send_parts("filament_low", [("Low", "x", [ROW])])
+    finally:
+        tempfile.mkdtemp = real
+    check("sent, without the spool picture", sent is True
+          and got(log) == ["low"] and not log[0]["attach"],
+          (sent, got(log)))
+    # ...and a look at the spools that raises doesn't end the watch
+    looks = []
+
+    async def poll(filename, track):
+        looks.append(1)
+        raise OSError(30, "Read-only file system")
+    src = pn.PushNotifications._filament_watch
+    import inspect
+    text = inspect.getsource(src)
+    check("a look at the spools that fails is caught in the watch's loop",
+          "await self._poll_spools(filename, track)\n            except"
+          in text, "")
+
+
+async def test_answer_limit_at_priority():
+    print("A notification with its own priority or topic: answers limited")
+    import apprise
+    server, c = mk(["paused"], {"Phone": Svc([], "ntfy")})
+    ap = apprise.Apprise()
+    ap.add("json://127.0.0.1:9/x")
+    c.rows["paused"] = ("none", [pn.Destination("ntfy", ap, False, "Phone",
+                                                "json://127.0.0.1:9/x")])
+    c.priority_urls = {"paused": "json://127.0.0.1:9/x",
+                       "paused@max": "json://127.0.0.1:9/y"}
+    moved = c._at_priority("paused", c.rows["paused"][1], "max")
+    sends = [getattr(s.send, "__wrapped__", None) for s in moved[0].ap]
+    check("the address at a template's priority reads only the start of "
+          "an answer", moved[0].ap is not ap and all(sends), sends)
+
 
 def trickle_server(trickle):
     s = socket.socket()
@@ -683,6 +761,56 @@ def trickle_server(trickle):
             threading.Thread(target=one, args=(conn,), daemon=True).start()
     threading.Thread(target=run, daemon=True).start()
     return s
+
+
+async def test_dryer_raises():
+    print("A plugin's dryer that raises")
+    scaled(1.)
+
+    class Adapter:
+        name, object, fields = "Box", "box", ["t"]
+        mode, n = "", 0
+
+        def connected(self, status):
+            return True
+
+        def error(self, status):
+            return ""
+
+        def chambers(self, status):
+            Adapter.n += 1
+            if Adapter.mode == "ready" or Adapter.n > 1:
+                raise KeyError("humidity")
+            return {}
+    find = pn.dryers.find
+    pn.dryers.find = lambda objs: [Adapter()]
+    try:
+        for mode in ("ready", "update"):
+            Adapter.mode, Adapter.n = mode, 0
+            log = []
+            server, c = mk(["started", "progress_50", "complete"],
+                           {"Phone": Svc(log, "ntfy")})
+            tp.STATE["box"] = {"t": 1}
+            failed = []
+            try:
+                await tp.start_job(server)
+                await asyncio.sleep(.3)
+                await c._on_status_update({
+                    "box": {"t": 2},
+                    "virtual_sdcard": {"file_position": 6500,
+                                       "progress": .55},
+                    "print_stats": {"print_duration": 1200}}, 0.)
+            except Exception as e:
+                failed.append(repr(e))
+            await asyncio.sleep(.3)
+            check(f"raising at {'Klipper ready' if mode == 'ready' else 'a status update'}"
+                  ": started and 50 % arrive all the same",
+                  not failed and got(log) == ["started", "50%"],
+                  (failed, got(log)))
+            check("...and that dryer is left alone from then on",
+                  c._dryers == [], c._dryers)
+    finally:
+        pn.dryers.find = find
 
 
 async def main():
