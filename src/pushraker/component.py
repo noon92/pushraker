@@ -14563,6 +14563,7 @@ class PushNotifications:
         if fetch.cancelled() or fetch.exception() is not None or \
                 not fetch.result():
             return
+        self._ext_retrying = False      # (_retry_extensions stops)
         self._spawn(self._ready_again(fetch.result()))
 
     async def _ready_again(self, done: List[str]) -> None:
@@ -14582,6 +14583,8 @@ class PushNotifications:
                 done = await self.eventloop.run_in_thread(functools.partial(
                     extensions.REGISTRY.ensure, objs, self._on_printer,
                     harnesses=self._ext_harnesses()))
+                if not self._ext_retrying:
+                    return              # (the late download did it)
                 # (one running on its earlier copy works: tried again,
                 # nothing to report)
                 left = [i for i in self._ext_missing(objs)
@@ -14592,9 +14595,12 @@ class PushNotifications:
                         i18n.t("srv.cmp.undownloaded",
                                names=", ".join(left)),
                         i18n.t("srv.cmp.undownloaded.why"), key="ext:" + ",".join(left))
-                if done and not compat.klippy_shutdown(self.server):
+                # (nothing missing any more: another printer's download
+                # brought it)
+                if (done or not self._ext_missing(objs)) and \
+                        not compat.klippy_shutdown(self.server):
                     logging.info("[pushraker] downloaded %s: picking the "
-                                 "printer again", ", ".join(done))
+                                 "printer again", ", ".join(done) or "already")
                     await self._repick()
                     return
                 if not self._ext_missing(objs):
