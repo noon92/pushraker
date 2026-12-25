@@ -521,6 +521,291 @@ def run_reminder_tests():
           mt.Counter(path).count(late) == 120)
 
 
+def run_repeat_tests():
+    print("Told again: every so many days")
+    import datetime
+    tz = datetime.timezone.utc
+
+    def world_due(*items, at=14, minute=0):
+        clock, _p, path = world()
+        clock.now = datetime.datetime(2026, 5, 4, at, minute,
+                                      tzinfo=tz).timestamp()
+        c = mt.Counter(path)
+        c.follow(list(items))
+        c.total = 1000 * 3600.
+        return clock, c, path
+
+    def told(clock, c, items, days, times, hours, step=.25):
+        """When each goes out (day, hour), looking all the time."""
+        out, start = [], clock.now
+        while clock.now < start + hours * 3600:
+            got = c.to_tell(items)
+            if got or c.to_repeat(items, days, times, tz):
+                ids = {i["id"] for i in got + c.to_repeat(
+                    items, days, times, tz, True)}
+                got = [i for i in items if i["id"] in ids]
+                c.told(got)
+                at = datetime.datetime.fromtimestamp(clock.now, tz)
+                out.append((at.day, at.hour + at.minute / 60,
+                            "+".join(i["name"] for i in got)))
+            clock.go(step * 3600)
+        return out
+    clock, c, path = world_due(GREASE)
+    check("never: once", told(clock, c, [GREASE], 0, 0, 24 * 30)
+          == [(4, 14, "Grease")])
+    clock, c, path = world_due(GREASE)
+    check("every 2 days, 3 times: at the same time of day, then no more",
+          told(clock, c, [GREASE], 2, 3, 24 * 30)
+          == [(4 + 2 * n, 14, "Grease") for n in range(4)])
+    clock, c, path = world_due(GREASE)
+    check("every day until done", told(clock, c, [GREASE], 1, 0, 24 * 10)
+          == [(4 + n, 14, "Grease") for n in range(10)])
+    # Started again in between: the count and the day go on
+    clock, c, path = world_due(GREASE)
+    told(clock, c, [GREASE], 2, 3, 24 * 3)
+    c.save()
+    c = mt.Counter(path)
+    c.follow([GREASE])
+    check("...Pushraker started again: goes on where it was", told(
+        clock, c, [GREASE], 2, 3, 24 * 30)
+        == [(8, 14, "Grease"), (10, 14, "Grease")])
+    c.done("grease01")
+    check("Done: no more, and its count starts over", told(
+        clock, c, [GREASE], 1, 0, 24 * 5) == [] and
+        c.marks["grease01"]["times"] == 0)
+    c.total += 300 * 3600
+    check("...due again: told, and repeated from the start", len(told(
+        clock, c, [GREASE], 1, 2, 24 * 9)) == 3)
+    # Off for 9 days: once when it is back, then at its time again
+    clock, c, path = world_due(GREASE)
+    told(clock, c, [GREASE], 1, 0, 1)
+    clock.go(9 * 86400 + 5 * 3600)
+    got = told(clock, c, [GREASE], 1, 0, 24 * 2)
+    check("off for days: once when it is back, then at the usual time",
+          got == [(13, 20, "Grease"), (14, 14, "Grease"),
+                  (15, 14, "Grease")], got)
+    # Late in the night, its time of day just after midnight
+    clock, c, path = world_due(GREASE, at=0, minute=15)
+    told(clock, c, [GREASE], 1, 0, 1)
+    clock.go(86400 + 22.5 * 3600)
+    got = told(clock, c, [GREASE], 1, 0, 24)
+    check("one that came late: not again minutes later", got ==
+          [(5, 23.75, "Grease")], got)
+    # An interval that makes it no longer due, a job removed
+    clock, c, path = world_due(GREASE)
+    told(clock, c, [GREASE], 1, 0, 24)
+    more = dict(GREASE, every=2000)
+    c.follow([more])
+    check("given more hours: no more repeats", told(
+        clock, c, [more], 1, 0, 24 * 5) == []
+        and not c.marks["grease01"]["times"])
+    # Two jobs
+    two = [GREASE, dict(FANS, every=1005)]
+    clock, c, path = world_due(*two, at=10)
+    first = told(clock, c, two, 1, 2, 5)
+    c.total += 5 * 3600
+    got = first + told(clock, c, two, 1, 2, 24 * 5)
+    check("two jobs: one notification a day names both, each has its own "
+          "count of repeats", got == [
+              (4, 10, "Grease"), (4, 15, "Fans"), (5, 10, "Grease+Fans"),
+              (6, 10, "Grease+Fans")], got)
+    clock, c, path = world_due(*two, at=10)
+    told(clock, c, two, 1, 0, 5)
+    c.total += 5 * 3600
+    told(clock, c, two, 1, 0, 24)
+    c.done("grease01")
+    got = told(clock, c, two, 1, 0, 24 * 2 + 1)
+    check("...one of them done: the other goes on, at its own time",
+          got == [(6, 15, "Fans"), (7, 15, "Fans")], got)
+    # The clock
+    for days in (400, -400):
+        clock, c, path = world_due(GREASE)
+        told(clock, c, [GREASE], 1, 0, 1)
+        clock.now += days * 86400
+        got = told(clock, c, [GREASE], 1, 0, 24 * 5)
+        check(f"the clock jumps {days} days: at most one a day",
+              4 <= len(got) <= 6, got)
+    clock, c, path = world_due(GREASE)
+    c.floor = c.looked = clock.now
+    clock.now -= 30 * 86400         # (a printer without a battery clock)
+    told(clock, c, [GREASE], 1, 0, .25)
+    clock.now += 30 * 86400
+    got = told(clock, c, [GREASE], 1, 0, 23)
+    check("first told before the clock was set: not again as soon as it is",
+          got == [], got)
+    check("...the next day", len(told(clock, c, [GREASE], 1, 0, 3)) == 1)
+    # The file: from before the repeats, and read by a version from then
+    clock, c, path = world_due(GREASE)
+    c.told([GREASE])
+    c.save()
+    with open(path) as f:
+        d = json.load(f)
+    old = d["marks"]["grease01"]
+    check("the file has what an older version reads, as it was",
+          old["told"] == clock.now and old["done"] == 0
+          and old["undo"] is None and "from" in old, old)
+    del old["first"], old["times"]
+    with open(path, "w") as f:
+        json.dump(d, f)
+    c = mt.Counter(path)
+    c.follow([GREASE])
+    check("a file from an older version: told once, then",
+          c.to_tell([GREASE]) == [] and told(
+              clock, c, [GREASE], 2, 1, 24 * 9) == [(6, 14, "Grease")])
+
+
+async def run_repeat_component_tests():
+    print("Told again: the notification")
+    import datetime
+    import time as real
+
+    class Both(Clock):
+        """The clock for component.py: only what it reads."""
+
+        def __getattr__(self, name):
+            return getattr(real, name)
+    clock = Both()
+    clock.now = datetime.datetime(2026, 5, 4, 14,
+                                  tzinfo=datetime.timezone.utc).timestamp()
+    tp.reset_world()
+    log, log2 = [], []
+    server, c = tp.make({}, {"maintenance": [
+        ("ntfy", tp.FakeService(log, "ntfy"), False),
+        ("mail", tp.FakeService(log2, "mail"), False)]})
+    server.client = Client()
+    c.rows["maintenance"] = ("none", [d._replace(name=n) for d, n in zip(
+        c.rows["maintenance"][1], ("phone", "desk"))])
+    tp.STATE["print_stats"] = tp.ps("standby", "")
+    await server.handlers["server:klippy_ready"]()
+    task = [t for t in asyncio.all_tasks()
+            if "_maint_watch" in repr(t.get_coro())]
+    for t in task:
+        t.cancel()          # (looked at by hand)
+    for x in ("", ".last"):
+        if os.path.exists(c._maint.path + x):
+            os.remove(c._maint.path + x)
+    mt.time = pn.time = clock
+    pn.MAINT_GAP = 600.
+    try:
+        c._maint = mt.Counter(c._maint.path)
+        c._end_look, c._job_ended = False, -1e9
+        c.tz = datetime.timezone.utc
+        late = dict(FANS, used=900)
+        c.settings = dict(
+            c.settings or st.defaults("U1"),
+            reminders=[dict(GREASE, used=300), late],
+            maintenance_repeat_days=2, maintenance_repeat_times=2,
+            templates={"maintenance": {"contents":
+                "{% if event.repeat %}{{ event.repeat.number }} "
+                "{{ event.repeat.waiting }} {{ event.repeat.last }}"
+                "{% else %}new{% endif %}"
+                "{% for t in event.tasks %} {{ t.name }} {{ t.repeats }}"
+                "{% endfor %}"}})
+        c._maint_follow()
+        c._print_end_keep(clock.now - 7200)
+        quiet = set()
+        c._dnd = lambda rid, d, prio, event: (
+            "off" if d.name in quiet else "", "")
+
+        def state(s):
+            tp.STATE["print_stats"] = tp.ps(s, "x.gcode")
+            c._status["print_stats"].update(tp.STATE["print_stats"])
+
+        async def hours(n, step=60):
+            """What is sent in the next hours: (hour, text) at each."""
+            was, was2, out = len(log), len(log2), []
+            for _ in range(int(n * 3600 / step)):
+                await c._maint_check()
+                at = datetime.datetime.fromtimestamp(
+                    clock.now, datetime.timezone.utc)
+                for box, seen, who in ((log, was, "phone"),
+                                       (log2, was2, "desk")):
+                    out += [(at.day, at.hour, at.minute, who, m["body"])
+                            for m in box[seen:]]
+                was, was2 = len(log), len(log2)
+                clock.go(step)
+            return out
+        got = await hours(1)
+        check("the first time: to both, not a repeat", [x[3:] for x in got]
+              == [("phone", "new Grease 0 Fans 0"),
+                  ("desk", "new Grease 0 Fans 0")], got)
+        got = await hours(46, 600)
+        check("nothing until two days have passed", got == [], got)
+        # The time comes during a print: 10 minutes after it
+        state("printing")
+        c._print_end_keep(0.)
+        got = await hours(3)
+        state("complete")
+        c._print_end_keep(clock.now)
+        got += await hours(1)
+        check("its time comes during a print: 10 minutes after the print",
+              [x[:4] for x in got] == [(6, 16, 10, "phone"),
+                                       (6, 16, 10, "desk")], got)
+        check("...event.repeat says which, since when, and each job's",
+              got and got[0][4].startswith("1 50h 10m ")
+              and got[0][4].endswith(" Grease 1 Fans 1"), got)
+        c._maint.done("fans0001")
+        # Do not disturb: one destination, then every one
+        quiet.add("desk")
+        await hours(44, 600)
+        got = await hours(3)
+        check("Do not disturb at one: the other gets it, on time",
+              [x[:4] for x in got] == [(8, 14, 0, "phone")]
+              and got[0][4].endswith(" Grease 2"), got)
+        quiet.clear()
+        got = await hours(1)
+        check("...that one once its Do not disturb is over, the same one",
+              [x[3] for x in got] == ["desk"]
+              and got[0][4].startswith("2 ") and got[0][4].endswith(
+                  " Grease 2"), got)
+        got = await hours(24 * 6, 1200)
+        check("2 times: no more", got == [], got)
+        c.settings["maintenance_repeat_times"] = 0
+        quiet.update(("phone", "desk"))
+        n = c._maint.marks["grease01"]["times"]
+        got = await hours(24 * 5, 1200)
+        check("until done, Do not disturb at both: waits, not counted",
+              got == [] and c._maint.marks["grease01"]["times"] == n, got)
+        quiet.clear()
+        got = await hours(5)
+        check("...then once to each, however long it was", sorted(
+            x[3] for x in got) == ["desk", "phone"], got)
+        # Held back at both the first time, and long enough for a repeat
+        quiet.update(("phone", "desk"))
+        c._maint.done("grease01")
+        c._maint.total += 300 * 3600
+        got = await hours(24 * 5, 1200)
+        quiet.clear()
+        got += await hours(5)
+        check("the first one held back past the day of its repeat: once to "
+              "each", sorted(x[3] for x in got) == ["desk", "phone"], got)
+        c.settings["maintenance_repeat_days"] = 0
+        got = await hours(24 * 5, 1200)
+        check("never again: no more", got == [], got)
+    finally:
+        mt.time = pn.time = real
+        await c.close()
+
+
+def run_repeat_settings_tests():
+    print("Repeat in the settings")
+    s = st.defaults("U1")
+    check("never, unless chosen", (s["maintenance_repeat_days"],
+                                   s["maintenance_repeat_times"]) == (0, 0))
+    env = st.Env()
+    for key, bad in (("maintenance_repeat_days", (-1, 366, "often", None)),
+                     ("maintenance_repeat_times", (-1, 101, "x", None))):
+        wrong = []
+        for v in bad:
+            try:
+                st.validate({key: v}, s, env)
+                wrong.append(v)
+            except st.ConfigError as e:
+                if e.field != key:
+                    wrong.append((v, e.field))
+        check(f"{key}: a wrong one is refused", not wrong, wrong)
+
+
 def run_settings_tests():
     print("In the settings")
     good = st.clean_reminders([GREASE, FANS], True)
@@ -1102,9 +1387,12 @@ def main():
     run_file_tests()
     run_random_tests()
     run_reminder_tests()
+    run_repeat_tests()
+    run_repeat_settings_tests()
     run_settings_tests()
     run_upgrade_tests()
     asyncio.run(run_component_tests())
+    asyncio.run(run_repeat_component_tests())
     asyncio.run(run_guide_tests())
     asyncio.run(run_printers_tests())
     shutil.rmtree(WORK, ignore_errors=True)

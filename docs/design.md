@@ -443,6 +443,10 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   ended, so a restart of Pushraker neither sends it during a print nor
   starts the 10 minutes again; while it isn't known whether a print runs,
   it waits. The same on every kind of printer.
+  **Repeat** (asked for by the owner, 25 Dec), under the notification: never
+  (the default), or every so many days, until done or so many times. At the
+  time of day of the first one, by the same rule between prints; a missed one
+  is sent once, never several; several due jobs in one notification.
 - **A notification's own buttons** (decided 24 Dec): directly under the
   preview's black box, one line: **Buttons** and its **?** at the left
   (Image's text size) and one drawn arrow over the middle drop-down;

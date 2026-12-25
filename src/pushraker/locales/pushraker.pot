@@ -807,6 +807,50 @@ msgctxt "stock.js1.sub.maintenance"
 msgid "The jobs in your list: {list}"
 msgstr ""
 
+#. Stock notifications tab, under "Maintenance due": whether it is sent again. {every} is a list ("never", "every day", "every 2 days"), {times} a second one ("until done", "once", "3 times"), which isn't there while the first says "never".
+msgctxt "stock.js1.maint.repeat"
+msgid "Repeat: {every} {times}"
+msgstr ""
+
+#. The first list after "Repeat:": the notification isn't sent again.
+msgctxt "stock.js1.maint.never"
+msgid "never"
+msgstr ""
+
+#. The first list after "Repeat:": the notification is sent again every {n} days.
+msgctxt "stock.js1.maint.days"
+msgid "every day"
+msgid_plural "every {n} days"
+msgstr[0] ""
+msgstr[1] ""
+
+#. The second list after "Repeat:": until the maintenance job is marked as done.
+msgctxt "stock.js1.maint.until_done"
+msgid "until done"
+msgstr ""
+
+#. The second list after "Repeat:": sent again at most {n} times.
+msgctxt "stock.js1.maint.times"
+msgid "once"
+msgid_plural "{n} times"
+msgstr[0] ""
+msgstr[1] ""
+
+#. For screen readers: the first list after "Repeat:" (never, every day, every 2 days).
+msgctxt "stock.js1.maint.days_about"
+msgid "How often Maintenance due is repeated"
+msgstr ""
+
+#. For screen readers: the second list after "Repeat:" (until done, once, 3 times).
+msgctxt "stock.js1.maint.times_about"
+msgid "How many times Maintenance due is repeated"
+msgstr ""
+
+#. Stock notifications tab, the ? beside "Repeat:" under "Maintenance due". "Done" is the button beside a job in the list Maintenance reminders.
+msgctxt "stock.js1.maint.tip"
+msgid "The notification is sent again at the same time of day, never during a print. Pressing Done beside the job stops the repeats."
+msgstr ""
+
 #. Stock notifications: a line under the notification for a paused print.
 msgctxt "stock.js1.sub.paused"
 msgid "A pause the print job's file asks for is sent at the highest priority (set in its template)"
@@ -12704,6 +12748,16 @@ msgstr ""
 #. Shown when settings can't be saved (settings pages): it starts with the notification's name.
 msgctxt "srv.set.pause_range"
 msgid "Upcoming pause: layers must be 1 to 10"
+msgstr ""
+
+#. Shown when settings can't be saved: it starts with the notification's name. {most} is a number.
+msgctxt "srv.set.maint_days"
+msgid "Maintenance due: repeat every 0 (never) to {most} days"
+msgstr ""
+
+#. Shown when settings can't be saved: it starts with the notification's name. {most} is a number.
+msgctxt "srv.set.maint_times"
+msgid "Maintenance due: repeat 0 (until done) to {most} times"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages): the notification "Status report".

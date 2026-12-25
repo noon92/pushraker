@@ -190,9 +190,9 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.reason_detail` |  | `filament_sensor` | In: `paused`. |
 | `event.reason_source` |  | `runout_sensor` | In: `paused`. |
 | `event.recovered` |  | `no` | In: `resumed`. |
-| `event.repeat.last` |  |  | In: `error`, `paused`, `shutdown`. |
-| `event.repeat.number` |  |  | In: `error`, `paused`, `shutdown`. |
-| `event.repeat.waiting` | duration |  | In: `error`, `paused`, `shutdown`. |
+| `event.repeat.last` |  |  | In: `error`, `maintenance`, `paused`, `shutdown`. |
+| `event.repeat.number` |  |  | In: `error`, `maintenance`, `paused`, `shutdown`. |
+| `event.repeat.waiting` | duration |  | In: `error`, `maintenance`, `paused`, `shutdown`. |
 | `event.score` | number | `0.72` | In: `print_failure`. |
 | `event.seconds` |  | `30` | In: `dryer_lost`, `mmu_change`. |
 | `event.security` |  | `no` | In: `pushraker_update`. |
@@ -200,7 +200,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.slot.label` |  | `ACE 1 slot 2` | In: `slot_empty`. |
 | `event.slot.name` |  | `Elegoo PETG HF Black` | In: `slot_empty`. |
 | `event.source` |  | `gcode` | In: `macro`. |
-| `event.tasks` | list | `name: Your job, printed: 304, every: 300` | list: use for each Each item has: `name`, `printed`, `every`. In: `maintenance`. |
+| `event.tasks` | list |  | list: use for each Each item has: `name`, `printed`, `every`, `repeats`, `waiting`. In: `maintenance`. |
 | `event.temperature` | number | `39` | In: `bed_cooled`, `dryer_done`, `dryer_fault`, `dryer_humid`. |
 | `event.time` | duration |  | 🕐 when it was set off {{ event.time }}: the clock time, in its time zone. weekday_number: 1 Monday to 7 Sunday; timestamp: Unix seconds. In: `bed_cooled`, `calibration`, `cancelled`, `chamber_fault`, `chamber_reached`, `chamber_waiting`, `complete`, `custom`, custom (evaluate `console`), custom (evaluate `excluded`), custom (evaluate `layer`), custom (evaluate `object`), custom (evaluate `progress`), custom (evaluate `tool`), `driver_hot`, `dryer_done`, `dryer_fault`, `dryer_humid`, `dryer_lost`, `error`, `filament_change`, `filament_low`, `filament_short`, `first_layer`, `klipper_restart`, `layer_started`, `macro`, `maintenance`, `mmu_change`, `mmu_humid`, `obico_unwatched`, `paused`, `power_loss`, `preprint_done`, `print_failure`, `printer_on`, `progress`, `pushraker_diagnostics`, `pushraker_error`, `pushraker_hardware`, `pushraker_update`, `reconnected`, `resumed`, `shutdown`, `slot_empty`, `spool_switch`, `started`, `status_report`, `upcoming_pause`, `updates`, `warning`. |
 | `event.time.date` |  |  | In: `bed_cooled`, `calibration`, `cancelled`, `chamber_fault`, `chamber_reached`, `chamber_waiting`, `complete`, `custom`, custom (evaluate `console`), custom (evaluate `excluded`), custom (evaluate `layer`), custom (evaluate `object`), custom (evaluate `progress`), custom (evaluate `tool`), `driver_hot`, `dryer_done`, `dryer_fault`, `dryer_humid`, `dryer_lost`, `error`, `filament_change`, `filament_low`, `filament_short`, `first_layer`, `klipper_restart`, `layer_started`, `macro`, `maintenance`, `mmu_change`, `mmu_humid`, `obico_unwatched`, `paused`, `power_loss`, `preprint_done`, `print_failure`, `printer_on`, `progress`, `pushraker_diagnostics`, `pushraker_error`, `pushraker_hardware`, `pushraker_update`, `reconnected`, `resumed`, `shutdown`, `slot_empty`, `spool_switch`, `started`, `status_report`, `upcoming_pause`, `updates`, `warning`. |
