@@ -294,8 +294,11 @@ class Printer:
         self.host = host
         self.conf = conf
         self.id = conf["id"]
-        mr = connector(conf.get("connector") or conf.get("connection")
-                         or CONNECTOR)
+        kind = str(conf.get("connector") or conf.get("connection")
+                   or CONNECTOR)
+        # (on the event loop: the one that is here, also an earlier
+        # version. A newer one is ensure_connector's to download)
+        mr = extensions.REGISTRY.module(kind) or connector(kind)
         self.client = mr.MoonrakerClient(
             conf["url"], conf.get("api_key", ""), host.session,
             conf.get("username", ""), conf.get("password", ""),
