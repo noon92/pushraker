@@ -307,7 +307,17 @@ class Printer:
         settings are loaded (renamed on its General tab), else the name it
         was added with."""
         s = getattr(self.component, "settings", None) or {}
-        return str(s.get("name") or self.conf.get("name") or self.id)
+        return str(s.get("name") or self.conf.get("renamed")
+                   or self.conf.get("name") or self.id)
+
+    def keep_name(self) -> None:
+        """Renamed: known by that name too while its settings aren't read
+        (after a restart, until it answers or its page is opened)."""
+        name = str((self.component.settings or {}).get("name") or "")
+        if name and name != (self.conf.get("renamed")
+                             or self.conf.get("name")):
+            self.conf["renamed"] = name
+            self.host.save()
 
     def start(self) -> None:
         # Its connection's tasks (and so its notifications) log as it
@@ -332,6 +342,7 @@ class Printer:
             # Kept, so removing it while it's offline still knows
             self.conf["detected"] = key
             self.host.save()
+        self.keep_name()
         return {"id": self.id, "name": self.display_name(),
                 "url": self.conf["url"],
                 "login": bool(self.conf.get("api_key")
@@ -1631,6 +1642,29 @@ class Host:
             except Exception as e:
                 log.warning("[pushraker] %s: removed destinations' topics "
                             "not cleared: %s", p.display_name(), e)
+
+    async def _off_without_dests(self) -> List[str]:
+        """Notifications off on each printer that has them on and nowhere
+        left to send them: as they were, every save for it would be
+        refused until a destination is added. The names of those; one that
+        fails is only logged."""
+        out: List[str] = []
+        for p in list(self.printers.values()):
+            try:
+                now = p.component.store.now() if p.component.store else {}
+                if now.get("destinations") or not now.get("enabled"):
+                    continue
+                # (one added meanwhile: left on)
+                await p.component._save(
+                    lambda s: {} if s.get("destinations")
+                    else {"enabled": False}, own_only=True)
+                if not p.component.settings.get("enabled"):
+                    out.append(p.display_name())
+            except Exception as e:
+                log.warning("[pushraker] %s: notifications not turned off "
+                            "after the last destination was removed: %s",
+                            p.display_name(), e)
+        return sorted(out, key=str.lower)
 
     async def h_destinations_reset(self, request: web.Request
                                    ) -> web.Response:
@@ -3738,6 +3772,14 @@ class Host:
             return size is not None and size <= HOOK_KEYLESS_BODY
         return p.component._hook_for(str(key)) is not None
 
+    async def _last_dest_gone(self, res: Any) -> None:
+        """A save removed the last destination: the printers it left with
+        notifications on and nowhere to send them, in its answer."""
+        off = await self._off_without_dests()
+        if off and isinstance(res, dict):
+            res["notes"] = list(res.get("notes") or []) + [i18n.t(
+                "srv.host.dests.none_left", printers=", ".join(off))]
+
     def _name_checked(self, p: Printer, path: str,
                       args: Dict[str, Any]) -> str:
         """A save or a restore that would give a printer another one's
@@ -3813,8 +3855,13 @@ class Host:
             if path.endswith("/config") and "destinations" in args:
                 had = {d["id"] for d in shared.load()}
             res = await handler(Request(request.method, args))
+            if request.method == "POST":
+                p.keep_name()
             if had:
-                self._dests_gone(had - {d["id"] for d in shared.load()}, p)
+                left = {d["id"] for d in shared.load()}
+                self._dests_gone(had - left, p)
+                if not left:
+                    await self._last_dest_gone(res)
         except Exception as e:
             if type(e).__name__ != "ServerError":
                 log.exception("[pushraker] %s", path)

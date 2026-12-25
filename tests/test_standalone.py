@@ -3184,6 +3184,7 @@ OWN_LEFT_OUT = {
     "agreed": "the no-warranty notice: read again on a new install",
     "public_port": "seen from the browser", "detected": "seen from the printer",
     "added": "what is on the printers now",
+    "renamed": "its name setting, which is in the backup",
     "tailscale_old_sites": "routes still to be taken off",
     "tailscale_routes": "what this computer advertises now",
     "countdown": "typed in pushraker.conf by hand, never reset",
