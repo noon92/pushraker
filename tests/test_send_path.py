@@ -926,6 +926,46 @@ async def test_history_before_the_end():
           and "Attempt 1" in str(mail[0]["log"]), e)
 
 
+async def test_history_written_by_several():
+    print("Four destinations done at the same moment, on real threads")
+    from pushraker import lowprio
+    scaled(100.)
+    log, slow = [], [.003]
+    server, c = mk(["complete"], {n: Svc(log, "ntfy") for n in "ABCD"},
+                   image="snapshot")
+
+    # (test_pushraker.py's stand-in does the work in place)
+    async def in_thread(fn, *args):
+        return await asyncio.get_running_loop().run_in_executor(
+            lowprio.POOL, fn, *args)
+    c.eventloop.run_in_thread = in_thread
+    c.history.keep = 200         # (one folder for all of these tests)
+    replace = os.replace
+
+    def slowly(a, b):
+        if "entry.json" in str(a):
+            time.sleep(slow[0])         # a printer's memory card
+        return replace(a, b)
+    os.replace = slowly
+    try:
+        for i in range(20):
+            await c._send("complete", f"U1 several {i}", "x", plain=True,
+                          snapshot=picture(), snapshot_ready=True)
+        await asyncio.sleep(.5)
+    finally:
+        os.replace = replace
+    entries = [e for e in c.history.entries()
+               if e["title"].startswith("U1 several ")]
+    lost = [e["title"] for e in entries for x in e["sends"]
+            if not x["picture"] or not c.history.picture_path(
+                e["id"], x["picture"])]
+    check("each has its entry, with all four destinations",
+          len(entries) == 20 and all(len(e["sends"]) == 4 for e in entries),
+          len(entries))
+    check("...and its picture", not lost, lost)
+    await c.close()
+
+
 async def test_last_by_when_it_happened():
     print("pushraker.last with an older notification given up later")
     k = 200.
