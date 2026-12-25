@@ -80,7 +80,8 @@ Sections of this guide: [Camera](#camera) ·
 [Notification history](#notification-history) ·
 [Backup](#backup) · [Reset](#reset) · [Updates](#updates) ·
 [Diagnostics](#diagnostics) ·
-[Troubleshooting](#troubleshooting)
+[Troubleshooting](#troubleshooting) ·
+[Sections on other pages](#sections-on-other-pages)
 
 ## Other pages
 
@@ -860,3 +861,40 @@ For other questions, ask in the
 on the Snapmaker Discord server. You need to
 [join the server ↗](https://discord.com/invite/snapmaker-official-1086575708903571536)
 before the channel opens.
+
+<a id="self-hosting-a-push-server"></a>
+
+## Sections on other pages
+
+Earlier versions of Pushraker link to these sections here. Each one now
+has a place on another page.
+
+- <a id="choosing-a-service"></a>[Choosing a service](destinations.md#choosing-a-destination)
+- <a id="ntfy-server"></a>[ntfy server](destinations.md#ntfy-server)
+- <a id="gotify"></a>[Gotify](destinations.md#gotify)
+- <a id="gotify-server"></a>[Gotify server](destinations.md#gotify-server)
+- <a id="telegram"></a>[Telegram](destinations.md#telegram)
+- <a id="discord"></a>[Discord](destinations.md#discord)
+- <a id="email"></a>[Email](destinations.md#email)
+- <a id="webhook"></a>[Webhook](destinations.md#webhook)
+- <a id="status-card"></a>[Status card](destinations.md#status-card)
+- <a id="security"></a>[Security](destinations.md#keeping-it-safe)
+- <a id="templates"></a><a id="adding-data"></a>[Templates](templates.md)
+- <a id="priority"></a><a id="topic"></a>[Priority and topic](templates.md#priority-topic-image)
+- <a id="images"></a>[Images](templates.md#image)
+- <a id="filters"></a><a id="formats"></a>[Filters](templates.md#filters)
+- <a id="custom-notifications"></a>[Custom notifications](templates.md#custom-notifications)
+- <a id="pushraker-values"></a><a id="names"></a>[Pushraker's values](pushraker-values.md)
+- <a id="print-job-values"></a>[Print job values](pushraker-values.md#print-job-values)
+- <a id="toolheads"></a>[Toolheads](pushraker-values.md#toolheads)
+- <a id="event"></a><a id="eventtime"></a>[event](pushraker-values.md#event)
+- <a id="machine"></a>[machine](pushraker-values.md#machine)
+- <a id="incoming-external-notifications"></a>[Incoming notifications](incoming.md)
+- <a id="from-g-code-and-macros"></a><a id="notifications-from-macros-and-g-code"></a>[From G-code and macros](incoming.md#from-g-code-and-macros)
+- <a id="incoming-webhooks"></a>[Incoming webhooks](incoming.md#incoming-webhooks)
+- <a id="what-it-provides"></a>[What Pushraker sends](notifications.md)
+- <a id="why-a-print-paused"></a>[Why a print paused](notifications.md#why-a-print-paused)
+- <a id="requirements"></a>[Requirements](installation.md#requirements)
+- <a id="features-by-printer"></a>[Features by printer](printers.md)
+- <a id="creality-hi"></a><a id="what-works-on-the-hi"></a>[Creality Hi](printers/creality-hi.md)
+- <a id="configuration-file"></a>[Configuration file](configuration-file.md)

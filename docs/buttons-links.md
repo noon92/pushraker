@@ -97,6 +97,8 @@ The red **✕** deletes a custom button. A place that showed the button
 is then set to None. A notification that opened the button from one of
 its own buttons goes back to the default for that button.
 
+<a id="away-from-home"></a>
+
 ## Away from the printer's network
 
 A button only works where your phone can reach the address the button
