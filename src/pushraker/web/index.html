@@ -2605,14 +2605,17 @@ window.Restore = {
     }
     async function hookCall(body) {
         const msg = el('nt-hook-msg');
+        // (a slow answer for a printer since left: not shown on this one)
+        const asked = window.PUSHRAKER_PRINTER;
         try {
             const r = await api('/server/pushraker/hooks', body ? 'POST' : 'GET', body);
+            if (asked !== window.PUSHRAKER_PRINTER) return false;
             hooks = r.hooks; hookPath = r.path || hookPath;
             if (msg) msg.textContent = '';
             drawHooks();
             return true;
         } catch (e) {
-            if (msg) msg.textContent = e.message;
+            if (msg && asked === window.PUSHRAKER_PRINTER) msg.textContent = e.message;
             return false;
         }
     }
@@ -3372,7 +3375,11 @@ window.Restore = {
                 const r = await fetch('/api/printers', { credentials: 'same-origin' });
                 const d = await r.json();
                 for (const p of d.printers || []) {
-                    if (p.id === window.PUSHRAKER_PRINTER) offlineLine(p);
+                    // (a page drawn later goes by this list, not by how
+                    // things were when it was loaded)
+                    const x = window.PUSHRAKER_PRINTERS.find(y => y.id === p.id);
+                    if (x) Object.assign(x, { connected: p.connected, error: p.error || '', offline_since: p.offline_since, harness_name: p.harness_name });
+                    if (x && x.id === window.PUSHRAKER_PRINTER && state) harnessLine();
                     const dot = document.querySelector(`[data-printer-dot="${CSS.escape(p.id)}"]`);
                     if (!dot) continue;
                     pstat(dot, p);
@@ -4123,8 +4130,11 @@ window.Restore = {
     const catalogues = {};
     async function loadCatalogue(key) {
         if (catalogues[key]) return catalogues[key];
+        const asked = window.PUSHRAKER_PRINTER;
         try {
             const r = await api('/server/pushraker/objects?key=' + encodeURIComponent(key));
+            // (another printer opened meanwhile: not kept as its values)
+            if (asked !== window.PUSHRAKER_PRINTER) return (r && r.categories) || [];
             catalogues[key] = (r && r.categories) || [];
             return catalogues[key];
         } catch (e) {
@@ -4576,7 +4586,12 @@ window.Restore = {
             editing.when = field('when').get();
             editing.evaluate = el('pr-check').value;
             editing.repeat = el('pr-repeat').value;
-            editing.repeat_minutes = Math.max(1, Math.min(1440, parseInt(el('pr-rmin').value, 10) || 10));
+            // As typed: one out of range is said (showErrors), not replaced.
+            // While another choice hides the box, the last one that fits
+            const rmin = el('pr-rmin').value.trim();
+            if (minutesOk(rmin)) editing.repeat_minutes = Number(rmin);
+            else if (editing.repeat === 'minutes') editing.repeat_minutes = rmin;
+            else if (!minutesOk(editing.repeat_minutes)) editing.repeat_minutes = state.meta.custom_default.repeat_minutes;
             el('pr-rmin-wrap').style.display = editing.repeat === 'minutes' ? '' : 'none';
             el('pr-data-title').textContent = editing.name || T('edit.js1.title_new');
         }
@@ -4587,17 +4602,18 @@ window.Restore = {
         clearTimeout(previewTimer);
         previewTimer = setTimeout(preview, 400);
     }
+    const minutesOk = v => /^\d+$/.test(v) && v >= 1 && v <= 1440;
     // The box each field is typed in (to outline when Done can't take it)
     function fieldBox(f) {
         return f === 'name' ? el('pr-cname-wrap') : f === 'when' ? (whenView ? el('pr-cm-when') : el('pr-when'))
-            : f === 'title' ? el('pr-t-title') : f === 'topic' ? el('pr-topic')
+            : f === 'title' ? el('pr-t-title') : f === 'topic' ? el('pr-topic') : f === 'repeat_minutes' ? el('pr-rmin')
             : (cmView ? el('pr-cm-host') : el('pr-data-text'));
     }
     let previewMsgs = [];
     // Fields typed in (or all, once Save was pressed): a blank one isn't
     // marked wrong before then
     let touched = new Set();
-    const FIELDS = ['name', 'when', 'title', 'contents', 'topic'];
+    const FIELDS = ['name', 'when', 'title', 'contents', 'topic', 'repeat_minutes'];
     function showErrors(r) {
         const err = el('pr-data-err');
         const msgs = [], bad = new Set();
@@ -4618,6 +4634,7 @@ window.Restore = {
             const nameBad = !RX_CUSTOM_NAME.test(editing.name) ? TH('edit.js1.err.name')
                 : customs.some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase()) ? TH('edit.js1.err.name_taken') : '';
             if (nameBad) add('name', nameBad, true);
+            if (editing.repeat === 'minutes' && !minutesOk(editing.repeat_minutes)) add('repeat_minutes', TH('edit.js1.err.minutes'));
             // State: what the condition is now (empty: never true)
             const st = !editing.when.trim() ? false : r && typeof r.when_now === 'boolean' ? r.when_now : null;
             el('pr-now').innerHTML = st === null ? '' : slots(TH('edit.js1.state'), { value: `<b class="${st ? 'yes' : 'no'}">${st ? TH('edit.js1.state_true') : TH('edit.js1.state_false')}</b>` });
@@ -4632,7 +4649,7 @@ window.Restore = {
         err.style.display = visible.length ? '' : 'none';
     }
     // What a preview is of, and the last one whose mistakes were read
-    const previewKey = () => JSON.stringify([editing.key, editing.name, editing.title, editing.contents, editing.when, editing.topic]);
+    const previewKey = () => JSON.stringify([editing.key, editing.name, editing.title, editing.contents, editing.when, editing.topic, editing.repeat, editing.repeat_minutes]);
     let previewOf = '';
     async function preview() {
         const r = await previewCheck();
@@ -4799,10 +4816,13 @@ window.Restore = {
             }
         }
         if (el('pr-remaining')) el('pr-remaining').onchange = () => { editing.remaining = el('pr-remaining').checked; renderImages(); preview(); };
+        // (this drawing's own buttons: another notification may be in the
+        // editor by the time a picture is here)
+        const ths = Object.fromEntries(meta.images.map(k => [k, box.querySelector(`[data-img="${k}"] .pr-th`)]));
         for (const k of meta.images) {
             if (k === 'none') continue;
             const src = await imageFor(t, k);
-            const th = box.querySelector(`[data-img="${k}"] .pr-th`);
+            const th = ths[k];
             if (th && src) th.style.backgroundImage = `url(${src})`;
             else if (th) {
                 th.innerHTML = k === 'camera' && !(t.camera || el('nt-camera').value) ? `<small>${TH('edit.js1.img.no_camera')}</small>` : k === 'camera' ? `<small>${TH('edit.js1.img.no_picture')}</small>` : '—';
@@ -4962,7 +4982,7 @@ window.Restore = {
         edSnap = null;
         editing = Object.assign({ key }, effective(key));
         if (!isCustom(key)) editing.priority = (state.rows[key] || {}).priority || 'default';
-        delete imgCache['camera:' + (editing.camera || '')];
+        delete imgCache['camera:' + (editing.camera || el('nt-camera').value)];
         el('pr-data-title').textContent = mmuWord(meta.label);
         el('pr-prev-in').innerHTML = '';
         nbSet = [];
@@ -5054,7 +5074,10 @@ window.Restore = {
         editorChanged();
         const id = Number(editing.key.slice(7));
         const c = customById(id);
-        if (!RX_CUSTOM_NAME.test(editing.name) || customs.some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase())) {
+        if (!RX_CUSTOM_NAME.test(editing.name) || customs.some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase())
+            || (editing.repeat === 'minutes' && !minutesOk(editing.repeat_minutes))) {
+            // (said even when the preview has no answer)
+            showErrors(null);
             preview();
             return false;
         }
@@ -6732,6 +6755,7 @@ window.Restore = {
             case 'discord_dm': return secret ? '' : bad('nt-dc-token', T('dest.js2.missing.discord_dm'));
             case 'email':
                 if (!has('email_host')) return bad('nt-email-host', T('dest.js2.missing.email.host'));
+                if (!(d.email_port >= 1 && d.email_port <= 65535)) return bad('nt-email-port', T('dest.js2.missing.email.port'));
                 if (has('email_username') && !t.email_password && !d.has_email_password) return bad('nt-email-password', T('dest.js2.missing.email.password'));
                 if (!has('email_from')) return bad('nt-email-from', T('dest.js2.missing.email.from'));
                 // To: the destination's own, or this printer's
@@ -6833,7 +6857,8 @@ window.Restore = {
         return o;
     }
     // The form from a destination (sets values only: no events)
-    function fillDest(d) {
+    // kept: as it is saved, so nothing is filled in that isn't in it
+    function fillDest(d, kept) {
         const k = destKind(d.type), t = d._typed || {};
         el('ds-type').value = d.type;
         // A new one before its type is chosen: only Type and Name
@@ -6867,13 +6892,13 @@ window.Restore = {
         el('nt-wh-url').value = t.webhook_url || '';
         el('nt-wh-url').placeholder = d.has_webhook_url ? T('dest.js2.saved.webhook') : 'https://example.com/hook';
         el('nt-email-host').value = d.email_host || '';
-        el('nt-email-port').value = d.email_port || 587;
+        el('nt-email-port').value = d.email_port === undefined ? 587 : d.email_port || '';
         el('nt-email-security').value = d.email_security || 'starttls';
         el('nt-email-username').value = d.email_username || '';
         el('nt-email-from').value = d.email_from || '';
         el('nt-email-to').value = d.email_to || '';
-        el('nt-email-preset').value = presetFor(d.email_host || '');
-        if (!d.email_host && k === 'email') {
+        el('nt-email-preset').value = kept && !d.email_host ? 'other' : presetFor(d.email_host || '');
+        if (!d.email_host && k === 'email' && !kept) {
             const p = state.meta.email_presets[el('nt-email-preset').value];
             if (p) {
                 el('nt-email-host').value = p.host;
@@ -6895,9 +6920,9 @@ window.Restore = {
         if (!d) return;
         // The changed marks: against what's saved (a new one has none)
         const ctls = [...el('ds-form').querySelectorAll('input, select, textarea')];
-        fillDest(d._orig || d);
+        fillDest(d._orig || d, !!d._orig);
         ctls.forEach(c => fieldSnap.set(c, ctlValue(c)));
-        fillDest(d);
+        fillDest(d, !!d._orig && d._orig.type === d.type);
         el('ds-gone-note').hidden = !d._removed;
         el('ds-remove').hidden = !!d._removed;
         el('ds-test').disabled = !!d._removed;
@@ -6927,7 +6952,7 @@ window.Restore = {
             });
         } else if (k === 'email') {
             Object.assign(d, {
-                email_host: v('nt-email-host'), email_port: parseInt(el('nt-email-port').value, 10) || 0,
+                email_host: v('nt-email-host'), email_port: /^\d+$/.test(v('nt-email-port')) ? Number(v('nt-email-port')) : 0,
                 email_security: el('nt-email-security').value, email_username: v('nt-email-username'),
                 email_from: v('nt-email-from'), email_to: v('nt-email-to')
             });
@@ -7174,6 +7199,26 @@ window.Restore = {
         if (experimental) name = T('gen.js2.harness.experimental', { name });
         return third ? T('gen.js2.harness.third', { name }) : name;
     }
+    // Which harness (and its version) the open printer runs with, and its
+    // red line while it's off (drawn again when that changes)
+    function harnessLine() {
+        const hn = state.meta.harness || {};
+        // Standalone, not connected yet: the printer isn't known, so the
+        // harness it will run with (chosen or last found), and why not
+        const meP = Array.isArray(window.PUSHRAKER_PRINTERS) && window.PUSHRAKER_PRINTERS.find(x => x.id === window.PUSHRAKER_PRINTER);
+        offlineLine(meP);
+        if (meP && meP.connected === false) meP.wasOff = true;
+        el('nt-harness').textContent = meP && meP.connected === false
+            ? (() => {
+                const harness = meP.harness_name || T('gen.js2.harness.connector', { connector: meP.connector_name || 'Moonraker' });
+                return meP.error ? T('gen.js2.harness.off.why', { harness, error: meP.error }) : T('gen.js2.harness.off', { harness });
+            })()
+            // (off when these settings were read, connected since: they
+            // don't know its harness yet)
+            : hn.generic && meP && meP.wasOff && meP.harness_name && meP.harness !== (meP.connector || 'moonraker') ? meP.harness_name
+            : hn.generic ? T('gen.js2.harness.connector', { connector: hn.id === 'bambu' ? 'Bambu Lab' : 'Moonraker' })
+            : hn.name ? hn.name + (hn.version ? ' ' + hn.version : '') : '';
+    }
     let savedState = null;
     function render(data) {
         state = data;
@@ -7182,19 +7227,7 @@ window.Restore = {
         // Discard goes back to this
         savedState = JSON.parse(JSON.stringify(data));
         el('pr-version').textContent = data.meta.version ? `Pushraker ${data.meta.version}` : '';
-        // Which harness (and its version) this printer runs with
-        const hn = data.meta.harness || {};
-        // Standalone, not connected yet: the printer isn't known, so the
-        // harness it will run with (chosen or last found), and why not
-        const meP = Array.isArray(window.PUSHRAKER_PRINTERS) && window.PUSHRAKER_PRINTERS.find(x => x.id === window.PUSHRAKER_PRINTER);
-        offlineLine(meP);
-        el('nt-harness').textContent = meP && meP.connected === false
-            ? (() => {
-                const harness = meP.harness_name || T('gen.js2.harness.connector', { connector: meP.connector_name || 'Moonraker' });
-                return meP.error ? T('gen.js2.harness.off.why', { harness, error: meP.error }) : T('gen.js2.harness.off', { harness });
-            })()
-            : hn.generic ? T('gen.js2.harness.connector', { connector: hn.id === 'bambu' ? 'Bambu Lab' : 'Moonraker' })
-            : hn.name ? hn.name + (hn.version ? ' ' + hn.version : '') : '';
+        harnessLine();
         el('ab-ver').textContent = data.meta.version || '';
         hiData = null;
         if (document.querySelector('.tb-tab.on[data-tab="history"]')) hiLoad();
@@ -8051,6 +8084,7 @@ window.Restore = {
         history.replaceState(null, '', `/p/${encodeURIComponent(id)}/${location.search}`);
         saPlace(id);
         hooks = null;
+        drawHooks();        // (the last printer's, until this one's are here)
         for (const k of Object.keys(imgCache)) delete imgCache[k];
         // (the editor's values are this printer's: not the last one's)
         for (const k of Object.keys(catalogues)) delete catalogues[k];
@@ -8246,7 +8280,7 @@ window.Restore = {
                 after = after || location.pathname + location.search;   // the page again, with it
             } catch (e) { ok = false; lines.push('!! ' + T('save.js2.harness.failed', { error: e.message })); showConsole(lines); }
         }
-        if (home) {
+        const runHome = async () => {
             const repH = (cls, html) => {
                 const t = html.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/^[✓✗] /, '');
                 if (cls === 'err') ok = false;
@@ -8259,6 +8293,30 @@ window.Restore = {
             // Printers added or removed, or a new port: the page again
             if (r.moveTo) after = `${location.protocol}//${location.hostname}:${r.moveTo}/${location.search}`;
             else if (r.changed) after = (gone.has(me) ? '/' : location.pathname) + location.search;
+        };
+        // (the open printer is one of those removed: last, as the
+        // destinations and Pushraker's own settings are saved through it)
+        if (home && !gone.has(me)) await runHome();
+        let destsStored = false;
+        // (they are every printer's: stored now)
+        const destsNow = (sent, data) => {
+            destsStored = true;
+            openedDests = { was: copyOf(sent || []), loaded: copyOf(data.destinations || []) };
+        };
+        // (stored, and this page not drawn again: removing one is a change
+        // to save again)
+        const destsHere = () => {
+            dests.forEach(d => { const x = openedDests.loaded.find(y => y.id === d.id); if (x) d._orig = copyOf(x); });
+            savedState.destinations = copyOf(openedDests.loaded);
+            if (saved) saved = JSON.stringify(Object.assign(JSON.parse(saved), { destinations: collect(false).destinations }));
+        };
+        if (gone.has(me) && destTouched && !jobs.length) {
+            try {
+                destsNow(payload.destinations, await api('/server/pushraker/config', 'POST', { destinations: payload.destinations, page: openedFor({ was: {}, loaded: {} }) }));
+                destsHere();
+                lines.push('++ ' + T('save.js2.dest.saved'));
+            } catch (e) { ok = false; lines.push('!! ' + T('save.js2.dest.failed', { error: e.message })); }
+            showConsole(lines);
         }
         for (const job of jobs) {
             const name = printerName(job.id);
@@ -8294,16 +8352,10 @@ window.Restore = {
                     await new Promise(res => setTimeout(res, 1500));   // reconnecting
                 }
                 const data = await apiAt(job.id, '/server/pushraker/config', 'POST', body);
-                // (the destinations are every printer's: stored now)
                 // (the open printer's own save may have failed: they are no
                 // longer what this page was opened on, whichever saved them)
-                openedDests = { was: copyOf(job.payload.destinations || []), loaded: copyOf(data.destinations || []) };
-                if (job.id !== me) {
-                    // (stored: removing one is a change to save again)
-                    dests.forEach(d => { const x = openedDests.loaded.find(y => y.id === d.id); if (x) d._orig = copyOf(x); });
-                    savedState.destinations = copyOf(openedDests.loaded);
-                    if (saved) saved = JSON.stringify(Object.assign(JSON.parse(saved), { destinations: collect(false).destinations }));
-                }
+                destsNow(job.payload.destinations, data);
+                if (job.id !== me) destsHere();
                 jobs.forEach(j => { j.opened.was = Object.assign({}, j.opened.was, { destinations: job.payload.destinations }); j.opened.loaded = Object.assign({}, j.opened.loaded, { destinations: data.destinations || [] }); });
                 // Renamed: the tab list says so at once
                 const pn = (window.PUSHRAKER_PRINTERS || []).find(x => x.id === job.id);
@@ -8357,7 +8409,9 @@ window.Restore = {
                 // (its unsaved edits stay on the page): what the page
                 // shows of them counts as saved, so the next Save & Apply
                 // doesn't send the old ones back; a reload shows the new
-                if (ok) try { render(await api('/server/pushraker/config')); } catch (e) { /* the next load shows them */ }
+                // (a printer being removed: its page goes)
+                if (gone.has(me)) savedUni = JSON.stringify(uniPayload());
+                else if (ok) try { render(await api('/server/pushraker/config')); } catch (e) { /* the next load shows them */ }
                 else { savedUni = JSON.stringify(uniPayload()); lines.push(T('save.js2.system.reload')); }
             } catch (e) { ok = false; lines.push('!! ' + T('save.js2.system.failed', { error: e.message })); }
         }
@@ -8374,8 +8428,12 @@ window.Restore = {
                 lines.push('++ ' + (dbgSaved ? T('save.js2.debug.on', { size: dbgMbSaved }) : T('save.js2.debug.off', { size: dbgMbSaved })));
             } catch (e) { ok = false; lines.push('!! ' + T('save.js2.debug.failed', { error: e.message })); }
         }
+        // (destinations that couldn't be saved: the printer stays, still
+        // marked, so that what was typed isn't lost with its page)
+        const homeWaits = home && gone.has(me) && destTouched && !destsStored;
+        if (home && gone.has(me) && !homeWaits) await runHome();
         showConsole(lines);
-        if (H && !after) H.reload();
+        if (H && !after && !homeWaits) H.reload();
         // The banner as things are now (a plugin just added, say)
         if (!after) try { pxBanner(); } catch (e) { /* the next load */ }
         // The other printers as the destination tabs show them: read again
@@ -9278,7 +9336,10 @@ window.Restore = {
         rsMacros = {};
         rsInfo = {};
         if (BK_SA) {
-            try { rsInfo = await (await fetch('/api/printers', { credentials: 'same-origin' })).json(); } catch (e) { rsInfo = {}; }
+            // (not known, General would be reset without its password
+            // and port, and the report wouldn't say so)
+            try { rsInfo = await rsCall('/api/printers', 'GET'); }
+            catch (e) { el('rs-status').textContent = T('reset.js2.unread', { error: e.message }); return; }
             await Promise.all(bkPrinters().map(async p => {
                 try {
                     const r = await fetch('/api/printers/' + encodeURIComponent(p.id) + '/macros');
@@ -10071,19 +10132,25 @@ window.Restore = {
         el('hi-clear').style.display = all ? '' : 'none';
     }
     el('hi-refresh').onclick = async () => { el('hi-refresh').disabled = true; await hiLoad(); el('hi-refresh').disabled = false; };
+    let hiSeq = 0;
     async function hiLoad() {
+        // (a slow answer for a filter or page since left: not shown)
+        const seq = ++hiSeq;
         if (!hiData) el('hi-grid').innerHTML = '<div class="hi-empty pr-loading"></div>';
         try {
             // Standalone: every printer's together, from Pushraker itself
             // Only the page shown: its number, how many to a page, whose
             const q = { page: hiPage, per: hiPer(), filter: hiFilter };
+            let got;
             if (hiSA()) {
                 const r = await fetch('/api/history?' + new URLSearchParams(q), { credentials: 'same-origin' });
                 if (!r.ok) throw new Error('HTTP ' + r.status);
-                hiData = await r.json();
-            } else hiData = await api('/server/pushraker/history?' + new URLSearchParams(q));
+                got = await r.json();
+            } else got = await api('/server/pushraker/history?' + new URLSearchParams(q));
+            if (seq !== hiSeq) return;
+            hiData = got;
             hiPage = hiData.page || 0;
-        } catch (e) { el('hi-grid').innerHTML = `<div class="hi-empty">${slots(TH('hist.js2.failed'), { error: esc(e.message) })}</div>`; return; }
+        } catch (e) { if (seq !== hiSeq) return; el('hi-grid').innerHTML = `<div class="hi-empty">${slots(TH('hist.js2.failed'), { error: esc(e.message) })}</div>`; return; }
         hkShow(hiData);
         hiFilterDraw();
         hiDraw();
@@ -10167,8 +10234,9 @@ window.Restore = {
             + hiCard(s && s.card)
             + (links.length ? `<div class="hi-btns">${links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</div>` : '');
         if (s && s.picture) {
-            const src = await hiPic(n.id, s.picture, n.printer);
+            // (this one's: another may be open once the picture is here)
             const img = el('hi-vimg');
+            const src = await hiPic(n.id, s.picture, n.printer);
             if (img && src) img.src = src; else if (img) img.remove();
         }
     }
