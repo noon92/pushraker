@@ -9160,7 +9160,10 @@ window.Restore = {
         rsMacros = {};
         rsInfo = {};
         if (BK_SA) {
-            try { rsInfo = await (await fetch('/api/printers', { credentials: 'same-origin' })).json(); } catch (e) { rsInfo = {}; }
+            // (not known, General would be reset without its password
+            // and port, and the report wouldn't say so)
+            try { rsInfo = await rsCall('/api/printers', 'GET'); }
+            catch (e) { el('rs-status').textContent = T('reset.js2.unread', { error: e.message }); return; }
             await Promise.all(bkPrinters().map(async p => {
                 try {
                     const r = await fetch('/api/printers/' + encodeURIComponent(p.id) + '/macros');
