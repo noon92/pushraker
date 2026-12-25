@@ -119,8 +119,11 @@ EMAIL = re.compile(r"(?i)(?<![\w.+-])[\w.+-]+@[^\W_](?:[^\W_]|-)*"
                    r"(?:\.(?:[^\W_]|-)+)*\.[^\W\d_]{2,}(?![^\W_]|-)")
 # A Matrix account, room, alias or event as its server names it
 # (@name:server, !id:server, #alias:server, $id:server)
-MATRIX_ID = re.compile(r"(?<![\w.])[@!#$][^\s:\"'<>,;()\[\]{}=\\]{1,255}:"
+# (an account's name can have a = in it). _matrix() says which stay
+MATRIX_ID = re.compile(r"(?<![\w.])(?:@[\w.=/+-]{1,255}|"
+                       r"[@!#$][^\s:\"'<>,;()\[\]{}=\\]{1,255}):"
                        r"(?:(?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,24}|"
+                       r"(?:\d{1,3}\.){3}\d{1,3}|"
                        # (its server already out, as one in the settings)
                        r"<removed>|<host>)(?::\d{1,5})?(?![\w-])")
 UUID = re.compile(r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}"
@@ -1418,9 +1421,7 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
         text = _PERCENT_RUN.sub(lambda m: _percent(m, keep), text)
     if ":" in text and ("@" in text or "!" in text or "#" in text
                         or "$" in text):
-        # (not the one a help text shows: "#printer:example.com")
-        text = MATRIX_ID.sub(lambda m: m.group(0) if m.group(0).endswith(
-            (":example.com", ":example.org")) else REMOVED, text)
+        text = MATRIX_ID.sub(_matrix, text)
     if "@" in text:
         text = EMAIL.sub("<email>", text)
     if ".net" in low or ".org" in low or ".me" in low or ".arpa" in low:
@@ -1462,6 +1463,25 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
     text = LONG_TOKEN.sub(lambda m: REMOVED if _token_like(m.group(0))
                           else m.group(0), text)
     return text
+
+
+_LINE_START = re.compile(r"(?:^|\n)[ \t]{0,40}#*$")
+
+
+def _matrix(m: "re.Match[str]") -> str:
+    said, text, at = m.group(0), m.string, m.start()
+    name, _, server = said[1:].partition(":")
+    if server in ("example.com", "example.org"):
+        return said             # (a help text's: "#printer:example.com")
+    if said[0] != "@" and server[0].isdigit() and IPV4.match(server):
+        return said             # (a value and an address: "$host:10.0.0.1")
+    if said[0] == "$" and not any(c.isdigit() for c in name):
+        return said             # (an event's id has digits)
+    if said[0] == "#" and "\n" in text and \
+            re.fullmatch(r"#*[A-Za-z_][A-Za-z0-9_]*", name) and \
+            _LINE_START.search(text, max(0, at - 41), at):
+        return said             # (a line of a config taken out with a #)
+    return REMOVED
 
 
 def _auth_header(m: "re.Match[str]") -> str:
@@ -1675,14 +1695,30 @@ class Word(str):
     computer's name), so a short one only where it stands by itself."""
 
 
+class MatrixServer(str):
+    """":" and a Matrix server's name: what is removed is every account,
+    room, alias and event of that server (@name:server). By its name in
+    the settings: one with no dot in it ("synapse") looks like a pin
+    ("!toolhead:PB3") or anything else."""
+
+
 @functools.lru_cache(maxsize=64)
 def _plan(literals: Tuple[str, ...]) -> Tuple[Tuple[str, Any], ...]:
     """The exact strings to remove, the longest first, each also as JSON
     and as an address write it; and the pattern for one that is only
     removed as a whole word."""
     found: Dict[str, bool] = {}
+    ids: List[Tuple[str, Any]] = []
     for x in literals:
         s = str(x or "")
+        if isinstance(x, MatrixServer):
+            # (also as an address has it: "/rooms/%21id%3Aserver/send")
+            for colon in (":", "%3A"):
+                ids.append((colon + s[1:], re.compile(
+                    r"(?<![\w.])(?:[@!#$]|%2[134]|%40)"
+                    r"[^\s:@!#$%\"'<>,;()\[\]{}\\]{1,255}" + colon +
+                    re.escape(s[1:]) + r"(?::\d{1,5})?(?![\w-]|\.\w)")))
+            continue
         if len(s) < 3 or s == REMOVED:
             continue
         whole = isinstance(x, Word) and len(s) < 9
@@ -1690,9 +1726,11 @@ def _plan(literals: Tuple[str, ...]) -> Tuple[Tuple[str, Any], ...]:
                      json.dumps(s, ensure_ascii=False)[1:-1],
                      urllib.parse.quote(s), urllib.parse.quote(s, safe="")}:
             found[form] = found.get(form, True) and whole
-    return tuple((s, re.compile(r"(?:(?<!\w)|(?<=\\[nrt]))" + re.escape(s) +
-                                r"(?!\w)") if found[s] else None)
-                 for s in sorted(found, key=len, reverse=True))
+    # (the ids first: their server's name can be one of the others)
+    return (*ids, *((s, re.compile(r"(?:(?<!\w)|(?<=\\[nrt]))" +
+                                   re.escape(s) + r"(?!\w)")
+                     if found[s] else None)
+                    for s in sorted(found, key=len, reverse=True)))
 
 
 def _whole_address(m: "re.Match[str]", plan: Any) -> str:
@@ -1907,6 +1945,15 @@ def address_pieces(address: str) -> List[str]:
         return []
     out: List[str] = []
     body, _, query = m.group(1).partition("?")
+    # The login whole: a password's own punctuation would cut it into
+    # pieces too short to go
+    login = body.partition("/")[0].rpartition("@")[0]
+    if not login and not _PORT_FIRST.match(body):
+        login = body.rpartition("@")[0]     # (a / in the password)
+    for part in login.split(":", 1):
+        got = _own_piece(urllib.parse.unquote(part))
+        if got:
+            out.append(got)
     path = urllib.parse.unquote(body.partition("/")[2].strip("/"))
     if "/" in path and len(path) >= 6:
         out.append(path)
@@ -1945,6 +1992,33 @@ def channel_pieces(channel: str) -> List[str]:
             if got:
                 out.append(got)
     return out
+
+
+def _matrix_servers(settings: Dict[str, Any]) -> List[str]:
+    """The Matrix servers the settings name: a destination's, and the ones
+    its rooms are on."""
+    out: Set[str] = set()
+
+    def rooms(x: object) -> None:
+        for room in re.findall(r"[!#][^\s,/?:]+:([\w.-]+)",
+                               urllib.parse.unquote(str(x or ""))):
+            out.add(room)
+    for d in settings.get("destinations") or []:
+        # ("Other": an Apprise address of Matrix's)
+        other = re.match(r"(?i)matrixs?://(.+)", str(d.get("secret") or ""),
+                         re.S)
+        if d.get("type") != "matrix" and not other:
+            continue
+        for x in (d.get("service_channel"), other and other.group(1),
+                  (settings.get("dest_channels") or {}).get(d.get("id")),
+                  (settings.get("system_channels") or {}).get(d.get("id"))):
+            rooms(x)
+        m = re.match(r"(?i)[a-z]+://(?:[^/]*@)?([\w.-]+)", str(
+            d.get("secret" if other else "service_server") or ""))
+        if m:
+            out.add(m.group(1))
+    return [MatrixServer(":" + x) for x in sorted(out) if len(x) > 1
+            and x.lower() not in ("example.com", "example.org")]
 
 
 def settings_literals(settings: object) -> List[str]:
@@ -2010,4 +2084,4 @@ def settings_literals(settings: object) -> List[str]:
                 # (one with spaces, as Google writes its app passwords:
                 # its parts are too short to go on their own)
                 found.add(whole)
-    return sorted(found, key=len, reverse=True)
+    return _matrix_servers(s) + sorted(found, key=len, reverse=True)
