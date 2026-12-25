@@ -754,8 +754,9 @@ class BambuClient:
             except asyncio.TimeoutError:
                 pass
             now = time.monotonic()
+            # (a printer that stays quiet: once each QUIET_PUSHALL)
             if now - last_all >= PUSHALL_EVERY or \
-                    now - self._heard >= QUIET_PUSHALL:
+                    now - max(self._heard, last_all) >= QUIET_PUSHALL:
                 last_all = now
                 self._pushall()
 
