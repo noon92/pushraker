@@ -30,7 +30,9 @@ RX_PAUSE_CMD = re.compile(rb"^(PAUSE|M601|M226|M0|M1|M600|M25|M400(?=[ \t]+U1\b)
                           rb"\b[ \t]*([^;\r\n]*)"
                           rb"(?:;[ \t]*([^\r\n]*))?", re.I)
 RX_PAUSE_MARK = re.compile(rb"^;[ \t]*PAUSE_PRINT\b", re.I)
-RX_LAYER = re.compile(rb"^;[ \t]*(LAYER_CHANGE|LAYER:[ \t]*(\d+))", re.I)
+# (not "; layer_change_gcode = ...", in the settings Bambu Studio writes at
+# the top of the file: with it every pause was at layer 1)
+RX_LAYER = re.compile(rb"^;[ \t]*(LAYER_CHANGE\b|LAYER:[ \t]*(\d+))", re.I)
 # Bambu's (Bambu Studio's and Orca's for Bambu printers): counted only in
 # a file without the usual marker. Bambu's pause is M400 U1 (above).
 RX_BBL_LAYER = re.compile(rb"^;[ \t]*CHANGE_LAYER\b")

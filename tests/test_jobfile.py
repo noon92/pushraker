@@ -151,6 +151,13 @@ async def test_same():
                       name == "empty" or want[1])
         finally:
             jf.PIECE = was
+    # Bambu Studio writes its settings at the top of the file
+    with open(path, "wb") as f:
+        f.write(b"; layer_change_gcode = ; layer num\\nM73 L{layer_num+1}\n"
+                + b"; CHANGE_LAYER\nG1 X1\n" * 7 + b"M400 U1\n")
+    got = jf.scan(path, {"pauses"})[1]
+    check("a Bambu Lab file's pause is at its layer, not at layer 1",
+          [p["layer"] for p in got] == [7], got)
     check("told to stop: it does", jf.scan(path, {"pauses"}, lambda: True)
           == ([], []))
     os.remove(path)
