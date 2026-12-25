@@ -1385,6 +1385,17 @@ class Host:
                                       i18n.t("srv.host.printer.address.none",
                                              address=address)}},
                                      status=400)
+        # A printer of another kind there, or another Bambu Lab printer than
+        # this one (its serial number): this one's settings, plugins and
+        # way of connecting aren't that one's
+        bambu = (p.conf.get("connector") or CONNECTOR) == "bambu"
+        serial = str(p.conf.get("username") or "").upper()
+        if bambu != (r.get("kind") == "bambu") or (
+                bambu and serial and r.get("serial")
+                and str(r["serial"]).upper() != serial):
+            return web.json_response({"error": {"message": i18n.t(
+                "srv.host.printer.address.other", address=address)}},
+                status=400)
         # (another printer answering at that address now. One that's off,
         # its old address given to this one by the router, doesn't hold it)
         other = next((o for o in self.printers.values()

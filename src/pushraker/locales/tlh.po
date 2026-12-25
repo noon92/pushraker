@@ -15890,6 +15890,13 @@ msgctxt "srv.host.ts.no_answer"
 msgid "no answer"
 msgstr "jangbe'"
 
+#. Standalone, a printer's General tab, red text: at its new address is a different printer (another make, or another serial number). {address} is an IP address. Printers is the page's tab.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.printer.address.other"
+msgid "Another printer is at {address}: add it under Printers"
+msgstr "{address}Daq latlh chenmoHwI' tu'lu': chenmoHwI'meyDaq yIchel"
+
 #. Standalone, a printer's General tab, red text: its new address is another printer's. {name} is that printer's name, {address} an IP address.
 # Machine translated.
 #, fuzzy
