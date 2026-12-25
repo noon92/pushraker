@@ -154,7 +154,10 @@ Turtle, an open-source four-spool unit. AFC calls each spool's path a
 lane.
 
 With this plugin, notifications say when a lane is loaded or unloaded,
-and when a backup lane takes over from an empty one. When AFC fails (a
+and when a backup lane takes over from an empty one. With
+[Spoolman](notifications.md#spoolman), **Not enough filament** and
+**Spool running low** check the spool assigned to each lane that the
+print uses. When AFC fails (a
 filament that didn't reach the toolhead, a lane that ran out with no
 backup), you get an **Error** notification that says what happened and
 what to do.
@@ -168,7 +171,10 @@ the ERCF and the Tradrack.
 
 With this plugin, notifications show each slot's filament, say when a
 filament change starts and finishes during a print, and say when
-filament is loaded or unloaded outside a print. For units with a
+filament is loaded or unloaded outside a print. With
+[Spoolman](notifications.md#spoolman), **Not enough filament** and
+**Spool running low** check the spool assigned to each gate that the
+print uses. For units with a
 built-in dryer, you're told when drying is done and when humidity is
 high. When Happy Hare pauses a print, the notification says why and what
 to do.
