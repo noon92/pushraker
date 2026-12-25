@@ -895,6 +895,9 @@ class Host:
         self.save()
         await asyncio.get_event_loop().run_in_executor(
             lowprio.POOL, extensions.REGISTRY.hardware_new, pid, None)
+        # (a printer added later under this name gets the same id)
+        await asyncio.get_event_loop().run_in_executor(
+            lowprio.POOL, macros.forget, pid)
         folder = os.path.join(self.data_dir, "printers", pid)
         if os.path.isdir(folder):
             shutil.rmtree(folder, ignore_errors=True)
@@ -964,12 +967,23 @@ class Host:
         p.conf["added"] = sorted(added)
         self.save()
 
+    @staticmethod
+    def _settings_of(p: Printer) -> Dict[str, Any]:
+        """A printer's settings, from its file while it hasn't connected
+        since Pushraker started (none are loaded before that)."""
+        if p.component.settings:
+            return dict(p.component.settings)
+        try:
+            return p.component.store.now() if p.component.store else {}
+        except OSError:
+            return {}
+
     def added_to(self, p: Printer) -> List[Dict[str, str]]:
         """What pushraker put on this printer, by its own records: the
         macros added from here, the Mainsail sidebar link when the
         printer's settings show it, the HelixScreen plugin it added."""
         added = set(p.conf.get("added") or [])
-        s = p.component.settings or {}
+        s = self._settings_of(p)
         out = []
         if "macros" in added:
             out.append({"id": "macros",
@@ -1771,12 +1785,8 @@ class Host:
             # (also the ones in the file that couldn't be loaded)
             shared.save([], forget=True)
             self._dests_gone(gone)
-            for p in list(self.printers.values()):
-                s = p.component.settings or {}
-                if s.get("destinations") or s.get("enabled"):
-                    await p.component._save(
-                        lambda now: {} if now.get("destinations")
-                        else {"enabled": False}, own_only=True)
+            # (by their files: one that hasn't connected yet too)
+            await self._off_without_dests()
             from ..component import drop_copies
             for st in [shared] + [p.component.store
                                   for p in self.printers.values()]:
@@ -2225,19 +2235,21 @@ class Host:
 
     async def _diag_notify(self, info: Optional[Dict[str, Any]]) -> None:
         """Diagnostics ready, sent once for the install (by the first
-        printer whose Pushraker is running: system notifications go
-        through a printer's)."""
+        printer that sends it: system notifications go through a
+        printer's)."""
         for p in sorted(self.printers.values(),
                         key=lambda x: x.display_name().lower()):
             comp = getattr(p, "component", None)
             if comp is None:
                 continue
             try:
-                await comp.diagnostics_ready(info, (info or {}).get("url")
-                                             or "")
+                # (one with its notifications off, or not connected since
+                # Pushraker started, doesn't send it: the next one does)
+                if await comp.diagnostics_ready(
+                        info, (info or {}).get("url") or ""):
+                    return
             except Exception as e:
                 log.info("[pushraker] diagnostics ready: %s", e)
-            return
 
     async def h_diagnostics_info(self, request: web.Request
                                  ) -> web.Response:
