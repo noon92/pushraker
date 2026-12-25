@@ -674,6 +674,9 @@ class Host:
         p.component.universal = lambda: self.conf.get("universal")
         p.component.set_universal = self.set_universal
         p.component.first_channels = self.first_channels
+        p.component.dnd_zones = lambda: {
+            q.id: q.component._local_now()
+            for q in self.printers.values()}
         # Plugins turned off for this printer (Plugins › Settings)
         p.component.plugins_off = lambda pid=p.id: (
             self.conf.get("plugins_off") or {}).get(pid) or ()

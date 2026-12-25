@@ -547,6 +547,15 @@
     .nt-other { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
     .nt-other[hidden] { display: none; }
     #ds-form.ds-untyped #ds-type-warn, #ds-form.ds-untyped .nt-section, #ds-form.ds-untyped #dp-table, #ds-form.ds-untyped #ds-test, #ds-form.ds-untyped #ds-dnd { display: none; }
+    /* Do not disturb: a moon beside a name in the menu while it applies
+       (a button of its own over the line: moonPlace puts it there) */
+    .tb-moon { display: block; position: relative; height: 0; z-index: 1; }
+    .tb-acc-body > .tb-moon { margin-top: -4px; }
+    .tb-moon button { position: absolute; top: -32px; width: 26px; height: 26px; padding: 5px; border: 0; background: none; color: #f5c542; cursor: pointer; border-radius: 6px; }
+    .tb-moon button:hover { background: #ffffff1f; }
+    .tb-moon svg { display: block; width: 16px; height: 16px; fill: currentColor; }
+    :is(.tb-tab, .tb-acc-head).has-moon { padding-inline-end: 30px; }
+    .tb-acc-head.has-moon { padding-inline-end: 12px; }
     /* Do not disturb */
     [data-panel=dnd] .nt-section .nt-i { top: 0; vertical-align: middle; margin-inline-start: 4px; }
     #ds-dnd { font-size: 14px; margin-top: 18px; }
@@ -7572,6 +7581,7 @@ window.Restore = {
             }
         });
         have.forEach(b => b.remove());
+        moonDraw();
         add.disabled = dests.length >= ((state.meta && state.meta.max_destinations) || 20);
         destBadRender();
         navWhere();
@@ -7757,6 +7767,7 @@ window.Restore = {
             : r.dests && !r.dests.some(x => ds.includes(x)) ? T('dnd.js.nodests')
             : r.printers && !r.printers.some(x => ps.includes(x)) ? T('dnd.js.noprinters') : '';
     }
+    const dnClock = t => new Date(2000, 0, 1, ...t.split(':').map(Number)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     // On a destination's tab: when it is quiet, with the way there
     function dnHere() {
         const d = curDest(), box = el('ds-dnd');
@@ -7764,13 +7775,12 @@ window.Restore = {
         const on = d ? dnRules.filter(r => r.bad === undefined && !dnIdle(r) && (!r.dests || r.dests.includes(d.id))) : [];
         box.hidden = !on.length;
         if (!on.length) return;
-        const clock = t => new Date(2000, 0, 1, ...t.split(':').map(Number)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         const said = [...new Set(on.map(r => {
-            const time = r.from === '00:00' && r.to === '24:00' ? T('dnd.js.allday') : T('dnd.js.range', { from: clock(r.from), to: clock(r.to) });
+            const time = r.from === '00:00' && r.to === '24:00' ? T('dnd.js.allday') : T('dnd.js.range', { from: dnClock(r.from), to: dnClock(r.to) });
             return r.days.length === 7 ? time : T('dnd.js.on_days', { days: dnWeek.filter(x => r.days.includes(x)).map(dnDayName).join(' '), time });
         }))].join(', ');
         box.innerHTML = slots(TH('dnd.js.here'), { times: `<a href="#">${esc(said)}</a>` });
-        box.querySelector('a').onclick = e => { e.preventDefault(); document.querySelector('.tb-tab[data-tab="dnd"]').closest('.tb-acc').classList.add('open'); showTab('dnd'); };
+        box.querySelector('a').onclick = e => { e.preventDefault(); dnOpen(); };
     }
     // "Applies to": the destinations, and whose notifications. While All is
     // ticked the others are too, greyed; cleared, they can be chosen
@@ -7801,6 +7811,62 @@ window.Restore = {
         const o = box.querySelector('.dn-own');
         if (o) o.onchange = () => { r.printers = o.checked ? null : [ps[0].id]; put(); };
         wireTips(box);
+    }
+    // The moons: what the times as saved apply to now, by Pushraker's
+    // clock. Asked again as each minute begins, while the page is seen
+    let moons = { dests: {}, printers: {} }, moonTimer = null;
+    async function moonLoad() {
+        clearTimeout(moonTimer);
+        let wait = 60;
+        if (!document.hidden) try {
+            moons = await api('/server/pushraker/do_not_disturb');
+            wait = 61 - (moons.second || 0);
+            moonDraw();
+        } catch (e) { /* as they were, until it answers again */ }
+        clearTimeout(moonTimer);
+        moonTimer = setTimeout(moonLoad, wait * 1000);
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && state) moonLoad(); });
+    function moonDraw() {
+        const heads = window.PUSHRAKER_PRINTER ? [...document.querySelectorAll('#tb-navin [data-printer-dot]')].map(h => [h, moons.printers[h.dataset.printerDot]])
+            : [[el('me-head'), moons.printers.printer]];
+        heads.concat([...el('ds-body').querySelectorAll('[data-dest]')].map(b => [b, moons.dests[b.dataset.dest]])).forEach(([line, on]) => {
+            if (!line) return;
+            let m = line._moon;
+            line.classList.toggle('has-moon', !!on);
+            if (!on) { if (m) m.remove(); line._moon = null; return; }
+            if (!m) {
+                m = line._moon = document.createElement('span');
+                m.className = 'tb-moon';
+                m.innerHTML = '<button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.2A9 9 0 1 1 10.8 3a7.2 7.2 0 0 0 10.2 10.2z"/></svg></button>';
+                m.firstChild.onclick = e => { e.preventDefault(); e.stopPropagation(); navOpen(false); dnOpen(); };
+            }
+            if (line.nextSibling !== m) line.after(m);
+            const said = !on.time ? T('dnd.js.now') : T('dnd.js.until', { time: (on.day === null ? '' : dnDayName(DN_DAYS[on.day]) + ' ') + dnClock(on.time) });
+            m.firstChild.title = said;
+            m.firstChild.setAttribute('aria-label', said);
+        });
+        // (a line that went: its moon too)
+        document.querySelectorAll('#tb-navin .tb-moon').forEach(m => { if (!m.previousSibling || m.previousSibling._moon !== m) m.remove(); });
+        moonPlace();
+    }
+    // Right after the name (the end of its last line), wherever that is
+    function moonPlace() {
+        document.querySelectorAll('#tb-navin .tb-moon').forEach(m => {
+            const line = m.previousSibling, words = document.createRange();
+            if (!line || !line.firstChild || !line.offsetParent) return;
+            words.selectNodeContents(line);
+            const at = [...words.getClientRects()].pop(), box = m.getBoundingClientRect();
+            if (!at) return;
+            const b = m.firstChild;
+            b.style.left = (RTL ? at.left - 28 : at.right + 2) - box.left + 'px';
+            b.style.top = at.top + at.height / 2 - 13 - box.top + 'px';
+        });
+    }
+    new ResizeObserver(moonPlace).observe(el('tb-navin'));
+    function dnOpen() {
+        document.querySelector('.tb-tab[data-tab="dnd"]').closest('.tb-acc').classList.add('open');
+        showTab('dnd');
     }
     function dnRender() {
         const box = el('dn-rules'), rules = dnRules;
@@ -8060,6 +8126,7 @@ window.Restore = {
         dnMax = data.meta.dnd_max || dnMax;
         // (a page kept from before, or one with unsaved times: as they are)
         if (!data._opened && !dnChanged()) dnLoad(data.do_not_disturb || []);
+        if (!data._opened) moonLoad();
         // (the form goes by this one, never seen)
         Object.keys(data.meta.services || {}).forEach(t => { if (![...el('nt-provider').options].some(o => o.value === t)) el('nt-provider').add(new Option(t, t)); });
         el('nt-name').value = data.name;
@@ -9242,6 +9309,7 @@ window.Restore = {
                 const kept = (await api('/server/pushraker/do_not_disturb', 'POST', { times: dn })).times;
                 state.do_not_disturb = savedState.do_not_disturb = kept;
                 dnLoad(kept);
+                moonLoad();
                 lines.push('++ ' + T('save.js2.dnd.saved'));
             } catch (e) { ok = false; lines.push('!! ' + T('save.js2.dnd.failed', { error: e.message })); }
         }

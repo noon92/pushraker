@@ -2763,6 +2763,16 @@ msgctxt "dnd.js.here"
 msgid "Do not disturb: {times}"
 msgstr ""
 
+#. The settings page's menu: the tooltip of the moon beside a printer or destination whose Do not disturb has no end.
+msgctxt "dnd.js.now"
+msgid "Do not disturb"
+msgstr ""
+
+#. The settings page's menu: the tooltip of the moon beside a printer or destination, also read out by screen readers. {time}: a time of day, with its day (Mon 07:00) when that is more than a day away.
+msgctxt "dnd.js.until"
+msgid "Do not disturb until {time}"
+msgstr ""
+
 #. A destination's tab, in \"Do not disturb: 22:00 to 07:00\". {from} and {to}: times of day.
 msgctxt "dnd.js.range"
 msgid "{from} to {to}"

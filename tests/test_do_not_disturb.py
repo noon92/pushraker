@@ -145,6 +145,48 @@ def test_who():
           == [NIGHT + " to=a+c on=*", SATURDAY + " to=a on=*", "nonsense"])
 
 
+def test_until():
+    print("Do not disturb: what it applies to now, and until when")
+    fri = at(2026, 12, 25, 23)      # a Friday
+    night = "daily 22:00-07:00 lower to=d1 on=voron"
+    zones = {"voron": fri, "u1": fri}
+
+    def active(text, zones=zones):
+        return st.dnd_active(lines(text), ["d1", "d2"], zones)
+    seven = {"time": "07:00", "day": None}
+    check("its destination and its printer, no other", active(night) == {
+        "dests": {"d1": seven}, "printers": {"voron": seven}}, active(night))
+    check("not at noon", active(night, {"voron": at(2026, 12, 25, 12)})
+          == {"dests": {}, "printers": {}})
+    check("one begins as another ends: until the last", active(
+        night + "; sat 06:00-10:30 faults to=d1 on=voron")["dests"]["d1"]
+        == {"time": "10:30", "day": None})
+    check("more than a day away: its day", active(
+        "fri,sat,sun 00:00-24:00 off")["printers"]["u1"]
+        == {"time": "00:00", "day": 0})
+    check("without an end", active("daily 00:00-24:00 off")["dests"]
+          == {"d1": {}, "d2": {}})
+    check("each printer by its own time zone", active(
+        "daily 22:00-07:00 off", {"voron": fri, "u1": at(
+            2026, 12, 25, 21)}) == {
+        "dests": {"d1": seven, "d2": seven}, "printers": {"voron": seven}})
+    check("Pushraker's own only: the destinations, no printer", active(
+        night.replace("voron", "@pushraker")) == {
+            "dests": {"d1": seven}, "printers": {}})
+    check("nothing for one that does nothing", active(
+        "daily 22:00-07:00 to=d1; daily 22:00-07:00 off to=-; "
+        "daily 22:00-07:00 off on=-") == {"dests": {}, "printers": {}})
+    # The same answer as what decides about a notification, at any minute
+    texts = lines(f"{NIGHT}; {SATURDAY}; sun 08:00-08:00 lower; "
+                  "wed 18:00-24:00 off")
+    wrong = [n for n in range(0, 8 * 24 * 60, 7) for t in [
+        at(2026, 12, 20) + datetime.timedelta(minutes=n)]
+        if bool(st.dnd_now(texts, t)) != bool(st.dnd_end(
+            texts, t, "d1", "voron"))]
+    check("...it agrees with what holds notifications back", not wrong,
+          wrong[:5])
+
+
 def test_steps():
     print("Do not disturb: lowered by more than 1")
     rule = "fri 22:00-07:00 lower,by3,faults"
