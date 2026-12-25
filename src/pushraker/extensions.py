@@ -292,6 +292,10 @@ def _dev_dirs() -> List[str]:
 # When pushraker doesn't know where to keep downloads (shouldn't happen:
 # the component or the standalone host sets it on start)
 NO_FOLDER = "srv.ext.no_folder"
+# A folder an install is writing, and how old (seconds) one is that a
+# power cut left behind
+PART = ".part-"
+PART_AGE = 3600.
 
 
 # In an installed extension's folder: its files' checksums as installed
@@ -342,6 +346,9 @@ class Registry:
             for base in (install_dir, self._third_dir()):
                 try:
                     for name in os.listdir(base or ""):
+                        if name.startswith(PART):
+                            self._drop_part(os.path.join(base or "", name))
+                            continue
                         if not name.endswith(".old"):
                             continue
                         dest = os.path.join(base or "", name[:-4])
@@ -872,7 +879,7 @@ class Registry:
             raise RuntimeError(i18n.t(NO_FOLDER))
         parent = os.path.dirname(dest)
         os.makedirs(parent, exist_ok=True)
-        tmp = tempfile.mkdtemp(prefix=".part-", dir=parent)
+        tmp = tempfile.mkdtemp(prefix=PART, dir=parent)
         try:
             # mkdtemp makes it owner-only (0700): readable by everyone, as
             # any installed package is, or Klipper (often another user than
@@ -897,6 +904,17 @@ class Registry:
         except Exception:
             shutil.rmtree(tmp, ignore_errors=True)
             raise
+
+    @staticmethod
+    def _drop_part(folder: str) -> None:
+        """An install a power cut stopped while writing its files: they go
+        (unless they're recent: another program may be installing now)."""
+        try:
+            recent = abs(time.time() - os.path.getmtime(folder)) < PART_AGE
+        except OSError:
+            return
+        if not recent:
+            shutil.rmtree(folder, ignore_errors=True)
 
     @staticmethod
     def _put_back(dest: str) -> None:
