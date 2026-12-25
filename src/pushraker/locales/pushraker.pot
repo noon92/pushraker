@@ -14077,6 +14077,11 @@ msgctxt "srv.upd.back.security"
 msgid "The security update to {version} didn't work, so {current} is back"
 msgstr ""
 
+#. On About, under Updates: an update of Pushraker is downloaded, and Moonraker (the program on the printer that runs Pushraker) has not restarted since.
+msgctxt "srv.upd.staged"
+msgid "{version} is downloaded. It starts when the printer is next switched on."
+msgstr ""
+
 #. An error while Pushraker checks for or installs its own update: pip is the program that installs it.
 msgctxt "srv.upd.pip"
 msgid "pip couldn't install {version}: {why}"
@@ -14350,6 +14355,11 @@ msgstr ""
 #. Why a notification wasn't sent, in a few words (in brackets, or after a colon): it was a repeat about a pause or an error, and somebody took care of that before it could be sent.
 msgctxt "srv.cmp.cause.dealt_with"
 msgid "dealt with meanwhile"
+msgstr ""
+
+#. Why notifications weren't sent, in a few words (after a colon): their destination couldn't be reached for a long time, and more than {most} (a number) waited for it.
+msgctxt "srv.cmp.cause.waiting"
+msgid "more than {most} waiting"
 msgstr ""
 
 #. The last line of a notification that is repeated until somebody takes care of the printer. {time} is how long it has waited (25m, 1h 05m): the print is paused.
@@ -14695,6 +14705,11 @@ msgstr ""
 #. In the notification "Pushraker errors": {title} is a notification's title, in quotes; the reason follows after a colon.
 msgctxt "srv.cmp.unsent"
 msgid "Couldn't send {title} to {destination}"
+msgstr ""
+
+#. In the notification "Pushraker errors": {destination} is a destination's name; the reason follows after a colon. The destination couldn't be reached for a long time; of the notifications that waited for it, the oldest were given up.
+msgctxt "srv.cmp.dropped"
+msgid "Couldn't send the oldest notifications to {destination}"
 msgstr ""
 
 #. A link in the notification "Software updates": what changed in the program {name}.

@@ -34,6 +34,8 @@ page, with a live preview. You can also write notifications of your own.
 <img width="760" alt="The editor for Print started: title, contents, the values they can use, the image, and a preview" src="docs/screenshots/editor-print-started.png" /><br>
 <sub>The notification editor</sub>
 
+<a id="install-on-the-creality-hi"></a><a id="install-with-bespok3d-snapmaker-u1-on-stock-firmware"></a>
+
 ## Install
 
 There are two ways to install Pushraker.
@@ -56,6 +58,8 @@ This works for every printer above, and it is the only way for
 
 After installing, follow the [beginner's guide](docs/guide.md) to set up
 Pushraker.
+
+<a id="supported-printers"></a>
 
 ## Printers
 

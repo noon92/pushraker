@@ -37,6 +37,8 @@ REAL = {k: getattr(pn, k) for k in (
     "INTERNET_WAIT", "INTERNET_POLL", "STATUS_EXPIRY", "REMIND_POLL",
     "PAUSE_SNAPSHOT_DELAY", "CUSTOM_EVENT_GAP", "SEND_LIMIT")
     if hasattr(pn, k)}
+# (test_pushraker.py shortens these three for its own tests)
+REAL["SEND_RETRY_DELAYS"] = (6, 10, 14, 30)
 REAL["SEND_LATER_FOR"] = 600.
 REAL["INTERNET_POLL"] = 15.
 REAL.update({k: getattr(pn, k) for k in ("SEND_TOGETHER", "REMIND_HELD")
@@ -443,6 +445,46 @@ async def test_repeat_pace():
     check("...and the dead one isn't tried with a repeat that the next "
           "one has overtaken", late == [], len(late))
     c._remind_over()
+    # The last repeat, at a destination whose first attempt fails
+    scaled(k)
+    log, bad, n = [], [False], [0]
+
+    def once(*a):
+        n[0] += bad[0]
+        return DOWN if n[0] == 1 else ""
+    server, c = mk(["error"], {"Phone": Svc(log, "ntfy"),
+                               "Other": Svc(log, "gotify", once)})
+    c.settings["templates"] = {"error": {"remind": 5}}
+    c._remind_every = lambda key: pn.PushNotifications._remind_every(
+        c, key) / k
+    await tp.start_job(server)
+    await job(server, JobEvent.ERROR, "error", message="Heater fault")
+    await asyncio.sleep(.3)
+    c._remind["n"] = pn.REMIND_MOST - 1
+    bad[0] = True
+    log.clear()
+    await asyncio.sleep(400 / k)
+    check("the last repeat reaches a destination whose first attempt "
+          "failed", (len(got(log, "ntfy")), len(got(log, "gotify")))
+          == (1, 1) and c._remind is None, [
+              (e["channel"], e["ok"]) for e in log])
+    # ...unless the printer no longer waits by then
+    c._remind_over()
+    await job(server, JobEvent.ERROR, "error", message="Heater fault")
+    await asyncio.sleep(.3)
+    c._remind["n"] = pn.REMIND_MOST - 1
+    log.clear()
+
+    def dealt_with(*a):
+        tp.STATE["print_stats"] = tp.ps("standby")
+        return DOWN
+    c.rows["error"][1][1].ap.rule = dealt_with
+    await asyncio.sleep(400 / k)
+    check("...and isn't tried again once that was dealt with",
+          [(e["channel"], e["ok"]) for e in log]
+          == [("ntfy", True), ("gotify", False)], [
+              (e["channel"], e["ok"]) for e in log])
+    await c.close()
 
 
 async def test_maintenance_do_not_disturb():
@@ -849,6 +891,363 @@ async def test_dryer_raises():
                   c._dryers == [], c._dryers)
     finally:
         pn.dryers.find = find
+
+
+# ---- what is known before the slowest destination is through ---------------
+
+def entry_of(c, title):
+    return next((e for e in c.history.entries() if e["title"] == title), None)
+
+
+async def test_history_before_the_end():
+    print("History and pushraker.* while one destination is still tried")
+    k = 100.
+    scaled(k)
+    log = []
+    server, c = mk(["complete"], {"Phone": Svc(log, "ntfy"),
+                                  "Mail": Svc(log, "email", lambda *a: DOWN)})
+    await c._send("complete", "U1 complete h1", "x", plain=True)
+    await asyncio.sleep(120 / k)
+    e = entry_of(c, "U1 complete h1")
+    check("in History once the first destination has it",
+          e is not None and [(x["name"], x["ok"]) for x in e["sends"]]
+          == [("Phone", True)], e)
+    sent = c._sent.get("complete") or {}
+    check("counted as sent from then (pushraker.complete.count)",
+          sent.get("count") == 1 and sent.get("failed") is False
+          and c._sent_last == "complete", sent)
+    await c.close()
+    await asyncio.sleep(.2)
+    e = entry_of(c, "U1 complete h1")
+    mail = [x for x in (e or {}).get("sends", []) if x["name"] == "Mail"]
+    check("Pushraker stopped: the destination that was still tried is in "
+          "History, with its attempts",
+          len(mail) == 1 and not mail[0]["ok"] and mail[0]["tries"] >= 5
+          and "Attempt 1" in str(mail[0]["log"]), e)
+
+
+async def test_last_by_when_it_happened():
+    print("pushraker.last with an older notification given up later")
+    k = 200.
+    scaled(k)
+    log = []
+    server, c = mk(["paused", "resumed"],
+                   {"Phone": Svc(log, "ntfy"),
+                    "Mail": Svc(log, "email", lambda *a: DOWN)})
+    c.rows["resumed"] = ("none", c.rows["resumed"][1][:1])
+    await c._send("paused", "U1 paused", "x")
+    await asyncio.sleep(60 / k)
+    await c._send("resumed", "U1 resumed", "x")
+    await asyncio.sleep(700 / k)
+    sent = c._sent.get("paused") or {}
+    check("pushraker.last stays the newer one",
+          c._sent_last == "resumed", c._sent_last)
+    check("the older one counted once, and as failed at one destination",
+          (sent.get("count"), sent.get("failed_count"), sent.get("failed"))
+          == (1, 1, True), sent)
+    # Nobody gets the older one: still not the last
+    scaled(k)
+    log = []
+    server, c = mk(["paused", "resumed"],
+                   {"Phone": Svc(log, "ntfy", lambda t, *a: DOWN
+                                 if t.endswith("paused") else "")})
+    first = asyncio.ensure_future(c._send("paused", "U1 paused", "x"))
+    await asyncio.sleep(1 / k)
+    c._gates["ntfy:Phone"]._tickets.clear()     # (not in each other's way)
+    await c._send("resumed", "U1 resumed", "x")
+    await first
+    sent = c._sent.get("paused") or {}
+    check("one that reached nobody isn't the last either",
+          c._sent_last == "resumed" and sent.get("count") == 1
+          and sent.get("failed") is True, (c._sent_last, sent))
+
+
+async def test_closed_while_put_together():
+    print("Pushraker stops while a notification is put together")
+    scaled(100.)
+    log = []
+    server, c = mk(["paused"], {"Phone": Svc(log, "ntfy")})
+    sending = asyncio.ensure_future(
+        c._send("paused", "U1 paused", "x", delay=.3))
+    await asyncio.sleep(.05)
+    await c.close()
+    sent = await sending
+    await asyncio.sleep(.1)
+    check("not sent after close()", not sent and not log, (sent, log))
+    check("its place in the line given up",
+          not c._gates["ntfy:Phone"].waiting)
+
+
+async def test_limit_while_failing():
+    print("At most one every, with the destination down")
+    k = 200.
+    scaled(k)
+    log, down = [], [True]
+    server, c = mk(["paused"], {"Phone": Svc(
+        log, "ntfy", lambda *a: DOWN if down[0] else "")})
+    c.settings["templates"] = {"paused": {"limit": 60}}
+    t0 = time.monotonic()
+    first = asyncio.ensure_future(c._send("paused", "U1 A", "x", plain=True))
+    await asyncio.sleep(540 / k)
+    second = asyncio.ensure_future(c._send("paused", "U1 B", "x", plain=True))
+    await asyncio.sleep(90 / k)
+    down[0] = False
+    await asyncio.sleep(70 / k)
+    check("the first is given up, the second arrives",
+          (await first, await second, got(log)) == (False, True, ["B"]),
+          got(log))
+    third = await c._send("paused", "U1 C", "x", plain=True)
+    check("and uses the limit: the third is dropped",
+          not third and got(log) == ["B"], got(log))
+    # The first arrives after all: the second isn't sent on top of it
+    scaled(k)
+    log, down = [], [True]
+    server, c = mk(["paused"], {"Phone": Svc(
+        log, "ntfy", lambda *a: DOWN if down[0] else "")})
+    c.settings["templates"] = {"paused": {"limit": 60}}
+    first = asyncio.ensure_future(c._send("paused", "U1 A", "x", plain=True))
+    await asyncio.sleep(200 / k)
+    second = asyncio.ensure_future(c._send("paused", "U1 B2", "x", plain=True))
+    await asyncio.sleep(20 / k)
+    down[0] = False
+    await asyncio.sleep(120 / k)
+    e = entry_of(c, "U1 B2") or {}
+    check("the first arrives late: the second isn't sent, and History "
+          "says why", (await first, await second, got(log))
+          == (True, False, ["A"]) and "at most one every"
+          in str(e.get("sends")), (got(log), e.get("sends")))
+
+
+
+# ---- settings saved while a notification waits ------------------------------
+
+def tries(log, t0, k, after):
+    return len([e for e in log if (e["t"] - t0) * k > after])
+
+
+async def test_destination_changed():
+    print("A destination changed while a notification is tried again")
+    k = 200.
+    scaled(k)
+    old, new = [], []
+    server, c = mk(["paused", "progress_50", "complete"],
+                   {"Phone": Svc(old, "ntfy", lambda *a: DOWN)})
+    t0 = time.monotonic()
+    asyncio.ensure_future(c._send("paused", "U1 A", "x", plain=True))
+    await asyncio.sleep(90 / k)
+    # Its address corrected (what _apply_options does at a save)
+    c.rows = {r: ("none", [pn.Destination("ntfy", Svc(new, "ntfy"), False,
+                                          "Phone")]) for r in c.rows}
+    asyncio.ensure_future(c._send("progress_50", "U1 50%", "x", plain=True))
+    asyncio.ensure_future(c._send("complete", "U1 done", "x", plain=True))
+    await asyncio.sleep(120 / k)
+    at = [when(new, t0, k, x) for x in ("A", "50%", "done")]
+    check("address corrected: the one from before arrives at the new "
+          "address at its next attempt, the later ones behind it",
+          all(x is not None and x < 180 for x in at)
+          and got(new) == ["A", "50%", "done"], (at, got(new)))
+    check("...and the old address isn't tried again",
+          tries(old, t0, k, 95) == 0, tries(old, t0, k, 95))
+    e = entry_of(c, "U1 A") or {}
+    check("...which its history says", "address was changed"
+          in str(e.get("sends")), e.get("sends"))
+
+    for what in ("removed", "disabled or unticked"):
+        scaled(k)
+        old = []
+        server, c = mk(["paused"], {"Phone": Svc(old, "ntfy",
+                                                 lambda *a: DOWN)})
+        t0 = time.monotonic()
+        sending = asyncio.ensure_future(
+            c._send("paused", "U1 " + what, "x", plain=True))
+        await asyncio.sleep(90 / k)
+        c.rows = {}
+        if what == "removed":
+            c.settings["destinations"] = []
+        sent = await asyncio.wait_for(sending, 100 / k)
+        await asyncio.sleep(.1)
+        e = entry_of(c, "U1 " + what) or {}
+        check(f"destination {what}: given up at its next attempt",
+              sent is False and tries(old, t0, k, 95) == 0
+              and "no longer one of its destinations" in str(e.get("sends"))
+              and not c._gates["ntfy:Phone"].waiting,
+              (sent, tries(old, t0, k, 95), e.get("sends")))
+
+    scaled(k)
+    old, new = [], []
+    server, c = mk(["paused"], {"Phone": Svc(old, "ntfy", lambda *a: DOWN)})
+    t0 = time.monotonic()
+    asyncio.ensure_future(c._send("paused", "U1 B", "x", plain=True))
+    await asyncio.sleep(90 / k)
+    c.settings["destinations"][0]["name"] = "Handy"
+    c.rows = {"paused": ("none", [pn.Destination(
+        "ntfy", Svc(new, "ntfy"), False, "Handy")])}
+    await asyncio.sleep(70 / k)
+    check("renamed and its address changed in one save: arrives there",
+          got(new) == ["B"] and tries(old, t0, k, 95) == 0,
+          (got(new), tries(old, t0, k, 95)))
+
+    scaled(k)
+    old = []
+    server, c = mk(["paused"], {"Phone": Svc(old, "ntfy", lambda *a: DOWN)})
+    t0 = time.monotonic()
+    asyncio.ensure_future(c._send("paused", "U1 C", "x", plain=True))
+    await asyncio.sleep(40 / k)
+    # A save that leaves the destination as it was, under a new name
+    c.settings["destinations"][0]["name"] = "Handy"
+    c.rows = {"paused": ("none", [c.rows["paused"][1][0]._replace(
+        name="Handy")])}
+    await asyncio.sleep(100 / k)
+    check("only renamed: tried on as before",
+          tries(old, t0, k, 45) >= 2, tries(old, t0, k, 45))
+    await c.close()
+
+    scaled(k)
+    old, new = [], []
+    server, c = mk(["paused"], {"Phone": Svc(old, "ntfy", delay=40 / k)})
+    sending = asyncio.ensure_future(
+        c._send("paused", "U1 D", "x", plain=True))
+    await asyncio.sleep(10 / k)
+    c.rows = {"paused": ("none", [pn.Destination(
+        "ntfy", Svc(new, "ntfy"), False, "Phone")])}
+    await sending
+    await asyncio.sleep(10 / k)
+    check("a save in the middle of an attempt: that attempt counts, "
+          "nothing twice", (got(old), got(new)) == (["D"], []),
+          (got(old), got(new)))
+
+
+# ---- a destination that is down for hours -----------------------------------
+
+def picture():
+    d = tempfile.mkdtemp(prefix="pushraker_")
+    with open(os.path.join(d, "s.jpg"), "wb") as f:
+        f.write(b"\xff\xd8" + b"x" * 2000 + b"\xff\xd9")
+    return os.path.join(d, "s.jpg")
+
+
+def temp_folders():
+    return {n for n in os.listdir(tempfile.gettempdir())
+            if n.startswith("pushraker_")}
+
+
+async def test_long_line():
+    print("Many notifications for a destination that is down")
+    gate = pn.ChannelGate()
+    faults = [gate.ticket(True) for _ in range(pn.LINE_MOST)]
+    plain = gate.ticket(False)
+    check("a line of faults: an ordinary notification doesn't take a "
+          "fault's place", gate.crowded(pn.LINE_MOST)
+          and plain in gate.dropped and set(faults) == gate._tickets)
+    gate._tickets.discard(faults[-1])
+    first, second = gate.ticket(False), gate.ticket(False)
+    check("the oldest ordinary one leaves, never a fault",
+          gate.crowded(pn.LINE_MOST) and first in gate.dropped
+          and second in gate._tickets
+          and set(faults[:-1]) < gate._tickets)
+
+    k = 300.
+    scaled(k)
+    log, errors = [], []
+    pn._ERRORS_SEEN.clear()
+    server, c = mk(["complete", "error", pn.ERROR_ROW],
+                   {"Phone": Svc(log, "ntfy", lambda *a: DOWN),
+                    "Other": Svc(errors, "gotify")}, image="snapshot")
+    c.rows = {r: (i, [d for d in ds if (d.name == "Other")
+                      == (r == pn.ERROR_ROW)]) for r, (i, ds) in
+              c.rows.items()}
+    before = temp_folders()
+    t0 = time.monotonic()
+    asyncio.ensure_future(c._send("error", "U1 fault", "x", plain=True))
+    n = pn.LINE_MOST + 10
+    for i in range(n):
+        asyncio.ensure_future(c._send(
+            "complete", f"U1 n{i}", "x", plain=True, snapshot=picture(),
+            snapshot_ready=True))
+        await asyncio.sleep(.002)   # (each takes its place in turn)
+    await asyncio.sleep(30 / k)
+    gate = c._gates["ntfy:Phone"]
+    check("no more than LINE_MOST wait", len(gate._tickets) == pn.LINE_MOST,
+          len(gate._tickets))
+    folders = temp_folders() - before
+    check("...and only the first few keep their pictures",
+          len(folders) <= 2 * pn.LINE_PICTURES, len(folders))
+    hist = {e["title"]: str(e["sends"]) for e in c.history.entries()}
+    gone = [i for i in range(n) if "waiting for this destination"
+            in hist.get(f"U1 n{i}", "") and "Not sent" in hist[f"U1 n{i}"]]
+    check("the oldest ordinary ones were given up, which History says",
+          gone == list(range(11)), gone)
+    check("...the fault wasn't", "U1 fault" not in hist, hist.get("U1 fault"))
+    said = [e["body"] for e in errors if "oldest notifications" in e["body"]]
+    check("one Pushraker error for all of them", len(said) == 1
+          and "more than %d waiting" % pn.LINE_MOST in said[0], said)
+    await asyncio.sleep(800 / k)
+    late = sorted(len([e for e in log if e["title"] == f"U1 n{i}"])
+                  for i in range(11, n))
+    # (but the first ones, whose turn came between 10 and 11 minutes)
+    check("those whose turn comes after 11 minutes: one attempt each",
+          late.count(1) >= n - 14 and late[0] == 1, late)
+    last = f"U1 n{n - 1}"
+    check("...without the picture, which History says", [
+        bool(e["attach"]) for e in log if e["title"] == last] == [False]
+        and "Without its picture" in str((entry_of(c, last) or {})
+                                         .get("sends")), entry_of(c, last))
+    await c.close()
+    await asyncio.sleep(.2)
+    check("no pictures left behind", temp_folders() - before == set(),
+          len(temp_folders() - before))
+
+
+
+# ---- Pushraker errors -------------------------------------------------------
+
+async def test_pushraker_error_sent():
+    print("A Pushraker error after one destination failed")
+    import apprise
+    scaled(100.)
+    server, c = mk([pn.ERROR_ROW], {})
+
+    def dest(name, topic):
+        url = f"ntfy://ntfy.example.org/{topic * 22}?priority=high"
+        ap = apprise.Apprise()
+        ap.add(url)
+        return pn.Destination("ntfy", ap, False, name, url)
+    phone, tablet = dest("Phone", "a"), dest("Tablet", "b")
+    c.rows = {pn.ERROR_ROW: ("none", [phone, tablet])}
+    c.priority_urls = {
+        pn.ERROR_ROW: phone.url + "\n" + tablet.url,
+        pn.ERROR_ROW + "@default": (phone.url + "\n" + tablet.url).replace(
+            "high", "default")}
+    s = st.defaults("U1")
+    s["destinations"] = [dict(
+        st.new_destination("ntfy", n.lower()), name=n,
+        do_not_disturb="mon,tue,wed,thu,fri,sat,sun 00:00-24:00 lower")
+        for n in ("Phone", "Tablet")]
+    s["rows"][pn.ERROR_ROW]["priority"] = "high"
+    c.settings = s
+    out, held = c._quieted(pn.ERROR_ROW, [tablet], [tablet], None, "", None,
+                           None, {})
+    check("Do not disturb lowers its priority at the destination that is "
+          "left", [(d.name, d.url.rsplit("=", 1)[-1]) for d in out]
+          == [("Tablet", "default")] and not held, [d.url for d in out])
+    moved = c._at_priority(pn.ERROR_ROW, [tablet], "default")
+    check("...a template's priority too, at that destination's own address",
+          [d.url for d in moved] == [tablet.url.replace("high", "default")],
+          [d.url for d in moved])
+
+    log = []
+    pn._ERRORS_SEEN.clear()
+    server, c = mk([pn.ERROR_ROW], {"Phone": Svc(log, "ntfy")})
+
+    async def repeat():
+        # (as _remind_run: a repeat that was dealt with meanwhile)
+        pn.REMINDER.set(({"n": 3}, 3))
+        c._pushraker_error("Couldn't send 'x' to Mail", "failed")
+    await asyncio.ensure_future(repeat())
+    await asyncio.sleep(.3)
+    check("one raised while a repeat was sent isn't dropped with that "
+          "repeat", len(got(log)) == 1, log)
+
 
 
 async def main():

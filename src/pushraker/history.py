@@ -383,12 +383,15 @@ class History:
             self._open.add(entry)
         return entry
 
-    def finish(self, entry: Optional[Entry]) -> None:
-        """Written, then the oldest beyond `keep` removed."""
+    def finish(self, entry: Optional[Entry], done: bool = True) -> None:
+        """Written, then the oldest beyond `keep` removed. done=False: as
+        far as it has got (one destination has it, another is still
+        tried, or Pushraker stops): written again when it is done."""
         if entry is None:
             return
-        with self._lock:
-            self._open.discard(entry)
+        if done:
+            with self._lock:
+                self._open.discard(entry)
         if not self.on:
             return
         data = dict(entry.data)
@@ -404,7 +407,8 @@ class History:
         except OSError:
             shutil.rmtree(entry.folder, ignore_errors=True)
             return
-        self.prune()
+        if done:
+            self.prune()
 
     def _ids(self) -> List[str]:
         try:
