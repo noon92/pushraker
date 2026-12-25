@@ -580,10 +580,8 @@ class Shim:
         # finds it further on is the same Klipper, not a restart
         self._ept: Optional[float] = None
         self.same_klipper = False
-        # Klipper is shut down, and the component has been told so; and,
-        # while it is told: found so when the printer was reached, not
-        # heard as it happened
-        self._shutdown = False
+        # While the component is told of a shutdown: found so when the
+        # printer was reached, not heard as it happened
         self.shutdown_found = False
         # Klipper ready after the printer was switched off and on (a new
         # boot): its first ready, for the component (Printer on, power
@@ -842,13 +840,11 @@ class Shim:
         elif info.get("state") == "shutdown":
             # Klipper shut down while nobody listened (the connection was
             # away, Pushraker restarted): Moonraker doesn't say so again.
-            # One the component knows of already: only the state
-            if self._shutdown:
-                self.conn.state = KlippyState.SHUTDOWN
-            else:
-                await self._on_shutdown(found=True)
+            # Also when the component knew of a shutdown before: this one
+            # can be another (Klipper restarted meanwhile). The component
+            # tells it only when its message isn't the one it told
+            await self._on_shutdown(found=True)
         else:
-            self._shutdown = False
             self.conn.state = KlippyState.STARTUP
 
     async def _on_ready(self, reconnect: bool = False) -> None:
@@ -874,7 +870,6 @@ class Shim:
             except Exception:
                 same = False
         self.conn.state = KlippyState.READY
-        self._shutdown = False
         was_ready = self._ready
         self._ready = True
         new_boot = await self._read_uptime() and was_ready
@@ -924,7 +919,6 @@ class Shim:
 
     async def _on_shutdown(self, *_a: Any, found: bool = False) -> None:
         self.conn.state = KlippyState.SHUTDOWN
-        self._shutdown = True
         self.shutdown_found = found
         try:
             await self.emit("server:klippy_shutdown")
@@ -933,7 +927,6 @@ class Shim:
 
     async def _on_disconnected(self, *_a: Any) -> None:
         self.conn.state = KlippyState.DISCONNECTED
-        self._shutdown = False
         self._ept = None
         await self.emit("server:klippy_disconnect")
 
