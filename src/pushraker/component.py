@@ -823,6 +823,11 @@ SEND_LATER_FOR = INTERNET_WAIT
 # out) waits until one destination has it, and this much longer for the
 # others: never for one that is slow or is being tried again
 SEND_TOGETHER = 1.
+# A destination that is down for hours: at most this many notifications
+# wait for it (ChannelGate.crowded), and only the first few with their
+# pictures, which are in the temp folder, the memory of many printers
+LINE_MOST = 50
+LINE_PICTURES = 5
 # (power_loss_env_paths: printers.py)
 PL_WAIT_TIME = 60.
 BOOT_WINDOW = 600.
@@ -1188,11 +1193,14 @@ class ChannelGate:
     is held until its notification is sent or given up, so one that is
     waiting to retry holds the channel's later notifications back (they
     would arrive out of order otherwise); faults, with a lower ticket, go
-    ahead of it. Services never wait on each other."""
+    ahead of it. Services never wait on each other. A line has a most
+    (crowded): past it, the oldest leaves it unsent."""
 
     def __init__(self) -> None:
         self._seq = 0
         self._tickets: Set[Tuple[int, int]] = set()
+        # Those that left the line unsent (crowded), until they know
+        self.dropped: Set[Tuple[int, int]] = set()
         self._busy: Optional[Tuple[int, int]] = None
         self._cond: Optional[asyncio.Condition] = None
         self.last_sent = -1e9   # monotonic time the last attempt ended
@@ -1213,12 +1221,37 @@ class ChannelGate:
         """Something is being sent, or waits to be."""
         return bool(self._tickets)
 
+    def ahead(self, t: Tuple[int, int]) -> int:
+        """How many are before this one."""
+        return sum(1 for other in self._tickets if other < t)
+
+    def crowded(self, most: int) -> bool:
+        """More than `most` in the line (a destination that has been down
+        for long): the oldest that isn't a fault leaves it, unsent. A
+        fault leaves only when faults are all there is, so never for a
+        newer ordinary notification. True: wake() it."""
+        if len(self._tickets) <= most:
+            return False
+        gone = min(self._tickets, key=lambda t: (-t[0], t[1]))
+        self._tickets.discard(gone)
+        self.dropped.add(gone)
+        return True
+
+    async def wake(self) -> None:
+        cond = self._condition()
+        async with cond:
+            cond.notify_all()
+
     async def acquire(self, t: Tuple[int, int]) -> None:
+        """Its turn; or at once for one that has left the line (dropped,
+        which _stale sees)."""
         cond = self._condition()
         async with cond:
             await cond.wait_for(
-                lambda: self._busy is None and min(self._tickets) == t)
-            self._busy = t
+                lambda: t not in self._tickets
+                or self._busy is None and min(self._tickets) == t)
+            if t in self._tickets:
+                self._busy = t
 
     async def release(self, t: Tuple[int, int]) -> None:
         cond = self._condition()
@@ -1231,6 +1264,7 @@ class ChannelGate:
         cond = self._condition()
         async with cond:
             self._tickets.discard(t)
+            self.dropped.discard(t)
             if self._busy == t:
                 self._busy = None
             cond.notify_all()
@@ -1240,6 +1274,13 @@ class Ticket(NamedTuple):
     gate: ChannelGate
     ticket: Tuple[int, int]
     created: float              # monotonic time the notification happened
+    # "At most one every": the notification's key and the earlier one it
+    # goes behind (_limit_turn)
+    behind: Optional[Tuple[str, float]] = None
+    # The destination as its notification's row had it then, and its id
+    # in the settings (_dest_now)
+    dest: Optional["Destination"] = None
+    ident: str = ""
 
 
 # Console lines (Fluidd/Mainsail): what was sent, to which services, and
@@ -2443,6 +2484,7 @@ class PushNotifications:
         # the last one sent, and when pushraker started
         self._sent: Dict[str, Dict[str, Any]] = {}
         self._sent_last: Optional[str] = None
+        self._sent_last_at = 0.
         self._boot_at = time.time()
         # A custom notification's When as last evaluated
         self._custom_state: Dict[str, bool] = {}
@@ -2538,6 +2580,8 @@ class PushNotifications:
         self._bad_webcams: Set[str] = set()
         # Each notification's last send, for its "at most one every"
         self._last_sent: Dict[str, float] = {}
+        # ...and the one that is on its way while nobody has it yet
+        self._limit_way: Dict[str, float] = {}
         # Progress as one message that is updated: each print's record, when
         # the next update is due, when the next picture that needs the light
         # is, the places that asked to wait, those a failure was said of
@@ -9258,23 +9302,17 @@ class PushNotifications:
             limit = int(self._template(key).get("limit") or 0)
         except (TypeError, ValueError):
             limit = 0
-        rate_before: Optional[Tuple[str, Optional[float], float]] = None
+        lim: Optional[Tuple[str, float, Optional[float]]] = None
         if key in ("reconnected", "dryer_lost") and \
                 (event or {}).get("kind") in ("restored", "back"):
             # The limit is Connection lost's: the "restored" (or a dryer's
             # "answers again") of one that was sent always follows it
             limit = 0
         if limit and not again:
-            last = self._last_sent.get(key)
-            # (monotonic: a clock set back would hold it for as long)
-            if last is not None and time.monotonic() - last < limit * 60:
-                logging.info("[pushraker] %s: not sent, sent %d s ago "
-                             "(at most one every %d min)", key,
-                             int(time.monotonic() - last), limit)
+            lim = self._limit_turn(key, limit)
+            if lim is None:
                 self._drop_picture(snapshot if snapshot_ready else None)
                 return False
-            rate_before = (key, last, time.monotonic())
-            self._last_sent[key] = rate_before[2]
         # event.time: this moment, even when the sending waits
         event = dict(event or {}, _at=time.time())
         await self._parity(key, title, body, event)
@@ -9284,11 +9322,11 @@ class PushNotifications:
             dests = [d for d in dests if (d.channel, d.name, d.email) !=
                      (skip.channel, skip.name, skip.email)]
             if not dests:
-                if rate_before is not None:
-                    self._limit_back(*rate_before)
+                self._limit_done(lim, False)
                 return False
         # Take a place in each channel's queue now, before any waiting
-        tickets = [self._reserve(f"{d.channel}:{d.name}", rid) for d in dests]
+        tickets = [self._reserve(f"{d.channel}:{d.name}", rid, d)
+                   for d in dests]
         try:
             if delay:
                 await asyncio.sleep(delay)
@@ -9367,12 +9405,12 @@ class PushNotifications:
                         self._links(rid))
                     self._hist_held(hist, held, title, body)
                     await self._hist_finish(hist)
+                    self._limit_done(lim, True)
                     return True
                 if not dests:
                     # {% set send = false %} (or nothing left to send
                     # to): not sent, so not counted as sent either
-                    if rate_before is not None:
-                        self._limit_back(*rate_before)
+                    self._limit_done(lim, False)
                     if not again:
                         self._remind_unwanted(key)
                     self._drop_picture(snapshot if snapshot_ready else None)
@@ -9424,7 +9462,6 @@ class PushNotifications:
                 logging.warning("[pushraker] %s: sent without its picture: "
                                 "%s", key, i18n.in_english(e))
                 attach = None
-            report: List[Dict[str, Any]] = []
             hist = self.history.start(rid, key, self._hist_label(rid, key),
                                       title, body, self._links(rid))
             self._hist_held(hist, held, title, body)
@@ -9440,71 +9477,153 @@ class PushNotifications:
                 if isinstance(fault, dict) and fault.get("code"):
                     hist.data["code"] = str(fault["code"])
 
-            got: "asyncio.Future[bool]" = \
-                asyncio.get_running_loop().create_future()
-
-            async def one(d: Destination, t: Ticket, msg: Tuple[str, str, Any],
-                          c: Optional[Dict[str, Any]]) -> bool:
-                # Its place in this destination's order is given up as soon
-                # as this destination is done: one that is still retrying
-                # elsewhere never holds it up
-                try:
-                    ok = await self._deliver(rid, d, t, [msg], report, c,
-                                             hist)
-                    if ok and not got.done():
-                        got.set_result(True)
-                    return ok
-                finally:
-                    await t.gate.done(t.ticket)
-
-            async def rest(dests: List[Destination],
-                           tickets: List[Ticket]) -> bool:
-                try:
-                    results = self._outcomes(rid, dests, await asyncio.gather(
-                        *(one(d, t, (ctitle, cbody, named), card)
-                          if card and self._takes_card(d) else
-                          one(d, t, (title, body, named), None)
-                          for d, t in zip(dests, tickets)),
-                        return_exceptions=True))
-                    if rate_before is not None and not any(results):
-                        # It reached nobody: "at most one every" doesn't
-                        # count it, the next one is sent
-                        self._limit_back(*rate_before)
-                    self._mark_sent(rid, event["_at"], all(results))
-                    self._console_report(report)
-                    await self._hist_finish(hist)
-                    return any(results)
-                finally:
-                    # Only the copy's own folder: never the original's (a
-                    # Moonraker thumbnail, the render cache)
-                    if named is not None and named not in (path, attach):
-                        shutil.rmtree(os.path.dirname(named),
-                                      ignore_errors=True)
-                    if path and image == "snapshot":
-                        shutil.rmtree(os.path.dirname(path),
-                                      ignore_errors=True)
-                    if snapshot_ready and snapshot and snapshot != path:
-                        # Taken ahead, then the template chose another image
-                        self._drop_picture(snapshot)
-                    for t in tickets:
-                        await t.gate.done(t.ticket)
+            def drop() -> None:
+                # Only the copy's own folder: never the original's (a
+                # Moonraker thumbnail, the render cache)
+                if named is not None and named not in (path, attach):
+                    shutil.rmtree(os.path.dirname(named), ignore_errors=True)
+                if path and image == "snapshot":
+                    shutil.rmtree(os.path.dirname(path), ignore_errors=True)
+                if snapshot_ready and snapshot and snapshot != path:
+                    # Taken ahead, then the template chose another image
+                    self._drop_picture(snapshot)
             # (from here on the tickets are the sending's own)
-            sending, tickets = self._spawn(rest(dests, tickets)), []
+            going, tickets = self._send_off(rid, event["_at"], [
+                (d, t, [(ctitle, cbody, named)], card)
+                if card and self._takes_card(d) else
+                (d, t, [(title, body, named)], None)
+                for d, t in zip(dests, tickets)], hist, drop, lim), []
         finally:
             for t in tickets:
                 await t.gate.done(t.ticket)
-        return await self._went_out(got, sending)
+        return await going
 
-    def _limit_back(self, key: str, before: Optional[float],
-                    mine: float) -> None:
-        """"At most one every": this one doesn't count (it wasn't sent, or
-        reached nobody), unless another was sent since."""
-        if self._last_sent.get(key) != mine:
+    def _send_off(
+        self, rid: str, at: float,
+        sends: List[Tuple[Destination, Ticket,
+                          List[Tuple[str, str, Optional[str]]],
+                          Optional[Dict[str, Any]]]],
+        hist: Optional[histmod.Entry], drop: Callable[[], None],
+        lim: Optional[Tuple[str, float, Optional[float]]] = None
+    ) -> Awaitable[bool]:
+        """The sending itself, the same for every notification: to each
+        destination (it, its place in its line, its messages, its status
+        card) by itself, so none waits for another. What it answers:
+        _went_out. `at`: when the notification happened; drop(): removes
+        its pictures (called more than once); lim: its "at most one
+        every" (_limit_turn)."""
+        got: "asyncio.Future[bool]" = \
+            asyncio.get_running_loop().create_future()
+        report: List[Dict[str, Any]] = []
+        left = [len(sends)]
+        if lim is not None and lim[2] is not None:
+            sends = [(d, t._replace(behind=(lim[0], lim[2])), msgs, card)
+                     for d, t, msgs, card in sends]
+        # A destination with a line already (it is down, or far behind):
+        # the text alone, so the pictures of those that wait for it don't
+        # pile up. The pictures go once the destinations that get them
+        # are done
+        bare = [t.gate.ahead(t.ticket) >= LINE_PICTURES
+                for _d, t, _msgs, _card in sends]
+        pictures = [sum(1 for (_d, _t, msgs, _c), b in zip(sends, bare)
+                        if not b and any(m[2] for m in msgs))]
+
+        async def one(d: Destination, t: Ticket,
+                      msgs: List[Tuple[str, str, Optional[str]]],
+                      card: Optional[Dict[str, Any]], bare: bool) -> bool:
+            # Its place in this destination's order is given up as soon
+            # as this destination is done: one that is still retrying
+            # elsewhere never holds it up
+            pictured = not bare and any(m[2] for m in msgs)
+            note = ""
+            if bare and any(m[2] for m in msgs):
+                msgs = [(title, body, None) for title, body, _ in msgs]
+                note = "Without its picture: %d or more notifications " \
+                    "waiting for this destination" % LINE_PICTURES
+            try:
+                ok = await self._deliver(rid, d, t, msgs, report, card, hist,
+                                         **({"note": note} if note else {}))
+                if ok and not got.done():
+                    # The first destination has it: it counts as sent
+                    # from now, not when the slowest one is through
+                    got.set_result(True)
+                    self._limit_done(lim, True)
+                    self._mark_sent(rid, at, True)
+            finally:
+                await t.gate.done(t.ticket)
+                pictures[0] -= pictured
+                if not pictures[0]:
+                    drop()
+            left[0] -= 1
+            if left[0]:
+                # In the history as far as it has got: another
+                # destination may be tried for minutes yet
+                await self._hist_finish(hist, False)
+            return ok
+
+        async def rest() -> bool:
+            try:
+                if getattr(self, "_closed", False):
+                    # A printer removed, or Pushraker stopping, while this
+                    # was put together: close() no longer stops it
+                    return False
+                if not pictures[0]:
+                    drop()
+                results = self._outcomes(
+                    rid, [x[0] for x in sends], await asyncio.gather(
+                        *(one(*x, b) for x, b in zip(sends, bare)),
+                        return_exceptions=True))
+                if not any(results):
+                    self._limit_done(lim, False)
+                if sends and not all(results):
+                    self._mark_sent(rid, at, False, any(results))
+                self._console_report(report)
+                await self._hist_finish(hist)
+                return any(results)
+            except asyncio.CancelledError:
+                # Pushraker stopping: what is known goes in the history
+                # (a few lines, written here: no thread outlives this)
+                self.history.finish(hist, False)
+                raise
+            finally:
+                drop()
+                for x in sends:
+                    await x[1].gate.done(x[1].ticket)
+        return self._went_out(got, self._spawn(rest()))
+
+    def _limit_turn(self, key: str, limit: int
+                    ) -> Optional[Tuple[str, float, Optional[float]]]:
+        """"At most one every": None when one was sent within the limit
+        (this one is dropped); else what _limit_done and the sending
+        need. The limit counts from when one destination has a
+        notification. While one is on its way and nobody has it yet, the
+        next isn't dropped: it goes behind it in each line, and is sent
+        only where the first was given up (_stale), so a destination that
+        is down for a while doesn't lose both."""
+        # (monotonic: a clock set back would hold it for as long)
+        now = time.monotonic()
+        last = self._last_sent.get(key)
+        if last is not None and now - last < limit * 60:
+            logging.info("[pushraker] %s: not sent, sent %d s ago "
+                         "(at most one every %d min)", key, int(now - last),
+                         limit)
+            return None
+        way = self._limit_way.get(key)
+        if way is None:
+            self._limit_way[key] = now
+        return key, now, way
+
+    def _limit_done(self, lim: Optional[Tuple[str, float, Optional[float]]],
+                    sent: bool) -> None:
+        """"At most one every": this one reached a destination (it counts),
+        or nobody will get it (it doesn't: the next one is sent)."""
+        if lim is None:
             return
-        if before is None:
-            self._last_sent.pop(key, None)
-        else:
-            self._last_sent[key] = before
+        key, mine, _behind = lim
+        if sent:
+            self._last_sent[key] = max(mine, self._last_sent.get(key, mine))
+        if self._limit_way.get(key) == mine:
+            del self._limit_way[key]
 
     @staticmethod
     async def _went_out(got: "asyncio.Future[bool]",
@@ -9820,6 +9939,9 @@ class PushNotifications:
                 c["key"], c["title"], c["body"], filename=c["filename"],
                 event=event, append=self._remind_line(c, event), again=True)
             if self._remind is c and c["n"] >= REMIND_MOST:
+                # (_remind_wanted: a destination that is tried again
+                # still gets this last one)
+                c["ended"] = True
                 self._remind_over()
             elif time.monotonic() > c["due"]:
                 # (it took that long: no internet)
@@ -9839,6 +9961,24 @@ class PushNotifications:
                       time=format_duration(event["repeat"]["waiting"]))
         return line + (" " + i18n.t("srv.cmp.remind.last")
                        if event["repeat"]["last"] else "")
+
+    async def _remind_wanted(self, c: Dict[str, Any], n: int) -> bool:
+        """Whether repeat `n` that waited for its turn or another attempt
+        is still to be sent: not one that was dealt with, or that a newer
+        repeat has overtaken. The last repeat ends the repeating before
+        every destination has it: it is still wanted while the printer
+        waits as it did (asked, as _remind_run does before it gives
+        up)."""
+        if c is self._remind:
+            return n == c["n"]
+        if not c.get("ended") or n != c["n"] or self._remind is not None:
+            return False
+        on = self._remind_on(c, self._status, False)
+        if on is False:
+            on = self._remind_on(c, await self._query({
+                "print_stats": ["state", "filename", "info"],
+                "virtual_sdcard": ["file_position"]}), False)
+        return on is not False
 
     def _remind_unwanted(self, key: str) -> None:
         """Its template didn't want it sent: nothing to repeat."""
@@ -9979,11 +10119,20 @@ class PushNotifications:
             urls = [m or u for m, u in zip(moved, urls)]
         if "\n".join(urls) == base:
             return dests
+        # (the row's own: a Pushraker error that leaves out the
+        # destination that failed has fewer, each still with its address)
+        whole = [d for d in (self.rows.get(rid) or ("", []))[1]
+                 if not d.email and d.channel != "webhook"]
         push = [d for d in dests if not d.email and d.channel != "webhook"]
-        if len(urls) != len(push):
+        if len(urls) != len(whole) or not all(
+                any(d is w for w in whole) for d in push):
+            whole = push
+        if len(urls) != len(whole):
             return dests
         swap: Dict[int, Destination] = {}
-        for d, u in zip(push, urls):
+        for d, u in zip(whole, urls):
+            if not any(d is x for x in push):
+                continue
             ap = apprise.Apprise()
             if not ap.add(u):
                 continue
@@ -10053,12 +10202,47 @@ class PushNotifications:
             logging.warning("[pushraker] image name: %s", i18n.in_english(e))
             return path
 
-    def _reserve(self, channel: str, rid: str) -> Ticket:
+    def _reserve(self, channel: str, rid: str,
+                 dest: Optional[Destination] = None) -> Ticket:
         """Place in a destination's send order, taken when the
         notification happens. One line for each destination: one that is
         down holds up only its own notifications."""
         gate = self._gates.setdefault(channel, ChannelGate())
-        return Ticket(gate, gate.ticket(rid in URGENT_ROWS), time.monotonic())
+        place = gate.ticket(rid in URGENT_ROWS)
+        if gate.crowded(LINE_MOST):
+            self._spawn(gate.wake())
+        ident = next((str(d.get("id") or "") for d in
+                      (self.settings or {}).get("destinations") or []
+                      if d.get("name") == dest.name), "") if dest else ""
+        return Ticket(gate, place, time.monotonic(), dest=dest, ident=ident)
+
+    def _dest_now(self, rid: str, t: Ticket,
+                  dest: Destination) -> Optional[Destination]:
+        """Where a notification that waited (for its turn, for another
+        attempt) goes, as the settings are now: `dest` while its
+        destination's address is what it was; the new address once it was
+        changed (corrected, another topic), under a new name too; None
+        when the notification no longer goes there (the destination
+        removed or disabled, the notification unticked). A new address is
+        the row's own: a priority, topic or button that a template set
+        for this one notification isn't worked out again."""
+        was = t.dest
+        if was is None:
+            return dest
+        name = was.name
+        if t.ident:
+            names = {str(d.get("id") or ""): str(d.get("name") or "")
+                     for d in (self.settings or {}).get("destinations") or []}
+            if t.ident not in names:
+                return None
+            name = names[t.ident]
+        now = [d for d in (self.rows.get(rid) or ("", []))[1]
+               if d.name == name and d.email == was.email]
+        if not now:
+            return None
+        if any(d.url == was.url if was.url else d.ap is was.ap for d in now):
+            return dest
+        return now[0]
 
     def _prepare(
         self, rid: str, dest: Destination, title: str, body: str,
@@ -10332,13 +10516,14 @@ class PushNotifications:
         msgs: List[Tuple[str, str, Optional[str]]],
         report: Optional[List[Dict[str, Any]]] = None,
         card: Optional[Dict[str, Any]] = None,
-        hist: Optional[histmod.Entry] = None
+        hist: Optional[histmod.Entry] = None,
+        note: str = ""
     ) -> bool:
         """Send one or more messages (title, text, image) to one
         destination, in its channel's turn. Doesn't remove the images
         (shared by destinations). Each outcome goes in `report`, for the
         console, and in `hist` (Notification history). `card`: the status
-        card (Discord, email)."""
+        card (Discord, email). `note`: first in its history's log."""
         ok = True
         # Email draws the card into its page; Discord adds it to the embed
         # (carried to discord.py by each attempt)
@@ -10351,6 +10536,8 @@ class PushNotifications:
                                                  body, path, email_card)
             result: Dict[str, Any] = dict(title=shown_title,
                                           channel=dest.channel)
+            if note:
+                result["log"] = [[time.time(), note]]
             try:
                 ok = await self._attempts(rid, dest, t, title, body, headers,
                                           path, result, card) and ok
@@ -10427,11 +10614,13 @@ class PushNotifications:
             return HIST_LABELS.get("progress", "Progress")
         return HIST_LABELS.get(key, HIST_LABELS.get(rid, rid))
 
-    async def _hist_finish(self, hist: Optional[histmod.Entry]) -> None:
+    async def _hist_finish(self, hist: Optional[histmod.Entry],
+                           done: bool = True) -> None:
         if hist is None:
             return
         try:
-            await self.eventloop.run_in_thread(self.history.finish, hist)
+            await self.eventloop.run_in_thread(self.history.finish, hist,
+                                               done)
         except Exception as e:
             logging.warning("[pushraker] notification history: %s",
                             i18n.in_english(e))
@@ -10622,6 +10811,10 @@ class PushNotifications:
         log = result.setdefault("log", [])
         pictured = False
         attempt, again, final, told = 0, False, False, False
+        # Its turn came only after it would have been given up (a long
+        # line at a destination that is down): one attempt, so that the
+        # line empties faster than it fills
+        late = False
         # The server refused the send that had the picture (4xx: no
         # attachments allowed, too large, its quota full): the text at
         # once, not a minute of the same picture again, and text from
@@ -10632,7 +10825,8 @@ class PushNotifications:
             # Said once, through the other destinations
             if not final:
                 logging.error("[pushraker] %s: send failed after %d "
-                              "attempts", what, attempts, extra=REPORTED)
+                              "attempts", what, min(attempt, attempts),
+                              extra=REPORTED)
             if rid != ERROR_ROW:
                 self._pushraker_error(
                     i18n.t("srv.cmp.unsent", title=repr(shown_title),
@@ -10648,12 +10842,41 @@ class PushNotifications:
                 break
             await t.gate.acquire(t.ticket)
             try:
-                why = self._stale(rid, t)
+                why = await self._stale(rid, t)
+                now = None if why else self._dest_now(rid, t, dest)
+                if not why and now is None:
+                    why = ("no longer one of its destinations",
+                           "no longer one of its destinations",
+                           "destination removed")
                 if why:
                     self._skip(what, why[1])
                     log.append([time.time(), "Not sent: " + why[0]])
                     result.update(cause=why[2])
+                    if t.ticket in t.gate.dropped:
+                        # (one Pushraker error for all of them: the same
+                        # error is said once in ERROR_EVERY)
+                        self._pushraker_error(
+                            i18n.t("srv.cmp.dropped",
+                                   destination=dest.name or dest.channel),
+                            i18n.t("srv.cmp.cause.waiting", most=LINE_MOST),
+                            dest, mine=True)
                     return False
+                if now is not dest:
+                    # Its address was changed since (corrected, perhaps):
+                    # to the new one, not the old one for 10 minutes
+                    log.append([time.time(), "The destination's address "
+                                "was changed: sent to the new one"])
+                    dest, ap, t = now, now.ap, t._replace(dest=now)
+                    fmt = self._format(dest)
+                    if not self._takes_picture(dest.channel, ap):
+                        path = None
+                if not attempt and time.monotonic() - t.created > \
+                        max(SEND_LATER_FOR, INTERNET_WAIT) \
+                        + sum(SEND_RETRY_DELAYS):
+                    late = True
+                    log.append([time.time(), "Waited %s for its turn: one "
+                                "attempt" % format_duration(
+                                    time.monotonic() - t.created)])
                 gap = SEND_GAP.get(dest.channel, 0.)
                 if gap:
                     # Holding the channel: the next one waits behind this
@@ -10708,7 +10931,8 @@ class PushNotifications:
                 cause = "timed out"
             log.append([time.time(), f"Attempt {attempt + 1}: "
                         f"{cause or 'failed'}"])
-            result.update(cause=cause, attempts=max(attempts, attempt + 1))
+            result.update(cause=cause, attempts=attempt + 1 if late
+                          else max(attempts, attempt + 1))
             if cause.startswith(AUTH_CAUSES) or (
                     cause[:3] in REFUSED_CAUSES.get(dest.channel, ())
                     # (400 may be about the picture)
@@ -10760,9 +10984,9 @@ class PushNotifications:
                 # minutes still gets it
                 told = True
                 unsent()
-            if attempt >= attempts and not at_once and (
+            if not at_once and (late or attempt >= attempts and (
                     rid in EXPIRING_ROWS or time.monotonic()
-                    + SEND_LATER_EVERY > t.created + SEND_LATER_FOR):
+                    + SEND_LATER_EVERY > t.created + SEND_LATER_FOR)):
                 if attempt > attempts:
                     logging.warning("[pushraker] %s: given up", what)
                 break
@@ -10774,16 +10998,28 @@ class PushNotifications:
         result.update(ok=bool(ok), picture=bool(ok) and pictured)
         return bool(ok)
 
-    def _stale(self, rid: str, t: Ticket) -> Optional[Tuple[str, str, str]]:
+    async def _stale(self, rid: str,
+                     t: Ticket) -> Optional[Tuple[str, str, str]]:
         """Why a notification that waited for its turn or another attempt
         isn't sent any more (for the history, the log, the cause); None:
-        it is. A repeat that was dealt with or that a newer repeat has
-        overtaken, and a status notification older than STATUS_EXPIRY."""
+        it is. One that left a line that was too long, a repeat that was
+        dealt with or that a newer repeat has overtaken, one within "at
+        most one every" of one that got through after all, and a status
+        notification older than STATUS_EXPIRY."""
+        if t.ticket in t.gate.dropped:
+            return ("more than %d notifications waiting for this "
+                    "destination" % LINE_MOST, "too many waiting for its "
+                    "destination", "too many waiting")
         about = REMINDER.get()
-        if about is not None and (about[0] is not self._remind
-                                  or about[1] != about[0]["n"]):
+        if about is not None and not await self._remind_wanted(*about):
             return ("dealt with meanwhile", "dealt with meanwhile",
                     "dealt with")
+        if t.behind is not None and \
+                self._last_sent.get(t.behind[0]) == t.behind[1]:
+            # ("at most one every", _limit_turn)
+            return ("at most one every: the one before it was sent late",
+                    "the one before it was sent (at most one every)",
+                    "at most one every")
         if self._expired(rid, t):
             return ("too old", "too old (sent more than %d min after it "
                     "happened)" % (STATUS_EXPIRY // 60), "too old")
@@ -13188,20 +13424,30 @@ class PushNotifications:
                 if due is not None and due > now]
         return max(.2, min([CUSTOM_INTERVAL] + left))
 
-    def _mark_sent(self, rid: str, at: float, ok: bool) -> None:
-        """pushraker.*: a notification was sent (ok: it got through to
-        every destination)."""
+    def _mark_sent(self, rid: str, at: float, ok: bool,
+                   counted: bool = False) -> None:
+        """pushraker.*: a notification that happened at `at` was sent. With
+        ok when its first destination has it; without, once the others
+        are through, when it didn't get through to every one (counted: it
+        was said with ok before)."""
         # By its row: progress_25 is Progress, macro_high the G-code one
         row = cfgmod.OPTION_KEYS.get(rid, rid)
         st = self._sent.setdefault(row, {"count": 0, "failed_count": 0})
-        if st.get("job") != self._job_number:
-            st["job"], st["job_count"] = self._job_number, 0
-        st["at"] = at
-        st["count"] += 1
-        st["job_count"] += 1
-        st["failed"] = not ok
-        st["failed_count"] += 0 if ok else 1
-        self._sent_last = row
+        if not counted:
+            if st.get("job") != self._job_number:
+                st["job"], st["job_count"] = self._job_number, 0
+            st["count"] += 1
+            st["job_count"] += 1
+            if at >= st.get("at", 0):
+                st["at"], st["failed"] = at, False
+            if at >= self._sent_last_at:
+                # (by when they happened: an older one that a dead
+                # destination kept for minutes isn't the last)
+                self._sent_last, self._sent_last_at = row, at
+        if not ok:
+            st["failed_count"] += 1
+            if st.get("at") == at:
+                st["failed"] = True
 
     async def _note_pause(self, job: Tuple[int, int]) -> None:
         """job.pause: whether this pause was written into the file.
@@ -16766,6 +17012,9 @@ class PushNotifications:
         async def send() -> None:
             # What goes wrong while sending this one isn't reported again
             _NO_ERROR_REPORT.set(True)
+            # (raised while a repeat was sent: not that repeat, which
+            # _stale would drop as dealt with)
+            REMINDER.set(None)
             await self._send(ERROR_ROW, self._title(ERROR_ROW), body,
                              event={"what": what, "cause": cause,
                                     "count": count}, skip=dest)
@@ -19463,27 +19712,23 @@ class PushNotifications:
                 if rid in self.rows else 0
         except (TypeError, ValueError):
             limit = 0
-        last = self._last_sent.get(rid)
         if rid in self.rows and args and args[0]:
             title, body = args[0][0][:2]
             self._remind_begin(rid, title, body, "", kw.get("event"))
+        lim = None
         if limit:
-            if last is not None and time.monotonic() - last < limit * 60:
-                logging.info("[pushraker] %s: not sent, sent %d s ago "
-                             "(at most one every %d min)", rid,
-                             int(time.monotonic() - last), limit)
+            lim = self._limit_turn(rid, limit)
+            if lim is None:
                 return False
-            self._last_sent[rid] = mine = time.monotonic()
         sent = False
         try:
-            sent = await self._send_parts_now(rid, *args, **kw)
+            sent = await self._send_parts_now(rid, *args, lim=lim, **kw)
         finally:
             if sent is REFUSED:
                 self._remind_unwanted(rid)
-            # (given back when nobody got it, or nothing was to be sent;
+            # (not counted when nobody got it, or nothing was to be sent;
             # one destination of two failing still counts as sent)
-            if limit and not sent:
-                self._limit_back(rid, last, mine)
+            self._limit_done(lim, bool(sent))
         return sent
 
     async def _send_parts_now(
@@ -19493,6 +19738,7 @@ class PushNotifications:
         event: Optional[Dict[str, Any]] = None,
         event_fn: Any = None,
         spool_instead: bool = False,
+        lim: Optional[Tuple[str, float, Optional[float]]] = None,
     ) -> bool:
         """Send one or more messages, each with its own spool picture, to
         each of the row's destinations, in their channels' turn. Either
@@ -19505,7 +19751,8 @@ class PushNotifications:
         if row is None:
             return False
         kind, dests = row
-        tickets = [self._reserve(f"{d.channel}:{d.name}", rid) for d in dests]
+        tickets = [self._reserve(f"{d.channel}:{d.name}", rid, d)
+                   for d in dests]
         paths: Dict[Tuple[int, ...], Optional[str]] = {}
         shared_by: Dict[str, Optional[str]] = {}
 
@@ -19652,7 +19899,6 @@ class PushNotifications:
                 if not dests:
                     # (nothing was to be sent: the limit isn't used up)
                     return REFUSED      # type: ignore[return-value]
-            report: List[Dict[str, Any]] = []
             first = next((m[0] for m in per_dest if m), None)
             hist = self.history.start(
                 rid, rid, self._hist_label(rid, rid),
@@ -19660,48 +19906,19 @@ class PushNotifications:
                 self._links(rid)) if first else None
             self._hist_held(hist, held, first[0] if first else "",
                             first[1] if first else "")
-
-            got: "asyncio.Future[bool]" = \
-                asyncio.get_running_loop().create_future()
-
-            async def one(d: Destination, t: Ticket, msgs: List[
-                    Tuple[str, str, Optional[str]]]) -> bool:
-                # (its place given up as soon as it is done: as _send's)
-                try:
-                    ok = await self._deliver(rid, d, t, msgs, report, None,
-                                             hist)
-                    if ok and not got.done():
-                        got.set_result(True)
-                    return ok
-                finally:
-                    await t.gate.done(t.ticket)
-
-            async def rest(dests: List[Destination], tickets: List[Ticket],
-                           pictures: List[Optional[str]]) -> bool:
-                try:
-                    results = self._outcomes(rid, dests, await asyncio.gather(
-                        *(one(d, t, msgs)
-                          for d, t, msgs in zip(sent_to, tickets, per_dest)),
-                        return_exceptions=True))
-                    self._console_report(report)
-                    await self._hist_finish(hist)
-                    if dests:
-                        self._mark_sent(rid, time.time(), all(results))
-                    return any(results)
-                finally:
-                    for t in tickets:
-                        await t.gate.done(t.ticket)
-                    self._drop_drawn(pictures)
             # (from here on the tickets and pictures are the sending's own)
-            sending, tickets = self._spawn(
-                rest(dests, tickets, made())), []
+            going, tickets = self._send_off(
+                rid, when["_at"], [
+                    (d, t, msgs, None)
+                    for d, t, msgs in zip(sent_to, tickets, per_dest)],
+                hist, functools.partial(self._drop_drawn, made()), lim), []
             paths.clear()
             shared_by.clear()
         finally:
             for t in tickets:
                 await t.gate.done(t.ticket)
             self._drop_drawn(made())
-        return await self._went_out(got, sending)
+        return await going
 
     @staticmethod
     def _drop_drawn(pictures: List[Optional[str]]) -> None:

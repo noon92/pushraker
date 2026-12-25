@@ -86,6 +86,23 @@ python3 -m venv ~/pushraker-env && \
   `~/pushraker-env/bin/pip install --upgrade "pushraker[standalone]"`,
   then restart Pushraker. If you press **Update** and the new version
   can't start, Pushraker goes back to the version you had.
+- **If the power went out during an update and Pushraker no longer
+  starts,** copy this whole command and run it. It puts back the version
+  you had, which **Update** keeps in the folder `pushraker.before` until
+  the new version works. Then start Pushraker again.
+
+  ```sh
+  cd ~/pushraker-env/lib/python3*/site-packages && \
+  ls pushraker.before/pushraker/__main__.py && \
+  find . -maxdepth 1 \( -name pushraker -o -name 'pushraker-*.dist-info' \) \
+      -exec rm -rf {} + && \
+  mv pushraker.before/pushraker* . && \
+  rm -rf pushraker.before
+  ```
+
+  If the command answers "No such file or directory", there is no version
+  to put back. Run `python3 -m venv --clear ~/pushraker-env`, then the
+  install command at the top of this section. Your settings are kept.
 
 ## Adding your printers
 

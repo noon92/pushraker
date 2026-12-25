@@ -434,6 +434,8 @@ this script):
 | renamed printers keep a model code in a vendor file | a short code → name table, only codes seen first-hand |
 | neither | `model_name`, else the harness name |
 
+<a id="5-the-printer-profile-api"></a>
+
 ## 5. The harness API
 
 A harness is a subclass of `pushraker.printers.Printer` in the repository's `harnesses/<id>/__init__.py`, exported as `PRINTER`, with a `harness.json` beside it. Harnesses are **not** in the PyPI package: Pushraker downloads the one a printer needs at Klippy ready, from the repository at its release tag, checked against `src/pushraker/extensions.json` (regenerate it with `python3 tools/catalog.py` after any change in `harnesses/` or `plugins/`; CI fails otherwise). Keep it to what can't be detected.
@@ -719,6 +721,10 @@ What it detects and does:
 - gets the wheel from PyPI (sha256-checked) or `--wheel <file>`; unpacks into `pushraker-install/lib` next to the data folder, atomically;
 - has the package write the component file and `[pushraker]` (`moonraker.conf` backed up as `moonraker.conf.bak-pushraker`);
 - restarts Moonraker (never while printing), waits for Pushraker to load, **rolls back** if it doesn't, prints the page URL.
+
+The `install.py` at the top of the repository runs the same installer. It
+is the address that versions up to 0.4.8 give to update, so it has to
+stay there, on main.
 
 Flags: `--uninstall` (`--purge`: settings and secrets too), `--version <x>`, `--wheel <file>`, `--name <printer name>`, `--install-dir <dir>`, `--klipper` (adds the print-end snapshot macro file and its `[include]`), `--no-restart`, `--pid <pid>`.
 

@@ -63,6 +63,8 @@ printer. To use another address, press **Change** next to it: the
 printer's **Buttons/links** tab opens, where the address is set under
 [Button/link URLs](buttons-links.md#buttonlink-urls).
 
+<a id="updates"></a>
+
 ## Updating plugins and harnesses
 
 A plugin or harness can be updated without updating Pushraker.
@@ -84,6 +86,8 @@ exception is the HelixScreen plugin, which adds Pushraker's settings to
 HelixScreen's touchscreen interface: updating it also updates it on
 each printer it was installed on.
 
+<a id="another-version"></a>
+
 ## Going back to an earlier version
 
 If a new version of a plugin or harness has a problem, you can go back
@@ -95,6 +99,8 @@ Apply**.
   to the newest**. Updating Pushraker doesn't change a held version, and
   you get no update notifications for it.
 - A version that needs a newer version of Pushraker can't be chosen.
+
+<a id="third-party-plugins"></a>
 
 ## Third-party plugins and harnesses
 

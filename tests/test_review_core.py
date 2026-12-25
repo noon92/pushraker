@@ -962,9 +962,10 @@ def test_registry_lock():
     for t in threads:
         t.join(20)
     files = len(reg.catalog[some]["files"])
+    # (each of the three is told that it is here now, and is picked again)
     check("downloaded once for three printers, and installed",
           reg.installed(some) and len(calls) == files
-          and sorted(map(len, good.values())) == [0, 0, 1],
+          and sorted(map(len, good.values())) == [1, 1, 1],
           (len(calls), files, list(good.values())))
 
 
