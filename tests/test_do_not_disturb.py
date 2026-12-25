@@ -71,13 +71,15 @@ def test_rules():
     check("silent at night everywhere, off on Saturday for some: read and "
           "written the same", text(both) == both, text(both))
     rules = st.dnd_rules(lines(both))
-    check("...as rules", rules == [
+    more = {"now": False, "hours": None, "until": 0, "paused": False,
+            "id": "", "name": ""}
+    check("...as rules", rules == [dict(x, **more) for x in [
         {"days": [0, 1, 2, 3, 4], "from": 22 * 60, "to": 7 * 60,
          "lower": 1, "faults": True, "off": False, "dests": None,
          "printers": None},
         {"days": [5], "from": 0, "to": 24 * 60, "lower": 0,
          "faults": False, "off": True, "dests": ["d1", "d2"],
-         "printers": ["voron", "@pushraker"]}], rules)
+         "printers": ["voron", "@pushraker"]}]], rules)
     check("...and the rules read again are the same",
           st.dnd_rules(rules) == rules
           and [st.dnd_line(x) for x in rules] == lines(both))
@@ -144,6 +146,76 @@ def test_who():
               {"id": "b"}, {"id": "c", "do_not_disturb": NIGHT},
               {"id": "e", "do_not_disturb": "nonsense"}])
           == [NIGHT + " to=a+c on=*", SATURDAY + " to=a on=*", "nonsense"])
+
+
+def test_by_hand():
+    print("Do not disturb: turned on by hand")
+    fri = at(2026, 12, 25, 21, zone="Europe/Berlin")
+    t = int(fri.timestamp())
+    line = "now 8h faults to=d1 on=*"
+    tail = " id=ab12 name=Movie %232 50%25"
+    typed = line + f" until={t + 60}" + tail
+    check("written and read the same", st.dnd_clean([
+        typed, "now stay off to=* on=* until=on", "now 1.5h off to=* on=*",
+        NIGHT + " to=* on=* paused id=x name=to=* on=*"]) == [
+            typed, "now stay off to=* on=* until=on",
+            "now 1.5h off to=* on=*",
+            NIGHT + " to=* on=* paused id=x name=to=* on=*"])
+    check("its name", st.dnd_rules([typed])[0]["name"] == "Movie #2 50%")
+    check("a file: a # in the name isn't a comment there",
+          st.plain(typed) == typed)
+
+    def now_at(x, secs, *who):
+        return st.dnd_now([x], at_moment(t + secs), *who)
+
+    def at_moment(x):
+        return datetime.datetime.fromtimestamp(x, fri.tzinfo)
+    check("on until that second, for its destination", [
+        now_at(typed, 59, "d1"), now_at(typed, 60, "d1"),
+        now_at(typed, 0, "d2")] == [{"faults": True}, {}, {}])
+    check("off: nothing; on without an end: always", [
+        now_at(line, 0), now_at("now stay off until=on", 10 ** 8)]
+        == [{}, {"off": True}])
+    check("a schedule that is turned off: nothing",
+          now_at("daily 00:00-24:00 off paused", 0) == {})
+    out = st.dnd_switch([NIGHT, line], line, line, True, t)
+    check("the switch: on for its hours, in its place", out == [
+        NIGHT + " to=* on=*", line + f" until={t + 8 * 3600}"], out)
+    check("...off again", st.dnd_switch(out, line, out[1], False, t)
+          == [NIGHT + " to=* on=*", line])
+    check("...one that isn't saved yet: goes first", st.dnd_switch(
+        [NIGHT], "now stay off id=n", None, True, t)
+        == ["now stay off to=* on=* until=on id=n", NIGHT + " to=* on=*"])
+    check("...a schedule", st.dnd_switch(
+        [NIGHT], NIGHT, NIGHT + " to=* on=*", False, t)
+        == [NIGHT + " to=* on=* paused"])
+    check("...what can't be read: refused",
+          st.dnd_switch([NIGHT], "now", None, True, t) is None)
+    on = "now 8h off to=* on=* until=%d id=a" % (t + 3600)
+    check("a page's save: the switch stays as stored", [
+        st.dnd_keep([x], [on], t) for x in (
+            "now 8h faults id=a", "now 8h off until=on id=b")]
+        == [["now 8h faults to=* on=* until=%d id=a" % (t + 3600)],
+            ["now 8h off to=* on=* until=on id=b"]])
+    check("...other hours while it is on: from when it was turned on", [
+        st.dnd_keep([x], [on], t) for x in ("now 10h off id=a",
+                                            "now stay off id=a")]
+        == [["now 10h off to=* on=* until=%d id=a" % (t + 3 * 3600)],
+            ["now stay off to=* on=* until=on id=a"]])
+    check("...made a schedule: on", st.dnd_keep(
+        [NIGHT + " id=a"], [on], t) == [NIGHT + " to=* on=* id=a"])
+    check("from a backup: off", st.dnd_moved([on], {}, {})
+          == ["now 8h off to=* on=* id=a"])
+    check("until when: 05:00 in its time zone, wherever Pushraker runs",
+          st.dnd_active([line + f" until={t + 8 * 3600}"], ["d1", "d2"],
+                        {"u1": fri}) == {
+              "dests": {"d1": {"time": "05:00", "day": None}},
+              "printers": {"u1": {"time": "05:00", "day": None}}})
+    check("...over a schedule that goes on: its end", st.dnd_active(
+        [line + f" until={t + 8 * 3600}", "daily 04:00-09:00 off"], ["d1"],
+        {"u1": fri})["dests"] == {"d1": {"time": "09:00", "day": None}})
+    check("...no end", st.dnd_active(["now stay off until=on"], ["d1"],
+                                     {"u1": fri})["dests"] == {"d1": {}})
 
 
 def test_until():

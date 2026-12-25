@@ -203,7 +203,16 @@ format: 3
 [pushraker do_not_disturb]
 1: mon,tue,wed,thu,fri 22:00-07:00 lower,faults to=* on=*
 2: sat 00:00-24:00 off to=d2 on=printer
+3: now 8h faults to=* on=* name=Evening off
+4: now stay off to=* on=* name=Guests
 ```
+
+In a Do not disturb line, `now 8h` in place of the days and times is one
+that you turn on yourself, for 8 hours; `now stay` lasts until you turn it
+off. While it is on, `until=` says when it ends, in seconds since 1970, or
+`until=on` when it has no end. `paused` after `on=` is a schedule that is
+turned off. `id=` is the settings page's own. The name comes last; a `#` in
+it is written `%23`, and a `%` as `%25`.
 
 The types `bark`, `homeassistant`, `matrix`, `signal` and `slack` share
 four settings. Each type uses the ones that its tab shows:

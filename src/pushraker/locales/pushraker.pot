@@ -2580,7 +2580,7 @@ msgstr ""
 
 #. Pushraker's Do not disturb tab: the tooltip of the ? beside the heading.
 msgctxt "dnd.tip"
-msgid "At these times, notifications are sent at a lower priority, or not at all. What isn't sent isn't sent later either. The times are in each printer's time zone."
+msgid "While one is on, notifications are sent at a lower priority, or not at all. What isn't sent isn't sent later either. A schedule's times are in each printer's time zone."
 msgstr ""
 
 #. Read out by screen readers: the round ? button beside \"Do not disturb\".
@@ -2593,10 +2593,102 @@ msgctxt "dnd.guide"
 msgid "Guide"
 msgstr ""
 
-#. Pushraker's Do not disturb tab: a button. It adds days and a time of day at which Do not disturb applies.
+#. Pushraker's Do not disturb tab: a button. It adds one: turned on by hand, or on a schedule.
 msgctxt "dnd.add"
-msgid "+ Add times"
+msgid "➕ Add new"
 msgstr ""
+
+#. Pushraker's Do not disturb tab: the box for what the user calls it, for example Evening off.
+msgctxt "dnd.js.name"
+msgid "Name"
+msgstr ""
+
+#. Pushraker's Do not disturb tab: before two buttons, When I turn it on and On a schedule. Keep it short.
+msgctxt "dnd.js.starts"
+msgid "Starts"
+msgstr ""
+
+#. Pushraker's Do not disturb tab: a button, one of two. Do not disturb begins when the user turns its switch on.
+msgctxt "dnd.js.starts.hand"
+msgid "When I turn it on"
+msgstr ""
+
+#. Pushraker's Do not disturb tab: a button, one of two. Do not disturb begins by itself, on days and at a time of day.
+msgctxt "dnd.js.starts.schedule"
+msgid "On a schedule"
+msgstr ""
+
+#. Pushraker's Do not disturb tab: before the number of hours, or Until I turn it off. Keep it short.
+msgctxt "dnd.js.lasts"
+msgid "Lasts"
+msgstr ""
+
+#. Pushraker's Do not disturb tab: for how long Do not disturb lasts once it is turned on. {n} is a small box for a number.
+msgctxt "dnd.js.hours"
+msgid "{n} hours"
+msgstr ""
+
+#. Pushraker's Do not disturb tab: a choice in place of a number of hours, and the line under a name that says it.
+msgctxt "dnd.js.stay"
+msgid "Until I turn it off"
+msgstr ""
+
+#. Pushraker's Do not disturb tab: the line that says when it applies. {time}: 22:00 to 07:00, or All day.
+msgctxt "dnd.js.every"
+msgid "Every day, {time}"
+msgstr ""
+
+#. Pushraker's Do not disturb tab: under the name of one that is on, with no end.
+msgctxt "dnd.js.on.stay"
+msgid "On until I turn it off"
+msgstr ""
+
+#. Pushraker's Do not disturb tab: under the name of one that is on. {time}: when it is over, a time of day. {left}: 7 h 12 min left.
+msgctxt "dnd.js.on.left"
+msgid "On until {time} · {left}"
+msgstr ""
+
+#. Do not disturb: how long it is still on, in \"On until 21:40 · 7 h 12 min left\".
+msgctxt "dnd.js.left.hm"
+msgid "{h} h {m} min left"
+msgstr ""
+
+#. Do not disturb: how long it is still on, whole hours, in \"On until 21:40 · 7 h left\".
+msgctxt "dnd.js.left.h"
+msgid "{h} h left"
+msgstr ""
+
+#. Do not disturb: how long it is still on, in \"On until 21:40 · 12 min left\".
+msgctxt "dnd.js.left.m"
+msgid "{m} min left"
+msgstr ""
+
+#. A destination's tab, in \"Do not disturb: on\": turned on by hand, with no end.
+msgctxt "dnd.js.on"
+msgid "on"
+msgstr ""
+
+#. A destination's tab, in \"Do not disturb: on until 21:40\". {time}: a time of day.
+msgctxt "dnd.js.on.until"
+msgid "on until {time}"
+msgstr ""
+
+#. Pushraker's Do not disturb tab: a button. It removes this one when the user saves.
+msgctxt "dnd.js.delete"
+msgid "Delete"
+msgstr ""
+
+#. An error message: the switch of a Do not disturb was pressed, and the change couldn't be stored. {error}: why.
+msgctxt "dnd.js.switch.failed"
+msgid "Do not disturb wasn't changed: {error}"
+msgstr ""
+
+#. Pushraker's Do not disturb tab: the line that says for how long it lasts once it is turned on.
+msgctxt "dnd.js.hours.for"
+msgid "For {n} hour"
+msgid_plural "For {n} hours"
+msgstr[0] ""
+msgstr[1] ""
 
 #. Pushraker's Do not disturb tab. Read out by screen readers: the row of buttons for the days of the week.
 msgctxt "dnd.js.days"

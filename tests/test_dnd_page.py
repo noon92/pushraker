@@ -13,6 +13,7 @@ them."""
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -36,7 +37,25 @@ def tab(pg):
 
 
 def times(pg, pid=""):
-    return pg.evaluate(Q.CONFIG, pid)["do_not_disturb"]
+    """As saved, without the ids the page gives them."""
+    return [re.sub(r" id=\S+", "", x)
+            for x in pg.evaluate(Q.CONFIG, pid)["do_not_disturb"]]
+
+
+def schedule(pg):
+    """A new one, on a schedule: the first in the list, open."""
+    pg.click("#dn-add")
+    pg.locator(".dn-rule").nth(0).locator("[data-now='']").click()
+
+
+def unfold(pg):
+    """Every one open."""
+    for x in pg.locator(".dn-open[aria-expanded=false]").all()[::-1]:
+        x.click()
+
+
+def line(pg, n):
+    return pg.locator(".dn-open").nth(n).inner_text().split("\n")
 
 
 def discard(pg):
@@ -67,6 +86,103 @@ def all_there(pg, one):
         <= innerWidth""", one.element_handle())
 
 
+def by_hand(pg, ids):
+    """One that is turned on by hand: its switch works at once, and what
+    is left of its hours is Pushraker's to know, not the page's."""
+    was = times(pg)
+    pg.click("#dn-add")
+    one = pg.locator(".dn-rule").nth(0)
+    check("a new one: turned on by hand, 8 hours, off",
+          one.locator("[data-now='1']").get_attribute("aria-checked")
+          == "true" and one.locator(".dn-hours").input_value() == "8"
+          and one.locator(".dn-sw").get_attribute("aria-checked") == "false"
+          and not one.locator(".dn-days").is_visible()
+          and line(pg, 0) == ["For 8 hours", "Lower the priority by 1"],
+          line(pg, 0))
+    one.locator(".dn-name").fill("Movie #2, 50% off")
+    one.locator("[data-what=faults]").check()
+    pictures(pg, "by-hand")
+    save(pg)
+    mine = ("now 8h lower,faults to=* on=*",
+            "name=Movie %232, 50%25 off")
+    check("saved: off, and first in the list",
+          times(pg) == [" ".join(mine)] + was, times(pg))
+    # On
+    before = time.time()
+    one.locator(".dn-sw").click()
+    pg.wait_for_timeout(900)
+    got = times(pg)[0]
+    until = re.search(r"until=(\d+)", got)
+    check("its switch: on at once, for 8 hours, nothing unsaved",
+          until and abs(int(until[1]) - before - 8 * 3600) < 5
+          and not pg.locator("#pr-unsaved").is_visible()
+          and one.locator(".dn-sw").get_attribute("aria-checked") == "true",
+          got)
+    at = time.strftime("%H:%M", time.localtime(int(until[1])))
+    said = line(pg, 0)
+    check("...says until when and how much is left", said[0]
+          == "Movie #2, 50% off" and said[1] in (
+              f"On until {at} · 8 h left", f"On until {at} · 7 h 59 min left"),
+          (said, at))
+    check("...and the moons are there",
+          pg.locator(".tb-moon").count() == 3 or pg.locator(
+              ".tb-moon").count() > 0)
+    pictures(pg, "by-hand-on")
+    # An hour later on Pushraker's clock
+    pg.evaluate("t => { const d = Date.now; Date.now = () => d() + t; }",
+                3600 * 1000)
+    one.locator(".dn-open").click()
+    check("an hour on: less is left, the 8 in the box stays",
+          line(pg, 0)[1] in (f"On until {at} · 7 h left",
+                             f"On until {at} · 6 h 59 min left")
+          and one.locator(".dn-hours").input_value() == "8", line(pg, 0))
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    tab(pg)
+    check("the page closed and opened: still on, to the same moment",
+          times(pg)[0] == got and one.locator(".dn-sw").get_attribute(
+              "aria-checked") == "true" and f"until {at}" in line(pg, 0)[1])
+    # Something else unsaved while the switch is used
+    unfold(pg)
+    two = pg.locator(".dn-rule").nth(2)
+    two.locator(".dn-name").fill("Nights")
+    one.locator(".dn-sw").click()
+    pg.wait_for_timeout(900)
+    check("off by its switch; what else is changed stays unsaved",
+          times(pg) == [" ".join(mine)] + was
+          and pg.locator("#pr-unsaved").is_visible()
+          and two.locator(".dn-name").input_value() == "Nights"
+          and "dn-is-off" in one.get_attribute("class"), times(pg))
+    two.locator(".dn-sw").click()
+    pg.wait_for_timeout(900)
+    check("a schedule turned off: kept, with what was changed in it",
+          times(pg)[2] == was[1] + " paused name=Nights"
+          and not pg.locator("#pr-unsaved").is_visible(), times(pg))
+    # Turned on elsewhere, then saved here from a page that is older
+    pg.evaluate("""l => fetch('/server/pushraker/do_not_disturb', {method:
+        'POST', headers: {'Content-Type': 'application/json'}, body:
+        JSON.stringify({switch: {line: l, was: l, on: true}})})""",
+                pg.evaluate(Q.CONFIG, "")["do_not_disturb"][0])
+    pg.wait_for_timeout(500)
+    one.locator(".dn-stay").check()
+    save(pg)
+    check("turned on elsewhere: a save here doesn't turn it off; until it "
+          "is turned off, now", times(pg)[0] == " ".join(
+              ("now stay lower,faults to=* on=* until=on", mine[1])),
+          times(pg))
+    pg.wait_for_timeout(500)
+    check("...and it says so", line(pg, 0)[1] == "On until I turn it off",
+          line(pg, 0))
+    # As it was
+    one.locator(".dn-del").click()
+    two = pg.locator(".dn-rule").nth(1)
+    two.locator(".dn-name").fill("")
+    two.locator(".dn-sw").click()
+    pg.wait_for_timeout(900)
+    save(pg)
+    check("(as before)", times(pg) == was, times(pg))
+
+
 def test_tab(url, p):
     print("Do not disturb: Pushraker's tab, on a printer")
     b = Q.browser(p, "--lang=en-GB", **CLOCK)
@@ -82,12 +198,12 @@ def test_tab(url, p):
         ids = {d["name"]: d["id"] for d in
                pg.evaluate(Q.CONFIG, "")["destinations"]}
         tab(pg)
-        check("empty: only + Add times, and nothing unsaved",
+        check("empty: only Add new, and nothing unsaved",
               pg.locator(".dn-rule").count() == 0
               and pg.locator("#dn-add").is_visible()
               and not pg.locator("#pr-unsaved").is_visible())
         pictures(pg, "empty")
-        pg.click("#dn-add")
+        schedule(pg)
         one = pg.locator(".dn-rule").nth(0)
         boxes = """n => [...n.querySelectorAll('.dn-who label')].map(l =>
             [l.textContent.replace('?', '').trim(),
@@ -140,8 +256,9 @@ def test_tab(url, p):
         check("...greyed while its box isn't ticked, and kept",
               off and by.is_enabled() and by.input_value() == "2")
         # The second: Saturday, nothing at all, Tablet only
-        pg.click("#dn-add")
-        two = pg.locator(".dn-rule").nth(1)
+        schedule(pg)
+        # (a new one goes first)
+        one, two = (pg.locator(".dn-rule").nth(n) for n in (1, 0))
         for day in ("mon", "tue", "wed", "thu", "fri", "sun"):
             two.locator(f"[data-day={day}]").click()
         two.locator(".dn-all").check()
@@ -172,8 +289,8 @@ def test_tab(url, p):
         check("...one ticked: nothing said", idle.inner_text() == "")
         pictures(pg, "two")
         said = save(pg)
-        want = [f"{ALWAYS} 22:00-07:00 lower,by2,faults to=* on=*",
-                f"sat 00:00-24:00 off to={ids['Tablet']} on=printer"]
+        want = [f"sat 00:00-24:00 off to={ids['Tablet']} on=printer",
+                f"{ALWAYS} 22:00-07:00 lower,by2,faults to=* on=*"]
         check("Save & Apply: only that", times(pg) == want
               and "Do not disturb: saved" in said
               and not pg.locator("#pr-unsaved").is_visible(),
@@ -183,25 +300,33 @@ def test_tab(url, p):
         tab(pg)
         check("the page opened again shows them, nothing unsaved",
               pg.locator(".dn-rule").count() == 2
-              and pg.locator(".dn-by").nth(0).input_value() == "2"
-              and pg.locator(".dn-all").nth(1).is_checked()
-              and not pg.locator("[data-all=dests]").nth(1).is_checked()
+              and pg.locator(".dn-by").nth(1).input_value() == "2"
+              and pg.locator(".dn-all").nth(0).is_checked()
+              and not pg.locator("[data-all=dests]").nth(0).is_checked()
               and not pg.locator("#pr-unsaved").is_visible())
+        check("...each closed to its lines", not pg.locator(
+            ".dn-body").nth(0).is_visible() and [line(pg, 0), line(pg, 1)]
+            == [["Sat All day", "Send nothing", "Tablet"],
+                ["Every day, 22:00 to 07:00", "Lower the priority by 2 · "
+                 "Only faults and errors", "All destinations"]],
+            [line(pg, 0), line(pg, 1)])
+        pictures(pg, "closed")
         Q.open_dest(pg, "Tablet")
-        line = pg.inner_text("#ds-dnd")
+        said = pg.inner_text("#ds-dnd")
         Q.open_dest(pg, "Phone")
         check("each destination's tab: the times that apply to it",
-              (line, pg.inner_text("#ds-dnd")) == (
-                  "Do not disturb: 22:00 to 07:00, Sat All day",
+              (said, pg.inner_text("#ds-dnd")) == (
+                  "Do not disturb: Sat All day, 22:00 to 07:00",
                   "Do not disturb: 22:00 to 07:00"),
-              (line, pg.inner_text("#ds-dnd")))
+              (said, pg.inner_text("#ds-dnd")))
         shot(pg, "dnd-destination-1200")
         pg.click("#ds-dnd a")
         pg.wait_for_timeout(300)
         check("...with the way to the tab",
               pg.locator("#dn-add").is_visible())
-        pg.locator(".dn-x").nth(0).click()
-        check("✕ takes one away, unsaved",
+        unfold(pg)
+        pg.locator(".dn-del").nth(1).click()
+        check("Delete takes one away, unsaved",
               pg.locator(".dn-rule").count() == 1
               and pg.locator("#pr-unsaved").is_visible())
         discard(pg)
@@ -209,8 +334,9 @@ def test_tab(url, p):
         check("Discard changes: as saved",
               pg.locator(".dn-rule").count() == 2 and times(pg) == want)
         # Send Test with times that aren't saved yet
+        unfold(pg)
         for day in ("mon", "tue", "wed", "thu", "fri", "sun"):
-            pg.locator(".dn-rule").nth(1).locator(
+            pg.locator(".dn-rule").nth(0).locator(
                 f"[data-day={day}]").click()
         Q.open_dest(pg, "Tablet")
         pg.click("#ds-test")
@@ -227,7 +353,7 @@ def test_tab(url, p):
         pg.click("#ds-remove")
         tab(pg)
         check("its destination being removed: does nothing, in red",
-              pg.locator(".dn-idle").nth(1).inner_text()
+              pg.locator(".dn-idle").nth(0).inner_text()
               == "Does nothing: no destination chosen")
         pg.wait_for_timeout(200)
         pg.click("#pr-save")
@@ -240,20 +366,22 @@ def test_tab(url, p):
         if pg.locator("#en-modal.open").count():
             pg.click("#en-no")
         check("...saved: for no destination", times(pg) == [
-            want[0], "sat 00:00-24:00 off to=- on=printer"], times(pg))
+            "sat 00:00-24:00 off to=- on=printer", want[1]], times(pg))
         # A destination and times for it, new on the same save
         Q.add_dest(pg, "ntfy", "New")
         pg.fill("#nt-server", "http://127.0.0.1:9")
         pg.fill("#dp-table input[data-chan-of]", "new")
         tab(pg)
-        two = pg.locator(".dn-rule").nth(1)
+        unfold(pg)
+        two = pg.locator(".dn-rule").nth(0)
         two.locator("[data-of=dests]").nth(1).check()
         save(pg)
         new = {d["name"]: d["id"] for d in
                pg.evaluate(Q.CONFIG, "")["destinations"]}["New"]
         check("times for a destination added on the same save",
-              times(pg)[1] == f"sat 00:00-24:00 off to={new} on=printer",
+              times(pg)[0] == f"sat 00:00-24:00 off to={new} on=printer",
               (times(pg), new))
+        by_hand(pg, ids)
         # The moon, as the server says
         moons = {"second": 60, "printers": {}, "dests": {}}
 
@@ -282,10 +410,11 @@ def test_tab(url, p):
             m.offsetParent).map(m => { const b = m.firstChild
             .getBoundingClientRect(), l = m.previousSibling, r =
             document.createRange(); r.selectNodeContents(l);
-            const w = [...r.getClientRects()].pop(),
+            const w = l.querySelector('.tb-moon-room')
+            .getClientRects()[0],
             n = document.getElementById('tb-navin').getBoundingClientRect();
-            return [b.left - w.right, Math.abs(b.top + b.height / 2 - w.top -
-            w.height / 2), n.right - b.right]; })"""
+            return [b.right - 5 - w.right + (l.matches('.tb-acc-head') ? 16 : 0), Math.abs(b.top + b.height / 2 -
+            w.top - w.height / 2), n.right - b.right]; })"""
         for width in (1200, 390):
             pg.set_viewport_size({"width": width, "height": 900})
             pg.wait_for_timeout(300)
@@ -296,9 +425,24 @@ def test_tab(url, p):
             pg.wait_for_timeout(300)
             at = pg.evaluate(place)
             check(f"{width} px: right after each name, on its line",
-                  len(at) == 3 and all(0 <= x <= 6 and y <= 2 and r >= 0
+                  len(at) == 3 and all(abs(x) <= 1 and y <= 2 and r >= 0
                                        for x, y, r in at), at)
             shot(pg, f"dnd-moon-{width}")
+            # A name as wide as its line, letter by letter: the moon wraps
+            # rather than lie over the arrow
+            over = pg.evaluate("""() => { const h = document.getElementById(
+                'me-head'), was = h.firstChild.textContent, bad = [];
+                for (let n = 8; n < 60; n++) {
+                h.firstChild.textContent = 'Printer '.repeat(9).slice(0, n)
+                    .replace(/ $/, 'x');
+                const m = [...h.querySelector('.tb-moon-room')
+                    .getClientRects()].pop(), e = h.getBoundingClientRect(),
+                    s = getComputedStyle(h);
+                if (m.right > e.right - parseFloat(s.paddingRight) + 1)
+                    bad.push(n); }
+                h.firstChild.textContent = was; return bad; }""")
+            check(f"{width} px: a name of any length: never over the arrow",
+                  over == [], over)
         pg.evaluate("document.querySelector(\"[data-tab='general']\")"
                     ".click()")
         pg.click("#tb-menu")
@@ -318,7 +462,7 @@ def test_tab(url, p):
         tab(pg)
         while pg.locator("#dn-add").is_visible():
             pg.click("#dn-add")
-        check("eight sets of times, and no button for more",
+        check("eight, and no button for more",
               pg.locator(".dn-rule").count() == 8)
         discard(pg)
         many = [f"{ALWAYS} 0{n}:00-0{n}:30 off to=* on=*"
@@ -369,7 +513,7 @@ def test_standalone(p):
             .map(x => x.textContent).join(',')
             .includes('Do not disturb,Tailscale,'); }""")
             == "Pushraker|true")
-        pg.click("#dn-add")
+        schedule(pg)
         who = """[...document.querySelectorAll('.dn-who > div')].map(d =>
             [d.querySelector('small').textContent,
              ...[...d.querySelectorAll('label')].map(l =>
@@ -412,12 +556,12 @@ def test_standalone(p):
         # The moons, by what is saved: Beta and Phone
         moon = """[...document.querySelectorAll('.tb-moon')].map(m =>
             [m.previousSibling.textContent, m.firstChild.title])"""
-        pg.click("#dn-add")
-        pg.locator(".dn-all").nth(1).check()
+        schedule(pg)
+        pg.locator(".dn-all").nth(0).check()
         pg.wait_for_timeout(300)
         before = pg.evaluate(moon)
-        pg.locator("[data-all=printers]").nth(1).uncheck()
-        pg.locator("[data-of=printers][value=alpha]").nth(1).uncheck()
+        pg.locator("[data-all=printers]").nth(0).uncheck()
+        pg.locator("[data-of=printers][value=alpha]").nth(0).uncheck()
         save(pg)
         pg.wait_for_timeout(800)
         got = pg.evaluate(moon)
@@ -431,7 +575,8 @@ def test_standalone(p):
         shot(pg, "dnd-moon-standalone-1200")
         go("alpha")
         tab(pg)
-        pg.locator(".dn-x").nth(1).click()
+        unfold(pg)
+        pg.locator(".dn-del").nth(0).click()
         save(pg)
         # Backup and Restore
         pg.evaluate("document.querySelector(\"[data-tab='backup']\")"
@@ -445,6 +590,8 @@ def test_standalone(p):
         f.value.save_as(path)
         with open(path) as fh:
             data = json.load(fh)
+        data["do_not_disturb"]["times"] = [re.sub(
+            r" id=\S+", "", x) for x in data["do_not_disturb"]["times"]]
         check("in a backup, with the printers' names",
               data.get("do_not_disturb") == {
                   "times": want, "printers": {"alpha": "Alpha",
@@ -459,7 +606,8 @@ def test_standalone(p):
             json.dump(json.loads(json.dumps(data).replace(
                 f'"{was}"', '"old"')), fh)
         tab(pg)
-        pg.locator(".dn-x").click()
+        unfold(pg)
+        pg.locator(".dn-del").click()
         save(pg)
         check("(taken away)", times(pg, "alpha") == [])
         pg.evaluate("document.querySelector(\"[data-tab='backup']\")"

@@ -206,10 +206,20 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   destination never changes. A printer with notifications enabled and
   none chosen says so in red above the buttons: "No notifications
   chosen. Choose".
-- **Do not disturb** (decided 25 Dec, changed the same day): one list
-  for the whole of Pushraker, on a tab of its own under Pushraker. At
-  most 8 sets of times, each with its days of the week, All day or from
-  and to (over midnight: the day it starts on), and its checkboxes:
+- **Do not disturb** (decided 25 Dec, changed twice the same day): one list
+  for the whole of Pushraker, on a tab of its own under Pushraker, right
+  below Plugins and harnesses. **➕ Add new** is at the top. At most 8, each
+  a line with a switch, its name (or, without one, when it applies) and
+  what it does, that opens when it is pressed. Two kinds: **When I turn it
+  on**, for so many hours or until it is turned off, and **On a schedule**.
+  The first kind is listed first, new ones first; there is no other order
+  to choose, since it would change nothing. The switch is stored at once,
+  without Save & Apply, and only the switch changes whether one is on: a
+  save from a page opened earlier leaves it as it is. The number of hours
+  stays as set; what is left is told under the name. One that is over or
+  off is grey, and stays. After a restore, the first kind is off. A
+  schedule has its days of the week, All day or from
+  and to (over midnight: the day it starts on). Both have the checkboxes:
   **Lower the priority by [1]** (1 to 4) and **Only faults and errors**
   (both can be ticked), and **Send nothing**, which unticks and greys the
   other two. **Applies to** has a list of destinations and one of
@@ -229,8 +239,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   updates and Pushraker updates, at the next check: 25 Dec);
   Notification history says it was held back. Send Test always goes
   through, and says when Do not disturb applies. While a time applies, a
-  drawn crescent moon stands beside the names of the printers and
-  destinations it applies to in the menu (its tooltip: "Do not disturb
+  drawn crescent moon stands two spaces after the names of the printers and
+  destinations it applies to in the menu, wraps with the name's last word
+  and never lies over the arrow (its tooltip: "Do not disturb
   until 07:00"); pressing it opens the tab. It goes by what is saved.
 - Column headers line up whether or not they have a **?**; on phones the
   channel column's header is centred over its boxes.

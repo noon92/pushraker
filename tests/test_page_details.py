@@ -97,6 +97,7 @@ def test_do_nothing_times(b, url, errors):
     pg = V.page(b, url, errors)
     pg.evaluate("document.querySelector(\"[data-tab='dnd']\").click()")
     pg.click("#dn-add")
+    pg.click("#dn-rules [data-now='']")
     box = {w: pg.locator(f"#dn-rules [data-what={w}]")
            for w in ("lower", "faults", "off")}
     says = "(document.querySelector('.dn-idle') || {}).textContent"
