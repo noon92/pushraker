@@ -270,7 +270,7 @@ RX_EXTRUDER = re.compile(r"extruder(\d*)")
 EXTRUDER_ADDED = ("filament", "slot", "label")
 # A camera that's RTSP only, with no FFmpeg plugin to read it
 NO_FFMPEG = "srv.cmp.cam.ffmpeg"
-class _Request:
+class _Request(door.Inside):
     """A request to one of this component's own endpoints, made by
     Pushraker itself (Moonraker's WebRequest: its action and args)."""
 
@@ -16970,7 +16970,12 @@ class PushNotifications:
                 with i18n.asked(lang, web_request.get_action() == "GET"):
                     # Another site's page, in a browser that reaches this
                     # printer, changes nothing here (door.py)
-                    if not door.allowed(web_request):
+                    # Standalone, host.py has looked at whoever asks
+                    # over the web already, and the rest is the
+                    # connector's (HelixScreen through the printer's
+                    # Moonraker), whatever its version calls a request
+                    ours = door.allowed(web_request)    # (takes the key out)
+                    if self._on_printer and not ours:
                         raise self.server.error(
                             i18n.t("srv.host.door.site"), door.REFUSED)
                     return await handler(web_request)

@@ -273,7 +273,7 @@ class Server:
                                             "moonraker.conf")}
 
 
-class WebRequest:
+class WebRequest(pn.door.Inside):
     def __init__(self, action, args=None):
         self.action, self.args = action, args or {}
 

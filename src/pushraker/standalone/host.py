@@ -213,7 +213,7 @@ class _Stopped(Exception):
     """A download cancelled while its log was being written."""
 
 
-class Request:
+class Request(door.Inside):
     """Moonraker's WebRequest, for the component's endpoints."""
 
     def __init__(self, action: str, args: Dict[str, Any]) -> None:
