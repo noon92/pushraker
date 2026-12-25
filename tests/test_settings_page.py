@@ -1203,7 +1203,7 @@ def test_note_buttons(pg, errors):
     check("...a drop-down: Default, what this printer has (no Spoolman "
           "here), the custom buttons, None", opts == [
               "Default", "Web UI", "Live Camera", "MFG error page", "MMU",
-              "Shop cam", "None"], opts)
+              "Mute this print", "Shop cam", "None"], opts)
     choose(2, "mmu")
     choose(0, "custom:c1")
     choose(1, "none")

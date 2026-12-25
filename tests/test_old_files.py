@@ -216,14 +216,16 @@ async def test_notifications():
         beta = tag.startswith("v0.5")
         for where, here in (("a new install", None), ("changed settings", {
                 "progress_values": "20,40,60", "progress_marks": "50",
+                "progress_update": True,
                 "rows": {"progress": {"enabled": False,
                                       "priority": "max"}}})):
             c = await install(here)
             r = await c._ep_backup(Request("POST", {
                 "how": "notification_import", "file": file}))
             # Before 0.5 there were only 25, 50 and 75. The betas could
-            # change them, and left them out of the file
-            want = {"progress_marks": "25,75", "progress_values":
+            # change them, and left them out of the file. None had one
+            # message that is updated: what a file lacks is the default
+            want = {"progress_update": False, "progress_marks": "25,75", "progress_values":
                     "20,40,60" if beta and here else "25,50,75"}
             check(f"{tag} on {where}: on, its priority, its percentages",
                   r["row"]["enabled"] and r["row"]["priority"] == "min"
