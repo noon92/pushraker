@@ -2004,7 +2004,7 @@ class PushNotifications:
                 await gen.aclose()
         return mime, parts()
 
-    async def _ep_page(self, web_request: Any) -> str:
+    async def _ep_page(self, web_request: Any) -> Any:
         """The settings page (web/index.html) in this Pushraker's language,
         or the one the address asks for (?klingon: i18n.py). Made on a
         low-priority thread, never on Moonraker's event loop, and kept:
@@ -2022,18 +2022,25 @@ class PushNotifications:
                 return door.in_page(i18n.localize(
                     extensions.docs_links(f.read()), code)).encode("utf-8")
 
-        def page() -> str:
+        # (standalone puts its own parts in and sends the bytes: as text
+        # the page is four times its size, for its emoji)
+        raw = bool(getattr(web_request, "page_bytes", False))
+
+        def page() -> Any:
             global _PAGE
             asked = i18n.by_argument(args)
             if asked:
                 # (for this one browser: not kept)
-                return made(asked).decode("utf-8")
+                return made(asked) if raw else made(asked).decode("utf-8")
             code = i18n.language()
             stamp = (os.stat(path).st_mtime_ns,) + i18n.state(code)
             had = _PAGE
             if had is None or had[0] != stamp:
                 had = _PAGE = (stamp, made(code))
-            return had[1].decode("utf-8")
+                if raw:
+                    # (several whole copies went into making it)
+                    resources.trim()
+            return had[1] if raw else had[1].decode("utf-8")
         try:
             return await lowprio.run(page)
         except OSError as e:

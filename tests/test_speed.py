@@ -9,6 +9,8 @@ computer costs it as little as it can.
   python3 tests/test_speed.py
 """
 
+import asyncio
+import gzip
 import os
 import shutil
 import stat
@@ -250,10 +252,67 @@ def test_services_kept():
               srv.send.__wrapped__, "__wrapped__", None) is None, twice)
 
 
+async def test_page_packed():
+    print("Standalone: the settings page is sent packed")
+    sys.path.insert(0, HERE)
+    import test_standalone as ts
+    from pushraker.standalone import host as hostmod
+    from pushraker import extensions as exmod
+    fake = ts.FakeMoonraker()
+    moon = ts.TestServer(fake.app())
+    await moon.start_server()
+    with tempfile.TemporaryDirectory() as data:
+        exmod.REGISTRY.install_dir = None
+        host = hostmod.Host(data)
+        client = ts.TestClient(ts.TestServer(host.app()))
+        await client.start_server()
+        try:
+            _st, j = await ts.add_printer(
+                client, address=f"127.0.0.1:{moon.port}", name="Alpha")
+            pid = j["result"]["id"]
+            own = await host.printers[pid].component._ep_page(
+                hostmod.Request("GET", {}))
+            got = {}
+            for how in ("identity", "gzip"):
+                r = await client.get(f"/p/{pid}/", auto_decompress=False,
+                                     headers={"Accept-Encoding": how})
+                got[how] = (r.headers.get("Content-Encoding"),
+                            r.headers.get("Vary"), await r.read(),
+                            r.headers.get("Content-Type"))
+            plain, packed = got["identity"], got["gzip"]
+            check("a browser that takes gzip gets it", packed[0] == "gzip"
+                  and packed[1] == "Accept-Encoding", packed[:2])
+            check("...under a third of the size",
+                  len(packed[2]) * 3 < len(plain[2]),
+                  (len(packed[2]), len(plain[2])))
+            check("...and the same page",
+                  gzip.decompress(packed[2]) == plain[2])
+            check("one that doesn't gets it plain", plain[0] is None
+                  and plain[3] == packed[3] == "text/html; charset=utf-8",
+                  plain[:2] + plain[3:])
+            text = plain[2].decode("utf-8")
+            head, end = own.index("</head>"), own.rindex("</body>")
+            mark = '<div class="tb-main nt-body">'
+            at = own.index(mark) + len(mark)
+            check("the printer's page with Pushraker's parts in their "
+                  "places", isinstance(own, str)
+                  and text.startswith(own[:head] + "<script>window."
+                                      "PUSHRAKER_BASE=")
+                  and text.endswith(hostmod._HOME_SCRIPT + own[end:])
+                  and own[head:at] in text
+                  and own[at:end] in text
+                  and text.index(own[head:at]) < text.index(own[at:end]),
+                  len(text))
+        finally:
+            await client.close()
+    await moon.close()
+
+
 if __name__ == "__main__":
     test_services_kept()
     test_template_kept()
     test_unchanged_files()
     test_history_sizes()
+    asyncio.run(test_page_packed())
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
