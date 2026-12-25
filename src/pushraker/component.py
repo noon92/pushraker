@@ -115,6 +115,7 @@ except Exception as e:
     logging.warning("[pushraker] Discord unavailable: %s", e)
     discord = None  # type: ignore
 
+from . import answers
 from . import compat
 from . import diagsend
 from . import i18n
@@ -1972,6 +1973,7 @@ class PushNotifications:
                 ap = apprise.Apprise()
                 if not ap.add(url):
                     raise ValueError(f"{key}: invalid notification URL")
+                answers.limit(ap)
                 for srv in ap:
                     srv.socket_read_timeout = max(
                         srv.socket_read_timeout, SEND_READ_TIMEOUT)
@@ -4765,6 +4767,7 @@ class PushNotifications:
         ap = apprise.Apprise()
         if not ap.add(url):
             raise self.server.error(i18n.t("srv.cmp.file.address"), 400)
+        answers.limit(ap)
         for srv in ap:
             srv.socket_connect_timeout = max(
                 srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
@@ -5480,6 +5483,7 @@ class PushNotifications:
                         "srv.cmp.test.address", destination=target))
                     failed += 1
                     continue
+                answers.limit(ap)
                 for srv in ap:
                     srv.socket_connect_timeout = max(
                         srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
