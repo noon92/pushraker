@@ -600,6 +600,35 @@ async def run_follow():
           "asking, and the watch ends", "PRINT_END" in refused
           and not p.error and len(sent) == 2
           and not c._wraps_watching, (refused, p.error, sent))
+    # The macros deleted, the printer switched off for longer than the
+    # quick looks, then on: Klipper reads the files only then
+    p.files["pushraker_wrap.conf"] = BOTH.encode()
+    p.files["macros.cfg"] = b""
+    call, off = p.call, [True]
+
+    async def away(method, params=None):
+        if off[0]:
+            raise ConnectionError("not connected")
+        return await call(method, params)
+    p.call = away
+    real = pn.WRAPS_WATCH, pn.WRAPS_WATCH_SLOW
+    pn.WRAPS_WATCH, pn.WRAPS_WATCH_SLOW = (.01, .1), .05
+    try:
+        await c._on_klippy_gone()
+        await asyncio.sleep(.4)
+        await call("printer.restart")
+        refused, off[0] = p.error, False
+        for _ in range(100):
+            if not c._wraps_watching:
+                break
+            await asyncio.sleep(.02)
+    finally:
+        pn.WRAPS_WATCH, pn.WRAPS_WATCH_SLOW = real
+        del p.call
+    check("switched off for long, and both macros gone when it is on "
+          "again: mended all the same", "PRINT_END" in refused
+          and not p.error and not c._wraps_watching,
+          (refused, p.error, sent))
     del sent[1:]
     p.files = was
     await p.call("printer.restart")
