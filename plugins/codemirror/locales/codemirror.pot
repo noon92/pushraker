@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#. The plugin's line in the list of plugins. Keep the name CodeMirror, its version number and MIT (the licence's name). Stripped-down: most of CodeMirror's own functions were left out.
+#. The plugin's line in the list of plugins. Keep the name CodeMirror, and keep it short. Stripped-down: most of CodeMirror's own functions were left out.
 msgctxt "codemirror.manifest.description"
-msgid "A better text editor for writing notifications, with line numbers, colours and autocomplete. This is a stripped-down version of CodeMirror 6.36.8 (MIT licence), made for Pushraker: it has only what the notification editor needs. One for every printer."
+msgid "A better editor for writing notifications: line numbers, colours, autocomplete. A stripped-down CodeMirror."
 msgstr ""

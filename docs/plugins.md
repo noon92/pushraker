@@ -309,7 +309,8 @@ pages. With this plugin, the boxes in which you write a notification's
 contents and conditions have line numbers, colours and autocomplete: as
 you type, a list offers the values and words that fit.
 
-The plugin is a stripped-down version of CodeMirror, made for Pushraker.
+The plugin is a stripped-down version of CodeMirror 6.36.8 (MIT licence),
+made for Pushraker.
 It has only what the notification editor needs, which keeps the download
 at about 340 KB.
 
@@ -362,14 +363,16 @@ Its two notifications are on each printer's **Custom notifications** tab,
 under **Created by plugins**.
 
 - **Possible print failure**, sent when Obico raises an alert. It has
-  Obico's own picture, with the failure marked, and an **Obico** button
+  Obico's own picture, with the failure marked, Obico's score (how much the
+  print looks like a failure, from 0% to 100%), and an **Obico** button
   that opens the printer in Obico. Each new alert is a new notification.
 - **Obico isn't watching this print**, sent once for a print that Obico
   doesn't watch, with the reason: AI failure detection is turned off for
   the printer, alerts are muted for this print, the account is out of AI
   Detection Hours, or the printer isn't connected to Obico. It is sent
   about a minute after the print starts, or about a minute after Obico
-  stops watching.
+  stops watching. It is also sent when Obico hasn't answered for 5 minutes
+  during a print: Pushraker then can't tell you if the print fails.
 - The reason in **Print paused**, when it was Obico that paused the
   print, with Obico's picture. **Possible print failure** is then sent
   only when **Print paused** isn't sent to any destination, or when Obico
@@ -434,8 +437,9 @@ green dot next to **Settings** means that Pushraker is connected to Obico.
 - Pushraker asks Obico every 5 seconds during a print, and once a minute
   otherwise.
 - When Obico can't be reached, the plugin's line in **Plugins and
-  harnesses** says why, and Pushraker keeps trying. You don't get a
-  notification about it.
+  harnesses** says why, and Pushraker keeps trying. When Obico hasn't
+  answered for 5 minutes of a print, **Obico isn't watching this print**
+  is sent.
 - The access token isn't in a backup. After you restore a backup, enter
   the token again. It also has to be entered again when you change the
   server's address.

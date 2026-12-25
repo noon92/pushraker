@@ -477,6 +477,8 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
         [("[[srv.tpl.print_failure.title]]", _NAME)],
         [("[[srv.tpl.print_failure.paused]]", {}),
          ("[[srv.tpl.print_failure.running]]", {}),
+         ("[[srv.tpl.print_failure.score]]",
+          {"percent": "{{ (event.score * 100)|round|int }}"}),
          ("[[srv.tpl.print_failure.progress]]",
           {"percent": "{{ job.progress|round|int }}"}),
          ("{% if job.layer %}, {% if job.layers %}"

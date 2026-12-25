@@ -3,7 +3,7 @@
   "name": "CodeMirror",
   "type": "software",
   "version": "1.0.0",
-  "description": "A better text editor for writing notifications, with line numbers, colours and autocomplete. This is a stripped-down version of CodeMirror 6.36.8 (MIT licence), made for Pushraker: it has only what the notification editor needs. One for every printer.",
+  "description": "A better editor for writing notifications: line numbers, colours, autocomplete. A stripped-down CodeMirror.",
   "global": true,
   "match": {},
   "requires_pushraker": "0.5.0b2",

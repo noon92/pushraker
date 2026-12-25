@@ -24610,6 +24610,20 @@ msgctxt "srv.obico.connected"
 msgid "Connected"
 msgstr "rar"
 
+#. The notification "Obico isn't watching this print": the reason. Pushraker had no answer from the Obico server. {minutes} is 5.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.obico.unreached"
+msgid "Obico hasn't answered for {minutes} minutes. Pushraker can't tell you if the print fails."
+msgstr "{minutes} tupmey jangbe'pu' Obico. lujchugh Qu', DuSovmoHlaHbe' Pushraker."
+
+#. The notification "Obico isn't watching this print": the reason. Obico refuses the access token.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.obico.refused"
+msgid "Obico doesn't accept Pushraker's access token. Pushraker can't tell you if the print fails."
+msgstr "Pushraker 'elmeH ngoq lajbe' Obico. lujchugh Qu', DuSovmoHlaHbe' Pushraker."
+
 #. The preview of the notification "Obico isn't watching this print": a reason, as an example.
 # Machine translated.
 #, fuzzy
@@ -24658,6 +24672,13 @@ msgstr "tu'pu' Obico, Qu' yevmoHpu'."
 msgctxt "srv.tpl.print_failure.running"
 msgid "Found by Obico. The print is still running."
 msgstr "tu'pu' Obico. taHtaH Qu'."
+
+#. Default text of the notification "Possible print failure": how much the print looks like a failure to Obico, in percent.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.print_failure.score"
+msgid "Failure score: {percent}%"
+msgstr "lujghach mI': {percent}%"
 
 #. Default text of the notification "Possible print failure": the print's progress; the layer may follow after a comma.
 # Machine translated.
