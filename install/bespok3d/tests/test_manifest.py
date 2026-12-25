@@ -92,6 +92,16 @@ def test_the_hook_macros_match_the_prefixes():
         assert macro.startswith(prefix) and '"%s"' % prefix in extra
 
 
+def test_the_hook_macros_run_the_ones_the_manifest_names():
+    macros = read(REPO, "harnesses", "moonraker", "pushraker.cfg")
+    names = [macro["name"] for macro in manifest()["macros"]]
+    assert names == ["_PUSHRAKER_PRINT_END", "_PUSHRAKER_CANCEL_PRINT"]
+    for name, hook in zip(names, ("_PRINT_END_NTFY", "_CANCEL_PRINT_NTFY")):
+        assert "[gcode_macro %s]" % name in macros
+        body = macros.split("[gcode_macro %s]" % hook)[1].split("\n[")[0]
+        assert body.split("gcode:")[1].split() == [name]
+
+
 def test_attributions_file_matches_the_manifest():
     assert read(PLUGIN, "doc", "ATTRIBUTIONS.md") == manifest()["attributions"]
 

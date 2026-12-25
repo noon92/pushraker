@@ -64,11 +64,11 @@
   ],
   "macros": [
     {
-      "name": "_PRINT_END_NTFY",
+      "name": "_PUSHRAKER_PRINT_END",
       "description": "Run at the start of PRINT_END: lifts the toolhead and reports print complete, so the snapshot shows the part."
     },
     {
-      "name": "_CANCEL_PRINT_NTFY",
+      "name": "_PUSHRAKER_CANCEL_PRINT",
       "description": "Run at the start of CANCEL_PRINT: lifts the toolhead and reports the cancel, so the snapshot shows the part."
     }
   ],

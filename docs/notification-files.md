@@ -28,7 +28,7 @@ changes** undoes the import.
   the custom notification of the same name, or adds a new one if there
   is none.
 - Before anything is replaced, the import window asks, and its
-  **Import** button can only be pressed after a 5-second countdown.
+  **Import** button can only be pressed after a short countdown.
 
 ## What a file holds
 
@@ -136,6 +136,8 @@ stock notification Print complete, with a title of its own:
 | `pushraker_error` | Pushraker errors (its text can't be changed) | |
 | `pushraker_update` | Pushraker updates | |
 | `maintenance` | Maintenance due | |
+| `pushraker_hardware` | New supported hardware detected (its text can't be changed) | |
+| `pushraker_diagnostics` | Diagnostics ready (its text can't be changed) | |
 | `updates` | Software updates | `update_times`: `"09:00"` or times like `"09:00, 21:00"`; `update_days`: `daily`, `weekdays`, `weekends` or days like `"mon, thu"`; `update_notify`: `changes` or `always`; `update_ignore`: update manager entries left out, like `"system, mainsail"` |
 
 Which of these a printer can send: [values by printer](values-by-printer.md).

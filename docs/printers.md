@@ -11,7 +11,10 @@ for every other printer that runs Klipper and Moonraker.
 
 In the table, ✅ means the feature works on that printer, and ➖ means it
 doesn't. A small number after ✅ or ➖ refers to a note under the table,
-which gives a condition or an explanation.
+which gives a condition or an explanation. The Bambu Lab column covers
+every Bambu Lab model that Pushraker has a harness for;
+[Other Bambu Lab printers](printers/bambu-lab.md#other-bambu-lab-printers)
+says what differs by model.
 
 Each printer also has a page of its own, with how to install Pushraker
 and what to know about that printer:
@@ -25,7 +28,7 @@ and what to know about that printer:
 [Bambu Lab printers](printers/bambu-lab.md) and
 [other Klipper printers](printers/other-klipper.md).
 
-| | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge (Zmod, Kiln OS) | FLSUN T1 | Elegoo Neptune 4 | Other Klipper | Bambu Lab A1/A1 mini |
+| | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge (Zmod, Kiln OS) | FLSUN T1 | Elegoo Neptune 4 | Other Klipper | Bambu Lab |
 |---|---|---|---|---|---|---|---|---|
 | **Where Pushraker runs** | | | | | | | | |
 | On the printer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ |
@@ -46,7 +49,7 @@ and what to know about that printer:
 | Spool in MMU ran out | ✅ ⁶ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
 | MMU slots in templates | ✅ ⁶ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ✅ ⁵ |
 | **Hardware** | | | | | | | | |
-| Chamber temperature | ✅ ⁹ | ➖ | ✅ | ✅ ¹⁰ | ➖ | ✅ ⁹ | ✅ ⁹ | ➖ |
+| Chamber temperature | ✅ ⁹ | ➖ | ✅ | ✅ ¹⁰ | ➖ | ✅ ⁹ | ✅ ⁹ | ➖ ²² |
 | Dryer | ➖ | ➖ | ✅ ⁷ | ✅ ¹¹ | ➖ | ✅ ¹² | ✅ ¹² | ➖ |
 | Driver running hot | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ ¹³ | ✅ ¹³ | ➖ |
 | **Faults** | | | | | | | | |
@@ -58,8 +61,8 @@ and what to know about that printer:
 | Maintenance due | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Software updates | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ➖ |
 | **Pictures and links** | | | | | | | | |
-| Camera picture | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ |
-| Live Camera link | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²⁰ |
+| Camera picture | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²³ |
+| Live Camera link | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²⁰ ²³ |
 | Model preview | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Picture before the printer parks | ✅ | ➖ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁹ |
 | Time left and ETA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -85,6 +88,8 @@ and what to know about that printer:
 ¹⁸ Needs HelixScreen, a touchscreen app for Klipper printers, and its [plugin](plugins.md#helixscreen).  
 ¹⁹ Needs [one line in the slicer's end G-code](printers/bambu-lab.md#picture-before-the-park).  
 ²⁰ Standalone, the button opens Pushraker's own [live view](printers/bambu-lab.md#camera-bridge), or an address of your own.  
-²¹ For calibrations started from the printer's menu (Settings › Calibration): bed levelling, vibration compensation and motor noise.
+²¹ For calibrations started from the printer's menu (Settings › Calibration): bed levelling, vibration compensation and motor noise.  
+²² No chamber notifications are sent. On the X1, H2, X2D and P2S, a template can show the chamber temperature.  
+²³ The X1, H2, X2D and P2S need the [FFmpeg plugin](plugins.md#ffmpeg) and the printer's **LAN Mode Liveview** setting turned on.
 
 To install Pushraker, see [Installation](installation.md).
