@@ -4775,6 +4775,13 @@ msgctxt "gen.js1.macros.skipped"
 msgid "The printer skips these macros."
 msgstr "ra' mIrmeyvam lo'be' chenmoHwI'."
 
+#. A printer's General tab, Macros: newer macros are on the printer, but Klipper hasn't restarted since. Klipper is the printer's firmware: don't translate.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js1.macros.waits"
+msgid "Takes effect when Klipper restarts."
+msgstr "taghqa'DI' Klipper, vang."
+
 #. A printer's General tab, Macros: button.
 # Machine translated.
 #, fuzzy
@@ -10909,6 +10916,27 @@ msgctxt "home.remove.checking"
 msgid "Checking {name}…"
 msgstr "{name} 'ollI'…"
 
+#. Standalone, the box that shows a printer being removed: its title when Pushraker couldn't look up what it added to the printer. {name} is the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "home.remove.unknown.title"
+msgid "Couldn't check {name}"
+msgstr "{name} chovlaHbe'"
+
+#. Standalone, the box that shows a printer being removed: Pushraker couldn't look up what it added to the printer. {name} is the printer's name, {error} the reason.
+# Machine translated.
+#, fuzzy
+msgctxt "home.remove.unknown.text"
+msgid "Couldn't check what Pushraker added to {name}: {error}. Removing {name} now may leave macros or links on the printer."
+msgstr "{name}Daq Dochmey chelta'bogh Pushraker chovlaHbe': {error}. DaH {name} Dateqchugh, chenmoHwI'Daq ratlhlaH ra'ghommey rarwI'mey joq."
+
+#. Standalone, the box that shows what Save & Apply did: it fills {what} in home.save.left when Pushraker couldn't look up what it added to the removed printer.
+# Machine translated.
+#, fuzzy
+msgctxt "home.remove.unknown.left"
+msgid "whatever Pushraker added"
+msgstr "Hoch chelta'bogh Pushraker"
+
 #. Standalone, the box that shows a printer being removed: its title when the printer doesn't answer. {name} is the printer's name.
 # Machine translated.
 #, fuzzy
@@ -15918,6 +15946,20 @@ msgctxt "srv.host.px.reverted"
 msgid "{name}: back to Pushraker's release"
 msgstr "{name}: Pushraker Segh cherqa'lu'ta'"
 
+#. Standalone, an error message: Klipper, the printer's firmware, can't be restarted now: the printer is homing, probing its bed or heating.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.restart.busy"
+msgid "Not while the printer is busy"
+msgstr "vumtaHvIS chenmoHwI' chaw'lu'be'"
+
+#. Standalone, an error message: Klipper, the printer's firmware, wasn't restarted, because the printer didn't say whether it is printing.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.restart.unknown"
+msgid "Couldn't tell whether the printer is printing"
+msgstr "chenmoHtaH'a' chenmoHwI' 'e' Sovlu'be'"
+
 #. Standalone, an error message: Klipper, the printer's firmware, can't be restarted now.
 # Machine translated.
 #, fuzzy
@@ -19375,6 +19417,20 @@ msgstr "{printer} macros"
 msgctxt "srv.cmp.macros.how"
 msgid "Replace them: the printer's General tab › Macros."
 msgstr "tamey: De'wI' General › Macros."
+
+#. The last line of the notification that a printer's macros were updated, when Klipper hasn't restarted since. Klipper is the printer's firmware: don't translate.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.macros.later"
+msgid "The macros take effect when Klipper restarts."
+msgstr "taghqa'DI' Klipper, vang ra' mIrmey."
+
+#. The notification Pushraker errors, after an update of a printer's macros that Klipper couldn't start with. Klipper's own error follows, after a colon. Klipper is the printer's firmware: don't translate.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.macros.back"
+msgid "Klipper couldn't start with the updated macros, so the earlier ones were put back"
+msgstr "taghlaHbe' Klipper ra' mIrmey chu' lo'taHvIS; cherqa'lu'ta' ra' mIrmey ngo'"
 
 #. The last line of the notification that a plugin has an update; the words after the colon are the page's menu and button.
 # Machine translated.

@@ -3424,6 +3424,11 @@ msgctxt "gen.js1.macros.skipped"
 msgid "The printer skips these macros."
 msgstr ""
 
+#. A printer's General tab, Macros: newer macros are on the printer, but Klipper hasn't restarted since. Klipper is the printer's firmware: don't translate.
+msgctxt "gen.js1.macros.waits"
+msgid "Takes effect when Klipper restarts."
+msgstr ""
+
 #. A printer's General tab, Macros: button.
 msgctxt "gen.js1.macros.replace"
 msgid "Replace macros"
@@ -7817,6 +7822,21 @@ msgctxt "home.remove.checking"
 msgid "Checking {name}…"
 msgstr ""
 
+#. Standalone, the box that shows a printer being removed: its title when Pushraker couldn't look up what it added to the printer. {name} is the printer's name.
+msgctxt "home.remove.unknown.title"
+msgid "Couldn't check {name}"
+msgstr ""
+
+#. Standalone, the box that shows a printer being removed: Pushraker couldn't look up what it added to the printer. {name} is the printer's name, {error} the reason.
+msgctxt "home.remove.unknown.text"
+msgid "Couldn't check what Pushraker added to {name}: {error}. Removing {name} now may leave macros or links on the printer."
+msgstr ""
+
+#. Standalone, the box that shows what Save & Apply did: it fills {what} in home.save.left when Pushraker couldn't look up what it added to the removed printer.
+msgctxt "home.remove.unknown.left"
+msgid "whatever Pushraker added"
+msgstr ""
+
 #. Standalone, the box that shows a printer being removed: its title when the printer doesn't answer. {name} is the printer's name.
 msgctxt "home.remove.offline.title"
 msgid "{name} is offline"
@@ -11427,6 +11447,16 @@ msgctxt "srv.host.px.reverted"
 msgid "{name}: back to Pushraker's release"
 msgstr ""
 
+#. Standalone, an error message: Klipper, the printer's firmware, can't be restarted now: the printer is homing, probing its bed or heating.
+msgctxt "srv.host.restart.busy"
+msgid "Not while the printer is busy"
+msgstr ""
+
+#. Standalone, an error message: Klipper, the printer's firmware, wasn't restarted, because the printer didn't say whether it is printing.
+msgctxt "srv.host.restart.unknown"
+msgid "Couldn't tell whether the printer is printing"
+msgstr ""
+
 #. Standalone, an error message: Klipper, the printer's firmware, can't be restarted now.
 msgctxt "srv.host.restart.printing"
 msgid "Not while printing"
@@ -13895,6 +13925,16 @@ msgstr ""
 #. The last line of the notification that a printer's macros have an update; the words after the colon are the page's tab and section.
 msgctxt "srv.cmp.macros.how"
 msgid "Replace them: the printer's General tab › Macros."
+msgstr ""
+
+#. The last line of the notification that a printer's macros were updated, when Klipper hasn't restarted since. Klipper is the printer's firmware: don't translate.
+msgctxt "srv.cmp.macros.later"
+msgid "The macros take effect when Klipper restarts."
+msgstr ""
+
+#. The notification Pushraker errors, after an update of a printer's macros that Klipper couldn't start with. Klipper's own error follows, after a colon. Klipper is the printer's firmware: don't translate.
+msgctxt "srv.cmp.macros.back"
+msgid "Klipper couldn't start with the updated macros, so the earlier ones were put back"
 msgstr ""
 
 #. The last line of the notification that a plugin has an update; the words after the colon are the page's menu and button.

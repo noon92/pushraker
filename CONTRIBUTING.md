@@ -22,8 +22,10 @@ on printers that upgrade it from a button, often unattended, so:
 - **Moonraker endpoints** (`/server/pushraker/*`, and the 0.1 names
   under `/server/push_notifications/*`), the webhook's
   JSON fields and its `event` names, and the Klipper macros
-  (`_PRINT_END_NTFY`, `_CANCEL_PRINT_NTFY`, `_NTFY_HOOKS`) only gain
-  things; nothing is renamed or removed.
+  (`_PUSHRAKER_PRINT_END`, `_PUSHRAKER_CANCEL_PRINT`,
+  `_PUSHRAKER_PAUSE_REASON`, their older names `_PRINT_END_NTFY`,
+  `_CANCEL_PRINT_NTFY`, `_NTFY_PAUSE_REASON`, and `_NTFY_HOOKS`,
+  `_NTFY_HOOKS_SET`) only gain things; nothing is renamed or removed.
 - Upgrades restart Klipper and Moonraker, so a harness never upgrades
   while a print job runs.
 

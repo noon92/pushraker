@@ -102,13 +102,12 @@ def stock_printer(macros, sections=None):
     return log, gcode, hooks
 
 
-def test_hooks_run_before_the_stock_macros_in_config_order():
+def test_only_pushrakers_hooks_run_before_the_stock_macros():
     log, gcode, hooks = stock_printer(
         ["_NTFY_HOOKS", "_PRINT_END_NTFY", "_CANCEL_PRINT_NTFY",
          "_PRINT_END_OTHER", "PRINT_START"])
     gcode.run("PRINT_END")
-    assert log == [SAVE, "_PRINT_END_NTFY", SAVE, "_PRINT_END_OTHER",
-                   "stock end"]
+    assert log == [SAVE, "_PRINT_END_NTFY", "stock end"]
     log.clear()
     gcode.run("CANCEL_PRINT")
     assert log == [SAVE, "_CANCEL_PRINT_NTFY", "stock cancel"]
@@ -125,13 +124,23 @@ def test_a_failing_hook_never_stops_the_stock_macro():
                              "failed")
     # The state from before the failed hook is put back (it may have
     # left G91 on), before anything else runs
-    assert log[3:] == [RESTORE, SAVE, "_PRINT_END_OTHER", "stock end"]
+    assert log[3:] == [RESTORE, "stock end"]
 
 
 def test_lowercase_macro_names_count():
     log, gcode, _ = stock_printer(["_print_end_ntfy"])
     gcode.run("PRINT_END")
     assert log == [SAVE, "_print_end_ntfy", "stock end"]
+
+
+def test_an_owners_macro_with_such_a_name_is_never_run():
+    # Its own PRINT_END reaches it through another macro: run first here
+    # it would park before the picture and the retract
+    log, gcode, _ = stock_printer(["_PRINT_END_PARK", "_PRINT_END_NTFY",
+                                   "_CANCEL_PRINT_PARK"])
+    gcode.run("PRINT_END")
+    gcode.run("CANCEL_PRINT")
+    assert log == [SAVE, "_PRINT_END_NTFY", "stock end", "stock cancel"]
 
 
 def test_left_alone_when_the_firmware_already_calls_the_hooks():
@@ -151,7 +160,7 @@ def test_a_hook_its_own_print_end_calls_by_name_runs_once():
     log, gcode, hooks = stock_printer(["_PRINT_END_NTFY", "_PRINT_END_OTHER"],
                                       own)
     gcode.run("PRINT_END")
-    assert log == [SAVE, "_PRINT_END_OTHER", "stock end"]
+    assert log == ["stock end"]
     assert "PRINT_END" in hooks.taken_over
 
 
