@@ -763,6 +763,44 @@ def trickle_server(trickle):
     return s
 
 
+async def test_trickling_answer():
+    print("A server that trickles its answer")
+    import apprise
+    from pushraker import answers
+    real = answers.WITHIN if hasattr(answers, "WITHIN") else None
+    answers.WITHIN = .5
+    pn.SEND_LIMIT = .3
+    servers = [trickle_server(True), trickle_server(False)]
+    try:
+        aps = []
+        for s in servers:
+            ap = apprise.Apprise()
+            ap.add(f"json://127.0.0.1:{s.getsockname()[1]}/x")
+            answers.limit(ap)
+            aps.append(ap)
+        before = threading.active_count()
+        for _ in range(14):
+            await pn.PushNotifications._notify(aps[0], body="b", title="t")
+        t = time.monotonic()
+        ok = await pn.PushNotifications._notify(aps[1], body="b", title="t")
+        check("after 14 attempts at it, a healthy destination is still "
+              "sent to", ok is True and time.monotonic() - t < .3,
+              (ok, time.monotonic() - t))
+        await asyncio.sleep(1.5)
+        ok = await asyncio.wait_for(aps[0].async_notify(body="b", title="t"),
+                                    5)
+        check("...and its own attempt ends, failed, when the answer "
+              "doesn't", not ok, ok)
+        check("...no thread left reading", threading.active_count()
+              <= before + 40, threading.active_count())
+    finally:
+        pn.SEND_LIMIT = REAL["SEND_LIMIT"]
+        if real is not None:
+            answers.WITHIN = real
+        for s in servers:
+            s.close()
+
+
 async def test_dryer_raises():
     print("A plugin's dryer that raises")
     scaled(1.)
