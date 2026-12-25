@@ -21,12 +21,16 @@ What it does:
   * downloads the pushraker wheel from PyPI (checked against the sha256
     PyPI gives) and unpacks it into <data path>/../pushraker-install/lib,
     outside
-    the firmware (pushraker-install/, marked as install.py's own);
+    the firmware (pushraker-install/, marked as install.py's own). An
+    update is unpacked beside the version that runs and takes its place
+    only when Moonraker restarts; when it doesn't work, the version before
+    is put back (LOADER, below);
   * has the package write the two things Moonraker needs: one component
     file in Moonraker's components folder and a [pushraker] section in
     moonraker.conf (backed up first as moonraker.conf.bak-pushraker);
   * restarts Moonraker (not while printing), checks it loaded pushraker
-    (and takes it out again if not), and prints the settings page's URL.
+    (if not: an update goes back to the version before, a first install is
+    taken out again), and prints the settings page's URL.
 
 Run it again to upgrade or to put back what a firmware update removed: the
 settings (printer_data/config/pushraker.conf) are kept. --uninstall takes
@@ -47,7 +51,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -67,8 +70,178 @@ MIN_PYTHON = (3, 7)
 NEEDS = (("apprise", (1, 2)), ("jinja2", (3, 0)), ("requests", None))
 OPTIONAL = (("PIL", "Pillow", (8, 2)),)
 HEALTHY_WAIT = 60.
+# A version that can't be imported is refused before anything changes: how
+# long it may take (a printer needs about 25 s), and the memory needed
+IMPORT_WAIT = 180.
+IMPORT_MB = 120
 PAGE = "/server/pushraker/page"
 PAGE_SHORT = "/pushraker"     # the same page, where Moonraker serves it
+
+
+# Moonraker's file for Pushraker (components/pushraker.py), as install.py
+# writes it. It also puts an update in place, so that Moonraker always
+# starts with a version that works, wherever an update stopped (a power
+# cut, a full disk). In pushraker-install/:
+#
+#   lib            the version Moonraker loads
+#   lib.new        an update, unpacked
+#   lib.old        the version before, until the update has proven itself
+#   update-state   staged: lib.new is complete; the next start takes it
+#                  trying: lib is an update nobody has seen work yet
+#                  undo:   it didn't work
+#                  failed: it didn't work, and lib is the version before
+#                  (no file: nothing is going on)
+#
+# A start that finds "trying" follows one that didn't get there: the
+# version before is put back. install.py says when an update works; when
+# nobody watches (a restart after a print), it has PROVEN seconds of a
+# running Moonraker to prove it. Python 3.7, and nothing here may keep
+# Pushraker from loading.
+LOADER = '''# Pushraker: Moonraker loads components from this folder; this file hands
+# over to Pushraker's own folder. Written by Pushraker's install.py.
+import asyncio
+import logging
+import os
+import shutil
+import sys
+import threading
+
+FOLDER = @FOLDER@
+LIB = os.path.join(FOLDER, "lib")
+NEW, OLD, BAD = LIB + ".new", LIB + ".old", LIB + ".bad"
+STATE = os.path.join(FOLDER, "update-state")
+PROVEN = 180.
+
+
+def state():
+    try:
+        with open(STATE) as f:
+            return f.read().strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def on_disk():
+    """What was renamed in the folder is on the disk, in that order."""
+    try:
+        fd = os.open(FOLDER, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
+
+
+def put_state(word):
+    with open(STATE + ".tmp", "w") as f:
+        f.write(word)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(STATE + ".tmp", STATE)
+    on_disk()
+
+
+def undo():
+    """The version before, back in place."""
+    if os.path.isdir(OLD):
+        if os.path.isdir(LIB):
+            shutil.rmtree(BAD, ignore_errors=True)
+            os.rename(LIB, BAD)
+            on_disk()
+        os.rename(OLD, LIB)
+        on_disk()
+    shutil.rmtree(BAD, ignore_errors=True)
+    try:
+        put_state("failed")
+    except OSError:             # (a full disk)
+        os.remove(STATE)
+
+
+def confirm():
+    """The update works: it stays."""
+    if state() == "trying":
+        os.remove(STATE)
+        on_disk()
+        shutil.rmtree(OLD, ignore_errors=True)
+
+
+def settle():
+    """At each start: an update put in place, or taken back. Whether the
+    version in lib is one still to prove itself."""
+    now = state()
+    if now in ("trying", "undo") or (
+            os.path.isdir(OLD) and not os.path.isdir(LIB)):
+        undo()
+    elif now == "staged" and os.path.isdir(NEW) and not (
+            # Moonraker restarted in the same process, and the version in
+            # it can't take new files: at the next start of the process
+            "pushraker" in sys.modules
+            and "pushraker.start" not in sys.modules):
+        shutil.rmtree(OLD, ignore_errors=True)
+        if os.path.exists(OLD):
+            raise OSError(OLD + " is in the way")
+        put_state("trying")
+        try:
+            os.rename(LIB, OLD)
+            on_disk()
+            os.rename(NEW, LIB)
+            on_disk()
+        except OSError:
+            undo()
+            raise
+        return True
+    return False
+
+
+def ours():
+    return [n for n in list(sys.modules)
+            if n == "pushraker" or n.startswith("pushraker.")]
+
+
+def load(config):
+    if LIB not in sys.path:
+        sys.path.append(LIB)
+    try:
+        from pushraker.component import load_component as real
+    except Exception as e:
+        e.pushraker_import = True
+        raise
+    return real(config)
+
+
+def load_component(config):
+    trying, ran = False, sys.modules.get("pushraker")
+    try:
+        trying = settle()
+    except Exception as e:
+        logging.warning("[pushraker] update: %s", e)
+    try:
+        part = load(config)
+    except Exception as e:
+        if not trying:
+            raise
+        logging.exception("[pushraker] the update doesn't load: back to "
+                          "the version before")
+        undo()
+        if not getattr(e, "pushraker_import", False):
+            # (part of it is in Moonraker already: the next start)
+            raise
+        for name in ours():
+            del sys.modules[name]
+        return load(config)
+    if trying and ran is not None and sys.modules.get("pushraker") is ran:
+        # Moonraker restarted in the same process, and the version that
+        # ran before went on (pushraker/start.py): so do its files
+        undo()
+    elif trying:
+        try:
+            asyncio.get_event_loop().call_later(PROVEN, lambda: (
+                threading.Thread(target=confirm, daemon=True).start()))
+        except Exception as e:
+            logging.info("[pushraker] update: %s", e)
+    return part
+'''
 
 
 class Stop(Exception):
@@ -270,19 +443,39 @@ def api(port, path, method="GET", timeout=10.):
 
 
 def printing_state(port):
-    """print_stats.state, or "" when Klipper isn't ready (then it isn't
-    printing either). Raises Stop when Moonraker doesn't answer."""
-    try:
-        info = api(port, "/server/info")
-    except (OSError, ValueError) as e:
-        raise Stop(f"Moonraker doesn't answer on port {port}: {e}")
-    if info.get("klippy_state") != "ready":
+    """What the printer does: print_stats.state, "busy" (homing, a mesh,
+    heating), or "" when Klipper isn't running (then it isn't printing
+    either). Raises Stop when it can't be known: that counts as
+    printing."""
+    for _ in range(10):
+        try:
+            info = api(port, "/server/info") or {}
+        except (OSError, ValueError) as e:
+            raise Stop(f"Moonraker doesn't answer on port {port}: {e}")
+        # (a Moonraker that just started says "disconnected", then
+        # "startup", whatever Klipper does)
+        klippy = info.get("klippy_state")
+        if klippy in ("ready", "error", "shutdown"):
+            break
+        time.sleep(1.)
+    if klippy in ("error", "shutdown", "disconnected"):
         return ""
+    if klippy != "ready":
+        raise Stop(f"Klipper is still starting ({klippy}): run this again "
+                   "in a minute.")
     try:
-        st = api(port, "/printer/objects/query?print_stats=state")
-        return st["status"]["print_stats"]["state"]
+        st = api(port, "/printer/objects/query?print_stats=state"
+                       "&idle_timeout=state")["status"]
+        state = st["print_stats"]["state"]
+        busy = st["idle_timeout"]["state"] == "Printing"
     except (OSError, ValueError, KeyError, TypeError) as e:
         raise Stop(f"Couldn't read the printer's state: {e}")
+    if state in ("printing", "paused"):
+        return state
+    if state not in ("standby", "complete", "cancelled", "error"):
+        raise Stop(f"Couldn't tell whether the printer is printing (it "
+                   f"says '{state}').")
+    return "busy" if busy else state
 
 
 def lan_ip():
@@ -345,9 +538,6 @@ def restart(m, port):
             api(port, "/server/restart", "POST")
         except (OSError, ValueError):
             pass    # it may close the connection while restarting
-        warn("Moonraker restarted itself in the same process. On an "
-             "upgrade, restart its service (or the printer) so the new "
-             "code is loaded.")
 
 
 def klippy_connected(port):
@@ -360,9 +550,10 @@ def klippy_connected(port):
         return False
 
 
-def wait_healthy(port, want_loaded, need_klippy=True):
+def wait_healthy(port, want_loaded, need_klippy=True, ready=None):
     """Wait for Moonraker to answer again, with pushraker loaded (or not),
-    and connected to Klipper if it was before. Returns (ok, info)."""
+    and connected to Klipper if it was before. ready: false while it is
+    still the Moonraker from before the restart. Returns (ok, info)."""
     deadline = time.monotonic() + HEALTHY_WAIT
     info = None
     time.sleep(3.)
@@ -371,7 +562,7 @@ def wait_healthy(port, want_loaded, need_klippy=True):
             info = api(port, "/server/info", timeout=5.)
         except (OSError, ValueError):
             info = None
-        if info:
+        if info and (ready is None or ready()):
             comps = info.get("components") or []
             failed = info.get("failed_components") or []
             if want_loaded and PACKAGE in failed:
@@ -451,10 +642,8 @@ def sha256(path):
     return h.hexdigest()
 
 
-def unpack(wheel, lib):
-    """The wheel's files into lib (replacing an older copy only once the
-    new one is complete)."""
-    new = lib + ".new"
+def unpack(wheel, new):
+    """The wheel's files into the folder new, emptied first. Its version."""
     shutil.rmtree(new, ignore_errors=True)
     os.makedirs(new)
     with zipfile.ZipFile(wheel) as z:
@@ -469,34 +658,57 @@ def unpack(wheel, lib):
             raise Stop(f"The wheel has no {PACKAGE}/{need}: too old for "
                        f"install.py (pushraker with older-Moonraker "
                        f"support is needed).")
-    old = lib + ".old"
-    shutil.rmtree(old, ignore_errors=True)
-    if os.path.exists(lib):
-        os.rename(lib, old)
-    os.rename(new, lib)
-    shutil.rmtree(old, ignore_errors=True)
-    with open(os.path.join(lib, PACKAGE, "__init__.py"),
+    with open(os.path.join(new, PACKAGE, "__init__.py"),
               encoding="utf-8") as f:
         v = re.search(r"__version__\s*=\s*['\"]([^'\"]+)", f.read())
     return v.group(1) if v else "?"
 
 
-def precompile(m):
+def low_priority():
+    try:
+        os.nice(19)
+    except OSError:
+        pass
+
+
+def precompile(m, lib):
     """Pushraker's files compiled now, here, with Moonraker's own Python:
     otherwise Moonraker compiles them itself when it next starts, which
     takes about 40 MB of its memory and keeps most of it. Not fatal."""
-    def low():
-        try:
-            os.nice(19)
-        except OSError:
-            pass
     try:
         subprocess.run([m["python"], "-m", "compileall", "-q",
-                        os.path.join(m["lib"], PACKAGE)],
+                        os.path.join(lib, PACKAGE)],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       cwd="/", timeout=300, preexec_fn=low)
+                       cwd="/", timeout=300, preexec_fn=low_priority)
     except Exception as e:
         say(f"  (not compiled ahead: {e})")
+
+
+def free_mb():
+    m = re.search(r"MemAvailable:\s+(\d+)", read_proc("/proc/meminfo"))
+    return int(m.group(1)) // 1024 if m else -1
+
+
+def check_import(m, lib):
+    """Refuse a Pushraker that Moonraker's Python can't import, while
+    nothing has changed yet. Not on a printer that is short of memory: it
+    is loaded once more here."""
+    if 0 <= free_mb() < IMPORT_MB:
+        say("  (not tried ahead: the printer is short of memory)")
+        return
+    code = ("import sys; sys.path[:0] = [sys.argv[1]]; "
+            f"import {PACKAGE}.component as c; c.load_component")
+    try:
+        r = subprocess.run([m["python"], "-c", code, lib],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                           universal_newlines=True, cwd="/",
+                           timeout=IMPORT_WAIT, preexec_fn=low_priority)
+    except subprocess.TimeoutExpired:
+        raise Stop(f"This Pushraker didn't load within {IMPORT_WAIT:.0f} s "
+                   "when it was tried.")
+    if r.returncode:
+        raise Stop("This Pushraker doesn't load with Moonraker's Python: "
+                   + r.stderr.strip()[-400:])
 
 
 # ---- the package's own installer ---------------------------------------------------
@@ -515,12 +727,18 @@ def cli_args(m, a):
     return args
 
 
-def run_cli(m, command, args):
-    env = dict(os.environ, PYTHONPATH=m["lib"], PYTHONDONTWRITEBYTECODE="1",
-               PUSHRAKER_INSTALLER="1")
-    r = subprocess.run([m["python"], "-m", PACKAGE, command] + args,
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                       universal_newlines=True, cwd="/", env=env)
+def run_cli(m, command, args, lib=""):
+    """The package's own command; lib: the copy to run it from."""
+    env = dict(os.environ, PYTHONPATH=lib or m["lib"],
+               PYTHONDONTWRITEBYTECODE="1", PUSHRAKER_INSTALLER="1")
+    try:
+        r = subprocess.run([m["python"], "-m", PACKAGE, command] + args,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           universal_newlines=True, cwd="/", env=env,
+                           timeout=600)
+    except subprocess.TimeoutExpired:
+        raise Stop(f"python -m pushraker {command} didn't finish within 10 "
+                   "minutes.")
     for line in r.stdout.splitlines():
         say("  " + line)
     if r.returncode:
@@ -734,20 +952,31 @@ def recorded_installs(a):
 def ensure_idle(m, a):
     if a.no_restart:
         return
-    state = printing_state(m["port"])
+    try:
+        state = printing_state(m["port"])
+    except Stop as e:
+        raise Stop(f"{e}\nMoonraker isn't restarted unless the printer says "
+                   "that nothing is printing (or use --no-restart and "
+                   "restart Moonraker yourself).")
     if state in ("printing", "paused"):
         raise Stop(f"The printer is {state}: Moonraker can't be restarted "
                    f"now. Run this again when the print is over (or use "
                    f"--no-restart and restart Moonraker later).")
 
 
-def restart_idle(m):
+def restart_idle(m, rescue=False):
     """Moonraker restarted, unless a print started since ensure_idle asked
-    (a download and an unpack take minutes). Whether it was."""
+    (a download and an unpack take minutes), or the printer doesn't say.
+    rescue: Moonraker was just restarted, with nothing printing, and
+    doesn't work: a Moonraker that doesn't answer is restarted again then
+    (that never ends a print: Klipper prints by itself). Whether it was."""
     try:
         state = printing_state(m["port"])
-    except Stop:
-        state = ""          # (Moonraker doesn't answer: a restart is due)
+    except Stop as e:
+        if not rescue:
+            warn(f"{e}\nMoonraker wasn't restarted.")
+            return False
+        state = ""
     if state in ("printing", "paused"):
         warn(f"The printer is {state} now: Moonraker wasn't restarted.")
         return False
@@ -759,19 +988,11 @@ def restart_klipper(m):
     """Klipper reads the macro file only when it starts. Asked again right
     before: a print started since the first check would end with it. Only
     when it's known that nothing prints."""
-    state = "not answering"
-    for _ in range(10):
-        try:
-            # (Moonraker just restarted: until it has asked Klipper it
-            # says "startup", whatever Klipper does)
-            info = api(m["port"], "/server/info") or {}
-            if info.get("klippy_state") in ("ready", "error", "shutdown"):
-                state = printing_state(m["port"])
-                break
-        except (OSError, ValueError, Stop):
-            pass
-        time.sleep(1.)
-    if state in ("printing", "paused", "not answering"):
+    try:
+        state = printing_state(m["port"])
+    except Stop:
+        state = "not answering"
+    if state in ("printing", "paused", "busy", "not answering"):
         say(f"The printer is {state}: Klipper wasn't restarted. It loads "
             "Pushraker's macros when it next starts.")
         return
@@ -783,6 +1004,131 @@ def restart_klipper(m):
              "pushraker's macros.")
 
 
+def loader(m):
+    """components/pushraker.py's text for this install, and its functions
+    (install.py uses the same)."""
+    text = LOADER.replace("@FOLDER@", repr(m["install_dir"]))
+    names = {}
+    exec(compile(text, "pushraker-loader", "exec"), names)
+    return text, names
+
+
+def write_loader(m, text):
+    path = os.path.join(m["components"], "pushraker.py")
+    # (python -m pushraker install wrote one there: its mode and owner)
+    st = os.stat(path if os.path.exists(path) else m["conf"])
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(path + ".tmp", st.st_mode & 0o777)
+    try:
+        os.chown(path + ".tmp", st.st_uid, st.st_gid)
+    except OSError:
+        pass
+    os.replace(path + ".tmp", path)
+
+
+def owned_by_moonraker(m):
+    """Moonraker puts updates in place itself, so its user owns the
+    folder, also when root ran this."""
+    try:
+        st = os.stat(f"/proc/{m['pid']}")
+        if os.geteuid() != 0 or st.st_uid == 0:
+            return
+        for top, _dirs, files in os.walk(m["install_dir"]):
+            for path in [top] + [os.path.join(top, f) for f in files]:
+                os.chown(path, st.st_uid, st.st_gid, follow_symlinks=False)
+    except OSError as e:
+        say(f"  (the folder's owner stays: {e})")
+
+
+def pushraker_loaded(port):
+    try:
+        return PACKAGE in ((api(port, "/server/info") or {})
+                           .get("components") or [])
+    except (OSError, ValueError):
+        return False
+
+
+def prepare(a, m, names):
+    """The new version complete in lib.new, tried, and the two things
+    Moonraker needs written. Returns (its version, whether it is an
+    update). What fails here changes nothing about the version that
+    runs."""
+    lib, new = m["lib"], names["NEW"]
+    # What an update that was stopped left behind
+    if names["state"]() == "trying" and pushraker_loaded(m["port"]):
+        names["confirm"]()
+    elif names["state"]() in ("trying", "undo") or (
+            os.path.isdir(names["OLD"]) and not os.path.isdir(lib)):
+        names["undo"]()
+    if names["state"]():
+        os.remove(names["STATE"])
+        names["on_disk"]()
+    update = os.path.isdir(lib)
+    # (its own name: what a power cut left there goes)
+    work = os.path.join(m["install_dir"], "download")
+    shutil.rmtree(work, ignore_errors=True)
+    try:
+        os.makedirs(work)
+        if a.wheel:
+            wheel = os.path.abspath(a.wheel)
+            say(f"Using {wheel} (sha256 {sha256(wheel)})")
+        else:
+            wheel = fetch_wheel(a.version, work)
+        version = unpack(wheel, new)
+        shutil.rmtree(work, ignore_errors=True)
+        say(f"Pushraker {version} unpacked into {new if update else lib}")
+        precompile(m, new)
+        check_import(m, new)
+        # (every file on the disk, before anything says it is complete)
+        os.sync()
+        if not update:
+            os.rename(new, lib)
+        run_cli(m, "install", cli_args(m, a), new if update else lib)
+        write_loader(m, loader(m)[0])
+        owned_by_moonraker(m)
+        if update:
+            os.sync()
+            names["put_state"]("staged")
+    except BaseException as e:
+        shutil.rmtree(new, ignore_errors=True)
+        if isinstance(e, (Stop, OSError, zipfile.BadZipFile)):
+            raise Stop(str(e) + (
+                "\nNothing changed: the Pushraker that was installed is "
+                "still in use." if update else ""))
+        raise
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return version, update
+
+
+def back_to_before(m, names, version, was_loaded, need_klippy):
+    """An update that didn't work: the version before, running again.
+    Returns only when that one doesn't run either and never did."""
+    if names["state"]() == "trying":
+        try:
+            names["put_state"]("undo")
+        except OSError:
+            pass        # (a full disk: "trying" is undone as well)
+    kept = f"Pushraker {version} didn't work. "
+    if not restart_idle(m, rescue=True):
+        raise Stop(kept + "The version before is put back when Moonraker "
+                   "next starts: restart it when the print is over.")
+    ok, info = wait_healthy(
+        m["port"], True, need_klippy,
+        lambda: names["state"]() not in ("undo", "trying"))
+    if ok:
+        raise Stop(kept + "The version before is back, and running.")
+    if was_loaded or PACKAGE in ((info or {}).get("components") or []):
+        raise Stop(kept + "The version before is back in place, but "
+                   + ("Klipper isn't connected yet: check it."
+                      if info else
+                      f"Moonraker doesn't answer yet: check it ({m['log']})."
+                      ))
+
+
 def install(a, m):
     probe = check_floor(m)
     ensure_idle(m, a)
@@ -792,37 +1138,61 @@ def install(a, m):
         # Marked at once: a download or unpack that fails leaves a folder
         # the next run recognises as its own
         write_marker(m, "?")
-    work = tempfile.mkdtemp(prefix="pushraker_", dir=m["install_dir"])
-    try:
-        if a.wheel:
-            wheel = os.path.abspath(a.wheel)
-            say(f"Using {wheel} (sha256 {sha256(wheel)})")
-        else:
-            wheel = fetch_wheel(a.version, work)
-        version = unpack(wheel, m["lib"])
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-    write_marker(m, version)
-    say(f"Pushraker {version} unpacked into {m['lib']}")
-    precompile(m)
-    run_cli(m, "install", cli_args(m, a))
+    names = loader(m)[1]
+    was_loaded = pushraker_loaded(m["port"])
+    version, update = prepare(a, m, names)
+
+    def installed():
+        try:
+            write_marker(m, version)
+        except OSError as e:
+            say(f"  ({marker(m['install_dir'])}: {e})")
+    if not update:
+        installed()
+    until = " Until then the version before goes on." if update else ""
     if a.no_restart:
-        say("Restart Moonraker to load Pushraker.")
+        say("Restart Moonraker to load Pushraker." + until)
         return 0
     # Klipper down or in error before: not a reason to undo the install
     need_klippy = klippy_connected(m["port"])
     if not restart_idle(m):
         say("Restart Moonraker when the print is over to load Pushraker"
-            + (", then Klipper to load its macros." if a.klipper else "."))
+            + (", then Klipper to load its macros." if a.klipper else ".")
+            + until)
         return 0
-    ok, info = wait_healthy(m["port"], True, need_klippy)
-    if not ok:
-        warn("Moonraker didn't come back with Pushraker loaded within "
-             f"{HEALTHY_WAIT:.0f} s. Taking Pushraker out again.")
+    ok, info = wait_healthy(m["port"], True, need_klippy, (
+        lambda: names["state"]() != "staged") if update else None)
+    state = names["state"]() if update else ""
+    if state == "staged" and info and m["restart"][0] == "api":
+        # (Moonraker restarted in the same process, with the file from
+        # before this install.py)
+        say(f"Pushraker {version} is loaded when the printer next starts."
+            + until)
+        return 0
+    if update and info and (state == "staged" or ok and state == "failed"):
         for line in log_lines(m["log"]):
             say("  " + line)
+        if state == "staged":
+            os.remove(names["STATE"])
+            shutil.rmtree(names["NEW"], ignore_errors=True)
+        raise Stop(f"Pushraker {version} couldn't be "
+                   + ("put in place" if state == "staged" else "loaded")
+                   + ". The version before is still running.")
+    if ok:
+        if update:
+            names["confirm"]()
+            installed()
+    else:
+        warn("Moonraker didn't come back with Pushraker loaded within "
+             f"{HEALTHY_WAIT:.0f} s. "
+             + ("Going back to the version before." if update
+                else "Taking Pushraker out again."))
+        for line in log_lines(m["log"]):
+            say("  " + line)
+        if update:
+            back_to_before(m, names, version, was_loaded, need_klippy)
         run_cli(m, "uninstall", cli_args(m, a))
-        if not restart_idle(m):
+        if not restart_idle(m, rescue=True):
             raise Stop("Pushraker was removed again. Restart Moonraker "
                        "when the print is over.")
         back, _ = wait_healthy(m["port"], False, need_klippy)
@@ -977,7 +1347,7 @@ def main(argv=None, proc="/proc"):
         m = find(a, proc)
         show(m)
         return install(a, m)
-    except Stop as e:
+    except (Stop, OSError) as e:
         say("")
         warn(str(e))
         return 1

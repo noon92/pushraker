@@ -25,9 +25,10 @@ with Python 3.7.
   `flsun_plugins.cfg`.
 - Without it, log in as the user `pi` and run:
   `git clone https://github.com/noon92/pushraker-install-plugins.git ~/pushraker && ~/pushraker/install.sh`
-- To try beta versions of Pushraker, set `channel: beta` in the
-  `[update_manager pushraker]` section of the file
-  `pushraker-plugin.conf`.
+- To try beta versions of Pushraker, set `channel: beta` and
+  `primary_branch: beta` in the `[update_manager pushraker]` section of
+  the file `pushraker-plugin.conf`. Then run
+  `git -C ~/pushraker checkout beta` and restart Moonraker.
 
 Pushraker's settings page is then at
 `http://<printer>/server/pushraker/page`.

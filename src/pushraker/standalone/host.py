@@ -3176,20 +3176,32 @@ class Host:
 
     async def h_restart(self, request: web.Request) -> web.Response:
         """Klipper restarted when the user presses it (the macros take
-        effect then); refused while printing. RESTART (the config
+        effect then); refused while the printer prints or does anything
+        else (homing, a mesh, heating), and when it doesn't say. RESTART (the config
         reloaded), not FIRMWARE_RESTART: that resets the MCUs too, more
         than macros need, and on the Creality Hi it left Klipper in
         shutdown twice (\"mcu 'mcu': Serial connection closed\", 21 Dec)."""
         p = self._printer(request)
         try:
             st = await p.client.call("printer.objects.query", {
-                "objects": {"print_stats": ["state"]}})
-            state = ((st.get("status") or {}).get("print_stats") or {}) \
-                .get("state")
+                "objects": {"print_stats": ["state"],
+                            "idle_timeout": ["state"]}})
+            status = (st or {}).get("status") or {}
+            state = (status.get("print_stats") or {}).get("state")
+            no = ""
             if state in ("printing", "paused"):
-                return web.json_response({"error": {
-                    "message": i18n.t("srv.host.restart.printing")}},
-                    status=409)
+                no = i18n.t("srv.host.restart.printing")
+            elif not state:
+                # A Klipper that didn't start (a wrong setting) has no
+                # print, and is what a restart is for
+                info = await p.client.call("printer.info")
+                if (info or {}).get("state") not in ("error", "shutdown"):
+                    no = i18n.t("srv.host.restart.unknown")
+            elif not await macros.idle(p.client):
+                no = i18n.t("srv.host.restart.busy")
+            if no:
+                return web.json_response({"error": {"message": no}},
+                                         status=409)
             await p.client.call("printer.restart")
         except Exception as e:
             return web.json_response({"error": {"message": str(e)}},
