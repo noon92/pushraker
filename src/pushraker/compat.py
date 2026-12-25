@@ -135,7 +135,7 @@ def klippy_state(server: Any) -> str:
     state = getattr(conn, "state", None)
     if state is None:
         try:
-            state = server.getklippy_state()
+            state = server.get_klippy_state()
         except Exception:
             return ""
     return (state.name if isinstance(state, Enum) else str(state)).lower()
@@ -148,7 +148,7 @@ def klippy_shutdown(server: Any) -> bool:
 
 def klippy_starting(server: Any) -> bool:
     """Whether Klipper is starting: its values aren't the printer's yet."""
-    return _klippy_state(server) == "startup"
+    return klippy_state(server) == "startup"
 
 
 def klippy_ready(server: Any) -> bool:
