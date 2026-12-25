@@ -261,6 +261,7 @@ notification's name followed by one of these endings:
 | `_limit` | **At most one every**, in minutes: 1, 2, 3, 5, 10, 20, 30 or 60. 0 means no limit |
 | `_remind` | **Repeat until dealt with**, for `paused`, `error` and `shutdown`: every 5, 10, 15, 30 or 60 minutes. 0 means the notification isn't repeated |
 | `_buttons` | What the notification's three [buttons](templates.md#buttons) open, separated by commas: `ui`, `camera`, `error`, `spoolman`, `mmu`, `mute`, `none`, or `custom:` and the `id` of one of your own buttons. Empty means the button from the Buttons/links tab. For example, `,,mmu` changes only the third button |
+| `_conditions` | What you set in [Set preview conditions](templates.md#set-preview-conditions): the values and what each is set to, as JSON. Only the preview and **Test** use it |
 
 ## Custom notifications
 
@@ -281,6 +282,9 @@ contents: Bed {{ printer.heater_bed.temperature|round|int }}°C
 - `evaluate` says when the condition in `when` is checked: `poll`
   (every 5 seconds), `layer`, `tool`, `object`, `excluded`, `progress`
   or `console`.
+- `conditions`, when it is there, is what you set in
+  [Set preview conditions](templates.md#set-preview-conditions), as JSON.
+  Only the preview and **Test** use it.
 - `repeat` says how often the notification may be sent: `change`,
   `job`, `job_pause`, or a number of minutes.
 

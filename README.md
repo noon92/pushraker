@@ -29,7 +29,10 @@ Centauri, Anycubic's Kobra and printers that run Marlin.
 
 **Every notification can be edited.** The title, the text and the picture
 of each notification are templates that you edit on Pushraker's settings
-page, with a live preview. You can also write notifications of your own.
+page, with a live preview. You can [set the conditions of the
+preview](docs/templates.md#set-preview-conditions), such as another material
+or time, to try a notification out without starting a print. You can also
+write notifications of your own.
 
 <img width="760" alt="The editor for Print started: title, contents, the values they can use, the image, and a preview" src="docs/screenshots/editor-print-started.png" /><br>
 <sub>The notification editor</sub>
