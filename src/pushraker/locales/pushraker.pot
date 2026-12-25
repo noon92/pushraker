@@ -5052,6 +5052,11 @@ msgctxt "edit.js1.hold.done"
 msgid "for {time}: true"
 msgstr ""
 
+#. Notification editor: read out by screen readers: the picture in the preview is still on its way from the camera.
+msgctxt "edit.js1.prev.waiting"
+msgid "Waiting for the picture"
+msgstr ""
+
 #. Notification editor: in place of the preview. {error}: why.
 msgctxt "edit.js1.prev.failed"
 msgid "Preview unavailable: {error}"

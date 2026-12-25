@@ -850,6 +850,9 @@
     .pr-imgopts select { background: #2a2a2a; color: #eee; border: 1px solid #555; border-radius: 6px; padding: 0 8px; height: 36px; font-size: 13px; }
     .pr-imgopts input { accent-color: var(--accent); }
     .pr-prev img { display: block; max-width: 100%; max-height: 340px; border-radius: 6px; margin-top: 10px; }
+    .pr-prev .pr-room { display: flex; align-items: center; justify-content: center; border-radius: 6px; margin-top: 10px; background: #222; }
+    .pr-prev img.pr-room { display: block; object-fit: contain; }
+    .mini-spin { width: 26px; height: 26px; border: 3px solid rgba(127,127,127,.3); border-top-color: var(--accent); border-radius: 50%; animation: pr-spin .8s linear infinite; }
     .pr-jj { background: #1e1e1e; border: 1px solid #444; border-radius: 6px; padding: 8px 10px 6px; margin-bottom: 10px; font-size: 13px; }
     .pr-jj .pr-lbl { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
     .pr-jj button.pr-j { background: #2a2a2a; color: #ffcc80; border: 1px solid #555; border-radius: 5px; font-size: 12px; padding: 3px 9px; margin-block: 0 4px; margin-inline: 0 4px; font-family: monospace; cursor: pointer; }
@@ -5218,11 +5221,20 @@ window.Restore = {
     async function preview() {
         const r = await previewCheck();
         if (!r) return;
-        const seq = previewSeq;
-        const img = await imageFor(editing);
+        const seq = previewSeq, size = imageSize(editing);
+        const draw = pic => { el('pr-prev-in').innerHTML = `<div class="pr-pt">${esc(r.title || '')}</div>${esc(r.text || '')}${pic}`; };
+        // The room for the picture, as wide and high as it will be, until it
+        // is here: nothing around it moves
+        const room = size ? `class="pr-room" style="aspect-ratio:${size[0]}/${size[1]};width:min(100%,${Math.min(size[0], Math.round(340 * size[0] / size[1]))}px)"` : '';
+        let here = false;
+        const coming = imageFor(editing);
+        coming.then(() => { here = true; });
+        await Promise.resolve();
+        if (!here && size) draw(`<div ${room}><span class="mini-spin" role="img" aria-label="${TH('edit.js1.prev.waiting')}"></span></div>`);
+        const img = await coming;
         if (seq !== previewSeq || !editing) return;
         const why = !img && editing.image === 'camera' && camWhy(editing) ? `<div class="pr-now">${slots(TH('edit.js1.prev.no_camera'), { why: esc(camWhy(editing)) })}</div>` : '';
-        el('pr-prev-in').innerHTML = `<div class="pr-pt">${esc(r.title || '')}</div>${esc(r.text || '')}${img ? `<img src="${img}" alt="">` : why}`;
+        draw(img ? `<img src="${img}" alt="" ${room}>` : why);
     }
     // The preview's text and what's wrong with it (null: another one began
     // since, or there's no answer)
@@ -5351,6 +5363,14 @@ window.Restore = {
                 }).catch(e => { imgWhy[id] = e.message; delete imgCache[id]; return null; });
         }
         return imgCache[id];
+    }
+    // A picture's width and height, before it is here: a camera's as the
+    // server knows it (one it has no picture of yet: as most are), the
+    // model's as the sample is; the spool picture's isn't known
+    function imageSize(t) {
+        if (t.image === 'render') return [480, 480];
+        const cam = t.camera || el('nt-camera').value;
+        return t.image !== 'camera' || !cam ? null : ((state.meta.cameras || {})[cam] || {}).size || [1280, 720];
     }
     const IMAGE_LABELS = { none: TH('edit.js1.img.none'), render: TH('edit.js1.img.render'), camera: TH('edit.js1.img.camera'), graphic: TH('edit.js1.img.graphic') };
     async function renderImages() {
