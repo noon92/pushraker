@@ -371,6 +371,12 @@ CHAMBER_STALL_TIME = 600.
 # gives up at once with the lid off), and that is not worth two
 # notifications. Nothing is sent about a wait that ended sooner.
 CHAMBER_WAIT_MIN = 30.
+# A print job whose slicer reports no layers has begun printing when its
+# file is read on for this long (a wait holds the file where it is; the
+# few lines of a purge before one are over sooner), with no break longer
+# than CHAMBER_STILL
+CHAMBER_MOVING = 20.
+CHAMBER_STILL = 10.
 # (the chamber sensor's name and the preheat action: printers.py)
 DRAGONBREATH = "dragonbreath"
 # The settings file is re-read this often for edits made by hand
@@ -11258,8 +11264,27 @@ class PushNotifications:
         now = time.monotonic()
         deg = lambda t: f"{t:.0f} °C"
         state = lambda t, T: f"Chamber {deg(t)}, target {deg(T)}."
+        if ch["phase"] == "waiting" and temp is None and target <= 0 \
+                and ch["source"] in self._ch_heaters:
+            # The heater's target was taken away during the wait (M141 S0,
+            # a macro, the user): the printer waits for nothing any more
+            last = (self._status.get(ch["source"]) or {}).get("temperature")
+            if ch["announced"] and last is not None:
+                T, last = ch["target"], float(last)
+                if last >= T - CHAMBER_TOLERANCE:
+                    self._chamber_send("chamber_reached", "chamber_reached",
+                                       filename, state(last, T), "Printing…",
+                                       event=dict(temperature=last, target=T))
+                else:
+                    self._chamber_send("chamber_fault", "chamber_timeout",
+                                       filename, state(last, T),
+                                       "Printing below target chamber "
+                                       "temperature…", event=dict(
+                                           kind="timeout", temperature=last,
+                                           target=T))
+            ch["phase"] = "done"
         if ch["phase"] in ("none", "waiting") and temp is not None:
-            if layer >= 1:
+            if layer >= 1 or self._chamber_printing(ch, ps, source, now):
                 if ch["phase"] == "waiting" and ch["announced"]:
                     T = ch["target"]
                     if temp >= T - CHAMBER_TOLERANCE:
@@ -11367,6 +11392,38 @@ class PushNotifications:
         else:
             ch["fault"] = None
 
+    def _chamber_printing(self, ch: Dict[str, Any], ps: Dict[str, Any],
+                          source: str, now: float) -> bool:
+        """Printing has begun in a print job whose slicer reports no
+        layers (no layer count: the first layer never shows): filament has
+        come out, and the file is being read on (CHAMBER_MOVING). Not
+        during Snapmaker's own chamber wait, which says when it ends."""
+        if (ps.get("info") or {}).get("total_layer") is not None or \
+                source.startswith("purifier") or (
+                    ch["phase"] == "waiting"
+                    and str(ch["source"]).startswith("purifier")):
+            return False
+        try:
+            pos = self._status["virtual_sdcard"].get("file_position")
+            out = float(ps.get("print_duration") or 0.) > 0. and \
+                ps.get("state") == "printing"
+            pos = None if pos is None else float(pos)
+        except (TypeError, ValueError):
+            return False
+        if pos is None or not out:
+            ch["pos"] = pos
+            ch["moving"] = None
+            return False
+        if ch.get("pos") is not None and pos > ch["pos"]:
+            if ch.get("moving") is None or \
+                    now - ch["moved"] > CHAMBER_STILL:
+                ch["moving"] = now
+            ch["moved"] = now
+        ch["pos"] = pos
+        return ch.get("moving") is not None and \
+            now - ch["moved"] <= CHAMBER_STILL and \
+            ch["moved"] - ch["moving"] >= CHAMBER_MOVING
+
     async def _chamber_announce(self, gen: int, filename: str) -> None:
         """"Waiting for chamber temperature", once the wait has lasted
         CHAMBER_WAIT_MIN (a wait that ended sooner sends nothing)."""
@@ -11380,8 +11437,11 @@ class PushNotifications:
                 self._job_gen != job or ch.get("gen") != gen or \
                 ch["phase"] != "waiting":
             return
+        target, temp, _source = self._chamber_now()
+        if temp is None and target <= 0 and ch["source"] in self._ch_heaters:
+            ch["phase"] = "done"    # the heater's target was taken away
+            return
         ch["announced"] = True
-        _target, temp, _source = self._chamber_now()
         if temp is None:
             temp = ch["ref"] or 0.
         self._chamber_send("chamber_waiting", "chamber_waiting", filename,
