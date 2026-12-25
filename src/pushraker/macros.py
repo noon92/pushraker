@@ -74,6 +74,7 @@ gcode:
 # these is as Pushraker wrote it: "Keep macros up to date" replaces it. Any
 # other was edited by its owner, or is newer: left alone
 KNOWN = frozenset((
+    "ba063a0e3bf136f4473d4c174c867fba15c85970edb4637544170e36f2979721",
     "1718aa69c1c47de2abf22330e2d7977c3fcc53fac6c97a2480ee824fd332c7a4",
     "6d941978b1180acad579f1d07df559da995516127dec944f8a5c605b13c58ba2",
     "9a381b590261f682fbb8d8bbf19f799ae1e0a2bd220979839a83dcd3823de989",
@@ -86,6 +87,157 @@ KNOWN = frozenset((
     "52e4a3cd037ec0f93e653afa6e72b242e77e30ab9fa9808876efb315e5d6d5b7",
     "2f97db022e3e2668452844ab81daf1067abcbda01b6970101c90c8413c780c6d",
 ))
+
+# The wrappers: a second file, written for each printer's own macros, so
+# nobody has to put the hooks into PRINT_END and CANCEL_PRINT by hand. A
+# section whose name differs from the printer's macro only in case
+# ([gcode_macro print_end] beside [gcode_macro PRINT_END]) is another
+# section to Klipper and the same command: with rename_existing it takes
+# the command over when Klipper connects, runs the hook, then the
+# printer's own macro with what it was called with. The printer's macro,
+# its variables and its own rename_existing are as they were. (Proved by
+# running Klipper itself: docs/porting-guide.md, "The wrappers".)
+# (not .cfg: an owner's [include *.cfg] would read it early as well, and a
+# section read twice counts where it was read first)
+WRAP_FILE = "pushraker_wrap.conf"
+# Its own line, the last in printer.cfg: a macro with a rename_existing of
+# its own (CANCEL_PRINT, mostly) takes the command over in the order
+# Klipper reads them, and the hook has to be the outermost, or it runs
+# after the head has parked. A pattern, like INCLUDE
+WRAP_INCLUDE = "[include pushraker_wrap.con?]"
+# Above it, for an owner who deleted a wrapped macro while no Pushraker
+# was there to mend it (heal): Klipper's words then, and the way out
+WRAP_NOTE = ("# Pushraker's wrappers: keep this line the last one. If "
+             "Klipper ever says\n"
+             "# \"Existing command ... not found in gcode_macro rename\", "
+             "delete this line.")
+WRAP_HEAD = "# Pushraker's wrappers"
+WRAP_VERSION = 1
+# The commands wrapped where a printer has a macro for them, and the hook
+# each runs first
+WRAPPED = {"PRINT_END": "_PUSHRAKER_PRINT_END",
+           "END_PRINT": "_PUSHRAKER_PRINT_END",
+           "CANCEL_PRINT": "_PUSHRAKER_CANCEL_PRINT"}
+# What the printer's own macro is called once wrapped
+RENAMED = "_PUSHRAKER_WRAPPED_"
+# No wrappers (Remove macros, or a printer with nothing to wrap): the file
+# stays, with only this
+WRAP_NONE = f"""{WRAP_HEAD}: none. This printer has no macros of its own
+# that Pushraker runs before (PRINT_END, END_PRINT, CANCEL_PRINT), or
+# Pushraker's macros were removed. This file and its [include] in
+# printer.cfg can be deleted.
+"""
+# Klipper's words when a wrapped macro is gone (Creality's Klipper puts
+# them inside a JSON text): it doesn't start until the wrapper is gone too
+RX_GONE = re.compile(
+    r"Existing command '(\w+)' not found in gcode_macro rename")
+
+
+def wrapper(section: str, command: str) -> str:
+    """One wrapper: [gcode_macro <section>], for the printer's own macro
+    of the command (its name in other case). Nothing in it can fail before
+    the printer's macro runs: no value of the printer is read but whether
+    the hook is there (with pushraker.cfg gone, only the printer's macro
+    runs)."""
+    hook = WRAPPED[command]
+    return f"""
+[gcode_macro {section}]
+description: Pushraker: a picture, then this printer's {command}
+rename_existing: {RENAMED}{command}
+gcode:
+    {{% if "gcode_macro {hook}" in printer %}}
+    {hook}
+    {{% endif %}}
+    {RENAMED}{command} {{rawparams}}
+"""
+
+
+def wrap_text(wraps: Sequence[Sequence[str]]) -> str:
+    """The wrappers' file for (section, command) pairs."""
+    if not wraps:
+        return WRAP_NONE
+    return f"""{WRAP_HEAD}: written by Pushraker for this printer's own
+# macros, which stay as they are. Each section below takes over one
+# command (its name is the macro's, in other case), runs Pushraker's hook
+# for a picture before the print head parks, then the printer's macro
+# itself. Written again when the printer's macros change; remove them
+# with Remove macros on Pushraker's page, or delete this file.
+#
+# pushraker wrappers version: {WRAP_VERSION}
+""" + "".join(wrapper(s, c) for s, c in wraps)
+
+
+RX_WRAP_SECTION = re.compile(r"^\[gcode_macro (\w+)\]\s*$", re.M)
+
+
+def wrapped_in(text: Optional[str]) -> Optional[list]:
+    """The (section, command) pairs of a wrappers' file as Pushraker wrote
+    it; None for one its owner changed (left alone), [] for none."""
+    if not text or not text.strip():
+        return []
+    pairs = [(s, s.upper()) for s in RX_WRAP_SECTION.findall(text)]
+    if any(c not in WRAPPED for _, c in pairs) or \
+            _wrap_body(text) != _wrap_body(wrap_text(pairs)):
+        return None
+    return pairs
+
+
+def _wrap_body(text: str) -> str:
+    """A wrappers' file without its comments (their words may change)."""
+    return "\n".join(line.rstrip() for line in text.splitlines()
+                     if line.strip() and not line.startswith("#"))
+
+
+def _macro_names(config: Dict[str, Any]) -> list:
+    return [k.split()[1] for k in config
+            if k.lower().startswith("gcode_macro ") and len(k.split()) == 2]
+
+
+def _is_wrapper(options: Any) -> bool:
+    return str((options or {}).get("rename_existing") or "").startswith(
+        RENAMED)
+
+
+def wants(config: Dict[str, Any]) -> list:
+    """The wrappers a printer should have, by the configuration Klipper
+    runs (configfile's "config": every section as written): one for each
+    command in WRAPPED the printer has a macro of its own for, unless that
+    macro runs the hook itself already. In WRAPPED's order."""
+    names = _macro_names(config)
+    theirs = [n for n in names
+              if not _is_wrapper(config.get("gcode_macro " + n))]
+    out = []
+    for i, command in enumerate(WRAPPED):
+        own = [n for n in theirs if n.upper() == command]
+        if not own or any(RX_CALLS[i > 1].search(str(
+                (config.get("gcode_macro " + n) or {}).get("gcode") or ""))
+                for n in own):
+            continue
+        # The same name in other case: the one Klipper has now where
+        # that's still free, so nothing changes without a reason
+        now = [n for n in names if n.upper() == command and n not in own]
+        free = [s for s in now + [command.lower(), command,
+                                  command.capitalize(), command.title()]
+                if s not in own]
+        out.append((free[0], command))
+    return out
+
+
+def uncovered(config: Dict[str, Any], wraps: Sequence[Sequence[str]]
+              ) -> list:
+    """What still has no hook once `wraps` are in: "end" when the printer
+    has no PRINT_END or END_PRINT macro at all and nothing else of its own
+    runs the hook (the slicer's end G-code does the parking then: only its
+    owner can put the hook there). A printer without a CANCEL_PRINT macro
+    has Klipper's own, which doesn't park: nothing missing."""
+    theirs = [str((v or {}).get("gcode") or "") for k, v in config.items()
+              if k.lower().startswith("gcode_macro ")
+              and not RX_OWN_MACRO.match(k) and not _is_wrapper(v)]
+    if any(c != "CANCEL_PRINT" for _, c in wraps) or \
+            any(RX_CALLS[0].search(t) for t in theirs):
+        return []
+    return ["end"]
+
 
 RX_INCLUDE = re.compile(r"\[include\s+([^\]]+)\]")
 
@@ -175,6 +327,20 @@ def blamed(info: Optional[Dict[str, Any]]) -> str:
     return said.strip().splitlines()[0].strip()
 
 
+def blamed_line(info: Optional[Dict[str, Any]]) -> str:
+    """Klipper's own words for why it can't start: their first line."""
+    said = str((info or {}).get("state_message") or "").strip()
+    return said.splitlines()[0].strip() if said else ""
+
+
+def wrapping(config: Dict[str, Any]) -> list:
+    """The commands Klipper runs a wrapper for now, by its
+    configuration."""
+    return [k.split()[1].upper() for k, v in config.items()
+            if k.lower().startswith("gcode_macro ") and len(k.split()) == 2
+            and _is_wrapper(v)]
+
+
 async def put_back(client: Any, text: str, new: str) -> bool:
     """The macros from before an update, in place of the new ones (not of
     anything else: then False). Their include is as it was."""
@@ -217,25 +383,6 @@ RX_CALLS = (re.compile(r"^\s*(_PUSHRAKER_PRINT_END|_PRINT_END_NTFY)\b",
             re.compile(r"^\s*(_PUSHRAKER_CANCEL_PRINT|_CANCEL_PRINT_NTFY)\b",
                        re.I | re.M))
 RX_OWN_MACRO = re.compile(r"gcode_macro (_pushraker_|_ntfy_|\w+_ntfy$)", re.I)
-
-
-async def called(client: Any) -> Optional[bool]:
-    """Whether the printer's own macros call both of Pushraker's, by the
-    configuration Klipper runs. None: not known. Not looked at while
-    printing (the whole configuration is a lot for a small printer)."""
-    try:
-        if await printing(client):
-            return True             # (nothing to tell anybody now)
-        res = await client.call("printer.objects.query",
-                                {"objects": {"configfile": ["settings"]}})
-        config = res["status"]["configfile"]["settings"]
-        theirs = [str((v or {}).get("gcode") or "")
-                  for k, v in config.items()
-                  if k.lower().startswith("gcode_macro ")
-                  and not RX_OWN_MACRO.match(k)]
-    except Exception:
-        return None
-    return all(any(rx.search(t) for t in theirs) for rx in RX_CALLS)
 
 
 async def status(client: Any, objects: Sequence[str] = (),
@@ -291,6 +438,8 @@ async def status(client: Any, objects: Sequence[str] = (),
         line.strip().startswith(OLD_INCLUDE)
         for line in (cfg or "").splitlines())
     current = theirs is not None and _body(theirs) == _body(ours)
+    wraps = None if stub else wrapped_in(
+        await client.fetch_text("/server/files/config/" + WRAP_FILE))
     mine, there = macro_version(ours), macro_version(theirs)
     # Not the same: older or newer by their versions (a copy without
     # one is older); the same version with other text, "different"
@@ -318,16 +467,122 @@ async def status(client: Any, objects: Sequence[str] = (),
         # method): it shares these macros
         "printer_pushraker": "pushraker" in getattr(client, "remote_taken",
                                                     ()),
-            "macros": ours, "include": INCLUDE, "stub": stub}
+            "macros": ours, "include": INCLUDE, "stub": stub,
+            # The printer's own macros Pushraker runs before, by the
+            # wrappers' file ([]: none; None: its owner changed the file)
+            "wraps": None if wraps is None else [c for _, c in wraps],
+            "wrap_included": bool(cfg) and WRAP_INCLUDE in [
+                line.strip() for line in cfg.splitlines()]}
+
+
+async def klipper_config(client: Any) -> Optional[Dict[str, Any]]:
+    """The configuration Klipper runs, every section as written
+    (configfile's "config"). None: not known, or printing (the whole
+    configuration is a lot for a small printer; nothing is changed under
+    a print anyway)."""
+    try:
+        if await printing(client):
+            return None
+        res = await client.call("printer.objects.query",
+                                {"objects": {"configfile": ["config"]}})
+        config = res["status"]["configfile"]["config"]
+        return config if isinstance(config, dict) and config else None
+    except Exception:
+        return None
+
+
+def _wrap_last(cfg: str) -> str:
+    """printer.cfg with the wrappers' include as its last line (before
+    SAVE_CONFIG's block); as it was when it is that already."""
+    i = cfg.find(SAVE_CONFIG)
+    head, tail = (cfg[:i], cfg[i:]) if i >= 0 else (cfg, "")
+    real = [line.strip() for line in head.splitlines()
+            if line.strip() and not line.strip().startswith(("#", ";"))]
+    if real and real[-1] == WRAP_INCLUDE and real.count(WRAP_INCLUDE) == 1:
+        return cfg
+    kept = [line for line in head.splitlines(keepends=True)
+            if line.strip() not in (WRAP_INCLUDE, *WRAP_NOTE.splitlines())]
+    head = "".join(kept).rstrip("\n") + "\n"
+    return head + f"\n{WRAP_NOTE}\n{WRAP_INCLUDE}\n" + (
+        "\n" + tail if tail else "")
+
+
+async def wrap_sync(client: Any, config: Optional[Dict[str, Any]],
+                    only: Optional[Sequence[Sequence[str]]] = None
+                    ) -> Optional[list]:
+    """The wrappers' file and its include brought to what the printer's
+    configuration (klipper_config) asks for; `only`: to exactly these
+    pairs. Returns the pairs in the file afterwards; None when the file is
+    left alone (its owner changed it). Nothing is written that is there
+    already. In effect when Klipper restarts."""
+    theirs = await client.fetch_text("/server/files/config/" + WRAP_FILE)
+    have = wrapped_in(theirs)
+    if have is None:
+        return None
+    want = list(only) if only is not None else \
+        have if config is None else wants(config)
+    text = wrap_text(want)
+    if (theirs is not None or want) and (
+            theirs is None or _wrap_body(theirs) != _wrap_body(text)
+            or (not want and theirs.strip() != WRAP_NONE.strip())):
+        await client.upload("config", WRAP_FILE, text.encode())
+    if want:
+        cfg = await _printer_cfg(client)
+        if cfg is None:
+            raise RuntimeError("Couldn't read printer.cfg")
+        last = _wrap_last(cfg)
+        if last != cfg:
+            await _write_cfg(client, last)
+    return want
+
+
+async def heal(client: Any, info: Optional[Dict[str, Any]]) -> str:
+    """Klipper can't start (printer.info) and says one of the wrappers is
+    why: the macro it wrapped is gone (RX_GONE), or the wrapper's section
+    is named. That wrapper is taken out of the file. Returns the command
+    whose wrapper went ("": nothing of ours, nothing done). The caller
+    restarts Klipper."""
+    said = str((info or {}).get("state_message") or "")
+    if (info or {}).get("state") != "error" or not said:
+        return ""
+    have = wrapped_in(await client.fetch_text(
+        "/server/files/config/" + WRAP_FILE))
+    if not have:
+        return ""
+    gone = RX_GONE.search(said)
+    for section, command in have:
+        if (gone and gone.group(1).upper() == command) or re.search(
+                rf"gcode_macro {re.escape(section)}\b", said) \
+                or RENAMED + command in said:
+            await wrap_sync(client, None, only=[
+                pair for pair in have if pair[1] != command])
+            return command
+    return ""
 
 
 async def page_status(client: Any, objects: Sequence[str] = (),
                       model: str = "", own_only: bool = False
                       ) -> Dict[str, Any]:
-    """status, for the General tab: with "called" too."""
+    """status, for the General tab: with what Add or Replace macros would
+    wrap ("wrap_wanted": the printer's own macros, by name), and what is
+    left to the owner afterwards ("missing": see uncovered; "called" is
+    the same for pages of earlier versions). None, or not there: not
+    known now."""
     out = await status(client, objects, model, own_only)
-    if out["file"] and out["included"] and not out["elsewhere"]:
-        out["called"] = await called(client)
+    if out["elsewhere"]:
+        return out
+    config = await klipper_config(client)
+    if config is None:
+        if out["file"] and out["included"]:
+            out["called"] = None
+        return out
+    want = wants(config) if out["wraps"] is not None else []
+    out["wrap_wanted"] = [c for _, c in want]
+    if out["file"] and out["included"]:
+        # (wrappers their owner changed: theirs to know)
+        out["missing"] = uncovered(config, want) \
+            if out["wraps"] is not None else []
+        out["called"] = not out["missing"]
     return out
 
 
@@ -366,7 +621,15 @@ async def install(client: Any, objects: Sequence[str] = (),
         cfg = (cfg[:i].rstrip("\n") + "\n" + add + "\n" + cfg[i:]) \
             if i >= 0 else cfg.rstrip("\n") + "\n" + add
         await _write_cfg(client, cfg)
-    return await status(client, objects, model, own_only)
+    # The printer's own PRINT_END and CANCEL_PRINT run the hooks from now
+    # on (wrappers); with Klipper not answering, or printing, they follow
+    # when it is next ready (component._wraps_follow)
+    config = await klipper_config(client)
+    want = await wrap_sync(client, config)
+    out = await status(client, objects, model, own_only)
+    if config is not None:
+        out["missing"] = uncovered(config, want or [])
+    return out
 
 
 async def remove(client: Any, objects: Sequence[str] = (),
@@ -379,6 +642,12 @@ async def remove(client: Any, objects: Sequence[str] = (),
     if cfg is None:
         raise RuntimeError("Couldn't read printer.cfg")
     await client.upload("config", MACRO_FILE, STUB.encode())
+    # The wrappers go, an owner's changed ones too (they are Pushraker's
+    # macros all the same): the printer's own macros are the commands
+    # again when Klipper restarts
+    wraps = await client.fetch_text("/server/files/config/" + WRAP_FILE)
+    if wraps is not None and "rename_existing" in wraps:
+        await client.upload("config", WRAP_FILE, WRAP_NONE.encode())
     # Klipper keeps the macros until it restarts (the component clears
     # this then): adding them again before that is safe
     try:

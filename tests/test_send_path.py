@@ -17,6 +17,7 @@ import asyncio
 import datetime
 import logging
 import os
+import re
 import shutil
 import socket
 import sys
@@ -236,15 +237,14 @@ async def test_refused_text():
           len(tries))
     check("...the other destination got all four",
           len(got(log, "ntfy")) == 4 and await first is True, got(log))
-    # Email's 4xx mean "later", a webhook's server is anybody's: tried on
-    for channel in ("email", "webhook"):
+    # Email's 4xx mean "later": tried on
+    for channel in ("email",):
         log.clear()
         state = {"n": 0}
 
         def rule(*a):
             state["n"] += 1
-            return "" if state["n"] > 2 else (
-                "450 mailbox busy" if channel == "email" else REFUSED_400)
+            return "" if state["n"] > 2 else "450 mailbox busy"
         server, c = mk(["paused"], {"D": Svc(log, channel, rule)})
         sent = await c._send("paused", "Paused", "x")
         check(f"{channel}: a 4xx is tried again", sent is True
@@ -756,8 +756,8 @@ async def test_spool_picture_no_temp():
     import inspect
     text = inspect.getsource(src)
     check("a look at the spools that fails is caught in the watch's loop",
-          "await self._poll_spools(filename, track)\n            except"
-          in text, "")
+          re.search(r"await self\._poll_spools\(filename, track\)\n"
+                    r"(?: {16}.*\n)*            except", text), "")
 
 
 async def test_answer_limit_at_priority():

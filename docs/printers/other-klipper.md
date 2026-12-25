@@ -72,10 +72,10 @@ The `install` step changes these things on the printer:
 
 Updating keeps your settings.
 
-If you added the print-end macros, removing Pushraker leaves the file
-`pushraker.cfg` with macros that do nothing, so that your own
-`PRINT_END` and `CANCEL_PRINT` macros keep working. To delete the file
-too, see [Removing by hand](../guide.md#removing-by-hand).
+If you added the print-end macros, removing Pushraker leaves the files
+`pushraker.cfg` and `pushraker_wrap.conf` with macros that do nothing,
+so that your own `PRINT_END` and `CANCEL_PRINT` macros keep working. To
+delete the files too, see [Removing by hand](../guide.md#removing-by-hand).
 
 ## What works
 
@@ -92,10 +92,11 @@ under "Other Klipper".
 
 To get the **Print complete** and **Print cancelled** pictures before
 the print head parks, add the
-[print-end macros](../guide.md#print-end-macros), then call them from
-your own macros: add `_PUSHRAKER_PRINT_END` as the first line of your
-`PRINT_END` macro, and `_PUSHRAKER_CANCEL_PRINT` as the first line of
-your `CANCEL_PRINT` macro.
+[print-end macros](../guide.md#print-end-macros). Pushraker then makes
+your own `PRINT_END` (or `END_PRINT`) and `CANCEL_PRINT` macros start
+with them, without editing those macros. A printer whose slicer parks
+the print head in its end G-code, with no such macro, needs
+`_PUSHRAKER_PRINT_END` as the first line of that end G-code.
 
 ### The settings page at your web interface's address
 
