@@ -161,8 +161,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Destination types, in every list** (decided 25 Dec): the popular
   ones first (Discord, Email, Home Assistant, ntfy, Telegram, Webhook),
   then the rest, each alphabetical; **Other** always last. A type's limit
-  ("Free accounts: up to 500 notifications per month.") is in red
-  directly under the Type drop-down.
+  ("Text only: Bark can't be sent a picture from a printer.") is in red
+  directly under the Type drop-down. Rocket.Chat, Mattermost and
+  Pushbullet aren't offered (decided 25 Dec).
 - **A destination not fully set up is saved as it is** (decided 20 Dec):
   its missing or wrong fields outlined red, red text above the buttons
   ("Destination Email disabled, check configuration", the link opening

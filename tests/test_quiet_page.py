@@ -215,26 +215,22 @@ def test_types_and_banner(url, p):
             ["Popular", ["Discord (direct message)",
                          "Discord (server channel)", "Email",
                          "Home Assistant", "ntfy", "Telegram", "Webhook"]],
-            ["More", ["Bark", "Gotify", "Matrix", "Mattermost",
-                      "Pushbullet", "Pushover", "Rocket.Chat", "Signal",
-                      "Slack", "Other (Apprise address)"]]], groups)
+            ["More", ["Bark", "Gotify", "Matrix", "Pushover",
+                      "Signal", "Slack", "Other (Apprise address)"]]], groups)
         gap = """() => { const w = document.querySelector(
             '#nt-provider-hint .nt-public');
             return w && w.checkVisibility() ? [w.textContent,
             w.getBoundingClientRect().top - document.querySelector('#ds-type')
             .getBoundingClientRect().bottom] : null; }"""
         got = {}
-        for kind in ("pushbullet", "gotify", "bark", "matrix", "apprise",
+        for kind in ("gotify", "bark", "matrix", "apprise",
                      "email", "webhook", "ntfy"):
             pg.select_option("#ds-type", kind)
             pg.wait_for_timeout(150)
             got[kind] = pg.evaluate(gap)
-        check("Pushbullet's limit",
-              (got["pushbullet"] or [""])[0]
-              == "Free accounts: up to 500 notifications per month.", got)
         check("each limit right under the drop-down, and only where there "
               "is one", all(got[k] and 0 <= got[k][1] <= 8 for k in (
-                  "pushbullet", "gotify", "bark", "matrix", "apprise"))
+                  "gotify", "bark", "matrix", "apprise"))
               and not any(got[k] for k in ("email", "webhook", "ntfy")), got)
         colours = pg.evaluate("""['pr-data-delete', 'pr-data-reset',
             'nx-send', 'pr-data-cancel'].map(i => { const n =
