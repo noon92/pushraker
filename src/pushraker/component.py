@@ -14590,6 +14590,12 @@ class PushNotifications:
         for obj in self._status:
             self._status[obj].update(status.get(obj) or {})
         self.printer.adjust_status(status, self._status)
+        # Each runout sensor as it is now: Moonraker only sends what
+        # changes, so the first thing heard of a loaded sensor is that its
+        # filament is gone
+        for obj in self._runout_sensors:
+            self._track_runout(obj, self._status[obj].get(
+                "filament_detected"))
         # Klipper restarted: the calibration it was in is over, unsaid. A
         # calibration still running (subscribed again after a save) is
         # kept, for its end to be told
