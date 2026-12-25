@@ -403,9 +403,10 @@ MUTE_PAGE: "contextvars.ContextVar[Optional[Tuple[str, str]]]" = \
 # buttons) where its template set one ({% set button3 = "mmu" %})
 NOTE_BUTTONS: "contextvars.ContextVar[Optional[Tuple[str, List[Any]]]]" = \
     contextvars.ContextVar("pushraker_note_buttons", default=None)
-# While a notification is repeated (_remind_run): what it is about; one that
-# was dealt with before it could be sent isn't sent any more
-REMINDER: "contextvars.ContextVar[Optional[Dict[str, Any]]]" = \
+# While a notification is repeated (_remind_run): what it is about and which
+# repeat it is; one that was dealt with, or that the next repeat overtook,
+# before it could be sent isn't sent any more
+REMINDER: "contextvars.ContextVar[Optional[Tuple[Dict[str, Any], int]]]" = \
     contextvars.ContextVar("pushraker_reminder", default=None)
 # ...how often that is looked at, and how many times it is repeated at most
 REMIND_POLL = 5.
@@ -9651,7 +9652,7 @@ class PushNotifications:
             c["last"], c["due"] = now, now + every
             # (kept first: a restart while it is sent doesn't send it twice)
             self._remind_keep()
-            REMINDER.set(c)
+            REMINDER.set((c, c["n"]))
             event = dict(c["event"], repeat={
                 "number": c["n"], "last": c["n"] >= REMIND_MOST,
                 "waiting": tp.Duration(now - c["since"])})
@@ -10431,10 +10432,13 @@ class PushNotifications:
         result: Optional[Dict[str, Any]] = None,
         card: Optional[Dict[str, Any]] = None
     ) -> bool:
-        """One message with retries. The channel is busy only during an
-        attempt, but this notification's ticket keeps the channel's later
-        (non-fault) notifications waiting until it is sent or given up,
-        so they arrive in order; a fault can go ahead between attempts."""
+        """One message with retries: those of the first minute
+        (SEND_RETRY_DELAYS), then, for a notification that doesn't expire,
+        one every SEND_LATER_EVERY until SEND_LATER_FOR after it happened.
+        The channel is busy only during an attempt, but this notification's
+        ticket keeps the channel's later (non-fault) notifications waiting
+        until it is sent or given up, so they arrive in order; a fault can
+        go ahead between attempts."""
         what = f"{rid} ({dest.channel})"
         ap = dest.ap
         body = body.strip() or title
@@ -10449,28 +10453,38 @@ class PushNotifications:
         # Each attempt, for Notification history
         log = result.setdefault("log", [])
         pictured = False
-        attempt, again, auth = 0, False, False
+        attempt, again, final, told = 0, False, False, False
         # The server refused the send that had the picture (4xx: no
         # attachments allowed, too large, its quota full): the text at
-        # once, not a minute of the same picture again
-        refused = False
-        while attempt < attempts:
-            if attempt and not again and not refused:
-                await asyncio.sleep(SEND_RETRY_DELAYS[attempt - 1])
+        # once, not a minute of the same picture again, and text from
+        # then on
+        refused = at_once = False
+
+        def unsent() -> None:
+            # Said once, through the other destinations
+            if not final:
+                logging.error("[pushraker] %s: send failed after %d "
+                              "attempts", what, attempts, extra=REPORTED)
+            if rid != ERROR_ROW:
+                self._pushraker_error(
+                    i18n.t("srv.cmp.unsent", title=repr(shown_title),
+                           destination=dest.name or dest.channel),
+                    result.get("cause") or "failed", dest, mine=True)
+        while True:
+            if attempt and not again and not at_once:
+                await asyncio.sleep(SEND_RETRY_DELAYS[attempt - 1]
+                                    if attempt < attempts
+                                    else SEND_LATER_EVERY)
+            at_once = False
+            if attempt >= attempts and getattr(self, "_closed", False):
+                break
             await t.gate.acquire(t.ticket)
             try:
-                about = REMINDER.get()
-                if about is not None and about is not self._remind:
-                    self._skip(what, "dealt with meanwhile")
-                    log.append([time.time(), "Not sent: dealt with "
-                                "meanwhile"])
-                    result.update(cause="dealt with")
-                    return False
-                if self._expired(rid, t):
-                    self._skip(what, "too old (sent more than %d min after "
-                               "it happened)" % (STATUS_EXPIRY // 60))
-                    log.append([time.time(), "Not sent: too old"])
-                    result.update(cause="too old")
+                why = self._stale(rid, t)
+                if why:
+                    self._skip(what, why[1])
+                    log.append([time.time(), "Not sent: " + why[0]])
+                    result.update(cause=why[2])
                     return False
                 gap = SEND_GAP.get(dest.channel, 0.)
                 if gap:
@@ -10489,11 +10503,12 @@ class PushNotifications:
                     # has a card of its own)
                     discord.carry_card(ap, card)
                 # Each attempt waits for the server's answer before the next
-                # is scheduled. The last one is text only, in case the image
-                # is what the server rejects (e.g. no attachments allowed).
+                # is scheduled. The last one of the first minute is text
+                # only, in case the image is what the server rejects (e.g.
+                # no attachments allowed).
                 mine = AppriseLog.tag(ap)
                 self.apprise_log.take(dest.channel, mine)
-                if (attempt < attempts - 1 and not refused) or path is None:
+                if path is None or not (refused or attempt == attempts - 1):
                     pictured = path is not None
                     ok = await self._notify(ap, body=body, title=title,
                                             attach=path, notify_type=kind,
@@ -10513,9 +10528,11 @@ class PushNotifications:
             if ok:
                 if services.no_picture(mine):
                     pictured = False
+                late = "" if attempt < attempts else ", %s late" % \
+                    format_duration(time.monotonic() - t.created)
                 log.append([time.time(), f"Attempt {attempt + 1}: sent"
                             + ("" if pictured or path is None
-                               else " (without the picture)")])
+                               else " (without the picture)") + late])
                 result.update(attempts=attempt + 1)
                 break
             cause = short_cause(self.apprise_log.take(dest.channel, mine))
@@ -10523,31 +10540,38 @@ class PushNotifications:
                 cause = "timed out"
             log.append([time.time(), f"Attempt {attempt + 1}: "
                         f"{cause or 'failed'}"])
-            result.update(cause=cause, attempts=attempts)
+            result.update(cause=cause, attempts=max(attempts, attempt + 1))
             if cause.startswith(AUTH_CAUSES) or (
                     cause[:3] in REFUSED_CAUSES.get(dest.channel, ())
                     # (400 may be about the picture)
                     and not (pictured and cause.startswith("400"))) \
-                    or services.is_final(cause):
+                    or services.is_final(cause) or (
+                    # What a push service refuses as text alone, it
+                    # refuses each time: its later notifications don't
+                    # wait behind this one (not email, whose 4xx mean
+                    # "later", nor a webhook, whose server is anybody's)
+                    not pictured and not dest.email
+                    and dest.channel != "webhook"
+                    and RX_REFUSED.match(cause)):
                 # A wrong password or token: retrying can't fix it
-                auth = True
+                final = True
                 result.update(attempts=attempt + 1)
                 logging.error("[pushraker] %s: %s, not retried", what, cause,
                               extra=REPORTED)
                 break
             if not again and cause in UNREACHABLE_CAUSES and \
                     not dest_is_local(dest) and \
+                    time.monotonic() < t.created + INTERNET_WAIT and \
                     not await self.eventloop.run_in_thread(has_internet):
                 # No internet: this attempt again once it's back
                 log.append([time.time(), "No internet: waiting for it"])
-                again = await self._wait_internet(what, shown_title)
+                again = await self._wait_internet(
+                    what, shown_title, t.created + INTERNET_WAIT)
                 if again:
                     continue
             again = False
-            was_refused, refused = refused, False
-            if pictured and not was_refused and attempt < attempts - 1 \
-                    and RX_REFUSED.match(cause):
-                refused = True
+            if pictured and RX_REFUSED.match(cause):
+                refused = at_once = True
                 log.append([time.time(), "Sent again without the picture"])
                 logging.warning("[pushraker] %s: %s with the image, sent "
                                 "again without", what, cause)
@@ -10563,26 +10587,39 @@ class PushNotifications:
                     if attempt == attempts - 2 and path is not None
                     else "")
             attempt += 1
+            if attempt == attempts:
+                # Said, and tried on: a destination that is back in a few
+                # minutes still gets it
+                told = True
+                unsent()
+            if attempt >= attempts and not at_once and (
+                    rid in EXPIRING_ROWS or time.monotonic()
+                    + SEND_LATER_EVERY > t.created + SEND_LATER_FOR):
+                if attempt > attempts:
+                    logging.warning("[pushraker] %s: given up", what)
+                break
         if ok:
-            logging.info("[pushraker] %s: sent", what)
-        else:
-            if not auth:
-                logging.error("[pushraker] %s: send failed after %d "
-                              "attempts", what, attempts, extra=REPORTED)
-            if rid != ERROR_ROW:
-                self._pushraker_error(
-                    i18n.t("srv.cmp.unsent", title=repr(shown_title),
-                           destination=dest.name or dest.channel),
-                    result.get("cause") or "failed", dest, mine=True)
-            if not auth and rid not in EXPIRING_ROWS:
-                # Said (above, through the other destinations) and tried
-                # on: a destination that is back in a few minutes still
-                # gets it
-                ok = pictured = await self._attempts_later(
-                    what, dest, t, title, body, headers, path, kind, result)
-                pictured = pictured and path is not None
+            logging.info("[pushraker] %s: sent%s", what, "" if
+                         attempt < attempts else ", late")
+        elif not told:
+            unsent()
         result.update(ok=bool(ok), picture=bool(ok) and pictured)
         return bool(ok)
+
+    def _stale(self, rid: str, t: Ticket) -> Optional[Tuple[str, str, str]]:
+        """Why a notification that waited for its turn or another attempt
+        isn't sent any more (for the history, the log, the cause); None:
+        it is. A repeat that was dealt with or that a newer repeat has
+        overtaken, and a status notification older than STATUS_EXPIRY."""
+        about = REMINDER.get()
+        if about is not None and (about[0] is not self._remind
+                                  or about[1] != about[0]["n"]):
+            return ("dealt with meanwhile", "dealt with meanwhile",
+                    "dealt with")
+        if self._expired(rid, t):
+            return ("too old", "too old (sent more than %d min after it "
+                    "happened)" % (STATUS_EXPIRY // 60), "too old")
+        return None
 
     @staticmethod
     def _format(dest: Destination) -> Dict[str, Any]:
@@ -10602,61 +10639,16 @@ class PushNotifications:
         except asyncio.TimeoutError:
             return None
 
-    async def _attempts_later(
-        self, what: str, dest: Destination, t: Ticket, title: str, body: str,
-        headers: Dict[str, str], path: Optional[str], kind: str,
-        result: Dict[str, Any]
-    ) -> bool:
-        """After the attempts of the first minute failed: one more every
-        SEND_LATER_EVERY until SEND_LATER_FOR after the notification
-        happened. Its ticket is kept, so the destination's notifications
-        arrive in their order; a fault goes ahead between attempts."""
-        log = result.setdefault("log", [])
-        n = int(result.get("attempts") or 0)
-        while time.monotonic() + SEND_LATER_EVERY <= \
-                t.created + SEND_LATER_FOR:
-            await asyncio.sleep(SEND_LATER_EVERY)
-            if getattr(self, "_closed", False):
-                return False
-            await t.gate.acquire(t.ticket)
-            try:
-                if dest.email:
-                    for srv in dest.ap:
-                        if hasattr(srv, "headers"):
-                            srv.headers = dict(headers)
-                mine = AppriseLog.tag(dest.ap)
-                self.apprise_log.take(dest.channel, mine)
-                ok = await self._notify(dest.ap, body=body, title=title,
-                                        attach=path, notify_type=kind,
-                                        **self._format(dest))
-            finally:
-                t.gate.last_sent = time.monotonic()
-                await t.gate.release(t.ticket)
-            n += 1
-            cause = "timed out" if ok is None else short_cause(
-                self.apprise_log.take(dest.channel, mine))
-            late = format_duration(time.monotonic() - t.created)
-            if ok:
-                log.append([time.time(), f"Attempt {n}: sent, {late} late"])
-                result.update(attempts=n)
-                logging.info("[pushraker] %s: sent, %s late", what, late)
-                return True
-            log.append([time.time(), f"Attempt {n}: {cause or 'failed'}"])
-            result.update(cause=cause, attempts=n)
-            if cause.startswith(AUTH_CAUSES) or services.is_final(cause):
-                break
-        logging.warning("[pushraker] %s: given up", what)
-        return False
-
-    async def _wait_internet(self, what: str, title: str = "") -> bool:
-        """No internet: wait for it (INTERNET_WAIT at most). True once it's
-        back."""
+    async def _wait_internet(self, what: str, title: str,
+                             until: float) -> bool:
+        """No internet: wait for it, until `until` at most (INTERNET_WAIT
+        after the notification happened, however many attempts wait). True
+        once it's back."""
         logging.info("[pushraker] %s: no internet, waiting up to %ds",
-                     what, INTERNET_WAIT)
+                     what, until - time.monotonic())
         if title:
             self._console_join(("wait", title), "")
-        deadline = time.monotonic() + INTERNET_WAIT
-        while time.monotonic() < deadline:
+        while time.monotonic() < until:
             await asyncio.sleep(INTERNET_POLL)
             if await self.eventloop.run_in_thread(has_internet):
                 logging.info("[pushraker] %s: internet is back", what)

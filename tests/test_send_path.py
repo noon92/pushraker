@@ -208,6 +208,158 @@ async def test_went_out():
 
 # ---- a destination that refuses ---------------------------------------------
 
+async def test_refused_text():
+    print("One notification that its destination refuses")
+    k = 100.
+    scaled(k)
+    log = []
+    tg = Svc(log, "telegram",
+             lambda t, b, a: REFUSED_400 if "paused" in t else "")
+    server, c = mk(["paused", "resumed", "progress_50", "complete"],
+                   {"Phone": tg, "Other": Svc(log, "ntfy")})
+    t0 = time.monotonic()
+    first = asyncio.ensure_future(c._send("paused", "U1 paused", "x"))
+    await asyncio.sleep(.02)
+    for rid, title in (("resumed", "U1 resumed"), ("progress_50", "U1 50%"),
+                       ("complete", "U1 complete")):
+        asyncio.ensure_future(c._send(rid, title, "x"))
+    await asyncio.sleep(150 / k)
+    at = [when(log, t0, k, t, "telegram")
+          for t in ("resumed", "50%", "complete")]
+    check("what follows it arrives at once, Progress too (not 10 minutes "
+          "later)", None not in at and max(at) < 120, at)
+    tries = [e for e in log if e["title"].endswith("paused")
+             and e["channel"] == "telegram"]
+    check("...and the refused one was tried once", len(tries) == 1,
+          len(tries))
+    check("...the other destination got all four",
+          len(got(log, "ntfy")) == 4 and await first is True, got(log))
+    # Email's 4xx mean "later", a webhook's server is anybody's: tried on
+    for channel in ("email", "webhook"):
+        log.clear()
+        state = {"n": 0}
+
+        def rule(*a):
+            state["n"] += 1
+            return "" if state["n"] > 2 else (
+                "450 mailbox busy" if channel == "email" else REFUSED_400)
+        server, c = mk(["paused"], {"D": Svc(log, channel, rule)})
+        sent = await c._send("paused", "Paused", "x")
+        check(f"{channel}: a 4xx is tried again", sent is True
+              and state["n"] == 3, (sent, state))
+
+
+async def test_later_picture():
+    print("A destination that refuses pictures, down for a minute and a "
+          "half")
+    k = 100.
+    scaled(k)
+    log = []
+    t0 = time.monotonic()
+
+    def rule(t, b, a):
+        if (time.monotonic() - t0) * k < 90:
+            return DOWN
+        return REFUSED_400 if a else ""
+    server, c = mk(["complete", "resumed"], {"Phone": Svc(log, "ntfy", rule)},
+                   image="snapshot")
+    first = asyncio.ensure_future(c._send("complete", "Complete", "x"))
+    await asyncio.sleep(.2)
+    second = asyncio.ensure_future(c._send("resumed", "Resumed", "x"))
+    sent = await first, await second
+    at = when(log, t0, k, "complete")
+    late = [e for e in log if (e["t"] - t0) * k > 90
+            and e["title"].endswith("complete")]
+    check("once it is back the text goes at once, when the picture is "
+          "refused", sent == (True, True) and at is not None and at < 330
+          and [bool(e["attach"]) for e in late] == [True, False],
+          (sent, at, [(e["ok"], bool(e["attach"])) for e in late]))
+    check("...and what waited behind it follows",
+          got(log) == ["complete", "resumed"], got(log))
+
+
+async def test_later_card_and_repeat():
+    print("The attempts after the first minute")
+    k = 200.
+    scaled(k)
+    log = []
+    down = [True]
+    cards = []
+    real = pn.discord.carry_card if pn.discord is not None else None
+    if real is not None:
+        pn.discord.carry_card = lambda ap, card: cards.append(card)
+    try:
+        server, c = mk(["complete"], {"D": Svc(
+            log, "discord", lambda *a: DOWN if down[0] else "")})
+        r = asyncio.ensure_future(c._attempts(
+            "complete", c.rows["complete"][1][0],
+            c._reserve("discord:D", "complete"), "Complete", "x", {}, None,
+            {}, {"state": "complete"}))
+        await asyncio.sleep(100 / k)
+        n = len(cards)
+        down[0] = False
+        ok = await r
+        check("Discord: each later attempt carries its own status card",
+              real is None or ok and len(cards) > n
+              and cards[-1] == {"state": "complete"}, (ok, n, cards[-2:]))
+    finally:
+        if real is not None:
+            pn.discord.carry_card = real
+    # A repeat that was dealt with while its destination was down
+    log.clear()
+    down[0] = False
+    server, c = mk(["error"], {"Phone": Svc(
+        log, "ntfy", lambda *a: DOWN if down[0] else "")})
+    c.settings["templates"] = {"error": {"remind": 5}}
+    c._remind_every = lambda key: pn.PushNotifications._remind_every(
+        c, key) / k
+    await tp.start_job(server)
+    await job(server, JobEvent.ERROR, "error", message="Heater fault")
+    await asyncio.sleep(250 / k)
+    down[0] = True
+    while not (c._remind and c._remind["n"]):
+        await asyncio.sleep(.01)
+    await asyncio.sleep(120 / k)            # (past the first minute)
+    await job(server, JobEvent.STARTED, "printing", filename="Next.gcode")
+    down[0] = False
+    await asyncio.sleep(200 / k)
+    check("a repeat dealt with meanwhile isn't sent minutes later",
+          c._remind is None and len(got(log)) == 1, got(log))
+
+
+async def test_no_internet():
+    print("No internet for 45 minutes")
+    k = 400.
+    scaled(k)
+    log = []
+    t0 = time.monotonic()
+
+    def up():
+        return (time.monotonic() - t0) * k > 45 * 60
+    server, c = mk(["paused"], {"Phone": Svc(
+        log, "telegram", lambda *a: "" if up() else DOWN)})
+    pn.has_internet = lambda *a: up()
+    pn.dest_is_local = lambda d: False
+    sent = await c._send("paused", "Paused", "x")
+    took = (time.monotonic() - t0) * k
+    check("waited for 10 minutes in all, not for each attempt",
+          sent is False and 550 < took < 1500, (sent, took))
+    # Back within the 10 minutes: it arrives then
+    log.clear()
+    t0 = time.monotonic()
+
+    def up():                               # noqa: F811
+        return (time.monotonic() - t0) * k > 5 * 60
+    pn.has_internet = lambda *a: up()
+    server, c = mk(["paused"], {"Phone": Svc(
+        log, "telegram", lambda *a: "" if up() else DOWN)})
+    pn.dest_is_local = lambda d: False
+    sent = await c._send("paused", "Paused", "x")
+    at = when(log, t0, k, "paused")
+    check("back after 5 minutes: sent then", sent is True
+          and at is not None and 290 < at < 560, (sent, at))
+
+
 # ---- repeats and maintenance under Do not disturb ---------------------------
 
 def night(c, t0, k, start=(22, 30)):
@@ -215,6 +367,31 @@ def night(c, t0, k, start=(22, 30)):
     c._dnd_at = lambda ev=None: datetime.datetime(
         2026, 12, 25, *start) + datetime.timedelta(
             seconds=(time.monotonic() - t0) * k)
+
+
+async def test_repeat_pace():
+    print("Repeats with one destination dead")
+    k = 200.
+    scaled(k)
+    log = []
+    server, c = mk(["paused", "resumed"], {
+        "Phone": Svc(log, "ntfy"),
+        "Mail": Svc(log, "email", lambda *a: DOWN)})
+    c.settings["templates"] = {"paused": {"remind": 5}}
+    c._remind_every = lambda key: pn.PushNotifications._remind_every(
+        c, key) / k
+    await tp.start_job(server)
+    t0 = time.monotonic()
+    await job(server, JobEvent.PAUSED, "paused")
+    await asyncio.sleep(1100 / k)
+    at = [round((e["t"] - t0) * k) for e in log if e["ok"]][1:]
+    check("the good one gets them every 5 minutes all the same",
+          len(at) == 3 and at[0] < 450 and at[2] < 1100, at)
+    late = [e for e in log if e["channel"] == "email"
+            and "5m" in e["body"] and (e["t"] - t0) * k > 660]
+    check("...and the dead one isn't tried with a repeat that the next "
+          "one has overtaken", late == [], len(late))
+    c._remind_over()
 
 
 # ---- what is out of date, or isn't news --------------------------------------
