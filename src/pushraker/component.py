@@ -2540,6 +2540,8 @@ class PushNotifications:
         self._job_progress0 = 0.            # file progress the watch began at
         self._spool_start: Dict[int, float] = {}   # spool id -> g at start
         self._spool_now: Dict[int, float] = {}     # spool id -> g, latest
+        # spool id -> g it may have lost before it was first read
+        self._spool_before: Dict[int, float] = {}
         self._tool_spools: Dict[int, Set[int]] = {}  # slicer filament -> spools
         # Email thread of the current print: {"id", "file"}; kept across
         # restarts so a power-loss recovery continues the same thread
@@ -17544,6 +17546,7 @@ class PushNotifications:
         self._job_progress0 = progress
         self._spool_start = {}
         self._spool_now = {}
+        self._spool_before = {}
         self._tool_spools = {}
         self._filament_job += 1
         self._spawn(self._filament_watch(
@@ -17927,7 +17930,9 @@ class PushNotifications:
         spools: Set[int] = set()
         for t in tools:
             spools |= self._tool_spools.get(t, set())
-        return max(0., total - sum(used.get(sid, 0.) for sid in spools))
+        return max(0., total - sum(
+            used.get(sid, 0.) + self._spool_before.get(sid, 0.)
+            for sid in spools))
 
     # -- low-spool memory (once per spool until it is refilled) --
 
@@ -18383,6 +18388,9 @@ class PushNotifications:
         track: Dict[int, Dict[str, Any]] = {}
         issues = []
         spools: Dict[int, Tuple[Optional[Dict[str, Any]], float]] = {}
+        # Toolheads whose spool couldn't be read (Spoolman offline): asked
+        # for again at every look
+        missing: Set[int] = set()
         for ch in sorted(need):
             sid = ids[ch] if ch < len(ids) else 0
             if not sid:
@@ -18391,6 +18399,12 @@ class PushNotifications:
                 continue
             spool = await self._spool(sid)
             remaining = self._remaining(spool)
+            if spool is None:
+                missing.add(ch)
+                self._skip(f"filament (spool #{sid})", "Spoolman didn't "
+                           "give it; asked again every "
+                           f"{FILAMENT_POLL:.0f} s")
+                continue
             if remaining is None:
                 self._skip(f"filament (spool #{sid})",
                            "Spoolman has no remaining weight for it")
@@ -18421,11 +18435,11 @@ class PushNotifications:
                                   remaining, need, at_start=check_start)
             for ch, (spool, remaining) in spools.items()
             if track[ch]["sid"] not in warned])
-        if not track:
+        if not track and not missing:
             return
         logging.info("[pushraker] filament: watching %s", ", ".join(
             f"{self._toolhead(ch)} spool #{t['sid']}"
-            for ch, t in track.items()))
+            for ch, t in track.items()) or "for Spoolman")
         while True:
             await asyncio.sleep(FILAMENT_POLL)
             if job != self._filament_job or not self._job_active:
@@ -18434,6 +18448,9 @@ class PushNotifications:
                 continue
             try:
                 await self._poll_spools(filename, track)
+                if missing:
+                    await self._late_spools(filename, track, missing, need,
+                                            check_start)
             except Exception as e:
                 # (one look that fails never ends the watch)
                 logging.warning("[pushraker] filament: %s",
@@ -18486,6 +18503,67 @@ class PushNotifications:
         if issues:
             await self._short_alert(filename, issues)
         await self._low_alert(lows)
+
+    async def _late_spools(self, filename: str,
+                           track: Dict[int, Dict[str, Any]],
+                           missing: Set[int], need: Dict[int, float],
+                           check_start: bool) -> None:
+        """The spools that couldn't be read when the print started: once
+        Spoolman gives one, it is checked as at the start, for what the
+        print still needs, and watched from then on."""
+        ptc = self._status["print_task_config"]
+        ids = list(ptc.get("filament_spool_id") or [])
+        issues, lows = [], []
+        printed = self._printed_grams(filename)
+        needs = {ch: max(0., g - printed) for ch, g in need.items()}
+        for ch in sorted(missing):
+            sid = ids[ch] if ch < len(ids) else 0
+            spool = await self._spool(sid)
+            if spool is None and sid:
+                continue
+            missing.discard(ch)
+            remaining = self._remaining(spool)
+            if remaining is None or ch in track:
+                continue
+            for tool, c in enumerate(self._job_map or []):
+                if c == ch and tool in self._job_weights:
+                    self._tool_spools.setdefault(tool, set()).add(sid)
+            # What this toolhead used until now isn't known: at most all
+            # that was printed, so never a false "not enough"
+            self._spool_before[sid] = printed
+            left = needs.get(ch, 0.)
+            track[ch] = dict(sid=sid, reported=0)
+            self._seen(sid, remaining)
+            if remaining <= 0 and not self.filament_unknown:
+                continue
+            if left > 0 and "filament_short" in self.rows and (
+                    remaining <= 0 or
+                    self._status_of(remaining, left) != "green"):
+                it = await self._issue(ptc, ch, sid, spool, remaining, left,
+                                       needs)
+                track[ch]["reported"] = RANK.get(it["status"], 0)
+                if check_start:
+                    issues.append(it)
+                    self._low_mark(sid)
+                    continue
+            lows.append(await self._check_low(
+                ptc, ch, sid, spool, remaining, needs, at_start=check_start))
+        if issues:
+            await self._short_alert(filename, issues)
+        await self._low_alert(lows)
+
+    def _printed_grams(self, filename: str) -> float:
+        """What the print has used so far, by its length; infinite when
+        that can't be told."""
+        length = self._filament_total(filename)
+        try:
+            done = float(self._status["print_stats"].get(
+                "filament_used") or 0.)
+        except (TypeError, ValueError):
+            done = 0.
+        if length <= 0:
+            return float("inf")
+        return sum(self._job_weights.values()) * min(1., done / length)
 
     # -- a printer without a toolhead map of its own --
     #
