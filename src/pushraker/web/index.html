@@ -61,6 +61,10 @@
 <style>
     :root { --way: 1; --bg: #1a1a1a; --card: #2d2d2d; --item: #3d3d3d; --hover: #4d4d4d; --accent: #4fc3f7; --text: #e0e0e0; --muted: #888; --success: #81c784; --error: #e57373; --warning: #ff9800; }
     * { margin: 0; padding: 0; box-sizing: border-box; }
+    /* What the keyboard reaches scrolls clear of the Save & Apply bar (and,
+       on a phone, of the menu at the top) */
+    html { scroll-padding-block: 12px 140px; }
+    @media (max-width: 700px) { html { scroll-padding-top: 60px; } }
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 20px; }
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
