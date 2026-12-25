@@ -242,6 +242,37 @@ async def test_clock():
               got == want, got)
 
 
+async def test_mute_button():
+    print("Mute this print, once nothing prints")
+    c = await install({"enabled": True, "destinations": [dict(PHONE)],
+                       "printer_url": "http://u1.example.com",
+                       "templates": {r: {"buttons": "ui,mute,"}
+                                     for r in ("started", "complete")}})
+    sent = []
+
+    async def deliver(rid, dest, t, msgs, *a, **k):
+        await t.gate.done(t.ticket)
+        sent.append((rid, dest, c._links(rid)))
+        return True
+    c._deliver = deliver
+    tp.STATE["print_stats"] = tp.ps("printing")
+    c._status["print_stats"] = tp.ps("printing")
+    c._mute_new("a.gcode")
+    await c._send("started", "T", "B")
+    c._status["print_stats"] = tp.ps("complete")
+    c._mute_end()
+    await c._send("complete", "T", "B")
+    check("both were sent", [r for r, *_ in sent] == ["started", "complete"],
+          sent)
+    (_, on, links), (_, off, after) = sent
+    check("while it prints: the button, with this print's key",
+          "mute_print" in on.url and "k%3D" in on.url
+          and any("?k=" in u for _t, u in links), (on.url, links))
+    check("print complete: no such button, the other stays",
+          "mute_print" not in off.url and "u1.example.com" in off.url
+          and not any("mute" in u for _t, u in after) and after,
+          (off.url, after))
+
 
 async def main():
     tp.reset_world()
@@ -253,6 +284,7 @@ async def main():
         await test_custom_names()
         await test_export()
         await test_clock()
+        await test_mute_button()
     finally:
         shutil.rmtree(tp.WORK, ignore_errors=True)
 
