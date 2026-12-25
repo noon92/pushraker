@@ -265,6 +265,40 @@ printer.heater_bed.temperature < 40 and not printer.heater_bed.target
 job.progress >= 90 and job.filaments.count > 1
 ```
 
+#### Something that lasts: `for 3 minutes`
+
+A condition checked every 5 seconds can end with how long it has to stay
+true before the notification is sent. This one is sent when the chamber
+of a Snapmaker U1 has been above 60 °C for 3 minutes:
+
+```jinja
+printer["temperature_sensor cavity"].temperature > 60 for 3 minutes
+```
+
+- Write `for`, a number, and `seconds`, `minutes` or `hours`, from 1
+  second to 24 hours.
+- For several conditions together, use brackets. In the first line
+  below, both have to be true for 10 minutes. In the second, only the
+  temperature does.
+
+```jinja
+(job.state == "paused" and printer.heater_bed.target > 0) for 10 minutes
+job.state == "printing" and (printer.heater_bed.temperature < 50 for 2 minutes)
+```
+
+- If the condition is false at one of the checks, even briefly, the time
+  starts again from zero. If a temperature goes back and forth around
+  your limit, choose a limit a little lower or higher.
+- The time also starts again when Pushraker restarts, when you change
+  **When**, and when the printer hasn't answered for a while (15 seconds
+  to a minute, depending on the time you wrote).
+- The notification is sent once. It can be sent again after the
+  condition has been false and then true for the whole time again.
+  **Send** can limit that further, for example to once per print job.
+- `for 3 minutes` works only in **When**, with **every 5 seconds**
+  chosen beside it. Under the field, **State** shows how long the
+  condition of a saved notification has been true.
+
 Three examples of conditions checked at an event: every 5th layer (at
 each layer change), a tool change to a toolhead loaded with TPU (at
 each tool change), and a console message that contains "Probe" (at each

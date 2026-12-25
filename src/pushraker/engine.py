@@ -13,9 +13,18 @@ event, machine) and a few filters of pushraker's own.
 A missing value reads "n/a" and is false in an {% if %}. A line holding only
 {% %} tags leaves nothing behind (no blank line from a false if); blank
 lines written in the template stay.
+
+A custom notification's When can also say how long something has to stay
+true, which stock Jinja can't:
+
+    printer.heater_bed.temperature > 60 for 3 minutes
+    (job.state == "paused" and job.progress > 50) for 10 minutes
+
+(_Parser reads it, Holds keeps the time.)
 """
 
 import functools
+import math
 import re
 import string
 import sys
@@ -28,6 +37,8 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, \
 import jinja2
 import jinja2.compiler
 from jinja2 import nodes
+from jinja2.lexer import Token, TokenStream
+from jinja2.parser import Parser
 from jinja2.sandbox import SandboxedEnvironment
 from jinja2.utils import Namespace
 
@@ -727,6 +738,176 @@ class _Buffer(list):     # type: ignore[type-arg]
             self.append(piece)
 
 
+# ---- "for 3 minutes" -------------------------------------------------------
+
+HOLD_TEST = "held for"      # (the space: no template can name it itself)
+HOLDS = "held for"          # a render's Holds look, among its context
+HOLD_UNITS = {
+    1.: ("second", "seconds", "sec", "secs", "s"),
+    60.: ("minute", "minutes", "min", "mins", "m"),
+    3600.: ("hour", "hours", "hr", "hrs", "h")}
+HOLD_MAX = 24 * 3600.
+_HOLD_SECONDS = {word: n for n, words in HOLD_UNITS.items()
+                 for word in words}
+
+
+def _hold_tokens(stream: Iterator[Token]) -> Iterator[Token]:
+    """The "for" before a number is a token of its own kind, "for": as a
+    plain name, "x is defined for 3 minutes" would be read as a test
+    "defined" given a value called "for"."""
+    held: Optional[Token] = None
+    for token in stream:
+        if held is not None:
+            yield Token(held.lineno, "for", held.value) \
+                if token.type in ("integer", "float") else held
+            held = None
+        if token.test("name:for"):
+            held = token
+        else:
+            yield token
+    if held is not None:
+        yield held
+
+
+class _Parser(Parser):
+    """Jinja's, with "<condition> for <number> <seconds, minutes or
+    hours>". It belongs to the comparison (or the not) before it, or to
+    what is in brackets before it. After an "and" or "or" without brackets
+    it could mean the last part or all of them: that is refused.
+
+    Each one also goes to the top of the template, so that it is looked at
+    every time: Jinja leaves out the rest of "a and b" when a is false, and
+    the time b has been true would be lost."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.stream = TokenStream(_hold_tokens(iter(self.stream)),
+                                  self.name, self.filename)
+        self.holds: List[nodes.Test] = []
+        # At this level of brackets: whether a part before had no time of
+        # its own, and whether a "not" is being read
+        self._loose = self._in_not = False
+
+    def parse(self) -> nodes.Template:
+        tree = super().parse()
+        if self.holds:
+            tree.body[:0] = [nodes.ExprStmt(h, lineno=h.lineno)
+                             for h in self.holds]
+            tree.set_environment(self.environment)
+        return tree
+
+    def parse_or(self) -> nodes.Expr:
+        # (where every expression begins, one in brackets too)
+        was = self._loose, self._in_not
+        self._loose = self._in_not = False
+        try:
+            return super().parse_or()
+        finally:
+            self._loose, self._in_not = was
+
+    def parse_not(self) -> nodes.Expr:
+        if self._in_not:
+            return super().parse_not()
+        self._in_not = True
+        try:
+            node = super().parse_not()
+        finally:
+            self._in_not = False
+        if not self.stream.current.test_any("for", "name:for"):
+            self._loose = True
+            return node
+        line = next(self.stream).lineno
+        number, unit = self.stream.current, self.stream.look()
+        n = _HOLD_SECONDS.get(str(unit.value).lower()) \
+            if unit.type == "name" else None
+        if number.type not in ("integer", "float") or n is None:
+            self.fail(i18n.t("srv.tmpl.hold_how"), line)
+        if self._loose:
+            self.fail(i18n.t("srv.tmpl.hold_brackets"), line)
+        seconds = float(number.value) * n
+        if not 1 <= seconds <= HOLD_MAX:
+            self.fail(i18n.t("srv.tmpl.hold_range"), line)
+        next(self.stream)
+        next(self.stream)
+        node = nodes.Test(node, HOLD_TEST, [
+            nodes.Const(len(self.holds), lineno=line),
+            nodes.Const(seconds, lineno=line),
+            nodes.Const(f"{number.value:g} {unit.value}", lineno=line)],
+            [], None, None, lineno=line)
+        self.holds.append(node)
+        return node
+
+    def parse_primary(self, *args: Any, **kwargs: Any) -> nodes.Expr:
+        # (what it's given differs by Jinja's version)
+        if self.stream.current.test("for"):
+            self.fail(i18n.t("srv.tmpl.hold_empty"),
+                      self.stream.current.lineno)
+        return super().parse_primary(*args, **kwargs)
+
+
+def _held(value: Any, index: int, seconds: float, label: str) -> bool:
+    look = getattr(_RUN, "holds", None)
+    if look is None:
+        raise TemplateError(i18n.t("srv.tmpl.hold_only_when"))
+    return look.held(index, bool(value), seconds)
+
+
+class HoldsLook:
+    """One look at a When: what Holds takes over once it went well."""
+
+    def __init__(self, holds: "Holds", now: float) -> None:
+        self.now = now
+        self._was, self._at = holds.since, holds.at
+        self.since: Dict[int, float] = {}
+        self.seconds: Dict[int, float] = {}
+
+    def held(self, index: int, true: bool, seconds: float) -> bool:
+        self.seconds[index] = seconds
+        if not true:
+            self.since.pop(index, None)
+            return False
+        since = self._was.get(index, self.now)
+        if since != -math.inf and self._at is not None and \
+                self.now - self._at > Holds.gap(seconds):
+            since = self.now        # not looked at for too long
+        done = self.now - since >= seconds
+        self.since[index] = -math.inf if done else since
+        return done
+
+
+class Holds:
+    """How long each "for 3 minutes" of one When has been true, by the
+    clock given to look(). One that has been true for its time stays so
+    until it's false (its start is then -inf), also when nobody could look
+    for a while: that isn't news again."""
+
+    def __init__(self, when: str, done: Sequence[int] = ()) -> None:
+        self.when = when
+        self.at: Optional[float] = None         # the last look
+        self.since: Dict[int, float] = {i: -math.inf for i in done}
+        self.seconds: Dict[int, float] = {}
+
+    @staticmethod
+    def gap(seconds: float) -> float:
+        """The longest nobody may have looked for the time to go on."""
+        return max(15., min(60., seconds / 2.))
+
+    def look(self, now: float) -> HoldsLook:
+        return HoldsLook(self, now)
+
+    def take(self, look: HoldsLook) -> None:
+        self.at, self.since, self.seconds = \
+            look.now, look.since, look.seconds
+
+    def done(self) -> List[int]:
+        return sorted(i for i, t in self.since.items() if t == -math.inf)
+
+    def due(self) -> Optional[float]:
+        """When the next one has been true for its time, if it stays so."""
+        return min((t + self.seconds[i] for i, t in self.since.items()
+                    if t != -math.inf and i in self.seconds), default=None)
+
+
 class _Sandbox(SandboxedEnvironment):
     """Jinja's sandbox (no _attributes, no unsafe callables, str.format
     checked), with limits on what a template can make: range() up to
@@ -736,6 +917,10 @@ class _Sandbox(SandboxedEnvironment):
     MAX_WIDTH. Other numbers passed to a call are free (a timestamp)."""
     intercepted_binops = frozenset(["**", "*", "%", "+"])
     code_generator_class = _CodeGenerator
+
+    def _parse(self, source: str, name: Optional[str],
+               filename: Optional[str]) -> nodes.Template:
+        return _Parser(self, source, name, filename).parse()
 
     @staticmethod
     def concat(parts: Any) -> str:
@@ -1087,6 +1272,7 @@ def _ticked(f: Callable[..., Any]) -> Callable[..., Any]:
     return run
 
 
+ENV.tests[HOLD_TEST] = _held
 # (a test runs once per item under |select and |reject: each a look at
 # the time, or a hundred thousand slow ones ran on unseen)
 for _name in list(ENV.tests):
@@ -1126,12 +1312,41 @@ def placeholders(text: str) -> List[str]:
             for m in RX_PLACEHOLDER.finditer(tag)]
 
 
-def check(text: str) -> Optional[str]:
-    """None, or what's wrong with a template (for the page and on save)."""
+# (a quick look first: nearly no template has one)
+_RX_HOLD = re.compile(r"\bfor\s+[\d.]")
+
+
+def holds(text: str) -> List[Tuple[float, str]]:
+    """Each "for 3 minutes" of a template, in order: its seconds, and as
+    it is written ("3 minutes")."""
+    return list(_holds(text)) if _RX_HOLD.search(text or "") else []
+
+
+@functools.lru_cache(maxsize=256)
+def _holds(text: str) -> Tuple[Tuple[float, str], ...]:
+    try:
+        tree = ENV.parse(_tag_lines(text))
+    except jinja2.TemplateSyntaxError:
+        return ()
+    found = {}
+    for t in tree.find_all(nodes.Test):
+        if t.name == HOLD_TEST:
+            index, seconds, label = (a.value for a in t.args)
+            found[index] = (seconds, label)
+    return tuple(found[i] for i in sorted(found))
+
+
+def check(text: str, evaluate: str = "") -> Optional[str]:
+    """None, or what's wrong with a template (for the page and on save).
+    evaluate: a custom notification's When, and when it's evaluated: only
+    one looked at every few seconds (poll) can say "for 3 minutes"."""
     try:
         compile_template(text)
     except TemplateError as e:
         return str(e)
+    if evaluate != "poll" and holds(text):
+        return i18n.t("srv.tmpl.hold_poll" if evaluate
+                      else "srv.tmpl.hold_only_when")
     return None
 
 
@@ -1184,11 +1399,16 @@ def render_vars(text: str, context: Dict[str, Any],
                 ) -> Tuple[str, Dict[str, Any]]:
     """The template's text, and the variables it set at its top level
     ({% set priority = "max" %}, also inside an if). Raises TemplateError
-    on a mistake; TemplateTimeout when it runs past `seconds`."""
+    on a mistake; TemplateTimeout when it runs past `seconds`.
+    context[HOLDS]: the look at a When's times (HoldsLook)."""
     tpl = compile_template(text)
+    look = context.get(HOLDS)
+    if look is None and holds(text):
+        raise TemplateError(i18n.t("srv.tmpl.hold_only_when"))
     # A template can change lists and dicts: its own copy of the values
     given: Set[int] = set()
-    ctx = tpl.new_context({k: _own(v, given) for k, v in context.items()})
+    ctx = tpl.new_context({k: _own(v, given) for k, v in context.items()
+                           if k != HOLDS})
     was_given = getattr(_RUN, "given", ())
     _RUN.given = given
     before = sys.gettrace()
@@ -1198,6 +1418,8 @@ def render_vars(text: str, context: Dict[str, Any],
     _RUN.built = 0
     was_looks = getattr(_RUN, "looks", 0)
     _RUN.looks = 0
+    was_holds = getattr(_RUN, "holds", None)
+    _RUN.holds = look
     sys.settrace(_deadline_tracer())
     try:
         out: List[str] = []
@@ -1227,6 +1449,7 @@ def render_vars(text: str, context: Dict[str, Any],
         _RUN.deadline = was
         _RUN.built = was_built
         _RUN.looks = was_looks
+        _RUN.holds = was_holds
         _RUN.given = was_given
     # (read as settings of the notification afterwards: priority,
     # topic... Short things: a list of lists of lists the template kept
@@ -1281,6 +1504,8 @@ def _chains(text: str) -> Tuple[Tuple[str, Tuple[str, ...]], ...]:
     seen: Set[int] = set()
 
     def walk(node: nodes.Node) -> None:
+        if isinstance(node, nodes.ExprStmt):
+            return          # (a "for 3 minutes" again: _Parser.parse)
         if isinstance(node, (nodes.Getattr, nodes.Getitem)) and \
                 id(node) not in seen:
             path: List[str] = []

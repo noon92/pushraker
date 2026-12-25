@@ -5685,6 +5685,27 @@ msgctxt "edit.js1.set.tip"
 msgid "Settings a template can change for its own notification. Click one to add the line, then change the value."
 msgstr "ghuHmoHwI'DajvaD SeHlaw choHlaHbogh chovnatlh. mu'tlhegh DachelmeH wa' yI'uy, ghIq De' yIchoH."
 
+#. Notification editor, the list of objects: a heading: over "for 3 minutes", which a condition can end with.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.js1.hold.name"
+msgid "How long"
+msgstr "poH"
+
+#. Notification editor, the list of objects: beside "for 3 minutes": the only field it works in. When is that field's name (edit.when).
+# Machine translated.
+#, fuzzy
+msgctxt "edit.js1.hold.hint"
+msgid "in When"
+msgstr "When neH"
+
+#. Notification editor, the list of objects: the ? tooltip beside "for 3 minutes". Everything after a colon and the words seconds and hours are typed in English: don't translate them.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.js1.hold.tip"
+msgid "Sent once the condition has stayed true that long: printer.heater_bed.temperature > 60 for 3 minutes. Also with seconds or hours. For several conditions, use brackets: (… and …) for 10 minutes."
+msgstr "poH naQ teHtaHchugh ghu', ngeHlu': printer.heater_bed.temperature > 60 for 3 minutes. seconds, hours je lo'laH. law'chugh ghu', brackets yIlo': (… and …) for 10 minutes."
+
 #. Notification editor, the list of objects: the ? tooltip beside "priority". min, low, default, high and max are typed as they are: don't translate them.
 # Machine translated.
 #, fuzzy
@@ -5971,6 +5992,34 @@ msgstr "teH"
 msgctxt "edit.js1.state_false"
 msgid "False"
 msgstr "teHbe'"
+
+#. Notification editor, under When: one "for 3 minutes" of the condition. {time}: "3 minutes", as it was typed. What must be true that long isn't at this moment.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.js1.hold.no"
+msgid "for {time}: not true now"
+msgstr "for {time}: DaH teHbe'"
+
+#. Notification editor, under When: one "for 3 minutes" of the condition. {time}: "3 minutes", as it was typed. It is true at this moment; the time starts once the notification is saved.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.js1.hold.new"
+msgid "for {time}: true now, counted from when you save"
+msgstr "for {time}: DaH teH; bIchoqDI' poH togh"
+
+#. Notification editor, under When: one "for 3 minutes" of the condition. {time}: "3 minutes", as it was typed. {so_far}: how long it has been true, "45s" or "2m".
+# Machine translated.
+#, fuzzy
+msgctxt "edit.js1.hold.so_far"
+msgid "for {time}: true for {so_far} so far"
+msgstr "for {time}: {so_far} teHtaH"
+
+#. Notification editor, under When: one "for 3 minutes" of the condition. {time}: "3 minutes", as it was typed. It has been true for at least that long.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.js1.hold.done"
+msgid "for {time}: true"
+msgstr "for {time}: teH"
 
 #. Notification editor: in place of the preview. {error}: why.
 # Machine translated.
@@ -18248,6 +18297,48 @@ msgstr "laDlu'meH tlhoy Saw' qoDDaq qoD"
 msgctxt "srv.tmpl.long"
 msgid "longer than {max} characters"
 msgstr "{max} ngutlh juS"
+
+#. A mistake in a notification's template, shown in the notification editor: there is no number and unit after the word for, as in "x > 60 for 3 minutes". for, seconds, minutes and hours are typed in English: don't translate them.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tmpl.hold_how"
+msgid "after “for”, write how long: for 3 minutes (or seconds, or hours)"
+msgstr "“for” qaSpu'DI', poH yIghItlh: for 3 minutes (pagh seconds, pagh hours)"
+
+#. A mistake in a notification's template, shown in the notification editor: it isn't clear what the time belongs to. and, or, for and minutes are typed in English: don't translate them.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tmpl.hold_brackets"
+msgid "with “and” or “or”, put what has to last in brackets: (… and …) for 3 minutes"
+msgstr "“and” “or” joq Dalo'chugh, brackets yIlo': (… and …) for 3 minutes"
+
+#. A mistake in a notification's template, shown in the notification editor: the time is too short or too long. for is typed in English: don't translate it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tmpl.hold_range"
+msgid "after “for”: from 1 second to 24 hours"
+msgstr "“for” qaSpu'DI': wa' lup, cha'maH loS rep je joj"
+
+#. A mistake in a notification's template, shown in the notification editor: nothing is compared before the time, as in "x > for 3 minutes". for is typed in English: don't translate it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tmpl.hold_empty"
+msgid "the condition before “for” isn't finished"
+msgstr "“for” tlhopDaq naQbe' ghu'"
+
+#. A mistake in a notification's template, shown in the notification editor: a time was written in the wrong field. for 3 minutes is typed in English: don't translate it. When is the field's name (edit.when).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tmpl.hold_only_when"
+msgid "“for 3 minutes” works only in When, not in a title or contents"
+msgstr "When neH “for 3 minutes” lo'lu'; pong, ghItlh joq lo'be'lu'"
+
+#. A mistake in a notification's template, shown in the notification editor: a time was written in a condition that is evaluated at an event. for 3 minutes is typed in English: don't translate it. every 5 seconds is the first choice in the drop-down (edit.when.poll).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tmpl.hold_poll"
+msgid "“for 3 minutes” works only with “every 5 seconds” beside When"
+msgstr "When retlhDaq “every 5 seconds” wIvlu'chugh neH “for 3 minutes” lo'lu'"
 
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: in place of a kind of computer (64-bit ARM).
 # Machine translated.
