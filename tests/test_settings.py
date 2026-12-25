@@ -2444,7 +2444,7 @@ NO_PART = {
 GENERAL = {"format", "enabled", "remote_host", "camera", "camera_none",
            "name", "timezone", "browser_timezone", "console",
            "external_gcode", "history_enabled", "mainsail_link", "countdown",
-           "picture_light", "macros_update", "mute_codes",
+            "picture_light", "macros_update", "mute_codes", "reminders",
            "time_left", "dest_channels", "system_channels"}
 NO_RESET = {k: "stays with the destinations it is for"
             for k in st.ASSIGNMENT_KEYS}
@@ -2502,6 +2502,8 @@ def everything_set():
         "dest_channels": {"d1": "mine", "d2": "b@example.com"},
         "system_channels": {"d1": "system", "d2": "c@example.com"},
         "plugin_links": {"afc": "http://10.0.0.9:7912"},
+        "reminders": [{"id": "abcd1234", "name": "Grease", "every": 300,
+                       "used": 12}],
         "custom": [dict(st.CUSTOM_DEFAULT, name="hot", when="1 > 0",
                         title="Hot", contents="Very", image="render",
                         camera="case", topic="own-topic", card=False,

@@ -4115,7 +4115,7 @@ border:1px solid #555;background:#1a1a1a;color:#e0e0e0;font-size:15px}
 button{margin-top:12px;width:100%;padding:9px;border:0;border-radius:6px;
 background:#2e7d32;color:#fff;font-size:15px;cursor:pointer}
 .err{color:#e57373;font-size:14px}</style></head><body>
-<form method="post"><h1>Pushraker</h1><!--err-->
+<form method="post" onsubmit="this.action=location.href"><h1>Pushraker</h1><!--err-->
 <input type="password" name="password" placeholder="[[t:login.password]]" autofocus
 autocomplete="current-password" aria-label="[[t:login.password.label]]">
 <button>[[t:login.go]]</button></form></body></html>"""
