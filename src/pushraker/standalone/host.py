@@ -537,11 +537,7 @@ class Host:
             # On the disk before it takes the old file's place: a power
             # cut otherwise left an empty file on some file systems, and
             # Pushraker didn't start again
-            f.flush()
-            try:
-                os.fsync(f.fileno())
-            except OSError:
-                pass
+            cfgmod._to_disk(f)
         # The last one that worked, to fall back on (_load)
         # (as private as the file itself: it holds the same keys)
         try:
@@ -3257,7 +3253,10 @@ class Host:
         n = tailscale.SITE_FIRST + secrets.randbelow(
             tailscale.SITE_MAX - tailscale.SITE_FIRST + 1)
         self.conf["tailscale_site"] = n
-        self.save()
+        try:
+            self.save()
+        except OSError:
+            pass            # (at a start: run() says it; the next save has it)
         return n
 
     def ts_chosen(self, pid: str) -> bool:
@@ -3794,7 +3793,13 @@ def run(data_dir: str, port: Optional[int] = None,
     resources.lean_malloc()
     hostlog.setup(data_dir)
     host = Host(data_dir, port)
-    host.save()
+    try:
+        host.save()
+    except OSError as e:
+        # A full or read-only disk: every printer's notifications still go
+        # out with the settings that are there
+        log.error("[pushraker] %s can't be written (%s): started with the "
+                  "settings as they are", host.path, e)
     host.bind = bind
 
     async def main() -> None:
