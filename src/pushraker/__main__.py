@@ -618,6 +618,9 @@ def cmd_standalone(argv: List[str]) -> int:
     p.add_argument("--bind", default="0.0.0.0",
                    help="the address to listen on (default every one)")
     a = p.parse_args(argv)
+    # In Docker: as the data folder's owner, not as root (owner.py)
+    from .standalone import owner
+    owner.become(a.data, a.port)
     try:
         from .standalone import host
     except ImportError as e:

@@ -12,6 +12,8 @@ went wrong. On test_pushraker.py's stand-in Moonraker.
 import asyncio
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import types
@@ -307,8 +309,105 @@ def test_workflows():
           "need first", not bare, bare)
 
 
+def test_docker_user():
+    print("In Docker: as the data folder's owner, never locked out of it")
+    from pushraker.standalone import owner
+    old = {k: os.environ.get(k) for k in (
+        "PUSHRAKER_DOCKER", "PUSHRAKER_TAILSCALE_SOCKET")}
+    real_euid, real_ts = os.geteuid, owner.TAILSCALE
+    # (a folder of its own that another user can get to)
+    base = tempfile.mkdtemp(prefix="pushraker_owner_")
+    os.chmod(base, 0o755)
+    data = os.path.join(base, "data")
+    os.makedirs(os.path.join(data, "printers", "a"))
+    for name in ("host.json", os.path.join("printers", "a", "x.conf")):
+        with open(os.path.join(data, name), "w") as f:
+            f.write("x")
+    root = real_euid() == 0
+    mine = os.stat(data)
+
+    def give(path, uid):
+        for d, _dirs, files in os.walk(path):
+            os.chown(d, uid, uid)
+            for f in files:
+                os.chown(os.path.join(d, f), uid, uid)
+    try:
+        owner.TAILSCALE = os.path.join(data, "no-such-socket")
+        os.environ.pop("PUSHRAKER_DOCKER", None)
+        os.geteuid = lambda: 0
+        check("not in Docker: nothing changes", owner.owner(data) is None)
+        os.environ["PUSHRAKER_DOCKER"] = "1"
+        os.geteuid = lambda: 1000
+        check("docker run --user: that user, nothing changes",
+              owner.owner(data) is None)
+        os.geteuid = lambda: 0
+        if root:
+            check("an install from before (the folder and its files are "
+                  "root's): root, as before", owner.owner(data) is None)
+            give(data, 4665)
+            check("a new install (all of it the image's user's): that "
+                  "user", owner.owner(data) == (4665, 4665),
+                  owner.owner(data))
+            check("...but root when given a port only root may listen "
+                  "on", owner.owner(data, 80) is None
+                  and owner.owner(data, 8080) == (4665, 4665))
+            os.chown(os.path.join(data, "printers", "a", "x.conf"), 0, 0)
+            check("one file in it is root's (it couldn't be written): "
+                  "root", owner.owner(data) is None)
+            give(data, 4665)
+            os.chown(data, 0, 0)
+            check("the folder itself is root's: root",
+                  owner.owner(data) is None)
+            give(data, 4665)
+            owner.TAILSCALE = os.path.join(data, "host.json")
+            check("Tailscale's socket is there (its routes are root's to "
+                  "add): root", owner.owner(data) is None)
+            owner.TAILSCALE = os.path.join(data, "no-such-socket")
+            # For real, in a process of its own: it can write afterwards
+            code = ("import os, sys; sys.path.insert(0, sys.argv[2]); "
+                    "from pushraker.standalone import owner; "
+                    "print(owner.become(sys.argv[1]), os.geteuid(), "
+                    "os.getgroups()); "
+                    "open(os.path.join(sys.argv[1], 'new'), 'w').close(); "
+                    "print(os.stat(os.path.join(sys.argv[1], 'new')).st_uid)")
+            out = subprocess.run(
+                [sys.executable, "-c", code, data,
+                 os.path.join(HERE, "..", "src")],
+                capture_output=True, text=True, env=dict(
+                    os.environ, PUSHRAKER_TAILSCALE_SOCKET=owner.TAILSCALE))
+            check("...it becomes that user, with no other groups, and "
+                  "writes its files", out.stdout.split("\n")[:2]
+                  == ["4665 4665 []", "4665"], (out.stdout, out.stderr))
+        else:
+            check("a folder that is somebody's, all of it: that user",
+                  owner.owner(data) == (mine.st_uid, mine.st_gid),
+                  owner.owner(data))
+            os.geteuid = real_euid
+            check("...and where Pushraker isn't root, nothing is tried",
+                  owner.become(data) is None)
+        os.geteuid = lambda: 0
+        check("a folder that isn't there: nothing changes",
+              owner.owner(os.path.join(data, "nope")) is None)
+    finally:
+        os.geteuid, owner.TAILSCALE = real_euid, real_ts
+        shutil.rmtree(base, ignore_errors=True)
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    with open(os.path.join(HERE, "..", "Dockerfile")) as f:
+        text = f.read()
+    check("the image has the user, /data is that user's before it becomes "
+          "a volume, and it starts as root to decide",
+          "useradd" in text and "chown pushraker:pushraker /data" in text
+          and text.index("chown pushraker") < text.index("VOLUME /data")
+          and "\nUSER " not in text, text)
+
+
 async def main():
     test_workflows()
+    test_docker_user()
     await test_file_sets_no_topic()
     await test_other_sites_page()
     print(f"\n{_passes} passed, {_failures} failed")
