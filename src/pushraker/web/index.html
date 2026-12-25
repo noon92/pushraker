@@ -1193,9 +1193,9 @@
         <div class="nt-section">[[t:gen.incoming]]<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/incoming.md#incoming-webhooks" target="_blank" rel="noopener">[[t:gen.incoming.guide]]</a></div>
         <div class="nt-ext" id="nt-ext">
             <label class="nt-chk"><input type="checkbox" id="nt-ext-gcode" checked> [[t:gen.incoming.gcode]] <button type="button" class="nt-i pr-info" data-info='[[t:gen.incoming.gcode.tip]]' aria-label="[[t:gen.incoming.gcode.about]]">?</button></label>
-            <div class="nt-ext-lbl">[[t:gen.incoming.hooks]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.incoming.hooks.tip]]" aria-label="[[t:gen.incoming.hooks.about]]">?</button></div>
+            <div class="nt-ext-lbl"><span id="nt-hook-lbl">[[t:gen.incoming.hooks]]</span> <button type="button" class="nt-i pr-info" data-info="[[t:gen.incoming.hooks.tip]]" aria-label="[[t:gen.incoming.hooks.about]]">?</button></div>
             <div id="nt-hooks"></div>
-            <div class="nt-hook-add"><input class="nt-input" id="nt-hook-name" type="text" maxlength="40" placeholder="[[t:gen.incoming.name_example]]"> <button type="button" class="btn btn-secondary nt-hook-btn" id="nt-hook-addbtn">[[t:gen.incoming.add]]</button></div>
+            <div class="nt-hook-add"><input class="nt-input" id="nt-hook-name" aria-labelledby="nt-hook-lbl" type="text" maxlength="40" placeholder="[[t:gen.incoming.name_example]]"> <button type="button" class="btn btn-secondary nt-hook-btn" id="nt-hook-addbtn">[[t:gen.incoming.add]]</button></div>
             <div class="nt-hook-msg" id="nt-hook-msg"></div>
             <a class="nt-ext-row" href="#" id="nt-ext-row">[[t:gen.incoming.configure]]</a>
         </div>
@@ -1603,8 +1603,8 @@
         <div class="nt-section px-sub">[[t:plug.plugins]]</div>
         <a class="tb-guide" id="px-guide" href="https://github.com/noon92/pushraker/blob/main/docs/plugins.md" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>[[t:plug.start.title]]</b></span><span class="tb-go">[[t:plug.start.guide]] ›</span></a>
         <div id="px-list"><div class="px-empty">[[t:plug.loading]]</div></div>
-        <div class="nt-section" style="margin-top:24px">[[t:plug.third]]</div>
-        <div class="nt-hook-add px-add-row"><input class="nt-input" id="px-url" type="url" placeholder="https://github.com/someone/their-plugin"> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-add">[[t:plug.third.add]]</button> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-up" title="[[t:plug.third.upload.title]]">[[t:plug.third.upload]]</button><input type="file" id="px-file" accept=".zip,application/zip" hidden></div>
+        <div class="nt-section" id="px-url-lbl" style="margin-top:24px">[[t:plug.third]]</div>
+        <div class="nt-hook-add px-add-row"><input class="nt-input" id="px-url" aria-labelledby="px-url-lbl" type="url" placeholder="https://github.com/someone/their-plugin"> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-add">[[t:plug.third.add]]</button> <button type="button" class="btn btn-secondary nt-hook-btn" id="px-up" title="[[t:plug.third.upload.title]]">[[t:plug.third.upload]]</button><input type="file" id="px-file" accept=".zip,application/zip" hidden></div>
         <div class="px-warn" style="margin-top:10px">[[t:plug.third.trust]]</div>
         <div class="nt-hook-msg" id="px-msg"></div>
         <div class="nt-section px-sub">[[t:plug.harnesses]]</div>
@@ -1615,7 +1615,7 @@
 </div>
 </div>
 
-<div class="pr-error" id="pr-error" style="display:none"></div>
+<div class="pr-error" id="pr-error" role="alert" style="display:none"></div>
 <div class="nt-public" id="nt-stored-error" style="display:none; margin: 0 0 12px"></div>
 <div class="pr-actions">
     <div class="pr-off-all" id="pr-off-all" style="display:none"><span id="pr-off-text">[[t:save.disabled]]</span><a id="pr-enable" role="button" tabindex="0">[[t:save.disabled.enable]]</a></div>
@@ -1724,16 +1724,16 @@
                 <div class="pr-lbl">[[t:edit.name]] <button type="button" class="nt-i pr-info" id="pr-name-i" data-info="" data-guide="pushraker-values" aria-label="[[t:edit.name.about]]">?</button></div>
                 <label class="pr-prefixed" id="pr-cname-wrap"><span class="pr-prefix">pushraker.</span><input id="pr-cname" spellcheck="false" autocomplete="off" maxlength="32" placeholder="benchy_detected" aria-label="[[t:edit.name.box]]"></label>
                 <div class="pr-custom" id="pr-custom" style="display:none">
-                    <div class="pr-lbl pr-whenlbl">[[t:edit.when]]&nbsp;<select id="pr-check"><option value="poll">[[t:edit.when.poll]]</option><option value="layer">[[t:edit.when.layer]]</option><option value="tool">[[t:edit.when.tool]]</option><option value="object">[[t:edit.when.object]]</option><option value="excluded">[[t:edit.when.excluded]]</option><option value="progress">[[t:edit.when.progress]]</option><option value="console">[[t:edit.when.console]]</option></select>) <button type="button" class="nt-i pr-info" id="pr-when-i" data-info="[[t:edit.when.tip]]" data-guide="custom-notifications" aria-label="[[t:edit.when.about]]">?</button></div>
-                    <textarea class="nt-input" id="pr-when" rows="2" spellcheck="false" autocomplete="off"></textarea>
+                    <div class="pr-lbl pr-whenlbl" id="pr-when-lbl">[[t:edit.when]]&nbsp;<select id="pr-check" aria-labelledby="pr-when-lbl"><option value="poll">[[t:edit.when.poll]]</option><option value="layer">[[t:edit.when.layer]]</option><option value="tool">[[t:edit.when.tool]]</option><option value="object">[[t:edit.when.object]]</option><option value="excluded">[[t:edit.when.excluded]]</option><option value="progress">[[t:edit.when.progress]]</option><option value="console">[[t:edit.when.console]]</option></select>) <button type="button" class="nt-i pr-info" id="pr-when-i" data-info="[[t:edit.when.tip]]" data-guide="custom-notifications" aria-label="[[t:edit.when.about]]">?</button></div>
+                    <textarea class="nt-input" id="pr-when" aria-labelledby="pr-when-lbl" rows="2" spellcheck="false" autocomplete="off"></textarea>
                     <div id="pr-cm-when"></div>
                     <div class="pr-now" id="pr-now"></div>
-                    <div class="pr-repeat"><span>[[t:edit.repeat]]</span><select id="pr-repeat"><option value="change">[[t:edit.repeat.change]]</option><option value="job">[[t:edit.repeat.job]]</option><option value="job_pause">[[t:edit.repeat.job_pause]]</option><option value="minutes">[[t:edit.repeat.minutes]]</option></select><span id="pr-rmin-wrap"># = <input type="number" id="pr-rmin" min="1" max="1440" inputmode="numeric"></span></div>
+                    <div class="pr-repeat"><span id="pr-repeat-lbl">[[t:edit.repeat]]</span><select id="pr-repeat" aria-labelledby="pr-repeat-lbl"><option value="change">[[t:edit.repeat.change]]</option><option value="job">[[t:edit.repeat.job]]</option><option value="job_pause">[[t:edit.repeat.job_pause]]</option><option value="minutes">[[t:edit.repeat.minutes]]</option></select><span id="pr-rmin-wrap"># = <input type="number" id="pr-rmin" aria-labelledby="pr-repeat-lbl pr-repeat" min="1" max="1440" inputmode="numeric"></span></div>
                 </div>
-                <div class="pr-lbl">[[t:edit.title]]</div>
-                <textarea class="nt-input pr-code" id="pr-t-title" rows="1" spellcheck="false" autocomplete="off"></textarea>
-                <div class="pr-lblrow"><div class="pr-lbl">[[t:edit.contents]]</div><span class="pr-lbltools"><button type="button" class="pr-objbtn" id="pr-obj-open">[[t:edit.objects.open]]</button><span><span class="pr-rec" id="pr-cm-rec">[[t:edit.cm.recommended]] </span><button type="button" class="pr-link" id="pr-cm-link">[[t:edit.cm.install]]</button></span></span></div>
-                <textarea class="nt-input" id="pr-data-text" spellcheck="false" autocomplete="off"></textarea>
+                <div class="pr-lbl" id="pr-title-lbl">[[t:edit.title]]</div>
+                <textarea class="nt-input pr-code" id="pr-t-title" aria-labelledby="pr-title-lbl" rows="1" spellcheck="false" autocomplete="off"></textarea>
+                <div class="pr-lblrow"><div class="pr-lbl" id="pr-contents-lbl">[[t:edit.contents]]</div><span class="pr-lbltools"><button type="button" class="pr-objbtn" id="pr-obj-open">[[t:edit.objects.open]]</button><span><span class="pr-rec" id="pr-cm-rec">[[t:edit.cm.recommended]] </span><button type="button" class="pr-link" id="pr-cm-link">[[t:edit.cm.install]]</button></span></span></div>
+                <textarea class="nt-input" id="pr-data-text" aria-labelledby="pr-contents-lbl" spellcheck="false" autocomplete="off"></textarea>
                 <div id="pr-cm-host"></div>
                 <div class="pr-data-err" id="pr-data-err" style="display:none"></div>
             </div>
@@ -1766,19 +1766,19 @@
             </div>
             <div class="pr-topicwrap" id="pr-topicwrap">
                 <div class="pr-lbl"><span id="pr-topic-lbl">[[t:edit.topic]]</span> <button type="button" class="nt-i pr-info" id="pr-topic-info" data-info="" aria-label="[[t:edit.topic.about]]">?</button></div>
-                <input class="nt-input pr-code" id="pr-topic" maxlength="64" spellcheck="false" autocomplete="off">
+                <input class="nt-input pr-code" id="pr-topic" aria-labelledby="pr-topic-lbl" maxlength="64" spellcheck="false" autocomplete="off">
             </div>
             <div class="pr-priowrap" id="pr-priowrap">
-                <div class="pr-lbl"><span>[[t:edit.priority]]</span> <button type="button" class="nt-i pr-info" id="pr-prio-info" data-info="" aria-label="[[t:edit.priority.about]]">?</button></div>
-                <select class="nt-input" id="pr-prio"></select>
+                <div class="pr-lbl"><span id="pr-prio-lbl">[[t:edit.priority]]</span> <button type="button" class="nt-i pr-info" id="pr-prio-info" data-info="" aria-label="[[t:edit.priority.about]]">?</button></div>
+                <select class="nt-input" id="pr-prio" aria-labelledby="pr-prio-lbl"></select>
             </div>
             <div class="pr-cardwrap" id="pr-cardwrap">
                 <div class="pr-lbl"><span>[[t:edit.card]]</span> <button type="button" class="nt-i pr-info" id="pr-card-info" data-info="" data-img="card" aria-label="[[t:edit.card.about]]">?</button></div>
                 <label><input type="checkbox" id="pr-card"> [[t:edit.card.on]]</label>
             </div>
             <div class="pr-limitwrap">
-                <div class="pr-lbl"><span>[[t:edit.limit]]</span> <button type="button" class="nt-i pr-info" data-info="[[t:edit.limit.tip]]" aria-label="[[t:edit.limit.about]]">?</button></div>
-                <select class="nt-input" id="pr-limit"><option value="0">[[t:edit.limit.none]]</option><option value="1">[[t:edit.limit.1]]</option><option value="2">[[t:edit.limit.2]]</option><option value="3">[[t:edit.limit.3]]</option><option value="5">[[t:edit.limit.5]]</option><option value="10">[[t:edit.limit.10]]</option><option value="20">[[t:edit.limit.20]]</option><option value="30">[[t:edit.limit.30]]</option><option value="60">[[t:edit.limit.60]]</option></select>
+                <div class="pr-lbl"><span id="pr-limit-lbl">[[t:edit.limit]]</span> <button type="button" class="nt-i pr-info" data-info="[[t:edit.limit.tip]]" aria-label="[[t:edit.limit.about]]">?</button></div>
+                <select class="nt-input" id="pr-limit" aria-labelledby="pr-limit-lbl"><option value="0">[[t:edit.limit.none]]</option><option value="1">[[t:edit.limit.1]]</option><option value="2">[[t:edit.limit.2]]</option><option value="3">[[t:edit.limit.3]]</option><option value="5">[[t:edit.limit.5]]</option><option value="10">[[t:edit.limit.10]]</option><option value="20">[[t:edit.limit.20]]</option><option value="30">[[t:edit.limit.30]]</option><option value="60">[[t:edit.limit.60]]</option></select>
             </div>
             </div>
         </div>
@@ -2615,6 +2615,23 @@ window.Restore = {
         if (hooks === null) hookCall(); else drawHooks();
     }
 
+    // For a screen reader, by the words already beside them: a setting in a
+    // notification's row is named by its line, Edit and ✕ by the
+    // notification too
+    function nameRows(box) {
+        const id = (x, name) => x.id || (x.id = name);
+        box.querySelectorAll('tr').forEach(tr => {
+            const row = tr.dataset.row || (tr.dataset.crow ? 'c' + tr.dataset.crow : '');
+            if (!row) return;
+            const own = [...tr.querySelectorAll('.nt-name, .nt-name ~ select, .nt-icon + select')].map((x, i) => id(x, `nr-${row}-n${i}`));
+            tr.querySelectorAll('.nt-sub').forEach((line, i) => line.querySelectorAll('input, select').forEach(x => {
+                if (!x.labels.length && !x.hasAttribute('aria-label')) x.setAttribute('aria-labelledby', id(line, `nr-${row}-l${i}`));
+            }));
+            tr.querySelectorAll('.nt-icon + select, .nt-name ~ select').forEach(x => x.setAttribute('aria-labelledby', own.join(' ')));
+            tr.querySelectorAll('[data-tpl], [data-ctpl], [data-cdel], [data-cundo]').forEach((x, i) =>
+                x.setAttribute('aria-labelledby', [id(x, `nr-${row}-b${i}`), ...own].join(' ')));
+        });
+    }
     let hooksWired = false;
     function renderRows() {
         let group = null;
@@ -2731,6 +2748,8 @@ window.Restore = {
         else el('nt-rows').appendChild(flRow);
         wireEditButtons();
         wireTips(el('nt-rows'));
+        nameRows(el('nt-rows'));
+        nameRows(el('nt-prows'));
         updateRowDimming();
     }
 
@@ -2760,6 +2779,7 @@ window.Restore = {
         }).join('') + (customsKept().length < max
             ? '<tr class="nt-add"><td colspan="3"><button type="button" class="btn btn-secondary nt-data-btn" id="nt-add-custom">' + TH('custom.js1.add') + '</button> <button type="button" class="btn btn-secondary nt-data-btn" id="nt-import-custom">' + TH('custom.js1.import') + '</button></td></tr>' : '');
         const rows = el('nt-crows');
+        nameRows(rows);
         stFill(rows);
         rows.querySelectorAll('[data-ctpl]').forEach(b => { b.onclick = e => { e.preventDefault(); openEditor('custom:' + b.dataset.ctpl); }; });
         rows.querySelectorAll('[data-cdel]').forEach(b => { b.onclick = async e => { e.preventDefault(); await deleteCustom(customById(Number(b.dataset.cdel))); }; });
@@ -5251,6 +5271,8 @@ window.Restore = {
         ];
         whenView = new C.EditorView({ parent: el('pr-cm-when'), state: C.EditorState.create({ doc: el('pr-when').value, extensions: whenExt }) });
         whenView.pushrakerExt = whenExt;
+        cmView.contentDOM.setAttribute('aria-labelledby', 'pr-contents-lbl');
+        whenView.contentDOM.setAttribute('aria-labelledby', 'pr-when-lbl');
         el('pr-when').style.display = 'none';
     }
     function unmountEditor() {
