@@ -39,6 +39,10 @@ def check(name, ok, detail=""):
         print(f"  FAIL  {name}  {str(detail)[:600]}")
 
 
+# (tried on for minutes: test_destination_down_for_minutes)
+pn.SEND_LATER_FOR = 0.
+
+
 def mk(rids, values=None, **fake):
     """A component sending these notifications to one stand-in ntfy; its
     log."""
@@ -579,6 +583,79 @@ async def test_shutdown_off_error_on():
     await asyncio.sleep(.3)
     check("the print's Error is sent", len(log) == 1
           and "Error" in log[0]["title"], titles(log))
+
+
+class Hangs(tp.FakeService):
+    """A destination whose first send never ends."""
+    hung = False
+
+    async def async_notify(self, body, title, attach=None, notify_type=None):
+        if not self.hung:
+            self.hung = True
+            await asyncio.sleep(3600)
+        return await super().async_notify(body, title, attach, notify_type)
+
+
+async def test_send_never_ends():
+    print("A send that never ends")
+    tp.reset_world()
+    log = []
+    svc = Hangs(log, "ntfy")
+    server, c = tp.make({}, {r: [("ntfy", svc, False)]
+                             for r in ("complete", "error")})
+    was = pn.SEND_LIMIT, pn.SEND_RETRY_DELAYS
+    pn.SEND_LIMIT, pn.SEND_RETRY_DELAYS = .3, (.05, .05, .05, .05)
+    try:
+        one = asyncio.ensure_future(c._send("complete", "Complete", "x"))
+        await asyncio.sleep(.05)
+        two = asyncio.ensure_future(c._send("error", "Error", "x"))
+        got = await asyncio.wait_for(asyncio.gather(one, two), 10)
+    finally:
+        pn.SEND_LIMIT, pn.SEND_RETRY_DELAYS = was
+    check("given up as timed out and tried again; the fault after it "
+          "arrives too", got == [True, True] and len(titles(log)) == 2,
+          (got, log))
+    check("the destination isn't left busy",
+          all(g._busy is None for g in c._gates.values()),
+          [g._busy for g in c._gates.values()])
+
+
+async def test_destination_down_for_minutes():
+    print("A destination that is down for longer than the first minute's "
+          "attempts")
+    tp.reset_world()
+    log, elog = [], []
+    svc = tp.FakeService(log, "ntfy", fail=7)
+    other = tp.FakeService(elog, "telegram")
+    server, c = tp.make({}, {
+        "complete": [("ntfy", svc, False)],
+        "first_layer": [("ntfy", svc, False)],
+        "pushraker_error": [("telegram", other, False)]})
+    was = (pn.SEND_RETRY_DELAYS, pn.SEND_LATER_FOR, pn.SEND_LATER_EVERY,
+           pn.STATUS_EXPIRY)
+    pn.SEND_RETRY_DELAYS = (.02, .02, .02, .02)
+    pn.SEND_LATER_FOR, pn.SEND_LATER_EVERY, pn.STATUS_EXPIRY = 3., .2, 300.
+    try:
+        ok = await asyncio.wait_for(c._send("complete", "Complete", "x"), 20)
+        said = len(elog)
+        check("Print complete arrives once the destination is back",
+              ok and len(titles(log)) == 1 and len(log) == 8, (ok, len(log)))
+        check("meanwhile Pushraker errors said so through the others",
+              said == 1, elog)
+        log.clear()
+        svc.fail = 99
+        ok = await asyncio.wait_for(c._send("first_layer", "Layer", "x"), 20)
+        check("a notification that expires isn't tried for minutes",
+              not ok and len(log) == 5, (ok, len(log)))
+        log.clear()
+        t0 = time.monotonic()
+        ok = await asyncio.wait_for(c._send("complete", "Complete", "x"), 20)
+        took = time.monotonic() - t0
+        check("given up when the time is over", not ok and 2. < took < 6.,
+              (ok, took))
+    finally:
+        (pn.SEND_RETRY_DELAYS, pn.SEND_LATER_FOR, pn.SEND_LATER_EVERY,
+         pn.STATUS_EXPIRY) = was
 
 
 async def main():

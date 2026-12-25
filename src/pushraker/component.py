@@ -714,6 +714,16 @@ SEND_READ_TIMEOUT = 60.
 DRIVER_COOL = 10.
 # Apprise's default (4 s) is short for a slow or relayed connection
 SEND_CONNECT_TIMEOUT = 10.
+# One send to one server, at the very most: a server that sends a byte now
+# and then never trips the two above, and its destination's later
+# notifications, faults too, would wait behind it for ever
+SEND_LIMIT = SEND_CONNECT_TIMEOUT + SEND_READ_TIMEOUT + 30.
+# A notification that doesn't expire (EXPIRING_ROWS) and couldn't be sent
+# (its destination restarting, its name not found): tried again this often
+# for this long after it happened, whatever the cause but a wrong password.
+# Faults go ahead of it meanwhile
+SEND_LATER_EVERY = 60.
+SEND_LATER_FOR = INTERNET_WAIT
 # (power_loss_env_paths: printers.py)
 PL_WAIT_TIME = 60.
 BOOT_WINDOW = 600.
@@ -8017,7 +8027,12 @@ class PushNotifications:
         saying why, so the notification shows what went wrong."""
         if images is None:
             return None
-        tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+        try:
+            tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+        except OSError as e:
+            logging.warning("[pushraker] problem picture: %s",
+                            i18n.in_english(e))
+            return None
         try:
             return images.problem(i18n.t("srv.cmp.cam.title"), why,
                                   os.path.join(tmpdir, "snapshot.jpg"))
@@ -8032,10 +8047,13 @@ class PushNotifications:
         data, why = self._picture(url)
         if data is None:
             return None, why
-        tmpdir = tempfile.mkdtemp(prefix="pushraker_")
-        path = os.path.join(tmpdir, "snapshot.jpg")
-        with open(path, "wb") as f:
-            f.write(data)
+        try:
+            tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+            path = os.path.join(tmpdir, "snapshot.jpg")
+            with open(path, "wb") as f:
+                f.write(data)
+        except OSError as e:
+            return None, e.strerror or str(e)
         return path, ""
 
     async def _fetch_snapshot(self, quiet: bool = False,
@@ -9386,19 +9404,20 @@ class PushNotifications:
                 self.apprise_log.take(dest.channel, mine)
                 if (attempt < attempts - 1 and not refused) or path is None:
                     pictured = path is not None
-                    ok = await ap.async_notify(
-                        body=body, title=title, attach=path, notify_type=kind)
+                    ok = await self._notify(ap, body=body, title=title,
+                                            attach=path, notify_type=kind)
                 else:
                     pictured = False
                     if email_html is not None and email_html.is_page(body):
                         last = email_html.without_image(body)
                     else:
                         last = body + "\n" + i18n.t("srv.cmp.no_image")
-                    ok = await ap.async_notify(
-                        body=last, title=title, notify_type=kind)
+                    ok = await self._notify(ap, body=last, title=title,
+                                            notify_type=kind)
             finally:
                 t.gate.last_sent = time.monotonic()
                 await t.gate.release(t.ticket)
+            timed, ok = ok is None, bool(ok)
             if ok:
                 log.append([time.time(), f"Attempt {attempt + 1}: sent"
                             + ("" if pictured or path is None
@@ -9406,6 +9425,8 @@ class PushNotifications:
                 result.update(attempts=attempt + 1)
                 break
             cause = short_cause(self.apprise_log.take(dest.channel, mine))
+            if timed:
+                cause = "timed out"
             log.append([time.time(), f"Attempt {attempt + 1}: "
                         f"{cause or 'failed'}"])
             result.update(cause=cause, attempts=attempts)
@@ -9444,7 +9465,6 @@ class PushNotifications:
                     if attempt == attempts - 2 and path is not None
                     else "")
             attempt += 1
-        result.update(ok=bool(ok), picture=bool(ok) and pictured)
         if ok:
             logging.info("[pushraker] %s: sent", what)
         else:
@@ -9456,7 +9476,71 @@ class PushNotifications:
                     i18n.t("srv.cmp.unsent", title=repr(shown_title),
                            destination=dest.name or dest.channel),
                     result.get("cause") or "failed", dest, mine=True)
+            if not auth and rid not in EXPIRING_ROWS:
+                # Said (above, through the other destinations) and tried
+                # on: a destination that is back in a few minutes still
+                # gets it
+                ok = pictured = await self._attempts_later(
+                    what, dest, t, title, body, headers, path, kind, result)
+                pictured = pictured and path is not None
+        result.update(ok=bool(ok), picture=bool(ok) and pictured)
         return bool(ok)
+
+    @staticmethod
+    async def _notify(ap: Any, **kw: Any) -> Optional[bool]:
+        """One send through Apprise, SEND_LIMIT at most for each of its
+        servers. None: it never ended (the attempt failed, "timed out")."""
+        try:
+            return bool(await asyncio.wait_for(
+                ap.async_notify(**kw),
+                SEND_LIMIT * max(1, sum(1 for _ in ap))))
+        except asyncio.TimeoutError:
+            return None
+
+    async def _attempts_later(
+        self, what: str, dest: Destination, t: Ticket, title: str, body: str,
+        headers: Dict[str, str], path: Optional[str], kind: str,
+        result: Dict[str, Any]
+    ) -> bool:
+        """After the attempts of the first minute failed: one more every
+        SEND_LATER_EVERY until SEND_LATER_FOR after the notification
+        happened. Its ticket is kept, so the destination's notifications
+        arrive in their order; a fault goes ahead between attempts."""
+        log = result.setdefault("log", [])
+        n = int(result.get("attempts") or 0)
+        while time.monotonic() + SEND_LATER_EVERY <= \
+                t.created + SEND_LATER_FOR:
+            await asyncio.sleep(SEND_LATER_EVERY)
+            if getattr(self, "_closed", False):
+                return False
+            await t.gate.acquire(t.ticket)
+            try:
+                if dest.email:
+                    for srv in dest.ap:
+                        if hasattr(srv, "headers"):
+                            srv.headers = dict(headers)
+                mine = AppriseLog.tag(dest.ap)
+                self.apprise_log.take(dest.channel, mine)
+                ok = await self._notify(dest.ap, body=body, title=title,
+                                        attach=path, notify_type=kind)
+            finally:
+                t.gate.last_sent = time.monotonic()
+                await t.gate.release(t.ticket)
+            n += 1
+            cause = "timed out" if ok is None else short_cause(
+                self.apprise_log.take(dest.channel, mine))
+            late = format_duration(time.monotonic() - t.created)
+            if ok:
+                log.append([time.time(), f"Attempt {n}: sent, {late} late"])
+                result.update(attempts=n)
+                logging.info("[pushraker] %s: sent, %s late", what, late)
+                return True
+            log.append([time.time(), f"Attempt {n}: {cause or 'failed'}"])
+            result.update(cause=cause, attempts=n)
+            if cause.startswith(AUTH_CAUSES):
+                break
+        logging.warning("[pushraker] %s: given up", what)
+        return False
 
     async def _wait_internet(self, what: str, title: str = "") -> bool:
         """No internet: wait for it (INTERNET_WAIT at most). True once it's
