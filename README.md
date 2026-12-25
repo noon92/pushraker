@@ -7,7 +7,8 @@ when something goes wrong, when filament runs low, and
 
 It works with printers that run Klipper (the open-source printer firmware)
 together with Moonraker (the program that lets other software talk to
-Klipper), and with Bambu Lab printers.
+Klipper), and with Bambu Lab printers. Support for Anycubic Kobra
+printers is experimental.
 
 - **Pictures.** A notification can carry a picture from the printer's
   camera, or the preview picture of the model being printed.
@@ -72,6 +73,9 @@ Pushraker.
   Moonraker.
 - **Other Bambu Lab printers:** the X1, X1 Carbon and X1E are supported
   but haven't been tested yet.
+- **Anycubic Kobra 3, S1, 4 and X:** experimental, not tested on a real
+  printer yet. Their LAN mode has to be on, which
+  [removes the printer from your Anycubic account](docs/printers/anycubic-kobra.md#lan-mode).
 
 [Features by printer](docs/printers.md) shows what works on each printer.
 If your printer is missing, or some notifications don't work on it, see
