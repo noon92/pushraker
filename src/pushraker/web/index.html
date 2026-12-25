@@ -7458,8 +7458,8 @@ window.Restore = {
         stRefresh();
         curId = d.id;
         loadDest(d);
+        renderDestNav();        // (its line in the menu first: the page's title goes by the open one)
         showTab('dest');
-        renderDestNav();
         updateRowDimming();
         markDirty();
         const sel = el('ds-type');
