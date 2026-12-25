@@ -764,10 +764,13 @@ class Shim:
                 break
             if up is None:
                 return False
+            # (up for less than it would be by now: not by this machine's
+            # clock, which can be set while the printer stays on)
+            due = self.printer_uptime()
             self._uptime = float(up)
             self._uptime_at = time.monotonic()
             booted = time.time() - self._uptime
-            new = bool(self._boot) and abs(booted - float(self._boot)) > 30
+            new = due is not None and self._uptime < due - 30
             if not self._boot or new:
                 self._boot = str(int(booted))
             return new
@@ -833,6 +836,11 @@ class Shim:
             self.conn.state = KlippyState.STARTUP
 
     async def _on_ready(self, reconnect: bool = False) -> None:
+        # (another printer at its address, known by its size now: that
+        # one's Klipper. The Bambu connector's client has no such question)
+        still_same = getattr(self.client, "still_same", None)
+        if still_same is not None and not await still_same():
+            return
         same = False
         # Soon after connecting, Klipper's ready can be Moonraker's own
         # start (Moonraker restarted, Klipper kept running): told apart the

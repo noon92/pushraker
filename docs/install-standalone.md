@@ -127,6 +127,15 @@ opens on **Pushraker › Printers**.
 A printer's **Printer harness** can be changed later on the printer's
 **General** tab.
 
+A router can give a printer's address to another printer, for example after
+the router restarts. When Pushraker is certain that another printer answers,
+it doesn't connect to that printer and sends one notification. The printer's
+**General** tab then says "Another printer answers at" and the address, with
+two buttons. Press **Change address** to enter the printer's new address, then
+press **Save & Apply**. If the printer is the same one, for example with a new
+mainboard, press **It's the same printer**. To keep this from happening, give
+each printer a fixed address in the router's settings.
+
 The guide has more about standalone: see
 [Standalone](guide.md#standalone-off-the-printer).
 

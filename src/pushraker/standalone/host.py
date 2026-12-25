@@ -54,6 +54,7 @@ from ..discover import netloc
 from ..extensions import download_size, harness_line, is_connector
 from .. import settings as cfgmod
 from . import hostlog, scan
+from .identity import Identity
 
 # How pushraker reaches a printer from here is a harness of its own (a
 # connector: harnesses/moonraker/), downloaded when the first printer
@@ -296,6 +297,12 @@ class Printer:
             conf["url"], conf.get("api_key", ""), host.session,
             conf.get("username", ""), conf.get("password", ""),
             agent=host.agent())
+        # Whether what answers at its address is this printer
+        self.identity = Identity(
+            conf, lambda: [c for c in host.conf["printers"]
+                           if c.get("id") != self.id],
+            host.save, self._tell_other)
+        self.client.identity = self.identity
         data = os.path.join(host.data_dir, "printers", self.id)
         os.makedirs(os.path.join(data, "config"), exist_ok=True)
         if hasattr(self.client, "cache"):
@@ -312,6 +319,22 @@ class Printer:
         from ..component import PushNotifications
         self.component = PushNotifications(mr.Config(self.shim, {
             "name": conf.get("name") or self.id}))
+
+    def _tell_other(self, why: str) -> bool:
+        """Another printer answers at its address: said once. False while
+        its notifications can't be sent yet."""
+        comp = getattr(self, "component", None)
+        if comp is None or "pushraker_error" not in (comp.rows or {}):
+            return False
+        comp._pushraker_error(i18n.t("srv.host.other.what"), why,
+                              key=f"other:{self.id}", mine=True)
+        return True
+
+    def other(self) -> bool:
+        """Not connected because another printer answers there."""
+        return self.identity.other is not None and \
+            not self.client.connected.is_set() and \
+            self.client.last_error == self.identity.why
 
     def display_name(self) -> str:
         """The name the user gave it: its Printer name setting once its
@@ -352,6 +375,8 @@ class Printer:
                 "enabled": bool((self.component.settings or {}).get(
                     "enabled")),
                 "klipper": st, "error": self.client.last_error,
+                # Another printer answers at its address
+                "other": self.other(),
                 # When it stopped answering (Unix time; None: it answers,
                 # or it hasn't answered since pushraker started)
                 "offline_since": getattr(self.shim, "_lost_at", None),
@@ -978,6 +1003,7 @@ class Host:
         r.add_post("/api/test", self.h_test)
         r.add_post("/api/backup/read", self.h_backup_read)
         r.add_post("/api/printers/{pid}/address", self.h_address)
+        r.add_post("/api/printers/{pid}/same", self.h_same)
         r.add_post("/api/printers/{pid}/harness", self.h_harness)
         r.add_post("/api/port", self.h_port)
         r.add_post("/api/address", self.h_own_address)
@@ -1437,12 +1463,32 @@ class Host:
             p = self.printers[p.id]
             if r["url"] != p.conf["url"]:
                 p.conf["url"] = r["url"]
+                Identity.forget(p.conf)
                 self.save()
                 await p.close()
                 self.printers.pop(p.id, None)
                 self._add(p.conf)
         return web.json_response({"address": scan.host_of(r["url"]),
                                   "url": r["url"]})
+
+    async def h_same(self, request: web.Request) -> web.Response:
+        """"It's the same printer" (its General tab): what answers at its
+        address is this printer, whatever was replaced in it."""
+        p = self._printer(request)
+        async with self._printer_lock(p.id):
+            if self.printers.get(p.id) is None:
+                raise web.HTTPNotFound(text=i18n.t("srv.host.no_printer"))
+            p = self.printers[p.id]
+            if p.identity.other is not None:
+                p.identity.same_printer()
+                await p.close()
+                self.printers.pop(p.id, None)
+                p = self._add(p.conf)
+        try:
+            await asyncio.wait_for(p.client.connected.wait(), 10)
+        except asyncio.TimeoutError:
+            pass
+        return web.json_response(p.summary())
 
     async def h_test(self, request: web.Request) -> web.Response:
         """Send Test from the Pushraker page: every destination that's on,
@@ -3679,6 +3725,7 @@ class Host:
                         "enabled": bool((x.component.settings or {}).get(
                             "enabled")),
                         "error": x.client.last_error or "",
+                        "other": x.other(),
                         "offline_since": getattr(x.shim, "_lost_at", None),
                         "harness_name": x.harness_name(),
                         "connector_name": x.connector_name()}

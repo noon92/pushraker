@@ -3449,6 +3449,16 @@ msgctxt "gen.js2.offline.why"
 msgid "{line} ({error})"
 msgstr ""
 
+#. A printer's General tab, a button under the red text that another printer answers at its address: the user knows it is the same printer (a part of it was replaced).
+msgctxt "gen.other.same"
+msgid "It's the same printer"
+msgstr ""
+
+#. A printer's General tab, a button under the red text that another printer answers at its address: goes to the Address field.
+msgctxt "gen.other.address"
+msgid "Change address"
+msgstr ""
+
 #. A printer's General tab, the software it runs with: only its connection to the printer, no support for the model. {connector} is a name (Moonraker, Bambu Lab).
 msgctxt "gen.js2.harness.connector"
 msgid "Generic {connector} connector"
@@ -11435,6 +11445,21 @@ msgstr ""
 #. Standalone, a printer's General tab, red text: its new address is another printer's. {name} is that printer's name, {address} an IP address.
 msgctxt "srv.host.printer.address.taken"
 msgid "{name} is already at {address}"
+msgstr ""
+
+#. Standalone, a printer's General tab (red text) and a Pushraker error: its address now belongs to another printer. {address} is an IP address.
+msgctxt "srv.host.other"
+msgid "Another printer answers at {address}"
+msgstr ""
+
+#. Standalone, a printer's General tab (red text) and a Pushraker error: its address now belongs to another printer. {name} is that printer's name or serial number, {address} an IP address.
+msgctxt "srv.host.other.named"
+msgid "Another printer answers at {address}: {name}"
+msgstr ""
+
+#. Standalone, a Pushraker error: the first part, after the printer's name. After it comes why: another printer answers at its address.
+msgctxt "srv.host.other.what"
+msgid "Not connected"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages): the page sent something Pushraker can't read. A user rarely sees it.
