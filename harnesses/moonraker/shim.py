@@ -806,6 +806,11 @@ class Shim:
             self.conn.state = KlippyState.STARTUP
 
     async def _on_ready(self, reconnect: bool = False) -> None:
+        # (another printer at its address, known by its size now: that
+        # one's Klipper. The Bambu connector's client has no such question)
+        still_same = getattr(self.client, "still_same", None)
+        if still_same is not None and not await still_same():
+            return
         same = False
         # Soon after connecting, Klipper's ready can be Moonraker's own
         # start (Moonraker restarted, Klipper kept running): told apart the
