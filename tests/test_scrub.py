@@ -142,6 +142,111 @@ def run_settings_scrub_tests():
         kept(name, text)
 
 
+def run_names_tests():
+    """What the privacy review of 25 Dec 2026 found left in a download:
+    names a log gives in another form than the settings have them."""
+    from pushraker import settings as st
+    print("names in another form than the settings have them")
+
+    def by(dest, text, **settings):
+        d = dict(st.new_destination(dest.pop("type"), "d1"), **dest)
+        return S.scrub_text(text, S.settings_literals(
+            dict(st.defaults("U1"), destinations=[d], **settings)))
+    # An "Other" destination is one address: a log names its parts
+    other = ("mailto://danalevi:SeedMailPw9@mail.levi-family.example:1"
+             "?to=yossi@levi-family.example&from=printer@levi-family."
+             "example&format=markdown")
+    for address, line, private in (
+            (other, 'Connection error while submitting email to '
+             '"mail.levi-family.example"', "levi-family"),
+            (other, "SMTP login danalevi refused, then yossi", "danalevi"),
+            (other, "SMTP login danalevi refused, then yossi", "yossi"),
+            ("gotify://gotify.levi-family.example:1/SeedGotifyTok12",
+             "A Connection error occurred sending Gotify notification to "
+             "gotify.levi-family.example.", "levi-family"),
+            ("ncloud://dana:SeedNcPw77@cloud.levi-family.example:1/yossi",
+             'A Connection error occurred with Nextcloud v21 Notify "yossi"',
+             "yossi"),
+            ("mqtt://dana:SeedMqPw77@broker.levi-family.example:1/home/levi"
+             "/printer", "MQTT Connection Error received from "
+             "broker.levi-family.example:1", "levi-family"),
+            ("mqtt://dana:SeedMqPw77@broker.levi-family.example:1/home/levi"
+             "/printer", "published to home/levi/printer", "levi"),
+            ("json://dana:SeedJsPw77@hooks.levi-family.example:1/hook/"
+             "SeedHookPath99", "posted to /hook/SeedHookPath99",
+             "SeedHookPath99"),
+            ("slack://T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ/#levis",
+             "Slack answered: channel_not_found (levis)", "levis")):
+        out = by({"type": "apprise", "secret": address}, line)
+        check(f"an Other address's part in a log line: {private}",
+              private not in out, out)
+    out = by({"type": "apprise", "secret": other},
+             "printer notify format markdown: send to topic failed, "
+             "printers general")
+    check("...its ordinary words stay",
+          out.count("<") == 0, out)
+    # A channel as the service names it
+    for kind, typed, line, private in (
+            ("rocketchat", "#levi-printers",
+             "Rocket.Chat answered: error-not-allowed in levi-printers",
+             "levi-printers"),
+            ("homeassistant", "notify.mobile_app_danas_iphone",
+             "Home Assistant: no service mobile_app_danas_iphone",
+             "danas_iphone"),
+            ("slack", "https://levi.slack.com/archives/C0123ABCD/"
+             "p1700000000123456", "Slack answered: not_in_channel C0123ABCD",
+             "C0123ABCD"),
+            ("matrix", "#printers:levi-family.example",
+             "Matrix: can't reach levi-family.example", "levi-family")):
+        out = by({"type": kind}, line, dest_channels={"d1": typed})
+        check(f"a {kind} channel as the service names it", private not in
+              out, out)
+    # A Matrix server's answer names the account and the room
+    for name, text, private in (
+            ("account", "Matrix answered: User @dana.levi:levi-family."
+             "example not in room", "dana.levi"),
+            ("room", "not in room !QxSeedRoomZk:levi-family.example (None)",
+             "QxSeedRoomZk"),
+            ("alias", "Room alias #printers:levi-family.example:8448 not "
+             "found", "levi-family"),
+            ("account as a JSON value",
+             '{"mxid": "@dana.levi:matrix.levi-family.example"}', "dana")):
+        gone(f"a Matrix {name}", text, private)
+    out = S.scrub_text("User @dana.levi:levi-family.example not in room",
+                       ["levi-family.example"])
+    check("...also with its server in the settings", "dana" not in out, out)
+    for text in ("Matrix room must look like #printer:example.com",
+                 "retry #3: done", "see issue #12: fixed in 0.5.1",
+                 "pin: !PA1", "at 12:30:05.250", "SET_PIN PIN=led VALUE=1",
+                 "[pushraker] complete: sent (ntfy:0+slack:1)"):
+        kept(f"not a Matrix name: {text}", text)
+    # A setting that is part of an e-mail address elsewhere
+    for literal, text in (
+            ("dana.levi", "Author: Dana <dana.levi@levi-family.example>"),
+            ("levi-family.example",
+             "smtp: recipient yossi.levi@levi-family.example refused"),
+            ("levi-family.example",
+             "# ask yossi.levi@levi-family.example")):
+        out = S.scrub_text(text, [literal])
+        check(f"an address {literal} is part of goes whole",
+              "levi" not in out and "<email>" in out, out)
+        out = S.scrub_data({"a": [text]}, [literal])
+        check("...as a value too", "levi" not in str(out), out)
+    out = S.scrub_text("mqtt://dana:SeedMqPw77@broker.levi-family.example"
+                       ":1/x failed", ["broker.levi-family.example"])
+    check("...a login in an address is still taken out as one",
+          "SeedMqPw77" not in out and "dana" not in out, out)
+    # A country code, a space, the rest in one piece
+    for number in ("+972 541234567", "+44 7700900123", "+1 5550107788",
+                   "+33 612345678", "+972-541234567"):
+        gone(f"a phone number written {number}", f"call {number} now",
+             number, number.split()[-1][-7:])
+    for text in ("offset +0.123456789 mm", "moved +12.5 345.25 0.2",
+                 "Stats 1234.5: bytes_write=1205342 bytes_read=3391872",
+                 "delta +1 of 250 layers at 1766620800"):
+        kept(f"not a phone number: {text}", text)
+
+
 def run_forms_tests():
     """The forms private data takes in configs and logs, a line each
     (tests/test_privacy.py puts more of them through the real gathering
@@ -626,6 +731,7 @@ def run_scrub_tests():
           "abcDEF" not in out and "123456789012345678" not in out
           and out.endswith("HTTP/1.1"), out)
     run_settings_scrub_tests()
+    run_names_tests()
     run_forms_tests()
     import time
     began = time.monotonic()

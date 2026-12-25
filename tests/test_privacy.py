@@ -662,7 +662,9 @@ def test_speed():
             "\\n ", "\\\"token\\\": \\\"", "'a': '\\", "#", "; ", "a.b@c.d",
             "command: 'a ", "curl -H 'a: ", "wa.me/", "a-1.", "hostname ",
             "x\\u05e8", "GB29", "0123 ", "\u2013", "0\u2013", "firmware",
-            "/admin/", "http://h/admin/", "token is ", "Digest ", "1-", "aB"):
+            "/admin/", "http://h/admin/", "token is ", "Digest ", "1-", "aB",
+            "@a", "@a:", "#a:a.", "!", "$a:a.b", "@a:a.aa ", "+1 ", "+972 5",
+            "a@a.aa ", "a@a.aa", "<a@a.aa>"):
         text = piece * (size // len(piece))
         for x in (text, "\n".join(text[i:i + 5000]
                                   for i in range(0, size, 5000))):
@@ -671,6 +673,13 @@ def test_speed():
             took = time.process_time() - began
             if took > most:
                 slow.append((piece, round(took, 1)))
+            # (with settings' words to remove: each address found is
+            # looked at for them)
+            began = time.process_time()
+            S.scrub_text(x, ["seedliteral9", "a.aa", "x" * 300])
+            took = time.process_time() - began
+            if took > most:
+                slow.append((piece, "with literals", round(took, 1)))
         began = time.process_time()
         S.scrub_data({"a": text[:100000]})
         if time.process_time() - began > most:
