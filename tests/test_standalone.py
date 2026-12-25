@@ -3629,6 +3629,8 @@ OWN_LEFT_OUT = {
     "public_port": "seen from the browser", "detected": "seen from the printer",
     "added": "what is on the printers now",
     "renamed": "its name setting, which is in the backup",
+    "identity": "the printer's own numbers, read again from it",
+    "other_told": "what was told",
     "tailscale_old_sites": "routes still to be taken off",
     "tailscale_routes": "what this computer advertises now",
     "countdown": "typed in pushraker.conf by hand, never reset",
