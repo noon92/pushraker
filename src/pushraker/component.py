@@ -17034,8 +17034,14 @@ class PushNotifications:
         if getattr(self.printer, "generic_preprint", False) and \
                 not recovered:
             # What runs isn't known in advance: watched until layer 1
-            self._ppw = preprint.PreprintWatch(self.printer.objects)
+            self._ppw = preprint.PreprintWatch(
+                self.printer.objects, marks=self.printer.preprint_marks,
+                names=self.printer.preprint_names)
             self._pp_sent = False
+            # (but for a start macro the harness knows)
+            self._pp_names = [
+                preprint.said(x, self.printer.preprint_names)
+                for x in self.printer.preprint_ahead(self._status)]
             return
         cal = self.printer.preprint_calibrations
         if not cal or recovered:

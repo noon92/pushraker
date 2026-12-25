@@ -232,6 +232,24 @@ class Creality(Printer):
     timelapse = TIMELAPSE
     print_refer = PRINT_REFER
     proc = "/proc"
+    # Creality's own alignment of the two Z motors at the top, before the bed
+    # mesh (klippy/extras/z_align.py, ZDOWN; UP_SAFE_Z, which only moves up,
+    # begins with the same line). In a Hi's log, 26 Dec 2026: 25 s
+    preprint_marks = {"z_align": ("send query_z_align", "ZDOWN end",
+                                  "START Z-UP")}
+    preprint_names = Words(lambda: {
+        "z_align": T("creality.preprint.z_align", "Z alignment")})
+    # Its START_PRINT aligns Z and meshes the bed when its variable "prepare"
+    # is 0: a print from Fluidd or by Moonraker. Creality's program sets it
+    # to 1 before its own prints, which it has prepared itself (gcode_macro.cfg of a Hi)
+    status_fields = dict(Printer.status_fields, **{
+        "gcode_macro START_PRINT": ["prepare"]})
+
+    def preprint_ahead(self, status: Dict[str, Dict[str, Any]]) -> list:
+        prepare = (status.get("gcode_macro START_PRINT") or {}).get("prepare")
+        return ["z_align", "Bed mesh"] if prepare is not None and \
+            str(prepare) in ("0", "0.0") else []
+
     # Turn on light for pictures (light_read, light_set)
     picture_light = "creality_light"
     light_by_harness = True
