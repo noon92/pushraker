@@ -273,6 +273,14 @@ def _why(stderr: bytes, secret: str, args: Any = ()) -> str:
     return last[:200]
 
 
+# The plugin was turned off (Settings › Enable plugin): what runs ends
+_OFF = [False]
+
+
+def turned_off() -> None:
+    _OFF[0] = True
+
+
 def _stream(args: List[str], stop: Any, timeout: float,
             secret: str, alive: List[float],
             notes: Optional[List[str]] = None) -> Iterator[bytes]:
@@ -284,6 +292,10 @@ def _stream(args: List[str], stop: Any, timeout: float,
     ff = program()
     if not ff:
         raise RuntimeError(_missing())
+    asked = stop
+
+    def stop() -> bool:
+        return _OFF[0] or asked()
     try:
         proc = subprocess.Popen(
             [ff, "-hide_banner", "-loglevel",

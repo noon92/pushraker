@@ -237,13 +237,21 @@
     .px-tag.up { background: #4a3a1c; color: var(--warning); }
     .px-note.warn { color: var(--warning); }
     .px-opt { position: relative; }
-    .px-opt + .px-opt { margin-top: 12px; }
+    .px-opt + .px-opt, .px-pairs { margin-top: 12px; }
     .px-opt > .nt-input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; }
+    .px-opt > .nt-input:disabled { opacity: .6; }
+    .px-opt.px-con-same { margin-top: 6px; font-size: 14px; }
+    .px-con-go { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+    .px-con-go .btn { flex: none; }
+    .px-con-go .px-st { text-align: start; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
     .px-opt-pr { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; }
     .px-opt-pr > span { min-width: 0; overflow-wrap: anywhere; }
     .px-opt-pr > select { flex: 0 1 55%; min-width: 0; }
-    .px-opt-status { margin-bottom: 12px; text-align: start; }
-    .px-opt-status.bad, .px-note.bad { color: var(--error, #ff6b6b); }
+    .px-pairs-none { margin-top: 8px; color: var(--muted); font-size: 13px; }
+    .px-st.bad, .px-note.bad { color: var(--error); }
+    .px-en { position: relative; display: flex; align-items: center; gap: 6px; padding: 4px 0 12px; }
+    .px-en .dn-sw { margin-inline-start: auto; }
+    .px-off { flex: none; color: var(--muted); font-size: 13px; }
     .px-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .px-checked { text-align: end; margin: -4px 0 10px; }
     /* Plugins / Harnesses: subheadings under the page's heading */
@@ -1710,6 +1718,17 @@
                 <tbody id="nt-crows"></tbody>
             </table>
         </div>
+        <div id="nt-plnotes" style="display:none">
+            <div class="nt-section">[[t:custom.plugins]]</div>
+            <div class="nt-table-wrap">
+                <table class="nt-table">
+                    <thead>
+                        <tr><th>[[t:custom.col.notification]]</th><th class="nt-data"></th><th class="nt-c nt-col-push nt-st-h">[[t:custom.col.send_to]]</th></tr>
+                    </thead>
+                    <tbody id="nt-plrows"></tbody>
+                </table>
+            </div>
+        </div>
     </div>
     <div class="tb-panel" data-panel="dnd" role="tabpanel">
         <div class="nt-section">[[t:dnd.title]]<button type="button" class="nt-i pr-info" data-info="[[t:dnd.tip]]" aria-label="[[t:dnd.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#do-not-disturb" target="_blank" rel="noopener">[[t:dnd.guide]]</a></div>
@@ -2241,68 +2260,128 @@ window.PluginLink = function (link, go) {
     if (a) { a.onclick = go; a.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; }
     return { el: row, value: () => undefined };
 };
+// Enable plugin: the switch at the top of a plugin's Settings (none for
+// HelixScreen: x.enabled is null then). parts(): what it greys. on(): as it
+// stands in the window
+window.PluginSwitch = function (x, pending, parts) {
+    const E = Onboard.esc;
+    const el = document.createElement('div');
+    el.className = 'px-en';
+    if (typeof x.enabled !== 'boolean') return { el: null, on: () => true, changed: () => false, draw() {} };
+    let on = pending ? !!pending.on : x.enabled;
+    el.innerHTML = `<span id="px-en-lbl">${TH('plug.enable')}</span> <button type="button" class="nt-i" aria-label="${TH('plug.js1.gear.about')}">?</button><div class="nt-tip">${x.id === 'ffmpeg' ? TH('plug.enable.tip_ffmpeg') : TH('plug.enable.tip')}</div><button type="button" class="dn-sw" role="switch" aria-labelledby="px-en-lbl"><i></i></button>`;
+    const sw = el.querySelector('.dn-sw');
+    el.querySelector('.nt-i').onclick = () => el.querySelector('.nt-tip').classList.toggle('open');
+    const draw = () => {
+        sw.setAttribute('aria-checked', String(on));
+        parts().forEach(p => { p.classList.toggle('px-dim', !on); p.inert = !on; });
+    };
+    sw.onclick = () => { on = !on; draw(); };
+    return { el, on: () => on, changed: () => on !== x.enabled, draw };
+};
 // A plugin's own settings, in its Settings (x.options, from its manifest;
-// pending: the changes that wait for Save & Apply, {key, value}). By type:
-// a tick box (bool), a server's address, a secret (never sent back to the
-// page: only whether one is stored), and which of the server's printers
-// each printer is. read(): what differs from what is stored
-window.PluginOptions = function (x, pending) {
+// pending: the changes that wait for Save & Apply, {key, value}): a tick
+// box each. A plugin with a server (an "address"): the server, its secret
+// and Connect, which connects and keeps them at once (connect(what) sends
+// it, and gives {connected, plugin: x as it is then}); then which of the
+// server's printers each printer is, which waits for Save & Apply.
+// read(): what differs from what is stored
+window.PluginOptions = function (x, pending, connect) {
     const E = Onboard.esc;
     const box = document.createElement('div');
     box.className = 'px-gear-auto';
-    const list = x.options || [];
     const was = o => { const q = pending.find(q => q.key === o.id); return q ? q.value : o.value; };
     const tip = o => o.info ? `<button type="button" class="nt-i" aria-label="${TH('plug.js1.gear.about')}">?</button><div class="nt-tip">${E(o.info)}</div>` : '';
-    if (x.status && x.status.text) {
-        const s = document.createElement('div');
-        s.className = 'px-opt-status px-st ' + (x.status.ok ? 'ok' : 'bad');
-        s.textContent = x.status.text;
-        box.append(s);
-    }
-    const inputs = {};
-    for (const o of list) {
+    const wire = row => row.querySelectorAll('.nt-i').forEach(b => { b.onclick = () => b.nextElementSibling.classList.toggle('open'); });
+    const of = type => (x.options || []).find(o => o.type === type);
+    const ticks = {};
+    for (const o of (x.options || []).filter(o => !o.type || o.type === 'bool')) {
         const row = document.createElement('div');
         row.className = 'px-opt';
-        const v = was(o);
-        if (o.type === 'address' || o.type === 'secret') {
-            row.innerHTML = `<label for="px-opt-${E(o.id)}">${E(o.label || o.id)}</label> ${tip(o)}`
-                + `<input class="nt-input" id="px-opt-${E(o.id)}" data-key="${E(o.id)}" autocomplete="off" spellcheck="false" autocapitalize="off" type="${o.type === 'secret' ? 'password' : 'text'}" inputmode="${o.type === 'secret' ? 'text' : 'url'}" placeholder="${o.type === 'secret' ? (o.has ? TH('plug.option.stored') : '') : E(o.example || '')}">`;
-            const i = row.querySelector('input');
-            i.value = v || '';
-            inputs[o.id] = () => i.value.trim();
-        } else if (o.type === 'printers') {
-            // (nothing to choose from until the server has answered)
-            if (!(o.choices || []).length || !(o.printers || []).length) { inputs[o.id] = () => ({}); continue; }
-            row.innerHTML = `<b>${E(o.label || o.id)}</b> ${tip(o)}` + o.printers.map(p => {
-                const cur = String(((v || {})[p.id] !== undefined ? v[p.id] : p.said) || p.now || '');
-                const all = [...o.choices.map(c => [String(c.id), c.name]), ['none', T('plug.option.none')]];
-                if (!all.some(([k]) => k === cur)) all.unshift(['', T('plug.option.choose')]);
-                return `<label class="px-opt-pr"><span>${E(p.name)}</span><select class="nt-input" data-pr="${E(p.id)}" data-was="${E(cur)}">`
-                    + all.map(([k, n]) => `<option value="${E(k)}"${k === cur ? ' selected' : ''}>${E(n)}</option>`).join('') + '</select></label>';
-            }).join('');
-            inputs[o.id] = () => {
-                const out = Object.assign({}, pending.some(q => q.key === o.id) ? v : {});
-                row.querySelectorAll('select').forEach(s => { if (s.value !== s.dataset.was) out[s.dataset.pr] = s.value === 'none' || !s.value ? s.value : Number(s.value); });
-                return out;
-            };
-        } else {
-            row.innerHTML = `<label><input type="checkbox" data-key="${E(o.id)}"${v ? ' checked' : ''}> ${E(o.label || o.id)}</label>${tip(o)}`;
-            const i = row.querySelector('input');
-            inputs[o.id] = () => i.checked;
-        }
-        row.querySelectorAll('.nt-i').forEach(b => { b.onclick = () => row.querySelector('.nt-tip').classList.toggle('open'); });
+        row.innerHTML = `<label><input type="checkbox" data-key="${E(o.id)}"${was(o) ? ' checked' : ''}> ${E(o.label || o.id)}</label>${tip(o)}`;
+        ticks[o.id] = row.querySelector('input');
+        wire(row);
         box.append(row);
+    }
+    const server = of('address'), secret = of('secret');
+    let picked = Object.assign({}, (pending.find(q => q.key === (of('printers') || {}).id) || {}).value);
+    if (server && secret) {
+        const at = document.createElement('div');
+        at.className = 'px-con';
+        const own = typeof server.own === 'string';
+        at.innerHTML = `<div class="px-opt"><label for="px-con-server">${E(server.label)}</label> ${tip(server)}<input class="nt-input" id="px-con-server" type="text" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="${E(server.example || '')}"></div>`
+            + (own ? `<div class="px-opt px-con-same"><label><input type="checkbox" id="px-con-same"> ${TH('plug.connect.same')}</label></div>` : '')
+            + `<div class="px-opt"><label for="px-con-secret">${E(secret.label)}</label> ${tip(secret)}<input class="nt-input" id="px-con-secret" type="password" autocomplete="off"></div>`
+            + '<div class="px-con-go"><button type="button" class="btn btn-primary" id="px-con-go"></button><span class="px-st" id="px-con-said" role="status"></span></div>';
+        wire(at);
+        const q = s => at.querySelector(s);
+        const url = q('#px-con-server'), same = q('#px-con-same'), key = q('#px-con-secret'), go = q('#px-con-go'), said = q('#px-con-said');
+        const pairs = document.createElement('div');
+        pairs.className = 'px-pairs';
+        let typed = server.value || '';
+        // (as this page was opened, where that is an address others reach)
+        const mine = () => (server.same && server.value) || (/^(localhost|127\.|\[?::1)/.test(location.hostname) ? server.own : `http://${location.hostname}:3334`) || '';
+        const sameDraw = () => {
+            url.disabled = !!(same && same.checked);
+            url.value = url.disabled ? mine() : typed;
+        };
+        if (same) { same.checked = !!server.same; same.onchange = sameDraw; }
+        url.oninput = () => { typed = url.value; };
+        sameDraw();
+        const status = (cls, text) => { said.className = 'px-st ' + cls; said.textContent = text; };
+        const draw = () => {
+            const st = x.status || {}, ok = st.ok === true;
+            key.placeholder = secret.has ? T('plug.option.stored') : '';
+            go.textContent = ok ? T('plug.connect.again') : T('plug.connect.go');
+            const o = of('printers');
+            pairs.innerHTML = '';
+            if (!ok || !o) return;
+            const rows = o.printers || [], choices = o.choices || [];
+            const cur = p => String(picked[p.id] !== undefined ? picked[p.id] : p.said || '').replace(/^none$/, '');
+            const none = () => { pairs.querySelector('.px-pairs-none').hidden = rows.some(p => cur(p)); };
+            pairs.innerHTML = `<div class="px-opt"><b>${E(o.label)}</b> ${tip(o)}` + rows.map(p => {
+                const all = [['', T('plug.option.none')], ...choices.map(c => [String(c.id), c.name])];
+                return `<label class="px-opt-pr"><span>${E(p.name)}</span><select class="nt-input" data-pr="${E(p.id)}">`
+                    + all.map(([k, n]) => `<option value="${E(k)}"${k === cur(p) ? ' selected' : ''}>${E(n)}</option>`).join('') + '</select></label>';
+            }).join('') + `<div class="px-pairs-none">${choices.length ? TH('plug.connect.none') : TH('plug.connect.no_printers')}</div></div>`;
+            wire(pairs);
+            pairs.querySelectorAll('select').forEach(s => { s.onchange = () => { picked[s.dataset.pr] = s.value ? Number(s.value) : ''; none(); }; });
+            none();
+        };
+        const first = x.status || {};
+        status(first.ok ? 'ok' : 'bad', first.text || '');
+        draw();
+        go.onclick = async () => {
+            go.disabled = true;
+            status('', T('plug.connect.busy'));
+            let r;
+            try {
+                r = await connect({ server: url.value, token: key.value, same: !!(same && same.checked), page_host: location.hostname });
+            } catch (e) { r = { connected: { ok: false, text: e.message } }; }
+            go.disabled = false;
+            if (r.plugin) {
+                // (its row in the list follows, once the window closes)
+                Object.assign(x, r.plugin);
+                Object.assign(server, of('address'));
+                Object.assign(secret, of('secret'));
+            }
+            const c = r.connected || { ok: false, text: '' };
+            if (c.ok) { key.value = ''; if (!url.disabled) typed = server.value || ''; sameDraw(); }
+            draw();
+            status(c.ok ? 'ok' : 'bad', c.text);
+        };
+        at.append(pairs);
+        box.append(at);
     }
     const read = () => {
         const out = [];
-        let moved = false;
-        for (const o of list) {
-            const value = inputs[o.id]();
-            if (o.type === 'address') { if (value !== (o.value || '')) { moved = true; out.push({ key: o.id, value }); } }
-            else if (o.type === 'secret') { if (value) out.push({ key: o.id, value }); }
-            // (another server has other printers)
-            else if (o.type === 'printers') { if (!moved && Object.keys(value).length) out.push({ key: o.id, value }); }
-            else if (value !== !!o.value) out.push({ key: o.id, value });
+        for (const o of x.options || []) {
+            if (ticks[o.id]) { if (ticks[o.id].checked !== !!o.value) out.push({ key: o.id, value: ticks[o.id].checked }); }
+            else if (o.type === 'printers') {
+                const said = Object.fromEntries((o.printers || []).map(p => [p.id, p.said || '']));
+                const value = Object.fromEntries(Object.entries(picked).filter(([k, v]) => String(v) !== String(said[k] || '').replace(/^none$/, '')));
+                if (Object.keys(value).length) out.push({ key: o.id, value });
+            }
         }
         return out;
     };
@@ -2822,7 +2901,7 @@ window.Restore = {
                 }
                 else if (q.kind === 'plugin') {
                     // Refused (a print is running) before anything is said to download
-                    if (!['remove', 'auto', 'link', 'option'].includes(q.action)) {
+                    if (!['remove', 'auto', 'link', 'option', 'enable'].includes(q.action)) {
                         const rd = await call('/server/pushraker/extensions', { action: 'ready' });
                         if (rd && rd.error) throw new Error(rd.error);
                     }
@@ -2832,6 +2911,7 @@ window.Restore = {
                         : q.action === 'upload' ? { action: 'upload', name: q.name, data: q.data }
                         : q.action === 'version' ? { action: 'version', id: q.id, version: q.version }
                         : q.action === 'auto' ? { action: 'auto', id: q.id, on: !!q.on }
+                        : q.action === 'enable' ? { action: 'enable', id: q.id, on: !!q.on }
                         : q.action === 'option' ? { action: 'option', id: q.id, key: q.key, value: q.value }
                         : q.action === 'link' ? { action: 'link', id: q.id, url: q.url || '' } : { action: q.action, id: q.id };
                     if (q.action === 'version') say(T('save.js1.run.version', { name: q.name, version: q.version }));
@@ -3203,10 +3283,22 @@ window.Restore = {
         };
         // Pushraker's own notifications: in Pushraker › General (the same
         // for every printer), the rest here
-        el('nt-rows').innerHTML = state.meta.rows.filter(m => !UNIVERSAL_ROWS.includes(m.id)).map(rowHtml).join('');
+        el('nt-rows').innerHTML = state.meta.rows.filter(m => !UNIVERSAL_ROWS.includes(m.id) && !m.plugin).map(rowHtml).join('');
         group = 'pushraker';
         el('nt-prows').innerHTML = state.meta.rows.filter(m => UNIVERSAL_ROWS.includes(m.id)).map(rowHtml).join('');
         el('nt-pnotes').style.display = el('nt-prows').children.length ? '' : 'none';
+        // A plugin's own notifications: on the Custom notifications tab,
+        // under its name, while the plugin is there
+        const byPlugin = [...new Set(state.meta.rows.map(m => m.plugin).filter(Boolean))];
+        el('nt-plrows').innerHTML = byPlugin.map(id => {
+            const own = state.meta.rows.filter(m => m.plugin === id).sort((a, b) => a.plugin_at - b.plugin_at);
+            group = own[0].group;
+            const rows = own.map(m => rowHtml(Object.assign({}, m, { group }))).join('');
+            return rows ? `<tr class="nt-group"><td colspan="4">${esc((state.meta.plugin_names || {})[id] || id)}</td></tr>` + rows : '';
+        }).join('');
+        el('nt-plnotes').style.display = el('nt-plrows').children.length ? '' : 'none';
+        stFill(el('nt-plrows'));
+        wireTips(el('nt-plrows'));
         stFill(el('nt-prows'));
         wireTips(el('nt-prows'));
         stFill(el('nt-rows'));
@@ -3229,6 +3321,7 @@ window.Restore = {
         wireTips(el('nt-rows'));
         nameRows(el('nt-rows'));
         nameRows(el('nt-prows'));
+        nameRows(el('nt-plrows'));
         updateRowDimming();
     }
 
@@ -3459,8 +3552,9 @@ window.Restore = {
     }
     let savedUni = null;
     const uniChanged = () => SA && savedUni !== null && JSON.stringify(uniPayload()) !== savedUni;
-    const rowQ = sel => [...el('nt-rows').querySelectorAll(sel), ...el('nt-prows').querySelectorAll(sel)];
-    const rowTr = id => el('nt-rows').querySelector(`tr[data-row="${id}"]`) || el('nt-prows').querySelector(`tr[data-row="${id}"]`);
+    const ROW_LISTS = ['nt-rows', 'nt-prows', 'nt-plrows'];
+    const rowQ = sel => ROW_LISTS.flatMap(x => [...el(x).querySelectorAll(sel)]);
+    const rowTr = id => rowQ(`tr[data-row="${id}"]`)[0] || null;
     function wireEditButtons() {
         rowQ('[data-tpl]').forEach(b => {
             b.onclick = e => { e.preventDefault(); openEditor(b.dataset.tpl); };
@@ -3749,7 +3843,8 @@ window.Restore = {
         document.title = n ? `${n} · Pushraker` : 'Pushraker';
     }
     function goToRow(rid) {
-        goToSetting('stock', `.tb-panel[data-panel="stock"] tr[data-row="${rid}"] td`);
+        const tab = (state.meta.rows.find(m => m.id === rid) || {}).plugin ? 'custom' : 'stock';
+        goToSetting(tab, `.tb-panel[data-panel="${tab}"] tr[data-row="${rid}"] td`);
     }
     function showTab(k) {
         if (k === 'general') enableNudge();
@@ -4113,7 +4208,7 @@ window.Restore = {
             if (wVer) tag(T('plug.js1.tag.version_wait'));
             if (wUp) tag(T('plug.js1.tag.update_wait'));
             // Settings changed (update check, Web UI link), as standalone's
-            if (queued.some(q => q.kind === 'plugin' && q.id === x.id && ['auto', 'link', 'option'].includes(q.action))) tag(T('plug.js1.tag.changed_wait'));
+            if (queued.some(q => q.kind === 'plugin' && q.id === x.id && ['auto', 'link', 'option', 'enable'].includes(q.action))) tag(T('plug.js1.tag.changed_wait'));
             if (x.replaces) { const r = document.createElement('span'); r.className = 'px-hx-models'; r.textContent = T('plug.js1.in_place_of', { name: x.replaces }); info.append(r); }
             // Its hardware isn't seen on this printer: said, never blocked
             // (it may be on its way, or not show itself to Klipper)
@@ -4204,7 +4299,18 @@ window.Restore = {
                 // A plugin that has no way to say whether it's active here
                 // gets no dot
                 // (nor one that serves every printer: FFmpeg)
-                if (x.global) { /* no dot */ } else if (x.id === 'helixscreen') {
+                // (one with a server: whether it is connected to it)
+                if (x.enabled === false) {
+                    const off = document.createElement('span');
+                    off.className = 'px-off';
+                    off.textContent = T('plug.disabled');
+                    pair.append(off);
+                } else if (x.status) {
+                    lit(x.status.ok === true);
+                    dot.title = x.status.ok === true ? T('plug.dot.connected') : T('plug.dot.not_connected');
+                    dot.setAttribute('aria-label', dot.title);
+                    pair.append(dot);
+                } else if (x.global) { /* no dot */ } else if (x.id === 'helixscreen') {
                     lit(false);
                     api('/server/pushraker/screen').then(st => lit(!!(st && st.added))).catch(() => { /* stays red */ });
                     pair.append(dot);
@@ -4383,8 +4489,19 @@ window.Restore = {
         if (tipBtn) tipBtn.onclick = () => auto.querySelector('.nt-tip').classList.toggle('open');
         // The plugin's own settings (its manifest's options)
         const qo = queued.filter(q => q.kind === 'plugin' && q.id === x.id && q.action === 'option');
-        const opts = PluginOptions(x, qo);
-        box.append(list);
+        const opts = PluginOptions(x, qo, async what => {
+            const d = await api('/server/pushraker/extensions', 'POST', Object.assign({ action: 'connect', id: x.id }, what));
+            if (d.error) throw new Error(d.error);
+            pxLast = d;
+            return { connected: d.connected, plugin: d.extensions.find(y => y.id === x.id) };
+        });
+        // Enable plugin
+        const qe = queued.find(q => q.kind === 'plugin' && q.id === x.id && q.action === 'enable');
+        const sw = PluginSwitch(x, qe, () => [list, opts.el]);
+        if (sw.el) box.append(sw.el);
+        sw.draw();
+        // (associated in its own list, below)
+        if (!(x.options || []).some(o => o.type === 'printers')) box.append(list);
         if ((x.options || []).length) box.append(opts.el);
         if (!x.third_party) box.append(auto);
         box.append(rm);
@@ -4404,12 +4521,14 @@ window.Restore = {
             await pxVersionsP(x, false);
             return pxGearP(x);
         }
-        if (!ok) return;
+        if (!ok) { pxRender(pxLast); return; }
         if (gone) { queue({ needed: !!x.needed, kind: 'plugin', action: 'remove', id: x.id, name: x.name }); pxRender(pxLast); return; }
         if (was) unqueue(was);
         if (act) queue({ kind: 'screen', action: act, name: 'HelixScreen', id: 'helixscreen@screen' });
         if (qa) unqueue(qa);
         qo.forEach(unqueue);
+        if (qe) unqueue(qe);
+        if (sw.changed()) queue({ kind: 'plugin', action: 'enable', id: x.id, name: x.name, on: sw.on() });
         for (const { key, value } of opts.read()) queue({ kind: 'plugin', action: 'option', id: x.id, name: x.name, key, value });
         const now = auto.querySelector('input').checked;
         const saved = !(pxLast && pxLast.auto && pxLast.auto[x.id] === false);
@@ -5957,7 +6076,7 @@ window.Restore = {
         // One destination or several: the Send to cells change shape
         if (liveDests().length !== stCount && el('nt-rows').querySelector('td[data-st]')) {
             stCount = liveDests().length;
-            stClose(); stFill(el('nt-rows')); stFill(el('nt-prows')); stFill(el('nt-crows'));
+            stClose(); ROW_LISTS.concat('nt-crows').forEach(x => stFill(el(x)));
         }
         const kinds = {};
         dests.forEach(d => { if (!d._removed) kinds[d.id] = destKind(d.type); });
@@ -6097,7 +6216,7 @@ window.Restore = {
         anchor.append(m);
         stOpen = m;
     }
-    function stRefresh() { stClose(); stFill(el('nt-rows')); stFill(el('nt-prows')); stFill(el('nt-crows')); updateRowDimming(); }
+    function stRefresh() { stClose(); ROW_LISTS.concat('nt-crows').forEach(x => stFill(el(x))); updateRowDimming(); }
 
     // ---- Destinations by printer, printers by destination --------------------
     // A printer's notifications and channels, as a page-like object: this
@@ -8617,7 +8736,7 @@ window.Restore = {
         el('nt-root').querySelectorAll('.nt-chg').forEach(e => e.classList.remove('nt-chg'));
         for (const [c, v] of fieldSnap) {
             if (!c.isConnected || ctlValue(c) === v) continue;
-            const box = ((el('nt-rows').contains(c) || el('nt-prows').contains(c)) && c.closest('tr')) ||
+            const box = (ROW_LISTS.some(x => el(x).contains(c)) && c.closest('tr')) ||
                 c.closest('label.nt-enable') || c.closest('.nt-field') || c.closest('.nt-eta');
             if (box) box.classList.add('nt-chg');
         }
@@ -8946,7 +9065,7 @@ window.Restore = {
         return false;
     }
     // For the Pushraker panels (standalone/home.html, embedded)
-    window.PushrakerPage = { addressTyped: () => { if (typeof btRender === 'function' && state) { btRender(); buRender(); } }, goToSetting: (...a) => goToSetting(...a), pulse: t => pulse(t), hxLoad: () => hxLoad(), confirmDanger: (...a) => confirmDanger(...a), afterClose: f => afterClose.push(f), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
+    window.PushrakerPage = { addressTyped: () => { if (typeof btRender === 'function' && state) { btRender(); buRender(); } }, goToSetting: (...a) => goToSetting(...a), pulse: t => pulse(t), glow: sels => pxGlowWhenShown(sels), hxLoad: () => hxLoad(), confirmDanger: (...a) => confirmDanger(...a), afterClose: f => afterClose.push(f), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
     // First launch: pushraker comes with no warranty; Agree (kept by the
     // server) or Exit (closes the tab). Self-contained: it runs on the
     // printer's page and on standalone's own.
@@ -9937,7 +10056,7 @@ window.Restore = {
         return {
             plugins: list.filter(x => x.installed).map(x => ({ id: x.id, name: x.name, kind: x.kind, version: x.version || '', held: !!x.held, build: x.build || '',
                 third_party: !!x.third_party, source: x.third_party ? (x.source || x.url || '') : '', uploaded: bkUploaded(x),
-                auto: x.auto === undefined ? null : !!x.auto,
+                auto: x.auto === undefined ? null : !!x.auto, enabled: x.enabled !== false,
                 // its own settings
                 // (never a secret one; which printer is which, by their names)
                 options: Object.fromEntries((x.options || []).filter(o => o.type !== 'secret').map(o => [o.id, o.type === 'printers'
@@ -10971,6 +11090,12 @@ window.Restore = {
                 }
                 const bad = said(await bkPlugPost({ action: 'option', id: x.id, key, value }));
                 if (bad) lines.push('⚠️ ' + T('backup.js2.plug.option', { name: x.name, setting: key, error: bad }));
+            }
+            // (Enable plugin, as it was)
+            const now1 = cur && typeof cur.enabled === 'boolean' ? cur.enabled : true;
+            if (typeof x.enabled === 'boolean' && x.enabled !== now1 && x.id !== 'helixscreen') {
+                const bad = said(await bkPlugPost({ action: 'enable', id: x.id, on: x.enabled }));
+                if (bad) lines.push('⚠️ ' + T('backup.js2.plug.option', { name: x.name, setting: T('plug.enable'), error: bad }));
             }
             // Standalone: on the printers it was on, by name
             if (BK_SA && Array.isArray(x.on) && x.kind === 'plugin') {

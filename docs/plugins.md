@@ -17,6 +17,7 @@ settings (**Pushraker › Plugins and harnesses**), then describes each
 plugin.
 
 [Installing a plugin](#installing-a-plugin) ·
+[Turning a plugin off](#turning-a-plugin-off) ·
 [Updating](#updating-plugins-and-harnesses) ·
 [Going back to an earlier version](#going-back-to-an-earlier-version) ·
 [Third-party plugins and harnesses](#third-party-plugins-and-harnesses) ·
@@ -50,7 +51,20 @@ print. When Pushraker runs standalone, that means while any of your
 printers is printing.
 
 To uninstall a plugin, press **Settings** next to it, then **Uninstall**,
-then **Save & Apply**. Its settings are removed with it.
+then **Save & Apply**. Its settings, and what you chose for its own
+notifications, are removed with it.
+
+### Turning a plugin off
+
+To stop a plugin without uninstalling it, press **Settings** next to it,
+turn off **Enable plugin** at the top, press **Done**, then **Save &
+Apply**. The plugin then does nothing, on any printer: its notifications
+aren't sent, and its [values](values.md) are empty in your templates.
+Nothing is lost: turn it on again and everything is as it was. In the list,
+the plugin says **Disabled**.
+
+A plugin can't be turned on or off during a print. HelixScreen has no such
+switch, because that plugin only puts Pushraker on a printer's screen.
 
 ### A plugin with its own web page
 
@@ -313,7 +327,9 @@ camera with AI and looks for prints that are failing, such as a print
 that came loose and turned into a tangle of filament ("spaghetti"). When
 it sees one, Obico raises an alert, and it can pause the print.
 
-With this plugin, Pushraker reads what Obico sees and adds:
+With this plugin, Pushraker reads what Obico sees and adds the following.
+Its two notifications are on each printer's **Custom notifications** tab,
+under **Created by plugins**.
 
 - **Possible print failure**, sent when Obico raises an alert. It has
   Obico's own picture, with the failure marked, and an **Obico** button
@@ -370,16 +386,18 @@ make it with a command on the computer that runs your Obico server.
 
 1. Install the plugin, then press **Settings** next to it.
 2. **Obico server**: enter your server's address, for example
-   `http://192.168.1.20:3334`.
-3. **Access token**: enter the token.
-4. Press **Done**, then **Save & Apply**. The window that opens says
-   whether Pushraker could connect.
+   `http://192.168.1.20:3334`. If Obico runs on the computer that
+   Pushraker runs on, tick **Same computer as Pushraker** instead:
+   Pushraker fills in that computer's address. (Standalone only.)
+3. **Access token**: enter the token, then press **Connect**. Next to the
+   button it says **Connected**, or what is wrong.
+4. **Associate printers**: next to each of your printers, choose which
+   printer it is in Obico. Leave **Not in Obico** for a printer that Obico
+   doesn't watch.
+5. Press **Done**, then **Save & Apply**.
 
-Pushraker matches your printers to Obico's by their names. A match stays
-until you choose another printer yourself. If a printer
-has another name in Obico, open the plugin's **Settings** again and
-choose the right one under **Printers in Obico**. Choose **Not in Obico**
-for a printer that Obico doesn't watch.
+One server and one token serve all your printers. In the list of plugins, a
+green dot next to **Settings** means that Pushraker is connected to Obico.
 
 #### Good to know
 

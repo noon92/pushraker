@@ -1112,9 +1112,8 @@ class Host:
     async def _startup(self, _app: web.Application) -> None:
         import aiohttp
         self.session = aiohttp.ClientSession()
-        # (one that can't be started yet counts: _add_later)
-        obicomod.LINK.configured = lambda: [
-            str(c.get("id")) for c in self.conf["printers"]]
+        # (its own computer, as the printers' pages and a phone reach it)
+        obicomod.LINK.own = lambda: str(self.conf.get("address") or "")
         # (debug logging: the memory in use every 30 s)
         debuglog.start_memory_log("standalone")
         # A diagnostics download from before a restart: kept for the rest
@@ -3167,6 +3166,7 @@ class Host:
                         "options": x.get("options") or [],
                         # (Obico: how the connection to its server stands)
                         "status": x.get("status"),
+                        "enabled": x.get("enabled"),
                         "build": extensions.build_name(
                             extensions.build_key())
                         if man.get("builds") is not None else "",
@@ -3192,6 +3192,7 @@ class Host:
         error, done = "", ""
         replaces: Optional[Dict[str, str]] = None
         # What it did, for the console (an install: each download)
+        connected: Optional[Dict[str, Any]] = None
         lines: List[str] = []
         if request.method == "POST":
             body = await request.json()
@@ -3250,6 +3251,13 @@ class Host:
                     # Its data goes with it: each printer's typed Web UI
                     # link and its on/off choices
                     await self._forget_plugin(ext_id, list(self.printers))
+                    for p in list(self.printers.values()):
+                        try:
+                            await p.component.forget_plugin_rows(ext_id)
+                        except Exception:
+                            logging.exception("[pushraker] %s: %s's "
+                                              "notifications not cleared",
+                                              p.id, ext_id)
                     off = dict(self.conf.get("plugins_off") or {})
                     for pid in list(off):
                         ids = [i for i in off[pid] or [] if i != ext_id]
@@ -3295,7 +3303,18 @@ class Host:
                     done = i18n.t("srv.host.px.option", name=str(
                         (reg.manifest(ext_id) or {}).get("name") or ext_id))
                     if ext_id == obicomod.ID:
-                        lines = [done] + await obicomod.saved()
+                        await obicomod.LINK.changed()
+                elif action == "connect" and ext_id == obicomod.ID:
+                    # Settings › Connect: at once, not at Save & Apply
+                    connected = await obicomod.connect(body)
+                elif action == "enable":
+                    self._not_printing(ext_id)
+                    on = bool(body.get("on"))
+                    await loop.run_in_executor(lowprio.POOL, reg.set_enabled,
+                                               ext_id, on)
+                    done = i18n.t("srv.cmp.ext.enabled" if on
+                                  else "srv.cmp.ext.disabled", plugin=str(
+                        (reg.manifest(ext_id) or {}).get("name") or ext_id))
                 elif action == "auto":
                     await loop.run_in_executor(
                         lowprio.POOL, reg.set_auto, ext_id,
@@ -3453,7 +3472,8 @@ class Host:
                     return web.json_response({"versions": [],
                                               "error": str(e)})
                 error = str(e) or type(e).__name__
-            if not error and action not in ("check", "auto", "link", "option"):
+            if not error and action not in ("check", "auto", "link", "option",
+                                            "connect"):
                 # At once, on every printer that's connected
                 for p in list(self.printers.values()):
                     try:
@@ -3482,6 +3502,7 @@ class Host:
                                       if getattr(p.component, "macros_old",
                                                  None)],
                                   "lines": lines or ([done] if done else []),
+                                  "connected": connected,
                                   "error": error})
 
     async def h_restart(self, request: web.Request) -> web.Response:

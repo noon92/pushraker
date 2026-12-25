@@ -97,7 +97,7 @@ ROWS = [
      "print", False),
     # The Obico plugin's: once for each print that Obico doesn't watch, or
     # stops watching
-    ("obico_unwatched", "Obico isn't watching this print", "👁️", True,
+    ("obico_unwatched", "Obico isn't watching this print", "🕵️", True,
      "default", None, "print", False),
     # Filaments: loaded into or unloaded from a toolhead,
     # outside a print job
@@ -173,7 +173,7 @@ ROWS = [
     # The Obico plugin's (pushraker.obico): only on a printer that Obico
     # watches. Obico saw what looks like a failure; not a second time when
     # Obico paused the print and Print paused says why
-    ("print_failure", "Possible print failure", "⚠️", True, "high",
+    ("print_failure", "Possible print failure", "🕵️", True, "high",
      "snapshot", "fault", True),
     # Standalone: the printer unreachable for at least reconnect_minutes
     # (one priority step above the row's), and answering again after that
@@ -211,6 +211,10 @@ ROW_IDS = [r[0] for r in ROWS]
 LOCKED_ROWS = ("pushraker_error", "pushraker_hardware",
                "pushraker_diagnostics")
 LOCKED_FIELDS = ("title", "contents")
+# A plugin's own notifications: on the Custom notifications tab, under the
+# plugin's name, only while it is there. (What it is about stays its group:
+# Possible print failure is a fault, for Mute and Do not disturb.)
+PLUGIN_ROWS = {"print_failure": "obico", "obico_unwatched": "obico"}
 # Pushraker's own notifications, set once for every printer (Pushraker ›
 # General): on standalone each printer keeps a copy, and a save on one
 # copies them to the others (copy_universal)
@@ -6739,6 +6743,8 @@ def _backup_own(own: Any, dests: Any = None) -> Optional[Dict[str, Any]]:
                         y[k] = bool(x.get(k))
                     y["auto"] = x.get("auto") if isinstance(
                         x.get("auto"), bool) else None
+                    # (Enable plugin; not in a backup from before it: on)
+                    y["enabled"] = x.get("enabled") is not False
                     # its own settings: yes/no and plain values only, or
                     # one for each printer, by its name
                     if isinstance(x.get("options"), dict):
@@ -7913,6 +7919,12 @@ def summary(s: Dict[str, Any], env: Optional[Env] = None) -> str:
         else i18n.t("srv.set.summary.not_set_up")
 
 
+def _plugin_name(ext_id: str) -> str:
+    from . import extensions
+    return str((extensions.REGISTRY.manifest(ext_id) or {}).get("name")
+               or ext_id)
+
+
 def public_view(s: Dict[str, Any], env: Env, busy: bool,
                 version: str) -> Dict[str, Any]:
     """The settings for the page: secrets blanked (has_<secret> says
@@ -7925,6 +7937,10 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         "row_options": {k: list(v) for k, v in ROW_OPTIONS.items()},
         "rows": [{"id": r[0], "label": row_label(r[0]), "icon": r[2],
                   "image": r[5], "group": r[6],
+                  "plugin": PLUGIN_ROWS.get(r[0], ""),
+                  # (its place among that plugin's)
+                  "plugin_at": list(PLUGIN_ROWS).index(r[0])
+                  if r[0] in PLUGIN_ROWS else 0,
                   # A new install's push, priority and email (the
                   # editor's Reset)
                   "default": {"enabled": r[3], "priority": r[4],
@@ -7939,6 +7955,9 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
                       and not s["rows"][r[0]]["enabled"]
                       and not s["rows"][r[0]]["email"])}
                  for r in ROWS],
+        # (their headings there)
+        "plugin_names": {i: _plugin_name(i)
+                         for i in set(PLUGIN_ROWS.values())},
         "email_presets": EMAIL_PRESETS,
         "spoolman": bool(env.spoolman_url),
         # ...or the printer's own data: what the two notifications need

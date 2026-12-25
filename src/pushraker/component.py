@@ -347,8 +347,8 @@ TITLES = {
     "dryer_lost": "🔌 {name} {dryer} not responding",
     "dryer_back": "🔌 {name} {dryer} responding again",
     "dryer_humid": "💧 {name} {where} humidity {humidity} %",
-    "print_failure": "⚠️ {name} possible print failure",
-    "obico_unwatched": "👁️ {name} Obico isn't watching this print",
+    "print_failure": "🕵️ {name} possible print failure",
+    "obico_unwatched": "🕵️ {name} Obico isn't watching this print",
     "error": "⚠️ {name} Error: {kind}",
     "error_plain": "⚠️ {name} error",       # (no kind of its own)
     "warning": "⚠️ {name} Warning",
@@ -3435,6 +3435,23 @@ class PushNotifications:
             return {"plugin_links": links}
         await self._save(data, own_only=True)
 
+    async def forget_plugin_rows(self, ext_id: str) -> None:
+        """A plugin uninstalled: its own notifications go with it (what was
+        chosen for them: texts, priority, destinations)."""
+        mine = [r for r, i in cfgmod.PLUGIN_ROWS.items() if i == ext_id]
+        if not mine or self.store is None:
+            return
+        await self._refresh()
+
+        def data(now: Dict[str, Any]) -> Dict[str, Any]:
+            fresh = cfgmod.defaults(self.name)["rows"]
+            return {"rows": {r: {
+                "enabled": fresh[r]["enabled"], "email": fresh[r]["email"],
+                "priority": fresh[r]["priority"],
+                "to": cfgmod.row_to(now, dict(fresh[r], to=None), r)}
+                for r in mine}, "templates": {r: None for r in mine}}
+        await self._save(data, own_only=True)
+
     async def _retry_lookups(self) -> None:
         """Destinations whose Telegram chat or Discord user couldn't be
         looked up: tried again; one found is saved, unmarked and sent to
@@ -3684,7 +3701,7 @@ class PushNotifications:
         there = obicomod.LINK.row_of(self._obico)
         out["meta"]["obico_button"] = {"title": "Obico",
                                        "url": there["url"]} \
-            if there else None
+            if there and there["url"] else None
         out["meta"]["maintenance_guide"] = {
             "title": i18n.t("srv.set.title.guide"), "url": guide} \
             if guide else None
@@ -7899,7 +7916,7 @@ class PushNotifications:
                 "children": self._value_tree("mmu", jj.prune(mm))})
         if self._obico.here():
             cats.insert(len(cats) - 1, {
-                "id": "obico", "label": "👁️ Obico",
+                "id": "obico", "label": "🕵️ Obico",
                 "info": i18n.t("srv.tree.obico.tip"), "guide": "obico",
                 "children": self._obico_tree()})
         cats.insert(len(cats) - 1, {"id": "machine", "label": "🖥️ " + i18n.t(
@@ -8701,13 +8718,14 @@ class PushNotifications:
                 bool(args.get("close")))}
         if action:
             versions: List[Dict[str, Any]] = []
+            connected = None
             replaces: Optional[Dict[str, str]] = None
             try:
                 ext_id = str(args.get("id") or "")
                 # (its update check and link are settings, saved like the
                 # rest; as standalone's)
                 if self._on_printer and self._busy() and \
-                        action not in ("auto", "link", "option"):
+                        action not in ("auto", "link", "option", "connect"):
                     raise RuntimeError(i18n.t("srv.cmp.ext.printing"))
                 if action == "ready":
                     # Asked before a download is announced
@@ -8737,6 +8755,7 @@ class PushNotifications:
                     if ext_id in ((self.settings or {}).get("plugin_links")
                                   or {}):
                         await self.set_plugin_link(ext_id, "")
+                    await self.forget_plugin_rows(ext_id)
                     # (removed on purpose: its hardware coming back isn't
                     # reported as new)
                     await low(reg.hardware_decline, "printer", ext_id, True)
@@ -8799,7 +8818,18 @@ class PushNotifications:
                         plugin=(reg.manifest(ext_id) or {}).get("name")
                         or ext_id))
                     if ext_id == obicomod.ID:
-                        log += await obicomod.saved()
+                        await obicomod.LINK.changed()
+                elif action == "connect" and ext_id == obicomod.ID:
+                    # Settings › Connect: at once, not at Save & Apply
+                    connected = await obicomod.connect(args)
+                elif action == "enable":
+                    on = bool(args.get("on"))
+                    await low(reg.set_enabled, ext_id, on)
+                    log.append(i18n.t(
+                        "srv.cmp.ext.enabled" if on
+                        else "srv.cmp.ext.disabled",
+                        plugin=(reg.manifest(ext_id) or {}).get("name")
+                        or ext_id))
                 elif action == "auto":
                     # Settings › Automatically check for updates (this
                     # plugin's own), as standalone's
@@ -8824,7 +8854,8 @@ class PushNotifications:
             return {"versions": versions, "error": error}
         # (a check or a setting: no plugin changed; as standalone's)
         applied = bool(action) and not error and action not in (
-            "check", "auto", "link", "option") and await self._repick()
+            "check", "auto", "link", "option", "connect") \
+            and await self._repick()
         if action in obicomod.CHANGES:
             await obicomod.LINK.refresh()
         objs = list(self.printer.objects)
@@ -8878,10 +8909,12 @@ class PushNotifications:
                 # The rest, shown under it (what's supported)
                 "harness_other": reg.harnesses_other(),
                 "log": log, "error": error,
+                "connected": connected if action else None,
                 # A third-party one with an official one's id: asked first
                 "replaces": replaces if action else None,
                 "restart": bool(action) and not error and not applied
-                and action not in ("check", "auto", "link", "option")}
+                and action not in ("check", "auto", "link", "option",
+                                   "connect")}
 
     async def _ep_codemirror_js(self, web_request: Any) -> Dict[str, Any]:
         """The installed CodeMirror, for the page to load (None when it

@@ -95,7 +95,7 @@ msgstr ""
 
 #. The Obico plugin's Settings.
 msgctxt "obico.manifest.options.server.info"
-msgid "Your own Obico server's address, as you open it in a browser."
+msgid "Your own Obico server's address, as you open it in a browser. One server and one access token serve all your printers."
 msgstr ""
 
 #. The Obico plugin's Settings.
@@ -110,10 +110,10 @@ msgstr ""
 
 #. The Obico plugin's Settings.
 msgctxt "obico.manifest.options.printers.label"
-msgid "Printers in Obico"
+msgid "Associate printers"
 msgstr ""
 
 #. The Obico plugin's Settings.
 msgctxt "obico.manifest.options.printers.info"
-msgid "Which of Obico's printers is which of yours. Printers with the same name are matched by themselves."
+msgid "Which of Obico's printers is each of these."
 msgstr ""
