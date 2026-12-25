@@ -50,8 +50,9 @@ packages aren't changed.
   Pushraker back.
 - **To remove Pushraker,** add `--uninstall` after the command. Add
   `--purge` as well to remove your settings too. If you added the
-  [print-end macros](../guide.md#print-end-macros), the file
-  `pushraker.cfg` stays, with macros that do nothing.
+  [print-end macros](../guide.md#print-end-macros), the files
+  `pushraker.cfg` and `pushraker_wrap.conf` stay, with macros that do
+  nothing.
 - Add `--help` after the command to list its other options.
 
 ## What works

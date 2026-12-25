@@ -2700,10 +2700,13 @@ class Host:
                                 if st["compare"] == "newer" else
                                 i18n.t("srv.host.macros.different"))
                         else:
-                            await self.macro_install(p, restart=False)
+                            got = await self.macro_install(p, restart=False)
                             item["macros"] = "installed"
                             say(i18n.t("srv.host.macros.added"))
-                            say(i18n.t("srv.host.macros.call"))
+                            # (only a printer with no macro for the end
+                            # of a print: nothing Pushraker can run before)
+                            if "end" in ((got or {}).get("missing") or ()):
+                                say(i18n.t("srv.host.macros.call"))
                     except Exception as e:
                         # ("failed: " is a code: the page looks for it)
                         item["macros"] = "failed: " + (str(e) or

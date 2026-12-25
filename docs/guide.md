@@ -334,36 +334,76 @@ the print is ending, the nozzle lifts, and Pushraker takes the picture
 before the print head parks.
 
 The macros are optional. To add them, press **Add macros** on the
-printer's **General** tab. This changes two things on the printer:
+printer's **General** tab. A window says first what will change, and
+names the printer's macros that are concerned. Adding the macros changes
+these things on the printer:
 
 - It adds a file named `pushraker.cfg` to the printer's configuration
-  folder.
-- It adds one line, `[include pushraker.cf?]`, to `printer.cfg`. The
-  line is written this way so that Klipper still starts if
-  `pushraker.cfg` is ever missing.
+  folder. The file holds Pushraker's macros and is the same on every
+  printer.
+- It adds a file named `pushraker_wrap.conf` to the same folder. The
+  file is written for your printer: it makes the printer's own
+  `PRINT_END` (or `END_PRINT`) and `CANCEL_PRINT` macros start with
+  Pushraker's step. [How this works](#how-pushraker-runs-before-your-macros)
+  explains it.
+- It adds two lines to `printer.cfg`: `[include pushraker.cf?]`, and
+  `[include pushraker_wrap.con?]` as the last line. The lines are
+  written this way so that Klipper still starts if a file is ever
+  missing.
 
 Klipper then restarts so that the macros take effect, unless the printer
 is busy or a calibration is waiting to be saved. In that case the macros
 take effect the next time Klipper restarts.
 
-After adding the macros, make the printer call them:
+Nothing is left for you to do, and your own macros are not edited.
 
-- Add `_PUSHRAKER_PRINT_END` as the first line of your `PRINT_END`
-  macro.
-- Add `_PUSHRAKER_CANCEL_PRINT` as the first line of your `CANCEL_PRINT`
-  macro.
+On a printer that has no `PRINT_END` or `END_PRINT` macro, the slicer's
+end G-code parks the print head itself, and Pushraker has no macro to run
+before. The **General** tab says so. On such a printer, add
+`_PUSHRAKER_PRINT_END` as the first line of the end G-code in your
+slicer's printer settings.
 
-The **General** tab reminds you of this step until both macros call them.
+### How Pushraker runs before your macros
 
-Pushraker never edits your own macros, so this step is yours to do. The
-older names, `_PRINT_END_NTFY` and `_CANCEL_PRINT_NTFY`, still work. The
-new names need version 3 or newer of the macros: if the **General** tab
-says that the printer has older macros, press **Replace macros** before
-you use them.
+Klipper lets one macro take over a command from another and still run
+the original: this is Klipper's `rename_existing` setting, which many
+printers already use for `CANCEL_PRINT`. The file `pushraker_wrap.conf`
+uses it. For each of `PRINT_END`, `END_PRINT` and `CANCEL_PRINT` that
+your printer has a macro for, the file has a short section. The section
+takes over the command, runs Pushraker's step (the nozzle lifts and
+Pushraker is told that the print is ending), and then runs your macro
+with exactly what the command was called with. Your macro, its
+variables and everything that it turns off work as before.
 
-**Remove macros**, on the same tab, replaces the macros with ones that do
-nothing, so your own macros that still call them keep working. The file
-`pushraker.cfg` and its line in `printer.cfg` stay.
+- Pushraker chooses the sections by the configuration that Klipper
+  runs. Each time Klipper starts, Pushraker checks whether your macros
+  are still the same ones, and writes the file again when they are not.
+  This check is part of **Keep macros up to date**.
+- A macro that already calls `_PUSHRAKER_PRINT_END` or
+  `_PUSHRAKER_CANCEL_PRINT` itself gets no section. If you added these
+  lines by hand with an earlier version of Pushraker, they keep working
+  and you can leave them in. Each print is reported once.
+- The macro lists of Mainsail and Fluidd show the sections as a second
+  `print_end` and `cancel_print` entry. Running one of them is the same
+  as running your macro. You can hide them in the macro settings of
+  Mainsail or Fluidd.
+- If you delete or rename one of your macros that has a section, Klipper
+  refuses to start and says "Existing command 'PRINT_END' not found in
+  gcode_macro rename". Pushraker sees this, takes the section out,
+  restarts Klipper and sends a **Pushraker errors** notification. If
+  Pushraker isn't running at that moment, delete the line
+  `[include pushraker_wrap.con?]` from `printer.cfg` and restart Klipper.
+
+The older names of the macros, `_PRINT_END_NTFY` and
+`_CANCEL_PRINT_NTFY`, still work. If the **General** tab says that the
+printer has older macros, press **Replace macros**: the window says what
+changes.
+
+**Remove macros**, on the same tab, empties `pushraker_wrap.conf`, so
+that `PRINT_END` and `CANCEL_PRINT` are only your own macros again once
+Klipper restarts. It replaces Pushraker's macros with ones that do
+nothing, so your own macros that still call them keep working. The two
+files and their lines in `printer.cfg` stay.
 To remove the macros by hand, see [Removing a printer](#removing-a-printer).
 
 If the printer already has an older or newer version of the macros, the
@@ -427,7 +467,8 @@ pages.
 To remove the print-end macros completely, also after you pressed
 **Remove macros** or uninstalled Pushraker:
 
-1. In your own macros, delete the lines that you added:
+1. If you added lines to your own macros or to your slicer's end
+   G-code, delete them:
    `_PUSHRAKER_PRINT_END` in `PRINT_END`, `_PUSHRAKER_CANCEL_PRINT` in
    `CANCEL_PRINT`, and any line that starts with
    `_PUSHRAKER_PAUSE_REASON`. Lines that you added with an older version
@@ -435,8 +476,9 @@ To remove the print-end macros completely, also after you pressed
    `_NTFY_PAUSE_REASON`. Do this first: a macro that calls a command that
    no longer exists may stop there.
 2. In `printer.cfg`, delete the line `[include pushraker.cf?]` (or
-   `[include pushraker.cfg]`).
-3. Delete the file `pushraker.cfg`.
+   `[include pushraker.cfg]`) and the line
+   `[include pushraker_wrap.con?]` with the comment above it.
+3. Delete the files `pushraker.cfg` and `pushraker_wrap.conf`.
 4. Restart Klipper.
 
 To remove the Mainsail sidebar link, open the file `.theme/navi.json`
