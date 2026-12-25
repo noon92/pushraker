@@ -9399,7 +9399,7 @@ window.Restore = {
             const bodies = news.map(c => {
                 const p = c.p;
                 let name = p.name;
-                for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${p.name} ${n}`;
+                for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${p.name.slice(0, 56)} ${n}`;
                 taken.add(name.toLowerCase());
                 c.name = name;
                 return p.connector === 'bambu'
@@ -9409,8 +9409,9 @@ window.Restore = {
             let got = [];
             try { got = await Onboard.add(bodies, pfAsk, l => showConsole(lines.concat(l))); }
             catch (e) { say('⚠️ ' + T('backup.js2.say.add.failed', { error: e.message })); }
-            for (const r of got) {
-                made[r.name] = r;
+            for (const [n, r] of got.entries()) {
+                // (in the order they were asked for: two can have one name)
+                made[news[n].i] = r;
                 if (!r.ok) { say('⚠️ ' + T('backup.js2.say.added.failed', { printer: r.name, error: r.error })); continue; }
                 (r.errors || []).forEach(x => say('⚠️ ' + T('backup.js2.say.added.warn', { printer: r.name, warning: x })));
                 // ("failed: why" is the job's status, not a text)
@@ -9427,7 +9428,7 @@ window.Restore = {
                 // Added from standalone's home page, under this name
                 if (p.settings && p.settings.name !== undefined) p = Object.assign({}, p, { settings: Object.assign({}, p.settings, { name: c.rename }) });
             } else if (c.value === '+') {
-                const r = made[c.name];
+                const r = made[c.i];
                 if (!r || !r.ok) continue;
                 // Its settings under the name it was added by (the
                 // backup's own name may be another printer's here)
@@ -9436,6 +9437,7 @@ window.Restore = {
                 here.push(t);
                 fresh.add(r.id);
             }
+            if (t) t.was = c.p.name;
             if (!t || !parts.length) continue;
             say(T('backup.js2.say.printer', { printer: t.name }));
             try {
@@ -9478,6 +9480,9 @@ window.Restore = {
         }
     }
     // Standalone: a printer added, as Add a printer does; its job followed
+    // Whether a printer here is among a backup's names: by the name it has
+    // in the backup, when it was restored from there (bkRun)
+    const bkWas = (names, h) => names.some(n => n.toLowerCase() === (h.was || h.name).toLowerCase());
     // Plugins and harnesses from a backup: Pushraker's own from the
     // catalogue, at the backup's version; someone else's from its address;
     // an uploaded one named as missing. Then each plugin's printers
@@ -9519,14 +9524,18 @@ window.Restore = {
             }
             // Standalone: on the printers it was on, by name
             if (BK_SA && Array.isArray(x.on) && x.kind === 'plugin') {
-                // (only printers whose hardware is seen can have it on)
-                let fits = [];
-                try { fits = (((await bkPlugList()).list.find(y => y.id === x.id) || {}).printers || []).filter(e => e.fits).map(e => e.id); } catch (e) { fits = []; }
-                const onIds = here.filter(h => fits.includes(h.id) && x.on.some(n => n.toLowerCase() === h.name.toLowerCase())).map(h => h.id);
-                const knew = n => (x.known || x.on).some(k => k.toLowerCase() === n.toLowerCase());
-                const offIds = here.filter(h => !onIds.includes(h.id) && knew(h.name) && !(fresh || new Set()).has(h.id)).map(h => h.id);
+                // (only printers whose hardware is seen can have it on: one
+                // that's off, or not looked at yet, is left as it is)
+                let each = [];
+                try { each = ((await bkPlugList()).list.find(y => y.id === x.id) || {}).printers || []; } catch (e) { each = []; }
+                const seen = h => each.find(e => e.id === h.id) || {};
+                const wasOn = h => bkWas(x.on, h);
+                const onIds = here.filter(h => wasOn(h) && seen(h).fits).map(h => h.id);
+                const offIds = here.filter(h => !wasOn(h) && bkWas(x.known || x.on, h) && !(fresh || new Set()).has(h.id)).map(h => h.id);
                 const r = await bkPlugPost({ action: 'printers', id: x.id, install: onIds, uninstall: offIds });
                 if (said(r)) lines.push('⚠️ ' + T('backup.js2.plug.printers', { name: x.name, error: said(r) }));
+                const not = here.filter(h => wasOn(h) && !seen(h).fits && !seen(h).on && !(fresh || new Set()).has(h.id));
+                if (not.length) lines.push('⚠️ ' + T('backup.js2.plug.not_seen', { name: x.name, printers: not.map(h => T.apart(h.name)).join(', ') }));
             }
             lines.push('✓ ' + (held ? T('backup.js2.plug.held', { name: x.name, version: x.version }) : was ? T('backup.js2.plug.already', { name: x.name }) : T('backup.js2.plug.installed', { name: x.name })));
         }
@@ -9549,7 +9558,7 @@ window.Restore = {
         const lines = [];
         try {
             await rsCall('/api/tailscale', 'POST', { action: 'site', site: ts.site });
-            const ids = here.filter(h => (ts.printers || []).some(n => n.toLowerCase() === h.name.toLowerCase())).map(h => h.id);
+            const ids = here.filter(h => bkWas(ts.printers || [], h)).map(h => h.id);
             await rsCall('/api/tailscale', 'POST', { action: 'choose', ids });
             lines.push('✓ ' + T('backup.js2.ts.done'));
         } catch (e) { return ['⚠️ ' + T('backup.js2.ts.failed', { error: e.message })]; }

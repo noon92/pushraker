@@ -902,14 +902,18 @@ if (el('hm-rs-go')) {
         const ch = await Restore.open(rd, f.name, {sa: true, here: [], addrHere: state.address || '',
             canAdv, countdown: window.PUSHRAKER_COUNTDOWN ?? 3});
         if (!ch) return;
-        const lines = [], todo = [], at = {};
+        const lines = [], todo = [], at = [], names = new Set();
         for (const c of ch.chosen) {
             const p = rd.printers[c.i];
             if (!p || c.value !== '+') continue;
-            at[p.name.toLowerCase()] = c.i;
+            // (two of one name in the backup: the second gets a number)
+            let name = p.name;
+            for (let n = 2; names.has(name.toLowerCase()); n++) name = `${p.name.slice(0, 56)} ${n}`;
+            names.add(name.toLowerCase());
+            at.push(c.i);
             todo.push(p.connector === 'bambu'
-                ? {kind: 'bambu', name: p.name, model: p.model || '', address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || ''}
-                : {name: p.name, model: p.model || '', address: p.address, harness: p.harness || ''});
+                ? {kind: 'bambu', name, model: p.model || '', address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || ''}
+                : {name, model: p.model || '', address: p.address, harness: p.harness || ''});
         }
         if (!todo.length) { say(T('home.restore.none')); return; }
         const run = el('run'), con = el('con');
@@ -929,13 +933,13 @@ if (el('hm-rs-go')) {
         lines.push(...job);
         const made = {};
         let first = null;
-        for (const r of results) {
+        // (in the order they were asked for)
+        for (const [n, r] of results.entries()) {
             if (!r.ok) { lines.push(T('home.restore.printer.failed', {name: r.name, error: r.error})); continue; }
             (r.errors || []).forEach(t => lines.push(T('home.restore.printer.error', {name: r.name, error: t})));
             if (r.macros && r.macros.startsWith('failed')) lines.push(T('home.restore.printer.macros', {name: r.name, error: r.macros.slice(8)}));
             lines.push(T('home.restore.printer.ok', {name: r.name}));
-            const i = at[String(r.name).toLowerCase()];
-            if (i !== undefined) made[i] = {id: r.id, name: r.name};
+            made[at[n]] = {id: r.id, name: r.name};
             first = first || r.id;
         }
         show(lines);
