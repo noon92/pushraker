@@ -17,6 +17,7 @@ import asyncio
 import datetime
 import logging
 import os
+import re
 import shutil
 import socket
 import sys
@@ -754,8 +755,8 @@ async def test_spool_picture_no_temp():
     import inspect
     text = inspect.getsource(src)
     check("a look at the spools that fails is caught in the watch's loop",
-          "await self._poll_spools(filename, track)\n            except"
-          in text, "")
+          re.search(r"await self\._poll_spools\(filename, track\)\n"
+                    r"(?: {16}.*\n)*            except", text), "")
 
 
 async def test_answer_limit_at_priority():
