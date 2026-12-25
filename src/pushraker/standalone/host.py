@@ -48,6 +48,7 @@ from aiohttp import web
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
 from .. import debuglog, diagsend, i18n, livepage, old_defaults, resources
 from .. import door
+from .. import scrub as scrubmod
 from . import tailscale
 from ..discover import netloc
 from ..extensions import download_size, harness_line, is_connector
@@ -422,6 +423,7 @@ class Host:
             self.conf["port"] = port
         self.session: Any = None
         self.printers: Dict[str, Printer] = {}
+        hostlog.private = self._private_words
         # Long steps the page follows (adding a printer, a scan): id ->
         # {"lines", "done", "result", "error"}
         self.jobs: Dict[str, Dict[str, Any]] = {}
@@ -1721,6 +1723,24 @@ class Host:
     # and the Diagnostics ready notification), then deleted; one at a time
     DIAG_KEEP = 24 * 3600
 
+    def _private_words(self) -> List[str]:
+        """What is private in this install's own settings (every
+        printer's destinations, accounts, addresses and codes): removed
+        from its log and summary wherever it is."""
+        out = scrubmod.settings_literals(
+            {"printer_url": f"http://{self.conf.get('address') or ''}"})
+        for p in list(self.printers.values()):
+            conf = p.conf if isinstance(p.conf, dict) else {}
+            out += scrubmod.settings_literals(
+                getattr(getattr(p, "component", None), "settings", None))
+            out += scrubmod.settings_literals(
+                {"printer_url": conf.get("url")})
+            out += [str(conf[k]) for k in (
+                "api_key", "username", "password", "access_code", "serial")
+                if len(str(conf.get(k) or "")) >= 5
+                and scrubmod.is_name(conf[k])]
+        return out
+
     def _diag_dir(self) -> str:
         d = os.path.join(self.data_dir, "diagnostics")
         os.makedirs(d, exist_ok=True)
@@ -1893,8 +1913,9 @@ class Host:
                         mem = {"error": str(e)}
                     z.writestr("memory.json", json.dumps(mem, indent=1,
                                                           default=str))
-                    z.writestr("pushraker.json", json.dumps(summary,
-                                                            indent=2))
+                    z.writestr("pushraker.json", json.dumps(
+                        scrubmod.scrub_data(summary, self._private_words()),
+                        indent=2))
                     # This install's own log, last: it holds how this
                     # download went (a printer offline, a failure); off
                     # the event loop, a piece at a time
@@ -2023,8 +2044,10 @@ class Host:
             log.warning("[pushraker] diagnostics: %s: %s, not gathered%s",
                         name, entry["error"], f" ({err})" if err else "")
             z.writestr(safe + " - not gathered.txt",
-                       f"{name}: {entry['error']}"
-                       + (f" ({err})" if err else "") + "\n")
+                       f"{name}: " + scrubmod.scrub_text(
+                           f"{entry['error']}"
+                           + (f" ({err})" if err else ""),
+                           self._private_words()) + "\n")
             summary["printers"].append(entry)
             prog["done"] = int((i + 1) * prog["share"] / max(1, n))
             return
@@ -2065,7 +2088,8 @@ class Host:
             entry["error"] = str(getattr(e, "message", "") or e) \
                 or type(e).__name__
             z.writestr(safe + " - failed.txt",
-                       f"{name}: diagnostics failed: {entry['error']}\n")
+                       f"{name}: diagnostics failed: " + scrubmod.scrub_text(
+                           str(entry["error"]), self._private_words()) + "\n")
             say(f"{name}: failed: {entry['error']}")
             prog["failed"].append(i18n.t("srv.host.diag.failed", name=name,
                                          error=entry["error"]))
