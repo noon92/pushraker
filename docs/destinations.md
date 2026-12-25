@@ -63,8 +63,10 @@ errors everywhere and progress reports to one quiet place.
   **None**, or a count such as **5 of 18**. Press that button to add the
   destination to all of the printer's notifications, or to remove it
   from all of them.
-- **A new custom notification** starts with the destinations that all of
-  the printer's other notifications go to.
+- **A new custom notification** starts with the destinations that most of
+  the printer's stock notifications go to (of those that are on by
+  default). A destination that you keep for a few notifications isn't
+  ticked. You can change this in the **Send to** column before you save.
 - **Channel** is where one printer's notifications arrive on a
   destination, so that each printer can have its own. For ntfy it is the
   topic, and for email it is the recipients; both are required. Slack,

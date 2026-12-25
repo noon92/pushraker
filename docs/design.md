@@ -183,7 +183,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   no separate "default") and the channel (ntfy topic, email recipients,
   Telegram chat, Discord user) for that printer. A destination has no
   channel of its own and no on/off box. A new custom notification starts
-  with the destinations on all of them. Templates pick by name:
+  with the destinations ticked for most of the stock notifications that
+  are on by default for their kind (decided 25 Dec), not one kept for a
+  few things. Templates pick by name:
   `{% set destinations = [...] %}`, `{% set skip = [...] %}`.
 - **A new destination starts with the stock notifications that are on
   by default** (decided 25 Dec), on every printer (by email: the ones

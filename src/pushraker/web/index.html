@@ -5726,7 +5726,7 @@ window.Restore = {
         if (String(key).startsWith('c:')) {
             const c = customById(Number(String(key).slice(2)));
             if (!c) return [];
-            if (!Array.isArray(c.to)) c.to = allTo();
+            if (!Array.isArray(c.to)) c.to = usualTo();
             return c.to;
         }
         const r = state.rows[key];
@@ -5753,11 +5753,17 @@ window.Restore = {
     // The notifications shown on this printer: stock rows, custom ones
     const shownKeys = () => rowQ('tr[data-row]').map(tr => tr.dataset.row)
         .concat(customsKept().map(c => 'c:' + c._id));
-    // A destination on every notification (a new custom notification
-    // starts with these)
-    function allTo() {
-        const keys = rowQ('tr[data-row]').map(tr => tr.dataset.row);
-        return liveDests().filter(d => keys.length && keys.every(k => toOf(k).includes(d.id))).map(d => d.id);
+    // The stock notifications a new destination of this kind starts with
+    const stockDefaults = kind => (state.meta.rows || []).filter(m => (m.default || {})[kind === 'email' ? 'email' : 'enabled']).map(m => m.id);
+    // What a new custom notification starts with: each destination that
+    // most of those (of the ones shown here) go to, so not one kept for a
+    // few things
+    function usualTo() {
+        const shown = pageOf().keys;
+        return liveDests().filter(d => {
+            const keys = stockDefaults(destKind(d.type)).filter(k => shown.includes(k));
+            return keys.filter(k => toOf(k).includes(d.id)).length * 2 > keys.length;
+        }).map(d => d.id);
     }
     // The Send to column: one destination, its checkbox under its name;
     // several, a drop-down of checkboxes
@@ -7645,9 +7651,7 @@ window.Restore = {
     // them then (loadOthers)
     function destDefaults(d) {
         if (!d || d._orig || d._removed || !d.type) return;
-        const kind = destKind(d.type), dflt = {};
-        (state.meta.rows || []).forEach(m => { dflt[m.id] = m.default || {}; });
-        const want = k => !!dflt[k] && !!(kind === 'email' ? dflt[k].email : dflt[k].enabled);
+        const dflt = stockDefaults(destKind(d.type)), want = k => dflt.includes(k);
         d._auto = d._auto || {};
         let changed = false;
         (window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(p => p.id) : ['']).forEach(pid => {
