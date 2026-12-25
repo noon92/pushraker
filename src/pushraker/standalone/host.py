@@ -3540,6 +3540,13 @@ class Host:
             out.append(item)
         return out
 
+    @staticmethod
+    def _ts_part(failed: List[Tuple[str, Exception]]) -> web.Response:
+        """The site number is changed, but not for these printers."""
+        return web.json_response({"error": {"message": i18n.t(
+            "srv.host.ts.part", printers=", ".join(n for n, _e in failed),
+            error=failed[0][1])}}, status=502)
+
     async def h_tailscale(self, request: web.Request) -> web.Response:
         """GET: Tailscale on this computer (when its socket is reachable),
         the site number, and each printer's route and name, with the
@@ -3569,26 +3576,32 @@ class Host:
                     "srv.host.ts.site", max=tailscale.SITE_MAX)}}, status=400)
             # The earlier site numbers: their routes are dropped too
             old = self.ts_site()
+            sites = [int(x) for x in self.conf.get("tailscale_old_sites")
+                     or [] if str(x).isdigit() and int(x) != n]
             if old != n:
-                # The printers whose remote access is on its Tailscale name:
-                # on the new one (their links open nothing on the old)
-                try:
-                    for pr in list(self.printers.values()):
-                        cur = str((pr.component.settings or {}).get(
-                            "remote_host") or "")
-                        new = re.sub(rf"-via-{old}(?=\.|$)", f"-via-{n}", cur)
-                        if new != cur:
-                            await pr.component._ep_config(Request("POST", {
-                                "remote_host": new}))
-                except Exception as e:
-                    return web.json_response({"error": {"message": str(e)}},
-                                             status=502)
-                sites = [int(x) for x in self.conf.get("tailscale_old_sites")
-                         or [] if str(x).isdigit() and int(x) != n]
-                self.conf["tailscale_old_sites"] = list(dict.fromkeys(
-                    sites + [old]))[-20:]
+                sites = list(dict.fromkeys(sites + [old]))[-20:]
+                self.conf["tailscale_old_sites"] = sites
             self.conf["tailscale_site"] = n
             self.save()
+
+            def moved(m: Any) -> str:
+                return f"-via-{n}" if int(m.group(1)) in sites \
+                    else str(m.group(0))
+            # The printers whose remote access is on its Tailscale name:
+            # on the new one (their links open nothing on the old). Also
+            # one an earlier change couldn't be saved for
+            failed: List[Tuple[str, Exception]] = []
+            for pr in list(self.printers.values()):
+                cur = str(self._settings_of(pr).get("remote_host") or "")
+                new = re.sub(r"-via-(\d+)(?=\.|$)", moved, cur)
+                if new != cur:
+                    try:
+                        await pr.component._ep_config(Request("POST", {
+                            "remote_host": new}))
+                    except Exception as e:
+                        failed.append((pr.display_name(), e))
+            if failed:
+                return self._ts_part(failed)
         elif action == "choose":
             self.conf["tailscale_ids"] = [str(x) for x in body.get("ids")
                                           or [] if str(x) in self.printers]
@@ -3598,22 +3611,28 @@ class Host:
             # as when it's changed), every printer ticked, and a
             # printer's remote access on its Tailscale name back on its
             # own address
-            old = self.ts_site()
+            old, failed = self.ts_site(), []
             for p in await self._ts_printers(old):
                 pr = self.printers.get(p["id"])
-                cur = str((pr.component.settings or {}).get("remote_host")
+                cur = str(self._settings_of(pr).get("remote_host")
                           or "") if pr is not None else ""
                 if cur and (cur == p.get("via") or cur.endswith(".ts.net")
                             or "-via-" in cur):
-                    await pr.component._ep_config(Request("POST", {
-                        "remote_host": p.get("ip") or scan.address_of(
-                            pr.conf["url"]).split(":")[0]}))
+                    try:
+                        await pr.component._ep_config(Request("POST", {
+                            "remote_host": p.get("ip") or scan.address_of(
+                                pr.conf["url"]).split(":")[0]}))
+                    except Exception as e:
+                        failed.append((p["name"], e))
             self.conf["tailscale_old_sites"] = list(dict.fromkeys(
                 [int(x) for x in self.conf.get("tailscale_old_sites") or []
                  if str(x).isdigit()] + [old]))[-20:]
             self.conf.pop("tailscale_site", None)
             self.conf.pop("tailscale_ids", None)
             self.save()
+            self.ts_site()
+            if failed:
+                return self._ts_part(failed)
         site = self.ts_site()
         printers = await self._ts_printers(site)
         if action == "test":

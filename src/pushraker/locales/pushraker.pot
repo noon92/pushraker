@@ -11794,6 +11794,11 @@ msgid "Site number: 1 to {max}"
 msgstr ""
 
 #. Standalone, Pushraker › Tailscale tab: an error message.
+msgctxt "srv.host.ts.part"
+msgid "Not changed for {printers}: {error}"
+msgstr ""
+
+#. Standalone, Pushraker › Tailscale tab: an error message.
 msgctxt "srv.host.ts.none"
 msgid "Pushraker can't reach Tailscale on this computer"
 msgstr ""
@@ -13968,14 +13973,14 @@ msgctxt "srv.upd.odd"
 msgid "PyPI gave an odd version: {version}"
 msgstr ""
 
-#. An error while Pushraker checks for or installs its own update: pip is the program that installs it.
-msgctxt "srv.upd.pip"
-msgid "pip couldn't install {version}: {why}"
-msgstr ""
-
 #. Pushraker › About, after Update: why the new version isn't there. {why} is a program's own message, in English.
 msgctxt "srv.upd.failed"
 msgid "Not updated to {version}: {why}"
+msgstr ""
+
+#. An error while Pushraker checks for or installs its own update: pip is the program that installs it.
+msgctxt "srv.upd.pip"
+msgid "pip couldn't install {version}: {why}"
 msgstr ""
 
 #. An error while Pushraker checks for or installs its own update.
