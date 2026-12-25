@@ -254,6 +254,12 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   user might not understand gets one. A tab a new user hasn't set up yet
   gets the big getting-started card until it's set up, then just the
   small link.
+  The notification editor has it right of the notification's name, at the
+  top of its window (decided 25 Dec). A link goes to the section about the
+  thing it stands beside, not to the top of a page that has one. In the
+  code it is always written as main's address (or as a name in the page's
+  `GUIDE_AT`); `extensions.docs_address` makes it the build's branch.
+  tests/test_doc_links.py checks every page and heading.
 - **Tooltips:** the round **?** button, one or two short sentences.
 - **Buttons:** the green save button first, a gap, then the rest
   (Save & Apply, a small gap, Discard changes; Send Test lives on each

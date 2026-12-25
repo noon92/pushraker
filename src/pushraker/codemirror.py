@@ -21,8 +21,7 @@ from . import __version__, extensions, i18n
 
 ID = "codemirror"
 SCRIPT = "pushraker-codemirror.js"
-LICENCE_URL = ("https://github.com/noon92/pushraker/blob/{ref}/"
-               "plugins/codemirror/LICENSE.txt")
+LICENCE = "plugins/codemirror/LICENSE.txt"
 
 
 def script(reg: extensions.Registry) -> Optional[str]:
@@ -53,8 +52,7 @@ def status(reg: extensions.Registry) -> Dict[str, Any]:
             "size_text": extensions.size_text(ID),
             # 0 to 1, while it is downloaded
             "downloading": reg.downloading.get(ID),
-            "licence_url": LICENCE_URL.format(ref=extensions.refs(
-                __version__, reg.ref)[0]),
+            "licence_url": extensions.docs_address(LICENCE, reg.ref),
             "project": str(man.get("url") or ""),
             "version": str(man.get("version") or ""),
             "installed_version": str(man.get("version") or "")

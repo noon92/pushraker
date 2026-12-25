@@ -76,7 +76,9 @@ def page_links(html):
     for name in set(names) | set(pages):
         out.add("docs/" + pages.get(name, "guide.md#" + name))
     out.update("docs/" + to for to in re.findall(
-        r"\$\{(?:this\.)?DOCS\}([\w./#-]+)", html))
+        r"\$\{(?:\w+\.)?DOCS\}([\w./#-]+)", html))
+    out.update("docs/" + to for to in re.findall(
+        r"\bDOCS \+ '([\w./#-]+)'", html))
     # (guide.md#' + one of two names)
     for two in re.findall(r"guide\.md#'\s*\+ \([^?;]*\? ([^;]*)\);", html):
         out.update("docs/" + pages.get(n, "guide.md#" + n)

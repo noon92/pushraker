@@ -107,8 +107,6 @@ MAX_REPO_BYTES = 5 * 1024 * 1024
 SHOWN_FROM = 200 * 1024
 # Files and folders in one (thousands of empty ones are a few KB packed)
 MAX_ENTRIES = 5000
-# Where an official extension's "docs" (a page and anchor) are
-DOCS_BASE = "https://github.com/noon92/pushraker/blob/main/docs/"
 GITHUB_RE = re.compile(
     r"^https?://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)"
     r"(?:\.git)?(?:/tree/([^/?#]+))?/?$")
@@ -195,18 +193,25 @@ def refs(version: str = __version__, first: str = "") -> List[str]:
     return out + ["v" + version.split("+")[0], "main"]
 
 
+# Every link to the docs that Pushraker shows: written as main's, in the
+# pages and here, and made this build's by docs_address
 DOCS_MAIN = "https://github.com/noon92/pushraker/blob/main/"
 
 
+def docs_address(path: str, ref: Optional[str] = None) -> str:
+    """A file of the repository, as a link for this build: on a build from
+    a branch (the catalogue's "ref": given, or read) that branch's, since
+    main doesn't have its new pages yet; else main's. Not the release
+    tag's: main keeps every address a release ever linked to
+    (tests/test_old_addresses.py), with the docs' later corrections, and a
+    plugin updated since can have a page the tag hasn't."""
+    ref = catalog_ref() if ref is None else ref
+    return DOCS_MAIN.replace("/main/", f"/{ref or 'main'}/") + path
+
+
 def docs_links(html: str) -> str:
-    """The pages' guide links for this build: main's docs, or on a test
-    build from a branch (catalogue "ref") that branch's, so a guide only
-    the branch has doesn't 404."""
-    ref = catalog_ref()
-    if not ref or ref == "main":
-        return html
-    return html.replace(DOCS_MAIN,
-                        f"https://github.com/noon92/pushraker/blob/{ref}/")
+    """The pages' guide links for this build."""
+    return html.replace(DOCS_MAIN, docs_address(""))
 
 
 def catalog_ref(path: str = CATALOG_FILE) -> str:
@@ -605,11 +610,12 @@ class Registry:
                     on_printer: bool = True) -> List[Dict[str, Any]]:
         """The official plugins for hardware these objects show (not
         HelixScreen: a screen, found its own way), each {"id", "name",
-        "installed"}: what onboarding a printer offers, and what's
+        "installed", "docs"}: what onboarding a printer offers, and what's
         reported as new hardware later."""
         try:
             return [{"id": i, "name": str(self.catalog[i].get("name") or i),
-                     "installed": bool(self.installed(i))}
+                     "installed": bool(self.installed(i)),
+                     "docs": _docs_url(self.catalog[i], False, self.ref)}
                     for i in self.wanted(objects, on_printer)
                     if self.catalog[i].get("kind") == "plugin"
                     and self.catalog[i].get("match")
@@ -1941,7 +1947,8 @@ class Registry:
                 # "Installed")
                 "note": self.text(ext_id, man, "installed_note",
                                   man.get("installed_note")),
-                "docs": _docs_url(man, bool(man.get("third_party"))),
+                "docs": _docs_url(man, bool(man.get("third_party")),
+                                  self.ref),
                 "error": self._failed.get(ext_id),
                 "size": man.get("size"),
                 # "2.0 MB": next to the version offered (its build for
@@ -1974,7 +1981,8 @@ def _module_name(ext_id: str) -> str:
     return f"pushraker_ext_{ext_id}"
 
 
-def _docs_url(man: Dict[str, Any], third_party: bool) -> str:
+def _docs_url(man: Dict[str, Any], third_party: bool,
+              ref: Optional[str] = None) -> str:
     """An extension's guide: an official one's "docs" is a page of ours
     and its anchor; a third-party one's must be a full https address."""
     d = str(man.get("docs") or "")
@@ -1982,7 +1990,8 @@ def _docs_url(man: Dict[str, Any], third_party: bool) -> str:
         return ""
     if d.startswith("https://"):
         return d
-    return "" if third_party or "/" in d or ".." in d else DOCS_BASE + d
+    return "" if third_party or "/" in d or ".." in d \
+        else docs_address("docs/" + d, ref)
 
 
 def _read_manifest(folder: str) -> Optional[Dict[str, Any]]:
