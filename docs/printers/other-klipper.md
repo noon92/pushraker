@@ -88,9 +88,9 @@ under "Other Klipper".
 To get the **Print complete** and **Print cancelled** pictures before
 the print head parks, add the
 [print-end macros](../guide.md#print-end-macros), then call them from
-your own macros: add `_PRINT_END_NTFY` as the first line of your
-`PRINT_END` macro, and `_CANCEL_PRINT_NTFY` as the first line of your
-`CANCEL_PRINT` macro.
+your own macros: add `_PUSHRAKER_PRINT_END` as the first line of your
+`PRINT_END` macro, and `_PUSHRAKER_CANCEL_PRINT` as the first line of
+your `CANCEL_PRINT` macro.
 
 ### The settings page at your web interface's address
 

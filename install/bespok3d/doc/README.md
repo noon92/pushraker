@@ -27,8 +27,8 @@ a destination. Tokens and passwords stay on the printer.
 ## Pictures at the end of a print
 
 The printer's own `PRINT_END` and `CANCEL_PRINT` park the toolhead and lower the bed. To take the
-picture before that, this plugin runs Pushraker's `_PRINT_END_NTFY` and `_CANCEL_PRINT_NTFY`
-macros first: they lift the toolhead a little and report the event, then the printer's own macro
+picture before that, this plugin runs Pushraker's `_PUSHRAKER_PRINT_END` and
+`_PUSHRAKER_CANCEL_PRINT` macros first: they lift the toolhead a little and report the event, then the printer's own macro
 carries on. The printer's macros themselves are not changed.
 
 ## Good to know

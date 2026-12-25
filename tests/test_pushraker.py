@@ -3681,7 +3681,7 @@ async def test_file_mode():
           GCODE)
     macros = open(os.path.join(HERE, "..", "harnesses", "moonraker",
                                "pushraker.cfg")).read()
-    send = macros[macros.index("[gcode_macro _NTFY_SEND]"):]
+    send = macros[macros.index("[gcode_macro _PUSHRAKER_SEND]"):]
     send = send[:send.index("\n[", 1)]
     check("the hooks report only through the console line",
           'RESPOND PREFIX=pushraker_hook MSG="{params.EVENT}"' in send

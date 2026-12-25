@@ -9,8 +9,9 @@ first runs every macro named _PRINT_END_<anything> (or
 _CANCEL_PRINT_<anything>), in config order, then the printer's own
 PRINT_END (CANCEL_PRINT), unchanged. The same convention as the Snapmaker
 U1 extended firmware's hook system, which edits the stock macros instead;
-pushraker's _PRINT_END_NTFY and _CANCEL_PRINT_NTFY lift the toolhead and
-report the event there, so the snapshot is taken before the printer parks.
+pushraker's _PRINT_END_NTFY and _CANCEL_PRINT_NTFY (the names of its
+_PUSHRAKER_PRINT_END and _PUSHRAKER_CANCEL_PRINT that this finds) lift
+the toolhead and report the event there, so the snapshot is taken before the printer parks.
 
 No file the printer maker ships is changed: the original commands are
 taken over in memory, the way Klipper's own rename_existing does. A hook
@@ -82,7 +83,9 @@ class PushrakerPrintHooks:
 
     def called_hooks(self, command, prefix):
         """The prefix's macros the command's own macro calls by name
-        (upper case), e.g. a PRINT_END that runs _PRINT_END_NTFY."""
+        (upper case), e.g. a PRINT_END that runs _PRINT_END_NTFY. One
+        that runs _PUSHRAKER_PRINT_END needs nothing here: pushraker's
+        macros report an end once, whichever names are called."""
         configfile = self.printer.lookup_object("configfile", None)
         if configfile is None:
             return set()

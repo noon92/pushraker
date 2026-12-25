@@ -8,7 +8,7 @@
 # Sources:
 #  * Moonraker job events: started, paused, resumed, error (and complete /
 #    cancelled as a fallback when the print hooks did not report them).
-#  * The Klipper print hooks (`_PRINT_END_NTFY`, `_CANCEL_PRINT_NTFY`), via
+#  * The Klipper print hooks (`_PUSHRAKER_PRINT_END`, `_PUSHRAKER_CANCEL_PRINT`), via
 #    the `pushraker` remote method (`push_notification` in 0.1), so complete/cancelled snapshots
 #    are taken before the printer parks.
 #  * Snapmaker's exception manager: coded faults and warnings, including
@@ -381,7 +381,8 @@ UPDATE_WAKE = 300.
 # ...and a check that comes due while printing waits this long and tries
 # again (Moonraker doesn't look for updates during a print job)
 UPDATE_BUSY_RETRY = 900.
-# The Klipper macro holding what the print hooks do (harnesses/moonraker/pushraker.cfg)
+# The Klipper macro holding what the print hooks do (harnesses/moonraker/pushraker.cfg).
+# It keeps its name: older Pushrakers on the same printer set it too
 HOOKS_MACRO = "_NTFY_HOOKS"
 ORDINALS = {1: "1st", 2: "2nd", 3: "3rd"}
 SNAPSHOT_TIMEOUT = 5.
@@ -406,12 +407,12 @@ MACRO_PREFIX = "notify "
 # RESPOND PREFIX=notify_custom MSG=pushraker.<name>: send a custom
 # notification; MSG="pushraker.<name> <Jinja added at the end>"
 CUSTOM_PREFIX = "notify_custom "
-# RESPOND PREFIX=notify_pause MSG="<why>" (or _NTFY_PAUSE_REASON MSG=...,
+# RESPOND PREFIX=notify_pause MSG="<why>" (or _PUSHRAKER_PAUSE_REASON MSG=...,
 # pushraker.cfg), just before a macro pauses the print job: why, for the
 # Print paused notification. Used once, by a pause within this long
 PAUSE_PREFIX = "notify_pause "
 # The print hooks on a Moonraker without remote methods (the Creality
-# Hi's): _NTFY_SEND says RESPOND PREFIX=pushraker_hook MSG="<event>"
+# Hi's): _PUSHRAKER_SEND says RESPOND PREFIX=pushraker_hook MSG="<event>"
 HOOK_PREFIX = "pushraker_hook "
 # The Moonraker connector (harnesses/moonraker): what the printer
 # harnesses run on, on and off the printer
@@ -3008,7 +3009,7 @@ class PushNotifications:
             return
         values = cfgmod.hook_values(self.settings, self.env)
         values["lift_ceiling"] = self.printer.lift_ceiling
-        # The hooks report through the console line (macros version 2 do
+        # The hooks report through the console line (macros version 2 on do
         # nothing else; an earlier copy is told to)
         values["via_console"] = 1
         # Another pushraker on this printer (its own and a standalone one):

@@ -191,26 +191,42 @@ printer's **General** tab. This changes two things on the printer:
   `pushraker.cfg` is ever missing.
 
 Klipper then restarts so that the macros take effect, unless the printer
-is printing or paused. In that case the macros take effect the next time
-Klipper restarts.
+is busy or a calibration is waiting to be saved. In that case the macros
+take effect the next time Klipper restarts.
 
 After adding the macros, make the printer call them:
 
-- Add `_PRINT_END_NTFY` as the first line of your `PRINT_END` macro.
-- Add `_CANCEL_PRINT_NTFY` as the first line of your `CANCEL_PRINT`
+- Add `_PUSHRAKER_PRINT_END` as the first line of your `PRINT_END`
+  macro.
+- Add `_PUSHRAKER_CANCEL_PRINT` as the first line of your `CANCEL_PRINT`
   macro.
 
-Pushraker never edits your own macros, so this step is yours to do.
+Pushraker never edits your own macros, so this step is yours to do. The
+older names, `_PRINT_END_NTFY` and `_CANCEL_PRINT_NTFY`, still work. The
+new names need version 3 or newer of the macros: if the **General** tab
+says that the printer has older macros, press **Replace macros** before
+you use them.
 
-**Remove macros**, on the same tab, takes the file and the line out
-again. If the printer already has an older or newer version of the
-macros, the tab shows which version the printer has and offers
-**Replace macros**.
+**Remove macros**, on the same tab, replaces the macros with ones that do
+nothing, so your own macros that still call them keep working. The file
+`pushraker.cfg` and its line in `printer.cfg` stay.
+To remove the macros by hand, see [Removing a printer](#removing-a-printer).
+
+If the printer already has an older or newer version of the macros, the
+tab shows which version the printer has and offers **Replace macros**.
 
 With **Keep macros up to date** on, Pushraker checks the macros each time
-it starts and replaces an older version by itself, then restarts Klipper.
-If the printer is busy, Pushraker tries again an hour later. Macros that
-you edited are never replaced.
+it starts and replaces an older version by itself. While the printer
+prints, Pushraker waits and tries again an hour later. The new macros take
+effect when Klipper restarts. Pushraker restarts Klipper itself only when
+nothing is lost by it: no heater is on, no axis is homed, nothing is
+running and no calibration is waiting to be saved. Otherwise the older
+macros keep working until the next time Klipper restarts, for example
+when you turn the printer on again. Macros that you edited are never
+replaced.
+
+If Klipper can't start with the new macros, Pushraker puts the older ones
+back, restarts Klipper and sends a **Pushraker errors** notification.
 
 The **Pushraker updates** notification says when macros were updated. If
 you turn **Keep macros up to date** off, or edited the macros, it says
@@ -219,22 +235,6 @@ page.
 
 When Pushraker comes as part of a printer's firmware, its macros are
 built in. Bambu Lab printers don't use macros.
-
-### Removing by hand
-
-When you remove a printer from Pushraker (standalone), Pushraker also
-removes what it added to that printer. If the printer can't be reached
-at that moment, those things stay on the printer. You can remove them
-yourself, in the configuration files shown by Mainsail or Fluidd:
-
-- **Macros.** First take the `_PRINT_END_NTFY` and `_CANCEL_PRINT_NTFY`
-  lines out of your own macros. Then delete the file `pushraker.cfg`,
-  and delete the line `[include pushraker.cf?]` (or
-  `[include pushraker.cfg]`) from `printer.cfg`. Then restart Klipper.
-- **Mainsail sidebar link.** In the file `.theme/navi.json`, delete the
-  entry titled "Push notifications".
-- **HelixScreen plugin.** Delete the folder
-  `helixscreen/plugins/pushraker`.
 
 ## Standalone (off the printer)
 
@@ -257,6 +257,37 @@ Printers are added under **Pushraker › Printers** (standalone only).
 
 Each printer gets its own tabs in the menu. Destinations are shared by
 all printers.
+
+<a id="removing-by-hand"></a>
+
+### Removing a printer
+
+When you remove a printer from Pushraker (standalone), Pushraker also
+removes what it added to that printer. If the printer can't be reached
+at that moment, those things stay on the printer. You can remove them
+yourself, in the files shown by Mainsail or Fluidd, the printer's web
+pages.
+
+To remove the print-end macros completely, also after you pressed
+**Remove macros** or uninstalled Pushraker:
+
+1. In your own macros, delete the lines that you added:
+   `_PUSHRAKER_PRINT_END` in `PRINT_END`, `_PUSHRAKER_CANCEL_PRINT` in
+   `CANCEL_PRINT`, and any line that starts with
+   `_PUSHRAKER_PAUSE_REASON`. Lines that you added with an older version
+   of Pushraker are named `_PRINT_END_NTFY`, `_CANCEL_PRINT_NTFY` and
+   `_NTFY_PAUSE_REASON`. Do this first: a macro that calls a command that
+   no longer exists may stop there.
+2. In `printer.cfg`, delete the line `[include pushraker.cf?]` (or
+   `[include pushraker.cfg]`).
+3. Delete the file `pushraker.cfg`.
+4. Restart Klipper.
+
+To remove the Mainsail sidebar link, open the file `.theme/navi.json`
+and delete the entry titled "Push notifications".
+
+To remove the HelixScreen plugin, delete the folder
+`helixscreen/plugins/pushraker`.
 
 ### Address, port and password
 
