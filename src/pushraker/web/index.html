@@ -2730,16 +2730,16 @@ window.Restore = {
         on('back', x => { x._gone = false; mrRender(); });
     }
     async function mrCall(action, x, b) {
-        const of = state;
+        const asked = window.PUSHRAKER_PRINTER;
         b.disabled = true;
         mrSay('mr-msg', '');
         try {
             const r = await api('/server/pushraker/maintenance', 'POST', { action, id: x.id });
-            of.meta.maintenance = r.maintenance;
+            metaNow(asked, 'maintenance', r.maintenance);
         } catch (e) {
-            if (of === state) mrSay('mr-msg', T('gen.maint.failed', { name: x.name, error: e.message }));
+            if (asked === window.PUSHRAKER_PRINTER) mrSay('mr-msg', T('gen.maint.failed', { name: x.name, error: e.message }));
         }
-        if (of === state) mrRender();       // (another printer's page may be open by now)
+        if (asked === window.PUSHRAKER_PRINTER) mrRender();       // (another printer's page may be open by now)
     }
     let mrEditing = null;
     function mrOpen(x) {
@@ -3105,19 +3105,32 @@ window.Restore = {
         el('mp-note').textContent = mpNow.muted ? T('gen.js1.mute.faults') : '';
         el('mp-btn').textContent = mpNow.muted ? T('gen.js1.mute.unmute') : T('gen.js1.mute.mute');
     }
-    async function mpLoad() {
-        try { mpShow(await api('/server/pushraker/mute')); } catch (e) { /* keeps what it shows */ }
+    // An answer about a printer that is given at once (Mute this print, a
+    // reminder's count): kept for that printer's page, in what Discard
+    // changes and coming back to it draw too. True when that page is open
+    function metaNow(pid, key, value) {
+        const here = pid === window.PUSHRAKER_PRINTER;
+        (here ? [state, savedState] : [(ctxs[pid] || {}).server]).forEach(d => { if (d && d.meta) d.meta[key] = value; });
+        return here;
     }
+    async function mpLoad(body) {
+        // (a slow answer for a printer since left: not shown on this one)
+        const asked = window.PUSHRAKER_PRINTER;
+        const m = await api('/server/pushraker/mute', body ? 'POST' : 'GET', body);
+        if (metaNow(asked, 'mute', m)) mpShow(m);
+    }
+    const mpAgain = () => mpLoad().catch(() => { /* keeps what it shows */ });
     el('mp-btn').onclick = async () => {
         if (!mpNow) return;
+        const asked = window.PUSHRAKER_PRINTER;
         el('mp-btn').disabled = true;
-        try { mpShow(await api('/server/pushraker/mute', 'POST', { mute: !mpNow.muted })); }
-        catch (e) { await mpLoad(); }
-        el('mp-btn').disabled = false;
+        try { await mpLoad({ mute: !mpNow.muted }); }
+        catch (e) { await mpAgain(); }
+        if (asked === window.PUSHRAKER_PRINTER) el('mp-btn').disabled = false;
     };
     // (a print that starts or ends while the page is open)
     clearInterval(mpTimer);
-    mpTimer = setInterval(() => { if (state && !document.hidden && document.querySelector('.tb-tab.on[data-tab="general"]')) mpLoad(); }, 30000);
+    mpTimer = setInterval(() => { if (state && !document.hidden && document.querySelector('.tb-tab.on[data-tab="general"]')) mpAgain(); }, 30000);
 
     // ---- notification templates ------------------------------------------
     // Each notification's title, contents (Jinja) and image. Only what
@@ -7918,6 +7931,7 @@ window.Restore = {
         cmRefresh();
         renderTimeMethods();
         renderMuteCodes();
+        el('mp-btn').disabled = false;      // (pressed on another printer's page)
         mpShow(data.meta.mute);
         renderCameras();
         renderTimezones();
@@ -8735,6 +8749,7 @@ window.Restore = {
         loadDest(curDest());
         renderDestNav();
         if (hooksWired) hookCall();
+        if (kept) mpAgain();        // (its print may have ended since)
         mxLoad();
         hxLoad();
         const tab = toTab || (kept ? kept.tab : (document.querySelector('.tb-tab.on[data-tab]') || { dataset: { tab: 'general' } }).dataset.tab);
