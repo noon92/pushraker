@@ -255,6 +255,16 @@ class Printer:
                     fields[obj] = list(dict.fromkeys(
                         list(fields.get(obj, [])) + list(f)))
             self.status_fields = fields
+        # Not enough filament, Spool running low: with several toolheads
+        # and no toolhead map, only where an MMU's software says which
+        # spool is on which (its plugin's tool_spools); Moonraker has one
+        # active spool
+        if self.klipper and not self.toolhead_map and \
+                len(self.extruders) > 1 and not any(
+                    hasattr(m, "tool_spools") for m in self.mmu_mods):
+            self.rows_unavailable = tuple(self.rows_unavailable) + tuple(
+                r for r in ("filament_short", "filament_low")
+                if r not in self.rows_unavailable)
         # Spool in MMU ran out: multiACE's (plugins/ace), so only with it
         if self.ace_mod is None and \
                 "slot_empty" not in self.rows_unavailable:

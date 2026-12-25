@@ -13908,17 +13908,29 @@ class PushNotifications:
                                        u["active_slot"])
         return None
 
+    def _fed_by(self, it: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """The MMU slot a checked spool is in: the one the check found it
+        in (a spool the print job uses later isn't the one loaded now),
+        else the one feeding its toolhead."""
+        return it["mmu"] if "mmu" in it else self._feeding(it["ch"])
+
     def _low_desc(self, ch: int, name: str, sid: int,
-                  cap: Optional[int] = None) -> str:
+                  cap: Optional[int] = None,
+                  it: Optional[Dict[str, Any]] = None) -> str:
         """A running-low spool by where it is: its MMU slot ("QIDI-0 slot
         2", with the toolhead when there are several), else the
         toolhead."""
-        f = self._feeding(ch)
-        if not f or not f.get("slot"):
-            return self._desc(ch, name, sid, cap)
+        f = self._fed_by(it) if it is not None else self._feeding(ch)
         inner = ", ".join(x for x in (self._cap(name, cap),
                                       i18n.t("srv.cmp.spool", id=sid)
                                       if sid else "") if x)
+        if not f or not f.get("slot"):
+            # The printer's only toolhead needn't be named
+            if inner and not self.printer.toolhead_map and \
+                    len(self.printer.extruders) == 1 and \
+                    not self.printer.toolhead_labels:
+                return inner
+            return self._desc(ch, name, sid, cap)
         where = f["slot"]["label"]
         if len(self.printer.extruders) > 1:
             where = i18n.t("srv.cmp.slot_on", slot=where,
@@ -13943,6 +13955,10 @@ class PushNotifications:
         weights = meta.get("filament_weight")
         if isinstance(weights, (int, float)):
             weights = [weights]
+        if not isinstance(weights, list):
+            # (Moonraker's own name for the list; the U1's has the one
+            # above, as do the file's comments read here)
+            weights = meta.get("filament_weights")
         if not isinstance(weights, list):
             total = meta.get("filament_weight_total")
             weights = [total] if total else []
@@ -14223,8 +14239,8 @@ class PushNotifications:
     def _low_text(self, it: Dict[str, Any], cap: Optional[int]) -> str:
         left = (f"{it['rem']:.0f} of {it['full']:.0f} g left" if it["full"]
                 else f"{it['rem']:.0f} g left")
-        lines = [f"{self._low_desc(it['ch'], it['name'], it['sid'], cap)}: "
-                 f"{left}.",
+        lines = [f"{self._low_desc(it['ch'], it['name'], it['sid'], cap, it)}"
+                 f": {left}.",
                  self._low_need_line(it) if it["need"] else ""]
         for b in it["backups"]:
             if b.get("ace"):
@@ -14341,7 +14357,7 @@ class PushNotifications:
         return it
 
     def _issue_text(self, it: Dict[str, Any], cap: Optional[int]) -> str:
-        desc = self._low_desc(it['ch'], it['name'], it['sid'], cap)
+        desc = self._low_desc(it['ch'], it['name'], it['sid'], cap, it)
         if it["status"] == "unknown":
             lines = [f"{desc}: amount of filament left is unknown (Spoolman "
                      f"shows {it['rem']:.0f} g). Needs ~{it['need']:.0f} g."]
@@ -14415,7 +14431,8 @@ class PushNotifications:
                 if temps[a] is not None]}))
 
     def _issue_row(self, it: Dict[str, Any]) -> Dict[str, Any]:
-        row = dict(toolhead=self._toolhead(it["ch"]),
+        slot = (it.get("mmu") or {}).get("slot") or {}
+        row = dict(toolhead=slot.get("label") or self._toolhead(it["ch"]),
                    word=i18n.t({"red": "srv.pic.short",
                                 "orange": "srv.pic.close",
                                 "unknown": "srv.pic.amount"}[it["status"]]),
@@ -14454,9 +14471,10 @@ class PushNotifications:
         """One toolhead in event.issues: the spool, what the print job
         needs, the backups the printer would refill from (in order) and
         what together they hold. label: as the notification writes it."""
-        feeding = self._feeding(it["ch"])
+        feeding = self._fed_by(it)
         return {
-            "label": self._low_desc(it["ch"], it["name"], it["sid"], cap),
+            "label": self._low_desc(it["ch"], it["name"], it["sid"], cap,
+                                    it),
             "extruder": self._ext_name(it["ch"]),
             "slot": feeding["slot"]["label"]
             if feeding and feeding.get("slot") else None,
@@ -14532,6 +14550,9 @@ class PushNotifications:
             t for t, c in enumerate(emap[:len(ids)]) if isinstance(c, int)}
         if not self._spoolman_active():
             return      # seeded for the runout hold and the backup switch
+        if not self.printer.toolhead_map:
+            await self._watch_known(job, filename, check_start)
+            return
         need: Dict[int, float] = {}
         for tool, grams in weights.items():
             ch = emap[tool] if tool < len(emap) else tool
@@ -14644,6 +14665,288 @@ class PushNotifications:
             else:
                 lows.append(await self._check_low(ptc, ch, sid, spool,
                                                   remaining, needs))
+        if issues:
+            await self._short_alert(filename, issues)
+        await self._low_alert(lows)
+
+    # -- a printer without a toolhead map of its own --
+    #
+    # Which spool a print job draws from is known there in two ways:
+    #  * an MMU's software says which spool is behind each of the slicer's
+    #    tools (its plugin's tool_spools: AFC's lanes, Happy Hare's gates),
+    #    on one toolhead or several;
+    #  * else, with one toolhead, Moonraker's active spool ([spoolman]'s
+    #    spool_id).
+    # Several toolheads and neither: nothing says which spool is on which,
+    # and nothing is sent. What the job needs of a spool is said only where
+    # the file gives it for that spool: a false "not enough filament" is
+    # worse than none.
+
+    async def _active_spool(self) -> Tuple[bool, int]:
+        """Moonraker's active spool: (whether it could be asked, its id;
+        0 with none chosen)."""
+        try:
+            sm = self.server.lookup_component("spoolman", None)
+            if sm is None:
+                return False, 0
+            if hasattr(sm, "spool_id"):
+                sid = sm.spool_id
+            else:
+                # Off the printer: asked of the printer's Moonraker
+                client = getattr(self.server, "client", None)
+                if client is None:
+                    return False, 0
+                sid = (await client.call("server.spoolman.get_spool_id")
+                       or {}).get("spool_id")
+        except Exception as e:
+            logging.info("[pushraker] filament: Moonraker's active spool "
+                         "not known: %s", i18n.in_english(e))
+            return False, 0
+        return True, sid if isinstance(sid, int) and sid > 0 else 0
+
+    def _mmu_spools(self) -> Optional[Dict[int, Dict[str, Any]]]:
+        """Slicer tool -> {sid (0: no spool chosen), ch: its toolhead, mmu:
+        its slot (event.mmu's shape), active: loaded now}, from the MMU
+        plugins that know (tool_spools). None: no plugin here does."""
+        out: Optional[Dict[int, Dict[str, Any]]] = None
+        twice: Set[int] = set()
+        ex = self.printer.extruders
+        for mod in getattr(self.printer, "mmu_mods", None) or []:
+            known = getattr(mod, "tool_spools", None)
+            if known is None:
+                continue
+            try:
+                rows = list(known(self._status, self.printer.objects) or [])
+            except Exception as e:
+                logging.warning("[pushraker] %s: spools not read: %s",
+                                getattr(mod, "MMU_TYPE", "MMU"),
+                                i18n.in_english(e))
+                continue
+            out = {} if out is None else out
+            units = self._mmu_units()
+            for r in rows:
+                try:
+                    tool = int(r["tool"])
+                    sid = int(r.get("spool_id") or 0)
+                except (KeyError, TypeError, ValueError):
+                    continue
+                name = str(r.get("extruder") or "")
+                if name in ex:
+                    ch = ex.index(name)
+                elif len(ex) == 1:
+                    ch = 0
+                else:
+                    continue    # which toolhead it feeds isn't known
+                if tool in out:
+                    twice.add(tool)
+                out[tool] = dict(
+                    sid=max(0, sid), ch=ch, active=bool(r.get("active")),
+                    mmu=mmumod.find(units, getattr(mod, "MMU_TYPE", ""),
+                                    r.get("unit"), r.get("slot")))
+        for tool in twice:
+            (out or {}).pop(tool, None)
+        return out
+
+    def _file_grams(self, filename: str) -> Tuple[
+            Dict[int, float], Optional[Set[int]], float, bool]:
+        """What the file says of its filament: grams for each slicer tool
+        ({} when it gives no list: Bambu Studio's files, an older
+        Moonraker), the tools it uses (None when it doesn't say), the
+        grams in all, and whether it has filament changes."""
+        try:
+            meta = self._meta(filename)
+        except Exception:
+            meta = {}
+
+        def number(v: Any) -> float:
+            return float(v) if isinstance(v, (int, float)) \
+                and not isinstance(v, bool) and v > 0 else 0.
+        split = meta.get("filament_weight")
+        if not isinstance(split, list):
+            split = meta.get("filament_weights")
+        grams = {i: number(w) for i, w in enumerate(split)
+                 if number(w)} if isinstance(split, list) else {}
+        total = number(meta.get("filament_weight_total")) or \
+            number(meta.get("filament_weight")) or sum(grams.values())
+        tools: Optional[Set[int]] = None
+        ref = meta.get("referenced_tools")
+        if isinstance(ref, list) and ref and all(
+                isinstance(t, int) and t >= 0 for t in ref):
+            tools = set(ref)
+        return grams, tools, total, bool(number(
+            meta.get("filament_change_count")))
+
+    async def _watch_known(self, job: int, filename: str,
+                           check_start: bool) -> None:
+        """The filament checks on a printer without a toolhead map: at
+        the start of the print job and every FILAMENT_POLL after it. A
+        spool that shows up later (chosen after the start, loaded by the
+        MMU, Spoolman back) is checked when it does."""
+        if not getattr(self.printer, "klipper", True):
+            return      # (no Moonraker: no active spool to ask for)
+        grams, tools, total, changes = self._file_grams(filename)
+        single = self._mmu_spools() is None
+        watch: Dict[str, Any] = dict(
+            single=single, track={}, met=set(), tools=None, grams={})
+        if single:
+            if len(self.printer.extruders) != 1:
+                self._skip("filament", "several toolheads, and nothing "
+                           "says which spool is on which")
+                return
+            # The file's weight is this spool's only when the job prints
+            # from one spool: one filament in its list; or no list, and
+            # neither several tools, filament changes nor an MMU
+            mmu = bool(getattr(self.printer, "mmu_mods", None)) or any(
+                o in self.printer.objects for o in ("AFC", "mmu"))
+            if grams:
+                one = next(iter(grams.values())) if len(grams) == 1 else 0.
+            else:
+                one = total if not mmu and not changes \
+                    and len(tools or ()) <= 1 else 0.
+            if one:
+                watch["grams"] = {0: one}
+            else:
+                self._skip("not enough filament", "the file doesn't say "
+                           "what it needs of one spool")
+        elif grams:
+            watch.update(grams=grams, tools=set(grams))
+        else:
+            watch["tools"] = tools
+            if tools and len(tools) == 1 and total:
+                watch["grams"] = {next(iter(tools)): total}
+        first = True
+        while True:
+            if not first:
+                await asyncio.sleep(FILAMENT_POLL)
+                if job != self._filament_job or not self._job_active:
+                    return
+                if self._status["print_stats"].get("state") != "printing":
+                    continue
+            try:
+                await self._check_known(filename, watch, first, check_start)
+            except Exception:
+                logging.exception("[pushraker] filament check failed")
+            first = False
+
+    async def _known_units(self, watch: Dict[str, Any]
+                           ) -> Dict[int, Dict[str, Any]]:
+        """What to check now, by slicer tool (0 with Moonraker's active
+        spool): the tools the file uses; where it doesn't say which, the
+        one loaded now and those met before."""
+        if watch["single"]:
+            ok, sid = await self._active_spool()
+            return {0: dict(sid=sid, ch=0)} if ok else {}
+        tools = watch["tools"]
+        return {t: u for t, u in (self._mmu_spools() or {}).items()
+                if (t in tools if tools is not None
+                    else u["active"] or t in watch["track"])}
+
+    def _known_need(self, filename: str, key: int, t: Dict[str, Any],
+                    watch: Dict[str, Any]) -> float:
+        """Grams the rest of the print job needs of this tool's spool; 0
+        when that can't be measured. With one spool for the whole job:
+        the file's weight, less the part of its length Klipper has
+        printed. Else less what Spoolman says the tool's spools lost
+        since the start, when they were read from the start."""
+        grams = watch["grams"].get(key) or 0.
+        if not grams or self._job_progress0 > RECOVERY_MIN_PROGRESS:
+            return 0.
+        if watch["single"]:
+            length = self._filament_total(filename)
+            if length > 0:
+                done = float(self._status["print_stats"].get(
+                    "filament_used") or 0.)
+                return grams * min(1., max(0., 1. - done / length))
+        if not t["measured"]:
+            return 0.
+        used = self._used()
+        if used is None:
+            return 0.
+        return max(0., grams - sum(used.get(sid, 0.) for sid in t["spools"]))
+
+    async def _check_known(self, filename: str, watch: Dict[str, Any],
+                           first: bool, check_start: bool) -> None:
+        track: Dict[int, Dict[str, Any]] = watch["track"]
+        units = await self._known_units(watch)
+        read: Dict[int, Tuple[Optional[Dict[str, Any]], float]] = {}
+        for key in sorted(units):
+            sid = units[key]["sid"]
+            t = track.get(key)
+            if not sid:
+                if first:
+                    self._skip("filament", "no Spoolman spool chosen")
+                continue
+            spool = await self._spool(sid)
+            remaining = self._remaining(spool)
+            if remaining is None:
+                # Spoolman not reached, or no weight there: looked at again
+                # at the next check
+                if first:
+                    self._skip(f"filament (spool #{sid})",
+                               "Spoolman has no remaining weight for it")
+                continue
+            if t is None:
+                # measured: read from the start, so what it loses is what
+                # the job used
+                t = track[key] = dict(sid=sid, ranks={}, spools={sid},
+                                      measured=first)
+                logging.info("[pushraker] filament: watching spool #%d "
+                             "(%.0f g)", sid, remaining)
+            elif sid != t["sid"]:
+                # Another spool took over: what the one before lost to
+                # its end is read once more
+                before = await self._spool(t["sid"])
+                self._seen(t["sid"], self._remaining(before))
+                logging.info("[pushraker] filament: spool #%d after #%d "
+                             "(%.0f g)", sid, t["sid"], remaining)
+                t["sid"] = sid
+                t["spools"].add(sid)
+            self._seen(sid, remaining)
+            read[key] = (spool, remaining)
+        issues = []
+        lows = []
+        short_on = "filament_short" in self.rows
+        for key, (spool, remaining) in read.items():
+            t, u = track[key], units[key]
+            sid, ch = t["sid"], u["ch"]
+            where = {"mmu": u["mmu"]} if "mmu" in u else {}
+            need = self._known_need(filename, key, t, watch)
+            # A spool's first check in a print job watched from its start
+            # is its start: one that is low is said again there
+            new = sid not in watch["met"]
+            watch["met"].add(sid)
+            if remaining <= 0:
+                # Spoolman at 0 g (or less) for a spool in use: amount
+                # unknown, said only at print start
+                if first and check_start and need > 0 and short_on and \
+                        self.filament_unknown:
+                    it = await self._issue({}, ch, sid, spool, remaining,
+                                           need, {ch: need})
+                    it.update(where)
+                    issues.append(it)
+                    self._low_mark(sid)
+                continue
+            rank = RANK[self._status_of(remaining, need)] if need > 0 else 0
+            if first and not check_start:
+                # Watched from partway (Pushraker started during the print
+                # job): what was so before isn't said again
+                t["ranks"][sid] = rank
+            # Only when it got worse than already reported; then it isn't
+            # also reported as running low
+            if rank > t["ranks"].get(sid, 0) and short_on:
+                t["ranks"][sid] = rank
+                it = await self._issue({}, ch, sid, spool, remaining, need,
+                                       {ch: need})
+                it.update(where)
+                issues.append(it)
+                self._low_mark(sid)
+                continue
+            low = await self._check_low({}, ch, sid, spool, remaining,
+                                        {ch: need},
+                                        at_start=check_start and new)
+            if low:
+                low.update(where)
+                lows.append(low)
         if issues:
             await self._short_alert(filename, issues)
         await self._low_alert(lows)

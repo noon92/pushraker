@@ -146,6 +146,35 @@ def mmu_units(status: Dict[str, Any], objects: Sequence[str]
     return out
 
 
+def tool_spools(status: Dict[str, Any], objects: Sequence[str]
+                ) -> List[Dict[str, Any]]:
+    """For Not enough filament and Spool running low: the Spoolman spool
+    behind each of the slicer's tools, as Happy Hare has it now. ttg_map
+    says which gate a tool prints from (EndlessSpool changes it when a
+    gate runs out), gate_spool_id the spool in that gate (-1: none
+    chosen; spool_id None here). unit and slot are mmu_units' own."""
+    st = status.get("mmu") or {}
+    try:
+        loaded = int(st.get("gate", -1))
+    except (TypeError, ValueError):
+        loaded = -1
+    out = []
+    for tool in range(len(st.get("ttg_map") or [])):
+        gate = tool_gate(status, tool)
+        where = gate_slot(status, gate)
+        if gate is None or where is None:
+            continue
+        try:
+            sid: Optional[int] = int(_at(st.get("gate_spool_id"), gate))
+        except (TypeError, ValueError):
+            sid = None
+        out.append({"tool": tool,
+                    "spool_id": sid if sid and sid > 0 else None,
+                    "extruder": "extruder", "unit": where[0],
+                    "slot": where[1], "active": gate == loaded})
+    return out
+
+
 # ---- the unit's dryer (the Qidi Box's): the Dryer notifications ----------
 # Happy Hare with filament heaters: mmu.drying (one entry per unit: its
 # temp, time, humidity_target... while drying, else null) and
