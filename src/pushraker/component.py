@@ -773,7 +773,9 @@ AUTH_CAUSES = ("401", "403", "530", "534", "535")
 RX_REFUSED = re.compile(r"4(?!08|25|29)\d\d ")
 # ...and by service: Pushover answers 400 to a wrong token or user key,
 # Discord 404 to a webhook that was removed
-REFUSED_CAUSES = {"pushover": ("400",), "discord": ("404",)}
+# or a webhook 404 or 410 where nothing listens
+REFUSED_CAUSES = {"pushover": ("400",), "discord": ("404",),
+                  "webhook": ("404", "410")}
 # Failures that may only mean there's no internet: the attempt is taken
 # again once the internet is back, not counted (INTERNET_WAIT at most)
 UNREACHABLE_CAUSES = ("timed out", "server not found", "connection refused",
@@ -10823,6 +10825,30 @@ class PushNotifications:
         # once, not a minute of the same picture again, and text from
         # then on
         refused = at_once = False
+        # The seconds it asked to wait (Retry-After)
+        asked = 0.
+
+        def trying() -> bool:
+            # The first minute's attempts failed: whether there are more
+            return not (late or rid in EXPIRING_ROWS or
+                        getattr(self, "_closed", False) or time.monotonic()
+                        + SEND_LATER_EVERY > t.created + SEND_LATER_FOR)
+
+        def not_yet() -> None:
+            # Not failed yet: said as that, and until when it is tried
+            logging.warning("[pushraker] %s: not sent after %d attempts, "
+                            "still trying", what, attempts)
+            left = t.created + SEND_LATER_FOR - time.monotonic()
+            clock = self._clock(left)
+            if rid != ERROR_ROW:
+                self._pushraker_error(
+                    i18n.t("srv.cmp.not_yet", title=repr(shown_title),
+                           destination=dest.name or dest.channel),
+                    result.get("cause") or "failed", dest, mine=True,
+                    key=f"trying:{dest.channel}:{dest.name}",
+                    more=i18n.t("srv.cmp.trying", time=clock) if clock else
+                    i18n.t("srv.cmp.trying_for", time=format_duration(
+                        math.ceil(left / 60) * 60)))
 
         def unsent() -> None:
             # Said once, through the other destinations
@@ -10837,10 +10863,13 @@ class PushNotifications:
                     result.get("cause") or "failed", dest, mine=True)
         while True:
             if attempt and not again and not at_once:
-                await asyncio.sleep(SEND_RETRY_DELAYS[attempt - 1]
-                                    if attempt < attempts
-                                    else SEND_LATER_EVERY)
-            at_once = False
+                pause = SEND_RETRY_DELAYS[attempt - 1] \
+                    if attempt < attempts else SEND_LATER_EVERY
+                # (longer when the server says so, as far as it is tried
+                # at all)
+                await asyncio.sleep(max(pause, min(
+                    asked, t.created + SEND_LATER_FOR - time.monotonic())))
+            at_once, asked = False, 0.
             if attempt >= attempts and getattr(self, "_closed", False):
                 break
             await t.gate.acquire(t.ticket)
@@ -10929,7 +10958,8 @@ class PushNotifications:
                                else " (without the picture)") + late])
                 result.update(attempts=attempt + 1)
                 break
-            cause = short_cause(self.apprise_log.take(dest.channel, mine))
+            why_not = self.apprise_log.take(dest.channel, mine)
+            cause, asked = short_cause(why_not), answers.wait_of(why_not)
             if timed:
                 cause = "timed out"
             log.append([time.time(), f"Attempt {attempt + 1}: "
@@ -10943,10 +10973,9 @@ class PushNotifications:
                     or services.is_final(cause) or (
                     # What a push service refuses as text alone, it
                     # refuses each time: its later notifications don't
-                    # wait behind this one (not email, whose 4xx mean
-                    # "later", nor a webhook, whose server is anybody's)
+                    # wait behind this one. A webhook's the same (not
+                    # email, whose 4xx mean "later")
                     not pictured and not dest.email
-                    and dest.channel != "webhook"
                     and RX_REFUSED.match(cause)):
                 # A wrong password or token: retrying can't fix it
                 final = True
@@ -10983,10 +11012,13 @@ class PushNotifications:
                     else "")
             attempt += 1
             if attempt == attempts:
-                # Said, and tried on: a destination that is back in a few
-                # minutes still gets it
-                told = True
-                unsent()
+                if trying():
+                    # Tried on: a destination that is back in a few
+                    # minutes still gets it
+                    not_yet()
+                else:
+                    told = True
+                    unsent()
             if not at_once and (late or attempt >= attempts and (
                     rid in EXPIRING_ROWS or time.monotonic()
                     + SEND_LATER_EVERY > t.created + SEND_LATER_FOR)):
@@ -16983,14 +17015,15 @@ class PushNotifications:
     def _pushraker_error(self, what: str, cause: str,
                          dest: Optional["Destination"] = None,
                          key: Optional[str] = None,
-                         mine: bool = False) -> None:
+                         mine: bool = False, more: str = "") -> None:
         """pushraker errors: `what` failed, `cause` why. Through the
         destinations other than `dest` (the one that failed); the same
         error (`key`: where it comes from) at most once in ERROR_EVERY,
         shared by every printer here. mine: this printer's own (one of
         its notifications or templates), so the text starts with its
         name (the title is Pushraker's, no printer's: an error that's
-        Pushraker's alone names none). On the event loop."""
+        Pushraker's alone names none). more: a sentence after the cause
+        (that Pushraker is still trying). On the event loop."""
         plain = i18n.in_english(what)       # (the log's, in English)
         if mine and self.name:
             what, plain = f"{self.name}: {what}", f"{self.name}: {plain}"
@@ -17010,6 +17043,8 @@ class PushNotifications:
             return
         count = int(seen[1]) + 1 if seen is not None else 1
         _ERRORS_SEEN[(where, cause)] = [now, 0]
+        if more:
+            cause = f"{cause}. {more}"
         body = f"{what}: {cause}." + (
             f"\n{count} times since the last report." if count > 1 else "")
         async def send() -> None:

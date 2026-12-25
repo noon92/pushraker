@@ -717,15 +717,20 @@ meant for looking into a notification that arrived late or not at all.
   the picture, in case the picture is what the server refuses.
 - **Later attempts.** A notification that still isn't delivered is tried
   once a minute until 10 minutes after it happened, unless it is a status
-  notification (see below). **Pushraker errors** reports the failure
-  after the fifth attempt, through the other destinations.
+  notification (see below). After the fifth attempt, **Pushraker
+  errors** says through the other destinations that the notification
+  hasn't arrived yet and until when Pushraker is still trying. It reports
+  the failure when Pushraker gives up.
 - **A notification that a service refuses** (the server answers with a
   4xx error to the text alone, for example because a Telegram topic was
   deleted) isn't retried, so that the destination's later notifications
-  don't wait behind it. Email and webhooks are tried again, because
-  there such an answer can mean "later". When the server refuses a
-  notification with its picture, the text is sent again at once without
-  the picture.
+  don't wait behind it. The same applies to a webhook. Email is tried
+  again, because there such an answer can mean "later". When the server
+  refuses a notification with its picture, the text is sent again at once
+  without the picture.
+- **A server that says when to try again** (the answers 429, 408, 425
+  and those that begin with 5, with a `Retry-After` header) is given that
+  long before the next attempt, but no longer than Pushraker keeps trying.
 - **A wrong password or token** (the server answers 401 or 403, an
   email login is refused, Pushover answers 400, or a Discord webhook was
   deleted) isn't retried, because trying again can't
@@ -765,7 +770,7 @@ meant for looking into a notification that arrived late or not at all.
   exceptions: [Repeat until dealt with](#repeat-until-dealt-with) sends
   one repeat once that time is over, and
   [Maintenance due](#maintenance-due) is sent then.
-- **Giving up.** After the fifth attempt fails, the console shows the
+- **Giving up.** When the last attempt has failed, the console shows the
   reason and **Pushraker errors** reports it.
 - **A repeat that is out of date** isn't sent: one whose pause or error
   was dealt with before it could be delivered, or that the next repeat
