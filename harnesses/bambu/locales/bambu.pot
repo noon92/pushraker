@@ -217,3 +217,23 @@ msgstr ""
 msgctxt "bambu.camera.closed"
 msgid "the camera closed the connection"
 msgstr ""
+
+#. Stock notifications: a line under Not enough filament, what it needs. AMS is Bambu Lab's multi-spool unit: don't translate.
+msgctxt "bambu.spool.short"
+msgid "Bambu Lab spools, in an AMS that measures accurately"
+msgstr ""
+
+#. The tooltip of the ? beside that line. AMS is Bambu Lab's multi-spool unit: don't translate.
+msgctxt "bambu.spool.short.tip"
+msgid "Only for Bambu Lab's own spools, which the AMS knows by their tag. An AMS that reports its amounts as a rough estimate can't be compared with what a print needs: nothing is sent for it."
+msgstr ""
+
+#. Stock notifications: a line under Spool running low, what it needs. AMS is Bambu Lab's multi-spool unit: don't translate.
+msgctxt "bambu.spool.low"
+msgid "Bambu Lab spools in the AMS"
+msgstr ""
+
+#. The tooltip of the ? beside that line. Update remaining capacity is a setting in Bambu Studio and Bambu Handy: write it as they have it in your language. AMS: don't translate.
+msgctxt "bambu.spool.low.tip"
+msgid "Only for Bambu Lab's own spools, which the AMS knows by their tag. Update remaining capacity must be on in the AMS settings, in Bambu Studio or Bambu Handy. The amounts are the AMS's estimate."
+msgstr ""

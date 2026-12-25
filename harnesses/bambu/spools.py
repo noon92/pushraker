@@ -1,0 +1,201 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""How much filament the AMS says is left on each spool, for Not enough
+filament and Spool running low (printers.Printer.own_spools).
+
+What the printer reports, and when it can be believed, is as Bambu Studio
+reads it (DevFilaSystem.cpp, SelectMachine.cpp's CheckWarningFilamentRemain):
+
+ * `remain`, 0 to 100, and `tray_weight`, a full spool's grams: only for a
+   spool with Bambu Lab's RFID tag (tag_uid not all zeros). For any other
+   the printer says 100, 0 or -1 whatever is on it.
+ * 0 is what it says before it has measured: unknown, never empty.
+ * Nothing it says counts with "Update remaining capacity" off (home_flag
+   bit 7; `cfg` bit 17 and calibrate_remain_flag on newer firmware), or
+   while it is still finding out (`state`, bits 5 to 7).
+ * `remain_g`, on newer firmware: the grams themselves.
+ * An AMS says in its `info` (bits 30 and 31) whether its amounts are
+   accurate (1) or a coarse estimate (0). Bambu Studio compares only
+   accurate ones with what a print needs, 5 % either way. So here: a
+   coarse one is good for Spool running low, not for Not enough filament.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from typing import Any, Dict, List, Optional, Tuple
+
+# Bambu Studio's (DevAmsTray::get_fila_remain_tolerance)
+TOLERANCE = .05
+LOADED = 11             # a slot's `state`: spool, known, still
+
+
+def _int(v: Any, base: int = 10) -> Optional[int]:
+    try:
+        return int(v, base) if isinstance(v, str) else int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def spool_there(state: Any) -> bool:
+    """Whether a slot's `state` says a spool is in: its other bits say
+    that it is moving (4), that its tag was read (16) and how far its
+    amount is known (32 and up)."""
+    n = _int(state)
+    return n is not None and n & LOADED == LOADED
+
+
+def location(index: Any) -> Optional[Tuple[int, int]]:
+    """(AMS unit, slot) for a slot in ams_mapping (ha-bambulab): four for
+    each of the units 0 to 3, then one for each AMS HT (units 128 to 135;
+    a print started on the touchscreen says 128 * 4), then the A2L's own
+    AMS Lite (unit 16). None: not a slot of an AMS."""
+    n = _int(index)
+    if n is None or n < 0:
+        return None
+    if n < 16:
+        return n // 4, n % 4
+    if n < 24:
+        return 128 + n - 16, 0
+    if n < 28:
+        return 16, n - 24
+    if 128 <= n // 4 <= 135 and n % 4 == 0:
+        return n // 4, 0
+    return None
+
+
+def job_slots(p: Dict[str, Any]) -> Optional[List[Optional[Tuple[int, int]]]]:
+    """The slot of each of the slicer's filaments, from the command that
+    starts a print; None when it doesn't say."""
+    said = p.get("ams_mapping")
+    if not isinstance(said, list) or not said or \
+            str(p.get("result") or "success").lower() != "success":
+        return None
+    if p.get("use_ams") is False:
+        return []
+    return [location(x) for x in said]
+
+
+def status_slots(p: Dict[str, Any]) -> Optional[List[
+        Optional[Tuple[int, int]]]]:
+    """The same from a status (newer firmware: `mapping`, unit * 256 +
+    slot; 65535 for a filament the print doesn't use, units 254 and 255
+    for the spool holder)."""
+    said = p.get("mapping")
+    if not isinstance(said, list) or not said:
+        return None
+    out: List[Optional[Tuple[int, int]]] = []
+    for x in said:
+        n = _int(x)
+        out.append(None if n is None or n < 0 or n >> 8 >= 254
+                   else (n >> 8, n & 0xFF))
+    return out
+
+
+def measuring(b: Dict[str, Any]) -> bool:
+    """Whether "Update remaining capacity" is on."""
+    said = (b.get("ams") or {}).get("calibrate_remain_flag")
+    if isinstance(said, bool):
+        return said
+    cfg = _int(b.get("cfg"), 16) if isinstance(b.get("cfg"), str) else None
+    if cfg is not None:
+        return bool(cfg >> 17 & 1)
+    flag = _int(b.get("home_flag"))
+    return flag is not None and bool(flag >> 7 & 1)
+
+
+def refilling(b: Dict[str, Any]) -> Optional[bool]:
+    """The printer's "AMS auto refill" setting; None: not said."""
+    flag = _int(b.get("home_flag"))
+    return None if flag is None else bool(flag & 0x400)
+
+
+def tagged(t: Dict[str, Any]) -> bool:
+    return bool(str(t.get("tag_uid") or "").strip("0"))
+
+
+def amount(t: Dict[str, Any]) -> Tuple[Optional[float], Optional[float]]:
+    """(grams left, grams of a full spool); None: not known."""
+    full = _int(t.get("tray_weight"))
+    if not tagged(t) or not full or full <= 0 or \
+            (_int(t.get("state")) or 0) >> 5 & 7:
+        return None, None
+    grams = _int(t.get("remain_g"))
+    if grams is not None and grams >= 0:
+        return (float(grams), float(max(full, grams))) if grams else (
+            None, None)
+    left = _int(t.get("remain"))
+    if left is None or not 0 < left <= 100:
+        return None, None
+    return full * left / 100., float(full)
+
+
+def _nozzle(u: Dict[str, Any], nozzles: int) -> Optional[int]:
+    """Which nozzle an AMS feeds, on a printer with two (0 the right one,
+    as `extruder`); None: both, or not said."""
+    if nozzles < 2:
+        return 0
+    info = _int(str(u.get("info") or ""), 16)
+    n = None if info is None else info >> 8 & 0xF
+    return n if n is not None and n < nozzles else None
+
+
+def rows(b: Dict[str, Any], nozzles: int, printing: bool
+         ) -> List[Dict[str, Any]]:
+    """Every AMS slot with filament in it, as Printer.own_spools gives
+    them. printing: past the start, so that the slot in use is this
+    print's."""
+    ams = b.get("ams") or {}
+    slots = [tuple(x) if x else None for x in b.get("job_slots") or []]
+    now, on = _int(ams.get("tray_now")), measuring(b)
+    refill = refilling(b)
+    out: List[Dict[str, Any]] = []
+    same: Dict[int, Tuple[Any, ...]] = {}
+    for u in ams.get("ams") or []:
+        uid = _int(u.get("id"))
+        if uid is None:
+            continue
+        info = _int(str(u.get("info") or ""), 16) or 0
+        nozzle = _nozzle(u, nozzles)
+        for t in u.get("tray") or []:
+            tid = _int(t.get("id"))
+            if tid is None or not t.get("tray_type"):
+                continue
+            left, full = amount(t) if on else (None, None)
+            key = uid * 4 + tid
+            color = str(t.get("tray_color") or "")[:6]
+            brand = str(t.get("tray_sub_brands") or "").strip()
+            tag = str(t.get("tray_uuid") or "").strip("0") or \
+                str(t.get("tag_uid") or "").strip("0")
+            same[key] = (t.get("tray_info_idx") or t["tray_type"],
+                         t.get("tray_color"), nozzle)
+            out.append({
+                "key": key,
+                # (the tag's number itself stays in the printer)
+                "id": "bambu-" + hashlib.sha256(
+                    tag.encode()).hexdigest()[:12] if tag else "",
+                "mmu": "ams", "unit": str(uid), "slot": tid + 1,
+                "nozzle": nozzle,
+                "tools": [i for i, s in enumerate(slots)
+                          if s == (uid, tid)],
+                "active": printing and now == (
+                    uid if 128 <= uid <= 135 else key),
+                "left": left, "full": full,
+                "exact": info >> 30 & 3 == 1, "tolerance": TOLERANCE,
+                "vendor": "Bambu Lab" if tagged(t) else "",
+                "name": brand or str(t["tray_type"]),
+                "color": color,
+                "colors": [str(c)[:6] for c in t.get("cols") or []]
+                if len(t.get("cols") or []) > 1 else [],
+                "refill": refill})
+    # AMS auto refill goes on with the same filament in the same colour,
+    # on the same nozzle. Not said whether it's on: as if it were
+    for r in out:
+        mine = same[r["key"]]
+        r["backups"] = [] if refill is False else [
+            k for k, (kind, color, nozzle) in same.items()
+            if k != r["key"] and (kind, color) == mine[:2] and (
+                nozzle is None or mine[2] is None or nozzle == mine[2])]
+    return out

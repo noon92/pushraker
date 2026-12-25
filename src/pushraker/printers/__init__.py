@@ -310,6 +310,30 @@ class Printer:
                 continue
         return out
 
+    # What the printer itself knows of its spools, for Not enough filament
+    # and Spool running low without Spoolman (a Bambu Lab printer's AMS):
+    # a method, own_spools(status) -> [spool], each
+    #   {"key": the slot as a number, "id": the spool's own name ("": none),
+    #    "mmu", "unit", "slot": where, as mmu_units has it,
+    #    "nozzle": the extruder it feeds (0, 1; None: not known),
+    #    "tools": [the slicer's filaments this print takes from it],
+    #    "active": in use by this print now,
+    #    "left", "full": grams (None: not known, and never a warning),
+    #    "exact": good enough to compare with what a print needs, give or
+    #    take "tolerance" (a share: .05),
+    #    "vendor", "name", "color", "colors",
+    #    "refill": the printer goes on from another spool by itself (None:
+    #    not known), "backups": [the keys of those]}
+    # None: it knows nothing.
+    own_spools: Any = None
+
+    def spool_notes(self, status: Dict[str, Any]) -> Dict[str, str]:
+        """With own_spools: what each of the two notifications needs, for
+        its row on the page ({"filament_low": a few words,
+        "filament_low.tip": its ?}). {}: nothing here that knows its spools
+        (no AMS), and the two aren't offered."""
+        return {}
+
     def has(self, obj: str) -> bool:
         return obj in self.objects
 

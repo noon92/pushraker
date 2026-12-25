@@ -237,8 +237,8 @@ them need extra hardware or software; the table says which.
 |---|---|---|
 | 🧵 Filament loaded / unloaded (off) | When filament is loaded into or unloaded from a toolhead, outside a print job | Spool |
 | 🔀 Filament change started / complete (off) | With Happy Hare: when the multi-material unit starts and finishes changing filament during a print | None |
-| 🧵 Not enough filament | With Spoolman: when a toolhead's spool holds less than the print needs | Spools |
-| 🧵 Spool running low | With Spoolman: when a spool is down to a percentage or weight you set | Spool |
+| 🧵 Not enough filament | With Spoolman, or a Bambu Lab AMS that measures accurately: when a spool holds less than the print needs | Spools |
+| 🧵 Spool running low | With Spoolman or a Bambu Lab AMS: when a spool is down to a percentage or weight you set | Spool |
 | 🔄 Switched to backup spool | When the printer continues from another spool during a print | Spools |
 | 🧵 Spool in MMU ran out | With multiACE: when the slot feeding a toolhead runs out | Spools |
 
@@ -323,7 +323,8 @@ print job will pause.
 
 [Spoolman ↗](https://github.com/Donkie/Spoolman) is a program that
 keeps track of your filament spools and how much is left on each.
-**Not enough filament** and **Spool running low** need it.
+**Not enough filament** and **Spool running low** need it, except on Bambu
+Lab printers, where they use [what the AMS reports](#bambu-lab-ams).
 
 - Spoolman must be connected to the printer: through the
   [Snapmaker U1 extended firmware's Spoolman integration ↗](https://snapmakeru1-extended-firmware.pages.dev/spoolman),
@@ -344,7 +345,7 @@ depends on the printer:
 | One toolhead, no multi-material unit | The spool chosen as the active spool in Moonraker (in Mainsail or Fluidd, the spool you select for the printer). When you choose another spool during a print, that spool is checked from then on. |
 | AFC or Happy Hare, with the matching [plugin](plugins.md) | The spool assigned to each lane or gate that the print uses. The notification names the lane or gate. |
 | Several toolheads, without AFC or Happy Hare | Not available. Moonraker has only one active spool, so nothing says which spool is on which toolhead. The two notifications are not shown on the printer's page. |
-| Bambu Lab | Not available. |
+| Bambu Lab | Spoolman isn't used. See [Bambu Lab AMS](#bambu-lab-ams). |
 
 **Not enough filament** is sent only when the file says how much the
 print needs from that one spool. Pushraker never estimates the amount,
@@ -361,6 +362,35 @@ cases:
 
 **Spool running low** is still sent in all three cases. It needs only
 the spool's own weight.
+
+### Bambu Lab AMS
+
+The AMS is Bambu Lab's multi-spool unit. It estimates how much filament
+is left on Bambu Lab's own spools, which it recognizes by the RFID tag
+(a small radio tag) in the spool. On a Bambu Lab printer with an AMS,
+**Not enough filament** and **Spool running low** use these amounts, and
+Spoolman isn't needed.
+
+- The two notifications cover only Bambu Lab's own spools in the AMS. For
+  a spool without the tag, and for the spool on the printer's own holder,
+  the amount isn't known, and nothing is sent.
+- **Update remaining capacity** must be on. The setting is in the AMS
+  settings of Bambu Studio and of Bambu Handy, Bambu Lab's phone app. With
+  it off, the AMS doesn't measure, and nothing is sent.
+- **Spool running low** is sent for the spools that the print uses. The
+  amount is the AMS's estimate and can be some way off.
+- **Not enough filament** is sent only when the AMS reports that its
+  amounts are accurate. An AMS can also report that they are a rough
+  estimate, and a rough estimate would give false warnings. Bambu Studio
+  follows the same rule before it warns about too little filament.
+- **Not enough filament** also needs the print's file on the printer's SD
+  card, which says how much of each filament the print needs, and
+  Pushraker must be connected when the print starts, which is when the
+  printer says which slot each filament comes from.
+- With **AMS auto refill** on, the printer continues from another slot
+  that holds the same filament in the same colour. **Not enough filament**
+  is then sent only when those slots together don't hold enough. It isn't
+  sent when the amount in one of them isn't known.
 
 ## Printer
 

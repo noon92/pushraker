@@ -43,6 +43,7 @@ import urllib.parse
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from . import protocol as bp
+from . import spools as ams_spools
 from .moonraker import moonraker
 from .words import T, in_english, words
 
@@ -59,6 +60,9 @@ RECONNECT_MAX = 30.
 # The job's file wasn't on the SD card once the print ran: once more after
 # this long (seconds)
 FILE_AGAIN = 20.
+# How long the command that starts a print waits for that print (seconds:
+# ha-bambulab's)
+SLOTS_FOR = 600.
 # An HMS message belongs to a pause when it came within this long of it
 # (seconds)
 HMS_NEAR = 30.
@@ -114,8 +118,8 @@ def _merge_ams(old: Any, new: Dict[str, Any], full: bool) -> List[Any]:
     units and slots, and for a slot only what changed (Bambuddy #784, an
     H2D: {id, state}), so they are merged by their ids. A slot is empty
     when the message says so: no more than its id, no material, a state
-    other than 11 (loaded; an AMS HT says 9 with its spool in), or its
-    bit in tray_exist_bits."""
+    without a spool (spools.spool_there; an AMS HT says 9 with its spool
+    in), or its bit in tray_exist_bits."""
     units = {str(u.get("id")): u for u in old or [] if isinstance(u, dict)}
     listed = []
     for u in new.get("ams") or []:
@@ -134,7 +138,7 @@ def _merge_ams(old: Any, new: Dict[str, Any], full: bool) -> List[Any]:
                 empty = not t["tray_type"]
             else:
                 empty = set(t) <= {"id"} or (
-                    "state" in t and str(t["state"]) != "11"
+                    "state" in t and not ams_spools.spool_there(t["state"])
                     and _num(uid) < 128)
             trays[tid] = dict(t) if empty else {**trays.get(tid, {}), **t}
         units[uid] = {**was, **u}
@@ -219,6 +223,9 @@ class Job:
         self.names: List[str] = []
         # The plate it named itself
         self.plate = 0
+        # The AMS slot of each of the slicer's filaments (spools.py);
+        # None: not said
+        self.slots: Optional[List[Any]] = None
 
     def release(self) -> None:
         """Nothing waits for this job any more."""
@@ -328,6 +335,10 @@ class BambuClient:
         # and when the print paused
         self._hms_at: Dict[tuple, float] = {}
         self._error_at = float("-inf")
+        # The AMS slots named by the last command that starts a print, not
+        # any job's yet (_track_slots)
+        self._slots: Optional[List[Any]] = None
+        self._slots_at = 0.
         self._paused_at: Optional[float] = None
         # Connected again: the first full status can be another job's
         self._rejoin = False
@@ -981,12 +992,34 @@ class BambuClient:
                             for k in map(self._hms_key, p["hms"]) if k}
         if full:
             self._full.set()
+        slots = ams_spools.job_slots(p)
+        if slots is not None:
+            self._slots, self._slots_at = slots, time.monotonic()
         self._track_job(p, was, full)
+        self._track_slots(p)
         if self.connected.is_set():
             self._faults(p)
             if self._subscribed:
                 self._push_changes()
             self._end_marker()
+
+    def _track_slots(self, p: Dict[str, Any]) -> None:
+        """Which AMS slots the job prints from. The command that started
+        it says so, once, just before it begins; newer firmware repeats
+        it in its status, where it can still be the last job's until this
+        one prints."""
+        job = self.jobs[-1] if self.jobs else None
+        if job is None or job.status != "in_progress":
+            return
+        state = str(self.raw.get("gcode_state") or "")
+        if self._slots is not None and (
+                state in BEFORE or job.slots is None):
+            # (a command no print followed isn't this one's)
+            if time.monotonic() - self._slots_at <= SLOTS_FOR:
+                job.slots = self._slots
+            self._slots = None
+        if job.slots is None and state not in BEFORE:
+            job.slots = ams_spools.status_slots(p)
 
     @staticmethod
     def _hms_key(h: Any) -> Optional[tuple]:
@@ -1337,7 +1370,9 @@ class BambuClient:
                           stage=bp.STAGES.get(stg, "") if stg not in (-1, 255)
                           else "", model=self.model_name,
                           serial=self.serial, firmware=self.version,
-                          pause_hms=self._pause_hms()),
+                          pause_hms=self._pause_hms(),
+                          job_slots=job.slots if job is not None and
+                          job.status == "in_progress" else None),
         }
         if "mc_remaining_time" in old:
             out["bambu"]["mc_remaining_time"] = None
