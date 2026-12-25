@@ -64,6 +64,11 @@ msgid "too many programs are connected to the printer: close one (a slicer, a br
 msgstr ""
 
 #. Why the printer isn't connected, on its page and when it is added. It follows the printer's name and a colon.
+msgctxt "elegoo.connect.who"
+msgid "the printer didn't say which one it is (UDP port 52700), so the access code wasn't sent"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. It follows the printer's name and a colon.
 msgctxt "elegoo.connect.bad_code"
 msgid "the printer refused the access code"
 msgstr ""
@@ -155,7 +160,7 @@ msgstr ""
 
 #. One of the printer's error codes in words: in a notification.
 msgctxt "elegoo.error.fan_nozzle"
-msgid "The nozzle's cooling fan doesn't work"
+msgid "The heatbreak's fan doesn't work"
 msgstr ""
 
 #. One of the printer's error codes in words: in a notification.
@@ -176,6 +181,11 @@ msgstr ""
 #. One of the printer's error codes in words: in a notification.
 msgctxt "elegoo.error.fan_case"
 msgid "The chamber's fan doesn't work"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.fan_cover"
+msgid "The print head's fan cover is off"
 msgstr ""
 
 #. One of the printer's error codes in words: in a notification.
@@ -210,7 +220,7 @@ msgstr ""
 
 #. One of the printer's error codes in words: in a notification.
 msgctxt "elegoo.error.usb_full"
-msgid "The USB drive is full"
+msgid "The USB drive has too little space"
 msgstr ""
 
 #. One of the printer's error codes in words: in a notification.

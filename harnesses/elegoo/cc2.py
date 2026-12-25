@@ -171,6 +171,11 @@ class Cc2Client(ElegooBase):
         self._check_serial(who.get("sn"))
         if known and not serial_of(who.get("sn")):
             # (off, or something else has its address now)
+            if await loop.run_in_executor(None, self._listens):
+                raise RpcError(T(
+                    "elegoo.connect.who", "the printer didn't say which "
+                    "one it is (UDP port 52700), so the access code wasn't "
+                    "sent"))
             raise RpcError(no_answer())
         if who:
             self._named(who.get("machine_model"), None)
@@ -201,6 +206,15 @@ class Cc2Client(ElegooBase):
         self._fault_at = {}
         self._looks.clear()
         await self._follow(look(self.raw))
+
+    def _listens(self) -> bool:
+        """Whether anything takes connections on the printer's port
+        (blocking). Nothing is sent."""
+        try:
+            with socket.create_connection((self.host, PORT), 3.):
+                return True
+        except OSError:
+            return False
 
     async def _log_in(self, loop: Any) -> None:
         import paho.mqtt.client as mqtt

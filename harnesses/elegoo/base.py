@@ -214,6 +214,7 @@ class Job:
         # What the printer says of the file: estimated_time, layer_count...
         self.meta: Dict[str, Any] = {}
         self.thumb: Optional[bytes] = None
+        self.detailed = False       # those were asked for
 
     @property
     def running(self) -> bool:
@@ -229,6 +230,10 @@ class Job:
         for k, old in list(self.stale.items()):
             if now[k] != old:
                 del self.stale[k]
+        if any(now[k] and k not in self.stale
+               for k in ("pct", "layer", "printed")):
+            # (the number of layers can be the last print's as well)
+            self.stale.pop("total", None)
         if "pct" not in self.stale:
             self.pct = min(1., max(0., seen.pct))
         if "layer" not in self.stale:
@@ -265,7 +270,7 @@ class Job:
 
     KEPT = ("id", "filename", "task", "start", "end", "end_seen", "status",
             "state", "printed", "whole", "pct", "layer", "total", "used",
-            "reason", "told_reason")
+            "reason", "told_reason", "faults")
 
     def kept(self) -> Dict[str, Any]:
         return {k: getattr(self, k) for k in self.KEPT}
@@ -286,6 +291,7 @@ class Job:
             for k in ("layer", "total", "reason", "told_reason"):
                 setattr(job, k, int(d[k]))
             job.whole, job.end_seen = bool(d["whole"]), bool(d["end_seen"])
+            job.faults = codes.numbers(d.get("faults") or [])[:50]
             return job
         except (KeyError, TypeError, ValueError):
             return None
@@ -676,7 +682,7 @@ class ElegooBase:
                 await self._ended(job, seen, gap)
                 job = None
             if job is None:
-                job = self._begins(seen, before)
+                job = self._begins(seen, before, gap)
                 if job is None:
                     self._changed()
                     return
@@ -688,6 +694,11 @@ class ElegooBase:
                     job.reason, job.faults = 0, []
                 job.state = state
             job.look(seen)
+            if not job.detailed:
+                # (a new print, or one from before a restart)
+                job.detailed = True
+                self._details[job.id] = asyncio.ensure_future(
+                    self._detail(job))
         elif job is not None:
             if seen.end and not (seen.task and job.task
                                  and seen.task != job.task) and (
@@ -697,7 +708,8 @@ class ElegooBase:
                 await self._ended(job, seen, gap)
         self._changed()
 
-    def _begins(self, seen: Seen, before: Optional[Seen]) -> Optional[Job]:
+    def _begins(self, seen: Seen, before: Optional[Seen], gap: float
+                ) -> Optional[Job]:
         """The print the printer has now, when it's a new one."""
         if not seen.file:
             return None         # (its name comes with the next look)
@@ -716,7 +728,10 @@ class ElegooBase:
                 return None     # (a late message of the print just over)
         start = time.time() - (seen.printed or 0.)
         job = Job(seen, start)
-        if before is not None and not before.running:
+        if gap > SEEN and before is not None and seen.printed and \
+                seen.printed != before.printed:
+            pass                # (begun while it couldn't be reached)
+        elif before is not None and not before.running:
             # The last print's figures are shown until this one's come
             job.start = time.time()
             job.stale = {k: v for k, v in (
@@ -725,7 +740,6 @@ class ElegooBase:
                 ("printed", before.printed or 0.)) if v}
         self.jobs = (self.jobs + [job])[-HISTORY:]
         self._keep(True)
-        self._details[job.id] = asyncio.ensure_future(self._detail(job))
         return job
 
     async def _ends(self, job: Job, seen: Seen) -> None:
@@ -903,8 +917,9 @@ class ElegooBase:
                 "faults": list(job.faults) if job and state != "printing"
                 else [],
                 "time_left": job.left if active and job else None,
-                "print_ids": ({"task": job.task} if job.task else
-                              {"print": job.id}) if job else {},
+                "print_ids": dict({"task": job.task} if job.task else
+                                  {"print": job.id},
+                                  start=str(job.start)) if job else {},
                 "print_time_known": job is None or job.whole},
                 **self._more()),
             "elegoo_model " + (self.key or "unknown"): {

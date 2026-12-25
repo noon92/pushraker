@@ -53,7 +53,10 @@ code is from a public source. Facts of a protocol only: no code was copied.
 ## Not known
 
 - Both: what is reported around a power cut and the resume after it, and
-  whether the print keeps its id then.
+  whether the print keeps its id then. For the Centauri Carbon 2,
+  elegoo-ha names `machine_status` 15 (recovering after power loss) and
+  `print_duration_before_power_loss`, and elegoo-web `sub_status` 2405 and
+  2406 (resuming, resumed): nobody published a recording.
 - Whether a pause that the slicer put into the file has a reason of its own.
 - Centauri Carbon with a Canvas: Cmd 324 is in elegoo-link, but nobody says
   what older firmware does with it. Never sent.
