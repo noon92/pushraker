@@ -310,7 +310,11 @@ until you turn it on.
 
 - Some printers continue a print from another spool of the same
   filament when one runs out. This notification says that it happened.
-  The runout that caused the switch isn't also sent as an error.
+- On the Snapmaker U1, **Print paused** says at once that the filament
+  ran out and that the printer is refilling from the backup spool. The
+  runout is sent as an error only when the printer reports that it
+  couldn't refill, or when nothing has happened after two and a half
+  minutes (three minutes when an Anycubic ACE feeds the toolhead).
 - With multiACE, the notification is also sent when multiACE's Quad
   Replenish feature reloads from another slot.
 - With AFC, it is sent when a backup lane takes over.
@@ -480,10 +484,12 @@ and with the Snapmaker U1's own chamber wait.
 | 🌡️ Reached chamber temperature | When the chamber reaches the target, or is within 5 °C of it when the first layer starts | Camera |
 | ⚠️ Chamber heating faults | When heating the chamber goes wrong (see below) | Camera |
 
-**Chamber heating faults** covers three problems:
+**Chamber heating faults** covers these problems:
 
 - **Timed out:** the first layer started with the chamber more than
   5 °C below the target.
+- **Turned off:** the chamber's heating was turned off while the print
+  was waiting for it.
 - **Not heating:** the chamber's temperature didn't rise by 1 °C in 10
   minutes.
 - **DragonBreath faults:** the DragonBreath reported a heater fault, at
@@ -565,17 +571,17 @@ Pushraker runs on another computer, while that computer can't reach the
 printer.
 
 - When Pushraker is back, it compares the printer with what Pushraker
-  last sent about the print. A print that paused, resumed, failed, was
-  cancelled or completed in that time gets its notification then. For a
-  print that ended a minute or more before, the notification says how
-  long ago.
+  last sent about the print. A print that started, paused, resumed,
+  failed, was cancelled or completed in that time gets its notification
+  then. For a print that started or ended a minute or more before, the
+  notification says how long ago.
 - **Klipper shutdown** is sent in the same way when the printer's
   firmware (Klipper) shut down in that time.
 - The layers and progress marks that a print passed in that time are
   not sent.
 - Nothing is sent about a print that Pushraker never followed. An
-  example is a printer that is added to Pushraker with a failed print
-  from the day before.
+  example is a printer that is added to Pushraker in the middle of a
+  print, or with a failed print from the day before.
 - If Pushraker was stopped while a notification was being sent, the
   notification is sent again when Pushraker is back. It can then arrive
   twice.
@@ -729,15 +735,20 @@ meant for looking into a notification that arrived late or not at all.
   the picture, in case the picture is what the server refuses.
 - **Later attempts.** A notification that still isn't delivered is tried
   once a minute until 10 minutes after it happened, unless it is a status
-  notification (see below). **Pushraker errors** reports the failure
-  after the fifth attempt, through the other destinations.
+  notification (see below). After the fifth attempt, **Pushraker
+  errors** says through the other destinations that the notification
+  hasn't arrived yet and until when Pushraker is still trying. It reports
+  the failure when Pushraker gives up.
 - **A notification that a service refuses** (the server answers with a
   4xx error to the text alone, for example because a Telegram topic was
   deleted) isn't retried, so that the destination's later notifications
-  don't wait behind it. Email and webhooks are tried again, because
-  there such an answer can mean "later". When the server refuses a
-  notification with its picture, the text is sent again at once without
-  the picture.
+  don't wait behind it. The same applies to a webhook. Email is tried
+  again, because there such an answer can mean "later". When the server
+  refuses a notification with its picture, the text is sent again at once
+  without the picture.
+- **A server that says when to try again** (the answers 429, 408, 425
+  and those that begin with 5, with a `Retry-After` header) is given that
+  long before the next attempt, but no longer than Pushraker keeps trying.
 - **A wrong password or token** (the server answers 401 or 403, an
   email login is refused, Pushover answers 400, or a Discord webhook was
   deleted) isn't retried, because trying again can't
@@ -779,7 +790,7 @@ meant for looking into a notification that arrived late or not at all.
   exceptions: [Repeat until dealt with](#repeat-until-dealt-with) sends
   one repeat once that time is over, and
   [Maintenance due](#maintenance-due) is sent then.
-- **Giving up.** After the fifth attempt fails, the console shows the
+- **Giving up.** When the last attempt has failed, the console shows the
   reason and **Pushraker errors** reports it.
 - **A repeat that is out of date** isn't sent: one whose pause or error
   was dealt with before it could be delivered, or that the next repeat

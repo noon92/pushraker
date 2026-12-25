@@ -336,7 +336,7 @@ def _arrow_elbow(d: ImageDraw.ImageDraw, x0: float, y0: float, x1: float,
 
 def render(rows: List[Dict[str, Any]], path: str) -> str:
     """Draw the rows and save a JPEG at `path`. Each row:
-      toolhead, word, status, needs (str or ""), remaining (None: not
+      toolhead ("": a printer's only one), word, status, needs (str or ""), remaining (None: not
       known, drawn full with no amount line), full, colour,
       name, and optionally refills = [{toolhead, remaining, full, colour,
       name, status, match (its words), inexact (a warning sign beside
@@ -437,9 +437,13 @@ def render(rows: List[Dict[str, Any]], path: str) -> str:
                   i18n.t("srv.pic.order"),
                   False, 16, GREY, center=True)
         y0 += heights[i]
+    # (no toolhead's name over the first row: no room kept for it)
+    top = 0 if any(sp["toolhead"] for r in rows[:1]
+                   for sp in [r] + (r.get("refills") or [])) else 30
+    height -= top
     w, h = _shape(cols, used, height)
     out = _background(h, w)
-    out.alpha_composite(bg.crop((0, 0, used, height)),
+    out.alpha_composite(bg.crop((0, top, used, top + height)),
                         ((w - used) // 2, (h - height) // 2))
     out.convert("RGB").save(path, quality=88)
     return path

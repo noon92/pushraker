@@ -161,10 +161,9 @@ async def test_target_off():
           phase == "done"
           and [t for t, _b in got]
           == ["🌡️ U1 waiting for chamber temperature",
-              "⚠️ U1 timed out waiting for chamber temperature, printing "
-              "anyway"]
-          and got[1][1] == "Benchy\nChamber 32 °C, target 60 °C.\nPrinting "
-          "below target chamber temperature…", (phase, got))
+              "⚠️ U1 chamber heating turned off"]
+          and got[1][1] == "Benchy\nChamber 32 °C, target was 60 °C.",
+          (phase, got))
 
 
 async def run():

@@ -2661,6 +2661,8 @@ async def test_tailscale():
                   and d["command"].startswith('ROUTES=""'), d["command"])
             d = await (await client.post("/api/tailscale", json={
                 "action": "choose", "ids": [pid]})).json()
+            check("...a printer added after that isn't ticked by itself",
+                  host.ts_chosen(pid) and not host.ts_chosen("added-later"))
             r = await client.post("/api/tailscale",
                                   json={"action": "advertise"})
             check("...advertise refused", r.status == 409)
