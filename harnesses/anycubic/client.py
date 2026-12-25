@@ -31,6 +31,7 @@ import logging
 import os
 import re
 import secrets
+import socket
 import ssl
 import tempfile
 import threading
@@ -61,11 +62,15 @@ UNITS_EVERY = 60.
 SILENT = 100.               # nothing heard for this long: connect again
 CONNECT_TIMEOUT = 20.
 RECONNECT_MAX = 30.
-# A printer that takes no more connections, or keeps ending this one, is
-# left to whoever has it: the slicer comes first
+# A printer that takes no more connections, or ended this one, is left to
+# whoever has it: the slicer comes first. Each wait is twice the one
+# before: where the printer refuses, up to LEAVE_MAX (asking costs the other
+# program nothing); where it ended a connection that worked, up to
+# TAKEN_MAX, as a new one may end the other program's, until one has lasted
+# STEADY; where it wants a certificate that isn't here, up to NEVER_MAX
 LEAVE, LEAVE_MAX = 60., 300.
-SHORT = 20.                 # a connection that lasted less than this,
-SHORTS = 3                  # so many times in ten minutes
+TAKEN_MAX, STEADY = 1800., 600.
+NEVER_MAX = 3600.
 SEEN = 60.                  # away for longer: something may be missed
 # A printer that is free is asked again before its print counts as over
 # with no word of how it ended
@@ -291,8 +296,12 @@ class AnycubicClient:
         self._with_cert = False
         self.cert_used = False
         self.recent = Kept(RECENT)
-        # What went wrong with the connection, how often (diagnostics)
+        # What went wrong with the connection, how often; and how the
+        # broker took each login of the last try (diagnostics)
         self.trouble: Dict[str, int] = {}
+        self.tries: List[Dict[str, Any]] = []
+        self._trying: List[Dict[str, Any]] = []
+        self._timed_out = False
         # Prints, the newest last; one that seems gone since, and when
         # "info" said so
         self.jobs: List[Job] = []
@@ -429,9 +438,10 @@ class AnycubicClient:
         self.trouble[what] = self.trouble.get(what, 0) + 1
 
     async def _run(self) -> None:
-        delay, leave = 1., LEAVE
+        delay = 1.
+        waits: Dict[str, float] = {}
         while not self._closing:
-            busy, began = False, 0.
+            kind, began = "", 0.
             try:
                 await self._connect()
                 began = time.monotonic()
@@ -441,8 +451,8 @@ class AnycubicClient:
                 raise
             except Exception as e:
                 self.last_error = str(e) or type(e).__name__
-                busy = getattr(e, "kind", "") == "busy"
-                self._count(getattr(e, "kind", "") or type(e).__name__)
+                kind = getattr(e, "kind", "")
+                self._count(kind or type(e).__name__)
                 log.info("[pushraker] %s: %s", self.host,
                          in_english(e) or type(e).__name__)
             finally:
@@ -451,28 +461,35 @@ class AnycubicClient:
             if self._closing:
                 break
             if began:
-                leave = LEAVE
-                if time.monotonic() - began < SHORT and \
-                        self._count_short() >= SHORTS:
-                    # (somebody else's connection may be what ends it)
-                    await asyncio.sleep(LEAVE)
-                    continue
-            if busy:
-                await asyncio.sleep(leave)
-                leave = min(leave * 2, LEAVE_MAX)
+                taken = waits.get("taken", 0.) \
+                    if time.monotonic() - began < STEADY else 0.
+                waits = {"taken": taken} if taken else {}
+            if kind == "taken" and not await self._still_there():
+                kind = ""       # (it's off, or the network is gone)
+                self.last_error = T("anycubic.connect.dropped",
+                                    "the connection dropped")
+            most = {"limit": LEAVE_MAX, "login": LEAVE_MAX,
+                    "dropped": LEAVE_MAX, "taken": TAKEN_MAX,
+                    "certificate": NEVER_MAX}.get(kind)
+            if most is not None:
+                wait = waits.get(kind) or LEAVE
+                waits[kind] = min(wait * 2, most)
+                await asyncio.sleep(wait)
                 continue
             await asyncio.sleep(delay)
             delay = min(delay * 2, RECONNECT_MAX)
 
-    _short_at: Optional[List[float]] = None
-
-    def _count_short(self) -> int:
-        """How many short connections in the last ten minutes."""
-        self._count("short connection")
-        now = time.monotonic()
-        self._short_at = [t for t in self._short_at or []
-                          if now - t < 600] + [now]
-        return len(self._short_at)
+    async def _still_there(self) -> bool:
+        """The connection is gone: whether the printer itself still
+        answers, so that it was the printer that ended it."""
+        if self._timed_out:
+            return False
+        try:
+            await asyncio.get_event_loop().run_in_executor(
+                None, ap.info, self.host, 3.)
+            return True
+        except Exception:
+            return False
 
     def _who(self) -> None:
         """The printer at this address is this one."""
@@ -502,20 +519,25 @@ class AnycubicClient:
             got["username"], got["password"], got["device"],
             str(self.about.get("token") or ""), self.serial,
             ap.text(self.about.get("cn"), 80)) if len(x) >= 4]
+        self._trying = []
         try:
             await self._mqtt_up(got, self._with_cert)
-        except ap.Refused:
+        except ap.Refused as e:
             # Refused: with the certificate the printer itself gave, where
             # it gave one, or without it again
             if not got["cert"] or not got["key"]:
-                raise
+                raise await self._why([e.kind], got) from None
             self._stop_mqtt()
-            await self._mqtt_up(got, not self._with_cert)
+            try:
+                await self._mqtt_up(got, not self._with_cert)
+            except ap.Refused as again:
+                raise await self._why([e.kind, again.kind], got) from None
             self._with_cert = not self._with_cert
-        self.cert_used = self._with_cert
-        try:
-            await asyncio.wait_for(self._first.wait(), CONNECT_TIMEOUT)
-        except asyncio.TimeoutError:
+        self.cert_used, self.tries = self._with_cert, self._trying
+        await self._either(self._first, self._dropped)
+        if not self._first.is_set():
+            if self._dropped.is_set():
+                raise ap.Refused(ap.taken(), "taken")
             raise RpcError(T("anycubic.connect.no_status",
                              "connected, but the printer sends no status"))
         # Its filament units: a moment more, so that they are there when
@@ -537,11 +559,50 @@ class AnycubicClient:
         if self.on_connect:
             await self.on_connect()
 
+    @staticmethod
+    async def _either(*events: asyncio.Event) -> None:
+        """Until one of these, or CONNECT_TIMEOUT."""
+        waits = [asyncio.ensure_future(x.wait()) for x in events]
+        try:
+            await asyncio.wait(waits, timeout=CONNECT_TIMEOUT,
+                               return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for w in waits:
+                w.cancel()
+
+    async def _why(self, kinds: List[str], got: Dict[str, Any]
+                   ) -> ap.Refused:
+        """What the broker's refusals mean together (without a certificate,
+        and with the printer's own, where it gave one)."""
+        if "login" in kinds:
+            self.tries = self._trying
+            return ap.Refused(ap.busy(), "login")
+        if "dropped" in kinds:
+            # (a login sent at once can miss why TLS hung up: once more,
+            # without one)
+            self._stop_mqtt()
+            seen = await asyncio.get_event_loop().run_in_executor(
+                None, look, self.host, got)
+            self.tries = self._trying + [dict(seen, login_sent=False)]
+            if seen["result"] != "certificate":
+                return ap.Refused(ap.unsure(), "dropped")
+        else:
+            self.tries = self._trying
+        return ap.Refused(ap.certificate(), "certificate")
+
     async def _mqtt_up(self, got: Dict[str, Any], cert: bool) -> None:
         import paho.mqtt.client as mqtt
         loop = asyncio.get_event_loop()
         up, failed = asyncio.Event(), []       # type: ignore[var-annotated]
         self._dropped = dropped = asyncio.Event()
+        said: List[str] = []    # what TLS said of the connection's end
+        self._timed_out = False
+        this: Dict[str, Any] = {"with_certificate": cert, "result": "ok"}
+        self._trying.append(this)
+
+        def refused(kind: str) -> ap.Refused:
+            this.update(result=kind, tls=" ".join(said)[:300])
+            return ap.Refused(ap.busy(), kind)
         self._first.clear()
         reports, self._ask_on = ap.topics(self.model_id, self.device)
         me = f"pushraker-{uuid.uuid4().hex[:8]}"
@@ -554,6 +615,8 @@ class AnycubicClient:
             None, tls, got if cert else None))
         try:
             c.connect_timeout = CONNECT_TIMEOUT
+            # (_run decides when to try again, not paho)
+            c.reconnect_delay_set(120, 120)
         except Exception:
             pass
 
@@ -573,8 +636,18 @@ class AnycubicClient:
         def on_subscribe(*_a: Any) -> None:
             soon(up.set)
 
-        def on_disconnect(*_a: Any) -> None:
+        def on_disconnect(*a: Any) -> None:
+            if self._mqtt is c and any(
+                    "keep" in str(x).lower() and "alive" in str(x).lower()
+                    or x == mqtt.MQTT_ERR_KEEPALIVE
+                    for x in a[2:4] if x is not None):
+                self._timed_out = True
             soon(dropped.set)
+
+        def on_log(_c: Any, _u: Any, _level: Any, line: str) -> None:
+            # (the only place where paho says why TLS failed)
+            if "SSL" in line and not up.is_set():
+                said.append(line)
 
         room = threading.Semaphore(WAITING)
 
@@ -598,23 +671,25 @@ class AnycubicClient:
             soon(take, m.topic, body, len(m.payload))
         c.on_connect, c.on_subscribe = on_connect, on_subscribe
         c.on_disconnect, c.on_message = on_disconnect, on_message
+        c.on_log = on_log
         self._mqtt = c
         try:
             await loop.run_in_executor(None, c.connect, self.host,
                                        got["port"], 30)
-        except ssl.SSLError:
-            raise ap.Refused(ap.busy(), "busy") from None
+        except ssl.SSLError as e:
+            said.append(str(e))
+            raise refused(certificate_wanted(said)) from None
+        except ConnectionError:
+            # (it answered /ctrl a moment ago)
+            raise refused("dropped") from None
         c.loop_start()
-        waits = [asyncio.ensure_future(x.wait()) for x in (up, dropped)]
-        try:
-            await asyncio.wait(waits, timeout=CONNECT_TIMEOUT,
-                               return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            for w in waits:
-                w.cancel()
-        if failed or dropped.is_set():
+        await self._either(up, dropped)
+        if failed:
             # (the login is a minute old at most, so it isn't that)
-            raise ap.Refused(ap.busy(), "busy")
+            this["code"] = ap.whole(getattr(failed[0], "value", failed[0]))
+            raise refused("login")
+        if dropped.is_set():
+            raise refused(certificate_wanted(said))
         if not up.is_set():
             raise RpcError(T("anycubic.connect.no_answer",
                              "no answer from the printer"))
@@ -627,8 +702,7 @@ class AnycubicClient:
         while not self._closing:
             try:
                 await asyncio.wait_for(self._dropped.wait(), 1.)
-                raise RpcError(T("anycubic.connect.dropped",
-                                 "the connection dropped"))
+                raise ap.Refused(ap.taken(), "taken")
             except asyncio.TimeoutError:
                 pass
             now = time.monotonic()
@@ -1191,6 +1265,37 @@ class AnycubicClient:
                 log.exception("[pushraker] %s", getattr(fn, "__name__", fn))
             finally:
                 self._queue.task_done()
+
+
+def certificate_wanted(said: List[str]) -> str:
+    """How the broker hung up before the login: "certificate" when TLS says
+    that ours (or none) wasn't accepted, "dropped" when it says nothing of
+    the kind."""
+    words = " ".join(said).upper().replace(" ", "_")
+    return "certificate" if any(w in words for w in (
+        "CERTIFICATE_REQUIRED", "BAD_CERTIFICATE", "UNKNOWN_CA",
+        "CERTIFICATE_UNKNOWN", "UNSUPPORTED_CERTIFICATE",
+        "HANDSHAKE_FAILURE", "ACCESS_DENIED")) else "dropped"
+
+
+def look(host: str, got: Dict[str, Any]) -> Dict[str, Any]:
+    """What the broker does with the certificate it gave out itself, with no
+    login sent: hangs up over it, or waits for the login ("open").
+    (Blocking.)"""
+    said, how = [], ""
+    try:
+        with socket.create_connection((host, got["port"]), timeout=8) as s, \
+                tls(got).wrap_socket(s) as t:
+            t.settimeout(3)
+            how = "dropped" if not t.recv(1) else "open"
+    except socket.timeout:
+        how = "open"
+    except OSError as e:
+        said.append(str(e))
+        how = certificate_wanted(said)
+    return {"with_certificate": bool(got["cert"] and got["key"]),
+            "result": how,
+            "tls": " ".join(said)[:300]}
 
 
 def tls(got: Optional[Dict[str, Any]]) -> ssl.SSLContext:

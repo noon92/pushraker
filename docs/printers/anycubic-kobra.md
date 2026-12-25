@@ -17,7 +17,8 @@ you have one of these printers, you can help: see
 |---|---|
 | Kobra 3, Kobra 3 V2, Kobra 3 Max | Experimental, in LAN mode |
 | Kobra S1, Kobra S1 Max | Experimental, in LAN mode |
-| Kobra 4, Kobra X | Experimental, in LAN mode |
+| Kobra 4 | Experimental, in LAN mode |
+| Kobra X | Experimental, in LAN mode. [Some may accept only Anycubic's own programs](#good-to-know) |
 | Kobra 2 Pro, Plus and Max | No. As far as we know, Anycubic's firmware for these printers has no LAN mode |
 | Any Kobra with Rinkhals | As a Klipper printer: see [Printers with Rinkhals](#printers-with-rinkhals) |
 
@@ -105,9 +106,18 @@ You don't need a password or a code. Next,
 
 - **Some of these printers accept only one or two connections at a
   time.** Pushraker uses one. If Anycubic Slicer Next can't connect,
-  remove the printer from Pushraker or stop Pushraker for a while. If the
-  slicer was first, Pushraker says "the printer takes no more
-  connections" and tries again after a minute, then less often.
+  remove the printer from Pushraker or stop Pushraker for a while.
+- **The slicer comes first.** When the printer refuses or ends Pushraker's
+  connection because another program has the printer, the printer's page
+  says so. Pushraker tries again after a minute, and then waits longer
+  each time, up to half an hour. Until Pushraker is connected again, no
+  notifications arrive. If a print ended meanwhile, Pushraker tells you
+  how it ended once it is connected again, if the printer still says so.
+- **Some printers may accept only Anycubic's own programs.** The owner of
+  a Kobra X with firmware 2.0.2.8 reports this. The printer's page then
+  says that the printer asks for a certificate that Pushraker doesn't
+  have. Pushraker can't be used with such a printer. Please
+  [send us a diagnostics file](#send-us-a-diagnostics-file).
 - Pushraker only asks the printer how it is. It never sends a command
   that changes anything.
 

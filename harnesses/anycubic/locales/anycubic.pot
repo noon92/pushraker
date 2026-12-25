@@ -199,6 +199,21 @@ msgid "the printer takes no more connections: close Anycubic Slicer Next, or ano
 msgstr ""
 
 #. Why the printer isn't connected, on its page and when it is added. LAN mode is a setting on the printer's screen; Anycubic Slicer Next is a program.
+msgctxt "anycubic.connect.taken"
+msgid "the printer ended the connection: another program, such as Anycubic Slicer Next, seems to have the printer. Pushraker waits longer before each new try"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. LAN mode is a setting on the printer's screen; Anycubic Slicer Next is a program.
+msgctxt "anycubic.connect.certificate"
+msgid "this printer seems to accept only Anycubic's own programs: it asks for a certificate that Pushraker doesn't have"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. LAN mode is a setting on the printer's screen; Anycubic Slicer Next is a program.
+msgctxt "anycubic.connect.unsure"
+msgid "the printer ended the connection before the login. Either another program, such as Anycubic Slicer Next, has the printer, or the printer accepts only Anycubic's own programs"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. LAN mode is a setting on the printer's screen; Anycubic Slicer Next is a program.
 msgctxt "anycubic.connect.unsupported"
 msgid "this printer has no LAN mode that Pushraker can use"
 msgstr ""

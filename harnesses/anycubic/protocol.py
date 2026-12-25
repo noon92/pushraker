@@ -156,8 +156,11 @@ def fault_text(code: int, said: Any = "") -> str:
 
 class Refused(Exception):
     """Why the printer can't be used, in words for its page. `kind`:
-    "cloud" LAN mode is off, "busy" it takes no more connections,
-    "unsupported", "other"."""
+    "cloud" LAN mode is off, "limit" it says that it takes no more
+    connections, "unsupported", "other"; at its MQTT broker: "certificate"
+    it wants another certificate, "login" it refused the login, "dropped"
+    it hung up before it answered the login, "taken" it ended a connection
+    that worked."""
 
     def __init__(self, why: str, kind: str = "other") -> None:
         super().__init__(why)
@@ -175,6 +178,26 @@ def busy() -> str:
     return T("anycubic.connect.busy",
              "the printer takes no more connections: close Anycubic Slicer "
              "Next, or another program connected to the printer")
+
+
+def taken() -> str:
+    return T("anycubic.connect.taken",
+             "the printer ended the connection: another program, such as "
+             "Anycubic Slicer Next, seems to have the printer. Pushraker "
+             "waits longer before each new try")
+
+
+def certificate() -> str:
+    return T("anycubic.connect.certificate",
+             "this printer seems to accept only Anycubic's own programs: it "
+             "asks for a certificate that Pushraker doesn't have")
+
+
+def unsure() -> str:
+    return T("anycubic.connect.unsure",
+             "the printer ended the connection before the login. Either "
+             "another program, such as Anycubic Slicer Next, has the "
+             "printer, or the printer accepts only Anycubic's own programs")
 
 
 def unsupported() -> str:
@@ -250,7 +273,7 @@ def login(host: str, d: Dict[str, Any], timeout: float = 8.
     r = _ask(host, port, "POST", path, timeout)
     code = r.get("code") if isinstance(r, dict) else None
     if code == 19002:
-        raise Refused(busy(), "busy")       # (link)
+        raise Refused(busy(), "limit")      # (link)
     sealed = r.get("data") if isinstance(r, dict) else None
     if code != 200 or not isinstance(sealed, dict):
         raise Refused(T("anycubic.connect.refused",

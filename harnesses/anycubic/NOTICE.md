@@ -29,13 +29,17 @@ certificate of its own with the login, which kobrax uses: it is tried when
 the printer refuses the connection without one. One source (control, a
 Kobra X with firmware 2.0.2.8) says that its printer accepts only the
 certificate inside Anycubic Slicer Next. **That one isn't here and must
-not be added** without the owner's decision.
+not be added** without the owner's decision. A printer that refuses
+both ways over the certificate says on its page that it seems to accept
+only Anycubic's own programs, and `last_try` in the diagnostics'
+state.json tells it from a printer that is busy.
 
 ## Where the sources differ
 
 | What | Said | Done here |
 |---|---|---|
-| How many connections the printer takes | One (link, and control for all but the Kobra X); two at once were seen on a Kobra 3 V2 and an S1 Max (local) and a Kobra X (control) | One connection, and a printer that refuses it is left alone for minutes |
+| How many connections the printer takes | One (link, and control for all but the Kobra X); two at once were seen on a Kobra 3 V2 and an S1 Max (local) and a Kobra X (control) | One connection. A printer that refuses it, or ends it, is left alone for longer and longer |
+| Whether `/ctrl` says that the printer is full | Yes, code 19002; but also 200 while its one place was taken (both link) | 19002 is believed; 200 proves nothing |
 | `print_time` | Minutes; seconds on an S1 Max (link, and a value in local) | Used only where it can be minutes |
 | A slot's `status` 5 | Loaded (local, lan); ready to print from (link, from Anycubic's own page) | Ready. In use is what `loaded_slot` says |
 | `last_project` | The last print (bridge, lan); not updated on a Kobra X (control) | Believed only when it changed since the print began |
