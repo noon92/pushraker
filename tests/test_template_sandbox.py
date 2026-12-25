@@ -185,8 +185,81 @@ def run_sandbox_tests():
     os.environ.pop("PUSHRAKER_TEST_SECRET", None)
 
 
+def said(text):
+    try:
+        return engine.exports(text)
+    except engine.TemplateError as e:
+        return f"refused: {e}"
+
+
+def run_exports_tests():
+    """What a template hands back (a notification reads its topic and
+    destinations from it), as Jinja's own program for the template has
+    it: the same answer on every Jinja."""
+    print(f"\nwhat a template sets, Jinja {jinja2.__version__}")
+    for text, want in {
+        "plain {{ job.name }}": set(),
+        '{% set topic = "a" %}': {"topic"},
+        '{%- set topic="a" -%}': {"topic"},
+        "{% set topic %}a{% endset %}": {"topic"},
+        "{% if job.name %}{% set send = false %}{% endif %}": {"send"},
+        '{% set a, skip = 1, ["x"] %}': {"a", "skip"},
+        "{% macro destinations() %}{% endmacro %}": {"destinations"},
+        "{% set topic = 1 %}{% set topic = 2 %}{% set b = 3 %}":
+            {"topic", "b"},
+        # not handed back: a loop's, a macro's, a namespace's, a quoted one
+        "{% for topic in [1] %}{% set send = 1 %}{% endfor %}": set(),
+        "{% macro m() %}{% set topic = 1 %}{% endmacro %}": {"m"},
+        "{% set ns = namespace(topic=1) %}{% set ns.topic = 2 %}": {"ns"},
+        '{{ "{% set topic = 1 %}" }}{# {% set topic = 1 %} #}': set(),
+        "{% raw %}{% set topic = 1 %}{% endraw %}": set(),
+        "{% set o %}{% set topic = 1 %}{% endset %}": {"o"},
+        "{% with %}{% set topic = 1 %}{% endwith %}": set(),
+        "{{ job.topic }}{{ job.exported_vars }}{{ exported_vars }}": set(),
+    }.items():
+        got = said(text)
+        check(f"sets {sorted(want)}: {text}", got == want, got)
+        # ...and it is what a run hands back
+        try:
+            ran = set(engine.render_vars(text, {"job": {"name": "c"}})[1])
+        except engine.TemplateError as e:
+            ran = f"refused: {e}"
+        check("...as a run has it", ran == want, ran)
+    for text in ("{% set topic = %}", "{% s\x01et topic = 1 %}",
+                 "{% if %}", "{{ ", "{% endset %}"):
+        check(f"can't be read, so no answer: {text!r}",
+              str(said(text)).startswith("refused:"), said(text))
+    # Jinja's program written another way than known here: no guess
+    real = engine.ENV.compile
+    for line in ("context.exported_vars |= {'topic'}",
+                 "context.exported_vars.add(name)",
+                 "e = context.exported_vars",
+                 "context.exported_vars.update(names())",
+                 "exported_vars = 1"):
+        engine.ENV.compile = lambda *a, **k: (
+            "def root(context):\n    name = 'topic'\n    " + line)
+        try:
+            got = said("x")
+        finally:
+            engine.ENV.compile = real
+        check(f"not known, so refused: {line}",
+              str(got).startswith("refused:"), got)
+    for text, want in {
+        '{% set topic = "a" %}Hi': "Hi",
+        '{% if a %}{% set topic = "a" %}{% endif %}Hi':
+            "{% if a %}{% endif %}Hi",
+        "{% macro skip() %}{% endmacro %}": "refused",
+    }.items():
+        try:
+            got = engine.without_sets(text, ("topic", "skip"))[0]
+        except engine.TemplateError:
+            got = "refused"
+        check(f"taken out of {text}", got == want, got)
+
+
 def main():
     run_sandbox_tests()
+    run_exports_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0
 

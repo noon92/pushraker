@@ -21659,6 +21659,13 @@ msgctxt "srv.set.file.camera"
 msgid "{notification}: camera is a camera's name"
 msgstr "{notification}: mIllogh qonwI' pong 'oH camera'e'"
 
+#. A file with one notification, in the window Import, when its title or contents isn't written as text; title and contents are words in the file, keep them.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.file.text"
+msgid "The file's \"title\" and \"contents\" must be text"
+msgstr "\"title\" \"contents\" je: ghItlh neH"
+
 #. The camera's page: under the live picture; {why} is what went wrong ("the camera didn't answer…").
 # Machine translated.
 #, fuzzy
