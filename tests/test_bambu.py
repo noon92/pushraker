@@ -1431,6 +1431,12 @@ def main():
     check("...and by the code it gives once connected",
           bp.model_from_modules([{"name": "ota", "project_name": "N6"}])
           == ("x2d", "Bambu Lab X2D"))
+    check("the X1, H2S, H2C and H2D Pro by the codes Bambu Studio has for "
+          "them, announced or once connected",
+          [(scanmod.BAMBU_CODES[k][0], bp.PROJECTS[k][0]) for k in (
+              "BL-P001", "BL-P002", "C13", "O1S", "O1C", "O1C2", "O1E")]
+          == [(m, m) for m in ("x1c", "x1", "x1e", "h2s", "h2c", "h2c",
+                               "h2d_pro")])
     check("other SSDP traffic is ignored",
           scanmod.parse_announce(b"NOTIFY * HTTP/1.1\r\nNT: upnp:rootdevice"
                                  b"\r\n\r\n") == {})
