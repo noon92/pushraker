@@ -40,7 +40,7 @@ and what to know about that printer:
 | Incoming webhooks | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | From G-code and macros | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ³ |
 | **Filament** | | | | | | | | |
-| Not enough filament, spool running low (Spoolman) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ |
+| Not enough filament, spool running low (Spoolman) | ✅ | ✅ ²² | ✅ ²² | ✅ ²² | ✅ ²² | ✅ ²² | ✅ ²² | ➖ |
 | Filament loaded / unloaded | ✅ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ➖ |
 | Switched to backup spool | ✅ | ➖ | ➖ | ✅ ⁴ | ➖ | ✅ ⁴ | ✅ ⁴ | ✅ ⁵ |
 | Spool in MMU ran out | ✅ ⁶ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
@@ -84,6 +84,7 @@ and what to know about that printer:
 ¹⁸ Needs HelixScreen, a touchscreen app for Klipper printers, and its [plugin](plugins.md#helixscreen).  
 ¹⁹ Needs [one line in the slicer's end G-code](printers/bambu-lab.md#picture-before-the-park).  
 ²⁰ Standalone, the button opens Pushraker's own [live view](printers/bambu-lab.md#camera-bridge), or an address of your own.  
-²¹ For calibrations started from the printer's menu (Settings › Calibration): bed levelling, vibration compensation and motor noise.
+²¹ For calibrations started from the printer's menu (Settings › Calibration): bed levelling, vibration compensation and motor noise.  
+²² Needs a `[spoolman]` section in Moonraker's configuration. On a printer with one toolhead, the spool checked is Moonraker's active spool. With AFC or Happy Hare and the matching plugin, each lane's or gate's spool is checked. Not available on a printer with several toolheads and neither of the two: nothing says which spool is on which toolhead. See [Spoolman](notifications.md#spoolman) for when **Not enough filament** can't be sent.
 
 To install Pushraker, see [Installation](installation.md).

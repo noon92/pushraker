@@ -104,7 +104,23 @@ def mmu_error(status):                     # optional: its errors as Error
             "kind": "My MMU", "code": e["code"], "where": "slot 2",
             "details": e["text"],          # as the printer's fault says it
             "message": "Slot 2: the filament didn't arrive."}
+def tool_spools(status, objects):       # optional: its Spoolman spools
+    st = status.get("my_mmu") or {}
+    return [{"tool": i,                    # the slicer's tool: T0 is 0
+             "spool_id": s.get("spool_id"),  # None: no spool chosen
+             "extruder": "extruder",       # the toolhead the slot feeds
+             "unit": "0", "slot": i + 1,   # as mmu_units names them
+             "active": i == st.get("current")}   # loaded now
+            for i, s in enumerate(st.get("slots") or [])]
 ```
+
+`tool_spools` is optional, for an MMU whose software knows which
+Spoolman spool is in each slot. With it, **Not enough filament** and
+**Spool running low** check each tool's spool, on a printer with one
+toolhead or several. Leave a tool out when its spool can't be known (two
+slots that claim the same tool). Without it, a printer with one toolhead
+is checked by Moonraker's active spool, and a printer with several
+toolheads isn't checked.
 
 `mmu_error` is optional. A new key is sent as **Error** once; the one
 there when Pushraker starts isn't. When the printer raises the same error

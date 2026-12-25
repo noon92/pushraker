@@ -268,12 +268,39 @@ keeps track of your filament spools and how much is left on each.
 - Spoolman must be connected to the printer: through the
   [Snapmaker U1 extended firmware's Spoolman integration ↗](https://snapmakeru1-extended-firmware.pages.dev/spoolman),
   or through a `[spoolman]` section in Moonraker's configuration.
-- For each toolhead, Pushraker compares the weight the slicer says the
-  print needs, minus what has been used so far, with what Spoolman says
-  is left on the spool. Spoolman must therefore be recording filament
+- Pushraker compares the weight the slicer says the print needs from a
+  spool, minus what has been used so far, with what Spoolman says is
+  left on that spool. Spoolman must therefore be recording filament
   use.
 - After a print is recovered from a power loss, only **Spool running
   low** is sent.
+
+Pushraker must also know which spool the print uses. How it knows
+depends on the printer:
+
+| Printer | Which spools are checked |
+|---|---|
+| Snapmaker U1 | The spool assigned to each toolhead that the print uses. |
+| One toolhead, no multi-material unit | The spool chosen as the active spool in Moonraker (in Mainsail or Fluidd, the spool you select for the printer). When you choose another spool during a print, that spool is checked from then on. |
+| AFC or Happy Hare, with the matching [plugin](plugins.md) | The spool assigned to each lane or gate that the print uses. The notification names the lane or gate. |
+| Several toolheads, without AFC or Happy Hare | Not available. Moonraker has only one active spool, so nothing says which spool is on which toolhead. The two notifications are not shown on the printer's page. |
+| Bambu Lab | Not available. |
+
+**Not enough filament** is sent only when the file says how much the
+print needs from that one spool. Pushraker never estimates the amount,
+because a false warning is worse than none. It is not sent in these
+cases:
+
+- The file gives only a total weight, and the print changes filament
+  or uses several tools. Files from Bambu Studio give only a total.
+- The print uses several filaments, and the printer has one toolhead
+  and no AFC or Happy Hare plugin.
+- With AFC or Happy Hare, a spool was assigned to its lane or gate only
+  after the print started, or Spoolman could not be reached when the
+  print started.
+
+**Spool running low** is still sent in all three cases. It needs only
+the spool's own weight.
 
 ## Printer
 
