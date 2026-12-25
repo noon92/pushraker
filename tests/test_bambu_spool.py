@@ -454,8 +454,11 @@ async def test_humidity_sent():
     print("AMS humidity high")
     hold, pn.dryers.HUMID_HOLD = pn.dryers.HUMID_HOLD, .15
 
-    async def run_through(*readings, wait=.35, limit=40.):
-        """What is sent when each of the readings has come."""
+    async def run_through(*readings, wait=.35, limit=40., off=False,
+                          late=False):
+        """What is sent when each of the readings has come. `off`: the
+        printer is switched off before each and on again with it; `late`:
+        the notification is turned on after the first of them."""
         tp.reset_world()
         del tp.STATE["print_task_config"]
         log = []
@@ -469,11 +472,16 @@ async def test_humidity_sent():
         server, c = tp.make({}, {"mmu_humid": [
             ("ntfy", tp.FakeService(log, "ntfy"), False)]})
         c.mmu_humidity = limit
+        row = c.rows.pop("mmu_humid") if late else None
         await server.handlers["server:klippy_ready"]()
         out = []
         for units in readings[1:]:
             before = len(log)
             tp.STATE.update(objects(units))
+            if off:
+                await server.handlers["server:klippy_ready"]()
+            if row and out:
+                c.rows["mmu_humid"], row = row, None
             await c._on_status_update(objects(units), 0.)
             await asyncio.sleep(wait)
             out.append(sent(log)[before:])
@@ -506,6 +514,14 @@ async def test_humidity_sent():
           and out[1] == [("💧 U1 AMS humidity 60 %", text)], out)
     out, _ = await run_through([(60, 2, 0)], [(61, 2, 0)])
     check("damp already when Pushraker starts: nothing", out == [[]], out)
+    out, _ = await run_through([(30, 4, 0)], [(45, 3, 0)], [(46, 3, 0)],
+                               off=True)
+    check("damp when the printer is switched on again: told, once",
+          [len(x) for x in out] == [1, 0], out)
+    out, _ = await run_through([(30, 4, 0)], [(45, 3, 0)], [(46, 3, 0)],
+                               [(47, 3, 0)], late=True)
+    check("turned on while the AMS is damp: told, once",
+          [len(x) for x in out] == [0, 1, 0], out)
     out, _ = await run_through([(30, 4, 0)], [(45, 3, 0)],
                                limit=50.)
     check("the limit is the setting's", out == [[]], out)

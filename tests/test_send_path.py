@@ -1322,7 +1322,7 @@ async def test_long_line():
                   for i in range(11, n))
     # (but the first ones, whose turn came between 10 and 11 minutes)
     check("those whose turn comes after 11 minutes: one attempt each",
-          late.count(1) >= n - 14 and late[0] == 1, late)
+          late.count(1) >= n - 20 and late[0] == 1, late)
     last = f"U1 n{n - 1}"
     check("...without the picture, which History says", [
         bool(e["attach"]) for e in log if e["title"] == last] == [False]

@@ -925,9 +925,11 @@ MACROS_EVERY = 3600.
 MACROS_START = (2., 120.)
 # ...and how often until it has, when it restarts later
 MACROS_WATCH = 60.
-# Klipper restarting: looked at this often, for this long at most, in case
-# it can't start because of a wrapper (_wraps_heal)
+# Klipper gone (a restart, the printer switched off): looked at this often
+# for this long, then more slowly until it is there again, in case it
+# can't start because of a wrapper (_wraps_heal)
 WRAPS_WATCH = (3., 300.)
+WRAPS_WATCH_SLOW = 20.
 # Whether a camera's name is the printer's: a picture waits this long for DNS
 HOST_WAIT = 1.
 # An update that waited for a print's end: Moonraker restarts once nothing is
@@ -4380,12 +4382,15 @@ class PushNotifications:
     async def _wraps_watch(self) -> None:
         self._wraps_watching = True
         try:
+            # (until Klipper is ready, or says something that isn't about
+            # them: a printer can be switched on again days later. One
+            # taken out: there can be a second)
             until = time.monotonic() + WRAPS_WATCH[1]
-            while not getattr(self, "_closed", False) and \
-                    time.monotonic() < until:
-                await asyncio.sleep(WRAPS_WATCH[0])
+            while not getattr(self, "_closed", False):
+                await asyncio.sleep(WRAPS_WATCH[0] if time.monotonic()
+                                    < until else WRAPS_WATCH_SLOW)
                 try:
-                    if await self._wraps_heal() is not None:
+                    if await self._wraps_heal() == "":
                         return
                 except asyncio.CancelledError:
                     raise
@@ -15387,7 +15392,8 @@ class PushNotifications:
         self._exist_gen += 1
         self._exist_gens = {}
         self._track_filament_change()
-        self._damp = dryers.HumidityWatch()
+        # (the same watch as before the printer was switched off: what rose
+        # meanwhile is news)
         self._track_damp()
         # What the dryers say now isn't news (their first reading)
         for w in list(self._dryers):
@@ -20088,6 +20094,9 @@ class PushNotifications:
         try:
             units = self.printer.mmu_humidity(self._status)
             rose = self._damp.update(units, self.mmu_humidity)
+            if "mmu_humid" not in self.rows:
+                # (told once it is turned on, if it is still damp then)
+                self._damp.sent.update((u["id"], False) for u in units)
         except Exception as e:
             logging.warning("[pushraker] MMU humidity not read: %s",
                             i18n.in_english(e))
