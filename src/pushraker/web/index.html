@@ -709,6 +709,7 @@
     .pr-row { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-top: 1px solid #2a2a2a; color: #ddd; cursor: pointer; flex-wrap: wrap; }
     .pr-pick > .pr-row:first-child { border-top: none; }
     .pr-row:hover { background: #262626; }
+    .pr-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     .pr-row .pr-ar { color: var(--muted); font-size: 15px; width: 16px; flex: none; line-height: 1; text-align: center; }
     .pr-row code { font-family: monospace; font-size: 12px; color: var(--text); }
     .pr-row.pr-leaf code { color: var(--accent); }
@@ -4117,7 +4118,7 @@ window.Restore = {
         const opens = !!(n.children || n.formats);
         const leaf = !opens && (n.expr || n.set);
         const hint = n.hint ? ` <small>${esc(n.hint)}</small>` : '';
-        let html = `<div class="pr-row${leaf ? ' pr-leaf' : ''}" style="padding-inline-start:${pad}px" data-node${n.set ? ` data-set="${esc(n.set)}"` : ''}>` +
+        let html = `<div class="pr-row${leaf ? ' pr-leaf' : ''}" tabindex="0" role="button"${opens ? ' aria-expanded="false"' : ''} style="padding-inline-start:${pad}px" data-node${n.set ? ` data-set="${esc(n.set)}"` : ''}>` +
             `<span class="pr-ar">${opens ? '▸' : ''}</span><code>${esc(n.name)}</code>${hint}${infoButton(n.info)}</div>`;
         if (opens) {
             html += `<div class="pr-kids" style="display:none">`;
@@ -4177,9 +4178,9 @@ window.Restore = {
         if (!loop) { box.innerHTML = ''; return; }
         const LOOP_INFO = [['loop.index', TH('edit.js1.loop.index')], ['loop.first', TH('edit.js1.loop.first')], ['loop.last', TH('edit.js1.loop.last')]];
         box.innerHTML = `<div class="pr-row pr-cat pr-loop"><span class="pr-ar">▾</span>${slots(TH('edit.js1.loop.this'), { name: `<code>${esc(loop.name)}</code>` })} <small>${slots(TH('edit.js1.loop.each'), { list: esc(loop.list) })}</small></div>` +
-            (fields.length ? fields.map(k => `<div class="pr-row pr-leaf" style="padding-inline-start:26px" data-loop="${esc(loop.name + '.' + k)}"><span class="pr-ar"></span><code>${esc(k)}</code></div>`).join('')
-                : `<div class="pr-row pr-leaf" style="padding-inline-start:26px" data-loop="${esc(loop.name)}"><span class="pr-ar"></span><code>${esc(loop.name)}</code></div>`) +
-            LOOP_INFO.map(([k, h]) => `<div class="pr-row pr-leaf" style="padding-inline-start:26px" data-loop="${k}"><span class="pr-ar"></span><code>${k}</code> <small>${h}</small></div>`).join('');
+            (fields.length ? fields.map(k => `<div class="pr-row pr-leaf" tabindex="0" role="button" style="padding-inline-start:26px" data-loop="${esc(loop.name + '.' + k)}"><span class="pr-ar"></span><code>${esc(k)}</code></div>`).join('')
+                : `<div class="pr-row pr-leaf" tabindex="0" role="button" style="padding-inline-start:26px" data-loop="${esc(loop.name)}"><span class="pr-ar"></span><code>${esc(loop.name)}</code></div>`) +
+            LOOP_INFO.map(([k, h]) => `<div class="pr-row pr-leaf" tabindex="0" role="button" style="padding-inline-start:26px" data-loop="${k}"><span class="pr-ar"></span><code>${k}</code> <small>${h}</small></div>`).join('');
         box.querySelectorAll('[data-loop]').forEach(r => { r.onclick = () => insertValue(r.dataset.loop, ''); });
     }
     // Simple (by what things are) or Advanced (by domain: printer.*,
@@ -4241,7 +4242,7 @@ window.Restore = {
             return;
         }
         pick.innerHTML = '<div id="pr-loop"></div>' + cats.map(c =>
-            `<div class="pr-row pr-cat" data-node><span class="pr-ar">▸</span>${esc(c.label)}${c.hint ? ` <small>${esc(c.hint)}</small>` : ''}${infoButton(c.info, c.guide)}</div>` +
+            `<div class="pr-row pr-cat" tabindex="0" role="button" aria-expanded="false" data-node><span class="pr-ar">▸</span>${esc(c.label)}${c.hint ? ` <small>${esc(c.hint)}</small>` : ''}${infoButton(c.info, c.guide)}</div>` +
             `<div class="pr-kids" style="display:none">${c.children.map(n => nodeHtml(n, 1)).join('')}</div>`).join('') +
             `<div class="pr-any">${slots(TH('edit.js1.pick.or_type'), { example: '<code>{{ printer.object.field }}</code>',
                 reference: `<a href="https://www.klipper3d.org/Status_Reference.html" target="_blank">${TH('edit.js1.pick.reference')}</a>`,
@@ -4257,6 +4258,7 @@ window.Restore = {
                 const open = kids.style.display === 'none';
                 kids.style.display = open ? '' : 'none';
                 row.querySelector('.pr-ar').textContent = open ? '▾' : '▸';
+                row.setAttribute('aria-expanded', String(open));
                 row.classList.toggle('pr-sel', open && !!kids.querySelector(':scope > .pr-fmt'));
             };
         });
@@ -4268,6 +4270,12 @@ window.Restore = {
         });
         renderLoop();
     }
+    // Enter or Space on a line of the list: as a click
+    el('pr-pick').addEventListener('keydown', e => {
+        if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('.pr-row')) return;
+        e.preventDefault();
+        e.target.click();
+    });
     // (i): a tooltip on hover (computer); a click or tap keeps it open,
     // and the next click or tap anywhere closes it and does what it does
     const tipBox = document.createElement('div');
