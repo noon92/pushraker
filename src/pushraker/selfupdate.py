@@ -122,6 +122,12 @@ notified_file = ""
 last: Dict[str, Any] = {}
 # Why the last update didn't work: its version and the reason
 failed: Tuple[str, str] = ("", "")
+# The update that a restart is to bring in, and whether it is a security
+# one: kept in the data folder, for the start that finds it taken back
+tried_file = ""
+tried: Tuple[str, bool] = ("", False)
+# ...taken back by the installer's loader: its reason is in update.log
+_undone = ""
 
 
 def load_auto(folder: str) -> None:
@@ -130,19 +136,85 @@ def load_auto(folder: str) -> None:
     auto_file = os.path.join(folder, "no_update_check")
     notified_file = os.path.join(folder, "update_notified")
     auto = not os.path.exists(auto_file)
-    global closed, closed_file, failed
+    global closed, closed_file, failed, tried_file, tried, _undone
+    tried_file = os.path.join(folder, "update_tried")
+    tried, _undone = _read_tried(), ""
     told = os.environ.pop(putback.TOLD, "")
     if told:
         # (standalone, started again after an update that didn't start)
         failed = (told.partition("\n")[0], told.partition("\n")[2])
         log.warning("[pushraker] update to %s: it didn't start, so the "
                     "version before is back: %s", *failed)
+    elif tried[0] and tried[0] != __version__:
+        if _loader_state() == "failed":
+            _undone = tried[0]
+        else:
+            forget_tried()      # (it never got as far as a start)
     closed_file = os.path.join(folder, "update_closed")
     try:
         with open(closed_file) as f:
             closed = f.read().strip()[:40]
     except OSError:
         closed = ""
+
+
+def _read_tried() -> Tuple[str, bool]:
+    try:
+        with open(tried_file, encoding="utf-8") as f:
+            version, _, kind = f.read(80).strip().partition(" ")
+        return version, kind == "security"
+    except (OSError, ValueError):
+        return "", False
+
+
+def _keep_tried(version: str) -> None:
+    """Written before the restart that brings an update in."""
+    if not tried_file:
+        return
+    security = last.get("latest") == version and last.get("security")
+    try:
+        with open(tried_file, "w", encoding="utf-8") as f:
+            f.write(version + (" security" if security else "") + "\n")
+    except OSError as e:
+        log.warning("[pushraker] update: %s", i18n.in_english(e))
+
+
+def forget_tried() -> None:
+    global tried
+    if tried[0] == __version__:
+        return                  # (it runs, and can still be taken back)
+    tried = ("", False)
+    try:
+        os.remove(tried_file)
+    except OSError:
+        pass
+
+
+def _loader_state() -> str:
+    """How the installer's last update went, as its loader keeps it
+    (install/install.py, LOADER): "failed", the version before is back."""
+    folder = installer_dir()
+    if not folder:
+        return ""
+    try:
+        with open(os.path.join(folder, "update-state")) as f:
+            return f.read(20).strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def taken_back() -> Tuple[str, str]:
+    """An update that was in place and that this start found taken back:
+    what to say of it in a Pushraker error, and why it was. Two empty
+    texts: none."""
+    version, why = _not_updated()
+    if not version or _installer is not None or \
+            newer(__version__, version) or version == __version__:
+        return "", ""
+    key = "srv.upd.back.security" if tried == (version, True) \
+        else "srv.upd.back"
+    return i18n.t(key, version=version,
+                  current=__version__.split("+")[0]), why.rstrip(".")
 
 
 def set_auto(on: bool) -> None:
@@ -407,16 +479,21 @@ def installer_running() -> bool:
 def _not_updated() -> Tuple[str, str]:
     """The version the last update was to and why it didn't work, or two
     empty texts."""
-    if _installer is None or not _installer.poll():
+    if _installer is None and _undone:
+        version, out = _undone, os.path.join(installer_dir(), "update.log")
+        code = 1
+    elif _installer is None or not _installer.poll():
         return failed
+    else:
+        (version, out), code = _installing, _installer.returncode
     try:
-        with open(_installing[1], encoding="utf-8", errors="replace") as f:
+        with open(out, encoding="utf-8", errors="replace") as f:
             said = f.read()[-4000:]
     except OSError:
         said = ""
     # (install.py ends with its reason, after a ⚠️)
     why = " ".join(said.rpartition("⚠️")[2].split())
-    return _installing[0], why[-500:] or f"exit {_installer.returncode}"
+    return version, why[-500:] or f"exit {code}"
 
 
 def _start_installer(version: str, opener: Any = None) -> str:
@@ -431,6 +508,7 @@ def _start_installer(version: str, opener: Any = None) -> str:
     with open(script, "wb") as f:
         f.write(code)
     out = os.path.join(folder, "update.log")
+    _keep_tried(version)
     # Its own session: it outlives the Moonraker it restarts
     with open(out, "w") as f:
         _installer = subprocess.Popen(
@@ -458,5 +536,7 @@ def restart_self() -> None:
     args = [sys.executable] + (
         [way, version] if kept and os.path.isfile(way)
         else ["-m", "pushraker"]) + sys.argv[1:]
+    if version:
+        _keep_tried(version)
     log.info("restarting: %s", " ".join(args))
     os.execv(sys.executable, args)

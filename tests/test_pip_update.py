@@ -53,6 +53,9 @@ def run(todo):
     selfupdate.load_auto(os.environ["DATA"])
     print("RUNS", __version__, todo, "|", selfupdate.status()["failed"],
           "|", sys.path[0], flush=True)
+    print("SAYS", *selfupdate.taken_back(), flush=True)
+    selfupdate.last.update(latest=todo[0] if todo else "",
+                           security="SECURITY" in os.environ)
     @START@
     done = os.path.join(os.environ["DATA"], "done")
     if todo and not os.path.exists(done):
@@ -204,6 +207,17 @@ def main():
                   "running, and says why", ran == ["1.1", v, "1.1"]
                   and code == 0 and f"| Not updated to {v}: {why} |" in said
                   and c.there() == ("1.1", True, []), (said, c.there()))
+            check("...in a Pushraker error, once: not the version tried, "
+                  "nor the start before", [
+                      ln for ln in said.splitlines()
+                      if ln.startswith("SAYS")] == ["SAYS  ", "SAYS  ",
+                      f"SAYS The update to {v} didn't work, so 1.1 is back "
+                      + why], said)
+        ran, said, code = c.update("3.9", "raises when it starts",
+                                   SECURITY="1")
+        check("...a security update: it says that it was one",
+              "SAYS The security update to 3.9 didn't work, so 1.1 is back "
+              "ValueError: no such setting" in said, said)
         wheel(c.wheels, "newly_needed", "1.0", {"newly_needed.py": ""})
         ran, said, code = c.update("4.0", "needs another package")
         check("a version that needs another package: it comes too",
