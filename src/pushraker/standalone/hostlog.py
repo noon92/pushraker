@@ -56,13 +56,15 @@ class _Printer(logging.Filter):
 
 class _NoKeys(logging.Filter):
     """A request's line without an incoming webhook's key (the key is the
-    webhook's only lock; the log and the console aren't secret)."""
-    KEY = re.compile(r"([?&]key=)[^&\s\"']+")
+    webhook's only lock; the log and the console aren't secret), without
+    the key of a "Mute this print" link (k) and without the page's own
+    key (pk, door.py)."""
+    KEY = re.compile(r"([?&](?:key|k|pk)=)[^&\s\"']+")
 
     def filter(self, record: logging.LogRecord) -> bool:
         try:
             text = record.getMessage()
-            if "key=" in text:
+            if "k=" in text or "key=" in text:
                 record.msg, record.args = self.KEY.sub(r"\1<removed>",
                                                        text), None
         except Exception:

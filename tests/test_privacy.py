@@ -505,6 +505,70 @@ def test_host_log(seed):
           "only the settings say is private neither", not got, got[:4])
 
 
+def test_host_log_before_any_printer_answers():
+    """Standalone just started, a printer off: its component has no
+    settings yet (they are read when it first answers), and the log holds
+    earlier runs' lines with its topic and its channels."""
+    from pushraker.standalone import hostlog
+    from pushraker import settings as st
+    from pushraker.standalone import host as H
+    was = hostlog.path, hostlog.private
+    serial, told = "01P00A4B1200345", "0309DA4B1200345"
+    with tempfile.TemporaryDirectory() as d:
+        shared = st.DestinationStore(d)
+        own = os.path.join(d, "p1")
+        os.makedirs(own)
+        store = st.Store(own, own, name="Voron", shared=shared)
+        s = store.load()
+        s["destinations"] = [
+            dict(st.new_destination("ntfy", "d1"), server="https://ntfy.sh"),
+            dict(st.new_destination("email", "d2"),
+                 email_host="mail.levi-family.example")]
+        s["templates"] = {"complete": {"topic": "levis-done-7731"}}
+        s["dest_channels"] = {"d1": "levis-own-channel"}
+        store.save(s)
+        before = {n: os.stat(os.path.join(r, n)).st_mtime_ns
+                  for r, _d, names in os.walk(d) for n in names}
+        h = object.__new__(H.Host)
+        h.conf, h.data_dir = {}, d
+        h.printers = {"a": types.SimpleNamespace(
+            component=types.SimpleNamespace(settings={}, store=store),
+            conf={"url": "bambu://10.0.0.4", "other_told": told,
+                  "identity": {"serial": "22E8BJ5A2901234"}},
+            identity=types.SimpleNamespace(other={"serial": serial}))}
+        stamp = store._stamp
+        hostlog.path = os.path.join(d, "pushraker.log")
+        hostlog.private = h._private_words
+        try:
+            with open(hostlog.path, "w") as f:
+                f.write("complete: topic 'levis-done-7731' isn't one every "
+                        "service takes\nto levis-own-channel\n"
+                        'email to "mail.levi-family.example"\n'
+                        f"Another printer answers at 10.0.0.4: {serial}\n"
+                        f"was {told}, known as 22E8BJ5A2901234\n")
+            path = os.path.join(d, "x.zip")
+            zipfile.ZipFile(path, "w").close()
+            hostlog.add_to_file(path)
+            with zipfile.ZipFile(path) as z:
+                text = z.read("standalone-logs/pushraker.log").decode()
+        finally:
+            hostlog.path, hostlog.private = was
+        left = [w for w in ("levis-done-7731", "levis-own-channel",
+                            "levi-family", serial, told, "22E8BJ5A2901234")
+                if w in text]
+        check("standalone's log before any printer has answered: its topic, "
+              "channel and mail server from the stored settings, and "
+              "another printer's serial number, removed", not left,
+              (left, text))
+        check("...what helps stays", "isn't one every service takes" in text
+              and "Another printer answers at" in text, text)
+        after = {n: os.stat(os.path.join(r, n)).st_mtime_ns
+                 for r, _d, names in os.walk(d) for n in names
+                 if n in before}
+        check("...the settings files only read, the printer's own look at "
+              "them as it was", after == before and store._stamp == stamp)
+
+
 def test_photos():
     """A photo's file: the picture, and nothing else it can say."""
     try:
@@ -662,7 +726,9 @@ def test_speed():
             "\\n ", "\\\"token\\\": \\\"", "'a': '\\", "#", "; ", "a.b@c.d",
             "command: 'a ", "curl -H 'a: ", "wa.me/", "a-1.", "hostname ",
             "x\\u05e8", "GB29", "0123 ", "\u2013", "0\u2013", "firmware",
-            "/admin/", "http://h/admin/", "token is ", "Digest ", "1-", "aB"):
+            "/admin/", "http://h/admin/", "token is ", "Digest ", "1-", "aB",
+            "@a", "@a:", "#a:a.", "!", "$a:a.b", "@a:a.aa ", "+1 ", "+972 5",
+            "a@a.aa ", "a@a.aa", "<a@a.aa>"):
         text = piece * (size // len(piece))
         for x in (text, "\n".join(text[i:i + 5000]
                                   for i in range(0, size, 5000))):
@@ -671,6 +737,15 @@ def test_speed():
             took = time.process_time() - began
             if took > most:
                 slow.append((piece, round(took, 1)))
+            # (with settings' words to remove: each address found is
+            # looked at for them)
+            if "@" not in piece:
+                continue
+            began = time.process_time()
+            S.scrub_text(x, ["seedliteral9", "a.aa", "x" * 300])
+            took = time.process_time() - began
+            if took > most:
+                slow.append((piece, "with literals", round(took, 1)))
         began = time.process_time()
         S.scrub_data({"a": text[:100000]})
         if time.process_time() - began > most:
@@ -685,6 +760,7 @@ if __name__ == "__main__":
         test_bambu(one)
         test_history(one)
         test_host_log(one)
+    test_host_log_before_any_printer_answers()
     test_photos()
     test_backup_says_so()
     test_kept()
