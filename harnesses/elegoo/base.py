@@ -57,6 +57,12 @@ THUMB_MAX = 4 * 1024 * 1024
 NAME_MAX = 255
 HISTORY = 10                # jobs kept
 RECENT = 400                # messages kept for a diagnostics file
+# What a printer sends is held in memory only up to a size (characters of
+# JSON): one message kept, all of those kept, the merged status
+NOTE_MAX, NOTES_MAX = 64 * 1024, 2 * 1024 * 1024
+RAW_MAX = 256 * 1024
+LOOKS_MAX = 50              # looks waiting to be followed
+STEADY = 60.                # a connection that lasted this long was good
 # A print that was told to be over is still shown running for a moment
 LATE = 10.
 # A connection lost for longer than this may have hidden another print
@@ -117,12 +123,52 @@ def file_name(v: Any) -> str:
     return s
 
 
+def serial_of(v: Any) -> str:
+    """A serial number or board id, "" for what can't be one."""
+    s = str(v or "").strip()
+    return s if re.fullmatch(r"[0-9A-Za-z_-]{6,64}", s) else ""
+
+
 def merge(into: Dict[str, Any], new: Dict[str, Any]) -> None:
     for k, v in new.items():
         if isinstance(v, dict) and isinstance(into.get(k), dict):
             merge(into[k], v)
         else:
             into[k] = v
+
+
+class Looks:
+    """The statuses that came and wait to be followed (_follow can take a
+    while: it asks the printer how a print ended). Each that says something
+    new is kept, in order: "complete" is often gone with the next message.
+    Of those that differ only in progress, the newest."""
+
+    def __init__(self) -> None:
+        self._waiting: Deque[Tuple[Any, Optional[str]]] = collections.deque()
+        self._came = asyncio.Event()
+
+    def put(self, state: Any, raw: str) -> None:
+        w = self._waiting
+        if w and (w[-1][0] == state and w[-1][1] is not None
+                  or len(w) >= LOOKS_MAX):
+            w.pop()
+        w.append((state, raw))
+        self._came.set()
+
+    def wake(self) -> None:
+        """The connection is gone: get() gives None."""
+        self._waiting.append((None, None))
+        self._came.set()
+
+    def clear(self) -> None:
+        self._waiting.clear()
+
+    async def get(self) -> Optional[Dict[str, Any]]:
+        while not self._waiting:
+            self._came.clear()
+            await self._came.wait()
+        raw = self._waiting.popleft()[1]
+        return None if raw is None else json.loads(raw)
 
 
 @dataclasses.dataclass
@@ -299,7 +345,10 @@ class ElegooBase:
         self.heard_at = 0.          # by the clock (this machine may sleep)
         # The last messages, for a diagnostics file made after something
         # went wrong
-        self.recent: Deque[Any] = collections.deque(maxlen=RECENT)
+        self.recent: Deque[Any] = collections.deque()
+        self._recent_sizes: Deque[int] = collections.deque()
+        self._looks = Looks()
+        self._no_records = False    # its list isn't asked any more
         # Prints, newest last
         self.jobs: List[Job] = []
         self._last: Optional[Seen] = None
@@ -458,6 +507,10 @@ class ElegooBase:
     async def _hang_up(self) -> None:
         raise NotImplementedError
 
+    def _alive(self) -> bool:
+        """Whether the printer still answers this connection."""
+        return True
+
     async def _history(self, task: str) -> Optional[Dict[str, Any]]:
         """What the printer's own list has of a print: {"status":
         "completed" | "cancelled" | "error" | "" (not in it, or not said),
@@ -483,9 +536,10 @@ class ElegooBase:
     async def _run(self) -> None:
         delay = 1.
         while not self._closing:
+            up = 0.
             try:
                 await self._connect()
-                delay = 1.
+                up = time.monotonic()
                 self.last_error = ""
                 self.connected.set()
                 self._subscribed = False
@@ -503,6 +557,10 @@ class ElegooBase:
                 await self._down()
             if self._closing:
                 break
+            if up and time.monotonic() - up >= STEADY:
+                # (one that lets Pushraker in and drops it at once is
+                # asked less and less often)
+                delay = 1.
             await asyncio.sleep(delay)
             delay = min(delay * 2, RECONNECT_MAX)
 
@@ -520,19 +578,41 @@ class ElegooBase:
             except Exception:
                 log.exception("[pushraker] on_disconnect")
 
-    def _hear(self, what: Any, note: bool = True) -> None:
-        """A message came."""
+    def _hear(self, what: Any, note: bool = True, size: int = 0) -> None:
+        """A message came, `size` characters long. `note`: it says
+        something new."""
         now = time.time()
         if self.heard_at:
             self._gap = max(self._gap, now - self.heard_at)
         self.heard, self.heard_at = time.monotonic(), now
         if note:
+            if size > NOTE_MAX:
+                what, size = f"(a message of {size} characters)", 40
             self.recent.append({"t": round(now, 2), "msg": what})
+            self._recent_sizes.append(size)
+            while len(self.recent) > RECENT or \
+                    sum(self._recent_sizes) > NOTES_MAX:
+                self.recent.popleft()
+                self._recent_sizes.popleft()
         if self.tap is not None:
             try:
                 self.tap(self.WAY, what)
             except Exception:
                 pass
+
+    def _merged(self, new: Dict[str, Any]) -> Optional[str]:
+        """What came added to self.raw; the whole as JSON, or None (and
+        nothing added) when that would be too much for a status."""
+        try:
+            raw = json.loads(json.dumps(self.raw))
+            merge(raw, new)
+            text = json.dumps(raw)
+        except (ValueError, RecursionError):
+            return None
+        if len(text) > RAW_MAX:
+            return None
+        self.raw = raw
+        return text
 
     def _named(self, model: Any, firmware: Any) -> None:
         """The printer said its model."""
@@ -542,16 +622,20 @@ class ElegooBase:
             self.firmware = str(firmware)[:40]
 
     def _check_serial(self, said: Any) -> None:
-        """The id the printer names: another printer's is refused."""
-        s = str(said or "").strip()
-        if not re.fullmatch(r"[0-9A-Za-z_-]{6,64}", s):
+        """The id the printer names: another printer's is refused. (Kept as
+        this printer's by _connected only.)"""
+        s = serial_of(said)
+        if not s:
             return
         if self.identity is not None and \
                 self.identity.serial_other(s, self.CONNECTOR):
             raise RpcError(self.identity.serial_refused(s, self.CONNECTOR))
         self.serial = s
-        if self.identity is not None:
-            self.identity.serial_good(s)
+
+    def _connected(self) -> None:
+        """It let us in and sent its status: this is the printer."""
+        if self.identity is not None and self.serial:
+            self.identity.serial_good(self.serial)
 
     # ---- the print, from look to look ------------------------------------
 
@@ -579,6 +663,9 @@ class ElegooBase:
         before, self._last = self._last, seen
         try:
             await self._look(seen, before, job, gap)
+        except RpcError:
+            self._gap = max(self._gap, gap)     # (looked at again)
+            raise
         finally:
             self._looked = time.time()
 
@@ -669,10 +756,13 @@ class ElegooBase:
             if wait:
                 await asyncio.sleep(wait)
             how = await self._history(job.task)
-            if how is not None and how["status"]:
+            if how is not None and how["status"] or self._no_records:
                 break
             if how is not None and (gap > SEEN or seen.running):
                 break       # (over for a while: its list won't change)
+        if how is None and job.task and not self._alive():
+            # Nobody heard the question: asked again once reconnected
+            raise RpcError(no_answer())
         if how is None or not how["status"]:
             log.info("[pushraker] %s: %s is over; the printer doesn't say "
                      "how it ended", self.host, job.filename)

@@ -81,6 +81,7 @@ def quicker(m):
     m["base"].RECONNECT_MAX = 1.
     m["base"].LATE = 1.
     m["sdcp"].POLL = m["sdcp"].POLL_IDLE = .6
+    m["sdcp"].WHO_WAIT = .5
     m["cc2"].SPACING = .1
     m["cc2"].RUNOUT_ALONE = 1.
     m["cc2"].WHOLE_EVERY = 5.
@@ -113,10 +114,13 @@ class World:
         way.PORT = self.fake.port
         cls = way.Cc2Client if self.cc2 else way.SdcpClient
         cls.CAMERA_PORT = self.fake.camera_port
-        self.m["cc2"].FIND_PORT = getattr(self.fake, "udp_port", 9)
+        self.m["cc2"].FIND_PORT = self.fake.udp_port if self.cc2 else 9
+        self.m["sdcp"].FIND_PORT = 9 if self.cc2 else \
+            self.fake.udp_port or 9
         from pushraker.standalone import scan
         scan.ELEGOO_PORT = 9 if self.cc2 else self.fake.port
-        scan.ELEGOO_ASK = ((self.m["cc2"].FIND_PORT, self.m["cc2"].FIND),)
+        scan.ELEGOO_ASK = tuple((self.m[n].FIND_PORT, self.m[n].FIND)
+                                for n in ("sdcp", "cc2"))
         await self.start()
 
     async def _hook(self, request):
@@ -568,6 +572,7 @@ async def test_cc_connection(w):
 
     async def in_thread(fn, *a):
         return await loop.run_in_executor(None, fn, *a)
+    total = f.camera_total
     name, data = await diag.collect(cl, {"harness": "elegoo_centauri"},
                                     "0.5", "Centauri", in_thread)
     z = zipfile.ZipFile(io.BytesIO(data))
@@ -579,6 +584,11 @@ async def test_cc_connection(w):
               "recent.jsonl", "recording.jsonl", "last-print.json",
               "camera.txt", "ports.txt"))
           and all(n in texts["README.txt"] for n in texts), sorted(texts))
+    check("...one connection to the camera, for the picture",
+          f.camera_total == total + 1 and "a picture of" in
+          texts["camera.txt"] and "3031" not in texts["ports.txt"]
+          and "8080" not in texts["ports.txt"],
+          (f.camera_total - total, texts["camera.txt"]))
     check("...the model, the firmware, the messages, the print's record",
           "V1.4.49" in texts["printer.json"]
           and "Centauri Carbon" in texts["printer.json"]
@@ -807,6 +817,338 @@ async def test_cc2_away(w):
                         "Anna's") if x in every]
     check("diagnostics without a connection: made all the same, says so, "
           "nothing private", "wasn't connected" in every and not seen, seen)
+
+
+@world(fe.CentauriCarbon)
+async def test_cc_board(w):
+    """Centauri Carbon: nothing is sent without its own board id"""
+    f, cl = w.fake, w.p.client
+    check("what it says by itself isn't asked for", 1 not in f.asked,
+          f.asked)
+    await f.begin()
+    await f.printing(3)
+    await told("started")
+    await f.pause()
+    await told("started", "paused")
+    await w.drop()
+    check("paused, it doesn't say who it is: asked by the id it had",
+          cl.connected.is_set() and not f.crashed and 1 in f.asked, f.asked)
+    # -- its id isn't known, and it doesn't say it --
+    f.silent, had = True, cl.serial
+    cl.serial = ""
+    await f.drop()
+    ok = await wait_for(lambda: "serial number" in cl.last_error, 10)
+    n = len(f.asked)
+    await asyncio.sleep(2.)
+    check("...not known at all: said in words, and nothing sent",
+          ok and len(f.asked) == n and not cl.connected.is_set(),
+          (cl.last_error, f.asked[n:]))
+    await f.answer_udp()
+    w.m["sdcp"].FIND_PORT = f.udp_port
+    check("...asked over UDP, connected", await wait_for(
+        cl.connected.is_set, 15) and cl.serial == had, cl.last_error)
+    # -- a record it doesn't answer --
+    w.m["sdcp"].ASK_TIMEOUT = .5
+    try:
+        f.silent, f.no_records = False, True
+        await f.resume()
+        n = f.asked.count(321)
+        for _ in range(3):
+            await f.pause()
+            await asyncio.sleep(1.)
+            await f.resume()
+            await asyncio.sleep(.5)
+        check("Cmd 321 not answered: not asked again on this connection",
+              f.asked.count(321) == n + 1, f.asked.count(321) - n)
+        f.no_records = False
+        await w.drop()
+        await f.pause(45)
+        await asyncio.sleep(1.)
+        check("...on the next one it is", f.asked.count(321) > n + 1)
+    finally:
+        w.m["sdcp"].ASK_TIMEOUT = 6.
+
+
+async def test_scan_asks_nothing():
+    """A scan and Test send a Centauri Carbon nothing over its WebSocket"""
+    print((test_scan_asks_nothing.__doc__ or "").strip())
+    import aiohttp
+    from pushraker.standalone import scan
+    old = scan.ELEGOO_PORT, scan.ELEGOO_ASK, scan.ELEGOO_LISTEN, \
+        scan.ANNOUNCE_WAIT, scan.PROBERS
+    f = fe.CentauriCarbon()
+    f.address = "127.0.9.1"
+    await f.start()
+    try:
+        scan.ELEGOO_PORT, scan.ELEGOO_LISTEN = f.port, 1.
+        scan.ELEGOO_ASK = ((9, b"M99999"),)
+        scan.ANNOUNCE_WAIT = 0.
+        scan.PROBERS = [("elegoo", scan.probe_elegoo)]
+        async with aiohttp.ClientSession() as s:
+            r = await scan.probe_elegoo(s, "127.0.9.1")
+            check("Test: found by what it says by itself", r.get("found")
+                  and r["serial"] == fe.BOARD and f.asked == [], (r, f.asked))
+            got = await scan.scan(s, "127.0.9.0/30")
+            check("a scan too", [x["address"] for x in got] == ["127.0.9.1"]
+                  and f.asked == [], (got, f.asked))
+            f.silent = True
+            r = await scan.probe_elegoo(s, "127.0.9.1")
+            check("one that says nothing isn't asked", not r.get("found")
+                  and f.asked == [] and not f.crashed, (r, f.asked))
+            f.silent, f.model = False, "Saturn 4 Ultra"
+            await f.answer_udp()
+            scan.ELEGOO_ASK = ((f.udp_port, b"M99999"),)
+            n = f.opened
+            got = await scan.scan(s, "127.0.9.0/30")
+            r = await scan.probe_elegoo(s, "127.0.9.1")
+            check("a resin printer that answered over UDP: not even "
+                  "connected to, not offered", got == [] and not
+                  r.get("found") and f.opened == n and f.udp_asked,
+                  (got, r, f.opened - n))
+            check("no connection is left open",
+                  await wait_for(lambda: not f.sockets, 3))
+    finally:
+        scan.ELEGOO_PORT, scan.ELEGOO_ASK, scan.ELEGOO_LISTEN, \
+            scan.ANNOUNCE_WAIT, scan.PROBERS = old
+        await f.close()
+
+
+@world(fe.Centauri2)
+async def test_cc2_forgotten(w):
+    """Centauri Carbon 2: the printer forgets the client but goes on sending
+    its status"""
+    f, cl, cc2 = w.fake, w.p.client, w.m["cc2"]
+    old = cc2.PING_EVERY, cc2.QUIET, cc2.ASK_TIMEOUT
+    try:
+        cc2.PING_EVERY, cc2.QUIET, cc2.ASK_TIMEOUT = .5, 3., .6
+        await f.drop()
+        await wait_for(lambda: not cl.connected.is_set())
+        await wait_for(cl.connected.is_set, 15)
+        await f.begin()
+        await f.printing(1)
+        await told("started")
+        del TOLD[:]
+        cid, n = cl._cid, len(f.broker.logins)
+        f.logged_out.add(cid)
+        t0 = time.monotonic()
+        while len(f.broker.logins) == n and time.monotonic() - t0 < 12:
+            await f.printing(2)
+            await asyncio.sleep(.2)
+        took = time.monotonic() - t0
+        check("noticed though its status keeps coming, and logged in again",
+              len(f.broker.logins) > n and took < cc2.QUIET + 2, took)
+        check("...by the same name", {x[0] for x in f.broker.logins} == {cid},
+              f.broker.logins)
+        await wait_for(cl.connected.is_set, 10)
+        await asyncio.sleep(1.5)
+        f.logged_out.add(cid)
+        await asyncio.sleep(1.4)
+        await f.complete(said=False)
+        check("an end it doesn't say, just then: asked again once "
+              "reconnected, and told", await told("complete", wait=15), TOLD)
+    finally:
+        cc2.PING_EVERY, cc2.QUIET, cc2.ASK_TIMEOUT = old
+
+
+@world(fe.Centauri2)
+async def test_cc2_pace(w):
+    """Centauri Carbon 2: what is sent, by the clock (130 s, shortened
+    tenfold)"""
+    f, cl, cc2 = w.fake, w.p.client, w.m["cc2"]
+    old = {k: getattr(cc2, k) for k in ("PING_EVERY", "SPACING",
+                                        "CANVAS_EVERY", "WHOLE_EVERY")}
+    try:
+        cc2.PING_EVERY, cc2.SPACING, cc2.CANVAS_EVERY, cc2.WHOLE_EVERY = \
+            1., .2, 6., 6.
+        await f.drop()
+        await wait_for(lambda: not cl.connected.is_set())
+        await wait_for(cl.connected.is_set, 15)
+        await f.begin()
+        del f.sent_to[:]
+        end = time.monotonic() + 13.
+        while time.monotonic() < end:
+            await f.printing(3)
+            await asyncio.sleep(.25)
+        at = [t for t, _ in f.sent_to]
+        kinds = {k for _, k in f.sent_to}
+        close = [c - a for a, c in zip(at, at[2:])]
+        check("a PING, the status and the Canvas, never three within twice "
+              "the spacing", {"PING", 1002, 2005} <= kinds
+              and min(close) >= .38, (min(close), f.sent_to))
+    finally:
+        for k, v in old.items():
+            setattr(cc2, k, v)
+
+
+@world(fe.Centauri2)
+async def test_cc2_code_kept(w):
+    """Centauri Carbon 2: the access code only goes to the printer"""
+    f, cl = w.fake, w.p.client
+    check("its serial number is kept once it let us in",
+          w.p.conf["identity"] == {"serial": fe.SERIAL}, w.p.conf)
+    f.udp.close()
+    n = len(f.broker.logins)
+    await f.drop()
+    await wait_for(lambda: not cl.connected.is_set())
+    await asyncio.sleep(5.)
+    check("something at its address that doesn't say which printer it is: "
+          "no login", len(f.broker.logins) == n
+          and not cl.connected.is_set(), f.broker.logins[n:])
+    f.udp_port = w.m["cc2"].FIND_PORT
+    f.udp = await fe.udp_server(f, f.udp_port, lambda d: json.dumps({
+        "id": 0, "result": {"machine_model": f.model, "sn": f.serial,
+                            "lan_status": 1}}).encode())
+    check("...connected once it does", await wait_for(
+        cl.connected.is_set, 20), cl.last_error)
+
+
+async def test_cc2_unproved():
+    """A serial number from before the login isn't kept"""
+    print((test_cc2_unproved.__doc__ or "").strip())
+    m = connector()
+    quicker(m)
+
+    class Identity:
+        known, kept = {}, []
+
+        def serial_other(self, *_a):
+            return False
+
+        def serial_good(self, s):
+            self.kept.append(s)
+    f = fe.Centauri2()
+    await f.start()
+    m["cc2"].PORT, m["cc2"].FIND_PORT = f.port, f.udp_port
+    cl = m["cc2"].Cc2Client("elegoo2://127.0.0.1", session=object(),
+                            password="wrong")
+    cl.identity = Identity()
+    cl.start()
+    await wait_for(lambda: "refused" in cl.last_error, 10)
+    check("the login refused: not kept", cl.last_error
+          and Identity.kept == [], (cl.last_error, Identity.kept))
+    await cl.close()
+    await f.close()
+
+
+async def test_memory():
+    """What a hostile printer sends doesn't fill the memory"""
+    print((test_memory.__doc__ or "").strip())
+    import tracemalloc
+    m = connector()
+    big = "x" * (1 << 20)
+    tracemalloc.start()
+
+    def held(name, fn):
+        before = tracemalloc.get_traced_memory()[0]
+        c = fn()
+        mb = (tracemalloc.get_traced_memory()[0] - before) / 2 ** 20
+        check(f"{name}: {mb:.0f} MB", mb < 30, mb)
+        return c
+
+    def sdcp(make):
+        def run():
+            c = m["sdcp"].SdcpClient("elegoo://127.0.0.1", session=object())
+            for i in range(400):
+                c._message(json.dumps(make(i)))
+            return c
+        return run
+    held("400 messages of 1 MB", sdcp(lambda i: {"n": i, "pad": big}))
+    held("400 of 60 KB", sdcp(lambda i: {"n": i, "pad": big[:60000]}))
+    c = held("400 statuses, each with a new name", sdcp(lambda i: {
+        "Status": {"CurrentStatus": [i], f"k{i}": big[:200000]}}))
+    check("...and what was there before is still read",
+          c.raw["CurrentStatus"] == [0] and len(c._looks._waiting) <= 50)
+
+    def cc2():
+        c = m["cc2"].Cc2Client("elegoo2://127.0.0.1", session=object(),
+                               username=fe.SERIAL, password="1234")
+        top = f"elegoo/{fe.SERIAL}/"
+        c._message(top + "x/api_response", {"id": 1, "method": 1002,
+                   "result": {"machine_status": {"status": 1}}}, 90)
+        for i in range(400):
+            d = {"id": i, "method": 6000, "result": {f"k{i}": big[:200000]}}
+            c._message(top + "api_status", d, 200040)
+            c._message(top + "x/api_response", {
+                "id": 9, "method": 1001, "result": {"pad": big + str(i)}},
+                len(big))
+        return c
+    held("Centauri Carbon 2: the same", cc2)
+    tracemalloc.stop()
+
+
+async def test_kept_messages():
+    """What a diagnostics file is wanted for stays in `recent`"""
+    print((test_kept_messages.__doc__ or "").strip())
+    m = connector()
+    c = m["cc2"].Cc2Client("elegoo2://127.0.0.1", session=object(),
+                           username=fe.SERIAL, password="1234")
+    top = f"elegoo/{fe.SERIAL}/"
+
+    def whole(i, sub):
+        c._message(top + "x/api_response", {
+            "id": i, "method": 1002, "result": {
+                "extruder": {"temperature": 200 + i % 7},
+                "machine_status": {"status": 2, "sub_status": sub},
+                "print_status": {"uuid": "t", "print_duration": i}}}, 200)
+        c._message(top + "x/api_response", {
+            "id": i, "method": 2005, "result": {"canvas_info": {}}}, 50)
+    whole(0, 1405)
+    whole(1, 2502)
+    for i in range(1000):
+        whole(i, 2075)
+    subs = [x["msg"]["result"]["machine_status"]["sub_status"]
+            for x in c.recent if x["msg"]["method"] == 1002]
+    check("a day of whole statuses: the start and the pause are still there",
+          subs == [1405, 2502, 2075] and len(c.recent) == 4, len(c.recent))
+    c = m["sdcp"].SdcpClient("elegoo://127.0.0.1", session=object())
+    for i in range(1000):
+        c._message(json.dumps({"Id": str(i), "Data": {
+            "Cmd": 0, "Data": {"Ack": 0}, "RequestID": str(i)}}))
+    check("...nor does a Centauri Carbon's \"asked\" count",
+          len(c.recent) == 0, len(c.recent))
+    looks = m["base"].Looks()
+    for i, state in enumerate((1, 1, 1, 9, 0, 0)):
+        looks.put(state, json.dumps({"n": i}))
+    got = [(await looks.get())["n"] for _ in range(3)]
+    check("statuses that wait: every state in order, the newest of each",
+          got == [2, 3, 5] and not looks._waiting, got)
+
+
+async def test_dropped_at_once():
+    """A printer that lets Pushraker in and drops it at once"""
+    print((test_dropped_at_once.__doc__ or "").strip())
+    m = connector()
+    base = m["base"]
+    waits, real = [], asyncio.sleep
+
+    class Client(base.ElegooBase):
+        async def _connect(self):
+            pass
+
+        async def _watch(self):
+            raise base.RpcError("gone")
+
+        async def _hang_up(self):
+            if len(waits) > 6:
+                self._closing = True
+
+    async def sleep(s, *a):
+        waits.append(s)
+        await real(0)
+    old, base.RECONNECT_MAX = base.RECONNECT_MAX, 30.
+    asyncio.sleep = sleep
+    try:
+        await Client("elegoo://127.0.0.1", session=object())._run()
+        check("is asked less and less often", waits[:6] ==
+              [1., 2., 4., 8., 16., 30.], waits)
+        del waits[:]
+        base.STEADY, steady = 0., base.STEADY
+        await Client("elegoo://127.0.0.1", session=object())._run()
+        check("...one that held for a while: soon again",
+              set(waits) == {1.}, waits)
+        base.STEADY = steady
+    finally:
+        asyncio.sleep, base.RECONNECT_MAX = real, old
 
 
 async def test_adding():
