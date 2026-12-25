@@ -593,8 +593,8 @@ def model(self, hostname=""):
 ### 5.8 Pre-print calibrations
 
 - Generic (default): `bed_mesh`/`z_tilt`/`quad_gantry_level` present and the harness declares none → reported at the first layer.
-- A calibration of the maker's own that says in the console when it starts and ends (the Hi's Z alignment): `preprint_marks` and `preprint_names`.
-- A start macro that decides by something Klipper shows (the Creality Hi: `START_PRINT`'s variable `prepare`): `preprint_ahead(status)` returns what it is going to run (`"Bed mesh"`, `"Z tilt"`, `"Gantry level"`, or an id of its own `preprint_marks`), with the object in `status_fields`. *Print started* then lists it; what really ran, and how long it took, is still watched.
+- A maker's program that calibrates before the print starts (Creality's, for prints from its app): follow its console lines in `preprint_console(line)`, and return what ran from `preprint_before()`, with its seconds. *Print started* lists it.
+- A start macro that decides by something Klipper shows (the Creality Hi: `START_PRINT`'s variable `prepare`): `preprint_ahead(status)` returns what it is going to run (`"Bed mesh"`, `"Z tilt"`, `"Gantry level"`), with the object in `status_fields`. *Print started* then lists it; what really ran, and how long it took, is still watched.
 - A vendor that announces the job's calibrations: `preprint_calibrations = {<flag in a status object>: "<name>"}` and `preprint_codes = {<action code>: (<flag>, <toolhead or None>)}`, as in `harnesses/snapmaker_u1/__init__.py`. They are then also listed in *Print started*.
 
 #### 5.8.1 Pre-print timings

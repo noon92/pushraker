@@ -201,6 +201,8 @@ def last_frame(data: bytes) -> Optional[bytes]:
     starts = _sps_starts(data)
     return data[starts[-1]:] if starts else None
 
+MESH_TIME = re.compile(r"\[G29_TIME\]Execution time: ([\d.]+) seconds")
+
 
 class Creality(Printer):
     name = "creality"
@@ -232,22 +234,41 @@ class Creality(Printer):
     timelapse = TIMELAPSE
     print_refer = PRINT_REFER
     proc = "/proc"
-    # Creality's own alignment of the two Z motors at the top, before the bed
-    # mesh (klippy/extras/z_align.py, ZDOWN; UP_SAFE_Z, which only moves up,
-    # begins with the same line). In a Hi's log, 26 Dec 2026: 25 s
-    preprint_marks = {"z_align": ("send query_z_align", "ZDOWN end",
-                                  "START Z-UP")}
-    preprint_names = Words(lambda: {
-        "z_align": T("creality.preprint.z_align", "Z alignment")})
-    # Its START_PRINT aligns Z and meshes the bed when its variable "prepare"
-    # is 0: a print from Fluidd or by Moonraker. Creality's program sets it
-    # to 1 before its own prints, which it has prepared itself (gcode_macro.cfg of a Hi)
+    # Its START_PRINT meshes the bed when its variable "prepare" is 0: a
+    # print from Fluidd or by Moonraker (gcode_macro.cfg of a Hi)
     status_fields = dict(Printer.status_fields, **{
         "gcode_macro START_PRINT": ["prepare"]})
+    # A print from Creality's app or screen is prepared by Creality's program
+    # before it starts. In the console of a Hi, 26 Dec 2026: PRINT_TEMP_SET's
+    # "print prepared 111" before each step, the time the bed mesh took (only
+    # the part of the bed the print uses: no "Mesh Bed Leveling Complete"),
+    # and PRINT_PREPARED's "print prepared". START_PRINT sets "prepare" back
+    # to 0 just as the print starts, so the variable can't tell
+    _prep_mesh: Optional[float] = None
+    _prep_done = False
+
+    def preprint_console(self, line: str) -> None:
+        text = line.strip()
+        text = text[3:] if text.startswith("// ") else text
+        if text == "print prepared 111":
+            self._prep_mesh, self._prep_done = None, False
+        elif text == "print prepared":
+            self._prep_done = True
+        else:
+            m = MESH_TIME.match(text)
+            if m:
+                self._prep_mesh = float(m.group(1))
+
+    def preprint_before(self) -> Optional[list]:
+        if not self._prep_done:
+            return None
+        self._prep_done = False
+        return [] if self._prep_mesh is None else \
+            [("Bed mesh", self._prep_mesh)]
 
     def preprint_ahead(self, status: Dict[str, Dict[str, Any]]) -> list:
         prepare = (status.get("gcode_macro START_PRINT") or {}).get("prepare")
-        return ["z_align", "Bed mesh"] if prepare is not None and \
+        return ["Bed mesh"] if prepare is not None and \
             str(prepare) in ("0", "0.0") else []
 
     # Turn on light for pictures (light_read, light_set)

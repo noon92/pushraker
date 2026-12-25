@@ -199,18 +199,22 @@ class Printer:
     # the harness reads and sets it (light_read, light_set)
     light_by_harness = False
 
-    # Calibrations before a print that only this printer has, where its
-    # preparation is watched (generic_preprint): id -> how a console line
-    # begins when it starts, when it is done, and one that means that what
-    # had started was something else ("": none); and each one's name
-    preprint_marks: Dict[str, Tuple[str, str, str]] = {}
-    preprint_names: Dict[str, str] = {}
+    def preprint_console(self, line: str) -> None:
+        """Each line of the printer's console, on a printer whose
+        preparation is watched (generic_preprint), also while it is idle."""
+
+    def preprint_before(self) -> Optional[List[Tuple[str, float]]]:
+        """Asked once, as a print starts: the calibrations the maker's own
+        program ran for it before it started, each with its seconds
+        ([(preprint.BED_MESH, 44.)]; [] when it ran none). None: the print
+        wasn't prepared like that, so preprint_ahead is asked."""
+        return None
 
     def preprint_ahead(self, status: Dict[str, Dict[str, Any]]
                        ) -> List[str]:
         """The calibrations the printer's own start macro will run in the
         print that starts now, where that can be told: preprint.BED_MESH,
-        Z_TILT, GANTRY, or an id of preprint_marks. For Print started; what ran is watched all the
+        Z_TILT, GANTRY. For Print started; what ran is watched all the
         same (generic_preprint)."""
         return []
 

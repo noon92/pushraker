@@ -14303,7 +14303,10 @@ class PushNotifications:
         self._console_mmu_error(str(response or ""))
         if "Cannot pause while in an excluded region" in str(response or ""):
             self._pause_skipped()
+        watched = getattr(self.printer, "generic_preprint", False)
         for line in str(response or "").splitlines():
+            if watched:
+                self.printer.preprint_console(line)
             if self._ppw is not None and not self._pp_sent:
                 self._ppw.console(line)
             if line in self._own_lines:
@@ -17034,14 +17037,15 @@ class PushNotifications:
         if getattr(self.printer, "generic_preprint", False) and \
                 not recovered:
             # What runs isn't known in advance: watched until layer 1
-            self._ppw = preprint.PreprintWatch(
-                self.printer.objects, marks=self.printer.preprint_marks,
-                names=self.printer.preprint_names)
+            before = self.printer.preprint_before()
+            self._ppw = preprint.PreprintWatch(self.printer.objects,
+                                               before=before or ())
             self._pp_sent = False
-            # (but for a start macro the harness knows)
-            self._pp_names = [
-                preprint.said(x, self.printer.preprint_names)
-                for x in self.printer.preprint_ahead(self._status)]
+            # (but for what ran before the job, or a start macro the
+            # harness knows)
+            self._pp_names = [preprint.said(x) for x in (
+                self.printer.preprint_ahead(self._status) if before is None
+                else [name for name, secs in before])]
             return
         cal = self.printer.preprint_calibrations
         if not cal or recovered:

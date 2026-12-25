@@ -68,9 +68,10 @@ model that the slicer saves in the file).
   when the first one comes. See
   [When a planned pause comes](#when-a-planned-pause-comes).
 - On the Snapmaker U1, the notification lists the pre-print calibrations
-  chosen for the print. On the Creality Hi, it lists the Z alignment
-  and the bed mesh, which the printer runs before each print that isn't
-  started from Creality's own app or screen.
+  chosen for the print. On the Creality Hi, it lists the bed mesh
+  when the printer measures the bed for the print: always when the print is
+  started from Fluidd or Pushraker, and as Print Calibration was set when it
+  is sent from Creality Print.
 
 ### Pre-print calibrations finished
 

@@ -8523,18 +8523,11 @@ async def test_preprint_ahead():
         text = log[0]["body"] if log else ""
         check(f"prepare {prepare}: {'listed' if listed else 'not listed'}",
               c.printer.key == "creality" and len(log) == 1
-              and ("Pre-print calibrations selected: Z alignment, Bed mesh."
-                   in text)
+              and ("Pre-print calibrations selected: Bed mesh." in text)
               == listed, (c.printer.key, text))
         if not listed:
             continue
         # START_PRINT sets it back while it runs; what ran is still timed
-        for line in ("// send query_z_align cur_retries:0 oid=6 enable=1",
-                     "// START Z-UP",
-                     "// send query_z_align cur_retries:0 oid=5 enable=1",
-                     "// ZDOWN end",
-                     "// Making the following Z adjustments:\n// stepper_z = 0"):
-            c._on_gcode_response(line)
         await c._on_status_update({"bed_mesh": {"profile_name": ""}}, 0)
         c._on_gcode_response("// Mesh Bed Leveling Complete")
         STATE["print_stats"]["info"] = {"current_layer": 1}
@@ -8542,9 +8535,47 @@ async def test_preprint_ahead():
             {"print_stats": {"info": {"current_layer": 1}}}, 0)
         await came(lambda: len(log) > 1, 5)
         check("...and at the first layer what ran, with its time",
-              [e for e in log[1:] if "Z alignment (0 s), Bed mesh (0 s) done."
-               in e["body"]],
+              [e for e in log[1:] if "Bed mesh (0 s) done." in e["body"]],
               [e["body"] for e in log[1:]])
+
+    # From Creality's app: its program prepares before the print starts, and
+    # "prepare" is back at 0 when it does (a Hi's console, 26 Dec 2026)
+    mesh = "// [G29_TIME]Execution time: 44.127 seconds, Time spent at " \
+        "each point: 0.5"
+    for calibrate in (True, False):
+        reset_world()
+        log = []
+        server, c = make({}, {r: [("ntfy", FakeService(log, "ntfy"), False)]
+                              for r in ("started", "preprint_done")})
+        STATE.pop("print_task_config", None)
+        STATE["box"] = {}
+        STATE["bed_mesh"] = {"profile_name": "default"}
+        STATE["gcode_macro START_PRINT"] = {"prepare": 0}
+        await server.handlers["server:klippy_ready"]()
+        # (one done by hand earlier isn't this print's)
+        for line in [mesh, "// print prepared 111"] + \
+                (["// print prepared 111", mesh] if calibrate else []) + \
+                ["// print prepared", "// print prepared 222"]:
+            c._on_gcode_response(line)
+        STATE["print_stats"] = ps("printing", "Benchy.gcode")
+        STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
+        await server.handlers["job_state:state_changed"](
+            JobEvent.STARTED, {}, STATE["print_stats"])
+        await came(lambda: log, 5)
+        text = log[0]["body"] if log else ""
+        check(f"prepared by Creality's program, calibration {calibrate}",
+              len(log) == 1 and
+              ("Pre-print calibrations selected: Bed mesh." in text)
+              == calibrate, text)
+        STATE["print_stats"]["info"] = {"current_layer": 1}
+        await c._on_status_update(
+            {"print_stats": {"info": {"current_layer": 1}}}, 0)
+        await came(lambda: len(log) > 1, 5 if calibrate else 1)
+        check("...and at the first layer",
+              ("Bed mesh (44 s) done." in log[1]["body"] if len(log) > 1
+               else False) == calibrate, [e["body"] for e in log[1:]])
+        check("...told once: the next print is asked afresh",
+              c.printer.preprint_before() is None)
 
 
 async def test_old_names():
