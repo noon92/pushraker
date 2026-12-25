@@ -161,7 +161,8 @@ def test_new_models(bp, bambu):
     bp.snapshot, bp.rtsp_snapshot = no6000, rtsp
     try:
         fake = SimpleNamespace(raw=h2d, host="h", code="c", _frame=b"",
-                               _live_task=None, _frame_at=0.)
+                               _live_task=None, _frame_at=0.,
+                               _lit_at=float("-inf"))
         try:
             cl.BambuClient.snapshot(fake)
             why = ""

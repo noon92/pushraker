@@ -122,10 +122,18 @@ before the print ends. It goes back to how it was when the printer has
 finished its own steps at the end of the print, such as parking and unloading.
 
 The setting is shown only for a printer whose light Pushraker can control:
-the Snapmaker U1, the Creality Hi, and other printers with Klipper that have
-one light named as such in Klipper's configuration (for example
-`[led chamber_led]`, `[neopixel caselight]` or `[output_pin LED]`). On an
-Elegoo Neptune 4 with OpenNept4une, Pushraker uses the light on the frame.
+
+- the Snapmaker U1;
+- the Creality Hi;
+- other printers with Klipper that have one light named as such in Klipper's
+  configuration (for example `[led chamber_led]`, `[neopixel caselight]` or
+  `[output_pin LED]`);
+- the Elegoo Neptune 4 with OpenNept4une, where Pushraker uses the light on
+  the frame;
+- Bambu Lab printers (experimental, see
+  [Light for pictures](printers/bambu-lab.md#light-for-pictures)).
+
+Some lights can only be turned on and off, such as a Bambu Lab printer's.
 
 The light's power supply must be able to run the light at full brightness.
 This matters for LED strips that are powered by the printer's control board:
@@ -133,10 +141,10 @@ when a strip draws more than the board can supply, the print can fail. A strip
 with white LEDs shines white only; one without them shines red, green and blue
 together.
 
-The light can't change while the printer is heating up, homing or running a
-macro. A notification sent at such a moment has a picture without the light.
-This includes the picture of a cancelled print, unless the light was already
-on.
+On a printer with Klipper, the light can't change while the printer is
+heating up, homing or running a macro. A notification sent at such a moment
+has a picture without the light. This includes the picture of a cancelled
+print, unless the light was already on.
 
 With an MMU (such as AFC), the light may not behave predictably during
 filament swaps, due to Klipper's limitations.

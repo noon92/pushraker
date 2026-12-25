@@ -186,9 +186,13 @@ class Printer:
     # don't wait for the G-code Klipper is running, as SET_LED does:
     # Pushraker looks whether the first one's address is there
     light_direct = False
+    # A printer without Klipper: its connector's client sets the light
+    # (client.set_light), which waits for nothing the printer is running
+    light_by_client = False
 
     def light(self) -> str:
-        """The light's name in Klipper, "" when there is none."""
+        """The light's object ("led cavity_led"), "" when there is none.
+        With light_by_client, the harness's own to say."""
         if not self.klipper:
             return ""
         if self.picture_light:

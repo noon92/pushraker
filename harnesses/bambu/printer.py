@@ -85,7 +85,7 @@ class BambuPrinter(Printer):
                                    list(protocol.MODELS.values())
                                    + list(protocol.PRODUCTS.values())})) \
         + ("bambu_model unknown", "rtsp_camera", "ams_humidity",
-           protocol.CHAMBER_OBJECT)
+           protocol.CHAMBER_OBJECT, protocol.LIGHTS_OBJECT)
     # What its AMS is called on this model
     ams_name = "AMS"
     time_methods = Words(lambda: {
@@ -120,6 +120,15 @@ class BambuPrinter(Printer):
         """Any Bambu printer (the connector's object): for a model with no
         harness of its own."""
         return "bambu" in objects
+
+    # The light for pictures: set by the client (client.set_light)
+    light_by_client = True
+
+    def light(self) -> str:
+        # (a Pushraker from before it could be asked of the client: none)
+        return protocol.LIGHTS_OBJECT if \
+            hasattr(Printer, "light_by_client") and \
+            protocol.LIGHTS_OBJECT in self.objects else ""
 
     def model(self, hostname: str = "") -> str:
         return self.model_name

@@ -36,9 +36,28 @@ Then add the printer, under **Add a printer** on Pushraker's
 3. Press **Add printer**, then **Save & Apply**.
 
 You don't need to turn on the printer's LAN Only mode. Pushraker only
-reads the printer's state and never sends it commands.
+reads the printer's state. The one exception is the printer's light, which
+Pushraker switches on and off for pictures if you choose that (see
+[Light for pictures](#light-for-pictures)).
 
 Next, [set up Pushraker](../guide.md).
+
+## Light for pictures
+
+Pushraker can turn on the printer's light while the camera takes a picture
+for a notification, and then turn it off again. To use this, set **Turn on
+light for pictures**, on the printer's **General** tab, to **Yes**. It is
+set to **No** until you change it. The guide says more about
+[Turn on light for pictures](../guide.md#turn-on-light-for-pictures).
+
+This is experimental: it hasn't been tested on a Bambu Lab printer yet.
+
+Bambu Lab's newer firmware refuses most commands from other programs. Some
+owners report that the light still works, without the printer's Developer
+Mode. If your printer refuses the command, its pictures are taken without
+the light, and Pushraker's log says why. A diagnostics file includes the log:
+see
+[Adding support for your printer](../adding-support.md).
 
 ## Picture before the park
 
@@ -66,7 +85,8 @@ don't have it.
 - **Errors and warnings,** with Bambu Lab's own text for each code (HMS
   codes, from the printer's Health Management System, and print
   errors).
-- **Camera pictures.**
+- **Camera pictures,** with the printer's light turned on for them if you
+  choose that (experimental, see [Light for pictures](#light-for-pictures)).
 - **The model preview and the slicer's time estimate,** read from the
   print's file on the printer's SD card.
 - **Upcoming pauses** that the slicer added to the file.
