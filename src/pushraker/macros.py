@@ -13,6 +13,7 @@ list as pushraker last saw it (used when the printer can't be asked)."""
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import re
 import time
@@ -35,12 +36,25 @@ MACRO_HEAD = "# Added by pushraker"
 # A macro of pushraker's own: Klipper has it when the macros are in
 MACRO_OBJECT = "gcode_macro _NTFY_HOOKS"
 # What removing the macros leaves: the ones a user's own macros call,
-# doing nothing. A PRINT_END that still calls _PRINT_END_NTFY would stop
-# at an unknown command (the rest of it not run) if they were gone
+# doing nothing, by their names now and those before version 3. A
+# PRINT_END that still calls one would stop at an unknown command (the
+# rest of it not run) if they were gone
 STUB_HEAD = "# Pushraker's macros, removed"
 STUB = f"""{STUB_HEAD}: these do nothing, so your own macros that
 # still call them keep working. Take those calls out, then delete this
 # file and its [include] in printer.cfg.
+
+[gcode_macro _PUSHRAKER_PRINT_END]
+gcode:
+    {{% set nothing = 0 %}}
+
+[gcode_macro _PUSHRAKER_CANCEL_PRINT]
+gcode:
+    {{% set nothing = 0 %}}
+
+[gcode_macro _PUSHRAKER_PAUSE_REASON]
+gcode:
+    {{% set nothing = 0 %}}
 
 [gcode_macro _PRINT_END_NTFY]
 gcode:
@@ -60,6 +74,7 @@ gcode:
 # these is as Pushraker wrote it: "Keep macros up to date" replaces it. Any
 # other was edited by its owner, or is newer: left alone
 KNOWN = frozenset((
+    "1718aa69c1c47de2abf22330e2d7977c3fcc53fac6c97a2480ee824fd332c7a4",
     "6d941978b1180acad579f1d07df559da995516127dec944f8a5c605b13c58ba2",
     "9a381b590261f682fbb8d8bbf19f799ae1e0a2bd220979839a83dcd3823de989",
     "e5d7c5ad2a592f946aef024789f78201365e855205cf37ccf339f52727057f1e",
@@ -71,6 +86,20 @@ KNOWN = frozenset((
     "52e4a3cd037ec0f93e653afa6e72b242e77e30ab9fa9808876efb315e5d6d5b7",
     "2f97db022e3e2668452844ab81daf1067abcbda01b6970101c90c8413c780c6d",
 ))
+
+RX_INCLUDE = re.compile(r"\[include\s+([^\]]+)\]")
+
+
+def _loads(line: str) -> bool:
+    """Whether a line of printer.cfg includes the macros' file: as
+    Pushraker writes it, or as an owner may have ([include ./pushraker.cfg],
+    [include pushraker*.cfg])."""
+    line = line.strip()
+    if line.startswith(INCLUDES):
+        return True
+    m = RX_INCLUDE.match(line)
+    return bool(m) and fnmatch.fnmatchcase(
+        MACRO_FILE, re.sub(r"^\./", "", m.group(1).strip()))
 
 
 def is_stub(text: Optional[str]) -> bool:
@@ -85,6 +114,48 @@ def macro_version(text: Optional[str]) -> int:
     line); 0 for a copy from before they had one."""
     m = RX_MACRO_VERSION.search(text or "")
     return int(m.group(1)) if m else 0
+
+
+def running_version(have: Optional[Dict[str, Any]]) -> Optional[int]:
+    """The version of the macros Klipper runs, by _NTFY_HOOKS' status: 0
+    for one from before version 3, None when Klipper has none."""
+    if not have:
+        return None
+    try:
+        return int(have.get("version") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+async def running(client: Any) -> Optional[int]:
+    res = await client.call("printer.objects.query",
+                            {"objects": {MACRO_OBJECT: None}})
+    return running_version(((res or {}).get("status") or {}).get(
+        MACRO_OBJECT))
+
+
+# Klipper's words for a configuration it can't start with name the macro,
+# or the file
+RX_BLAMES = re.compile(r"pushraker\.cf|\b_PUSHRAKER_|\b_NTFY_|_NTFY\b", re.I)
+
+
+def blamed(info: Optional[Dict[str, Any]]) -> str:
+    """What Klipper says (printer.info), when it couldn't start and the
+    macros are why; else ""."""
+    said = str((info or {}).get("state_message") or "")
+    if (info or {}).get("state") != "error" or not RX_BLAMES.search(said):
+        return ""
+    return said.strip().splitlines()[0].strip()
+
+
+async def put_back(client: Any, text: str, new: str) -> bool:
+    """The macros from before an update, in place of the new ones (not of
+    anything else: then False). Their include is as it was."""
+    theirs = await client.fetch_text("/server/files/config/" + MACRO_FILE)
+    if theirs is None or _body(theirs) != _body(new):
+        return False
+    await client.upload("config", MACRO_FILE, text.encode())
+    return True
 
 
 def _body(text: str) -> str:
@@ -133,8 +204,7 @@ async def status(client: Any, objects: Sequence[str] = (),
         theirs = None           # removed: nothing of Pushraker's to keep
     cfg = await _printer_cfg(client)
     included = not stub and bool(cfg) and any(
-        line.strip().startswith(INCLUDES)
-        for line in cfg.splitlines())
+        _loads(line) for line in cfg.splitlines())
     # Klipper has them, not from the file added here: the printer's
     # own (paxx's U1 firmware, pushraker installed on the printer)
     try:
@@ -151,13 +221,14 @@ async def status(client: Any, objects: Sequence[str] = (),
     # Macros Klipper has that report through the console line (version
     # 2, pushraker 0.4.6 and newer: they have via_console); older ones
     # only reach a pushraker installed on the printer
-    console = True
+    console, running = True, None
     if MACRO_OBJECT in set(objs):
         try:
             res = await client.call("printer.objects.query",
                                     {"objects": {MACRO_OBJECT: None}})
             have = ((res or {}).get("status") or {}).get(MACRO_OBJECT) or {}
             console = "via_console" in have
+            running = running_version(have)
         except Exception:
             pass
     # In a file Klipper has skipped: Replace writes the include that works
@@ -184,6 +255,9 @@ async def status(client: Any, objects: Sequence[str] = (),
             "elsewhere": elsewhere,
         # Klipper has them now (not only the file: a restart since)
         "loaded": MACRO_OBJECT in set(objs),
+        # The version it has (0: from before 3, which don't say), None:
+        # not known. Lower than the file's until Klipper restarts
+        "running": running,
         "console": console,
         # A pushraker installed on the printer too (it holds the remote
         # method): it shares these macros
@@ -220,8 +294,7 @@ async def install(client: Any, objects: Sequence[str] = (),
         cfg = "".join(INCLUDE + "\n" if line.strip().startswith(OLD_INCLUDE)
                       else line for line in cfg.splitlines(keepends=True))
         await _write_cfg(client, cfg)
-    if not any(line.strip().startswith(INCLUDES)
-               for line in cfg.splitlines()):
+    if not any(_loads(line) for line in cfg.splitlines()):
         i = cfg.find(SAVE_CONFIG)
         add = f"\n# pushraker's macros (added from pushraker, "\
               f"{time.strftime('%Y-%m-%d')})\n{INCLUDE}\n"
@@ -268,11 +341,49 @@ async def restart_if_idle(client: Any) -> bool:
 
 
 async def idle(client: Any) -> bool:
-    """Not printing, paused, or doing anything else (restart_if_idle)."""
+    """Not printing, paused, or doing anything else, and no calibration
+    waiting for SAVE_CONFIG, which a restart loses (restart_if_idle)."""
     st = await client.call("printer.objects.query", {
-        "objects": {"print_stats": ["state"], "idle_timeout": ["state"]}})
+        "objects": {"print_stats": ["state"], "idle_timeout": ["state"],
+                    "configfile": ["save_config_pending"]}})
     status = (st or {}).get("status") or {}
     return (status.get("print_stats") or {}).get("state") not in (
         "printing", "paused") \
-        and (status.get("idle_timeout") or {}).get("state") != "Printing"
+        and (status.get("idle_timeout") or {}).get("state") != "Printing" \
+        and not (status.get("configfile") or {}).get("save_config_pending")
+
+
+async def printing(client: Any) -> bool:
+    st = await client.call("printer.objects.query", {
+        "objects": {"print_stats": ["state"]}})
+    return (((st or {}).get("status") or {}).get("print_stats") or {}).get(
+        "state") in ("printing", "paused")
+
+
+async def nothing_to_lose(client: Any) -> bool:
+    """Whether a restart of Klipper that nobody asked for costs nothing:
+    idle, no heater has a target, nothing is homed (as after power on, or
+    once the idle timeout has switched everything off). What Klipper
+    doesn't say counts as something to lose."""
+    if not await idle(client):
+        return False
+    st = await client.call("printer.objects.query", {"objects": {
+        "toolhead": ["homed_axes"], "heaters": ["available_heaters"],
+        "configfile": ["save_config_pending"],
+        "manual_probe": ["is_active"]}})
+    status = (st or {}).get("status") or {}
+    heaters = (status.get("heaters") or {}).get("available_heaters")
+    if (status.get("toolhead") or {}).get("homed_axes") != "" \
+            or not isinstance(heaters, list) \
+            or (status.get("configfile") or {}).get(
+                "save_config_pending") is not False \
+            or (status.get("manual_probe") or {}).get("is_active"):
+        return False
+    if not heaters:
+        return True
+    st = await client.call("printer.objects.query", {
+        "objects": {str(h): ["target"] for h in heaters}})
+    status = (st or {}).get("status") or {}
+    return all((status.get(str(h)) or {}).get("target") == 0
+               for h in heaters)
 

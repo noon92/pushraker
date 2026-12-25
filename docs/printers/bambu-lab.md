@@ -29,7 +29,9 @@ Then add the printer, under **Add a printer** on Pushraker's
    read the printer over your network. On the printer's screen, the
    code is under **Settings › Network** (on the X1, under **Settings ›
    LAN Only**). The **Serial number** is filled in by itself when the
-   printer is found.
+   printer is found. If you typed the IP address, enter the serial
+   number too. It is on the printer's screen under **Settings ›
+   Device**, on the printer's label, and in Bambu Studio's device list.
 3. Press **Add printer**, then **Save & Apply**.
 
 You don't need to turn on the printer's LAN Only mode. Pushraker only
@@ -69,7 +71,8 @@ don't have it.
 - **Upcoming pauses** that the slicer added to the file.
 - **The AMS Lite,** Bambu Lab's four-spool unit, or a BMCU (an
   open-source unit that works like one). Templates can show its four
-  slots as `mmu.ams`, and the external spool as `mmu.ams.external`.
+  slots as `mmu.ams`, and the external spool as
+  `printer.external_spool`.
 - **AMS runout,** and the automatic switch to another spool of the same
   filament. The notification names both slots.
 - **Manual calibrations.** A calibration started from the printer's
