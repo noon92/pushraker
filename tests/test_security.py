@@ -119,6 +119,96 @@ async def test_file_sets_no_topic():
     check("the user's own text is exported as it is",
           out["file"]["notification"]["contents"]
           == "{% set send = false %}Mine", out["file"])
+    # The filter looked at the file's text, and a save cleaned it after
+    # that: what a cleaning takes out hid the line from the look
+    evil = '{% set topic = "evil_reader_7" %}'
+
+    def custom_file(contents, title="Layer"):
+        return {"pushraker_notification": 1, "kind": "custom",
+                "name": "Mine", "notification": {
+                    "when": "job.layer == 2", "title": title,
+                    "contents": contents}}
+
+    async def sets_when_sent(back):
+        kept = back.get("custom") or dict(
+            st.template_default("complete"), **(back["template"] or {}))
+        return set((await c._render_pair(
+            kept["title"], kept["contents"],
+            {"job": {"file": "cube", "layer": 3}}))[2]) & set(
+                st.FILE_NO_SETS)
+    for name, text in {
+        "a control character in the word set":
+            evil.replace("set", "s\x01et") + "Done",
+        "half a character in the word set":
+            evil.replace("set", "se\ud83dt") + "Done",
+        "a control character in the tag's end":
+            "{# a #\x02} " + evil + " {# b #}Done",
+        "half a character in a comment's end":
+            "{# a #\udc00} " + evil + " {# b #}Done",
+        "Windows line ends": "{% if true %}\r\n" + evil + "\r{% endif %}Done",
+    }.items():
+        for kind, f in (("stock", stock("complete", contents=text)),
+                        ("custom", custom_file(text)),
+                        ("custom, in its title", custom_file("x", text))):
+            r = await call("notification_inspect", file=f)
+            back = await call("notification_import", file=f)
+            check(f"{name} ({kind}): the line is left out, and the window "
+                  "says so",
+                  "Left out: the lines that set topic." in r["notes"]
+                  and "evil" not in str(back)
+                  and not await sets_when_sent(back), (r["notes"], back))
+    for name, value in {"a list": [evil + "Done"], "a number": 5,
+                        "nothing": None, "a dictionary": {"a": evil}}.items():
+        for f in (stock("complete", contents=value), custom_file(value),
+                  stock("complete", title=value, contents="x")):
+            said = await refused(call("notification_import", file=f))
+            said2 = await refused(call("notification_inspect", file=f))
+            check(f"a title or contents that is {name} is refused",
+                  said.startswith("400") and "must be text" in said
+                  and "must be text" in said2, (said, said2))
+    # Whatever came before: what would be kept is asked of the template
+    # engine, and refused if it still sets one of them
+    for kind, ident, n in (
+            ("stock", "complete", {"contents": evil + "Done"}),
+            ("custom", "Mine", {"when": "true", "title": "{% set send = "
+                                "false %}x", "contents": "y"}),
+            ("custom", "Mine", {"when": "true", "title": "x",
+                                "contents": "{% macro skip() %}{% endmacro %}"})):
+        try:
+            st.notification_values(c.settings, kind, ident, n, c.env,
+                                   foreign=True)
+            said = ""
+        except st.ConfigError as e:
+            said = str(e)
+        check(f"kept as it is, a {kind} one that sets one is refused",
+              "can't be set by a notification from a file" in said, said)
+        check("...and the user's own is kept",
+              st.notification_values(c.settings, kind, ident, dict(
+                  n, contents="{% set send = false %}Mine"), c.env))
+    try:
+        st.notification_values(c.settings, "custom", "Mine", {
+            "when": "true", "title": "x",
+            "contents": evil.replace("set", "se\ud83dt")}, c.env,
+            foreign=True)
+        said = ""
+    except st.ConfigError as e:
+        said = str(e)
+    check("...and one that a later cleaning would make set one", said, said)
+    # As the settings file gives a text back: the same as a real save and
+    # a new start
+    work = tempfile.mkdtemp(dir=tp.WORK)
+    store = st.Store(work, work, name="P")
+    base = store.load()
+    for text in ("  two spaces first", "a\\nb \\ c\\", "tab\tin\nlines\n\nend",
+                 "\x85next line\u2028sep", "# not a comment ; nor this",
+                 "[pushraker custom x]", "key: value = x", "\u3000wide"):
+        store.save(st.validate({"templates": {"complete": {
+            "contents": text}}}, base))
+        got = st.template(st.Store(work, work, name="P").load(),
+                          "complete")["contents"]
+        check(f"read back as the settings file gives it: {text!r}",
+              st.text_read_back(text, st.CONTENTS_MAX) == got,
+              (st.text_read_back(text, st.CONTENTS_MAX), got))
     for text, want in {
         'a {%- set send = false -%} b': "ab",
         '{% raw %}{% set topic = "a" %}{% endraw %}': None,
@@ -248,6 +338,12 @@ async def test_other_sites_page():
     check("the page is served with the script that sends the key, before "
           "any other", "<head><script>" in page.replace("\n", "")
           and "page_key" in page[:page.index("</script>")], page[:200])
+    first = page[:page.index("</script>")]
+    check("...and the one that shows only a link when another site has "
+          "the page in a frame (Moonraker sends no header for that)",
+          "window.top" in first and "pushraker-by-itself" in first
+          and first.index("window.top") < first.index("page_key"),
+          first[:300])
     # Every endpoint that changes something goes through the check
     evil = {"Host": "printer.local:7125", "User-Agent": BROWSER,
             "Origin": "http://evil.example"}
@@ -280,7 +376,7 @@ def workflow_jobs(text):
 def test_workflows():
     print("The workflows: what runs in them, and what it may do")
     folder = os.path.join(HERE, "..", ".github", "workflows")
-    loose, wide, mixed, bare = [], [], [], []
+    loose, wide, mixed, bare, fetched = [], [], [], [], []
     for name in sorted(os.listdir(folder)):
         with open(os.path.join(folder, name), encoding="utf-8") as f:
             text = f.read()
@@ -302,6 +398,9 @@ def test_workflows():
                 mixed.append(f"{name}: {job}")
             if other and "persist-credentials: false" not in body:
                 mixed.append(f"{name}: {job} keeps the token")
+            if re.search(r"\bnpx\b|\bnpm (install|ci|exec)\b", body) and \
+                    "persist-credentials: false" not in body:
+                fetched.append(f"{name}: {job}")
             at = body.find("tools/catalog.py")
             if at >= 0 and "pip install" not in body[:at]:
                 bare.append(f"{name}: {job}")
@@ -310,6 +409,8 @@ def test_workflows():
     check("no workflow may write unless a job says so", not wide, wide)
     check("no job that takes another repository's files may write here, "
           "or keeps this repository's token", not mixed, mixed)
+    check("a job that runs a program it fetches from npm doesn't keep "
+          "this repository's token for it to read", not fetched, fetched)
     check("a job that makes the catalogue installs what its harnesses "
           "need first", not bare, bare)
 

@@ -23,6 +23,7 @@ true, which stock Jinja can't:
 (_Parser reads it, Holds keeps the time.)
 """
 
+import ast
 import functools
 import inspect
 import math
@@ -546,8 +547,10 @@ def _bare_format(value: Any) -> bool:
     its own in its place when a template calls it; one handed on to be
     called by something else (list.sort(key=...)) was never replaced on a
     Jinja older than 3.1.5."""
-    return isinstance(value, types.BuiltinMethodType) and \
-        isinstance(getattr(value, "__self__", None), str) and \
+    # (an escaped text's, "..."|e, is a method written in Python: both
+    # kinds, as Jinja itself tells a format by)
+    return isinstance(value, (types.MethodType, types.BuiltinMethodType)) \
+        and isinstance(getattr(value, "__self__", None), str) and \
         getattr(value, "__name__", "") in ("format", "format_map")
 
 
@@ -1035,6 +1038,34 @@ class _Sandbox(SandboxedEnvironment):
                                              right))
         return super().call_binop(context, operator, left, right)
 
+    def _own_format(self, value: Any) -> Any:
+        """A text's format as a template gets it, whichever way it asks
+        (value.format, value["format"], |map(attribute=...)): the checked
+        one, never Python's own. Jinja does this from 3.1.5 on; before, it
+        replaced Python's only where the template itself called it, and
+        one handed on to be called by something else read the program's
+        own values."""
+        if not _bare_format(value):
+            return value
+        text = value.__self__
+        _format_ok(text, braces=True)
+
+        def checked(*args: Any, **kwargs: Any) -> Any:
+            given = [raw(v) for v in args] + \
+                [raw(v) for v in kwargs.values()]
+            if len(given) == 1 and isinstance(given[0], dict):
+                given = list(given[0].values())     # (format_map)
+            _format_ok(text, braces=True, values=given)
+            # (the sandbox's call puts Jinja's own format in its place)
+            return self.call(None, value, *args, **kwargs)
+        return checked
+
+    def getattr(self, obj: Any, attribute: str) -> Any:
+        return self._own_format(super().getattr(obj, attribute))
+
+    def getitem(self, obj: Any, argument: Any) -> Any:
+        return self._own_format(super().getitem(obj, argument))
+
     def call(__self, __context: Any, __obj: Any, *args: Any,
              **kwargs: Any) -> Any:
         _tick()
@@ -1042,6 +1073,13 @@ class _Sandbox(SandboxedEnvironment):
                  [raw(v) for v in kwargs.values()])
         owner = getattr(__obj, "__self__", None)
         name = getattr(__obj, "__name__", "")
+        if isinstance(owner, list) and name == "sort" and \
+                kwargs.get("key") is not None:
+            # What a template hands a list to sort by is called by Python,
+            # once for each item: through here, like every other call of
+            # a template's (its limits, its time, no format of Python's)
+            by = kwargs["key"]
+            kwargs["key"] = lambda item: __self.call(__context, by, item)
         writes = isinstance(owner, str) or name in ("format", "format_map")
         keeps = isinstance(owner, (list, dict, set)) and \
             name in KEEP_METHODS
@@ -1311,11 +1349,7 @@ def _attr(environment: Any, obj: Any, name: Any) -> Any:
     except AttributeError:
         if not hasattr(obj, name):
             return environment.undefined(obj=obj, name=name)
-    value = environment.getattr(obj, name)
-    if _bare_format(value):
-        # (a Jinja older than 3.1.5 replaces it only where it's called)
-        return functools.partial(environment.call, None, value)
-    return value
+    return environment.getattr(obj, name)   # (a format: the checked one)
 
 
 FILTERS["attr"] = _attr
@@ -1456,6 +1490,54 @@ def _sets(tree: nodes.Template, names: Sequence[str]) -> Set[str]:
     return found & set(names)
 
 
+_EXPORT_CALLS = ("add", "update", "discard")
+
+
+def exports(text: str) -> Set[str]:
+    """The names a template hands back when it runs (render_vars: what a
+    notification then reads as its own topic, destinations...), whatever
+    in it does the setting. Read off the program Jinja itself makes of the
+    template: the same one a send runs, on whichever Jinja this is.
+    Raises TemplateError for a text Jinja can't read, and where that
+    program names them in a way not known here (so never a guess)."""
+    try:
+        tree = ast.parse(ENV.compile(_tag_lines(text), raw=True))
+    except jinja2.TemplateSyntaxError as e:
+        raise TemplateError(i18n.t("srv.tmpl.line", line=e.lineno,
+                                   mistake=e.message)) from None
+    except (RecursionError, MemoryError, SyntaxError, ValueError):
+        raise TemplateError(i18n.t("srv.tmpl.nested")) from None
+    names: Set[str] = set()
+    known: Set[int] = set()
+    try:
+        every = list(ast.walk(tree))
+    except RecursionError:
+        raise TemplateError(i18n.t("srv.tmpl.nested")) from None
+    for node in every:
+        # context.exported_vars.add('a'), .update(('a', 'b')), .discard('a')
+        f = node.func if isinstance(node, ast.Call) else None
+        if not isinstance(f, ast.Attribute) or f.attr not in _EXPORT_CALLS \
+                or not isinstance(f.value, ast.Attribute) \
+                or f.value.attr != "exported_vars" \
+                or node.keywords or len(node.args) != 1:
+            continue
+        arg = node.args[0]
+        given = arg.elts if f.attr == "update" and isinstance(
+            arg, (ast.Tuple, ast.List, ast.Set)) else [arg]
+        if not all(isinstance(g, ast.Constant) and isinstance(g.value, str)
+                   for g in given):
+            continue
+        known.add(id(f.value))
+        if f.attr != "discard":
+            names.update(g.value for g in given)
+    for node in every:
+        if (isinstance(node, ast.Attribute) and id(node) not in known
+                and node.attr == "exported_vars") or (
+                isinstance(node, ast.Name) and node.id == "exported_vars"):
+            raise TemplateError(i18n.t("srv.tmpl.nested"))
+    return names
+
+
 def without_sets(text: str, names: Sequence[str]
                  ) -> Tuple[str, List[str]]:
     """A template without its {% set name = ... %} lines for these names
@@ -1464,13 +1546,15 @@ def without_sets(text: str, names: Sequence[str]
     template sets is read as the notification's own settings when it is
     sent (its topic, its destinations, whether it is sent at all).
     Raises TemplateError where one can't be taken out for certain; a text
-    Jinja can't read is handed back as it is (a save says what's wrong)."""
+    Jinja can't read is handed back as it is (a save says what's wrong,
+    and whoever takes a file refuses it: exports())."""
     if not text or "{%" not in text:
         return text, []
     try:
-        had = _sets(ENV.parse(_tag_lines(text)), names)
+        had = _sets(ENV.parse(_tag_lines(text)), names) | (
+            exports(text) & set(names))
     except (jinja2.TemplateSyntaxError, RecursionError, MemoryError,
-            SyntaxError):
+            SyntaxError, TemplateError):
         return text, []
     if not had:
         return text, []
@@ -1541,9 +1625,10 @@ def without_sets(text: str, names: Sequence[str]
         out = before + after
     # Certain, or not at all: what is left sets none of them
     try:
-        left = _sets(ENV.parse(_tag_lines(out)), names)
+        left = _sets(ENV.parse(_tag_lines(out)), names) | (
+            exports(out) & set(names))
     except (jinja2.TemplateSyntaxError, RecursionError, MemoryError,
-            SyntaxError):
+            SyntaxError, TemplateError):
         left = set(names)
     if left:
         raise TemplateError(i18n.t(

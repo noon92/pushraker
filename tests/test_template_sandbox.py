@@ -116,10 +116,50 @@ def run_sandbox_tests():
         "sort(key=) by |attr":
             '{%% set f = "%s"|attr("format") %%}{%% set l = [job, job] %%}'
             '{{ l.sort(key=f) }}' % READS.replace("]}", "]:d}"),
+        # (an escaped text's format is another kind of method: let
+        # through on Jinja 3.1.4 and older)
+        "sort(key=), escaped":
+            '{%% set f = ("%s"|e).format %%}{%% set l = [job, job] %%}'
+            '{{ l.sort(key=f) }}' % READS.replace("]}", "]:d}"),
+        "sort(key=), escaped, format_map":
+            '{% set f = ("{a.__class__.__init__.__globals__[sys].modules'
+            '[os].environ[PUSHRAKER_TEST_SECRET]:d}"|e).format_map %}'
+            '{% set l = [{"a": job}] * 2 %}{{ l.sort(key=f) }}',
+        "sort(key=), escaped, by |attr":
+            '{%% set f = ("%s"|e)|attr("format") %%}'
+            '{%% set l = [job, job] %%}'
+            '{{ l.sort(key=f) }}' % READS.replace("]}", "]:d}"),
+        "sort(key=), escaped, by ['format']":
+            '{%% set f = ("%s"|e)["format"] %%}{%% set l = [job, job] %%}'
+            '{{ l.sort(key=f) }}' % READS.replace("]}", "]:d}"),
+        "sort(key=), by map(attribute=)":
+            '{%% set f = ["%s"|e]|map(attribute="format")|first %%}'
+            '{%% set l = [job, job] %%}'
+            '{{ l.sort(key=f) }}' % READS.replace("]}", "]:d}"),
     }.items():
         out = rendered(text)
         check(f"a format handed to {name} reads nothing",
               "object of type 'str'" not in out and SECRET not in out, out)
+    # A format is the checked one however a template gets it, so nothing
+    # that isn't checked is left to hand on
+    for text in ('{{ "{}".format }}', '{{ ("{}"|e).format }}',
+                 '{{ "{}"["format_map"] }}', '{{ "{}"|attr("format") }}',
+                 '{{ ["{}"|e]|map(attribute="format")|first }}'):
+        out = rendered(text)
+        check(f"never Python's own format: {text}",
+              "built-in method" not in out and "bound method" not in out,
+              out)
+    # What a list is sorted by runs within the limits, like any call
+    out = rendered('{% set l = [10000000] %}{{ l.sort(key="x".ljust) }}'
+                   '{{ l }}')
+    check("sort(key=) is held to a template's limits",
+          out.startswith("refused:") and "100000" in out, out)
+    for text in ('{{ "{:99999999}".format(1)|length }}',
+                 '{{ ("{:99999999}"|e).format(1)|length }}'):
+        out = rendered(text)
+        check(f"a format's width is checked before it is made: {text}",
+              out.startswith("refused:") and "1000" in out
+              and "million" not in out, out)
     # What templates use keeps working
     for text, want in {
         '{{ "{} {a}".format(1, a=2) }}': "1 2",
@@ -132,14 +172,94 @@ def run_sandbox_tests():
         '{{ [{"n": "b"}, {"n": "a"}]|sort(attribute="n")'
         '|map(attribute="n")|join(",") }}': "a,b",
         '{{ "%d of %d"|format(1, 2) }}': "1 of 2",
+        '{{ ("<{}>"|e).format("<b>") }}': "&lt;&lt;b&gt;&gt;",
+        '{% set f = "{:>3}".format %}{{ f("x") }}{{ f("y") }}': "  x  y",
+        '{% macro size(x) %}{{ x|length }}{% endmacro %}'
+        '{% set l = ["ccc", "a", "bb"] %}{{ l.sort(key=size) or "" }}'
+        '{{ l|join(",") }}': "a,bb,ccc",
+        '{% set l = ["b", "A", "c"] %}'
+        '{{ l.sort(key="".join, reverse=true) or "" }}{{ l|join }}': "cbA",
     }.items():
         out = rendered(text)
         check(f"still works: {text}", out == want, out)
     os.environ.pop("PUSHRAKER_TEST_SECRET", None)
 
 
+def said(text):
+    try:
+        return engine.exports(text)
+    except engine.TemplateError as e:
+        return f"refused: {e}"
+
+
+def run_exports_tests():
+    """What a template hands back (a notification reads its topic and
+    destinations from it), as Jinja's own program for the template has
+    it: the same answer on every Jinja."""
+    print(f"\nwhat a template sets, Jinja {jinja2.__version__}")
+    for text, want in {
+        "plain {{ job.name }}": set(),
+        '{% set topic = "a" %}': {"topic"},
+        '{%- set topic="a" -%}': {"topic"},
+        "{% set topic %}a{% endset %}": {"topic"},
+        "{% if job.name %}{% set send = false %}{% endif %}": {"send"},
+        '{% set a, skip = 1, ["x"] %}': {"a", "skip"},
+        "{% macro destinations() %}{% endmacro %}": {"destinations"},
+        "{% set topic = 1 %}{% set topic = 2 %}{% set b = 3 %}":
+            {"topic", "b"},
+        # not handed back: a loop's, a macro's, a namespace's, a quoted one
+        "{% for topic in [1] %}{% set send = 1 %}{% endfor %}": set(),
+        "{% macro m() %}{% set topic = 1 %}{% endmacro %}": {"m"},
+        "{% set ns = namespace(topic=1) %}{% set ns.topic = 2 %}": {"ns"},
+        '{{ "{% set topic = 1 %}" }}{# {% set topic = 1 %} #}': set(),
+        "{% raw %}{% set topic = 1 %}{% endraw %}": set(),
+        "{% set o %}{% set topic = 1 %}{% endset %}": {"o"},
+        "{% with %}{% set topic = 1 %}{% endwith %}": set(),
+        "{{ job.topic }}{{ job.exported_vars }}{{ exported_vars }}": set(),
+    }.items():
+        got = said(text)
+        check(f"sets {sorted(want)}: {text}", got == want, got)
+        # ...and it is what a run hands back
+        try:
+            ran = set(engine.render_vars(text, {"job": {"name": "c"}})[1])
+        except engine.TemplateError as e:
+            ran = f"refused: {e}"
+        check("...as a run has it", ran == want, ran)
+    for text in ("{% set topic = %}", "{% s\x01et topic = 1 %}",
+                 "{% if %}", "{{ ", "{% endset %}"):
+        check(f"can't be read, so no answer: {text!r}",
+              str(said(text)).startswith("refused:"), said(text))
+    # Jinja's program written another way than known here: no guess
+    real = engine.ENV.compile
+    for line in ("context.exported_vars |= {'topic'}",
+                 "context.exported_vars.add(name)",
+                 "e = context.exported_vars",
+                 "context.exported_vars.update(names())",
+                 "exported_vars = 1"):
+        engine.ENV.compile = lambda *a, **k: (
+            "def root(context):\n    name = 'topic'\n    " + line)
+        try:
+            got = said("x")
+        finally:
+            engine.ENV.compile = real
+        check(f"not known, so refused: {line}",
+              str(got).startswith("refused:"), got)
+    for text, want in {
+        '{% set topic = "a" %}Hi': "Hi",
+        '{% if a %}{% set topic = "a" %}{% endif %}Hi':
+            "{% if a %}{% endif %}Hi",
+        "{% macro skip() %}{% endmacro %}": "refused",
+    }.items():
+        try:
+            got = engine.without_sets(text, ("topic", "skip"))[0]
+        except engine.TemplateError:
+            got = "refused"
+        check(f"taken out of {text}", got == want, got)
+
+
 def main():
     run_sandbox_tests()
+    run_exports_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0
 

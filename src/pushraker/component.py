@@ -5191,7 +5191,8 @@ class PushNotifications:
                 # notification goes, or whether it is sent)
                 n, left = cfgmod.notification_foreign(n)
             values = cfgmod.notification_values(
-                s, kind, ident, n, self.env, set(self.env.cameras))
+                s, kind, ident, n, self.env, set(self.env.cameras),
+                foreign=how != "notification")
         except cfgmod.ConfigError as e:
             raise self.server.error(str(e), 400)
         lost = cfgmod.file_buttons(n.get("buttons"), s)[1]

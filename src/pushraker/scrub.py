@@ -117,6 +117,12 @@ HEX_ID = re.compile(r"(?i)(?<![\w:])(?:[0-9a-f]{2}:){3,15}[0-9a-f]{2}"
                     r"(?![\w:])")
 EMAIL = re.compile(r"(?i)(?<![\w.+-])[\w.+-]+@[^\W_](?:[^\W_]|-)*"
                    r"(?:\.(?:[^\W_]|-)+)*\.[^\W\d_]{2,}(?![^\W_]|-)")
+# A Matrix account, room, alias or event as its server names it
+# (@name:server, !id:server, #alias:server, $id:server)
+MATRIX_ID = re.compile(r"(?<![\w.])[@!#$][^\s:\"'<>,;()\[\]{}=\\]{1,255}:"
+                       r"(?:(?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,24}|"
+                       # (its server already out, as one in the settings)
+                       r"<removed>|<host>)(?::\d{1,5})?(?![\w-])")
 UUID = re.compile(r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}"
                   r"-[0-9a-f]{12}\b")
 # Also as Telegram's own API has it: ".../bot123456:AA.../sendMessage"
@@ -402,6 +408,8 @@ def looks_like_phone(s: str) -> bool:
     if len(groups) > (7 if t.startswith("+") else 5) or all(len(g) == 1 for g in groups) or \
             sum(len(g) <= 1 for g in groups) > 1:
         return False            # a grid of numbers
+    if t.startswith("+") and len(groups) == 2 and len(groups[0]) <= 3:
+        return True             # a country code, the rest in one piece
     if any(len(g) > 8 for g in groups):
         return False
     if t.startswith(("+", "(")):
@@ -1408,6 +1416,11 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
         text = _WIFI_SAID.sub(r"\1\2" + REMOVED + r"\2", text)
     if "%" in text and _PERCENT.search(text):
         text = _PERCENT_RUN.sub(lambda m: _percent(m, keep), text)
+    if ":" in text and ("@" in text or "!" in text or "#" in text
+                        or "$" in text):
+        # (not the one a help text shows: "#printer:example.com")
+        text = MATRIX_ID.sub(lambda m: m.group(0) if m.group(0).endswith(
+            (":example.com", ":example.org")) else REMOVED, text)
     if "@" in text:
         text = EMAIL.sub("<email>", text)
     if ".net" in low or ".org" in low or ".me" in low or ".arpa" in low:
@@ -1682,7 +1695,24 @@ def _plan(literals: Tuple[str, ...]) -> Tuple[Tuple[str, Any], ...]:
                  for s in sorted(found, key=len, reverse=True))
 
 
+def _whole_address(m: "re.Match[str]", plan: Any) -> str:
+    """An e-mail address that one of the strings to remove is a part of
+    goes as a whole: with only that part out, the rest no longer read as
+    an address and stayed (the name before the @, or the server after
+    it). Not a login in an address (x://user:password@host): that one is
+    taken out as what it is."""
+    found = m.group(0)
+    if not any(s in found for s, _whole in plan):
+        return found
+    before = m.string[max(0, m.start() - 300):m.start()]
+    if re.search(r"://[^\s/\"'<>]*$", before):
+        return found
+    return "<email>"
+
+
 def _without(text: str, plan: Any) -> str:
+    if plan and "@" in text:
+        text = EMAIL.sub(lambda m: _whole_address(m, plan), text)
     for s, whole in plan:
         if s in text:
             text = whole.sub(REMOVED, text) if whole else \
@@ -1829,6 +1859,94 @@ COMMON = frozenset((
     "snapmaker-u1", "snapmaker_u1", "creality-hi", "creality_hi"))
 
 
+# Words of the services' own addresses and settings, not of anybody's
+# account: "notify" or "general" removed everywhere would leave little
+URL_WORDS = frozenset((
+    "api hook hooks webhook webhooks notify notifier services send push "
+    "channel channels rooms topic topics alert alerts messages general "
+    "random markdown html plain split truncate upstream token tokens "
+    "format overflow verify archives hooks mobile_app notifications "
+    "https http mailto mailtos").split())
+# What an Apprise address is told with ?name=value that is a way of
+# sending, not whom to or where
+URL_OPTIONS = frozenset((
+    "format overflow verify mode method priority image emojis rto cto "
+    "store tz tag type sound markdown batch footer tts wait sticky "
+    "urgency category secure qos version session retain template "
+    "vibration ttl expire retry status include_image preview silent "
+    "wrap fields ping discovery cache click").split())
+_PIECES = re.compile(r"[/@:#,;+&=?!$\s]+")
+_LETTERS = re.compile(r"[^\W\d_]+(?:[_.-][^\W\d_]+)*")
+_ADDRESS = re.compile(r"(?i)[a-z][a-z0-9+.-]*://(.+)", re.S)
+
+
+def _own_piece(x: str) -> Optional[str]:
+    """A piece of an address or of a channel's name, as it is removed
+    (None: not at all): a name in letters as somebody's word, so a short
+    one only where it stands by itself; anything else from 6 characters
+    on; never a word every address or log has."""
+    x = x.strip().strip(".")
+    low = x.lower()
+    if low in ORDINARY or low in COMMON or low in GENERIC_USERS or \
+            low in KEEP_DOTLESS or low in URL_WORDS or \
+            IPV4.fullmatch(x) or _public(low):
+        return None
+    if x.isdigit():
+        return x if len(x) >= 8 else None
+    if _LETTERS.fullmatch(x) and "." not in x:
+        return Word(x) if len(x) >= 5 else None
+    return x if len(x) >= 6 else None
+
+
+def address_pieces(address: str) -> List[str]:
+    """What an address names besides itself: its server, its login, each
+    part of its path and each value it is given. A log line names them
+    one at a time ("...sending Gotify notification to <server>")."""
+    m = _ADDRESS.match(address.strip())
+    if not m:
+        return []
+    out: List[str] = []
+    body, _, query = m.group(1).partition("?")
+    path = urllib.parse.unquote(body.partition("/")[2].strip("/"))
+    if "/" in path and len(path) >= 6:
+        out.append(path)
+    values = [body]
+    for pair in query.split("&"):
+        key, _, value = pair.partition("=")
+        if value and key.lower() not in URL_OPTIONS:
+            value = urllib.parse.unquote_plus(value)
+            values.append(value)
+            if len(value) >= 6 and _own_piece(value) and \
+                    not _LETTERS.fullmatch(value):
+                out.append(value)
+    for value in values:
+        for piece in _PIECES.split(value):
+            got = _own_piece(urllib.parse.unquote(piece))
+            if got:
+                out.append(got)
+    return out
+
+
+def channel_pieces(channel: str) -> List[str]:
+    """A channel as its service names it, which isn't always as it was
+    typed: without the # or @ before it, without Home Assistant's
+    "notify.", a Matrix room's server, the id in a link to a message."""
+    out: List[str] = []
+    for x in re.split(r"[,\s]+", channel):
+        if "://" in x:
+            out += address_pieces(x)
+            continue
+        bare = x.lstrip("#@!")
+        if bare.lower().startswith("notify."):
+            bare = bare[7:]
+        name, _, server = bare.partition(":")
+        for piece in (name, server) if "." in server else (bare,):
+            got = _own_piece(piece) if piece != x else None
+            if got:
+                out.append(got)
+    return out
+
+
 def settings_literals(settings: object) -> List[str]:
     """Strings to remove wherever they appear, found in Pushraker's own
     settings: what is private there is as private in a log line. The
@@ -1851,6 +1969,12 @@ def settings_literals(settings: object) -> List[str]:
                      str(url or ""))
         if m and "." in m.group(1):
             add(m.group(1))
+
+    def pieces(got: List[str]) -> None:
+        for x in got:
+            # (one that is also there in full is removed in full)
+            if x not in found:
+                found.add(x)
     s = settings if isinstance(settings, dict) else {}
     if "." in str(s.get("remote_host") or ""):
         add(s.get("remote_host"))
@@ -1858,6 +1982,7 @@ def settings_literals(settings: object) -> List[str]:
     for key in ("dest_channels", "system_channels"):
         for v in (s.get(key) or {}).values():
             add(v)
+            pieces(channel_pieces(str(v or "")))
     for t in [*(s.get("templates") or {}).values(),
               *(s.get("custom") or [])]:
         add(t.get("topic") if isinstance(t, dict) else "")
@@ -1873,10 +1998,13 @@ def settings_literals(settings: object) -> List[str]:
             add(d.get(key))
         for key in ("username", "email_username", "pushover_device"):
             add(d.get(key), 5)
+        pieces(channel_pieces(str(d.get("service_channel") or "")))
         if "." in str(d.get("email_host") or ""):
             add(d.get("email_host"))
         for key in ("secret", "email_password", "webhook_url"):
             add(d.get(key), 6)
+            # ("Other": an Apprise address, whole in the secret)
+            pieces(address_pieces(str(d.get(key) or "")))
             whole = str(d.get(key) or "").strip()
             if len(whole) >= 6 and len(whole.split()) > 1:
                 # (one with spaces, as Google writes its app passwords:
