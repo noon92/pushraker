@@ -50,7 +50,7 @@ msgstr ""
 
 #. Why the printer isn't connected, on its page and when it is added.
 msgctxt "moonraker.why.refused"
-msgid "Connection refused"
+msgid "No printer answered at this address."
 msgstr ""
 
 #. Why the printer isn't connected, on its page and when it is added.

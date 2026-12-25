@@ -306,18 +306,18 @@ EXTRUDERS_ADDED = {"labels": ("label",),
                    "percent_left": ("filament", "percent_left"),
                    "slots": ("slot",)}
 TITLES = {
-    "started": "▶️ {name} started",
+    "started": "▶️ {name} print started",
     "preprint_done": "📐 {name} pre-print calibrations complete",
     "layer_started": "🎬 {name} first layer started",
     "first_layer": "🔍 {name} {ordinal} layer complete",
     "progress": "⏳ {name} {pct}%",
     "status_report": "⏱️ {name} status report",
-    "paused": "⏸️ {name} paused",
-    "resumed": "▶️ {name} resumed",
+    "paused": "⏸️ {name} print paused",
+    "resumed": "▶️ {name} print resumed",
     "recovered": "▶️ {name} resumed after power loss",
     "object_complete": "📦 {name} object complete",
-    "complete": "✅ {name} complete",
-    "cancelled": "🚫 {name} cancelled",
+    "complete": "✅ {name} print complete",
+    "cancelled": "🚫 {name} print cancelled",
     "calibration": "📐 {name} {what} complete",
     "macro": "📣 {name} {title}",
     "calibration_failed": "📐 {name} {what} failed",
@@ -338,8 +338,9 @@ TITLES = {
     "dryer_back": "🔌 {name} {dryer} responding again",
     "dryer_humid": "💧 {name} {where} humidity {humidity} %",
     "error": "⚠️ {name} Error: {kind}",
+    "error_plain": "⚠️ {name} error",       # (no kind of its own)
     "warning": "⚠️ {name} Warning",
-    "shutdown": "🛑 {name} Error: shutdown",
+    "shutdown": "🛑 {name} stopped: Klipper shut down",
     "power_loss": "🔌 {name} power loss",
     "driver_hot": "🌡️ {name} driver running hot",
     "printer_on": "🟢 {name} is on",
@@ -3991,7 +3992,7 @@ class PushNotifications:
         # has are this Pushraker's own (removed ones until Klipper restarts)
         own = self._on_printer and selfupdate.method() != "firmware"
         if web_request.get_action() == "GET":
-            return await macros.status(client, objs, own_only=own)
+            return await macros.page_status(client, objs, own_only=own)
         action = str(web_request.get_args().get("action") or "")
         try:
             if action == "add":
@@ -11366,6 +11367,8 @@ class PushNotifications:
         return "\n".join(p for p in parts if p)
 
     def _title(self, key: str, **kw: Any) -> str:
+        if key == "error" and kw.get("kind") == "error":
+            key = "error_plain"
         return TITLES[key].format(name=self.name, **kw)
 
     # ---- job events ----------------------------------------------------
@@ -12338,10 +12341,10 @@ class PushNotifications:
     # ---- job queue -----------------------------------------------------
 
     def _queue_line(self, filename: str, starting: bool) -> str:
-        """Moonraker's job queue, if it has jobs: "5 prints remaining in
-        queue (total 9h 12m)". At print start the count and the time
-        include the print that just started; when a print ends they are
-        what is still queued. Nothing when the queue is empty."""
+        """Moonraker's job queue, if it has jobs: what is still waiting. At
+        print start "5 more prints in queue (total 9h 12m)", without the
+        print that just started; when a print ends, _queue_end_lines.
+        Nothing when the queue is empty."""
         try:
             jq = self.server.lookup_component("job_queue", None)
         except Exception:
@@ -12359,12 +12362,9 @@ class PushNotifications:
             files = files[1:]
         if not files:
             return ""
-        if starting:
-            files = [filename] + files
         total = sum(self._estimated_time(f) for f in files)
         n = len(files)
-        line = (f"Print 1/{n} remaining in queue" if starting
-                else f"{n} print{'s' if n != 1 else ''} remaining in queue")
+        line = f"{n} more print{'s' if n != 1 else ''} in queue"
         return line + (f" (total {format_duration(total)})" if total > 0
                        else "")
 
@@ -13132,7 +13132,10 @@ class PushNotifications:
         rid = f"macro_{priority}"
         if rid not in self.rows:
             return {"queued": False, "notification": rid,
-                    "why": f"{priority} external notifications are off"}
+                    "why": "Not sent: notifications are disabled"
+                    if not (self.settings or {}).get("enabled")
+                    else "Not sent: no destination ticked for Incoming "
+                         "(external) notifications"}
         image = str(args.get("image") or "").strip()
         choice, picture = None, None
         if image in ("camera", "none"):
@@ -17130,13 +17133,13 @@ class PushNotifications:
         for b in it["backups"]:
             if b.get("ace"):
                 lines.append(f"Quad Replenish is on: "
-                             f"{self._bdesc(b, cap)}, is an exact match.")
+                             f"{self._bdesc(b, cap)} is an exact match.")
                 continue
             lines.append(
-                f"Refill is on: {self._bdesc(b, cap)}"
+                f"Refill is on. Next: {self._bdesc(b, cap)}"
                 + (f", {b['rem']:.0f} g left" if b["rem"] > 0
                    else ", amount left unknown")
-                + f", is {self._match_text(b)}.")
+                + f", {self._match_text(b)}.")
         if not it["backups"] and it["refill_on"]:
             lines.append("Refill is on. " + (
                 "No exact match spool for refill found on printer."
@@ -17257,13 +17260,13 @@ class PushNotifications:
             for b in it["backups"]:
                 if b.get("ace"):
                     lines.append(f"Quad Replenish is on: "
-                                 f"{self._bdesc(b, cap)}, is an exact match.")
+                                 f"{self._bdesc(b, cap)} is an exact match.")
                     continue
                 lines.append(
-                    f"Refill is on: {self._bdesc(b, cap)}"
+                    f"Refill is on. Next: {self._bdesc(b, cap)}"
                     + (f", {b['rem']:.0f} g left" if b["rem"] > 0
                        else ", amount left unknown")
-                    + f", is {self._match_text(b)}." + (
+                    + f", {self._match_text(b)}." + (
                         f" This print also needs ~{b['own']:.0f} g from it."
                         if b["own"] and b["rem"] > 0 else ""))
             unknown = it["unknown_backup"] or it["status"] == "unknown"

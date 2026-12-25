@@ -1637,12 +1637,12 @@ msgctxt "save.js2.need.enabled"
 msgid "No destinations enabled."
 msgstr "pagh ghoch chu'lu'ta'."
 
-#. An error at Save & Apply: notifications are on, but there is no destination. Destinations is a section in the list of tabs.
+#. An error at Save & Apply: notifications are on, but there is no destination.
 # Machine translated.
 #, fuzzy
 msgctxt "save.js2.need.dest"
-msgid "No destinations set up: add one under Destinations."
-msgstr "pagh ghoch cherlu'ta': ghochmeyDaq wa' yIchel."
+msgid "Not saved. Add a destination first."
+msgstr "pollu'be'. wa'DIch ghoch yIchel."
 
 #. In red under a number's box: {low} and {high} are the smallest and largest it can be.
 # Machine translated.
@@ -1848,12 +1848,19 @@ msgctxt "save.js2.done.except"
 msgid "Settings saved and applied, except the above."
 msgstr "SeHlaw pollu'ta' 'ej lo'lu', 'ach lujpu' Dungbogh Doch."
 
+#. Save & Apply's window, a red line under "Settings saved and applied.": a destination that isn't completely filled in. {destination} is its name.
+# Machine translated.
+#, fuzzy
+msgctxt "save.js2.dest.unfinished"
+msgid "{destination}: not finished, nothing is sent there."
+msgstr "{destination}: rInbe', pa' pagh ngeHlu'."
+
 #. Save & Apply's window, a red line about another printer ({printer}): something in the lines above failed.
 # Machine translated.
 #, fuzzy
 msgctxt "save.js2.again"
-msgid "{printer}: what failed above isn't waiting any more. Do it again on {printer}'s page."
-msgstr "{printer}: DungDaq lujpu'bogh Doch loSbe'choH. {printer} navDaq yIruchqa'."
+msgid "{printer}: not everything was saved. Make the change again on {printer}'s page."
+msgstr "{printer}: Hoch pollu'be'. {printer} navDaq yIchoHqa'."
 
 #. Save & Apply's window with several printers, a red line: {printer}'s settings couldn't be saved. {error} is why.
 # Machine translated.
@@ -2106,9 +2113,9 @@ msgstr "webhook chu' Dachelchugh, Daq chu' Hev."
 # Machine translated.
 #, fuzzy
 msgctxt "save.js2.warn.maint"
-msgid "Maintenance reminder deleted"
-msgid_plural "Maintenance reminders deleted"
-msgstr[0] "Qu' QIn Qaw'lu'"
+msgid "Delete maintenance reminder"
+msgid_plural "Delete maintenance reminders"
+msgstr[0] "leHmeH qawmoHwI' yIteq"
 
 #. The box “Save these changes?”: a heading over the names of the custom notifications that will be deleted.
 # Machine translated.
@@ -4910,6 +4917,20 @@ msgctxt "gen.incoming.configure"
 msgid "Configure notification"
 msgstr "ghuHmoHwI' yIcher"
 
+#. A printer's General tab, in red under Incoming webhooks, while the notification Incoming (external) notifications goes to no destination. A link, "Choose", comes after it.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.incoming.unsent"
+msgid "Not sent: no destination ticked for Incoming notifications."
+msgstr "ngeHlu'be': 'elbogh ghuHmoHwI'meyvaD pagh ghoch wIvlu'."
+
+#. A printer's General tab: the link after "Not sent: no destination ticked for Incoming notifications." It opens the list of notifications.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.incoming.choose"
+msgid "Choose"
+msgstr "yIwIv"
+
 #. A printer's General tab: section heading: the macros (small programs) Pushraker adds to the printer.
 # Machine translated.
 #, fuzzy
@@ -4923,6 +4944,20 @@ msgstr "ra' mIrmey"
 msgctxt "gen.macros.more"
 msgid "Learn more"
 msgstr "latlh yIghoj"
+
+#. A printer's General tab, Macros, once they are added: what is left for the user to do. The words in capitals are names: don't translate them. A link, "Guide", comes after it.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.macros.call"
+msgid "Now add _PUSHRAKER_PRINT_END to your PRINT_END macro, and _PUSHRAKER_CANCEL_PRINT to CANCEL_PRINT."
+msgstr "DaH PRINT_END ra' mIrlIjDaq _PUSHRAKER_PRINT_END yIchel, 'ej CANCEL_PRINTDaq _PUSHRAKER_CANCEL_PRINT yIchel."
+
+#. A printer's General tab, Macros: the link after "Now add _PUSHRAKER_PRINT_END…".
+# Machine translated.
+#, fuzzy
+msgctxt "gen.macros.call.guide"
+msgid "Guide"
+msgstr "DevwI'"
 
 #. A printer's General tab, Macros: a check box.
 # Machine translated.
@@ -5904,12 +5939,12 @@ msgctxt "edit.remind.60"
 msgid "every hour"
 msgstr "Hoch rep"
 
-#. The notification editor, in red above its buttons, when this notification isn't sent anywhere.
+#. The notification editor, in red above its buttons, when this notification isn't sent anywhere. "Send to" is the column of destinations in the list of notifications.
 # Machine translated.
 #, fuzzy
 msgctxt "edit.off_note"
-msgid "This notification is not enabled."
-msgstr "ghuHmoHwI'vam chu'lu'be'."
+msgid "Not sent: no destination ticked in Send to."
+msgstr "ngeHlu'be': «ngeHmeH ghoch»Daq pagh wIvlu'."
 
 #. The notification editor, above its buttons, for one of Pushraker's own notifications.
 # Machine translated.
@@ -8147,12 +8182,12 @@ msgctxt "backup.out.title"
 msgid "Back up settings"
 msgstr "SeHlaw velqa' yIchenmoH"
 
-#. The box "Back up settings": a note. Save & Apply is the green button at the bottom of the page.
+#. The box "Back up settings": a note, shown while the page has unsaved changes.
 # Machine translated.
 #, fuzzy
 msgctxt "backup.out.saved"
-msgid "The last saved settings: Save & Apply first to include changes on this page."
-msgstr "SeHlaw pollu'pu'bogh neH: navvam choHmey DachelmeH, wa'DIch yIpol 'ej yIlo'."
+msgid "Unsaved changes aren't included."
+msgstr "choHmey pollu'be'bogh ngaSbe'."
 
 #. The box "Back up settings", when it goes by email: label of the box for the address.
 # Machine translated.
@@ -9332,12 +9367,12 @@ msgctxt "setup.add.title"
 msgid "Adding printer {name}"
 msgstr "chenmoHwI' {name} chellI'"
 
-#. The questions asked when a printer is added: macros are small programs on the printer. {printer} is the printer's model, or "This printer".
+#. The questions asked when a printer is added: macros are small programs on the printer. Parks: moves out of the way when a print ends. {printer} is the printer's model, or "This printer" (setup.add.this_printer).
 # Machine translated.
 #, fuzzy
 msgctxt "setup.add.macros"
-msgid "{printer} requires added macros to take a picture of completed or cancelled prints. Printer may restart."
-msgstr "ra' mIrmey poQ {printer}; rInDI' pagh qIllu'DI' Qu', mIllogh qonmeH, luchelnISlu'. chaq taghqa'lu' chenmoHwI'."
+msgid "Pushraker can add macros to {printer}, for a picture before the print head parks. Printer may restart."
+msgstr "{printer}Daq ra' mIrmey chellaH Pushraker, mejpa' nach mIllogh qonmeH. chaq taghqa'lu' chenmoHwI'."
 
 #. The questions asked when a printer is added: in place of the printer's model when it isn't known, at the start of "… requires added macros".
 # Machine translated.
@@ -9492,6 +9527,13 @@ msgstr "pagh: Moonraker rarwI' motlh (Klipper)"
 msgctxt "setup.js2.macros.added"
 msgid "Macros added"
 msgstr "ra' mIrmey luchellu'ta'"
+
+#. Setting up a printer, a console line after "Macros added": what is left for the user to do. The words in capitals are names: don't translate them.
+# Machine translated.
+#, fuzzy
+msgctxt "setup.js2.macros.call"
+msgid "Now add _PUSHRAKER_PRINT_END to your PRINT_END macro, and _PUSHRAKER_CANCEL_PRINT to CANCEL_PRINT."
+msgstr "DaH PRINT_END ra' mIrlIjDaq _PUSHRAKER_PRINT_END yIchel, 'ej CANCEL_PRINTDaq _PUSHRAKER_CANCEL_PRINT yIchel."
 
 #. Setting up a printer, a console line: adding the macros failed. {error} is why.
 # Machine translated.
@@ -11513,12 +11555,12 @@ msgctxt "home.agree.bye"
 msgid "You can close this tab."
 msgstr "DaH Qorwaghvam DaSoQmoHlaH."
 
-#. Standalone, Pushraker › Tailscale tab: the state line. Step 2 is in the numbered list below it.
+#. Standalone, Pushraker › Tailscale tab: the state line while Pushraker can't reach Tailscale. The steps are in the numbered list below it.
 # Machine translated.
 #, fuzzy
 msgctxt "home.ts.status.none"
-msgid "Pushraker can't reach Tailscale on this computer: run the command in step 2."
-msgstr "De'wI'vamDaq Tailscale SIchlaHbe' Pushraker: mIw 2 ra' yIQapmoH."
+msgid "Install Tailscale (step 1), then run the command in step 2."
+msgstr "Tailscale yIjom (mIw 1), ghIq mIw 2 ra' yIQapmoH."
 
 #. Standalone, Pushraker › Tailscale tab: the state line when Tailscale reports a problem. {error} is Tailscale's own words.
 # Machine translated.
@@ -12011,12 +12053,12 @@ msgctxt "home.restore.bad"
 msgid "⚠️ Can't open {file}: {error}"
 msgstr "⚠️ {file} poSmoHlaHbe': {error}"
 
-#. Standalone, Restore… before the first printer: the backup holds no printer that can be added. {file} is its name. Backup & Reset is a section of the General tab.
+#. Standalone, Restore… before the first printer: the backup holds no printer that can be added. {file} is its name. Pushraker › General is a tab.
 # Machine translated.
 #, fuzzy
 msgctxt "home.restore.empty"
-msgid "⚠️ {file} has no printer to add: add a printer first, then restore on its page (Backup & Reset)."
-msgstr "⚠️ {file}Daq chelmeH chenmoHwI' tu'lu'be': wa'DIch chenmoHwI' yIchel, ghIq navDajDaq yIcherqa' (velqa' motlhqa'moHghach je)."
+msgid "⚠️ {file} has no printer in it. Add a printer first, then restore under Pushraker › General."
+msgstr "⚠️ {file}Daq chenmoHwI' tu'lu'be'. wa'DIch chenmoHwI' yIchel, ghIq Pushraker › SarDaq yIcherqa'."
 
 #. Standalone, Restore… before the first printer: every printer in the backup was left out.
 # Machine translated.
@@ -13875,8 +13917,8 @@ msgstr "SoH DuloStaH HaSta."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.cancelled.title"
-msgid "🚫 {name} cancelled"
-msgstr "🚫 {name}: qIllu'ta'"
+msgid "🚫 {name} print cancelled"
+msgstr "🚫 {name}: Qu' qIllu'ta'"
 
 #. Default text of the notification "Print cancelled": the fault the print was cancelled after. {fault} is the printer's text for it.
 # Machine translated.
@@ -14071,8 +14113,8 @@ msgstr "📦 {name}: rInta' Doch"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.complete.title"
-msgid "✅ {name} complete"
-msgstr "✅ rInta' {name}"
+msgid "✅ {name} print complete"
+msgstr "✅ {name}: rInta' Qu'"
 
 #. Default text of the notification "Print complete": the object just finished. {object} is its name.
 # Machine translated.
@@ -14307,6 +14349,13 @@ msgctxt "srv.tpl.error.title"
 msgid "⚠️ {name} Error: {kind}"
 msgstr "⚠️ {name} Qagh: {kind}"
 
+#. Default text of the notification "Error": its title when nothing more is known about the error. {name} is the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.error.title_plain"
+msgid "⚠️ {name} error"
+msgstr "⚠️ {name} Qagh"
+
 #. Default text of the notification "Error": {time} is a length of time (12m).
 # Machine translated.
 #, fuzzy
@@ -14424,22 +14473,22 @@ msgstr "~{need} g poQ Qu'vam: yapbe' SIrgh chuvbogh."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.filament_low.quad_match"
-msgid "Quad Replenish is on: {spool}, is an exact match."
+msgid "Quad Replenish is on: {spool} is an exact match."
 msgstr "Quad Replenish chu'lu': rapchu' {spool}."
 
 #. Default text of the notification "Spool running low": Refill: the printer goes on with another spool, {spool}. {match} is one of the texts "an exact match" and "an inexact match…".
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.filament_low.refill_left"
-msgid "Refill is on: {spool}, {grams} g left, is {match}."
-msgstr "tebqa'meH mIw chu'lu': {spool}, chuv {grams} g, {match}."
+msgid "Refill is on. Next: {spool}, {grams} g left, {match}."
+msgstr "tebqa'meH mIw chu'lu'. veb: {spool}, chuv {grams} g, {match}."
 
 #. Default text of the notification "Spool running low": the same when it isn't known how much is left on that spool.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.filament_low.refill_unknown"
-msgid "Refill is on: {spool}, amount left unknown, is {match}."
-msgstr "tebqa'meH mIw chu'lu': {spool}, SIrgh chuvbogh Sovlu'be', {match}."
+msgid "Refill is on. Next: {spool}, amount left unknown, {match}."
+msgstr "tebqa'meH mIw chu'lu'. veb: {spool}, SIrgh chuvbogh Sovlu'be', {match}."
 
 #. Default text of the notification "Spool running low": {match} in "Refill is on: …".
 # Machine translated.
@@ -14607,22 +14656,22 @@ msgstr "boq: {grams} g; yapbe'taH."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.filament_short.quad_match"
-msgid "Quad Replenish is on: {spool}, is an exact match."
+msgid "Quad Replenish is on: {spool} is an exact match."
 msgstr "Quad Replenish chu'lu': rapchu' {spool}."
 
 #. Default text of the notification "Not enough filament": Refill: the printer goes on with another spool, {spool}. {match} is one of the texts "an exact match" and "an inexact match…".
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.filament_short.refill_left"
-msgid "Refill is on: {spool}, {grams} g left, is {match}."
-msgstr "tebqa'meH mIw chu'lu': {spool}, chuv {grams} g, {match}."
+msgid "Refill is on. Next: {spool}, {grams} g left, {match}."
+msgstr "tebqa'meH mIw chu'lu'. veb: {spool}, chuv {grams} g, {match}."
 
 #. Default text of the notification "Not enough filament": the same when it isn't known how much is left on that spool.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.filament_short.refill_unknown"
-msgid "Refill is on: {spool}, amount left unknown, is {match}."
-msgstr "tebqa'meH mIw chu'lu': {spool}, SIrgh chuvbogh Sovlu'be', {match}."
+msgid "Refill is on. Next: {spool}, amount left unknown, {match}."
+msgstr "tebqa'meH mIw chu'lu'. veb: {spool}, SIrgh chuvbogh Sovlu'be', {match}."
 
 #. Default text of the notification "Not enough filament": {match} in "Refill is on: …".
 # Machine translated.
@@ -14789,8 +14838,8 @@ msgstr "👋 {name}: yevmoHta' Qu'"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.paused.title"
-msgid "⏸️ {name} paused"
-msgstr "⏸️ yevta' {name}"
+msgid "⏸️ {name} print paused"
+msgstr "⏸️ {name}: yevta' Qu'"
 
 #. Default text of the notification "Print paused": each of {which}, {where} and {why} is empty or one of the three texts after this one, with a space before it.
 # Machine translated.
@@ -15070,8 +15119,8 @@ msgstr "▶️ {name}: HoS chIllu'pu'DI', taHqa'"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.resumed.title"
-msgid "▶️ {name} resumed"
-msgstr "▶️ taHqa' {name}"
+msgid "▶️ {name} print resumed"
+msgstr "▶️ {name}: taHqa' Qu'"
 
 #. Default text of the notification "Print resumed": print time left (2h 05m) and the clock time it should end (21:52). ~ means about.
 # Machine translated.
@@ -15094,12 +15143,12 @@ msgctxt "srv.tpl.resumed.next_pause"
 msgid "Next planned pause: ~{time}"
 msgstr "yevqa' nab: ~{time}"
 
-#. Default text of the notification "Klipper shutdown": its title. {name} is the printer's name; its firmware stopped.
+#. Default text of the notification "Klipper shutdown": its title. {name} is the printer's name. Klipper is the printer's firmware: don't translate.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.shutdown.title"
-msgid "🛑 {name} Error: shutdown"
-msgstr "🛑 {name} Qagh: mevchu'ta'"
+msgid "🛑 {name} stopped: Klipper shut down"
+msgstr "🛑 mevta' {name}: Qotlhchu'ta' Klipper"
 
 #. Default text of the notification "Spool in MMU ran out" (a multi-spool unit): its title. {name} is the printer's name. MMU is a multi-spool unit.
 # Machine translated.
@@ -15238,8 +15287,8 @@ msgstr "{spool}Daq."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.started.title"
-msgid "▶️ {name} started"
-msgstr "▶️ taghta' {name}"
+msgid "▶️ {name} print started"
+msgstr "▶️ {name}: taghta' Qu'"
 
 #. Default text of the notification "Print started": {time} is a length of time (2h 05m), {eta} the clock time it should end (21:52).
 # Machine translated.
@@ -15262,19 +15311,20 @@ msgctxt "srv.tpl.started.first_layer"
 msgid "ETA to start of first layer ~{time}"
 msgstr "taghpa' rav wa'DIch: ~{time}"
 
-#. Default text of the notification "Print started": the first of {count} prints in the printer's queue, {time} for all of them.
+#. Default text of the notification "Print started": in brackets after "3 more prints in queue": how long those prints take together.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.started.queue_total"
-msgid "Print 1/{count} remaining in queue (total {time})"
-msgstr "Qu' tetlh: Qu' 1/{count} (Hoch poH {time})"
+msgid "total {time}"
+msgstr "Hoch poH {time}"
 
-#. Default text of the notification "Print started": the first of {count} prints in the printer's queue.
+#. Default text of the notification "Print started": how many prints wait in the printer's queue after this one.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.started.queue"
-msgid "Print 1/{count} remaining in queue"
-msgstr "Qu' tetlh: Qu' 1/{count}"
+msgid "{n} more print in queue"
+msgid_plural "{n} more prints in queue"
+msgstr[0] "Qu' tetlhDaq latlh {n} Qu' tu'lu'"
 
 #. Default text of the notification "Print started": pauses written into the file; the layers may follow in brackets.
 # Machine translated.
@@ -16095,6 +16145,13 @@ msgctxt "srv.host.macros.added"
 msgid "Macros added"
 msgstr "ra' mIrmey luchellu'ta'"
 
+#. Standalone, a line of the console while a printer is added, after the macros were added: what is left for the user to do. The words in capitals are names: don't translate them.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.macros.call"
+msgid "Now add _PUSHRAKER_PRINT_END to your PRINT_END macro, and _PUSHRAKER_CANCEL_PRINT to CANCEL_PRINT."
+msgstr "DaH PRINT_END ra' mIrlIjDaq _PUSHRAKER_PRINT_END yIchel, 'ej CANCEL_PRINTDaq _PUSHRAKER_CANCEL_PRINT yIchel."
+
 #. Standalone, a line of the console while a printer is added: macros are small Klipper programs. {error} is the reason.
 # Machine translated.
 #, fuzzy
@@ -16530,12 +16587,12 @@ msgctxt "srv.host.probe.name"
 msgid "Unknown name: use the IP address"
 msgstr "pong Sovlu'be': IP Daq yIlo'"
 
-#. Standalone, Add a printer: what is at an address: red text: something is there, but it isn't a printer's program.
+#. Standalone, Add a printer: nothing answers at the address typed in. Also why a printer isn't connected.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.host.probe.refused"
-msgid "Connection refused"
-msgstr "rartaHghach lajQo'lu'"
+msgid "No printer answered at this address."
+msgstr "mIchvamDaq jangta' pagh chenmoHwI'."
 
 #. Standalone, Add a printer: what is at an address: red text. Moonraker is a program on the printer.
 # Machine translated.
@@ -17024,8 +17081,8 @@ msgstr "taghDaq pagh logh tlha'bogh Daqvo' # chaw'lu'be'"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.set.dest.secret_other"
-msgid "The saved token or password was entered for another service or server. Enter the one for this one."
-msgstr "latlh turwI'vaD pagh latlh ghuH ngeHwI'vaD ngoq pegh mu' ghap pollu'bogh ghItlhlu'pu'. DaH lo'lu'boghvaD ngoq pegh mu' ghap yIghItlh."
+msgid "The server changed. Enter its token or password."
+msgstr "choHpu' ngeHwI'. ngoqDaj pegh mu'Daj ghap yIghItlh."
 
 #. Shown when settings can't be saved (settings pages).
 # Machine translated.
@@ -19121,9 +19178,11 @@ msgid "nested too deep to read"
 msgstr "laDlu'meH tlhoy Saw' qoDDaq qoD"
 
 #. A file with one notification, in the window Import: why the file was refused. {names} are words of the template language (topic, destinations, skip, send), not translated.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.tmpl.sets"
 msgid "{names} can't be set by a notification from a file"
-msgstr ""
+msgstr "{names} cherlaHbe' De' ghomvo' ghuHmoHwI'"
 
 #. A mistake in a notification's template, shown in the notification editor: the text a template gives.
 # Machine translated.
@@ -20785,9 +20844,11 @@ msgid "Not available on this printer: {name}."
 msgstr "chenmoHwI'vamDaq tu'lu'be': {name}."
 
 #. A line in the window Import, about the file of one notification: lines of its text that were not taken over. {names} are words of the template language (topic, destinations, skip, send), not translated.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.set.import.left_out"
 msgid "Left out: the lines that set {names}."
-msgstr ""
+msgstr "teqlu'pu': {names} cherbogh tlheghmey."
 
 #. A line in the window Import, about the file of one notification: values in its text, such as mmu.count.
 # Machine translated.

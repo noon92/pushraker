@@ -468,7 +468,7 @@ async def test_order_and_priority():
     await asyncio.sleep(0.6)
     titles = [e["title"] for e in log]
     check("paused arrives before resumed",
-          titles[:2] == ["⏸️ U1 paused", "▶️ U1 resumed"], titles)
+          titles[:2] == ["⏸️ U1 print paused", "▶️ U1 print resumed"], titles)
 
     # A status notification that is retrying doesn't hold up a fault
     log.clear()
@@ -1729,9 +1729,9 @@ async def test_filament_alerts():
     check("...red names the shortfall and the refill chain (toolhead 2 "
           "first, with what the print needs from it, then 3)",
           "Toolhead 1 (X PLA, spool #10): not enough filament. Needs ~120 g, "
-          "100 g left.\nRefill is on: Toolhead 2 (X PLA, spool #20), 24 g "
-          "left, is an exact match. This print also needs ~20 g from it.\n"
-          "Refill is on: Toolhead 3 (X PLA, spool #30), 300 g left, is an "
+          "100 g left.\nRefill is on. Next: Toolhead 2 (X PLA, spool #20), "
+          "24 g left, an exact match. This print also needs ~20 g from it.\n"
+          "Refill is on. Next: Toolhead 3 (X PLA, spool #30), 300 g left, an "
           "exact match.\nTogether 404 g: enough for this print." in body,
           body)
     check("...orange says may be insufficient",
@@ -1921,8 +1921,9 @@ async def test_faults_over_a_job():
     await asyncio.sleep(0.6)
     titles = [e["title"].split(" ", 1)[1] for e in log]
     check("a resumed fault doesn't colour a later pause or cancel",
-          titles == ["U1 Error: paused", "U1 resumed", "U1 paused",
-                     "U1 resumed", "U1 cancelled"], titles)
+          titles == ["U1 Error: paused", "U1 print resumed",
+                     "U1 print paused", "U1 print resumed",
+                     "U1 print cancelled"], titles)
 
     # The same fault again is a new fault
     log.clear()
@@ -1952,7 +1953,7 @@ async def test_faults_over_a_job():
     await asyncio.sleep(0.6)
     titles = [e["title"].split(" ", 1)[1] for e in log]
     check("cancel after a reported fault-pause: no second error",
-          titles == ["U1 Error: paused", "U1 cancelled"]
+          titles == ["U1 Error: paused", "U1 print cancelled"]
           and "After:" in log[-1]["body"], (titles, log[-1]["body"]))
 
     # A small file: 1 % at start is the start G-code, not a recovery
@@ -2402,7 +2403,7 @@ async def test_ace():
                        if l.startswith("Quad Replenish is on: ACE 1 slot 1")),
                       -1)
         th_at = next((i for i, l in enumerate(lines)
-                      if l.startswith("Refill is on: Toolhead 1")), -1)
+                      if l.startswith("Refill is on. Next: Toolhead 1")), -1)
         check(f"forecast lists the ACE slots and the toolhead "
               f"(quad_first={first})",
               ace_at >= 0 and th_at >= 0
@@ -2497,7 +2498,7 @@ async def test_file_pauses():
     await asyncio.sleep(3.6)
     check("a pause elsewhere is the normal paused notification, at the "
           "row's priority",
-          [e["title"] for e in log] == ["⏸️ U1 paused"]
+          [e["title"] for e in log] == ["⏸️ U1 print paused"]
           and prios == [("paused", "max")], [e["title"] for e in log])
     log.clear()
     STATE["virtual_sdcard"]["file_position"] = offsets["M600"] + 5
@@ -2614,7 +2615,7 @@ async def test_pause_reason():
     await sensor(True)
     e = await pause()
     check("unknown: the plain paused notification, nothing added",
-          e.get("title") == "⏸️ U1 paused" and e.get("body") == "Benchy",
+          e.get("title") == "⏸️ U1 print paused" and e.get("body") == "Benchy",
           e)
     server.handlers["server:gcode_response"](
         "notify_pause Lane 2 ran out.")
@@ -6247,7 +6248,7 @@ async def test_status_report():
         await c._on_status_update({"print_stats": {"print_duration": 1900}}, 0)
     await asyncio.sleep(0.3)
     check("paused: the clock stops, no report",
-          titles() == ["paused"], titles())
+          titles() == ["print paused"], titles())
     STATE["print_stats"] = ps("printing", print_duration=1900)
     c._status["print_stats"]["state"] = "printing"
     await server.handlers["job_state:state_changed"](
@@ -6713,8 +6714,15 @@ async def test_incoming_webhooks():
         check("...from a camera too", "too large" in str(e))
     r = await ep(WebRequest("POST", {"key": hook["key"], "title": "x",
                                      "priority": "max"}))
-    check("a priority whose row is off: not queued, and why",
-          r["queued"] is False and "off" in r["why"], r)
+    check("notifications disabled: not queued, and why",
+          r["queued"] is False
+          and r["why"] == "Not sent: notifications are disabled", r)
+    c.settings["enabled"] = True
+    r = await ep(WebRequest("POST", {"key": hook["key"], "title": "x",
+                                     "priority": "max"}))
+    check("no destination ticked for it: not queued, and why",
+          r["queued"] is False and r["why"] == "Not sent: no destination "
+          "ticked for Incoming (external) notifications", r)
     # Its own picture, as base64 (PNG): sent as the picture, then deleted
     from PIL import Image
     import io as _io
@@ -6943,15 +6951,15 @@ async def test_queue_line():
     # The queue is starting Benchy and hasn't taken it off its list yet
     q.queued_jobs = {"1": Job("Benchy.gcode"), "2": Job("A.gcode"),
                      "3": Job("B.gcode")}
-    check("at start: includes the print that just started",
+    check("at start: the prints waiting after the one that just started",
           c._queue_line("Benchy.gcode", starting=True)
-          == "Print 1/3 remaining in queue (total 3h 00m)",
+          == "2 more prints in queue (total 2h 00m)",
           c._queue_line("Benchy.gcode", starting=True))
     q.queue_state, q.queued_jobs = "ready", {"2": Job("A.gcode"),
                                              "3": Job("B.gcode")}
     check("at start, after the queue took it off: the same",
           c._queue_line("Benchy.gcode", starting=True)
-          == "Print 1/3 remaining in queue (total 3h 00m)")
+          == "2 more prints in queue (total 2h 00m)")
     end = c._queue_line("Benchy.gcode", starting=False)
     check("at the end: what is still queued, its totals, the next job",
           end == "2 prints remaining in queue (Estimated print time: "
@@ -8521,7 +8529,7 @@ async def test_two_fixes():
                               'D"d" H"h" MM"m"') == "1d 3h 12m", "")
     text = c._low_text(it, None)
     check("spool running low: a multiACE backup is its ACE slot",
-          "Quad Replenish is on: ACE 1 slot 2 (X PLA), is an exact match."
+          "Quad Replenish is on: ACE 1 slot 2 (X PLA) is an exact match."
           in text and "Toolhead 1 (X PLA)" not in text.split("\n", 1)[1],
           text)
 
@@ -8541,7 +8549,7 @@ async def test_more_notifications():
     await server.remote["pushraker"](event="complete")
     await asyncio.sleep(0.3)
     check("complete from the print hook", log and log[-1]["title"]
-          == "✅ U1 complete" and "Print time: 1h 30m" in log[-1]["body"],
+          == "✅ U1 print complete" and "Print time: 1h 30m" in log[-1]["body"],
           log and log[-1])
     # A level-1 fault: a warning, with the file while printing
     log.clear()
@@ -9030,7 +9038,7 @@ async def test_template_variants():
     await asyncio.sleep(0.3)
     body = log and log[-1]["body"]
     check("started: queue line, one pause, ETA",
-          body and "Print 1/3 remaining in queue" in body
+          body and "2 more prints in queue (total 2h 00m)" in body
           and "contains a pause" in body and ", ETA " in body, body)
     # The file's pause, one of several
     with open(os.path.join(GCODES, "Two.gcode"), "wb") as f:
@@ -9069,7 +9077,7 @@ async def test_template_variants():
             JobEvent.ERROR, {}, st)
         await asyncio.sleep(0.3)
         check(f"error ending the job ({'coded' if ex else 'message'})",
-              any(e["title"] == "⚠️ U1 Error: error" for e in log),
+              any(e["title"] == "⚠️ U1 error" for e in log),
               [e["title"] for e in log])
     log.clear()
     c._job_done_sent = False
@@ -9278,7 +9286,7 @@ async def test_templates_sending():
     await asyncio.sleep(0.5)
     body = log and log[-1]["body"]
     check("an edited template that fails: the default's text, and why",
-          log and log[-1]["title"] == "▶️ U1 resumed"
+          log and log[-1]["title"] == "▶️ U1 print resumed"
           and body.startswith("Benchy\n")
           and "⚠️ Template error (sent the default): line 2: ZeroDivisionError" in body,
           log and log[-1])

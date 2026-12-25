@@ -1171,9 +1171,9 @@ msgctxt "save.js2.need.enabled"
 msgid "No destinations enabled."
 msgstr ""
 
-#. An error at Save & Apply: notifications are on, but there is no destination. Destinations is a section in the list of tabs.
+#. An error at Save & Apply: notifications are on, but there is no destination.
 msgctxt "save.js2.need.dest"
-msgid "No destinations set up: add one under Destinations."
+msgid "Not saved. Add a destination first."
 msgstr ""
 
 #. In red under a number's box: {low} and {high} are the smallest and largest it can be.
@@ -1323,9 +1323,14 @@ msgctxt "save.js2.done.except"
 msgid "Settings saved and applied, except the above."
 msgstr ""
 
+#. Save & Apply's window, a red line under "Settings saved and applied.": a destination that isn't completely filled in. {destination} is its name.
+msgctxt "save.js2.dest.unfinished"
+msgid "{destination}: not finished, nothing is sent there."
+msgstr ""
+
 #. Save & Apply's window, a red line about another printer ({printer}): something in the lines above failed.
 msgctxt "save.js2.again"
-msgid "{printer}: what failed above isn't waiting any more. Do it again on {printer}'s page."
+msgid "{printer}: not everything was saved. Make the change again on {printer}'s page."
 msgstr ""
 
 #. Save & Apply's window with several printers, a red line: {printer}'s settings couldn't be saved. {error} is why.
@@ -1509,8 +1514,8 @@ msgstr ""
 
 #. The window at Save & Apply that names what will be removed: heading above the names of {n} maintenance reminders.
 msgctxt "save.js2.warn.maint"
-msgid "Maintenance reminder deleted"
-msgid_plural "Maintenance reminders deleted"
+msgid "Delete maintenance reminder"
+msgid_plural "Delete maintenance reminders"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -3523,6 +3528,16 @@ msgctxt "gen.incoming.configure"
 msgid "Configure notification"
 msgstr ""
 
+#. A printer's General tab, in red under Incoming webhooks, while the notification Incoming (external) notifications goes to no destination. A link, "Choose", comes after it.
+msgctxt "gen.incoming.unsent"
+msgid "Not sent: no destination ticked for Incoming notifications."
+msgstr ""
+
+#. A printer's General tab: the link after "Not sent: no destination ticked for Incoming notifications." It opens the list of notifications.
+msgctxt "gen.incoming.choose"
+msgid "Choose"
+msgstr ""
+
 #. A printer's General tab: section heading: the macros (small programs) Pushraker adds to the printer.
 msgctxt "gen.macros"
 msgid "Macros"
@@ -3531,6 +3546,16 @@ msgstr ""
 #. A printer's General tab: small link to the guide, beside the Macros heading.
 msgctxt "gen.macros.more"
 msgid "Learn more"
+msgstr ""
+
+#. A printer's General tab, Macros, once they are added: what is left for the user to do. The words in capitals are names: don't translate them. A link, "Guide", comes after it.
+msgctxt "gen.macros.call"
+msgid "Now add _PUSHRAKER_PRINT_END to your PRINT_END macro, and _PUSHRAKER_CANCEL_PRINT to CANCEL_PRINT."
+msgstr ""
+
+#. A printer's General tab, Macros: the link after "Now add _PUSHRAKER_PRINT_END…".
+msgctxt "gen.macros.call.guide"
+msgid "Guide"
 msgstr ""
 
 #. A printer's General tab, Macros: a check box.
@@ -4233,9 +4258,9 @@ msgctxt "edit.remind.60"
 msgid "every hour"
 msgstr ""
 
-#. The notification editor, in red above its buttons, when this notification isn't sent anywhere.
+#. The notification editor, in red above its buttons, when this notification isn't sent anywhere. "Send to" is the column of destinations in the list of notifications.
 msgctxt "edit.off_note"
-msgid "This notification is not enabled."
+msgid "Not sent: no destination ticked in Send to."
 msgstr ""
 
 #. The notification editor, above its buttons, for one of Pushraker's own notifications.
@@ -5839,9 +5864,9 @@ msgctxt "backup.out.title"
 msgid "Back up settings"
 msgstr ""
 
-#. The box "Back up settings": a note. Save & Apply is the green button at the bottom of the page.
+#. The box "Back up settings": a note, shown while the page has unsaved changes.
 msgctxt "backup.out.saved"
-msgid "The last saved settings: Save & Apply first to include changes on this page."
+msgid "Unsaved changes aren't included."
 msgstr ""
 
 #. The box "Back up settings", when it goes by email: label of the box for the address.
@@ -6688,9 +6713,9 @@ msgctxt "setup.add.title"
 msgid "Adding printer {name}"
 msgstr ""
 
-#. The questions asked when a printer is added: macros are small programs on the printer. {printer} is the printer's model, or "This printer".
+#. The questions asked when a printer is added: macros are small programs on the printer. Parks: moves out of the way when a print ends. {printer} is the printer's model, or "This printer" (setup.add.this_printer).
 msgctxt "setup.add.macros"
-msgid "{printer} requires added macros to take a picture of completed or cancelled prints. Printer may restart."
+msgid "Pushraker can add macros to {printer}, for a picture before the print head parks. Printer may restart."
 msgstr ""
 
 #. The questions asked when a printer is added: in place of the printer's model when it isn't known, at the start of "… requires added macros".
@@ -6801,6 +6826,11 @@ msgstr ""
 #. Setting up a printer, a console line: Pushraker's macros (small printer scripts) were put on the printer.
 msgctxt "setup.js2.macros.added"
 msgid "Macros added"
+msgstr ""
+
+#. Setting up a printer, a console line after "Macros added": what is left for the user to do. The words in capitals are names: don't translate them.
+msgctxt "setup.js2.macros.call"
+msgid "Now add _PUSHRAKER_PRINT_END to your PRINT_END macro, and _PUSHRAKER_CANCEL_PRINT to CANCEL_PRINT."
 msgstr ""
 
 #. Setting up a printer, a console line: adding the macros failed. {error} is why.
@@ -8251,9 +8281,9 @@ msgctxt "home.agree.bye"
 msgid "You can close this tab."
 msgstr ""
 
-#. Standalone, Pushraker › Tailscale tab: the state line. Step 2 is in the numbered list below it.
+#. Standalone, Pushraker › Tailscale tab: the state line while Pushraker can't reach Tailscale. The steps are in the numbered list below it.
 msgctxt "home.ts.status.none"
-msgid "Pushraker can't reach Tailscale on this computer: run the command in step 2."
+msgid "Install Tailscale (step 1), then run the command in step 2."
 msgstr ""
 
 #. Standalone, Pushraker › Tailscale tab: the state line when Tailscale reports a problem. {error} is Tailscale's own words.
@@ -8608,9 +8638,9 @@ msgctxt "home.restore.bad"
 msgid "⚠️ Can't open {file}: {error}"
 msgstr ""
 
-#. Standalone, Restore… before the first printer: the backup holds no printer that can be added. {file} is its name. Backup & Reset is a section of the General tab.
+#. Standalone, Restore… before the first printer: the backup holds no printer that can be added. {file} is its name. Pushraker › General is a tab.
 msgctxt "home.restore.empty"
-msgid "⚠️ {file} has no printer to add: add a printer first, then restore on its page (Backup & Reset)."
+msgid "⚠️ {file} has no printer in it. Add a printer first, then restore under Pushraker › General."
 msgstr ""
 
 #. Standalone, Restore… before the first printer: every printer in the backup was left out.
@@ -9954,7 +9984,7 @@ msgstr ""
 
 #. Default text of the notification "Print cancelled": its title. {name} is the printer's name.
 msgctxt "srv.tpl.cancelled.title"
-msgid "🚫 {name} cancelled"
+msgid "🚫 {name} print cancelled"
 msgstr ""
 
 #. Default text of the notification "Print cancelled": the fault the print was cancelled after. {fault} is the printer's text for it.
@@ -10094,7 +10124,7 @@ msgstr ""
 
 #. Default text of the notification "Print complete": its title. {name} is the printer's name.
 msgctxt "srv.tpl.complete.title"
-msgid "✅ {name} complete"
+msgid "✅ {name} print complete"
 msgstr ""
 
 #. Default text of the notification "Print complete": the object just finished. {object} is its name.
@@ -10266,6 +10296,11 @@ msgctxt "srv.tpl.error.title"
 msgid "⚠️ {name} Error: {kind}"
 msgstr ""
 
+#. Default text of the notification "Error": its title when nothing more is known about the error. {name} is the printer's name.
+msgctxt "srv.tpl.error.title_plain"
+msgid "⚠️ {name} error"
+msgstr ""
+
 #. Default text of the notification "Error": {time} is a length of time (12m).
 msgctxt "srv.tpl.error.ended_ago"
 msgid "Ended {time} ago, while Pushraker couldn't reach the printer."
@@ -10350,17 +10385,17 @@ msgstr ""
 
 #. Default text of the notification "Spool running low": Quad Replenish is a feature's name: the printer goes on with another spool. {spool} is that spool.
 msgctxt "srv.tpl.filament_low.quad_match"
-msgid "Quad Replenish is on: {spool}, is an exact match."
+msgid "Quad Replenish is on: {spool} is an exact match."
 msgstr ""
 
 #. Default text of the notification "Spool running low": Refill: the printer goes on with another spool, {spool}. {match} is one of the texts "an exact match" and "an inexact match…".
 msgctxt "srv.tpl.filament_low.refill_left"
-msgid "Refill is on: {spool}, {grams} g left, is {match}."
+msgid "Refill is on. Next: {spool}, {grams} g left, {match}."
 msgstr ""
 
 #. Default text of the notification "Spool running low": the same when it isn't known how much is left on that spool.
 msgctxt "srv.tpl.filament_low.refill_unknown"
-msgid "Refill is on: {spool}, amount left unknown, is {match}."
+msgid "Refill is on. Next: {spool}, amount left unknown, {match}."
 msgstr ""
 
 #. Default text of the notification "Spool running low": {match} in "Refill is on: …".
@@ -10482,17 +10517,17 @@ msgstr ""
 
 #. Default text of the notification "Not enough filament": Quad Replenish is a feature's name: the printer goes on with another spool. {spool} is that spool.
 msgctxt "srv.tpl.filament_short.quad_match"
-msgid "Quad Replenish is on: {spool}, is an exact match."
+msgid "Quad Replenish is on: {spool} is an exact match."
 msgstr ""
 
 #. Default text of the notification "Not enough filament": Refill: the printer goes on with another spool, {spool}. {match} is one of the texts "an exact match" and "an inexact match…".
 msgctxt "srv.tpl.filament_short.refill_left"
-msgid "Refill is on: {spool}, {grams} g left, is {match}."
+msgid "Refill is on. Next: {spool}, {grams} g left, {match}."
 msgstr ""
 
 #. Default text of the notification "Not enough filament": the same when it isn't known how much is left on that spool.
 msgctxt "srv.tpl.filament_short.refill_unknown"
-msgid "Refill is on: {spool}, amount left unknown, is {match}."
+msgid "Refill is on. Next: {spool}, amount left unknown, {match}."
 msgstr ""
 
 #. Default text of the notification "Not enough filament": {match} in "Refill is on: …".
@@ -10612,7 +10647,7 @@ msgstr ""
 
 #. Default text of the notification "Print paused": its title. {name} is the printer's name.
 msgctxt "srv.tpl.paused.title"
-msgid "⏸️ {name} paused"
+msgid "⏸️ {name} print paused"
 msgstr ""
 
 #. Default text of the notification "Print paused": each of {which}, {where} and {why} is empty or one of the three texts after this one, with a space before it.
@@ -10814,7 +10849,7 @@ msgstr ""
 
 #. Default text of the notification "Print resumed": its title. {name} is the printer's name.
 msgctxt "srv.tpl.resumed.title"
-msgid "▶️ {name} resumed"
+msgid "▶️ {name} print resumed"
 msgstr ""
 
 #. Default text of the notification "Print resumed": print time left (2h 05m) and the clock time it should end (21:52). ~ means about.
@@ -10832,9 +10867,9 @@ msgctxt "srv.tpl.resumed.next_pause"
 msgid "Next planned pause: ~{time}"
 msgstr ""
 
-#. Default text of the notification "Klipper shutdown": its title. {name} is the printer's name; its firmware stopped.
+#. Default text of the notification "Klipper shutdown": its title. {name} is the printer's name. Klipper is the printer's firmware: don't translate.
 msgctxt "srv.tpl.shutdown.title"
-msgid "🛑 {name} Error: shutdown"
+msgid "🛑 {name} stopped: Klipper shut down"
 msgstr ""
 
 #. Default text of the notification "Spool in MMU ran out" (a multi-spool unit): its title. {name} is the printer's name. MMU is a multi-spool unit.
@@ -10934,7 +10969,7 @@ msgstr ""
 
 #. Default text of the notification "Print started": its title. {name} is the printer's name.
 msgctxt "srv.tpl.started.title"
-msgid "▶️ {name} started"
+msgid "▶️ {name} print started"
 msgstr ""
 
 #. Default text of the notification "Print started": {time} is a length of time (2h 05m), {eta} the clock time it should end (21:52).
@@ -10952,15 +10987,17 @@ msgctxt "srv.tpl.started.first_layer"
 msgid "ETA to start of first layer ~{time}"
 msgstr ""
 
-#. Default text of the notification "Print started": the first of {count} prints in the printer's queue, {time} for all of them.
+#. Default text of the notification "Print started": in brackets after "3 more prints in queue": how long those prints take together.
 msgctxt "srv.tpl.started.queue_total"
-msgid "Print 1/{count} remaining in queue (total {time})"
+msgid "total {time}"
 msgstr ""
 
-#. Default text of the notification "Print started": the first of {count} prints in the printer's queue.
+#. Default text of the notification "Print started": how many prints wait in the printer's queue after this one.
 msgctxt "srv.tpl.started.queue"
-msgid "Print 1/{count} remaining in queue"
-msgstr ""
+msgid "{n} more print in queue"
+msgid_plural "{n} more prints in queue"
+msgstr[0] ""
+msgstr[1] ""
 
 #. Default text of the notification "Print started": pauses written into the file; the layers may follow in brackets.
 msgctxt "srv.tpl.started.pauses"
@@ -11556,6 +11593,11 @@ msgctxt "srv.host.macros.added"
 msgid "Macros added"
 msgstr ""
 
+#. Standalone, a line of the console while a printer is added, after the macros were added: what is left for the user to do. The words in capitals are names: don't translate them.
+msgctxt "srv.host.macros.call"
+msgid "Now add _PUSHRAKER_PRINT_END to your PRINT_END macro, and _PUSHRAKER_CANCEL_PRINT to CANCEL_PRINT."
+msgstr ""
+
 #. Standalone, a line of the console while a printer is added: macros are small Klipper programs. {error} is the reason.
 msgctxt "srv.host.macros.failed"
 msgid "Macros not added: {error}"
@@ -11868,9 +11910,9 @@ msgctxt "srv.host.probe.name"
 msgid "Unknown name: use the IP address"
 msgstr ""
 
-#. Standalone, Add a printer: what is at an address: red text: something is there, but it isn't a printer's program.
+#. Standalone, Add a printer: nothing answers at the address typed in. Also why a printer isn't connected.
 msgctxt "srv.host.probe.refused"
-msgid "Connection refused"
+msgid "No printer answered at this address."
 msgstr ""
 
 #. Standalone, Add a printer: what is at an address: red text. Moonraker is a program on the printer.
@@ -12220,7 +12262,7 @@ msgstr ""
 
 #. Shown when settings can't be saved (settings pages): a destination was changed to another service or server.
 msgctxt "srv.set.dest.secret_other"
-msgid "The saved token or password was entered for another service or server. Enter the one for this one."
+msgid "The server changed. Enter its token or password."
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages).
@@ -16626,6 +16668,7 @@ msgstr ""
 #. The ? beside a notification's Priority. {names}: services, separated by commas.
 msgctxt "edit.js1.prio.none"
 msgid "{names}: priorities make no difference."
+msgstr ""
 
 #. A button of a notification: opens a page of Pushraker's own with one button that stops the notifications about the print that is running.
 msgctxt "srv.set.title.mute"
