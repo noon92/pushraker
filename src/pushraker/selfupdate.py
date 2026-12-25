@@ -149,7 +149,7 @@ def load_auto(folder: str) -> None:
         log.warning("[pushraker] update to %s: it didn't start, so the "
                     "version before is back: %s", *failed)
     elif tried[0] and tried[0] != __version__:
-        if _loader_state() == "failed":
+        if _update_state()[0] == "failed":
             _undone = tried[0]
         else:
             forget_tried()      # (it never got as far as a start)
@@ -191,19 +191,6 @@ def forget_tried() -> None:
         os.remove(tried_file)
     except OSError:
         pass
-
-
-def _loader_state() -> str:
-    """How the installer's last update went, as its loader keeps it
-    (install/install.py, LOADER): "failed", the version before is back."""
-    folder = installer_dir()
-    if not folder:
-        return ""
-    try:
-        with open(os.path.join(folder, "update-state")) as f:
-            return f.read(20).strip()
-    except (OSError, ValueError):
-        return ""
 
 
 def taken_back() -> Tuple[str, str]:
@@ -493,6 +480,9 @@ def _not_updated() -> Tuple[str, str]:
     """The version the last update was to and why it didn't work, or two
     empty texts."""
     if _installer is None and _undone:
+        _word, _version, why = _update_state()
+        if why:
+            return _undone, why
         version, out = _undone, os.path.join(installer_dir(), "update.log")
         code = 1
     elif _installer is None or not _installer.poll():

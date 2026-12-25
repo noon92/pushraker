@@ -219,6 +219,15 @@ async def test_taken_back():
               and "running.." not in got[0], got)
         got = await started()
         check("...once: not at the next start", got == [], got)
+        # As the loader itself writes it: the version and why on lines of
+        # their own
+        with open(os.path.join(data, "update_tried"), "w") as f:
+            f.write("0.5.1 security\n")
+        state("failed\n0.5.1\nImportError: no module named 'x'\n")
+        got = await started()
+        check("...with the loader's own reason", len(got) == 1 and
+              "so 0.5.0 is back: ImportError: no module named 'x'"
+              in got[0], got)
         # One that never got as far as a start (its download failed)
         state("")
         with open(os.path.join(data, "update_tried"), "w") as f:
