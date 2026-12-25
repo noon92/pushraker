@@ -102,11 +102,13 @@ class World:
         self.was = {(m, k): getattr(m, k) for m, k in (
             (ap, "HTTP_PORT"), (scan, "ANYCUBIC_PORT"), (cm, "INFO_EVERY"),
             (cm, "INFO_PRINTING"), (cm, "UNITS_EVERY"), (cm, "GONE"),
-            (cm, "LEAVE"), (cm, "SILENT"), (cm, "SHORT"),
+            (cm, "LEAVE"), (cm, "SILENT"), (cm, "LEAVE_MAX"),
+            (cm, "TAKEN_MAX"), (cm, "STEADY"), (cm, "NEVER_MAX"),
             (comp, "PAUSE_SNAPSHOT_DELAY"))}
         cm.INFO_EVERY = cm.INFO_PRINTING = .4
         cm.UNITS_EVERY, cm.GONE, cm.LEAVE, cm.SILENT = 1., 1.2, .8, 6.
-        cm.SHORT = .5
+        cm.LEAVE_MAX = cm.TAKEN_MAX = cm.NEVER_MAX = 3.
+        cm.STEADY = 20.
         comp.PAUSE_SNAPSHOT_DELAY = .2
         await self.k.on()
         ap.HTTP_PORT = scan.ANYCUBIC_PORT = self.k.port
@@ -622,6 +624,116 @@ async def test_connection(tmp):
         left = [f for f in os.listdir(tempfile.gettempdir())
                 if f.endswith(".pem")]
         check("...which isn't left on disk", not left, left)
+
+
+async def test_slicer_first(tmp):
+    print("another program takes the printer's one place")
+    async with World(tmp) as w:
+        await w.start()
+        await asyncio.sleep(.5)
+        k, c = w.k, w.c
+        await w.print_on()
+        await w.told("started", "first layer started")
+        # The printer gives its place to whoever comes last. The slicer
+        # comes back each time it loses its place
+        cm.TAKEN_MAX = 60.
+        k.newest = True
+        at, n = [], len(k.logins)
+        began = time.monotonic()
+
+        async def slicer():
+            while time.monotonic() - began < 12:
+                if k.clients:
+                    if len(k.logins) > n + len(at):
+                        at.append(time.monotonic() - began)
+                    k.drop()
+                await asyncio.sleep(.1)
+        fight = asyncio.ensure_future(slicer())
+        await until(lambda: "seems to have the printer" in c.last_error, 6)
+        check("its page says that another program has the printer",
+              "seems to have the printer" in c.last_error, c.last_error)
+        k.step("printing", progress=60, curr_layer=60)
+        k.step("finished", progress=100, print_time=2)
+        await fight
+        gaps = [b - a for a, b in zip([0.] + at, at)]
+        # (.8, 1.6, 3.2, 6.4 s here: 1, 2, 4, 8 minutes)
+        check("longer and longer waits, however long each connection "
+              "lasted", 2 <= len(at) <= 4 and all(
+                  b > a * 1.4 for a, b in zip(gaps, gaps[1:])), gaps)
+        await until(c.connected.is_set, 20)
+        check("the print that ended meanwhile: Print complete, once",
+              await w.told("complete"), w.last)
+        check("counted for the diagnostics", c.trouble.get("taken", 0) >= 3
+              and not c.last_error, (c.trouble, c.last_error))
+        await w.print_on("two.gcode")
+        await w.told("started", "first layer started")
+        k.drop()
+        await until(lambda: not c.connected.is_set(), 3)
+        k.step("stoped", "stop", 10601)
+        k.last = None
+        await until(c.connected.is_set, 40)
+        check("...and one of which the printer says nothing: nothing",
+              await w.told(after=2.5), w.last)
+        # The network is gone, not taken: back at once
+        cm.LEAVE = 30.
+        await until(c.connected.is_set, 5)
+        await k.off()
+        await asyncio.sleep(1.5)
+        await k.on()
+        check("a network that was gone: connected again without a wait",
+              await until(c.connected.is_set, 10), c.last_error)
+
+
+async def test_certificate(tmp):
+    print("a printer that wants a certificate it doesn't give out")
+    diag.RECORD = .1
+
+    async def tries(c):
+        from pushraker import lowprio
+        _n, data = await diag.collect(c, {}, "0", "Kobra", lowprio.run,
+                                      lambda *a: None)
+        return json.loads(zipfile.ZipFile(io.BytesIO(data)).read(
+            "state.json"))
+    async with World(tmp, model_id="20030", name="Anycubic Kobra X") as w:
+        k = w.k
+        await w.start()
+        c = w.c
+        await k.off()
+        k.needs_cert = "maker"
+        await k.on()
+        await until(lambda: "asks for a certificate" in c.last_error, 15)
+        check("said in plain words, only what is known", "only Anycubic's own programs" in
+              c.last_error and "Slicer" not in c.last_error, c.last_error)
+        n = len(k.logins)
+        await asyncio.sleep(4.)
+        check("tried less and less often", len(k.logins) - n <= 3,
+              len(k.logins) - n)
+        s = await tries(c)
+        check("the diagnostics say so", s["last_try"][-1]["result"] ==
+              "certificate" and [t["with_certificate"] for t in
+                                 s["last_try"]][:2] == [False, True]
+              and s["trouble"].get("certificate"), (s["last_try"],
+                                                    s["trouble"]))
+        await k.off()
+        k.needs_cert, k.hang_up = False, True
+        await k.on()
+        await until(lambda: "before the login" in c.last_error, 15)
+        check("one that hangs up without a word: both reasons it can have",
+              "Slicer Next" in c.last_error and "only Anycubic's own" in
+              c.last_error, c.last_error)
+        s = await tries(c)
+        check("...told apart in the diagnostics", [
+            t["result"] for t in s["last_try"]] == [
+                "dropped", "dropped", "open"], s["last_try"])
+        k.hang_up = False
+        k.limit = 0
+        await until(lambda: "no more connections" in c.last_error, 15)
+        check("one that is full: close the slicer", "close Anycubic Slicer "
+              "Next" in c.last_error and c.trouble.get("limit"),
+              (c.last_error, c.trouble))
+        k.limit = None
+        check("a place again: connected", await until(
+            c.connected.is_set, 15), c.last_error)
 
 
 async def test_untrusted(tmp):

@@ -15,8 +15,10 @@ import base64
 import hashlib
 import json
 import os
+import socket
 import ssl
 import subprocess
+import threading
 import urllib.parse
 
 TOKEN = "0123456789abcdefFEDCBA9876543210"
@@ -48,12 +50,44 @@ def encrypt(text):
         capture_output=True, check=True).stdout).decode()
 
 
+class Strict:
+    """A broker that takes nobody's certificate, and says so as OpenSSL
+    does before it hangs up (asyncio's servers hang up without a word)."""
+
+    def __init__(self, port, ctx):
+        self.ctx = ctx
+        self.sockets = [socket.create_server((HOST, port))]
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        while True:
+            try:
+                s, _ = self.sockets[0].accept()
+            except OSError:
+                return
+            s.settimeout(3)
+            try:
+                self.ctx.wrap_socket(s, server_side=True).close()
+            except OSError:
+                pass
+            s.close()
+
+    def close(self):
+        try:
+            self.sockets[0].shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        self.sockets[0].close()
+
+
 class Kobra:
     def __init__(self, folder, model_id="20025", name="Anycubic Kobra S1",
                  ace=1):
         self.folder, self.model_id, self.name = folder, model_id, name
         self.lan, self.limit = True, None       # connections it takes
-        self.needs_cert = False
+        self.needs_cert = False     # "maker": one that it doesn't give out
+        self.hang_up = False        # ends a connection before its login
+        self.newest = False         # one place: whoever comes last has it
         self.pieces = 1             # its HTTP answers come in so many
         self.kick = False           # ends every connection at once
         self.serial = SERIAL
@@ -97,9 +131,14 @@ class Kobra:
         ctx.load_cert_chain(*certificate(self.folder))
         if self.needs_cert:
             ctx.verify_mode = ssl.CERT_REQUIRED
-            ctx.load_verify_locations(certificate(self.folder, "client")[0])
-        self.broker = await asyncio.start_server(self._mqtt, HOST, self.mqtt,
-                                                 ssl=ctx)
+            ctx.load_verify_locations(certificate(
+                self.folder, "maker" if self.needs_cert == "maker"
+                else "client")[0])
+        if self.needs_cert == "maker":
+            self.broker = Strict(self.mqtt, ctx)
+        else:
+            self.broker = await asyncio.start_server(
+                self._mqtt, HOST, self.mqtt, ssl=ctx)
         self.mqtt = self.broker.sockets[0].getsockname()[1]
 
     async def off(self):
@@ -197,6 +236,9 @@ class Kobra:
             return b[at + 2:at + 2 + n], at + 2 + n
         try:
             _kind, b = await packet()
+            if self.hang_up:
+                w.transport.abort()
+                return
             _who, at = part(b, 10)
             user, at = part(b, at)
             word, at = part(b, at)
@@ -207,6 +249,8 @@ class Kobra:
             await w.drain()
             if not ok:
                 return
+            if self.newest:
+                self.drop()
             self.clients.append(w)
             if self.kick:
                 await asyncio.sleep(.2)

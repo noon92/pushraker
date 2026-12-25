@@ -126,6 +126,10 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
         "family": client.family, "firmware": client.info.get("version"),
         "connected": client.connected.is_set(),
         "last_error": client.last_error, "trouble": client.trouble,
+        # (each login of the last try: "certificate" the printer wants
+        # another certificate, "login" it refused the login, "dropped" it
+        # hung up without a word)
+        "last_try": client.tries,
         "printer_certificate_used": client.cert_used,
         "info": client.info, "temperatures": client.temps,
         "fans": client.fans, "fitted": client.fitted,
