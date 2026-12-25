@@ -10187,7 +10187,7 @@ window.Restore = {
             // (⚠️ and ✓ stay out of the texts: the end looks for ⚠️)
             say(T('backup.js2.say.dest'));
             try {
-                const r = await bkApi(bkMe(), { how: 'apply', destinations: rd.destinations });
+                const r = await bkApi(bkMe(), { how: 'apply', destinations: rd.destinations, both: chosen.some(c => c.parts.length) });
                 ids = r.ids || null;
                 say('✓ ' + T('backup.js2.say.dest.done'), ...(r.notes || []));
             } catch (e) { say('⚠️ ' + T('backup.js2.say.dest.failed', { error: e.message })); }
@@ -10248,7 +10248,7 @@ window.Restore = {
             if (!t || !parts.length) continue;
             say(T('backup.js2.say.printer', { printer: t.name }));
             try {
-                const r = await bkApi(t.id, { how: 'apply', printer: p, parts, ids, known: (rd.destinations || []).map(d => ({ id: d.id, name: d.name, type: d.type })) });
+                const r = await bkApi(t.id, { how: 'apply', printer: p, parts, ids, both: !!want.dest, known: (rd.destinations || []).map(d => ({ id: d.id, name: d.name, type: d.type })) });
                 say('✓ ' + T('backup.js2.say.printer.done', { printer: t.name, parts: parts.map(bkPart).join(', '), from: p.name }), ...(r.notes || []));
             } catch (e) { say('⚠️ ' + T('backup.js2.say.printer.failed', { printer: t.name, error: e.message })); }
         }

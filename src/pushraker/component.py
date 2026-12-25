@@ -3907,7 +3907,7 @@ class PushNotifications:
                 notes = await self._apply_backup(
                     args.get("printer"), args.get("parts") or [],
                     args.get("destinations"), args.get("ids"),
-                    args.get("known"), ids)
+                    args.get("known"), ids, bool(args.get("both")))
                 # ids: each of the backup's destinations, as it is here
                 # now (the page passes it on with each printer)
                 return {"notes": notes, "ids": ids}
@@ -5421,8 +5421,8 @@ class PushNotifications:
 
     async def _apply_backup(self, printer: Any, parts: Any, dests: Any,
                             ids: Any = None, known: Any = None,
-                            mapped: Optional[Dict[str, str]] = None
-                            ) -> List[str]:
+                            mapped: Optional[Dict[str, str]] = None,
+                            both: bool = False) -> List[str]:
         """Restore now (no Save & Apply): the chosen parts of one printer
         from a backup file onto this one, and/or the destinations. Tokens
         and passwords stay the ones here; a restored destination with
@@ -5432,7 +5432,10 @@ class PushNotifications:
         notifications and channels follow: by `ids` ({the backup's id:
         the id here}, from restoring the destinations just before), or
         worked out from `known`, the backup's destinations. mapped: told
-        the ids, for the page to pass on."""
+        the ids, for the page to pass on. both: the destinations and, in a
+        call after that, a printer's settings with its topics and
+        recipients: a destination that only lacks one is said by the
+        second, if it still does."""
         assert self.store is not None
         off: Dict[str, str] = {}    # destinations switched off (_restored)
         all_off = False
@@ -5458,6 +5461,9 @@ class PushNotifications:
                 restored.update(str(x.get("id")) for x in
                                 made.get("destinations") or []
                                 if isinstance(x, dict))
+            elif both and isinstance(ids, dict):
+                restored.update(str(x) for x in ids.values())
+            if dests is not None:
                 made["destinations"] = [
                     dict(x, enabled=False) if isinstance(x, dict)
                     and str(x.get("name") or x.get("id")).lower() in off
@@ -5511,7 +5517,9 @@ class PushNotifications:
         # but a secret to enter, named as it is
         probs = [x for x in (self.settings or {}).get("destinations") or []
                  if x.get("problem") and str(x.get("id")) in restored
-                 and str(x.get("name") or x.get("id")).lower() not in off]
+                 and str(x.get("name") or x.get("id")).lower() not in off
+                 and (bool(x.get("problem_missing")) if dests is None
+                      else not (both and x.get("problem_missing")))]
         # (a token, password or webhook URL to enter: the window said a
         # backup never holds one, and each is marked on the page; no line)
         wrong = [f"{x.get('name') or x.get('id')} ({x['problem']})"

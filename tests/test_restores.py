@@ -134,6 +134,37 @@ async def test_dnd():
                                   + good))
 
 
+async def test_two_steps():
+    print("Destinations restored, then a printer with its topic")
+    topic = {"dest_channels": {"d1": "tank-topic"}}
+    old = await install({"enabled": True, "destinations": [
+        dict(PHONE, topic="")], **topic})
+    data = (await ask(old, how="export", parts=["general", "stock"],
+                      destinations=True))
+    dests, printer = data["destinations"], data["printer"]
+
+    async def both(printer, **kw):
+        c = await install()
+        await c._save({"enabled": True, "destinations": [
+            dict(PHONE, id="x", name="Other")]})
+        a = await ask(c, how="apply", destinations=dests, **kw)
+        b = await ask(c, how="apply", printer=printer,
+                      parts=["general", "stock"], ids=a["ids"],
+                      known=[{k: d[k] for k in ("id", "name", "type")}
+                             for d in dests], **kw)
+        d = next(d for d in c.settings["destinations"]
+                 if d["name"] == "Phone")
+        return a["notes"], b["notes"], d.get("problem")
+    a, b, problem = await both(printer, both=True)
+    check("its topic comes with the printer: nothing said to be missing",
+          (a, b, problem) == ([], [], None), (a, b, problem))
+    without = json.loads(json.dumps(printer))
+    without["settings"]["dest_channels"] = {}
+    a, b, problem = await both(without, both=True)
+    check("it isn't in the backup: said once, after the printer",
+          a == [] and len(b) == 1 and "Phone" in b[0] and problem,
+          (a, b, problem))
+
 
 
 
@@ -145,6 +176,7 @@ async def main():
         test_numbers()
         await test_mute_codes()
         await test_dnd()
+        await test_two_steps()
     finally:
         shutil.rmtree(tp.WORK, ignore_errors=True)
 
