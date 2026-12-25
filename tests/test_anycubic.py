@@ -685,7 +685,8 @@ async def test_connection(tmp):
               await until(c.connected.is_set, 20) and c.cert_used,
               c.last_error)
         left = [f for f in os.listdir(tempfile.gettempdir())
-                if f.endswith(".pem")]
+                # (certifi's own list of authorities, on Python 3.9)
+                if f.endswith(".pem") and not f.endswith("cacert.pem")]
         check("...which isn't left on disk", not left, left)
 
 
