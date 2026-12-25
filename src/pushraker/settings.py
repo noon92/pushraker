@@ -15,12 +15,14 @@ file manager never serves it), as Moonraker does with its own secrets.
 
 from __future__ import annotations
 import configparser
+import errno
 import io
 import ipaddress
 import json
 import logging
 import os
 import re
+import threading
 import urllib.error
 import urllib.request
 from typing import (Any, Callable, Dict, List, Optional, Sequence, Set,
@@ -1768,7 +1770,120 @@ def _check_scopes(d: Dict[str, Any]) -> None:
         d["email_password"] = d["email_password_for"] = ""
 
 
-class DestinationStore:
+# A settings file and its secrets end with this line, and say so at their
+# top: one that says it and has no such line was cut short (a power cut, a
+# full disk). A file from an older version, or typed by hand, doesn't say
+# it; to an older version both are comments
+FILE_END = "# end"
+FILE_TOP = ('# The last line of this file is "# end". Without it, the file '
+            "counts as cut",
+            "# short, and Pushraker uses the last settings that worked.")
+# The copy of the last settings that worked, beside each file
+LAST = ".last"
+_last_lock = threading.Lock()
+
+
+class _Files:
+    """A settings file and its secrets as they are read: one that comes
+    back empty, cut short or with NUL bytes in it (what a power cut can
+    leave) is the last one that worked, never a new install's."""
+    settings_path: str
+    secrets_path: str
+    # The damaged files at the last load: name -> whether the last one that
+    # worked was there to use in its place
+    damaged: Dict[str, bool] = {}
+    # (path -> its bytes when it last was as it should be)
+    _worked: Dict[str, bytes] = {}
+    _seen: Any = None
+    _kept: Any = None
+
+    @staticmethod
+    def _bytes(path: str) -> Optional[bytes]:
+        """_read_bytes, None when there is no such file."""
+        raw = _read_bytes(path)
+        return raw if raw or os.path.exists(path) else None
+
+    def _is_damaged(self, path: str, raw: Optional[bytes]) -> bool:
+        if raw is None:
+            return False        # (none, or deleted: a new install)
+        if b"\0" in raw and raw[:2] not in (b"\xff\xfe", b"\xfe\xff"):
+            return True
+        text = _decode(raw, "replace").strip()
+        if not text:
+            # Empty: Pushraker never writes that. With nothing beside it
+            # there is nothing to lose: a new install
+            return bool(self._worked.get(path) or self._bytes(path + LAST)
+                        or self._bytes(self.secrets_path
+                                       if path == self.settings_path
+                                       else self.settings_path))
+        if FILE_TOP[0].startswith(text):
+            return True         # (cut within its first line)
+        return text.startswith(FILE_TOP[0]) and not any(
+            ln.strip() == FILE_END for ln in text.split("\n"))
+
+    def _read(self) -> Tuple[bytes, bytes, bytes, bytes]:
+        """The settings and the secrets as they are used, then as they are
+        in the files. OSError: _read_bytes."""
+        used, there = [], []
+        damaged: Dict[str, bool] = {}
+        for path in (self.settings_path, self.secrets_path):
+            raw = self._bytes(path)
+            there.append(raw or b"")
+            if self._is_damaged(path, raw):
+                last = self._worked.get(path) or self._bytes(path + LAST)
+                if last and self._is_damaged(path, last):
+                    last = None
+                damaged[os.path.basename(path)] = bool(last)
+                raw = last or raw
+            used.append(raw or b"")
+        if damaged != self.damaged:
+            for name, last in damaged.items():
+                # (told of by the component, once it can send)
+                logging.warning("[pushraker] %s is damaged: %s", name,
+                                "the last one that worked is used" if last
+                                else "read as far as it can be")
+        self.damaged = damaged
+        if not damaged:
+            self._worked = {self.settings_path: used[0],
+                            self.secrets_path: used[1]}
+        return used[0], used[1], there[0], there[1]
+
+    def damage(self) -> Dict[str, bool]:
+        """damaged, standalone the shared destinations' files too."""
+        shared = getattr(self, "shared", None)
+        return dict(shared.damaged if shared else {}, **self.damaged)
+
+    def keep_last(self) -> None:
+        """The files copied as the last ones that worked, once they have
+        been the same for two looks: a power cut just after a save can
+        damage what was written then, and leaves the copy from before.
+        For a thread; nothing is done when nothing changed."""
+        if getattr(self, "shared", None) is not None:
+            self.shared.keep_last()     # type: ignore[attr-defined]
+        paths = (self.settings_path, self.secrets_path)
+        stamp = Store._stamp_of(paths)
+        if stamp == self._kept or stamp[0] is None:
+            return
+        if stamp != self._seen:
+            self._seen = stamp
+            return
+        self._kept = stamp
+        with _last_lock:
+            raws = [self._bytes(p) for p in paths]
+            if any(self._is_damaged(p, r) for p, r in zip(paths, raws)):
+                return
+            for path, raw, mode in ((paths[1], raws[1], 0o600),
+                                    (paths[0], raws[0], 0)):
+                if raw is None:
+                    try:
+                        os.remove(path + LAST)
+                    except FileNotFoundError:
+                        pass
+                elif self._bytes(path + LAST) != raw:
+                    _keep_copy(path, path + LAST, mode)
+
+
+class DestinationStore(_Files):
     """Standalone: the destinations every printer sends to, in their own
     files (destinations.conf, destinations.secrets) beside the printers'."""
 
@@ -1781,9 +1896,10 @@ class DestinationStore:
 
     def load(self) -> List[Dict[str, Any]]:
         """OSError: a file is there and can't be read (Store.load)."""
-        dests = parse_destinations(read_ini(self.settings_path))
-        fill_secrets(dests, _read_ini_or_json_section(
-            self.secrets_path, SECRETS_SECTION))
+        raw, raw_secrets = self._read()[:2]
+        dests = parse_destinations(_parse_ini(_decode(raw, "replace"))[0])
+        fill_secrets(dests, _parse_secrets(_decode(
+            raw_secrets, "surrogateescape"), SECRETS_SECTION)[0])
         return dests
 
     def save(self, dests: List[Dict[str, Any]],
@@ -1797,7 +1913,7 @@ class DestinationStore:
         lines = ["# pushraker: where every printer's notifications go "
                  "(the tokens and", "# passwords are in "
                  "destinations.secrets)"] + destination_lines(dests)
-        _save_files(self.settings_path, self.secrets_path,
+        _save_files(self,
                     [ln + "\n" for ln in lines], secrets,
                     {d["id"] for d in dests}, forget)
 
@@ -1825,8 +1941,22 @@ def _copies_of(paths: Sequence[str]) -> List[str]:
         except OSError:
             continue
         out += [os.path.join(folder, n) for n in sorted(names)
-                if n.startswith((base + BEFORE_UPGRADE, base + UNREAD))]
+                if n.startswith((base + BEFORE_UPGRADE, base + UNREAD,
+                                 base + LAST))]
     return out
+
+
+def _to_disk(f: Any) -> None:
+    """What was written, on the disk itself. OSError: the disk is full or
+    failing, so it isn't; a file system that can't do this is passed
+    over."""
+    f.flush()
+    try:
+        os.fsync(f.fileno())
+    except OSError as e:
+        if e.errno in (errno.ENOSPC, errno.EIO,
+                       getattr(errno, "EDQUOT", errno.ENOSPC)):
+            raise
 
 
 def _keep_copy(path: str, to: str, mode: int = 0) -> None:
@@ -1839,11 +1969,7 @@ def _keep_copy(path: str, to: str, mode: int = 0) -> None:
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "wb") as out:
         out.write(data)
-        out.flush()
-        try:
-            os.fsync(out.fileno())
-        except OSError:
-            pass
+        _to_disk(out)
     os.chmod(tmp, mode or st.st_mode & 0o777)
     try:
         os.chown(tmp, st.st_uid, st.st_gid)
@@ -1866,7 +1992,7 @@ def _keep_unread(path: str, raw: bytes, mode: int = 0) -> None:
     _keep_copy(path, to, mode)
 
 
-def _save_files(settings_path: str, secrets_path: str, lines: List[str],
+def _save_files(files: _Files, lines: List[str],
                 secrets: Dict[str, str], ids: Set[str],
                 forget: bool = False) -> None:
     """A settings file and its secrets written, both or neither. What the
@@ -1874,9 +2000,10 @@ def _save_files(settings_path: str, secrets_path: str, lines: List[str],
     section of a newer Pushraker) goes back in, with its secrets; ids: the
     destinations being saved. OSError: a file there now can't be read, so
     nothing is written over it."""
-    raw, raw_secrets = _read_bytes(settings_path), _read_bytes(secrets_path)
-    cfg, whole = _parse_ini(_decode(raw, "replace"))
-    old_secrets = _decode(raw_secrets, "surrogateescape")
+    settings_path, secrets_path = files.settings_path, files.secrets_path
+    used, used_secrets, raw, raw_secrets = files._read()
+    cfg, whole = _parse_ini(_decode(used, "replace"))
+    old_secrets = _decode(used_secrets, "surrogateescape")
     stored, secrets_whole = _parse_secrets(old_secrets, SECRETS_SECTION)
     lines, secrets = list(lines), dict(secrets)
     known = _dest_sections(cfg)
@@ -1908,6 +2035,7 @@ def _save_files(settings_path: str, secrets_path: str, lines: List[str],
             items = cfg[name]
         odd = True
         lines += [ln + "\n" for ln in _kept_lines(name, dict(items))]
+    lines = [ln + "\n" for ln in FILE_TOP] + lines + [FILE_END + "\n"]
     text = "".join(lines)
     if odd and not forget:
         # (the tokens of what couldn't be read, by its id)
@@ -1920,7 +2048,7 @@ def _save_files(settings_path: str, secrets_path: str, lines: List[str],
     except UnicodeEncodeError as e:
         # (before anything is written: both or neither)
         raise OSError(f"a character that can't be stored: {e}") from e
-    if not whole or not secrets_whole:
+    if not whole or not secrets_whole or files.damaged:
         # (both: the tokens of what one lost are in the other, and the
         # next save, of a whole file again, would drop them)
         _keep_unread(settings_path, raw)
@@ -1943,6 +2071,7 @@ def _save_files(settings_path: str, secrets_path: str, lines: List[str],
                 "Settings save failed and the previous secrets "
                 f"could not be restored: {restore_error}") from save_error
         raise
+    files._read()       # (what is there now is what worked last)
 
 
 def _format_of(sec: Any) -> int:
@@ -1967,7 +2096,7 @@ def _secrets_text(secrets: Dict[str, str]) -> str:
         cfg.set(SECRETS_SECTION, k, v)
     buf = io.StringIO()
     cfg.write(buf)
-    return buf.getvalue()
+    return "\n".join(FILE_TOP) + "\n" + buf.getvalue() + FILE_END + "\n"
 
 
 def _mark_ui(s: Dict[str, Any], sec: Any) -> None:
@@ -2198,7 +2327,7 @@ def read_ini(path: str) -> configparser.RawConfigParser:
     return _parse_ini(_decode(_read_bytes(path), "replace"))[0]
 
 
-class Store:
+class Store(_Files):
     """pushraker.conf (everything but the secrets) and pushraker.secrets
     (0600)."""
 
@@ -2279,14 +2408,16 @@ class Store:
     def _load(self) -> Dict[str, Any]:
         self._made_shared = False
         s = defaults(self.default_name, self.unavailable)
-        cfg = read_ini(self.settings_path)
+        raw, raw_secrets = self._read()[:2]
+        cfg = _parse_ini(_decode(raw, "replace"))[0]
         legacy: Dict[str, Any] = {}
         if cfg.has_section(SECTION):
             parse_section(cfg[SECTION], s)
             legacy = parse_legacy(cfg[SECTION])
             _mark_ui(s, cfg[SECTION])
         s["custom"], s["custom_kept"] = read_custom(cfg)
-        secrets = _read_ini_or_json_section(self.secrets_path, SECRETS_SECTION)
+        secrets = _parse_secrets(_decode(
+            raw_secrets, "surrogateescape"), SECRETS_SECTION)[0]
         if self.shared is not None and not os.path.exists(
                 self.shared.settings_path) and (cfg.sections() or legacy):
             # The first printer here with settings of its own (from before
@@ -2345,7 +2476,7 @@ class Store:
                 ids.add(d["id"])
         if s.get("hooks"):
             secrets[HOOKS_KEY] = json.dumps(s["hooks"])
-        _save_files(self.settings_path, self.secrets_path, section_lines(s),
+        _save_files(self, section_lines(s),
                     secrets, ids, forget)
         self._stamp = self.stamp()
 
@@ -2376,18 +2507,22 @@ class Store:
                 pass
             return
         tmp = path + ".tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
-        # (bytes that weren't UTF-8 when read go back as they were)
-        with os.fdopen(fd, "w", encoding="utf-8",
-                       errors="surrogateescape") as f:
-            f.write(text)
-            # (on the disk before it replaces the old file: a power cut
-            # otherwise could leave an empty settings file)
-            f.flush()
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+            # (bytes that weren't UTF-8 when read go back as they were)
+            with os.fdopen(fd, "w", encoding="utf-8",
+                           errors="surrogateescape") as f:
+                f.write(text)
+                # (on the disk before it replaces the old file: a power cut
+                # otherwise could leave an empty settings file)
+                _to_disk(f)
+        except OSError:
+            # (the good file stays; a full disk gets its room back)
             try:
-                os.fsync(f.fileno())
+                os.remove(tmp)
             except OSError:
                 pass
+            raise
         os.chmod(tmp, mode)
         try:
             st = os.stat(path)

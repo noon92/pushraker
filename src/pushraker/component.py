@@ -2517,6 +2517,7 @@ class PushNotifications:
         # (the maker's error page: by the model as it is now)
         self._error_index_for = (None, "")
         self.settings = self._in_use(self._universal_in(stored))
+        damage = self.store.damage()
         # (the camera bridge's address, by the settings and cameras just
         # read: at a start there were none when the cameras were listed,
         # and a camera that only sends RTSP got no Live Camera button)
@@ -2543,6 +2544,13 @@ class PushNotifications:
             logging.error("[pushraker] settings not applied: %s",
                           i18n.in_english(e))
             return
+        if damage and damage != self._damage_said:
+            # (through what is left to send with; the page says it too)
+            self._pushraker_error(
+                i18n.t("srv.cmp.damaged", file=", ".join(damage)),
+                i18n.t("srv.cmp.damaged.last" if all(damage.values())
+                       else "srv.cmp.damaged.lost"), key="damaged")
+        self._damage_said = damage
         said = "; ".join(
             f"{f['field']} can't be {f['was']!r} ({f['why']}): using "
             f"{f['now']!r}" for f in fixes)
@@ -2760,6 +2768,8 @@ class PushNotifications:
     # What was last said about stored settings that needed repair (said
     # once, not at every reload)
     _stored_said = ""
+    # The damaged settings files already told of (settings.damage)
+    _damage_said: Dict[str, bool] = {}
     # What was replaced in the stored settings to make them usable, and
     # the store's count of saves then (a save writes the replacement)
     _stored_fixes: Tuple[List[Dict[str, Any]], int] = ([], 0)
@@ -2993,6 +3003,8 @@ class PushNotifications:
                 if self.store is not None and self.store.changed() \
                         and self._ready_once:
                     await self._reload("file changed")
+                if self.store is not None:
+                    await lowprio.run(self.store.keep_last)
             except asyncio.CancelledError:
                 return
             except Exception as e:
@@ -3122,6 +3134,15 @@ class PushNotifications:
             out["meta"]["stored_problem"] = {
                 "message": f["why"], "field": f["field"], "dest": "",
                 "value": str(f["was"]), "using": str(f["now"])}
+            out["meta"]["sending"] = "repaired"
+        damage = self.store.damage()
+        if damage and not out["meta"].get("stored_error"):
+            why = i18n.t("srv.cmp.damaged.page.last"
+                         if all(damage.values())
+                         else "srv.cmp.damaged.page.lost",
+                         file=", ".join(damage))
+            out["meta"]["stored_error"] = why
+            out["meta"]["stored_problem"] = {"message": why, "alone": True}
             out["meta"]["sending"] = "repaired"
         return out
 

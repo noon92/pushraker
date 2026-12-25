@@ -457,7 +457,7 @@ def run_settings_tests():
     check("pushraker.conf holds no secret; the secrets file does, mode 0600",
           "tk_secret123" not in cfg_text and "tk_secret123" in sec_text
           and oct(os.stat(store.secrets_path).st_mode & 0o777) == "0o600"
-          and cfg_text.startswith("[pushraker]\n")
+          and "\n[pushraker]\n" in cfg_text
           and "\nstarted: on, default, no_email, unchanged=on+default+no_email\n"
           in cfg_text,
           cfg_text[:300])
@@ -3043,6 +3043,7 @@ def run_damaged_secrets_tests():
         cut = _get(store.secrets_path)
         cut = cut[:cut.index(b"k" * 40) + 10]
         _put(store.secrets_path, cut)
+        store = st.Store(d, d, "U1")
         s = store.load()
         check("cut mid-line: what is before the cut", secrets_of(s)
               == (whole[0], 0), secrets_of(s))
@@ -3692,6 +3693,171 @@ def run_many_damaged_files_tests():
               not bad, bad[:5])
 
 
+def run_damaged_file_tests():
+    print("A settings file a power cut left empty or cut short")
+    logging = __import__("logging")
+    logging.disable(logging.CRITICAL)
+
+    def looks(store):
+        store.keep_last()
+        store.keep_last()
+
+    def secrets_of(s):
+        return ({x["id"]: x["secret"] or x["webhook_url"]
+                 for x in s["destinations"]}, len(s["hooks"]))
+
+    def whole(s):
+        return (secrets_of(s), s["name"], s["rows"]["complete"]["priority"],
+                len(s["custom"]))
+    with tempfile.TemporaryDirectory() as d:
+        store = _full(d)
+        s = store.load()
+        s["custom"] = st.clean_custom([dict(st.CUSTOM_DEFAULT, name="one",
+                                            when="1", contents="a\nb")])
+        s["rows"]["complete"]["priority"] = "max"
+        store.save(s)
+        want = whole(store.load())
+        store.keep_last()
+        check("the copy of the last settings that worked isn't made at the "
+              "first look after a save",
+              not os.path.exists(store.settings_path + st.LAST))
+        store.keep_last()
+        paths = (store.settings_path, store.secrets_path)
+        good = {p: _get(p) for p in paths}
+        check("...but at the second, the secrets' as private as they are",
+              all(_get(p + st.LAST) == good[p] for p in paths) and oct(
+                  os.stat(paths[1] + st.LAST).st_mode & 0o777) == "0o600")
+
+        def tried(path, raw, keep, running):
+            """What is loaded, then saved, from a damaged file."""
+            for p in paths:
+                _put(p, good[p])
+                if keep:
+                    _put(p + st.LAST, good[p])
+                elif os.path.exists(p + st.LAST):
+                    os.remove(p + st.LAST)
+            for f in store.copies():
+                if st.UNREAD in f:
+                    os.remove(f)
+            one = st.Store(d, d, "U1")
+            if running:
+                one.load()
+            _put(path, raw)
+            got = one.load()
+            said = dict(one.damaged)
+            looks(one)          # (never copies a damaged one)
+            one.save(got)
+            after = st.Store(d, d, "U1")
+            left = b"".join(_get(f) for f in store.copies() + list(paths)
+                            if os.path.exists(f))
+            return (whole(got), said, whole(after.load()), after.damaged,
+                    all(t in left for t in (b"tk_one1",)))
+        bad, lost, n = [], [], 0
+        for path in paths:
+            raw, name = good[path], os.path.basename(path)
+            cuts = [b"", b"\0" * len(raw), raw[:9], raw[:len(raw) // 2]
+                    + b"\0" * 64] + [
+                raw[:i + 1] for i, c in enumerate(raw)
+                if c == 10 and raw[i + 1:].strip()]
+            for x in cuts:
+                for keep, running in ((True, False), (False, True)):
+                    n += 1
+                    got = tried(path, x, keep, running)
+                    if got != (want, {name: True}, want, {}, True):
+                        bad.append((name, len(x), keep, running, got))
+                got = tried(path, x, False, False)
+                if list(got[1]) != [name] or got[1][name] or got[3] or (
+                        not got[4] and path == paths[0]):
+                    lost.append((name, len(x), got))
+        check(f"empty, NUL bytes, cut at every line end ({n} tries): the "
+              "last settings that worked, after a restart or not, said, "
+              "and whole again after a save", not bad and n > 100, bad[:2])
+        check("...with no copy yet: said, and the tokens still there after "
+              "a save", not lost, lost[:2])
+
+        # Not damage
+        for p in paths:
+            _put(p, good[p])
+        store = st.Store(d, d, "U1")
+        store.load()
+        looks(store)
+        text = good[paths[0]].decode()
+        _put(paths[0], (text.replace("name: ", "name: X").replace(
+            "[pushraker custom one]", "[pushraker custom two]")
+            + "\n[pushraker custom three]\nnotification: on\nwhen: 1\n")
+            .encode())
+        s = store.load()
+        check("edited by hand, more after its last line too: as edited",
+              not store.damaged and s["name"].startswith("X")
+              and [c["name"] for c in s["custom"]] == ["two", "three"],
+              (store.damaged, s["name"]))
+        old = text.split("\n", 2)[2].replace(st.FILE_END + "\n", "")
+        _put(paths[0], old.encode())
+        s = store.load()
+        check("one from an older version, without those lines: as it is",
+              not store.damaged and whole(s) == want, store.damaged)
+        os.remove(paths[0])
+        s = store.load()
+        check("deleted: a new install", not store.damaged
+              and not s["enabled"] and not s["custom"], store.damaged)
+        for p in paths:
+            os.remove(p) if os.path.exists(p) else None
+        store = st.Store(os.path.join(d, "none"), d, "U1")
+        os.makedirs(os.path.join(d, "none"))
+        _put(store.settings_path, b"")
+        store.load()
+        check("an empty file with nothing beside it: a new install",
+              not store.damaged, store.damaged)
+
+    with tempfile.TemporaryDirectory() as d:
+        shared = st.DestinationStore(os.path.join(d, "all"))
+        store = st.Store(d, d, "U1", shared)
+        s = store.load()
+        s["destinations"] = _full(tempfile.mkdtemp(dir=d)).load()[
+            "destinations"]
+        store.save(s)
+        want = secrets_of(dict(store.load(), hooks=[1]))
+        looks(store)
+        _put(shared.settings_path, b"")
+        store = st.Store(d, d, "U1", st.DestinationStore(
+            os.path.join(d, "all")))
+        s = store.load()
+        check("standalone's shared destinations too", secrets_of(
+            dict(s, hooks=[1])) == want and store.damage() == {
+                "destinations.conf": True}, store.damage())
+        shared = st.DestinationStore(os.path.join(d, "none"))
+        shared.save([])
+        shared.load()
+        check("...none at all isn't damage", not shared.damaged)
+
+    import errno
+    with tempfile.TemporaryDirectory() as d:
+        store = _full(d)
+        was = _get(store.settings_path), _get(store.secrets_path)
+        s = dict(store.load(), name="New")
+        real = os.fsync
+        for code, saved in ((errno.ENOSPC, False), (errno.EIO, False),
+                            (errno.EINVAL, True)):
+            def fsync(fd):
+                raise OSError(code, os.strerror(code))
+            os.fsync = fsync
+            try:
+                store.save(s)
+                said = ""
+            except OSError as e:
+                said = str(e)
+            finally:
+                os.fsync = real
+            now = _get(store.settings_path), _get(store.secrets_path)
+            check(f"the disk answers {errno.errorcode[code]}: " + (
+                "saved" if saved else "said, and the files stay"),
+                (not said and b"name: New" in now[0]) if saved else (
+                    said and now == was), (said, now[0][:80]))
+        check("...nothing half written left behind", not [
+            f for f in os.listdir(d) if f.endswith(".tmp")], os.listdir(d))
+    logging.disable(logging.NOTSET)
+
+
 def run_deep_review_tests():
     print("Custom notifications alone, # in quoted text, an ntfy port")
     s = st.validate({"enabled": True, "destinations": [
@@ -3892,5 +4058,6 @@ if __name__ == "__main__":
     run_review_23dec_tests()
     run_review_25dec_tests()
     run_deep_review_tests()
+    run_damaged_file_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

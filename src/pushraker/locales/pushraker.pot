@@ -12287,6 +12287,31 @@ msgctxt "srv.cmp.restore.bad"
 msgid "Can't restore this backup: {why}"
 msgstr ""
 
+#. The start of a Pushraker errors notification, before a colon and what was done: a settings file (its name) was damaged, for example by a power cut.
+msgctxt "srv.cmp.damaged"
+msgid "{file} damaged"
+msgstr ""
+
+#. The end of the notification that a settings file was damaged.
+msgctxt "srv.cmp.damaged.last"
+msgid "the last settings that worked are used"
+msgstr ""
+
+#. The end of the notification that a settings file was damaged, with no earlier copy of it.
+msgctxt "srv.cmp.damaged.lost"
+msgid "some settings are lost, check them on the settings page"
+msgstr ""
+
+#. At the top of the settings page: a settings file (its name) was damaged, for example by a power cut. "Save & Apply" is the button.
+msgctxt "srv.cmp.damaged.page.last"
+msgid "{file} was damaged. The last settings that worked are used. Save & Apply to repair the file."
+msgstr ""
+
+#. At the top of the settings page: a settings file (its name) was damaged and there is no earlier copy of it. "Save & Apply" is the button.
+msgctxt "srv.cmp.damaged.page.lost"
+msgid "{file} was damaged and some settings are lost. Check the settings, then Save & Apply. A copy of the damaged file is kept."
+msgstr ""
+
 #. An error on the settings pages: nothing was ticked in the window Restore.
 msgctxt "srv.cmp.restore.none"
 msgid "Choose what to restore"
