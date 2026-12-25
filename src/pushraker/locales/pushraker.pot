@@ -2928,6 +2928,11 @@ msgctxt "custom.js1.add"
 msgid "➕ Add custom notification"
 msgstr ""
 
+#. Custom notifications: a drop-down beside ➕ Add custom notification: opens the editor with a ready-made notification to change.
+msgctxt "custom.js1.example"
+msgid "Load example"
+msgstr ""
+
 #. Custom notifications: button under the list: adds notifications from a file.
 msgctxt "custom.js1.import"
 msgid "Import…"
@@ -16810,6 +16815,201 @@ msgstr ""
 #. A destination's tab, in red under its type: a limit of the service.
 msgctxt "srv.svc.warn.matrix"
 msgid "Use a room without encryption: Pushraker can't encrypt."
+msgstr ""
+
+#. Custom notifications, Load example: why a line can't be chosen, after it in brackets: the printer has none.
+msgctxt "srv.example.no_chamber"
+msgid "no chamber sensor"
+msgstr ""
+
+#. Custom notifications, Load example: why a line can't be chosen, after it in brackets.
+msgctxt "srv.example.unknown"
+msgid "the printer isn't connected"
+msgstr ""
+
+#. Load example: a line of the new notification's text. {time} is a time such as 2h 05m, {eta} a clock time.
+msgctxt "srv.example.left"
+msgid "{time} left, ETA {eta}"
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.layer_done"
+msgid "Layer 120 is done"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name, {layer} a number.
+msgctxt "srv.example.layer_done.title"
+msgid "🔔 {printer} layer {layer} done"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+msgctxt "srv.example.layer_done.note"
+msgid "At each layer change, When compares the layer before with the new one. For another layer, change both 120s in When."
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.every_50"
+msgid "Every 50 layers"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name, {layer} and {layers} are numbers.
+msgctxt "srv.example.every_50.title"
+msgid "🔔 {printer} layer {layer} of {layers}"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+msgctxt "srv.example.every_50.note"
+msgid "% gives what is left after dividing: 0 at layers 50, 100, 150 and so on. For another number of layers, change 50 in When."
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.time_left"
+msgid "30 minutes left"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name, {time} a time such as 30m.
+msgctxt "srv.example.time_left.title"
+msgid "🔔 {printer} {time} left"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+msgctxt "srv.example.time_left.note"
+msgid "Times are in seconds: 30 * 60 is 30 minutes. For another time, change both in When. The last part leaves out prints shorter than that."
+msgstr ""
+
+#. Load example: a line of the new notification's text. {eta} is a clock time.
+msgctxt "srv.example.time_left.text"
+msgid "ETA {eta}"
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.paused"
+msgid "The print has been paused for 20 minutes"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name.
+msgctxt "srv.example.paused.title"
+msgid "🔔 {printer} print still paused"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields. seconds, minutes and hours are typed as they are (not translated).
+msgctxt "srv.example.paused.note"
+msgid "Nothing is sent for a pause shorter than 20 minutes. For another time, change 20 in When: seconds, minutes and hours work."
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.chamber"
+msgid "The chamber has been above 60° for 3 minutes"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name, {temperature} a number.
+msgctxt "srv.example.chamber.title"
+msgid "🔔 {printer} chamber {temperature}°C"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+msgctxt "srv.example.chamber.note"
+msgid "The 3 minutes leave out a short peak. For another temperature, change 60 in When."
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.bed_hot"
+msgid "The bed is still hot 30 minutes after the print"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name, {temperature} a number.
+msgctxt "srv.example.bed_hot.title"
+msgid "🔔 {printer} bed still {temperature}°C"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+msgctxt "srv.example.bed_hot.note"
+msgid "The brackets make the 30 minutes count for both conditions together. For another temperature, change 50 in When. The line below is only sent when the bed's heater is on."
+msgstr ""
+
+#. Load example: a line of the new notification's text. {target} is a number.
+msgctxt "srv.example.bed_hot.text"
+msgid "The bed's heater is still set to {target}°C"
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down. ASA is a kind of plastic.
+msgctxt "srv.example.asa"
+msgid "A print with ASA started"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name. ASA is a kind of plastic.
+msgctxt "srv.example.asa.title"
+msgid "🔔 {printer} print with ASA started"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+msgctxt "srv.example.asa.note"
+msgid "For another material, change ASA in When and in Title. The line below is a reminder to yourself: write your own."
+msgstr ""
+
+#. Load example: a line of the new notification's text: a reminder, as ASA gives off fumes.
+msgctxt "srv.example.asa.text"
+msgid "Is the room ventilated?"
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.long"
+msgid "A print longer than 10 hours started"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name.
+msgctxt "srv.example.long.title"
+msgid "🔔 {printer} long print started"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+msgctxt "srv.example.long.note"
+msgid "Times are in seconds: 10 * 60 * 60 is 10 hours. For another time, change the first 10 in When."
+msgstr ""
+
+#. Load example: a line of the new notification's text. {time} is a time such as 12h 05m, {eta} a clock time.
+msgctxt "srv.example.long.text"
+msgid "Estimated {time}, ETA {eta}"
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.night"
+msgid "The print finished during the night"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name.
+msgctxt "srv.example.night.title"
+msgid "🔔 {printer} finished during the night"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields. send = false is code (not translated).
+msgctxt "srv.example.night.note"
+msgid "When is true at the end of every print. From 7:00 to 23:00, send = false stops the notification. For another time, change 7 and 23."
+msgstr ""
+
+#. Load example: a line of the new notification's text. {time} is a time such as 9h 41m.
+msgctxt "srv.example.night.text"
+msgid "Print time: {time}"
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.nozzle"
+msgid "The nozzle is 10° below its target during a print"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name.
+msgctxt "srv.example.nozzle.title"
+msgid "🔔 {printer} nozzle too cold"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields. job.layer >= 1 is code (not translated).
+msgctxt "srv.example.nozzle.note"
+msgid "job.layer >= 1 leaves out the heating before the print. The 1 minute leaves out a toolhead still heating after a tool change. For another difference, change 10 in When."
+msgstr ""
+
+#. Load example: a line of the new notification's text. {temperature} and {target} are numbers.
+msgctxt "srv.example.nozzle.text"
+msgid "{temperature}°C, target {target}°C"
 msgstr ""
 
 #. For screen readers: the name of the ? beside a box of a destination's tab.

@@ -2861,6 +2861,7 @@ class PushNotifications:
                           name=self.store.default_name if self.store
                           else self.name,
                           rows_unavailable=self.printer.rows_unavailable,
+                          chamber=self.printer.chamber_object(),
                           app_urls=list(getattr(self.printer, "app_urls",
                                                 None) or []),
                           bridge_url=self._bridge_url(),
