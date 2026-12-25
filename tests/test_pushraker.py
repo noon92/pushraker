@@ -8879,7 +8879,8 @@ async def test_repick_waits():
         STATE["print_stats"] = ps(name)
         c._status["print_stats"].update(STATE["print_stats"])
     try:
-        for how in ("a plugin change", "a late download", "a retry"):
+        for how in ("a plugin change", "a late download", "a retry",
+                    "another printer's download"):
             for busy in ("printing", "paused"):
                 picked.clear()
                 state(busy)
@@ -8895,7 +8896,10 @@ async def test_repick_waits():
                 else:
                     pn.EXT_RETRY = (.01,)
                     pn.extensions.REGISTRY = types.SimpleNamespace(
-                        ensure=lambda *a, **k: ["snapmaker_u1"],
+                        # (another printer's: nothing left to do here, but
+                        # this printer hasn't been picked with it yet)
+                        ensure=lambda *a, _how=how, **k:
+                        ["snapmaker_u1"] if _how == "a retry" else [],
                         missing=lambda *a: [], stale=lambda i: False,
                         catalog=reg.catalog)
                     await c._retry_extensions([])
