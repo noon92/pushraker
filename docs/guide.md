@@ -50,6 +50,7 @@ The menu of the settings page has three parts.
 
 Sections of this guide: [Camera](#camera) ·
 [Time left and ETA](#time-left-and-eta) ·
+[Muting](#muting) ·
 [Mainsail sidebar link](#mainsail-sidebar-link) ·
 [Plugins](#plugins) · [Print-end macros](#print-end-macros) ·
 [Standalone](#standalone-off-the-printer) ·
@@ -146,6 +147,71 @@ the method. The default depends on the printer.
   same tab.
 - A [template](templates.md) can use any method, whichever is chosen:
   for example, `job.time.remaining.blend`.
+
+## Muting
+
+Pushraker can stay quiet about one print, or about one kind of fault,
+without turning any notification off.
+
+### Mute this print
+
+**Mute this print** stops the notifications about the print that is
+running. Faults still arrive: errors, warnings, shutdowns, a hot stepper
+driver, a chamber or dryer heating fault, and a lost connection.
+Pushraker's own notifications (its errors and updates) and notifications
+from an [incoming webhook](incoming.md#incoming-webhooks) also still
+arrive. The print's own end (Print complete or Print cancelled, and Bed
+cooled) is the last thing that isn't sent. The next print is not muted.
+
+There are two places to mute a print:
+
+- On the printer's **General** tab, while the printer prints, a line
+  under **Enable notifications** names the print. Press **Mute this
+  print**. The same line then reads "This print is muted", and its
+  button is **Unmute**.
+- A notification can carry a **Mute this print** button. Choose it for
+  any of a notification's three buttons, on the printer's
+  [Buttons/links](buttons-links.md#choosing-the-buttons) tab or in the
+  notification's editor. The button opens a small Pushraker page with
+  one button, **Mute this print**; press it to mute, and **Unmute** on
+  the same page to undo it. The link works only for the print the
+  notification was about, and it works without logging in (standalone
+  with a password).
+
+A muted print stays muted when Pushraker or the printer restarts.
+[Notification history](#notification-history) marks the first
+notification of each kind that a muted print held back as **Muted**.
+
+Another program, for example Home Assistant or a phone shortcut, can
+mute and unmute the running print. On a printer, send `POST
+http://<printer>:7125/server/pushraker/mute` with the JSON body
+`{"mute": true}` (or `false`); `GET` on the same address answers whether
+a print is running and whether it is muted. With standalone, send the
+same request to
+`http://<Pushraker's address>:<port>/p/<printer id>/server/pushraker/mute`
+(it needs the login when a password is set), or ask the printer's own
+Moonraker: `POST http://<printer>:7125/server/extensions/request` with
+`{"agent": "pushraker", "method": "post_mute", "arguments": {"mute": true}}`.
+
+### Mute error codes
+
+Some printers give every fault a code: the Snapmaker U1 and Bambu Lab
+printers. On these printers the **General** tab has **Mute error
+codes**, under **Print time remaining estimation method**. Enter the
+codes of the faults you don't want to hear about, separated by commas,
+then press **Save & Apply**.
+
+- A fault with a muted code sends no Error or Warning notification.
+- A print that pauses, fails or is cancelled because of that fault is
+  still reported, and the notification names the code.
+- Write a code the way you see it. A Snapmaker U1 code looks like
+  `0002-0532-0000-0002`. A Bambu Lab code can be written
+  `HMS_0300_0100_0001_0007`, `0300-0100-0001-0007` or, for the short
+  codes on the printer's screen, `0300_400C`. Something that isn't a code
+  is refused when you save, and the page says which entry it was.
+- To find a code, open the fault's notification in
+  [Notification history](#notification-history): **Error code** shows
+  the code, and **Copy** copies it.
 
 ## Mainsail sidebar link
 
@@ -306,6 +372,11 @@ to one printer.
   ([Incoming notifications](incoming.md) explains both.)
 - ⚠️ on a notification means that at least one destination didn't
   receive it.
+- **Muted** on a notification means that it wasn't sent because its
+  print was muted, and **Code muted** that its error code is in
+  [Mute error codes](#mute-error-codes).
+- A fault's notification shows its **Error code**, with a **Copy**
+  button.
 - **Clear history** deletes notifications from the history. It asks
   whose to delete: all of them, the system notifications, or the
   printers you tick. The notifications are deleted at once, after a

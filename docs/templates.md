@@ -112,7 +112,7 @@ the file:
 | `image` | `none`, `render` (the model preview), `camera` or `graphic` (the spool picture) |
 | `camera` | The name of a camera, from `machine.cameras`. For example: `{% if event.kind == "first_layer" %}{% set camera = "Nozzle" %}{% endif %}`. If the printer has no camera of that name, the notification's own camera is used |
 | `topic` | For ntfy, another topic. For Telegram, a topic of the chat, by the topic's ID |
-| `button1`, `button2`, `button3` | What that button opens: `ui`, `camera`, `error`, `spoolman`, `mmu`, `none`, or the name of a custom button. See [Buttons](#buttons) |
+| `button1`, `button2`, `button3` | What that button opens: `ui`, `camera`, `error`, `spoolman`, `mmu`, `mute`, `none`, or the name of a custom button. See [Buttons](#buttons) |
 | `timezone` | A time zone for this notification's ETA, for example `"Europe/Warsaw"` |
 | `card` | `false` leaves out the [status card](destinations.md#status-card) |
 | `destinations` | The only destinations to send to, by name: `["ntfy", "Email"]` |
@@ -188,6 +188,7 @@ MMU (multi-material unit):
 | `error` | The printer maker's error page |
 | `spoolman` | Spoolman |
 | `mmu` | The web page of the printer's MMU |
+| `mute` | Pushraker's page for [muting the print that is running](guide.md#mute-this-print) |
 | `none` | Nothing: the button is left out |
 | A custom button's name | That button, for example `{% set button1 = "Bed camera" %}`. Capital letters don't matter |
 

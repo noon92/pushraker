@@ -56,6 +56,11 @@ class BambuPrinter(Printer):
     def error_page(self, code: str) -> str:
         return protocol.wiki_url(code) if code.startswith("HMS_") else ""
 
+    # Mute error codes: an HMS code (16 digits, as HMS_0300_0100_0001_0007
+    # or 0300-0100-0001-0007) or a print error's (8: 0300_400C)
+    fault_code_example = "HMS_0300_0100_0001_0007"
+    fault_code_pattern = r"[0-9A-F]{16}|[0-9A-F]{8}"
+
     # Bambu Handy as the UI link (Fill in), and a new printer's default:
     # opens the app on Android (its home screen) and iPhone (which asks
     # first, then Handy says the link is unsupported: Handy's, not ours)

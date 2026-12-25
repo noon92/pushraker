@@ -2444,7 +2444,7 @@ NO_PART = {
 GENERAL = {"format", "enabled", "remote_host", "camera", "camera_none",
            "name", "timezone", "browser_timezone", "console",
            "external_gcode", "history_enabled", "mainsail_link", "countdown",
-           "picture_light", "macros_update",
+           "picture_light", "macros_update", "mute_codes",
            "time_left", "dest_channels", "system_channels"}
 NO_RESET = {k: "stays with the destinations it is for"
             for k in st.ASSIGNMENT_KEYS}
@@ -2496,6 +2496,7 @@ def everything_set():
         "countdown": 9, "upcoming_pause_layers": 5, "report_interval": 45,
         "dryer_humidity": 22, "update_times": "07:15", "update_days": "mon",
         "update_notify": "always", "update_ignore": "klipper",
+        "mute_codes": "0002-0532-0000-0002",
         "rows": rows, "templates": tpl, "buttons": bt,
         "dest_channels": {"d1": "mine", "d2": "b@example.com"},
         "system_channels": {"d1": "system", "d2": "c@example.com"},

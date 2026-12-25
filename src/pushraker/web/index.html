@@ -144,6 +144,18 @@
     .nt { font-size: 14px; }
     .nt-enable { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--item); border-radius: 6px; margin-bottom: 16px; cursor: pointer; color: #fff; font-weight: 500; }
     .nt-enable.nt-sec { font-weight: 600; margin-bottom: 12px; }
+    /* Mute this print: under Enable notifications while a print runs */
+    .nt-mute { cursor: default; justify-content: space-between; flex-wrap: wrap; font-weight: 400; }
+    .nt-mute[hidden] { display: none; }
+    .nt-mute > span { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
+    .nt-mute small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .nt-mute .btn { flex: none; }
+    .nt-mutecodes { margin-bottom: 12px; }
+    .nt-mutecodes .nt-warn { margin-top: 4px; }
+    .hi-code { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 16px 8px; font-size: 13px; }
+    .hi-code code { background: var(--item); padding: 3px 8px; border-radius: 4px; font-size: 13px; user-select: all; }
+    .hi-code .btn { min-height: 0; padding: 4px 10px; font-size: 12px; }
+    .hi-code[hidden] { display: none; }
     /* A newer Pushraker: a banner above the page, closed until Pushraker restarts */
     .up-banner { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
     .up-banner[hidden] { display: none; }
@@ -1091,6 +1103,7 @@
         <div class="nt-offline" id="nt-offline" hidden></div>
         <div class="nt-harness" id="nt-harness"></div>
         <label class="nt-enable nt-enable-main"><input type="checkbox" id="nt-enabled"> [[t:gen.enable]]</label>
+        <div class="nt-enable nt-mute" id="mp-row" hidden><span><span id="mp-text"></span><small id="mp-note"></small></span><button type="button" class="btn btn-secondary" id="mp-btn"></button></div>
         <div class="nt-grid">
             <div class="nt-field">
                 <label for="nt-name">[[t:gen.name]] <button type="button" class="nt-i pr-info" id="nt-name-info" data-info="" aria-label="[[t:gen.name.about]]">?</button></label>
@@ -1182,6 +1195,11 @@
             <table class="dt" id="gd-table"></table>
         </div>
         <div class="nt-eta" id="nt-eta"><div class="nt-eta-lbl">[[t:gen.eta]]</div><div class="nt-eta-opts" id="nt-eta-opts"></div></div>
+        <div class="nt-field nt-mutecodes" id="nt-mute-codes-field" style="display:none">
+            <label for="nt-mute-codes">[[t:gen.mute_codes]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.mute_codes.tip]]" aria-label="[[t:gen.mute_codes.about]]">?</button></label>
+            <input class="nt-input" id="nt-mute-codes" autocomplete="off" spellcheck="false" autocapitalize="characters">
+            <div class="nt-warn nt-red" id="nt-mute-codes-warn"></div>
+        </div>
         <div class="nt-section">[[t:gen.incoming]]<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/incoming.md#incoming-webhooks" target="_blank" rel="noopener">[[t:gen.incoming.guide]]</a></div>
         <div class="nt-ext" id="nt-ext">
             <label class="nt-chk"><input type="checkbox" id="nt-ext-gcode" checked> [[t:gen.incoming.gcode]] <button type="button" class="nt-i pr-info" data-info='[[t:gen.incoming.gcode.tip]]' aria-label="[[t:gen.incoming.gcode.about]]">?</button></label>
@@ -1819,6 +1837,7 @@
         <div class="hi-src" id="hi-src"></div>
         <div class="hi-as" id="hi-as"></div>
         <div class="hi-view" id="hi-view"></div>
+        <div class="hi-code" id="hi-code" hidden><span>[[t:hist.item.code]]</span> <code id="hi-code-v"></code> <button type="button" class="btn btn-secondary" id="hi-code-copy">[[t:hist.item.code.copy]]</button></div>
         <div class="hi-sec" id="hi-recv"></div>
         <div class="hi-sec"><h4>[[t:hist.item.sent_to]]</h4><table><thead><tr><th>[[t:hist.item.destination]]</th><th>[[t:hist.item.result]]</th><th>[[t:hist.item.attempts]]</th><th>[[t:hist.item.time]]</th></tr></thead><tbody id="hi-sends"></tbody></table><div class="hi-log" id="hi-log"></div></div>
     </div>
@@ -2693,6 +2712,46 @@ window.Restore = {
         document.addEventListener('click', closeTips);
     }
     const timeMethod = () => { const r = document.querySelector('input[name="nt-time"]:checked'); return r ? r.value : (state.time_left || ''); };
+
+    // ---- Mute error codes ---------------------------------------------------
+    // Only on a printer whose faults have codes (meta.fault_code: one as
+    // an example). What isn't a code is said by the server when saving;
+    // the box is outlined then (FIELD_INPUT)
+    function renderMuteCodes() {
+        const eg = state.meta.fault_code || '';
+        el('nt-mute-codes-field').style.display = eg || state.mute_codes ? '' : 'none';
+        el('nt-mute-codes').value = state.mute_codes || '';
+        el('nt-mute-codes').placeholder = eg ? T('gen.js1.mute_codes.eg', { code: eg }) : '';
+        el('nt-mute-codes-warn').textContent = '';
+    }
+    el('nt-mute-codes').addEventListener('input', () => { el('nt-mute-codes-warn').textContent = ''; });
+
+    // ---- Mute this print ----------------------------------------------------
+    // Under Enable notifications while a print runs. Its button acts at
+    // once (not a setting: the print's own, gone when it ends)
+    let mpNow = null, mpTimer = 0;
+    function mpShow(m) {
+        mpNow = m && m.printing ? m : null;
+        if (btMeta) btMeta.mute = mpNow;
+        el('mp-row').hidden = !mpNow;
+        if (!mpNow) return;
+        el('mp-text').textContent = mpNow.muted ? T('gen.js1.mute.muted') : mpNow.file ? T('gen.js1.mute.printing', { file: mpNow.file }) : T('gen.js1.mute.printing_now');
+        el('mp-note').textContent = mpNow.muted ? T('gen.js1.mute.faults') : '';
+        el('mp-btn').textContent = mpNow.muted ? T('gen.js1.mute.unmute') : T('gen.js1.mute.mute');
+    }
+    async function mpLoad() {
+        try { mpShow(await api('/server/pushraker/mute')); } catch (e) { /* keeps what it shows */ }
+    }
+    el('mp-btn').onclick = async () => {
+        if (!mpNow) return;
+        el('mp-btn').disabled = true;
+        try { mpShow(await api('/server/pushraker/mute', 'POST', { mute: !mpNow.muted })); }
+        catch (e) { await mpLoad(); }
+        el('mp-btn').disabled = false;
+    };
+    // (a print that starts or ends while the page is open)
+    clearInterval(mpTimer);
+    mpTimer = setInterval(() => { if (state && !document.hidden && document.querySelector('.tb-tab.on[data-tab="general"]')) mpLoad(); }, 30000);
 
     // ---- notification templates ------------------------------------------
     // Each notification's title, contents (Jinja) and image. Only what
@@ -4538,7 +4597,7 @@ window.Restore = {
         (set || []).forEach((name, i) => {
             const low = String(name || '').toLowerCase();
             const c = nbCustoms(key).find(x => x.name.toLowerCase() === low);
-            const x = ['ui', 'camera', 'error', 'spoolman', 'mmu', 'none'].includes(low) ? low : c ? 'custom:' + c.id : '';
+            const x = ['ui', 'camera', 'error', 'spoolman', 'mmu', 'none', 'mute'].includes(low) ? low : c ? 'custom:' + c.id : '';
             if (x === 'none' || (x && nbItem(nbButton(x)))) own[i] = x;
         });
         const out = own.map((x, i) => x ? nbItem(nbButton(x)) : nbItem(bt.slots[i], i));
@@ -5074,7 +5133,7 @@ window.Restore = {
             return { from: word.from, options, validFor: /^\w*$/ };
         }
         if (setVal) {
-            options = (SET_VALUES[setVal[1]] || ['ui', 'camera', 'error', 'spoolman', 'mmu', 'none', ...bt.custom.map(c => c.name).filter(Boolean)]).map((x, i) => ({ label: x, type: 'constant', boost: -i }));
+            options = (SET_VALUES[setVal[1]] || ['ui', 'camera', 'error', 'spoolman', 'mmu', 'mute', 'none', ...bt.custom.map(c => c.name).filter(Boolean)]).map((x, i) => ({ label: x, type: 'constant', boost: -i }));
             return { from: word.from, options, validFor: /^\w*$/ };
         }
         if (/\|\s?$/.test(before)) options = FILTERS.map(f => ({ label: f, type: 'function' }));
@@ -5431,7 +5490,7 @@ window.Restore = {
         } else cell.append(inp);
     }
     // A setting (its pushraker.conf name) and the field it is set in
-    const FIELD_INPUT = Object.assign({ driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
+    const FIELD_INPUT = Object.assign({ driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', mute_codes: 'nt-mute-codes', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
         server: 'nt-server', email_host: 'nt-email-host', email_from: 'nt-email-from', email_username: 'nt-email-username', email_password: 'nt-email-password',
         gotify_server: 'nt-gt-server', pushover_user: 'nt-po-user', webhook_url: 'nt-wh-url' });
     const DEST_FIELDS_BAD = ['server', 'email_host', 'email_from', 'email_username', 'email_password', 'email_port', 'gotify_server', 'pushover_user', 'webhook_url'];
@@ -5457,6 +5516,8 @@ window.Restore = {
             return;
         }
         outlineInput(FIELD_INPUT[pb.field]);
+        // (Mute error codes: which one isn't a code, under the box)
+        if (pb.field === 'mute_codes' && el('nt-mute-codes-warn')) el('nt-mute-codes-warn').textContent = pb.message || '';
     }
     // A missing topic or recipient outlined, wherever its field is shown
     // (and when it is drawn again: its tab opened later), until it's typed in
@@ -5753,13 +5814,16 @@ window.Restore = {
         if (btMeta.error_page || cur === 'error') o.push(['error', T('btn.js2.choice.error')]);
         if (btHasSpoolman() || cur === 'spoolman') o.push(['spoolman', 'Spoolman']);
         if (btMeta.mmu_ui || cur === 'mmu') o.push(['mmu', btMmuName()]);
+        // Mute this print: a page of Pushraker's own (where its address is known)
+        if (btMeta.mute_url || cur === 'mute') o.push(['mute', T('btn.js2.name.mute')]);
         // The user's own buttons (Button/link URLs), once named
         own.forEach(c => { if (c.name || cur === 'custom:' + c.id) o.push(['custom:' + c.id, c.name || T('btn.js2.choice.custom')]); });
         return o;
     }
     function btOptions(b, slot) {
         const cur = b.kind === 'custom' ? 'custom:' + b.id : b.kind;
-        const o = btChoices(cur, bt.custom);
+        // (the Fault button, shown on faults only, is no place for Mute this print)
+        const o = btChoices(cur, bt.custom).filter(([v]) => slot !== 'fault' || v !== 'mute' || cur === 'mute');
         // Automatic: the third button's only (what it picks depends on
         // the notification; the others have one thing each)
         if (slot === 2 || cur === 'auto') o.push(['auto', T('btn.js2.choice.auto')]);
@@ -5776,7 +5840,7 @@ window.Restore = {
     function btTitle(b, slot) {
         if (b.kind === 'auto') return btAutoName(slot);
         if (b.kind === 'custom') return (btCustom(b.id) || {}).name || T('btn.js2.name.custom');
-        return { none: '', ui: btUiName(), camera: btCamName(), error: btMeta.error_page ? T('btn.js2.name.error') : '', spoolman: 'Spoolman', mmu: btMmuName() }[b.kind] || '';
+        return { none: '', ui: btUiName(), camera: btCamName(), error: btMeta.error_page ? T('btn.js2.name.error') : '', spoolman: 'Spoolman', mmu: btMmuName(), mute: btMeta.mute_url ? T('btn.js2.name.mute') : '' }[b.kind] || '';
     }
     // What each kind of button opens, as the page has it now (Button/link
     // URLs, saved or not); "" nothing
@@ -5790,6 +5854,7 @@ window.Restore = {
         if (kind === 'mmu') return !btMeta.mmu_link ? '' : buMmuHere() ? (/^https:/.test(bu.mmu) ? 'https://' : 'http://') + root.replace(/^https?:\/\//, '') + afterHost(bu.mmu) : bu.mmu;
         if (kind === 'spoolman') return btHasSpoolman() ? bu.spoolman : '';
         if (kind === 'error') return btMeta.error_index_url || '';
+        if (kind === 'mute') return (btMeta.mute && btMeta.mute.link) || btMeta.mute_url || '';
         return '';
     }
     function btUrl(b, slot) {
@@ -7139,6 +7204,8 @@ window.Restore = {
         renderCustomRows();
         cmRefresh();
         renderTimeMethods();
+        renderMuteCodes();
+        mpShow(data.meta.mute);
         renderCameras();
         renderTimezones();
         renderRows();
@@ -7388,6 +7455,7 @@ window.Restore = {
             history_enabled: el('nt-history-on').checked,
             macros_update: el('mx-keep').checked,
             time_left: timeMethod(),
+            mute_codes: el('nt-mute-codes-field').style.display === 'none' ? state.mute_codes || '' : el('nt-mute-codes').value.trim(),
             progress_marks: (state.meta.progress_marks || [25, 50, 75]).some(m => el('nt-pm-' + m))
                 ? (state.meta.progress_marks || [25, 50, 75]).filter(m => el('nt-pm-' + m) && el('nt-pm-' + m).checked).join(',')
                 : progressMarks().join(','),
@@ -9915,7 +9983,9 @@ window.Restore = {
         }
         grid.innerHTML = list.map((n, i) => {
             const sends = n.sends || [], bad = sends.filter(s => !s.ok).length;
-            const flag = !sends.length || bad === sends.length ? '<span class="hi-flag bad">' + TH('hist.js2.notsent') + '</span>'
+            const flag = n.why === 'mute' ? '<span class="hi-flag">' + TH('hist.js2.why.mute') + '</span>'
+                : n.why === 'mute_code' ? '<span class="hi-flag">' + TH('hist.js2.why.mute_code') + '</span>'
+                : !sends.length || bad === sends.length ? '<span class="hi-flag bad">' + TH('hist.js2.notsent') + '</span>'
                 : bad ? `<span class="hi-flag">${TH('hist.js2.somefailed', { n: bad })}</span>` : '';
             const pic = (n.pictures || [])[0];
             return `<button type="button" class="hi-n" data-hi="${i}">
@@ -9999,6 +10069,12 @@ window.Restore = {
             hiView(n, sends[+b.dataset.hiAs]);
         });
         hiView(n, sends[0]);
+        // Why it wasn't sent (Mute this print, Mute error codes), and a
+        // coded fault's code, to copy into Mute error codes
+        const why = n.why === 'mute' ? T('hist.js2.why.mute.long') : n.why === 'mute_code' ? T('hist.js2.why.mute_code.long') : '';
+        el('hi-code').hidden = !n.code;
+        el('hi-code-v').textContent = n.code || '';
+        el('hi-code-copy').textContent = T('hist.item.code.copy');
         // Who sent it: G-code, or an incoming webhook by name (entries
         // from before say it only in what was received)
         const got = n.received, recv = el('hi-recv');
@@ -10018,7 +10094,7 @@ window.Restore = {
         el('hi-sends').innerHTML = sends.map(s => `<tr><td>${esc(s.name || hiType(s.type) || s.type)}${s.name && HI_TYPE[s.type] && s.name !== HI_TYPE[s.type] ? ` <span class="hi-ty">(${esc(hiType(s.type))})</span>` : ''}</td>`
             + `<td class="${s.ok ? 'hi-ok' : 'hi-er'}">${s.ok ? TH('hist.js2.delivered') : s.cause ? slots(TH('hist.js2.undelivered.why'), { error: esc(s.cause) }) : TH('hist.js2.undelivered')}</td>`
             + `<td>${esc(s.tries || 1)}</td><td>${esc(clock(s.at || n.time))}</td></tr>`).join('')
-            || '<tr><td colspan="4">' + TH('hist.js2.nowhere') + '</td></tr>';
+            || '<tr><td colspan="4">' + (why ? esc(why) : TH('hist.js2.nowhere')) + '</td></tr>';
         const log = [];
         sends.forEach(s => (s.log || []).forEach(([t, line]) => log.push([t, `${s.name || HI_TYPE[s.type] || s.type}: ${line}`])));
         log.sort((a, b) => a[0] - b[0]);
@@ -10027,6 +10103,18 @@ window.Restore = {
         el('hi-modal').classList.add('open');
         el('hi-close').focus();
     }
+    el('hi-code-copy').onclick = async () => {
+        const code = el('hi-code-v').textContent;
+        try { await navigator.clipboard.writeText(code); }
+        catch (e) {
+            // (a page not served over https has no clipboard: selected,
+            // for the browser's own copy)
+            const r = document.createRange(); r.selectNodeContents(el('hi-code-v'));
+            const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+            try { document.execCommand('copy'); } catch (e2) { return; }
+        }
+        el('hi-code-copy').textContent = T('hist.item.code.copied');
+    };
     const hiShut = () => { el('hi-modal').classList.remove('open'); hiOpen = null; };
     el('hi-close').onclick = hiShut;
     el('hi-modal').onclick = e => { if (e.target === el('hi-modal')) hiShut(); };

@@ -86,6 +86,7 @@ from . import applite
 applite.install()
 
 from . import mmu as mmumod
+from . import mute as mutemod
 from . import resources
 
 try:
@@ -351,6 +352,10 @@ FAULT_ROWS = ("error", "warning", "shutdown")
 ERROR_PAGE: "contextvars.ContextVar[Optional[Tuple[str, str]]]" = \
     contextvars.ContextVar("pushraker_error_page", default=None)
 # While a notification is sent: (its row, the (kind, title, url) of its
+# The Mute this print button's page and, with the running print's key,
+# the address a notification sent now carries in place of it
+MUTE_PAGE: "contextvars.ContextVar[Optional[Tuple[str, str]]]" = \
+    contextvars.ContextVar("pushraker_mute_page", default=None)
 # buttons) where its template set one ({% set button3 = "mmu" %})
 NOTE_BUTTONS: "contextvars.ContextVar[Optional[Tuple[str, List[Any]]]]" = \
     contextvars.ContextVar("pushraker_note_buttons", default=None)
@@ -447,6 +452,10 @@ MACRO_SEP = " || "
 MACRO_LEVELS = ("min", "low", "default", "high", "max")
 # Incoming webhooks: POST here with ?key=<the webhook's key>
 HOOK_ENDPOINT = "/server/pushraker/hook"
+# Mute this print: the page its button opens, and what the page's own
+# button posts to (beside it, so the page asks for "mute_press")
+MUTE_PAGE_ENDPOINT = "/server/pushraker/mute_print"
+MUTE_PRESS_ENDPOINT = "/server/pushraker/mute_press"
 # A picture another program sends with a notification (base64): at most this
 # big, decoded
 API_PICTURE_MAX = 10 * 1024 * 1024
@@ -1501,6 +1510,14 @@ class PushNotifications:
         # The light's state from before a picture, while it is on for one
         self._light_path = os.path.join(data_path, "pushraker",
                                         "light.json")
+        # Mute this print (pushraker.mute): the running print's key and
+        # whether it is muted, kept over a restart
+        self._mute_path = os.path.join(data_path, "pushraker", "mute.json")
+        self._mute: Optional[Dict[str, Any]] = mutemod.load(self._mute_path)
+        # Notifications a mute kept back that Notification history has
+        # told of: one of each kind a print; a muted code: when
+        self._mute_told: Set[str] = set()
+        self._code_told: Dict[str, float] = {}
         # The no-warranty notice agreed to (first launch), kept here
         self._agree_path = os.path.join(data_path, "pushraker", "agreed")
         # On the printer, its first launch's Printer screen: the harness
@@ -1682,6 +1699,7 @@ class PushNotifications:
                          self._ep_updates_check),
                         ("history", ["GET", "POST"], self._ep_history),
                         ("universal", ["POST"], self._ep_universal),
+                        ("mute", ["GET", "POST"], self._ep_mute),
                         ("resources", ["GET"], self._ep_resources)):
                     try:
                         self.server.register_endpoint(
@@ -1727,6 +1745,18 @@ class PushNotifications:
             except Exception as e:
                 logging.info("[pushraker] short page address %s: %s",
                              PAGE_SHORT, i18n.in_english(e))
+            # Mute this print, from a notification's button: its page,
+            # and the page's one button. The print's key in the link is
+            # the only lock, as an incoming webhook's is (the link is
+            # opened on a phone that isn't signed in)
+            try:
+                compat.register_page(self.server, MUTE_PAGE_ENDPOINT,
+                                     self._own_errors(self._ep_mute_page))
+                compat.register_open(self.server, MUTE_PRESS_ENDPOINT,
+                                     self._own_errors(self._ep_mute_press))
+            except Exception as e:
+                logging.error("[pushraker] mute this print's page: %s",
+                              i18n.in_english(e))
             # Incoming webhooks: other programs send notifications with a
             # URL of their own; its key is the only lock (no Moonraker
             # login, so a program outside the network can use it)
@@ -2477,6 +2507,8 @@ class PushNotifications:
                           app_urls=list(getattr(self.printer, "app_urls",
                                                 None) or []),
                           bridge_url=self._bridge_url(),
+                          mute_url=self._mute_url(),
+                          fault_codes=self._fault_codes(),
                           mmu_ui=self._mmu_ui(),
                           printer_host=self._probe_host() or "",
                           ui_path=str(getattr(self.printer, "web_page", "")
@@ -2521,6 +2553,7 @@ class PushNotifications:
         # read: at a start there were none when the cameras were listed,
         # and a camera that only sends RTSP got no Live Camera button)
         self.env.bridge_url = self._bridge_url(self.settings, self.env)
+        self.env.mute_url = self._mute_url(self.settings)
         self.env.mmu_ui = self._mmu_ui(self.settings)
         await self._mainsail_link()
         fixes: List[Dict[str, Any]] = []
@@ -3194,6 +3227,9 @@ class PushNotifications:
         # pushraker's live view: whether there is one here, and its address
         # ("" when the pushraker address isn't set yet)
         client = getattr(self.server, "client", None)
+        # Mute this print: its button's page, and the print running now
+        out["meta"]["mute_url"] = self._mute_url()
+        out["meta"]["mute"] = self._mute_view()
         out["meta"]["bridge"] = self.bridge() is not None
         out["meta"]["bridge_url"] = self._bridge_url()
         # The camera chosen only sends RTSP (no page of its own to open)
@@ -3406,6 +3442,7 @@ class PushNotifications:
             if getattr(self, "_applied", None) is not s:
                 self.env.bridge_url = self._bridge_url(self.settings,
                                                        self.env)
+                self.env.mute_url = self._mute_url(self.settings)
                 self.env.mmu_ui = self._mmu_ui(self.settings)
             raise
 
@@ -3418,6 +3455,7 @@ class PushNotifications:
         # reads the cameras again, by the settings from before)
         self.env.bridge_url = self._bridge_url(self._own_camera(dict(s)),
                                                self.env)
+        self.env.mute_url = self._mute_url(s)
         self.env.mmu_ui = self._mmu_ui(s)
 
         def check(opts: Dict[str, str]) -> None:
@@ -8440,6 +8478,11 @@ class PushNotifications:
         if row is None:
             return False
         key = key or rid
+        if self._muted(rid, event):
+            # Mute this print: not sent, not counted as sent
+            self._drop_picture(snapshot if snapshot_ready else None)
+            await self._mute_skipped(rid, key, title, body)
+            return False
         # "At most one every N minutes" (the notification's limit): one
         # within it is dropped, not delayed
         try:
@@ -8499,10 +8542,14 @@ class PushNotifications:
                 or ""
             swap = self._error_swap(rid, event)
             ERROR_PAGE.set(swap)
+            # (the Mute this print button: this print's own link)
+            mute = self._mute_swap()
+            MUTE_PAGE.set(mute)
             btns = self._set_buttons(rid, sets)
-            if sets.get("priority") or topic or swap or btns is not None:
+            if sets.get("priority") or topic or swap or mute or \
+                    btns is not None:
                 dests = self._at_priority(rid, dests, sets.get("priority"),
-                                          topic, swap, btns)
+                                          topic, swap, btns, mute)
             # The destinations a template named (or left out), by name
             keep = self._picked(dests, sets)
             if keep is not None:
@@ -8566,6 +8613,10 @@ class PushNotifications:
                 src = hist_source(event)
                 if src:
                     hist.data["source"] = src
+                # A coded fault's code, to copy (Mute error codes)
+                fault = event.get("fault")
+                if isinstance(fault, dict) and fault.get("code"):
+                    hist.data["code"] = str(fault["code"])
 
             async def one(d: Destination, t: Ticket, msg: Tuple[str, str, Any],
                           c: Optional[Dict[str, Any]]) -> bool:
@@ -8652,7 +8703,8 @@ class PushNotifications:
                      prio: Optional[str] = None,
                      topic: str = "",
                      swap: Optional[Tuple[str, str]] = None,
-                     buttons: Optional[List[Tuple[str, str, str]]] = None
+                     buttons: Optional[List[Tuple[str, str, str]]] = None,
+                     mute: Optional[Tuple[str, str]] = None
                      ) -> List[Destination]:
         """The push destinations of a row at the priority and topic a
         template or the editor set, with the buttons a template set
@@ -8671,13 +8723,11 @@ class PushNotifications:
         urls = url.split("\n")
         if buttons is not None:
             urls = [cfgmod.with_buttons(u, buttons) for u in urls]
-        if swap:
-            # A fault's own page in place of the error list (the button's
-            # address as written, and percent-encoded in a query)
-            old, new = swap
-            urls = [u.replace(urllib.parse.quote(old, safe=""),
-                               urllib.parse.quote(new, safe=""))
-                    .replace(old, new) for u in urls]
+        # A fault's own page in place of the error list, and the Mute
+        # this print page with the running print's key (the button's
+        # address as written, and percent-encoded in a query)
+        for old, new in (x for x in (swap, mute) if x):
+            urls = [cfgmod.swap_address(u, old, new) for u in urls]
         if topic:
             moved = [cfgmod.with_topic(u, topic) for u in urls]
             if None in moved:
@@ -8995,6 +9045,9 @@ class PushNotifications:
         swap = ERROR_PAGE.get()
         if swap and rid in FAULT_ROWS:
             out = [(t, swap[1] if u == swap[0] else u) for t, u in out]
+        mute = MUTE_PAGE.get()
+        if mute:
+            out = [(t, mute[1] if u == mute[0] else u) for t, u in out]
         if rid == "updates" and changes:
             # What each update changes (on GitHub), as Mainsail links it
             out.extend((i18n.t("srv.cmp.updates.changes", name=u["name"]),
@@ -9700,6 +9753,7 @@ class PushNotifications:
         ex = self._live_fault(ps)
         if job_event == JobEvent.STARTED:
             self._stale_fault = None
+            self._mute_new(filename)
             self._job_gen += 1
             gen = self._job_gen
             progress = await self._start_job(filename)
@@ -9800,6 +9854,7 @@ class PushNotifications:
                     "complete" if job_event == JobEvent.COMPLETE
                     else "cancelled", ps))
         if job_event.finished:
+            self._mute_end()
             self._pause_now = None
             self._job_active = False
             self._job_ended = time.monotonic()
@@ -11594,6 +11649,12 @@ class PushNotifications:
 
     async def _handle_exception(self, excep: Dict[str, Any]) -> None:
         key = fault_key(excep)
+        # Mute error codes: no notification of its own (a pause or a
+        # cancel it causes is still told, and names it)
+        code = self._code_muted(excep)
+        if code:
+            await self._code_skipped(excep, code)
+            return
         # Not a fault after all, as this printer reports it (a backup spool
         # taken over): that notification instead
         try:
@@ -11951,6 +12012,7 @@ class PushNotifications:
                              "still tracking it", fn)
             else:
                 # Started before Moonraker: track it without re-notifying
+                self._mute_join(fn, ps)
                 await self._start_job(fn, query=False)
                 self._start_filament_watch(fn, self._progress(),
                                            check_start=False)
@@ -11963,6 +12025,9 @@ class PushNotifications:
                 self._spawn(self._report_unseen_end(dict(ps)))
             else:
                 self._job_active = False
+            # (a print that ended while Pushraker wasn't looking: its
+            # Mute this print link is good for nothing more)
+            self._mute_end()
         # A print that ended just before a restart: its Bed cooled
         self._spawn(self._resume_bed_watch())
         # Not while a print job runs: nothing is waiting to be resumed
@@ -13144,6 +13209,223 @@ class PushNotifications:
             bootguard.MIN_FREE_MB + FFMPEG_MB
         return i18n.t("srv.cmp.cam.memory", free=free) \
             if 0 <= free < need else ""
+
+    # ---- Mute this print, Mute error codes (pushraker.mute) ---------------
+
+    def _mute_url(self, s: Optional[Dict[str, Any]] = None) -> str:
+        """The Mute this print button's page as a phone reaches it, ""
+        when that address isn't known. On the printer: beside Moonraker's
+        own addresses at the UI link's address (as the camera bridge);
+        standalone: under the printer's page at the pushraker address."""
+        if self._on_printer:
+            st = self.settings if s is None else s
+            m = re.match(r"(https?://[^/?#]+)", str(
+                (st or {}).get("printer_url") or ""))
+            return m.group(1) + MUTE_PAGE_ENDPOINT if m else ""
+        base = self.page_url()
+        return base + MUTE_PAGE_ENDPOINT.lstrip("/") if base else ""
+
+    def _fault_codes(self) -> Dict[str, str]:
+        """This printer's fault codes, for Mute error codes (settings.Env's
+        fault_codes): empty when its faults have none."""
+        example = str(getattr(self.printer, "fault_code_example", "") or "")
+        if not example:
+            return {}
+        return {"example": example, "pattern": str(getattr(
+            self.printer, "fault_code_pattern", "") or "")}
+
+    def _print_start(self, ps: Dict[str, Any]) -> Optional[float]:
+        """When the print in print_stats began (epoch s), None when the
+        printer doesn't say how long it has been going."""
+        try:
+            total = float(ps.get("total_duration"))
+        except (TypeError, ValueError):
+            return None
+        return time.time() - total if total > 0 else None
+
+    def _mute_new(self, filename: str) -> None:
+        """A print began: a key of its own, not muted (whatever the one
+        before was)."""
+        self._mute = {"key": mutemod.new_key(), "file": filename,
+                      "start": time.time(), "muted": False, "ended": False}
+        self._mute_told = set()
+        mutemod.save(self._mute_path, self._mute)
+
+    def _mute_join(self, filename: str, ps: Dict[str, Any]) -> None:
+        """A print found running (Pushraker or Moonraker restarted): the
+        print that was kept keeps its key and its mute; another is new."""
+        start = self._print_start(ps)
+        if mutemod.same_print(self._mute, filename, start):
+            return
+        self._mute_new(filename)
+        if start is not None and self._mute is not None:
+            self._mute["start"] = start
+            mutemod.save(self._mute_path, self._mute)
+
+    def _mute_end(self) -> None:
+        """The print ended: its key is good for nothing more. A muted
+        one's own end isn't told either (mute.END_ROWS), so that is kept
+        until the next print begins."""
+        m = self._mute
+        if m is None or m.get("ended"):
+            return
+        if m.get("muted"):
+            m["ended"] = True
+            mutemod.save(self._mute_path, m)
+        else:
+            self._mute = None
+            mutemod.save(self._mute_path, None)
+
+    def _mute_running(self) -> Optional[Dict[str, Any]]:
+        """The running print's mute (its key), None when nothing prints."""
+        m = self._mute
+        if m is None or m.get("ended") or not self._busy():
+            return None
+        return m
+
+    def _mute_set(self, on: bool) -> bool:
+        """Mute or unmute the running print; False when nothing prints."""
+        m = self._mute_running()
+        if m is None:
+            return False
+        if bool(m.get("muted")) != on:
+            m["muted"] = on
+            self._mute_told = set()
+            mutemod.save(self._mute_path, m)
+            logging.info("[pushraker] %s: this print %s", self.name,
+                         "muted" if on else "unmuted")
+        return True
+
+    def _mute_view(self) -> Dict[str, Any]:
+        """For the page and other programs: whether a print is running,
+        whether it is muted, and its Mute this print link."""
+        m = self._mute_running()
+        base = self._mute_url()
+        return {"printing": m is not None,
+                "muted": bool(m and m.get("muted")),
+                "file": shown(str(m.get("file") or "")) if m else "",
+                "link": f"{base}?k={m['key']}" if m and base else ""}
+
+    def _mute_swap(self) -> Optional[Tuple[str, str]]:
+        """(the Mute this print button's page, the same with the running
+        print's key): what a notification sent now carries."""
+        m = self._mute_running()
+        base = getattr(self.env, "mute_url", "") if self.env else ""
+        if m is None or not base:
+            return None
+        return (base, f"{base}?k={m['key']}")
+
+    def _muted(self, rid: str, event: Optional[Dict[str, Any]]) -> bool:
+        """Whether Mute this print keeps this notification back."""
+        m = self._mute
+        if m is None or not m.get("muted"):
+            return False
+        if m.get("ended"):
+            return rid in mutemod.END_ROWS
+        base = cfgmod.OPTION_KEYS.get(rid, rid)
+        row = cfgmod.ROW.get(base)
+        if row is None and not rid.startswith("custom_"):
+            # (not one of a printer's notifications: Pushraker's own)
+            return False
+        return mutemod.muted_row(rid, row[6] if row else "",
+                                 bool((event or {}).get("webhook")))
+
+    async def _mute_skipped(self, rid: str, key: str, title: Any,
+                            body: Any) -> None:
+        """A notification Mute this print kept back: logged, and in
+        Notification history once for each kind of notification."""
+        self._skip(rid, "this print is muted")
+        if rid in self._mute_told:
+            return
+        self._mute_told.add(rid)
+        await self._hist_unsent(rid, key, title, body, {"why": "mute"})
+
+    async def _hist_unsent(self, rid: str, key: str, title: Any, body: Any,
+                           why: Dict[str, Any]) -> None:
+        """Notification history's entry for a notification that wasn't
+        sent anywhere, and why ({"why": "mute"}, {"why": "mute_code",
+        "code"})."""
+        try:
+            hist = self.history.start(
+                rid, key, self._hist_label(rid, key),
+                title if isinstance(title, str) else "",
+                body if isinstance(body, str) else "", [])
+            if hist is not None:
+                hist.data.update(why)
+                await self._hist_finish(hist)
+        except Exception as e:
+            logging.warning("[pushraker] notification history: %s",
+                            i18n.in_english(e))
+
+    def _code_muted(self, excep: Dict[str, Any]) -> str:
+        """The code as written when this fault's is in Mute error codes
+        ("" when it isn't)."""
+        keys = mutemod.code_keys((self.settings or {}).get("mute_codes"))
+        code = format_code(excep)
+        return code if mutemod.code_muted(keys, code) else ""
+
+    async def _code_skipped(self, excep: Dict[str, Any], code: str) -> None:
+        """A fault whose code is muted: logged, and in Notification
+        history (once per repeat interval for a code that keeps coming)."""
+        self._skip("fault", f"{code} is in Mute error codes")
+        last = self._code_told.get(code)
+        if last is not None and \
+                time.monotonic() - last < max(self.repeat_interval, 60.):
+            return
+        self._code_told[code] = time.monotonic()
+        level = int(excep.get("level") or 0)
+        rid = "warning" if level <= 1 else "error"
+        if rid not in self.rows:
+            return
+        await self._hist_unsent(
+            rid, rid, self._title("warning") if rid == "warning"
+            else self._title("error", kind="fault"),
+            self._fault_text(excep), {"why": "mute_code", "code": code})
+
+    async def _ep_mute(self, web_request: Any) -> Dict[str, Any]:
+        """GET /server/pushraker/mute: {printing, muted, file, link}.
+        POST {mute: true|false}: mutes or unmutes the print that is
+        running (409 when nothing prints). Behind Moonraker's login (the
+        password, standalone); the page's own, and a Home Assistant's or
+        a phone shortcut's."""
+        if web_request.get_action() == "POST":
+            want = (web_request.get_args() or {}).get("mute", True)
+            on = str(want).strip().lower() not in ("false", "0", "no", "off")
+            if not self._mute_set(on):
+                raise self.server.error(i18n.t("srv.mute.none"), 409)
+        return self._mute_view()
+
+    async def _ep_mute_page(self, web_request: Any) -> str:
+        """GET /server/pushraker/mute_print?k=<the print's key>: the page
+        a notification's Mute this print button opens. Opening it changes
+        nothing (services fetch a link by themselves, for a preview)."""
+        m = self._mute_for((web_request.get_args() or {}).get("k"))
+        if m is None:
+            return mutemod.page_over()
+        return mutemod.page(self.name, shown(str(m.get("file") or "")),
+                            str(m["key"]), bool(m.get("muted")))
+
+    async def _ep_mute_press(self, web_request: Any) -> Dict[str, Any]:
+        """POST /server/pushraker/mute_press {key, mute}: the page's
+        button. 410 when the key isn't the running print's."""
+        args = web_request.get_args() or {}
+        m = self._mute_for(args.get("key"))
+        if m is None:
+            raise self.server.error(i18n.t("srv.mute.page.over"), 410)
+        self._mute_set(args.get("mute") is not False
+                       and str(args.get("mute")).lower() != "false")
+        return {"muted": bool(m.get("muted"))}
+
+    def _mute_for(self, key: Any) -> Optional[Dict[str, Any]]:
+        """The running print's mute when `key` is its key (compared in
+        constant time), else None."""
+        m = self._mute_running()
+        key = str(key or "")
+        if m is None or not mutemod.RX_KEY.fullmatch(key) or \
+                not hmac.compare_digest(str(m["key"]).encode(),
+                                        key.encode()):
+            return None
+        return m
 
     def _bridge_url(self, s: Optional[Dict[str, Any]] = None,
                     env: Any = None) -> str:
@@ -15455,6 +15737,14 @@ class PushNotifications:
         N minutes" as _send has it (these rows accepted the limit and
         never applied it). One that sends nothing (its template said not
         to, no destination left) doesn't use the limit up."""
+        if rid in self.rows and self._muted(rid, kw.get("event")):
+            # Mute this print
+            packer = kw.get("packer")
+            first = (args[0] or [None])[0] if args and args[0] else None
+            await self._mute_skipped(
+                rid, rid, first[0] if first else packer[0] if packer
+                else "", first[1] if first else "")
+            return False
         try:
             limit = int(self._template(rid).get("limit") or 0) \
                 if rid in self.rows else 0
@@ -15591,11 +15881,13 @@ class PushNotifications:
                 # destination
                 topic = d_topic or self._template(rid).get("topic") or ""
                 btns = self._set_buttons(rid, picked_by)
+                mute = self._mute_swap()
+                MUTE_PAGE.set(mute)
                 # (asked of the whole row: the addresses are kept one a
                 # push destination, in their order)
                 moved = self._at_priority(rid, dests, prio, topic, None,
-                                          btns) \
-                    if prio or topic or btns is not None else dests
+                                          btns, mute) \
+                    if prio or topic or mute or btns is not None else dests
                 at = dests.index(d)
                 sent_to.append(moved[at] if len(moved) == len(dests) else d)
             # The destinations a template named (or left out), by name;

@@ -119,8 +119,11 @@ MACRO_OBJECT = macros.MACRO_OBJECT
 macro_version = macros.macro_version
 _body = macros._body
 # Open without the password: the incoming webhooks (they check their own
-# key) and the login page
-OPEN = re.compile(r"^/(login|p/[^/]+/server/pushraker/hook)$")
+# key), the login page, and a notification's Mute this print button: its
+# page and the page's button (the print's own key is in the link; without
+# it the page says nothing and the button does nothing)
+OPEN = re.compile(r"^/(login|p/[^/]+/server/pushraker/"
+                  r"(hook|mute_print|mute_press))$")
 HOOK = re.compile(r"^/p/[^/]+/server/pushraker/hook$")
 # Where to go after logging in: this host's own pages only
 # (and the Diagnostics ready link's file, opened from a phone)

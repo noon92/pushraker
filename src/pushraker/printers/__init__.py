@@ -57,6 +57,14 @@ class Printer:
         error_index_url is linked)."""
         return ""
 
+    # A printer whose faults have codes a user meets (in a notification,
+    # on its screen): one as an example, as a notification writes it, and
+    # what a code looks like once only its letters and digits are left,
+    # upper case (a regular expression; pushraker.mute.code_key). With
+    # an example, the printer's General tab has Mute error codes.
+    fault_code_example = ""
+    fault_code_pattern = ""
+
     # The maker's app as UI link choices: [{"menu": Fill in's entry,
     # "button": the notification button's name, "url", "default": the
     # UI link a new printer starts with}] (Bambu Handy)

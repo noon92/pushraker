@@ -28,6 +28,7 @@ from typing import (Any, Callable, Dict, List, Optional, Sequence, Set,
 from urllib.parse import quote, urlparse
 
 from . import i18n, old_defaults
+from . import mute as mutemod
 from . import updates as updmod
 
 PROVIDERS = ["ntfy", "gotify", "pushover", "telegram", "discord",
@@ -442,13 +443,15 @@ RX_NAME = re.compile(r"[\w .()\-]{1,32}")     # \w: letters in any script
 # one, else its list); spoolman: Spoolman's page (when the printer's
 # Moonraker has one set); custom: a name and an address
 BUTTON_KINDS = ("none", "ui", "camera", "error", "spoolman", "custom",
-                "mmu", "auto")
+                "mmu", "auto", "mute")
 BUTTON_SLOTS = 3
 # A notification's own buttons (its editor, under the preview): one choice
 # a slot, kept as "first,second,third". Empty: as the Buttons/links tab
 # has that slot. Else what the button opens: one of these, or one of the
 # user's own buttons ("custom:<id>").
-NOTE_BUTTON_KINDS = ("ui", "camera", "error", "spoolman", "mmu", "none")
+# mute: Mute this print (pushraker.mute), a page of Pushraker's own
+NOTE_BUTTON_KINDS = ("ui", "camera", "error", "spoolman", "mmu", "none",
+                     "mute")
 NOTE_BUTTONS_DEFAULT = "," * (BUTTON_SLOTS - 1)
 RX_NOTE_BUTTON_OWN = re.compile(r"custom:[A-Za-z0-9_-]{1,16}")
 
@@ -649,7 +652,7 @@ STRING_FIELDS = ("printer_url", "live_camera", "remote_host",
                  "complete_objects",
                  "progress_marks", "progress_values", "time_left", "console",
                  "mainsail_link", "update_times", "update_days",
-                 "update_notify", "update_ignore")
+                 "update_notify", "update_ignore", "mute_codes")
 INT_FIELDS = ("layers_complete", "filament_low_percent",
               "filament_low_grams", "driver_temp", "report_interval",
               "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity",
@@ -792,7 +795,16 @@ class Env:
                  mmu_ui: Optional[List[Dict[str, Any]]] = None,
                  printer_host: str = "", ui_path: str = "",
                  picture_light: bool = False,
-                 mmu: bool = False) -> None:
+                 mmu: bool = False, mute_url: str = "",
+                 fault_codes: Optional[Dict[str, str]] = None) -> None:
+        # The Mute this print button's page (pushraker.mute), "" when
+        # Pushraker's address isn't known; the print's key is added when
+        # a notification is sent
+        self.mute_url = mute_url
+        # A printer whose faults have codes: {"example": a code as it
+        # writes them, "pattern": what one looks like (mute.code_key)};
+        # empty: General has no Mute error codes
+        self.fault_codes = dict(fault_codes or {})
         # An MMU's plugin is in use here (the page says what the light for
         # pictures does during its filament changes)
         self.mmu = mmu
@@ -954,6 +966,9 @@ def _defaults(name: str) -> Dict[str, Any]:
         "update_days": updmod.DEFAULT_DAYS,
         "update_notify": updmod.DEFAULT_NOTIFY,
         "update_ignore": "",
+        # Error codes that send no notification of their own (General ›
+        # Mute error codes; pushraker.mute), comma-separated
+        "mute_codes": "",
         "rows": {r[0]: {"enabled": r[3], "priority": r[4],
                         "email": r[7], "to": None}
                  for r in ROWS},
@@ -2503,6 +2518,24 @@ def check_updates(s: Dict[str, Any]) -> None:
     s["update_ignore"] = ", ".join(names)
 
 
+def check_mute_codes(s: Dict[str, Any], env: Optional[Env]) -> None:
+    """Mute error codes: each as this printer writes its codes (its
+    harness's fault_code_pattern), tidied; ConfigError naming the first
+    that isn't a code."""
+    fc = getattr(env, "fault_codes", None) or {}
+    codes, bad = mutemod.parse_codes(s.get("mute_codes"),
+                                     str(fc.get("pattern") or ""))
+    if bad:
+        raise ConfigError(i18n.t(
+            "srv.set.mute_codes.bad", code=bad[0],
+            example=fc.get("example") or "0002-0532-0000-0002"),
+            "mute_codes")
+    if len(codes) > mutemod.CODES_MAX:
+        raise ConfigError(i18n.t("srv.set.mute_codes.many",
+                                 max=mutemod.CODES_MAX), "mute_codes")
+    s["mute_codes"] = ", ".join(codes)
+
+
 def _port_ok(url: str) -> bool:
     """An address's port, if it has one, is 1 to 65535."""
     try:
@@ -3057,6 +3090,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         raise ConfigError(i18n.t("srv.set.telegram_topics",
                                  names=", ".join(bad)), "topic")
     check_updates(s)
+    check_mute_codes(s, env)
     if s["time_left"] == "first_layer":       # 0.3.1's name
         s["time_left"] = "slicer_first_layer"
     if s["time_left"] and env is not None and env.time_methods and \
@@ -4678,6 +4712,10 @@ def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env],
         url, name = mmu_link(s, env)
         if url:
             return ("mmu", name, url)
+    elif kind == "mute":
+        url = str(getattr(env, "mute_url", "") or "")
+        if url:
+            return ("mute", i18n.t("srv.set.title.mute"), url)
     elif kind == "auto":
         # Spoolman, where the printer has it (an MMU's panel is chosen
         # by name: Automatic doesn't pick it)
@@ -4844,6 +4882,13 @@ def ntfy_actions(items: Sequence[Tuple[str, str, str]]) -> str:
         for k, t, url in items[:BUTTON_SLOTS])
 
 
+def swap_address(url: str, old: str, new: str) -> str:
+    """A push address with one button's address replaced by another (as
+    written, and percent-encoded in a query)."""
+    return url.replace(quote(old, safe=""), quote(new, safe="")) \
+        .replace(old, new) if old and old != new else url
+
+
 def with_buttons(url: str, items: Sequence[Tuple[str, str, str]]) -> str:
     """A push address with these buttons in place of its own (row_url's:
     ntfy's actions, Pushover's one link). The others have their links in
@@ -4982,6 +5027,10 @@ def webhook_url(s: Dict[str, Any], rid: str, env: Env) -> str:
         return names.get(t) or re.sub(r"[^a-z0-9]+", "_", t.lower())
     fields: Dict[str, str] = {}
     for kind, title, url in button_items(s, rid, env):
+        if kind == "mute":
+            # (a page to press a button on, good for one print: not a
+            # field for another program, which has /server/pushraker/mute)
+            continue
         name = field(kind, title)
         if name in WEBHOOK_FIELDS or fields.get(name, url) != url:
             # (one of the user's own, called as a field there is, "Printer",
@@ -6694,6 +6743,11 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         "preprint": env.preprint,
         "picture_light": env.picture_light,
         "mmu": env.mmu,
+        # Mute this print has a page to open; Mute error codes: this
+        # printer's faults have codes (an example of one)
+        "mute_button": bool(getattr(env, "mute_url", "")),
+        "fault_code": str((getattr(env, "fault_codes", None) or {})
+                          .get("example") or ""),
         "progress_marks": list(PROGRESS_MARKS),
         "time_methods": env.time_methods,
         "time_default": env.time_default,
