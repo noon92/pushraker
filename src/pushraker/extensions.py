@@ -604,6 +604,8 @@ class Registry:
                     if self.catalog[i].get("kind") == "plugin"
                     and self.catalog[i].get("match")
                     and i != "helixscreen"
+                    # (turned off on purpose: not offered)
+                    and not self.disabled(i)
                     # One for every printer, already here: nothing to add
                     and not (self.catalog[i].get("global")
                              and self.installed(i))]

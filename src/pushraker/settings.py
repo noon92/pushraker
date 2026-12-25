@@ -6755,8 +6755,9 @@ def _backup_own(own: Any, dests: Any = None) -> Optional[Dict[str, Any]]:
                                 if isinstance(n, str)
                                 and isinstance(w, plain)}
                             for k, v in x["options"].items()
-                            if isinstance(k, str) and isinstance(
-                                v, plain + (dict,))}
+                            if isinstance(k, str) and (
+                                isinstance(v, plain) or k == "printers"
+                                and isinstance(v, dict))}
                     for k in ("on", "known"):
                         y[k] = strs(x[k]) if isinstance(x.get(k), list) \
                             else None

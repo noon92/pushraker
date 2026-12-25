@@ -59,14 +59,14 @@ def test_u1(url, p):
         I.tab(pg, "custom")
         shot(pg, "examples-tab-1200")
         got = pg.evaluate(OPTIONS)
-        check("Load example, then the ten, none greyed out",
-              got[0][1] == "Load example" and len(got) == 11
-              and not any(o[2] for o in got), got)
+        check("Load example, then the eleven; only the Obico plugin's is "
+              "greyed out", got[0][1] == "Load example" and len(got) == 12
+              and [o[0] for o in got if o[2]] == ["obico"], got)
         a, x, i = pg.evaluate(ROW)
         check("the three on one line, level", abs(a[2] - x[2]) <= 1
               and abs(a[3] - x[3]) <= 1 and a[1] < x[0] and x[1] < i[0]
               and i[2] == a[2], (a, x, i))
-        for ident, label, _off in got[1:]:
+        for ident, label, _off in [o for o in got[1:] if not o[2]]:
             load(pg, ident)
             name, when, title, text, _r, bad = pg.evaluate(EDITOR)
             check(f"{label}: the editor, filled in, no error", name
@@ -118,7 +118,8 @@ def test_p1s(url, p):
     try:
         pg = opened(b, url, 1200)
         I.tab(pg, "custom")
-        off = [o for o in pg.evaluate(OPTIONS) if o[2]]
+        off = [o for o in pg.evaluate(OPTIONS) if o[2]
+               and o[0] != "obico"]
         check("only the chamber's is greyed out, with why", off == [[
             "chamber", "The chamber has been above 60° for 3 minutes "
             "(no chamber sensor)", True]], off)
