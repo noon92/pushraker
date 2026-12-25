@@ -221,26 +221,42 @@ printer's **General** tab. This changes two things on the printer:
   `pushraker.cfg` is ever missing.
 
 Klipper then restarts so that the macros take effect, unless the printer
-is printing or paused. In that case the macros take effect the next time
-Klipper restarts.
+is busy or a calibration is waiting to be saved. In that case the macros
+take effect the next time Klipper restarts.
 
 After adding the macros, make the printer call them:
 
-- Add `_PRINT_END_NTFY` as the first line of your `PRINT_END` macro.
-- Add `_CANCEL_PRINT_NTFY` as the first line of your `CANCEL_PRINT`
+- Add `_PUSHRAKER_PRINT_END` as the first line of your `PRINT_END`
+  macro.
+- Add `_PUSHRAKER_CANCEL_PRINT` as the first line of your `CANCEL_PRINT`
   macro.
 
-Pushraker never edits your own macros, so this step is yours to do.
+Pushraker never edits your own macros, so this step is yours to do. The
+older names, `_PRINT_END_NTFY` and `_CANCEL_PRINT_NTFY`, still work. The
+new names need version 3 or newer of the macros: if the **General** tab
+says that the printer has older macros, press **Replace macros** before
+you use them.
 
-**Remove macros**, on the same tab, takes the file and the line out
-again. If the printer already has an older or newer version of the
-macros, the tab shows which version the printer has and offers
-**Replace macros**.
+**Remove macros**, on the same tab, replaces the macros with ones that do
+nothing, so your own macros that still call them keep working. The file
+`pushraker.cfg` and its line in `printer.cfg` stay.
+To remove the macros by hand, see [Removing a printer](#removing-a-printer).
+
+If the printer already has an older or newer version of the macros, the
+tab shows which version the printer has and offers **Replace macros**.
 
 With **Keep macros up to date** on, Pushraker checks the macros each time
-it starts and replaces an older version by itself, then restarts Klipper.
-If the printer is busy, Pushraker tries again an hour later. Macros that
-you edited are never replaced.
+it starts and replaces an older version by itself. While the printer
+prints, Pushraker waits and tries again an hour later. The new macros take
+effect when Klipper restarts. Pushraker restarts Klipper itself only when
+nothing is lost by it: no heater is on, no axis is homed, nothing is
+running and no calibration is waiting to be saved. Otherwise the older
+macros keep working until the next time Klipper restarts, for example
+when you turn the printer on again. Macros that you edited are never
+replaced.
+
+If Klipper can't start with the new macros, Pushraker puts the older ones
+back, restarts Klipper and sends a **Pushraker errors** notification.
 
 The **Pushraker updates** notification says when macros were updated. If
 you turn **Keep macros up to date** off, or edited the macros, it says
@@ -249,22 +265,6 @@ page.
 
 When Pushraker comes as part of a printer's firmware, its macros are
 built in. Bambu Lab printers don't use macros.
-
-### Removing by hand
-
-When you remove a printer from Pushraker (standalone), Pushraker also
-removes what it added to that printer. If the printer can't be reached
-at that moment, those things stay on the printer. You can remove them
-yourself, in the configuration files shown by Mainsail or Fluidd:
-
-- **Macros.** First take the `_PRINT_END_NTFY` and `_CANCEL_PRINT_NTFY`
-  lines out of your own macros. Then delete the file `pushraker.cfg`,
-  and delete the line `[include pushraker.cf?]` (or
-  `[include pushraker.cfg]`) from `printer.cfg`. Then restart Klipper.
-- **Mainsail sidebar link.** In the file `.theme/navi.json`, delete the
-  entry titled "Push notifications".
-- **HelixScreen plugin.** Delete the folder
-  `helixscreen/plugins/pushraker`.
 
 ## Standalone (off the printer)
 
@@ -279,14 +279,47 @@ Printers are added under **Pushraker › Printers** (standalone only).
 
 1. Press **Scan**. Pushraker looks for printers on your network and
    lists them under **Found printers…**. Choose your printer from the
-   list. If the printer isn't found, choose **Manually enter IP
-   address** and type the printer's address.
+   list. **Scan** only works when you opened Pushraker at its
+   computer's IP address, not at `localhost`. If the printer isn't
+   found, choose **Manually enter IP address** and type the printer's
+   address.
 2. Press **Add printer**. You can add as many printers as you like.
 3. Press **Save & Apply**. For each new Klipper printer, Pushraker asks
    whether to add the [print-end macros](#print-end-macros).
 
 Each printer gets its own tabs in the menu. Destinations are shared by
 all printers.
+
+<a id="removing-by-hand"></a>
+
+### Removing a printer
+
+When you remove a printer from Pushraker (standalone), Pushraker also
+removes what it added to that printer. If the printer can't be reached
+at that moment, those things stay on the printer. You can remove them
+yourself, in the files shown by Mainsail or Fluidd, the printer's web
+pages.
+
+To remove the print-end macros completely, also after you pressed
+**Remove macros** or uninstalled Pushraker:
+
+1. In your own macros, delete the lines that you added:
+   `_PUSHRAKER_PRINT_END` in `PRINT_END`, `_PUSHRAKER_CANCEL_PRINT` in
+   `CANCEL_PRINT`, and any line that starts with
+   `_PUSHRAKER_PAUSE_REASON`. Lines that you added with an older version
+   of Pushraker are named `_PRINT_END_NTFY`, `_CANCEL_PRINT_NTFY` and
+   `_NTFY_PAUSE_REASON`. Do this first: a macro that calls a command that
+   no longer exists may stop there.
+2. In `printer.cfg`, delete the line `[include pushraker.cf?]` (or
+   `[include pushraker.cfg]`).
+3. Delete the file `pushraker.cfg`.
+4. Restart Klipper.
+
+To remove the Mainsail sidebar link, open the file `.theme/navi.json`
+and delete the entry titled "Push notifications".
+
+To remove the HelixScreen plugin, delete the folder
+`helixscreen/plugins/pushraker`.
 
 ### Address, port and password
 
@@ -509,7 +542,9 @@ Pushraker is available.
 
 - With **Check for updates automatically** ticked (it is ticked unless
   you clear it), Pushraker checks once a day. You can also press **Check
-  for updates**.
+  for updates**. Pushraker doesn't check for its own updates where the
+  printer's firmware or **Software Updates** updates it; the table in
+  this section shows which those are.
 - When a newer version is found, a banner appears at the top of the
   settings page and the
   [Pushraker updates](notifications.md#pushraker) notification is sent.
@@ -522,7 +557,8 @@ How you update depends on how Pushraker was installed:
 |---|---|
 | pip, or the one-command installer | Press **Update to** followed by the version number, under **Pushraker › About**. Updating isn't possible while the printer is printing. |
 | Bespok3d | Update Pushraker in the Bespok3d app. |
-| Docker | Run the commands shown under **Pushraker › About**. They are the same commands as for [installing](install-standalone.md#with-docker). |
+| Docker | Run `docker rm -f pushraker`, then the two [install commands](install-standalone.md#with-docker), with the same options as the first time. The commands shown under **Pushraker › About** are the ones for Linux, without any options you added. |
+| A plugin of Zmod, Kiln OS or the FLSUN T1 | Update Pushraker under **Software Updates** in Mainsail or Fluidd. |
 | The Snapmaker U1's extended firmware | Pushraker is updated with the firmware. Pushraker doesn't check for updates. |
 
 Updating restarts Pushraker. When Pushraker is installed on a printer,
