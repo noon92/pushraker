@@ -3915,7 +3915,10 @@ async def test_file_mode():
         check("backup: read back as settings",
               all(pn.cfgmod.backup_settings(json.loads(text)["backup"])[k]
                   == v for k, v in c.settings.items() if k not in (
-                      "destinations", "hooks", "camera_none")))
+                      # (Do not disturb: Pushraker's, not a printer's:
+                      # test_do_not_disturb.py)
+                      "destinations", "hooks", "camera_none",
+                      "do_not_disturb")))
         for bad in ({}, {"pushraker_backup": 1}, {"pushraker_backup": 9,
                                                   "settings": {}}):
             try:
