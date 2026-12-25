@@ -3430,6 +3430,8 @@ window.Restore = {
         st.insertAdjacentHTML('beforeend', `<a href="https://github.com/noon92/pushraker/releases/tag/v${esc(d.latest)}" target="_blank" rel="noopener">${TH('about.js1.up.whats_new')}</a>`);
         if (!d.can_update) { t.textContent = UP_TEXT[d.method] || ''; t.hidden = !t.textContent; }
         if (d.can_update) { el('up-go').hidden = false; el('up-go').textContent = T('about.js1.up.update_to', { version: d.latest }); el('up-go').onclick = () => upRun(d.latest); }
+        // The last update didn't work, or waits for the next start
+        if (d.can_update && d.failed) { t.textContent = d.failed; t.hidden = false; }
         if (d.commands) { el('up-cmd').hidden = false; el('up-cmd').textContent = d.commands; }
     }
     async function upLoad() {
