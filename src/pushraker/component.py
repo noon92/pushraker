@@ -1231,6 +1231,18 @@ def jpeg_end(data: bytes, start: int) -> Optional[int]:
     return None
 
 
+class _Refused:
+    """What _send returns for a notification whose template said not to
+    send it ({% set send = false %}, or no destination left): false, and
+    told apart from one that failed."""
+
+    def __bool__(self) -> bool:
+        return False
+
+
+REFUSED = _Refused()
+
+
 class SnapshotProblem(str):
     """A camera picture that couldn't be taken: no picture (""), with the
     reason. The notification still goes out (with the print's render when
@@ -8583,7 +8595,7 @@ class PushNotifications:
                         else:
                             self._last_sent[rate_before[0]] = rate_before[1]
                     self._drop_picture(snapshot if snapshot_ready else None)
-                    return False
+                    return REFUSED      # type: ignore[return-value]
             # The image a template set (a spool picture only where the
             # notification draws one)
             if sets.get("image") and IMAGE_SET[sets["image"]] != "spool":
@@ -10908,16 +10920,21 @@ class PushNotifications:
 
     async def _send_custom(self, c: Dict[str, Any], trigger: str,
                            extra: str = "",
-                           values: Optional[Dict[str, Any]] = None) -> None:
+                           values: Optional[Dict[str, Any]] = None,
+                           before: Optional[Tuple[Any, Any]] = None) -> None:
         """Send a custom notification (its condition turned true, or
         G-code asked for it). `extra`: text the G-code added, put at the
-        end (see _gcode_values)."""
+        end (see _gcode_values). `before`: its repeat marks from before
+        the caller set them."""
         rid = cfgmod.custom_rid(c["name"])
+        name = c["name"]
+        if before is None:
+            before = (self._custom_sent.get(name), self._custom_job.get(name))
         if rid not in self.rows:
             self._skip(rid, "off")
             return
-        self._custom_sent[c["name"]] = time.monotonic()
-        self._custom_job[c["name"]] = (self._job_number, self._resumes)
+        mark = self._custom_sent[name] = time.monotonic()
+        self._custom_job[name] = (self._job_number, self._resumes)
         event = {"name": c["name"], "trigger": trigger, **(values or {})}
         added: str = ""
         sets: Dict[str, str] = {}
@@ -10927,10 +10944,19 @@ class PushNotifications:
             # the only template here
             added = await self._gcode_values(
                 extra.replace("\\n", "\n"), event)
-        await self._send(
+        sent = await self._send(
             rid, f"🔔 {self.name} {c['name']}", "",
             filename=self._job_filename if self._job_active else "",
             event=event, sets=sets, append=added)
+        if sent is REFUSED and self._custom_sent.get(name) == mark:
+            # Its template said not to send: "once per print job" and
+            # "every N minutes" aren't used up by it
+            for kept, was in zip((self._custom_sent, self._custom_job),
+                                 before):
+                if was is None:
+                    kept.pop(name, None)
+                else:
+                    kept[name] = was
 
     def _custom_due(self, c: Dict[str, Any]) -> bool:
         """Whether a condition that just turned true (or is true at its
@@ -11282,9 +11308,11 @@ class PushNotifications:
             if not self._custom_due(c):
                 continue
             # Marked now: the next event may come before the send starts
+            before = (self._custom_sent.get(name), self._custom_job.get(name))
             self._custom_sent[name] = time.monotonic()
             self._custom_job[name] = (self._job_number, self._resumes)
-            self._spawn(self._send_custom(c, kind, values=values))
+            self._spawn(self._send_custom(c, kind, values=values,
+                                          before=before))
 
     async def _custom_watch(self) -> None:
         """Custom notifications' conditions, every CUSTOM_INTERVAL
