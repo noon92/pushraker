@@ -1925,6 +1925,11 @@ class PushNotifications:
             self.server.register_event_handler(event, self._on_exception)
         self.server.register_event_handler(
             "server:klippy_shutdown", self._on_klippy_shutdown)
+        # (Moonraker's own, since October 2021: Klipper has left its
+        # startup. The only thing it says of a Klipper that was shut down
+        # already when Moonraker started)
+        self.server.register_event_handler(
+            "server:klippy_started", self._on_klippy_started)
         self.server.register_event_handler(
             "server:klippy_ready", self._on_klippy_ready)
         # Standalone: the printer answering again after a time unreachable
@@ -12343,7 +12348,10 @@ class PushNotifications:
             n = self._told_n
         rec = self._print
         if rec is None or n < self._told_done or \
-                pid is not None and rec["id"] != pid:
+                pid is not None and rec["id"] != pid or \
+                getattr(self, "_closed", False):
+            # (stopping: its send was refused, so nobody was told, and
+            # the next start tells it)
             return
         self._told_done = n
         if rec.get("told") != state:
@@ -14484,9 +14492,23 @@ class PushNotifications:
         self._spawn(self._handle_shutdown(
             bool(getattr(self.server, "shutdown_found", False))))
 
+    async def _on_klippy_started(self, state: Any = None, *_a: Any) -> None:
+        """On a printer, Moonraker found Klipper shut down when it
+        started (or connected to it again): it sends no shutdown event
+        then, so this is where that is seen. `state`: what Klipper was in
+        when it was found ("shutdown" up to 2023, Moonraker's KlippyState
+        since). A shutdown during this very event gets Moonraker's
+        shutdown event, and is told by that."""
+        found = str(getattr(state, "name", state) or "").lower()
+        if found == "shutdown" and self._klippy_shutdown():
+            self._spawn(self._handle_shutdown(True))
+
     def _klipper_keep(self, state: str, message: str = "") -> None:
         """Klipper as it was last told of, kept for a restart (written
         only when it changes)."""
+        if getattr(self, "_closed", False):
+            # (stopping: a send that was refused for it told nobody)
+            return
         self._low_load()
         told = {"state": state, "message": message} if message \
             else {"state": state}
@@ -14618,6 +14640,11 @@ class PushNotifications:
                     < self.settle_time + 10.:
                 self._skip("shutdown", "already reported with its error code")
                 return
+        if found and self._last_fault_send and time.monotonic() \
+                - self._last_fault_send < self.settle_time + 10.:
+            # (a shutdown was heard as it happened a moment ago, and may
+            # be this one, on its way: looked at once that is kept as told)
+            await asyncio.sleep(self.settle_time + 10.)
         state = await self._query({"print_stats": None, "webhooks": None})
         wh = state.get("webhooks") or {}
         if wh.get("state") != "shutdown":
