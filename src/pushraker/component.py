@@ -3438,6 +3438,20 @@ class PushNotifications:
                 "message": f["why"], "field": f["field"], "dest": "",
                 "value": str(f["was"]), "using": str(f["now"])}
             out["meta"]["sending"] = "repaired"
+        if not out["meta"].get("stored_error"):
+            # A Do not disturb rule typed into the file that can't be read
+            # does nothing: said, not only left out
+            for d in (self.settings or {}).get("destinations") or []:
+                bad = cfgmod.dnd_unread(d.get(cfgmod.DND_KEY))
+                if bad:
+                    why = i18n.t("srv.set.dnd.unread", name=d.get("name")
+                                 or i18n.t("srv.set.dest.unnamed"),
+                                 rule="; ".join(bad))
+                    out["meta"]["stored_error"] = why
+                    out["meta"]["stored_problem"] = {
+                        "message": why, "alone": True, "told": True}
+                    out["meta"]["sending"] = "repaired"
+                    break
         damage = self.store.damage()
         if damage and not out["meta"].get("stored_error"):
             why = i18n.t("srv.cmp.damaged.page.last"

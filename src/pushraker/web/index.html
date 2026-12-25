@@ -8023,7 +8023,7 @@ window.Restore = {
         snapshotFields();
         // pushraker.conf has a value Pushraker replaced: saving writes
         // the replacement, so there is something to save
-        if ((data.meta.stored_problem || {}).using !== undefined || (data.meta.stored_problem || {}).alone) { saved = ''; setTimeout(markDirty, 0); }
+        if ((data.meta.stored_problem || {}).using !== undefined || ((data.meta.stored_problem || {}).alone && !data.meta.stored_problem.told)) { saved = ''; setTimeout(markDirty, 0); }
     }
 
     // Changed fields: each control's value as last loaded or saved; a
