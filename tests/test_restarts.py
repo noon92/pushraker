@@ -782,8 +782,8 @@ async def test_custom_once_per_print():
                         json.dump(dict(rec, **new), fh)
                 before = w.kept()[1]["id"]
                 await w.restart(older)
-                check(f"print.json {'with ' + str(new) if new else 'of an '
-                      'earlier version'}: the print is still followed",
+                kind = f"with {new}" if new else "of an earlier version"
+                check(f"print.json {kind}: the print is still followed",
                       w.kept()[1]["id"] == before and w.c._job_active,
                       w.kept()[1])
         finally:
