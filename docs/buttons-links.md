@@ -36,6 +36,7 @@ have one. The drop-downs have these choices:
 | MFG error page | The printer maker's web page about the fault's code, or the maker's list of codes or problems. This choice is offered only for printers whose maker has such pages: the Snapmaker U1, Bambu Lab printers, the Creality Hi, the Qidi Q2, the FLSUN T1 and the Flashforge AD5X and Creator 5 |
 | Spoolman | Your Spoolman, the program that keeps track of filament spools. This choice is offered only when Spoolman is set up in the printer's Moonraker |
 | MMU | The web page of the printer's multi-material unit, for units that have one (a BMCU with BMCU-Klipper, or multiACE). This choice is offered only when the unit's [plugin](plugins.md#a-plugin-with-its-own-web-page) is installed and added to the printer, and Pushraker found the unit's page or you entered its address under [Button/link URLs](#buttonlink-urls) |
+| Mute this print | A small Pushraker page with one button, which stops the notifications about the print that is running ([Mute this print](guide.md#mute-this-print)). This choice is offered when Pushraker has an address for the page: on the printer, the address of the Web UI button; with standalone, Pushraker's own address (**Pushraker › General**) |
 | A custom button's name | A button of your own, added under [Button/link URLs](#custom-buttons) |
 | Automatic | Offered for button 3 only. The button opens Spoolman when Spoolman is set up in the printer's Moonraker, and is left out otherwise |
 

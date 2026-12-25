@@ -4866,6 +4866,49 @@
    "type": "software",
    "url": "https://ffmpeg.org",
    "version": "1.2.9"
+  },
+  {
+   "commit": "b2c00fe6f489dd63cf6c2ca1bf1785fdbc3fcbdb",
+   "connector": "moonraker",
+   "description": "Snapmaker U1 with the extended firmware.",
+   "events": [
+    "snapmaker:exception_notification"
+   ],
+   "files": {
+    "__init__.py": "8e8782b59a7b87b1df0cb3182a6f4b9b7d317df886f27e962940b108bca17c25",
+    "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
+    "harness.json": "7bd606fe775f49c234a05f20178890b5e755a8dd9e8ba5845de72f00ac79c14a",
+    "locales/tlh.po": "b17ba23329c683f8198a0f2273fa127f3767c43654644bd2c170c66aed72ec08"
+   },
+   "id": "snapmaker_u1",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Snapmaker",
+   "match": {
+    "objects_any": [
+     "print_task_config"
+    ]
+   },
+   "models": [
+    "Snapmaker U1"
+   ],
+   "name": "Snapmaker U1",
+   "rows": [
+    "calibration",
+    "filament_change",
+    "power_loss",
+    "preprint_done",
+    "slot_empty",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 100940,
+   "translations": {
+    "tlh": {
+     "snapmaker_u1.manifest.description": "Snapmaker U1, extended firmware lo'bogh."
+    }
+   },
+   "version": "1.0.10"
   }
  ]
 }

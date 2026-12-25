@@ -65,6 +65,10 @@ class SnapmakerU1(Printer):
                     "flow_calibrate": "flow_calibration"}
     error_index_url = ("https://wiki.snapmaker.com/en/snapmaker_u1/"
                        "troubleshooting/u1_error_codes")
+    # Mute error codes: a code as the notifications write it (level,
+    # module, index, code), also taken without its level
+    fault_code_example = "0002-0532-0000-0002"
+    fault_code_pattern = r"\d{16}|\d{12}"
     web_page_name = "Web UI"
     # The chamber light: one white LED. The Klipper Snapmaker publishes has
     # a request of its own for it (klippy/extras/led.py, control/led), which
