@@ -257,7 +257,7 @@ async def test_mute_button():
     c._deliver = deliver
     tp.STATE["print_stats"] = tp.ps("printing")
     c._status["print_stats"] = tp.ps("printing")
-    c._mute_new("a.gcode")
+    c._print_begin(tp.STATE["print_stats"])
     await c._send("started", "T", "B")
     c._status["print_stats"] = tp.ps("complete")
     c._mute_end()
