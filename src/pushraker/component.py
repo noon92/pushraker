@@ -9520,6 +9520,7 @@ class PushNotifications:
             asyncio.get_running_loop().create_future()
         report: List[Dict[str, Any]] = []
         left = [len(sends)]
+        limited = [0]       # destinations "at most one every" kept it from
         if lim is not None:
             sends = [(d, t._replace(limit=lim), msgs, card)
                      for d, t, msgs, card in sends]
@@ -9540,12 +9541,13 @@ class PushNotifications:
             # elsewhere never holds it up
             pictured = not bare and any(m[2] for m in msgs)
             note = ""
+            mine: List[Dict[str, Any]] = []
             if bare and any(m[2] for m in msgs):
                 msgs = [(title, body, None) for title, body, _ in msgs]
                 note = "Without its picture: %d or more notifications " \
                     "waiting for this destination" % LINE_PICTURES
             try:
-                ok = await self._deliver(rid, d, t, msgs, report, card, hist,
+                ok = await self._deliver(rid, d, t, msgs, mine, card, hist,
                                          **({"note": note} if note else {}))
                 if ok and not got.done():
                     # The first destination has it: it counts as sent
@@ -9553,7 +9555,10 @@ class PushNotifications:
                     got.set_result(True)
                     self._limit_done(lim, True)
                     self._mark_sent(rid, at, True)
+                if not ok and any(x.get("cause") == LIMITED for x in mine):
+                    limited[0] += 1
             finally:
+                report.extend(mine)
                 await t.gate.done(t.ticket)
                 pictures[0] -= pictured
                 if not pictures[0]:
@@ -9579,7 +9584,7 @@ class PushNotifications:
                         return_exceptions=True))
                 if not any(results):
                     self._limit_done(lim, False)
-                if sends and not all(results):
+                if results.count(False) > limited[0]:
                     self._mark_sent(rid, at, False, any(results))
                 self._console_report(report)
                 await self._hist_finish(hist)
