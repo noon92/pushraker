@@ -74,6 +74,9 @@ ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 RAW_URL = ("https://raw.githubusercontent.com/noon92/pushraker/{ref}/"
            "{folder}/{id}/{file}")
 TIMEOUT = 15.
+# ensure(): an extension that couldn't be downloaded isn't tried again for
+# this long by the other printers that were waiting for it
+DL_RETRY = 60.
 # A plugin updated without a new Pushraker: the newest catalogue (this
 # file, on GitHub), read by Check for updates and once a day. A plugin's
 # entry may name the oldest Pushraker it works with ("requires_pushraker")
@@ -324,8 +327,16 @@ class Registry:
         # here yet (offline after an upgrade): used meanwhile
         self._stale: Dict[str, bool] = {}
         self._stale_said: Set[str] = set()
-        # One install at a time (standalone: several printers at once)
+        # What is installed and the catalogue: read, changed and written
+        # under it (standalone: several printers at once). Never held
+        # through a download by ensure(), which every printer's start
+        # runs: those take the extension's own lock (_dl_locks), so that
+        # one server that doesn't answer keeps nothing else waiting
         self._lock = threading.RLock()
+        self._dl_locks: Dict[str, Any] = {}
+        # A download that just failed (when, why): not tried again by
+        # the next printer that was waiting for it
+        self._dl_failed: Dict[str, Tuple[float, str]] = {}
         # Packages that failed to install: not tried again before this
         self._req_retry: Dict[str, float] = {}
         # Runs pip (the tests replace it)
@@ -337,26 +348,34 @@ class Registry:
         if install_dir != self.install_dir:
             self.install_dir = install_dir
         # (before anything reads what's installed; not while an install
-        # is between its two renames)
-        with self._lock:
-            for base in (install_dir, self._third_dir()):
-                try:
-                    for name in os.listdir(base or ""):
-                        if not name.endswith(".old"):
-                            continue
-                        dest = os.path.join(base or "", name[:-4])
-                        if os.path.exists(dest):
-                            # A leftover beside the one in place: gone (a
-                            # plugin removed later came back from it)
-                            shutil.rmtree(dest + ".old", ignore_errors=True)
-                        else:
-                            self._put_back(dest)
-                except OSError:
-                    pass
+        # is between its two renames. Never waited for: this runs on the
+        # event loop, on a printer Moonraker's, and an install can hold
+        # the lock through a whole download. Left for the next time then)
+        if self._lock.acquire(blocking=False):
+            try:
+                self._leftovers(install_dir)
+            finally:
+                self._lock.release()
         self._adopt()
         lib = self.pylib()
         if lib and lib not in sys.path:
             sys.path.append(lib)
+
+    def _leftovers(self, install_dir: str) -> None:
+        for base in (install_dir, self._third_dir()):
+            try:
+                for name in os.listdir(base or ""):
+                    if not name.endswith(".old"):
+                        continue
+                    dest = os.path.join(base or "", name[:-4])
+                    if os.path.exists(dest):
+                        # A leftover beside the one in place: gone (a
+                        # plugin removed later came back from it)
+                        shutil.rmtree(dest + ".old", ignore_errors=True)
+                    else:
+                        self._put_back(dest)
+            except OSError:
+                pass
 
     def pylib(self) -> Optional[str]:
         """Where Python packages a harness needs off the printer go
@@ -689,15 +708,23 @@ class Registry:
         file, put it in place. Blocking (network); a failure leaves what
         was there. (Asked for: no longer declined.)"""
         self._set_declined(ext_id, False)
-        with self._lock:
-            self._install(ext_id, log_lines)
+        # (no lock here: _install takes what it needs)
+        self._install(ext_id, log_lines)
 
     def _install(self, ext_id: str, log_lines: Optional[List[str]] = None,
-                 entry: Optional[Dict[str, Any]] = None) -> None:
+                 entry: Optional[Dict[str, Any]] = None,
+                 missing: bool = False) -> bool:
         """entry: the catalogue entry to install when it isn't the
         catalogue's yet (an update: the catalogue changes once the files
         are in place, so the installed version reads as installed while
-        the new one downloads)."""
+        the new one downloads). missing: ensure()'s, which several
+        printers' starts ask for at once: the first downloads it and the
+        others find it there (False); one that couldn't be had isn't
+        waited for again by each of them.
+
+        The registry's lock only puts the files in place. ensure()'s
+        downloads have the extension's own lock around both, and nothing
+        that holds the registry's lock ever waits for that one."""
         lines = log_lines if log_lines is not None else []
         entry = entry or self.catalog.get(ext_id)
         if not entry:
@@ -705,7 +732,6 @@ class Registry:
         if not self.install_dir:
             raise RuntimeError(i18n.t(NO_FOLDER))
         folder = KINDS[entry["kind"]]
-        got: Dict[str, bytes] = {}
         for name in entry.get("files") or {}:
             # From a downloaded list: never outside its folder
             parts = str(name).replace("\\", "/").split("/")
@@ -713,6 +739,50 @@ class Registry:
                     or any(not p for p in parts):
                 raise RuntimeError(i18n.t("srv.ext.file_name", id=ext_id,
                                           file=f'{name!r}'))
+        if not missing:
+            got, program = self._download(ext_id, entry, folder, lines)
+            self._place(ext_id, entry, got, program, lines)
+            return True
+        with self._lock:
+            dl = self._dl_locks.setdefault(ext_id, threading.Lock())
+        with dl:
+            # (waited for another printer's download of it)
+            if self.installed(ext_id) and not self._stale.get(ext_id):
+                return False
+            failed = self._dl_failed.get(ext_id)
+            if failed and time.monotonic() - failed[0] < DL_RETRY:
+                raise RuntimeError(failed[1])
+            try:
+                got, program = self._download(ext_id, entry, folder, lines)
+                self._dl_failed.pop(ext_id, None)
+            except Exception as e:
+                self._dl_failed[ext_id] = (time.monotonic(), str(e))
+                raise
+            self._place(ext_id, entry, got, program, lines)
+        return True
+
+    def _place(self, ext_id: str, entry: Dict[str, Any],
+               got: Dict[str, bytes], program: Optional[Tuple[str, bytes]],
+               lines: List[str]) -> None:
+        """Downloaded files put in place, under the registry's lock."""
+        with self._lock:
+            self._write(self._official_dir(ext_id), got)
+            if program is not None:
+                os.chmod(os.path.join(self._official_dir(ext_id) or "",
+                                      program[0]), 0o755)
+            self.forget(ext_id)
+            self._stale.pop(ext_id, None)
+        # (with its version: the same line ends an update)
+        lines.append(i18n.t("srv.ext.installed", name=(
+            f"{entry.get('name', ext_id)} "
+            f"{entry.get('version') or ''}").rstrip()))
+
+    def _download(self, ext_id: str, entry: Dict[str, Any], folder: str,
+                  lines: List[str]
+                  ) -> Tuple[Dict[str, bytes], Optional[Tuple[str, bytes]]]:
+        """An extension's files, each checked, and its program if it has
+        one. Blocking (network); the registry's lock isn't needed."""
+        got: Dict[str, bytes] = {}
         hist: List[Dict[str, Any]] = []
         for name, digest in sorted((entry.get("files") or {}).items()):
             data = None
@@ -777,16 +847,7 @@ class Registry:
             if entry.get("builds") is not None else None
         if program is not None:
             got[program[0]] = program[1]
-        self._write(self._official_dir(ext_id), got)
-        if program is not None:
-            os.chmod(os.path.join(self._official_dir(ext_id) or "",
-                                  program[0]), 0o755)
-        self.forget(ext_id)
-        self._stale.pop(ext_id, None)
-        # (with its version: the same line ends an update)
-        lines.append(i18n.t("srv.ext.installed", name=(
-            f"{entry.get('name', ext_id)} "
-            f"{entry.get('version') or ''}").rstrip()))
+        return got, program
 
     def _build(self, ext_id: str, entry: Dict[str, Any],
                lines: List[str]) -> Tuple[str, bytes]:
@@ -931,26 +992,27 @@ class Registry:
             # the download failed, which can take minutes)
             for ext_id in todo:
                 self.use_earlier(ext_id)
-            for ext_id in todo:
-                lines: List[str] = []
-                try:
-                    self._install(ext_id, lines)
+        # (the downloads without the registry's lock: see __init__)
+        for ext_id in todo:
+            lines: List[str] = []
+            try:
+                if self._install(ext_id, lines, missing=True):
                     done.append(ext_id)
-                except Exception as e:
-                    if self._stale.get(ext_id):
-                        # An earlier version's copy: better than none
-                        # (said once, not at every retry)
-                        if ext_id not in self._stale_said:
-                            self._stale_said.add(ext_id)
-                            log.warning(
-                                "[pushraker] %s: this version's copy "
-                                "couldn't be downloaded (%s); using the "
-                                "one installed before", ext_id, i18n.in_english(e))
-                    else:
-                        log.warning("[pushraker] %s not installed: %s",
-                                    ext_id, i18n.in_english(e))
-                if log_lines is not None:
-                    log_lines.extend(lines)
+            except Exception as e:
+                if self._stale.get(ext_id):
+                    # An earlier version's copy: better than none
+                    # (said once, not at every retry)
+                    if ext_id not in self._stale_said:
+                        self._stale_said.add(ext_id)
+                        log.warning(
+                            "[pushraker] %s: this version's copy "
+                            "couldn't be downloaded (%s); using the "
+                            "one installed before", ext_id, i18n.in_english(e))
+                else:
+                    log.warning("[pushraker] %s not installed: %s",
+                                ext_id, i18n.in_english(e))
+            if log_lines is not None:
+                log_lines.extend(lines)
         return done
 
     def ensure_requirements(self, objects: Sequence[str],
