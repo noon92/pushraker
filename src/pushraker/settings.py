@@ -1447,6 +1447,13 @@ def custom_rid(name: str) -> str:
     return f"custom_{name}"
 
 
+def option_key(rid: str, what: str) -> str:
+    """The option of a notification's email accounts, webhooks or names
+    (what: email, webhook, names) in render_options. A custom one's has a
+    dot, which no name has: "door"'s email isn't "door_email"'s push."""
+    return f"{rid}{'.' if rid.startswith('custom_') else '_'}{what}"
+
+
 def clean_to(raw: Any) -> Optional[List[str]]:
     """A notification's destinations (ids), or None: chosen the old way
     (push on, email on)."""
@@ -7172,7 +7179,7 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
     def put(name: str, value: str, views: List[Dict[str, Any]]) -> None:
         if value:
             out[name] = value
-            out[f"{name}_names"] = names(views)
+            out[option_key(name, "names")] = names(views)
     push_on, email_on, hook_on = push_rows(s, env), email_rows(s, env), \
         webhook_rows(s, env)
     # Custom notifications: like a row
@@ -7192,8 +7199,8 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
             for p in PRIORITIES:
                 if p != c["priority"]:
                     out[f"{rid}@{p}"] = push_urls(rid, p)
-        put(f"{rid}_email", mail(kind), ev)
-        put(f"{rid}_webhook", hook(kind, rid), wv)
+        put(option_key(rid, "email"), mail(kind), ev)
+        put(option_key(rid, "webhook"), hook(kind, rid), wv)
     for rid in rows:
         # Before anything is made for the row (a branch below may be done
         # with it early)
