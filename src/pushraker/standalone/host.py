@@ -75,6 +75,10 @@ TAKEN_BACK_AFTER = 15.
 PLUGIN_LOOKS = ("", "banner", "ready", "check", "versions", "auto", "link",
                 "option")
 CONNECTOR = "moonraker"
+# The other connectors, by their id (a printer's "kind" as the page sends
+# it), and their makers' names. Each runs on the Moonraker one, which is
+# kept while any of them has a printer
+OTHER_CONNECTORS = {"bambu": "Bambu Lab", "anycubic": "Anycubic"}
 
 
 def connector(name: str = CONNECTOR) -> Any:
@@ -404,7 +408,9 @@ class Printer:
                 "offline_since": getattr(self.shim, "_lost_at", None),
                 "harness": self.harness(), "model": self.model(),
                 "harness_name": self.harness_name(),
-                "connector": self.connector_name()}
+                "connector": self.connector_name(),
+                # (the connector's id: which kind of printer it is)
+                "kind": str(self.conf.get("connector") or CONNECTOR)}
 
     def harness_name(self) -> str:
         key = self.harness()
@@ -719,7 +725,7 @@ class Host:
         reg = extensions.REGISTRY
         if not reg.installed(name) and say:
             say(i18n.t("srv.host.add.connector",
-                       name="Bambu Lab" if name == "bambu" else "Moonraker",
+                       name=OTHER_CONNECTORS.get(name, "Moonraker"),
                        size=download_size(name)))
         await asyncio.get_event_loop().run_in_executor(
             lowprio.POOL, connector, name)
@@ -760,8 +766,8 @@ class Host:
                           kind: str = "") -> Printer:
         name = cfgmod.clean_name(name)
         url = url.strip().rstrip("/")
-        if kind == "bambu":
-            url = "bambu://" + re.sub(r"^\w+://", "", url)
+        if kind in ("bambu", "anycubic"):
+            url = kind + "://" + re.sub(r"^\w+://", "", url)
         elif not re.match(r"^https?://[^\s/]+", url):
             url = "http://" + url
         if not name:
@@ -787,9 +793,10 @@ class Host:
             conf.update(username=username.strip(), password=password)
         if harness:
             conf["harness"] = harness
-        if kind == "bambu":
-            # The serial number and LAN access code, as the login
-            conf["connector"] = "bambu"
+        if kind in OTHER_CONNECTORS:
+            # (Bambu Lab: the serial number and LAN access code, as the
+            # login; Anycubic: the serial number)
+            conf["connector"] = kind
         self.conf["printers"].append(conf)
         # A plugin installed before this printer was added isn't added to
         # it: it's offered for it (its hardware seen), or put on it from
@@ -923,13 +930,13 @@ class Host:
                     lowprio.POOL, reg.remove, key)
                 gone = key
         # A connector goes with the last printer that uses it (the
-        # Moonraker one also carries the Bambu one: kept while either has
+        # Moonraker one also carries the others: kept while any has
         # printers)
         used = {str(x.conf.get("connector") or CONNECTOR)
                 for x in self.printers.values()}
-        if "bambu" in used:
+        if used & set(OTHER_CONNECTORS):
             used.add(CONNECTOR)
-        for cid in ("bambu", CONNECTOR):
+        for cid in (*OTHER_CONNECTORS, CONNECTOR):
             if cid in used or not reg.installed(cid):
                 continue
             loc = reg.location(cid) or ""
@@ -1533,13 +1540,13 @@ class Host:
                                       i18n.t("srv.host.printer.address.none",
                                              address=address)}},
                                      status=400)
-        # A printer of another kind there, or another Bambu Lab printer than
-        # this one (its serial number): this one's settings, plugins and
+        # A printer of another kind there, or another Bambu Lab or Anycubic
+        # printer than this one (its serial number): this one's settings, plugins and
         # way of connecting aren't that one's
-        bambu = (p.conf.get("connector") or CONNECTOR) == "bambu"
+        conn = str(p.conf.get("connector") or CONNECTOR)
         serial = str(p.conf.get("username") or "").upper()
-        if bambu != (r.get("kind") == "bambu") or (
-                bambu and serial and r.get("serial")
+        if conn != (r.get("kind") or CONNECTOR) or (
+                conn != CONNECTOR and serial and r.get("serial")
                 and str(r["serial"]).upper() != serial):
             return web.json_response({"error": {"message": i18n.t(
                 "srv.host.printer.address.other", address=address)}},
@@ -2580,11 +2587,48 @@ class Host:
                        or i18n.t("srv.host.add.trying")))
         return p
 
+    async def _add_anycubic(self, body: Dict[str, Any], say: Any) -> Printer:
+        """An Anycubic printer: its address is all there is to give. Which
+        printer it is, and that its LAN mode is on, it says without a
+        login."""
+        address = str(body.get("address") or "").strip()
+        say(i18n.t("srv.host.add.looking", address=address))
+        r = await scan.probe_anycubic(self.session, address)
+        if not r.get("found") or not r.get("lan"):
+            raise RuntimeError(r.get("error")
+                               or i18n.t("srv.host.add.nothing"))
+        await self.ensure_connector(say, "anycubic")
+        await self.ensure_connector(say)
+        reg = extensions.REGISTRY
+        chosen, found = str(body.get("harness") or ""), r.get("harness") or ""
+        harness = chosen or found
+        if harness in reg.catalog and not reg.installed(harness):
+            say(i18n.t("srv.host.add.harness", name=harness,
+                       size=download_size(harness)))
+            lines: List[str] = []
+            await asyncio.get_event_loop().run_in_executor(
+                lowprio.POOL, reg.install, harness, lines)
+        say(harness_line(harness, "anycubic"))
+        p = await self.add_printer(
+            str(body.get("name") or ""), scan.host_of(r["url"]), "",
+            r.get("serial") or "", "",
+            harness=chosen if chosen != found else "", kind="anycubic")
+        say(i18n.t("srv.host.add.added", name=p.conf["name"]))
+        try:
+            await asyncio.wait_for(p.client.connected.wait(), 30)
+            say(i18n.t("srv.host.add.connected"))
+        except asyncio.TimeoutError:
+            say(i18n.t("srv.host.add.waiting", error=p.client.last_error
+                       or i18n.t("srv.host.add.trying")))
+        return p
+
     async def _add_one(self, body: Dict[str, Any], say: Any) -> Printer:
         """One printer: what's there, its harness (and what that needs off
         the printer, the Hi's WebRTC library) downloaded, then added."""
         if body.get("kind") == "bambu":
             return await self._add_bambu(body, say)
+        if body.get("kind") == "anycubic":
+            return await self._add_anycubic(body, say)
         name = str(body.get("name") or "").strip()
         address = str(body.get("address") or body.get("url") or "").strip()
         chosen = str(body.get("harness") or "")
@@ -2648,7 +2692,7 @@ class Host:
         if err:
             return web.json_response({"error": {"message": err}}, status=400)
         try:
-            if body.get("kind") != "bambu":
+            if body.get("kind") not in OTHER_CONNECTORS:
                 await self._auth_headers(body)
         except ValueError as e:
             return web.json_response({"error": {"message": str(e)}},

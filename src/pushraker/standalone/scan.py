@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import json
+import re
 import socket
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
@@ -453,8 +455,66 @@ async def listen_bambu(heard: Dict[str, Dict[str, str]]) -> List[Any]:
     return out
 
 
+# Anycubic Kobra: says which printer it is on 18910, without a login,
+# whether its LAN mode is on or not (harnesses/anycubic/NOTICE.md: from
+# whom that is known). Its model's number -> the Anycubic client's model
+# object (harnesses/anycubic/protocol.py MODELS), its name
+ANYCUBIC_PORT = 18910
+ANYCUBIC_MODELS = {"20024": ("kobra3", "Anycubic Kobra 3"),
+                   "20027": ("kobra3_v2", "Anycubic Kobra 3 V2"),
+                   "20026": ("kobra3_max", "Anycubic Kobra 3 Max"),
+                   "20025": ("kobra_s1", "Anycubic Kobra S1"),
+                   "20029": ("kobra_s1_max", "Anycubic Kobra S1 Max"),
+                   "20028": ("kobra4", "Anycubic Kobra 4"),
+                   "20030": ("kobra_x", "Anycubic Kobra X")}
+
+
+async def probe_anycubic(session: aiohttp.ClientSession, address: str,
+                         headers: Optional[Dict[str, str]] = None,
+                         timeout: float = PROBE_TIMEOUT) -> Dict[str, Any]:
+    """An Anycubic printer at an IP address: its model and serial number,
+    and "lan": whether its LAN mode is on. Only its address is asked,
+    nothing it names; nothing secret it says is passed on."""
+    split = split_address(address.split("://", 1)[-1])
+    if split is None or split[1] not in (None, ANYCUBIC_PORT):
+        return {"found": False}
+    try:
+        async with session.get(
+                f"http://{discover.netloc(split[0])}:{ANYCUBIC_PORT}/info",
+                timeout=aiohttp.ClientTimeout(total=timeout),
+                allow_redirects=False) as r:
+            d = json.loads(await r.content.read(65536)) \
+                if r.status == 200 else None
+    except Exception:
+        return {"found": False}
+    if not isinstance(d, dict) or d.get("ctrlType") not in ("lan", "cloud") \
+            and "anycubic" not in str(d.get("modelName")).lower():
+        return {"found": False}
+    key, name = ANYCUBIC_MODELS.get(str(d.get("modelId")), ("", ""))
+    said = " ".join(re.sub(r"[^\w .()/+-]", "",
+                           str(d.get("modelName") or ""))[:60].split())
+    serial = str(d.get("cn") or "").strip()
+    out = identify(["anycubic_model " + key] if key else [])
+    out.pop("objects", None)
+    out.update(found=True, protocol="anycubic", kind="anycubic",
+               url="anycubic://" + discover.netloc(split[0]), hostname="",
+               model=name or said or "Anycubic printer",
+               serial=serial if re.fullmatch(r"[\w-]{4,64}", serial)
+               else "", lan=d.get("ctrlType") == "lan" and bool(d.get("token")))
+    out["plugins"] = extensions.REGISTRY.suggestions(
+        [str(x) for x in (extensions.REGISTRY.manifest(out["harness"])
+                          or {}).get("hardware") or []], False)
+    if not out["lan"]:
+        # (an earlier Kobra 2 answers without either: lan, deskhub)
+        out["error"] = i18n.t("srv.host.add.anycubic.lan"
+                              if d.get("ctrlType") == "cloud" else
+                              "srv.host.add.anycubic.none")
+    return out
+
+
 PROBERS: List[Any] = [("moonraker", probe_moonraker),
-                      ("bambu", probe_bambu)]
+                      ("bambu", probe_bambu),
+                      ("anycubic", probe_anycubic)]
 
 
 async def probe(session: aiohttp.ClientSession, address: str,

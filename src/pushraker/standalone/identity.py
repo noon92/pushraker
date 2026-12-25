@@ -224,6 +224,17 @@ class Identity:
             str(o.get("username") or "").strip().upper() == s
             for o in self.others() if o.get("connector") == "bambu")
 
+    def serial_refused(self, serial: str, connector: str) -> str:
+        """Why, for a printer that gives another serial number without a
+        login (Anycubic)."""
+        name = next((str(o.get("name") or "") for o in self.others()
+                     if o.get("username") == serial
+                     and o.get("connector") == connector), "")
+        return self._refuse({"serial": serial}, name or serial)
+
+    def serial_good(self, serial: str) -> None:
+        self._keep({"serial": serial} if serial else self.known)
+
     def cert_refused(self, der: Optional[bytes]) -> str:
         """Why, for that certificate, or for one with another serial
         number once the printer refused the login or sent nothing; "" when
@@ -250,7 +261,7 @@ class Identity:
         if not found:
             return
         if found.get("serial"):
-            # (a Bambu Lab printer's mainboard replaced: its new serial
+            # (a Bambu Lab or Anycubic printer's mainboard replaced: its new serial
             # number is also what it is asked by)
             self.conf["username"] = found["serial"]
         self._keep(found)

@@ -4070,6 +4070,11 @@ msgctxt "gen.js2.harness.none.bambu"
 msgid "None: generic Bambu Lab connector"
 msgstr ""
 
+#. A printer's General tab, the list of harnesses: none, only the connection to an Anycubic printer.
+msgctxt "gen.js2.harness.none.anycubic"
+msgid "None: generic Anycubic connector"
+msgstr ""
+
 #. A printer's General tab, the list of harnesses: none, only the connection to a Klipper printer. Moonraker and Klipper are the printer's software.
 msgctxt "gen.js2.harness.none.klipper"
 msgid "None: generic Moonraker connector (Klipper)"
@@ -9040,6 +9045,11 @@ msgctxt "home.printers.bambu"
 msgid "Bambu Lab printer"
 msgstr ""
 
+#. Standalone, Pushraker › Printers tab: under a printer's name, when its model isn't known. Anycubic is a maker.
+msgctxt "home.printers.anycubic"
+msgid "Anycubic printer"
+msgstr ""
+
 #. Standalone, Pushraker › Printers tab: under a printer's name, when its model isn't known. Klipper is a printer firmware.
 msgctxt "home.printers.klipper"
 msgid "Klipper printer"
@@ -9193,6 +9203,11 @@ msgctxt "home.add.harness.none.bambu"
 msgid "None: generic Bambu Lab connector"
 msgstr ""
 
+#. Standalone, Pushraker › Printers tab, Add a printer: an entry of the drop-down of harnesses: no harness. A connector is the part of Pushraker that talks to a kind of printer.
+msgctxt "home.add.harness.none.anycubic"
+msgid "None: generic Anycubic connector"
+msgstr ""
+
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address. {model} is the printer's model. Keep <b> and </b>.
 msgctxt "home.add.detected"
 msgid "Detected: <b>{model}</b>"
@@ -9206,6 +9221,11 @@ msgstr ""
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address.
 msgctxt "home.add.detected.bambu"
 msgid "Found a Bambu Lab printer; model not recognised"
+msgstr ""
+
+#. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address.
+msgctxt "home.add.detected.anycubic"
+msgid "Found an Anycubic printer; model not recognised"
 msgstr ""
 
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address. Klipper is a printer firmware.
@@ -9256,6 +9276,16 @@ msgstr ""
 #. Standalone, Pushraker › Printers tab, Add a printer: a Bambu Lab printer answered, its model unknown. Add printer is the button.
 msgctxt "home.add.is.bambu"
 msgid "This is a Bambu Lab printer: enter its access code, then Add printer"
+msgstr ""
+
+#. Standalone, Pushraker › Printers tab, Add a printer: red text while an Anycubic printer is being added whose LAN mode isn't known to be on. LAN mode is a setting on the printer's screen; the Anycubic app is the maker's app for phones.
+msgctxt "home.add.lan"
+msgid "LAN mode has to be on. Turning it on removes the printer from your Anycubic account: the Anycubic app no longer reaches the printer. Turning LAN mode off again doesn't bring the printer back; it has to be added to the app again."
+msgstr ""
+
+#. Standalone, Pushraker › Printers tab, Add a printer: a link after home.add.lan, to the guide's page about these printers.
+msgctxt "home.add.lan.link"
+msgid "Guide"
 msgstr ""
 
 #. Standalone, Pushraker › Printers tab, Add a printer: Pushraker doesn't know this model. A harness is the part of Pushraker that knows one printer model; Klipper is a printer firmware.
@@ -11840,6 +11870,16 @@ msgctxt "srv.host.add.code"
 msgid "Give the printer's access code"
 msgstr ""
 
+#. Standalone, Add a printer, red text: an Anycubic printer answered. LAN mode is a setting on the printer's screen.
+msgctxt "srv.host.add.anycubic.lan"
+msgid "The printer's LAN mode is off. Read what turning it on does before you turn it on"
+msgstr ""
+
+#. Standalone, Add a printer, red text: an Anycubic printer answered, an earlier model. LAN mode is a setting on the printer's screen.
+msgctxt "srv.host.add.anycubic.none"
+msgid "This Anycubic printer has no LAN mode that Pushraker can use"
+msgstr ""
+
 #. Standalone, a line of the console while a printer is added: the user chose no harness (the part of Pushraker that knows a printer model).
 msgctxt "srv.host.add.generic"
 msgid "The generic Bambu Lab connector, no harness: chosen"
@@ -14400,6 +14440,11 @@ msgstr ""
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
 msgctxt "srv.ext.harness_bambu"
 msgid "No harness: the generic Bambu Lab connector"
+msgstr ""
+
+#. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
+msgctxt "srv.ext.harness_anycubic"
+msgid "No harness: the generic Anycubic connector"
 msgstr ""
 
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
