@@ -17,7 +17,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
-from pushraker import engine, settings as st  # noqa: E402
+from pushraker import engine, history, settings as st  # noqa: E402
 
 _passes = 0
 _failures = 0
@@ -141,8 +141,55 @@ def test_unchanged_files():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_history_sizes():
+    print("Notification history: a written entry is measured once")
+    tmp = tempfile.mkdtemp()
+    real, was_mb = history._size, history.MB
+    measured = []
+
+    def size(path):
+        measured.append(os.path.basename(path))
+        return real(path)
+    history._size = size
+    try:
+        h = history.History(os.path.join(tmp, "h"), 50)
+        pic = os.path.join(tmp, "p.jpg")
+        with open(pic, "wb") as f:
+            f.write(b"x" * 300000)
+
+        def one():
+            e = h.start("complete", "complete", "P", "t", "b", [])
+            e.picture(pic)
+            h.finish(e)
+            return e.id
+        ids = [one() for _ in range(5)]
+        measured.clear()
+        waiting = h.start("complete", "complete", "P", "t", "b", [])
+        waiting.picture(pic)
+        last = one()
+        check("one more notification: only it is measured",
+              measured == [last], measured)
+        measured.clear()
+        h.prune()
+        check("...nothing at the next look", measured == [], measured)
+        h.finish(waiting)
+        check("one that was still being sent: measured when written",
+              measured == [waiting.id], measured)
+        history.MB = 1
+        h.prune()
+        left = h._ids()
+        check("past the size limit: the oldest go, as before",
+              left == sorted([waiting.id, last, ids[-1]], reverse=True),
+              (left, ids))
+        check("...and are forgotten", set(h._sizes) == set(left), h._sizes)
+    finally:
+        history._size, history.MB = real, was_mb
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     test_template_kept()
     test_unchanged_files()
+    test_history_sizes()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
