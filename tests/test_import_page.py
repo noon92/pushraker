@@ -135,6 +135,16 @@ def test_import(url, p):
               and not pg.evaluate("!!document.querySelector("
                                   "'.pr-modal.open')"), pg.evaluate(SAID))
         shot(pg, "import-backup-unsaved-1200")
+        # Picked on a tab with no place of its own: by Save & Apply
+        tab(pg, "stock")
+        pg.set_input_files("#bk-file", {
+            "name": "b.json", "mimeType": "application/json",
+            "buffer": b'{"pushraker_backup": 2, "printers": []}'})
+        pg.wait_for_timeout(400)
+        check("...on another tab: beside Save & Apply", pg.evaluate(SAID)
+              == [["pr-status", "⚠️ Save or discard your changes first"]],
+              pg.evaluate(SAID))
+        tab(pg, "custom")
         for data, name, want in (
                 (b"no json", "a.json", "a.json"),
                 (b'{"pushraker_notification": 1, "x": "' + b"y" * 200001

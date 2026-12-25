@@ -464,9 +464,11 @@ def test_script_texts(pg, errors):
             "name": "b.json", "mimeType": "application/json",
             "buffer": b'{"pushraker_backup": 2, "printers": []}'})
         pg.wait_for_timeout(300)
-        a = pg.evaluate("document.querySelector('#bk-status').textContent")
+        # (on General it would be beside its button)
+        said_there = "document.querySelector('#pr-status').textContent"
+        a = pg.evaluate(said_there)
         pg.fill("#nt-name", "Words")
-        b = pg.evaluate("document.querySelector('#bk-status').textContent")
+        b = pg.evaluate(said_there)
         check("...\"Save or discard your changes first\" goes once nothing "
               "is unsaved", a == "¤⚠️ Save or discard your changes first"
               and b == "", (a, b))
