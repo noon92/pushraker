@@ -3692,19 +3692,26 @@ msgctxt "dnd.js.nowhat"
 msgid "Nothing chosen"
 msgstr "pagh wIvlu'"
 
-#. A destination's tab, Do not disturb: a checkbox. At these times, each notification is sent one priority lower (high becomes default).
+#. A destination's tab, Do not disturb: a checkbox. At these times, each notification is sent this many priorities lower (by 1: high becomes default). {steps} is a small box for a number, 1 to 4.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.lower"
-msgid "Lower the priority by 1"
-msgstr "potlh patlh wa' yInupmoH"
+msgid "Lower the priority by {steps}"
+msgstr "potlh patlh {steps} yInupmoH"
+
+#. Read out by screen readers: the box for the number in \"Lower the priority by 1\".
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.lower.steps"
+msgid "Lower the priority by"
+msgstr "potlh patlh yInupmoH"
 
 #. A destination's tab, Do not disturb: the tooltip of the ? beside \"Lower the priority by 1\".
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.lower.tip"
-msgid "One step down: for example from high to default. On Telegram, without a sound. Email and webhooks have no priority."
-msgstr "wa' mIw nup: jen vo' motlh, ghantoH. Telegram: wab Hutlh. Email, webhook je: potlh patlh tu'lu'be'."
+msgid "By 1: for example from high to default. On Telegram, without a sound. Some notification types have no priority."
+msgstr "1: jen vo' motlh, ghantoH. Telegram: wab Hutlh. potlh patlh Hutlh 'op ghuHmoHwI' Segh."
 
 #. A destination's tab, Do not disturb: a checkbox. At these times, only notifications about faults and errors are sent to this destination.
 # Machine translated.
@@ -3717,8 +3724,15 @@ msgstr "Qaghmey neH"
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.faults.tip"
-msgid "The printer's errors, warnings and faults, connection lost, and Pushraker errors. A custom or incoming notification counts at max priority."
-msgstr "prInter Qaghmey, ghuHmey, rarHa'ghach, Pushraker Qaghmey je. ghuHmoHwI' le' pagh 'elbogh ghuHmoHwI': potlh patlh nIvDaq neH."
+msgid "The printer's errors, warnings and faults, connection lost, and Pushraker errors. An incoming notification counts at max priority."
+msgstr "prInter Qaghmey, ghuHmey, rarHa'ghach, Pushraker Qaghmey je. 'elbogh ghuHmoHwI': potlh patlh nIvDaq neH."
+
+#. A destination's tab, Do not disturb: in red to the right of \"Only faults and errors\" and its ?, while that box is ticked. Max is the highest priority.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.faults.max"
+msgid "Custom notifications: max priority ones are treated as errors."
+msgstr "ghuHmoHwI' le': potlhqu'chugh, Qagh rur."
 
 #. A destination's tab, Do not disturb: a checkbox. At these times nothing is sent to this destination. {destination} is the destination's name.
 # Machine translated.
@@ -18191,12 +18205,12 @@ msgctxt "srv.cmp.test.dnd"
 msgid "Do not disturb applies to {destination} now ({what}). The test is sent anyway."
 msgstr "DaH {destination}vaD yInuQQo' lo'lu' ({what}). waH ngeHlu'taH."
 
-#. Send Test, a line in the window, inside srv.cmp.test.dnd: what Do not disturb does now.
+#. Send Test, a line in the window, inside srv.cmp.test.dnd: what Do not disturb does now. {steps}: a number, 1 to 4.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.cmp.test.dnd.lower"
-msgid "priority lowered by 1"
-msgstr "potlh patlh wa' nupmoHlu'"
+msgid "priority lowered by {steps}"
+msgstr "potlh patlh {steps} nupmoHlu'"
 
 #. Send Test, a line in the window, inside srv.cmp.test.dnd: what Do not disturb does now.
 # Machine translated.

@@ -32,13 +32,15 @@ def shot(pg, name, sel=""):
             path=os.path.join(SHOTS, f"show-{name}.png"))
 
 
-def opened(b, url, width=1280, height=900):
+def opened(b, url, width=1280, height=900, before=None):
     pg = b.new_page(viewport={"width": width, "height": height})
     pg.errors = []
     pg.on("pageerror", lambda e: pg.errors.append((e.stack or str(e))[:400]))
     # (nothing leaves this computer)
     pg.route(lambda u: "127.0.0.1" not in u and not u.startswith(
         ("data:", "blob:")), lambda r: r.abort())
+    if before:
+        before(pg)
     pg.goto(url)
     pg.wait_for_timeout(2500)
     if pg.locator("[data-a=agree]").count():
@@ -218,7 +220,17 @@ def test_do_not_disturb(url, p):
               == [True, False, False])
         for day in ("sat", "sun"):
             one.locator(f"[data-day={day}]").click()
+        red = one.locator(".dn-max")
+        check("Only faults and errors not ticked: nothing in red",
+              not red.is_visible())
         one.locator("[data-what=faults]").check()
+        ends = one.evaluate("""n => ['.dn-faults .nt-i', '.dn-max'].map(x =>
+            n.querySelector(x).getBoundingClientRect())
+            .map(r => [r.left, r.right])""")
+        check("...ticked: what counts as an error, right of the ?",
+              red.is_visible() and red.inner_text() == "Custom notifications: "
+              "max priority ones are treated as errors."
+              and ends[1][0] >= ends[0][1], ends)
         pg.click("#dn-add")
         two = pg.locator(".dn-rule").nth(1)
         for day in ("mon", "tue", "wed", "thu", "fri", "sun"):
@@ -226,8 +238,14 @@ def test_do_not_disturb(url, p):
         two.locator(".dn-all").check()
         two.locator("[data-what=off]").check()
         pg.wait_for_timeout(200)
-        check("All day: no times to fill in",
-              not two.locator(".dn-from").is_visible())
+        check("All day: the times and their words grey, not gone",
+              two.locator(".dn-from").is_visible()
+              and two.locator(".dn-from").is_disabled()
+              and two.locator(".dn-to").is_disabled()
+              and two.locator(".dn-next").inner_text() == "the next day"
+              and two.evaluate("""n => getComputedStyle(n.querySelector(
+                  '.dn-next')).color""") != one.evaluate(
+                  "n => getComputedStyle(n.querySelector('.dn-next')).color"))
         check("Disable \"Tablet\" unticks and greys the other two",
               two.inner_text().strip().endswith('Disable "Tablet"')
               and [two.locator(f"[data-what={w}]").is_checked()
@@ -321,6 +339,163 @@ def test_do_not_disturb(url, p):
         check("no script error", not pg.errors, pg.errors)
     finally:
         b.close()
+
+
+def test_steps_and_line(url, p):
+    print("Do not disturb: Lower the priority by a number, one line on a "
+          "phone, how many sets of times")
+    # (a 24-hour clock)
+    b = browser(p, "--lang=en-GB", env=dict(os.environ, LANGUAGE="en_GB"))
+    try:
+        pg = opened(b, url, 390, 844)
+        add_dest(pg, "ntfy", "Lines")
+        text = "document.querySelector('#dn-rules').innerText"
+        pg.click("#dn-add")
+        one = pg.locator(".dn-rule").nth(0)
+        line = """n => [...n.querySelectorAll('.dn-time > *')].map(x => {
+            const r = x.getBoundingClientRect();
+            return [Math.round(r.top + r.height / 2), r.right]; })"""
+        for width in (390, 360):
+            pg.set_viewport_size({"width": width, "height": 844})
+            pg.wait_for_timeout(200)
+            at = one.evaluate(line)
+            check(f"{width} px: All day, From, to and the next day on one "
+                  "line", len(at) == 4
+                  and max(y for y, _ in at) - min(y for y, _ in at) <= 2
+                  and max(x for _, x in at) <= width, at)
+        # The words' tooltip
+        check("the tooltip: some types have no priority",
+              "Some notification types have no priority." in
+              one.locator(".dn-what .nt-i").nth(0)
+              .get_attribute("data-info"))
+        by = one.locator(".dn-by")
+        check("Lower the priority by [1]", by.input_value() == "1"
+              and "Lower the priority by" in pg.evaluate(text)
+              and by.is_enabled())
+        by.fill("3")
+        by.blur()
+        check("...3", by.input_value() == "3")
+        by.fill("9")
+        by.blur()
+        check("...no more than 4", by.input_value() == "4")
+        by.fill("")
+        by.blur()
+        check("...emptied: as it was", by.input_value() == "4")
+        by.fill("3")
+        one.locator("[data-what=lower]").uncheck()
+        check("...not ticked: greyed", by.is_disabled())
+        one.locator("[data-what=lower]").check()
+        check("...ticked again: the number it had",
+              by.is_enabled() and by.input_value() == "3")
+        for _ in range(6):
+            pg.click("#dn-add")
+        check("seven sets of times, and no button for more",
+              pg.locator(".dn-rule").count() == 7
+              and not pg.locator("#dn-add").is_visible())
+        for _ in range(6):
+            pg.locator(".dn-x").last.click()
+        check("one removed: the button is back",
+              pg.locator("#dn-add").is_visible())
+        pg.fill("#nt-server", "http://127.0.0.1:9")
+        pg.fill("#dp-table input[data-chan-of]", "lines")
+        save(pg)
+        check("saved: lower,by3", rules(pg, "Lines")
+              == f"{ALWAYS} 22:00-07:00 lower,by3", rules(pg, "Lines"))
+        pg.reload()
+        pg.wait_for_timeout(2500)
+        open_dest(pg, "Lines")
+        check("...and there again", pg.locator(".dn-by").input_value() == "3")
+        # More than the page adds, from the file: all of them stay
+        many = "; ".join([ALWAYS + " 01:00-02:00 off"] * 9)
+
+        def nine(route):
+            import json
+            if route.request.method != "GET":
+                return route.fallback()
+            r = route.fetch()
+            data = r.json()
+            for d in data["result"]["destinations"]:
+                d["do_not_disturb"] = many
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps(data))
+        pg = opened(b, url, 390, 844, before=lambda q: q.route(
+            "**/server/pushraker/config", nine))
+        open_dest(pg, "Lines")
+        check("nine in the file: nine on the page",
+              pg.locator(".dn-rule").count() == 9
+              and not pg.locator("#dn-add").is_visible(),
+              pg.locator(".dn-rule").count())
+        check("no script error", not pg.errors, pg.errors)
+    finally:
+        b.close()
+
+
+def test_types_and_banner(url, p):
+    print("The Type list, a type's limit, the banner about macros, a "
+          "custom notification's Delete")
+    b = browser(p)
+    try:
+        seen = {"macros": [{"id": "", "name": "u1-martha", "current": 2,
+                            "latest": 3}]}
+        pg = opened(b, url, 1200, before=lambda q: q.route(
+            "**/server/pushraker/extensions", lambda r: _with(r, seen)))
+        text = pg.inner_text("#px-banner")
+        check("the banner names the printer, then Macros v3",
+              "⬆️ u1-martha: Macros v3 is available. Show macros" in text
+              and pg.locator("#px-banner-text b").first.inner_text()
+              == "u1-martha: Macros v3", text)
+        shot(pg, "banner-macros-1200", "#px-banner")
+        pg.evaluate("document.querySelector('#ds-body .ds-add').click()")
+        pg.wait_for_timeout(300)
+        groups = pg.evaluate(
+            "[...document.querySelectorAll('#ds-type optgroup')].map(g => "
+            "[g.label, [...g.children].map(o => o.textContent)])")
+        check("two groups, each by name, Other last", groups == [
+            ["Popular", ["Discord (direct message)",
+                         "Discord (server channel)", "Email",
+                         "Home Assistant", "ntfy", "Telegram", "Webhook"]],
+            ["More", ["Bark", "Gotify", "Matrix", "Mattermost",
+                      "Pushbullet", "Pushover", "Rocket.Chat", "Signal",
+                      "Slack", "Other (Apprise address)"]]], groups)
+        gap = """() => { const w = document.querySelector(
+            '#nt-provider-hint .nt-public');
+            return w && w.checkVisibility() ? [w.textContent,
+            w.getBoundingClientRect().top - document.querySelector('#ds-type')
+            .getBoundingClientRect().bottom] : null; }"""
+        got = {}
+        for kind in ("pushbullet", "gotify", "bark", "matrix", "apprise",
+                     "email", "webhook", "ntfy"):
+            pg.select_option("#ds-type", kind)
+            pg.wait_for_timeout(150)
+            got[kind] = pg.evaluate(gap)
+        check("Pushbullet's limit",
+              (got["pushbullet"] or [""])[0]
+              == "Free accounts: up to 500 notifications per month.", got)
+        check("each limit right under the drop-down, and only where there "
+              "is one", all(got[k] and 0 <= got[k][1] <= 8 for k in (
+                  "pushbullet", "gotify", "bark", "matrix", "apprise"))
+              and not any(got[k] for k in ("email", "webhook", "ntfy")), got)
+        colours = pg.evaluate("""['pr-data-delete', 'pr-data-reset',
+            'nx-send', 'pr-data-cancel'].map(i => { const n =
+            document.getElementById(i), was = n.style.display;
+            n.style.display = ''; const c = getComputedStyle(n);
+            const out = c.backgroundColor + c.color; n.style.display = was;
+            return out; })""")
+        check("Delete has the colour of the buttons beside it",
+              len(set(colours)) == 1, colours)
+        check("no script error", not pg.errors, pg.errors)
+    finally:
+        b.close()
+
+
+def _with(route, more):
+    """The printer's own answer, with this in it."""
+    import json
+    r = route.fetch()
+    data = r.json()
+    data["result"].update(more)
+    route.fulfill(status=200, content_type="application/json",
+                  body=json.dumps(data))
 
 
 def test_none_chosen(url, p):
@@ -523,6 +698,8 @@ def main():
             test_do_not_disturb(url, p)
             test_none_chosen(url, p)
             test_history(url, p)
+            test_steps_and_line(url, p)
+            test_types_and_banner(url, p)
             test_two_printers(p)
     finally:
         if srv:

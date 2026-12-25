@@ -85,6 +85,50 @@ def test_rules():
           == [""] * 5)
 
 
+# How dnd_rules read the last word of a rule before there were steps: only
+# the words it knew
+def _before(text):
+    out = []
+    for part in text.split(";"):
+        words = part.split()[-1].lower().split(",")
+        out.append([w for w in ("lower", "faults", "off") if w in words])
+    return out
+
+
+def test_steps():
+    print("Do not disturb: lowered by more than 1")
+    rule = "fri 22:00-07:00 lower,by3,faults"
+    check("written and read the same", st.dnd_text(rule) == rule
+          and st.dnd_rules(rule)[0]["lower"] == 3, st.dnd_text(rule))
+    check("a rule saved before: by 1, and written as it was",
+          st.dnd_rules(NIGHT)[0]["lower"] == 1 and st.dnd_text(NIGHT) == NIGHT)
+    check("an earlier Pushraker reads it as lowered, and keeps the rule",
+          _before(rule) == [["lower", "faults"]])
+    check("it isn't among the rules that can't be read",
+          st.dnd_unread(rule) == [] and st.dnd_kept(rule) == rule)
+    check("only 1 to 4; without lower it says nothing", [
+        st.dnd_text(f"fri 22:00-07:00 {w}") for w in (
+            "lower,by1", "lower,by0", "lower,by9", "by3,faults",
+            "off,lower,by2")] == [f"fri 22:00-07:00 {w}" for w in (
+                "lower", "lower", "lower,by4", "faults", "off")])
+    check("as a list of rules (a page's): True is 1", [
+        st.dnd_rules([{"days": [4], "from": "22:00", "to": "07:00",
+                       "lower": x}])[0]["lower"]
+        for x in (True, 2, 7, False, None, -1)] == [1, 2, 4, 0, 0, 0])
+    check("two at once: the larger number", st.dnd_now(
+        "fri 20:00-23:00 lower; fri 22:00-23:30 lower,by2",
+        at(2026, 12, 25, 22, 30)) == {"lower": 2})
+    want = {"ntfy": ["max", "high", "default", "low", "min", "min"],
+            "pushover": ["max", "default", "low", "min", "min", "min"],
+            "discord": ["max", "default", "low", "low", "low", "low"],
+            "telegram": ["max", "low", "low", "low", "low", "low"],
+            "signal": ["max"] * 6, "email": ["max"] * 6}
+    for service, steps in want.items():
+        got = [st.dnd_lowered(service, "max", n) for n in range(6)]
+        check(f"{service}, max by 0 to 5: {' '.join(steps)}", got == steps,
+              got)
+
+
 def test_when():
     print("Do not disturb: when a rule applies")
     both = f"{NIGHT}; {SATURDAY}"

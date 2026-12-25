@@ -8,13 +8,14 @@ service that shows them on your phone, an email account, or a webhook
 page explains how destinations work and how to set up each type.
 
 [Which notifications go where](#which-notifications-go-where) ·
-[Choosing a destination](#choosing-a-destination) · [ntfy](#ntfy) ·
-[Gotify](#gotify) · [Pushover](#pushover) · [Telegram](#telegram) ·
-[Discord](#discord) · [Slack](#slack) · [Matrix](#matrix) ·
-[Signal](#signal) · [Mattermost](#mattermost) ·
-[Rocket.Chat](#rocketchat) · [Home Assistant](#home-assistant) ·
-[Bark](#bark) · [Pushbullet](#pushbullet) · [Email](#email) ·
-[Webhook](#webhook) · [Other](#other-apprise-address) ·
+[Choosing a destination](#choosing-a-destination) ·
+[Discord](#discord) · [Email](#email) ·
+[Home Assistant](#home-assistant) · [ntfy](#ntfy) ·
+[Telegram](#telegram) · [Webhook](#webhook) · [Bark](#bark) ·
+[Gotify](#gotify) · [Matrix](#matrix) · [Mattermost](#mattermost) ·
+[Pushbullet](#pushbullet) · [Pushover](#pushover) ·
+[Rocket.Chat](#rocketchat) · [Signal](#signal) · [Slack](#slack) ·
+[Other](#other-apprise-address) ·
 [Priority](#priority) · [Do not disturb](#do-not-disturb) ·
 [Status card](#status-card) · [Keeping it safe](#keeping-it-safe)
 
@@ -87,26 +88,140 @@ errors everywhere and progress reports to one quiet place.
 
 | Destination | What you need | Who can read the notifications |
 |---|---|---|
-| [ntfy](#ntfy), public server | Nothing to set up: choose a topic and subscribe to it in the ntfy app | **Anyone** who knows or guesses the topic |
-| [ntfy](#ntfy-server), self-hosted server | An ntfy server of your own | Only you |
-| [Gotify](#gotify) | A Gotify server of your own. Gotify shows text only, no pictures | Only you |
-| [Pushover](#pushover) | A Pushover account and its app (a one-time purchase after a 30-day trial) | Only you |
-| [Telegram](#telegram) | A Telegram bot of your own, which takes about a minute to make | You, or a group you choose |
 | [Discord](#discord), direct message | A Discord bot of your own | You |
 | [Discord](#discord), server channel | A webhook for the channel | Everyone in the channel |
-| [Slack](#slack) | A Slack workspace (the free plan is enough) and an app that you create in it | Everyone in the channel |
-| [Matrix](#matrix) | A Matrix account for Pushraker, on a public or a self-hosted server | Everyone in the room, and whoever runs the server |
-| [Signal](#signal) | A small self-hosted server, signal-cli-rest-api, linked to a Signal account | The recipients you enter |
-| [Mattermost](#mattermost) | A Mattermost server, and a bot account on it | Everyone in the channel |
-| [Rocket.Chat](#rocketchat) | A Rocket.Chat server, and an account on it | Everyone in the channel, or one person |
-| [Home Assistant](#home-assistant) | Home Assistant, with its app on your phone | You |
-| [Bark](#bark) | An iPhone with the Bark app. Bark shows text only, no pictures from a printer | You |
-| [Pushbullet](#pushbullet) | A Pushbullet account. A free one stops at 500 notifications a month | You |
 | [Email](#email) | Any email account that can send through SMTP | The addresses you enter |
+| [Home Assistant](#home-assistant) | Home Assistant, with its app on your phone | You |
+| [ntfy](#ntfy), public server | Nothing to set up: choose a topic and subscribe to it in the ntfy app | **Anyone** who knows or guesses the topic |
+| [ntfy](#ntfy-server), self-hosted server | An ntfy server of your own | Only you |
+| [Telegram](#telegram) | A Telegram bot of your own, which takes about a minute to make | You, or a group you choose |
 | [Webhook](#webhook) | An address of your own that accepts data | Your own software |
+| [Bark](#bark) | An iPhone with the Bark app. Bark shows text only, no pictures from a printer | You |
+| [Gotify](#gotify) | A Gotify server of your own. Gotify shows text only, no pictures | Only you |
+| [Matrix](#matrix) | A Matrix account for Pushraker, on a public or a self-hosted server | Everyone in the room, and whoever runs the server |
+| [Mattermost](#mattermost) | A Mattermost server, and a bot account on it | Everyone in the channel |
+| [Pushbullet](#pushbullet) | A Pushbullet account. A free one sends up to 500 notifications a month | You |
+| [Pushover](#pushover) | A Pushover account and its app (a one-time purchase after a 30-day trial) | Only you |
+| [Rocket.Chat](#rocketchat) | A Rocket.Chat server, and an account on it | Everyone in the channel, or one person |
+| [Signal](#signal) | A small self-hosted server, signal-cli-rest-api, linked to a Signal account | The recipients you enter |
+| [Slack](#slack) | A Slack workspace (the free plan is enough) and an app that you create in it | Everyone in the channel |
 
 <img width="340" alt="Print complete in the ntfy app, with the snapshot taken before the printer parks" src="screenshots/ntfy-complete.png" /><br>
 <sub>The Print complete notification in the ntfy app</sub>
+
+## Discord
+
+Discord is a chat app built around servers, which are groups with
+channels. Pushraker can send notifications to you as direct messages, or
+post them in a channel on a server. Both ways need a Discord server that
+you manage; an empty server that you create just for this is enough.
+
+### As a direct message
+
+Direct messages come from a Discord bot that you create.
+
+1. Open the
+   [Discord Developer Portal ↗](https://discord.com/developers/applications)
+   and press **New Application**.
+2. Open **Bot**, press **Reset Token**, then **Copy**. In Pushraker, add
+   a destination, set its **Type** to **Discord (direct message)**, and
+   paste the token into **Bot token**.
+3. Press **Save & Apply**. Discord only lets a bot message you when the
+   bot and you share a server. If the bot isn't in a server yet,
+   Pushraker's error message contains a link: open the link, choose your
+   server, press **Authorize**, then press **Save & Apply** again.
+4. Notifications now arrive as direct messages to the account that made
+   the bot. To send a printer's notifications to another user, enter
+   that user's ID in the printer's **Channel** for the destination.
+
+If Pushraker reports that the bot can't message you, the server must
+allow direct messages from its members. In Discord, click the server's
+name, open **Privacy Settings**, and allow direct messages.
+
+### In a server channel
+
+Posting to a channel uses a webhook, which is an address that Discord
+gives you for that channel.
+
+1. In Discord, open the channel's **Edit Channel > Integrations >
+   Webhooks** and press **New Webhook**.
+2. Press **Copy Webhook URL**. In Pushraker, add a destination, set its
+   **Type** to **Discord (server channel)**, and paste the address into
+   **Webhook URL**.
+3. Optionally, fill in **Mention (optional)** to have high and max
+   priority notifications mention someone. Enter a user ID, `role:`
+   followed by a role ID, `everyone` or `here`.
+
+Discord has no priorities of its own. Pushraker shows a notification's
+priority as the colour of the stripe beside the message: blue for low
+priority, red for high priority, and no colour for default priority.
+
+## Email
+
+Pushraker can send notifications as emails from any email account,
+through the account's SMTP server (SMTP is the standard way programs
+send email).
+
+The recipients are set for each printer, in the **Channel** column of
+the **Destinations** table on the printer's **General** tab. Enter up to
+5 addresses, separated by commas.
+
+| Provider | Server | Username | Password |
+|---|---|---|---|
+| **Gmail** | `smtp.gmail.com`, port 587, STARTTLS | Your Gmail address | An [app password ↗](https://myaccount.google.com/apppasswords), not your Google password |
+| **Brevo** (an email-sending service with a free plan) | `smtp-relay.brevo.com`, port 587, STARTTLS | Your SMTP login (it ends in `@smtp-brevo.com`) | An [SMTP key ↗](https://app.brevo.com/settings/keys/smtp) |
+| **Other** | Your provider's SMTP server; usually port 587 with STARTTLS, or port 465 with SSL/TLS | Your provider's | Your provider's |
+
+Choosing **Gmail** or **Brevo** under **Email provider** fills in the
+server settings for you.
+
+If Brevo refuses an email with `525 Unauthorized IP address`, Brevo's IP
+blocking is on and doesn't know your network's address. Add your address
+under
+[Authorised IPs ↗](https://app.brevo.com/security/authorised_ips) in
+Brevo, or turn the blocking off on the same page.
+
+<img width="520" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
+<sub>The Not enough filament notification, by email</sub>
+
+Pushraker groups emails into conversations, so that your inbox stays
+readable:
+
+- Each print job has its own conversation. It holds every email about
+  that print, from **Print started** to **Print complete** or **Print
+  cancelled**, and **Bed cooled**.
+- Each printer has one general conversation for everything else,
+  including Pushraker's own notifications and filament dryer
+  notifications, even when they are sent during a print.
+
+## Home Assistant
+
+[Home Assistant ↗](https://www.home-assistant.io) is free, self-hosted
+software for home automation. With this destination, notifications arrive
+in Home Assistant's own phone app. To use a notification in an automation
+instead (for example, to flash a lamp when a print fails), use a
+[webhook](#webhook).
+
+1. Install the Home Assistant app on your phone and sign in to your Home
+   Assistant.
+2. In Home Assistant, open your profile, then **Security**. Under
+   **Long-lived access tokens**, press **Create token**. For pictures, the
+   account must be an administrator.
+3. In Pushraker, add a destination, set its **Type** to **Home
+   Assistant**, enter Home Assistant's address in **Server URL** (for
+   example, `http://homeassistant.local:8123`) and paste the token.
+4. In Home Assistant, open **Developer tools > Actions** and type
+   `notify`. Your phone's action is called `notify.mobile_app_` followed by
+   the phone's name. Enter it in the printer's **Notify action** in the
+   **Destinations** table. Press **Send Test**.
+
+- **Pictures** are saved in Home Assistant's media folder, under ten names
+  that are used in turn, so they don't fill it. Away from home, the phone
+  must be able to reach Home Assistant to show them.
+- **Priority:** on Android, each priority has its own notification
+  channel ("Pushraker high", for example), so you can choose a sound for
+  each in Android's settings. On iPhone, high and max are time-sensitive
+  notifications, and min and low arrive silently.
 
 ## ntfy
 
@@ -231,6 +346,82 @@ server from outside your network. Two common ways are
 own devices, or a reverse proxy with HTTPS (Caddy, nginx or Cloudflare
 Tunnel).
 
+## Telegram
+
+Telegram is a messaging app. Pushraker sends notifications through a
+Telegram bot, which is an automated account that you create and that
+belongs only to you.
+
+1. In Telegram, open [@BotFather ↗](https://t.me/BotFather), which is
+   Telegram's own bot for creating bots, and send it `/newbot`. Choose a
+   name for the bot, and a username that ends in `bot`.
+2. BotFather replies with a token. In Pushraker, add a destination, set
+   its **Type** to **Telegram**, and paste the token into **Bot token**.
+3. In Telegram, open your new bot and press **Start**. A bot can only
+   write to someone who has started it.
+4. Press **Send Test**. Pushraker finds your chat from your Start
+   message.
+
+To send a printer's notifications to a different chat, enter that chat's
+ID in the printer's **Channel** for the destination (the
+**Destinations** table on the printer's **General** tab).
+
+**To send to a group instead,** add the bot to the group and send any
+message in the group. Then press **Save & Apply** with the printer's
+**Channel** left empty.
+
+## Webhook
+
+A webhook destination is for your own software: home automation such as
+Home Assistant, automation tools such as Node-RED and n8n, or a script
+you wrote. Add a destination, set its **Type** to **Webhook**, and paste
+your software's address into **Webhook URL**.
+
+Pushraker sends each notification you ticked for the destination to that
+address, as an HTTP POST request with JSON data. For example:
+
+```json
+{
+  "version": "1.0",
+  "title": "✅ U1 print complete",
+  "message": "Benchy\nPrint time: 1h 12m",
+  "type": "success",
+  "event": "complete",
+  "printer": "U1",
+  "web_ui": "http://u1/",
+  "live_camera": "http://u1/webcam/webrtc",
+  "attachments": [{"filename": "snapshot.jpg", "mimetype": "image/jpeg", "base64": "..."}]
+}
+```
+
+- `type` is `info`, `success`, `warning` or `failure`.
+- `event` says which notification was sent: `started`, `paused`,
+  `complete`, `error` and so on. A notification sent with **Send Test**
+  has `test`.
+- `attachments` holds the notification's picture, encoded as base64.
+
+To send notifications in the other direction, from your software
+through Pushraker, see [Incoming notifications](incoming.md).
+
+## Bark
+
+[Bark ↗](https://github.com/Finb/Bark) is a free, open-source app that
+shows notifications on an iPhone. It uses the developer's public server,
+or a self-hosted one.
+
+1. Install Bark on your iPhone and open it. The app shows an address such
+   as `https://api.day.app/yourkey/`. The part after the server's name is
+   the device key.
+2. In Pushraker, add a destination, set its **Type** to **Bark** and enter
+   the key in **Device key**. Leave **Server URL** empty for the public
+   server. Press **Send Test**.
+
+Bark can only show pictures that are on a public website, so notifications
+arrive as text. Tapping one opens its first button's address. High and max
+priority are time-sensitive notifications; min and low arrive silently.
+Anyone who has your device key can send notifications to your phone, and
+notifications pass through the server you use.
+
 ## Gotify
 
 [Gotify ↗](https://gotify.net) is a free, open-source notification
@@ -269,130 +460,6 @@ open `http://<server>:8081`, sign in as `admin` with the password from
 the file, and change the password. Gotify's phone app is available for
 Android only.
 
-## Pushover
-
-[Pushover ↗](https://pushover.net) is a commercial push notification
-service with apps for iPhone and Android. After a 30-day trial, each app
-is a one-time purchase.
-
-In Pushraker, add a destination and set its **Type** to **Pushover**.
-Enter your **User key**, which is shown on your Pushover dashboard, and
-an **Application API token**, which you get by creating an application
-on pushover.net. To send to one device only, enter its name in
-**Device (optional)**.
-
-## Telegram
-
-Telegram is a messaging app. Pushraker sends notifications through a
-Telegram bot, which is an automated account that you create and that
-belongs only to you.
-
-1. In Telegram, open [@BotFather ↗](https://t.me/BotFather), which is
-   Telegram's own bot for creating bots, and send it `/newbot`. Choose a
-   name for the bot, and a username that ends in `bot`.
-2. BotFather replies with a token. In Pushraker, add a destination, set
-   its **Type** to **Telegram**, and paste the token into **Bot token**.
-3. In Telegram, open your new bot and press **Start**. A bot can only
-   write to someone who has started it.
-4. Press **Send Test**. Pushraker finds your chat from your Start
-   message.
-
-To send a printer's notifications to a different chat, enter that chat's
-ID in the printer's **Channel** for the destination (the
-**Destinations** table on the printer's **General** tab).
-
-**To send to a group instead,** add the bot to the group and send any
-message in the group. Then press **Save & Apply** with the printer's
-**Channel** left empty.
-
-## Discord
-
-Discord is a chat app built around servers, which are groups with
-channels. Pushraker can send notifications to you as direct messages, or
-post them in a channel on a server. Both ways need a Discord server that
-you manage; an empty server that you create just for this is enough.
-
-### As a direct message
-
-Direct messages come from a Discord bot that you create.
-
-1. Open the
-   [Discord Developer Portal ↗](https://discord.com/developers/applications)
-   and press **New Application**.
-2. Open **Bot**, press **Reset Token**, then **Copy**. In Pushraker, add
-   a destination, set its **Type** to **Discord (direct message)**, and
-   paste the token into **Bot token**.
-3. Press **Save & Apply**. Discord only lets a bot message you when the
-   bot and you share a server. If the bot isn't in a server yet,
-   Pushraker's error message contains a link: open the link, choose your
-   server, press **Authorize**, then press **Save & Apply** again.
-4. Notifications now arrive as direct messages to the account that made
-   the bot. To send a printer's notifications to another user, enter
-   that user's ID in the printer's **Channel** for the destination.
-
-If Pushraker reports that the bot can't message you, the server must
-allow direct messages from its members. In Discord, click the server's
-name, open **Privacy Settings**, and allow direct messages.
-
-### In a server channel
-
-Posting to a channel uses a webhook, which is an address that Discord
-gives you for that channel.
-
-1. In Discord, open the channel's **Edit Channel > Integrations >
-   Webhooks** and press **New Webhook**.
-2. Press **Copy Webhook URL**. In Pushraker, add a destination, set its
-   **Type** to **Discord (server channel)**, and paste the address into
-   **Webhook URL**.
-3. Optionally, fill in **Mention (optional)** to have high and max
-   priority notifications mention someone. Enter a user ID, `role:`
-   followed by a role ID, `everyone` or `here`.
-
-Discord has no priorities of its own. Pushraker shows a notification's
-priority as the colour of the stripe beside the message: blue for low
-priority, red for high priority, and no colour for default priority.
-
-## Slack
-
-[Slack ↗](https://slack.com) is a messaging app for groups and
-companies. Slack's free plan is enough: it shows the messages of the last
-90 days and allows 10 apps. Pushraker posts through a Slack app, which is
-an automated account that you create and that belongs to your workspace
-(Slack's word for a group with its own channels).
-
-1. Open [Slack's list of your apps ↗](https://api.slack.com/apps), press
-   **Create New App**, choose **From scratch**, enter a name (for
-   example, "Printer") and pick your workspace.
-2. Open **OAuth & Permissions**. Under **Bot Token Scopes**, add
-   `chat:write`, which lets the app post, and `files:write`, which lets it
-   add pictures. Without `files:write`, notifications arrive as text only.
-3. On the same page, press **Install to Workspace** and allow it. Slack
-   then shows the **Bot User OAuth Token**, which starts with `xoxb-`.
-4. In Pushraker, add a destination, set its **Type** to **Slack** and
-   paste the token into **Bot User OAuth Token**.
-5. In Slack, open the channel that will receive the notifications and send
-   the message `/invite @Printer`, with your app's name. An app can only
-   post in channels it was added to.
-6. Click the channel's name. The channel's ID is at the bottom of the
-   window that opens, and starts with C. Enter the ID in the printer's
-   **Channel ID** in the **Destinations** table.
-7. Press **Send Test**.
-
-Unless you changed it, Slack only alerts your phone when a message
-mentions you. To be alerted, do one of these:
-
-- In Slack, open the channel's notification settings and choose every new
-  message.
-- In Pushraker, fill in **Mention (optional)**. Notifications with high
-  or max priority then mention the person or group you enter: a member ID
-  (in Slack, open the person's profile, press **⋮** and choose **Copy
-  member ID**), `here`, `channel` or `everyone`.
-
-**To keep a printer's notifications in one thread,** copy the link of any
-message in Slack (**⋮ > Copy link**) and enter the link in **Channel ID**
-instead of the ID. Notifications then arrive as replies to that message.
-Slack only alerts you about replies in threads that you follow.
-
 ## Matrix
 
 [Matrix ↗](https://matrix.org) is an open network for messaging. It has
@@ -425,6 +492,80 @@ apps don't alert you about by default.
 **To keep a printer's notifications in one thread,** choose **Share** on a
 message in the room, copy its link (it starts with `https://matrix.to/`)
 and enter the link in **Room**.
+
+## Mattermost
+
+[Mattermost ↗](https://mattermost.com) is a messaging server for groups,
+similar to Slack. Its Team Edition is free and self-hosted. Pushraker
+posts through a bot account, which an administrator of the server creates.
+
+1. In Mattermost, open **System Console > Integrations > Bot Accounts** and
+   set **Enable Bot Account Creation** to **true**.
+2. In the main menu, open **Integrations > Bot Accounts** and press **Add
+   Bot Account**. Mattermost shows the bot's token once.
+3. Add the bot to your team, and then to the channel.
+4. In Pushraker, add a destination, set its **Type** to **Mattermost**,
+   and fill in **Server URL** and **Bot token**.
+5. In Mattermost, click the channel's name and choose **View Info**. Enter
+   the ID shown there in the printer's **Channel ID** in the
+   **Destinations** table. Press **Send Test**.
+
+Notifications with high priority are marked Important, and those with max
+priority Urgent, on servers that have message priority. **Mention
+(optional)** adds a username, `here`, `channel` or `all` to both.
+
+**To keep a printer's notifications in one thread,** choose **Copy Link**
+in a message's menu and enter the link in **Channel ID**.
+
+## Pushbullet
+
+[Pushbullet ↗](https://www.pushbullet.com) shows notifications on a phone
+and in a web browser. A free account can send 500 notifications a month;
+after that, Pushbullet refuses them until the next month. Several printers
+with progress notifications can reach that limit.
+
+1. On Pushbullet's website, open **Settings > Account** and press **Create
+   Access Token**.
+2. In Pushraker, add a destination, set its **Type** to **Pushbullet** and
+   paste the token into **Access token**. Press **Send Test**.
+
+Pushbullet has no priorities.
+
+## Pushover
+
+[Pushover ↗](https://pushover.net) is a commercial push notification
+service with apps for iPhone and Android. After a 30-day trial, each app
+is a one-time purchase.
+
+In Pushraker, add a destination and set its **Type** to **Pushover**.
+Enter your **User key**, which is shown on your Pushover dashboard, and
+an **Application API token**, which you get by creating an application
+on pushover.net. To send to one device only, enter its name in
+**Device (optional)**.
+
+## Rocket.Chat
+
+[Rocket.Chat ↗](https://rocket.chat) is a messaging server for groups,
+similar to Slack. It is free when self-hosted, within limits that a home
+doesn't reach.
+
+1. In Rocket.Chat, sign in as the account that will send the
+   notifications. Use a second account for this, because Rocket.Chat
+   doesn't alert you about your own messages.
+2. Open the account's profile and choose **Personal Access Tokens**. Tick
+   **Ignore Two Factor Authentication**, enter a name and press **Add**.
+   Rocket.Chat shows the token and the user ID once.
+3. In Pushraker, add a destination, set its **Type** to **Rocket.Chat**,
+   and fill in **Server URL**, **User ID** and **Personal access token**.
+4. Enter the printer's **Channel** in the **Destinations** table:
+   `#printer` for a channel (the account must be a member of it), or
+   `@name` for a direct message. Press **Send Test**.
+
+**Mention (optional)** adds a username, `here` or `all` to notifications
+with high or max priority.
+
+**To keep a printer's notifications in one thread,** copy the link of a
+message in the channel and enter the link in **Channel**.
 
 ## Signal
 
@@ -471,186 +612,46 @@ port to the internet.
 Signal doesn't alert you about messages from your own account. If the
 linked account is your own, send to a group, or link a second account.
 
-## Mattermost
+## Slack
 
-[Mattermost ↗](https://mattermost.com) is a messaging server for groups,
-similar to Slack. Its Team Edition is free and self-hosted. Pushraker
-posts through a bot account, which an administrator of the server creates.
+[Slack ↗](https://slack.com) is a messaging app for groups and
+companies. Slack's free plan is enough: it shows the messages of the last
+90 days and allows 10 apps. Pushraker posts through a Slack app, which is
+an automated account that you create and that belongs to your workspace
+(Slack's word for a group with its own channels).
 
-1. In Mattermost, open **System Console > Integrations > Bot Accounts** and
-   set **Enable Bot Account Creation** to **true**.
-2. In the main menu, open **Integrations > Bot Accounts** and press **Add
-   Bot Account**. Mattermost shows the bot's token once.
-3. Add the bot to your team, and then to the channel.
-4. In Pushraker, add a destination, set its **Type** to **Mattermost**,
-   and fill in **Server URL** and **Bot token**.
-5. In Mattermost, click the channel's name and choose **View Info**. Enter
-   the ID shown there in the printer's **Channel ID** in the
-   **Destinations** table. Press **Send Test**.
+1. Open [Slack's list of your apps ↗](https://api.slack.com/apps), press
+   **Create New App**, choose **From scratch**, enter a name (for
+   example, "Printer") and pick your workspace.
+2. Open **OAuth & Permissions**. Under **Bot Token Scopes**, add
+   `chat:write`, which lets the app post, and `files:write`, which lets it
+   add pictures. Without `files:write`, notifications arrive as text only.
+3. On the same page, press **Install to Workspace** and allow it. Slack
+   then shows the **Bot User OAuth Token**, which starts with `xoxb-`.
+4. In Pushraker, add a destination, set its **Type** to **Slack** and
+   paste the token into **Bot User OAuth Token**.
+5. In Slack, open the channel that will receive the notifications and send
+   the message `/invite @Printer`, with your app's name. An app can only
+   post in channels it was added to.
+6. Click the channel's name. The channel's ID is at the bottom of the
+   window that opens, and starts with C. Enter the ID in the printer's
+   **Channel ID** in the **Destinations** table.
+7. Press **Send Test**.
 
-Notifications with high priority are marked Important, and those with max
-priority Urgent, on servers that have message priority. **Mention
-(optional)** adds a username, `here`, `channel` or `all` to both.
+Unless you changed it, Slack only alerts your phone when a message
+mentions you. To be alerted, do one of these:
 
-**To keep a printer's notifications in one thread,** choose **Copy Link**
-in a message's menu and enter the link in **Channel ID**.
+- In Slack, open the channel's notification settings and choose every new
+  message.
+- In Pushraker, fill in **Mention (optional)**. Notifications with high
+  or max priority then mention the person or group you enter: a member ID
+  (in Slack, open the person's profile, press **⋮** and choose **Copy
+  member ID**), `here`, `channel` or `everyone`.
 
-## Rocket.Chat
-
-[Rocket.Chat ↗](https://rocket.chat) is a messaging server for groups,
-similar to Slack. It is free when self-hosted, within limits that a home
-doesn't reach.
-
-1. In Rocket.Chat, sign in as the account that will send the
-   notifications. Use a second account for this, because Rocket.Chat
-   doesn't alert you about your own messages.
-2. Open the account's profile and choose **Personal Access Tokens**. Tick
-   **Ignore Two Factor Authentication**, enter a name and press **Add**.
-   Rocket.Chat shows the token and the user ID once.
-3. In Pushraker, add a destination, set its **Type** to **Rocket.Chat**,
-   and fill in **Server URL**, **User ID** and **Personal access token**.
-4. Enter the printer's **Channel** in the **Destinations** table:
-   `#printer` for a channel (the account must be a member of it), or
-   `@name` for a direct message. Press **Send Test**.
-
-**Mention (optional)** adds a username, `here` or `all` to notifications
-with high or max priority.
-
-**To keep a printer's notifications in one thread,** copy the link of a
-message in the channel and enter the link in **Channel**.
-
-## Home Assistant
-
-[Home Assistant ↗](https://www.home-assistant.io) is free, self-hosted
-software for home automation. With this destination, notifications arrive
-in Home Assistant's own phone app. To use a notification in an automation
-instead (for example, to flash a lamp when a print fails), use a
-[webhook](#webhook).
-
-1. Install the Home Assistant app on your phone and sign in to your Home
-   Assistant.
-2. In Home Assistant, open your profile, then **Security**. Under
-   **Long-lived access tokens**, press **Create token**. For pictures, the
-   account must be an administrator.
-3. In Pushraker, add a destination, set its **Type** to **Home
-   Assistant**, enter Home Assistant's address in **Server URL** (for
-   example, `http://homeassistant.local:8123`) and paste the token.
-4. In Home Assistant, open **Developer tools > Actions** and type
-   `notify`. Your phone's action is called `notify.mobile_app_` followed by
-   the phone's name. Enter it in the printer's **Notify action** in the
-   **Destinations** table. Press **Send Test**.
-
-- **Pictures** are saved in Home Assistant's media folder, under ten names
-  that are used in turn, so they don't fill it. Away from home, the phone
-  must be able to reach Home Assistant to show them.
-- **Priority:** on Android, each priority has its own notification
-  channel ("Pushraker high", for example), so you can choose a sound for
-  each in Android's settings. On iPhone, high and max are time-sensitive
-  notifications, and min and low arrive silently.
-
-## Bark
-
-[Bark ↗](https://github.com/Finb/Bark) is a free, open-source app that
-shows notifications on an iPhone. It uses the developer's public server,
-or a self-hosted one.
-
-1. Install Bark on your iPhone and open it. The app shows an address such
-   as `https://api.day.app/yourkey/`. The part after the server's name is
-   the device key.
-2. In Pushraker, add a destination, set its **Type** to **Bark** and enter
-   the key in **Device key**. Leave **Server URL** empty for the public
-   server. Press **Send Test**.
-
-Bark can only show pictures that are on a public website, so notifications
-arrive as text. Tapping one opens its first button's address. High and max
-priority are time-sensitive notifications; min and low arrive silently.
-Anyone who has your device key can send notifications to your phone, and
-notifications pass through the server you use.
-
-## Pushbullet
-
-[Pushbullet ↗](https://www.pushbullet.com) shows notifications on a phone
-and in a web browser. A free account can send 500 notifications a month;
-after that, Pushbullet refuses them until the next month. Several printers
-with progress notifications can reach that limit.
-
-1. On Pushbullet's website, open **Settings > Account** and press **Create
-   Access Token**.
-2. In Pushraker, add a destination, set its **Type** to **Pushbullet** and
-   paste the token into **Access token**. Press **Send Test**.
-
-Pushbullet has no priorities.
-
-## Email
-
-Pushraker can send notifications as emails from any email account,
-through the account's SMTP server (SMTP is the standard way programs
-send email).
-
-The recipients are set for each printer, in the **Channel** column of
-the **Destinations** table on the printer's **General** tab. Enter up to
-5 addresses, separated by commas.
-
-| Provider | Server | Username | Password |
-|---|---|---|---|
-| **Gmail** | `smtp.gmail.com`, port 587, STARTTLS | Your Gmail address | An [app password ↗](https://myaccount.google.com/apppasswords), not your Google password |
-| **Brevo** (an email-sending service with a free plan) | `smtp-relay.brevo.com`, port 587, STARTTLS | Your SMTP login (it ends in `@smtp-brevo.com`) | An [SMTP key ↗](https://app.brevo.com/settings/keys/smtp) |
-| **Other** | Your provider's SMTP server; usually port 587 with STARTTLS, or port 465 with SSL/TLS | Your provider's | Your provider's |
-
-Choosing **Gmail** or **Brevo** under **Email provider** fills in the
-server settings for you.
-
-If Brevo refuses an email with `525 Unauthorized IP address`, Brevo's IP
-blocking is on and doesn't know your network's address. Add your address
-under
-[Authorised IPs ↗](https://app.brevo.com/security/authorised_ips) in
-Brevo, or turn the blocking off on the same page.
-
-<img width="520" alt="Not enough filament, by email, with the spools the printer would refill from" src="screenshots/email-not-enough-filament.png" /><br>
-<sub>The Not enough filament notification, by email</sub>
-
-Pushraker groups emails into conversations, so that your inbox stays
-readable:
-
-- Each print job has its own conversation. It holds every email about
-  that print, from **Print started** to **Print complete** or **Print
-  cancelled**, and **Bed cooled**.
-- Each printer has one general conversation for everything else,
-  including Pushraker's own notifications and filament dryer
-  notifications, even when they are sent during a print.
-
-## Webhook
-
-A webhook destination is for your own software: home automation such as
-Home Assistant, automation tools such as Node-RED and n8n, or a script
-you wrote. Add a destination, set its **Type** to **Webhook**, and paste
-your software's address into **Webhook URL**.
-
-Pushraker sends each notification you ticked for the destination to that
-address, as an HTTP POST request with JSON data. For example:
-
-```json
-{
-  "version": "1.0",
-  "title": "✅ U1 print complete",
-  "message": "Benchy\nPrint time: 1h 12m",
-  "type": "success",
-  "event": "complete",
-  "printer": "U1",
-  "web_ui": "http://u1/",
-  "live_camera": "http://u1/webcam/webrtc",
-  "attachments": [{"filename": "snapshot.jpg", "mimetype": "image/jpeg", "base64": "..."}]
-}
-```
-
-- `type` is `info`, `success`, `warning` or `failure`.
-- `event` says which notification was sent: `started`, `paused`,
-  `complete`, `error` and so on. A notification sent with **Send Test**
-  has `test`.
-- `attachments` holds the notification's picture, encoded as base64.
-
-To send notifications in the other direction, from your software
-through Pushraker, see [Incoming notifications](incoming.md).
+**To keep a printer's notifications in one thread,** copy the link of any
+message in Slack (**⋮ > Copy link**) and enter the link in **Channel ID**
+instead of the ID. Notifications then arrive as replies to that message.
+Slack only alerts you about replies in threads that you follow.
 
 ## Other (Apprise address)
 
@@ -725,7 +726,8 @@ Press **+ Add times** and choose:
   from Friday 22:00 to Saturday 07:00.
 - **What happens at those times:**
   - **Lower the priority by 1** sends each notification one priority
-    lower, for example Default instead of High. A notification's
+    lower, for example Default instead of High. With a larger number, up
+    to 4, it is that many priorities lower. A notification's
     template can set its own priority; that priority is then the one
     lowered. A notification at the lowest priority stays there and is
     still sent. Each service has its own priorities, so one step is the
@@ -745,9 +747,10 @@ Press **+ Add times** and choose:
     the destination. The other two boxes can be ticked together; this
     box replaces them.
 
-You can add several sets of times to one destination, for example one
+You can add up to 7 sets of times to one destination, for example one
 that lowers the priority every night and one that disables the
-destination on Saturdays. Where two sets overlap, both apply.
+destination on Saturdays. Where two sets overlap, both apply; if both lower
+the priority, the larger number counts.
 
 - A notification that isn't sent because of Do not disturb is never
   sent later. [Notification history](guide.md#notification-history)

@@ -794,15 +794,21 @@ DEST_FOLLOW = ("auth", "email_port", "email_security")
 # rules, "; " between them, each "<days> <from>-<to> <what>":
 #   mon,tue,wed,thu,fri 22:00-07:00 lower,faults; sat 00:00-24:00 off
 # days: the days a rule starts on (one that ends at or before its start
-# runs into the next day); what: lower (the priority one step down),
-# faults (only faults and errors), off (nothing is sent). The times are the
+# runs into the next day); what: lower (the priority one step down; with
+# by2, by3 or by4 after it, that many steps), faults (only faults and
+# errors), off (nothing is sent). The steps are a word of their own, so
+# that a Pushraker that doesn't know them reads "lower,by3" as lower: the
+# rule isn't lost there, it lowers by 1. The times are the
 # printer's (time_zone), by the clock on the wall: 22:00 is 22:00 on a day
 # the clock changes too. Nothing held back is sent later.
 DND_KEY = "do_not_disturb"
 DND_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 DND_WHAT = ("lower", "faults", "off")
-DND_MAX = 10
+DND_MAX = 10                # in the file (the page adds up to DND_PAGE_MAX)
+DND_PAGE_MAX = 7
+DND_STEPS = 4               # from max to min
 RX_DND_TIME = re.compile(r"([01]?\d|2[0-4]):([0-5]\d)")
+RX_DND_BY = re.compile(r"(?:^|,)by(\d)(?=,|$)")
 RX_DND_RULE = re.compile(r"(\S+)\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})"
                          r"(?:\s+(\S+))?")
 # "Only faults and errors": the stock notifications that say something
@@ -847,11 +853,19 @@ def _dnd_days(text: str) -> Optional[List[int]]:
     return sorted(out)
 
 
+def _dnd_steps(raw: Any) -> int:
+    """How far a rule lowers the priority: True (as it was before there
+    were steps) is 1; 0: not at all."""
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return int(bool(raw))
+    return max(0, min(DND_STEPS, int(raw)))
+
+
 def dnd_rules(raw: Any) -> List[Dict[str, Any]]:
     """A destination's Do not disturb rules, from its line in the file or
     from the page (the same text, or a list of rules): [{"days": [0..6,
-    Monday first], "from", "to": minutes of the day, "lower", "faults",
-    "off"}]. A rule that can't be read is left out (then more is sent,
+    Monday first], "from", "to": minutes of the day, "lower": the steps
+    (0: not lowered), "faults", "off"}]. A rule that can't be read is left out (then more is sent,
     never less)."""
     out: List[Dict[str, Any]] = []
     if isinstance(raw, str):
@@ -859,10 +873,15 @@ def dnd_rules(raw: Any) -> List[Dict[str, Any]]:
         for part in raw.split(";"):
             m = RX_DND_RULE.fullmatch(part.strip())
             if m:
-                items.append({"days": _dnd_days(m.group(1)),
-                              "from": m.group(2), "to": m.group(3),
-                              **{w: True for w in (m.group(4) or "")
-                                 .lower().split(",") if w in DND_WHAT}})
+                does = (m.group(4) or "").lower()
+                item = {"days": _dnd_days(m.group(1)),
+                        "from": m.group(2), "to": m.group(3),
+                        **{w: True for w in does.split(",")
+                           if w in DND_WHAT}}
+                by = RX_DND_BY.search(does)
+                if by and item.get("lower"):
+                    item["lower"] = max(1, int(by.group(1)))
+                items.append(item)
     else:
         items = list(raw) if isinstance(raw, list) else []
     for r in items:
@@ -879,10 +898,16 @@ def dnd_rules(raw: Any) -> List[Dict[str, Any]]:
             continue
         off = bool(r.get("off"))
         out.append({"days": sorted(set(days)), "from": start, "to": end,
-                    "lower": bool(r.get("lower")) and not off,
+                    "lower": 0 if off else _dnd_steps(r.get("lower")),
                     "faults": bool(r.get("faults")) and not off,
                     "off": off})
     return out[:DND_MAX]
+
+
+def _dnd_does(r: Dict[str, Any]) -> str:
+    """What a rule does, as its last word: "lower,by2,faults"."""
+    return ",".join(w + (f",by{r[w]}" if w == "lower" and r[w] > 1 else "")
+                    for w in DND_WHAT if r[w])
 
 
 def dnd_text(raw: Any) -> str:
@@ -890,7 +915,7 @@ def dnd_text(raw: Any) -> str:
     return "; ".join(
         f"{','.join(DND_DAYS[x] for x in r['days']) or 'none'} "
         f"{_dnd_clock(r['from'])}-{_dnd_clock(r['to'])} "
-        f"{','.join(w for w in DND_WHAT if r[w])}".rstrip()
+        f"{_dnd_does(r)}".rstrip()
         for r in dnd_rules(raw))
 
 
@@ -926,15 +951,16 @@ def dnd_kept(raw: Any) -> str:
     return "; ".join([x for x in [dnd_text(good)] if x] + bad)
 
 
-def dnd_now(raw: Any, when: datetime.datetime) -> Dict[str, bool]:
+def dnd_now(raw: Any, when: datetime.datetime) -> Dict[str, int]:
     """What a destination's Do not disturb does at a moment (when: in the
-    printer's time zone): {} nothing, else "off", or "lower" and "faults"
-    (every rule that applies, together). By the day and the time the
+    printer's time zone): {} nothing, else "off", or "lower" (the steps;
+    of two rules, the larger number) and "faults" (every rule that
+    applies, together). By the day and the time the
     clock shows, so right on a day the clock changes."""
     now = when.hour * 60 + when.minute
     today = when.weekday()
     yesterday = (when.date() - datetime.timedelta(days=1)).weekday()
-    out: Dict[str, bool] = {}
+    out: Dict[str, int] = {}
     for r in dnd_rules(raw):
         if r["from"] < r["to"]:
             on = today in r["days"] and r["from"] <= now < r["to"]
@@ -946,7 +972,7 @@ def dnd_now(raw: Any, when: datetime.datetime) -> Dict[str, bool]:
         if on:
             for w in DND_WHAT:
                 if r[w]:
-                    out[w] = True
+                    out[w] = max(out.get(w, 0), r[w])
     if out.get("off"):
         return {"off": True}
     return out
@@ -981,18 +1007,20 @@ def _dnd_level(service: str, priority: str) -> Any:
     return priority
 
 
-def dnd_lowered(service: str, priority: str) -> str:
-    """A priority lowered by 1, as the service has them: the next one
-    down that arrives differently there (Pushover has high for both high
-    and max: normal; Telegram has only with a sound and without: without;
-    Discord: with a mention, with a sound, without). The lowest stays
-    the lowest; email and a webhook have no priority."""
+def dnd_lowered(service: str, priority: str, steps: int = 1) -> str:
+    """A priority lowered by so many steps, as the service has them: each
+    is the next one down that arrives differently there (Pushover has high
+    for both high and max: normal; Telegram has only with a sound and
+    without: without; Discord: with a mention, with a sound, without). The
+    lowest stays the lowest; email and a webhook have no priority."""
     if service in ("email", "webhook") or priority not in PRIORITIES:
         return priority
-    i = PRIORITIES.index(priority)
-    for p in reversed(PRIORITIES[:i]):
+    for p in reversed(PRIORITIES[:PRIORITIES.index(priority)]):
+        if steps < 1:
+            break
         if _dnd_level(service, p) != _dnd_level(service, priority):
-            return p
+            priority = p
+            steps -= 1
     return priority
 
 

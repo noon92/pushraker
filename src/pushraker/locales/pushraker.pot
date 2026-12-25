@@ -2653,14 +2653,19 @@ msgctxt "dnd.js.nowhat"
 msgid "Nothing chosen"
 msgstr ""
 
-#. A destination's tab, Do not disturb: a checkbox. At these times, each notification is sent one priority lower (high becomes default).
+#. A destination's tab, Do not disturb: a checkbox. At these times, each notification is sent this many priorities lower (by 1: high becomes default). {steps} is a small box for a number, 1 to 4.
 msgctxt "dnd.js.lower"
-msgid "Lower the priority by 1"
+msgid "Lower the priority by {steps}"
+msgstr ""
+
+#. Read out by screen readers: the box for the number in \"Lower the priority by 1\".
+msgctxt "dnd.js.lower.steps"
+msgid "Lower the priority by"
 msgstr ""
 
 #. A destination's tab, Do not disturb: the tooltip of the ? beside \"Lower the priority by 1\".
 msgctxt "dnd.js.lower.tip"
-msgid "One step down: for example from high to default. On Telegram, without a sound. Email and webhooks have no priority."
+msgid "By 1: for example from high to default. On Telegram, without a sound. Some notification types have no priority."
 msgstr ""
 
 #. A destination's tab, Do not disturb: a checkbox. At these times, only notifications about faults and errors are sent to this destination.
@@ -2670,7 +2675,12 @@ msgstr ""
 
 #. A destination's tab, Do not disturb: the tooltip of the ? beside \"Only faults and errors\".
 msgctxt "dnd.js.faults.tip"
-msgid "The printer's errors, warnings and faults, connection lost, and Pushraker errors. A custom or incoming notification counts at max priority."
+msgid "The printer's errors, warnings and faults, connection lost, and Pushraker errors. An incoming notification counts at max priority."
+msgstr ""
+
+#. A destination's tab, Do not disturb: in red to the right of \"Only faults and errors\" and its ?, while that box is ticked. Max is the highest priority.
+msgctxt "dnd.js.faults.max"
+msgid "Custom notifications: max priority ones are treated as errors."
 msgstr ""
 
 #. A destination's tab, Do not disturb: a checkbox. At these times nothing is sent to this destination. {destination} is the destination's name.
@@ -13057,9 +13067,9 @@ msgctxt "srv.cmp.test.dnd"
 msgid "Do not disturb applies to {destination} now ({what}). The test is sent anyway."
 msgstr ""
 
-#. Send Test, a line in the window, inside srv.cmp.test.dnd: what Do not disturb does now.
+#. Send Test, a line in the window, inside srv.cmp.test.dnd: what Do not disturb does now. {steps}: a number, 1 to 4.
 msgctxt "srv.cmp.test.dnd.lower"
-msgid "priority lowered by 1"
+msgid "priority lowered by {steps}"
 msgstr ""
 
 #. Send Test, a line in the window, inside srv.cmp.test.dnd: what Do not disturb does now.

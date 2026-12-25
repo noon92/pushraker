@@ -172,15 +172,16 @@ complete_limit: 5
 # token or password is in pushraker.secrets, as <id>.secret,
 # <id>.email_password or <id>.webhook_url)
 [pushraker destination push]
-type: ntfy                   # ntfy, gotify, pushover, telegram, discord, discord_dm, slack, matrix, signal, mattermost, rocketchat, homeassistant, bark, pushbullet, apprise, email, webhook
+type: ntfy                   # discord_dm, discord, email, homeassistant, ntfy, telegram, webhook, bark, gotify, matrix, mattermost, pushbullet, pushover, rocketchat, signal, slack, apprise
 name: ntfy
 enabled: true
 server: https://ntfy.example.com
 auth: token
 # Do not disturb: "; " between its sets of times, each <days> <from>-<to>
 # <what>. Days: mon, tue, wed, thu, fri, sat, sun, with commas. What: lower
-# (the priority by 1), faults (only faults and errors), off (the
-# destination disabled); lower and faults can go together, with a comma
+# (the priority by 1; lower,by2 by 2, up to lower,by4), faults (only faults
+# and errors), off (the destination disabled); lower and faults can go
+# together, with a comma
 do_not_disturb: mon,tue,wed,thu,fri 22:00-07:00 lower,faults; sat 00:00-24:00 off
 format: 3
 

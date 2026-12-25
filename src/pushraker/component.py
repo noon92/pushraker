@@ -6146,8 +6146,7 @@ class PushNotifications:
             raise cfgmod.ConfigError(i18n.t("srv.cmp.test.no_dest"))
         # A test always goes through: where Do not disturb would hold a
         # notification back or lower it at this moment, the window says so
-        words = {"lower": i18n.t("srv.cmp.test.dnd.lower"),
-                 "faults": i18n.t("srv.cmp.test.dnd.faults"),
+        words = {"faults": i18n.t("srv.cmp.test.dnd.faults"),
                  "off": i18n.t("srv.cmp.test.dnd.off")}
         for d in s.get("destinations") or []:
             now = cfgmod.dnd_now(d.get(cfgmod.DND_KEY), self._local_now()) \
@@ -6155,8 +6154,10 @@ class PushNotifications:
             if now:
                 lines.append(i18n.t(
                     "srv.cmp.test.dnd", destination=d["name"],
-                    what=", ".join(words[w] for w in cfgmod.DND_WHAT
-                                   if now.get(w))))
+                    what=", ".join(
+                        i18n.t("srv.cmp.test.dnd.lower", steps=now[w])
+                        if w == "lower" else words[w]
+                        for w in cfgmod.DND_WHAT if now.get(w))))
         cam = cfgmod.camera(s, env)
         path = None
         problem: Optional[str] = None     # the camera's line (error, age)
@@ -9686,7 +9687,7 @@ class PushNotifications:
                 return "faults", ""
         if now.get("lower") and prio:
             low = cfgmod.dnd_lowered("email" if d.email else d.channel,
-                                     prio)
+                                     prio, now["lower"])
             if low != prio:
                 return "lower", low
         return "", ""
