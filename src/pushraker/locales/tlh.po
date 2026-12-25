@@ -19153,7 +19153,7 @@ msgstr "laDlu'meH tlhoy Saw' qoDDaq qoD"
 #, fuzzy
 msgctxt "srv.tmpl.sets"
 msgid "{names} can't be set by a notification from a file"
-msgstr "teywI' QInvo' {names} choHlaHbe'lu'"
+msgstr "{names} choHlaHbe' teywI'vo' QumwI'"
 
 #. A mistake in a notification's template, shown in the notification editor: the text a template gives.
 # Machine translated.
@@ -20812,7 +20812,7 @@ msgstr "chenmoHwI'vamDaq tu'lu'be': {name}."
 #, fuzzy
 msgctxt "srv.set.import.left_out"
 msgid "Left out: the lines that set {names}."
-msgstr "lel: {names} tlheghmey."
+msgstr "lanbe'lu': {names} choHbogh tlheghmey."
 
 #. In the notification editor, after Export: lines of the notification's text that aren't in the file. {names} are words of the template language (topic, destinations), not translated.
 # Machine translated.
