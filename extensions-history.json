@@ -4866,6 +4866,38 @@
    "type": "software",
    "url": "https://ffmpeg.org",
    "version": "1.2.9"
+  },
+  {
+   "commit": "b2c00fe6f489dd63cf6c2ca1bf1785fdbc3fcbdb",
+   "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
+   "docs": "plugins.md#afc",
+   "files": {
+    "__init__.py": "1322e601d00d5005c4233d4d5bc71d68fb569b52a24a4542046e5c7511e5a25b",
+    "locales/tlh.po": "74468023da0184a7331b01f469f0d8aef3021c140489d0a3dfc0c50678630b76",
+    "plugin.json": "81ccbc2b81d0de2d66dc9c866a40a9ae3418e7190f61b02eece90ee6b6cd5314"
+   },
+   "id": "afc",
+   "kind": "plugin",
+   "made_for": "0.5.0b2",
+   "match": {
+    "objects_all": [
+     "AFC"
+    ]
+   },
+   "name": "Automated Filament Control (AFC Klipper Add-on)",
+   "rows": [
+    "filament_change",
+    "spool_switch"
+   ],
+   "size": 18651,
+   "translations": {
+    "tlh": {
+     "afc.manifest.description": "AFC (Box Turtle, latlh je): ghuHmoHwI'meyDaq Hemey lulanlu'bogh, Hemey lulellu'bogh, qa'choHbogh qa'meH Hemey je lucha'lu'."
+    }
+   },
+   "type": "hardware",
+   "url": "https://github.com/AFCProject/AFC-Klipper-Add-On",
+   "version": "1.2.3"
   }
  ]
 }
