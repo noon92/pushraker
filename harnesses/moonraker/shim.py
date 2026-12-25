@@ -57,6 +57,9 @@ log = logging.getLogger(__name__)
 # A print job's G-code copied here: at most this big, and this many kept
 GCODE_MAX = 300 * 1024 * 1024
 GCODE_KEEP = 3
+# ...and a download that was stopped half-way (its .part file), once it
+# hasn't grown for this long
+PART_KEEP = 3600.
 # How long a status update with a new print job waits for its metadata
 META_WAIT = 5.
 # Seconds between looks at Klipper's clock
@@ -229,6 +232,7 @@ class History:
     def __init__(self, shim: "Shim") -> None:
         self.shim = shim
         self.current_job: Optional[Job] = None
+        self.current_job_id: Optional[str] = None
         self.cached_job_ids: List[str] = []
 
     async def refresh(self) -> None:
@@ -242,6 +246,10 @@ class History:
         cur = next((j for j in jobs if j.get("status") == "in_progress"),
                    None)
         self.current_job = Job(cur.get("start_time")) if cur else None
+        # (which print this is, after a time the printer couldn't be
+        # reached: the component compares it)
+        self.current_job_id = str(cur.get("job_id")) \
+            if cur and cur.get("job_id") is not None else None
 
     async def get_job(self, job_id: str) -> Optional[Dict[str, Any]]:
         try:
@@ -397,9 +405,17 @@ class FileManager:
             if ".thumbs" in dirpath.split(os.sep):
                 continue
             for n in names:
-                if n.endswith(".part"):
-                    continue
                 p = os.path.join(dirpath, n)
+                if n.endswith(".part"):
+                    # A download in progress; one stopped half-way
+                    # (Pushraker closed) is never finished: gone once
+                    # nothing has been written to it for an hour
+                    try:
+                        if time.time() - os.path.getmtime(p) > PART_KEEP:
+                            os.remove(p)
+                    except OSError:
+                        pass
+                    continue
                 files.append((os.path.getmtime(p), p))
         files.sort(reverse=True)
         for _t, p in files[GCODE_KEEP:]:
@@ -850,6 +866,11 @@ class Shim:
                                    or {}).get("estimated_print_time") or 0)
             except Exception:
                 pass
+            if self._state in ("printing", "paused") and \
+                    self.history.current_job_id is None:
+                # Asked at the print's start, before Moonraker had listed
+                # it
+                await self.history.refresh()
             await asyncio.sleep(EPT_EVERY)
 
     async def _on_lost(self) -> None:

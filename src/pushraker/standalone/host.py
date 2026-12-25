@@ -60,6 +60,13 @@ from . import hostlog, scan
 UNHOOK_TIMEOUT = 15.
 # ...and with them: the check, and each thing taken off
 STEP_TIMEOUT = 20.
+# After an update: how often to look whether a printer still prints
+RESTART_POLL = 5.
+# A printer's own plugin endpoint (/p/<id>/server/pushraker/extensions):
+# what only looks, or sets what waits for no print. Everything else there
+# is a plugin change, refused while any printer prints
+PLUGIN_LOOKS = ("", "banner", "ready", "check", "versions", "auto", "link",
+                "option")
 CONNECTOR = "moonraker"
 
 
@@ -785,7 +792,8 @@ class Host:
                 f"/server/files/{folder}/.installed-by-pushraker")
             # Only when this install put it there (another pushraker's
             # stays)
-            if mark is not None and mark.split()[2:3] == [p.client.agent]:
+            if mark is not None and mark.split()[2:3] == [
+                    getattr(p.client, "saved_agent", p.client.agent)]:
                 await p.client.http_json(
                     "DELETE", f"/server/files/directory?path={folder}"
                     "&force=true")
@@ -926,7 +934,8 @@ class Host:
             folder = "config/helixscreen/plugins/pushraker"
             mark = await p.client.fetch_text(
                 f"/server/files/{folder}/.installed-by-pushraker")
-            if mark is not None and mark.split()[2:3] == [p.client.agent]:
+            if mark is not None and mark.split()[2:3] == [
+                    getattr(p.client, "saved_agent", p.client.agent)]:
                 await p.client.http_json(
                     "DELETE", f"/server/files/directory?path={folder}"
                     "&force=true")
@@ -2672,20 +2681,34 @@ class Host:
         self.conf["plugins_off"] = off
         self.save()
 
-    def _not_printing(self, ext_id: str, but: str = "") -> None:
-        """Refused while any printer prints: a plugin change works every
-        printer's plugins out again, and what a plugin touches can't be
-        judged plugin by plugin (decided 24 Dec). but: a printer
-        being added, whose own plugins wait for its print (_repick)."""
+    def printing(self, but: str = "") -> List[str]:
+        """The printers that are printing (or paused), by name. One that
+        hasn't answered for longer than its Connection lost time isn't
+        counted (switched off in mid-print, it would count as printing
+        for as long as it is off); in a short drop it still is."""
         busy = []
         for p in self.printers.values():
             if p.id == but:
                 continue
             try:
-                if p.component._busy():
-                    busy.append(p.display_name())
+                comp = p.component
+                if not comp._busy():
+                    continue
+                lost = getattr(p.shim, "_lost_at", None)
+                if lost is not None and time.time() - lost > \
+                        float(comp.reconnect_minutes) * 60.:
+                    continue
+                busy.append(p.display_name())
             except Exception:
                 continue
+        return busy
+
+    def _not_printing(self, ext_id: str, but: str = "") -> None:
+        """Refused while any printer prints: a plugin change works every
+        printer's plugins out again, and what a plugin touches can't be
+        judged plugin by plugin (decided 24 Dec). but: a printer
+        being added, whose own plugins wait for its print (_repick)."""
+        busy = self.printing(but)
         if busy:
             raise RuntimeError(i18n.t("srv.host.plugins.printing", n=len(busy),
                                       printers=", ".join(sorted(busy))))
@@ -3494,8 +3517,7 @@ class Host:
         if not new or not selfupdate.newer(new):
             return web.json_response({"error": {
                 "message": err or i18n.t("srv.host.update.none")}}, status=400)
-        if any(p.component._busy() for p in self.printers.values()
-               if getattr(p, "component", None) is not None):
+        if self.printing():
             return web.json_response({"error": {
                 "message": i18n.t("srv.host.update.printing")}}, status=409)
         # One update at a time (two tabs, a double click: two installs
@@ -3511,8 +3533,17 @@ class Host:
             self._updating = False
             return web.json_response({"error": {"message": str(e)}},
                                      status=502)
-        # (left set: Pushraker restarts in a second)
-        asyncio.get_event_loop().call_later(1., selfupdate.restart_self)
+        # (left set: Pushraker restarts in a second; with a print begun
+        # while pip ran, up to 15 minutes, once no printer prints)
+        async def restart() -> None:
+            await asyncio.sleep(1.)
+            if self.printing():
+                log.info("[pushraker] updated: Pushraker restarts when "
+                         "no printer is printing")
+            while self.printing():
+                await asyncio.sleep(RESTART_POLL)
+            selfupdate.restart_self()
+        self._restarting = asyncio.ensure_future(restart())
         return web.json_response({"version": new, "restarting": True})
 
     async def h_language(self, request: web.Request) -> web.Response:
@@ -3737,12 +3768,14 @@ class Host:
                 body = None
             if isinstance(body, dict):
                 args.update(body)
-        if path.endswith("/screen") and request.method == "POST" \
-                and args.get("action") in ("add", "remove"):
+        if (path.endswith("/screen") and request.method == "POST"
+                and args.get("action") in ("add", "remove")) or \
+                (path.endswith("/extensions") and request.method == "POST"
+                 and str(args.get("action") or "") not in PLUGIN_LOOKS):
             # As every plugin change: not while any printer prints (the
             # printer's own Pushraker only knows of itself)
             try:
-                self._not_printing("helixscreen")
+                self._not_printing(str(args.get("id") or "helixscreen"))
             except RuntimeError as e:
                 return web.json_response({"error": {"message": str(e)}},
                                          status=409)

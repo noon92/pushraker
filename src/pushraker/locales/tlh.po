@@ -16975,6 +16975,13 @@ msgctxt "srv.cmp.upd.printing"
 msgid "Not while printing"
 msgstr "chenmoHtaHvIS chaw'lu'be'"
 
+#. An error on the settings pages: Update was pressed twice, or in two tabs.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.upd.running"
+msgid "An update is already running"
+msgstr "DaH chu'moHlI'"
+
 #. An error on the settings pages: HelixScreen is a program for a printer's screen.
 # Machine translated.
 #, fuzzy
