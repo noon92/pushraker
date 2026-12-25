@@ -120,7 +120,7 @@ def test_tab(url, p):
         one.locator("[data-what=faults]").check()
         check("what counts as an error: only while the box is ticked",
               hidden and red.inner_text() == "Custom notifications: max "
-              "priority ones are treated as errors.")
+              "priority treated as errors.")
         check("the tooltip: some types have no priority",
               "Some notification types have no priority." in
               one.locator(".dn-what .nt-i").nth(0)
@@ -367,7 +367,7 @@ def test_standalone(p):
             h = t.closest('.tb-acc').querySelector('.tb-acc-head');
             return h.textContent + '|' + [...t.parentNode.children]
             .map(x => x.textContent).join(',')
-            .includes('Tailscale,Do not disturb,'); }""")
+            .includes('Do not disturb,Tailscale,'); }""")
             == "Pushraker|true")
         pg.click("#dn-add")
         who = """[...document.querySelectorAll('.dn-who > div')].map(d =>
