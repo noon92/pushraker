@@ -411,7 +411,9 @@ Sent when a job in the printer's list of
 "Grease the rails: 304 of 300 hours". If a print is running, the notification
 comes after it. Each job is told once: the next time is after you press **Done**
 beside the job and its hours have been printed again. With an empty list, nothing
-is sent.
+is sent. A destination whose [Do not disturb](destinations.md#do-not-disturb)
+holds the notification back gets it once that time is over; the other
+destinations get it only once.
 
 The notification's third button, **Maintenance**, opens the list on the
 printer's page, where **Done** is. Opening the link changes nothing by itself.
@@ -561,6 +563,11 @@ every hour. It is off unless you turn it on.
   (multi-material units) with their plugin installed do.
 - After 12 repeats Pushraker stops, and the last one says that it is the
   last.
+- A repeat that no destination would get, because of
+  [Do not disturb](destinations.md#do-not-disturb) or **Mute this print**,
+  isn't one of the 12. The next repeat is sent when a destination can get
+  it, and says how long the printer has waited by then. The last of the
+  12 repeats waits until no destination's Do not disturb holds it back.
 - A pause and the error behind it are repeated as one.
 - If **At most one every** is a longer time, the repeats keep to that
   time. A repeat never keeps a new pause or error from being sent.
@@ -666,7 +673,7 @@ See [Incoming notifications](incoming.md).
   then get the text at once, and **History** shows no picture for that
   destination.
 - **Retries:** a notification that can't be delivered is tried five
-  times within a minute. See
+  times within a minute, and then once a minute for 10 minutes. See
   [Sending and retries](#sending-and-retries).
 
 ## Sending and retries
@@ -675,12 +682,23 @@ This section explains how Pushraker delivers a notification. It is
 meant for looking into a notification that arrived late or not at all.
 
 - **Each destination is handled separately.** A destination that fails
-  never delays another. Within one destination, notifications are sent
-  in the order they happened, except that faults are sent ahead of
-  everything else.
+  or is slow never delays another. Within one destination, notifications
+  are sent in the order they happened, except that faults are sent ahead
+  of everything else.
 - **Attempts.** Pushraker tries five times: at once, then 6, 16, 30 and
-  60 seconds after the first attempt. The last attempt is sent without
+  60 seconds after the first attempt. The fifth attempt is sent without
   the picture, in case the picture is what the server refuses.
+- **Later attempts.** A notification that still isn't delivered is tried
+  once a minute until 10 minutes after it happened, unless it is a status
+  notification (see below). **Pushraker errors** reports the failure
+  after the fifth attempt, through the other destinations.
+- **A notification that a service refuses** (the server answers with a
+  4xx error to the text alone, for example because a Telegram topic was
+  deleted) isn't retried, so that the destination's later notifications
+  don't wait behind it. Email and webhooks are tried again, because
+  there such an answer can mean "later". When the server refuses a
+  notification with its picture, the text is sent again at once without
+  the picture.
 - **A wrong password or token** (the server answers 401 or 403, an
   email login is refused, Pushover answers 400, or a Discord webhook was
   deleted) isn't retried, because trying again can't
@@ -688,7 +706,8 @@ meant for looking into a notification that arrived late or not at all.
 - **No internet.** When a service on the internet can't be reached,
   Pushraker checks whether there is an internet connection at all, by
   opening a connection to 1.1.1.1, 8.8.8.8 or 9.9.9.9 without sending
-  anything. If there is none, Pushraker waits up to 10 minutes and then
+  anything. If there is none, Pushraker waits until the internet is back,
+  at most until 10 minutes after the notification happened, and then
   repeats the same attempt; the wait doesn't use up an attempt. A
   self-hosted server on your own network is never held back by a missing
   internet connection.
@@ -701,6 +720,12 @@ meant for looking into a notification that arrived late or not at all.
   report a fault or an error, or not at all:
   [Do not disturb](destinations.md#do-not-disturb). A notification
   that isn't sent for that reason is never sent later, and
-  **Pushraker › History** says so beside the destination.
-- **Giving up.** After the last attempt fails, the console shows the
+  **Pushraker › History** says so beside the destination. There are two
+  exceptions: [Repeat until dealt with](#repeat-until-dealt-with) sends
+  one repeat once that time is over, and
+  [Maintenance due](#maintenance-due) is sent then.
+- **Giving up.** After the fifth attempt fails, the console shows the
   reason and **Pushraker errors** reports it.
+- **A repeat that is out of date** isn't sent: one whose pause or error
+  was dealt with before it could be delivered, or that the next repeat
+  has overtaken.

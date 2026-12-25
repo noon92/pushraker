@@ -19,14 +19,22 @@ its answers as always."""
 from __future__ import annotations
 
 import functools
+import http.client
 import threading
+import time
 from contextlib import contextmanager
 from typing import Any, Iterator
 
 from requests.adapters import HTTPAdapter
+from requests.exceptions import ConnectionError as AnswerError
 
 LIMIT = 64 * 1024
 PIECE = 4096
+# An answer's text, at the very most: a server that sends a byte now and
+# then (an event stream's address) never runs into the read timeout, and
+# would keep its sending thread for ever. Every destination shares a few
+# of those threads
+WITHIN = 30.
 _here = threading.local()
 _lock = threading.Lock()
 
@@ -79,16 +87,46 @@ def _wrap() -> None:
 
 
 def _cut(answer: Any) -> None:
-    """Read the start of the answer, as requests would the whole of it."""
+    """Read the start of the answer, as requests would the whole of it,
+    for WITHIN at most: after that the send has failed."""
     got = b""
+    late = False
+    until = time.monotonic() + WITHIN
     try:
-        for piece in answer.iter_content(PIECE):
+        for piece in _pieces(answer):
             got += piece
             if len(got) >= LIMIT:
+                break
+            late = time.monotonic() > until
+            if late:
                 break
     finally:
         # (cut off or failed: the connection isn't used again)
         answer.raw.close()
         answer.raw.release_conn()
+    if late:
+        raise AnswerError(f"no whole answer within {WITHIN:.0f} seconds")
     answer._content = got[:LIMIT]
     answer._content_consumed = True
+
+
+def _pieces(answer: Any) -> Iterator[bytes]:
+    """The answer as it comes in: each piece what one read of the
+    connection brought, so that a slow answer is seen to be slow
+    (iter_content waits for a full PIECE, which a trickle fills in an
+    hour). Where the connection can't be read that way, or the answer
+    is packed all the same, iter_content."""
+    read1 = getattr(getattr(answer.raw, "_fp", None), "read1", None)
+    packed = str(answer.headers.get("Content-Encoding") or "identity")
+    if read1 is None or packed.lower() != "identity":
+        yield from answer.iter_content(PIECE)
+        return
+    try:
+        while True:
+            piece = read1(PIECE)
+            if not piece:
+                return
+            yield piece
+    except (OSError, http.client.HTTPException) as e:
+        # (as requests names what goes wrong while an answer is read)
+        raise AnswerError(e)

@@ -203,8 +203,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   (both can be ticked), and **Disable "<name>"**, which unticks and
   greys the other two. In the printer's time zone, by the clock. A
   template's priority and destinations come first, Do not disturb last.
-  Nothing held back is ever sent later; Notification history says it
-  was held back. Send Test always goes through, and says when Do not
+  Nothing held back is ever sent later (but one repeat of Repeat until
+  dealt with, and Maintenance due, once the time is over: 25 Dec);
+  Notification history says it was held back. Send Test always goes through, and says when Do not
   disturb applies.
 - Column headers line up whether or not they have a **?**; on phones the
   channel column's header is centred over its boxes.
