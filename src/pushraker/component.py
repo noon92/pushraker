@@ -12400,6 +12400,13 @@ class PushNotifications:
         was = None if self._job_active else whichprint.before(rec)
         if rec is None or was is None:
             return None
+        if not getattr(self.printer, "klipper", True) and \
+                whichprint.settled(rec) and ps["state"] in whichprint.ENDS:
+            # (Bambu Lab: the kept print's end was told, and this one is
+            # over too. Once over, a print can go by another name there, and
+            # there is no job history to say whether it is the same: never
+            # told a second time)
+            return None
         self._job_active = True
         self._job_filename = rec["file"]
         self._job_hist = str(rec["ids"].get("job") or "")

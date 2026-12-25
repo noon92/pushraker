@@ -1241,6 +1241,12 @@ class BambuClient:
                 job.filename = name
                 self._read_file(job)
             self._job_progress(job, p, state)
+        if job is None and full and state in ("FINISH", "FAILED") and \
+                str(r.get("print_type") or "") != "system":
+            # Over already at the first look since Pushraker started: a job
+            # all the same, over, so that the component can tell the end of
+            # the print it followed before (it says nothing of any other)
+            self._found_over(p, now, state)
         if state == self._state:
             return
         old, self._state = self._state, state
@@ -1270,6 +1276,19 @@ class BambuClient:
             job.printing_since = None
         if state == "RUNNING" and not job.printing_since:
             job.printing_since = now
+
+    def _found_over(self, p: Dict[str, Any], now: float, state: str) -> None:
+        """The print the printer shows was over before this connector
+        looked: when it began and ended isn't known. Its file isn't read
+        for it (most often there is nothing to tell)."""
+        self._job_n += 1
+        job = Job(self._job_n, self._job_name(p), now)
+        job.names, job.ids = self._job_files(), self._job_ids(p)
+        job.plate = int(_num(p.get("plate_idx")))
+        self.jobs = [job]
+        self._over(job, now, state, False)
+        job.whole = job.end_seen = False
+        job.tried.set()
 
     def _over(self, job: Job, now: float, state: str, unseen: bool) -> None:
         """The job ended, as the printer's state has it; `unseen`: while
