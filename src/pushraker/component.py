@@ -828,6 +828,9 @@ SEND_TOGETHER = 1.
 # pictures, which are in the temp folder, the memory of many printers
 LINE_MOST = 50
 LINE_PICTURES = 5
+# ...and at one that takes them, where a burst only waits its turn
+# (SEND_GAP)
+BURST_PICTURES = 20
 # The cause of a notification that "at most one every" dropped while it
 # waited (_stale): not one that failed
 LIMITED = "at most one every"
@@ -1207,6 +1210,7 @@ class ChannelGate:
         self._busy: Optional[Tuple[int, int]] = None
         self._cond: Optional[asyncio.Condition] = None
         self.last_sent = -1e9   # monotonic time the last attempt ended
+        self.failing = False    # it failed: the destination may be down
 
     def _condition(self) -> asyncio.Condition:
         if self._cond is None:
@@ -9532,14 +9536,17 @@ class PushNotifications:
         # the text alone, so the pictures of those that wait for it don't
         # pile up. The pictures go once the destinations that get them
         # are done
-        bare = [t.gate.ahead(t.ticket) >= LINE_PICTURES
+        most = [LINE_PICTURES if t.gate.failing else BURST_PICTURES
                 for _d, t, _msgs, _card in sends]
+        bare = [t.gate.ahead(t.ticket) >= n
+                for (_d, t, _msgs, _card), n in zip(sends, most)]
         pictures = [sum(1 for (_d, _t, msgs, _c), b in zip(sends, bare)
                         if not b and any(m[2] for m in msgs))]
 
         async def one(d: Destination, t: Ticket,
                       msgs: List[Tuple[str, str, Optional[str]]],
-                      card: Optional[Dict[str, Any]], bare: bool) -> bool:
+                      card: Optional[Dict[str, Any]], bare: bool,
+                      most: int) -> bool:
             # Its place in this destination's order is given up as soon
             # as this destination is done: one that is still retrying
             # elsewhere never holds it up
@@ -9549,7 +9556,7 @@ class PushNotifications:
             if bare and any(m[2] for m in msgs):
                 msgs = [(title, body, None) for title, body, _ in msgs]
                 note = "Without its picture: %d or more notifications " \
-                    "waiting for this destination" % LINE_PICTURES
+                    "waiting for this destination" % most
             try:
                 ok = await self._deliver(rid, d, t, msgs, mine, card, hist,
                                          **({"note": note} if note else {}))
@@ -9584,7 +9591,7 @@ class PushNotifications:
                     drop()
                 results = self._outcomes(
                     rid, [x[0] for x in sends], await asyncio.gather(
-                        *(one(*x, b) for x, b in zip(sends, bare)),
+                        *(one(*x, b, n) for x, b, n in zip(sends, bare, most)),
                         return_exceptions=True))
                 if not any(results):
                     self._limit_done(lim, False)
@@ -10953,6 +10960,7 @@ class PushNotifications:
                 t.gate.last_sent = time.monotonic()
                 await t.gate.release(t.ticket)
             timed, ok = ok is None, bool(ok)
+            t.gate.failing = not ok
             if ok:
                 if services.no_picture(mine):
                     pictured = False

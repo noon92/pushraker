@@ -749,8 +749,10 @@ meant for looking into a notification that arrived late or not at all.
   destination: when another one comes, the oldest waiting notification
   that isn't a fault is given up. **Pushraker errors** reports that once,
   and **Pushraker › History** says so beside the destination for each
-  notification. While 5 or more notifications wait for a destination, a
-  new one is sent to that destination without its picture.
+  notification. While 5 or more notifications wait for a destination
+  that couldn't be reached, a new one is sent to that destination without
+  its picture. The same happens while 20 or more wait for a destination
+  that works.
 - **A destination that is changed while a notification waits.** When
   you correct a destination's address and press **Save & Apply**, a
   notification that is still being tried goes to the new address at its
