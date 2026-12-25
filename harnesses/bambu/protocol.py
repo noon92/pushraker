@@ -20,6 +20,7 @@ import re
 import socket
 import ssl
 import struct
+import time
 import zipfile
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -96,6 +97,8 @@ CAL_STAGES = {1: 1, 9: 1, 3: 2, 25: 3}
 # temperature sensor). Which models have a real chamber sensor is their
 # harness's to say (its chamber_sensor); the P1S reports a fixed 5
 CHAMBER_OBJECT = "temperature_sensor chamber"
+# The lights over the print, for pictures (client.set_light)
+LIGHTS_OBJECT = "bambu_lights"
 
 
 def _packed(v: Any) -> Tuple[Optional[float], float]:
@@ -308,21 +311,36 @@ class CameraOff(RuntimeError):
     the FFmpeg plugin): shown as it is, not as a camera that failed."""
 
 
-def snapshot(host: str, code: str, timeout: float = 15.) -> bytes:
+def snapshot(host: str, code: str, timeout: float = 15.,
+             after: Optional[float] = None, wait: float = 0.) -> bytes:
     """One JPEG from the A1/P1 camera stream (port 6000). Raises with the
-    reason when there's none."""
+    reason when there's none. `after`: not the first, which can be from
+    before the light went on, but the next that comes after this moment
+    (time.monotonic); waited for `wait` seconds at most, then the newest
+    there is."""
+    last = b""
     login = struct.pack("<IIII", 0x40, 0x3000, 0, 0) + \
         USER.encode().ljust(32, b"\0") + code.encode().ljust(32, b"\0")
     with socket.create_connection((host, CAMERA_PORT), timeout=timeout) as raw:
         with tls().wrap_socket(raw, server_hostname=host) as s:
             s.sendall(login)
-            for _ in range(5):
-                size = struct.unpack("<I", _read(s, 16)[:4])[0]
-                if not 0 < size < 16 * 1024 * 1024:
-                    raise ValueError(_not_a_stream(size))
-                jpg = _read(s, size)
+            end = time.monotonic() + wait
+            for _ in range(5 if after is None else 100):
+                try:
+                    size = struct.unpack("<I", _read(s, 16)[:4])[0]
+                    if not 0 < size < 16 * 1024 * 1024:
+                        raise ValueError(_not_a_stream(size))
+                    jpg = _read(s, size)
+                except Exception:
+                    if last:
+                        return last
+                    raise
                 if jpg[:2] == b"\xff\xd8" and jpg[-2:] == b"\xff\xd9":
-                    return jpg
+                    now = time.monotonic()
+                    if after is None or last and now >= after or now >= end:
+                        return jpg
+                    last = jpg
+                    s.settimeout(max(.05, end - now))
     raise ValueError(T("bambu.camera.incomplete",
                        "no complete picture from the camera"))
 

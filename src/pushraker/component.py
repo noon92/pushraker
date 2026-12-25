@@ -2785,7 +2785,8 @@ class PushNotifications:
         # end: over once this is set
         self._light = lights.PictureLight(
             lambda: self.printer.light(), self._light_ask, self._light_send,
-            lambda: self.printer.light_direct and self._light_request,
+            lambda: self.printer.light_by_client or
+            self.printer.light_direct and self._light_request,
             self._light_free, self._light_ready, self._spawn, self._light_keep,
             lambda: lights.load(self._light_path), self._light_config)
         # Its section of Klipper's configuration, by its name
@@ -3002,7 +3003,9 @@ class PushNotifications:
                               for m, (l, h) in self._time_methods().items()],
                           time_default=self.printer.time_default,
                           picture_light=bool(self.printer.light()),
-                          mmu=bool(getattr(self.printer, "mmu_mods", None)),
+                          # (only for the line under the light's setting)
+                          mmu=bool(getattr(self.printer, "mmu_mods", None))
+                          and not self.printer.light_by_client,
                           own_spools=self._knows_spools(),
                           spool_notes=self.printer.spool_notes(self._status)
                           if self._knows_spools() else {},
@@ -9682,6 +9685,8 @@ class PushNotifications:
     async def _light_config(self, name: str) -> Any:
         """Read once after each start of Klipper (ahead: _light_look): the
         whole configuration comes with it."""
+        if self.printer.light_by_client:
+            return None
         if name not in self._light_section:
             got = ((await self._query({"configfile": ["settings"]})
                     ).get("configfile") or {}).get("settings")
@@ -9692,6 +9697,9 @@ class PushNotifications:
 
     async def _light_send(self, name: str, want: lights.Colors) -> None:
         client = getattr(self.server, "client", None)
+        if self.printer.light_by_client:
+            await client.set_light(name, want)
+            return
         if self.printer.light_direct and self._light_request and \
                 client is not None:
             try:

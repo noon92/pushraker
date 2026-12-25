@@ -8118,7 +8118,7 @@ msgstr ""
 
 #. Standalone, Pushraker › Printers tab: the explanation behind the ? beside Access code. The menus are on a Bambu Lab printer's screen: use the words shown there in your language. A1, P1 and X1 are models.
 msgctxt "home.add.code.tip"
-msgid "On the printer's screen: Settings › Network (A1, P1) or Settings › LAN Only (X1). Pushraker only reads the printer: it never sends it commands."
+msgid "On the printer's screen: Settings › Network (A1, P1) or Settings › LAN Only (X1). Pushraker only reads the printer, except for turning on its light for pictures if you choose that."
 msgstr ""
 
 #. Add a printer (standalone), an Elegoo Centauri printer: the ? of the text box Access code. LAN Only is what the printer's screen says, in English.

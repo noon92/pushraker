@@ -679,7 +679,7 @@ pre-print calibration there.
 | `preprint_ids` | each pre-print calibration's id in templates (`job.preprint.<id>`) |
 | `msm_other` | states of the printer that aren't calibrations; every other state is then reported as one |
 | `remote_host` | standalone: the printer's address, set by Pushraker; None on the printer itself |
-| `picture_light`, `light_direct`, `light_requests()` | the light for **Turn on light for pictures** (§5.10) |
+| `picture_light`, `light_direct`, `light_requests()`, `light_by_client` | the light for **Turn on light for pictures** (§5.10) |
 
 ### 5.10 The light for pictures: `picture_light`, `light_requests()`
 
@@ -690,6 +690,7 @@ pre-print calibration there.
 - An `output_pin` is set with `SET_PIN`, in its own `scale`. Klipper answers at once, but while printing the pin follows the moves planned so far, up to about 2 seconds: Pushraker waits until the pin has its value and the printer has reached that moment. One with a `static_value`, or whose configuration can't be read, is left alone.
 - `light_direct = True` and `light_requests(name, colors)`, only for firmware with a request of its own that doesn't wait: the `(path, JSON)` POST requests to Moonraker that set each LED's red, green, blue and white (0 to 1). Pushraker looks for the first address after each start of Klipper, with a method Moonraker has for no request (PUT: 405 where it exists, 404 where it doesn't), and uses `SET_LED` where it isn't there. The Snapmaker U1: `/printer/control/led`, in the Klipper that Snapmaker publishes, not in firmware 2.2.0.
 - White is set to 1 where the light has it (Klipper's `configfile`: `white_pin`, `color_order` with W), else red, green and blue; never all four. A trace of 0.01 in a colour the light doesn't have (white at 0.99 where it has all four) marks the state as Pushraker's (an `output_pin` that dims: 0.99; one that is only on or off can't be marked), so that a light set to full by another program is left as it is.
+- `light_by_client = True`, for a printer without Klipper: `light()` returns the name of an object with `color_data` that the connector makes, and Pushraker sets it with `await client.set_light(name, colors)`. That returns when the printer has done it, and raises `TimeoutError` when the printer doesn't answer (it may still do it) or another exception, with the reason, when it refuses. The object must then read exactly as it was set, and otherwise once somebody else has set the light. The Bambu connector is the example (`harnesses/bambu/client.py`).
 
 ## 6. Testing
 
@@ -869,7 +870,8 @@ then runs on it unchanged, and so does the component. The connector:
 - serves the job's file for `download()` (the Shim copies it for the
   component's file reading: upcoming pauses, objects) and its thumbnail
 - never sends the printer anything but requests for its status, unless a
-  person asked for a specific action
+  person asked for a specific action or turned on a setting that needs one
+  (**Turn on light for pictures**, §5.10)
 
 What every Bambu printer has is the connector's `BambuPrinter`
 (`harnesses/bambu/printer.py`): `klipper = False` (the page leaves out
@@ -908,7 +910,7 @@ is (the connector's `FALLBACK`, `printers.detect`). A harness
 | Job file | Implicit FTPS on 990 (`bblp` + access code; data connections reuse the control connection's TLS session). The job is `print.gcode_file` (e.g. `Cube.gcode.3mf`) at the SD card's top level; `/cache` holds plate G-code. A `.gcode.3mf` has `Metadata/plate_N.gcode`, `plate_N.png`, `slice_info.config` (prediction, weight, filament used per slot, objects). |
 | G-code | Layers: `; CHANGE_LAYER`; the slicer's pause: `M400 U1`. Machine start/end G-code is baked into each file by the slicer (no macros on the printer). |
 | Camera | A1/P1: TLS on 6000, an 80-byte login (`bblp` + access code), then JPEG frames behind a 16-byte header (about 1680×1080 on the A1 mini). X1/H2/P2S: RTSPS on 322 when LAN liveview is on. |
-| Light | `{"system": {"command": "ledctrl", "led_node": "chamber_light", "led_mode": "on"/"off", ...}}`: answered with `result: success`, reported back in `lights_report` within 2 s. |
+| Light | `{"system": {"command": "ledctrl", "led_node": "chamber_light", "led_mode": "on"/"off", ...}}`: answered with `result: success`, reported back in `lights_report` within 2 s (seen on an A1 mini, sent by Bambu Studio). The answers go to everybody who listens. The H2 series also reports `chamber_light2`. Pushraker sends it for **Turn on light for pictures** (`client.set_light`); not yet tried on a printer, nor whether firmware with authorization control takes it without Developer Mode (owners report that it does). |
 | Ports open | 990, 6000, 8883 (21, 80, 322, 1883, 2021 closed on the A1 mini). Discovery: SSDP on UDP 2021 (not tested). |
 
 ### 11.3 Adding another Bambu model

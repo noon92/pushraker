@@ -25,8 +25,10 @@ What it does:
                 API would give them
   history       print jobs, worked out from gcode_state
 
-Read only: nothing is ever sent to the printer but pushall and
-get_version (printer.gcode.script is accepted and dropped)."""
+  light         "bambu_lights", for "Turn on light for pictures" (set_light)
+
+Read only but for that light: nothing else is ever sent to the printer than
+pushall and get_version (printer.gcode.script is accepted and dropped)."""
 
 from __future__ import annotations
 
@@ -40,7 +42,8 @@ import re
 import threading
 import time
 import urllib.parse
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import (
+    Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple)
 
 from . import protocol as bp
 from . import spools as ams_spools
@@ -57,6 +60,24 @@ PUSHALL_EVERY = 300.        # seconds between full status reports asked for
 QUIET_PUSHALL = 60.         # ask again after this long with nothing heard
 CONNECT_TIMEOUT = 20.
 RECONNECT_MAX = 30.
+# The lights over the print, as the printer names them in lights_report (the
+# second: the H2 series' heatbed light). Its others (work_light) are left alone
+LIGHTS = ("chamber_light", "chamber_light2")
+LIGHT_ANSWER = 2.           # an answer to a command for the light, at most
+LIGHT_DEAF = 600.           # none came: not switched on again for this long
+# A status sent before the command can come after its answer (an X1 sends all
+# of it about once a second): one that says otherwise so soon after the
+# command counts only once no other has come for as long again
+LIGHT_STALE = 3.
+# A light as Klipper's color_data (red, green, blue, white), for pushraker's
+# lights.py: on as it sets one that was off (lights.on_from), or on by a
+# command somebody else gave since, which it then leaves alone
+DARK, LIT, THEIRS = (0., 0., 0., 0.), (1., 1., 1., .01), (1., 1., 1., .02)
+# A picture so soon after the light went on: not one from before the camera
+# had got used to it. Waited for this long, at most
+LIGHT_NEW = 5.
+LIGHT_SETTLED = 1.
+LIGHT_FRAME_WAIT = 2.5
 # The job's file wasn't on the SD card once the print ran: once more after
 # this long (seconds)
 FILE_AGAIN = 20.
@@ -343,6 +364,25 @@ class BambuClient:
         self._full = asyncio.Event()
         self._sent: Dict[str, Dict[str, Any]] = {}
         self._subscribed = False
+        # The lights: what the printer said last of each, and what a command
+        # of Pushraker's made of it since, (mode, when); those on by
+        # somebody else's command; Pushraker's commands without an answer
+        # yet, by their sequence_id
+        self._light_told: Dict[str, Tuple[str, float]] = {}
+        self._light_set: Dict[str, Tuple[str, float]] = {}
+        self._light_theirs: set = set()
+        # One the printer refuses while the other goes on (it names a light
+        # it doesn't have): not sent anything again, taken to be as asked
+        self._light_never: Dict[str, str] = {}
+        # Those of them that only didn't answer: they may have done it, so
+        # they are told to go off with the other all the same
+        self._light_unsure: set = set()
+        self._light_waits: Dict[str, Tuple[
+            str, str, "asyncio.Future[None]"]] = {}
+        self._light_n = int(time.time() * 10) % 100000000
+        self._light_mine: List[str] = []
+        self._light_deaf = 0.
+        self._lit_at = float("-inf")
         self._t0 = time.monotonic()
         # Jobs (history), newest last
         self.jobs: List[Job] = []
@@ -519,6 +559,15 @@ class BambuClient:
         322) when the printer reports one, else the A1/P1 camera (port
         6000), then RTSP: whichever answers. Said plainly when the printer
         reports LAN Mode Liveview off."""
+        # (the light has just gone on for this picture)
+        lit = self._lit_at + LIGHT_SETTLED
+        new = time.monotonic() - self._lit_at < LIGHT_NEW
+        if new:
+            end = time.monotonic() + LIGHT_FRAME_WAIT
+            while self._live_task is not None and \
+                    not self._live_task.done() and self._frame_at < lit \
+                    and time.monotonic() < end:
+                time.sleep(.05)
         if self._frame and self._live_task is not None \
                 and not self._live_task.done() \
                 and time.monotonic() - self._frame_at < LIVE_FRESH:
@@ -531,6 +580,9 @@ class BambuClient:
             # camera, which may time out rather than refuse)
             return bp.rtsp_snapshot(self.host, self.code)
         try:
+            if new:
+                return bp.snapshot(self.host, self.code, after=lit,
+                                   wait=LIGHT_FRAME_WAIT)
             return bp.snapshot(self.host, self.code)
         except Exception as e:
             first = e
@@ -544,6 +596,137 @@ class BambuClient:
             last = e if rtsp else first
             raise (bp.CameraOff if isinstance(last, bp.CameraOff)
                    else RuntimeError)(words(last)) from None
+
+    # ---- the light for pictures (pushraker.lights) -----------------------
+
+    def _light_mode(self, node: str) -> str:
+        """How this light is: what the printer said last, or what a command
+        since has made of it."""
+        if node in self._light_never:
+            return self._light_never[node]
+        told, at = self._light_told.get(node) or ("off", 0.)
+        mode, since = self._light_set.get(node) or (told, float("-inf"))
+        if at <= since or told != mode and at < since + LIGHT_STALE and \
+                time.monotonic() < since + 2 * LIGHT_STALE:
+            return mode
+        return told
+
+    def _light_colors(self) -> List[Tuple[float, float, float, float]]:
+        return [DARK if self._light_mode(n) == "off" else
+                THEIRS if n in self._light_theirs else LIT
+                for n in LIGHTS if n in self._light_told]
+
+    async def set_light(self, _name: str, want: Sequence[
+            Tuple[float, float, float, float]]) -> None:
+        """Each light on or off; one that is so already isn't sent anything.
+        Done when the printer says so. Raises with its reason when it
+        refuses, TimeoutError when it doesn't answer."""
+        nodes = [(n, "on" if max(c) > .5 else "off") for n, c in zip(
+            [n for n in LIGHTS if n in self._light_told], want)]
+        for n, m in nodes:
+            if n in self._light_never:
+                self._light_never[n] = m
+        send = [(n, m) for n, m in nodes
+                if (self._light_mode(n) == "off") != (m == "off")]
+        on = any(m == "on" for _n, m in send)
+        if on and time.monotonic() < self._light_deaf:
+            raise RuntimeError("the printer didn't answer the last time")
+        if not on:
+            for n, m in nodes:
+                if m == "off" and n in self._light_unsure:
+                    self._light_command(n, m)
+        left = await self._light_send(send)
+        if left and len(left) < len(send):
+            if on:
+                self._light_unsure |= {
+                    n for n, _m, e in left
+                    if isinstance(e, asyncio.TimeoutError)}
+                self._light_never.update((n, m) for n, m, _e in left)
+                left = []
+            else:
+                left = await self._light_send([(n, m) for n, m, _e in left])
+        if left:
+            why = left[0][2]
+            if on and isinstance(why, asyncio.TimeoutError) and \
+                    self.connected.is_set():
+                self._light_deaf = time.monotonic() + LIGHT_DEAF
+            raise why
+        # (one left on by somebody else before: Pushraker's picture has it)
+        self._light_theirs -= {n for n, m in nodes if m == "on"}
+        if on:
+            self._lit_at = time.monotonic()
+
+    async def _light_send(self, send: List[Tuple[str, str]]
+                          ) -> List[Tuple[str, str, BaseException]]:
+        """The commands, and those that weren't done, with why."""
+        waits: List["asyncio.Future[None]"] = []
+        for node, mode in send:
+            fut = asyncio.get_running_loop().create_future()
+            waits.append(fut)
+            self._light_command(node, mode, fut)
+        try:
+            if waits:
+                await asyncio.wait(waits, timeout=LIGHT_ANSWER)
+            return [(n, m, f.exception() or RuntimeError() if f.done() else
+                     asyncio.TimeoutError("no answer from the printer"))
+                    for (n, m), f in zip(send, waits)
+                    if not f.done() or f.exception() is not None]
+        finally:
+            for sid in [s for s, w in self._light_waits.items()
+                        if w[2] in waits]:
+                del self._light_waits[sid]
+
+    def _light_command(self, node: str, mode: str,
+                       fut: "Optional[asyncio.Future[None]]" = None) -> None:
+        self._light_n += 1
+        sid = str(self._light_n)
+        self._light_mine = self._light_mine[-19:] + [sid]
+        if fut is not None:
+            self._light_waits[sid] = (node, mode, fut)
+        # (as Bambu Studio sends it)
+        self._request({"system": {
+            "sequence_id": sid, "command": "ledctrl", "led_node": node,
+            "led_mode": mode, "led_on_time": 500, "led_off_time": 500,
+            "loop_times": 1, "interval_time": 1000}})
+
+    def _light_answer(self, s: Dict[str, Any]) -> None:
+        """The printer's answer to a command for a light: Pushraker's, or
+        somebody else's (they come to everybody who listens)."""
+        node, mode = str(s.get("led_node")), str(s.get("led_mode"))
+        result = str(s.get("result") or "").lower()
+        if node not in LIGHTS or not result:
+            return
+        sid = str(s.get("sequence_id"))
+        now = time.monotonic()
+        if sid in self._light_mine:
+            _n, _m, fut = self._light_waits.get(sid) or ("", "", None)
+            if result == "success":
+                self._light_set[node] = (mode, now)
+                if fut is not None and not fut.done():
+                    fut.set_result(None)
+            elif fut is not None and not fut.done():
+                fut.set_exception(RuntimeError("the printer refused: " + str(
+                    s.get("reason") or result)))
+        elif result == "success" and node in self._light_told:
+            self._light_told[node] = (mode, now)
+            self._light_set.pop(node, None)
+            if mode == "off":
+                self._light_theirs.discard(node)
+            else:
+                self._light_theirs.add(node)
+
+    def _light_report(self, rows: Any) -> None:
+        now = time.monotonic()
+        for r in rows if isinstance(rows, list) else []:
+            node = r.get("node") if isinstance(r, dict) else None
+            if node not in LIGHTS or not isinstance(r.get("mode"), str):
+                continue
+            self._light_told[node] = (r["mode"], now)
+            if self._light_mode(node) == "off":
+                self._light_theirs.discard(node)
+            for n, mode, fut in list(self._light_waits.values()):
+                if n == node and mode == r["mode"] and not fut.done():
+                    fut.set_result(None)
 
     async def live(self) -> Any:
         """The camera's pictures for pushraker's live view (the Live Camera
@@ -893,6 +1076,7 @@ class BambuClient:
         if failed:
             raise RpcError((who and who.cert_refused(cert[0])) or failed[0])
         self._full.clear()
+        self._light_deaf = 0.
         self._pushall()
         self._request({"info": {"sequence_id": "1",
                                 "command": "get_version"}})
@@ -1002,9 +1186,13 @@ class BambuClient:
             found = bp.model_from_modules(info.get("module"))
             if found:
                 self.family, self.model_name = found
+        led = body.get("system")
+        if isinstance(led, dict) and led.get("command") == "ledctrl":
+            self._light_answer(led)
         p = body.get("print")
         if not isinstance(p, dict):
             return
+        self._light_report(p.get("lights_report"))
         was = {k: self.raw.get(k) for k in PROGRESS}
         full = _full_status(p)
         ams = p.get("ams")
@@ -1508,6 +1696,10 @@ class BambuClient:
         chamber = bp.chamber_temp(r)
         if chamber is not None:
             out[bp.CHAMBER_OBJECT] = {"temperature": chamber}
+        # Its lights, for pictures
+        lights = self._light_colors()
+        if lights:
+            out[bp.LIGHTS_OBJECT] = {"color_data": lights}
         # How damp it is in each AMS that measures it
         damp = ams_spools.humidity(r, self.family.startswith("a"))
         if damp:
