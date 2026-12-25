@@ -676,12 +676,40 @@ async def test_gone_without_an_end():
                 await cleared(status)
                 check(f"straight to standby, {status} by the history: "
                       f"{want}", await told(want), SENT)
+            ends, end = [], w.c._onemsg_end
+            w.c._onemsg_end = lambda s, *a: (ends.append(s), end(s, *a))
             for status in ("klippy_shutdown", "klippy_disconnect", None):
                 await begins()
                 await cleared(status)
                 await asyncio.sleep(5.)
                 check(f"...the history says {status}: nothing told",
                       await told(), SENT)
+
+                check("...and what goes on during a print is over",
+                      not w.c._job_active and w.c._print["told"] == "gone"
+                      and ends[-1:] == ["ended"], (
+                          w.c._job_active, w.c._print, ends))
+
+            await begins()
+            await at(40)
+            used(f, 110)
+            await cleared("cancelled")
+            check("cancelled at 40 %, with more filament purged than the "
+                  "slicer planned: Print cancelled", await told("cancelled"),
+                  SENT)
+
+            await begins()
+            await at(100)
+            f.ended("completed")
+            await f.update(state="complete")
+            assert await told("complete"), SENT
+            await begins()      # (progress still 100 %, nothing new said)
+            await f.push("notify_status_update", [{"heater_bed": {
+                "temperature": 50.}}, 1.0])
+            await cleared("cancelled")
+            check("cancelled before the printer said a new progress after a "
+                  "complete print: Print cancelled", await told("cancelled"),
+                  SENT)
 
             await begins()
             await cleared(None)
@@ -737,6 +765,23 @@ async def test_gone_while_away():
                     check("...and nothing after another restart",
                           await told(), SENT)
                     del SENT[:]
+
+            # An end from before the upgrade: the version before this one
+            # left it as "printing"
+            await f.begin("0098")
+            assert await told("started"), SENT
+            await w.stop()
+            await gone("cancelled", 40)()
+            path, rec = w.kept()
+            rec.pop("standby")
+            with open(path, "w") as out:
+                json.dump(rec, out)
+            del SENT[:]
+            await w.start()
+            check("cancelled before the upgrade: not told", await told(),
+                  SENT)
+            await w.restart(nothing)
+            check("...nor at the next start", await told(), SENT)
 
             # Stopped while it was being told
             await f.begin("0099")

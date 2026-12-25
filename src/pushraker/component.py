@@ -12478,6 +12478,8 @@ class PushNotifications:
         # Custom notifications' events: only what happens from now on
         self._ev_layer = int(layer)
         self._ev_pct = int(pct)
+        # (one that just began: the printer can still say the last one's)
+        self._last_pct = 0. if query else pct
         self._ev_tool = str(self._status["toolhead"].get("extruder") or "")
         self._ev_excluded = set(
             self._status["exclude_object"].get("excluded_objects") or [])
@@ -12816,6 +12818,11 @@ class PushNotifications:
             # there is no job history to say whether it is the same: never
             # told a second time)
             return None
+        if ps["state"] in ("printing", "paused") and \
+                not rec.get(whichprint.LOOKS):
+            # (from now on this version follows it)
+            rec[whichprint.LOOKS] = True
+            self._print_keep()
         self._job_active = True
         self._job_filename = rec["file"]
         self._job_hist = str(rec["ids"].get("job") or "")
@@ -12979,16 +12986,21 @@ class PushNotifications:
 
     def _stopped_short(self, job: Dict[str, Any], live: bool) -> bool:
         """Whether the print certainly ended before the end of its file:
-        by its progress when last seen, and by the filament it used."""
-        if self._ev_pct >= GONE_AT_END:
-            return False
+        by its progress when last seen (`live`: until its end), else by
+        the filament it used too."""
+        if live or self._last_pct >= GONE_AT_END:
+            return self._last_pct < GONE_AT_END
         meta = job.get("metadata")
         try:
             used = float(job["filament_used"]) * 100. / \
                 float(meta["filament_total"])  # type: ignore[index]
         except (KeyError, TypeError, ValueError, ZeroDivisionError):
-            return live
+            return False
         return used < GONE_AT_END
+
+    # The last progress the printer said while printing, % (_ev_pct is the
+    # highest)
+    _last_pct = 0.
 
     async def _ended_unsaid(self, prev: Dict[str, Any]) -> None:
         """The followed print went straight to standby: its end is told
@@ -13003,6 +13015,8 @@ class PushNotifications:
             if job is not None:
                 break
         else:
+            if self._job_active and self._print_id() == pid:
+                self._let_go()
             return
         event = {"completed": JobEvent.COMPLETE,
                  "cancelled": JobEvent.CANCELLED}.get(
@@ -13010,10 +13024,31 @@ class PushNotifications:
         await self._on_job_event(event, prev, dict(
             prev, state=event.name.lower(), filename=self._job_filename))
 
+    def _let_go(self) -> None:
+        """The followed print is gone, and there is nothing (more) to tell
+        of it: what goes on during a print ends."""
+        told = str((self._print or {}).get("told") or "")
+        self._onemsg_end(told if self._job_done_sent and
+                         told in whichprint.ENDS else "ended")
+        self._remind_over()
+        if self._pause_rec is not None:
+            self._pause_rec["over"] = True
+            self._pause_rec = None
+        self._pause_now = None
+        if not self._job_done_sent:
+            self._print_gone()
+        self._print_over()
+        self._mute_end()
+        self._job_active = False
+        self._job_ended = time.monotonic()
+        self._job_gen += 1
+
     async def _gone_unseen(self) -> bool:
         """At Klipper's ready the printer has no print, but one was being
         followed: its end is told from the job history, if that says.
         True then."""
+        if not (self._print or {}).get(whichprint.LOOKS):
+            return False        # (it ended before the upgrade)
         job = await self._gone_job(False)
         if job is None:
             return False
@@ -13063,9 +13098,11 @@ class PushNotifications:
             event = {"kind": "cancelled", "file": shown(filename), **used}
         else:
             rid, title = "error", self._title("error", kind="error")
-            body = f"{shown(filename)}\nPrint failed"
+            # (Moonraker's has no text; a connector's can)
+            detail = str(job.get("message") or "") or "Print failed"
+            body = f"{shown(filename)}\n{detail}"
             event = {"kind": "error", "file": shown(filename),
-                     "message": "Print failed"}
+                     "message": detail}
         if rid not in self.rows:
             return
         await self._send(rid, title, self._lines(body, self._ended_line(ago)),
@@ -14191,6 +14228,8 @@ class PushNotifications:
             self._custom_fire("layer", {"layer": layer,
                                         "previous_layer": prev or None})
         pct = int(self._progress() * 100.)
+        if "virtual_sdcard" in data:
+            self._last_pct = self._progress() * 100.
         if pct > self._ev_pct:
             self._ev_pct = pct
             self._custom_fire("progress", {"progress": pct})
