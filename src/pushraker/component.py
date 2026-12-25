@@ -10339,11 +10339,14 @@ class PushNotifications:
                 "still tracking it" if same else
                 "another print, the one tracked is over" if tracked else
                 "tracked from here")
-        if not tracked or same:
+        ended = ps.get("state") in ("complete", "cancelled", "error")
+        if not tracked or same or \
+                not (ended or ps.get("state") in ("printing", "paused")):
+            # (no print there now, as after Klipper restarted: its
+            # shutdown has been told, or the printer was switched off)
             return False
         old, old_id, told = self._job_filename, self._job_hist, \
             self._job_done_sent
-        ended = ps.get("state") in ("complete", "cancelled", "error")
         if ended:
             # Over too: told by _report_unseen_end (which lets the job
             # go), as the print it is
