@@ -89,7 +89,7 @@ class BambuPrinter(Printer):
     # The connector's "bambu" object: what the printer reports itself
     status_fields = dict(Printer.status_fields, bambu=[
         "stg_cur", "print_error", "hms", "mc_remaining_time",
-        "gcode_state", "stage", "ams", "vt_tray", "home_flag"])
+        "gcode_state", "stage", "ams", "vt_tray", "home_flag", "pause_hms"])
     # What Bambu's own people call it
     mmu_word = "AMS"
 
@@ -150,8 +150,12 @@ class BambuPrinter(Printer):
                 uid = int(u.get("id"))
             except (TypeError, ValueError):
                 continue
-            name = self.ams_name if len(ams.get("ams") or []) == 1 \
-                else f"{self.ams_name} {uid + 1}"
+            # An AMS HT: one spool, its unit 128 to 135, which is also
+            # what tray_now says for it
+            ht = 128 <= uid <= 135
+            kind, n = ("AMS HT", uid - 127) if ht else \
+                (self.ams_name, uid + 1)
+            name = kind if len(ams.get("ams") or []) == 1 else f"{kind} {n}"
             slots = []
             for t in u.get("tray") or []:
                 try:
@@ -159,8 +163,9 @@ class BambuPrinter(Printer):
                 except (TypeError, ValueError):
                     continue
                 slots.append(self._slot(mmu, name, tid + 1, t,
-                                        now == uid * 4 + tid))
-            out.append(dict(mmu.unit("ams", str(uid), name, self.ams_name,
+                                        now == (uid if ht else
+                                                uid * 4 + tid)))
+            out.append(dict(mmu.unit("ams", str(uid), name, kind,
                                      slots), auto_refill=refill))
         # The spool on the printer's own holder: printer.external_spool
         return out
@@ -218,14 +223,6 @@ class BambuPrinter(Printer):
             stg = -1
         if bp is not None and stg in bp.RUNOUT_STAGES:
             return T("bambu.pause.runout", "Filament ran out"), "printer"
-        for h in b.get("hms") or []:
-            try:
-                text = bp.hms_text(int(h["attr"]), int(h["code"])) \
-                    if bp else ""
-            except (KeyError, TypeError, ValueError):
-                text = ""
-            if text:
-                return text, "hms"
         try:
             err = int(b.get("print_error") or 0)
         except (TypeError, ValueError):
@@ -234,6 +231,16 @@ class BambuPrinter(Printer):
             return bp.error_text(err) or bp.error_code(err), "print_error"
         if bp is not None and stg in bp.PAUSE_STAGES:
             return PAUSES[stg](), "printer"
+        # (only what came with the pause: an AMS can say for days that its
+        # humidity sensor failed)
+        for h in b.get("pause_hms") or []:
+            try:
+                text = bp.hms_text(int(h["attr"]), int(h["code"])) \
+                    if bp else ""
+            except (KeyError, TypeError, ValueError):
+                text = ""
+            if text:
+                return text, "hms"
         # Nothing went wrong: someone paused it (the screen, Bambu's app or
         # slicer); a pause the file asked for is told apart before this
         return T("bambu.pause.user",
