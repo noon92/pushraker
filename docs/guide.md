@@ -8,6 +8,27 @@ guide explains how to set up Pushraker after
 [installing](installation.md) it, and describes the main parts of its
 settings page.
 
+## In this guide
+
+- **Start here:** [Setup](#setup) · [The settings page](#the-settings-page)
+- **A printer's settings:** [Camera](#camera) ·
+  [Time left and ETA](#time-left-and-eta) · [Muting](#muting) ·
+  [Progress in one message](#progress-in-one-message) ·
+  [Maintenance reminders](#maintenance-reminders) ·
+  [Mainsail sidebar link](#mainsail-sidebar-link) ·
+  [Print-end macros](#print-end-macros)
+- **Standalone:** [Adding printers](#adding-printers) ·
+  [Removing a printer](#removing-a-printer) ·
+  [Address, port and password](#address-port-and-password)
+- **Pushraker's settings:** [Do not disturb](#do-not-disturb) ·
+  [Plugins](#plugins) ·
+  [On the printer screen](#on-the-printer-screen-helixscreen) ·
+  [Notification history](#notification-history) · [Backup](#backup) ·
+  [Reset](#reset) · [Updates](#updates)
+- **When something goes wrong:** [Troubleshooting](#troubleshooting) ·
+  [Diagnostics](#diagnostics)
+- [Other pages](#other-pages)
+
 ## Setup
 
 Pushraker sends nothing until you have told it where notifications go
@@ -45,7 +66,7 @@ and turned notifications on.
 To keep notifications quiet at night or on some days, add times on the
 **Do not disturb** tab: [Do not disturb](#do-not-disturb).
 
-### The settings page
+## The settings page
 
 The menu of the settings page has three parts.
 
@@ -66,35 +87,6 @@ The menu of the settings page has three parts.
   can wait until something
   [has lasted for a while](templates.md#something-that-lasts-for-3-minutes),
   for example a pause of 10 minutes.
-
-Sections of this guide: [Camera](#camera) ·
-[Time left and ETA](#time-left-and-eta) ·
-[Muting](#muting) · [Do not disturb](#do-not-disturb) ·
-[Progress in one message](#progress-in-one-message) ·
-[Maintenance reminders](#maintenance-reminders) ·
-[Mainsail sidebar link](#mainsail-sidebar-link) ·
-[Plugins](#plugins) · [Print-end macros](#print-end-macros) ·
-[Standalone](#standalone-off-the-printer) ·
-[On the printer screen](#on-the-printer-screen-helixscreen) ·
-[Notification history](#notification-history) ·
-[Backup](#backup) · [Reset](#reset) · [Updates](#updates) ·
-[Diagnostics](#diagnostics) ·
-[Troubleshooting](#troubleshooting) ·
-[Sections on other pages](#sections-on-other-pages)
-
-## Other pages
-
-| Page | What it covers |
-|---|---|
-| [Installation](installation.md) | Installing Pushraker on each printer, or [standalone](install-standalone.md) on another computer |
-| [Notifications](notifications.md) | Every notification, and when it is sent |
-| [Destinations](destinations.md) | Setting up Discord, email, Home Assistant, ntfy, Telegram, a webhook and the others |
-| [Notification buttons/links](buttons-links.md) | The buttons shown on each notification |
-| [Templates](templates.md) | Editing a notification's text, and writing notifications of your own |
-| [Pushraker's values](pushraker-values.md) | The information a template can show |
-| [Incoming notifications](incoming.md) | Notifications sent by G-code, macros and other programs |
-| [Features by printer](printers.md) | What works on which printer |
-| [Configuration file](configuration-file.md) | The file Pushraker keeps its settings in |
 
 ## Camera
 
@@ -248,86 +240,6 @@ then press **Save & Apply**.
   [Notification history](#notification-history): **Error code** shows
   the code, and **Copy** copies it.
 
-## Do not disturb
-
-Do not disturb makes Pushraker quieter at times that you choose, for
-example at night or on a day off. The times are on the **Do not
-disturb** tab under **Pushraker** in the settings page's menu. They can
-apply to every notification, or only to some destinations or printers.
-
-Press **+ Add times** and choose:
-
-- **The days of the week.** A blue day is chosen.
-- **The time of day**, from one time to another, or **All day**. When
-  the second time is earlier than the first, for example from 22:00 to
-  07:00, the times run into the next day, and the days chosen are the
-  days on which they start: with Friday chosen, Do not disturb lasts
-  from Friday 22:00 to Saturday 07:00.
-- **What happens at those times:**
-  - **Lower the priority by 1** sends each notification one priority
-    lower, for example Default instead of High. With a larger number, up
-    to 4, it is that many priorities lower. A notification's
-    template can set its own priority; that priority is then the one
-    lowered. A notification at the lowest priority stays there and is
-    still sent. Each service has its own priorities, so one step is the
-    next priority that arrives differently on that service. On Pushover,
-    High and Max both become normal priority. On Telegram, a
-    notification with a sound arrives without one. On Discord, a
-    notification with a mention arrives without the mention, and one
-    with a sound arrives silently. Email, webhooks, Signal, Pushbullet
-    and **Other** have no priority and aren't changed.
-  - **Only faults and errors** sends only the notifications that report
-    a problem: **Error**, **Warning**, **Klipper shutdown**, **Power
-    loss recovery**, **Driver running hot**, **Chamber heating faults**,
-    **Dryer faults**, connection lost and **Pushraker errors**. A custom
-    notification or an incoming notification is sent only when its
-    priority is Max.
-  - **Send nothing** sends nothing at all. The other two boxes can be
-    ticked together; this box replaces them.
-- **What the times apply to:**
-  - Under **Destinations**, **All destinations** includes every
-    destination, also one that you add later. Clear it to choose the
-    destinations yourself.
-  - Under **Printers**, **All printers** includes the notifications of
-    every printer, and Pushraker's own: Pushraker errors, updates, new
-    hardware and diagnostics. Clear it to choose the printers yourself;
-    **Pushraker** in the list stands for Pushraker's own notifications.
-    With a single printer, the list is one checkbox, **Pushraker's own
-    notifications**.
-
-Then press **Save & Apply**. The times apply to a notification when both
-its destination and its printer are included. Red text under a set of
-times says when it does nothing, for example because its only destination
-was removed.
-
-You can add up to 8 sets of times, for example one that lowers the
-priority every night and one that sends nothing on Saturdays. Where two
-sets overlap, both apply; if both lower the priority, the larger number
-counts.
-
-- A notification that isn't sent because of Do not disturb is never
-  sent later, with a few exceptions: one repeat of
-  [Repeat until dealt with](notifications.md#repeat-until-dealt-with),
-  **Maintenance due**, and notifications about updates, which are sent at
-  the next check for updates. [Notification history](#notification-history)
-  shows it with **Not sent: Do not disturb** beside the destination.
-- The times are in the time zone of the printer that the notification is
-  about, which is **Time zone** on the printer's **General** tab, and
-  follow the clock when it changes for summer time.
-- While a set of times applies, a crescent moon stands beside the name of
-  each printer and each destination that it applies to in the settings
-  page's menu. Hovering over the moon shows until when. Pressing the moon
-  opens the **Do not disturb** tab.
-- A destination's tab shows the times that apply to it, with a link to
-  the **Do not disturb** tab.
-- A [backup](#backup) that includes the destinations includes these
-  times. Restoring the destinations replaces the times, and **Reset** of
-  the destinations removes them.
-- **Send Test** is always sent. When Do not disturb applies at that
-  moment, the test's window says so.
-- When a notification's template chooses its destinations, Do not
-  disturb still applies to each of them.
-
 ## Progress in one message
 
 On Discord and Telegram, Pushraker can keep one message for each print and
@@ -388,17 +300,6 @@ printer's **General** tab, to **Shown**.
 - When Pushraker runs standalone, the link needs to know where Pushraker
   is. Set **Address** under **Pushraker › General** first.
 - Fluidd, the other common web interface, has no custom sidebar links.
-
-## Plugins
-
-A plugin lets Pushraker work with extra hardware or software on a
-printer: a multi-material unit (a unit that feeds several filaments to
-a printer), a filament dryer, or a touchscreen app. A harness is the
-part of Pushraker that knows one printer model; the harness for your
-printer is installed with the printer.
-
-[Plugins and harnesses](plugins.md) explains how to install, update and
-remove plugins, and describes each one.
 
 ## Print-end macros
 
@@ -518,20 +419,10 @@ the steps.
 
 ### Adding printers
 
-Printers are added under **Pushraker › Printers** (standalone only).
-
-1. Press **Scan**. Pushraker looks for printers on your network and
-   lists them under **Found printers…**. Choose your printer from the
-   list. **Scan** only works when you opened Pushraker at its
-   computer's IP address, not at `localhost`. If the printer isn't
-   found, choose **Manually enter IP address** and type the printer's
-   address.
-2. Press **Add printer**. You can add as many printers as you like.
-3. Press **Save & Apply**. For each new Klipper printer, Pushraker asks
-   whether to add the [print-end macros](#print-end-macros).
-
-Each printer gets its own tabs in the menu. Destinations are shared by
-all printers.
+Add printers under **Pushraker › Printers** (standalone only).
+[Adding your printers](install-standalone.md#adding-your-printers) has
+the steps. Each printer gets its own tabs in the menu, and all printers
+share the destinations.
 
 <a id="removing-by-hand"></a>
 
@@ -583,6 +474,97 @@ only).
   out every browser. After 5 wrong passwords in a row from one network
   address, each further login from that address is held back a little
   longer (5 seconds at most), until the right password is entered.
+
+## Do not disturb
+
+Do not disturb makes Pushraker quieter at times that you choose, for
+example at night or on a day off. The times are on the **Do not
+disturb** tab under **Pushraker** in the settings page's menu. They can
+apply to every notification, or only to some destinations or printers.
+
+Press **+ Add times** and choose:
+
+- **The days of the week.** A blue day is chosen.
+- **The time of day**, from one time to another, or **All day**. When
+  the second time is earlier than the first, for example from 22:00 to
+  07:00, the times run into the next day, and the days chosen are the
+  days on which they start: with Friday chosen, Do not disturb lasts
+  from Friday 22:00 to Saturday 07:00.
+- **What happens at those times:**
+  - **Lower the priority by 1** sends each notification one priority
+    lower, for example Default instead of High. With a larger number, up
+    to 4, it is that many priorities lower. A notification's
+    template can set its own priority; that priority is then the one
+    lowered. A notification at the lowest priority stays there and is
+    still sent. Each service has its own priorities, so one step is the
+    next priority that arrives differently on that service. On Pushover,
+    High and Max both become normal priority. On Telegram, a
+    notification with a sound arrives without one. On Discord, a
+    notification with a mention arrives without the mention, and one
+    with a sound arrives silently. Email, webhooks, Signal, Pushbullet
+    and **Other** have no priority and aren't changed.
+  - **Only faults and errors** sends only the notifications that report
+    a problem: **Error**, **Warning**, **Klipper shutdown**, **Power
+    loss recovery**, **Driver running hot**, **Chamber heating faults**,
+    **Dryer faults**, connection lost and **Pushraker errors**. A custom
+    notification or an incoming notification is sent only when its
+    priority is Max.
+  - **Send nothing** sends nothing at all. The other two boxes can be
+    ticked together; this box replaces them.
+- **What the times apply to:**
+  - Under **Destinations**, **All destinations** includes every
+    destination, also one that you add later. Clear it to choose the
+    destinations yourself.
+  - Under **Printers**, **All printers** includes the notifications of
+    every printer, and Pushraker's own: Pushraker errors, updates, new
+    hardware and diagnostics. Clear it to choose the printers yourself;
+    **Pushraker** in the list stands for Pushraker's own notifications.
+    With a single printer, the list is one checkbox, **Pushraker's own
+    notifications**.
+
+Then press **Save & Apply**. The times apply to a notification when both
+its destination and its printer are included. Red text under a set of
+times says when it does nothing, for example because its only destination
+was removed.
+
+You can add up to 8 sets of times, for example one that lowers the
+priority every night and one that sends nothing on Saturdays. Where two
+sets overlap, both apply; if both lower the priority, the larger number
+counts.
+
+- A notification that isn't sent because of Do not disturb is never
+  sent later, with a few exceptions: one repeat of
+  [Repeat until dealt with](notifications.md#repeat-until-dealt-with),
+  **Maintenance due**, and notifications about updates, which are sent at
+  the next check for updates. [Notification history](#notification-history)
+  shows it with **Not sent: Do not disturb** beside the destination.
+- The times are in the time zone of the printer that the notification is
+  about, which is **Time zone** on the printer's **General** tab, and
+  follow the clock when it changes for summer time.
+- While a set of times applies, a crescent moon stands beside the name of
+  each printer and each destination that it applies to in the settings
+  page's menu. Hovering over the moon shows until when. Pressing the moon
+  opens the **Do not disturb** tab.
+- A destination's tab shows the times that apply to it, with a link to
+  the **Do not disturb** tab.
+- A [backup](#backup) that includes the destinations includes these
+  times. Restoring the destinations replaces the times, and **Reset** of
+  the destinations removes them.
+- **Send Test** is always sent. When Do not disturb applies at that
+  moment, the test's window says so.
+- When a notification's template chooses its destinations, Do not
+  disturb still applies to each of them.
+
+## Plugins
+
+A plugin lets Pushraker work with extra hardware or software on a
+printer: a multi-material unit (a unit that feeds several filaments to
+a printer), a filament dryer, or a touchscreen app. A harness is the
+part of Pushraker that knows one printer model; the harness for your
+printer is installed with the printer.
+
+[Plugins and harnesses](plugins.md) explains how to install, update and
+remove plugins, and describes each one.
 
 ## On the printer screen (HelixScreen)
 
@@ -820,6 +802,70 @@ settings are kept.
 Plugins and harnesses are updated separately; see
 [Updating plugins and harnesses](plugins.md#updating-plugins-and-harnesses).
 
+## Troubleshooting
+
+**No notifications arrive.** Press **Send Test** on the destination's
+tab. If the test doesn't arrive either, look for lines that start with
+`[pushraker]` in the file `printer_data/logs/moonraker.log`
+(standalone: in `pushraker.log`, in Pushraker's data folder).
+
+**You want to see what was sent.** Open
+[**Pushraker › History**](#notification-history). The console in Fluidd
+and Mainsail also shows each notification as it is sent, and each
+failure with its reason. **Reports to Klipper console**, on the
+printer's **General** tab, sets how much is written to the console.
+
+**Notifications arrive without a picture.** The last line of the
+notification says why. On a self-hosted ntfy server, attachments must be
+turned on; see [ntfy server](destinations.md#ntfy-server).
+
+**A self-hosted ntfy server sends no alert to an iPhone.** See step 7 of
+[ntfy server](destinations.md#ntfy-server).
+
+**No emails arrive.** Check the spam folder. The error `535` means a
+wrong user name or password: Gmail needs an app password, and Brevo
+needs an SMTP key. For the error `525` from Brevo, see
+[Email](destinations.md#email).
+
+**Telegram answers "press Start".** Open your bot in Telegram, send it
+any message, and try again.
+
+**Discord answers "the bot can't message you".** See
+[Discord](destinations.md#discord).
+
+**Slack doesn't alert your phone.** Slack only alerts you when a message
+mentions you, unless you change the channel's notification settings. See
+[Slack](destinations.md#slack).
+
+**Pictures don't reach Slack or Home Assistant, but the text does.** The
+Slack app needs the permission `files:write`, and Home Assistant needs the
+token of an administrator. See [Slack](destinations.md#slack) and [Home
+Assistant](destinations.md#home-assistant).
+
+**A destination's tab says that the Apprise installed there has no such
+service.** Apprise is the software Pushraker sends with, and the version on
+some printers is an older one. See [Other (Apprise
+address)](destinations.md#other-apprise-address).
+
+**No layer notifications arrive.** Pushraker needs layer information
+from the slicer. Turn on layer information in your slicer's settings.
+
+**The page says "Pushraker paused itself"** (Pushraker installed on a
+printer). Pushraker protects your printer from itself. If Moonraker
+stops within 90 seconds of starting, 3 times in a row, Pushraker stops
+loading, so that the printer starts as it would without Pushraker. A
+power cut within those 90 seconds counts too. While Pushraker is paused,
+no notifications are sent. To start it again, press **Turn Pushraker
+back on** on Pushraker's page. Then please
+[download diagnostics](#diagnostics) and
+[report the problem](https://github.com/noon92/pushraker/issues).
+
+For other questions, ask in the
+[pushraker channel ↗](https://discord.com/channels/1086575708903571536/1561488591228510308)
+on the Snapmaker Discord server. You need to
+[join the server ↗](https://discord.com/invite/snapmaker-official-1086575708903571536)
+before the channel opens.
+
 ## Diagnostics
 
 A diagnostics file is one .zip file that holds what is needed to look
@@ -923,69 +969,19 @@ looking into a problem.
 
 Turn debug logging off when you are done.
 
-## Troubleshooting
+## Other pages
 
-**No notifications arrive.** Press **Send Test** on the destination's
-tab. If the test doesn't arrive either, look for lines that start with
-`[pushraker]` in the file `printer_data/logs/moonraker.log`
-(standalone: in `pushraker.log`, in Pushraker's data folder).
-
-**You want to see what was sent.** Open
-[**Pushraker › History**](#notification-history). The console in Fluidd
-and Mainsail also shows each notification as it is sent, and each
-failure with its reason. **Reports to Klipper console**, on the
-printer's **General** tab, sets how much is written to the console.
-
-**Notifications arrive without a picture.** The last line of the
-notification says why. On a self-hosted ntfy server, attachments must be
-turned on; see [ntfy server](destinations.md#ntfy-server).
-
-**A self-hosted ntfy server sends no alert to an iPhone.** See step 7 of
-[ntfy server](destinations.md#ntfy-server).
-
-**No emails arrive.** Check the spam folder. The error `535` means a
-wrong user name or password: Gmail needs an app password, and Brevo
-needs an SMTP key. For the error `525` from Brevo, see
-[Email](destinations.md#email).
-
-**Telegram answers "press Start".** Open your bot in Telegram, send it
-any message, and try again.
-
-**Discord answers "the bot can't message you".** See
-[Discord](destinations.md#discord).
-
-**Slack doesn't alert your phone.** Slack only alerts you when a message
-mentions you, unless you change the channel's notification settings. See
-[Slack](destinations.md#slack).
-
-**Pictures don't reach Slack or Home Assistant, but the text does.** The
-Slack app needs the permission `files:write`, and Home Assistant needs the
-token of an administrator. See [Slack](destinations.md#slack) and [Home
-Assistant](destinations.md#home-assistant).
-
-**A destination's tab says that the Apprise installed there has no such
-service.** Apprise is the software Pushraker sends with, and the version on
-some printers is an older one. See [Other (Apprise
-address)](destinations.md#other-apprise-address).
-
-**No layer notifications arrive.** Pushraker needs layer information
-from the slicer. Turn on layer information in your slicer's settings.
-
-**The page says "Pushraker paused itself"** (Pushraker installed on a
-printer). Pushraker protects your printer from itself. If Moonraker
-stops within 90 seconds of starting, 3 times in a row, Pushraker stops
-loading, so that the printer starts as it would without Pushraker. A
-power cut within those 90 seconds counts too. While Pushraker is paused,
-no notifications are sent. To start it again, press **Turn Pushraker
-back on** on Pushraker's page. Then please
-[download diagnostics](#diagnostics) and
-[report the problem](https://github.com/noon92/pushraker/issues).
-
-For other questions, ask in the
-[pushraker channel ↗](https://discord.com/channels/1086575708903571536/1561488591228510308)
-on the Snapmaker Discord server. You need to
-[join the server ↗](https://discord.com/invite/snapmaker-official-1086575708903571536)
-before the channel opens.
+| Page | What it covers |
+|---|---|
+| [Installation](installation.md) | Installing Pushraker on each printer, or [standalone](install-standalone.md) on another computer |
+| [Notifications](notifications.md) | Every notification, and when it is sent |
+| [Destinations](destinations.md) | Setting up Discord, email, Home Assistant, ntfy, Telegram, a webhook and the others |
+| [Notification buttons/links](buttons-links.md) | The buttons shown on each notification |
+| [Templates](templates.md) | Editing a notification's text, and writing notifications of your own |
+| [Pushraker's values](pushraker-values.md) | The information a template can show |
+| [Incoming notifications](incoming.md) | Notifications sent by G-code, macros and other programs |
+| [Features by printer](printers.md) | What works on which printer |
+| [Configuration file](configuration-file.md) | The file Pushraker keeps its settings in |
 
 <a id="self-hosting-a-push-server"></a>
 
