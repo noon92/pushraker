@@ -580,6 +580,29 @@ async def run_follow():
           p.files["macros.cfg"].decode() == CANCEL % "")
     check("Klipper ready: nothing to heal",
           await c._wraps_heal() == "" and len(sent) == 1)
+    # The same, by itself: Klipper went away (a restart) and came back
+    # refusing to start
+    was = dict(p.files)
+    p.files["pushraker_wrap.conf"] = BOTH.encode()
+    await p.call("printer.restart")
+    refused = p.error
+    real, pn.WRAPS_WATCH = pn.WRAPS_WATCH, (.01, 2.)
+    try:
+        await c._on_klippy_gone()
+        for _ in range(100):
+            if not p.error:
+                break
+            await asyncio.sleep(.02)
+        await asyncio.sleep(.05)
+    finally:
+        pn.WRAPS_WATCH = real
+    check("Klipper restarts and can't start: mended without anybody "
+          "asking, and the watch ends", "PRINT_END" in refused
+          and not p.error and len(sent) == 2
+          and not c._wraps_watching, (refused, p.error, sent))
+    del sent[1:]
+    p.files = was
+    await p.call("printer.restart")
     # Klipper in trouble of its own: not Pushraker's to mend
     was = dict(p.files)
     p.files["printer.cfg"] = b"[include gone.cfg]\n" + p.files["printer.cfg"]
