@@ -312,7 +312,7 @@ def clean_remind(v: Any) -> Optional[int]:
     """How often a notification is repeated as one of REMINDS, or None."""
     try:
         n = int(v or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return n if n in REMINDS else None
 
@@ -891,6 +891,38 @@ def dnd_text(raw: Any) -> str:
         for r in dnd_rules(raw))
 
 
+def _dnd_sorted(raw: Any) -> Tuple[Any, List[str]]:
+    """(the rules that can be read, the ones that can't as typed): a time
+    without its minutes, a word that isn't lower, faults or off."""
+    if not isinstance(raw, str):
+        return raw, []
+    good: List[str] = []
+    bad: List[str] = []
+    for part in raw.split(";"):
+        part = " ".join(RX_CONTROL.sub(" ", part).split())
+        m = RX_DND_RULE.fullmatch(part)
+        if part and (not dnd_rules(part) or (m and m.group(4) and not set(
+                m.group(4).lower().split(",")) & set(DND_WHAT))):
+            bad.append(part[:200])
+        elif part:
+            good.append(part)
+    return "; ".join(good), bad[:DND_MAX]
+
+
+def dnd_unread(raw: Any) -> List[str]:
+    """The rules typed into the file that can't be read: they do nothing,
+    and the page says so (component._view)."""
+    return _dnd_sorted(raw)[1]
+
+
+def dnd_kept(raw: Any) -> str:
+    """dnd_text, and after it the rules that can't be read: they stay in
+    the file until that destination's rules are changed on the page (it
+    sends only the ones it shows then)."""
+    good, bad = _dnd_sorted(raw)
+    return "; ".join([x for x in [dnd_text(good)] if x] + bad)
+
+
 def dnd_now(raw: Any, when: datetime.datetime) -> Dict[str, bool]:
     """What a destination's Do not disturb does at a moment (when: in the
     printer's time zone): {} nothing, else "off", or "lower" and "faults"
@@ -1415,6 +1447,13 @@ def custom_rid(name: str) -> str:
     return f"custom_{name}"
 
 
+def option_key(rid: str, what: str) -> str:
+    """The option of a notification's email accounts, webhooks or names
+    (what: email, webhook, names) in render_options. A custom one's has a
+    dot, which no name has: "door"'s email isn't "door_email"'s push."""
+    return f"{rid}{'.' if rid.startswith('custom_') else '_'}{what}"
+
+
 def clean_to(raw: Any) -> Optional[List[str]]:
     """A notification's destinations (ids), or None: chosen the old way
     (push on, email on)."""
@@ -1862,7 +1901,7 @@ def destination_lines(dests: List[Dict[str, Any]]) -> List[str]:
                 continue
             lines.append(_setting(key, d[key], key in DEST_FOLLOW
                                   and d[key] == DEST_DEFAULTS[key]))
-        quiet = dnd_text(d.get(DND_KEY))
+        quiet = dnd_kept(d.get(DND_KEY))
         lines.append(_setting(DND_KEY, quiet, not quiet))
         # (its own: standalone's file of them has no [pushraker] section)
         lines.append(f"format: {SETTINGS_FORMAT}")
@@ -1988,7 +2027,7 @@ def parse_destinations(cfg: Any) -> List[Dict[str, Any]]:
         for key in DEST_STRING_FIELDS:
             if key in sec:
                 d[key] = _string(sec, key)
-        d[DND_KEY] = dnd_text(plain(sec.get(DND_KEY, "")))
+        d[DND_KEY] = dnd_kept(plain(sec.get(DND_KEY, "")))
         try:
             d["email_port"] = int(plain(sec.get("email_port", d["email_port"])))
         except ValueError:
@@ -4040,7 +4079,7 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
                 if plain(d[key], key) != d[key]:
                     raise _dest_error(d, i18n.t("srv.set.dest.hash"), key)
         if DND_KEY in item:
-            d[DND_KEY] = dnd_text(item[DND_KEY])
+            d[DND_KEY] = dnd_kept(item[DND_KEY])
         if "email_port" in item:
             try:
                 d["email_port"] = int(item["email_port"])
@@ -6647,16 +6686,21 @@ def marks_left_out(data: Any) -> bool:
 # else may not: where it goes ({% set topic %}: on a public ntfy server,
 # to whoever wrote the file; destinations, skip) and whether it is sent
 FILE_NO_SETS = ("topic", "destinations", "skip", "send")
+# ...and what Export leaves out of the file: the topic and the names of the
+# destinations are this install's own
+EXPORT_NO_SETS = ("topic", "destinations")
 # A file's templates, and how long each may be
 FILE_TEXTS = (("title", TITLE_MAX), ("contents", CONTENTS_MAX))
 
 
-def notification_foreign(n: Dict[str, Any]
+def notification_foreign(n: Dict[str, Any],
+                         names: Sequence[str] = FILE_NO_SETS
                          ) -> Tuple[Dict[str, Any], List[str]]:
     """A file's notification as it is imported: its title and contents
     without their {% set topic %}, destinations, skip and send lines, and
     which of those they had (the Import window says so). Whoever imports
-    it can type them back in. Not for a backup: that is the user's own."""
+    it can type them back in. Not for a backup: that is the user's own.
+    names: the ones to leave out (EXPORT_NO_SETS for Export)."""
     from . import engine
     out = dict(n)
     left: List[str] = []
@@ -6670,11 +6714,11 @@ def notification_foreign(n: Dict[str, Any]
         try:
             # As a save keeps it: what is looked at is what is sent
             out[field], had = engine.without_sets(
-                clean_text(_encodable(n[field]), cap), FILE_NO_SETS)
+                clean_text(_encodable(n[field]), cap), names)
         except engine.TemplateError as e:
             raise ConfigError(str(e)) from None
         left += [x for x in had if x not in left]
-    return out, [x for x in FILE_NO_SETS if x in left]
+    return out, [x for x in names if x in left]
 
 
 def text_read_back(text: str, cap: int) -> str:
@@ -7226,7 +7270,7 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
     def put(name: str, value: str, views: List[Dict[str, Any]]) -> None:
         if value:
             out[name] = value
-            out[f"{name}_names"] = names(views)
+            out[option_key(name, "names")] = names(views)
     push_on, email_on, hook_on = push_rows(s, env), email_rows(s, env), \
         webhook_rows(s, env)
     # Custom notifications: like a row
@@ -7246,8 +7290,8 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
             for p in PRIORITIES:
                 if p != c["priority"]:
                     out[f"{rid}@{p}"] = push_urls(rid, p)
-        put(f"{rid}_email", mail(kind), ev)
-        put(f"{rid}_webhook", hook(kind, rid), wv)
+        put(option_key(rid, "email"), mail(kind), ev)
+        put(option_key(rid, "webhook"), hook(kind, rid), wv)
     for rid in rows:
         # Before anything is made for the row (a branch below may be done
         # with it early)

@@ -104,8 +104,9 @@ def world(name="c.json"):
     clock = Clock()
     mt.time = clock
     path = os.path.join(WORK, name)
-    if os.path.exists(path):
-        os.remove(path)
+    for x in ("", ".last", ".unread"):
+        if os.path.exists(path + x):
+            os.remove(path + x)
     return clock, Printer(clock), path
 
 
@@ -255,6 +256,144 @@ def run_count_tests():
           c.total <= 4200 + 5, c.total)
 
 
+def run_clock_tests():
+    print("A printer that starts with its clock behind")
+    for days in (400, 5):
+        clock, p, path = world()
+        for _ in range(200):
+            p.go(20 * 3600)
+            p.start()
+            p.go(4 * 3600)
+            p.end()
+        p.go(3600)
+        c = mt.Counter(path)
+        c.follow([GREASE], *p.now())
+        look(c, p)
+        c.save()
+        clock.now -= days * 86400
+        c = mt.Counter(path)
+        c.follow([GREASE])
+        look(c, p)
+        clock.go(60)
+        check(f"{days} days behind: nothing is taken for new, to be asked "
+              "again", c.total == 0 and c.clock_behind()
+              and not c.past(p.since(c.floor), *p.now()), c.total)
+        # ...a print made meanwhile, then the network sets the clock
+        p.start("b.gcode")
+        c.begin(*p.now()[:2])
+        p.go(3600)
+        c.live(*p.now())
+        p.end()
+        look(c, p)
+        clock.now += days * 86400
+        look(c, p)
+        look(c, p)
+        check("...the clock right again: only what was printed since",
+              abs(c.total - 3600) < 1, hours(c))
+        p.go(60)
+        p.start("c.gcode")
+        p.go(7200)
+        p.end()
+        look(c, p)
+        check("...and the history counts on", abs(c.total - 3 * 3600) < 1,
+              hours(c))
+    # The first reminder added while the clock is behind
+    clock, p, path = world()
+    for _ in range(3):
+        p.start()
+        p.go(4 * 3600)
+        p.end()
+    clock.now -= 30 * 86400
+    c = mt.Counter(path)
+    c.follow([GREASE])
+    look(c, p)
+    clock.now += 30 * 86400
+    look(c, p)
+    look(c, p)
+    check("the first reminder added then: from 0", c.total == 0, hours(c))
+    # One job from when the clock was ahead, the clock right since
+    p.go(3600)
+    c.floor = clock.now + 9e8
+    p.go(3 * 86400)
+    p.start()
+    p.go(3600)
+    p.end()
+    look(c, p)
+    look(c, p)
+    check("a job from years ahead: what came after the last look counts, "
+          "nothing older", abs(c.total - 3600) < 1, hours(c))
+
+
+def run_file_tests():
+    print("The file of the counts")
+    import builtins
+    import errno
+    clock, p, path = world()
+    c = mt.Counter(path)
+    c.follow([GREASE])
+    c.total = 290 * 3600.
+    c.save()
+    real = builtins.open
+
+    def full(f, *a, **k):
+        if f == path and not (a and "w" in a[0]):
+            raise OSError(errno.EMFILE, "Too many open files")
+        return real(f, *a, **k)
+    builtins.open = full
+    try:
+        c = mt.Counter(path)
+        c.follow([GREASE])
+        c.save()
+        check("can't be read at a start: nothing is counted, told or "
+              "written", not c.on and not c.to_tell([GREASE])
+              and not c.done("grease01") and not c.again())
+    finally:
+        builtins.open = real
+    with open(path) as f:
+        check("...the file is as it was", json.load(f)["total"]
+              == 290 * 3600.)
+    check("...read again as soon as it can be", c.again()
+          and c.count(GREASE) == 290 and c.on and not c.again())
+    for how in ("", "cut"):
+        clock, p, path = world()
+        c = mt.Counter(path)
+        c.follow([GREASE])
+        look(c, p)
+        c.total = 290 * 3600.
+        c.save()
+        for _ in range(3):
+            p.go(1800)
+            p.start()
+            c.begin(*p.now()[:2])
+            p.go(3600)
+            c.live(*p.now())
+            c.save()
+            p.end()
+            look(c, p)
+            c.save()
+        with open(path) as f:
+            text = f.read()
+        with open(path, "w") as f:
+            f.write(how and text[:len(text) // 2])
+        c = mt.Counter(path)
+        c.follow([GREASE])
+        look(c, p)
+        check(f"{'cut short' if how else 'empty'} after a power cut: the "
+              "counts from before, and the prints since from the history",
+              c.count(GREASE) == 293 and abs(c.total - 293 * 3600) < 1,
+              hours(c))
+        check("...the damaged one is kept beside it",
+              os.path.exists(path + ".unread"))
+        clock.go(5)
+        c.save()
+        clock.go(5)
+        c.total += 60
+        c.save()
+        with open(path + ".last") as f:
+            check("...and the copy it came from isn't replaced by one "
+                  "written just now", json.load(f)["total"] < 293 * 3600)
+
+
 def run_random_tests():
     print("Made-up weeks: the count against what was really printed")
     worst, down, over = 0., [], []
@@ -374,6 +513,8 @@ def run_reminder_tests():
     c.follow([GREASE])
     check("a list that was gone for a moment (a mistake in the file): the "
           "count is still there", c.count(GREASE) == n)
+    c.save()
+    os.remove(path + ".last")
     with open(path, "w") as f:
         f.write("{broken")
     check("a damaged file: starts, with the count it was added with",
@@ -588,6 +729,28 @@ async def run_component_tests():
             None, [], [])["reminders"]]
     check("restored on the same printer: with them", back() == [301, 300, 0])
     check("...on another printer: from 0", back(name="Other") == [0, 0, 0])
+    said = []
+
+    def onto(**kw):
+        """On a printer that never had a reminder."""
+        said.clear()
+        kept, c._maint = c._maint, mt.Counter(
+            os.path.join(WORK, "none.json"))
+        try:
+            return [i["used"] for i in c._restored(
+                dict(c.settings, name="Printer", reminders=[]),
+                dict(file, **kw), ["general"], None, None, None, None,
+                said, [])["reminders"]]
+        finally:
+            c._maint = kept
+    check("...installed again, under a new install's name: with them, and "
+          "said", onto() == [301, 300, 0] and len(said) == 1
+          and "kept" in said[0], said)
+    c.printer.model = lambda *a: "Snapmaker U1"
+    check("...another model: from 0, and said",
+          onto(model="Creality Hi") == [0, 0, 0] and len(said) == 1
+          and "0" in said[0], said)
+    del c.printer.model
     old = json.loads(json.dumps(file))
     del old["settings"]["reminders"]
     check("a backup from before there were reminders: the list here stays",
@@ -688,6 +851,8 @@ async def run_printers_tests():
 
 def main():
     run_count_tests()
+    run_clock_tests()
+    run_file_tests()
     run_random_tests()
     run_reminder_tests()
     run_settings_tests()

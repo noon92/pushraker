@@ -23,6 +23,7 @@ Nothing raises it by more than the time that has passed on the clock, so
 a wrong value from a printer can't make it jump."""
 from __future__ import annotations
 import json
+import logging
 import os
 import re
 import secrets
@@ -37,6 +38,9 @@ EVERY_MAX = 100000          # hours
 RX_ID = re.compile(r"[a-z0-9]{4,16}")
 SAVE_EVERY = 600.           # s, the count written during a print
 SLACK = 5.                  # s, two readings of the same moment
+LAST = ".last"              # the file as it was some time ago, beside it
+UNREAD = ".unread"          # one that couldn't be read, kept
+LAST_EVERY = 600.           # s, how often .last is brought up at most
 JOBS_KEPT = 20
 MARKS_KEPT = 100
 
@@ -77,17 +81,50 @@ class Counter:
         self._mono: Optional[float] = None
         self._saved = 0.
         self._stored = ""
+        self._last: Optional[float] = None      # when .last was made
+        # The file is there and couldn't be read (too many open files,
+        # say): nothing is counted or written until it can be (again)
+        self.unread = False
         self._load()
 
     # ---- the file --------------------------------------------------------
 
+    @staticmethod
+    def _read(path: str) -> Optional[Dict[str, Any]]:
+        """The counts in a file; None without one, or one that is damaged.
+        OSError: it can't be read now."""
+        try:
+            with open(path, "rb") as f:
+                d = json.loads(f.read().decode("utf-8"))
+        except FileNotFoundError:
+            return None
+        except (ValueError, RecursionError):
+            return None
+        return d if isinstance(d, dict) else None
+
     def _load(self) -> None:
         try:
-            with open(self.path, encoding="utf-8") as f:
-                d = json.load(f)
-        except (OSError, ValueError):
+            d = self._read(self.path)
+            if d is None:
+                # (none, empty or cut short by a power cut: the one from
+                # some time before, and the prints since from the job
+                # history)
+                d = self._read(self.path + LAST)
+                if os.path.exists(self.path):
+                    os.replace(self.path, self.path + UNREAD)
+                    logging.warning(
+                        "[pushraker] %s was damaged (kept as %s): %s",
+                        self.path, self.path + UNREAD,
+                        "the counts from before are used" if d
+                        else "the counts start over")
+        except OSError as e:
+            if not self.unread:
+                logging.warning("[pushraker] can't read %s: %s (tried "
+                                "again)", self.path, e)
+            self.unread = True
             return
-        if not isinstance(d, dict):
+        self.unread = False
+        if d is None:
             return
         self.on = bool(d.get("on"))
         self.total = number(d.get("total"))
@@ -117,9 +154,20 @@ class Counter:
         return dict(one(m), undo=one(undo) if isinstance(undo, dict)
                     else None)
 
+    def again(self) -> bool:
+        """Read again after it couldn't be. True: now it was."""
+        if not self.unread:
+            return False
+        self._load()
+        return not self.unread
+
     def save(self) -> None:
-        """Written whole beside the old one, then put in its place: a
-        power cut leaves one or the other. OSError: not written."""
+        """Written whole beside the old one, then put in its place. Not
+        forced to the disk (that can take long, on Moonraker's event loop
+        in the middle of a print), so a power cut can leave it empty: the
+        one from before stays beside it (.last). OSError: not written."""
+        if self.unread:
+            return
         text = json.dumps({
             "on": self.on, "total": round(self.total, 1),
             "floor": self.floor, "looked": round(self.looked),
@@ -132,6 +180,14 @@ class Counter:
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             f.write(text)
+        if os.path.exists(self.path) and (
+                self._last is None or self._saved - self._last >= LAST_EVERY):
+            # (never one written just now, which may not be on the disk
+            # either)
+            os.replace(self.path, self.path + LAST)
+            self._last = self._saved
+        elif self._last is None:
+            self._last = self._saved
         os.replace(tmp, self.path)
         self._stored = text
 
@@ -139,6 +195,12 @@ class Counter:
         return time.monotonic() - self._saved >= SAVE_EVERY
 
     # ---- the count -------------------------------------------------------
+
+    def clock_behind(self) -> bool:
+        """The clock says a time well before the newest print and the last
+        look at the history (a printer without a battery clock, before the
+        network has set it): what is new in the history can't be told now."""
+        return min(self.floor or 0., self.looked) > time.time() + DAY
 
     def _passed(self, now: float) -> float:
         """Seconds since the job was last looked at: the most a job can
@@ -178,14 +240,24 @@ class Counter:
             {"file": file, "pd": number(pd), "key": None}]
 
     def past(self, jobs: List[Dict[str, Any]], file: str, pd: Any,
-             active: bool) -> None:
+             active: bool) -> bool:
         """The printer's job history since `floor` (any order), and the
-        print job as it is now: what isn't counted yet is."""
+        print job as it is now: what isn't counted yet is. False: the
+        clock is, or was, wrong and nothing was counted: to be asked
+        again."""
         now = time.time()
+        if self.clock_behind() or self.floor is None and any(
+                number(j.get("start_time")) > now + DAY
+                for j in jobs if isinstance(j, dict)):
+            # (taken as the first look at this time, every print there is
+            # would be new once the clock is right)
+            return False
         # (a job from when the printer's clock was wrong, years ahead,
-        # would have every later one taken for an old one)
+        # would have every later one taken for an old one: from the last
+        # look on, instead)
         if self.floor is not None and self.floor > now + DAY:
-            self.floor = None
+            self.floor = self.looked or None
+            return False
         jobs = sorted((j for j in jobs if isinstance(j, dict)
                        and 0. < number(j.get("start_time")) <= now + DAY),
                       key=lambda j: number(j["start_time"]))
@@ -242,6 +314,7 @@ class Counter:
                 self.jobs = [mine]
             if running is not None:
                 mine["key"] = number(running["start_time"])
+        return True
 
     # ---- the reminders ---------------------------------------------------
 
@@ -250,6 +323,8 @@ class Counter:
         """The list as it is saved now: a mark for each new one. The first
         one starts the counting. A mark whose reminder is gone is kept: the
         list may be back (a mistake in the file, a backup restored)."""
+        if self.unread:
+            return              # (its marks aren't known: none is made)
         now = time.time()
         if items and not self.on:
             self.on = True

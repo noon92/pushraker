@@ -2194,11 +2194,13 @@ class PushNotifications:
             # Each destination a line of its own ("<image>, <url>"); its
             # name on the same line of <key>_names
             for key, email, value, dname in (
-                    (k, e, line, (str(opts.get(f"{k}_names") or "")
+                    (k, e, line, (str(opts.get(cfgmod.option_key(k, "names"))
+                                       or "")
                                   .split("\n") + [""] * 99)[i])
                     for k, e in (
-                        (rid, False), (f"{rid}_email", True),
-                        (f"{rid}_webhook", False))
+                        (rid, False),
+                        (cfgmod.option_key(rid, "email"), True),
+                        (cfgmod.option_key(rid, "webhook"), False))
                     for i, line in enumerate(
                         (opts.get(k) or "").split("\n"))):
                 if not value:
@@ -3450,6 +3452,20 @@ class PushNotifications:
                 "message": f["why"], "field": f["field"], "dest": "",
                 "value": str(f["was"]), "using": str(f["now"])}
             out["meta"]["sending"] = "repaired"
+        if not out["meta"].get("stored_error"):
+            # A Do not disturb rule typed into the file that can't be read
+            # does nothing: said, not only left out
+            for d in (self.settings or {}).get("destinations") or []:
+                bad = cfgmod.dnd_unread(d.get(cfgmod.DND_KEY))
+                if bad:
+                    why = i18n.t("srv.set.dnd.unread", name=d.get("name")
+                                 or i18n.t("srv.set.dest.unnamed"),
+                                 rule="; ".join(bad))
+                    out["meta"]["stored_error"] = why
+                    out["meta"]["stored_problem"] = {
+                        "message": why, "alone": True, "told": True}
+                    out["meta"]["sending"] = "repaired"
+                    break
         damage = self.store.damage()
         if damage and not out["meta"].get("stored_error"):
             why = i18n.t("srv.cmp.damaged.page.last"
@@ -3782,7 +3798,8 @@ class PushNotifications:
             for key, value in opts.items():
                 if "," not in value or not value.split(",", 1)[1].strip():
                     continue
-                if key in ROW_IDS or key.endswith(("_email", "_webhook")) \
+                if key in ROW_IDS or key.endswith((
+                        "_email", "_webhook", ".email", ".webhook")) \
                         or key.startswith(("macro_", "custom_")):
                     if all(apprise.Apprise().add(
                             line.split(",", 1)[1].strip())
@@ -3790,9 +3807,9 @@ class PushNotifications:
                         continue
                     raise cfgmod.ConfigError(i18n.t(
                         "srv.cmp.save.address_email"
-                        if key.endswith("_email")
+                        if key.endswith(("_email", ".email"))
                         else "srv.cmp.save.address_webhook"
-                        if key.endswith("_webhook")
+                        if key.endswith(("_webhook", ".webhook"))
                         else "srv.cmp.save.address_push"))
         try:
             live = self._put(s, own_only, check)
@@ -3905,7 +3922,7 @@ class PushNotifications:
                 notes = await self._apply_backup(
                     args.get("printer"), args.get("parts") or [],
                     args.get("destinations"), args.get("ids"),
-                    args.get("known"), ids)
+                    args.get("known"), ids, bool(args.get("both")))
                 # ids: each of the backup's destinations, as it is here
                 # now (the page passes it on with each printer)
                 return {"notes": notes, "ids": ids}
@@ -5201,6 +5218,10 @@ class PushNotifications:
                 # (somebody else's file: it doesn't choose where the
                 # notification goes, or whether it is sent)
                 n, left = cfgmod.notification_foreign(n)
+            else:
+                # (where it goes is this install's own: not in the file)
+                n, left = cfgmod.notification_foreign(
+                    n, cfgmod.EXPORT_NO_SETS)
             values = cfgmod.notification_values(
                 s, kind, ident, n, self.env, set(self.env.cameras),
                 foreign=how != "notification")
@@ -5246,7 +5267,9 @@ class PushNotifications:
         name = cfgmod.notification_file_name(kind, ident)
         via = str(args.get("via") or "download")
         if via == "download":
-            return {"name": name, "file": data}
+            return {"name": name, "file": data, "notes": [i18n.t(
+                "srv.set.export.left_out", names=", ".join(left))]
+                if left else []}
         if via not in ("push", "email"):
             raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
         return await self._send_file(
@@ -5407,6 +5430,18 @@ class PushNotifications:
                 tpl["camera"] = mine.get("camera", "")
         # (for the restore to say)
         data["_cameras_gone"] = sorted(map(str, gone))
+        # Muted error codes another make writes in another way: the ones
+        # that are codes here; none is: the ones muted here stay
+        if data.get("mute_codes") and \
+                data["mute_codes"] != now.get("mute_codes"):
+            good, bad = mutemod.parse_codes(
+                data["mute_codes"], str((getattr(
+                    self.env, "fault_codes", None) or {}).get("pattern")
+                    or ""))
+            if bad:
+                data["mute_codes"] = ", ".join(good) if good \
+                    else now.get("mute_codes", "")
+                data["_codes_gone"] = bad
         # Another printer model's backup: its UI link is that
         # printer's address; the one here stays (same model: restored).
         # While this one is off its model isn't known: by its name
@@ -5422,8 +5457,8 @@ class PushNotifications:
 
     async def _apply_backup(self, printer: Any, parts: Any, dests: Any,
                             ids: Any = None, known: Any = None,
-                            mapped: Optional[Dict[str, str]] = None
-                            ) -> List[str]:
+                            mapped: Optional[Dict[str, str]] = None,
+                            both: bool = False) -> List[str]:
         """Restore now (no Save & Apply): the chosen parts of one printer
         from a backup file onto this one, and/or the destinations. Tokens
         and passwords stay the ones here; a restored destination with
@@ -5433,7 +5468,10 @@ class PushNotifications:
         notifications and channels follow: by `ids` ({the backup's id:
         the id here}, from restoring the destinations just before), or
         worked out from `known`, the backup's destinations. mapped: told
-        the ids, for the page to pass on."""
+        the ids, for the page to pass on. both: the destinations and, in a
+        call after that, a printer's settings with its topics and
+        recipients: a destination that only lacks one is said by the
+        second, if it still does."""
         assert self.store is not None
         off: Dict[str, str] = {}    # destinations switched off (_restored)
         all_off = False
@@ -5450,11 +5488,18 @@ class PushNotifications:
             if gone:
                 said.append(i18n.t("srv.cmp.restore.cameras",
                                    names=", ".join(gone)))
+            gone = made.pop("_codes_gone", None)
+            if gone:
+                said.append(i18n.t("srv.cmp.restore.codes",
+                                   codes=", ".join(gone)))
             restored.clear()
             if dests is not None:
                 restored.update(str(x.get("id")) for x in
                                 made.get("destinations") or []
                                 if isinstance(x, dict))
+            elif both and isinstance(ids, dict):
+                restored.update(str(x) for x in ids.values())
+            if dests is not None:
                 made["destinations"] = [
                     dict(x, enabled=False) if isinstance(x, dict)
                     and str(x.get("name") or x.get("id")).lower() in off
@@ -5508,7 +5553,9 @@ class PushNotifications:
         # but a secret to enter, named as it is
         probs = [x for x in (self.settings or {}).get("destinations") or []
                  if x.get("problem") and str(x.get("id")) in restored
-                 and str(x.get("name") or x.get("id")).lower() not in off]
+                 and str(x.get("name") or x.get("id")).lower() not in off
+                 and (bool(x.get("problem_missing")) if dests is None
+                      else not (both and x.get("problem_missing")))]
         # (a token, password or webhook URL to enter: the window said a
         # backup never holds one, and each is marked on the page; no line)
         wrong = [f"{x.get('name') or x.get('id')} ({x['problem']})"
@@ -5636,10 +5683,11 @@ class PushNotifications:
                 notes.append(i18n.t(cfgmod.IMPORT_NOTES["buttons"],
                                     names=", ".join(gone)))
             data = self._restore_clean(data, other, now)
-            if "general" in parts and str(printer.get("name") or "").lower() \
-                    != str(now.get("name") or "").lower():
-                # Another printer's list: its hours aren't this one's
-                self._maint_afresh(data)
+            if "general" in parts:
+                self._maint_restored(
+                    data, printer["settings"], other,
+                    str(printer.get("name") or "").lower()
+                    != str(now.get("name") or "").lower(), notes)
         if dests is not None:
             data["destinations"] = dests
         # The backup's incoming webhooks that aren't here: made again, by
@@ -9221,6 +9269,8 @@ class PushNotifications:
             btns = self._set_buttons(rid, sets)
             if rid == "maintenance":
                 btns = self._maint_button(event, sets, btns)
+            if mute is None:
+                btns = self._no_mute(rid, btns)
             own = dests
             if sets.get("priority") or topic or swap or mute or \
                     btns is not None:
@@ -10668,8 +10718,12 @@ class PushNotifications:
         tz = self._zone()
         if tz is None:
             return ""
-        now = datetime.datetime.now(tz)
-        at = now + datetime.timedelta(seconds=seconds_from_now)
+        # (added in UTC: on a zone's own times it would be by the clock on
+        # the wall, an hour off over a night the clock changes)
+        utc = datetime.datetime.now(datetime.timezone.utc)
+        now = utc.astimezone(tz)
+        at = (utc + datetime.timedelta(
+            seconds=seconds_from_now)).astimezone(tz)
         days = (at.date() - now.date()).days
         return at.strftime("%H:%M") if days == 0 else \
             f"+{days}d {at.strftime('%H:%M')}"
@@ -10875,6 +10929,8 @@ class PushNotifications:
         rec["topic"] = topic if str(topic).isdecimal() else ""
         mute = self._mute_swap()
         MUTE_PAGE.set(mute)
+        if mute is None:
+            btns = self._no_mute(LIVE_ROW, btns)
         if sets.get("priority") or topic or mute or btns is not None:
             dests = self._at_priority(LIVE_ROW, dests, sets.get("priority"),
                                       topic, None, btns, mute)
@@ -15626,6 +15682,27 @@ class PushNotifications:
             dict(i, used=min(self._maint.count(i), maintenance.EVERY_MAX))
             for i in s["reminders"]])
 
+    def _maint_restored(self, data: Dict[str, Any], file: Dict[str, Any],
+                        other: bool, renamed: bool,
+                        notes: List[str]) -> None:
+        """A backup's reminders on this printer: with the hours they had,
+        or from 0 when they are another printer's (another model's, or
+        under another name while this one has counted hours of its own).
+        Under another name on an install that never counted any it is taken
+        for the same printer, installed again. Said wherever the hours
+        aren't certain to be meant. file: the settings as the backup has
+        them."""
+        had = [i for i in file.get("reminders") or []
+               if isinstance(i, dict) and maintenance.number(i.get("used"))
+               and str(i.get("id")) not in self._maint.marks]
+        if not other and renamed and self._maint.marks:
+            other = True
+        if other:
+            self._maint_afresh(data)
+        if had and (other or renamed):
+            notes.append(i18n.t("srv.cmp.restore.maint_zero" if other
+                                else "srv.cmp.restore.maint_kept"))
+
     @staticmethod
     def _maint_afresh(data: Dict[str, Any]) -> None:
         for i in data.get("reminders") or []:
@@ -15676,6 +15753,8 @@ class PushNotifications:
         client = getattr(self.server, "client", None)
         if client is None or not getattr(self.printer, "klipper", True):
             return True         # (none: only what is seen is counted)
+        if self._maint.clock_behind():
+            return False
         jobs: List[Dict[str, Any]] = []
         floor = self._maint.floor
         if floor is None:
@@ -15695,8 +15774,7 @@ class PushNotifications:
                     break
                 floor = last
         # (nothing awaited since the answer: the job as it is now)
-        self._maint.past(jobs, *self._maint_ps())
-        return True
+        return self._maint.past(jobs, *self._maint_ps())
 
     async def _maint_watch(self) -> None:
         """Counts, and tells what is due: every MAINT_EVERY, and when a
@@ -15720,6 +15798,9 @@ class PushNotifications:
 
     async def _maint_check(self) -> bool:
         """One look. True when a notification went out."""
+        if self._maint.again():
+            # (the counts couldn't be read before: now they are)
+            self._maint_follow()
         if not self._maint.on or not self._ready_once or \
                 self._klippy_shutdown() or not self._maint_reached():
             return False
@@ -16021,6 +16102,22 @@ class PushNotifications:
         if m is None or not base:
             return None
         return (base, f"{base}?k={m['key']}")
+
+    def _no_mute(self, rid: str,
+                 btns: Optional[List[Tuple[str, str, str]]]
+                 ) -> Optional[List[Tuple[str, str, str]]]:
+        """A notification's buttons (btns: the ones its template set, None:
+        none set) while nothing prints: without Mute this print, whose page
+        would only say that the print has ended."""
+        if self.env is None or not getattr(self.env, "mute_url", ""):
+            return btns
+        items = cfgmod.button_items(self.settings or {}, rid, self.env) \
+            if btns is None else btns
+        left = [x for x in items if x[0] != "mute"]
+        if len(left) == len(items):
+            return btns
+        NOTE_BUTTONS.set((rid, left))
+        return left
 
     def _muted(self, rid: str, event: Optional[Dict[str, Any]]) -> bool:
         """Whether Mute this print keeps this notification back."""
@@ -19069,6 +19166,8 @@ class PushNotifications:
                 btns = self._set_buttons(rid, picked_by)
                 mute = self._mute_swap()
                 MUTE_PAGE.set(mute)
+                if mute is None:
+                    btns = self._no_mute(rid, btns)
                 # (asked of the whole row: the addresses are kept one a
                 # push destination, in their order)
                 moved = self._at_priority(rid, dests, prio, topic, None,
