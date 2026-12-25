@@ -290,8 +290,14 @@ async def test_print():
     n = len(W.calls)
     pic = first["attachments"][0]["id"]
     await event(server, tp.JobEvent.PAUSED, "paused")
+    # (said once the pause is told: one over within moments, with nothing
+    # saying why, a timelapse's, changes nothing)
+    for _ in range(100):
+        if c._pause_rec is None or c._pause_rec["told"] is not None:
+            break
+        await asyncio.sleep(0.05)
     await quiet(c)
-    check("paused: said at once", all(
+    check("paused: said once the pause is told", all(
         "Paused" in texts(m) for m in W.messages.values()),
         [texts(m) for m in W.messages.values()])
     check("...with the picture it had", first["attachments"][0]["id"] == pic

@@ -2366,8 +2366,10 @@ class PushNotifications:
         self._custom_was: Dict[str, bool] = {}
         self._custom_sent: Dict[str, float] = {}
         self._custom_job: Dict[str, Tuple[int, int]] = {}
-        # Resumes so far: "once per print job, again after a pause"
+        # Resumes so far (which pause a look into one belongs to), and
+        # those that were told: "once per print job, again after a pause"
         self._resumes = 0
+        self._resumes_told = 0
         self._custom_err: Dict[str, str] = {}
         # A When that ran past its time, as it was: skipped until changed
         self._custom_stuck: Dict[str, str] = {}
@@ -11467,7 +11469,6 @@ class PushNotifications:
             rec = self._pause_rec = {
                 "at": time.monotonic(), "over": False, "told": None,
                 "decided": asyncio.Event()}
-            self._onemsg_changed(True)
             if ex is not None and "error" in self.rows and \
                     self._refill_expected(ex):
                 self._pause_decided(rec, True)
@@ -11493,13 +11494,11 @@ class PushNotifications:
                 rec["over"] = True
             self._pause_now = None
             self._ahead = self._ahead_next = None
-            self._driver_hot_sent = False   # a hot driver may warn again
             self._resumes += 1
             if ex is not None:
                 self._stale_fault = fault_key(ex)
             self._status["print_stats"].update(
                 {k: ps[k] for k in ("print_duration",) if k in ps})
-            self._onemsg_changed(False)
             left = self._time_left()
             self._spawn(self._resumed(
                 rec, self._title("resumed"),
@@ -11568,11 +11567,16 @@ class PushNotifications:
     # The pause the print is in (_on_job_event), None: not paused
     _pause_rec: Optional[Dict[str, Any]] = None
 
-    @staticmethod
-    def _pause_decided(rec: Optional[Dict[str, Any]], told: bool) -> None:
+    def _pause_decided(self, rec: Optional[Dict[str, Any]],
+                       told: bool) -> None:
         if rec is not None and rec["told"] is None:
             rec["told"] = told
             rec["decided"].set()
+            if told and not rec["over"]:
+                # The Progress message says "paused" once the pause is
+                # told: one that isn't (a timelapse, at every layer)
+                # changes nothing
+                self._onemsg_changed(True)
 
     async def _resumed(self, rec: Optional[Dict[str, Any]], title: str,
                        body: Text) -> None:
@@ -11590,6 +11594,12 @@ class PushNotifications:
             self._skip("resumed", "its pause wasn't told (over within "
                        "moments, nothing saying why)")
             return
+        # What a resume starts afresh, for a pause that was told only: a
+        # hot driver may warn again, "again after a pause", the Progress
+        # message
+        self._driver_hot_sent = False
+        self._resumes_told += 1
+        self._onemsg_changed(False)
         await self._send("resumed", title, body, event={"recovered": False})
 
     def _started_text(self, filename: str) -> Callable[[], str]:
@@ -12533,7 +12543,7 @@ class PushNotifications:
             self._skip(rid, "off")
             return
         mark = self._custom_sent[name] = time.monotonic()
-        self._custom_job[name] = (self._job_number, self._resumes)
+        self._custom_job[name] = (self._job_number, self._resumes_told)
         event = {"name": c["name"], "trigger": trigger, **(values or {})}
         added: str = ""
         sets: Dict[str, str] = {}
@@ -12574,7 +12584,7 @@ class PushNotifications:
                 self._job_number
         if c["repeat"] == "job_pause":
             return self._custom_job.get(name) != (self._job_number,
-                                                  self._resumes)
+                                                  self._resumes_told)
         if c["repeat"] == "minutes" and last is not None:
             return now - last >= c["repeat_minutes"] * 60.
         return True
@@ -13011,7 +13021,7 @@ class PushNotifications:
             # Marked now: the next event may come before the send starts
             before = (self._custom_sent.get(name), self._custom_job.get(name))
             self._custom_sent[name] = time.monotonic()
-            self._custom_job[name] = (self._job_number, self._resumes)
+            self._custom_job[name] = (self._job_number, self._resumes_told)
             self._spawn(self._send_custom(c, kind, values=values,
                                           before=before))
 
