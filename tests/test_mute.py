@@ -206,6 +206,8 @@ async def test_mute_print():
           and mm.load(path)["muted"])
     tp.STATE["print_stats"] = tp.ps("paused")
     await events(JobEvent.PAUSED, {}, tp.STATE["print_stats"])
+    # (one over within moments isn't told at all: a timelapse's)
+    await asyncio.sleep(4.5)
     tp.STATE["print_stats"] = tp.ps("printing")
     await events(JobEvent.RESUMED, {}, tp.STATE["print_stats"])
     await c._send("progress_50", "U1 50%", "half")

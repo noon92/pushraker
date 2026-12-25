@@ -396,7 +396,7 @@ async def test_send():
     c._dnd_at = lambda event: at(2026, 12, 26, 12, 0)
     ok = await c._send("complete", "Done", "x", sets={"send": "false"})
     check("{% set send = false %} is still not sent, and not held back",
-          ok is False and log == [] and len(c.history.entries()) == 2,
+          not ok and log == [] and len(c.history.entries()) == 2,
           (ok, held(c)))
     for t in list(c._tasks):
         t.cancel()

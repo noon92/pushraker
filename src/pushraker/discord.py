@@ -258,10 +258,11 @@ def card_embed(embed: Dict[str, Any], card: Dict[str, Any],
 
 
 def _payload(body: str, title: str, notify_type: Any, qsd: Dict[str, str],
-             content: str = "") -> Dict[str, Any]:
+             content: str = "", card: Optional[Dict[str, Any]] = None
+             ) -> Dict[str, Any]:
     embed = {"title": title[:TITLE_MAX], "description": body[:TEXT_MAX],
              "color": COLOURS.get(str(notify_type), COLOURS["info"])}
-    card = getattr(_sending, "card", None)
+    card = card or getattr(_sending, "card", None)
     if card:
         try:
             carded = dict(embed)
