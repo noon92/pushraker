@@ -54,6 +54,15 @@ jobs:
           sed -i "s/^version = .*/version = \"$v\"/" pyproject.toml
           sed -i "s/^__version__ = .*/__version__ = \"$v\"/" src/pushraker/__init__.py
           grep -n "^version" pyproject.toml
+      # The README is also the page on PyPI, where a link to docs/... leads
+      # nowhere: there, this release's on GitHub
+      - name: The README's links, for PyPI
+        run: |
+          repo=noon92/pushraker
+          sed -i -E \
+            -e "s#\]\((docs/|[A-Z]+[).])#](https://github.com/$repo/blob/$GITHUB_REF_NAME/\1#g" \
+            -e "s#src=\"docs/#src=\"https://raw.githubusercontent.com/$repo/$GITHUB_REF_NAME/docs/#g" \
+            README.md
       - run: pip install build && python -m build
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
