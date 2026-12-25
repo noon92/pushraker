@@ -157,13 +157,11 @@ jobs, each with how often it is due. When a job is due, Pushraker sends the
 To add a job, press **+ Add reminder** and fill in:
 
 - **Job:** what has to be done, for example "Grease the rails".
-- **Every:** how often, in hours of printing or in days. The printer's or the
-  part's manual usually says.
-- **Since it was last done:** how much is on the count already, for a job done
-  a while ago. With 0, the count starts now.
+- **Every:** how often, in hours of printing. The printer's or the part's
+  manual usually says.
 
-Then press **Add** and **Save & Apply**. The list shows each job's count, for
-example "120 of 300 hours".
+Then press **Add** and **Save & Apply**. The job's count starts at 0, and the
+list shows it, for example "120 of 300 hours".
 
 When you have done a job, press **Done** beside it: its count starts over at
 once, without Save & Apply. If you pressed the wrong one, press **Undo**. Undo

@@ -33,10 +33,7 @@ HOUR = 3600.
 DAY = 86400.
 MAX = 50                    # reminders a printer
 NAME_MAX = 60
-UNITS = ("hours", "days")
-EVERY_MAX = {"hours": 100000, "days": 3650}
-AGAIN = 7 * DAY             # reminded of the same one at most this often
-CLOCK_SET = 1.76e9          # a clock before then (2025) hasn't been set yet
+EVERY_MAX = 100000          # hours
 RX_ID = re.compile(r"[a-z0-9]{4,16}")
 SAVE_EVERY = 600.           # s, the count written during a print
 SLACK = 5.                  # s, two readings of the same moment
@@ -73,9 +70,9 @@ class Counter:
         # newest last: file, pd (its print time already dealt with), key
         # (its start in the history, once known)
         self.jobs: List[Dict[str, Any]] = []
-        # Each reminder: from (the counter when it was done), since (the
-        # time), told (when last notified), done (when Done was pressed),
-        # undo (the four from before that)
+        # Each reminder: from (the counter when it was done), told (when
+        # notified, 0: not yet), done (when Done was pressed), undo (the
+        # three from before that)
         self.marks: Dict[str, Dict[str, Any]] = {}
         self._mono: Optional[float] = None
         self._saved = 0.
@@ -114,8 +111,8 @@ class Counter:
                 start = float(x.get("from") or 0.)   # (may be under 0)
             except (TypeError, ValueError):
                 start = 0.
-            return {"from": start, "since": number(x.get("since")),
-                    "told": number(x.get("told")), "done": number(x.get("done"))}
+            return {"from": start, "told": number(x.get("told")),
+                    "done": number(x.get("done"))}
         undo = m.get("undo")
         return dict(one(m), undo=one(undo) if isinstance(undo, dict)
                     else None)
@@ -264,37 +261,30 @@ class Counter:
             self.on = False
         for i in items:
             if i["id"] not in self.marks:
-                used = i.get("used") or 0
                 self.marks[i["id"]] = {
-                    "from": self.total - (used * HOUR if i["unit"] == "hours"
-                                          else 0.),
-                    "since": now - (used * DAY if i["unit"] == "days"
-                                    else 0.),
+                    "from": self.total - (i.get("used") or 0) * HOUR,
                     "told": 0., "done": 0., "undo": None}
+            elif not self.due(i):
+                # (told of, then given more hours: told again at those)
+                self.marks[i["id"]]["told"] = 0.
         keep = {i["id"] for i in items}
         for k in [k for k in self.marks if k not in keep][:-MARKS_KEPT]:
             del self.marks[k]
 
     def count(self, item: Dict[str, Any]) -> int:
-        """Whole print hours, or days, since its job was last done."""
+        """Whole print hours since its job was last done."""
         m = self.marks.get(item["id"])
         if m is None:
             return int(item.get("used") or 0)
-        if item["unit"] == "days":
-            return int(max(0., time.time() - m["since"]) // DAY)
         return int(max(0., self.total - m["from"]) // HOUR)
 
     def due(self, item: Dict[str, Any]) -> bool:
         return self.count(item) >= item["every"]
 
     def to_tell(self, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """The ones due that weren't told of in the last week."""
-        now = time.time()
-        if now < CLOCK_SET:
-            return []           # (a printer just switched on, no network yet)
-        # (told a little ahead of now: this clock was put back since)
+        """The ones due that weren't told of: once, until Done."""
         return [i for i in items if i["id"] in self.marks and self.due(i)
-                and abs(now - self.marks[i["id"]]["told"]) >= AGAIN]
+                and not self.marks[i["id"]]["told"]]
 
     def told(self, items: List[Dict[str, Any]]) -> None:
         for i in items:
@@ -308,12 +298,12 @@ class Counter:
         if m is None:
             return False
         now = time.time()
-        old = {k: m[k] for k in ("from", "since", "told", "done")}
+        old = {k: m[k] for k in ("from", "told", "done")}
         if m["undo"] and self.total - m["from"] < 60. and \
                 0 <= now - m["done"] < 60.:
             old = m["undo"]
-        self.marks[ident] = {"from": self.total, "since": now, "told": 0.,
-                             "done": now, "undo": old}
+        self.marks[ident] = {"from": self.total, "told": 0., "done": now,
+                             "undo": old}
         return True
 
     def undo(self, ident: str) -> bool:

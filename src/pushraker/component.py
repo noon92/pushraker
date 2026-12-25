@@ -7257,7 +7257,7 @@ class PushNotifications:
         if key == "maintenance":
             return {"count": 1, "tasks": [
                 {"name": i18n.t("srv.cmp.maint.sample"), "count": 304,
-                 "every": 300, "unit": "hours"}]}
+                 "every": 300}]}
         if key == "updates":
             return {"count": 2, "updates": [
                 {"name": "klipper", "kind": "git_repo",
@@ -13146,8 +13146,7 @@ class PushNotifications:
         if not s.get("reminders"):
             return s
         return dict(s, reminders=[
-            dict(i, used=min(self._maint.count(i),
-                             maintenance.EVERY_MAX[i["unit"]]))
+            dict(i, used=min(self._maint.count(i), maintenance.EVERY_MAX))
             for i in s["reminders"]])
 
     @staticmethod
@@ -13269,13 +13268,13 @@ class PushNotifications:
                 time.monotonic() < self._maint_not_before:
             return False
         tasks = [{"name": i["name"], "count": self._maint.count(i),
-                  "every": i["every"], "unit": i["unit"]} for i in due]
+                  "every": i["every"]} for i in due]
         got: List[bool] = []
         await self._send(
             "maintenance", self._title("maintenance"),
             self._lines(*(
-                f"{t['name']}: {t['count']} of {t['every']} "
-                f"{t['unit'] if t['every'] != 1 else t['unit'][:-1]}"
+                f"{t['name']}: {t['count']} of {t['every']} hour"
+                f"{'s' if t['every'] != 1 else ''}"
                 for t in tasks)),
             event={"count": len(tasks), "tasks": tasks,
                    "_ids": [i["id"] for i in due], "_got": got})
@@ -13337,8 +13336,10 @@ class PushNotifications:
             if what is None or not self._maint.on:
                 raise self.server.error(i18n.t("srv.cmp.invalid_request"),
                                         400)
-            if self._maint_reached():
-                self._maint_live()      # (up to this moment)
+            if self._ready_once and self._maint_reached():
+                # (up to this moment; not before the printer was read: what
+                # it printed since the last look would be passed over)
+                self._maint_live()
             if not what(str(args.get("id") or "")):
                 raise self.server.error(i18n.t("srv.cmp.maint.gone"), 404)
             self._maint_save()

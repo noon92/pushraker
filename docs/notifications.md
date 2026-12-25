@@ -292,8 +292,9 @@ of them are off until you turn them on, and none carries a picture.
 Sent when a job in the printer's list of
 [maintenance reminders](guide.md#maintenance-reminders) is due, with its count:
 "Grease the rails: 304 of 300 hours". If a print is running, the notification
-comes after it. It is sent again once a week until you press **Done** beside
-the job. With an empty list, nothing is sent.
+comes after it. Each job is told once: the next time is after you press **Done**
+beside the job and its hours have been printed again. With an empty list, nothing
+is sent.
 
 The notification's third button, **Maintenance**, opens the list on the
 printer's page, where **Done** is. Opening the link changes nothing by itself.
