@@ -65,7 +65,7 @@ async def main():
     texts = [(k, defaults.default(k)) for k in cfg.TEMPLATE] + [
         ("custom", (cfg.when_template(e["set"]["when"]), e["set"]["title"],
                     e["set"]["contents"]))
-        for e in examples.examples("temperature_sensor cavity")]
+        for e in examples.examples("temperature_sensor cavity", True)]
     bare = [(key, conditions.text_of(f.path)) for key, t in texts
             for f in conditions.values(list(t))
             if not V.key_of(conditions.text_of(f.path), key)]

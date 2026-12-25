@@ -34,13 +34,11 @@ def _whole(value: str) -> str:
     return "{{ " + value + "|round|int }}"
 
 
-def examples(chamber: str = "", known: bool = True, obico: bool = False
-             ) -> List[Dict[str, Any]]:
-    """In the drop-down's order: id, label (its line there), off (why it
-    can't be used here, or ""), and set: what the new notification has
-    that a blank one hasn't. chamber: this printer's chamber sensor, as
-    the printer names it; known: the printer has said what it has; obico:
-    the Obico plugin watches it."""
+def examples(chamber: str = "", obico: bool = False) -> List[Dict[str, Any]]:
+    """Those for this printer, in the drop-down's order: id, label (its
+    line there), and set: what the new notification has that a blank one
+    hasn't. chamber: this printer's chamber sensor, as the printer names it
+    ("": no example for one); obico: the Obico plugin watches it."""
     left = "{{ job.time.remaining }}"
     eta = "{{ job.time.eta }}"
     sensor = f"printer[{json.dumps(chamber or 'temperature_sensor chamber')}]"
@@ -121,19 +119,14 @@ def examples(chamber: str = "", known: bool = True, obico: bool = False
                 "{{ job.file }}",
                 _say("srv.example.long.text", eta=eta,
                      time="{{ job.time.estimated }}")]}),
-        ("night", T("srv.example.night"), {
-            "name": "Finished_at_night", "repeat": "job",
-            "priority": "low",
-            "when": 'job.state == "complete"',
-            "title": _say("srv.example.night.title", printer=NAME),
+        ("morning", T("srv.example.morning"), {
+            "name": "Morning_print_done", "repeat": "job",
+            "when": 'job.state == "complete" and event.time.hour == 7',
+            "title": _say("srv.example.morning.title", printer=NAME),
             "contents": [
-                _note("srv.example.night.note"),
-                "{% if event.time.hour >= 7 and event.time.hour < 23 %}",
-                "{% set send = false %}",
-                "{% endif %}",
-                "{{ job.file }}",
-                _say("srv.example.night.text",
-                     time="{{ job.time.elapsed }}")]}),
+                _note("srv.example.morning.note"),
+                # (job.* is empty by then)
+                "{{ printer.print_stats.filename }}"]}),
         ("nozzle", T("srv.example.nozzle"), {
             "name": "Nozzle_too_cold", "priority": "high",
             "when": '(job.state == "printing" and job.layer >= 1 and '
@@ -154,10 +147,7 @@ def examples(chamber: str = "", known: bool = True, obico: bool = False
                 _note("srv.example.obico.note"),
                 "{{ job.file }}",
                 _say("srv.example.obico.text", score="{{ obico.score }}")]})]
-    off = {} if chamber else {"chamber": T(
-        "srv.example.no_chamber" if known else "srv.example.unknown")}
-    if not obico:
-        off["obico"] = T("srv.example.no_obico")
-    return [{"id": i, "label": label, "off": off.get(i, ""),
+    here = {"chamber": bool(chamber), "obico": obico}
+    return [{"id": i, "label": label,
              "set": dict(s, contents="\n".join(s["contents"]))}
-            for i, label, s in out]
+            for i, label, s in out if here.get(i, True)]

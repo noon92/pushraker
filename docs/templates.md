@@ -423,8 +423,9 @@ extruders.current.filament.material == "TPU"
 **Load example**, to the right of **Import…**, opens the editor
 with a ready-made notification. Nothing is saved until you press **Save**
 in the editor and then **Save & Apply**. The first line of its
-**Contents** is a comment that says what to change. An example that needs
-a sensor the printer doesn't have, or a plugin that isn't set up, is greyed out.
+**Contents** is a comment that says what to change. The list has only the
+examples that suit your printer: the one about the chamber needs a chamber
+sensor, and the one about Obico needs the Obico plugin.
 
 Each example also shows one way to write a condition:
 
@@ -438,7 +439,7 @@ Each example also shows one way to write a condition:
 | The bed is still hot 30 minutes after the print | Brackets make `for 30 minutes` count for two conditions together. In **Contents**, an `if` adds a line only when the bed's heater is on |
 | A print with ASA started | `"ASA" in job.filaments.materials` looks for a word in a list: the materials that the print uses |
 | A print longer than 10 hours started | `job.time.estimated` is the slicer's estimate, in seconds. If the file has no estimate, nothing is sent |
-| The print finished during the night | **When** is true at the end of every print, and the template decides: `{% set send = false %}` stops the notification between 7:00 and 23:00 |
+| In the morning: a print is done | `job.state` stays `complete` until the next print starts, so a condition can wait for an hour of the day: `event.time.hour == 7`. A print that finished at 3:00 is told at 7:00. The file comes from `printer.print_stats.filename`, because `job.file` is empty a few minutes after a print ends. **Send** is once per print job. A print that finished the day before is told too, if no other print has started since |
 | The nozzle is 10° below its target during a print | Two values compared with each other. `job.layer >= 1` leaves out the heating before the print, and `for 1 minute` leaves out a toolhead that is still heating after a tool change |
 | Obico's failure score stays high | A value of a plugin's. `obico.score` is empty while Obico can't be reached, and an empty value is never over 0.6. Needs the [Obico plugin](plugins.md#obico) |
 
