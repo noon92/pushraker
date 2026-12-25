@@ -1190,6 +1190,10 @@ class Host:
             return
         await asyncio.get_event_loop().run_in_executor(
             lowprio.POOL, reg.check_updates)
+        for p in list(self.printers.values()):
+            comp = getattr(p, "component", None)
+            if comp is not None:
+                await comp.plugin_owed()
         for u in reg.unnotified():
             for p in sorted(self.printers.values(),
                             key=lambda x: x.display_name().lower()):
