@@ -204,6 +204,7 @@ ROW_IDS = (
     "macro_min", "macro_low", "macro_default", "macro_high", "macro_max",
     "error", "warning", "shutdown", "power_loss", "driver_hot",
     "filament_short", "filament_low", "spool_switch", "slot_empty",
+    "mmu_humid",
     "printer_on", "klipper_restart", "reconnected", "pushraker_error",
     "dryer_done", "dryer_fault", "dryer_lost", "dryer_humid",
     "maintenance",
@@ -372,6 +373,7 @@ TITLES = {
     "filament_lows": "🧵 {name} {n} spools running low",
     "spool_switch": "🔄 {name} switched to backup spool",
     "slot_empty": "🧵 {name} spool in MMU ran out",
+    "mmu_humid": "💧 {name} {where} humidity {humidity}",
 }
 IMAGE_KINDS = ("render", "snapshot", "spool", "none")
 # machine_state_manager.main_state values of the manual calibrations run
@@ -619,7 +621,8 @@ NOTIFY_TYPES = {"pushraker_error": "warning",
                 "cancelled": "warning", "paused": "warning",
                 "file_pause": "warning",
                 "filament_low": "warning", "spool_switch": "warning",
-                "slot_empty": "warning", "dryer_done": "success",
+                "slot_empty": "warning", "mmu_humid": "warning",
+                "dryer_done": "success",
                 "dryer_fault": "failure", "dryer_lost": "warning",
                 "dryer_humid": "warning"}
 # The status card's state (Discord and email) for the notifications that report one
@@ -766,6 +769,16 @@ PREPRINT_FIELDS = ["auto_bed_leveling", "flow_calibrate",
 NOZZLE_FIELDS = ["nozzle_diameter", "nozzle_volume_type"]
 # A job that starts this far into its file is a power-loss recovery
 RECOVERY_MIN_PROGRESS = 0.01
+# Filament used (Print complete, cancelled), from Klipper's filament_used:
+# believed when it has at least this share of what the file plans by then
+USED_SEEN = 0.5
+# ...split by filament when at least this share was seen being extruded by
+# one of them
+USED_KNOWN = 0.97
+# ...the sum alone when the filaments' weights per mm differ this little
+USED_ALIKE = 1.05
+# ...and left out up to this many grams
+USED_MIN_G = 0.5
 # ...and either kept its print time, or is this far in (a small file's
 # start G-code alone is past 1 %)
 RECOVERY_MIN_TIME = 30.
@@ -2418,6 +2431,8 @@ class PushNotifications:
         # Dryer humidity high: a chamber at or over this (%RH) while it
         # isn't drying (the row: dryer_humid)
         self.dryer_humidity: float = num("dryer_humidity", 40., 10., 90.)
+        # MMU humidity high: a unit at or over this (%RH), not drying
+        self.mmu_humidity: float = num("mmu_humidity", 40., 10., 90.)
         # Bed cooled: below this after a print ends (the row: bed_cooled)
         self.bed_cool: float = num(
             "bed_cool_temp", BED_COOL_DEFAULT, 20., 100.)
@@ -2569,6 +2584,12 @@ class PushNotifications:
         self._job_map: List[Any] = []       # extruder_map_table at start
         self._job_tools: Set[int] = set()   # slicer filaments the job uses
         self._job_weights: Dict[int, float] = {}  # grams per slicer filament
+        # Klipper's filament_used by what was printing (_track_used):
+        # (toolhead, the MMU's tool or None) -> mm
+        self._used_mm: Dict[Tuple[str, Optional[int]], float] = {}
+        self._used_last = 0.
+        self._used_key: Optional[Tuple[str, Optional[int]]] = None
+        self._used_whole = True     # filament_used counts the whole print
         self._switched_to: Set[int] = set() # channels refilled from
         self._job_ptc: Dict[str, Any] = {}  # print_task_config at start
         # Filament still needed is measured, not estimated: the slicer's
@@ -2739,6 +2760,7 @@ class PushNotifications:
         self._db_idle: Dict[str, Any] = {}
         # Filament dryers Klipper has (pushraker.dryers), one watch each
         self._dryers: List[dryers.DryerWatch] = []
+        self._damp = dryers.HumidityWatch()
         self._ch: Dict[str, Any] = {}
         self._calibrating: Optional[int] = None  # main_state of a running one
         self._refills = 0      # refills from a backup spool seen so far
@@ -8165,8 +8187,16 @@ class PushNotifications:
             return {"kind": {"error": "paused", "warning": "fault",
                              "shutdown": "shutdown"}[key],
                     "file": file, "fault": fault}
-        if key == "cancelled":
-            return {"kind": "cancelled", "file": file}
+        if key in ("complete", "cancelled"):
+            fils = [self._sample_filament(n) for n in (1, 2)]
+            rows = [{"name": f["name"], "grams": f["grams"],
+                     "label": self._desc(ch, f["name"], 0)
+                     if len(self.printer.extruders) > 1 else f["name"]}
+                    for ch, f in enumerate(fils)]
+            used = {"filaments": rows, "filament_grams": sum(
+                round(r["grams"]) for r in rows)}
+            return used if key == "complete" else {
+                "kind": "cancelled", "file": file, **used}
         if key == "power_loss":
             if self.printer.recovery:
                 # Zmod, Kiln OS, the FLSUN T1: their own recovery
@@ -8269,6 +8299,9 @@ class PushNotifications:
         if key == "dryer_lost":
             return {"dryer": "VDS", "kind": "lost", "seconds": 30,
                     "error": "it reports a communication fault"}
+        if key == "mmu_humid":
+            return {"unit": "AMS 1", "humidity": 45., "level": "",
+                    "limit": 40}
         if key == "dryer_humid":
             return {"dryer": "VDS", "chamber": "B", "temperature": 24.,
                     "humidity": 46., "minutes": 0, "left": tp.Duration(0), "limit": 40}
@@ -12326,6 +12359,7 @@ class PushNotifications:
         if self._first_layer_sent or self._milestones_sent:
             self._skip("progress", f"job already at layer {layer}, {pct:.0f}%")
         self._runout_at.clear()
+        self._used_start(filename, pct / 100.)
         self._job_active = True
         return pct / 100.
 
@@ -12800,13 +12834,15 @@ class PushNotifications:
         if status == "completed":
             rid, title = "complete", self._title("complete")
             took = self._print_time(job)
+            event = self._filament_used(filename, job, True)
             body = self._lines(
                 shown(filename), f"Print time: {format_duration(took)}"
-                if took else "")
+                if took else "", *self._used_lines(event))
         elif status == "cancelled":
             rid, title = "cancelled", self._title("cancelled")
-            body = shown(filename)
-            event = {"kind": "cancelled", "file": shown(filename)}
+            used = self._filament_used(filename, job, False)
+            body = self._lines(shown(filename), *self._used_lines(used))
+            event = {"kind": "cancelled", "file": shown(filename), **used}
         else:
             rid, title = "error", self._title("error", kind="error")
             body = f"{shown(filename)}\nPrint failed"
@@ -13167,12 +13203,14 @@ class PushNotifications:
         # The print time as the hook saw it (job.time.elapsed)
         self._status["print_stats"].update(
             {k: ps[k] for k in ("print_duration",) if k in ps})
+        used = self._filament_used(filename, ps, event == "complete")
         if event == "complete":
             rid, title = "complete", self._title("complete")
             took = self._print_time(ps)
             body = self._lines(
                 shown(filename),
                 f"Print time: {format_duration(took)}" if took else "",
+                *self._used_lines(used),
                 self._queue_line(filename, starting=False))
             # (a bed that is cool already gets no Bed cooled: not
             # announced then. event.bed_cold, for the template)
@@ -13182,6 +13220,7 @@ class PushNotifications:
                 body += f"\n\nNotification will be sent via {via} when " \
                     "bed has cooled"
             event: Dict[str, Any] = {"bed_cold": True} if cold else {}
+            event.update(used)
         elif ex is not None and fault_reported:
             rid, title = "cancelled", self._title("cancelled")
             body = f"{shown(filename)}\nAfter: {self._fault_text(ex)}"
@@ -13204,6 +13243,9 @@ class PushNotifications:
         else:
             rid, title, body = "cancelled", self._title("cancelled"), shown(filename)
             event = {"kind": "cancelled", "file": shown(filename)}
+        if rid == "cancelled":
+            event.update(used)
+            body = self._lines(body, *self._used_lines(used))
         row = self.rows.get(rid)
         if row is None:
             return
@@ -15216,6 +15258,8 @@ class PushNotifications:
         self._exist_gen += 1
         self._exist_gens = {}
         self._track_filament_change()
+        self._damp = dryers.HumidityWatch()
+        self._track_damp()
         # What the dryers say now isn't news (their first reading)
         for w in list(self._dryers):
             try:
@@ -15594,6 +15638,8 @@ class PushNotifications:
             self._track_afc()
         if "mmu" in data and self._hh_mod() is not None:
             self._track_hh()
+        if self.printer.humidity_object in data:
+            self._track_damp()
         for w in list(self._dryers):
             try:
                 if any(o in data for o in dryers.subscriptions(w.adapter)):
@@ -15607,6 +15653,7 @@ class PushNotifications:
             # Not printing (drying, a preheat): its faults all the same
             self._idle_heater_faults()
         if self._job_active:
+            self._track_used(ps, data)
             self._custom_events(data)
             self._print_tick(ps)
             self._onemsg_tick()
@@ -19011,6 +19058,160 @@ class PushNotifications:
             await self._short_alert(filename, issues)
         await self._low_alert(lows)
 
+    # -- how much filament a print used (Print complete, cancelled) --
+
+    @staticmethod
+    def _mm_used(ps: Dict[str, Any]) -> float:
+        try:
+            return max(0., float(ps.get("filament_used") or 0.))
+        except (TypeError, ValueError):
+            return 0.
+
+    def _used_start(self, filename: str, progress: float) -> None:
+        self._used_mm = {}
+        self._used_last = done = self._mm_used(self._status["print_stats"])
+        self._used_key = self._printing_with()
+        # A print resumed after a power loss counts from 0 again
+        self._used_whole = progress <= RECOVERY_MIN_PROGRESS or \
+            done >= USED_SEEN * progress * self._filament_total(filename)
+
+    def _printing_with(self) -> Tuple[str, Optional[int]]:
+        """The toolhead that prints now, and with an MMU the slicer's tool
+        it has loaded."""
+        tool = next((t for t, r in (self._mmu_spools() or {}).items()
+                     if r["active"]), None)
+        return str(self._status["toolhead"].get("extruder")
+                   or "extruder"), tool
+
+    def _track_used(self, ps: Dict[str, Any],
+                    data: Optional[Dict[str, Any]] = None) -> None:
+        """What was extruded since the last update belongs to what was
+        printing until then. data: the update (None: only counted)."""
+        now = self._mm_used(ps)
+        more, self._used_last = now - self._used_last, now
+        if more > 0. and self._used_key is not None:
+            self._used_mm[self._used_key] = \
+                self._used_mm.get(self._used_key, 0.) + more
+        if data and ("toolhead" in data or any(
+                o in data for o in self.printer.mmu_fed)):
+            self._used_key = self._printing_with()
+
+    def _grams_per_mm(self, filename: str) -> Dict[int, float]:
+        """By the slicer's filament, as the file weighs it; -1: the whole
+        file's (left out when its filaments differ and only the sum is
+        known)."""
+        out: Dict[int, float] = {}
+        st = self._job_slicer if filename == self._job_filename else {}
+        mm = [tp.number(v) or 0. for v in tp.split_values(
+            st.get("filament used [mm]", ""))]
+        g = [tp.number(v) or 0. for v in tp.split_values(
+            st.get("filament used [g]", ""))]
+        if len(mm) == len(g):
+            out = {i: g[i] / mm[i] for i in range(len(g))
+                   if g[i] > 0 and mm[i] > 0}
+        length = self._filament_total(filename)
+        planned = self._needed_grams(filename)
+        if length > 0 and planned and (len(planned) == 1 or (
+                out and max(out.values()) <= USED_ALIKE * min(out.values()))):
+            out[-1] = sum(planned.values()) / length
+        return out
+
+    def _filament_used(self, filename: str, ps: Dict[str, Any],
+                       complete: bool) -> Dict[str, Any]:
+        """event.filaments and event.filament_grams of a print that ended:
+        what Klipper says was extruded, weighed as the slicer weighs it;
+        for a complete print where that isn't known, what the slicer
+        planned. {} when neither is known. Spoolman isn't asked: it counts
+        the same millimetres, some seconds later."""
+        mine = filename == self._job_filename
+        planned = self._needed_grams(filename)
+        ratio = self._grams_per_mm(filename)
+        length = self._filament_total(filename)
+        done = self._mm_used(ps) if self.printer.klipper and \
+            (self._used_whole or not mine) else 0.
+        if complete and done < USED_SEEN * length and not self._status[
+                "exclude_object"].get("excluded_objects"):
+            done = 0.       # (a firmware that counts only a part)
+        used: Dict[int, float] = {}
+        if done and len(planned) <= 1 and -1 in ratio:
+            used = {next(iter(planned), 0): done * ratio[-1]}
+        elif done and mine:
+            self._track_used(ps)
+            used = self._used_split(done, planned, ratio)
+        if not used and complete:
+            # (its shares are the slicer's, the sum is what was extruded)
+            share = done / length if done and length > 0 else 1.
+            used = {t: g * share for t, g in planned.items()}
+        used = {t: g for t, g in used.items() if g > USED_MIN_G}
+        if used:
+            names = self._used_names(sorted(used), mine)
+            rows = [dict(names[t], grams=round(used[t], 1))
+                    for t in sorted(used)]
+        elif done and -1 in ratio and done * ratio[-1] > USED_MIN_G:
+            # Cancelled, and only the sum is known
+            return {"filaments": [], "filament_grams":
+                    round(done * ratio[-1])}
+        else:
+            return {}
+        # (the sum of the whole grams said, so that they add up)
+        return {"filaments": rows,
+                "filament_grams": sum(round(r["grams"]) for r in rows)}
+
+    def _used_split(self, done: float, planned: Dict[int, float],
+                    ratio: Dict[int, float]) -> Dict[int, float]:
+        """Grams for each of the slicer's filaments; {} unless (nearly)
+        everything extruded can be told apart."""
+        on: Dict[str, List[int]] = {}
+        for f in self._filaments():
+            if f["index"] in planned and f.get("extruder"):
+                on.setdefault(f["extruder"], []).append(f["index"])
+        out: Dict[int, float] = {}
+        known = 0.
+        for (ext, tool), mm in self._used_mm.items():
+            t = tool
+            if t is None:
+                here = on.get(ext) or []
+                t = here[0] if len(here) == 1 else None
+            if t is None or t not in planned or t not in ratio:
+                continue
+            known += mm
+            out[t] = out.get(t, 0.) + mm * ratio[t]
+        return out if known >= USED_KNOWN * done else {}
+
+    def _used_names(self, tools: List[int], mine: bool
+                    ) -> Dict[int, Dict[str, Any]]:
+        """name and label of the slicer's filaments: "Toolhead 2 (Elegoo
+        PETG)" on a printer with several toolheads, else the name."""
+        fils = {f["index"]: f for f in self._filaments()} if mine else {}
+        out: Dict[int, Dict[str, Any]] = {}
+        for t in tools:
+            f = fils.get(t) or {}
+            ch = self._ext_index(f["extruder"]) if f.get("extruder") else None
+            name = self._printer_filament(self._job_ptc or {}, ch) \
+                if ch is not None else ""
+            # ("Elegoo PETG @U1": the slicer's profile, without its printer)
+            name = name or str(f.get("name") or "").split("@")[0].strip()
+            label = name or i18n.t("srv.cmp.filament_n", number=t + 1)
+            if len(self.printer.extruders) > 1 and ch is not None:
+                label = self._desc(ch, name, 0)
+            out[t] = {"name": name or None, "label": label}
+        labels = [r["label"] for r in out.values()]
+        for t, r in out.items():
+            if labels.count(r["label"]) > 1:
+                n = i18n.t("srv.cmp.filament_n", number=t + 1)
+                r["label"] = f"{n} ({r['name']})" if r["name"] else n
+        return out
+
+    @staticmethod
+    def _used_lines(event: Dict[str, Any]) -> List[str]:
+        """The same in the plain text."""
+        if not event.get("filament_grams"):
+            return []
+        rows = event["filaments"]
+        return [f"Filament used: {event['filament_grams']} g"] + (
+            [f"{r['label']}: {r['grams']:.0f} g" for r in rows]
+            if len(rows) > 1 else [])
+
     def _printed_grams(self, filename: str) -> float:
         """What the print has used so far, by its length; infinite when
         that can't be told."""
@@ -19752,6 +19953,41 @@ class PushNotifications:
             if rid not in self.rows:
                 continue
             self._spawn(self._dryer_send(w, kind, chamber, info))
+
+    def _track_damp(self) -> None:
+        """An MMU's humidity (Printer.mmu_humidity) reached the limit."""
+        try:
+            units = self.printer.mmu_humidity(self._status)
+            rose = self._damp.update(units, self.mmu_humidity)
+        except Exception as e:
+            logging.warning("[pushraker] MMU humidity not read: %s",
+                            i18n.in_english(e))
+            return
+        if "mmu_humid" in self.rows:
+            for u in rose:
+                self._spawn(self._damp_send(self._damp, u["id"]))
+
+    async def _damp_send(self, watch: "dryers.HumidityWatch",
+                         unit: str) -> None:
+        """Sent if it is still so after dryers.HUMID_HOLD."""
+        await asyncio.sleep(dryers.HUMID_HOLD)
+        now = next((u for u in self.printer.mmu_humidity(self._status)
+                    if u["id"] == unit), None)
+        if watch is not self._damp or "mmu_humid" not in self.rows:
+            return
+        if now is None or now["drying"] or \
+                not watch.damp(now, self.mmu_humidity):
+            watch.sent[unit] = False
+            return
+        hum, level = now["humidity"], now["level"]
+        await self._send(
+            "mmu_humid", self._title(
+                "mmu_humid", where=now["name"],
+                humidity=f"{hum:.0f} %" if hum is not None
+                else f"level {level}"),
+            "Replace the desiccant, or dry it.",
+            event={"unit": now["name"], "humidity": hum, "level": level,
+                   "limit": round(self.mmu_humidity)})
 
     def _dryer_raised(self, w: "dryers.DryerWatch", e: Exception) -> None:
         """A plugin's dryer that raises (plugins are updated apart from

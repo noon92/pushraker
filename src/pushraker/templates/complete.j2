@@ -7,6 +7,15 @@ Object {{ event.object.number }} of {{ event.object.count }}: {{ event.object.na
 {% endif %}
 {% else %}
 Print time: {{ job.time.elapsed }}
+{# Grams, as printed where that is known, else as sliced; several filaments: each on its own line too #}
+{% if event.filament_grams %}
+Filament used: {{ event.filament_grams }} g
+{% if event.filaments|length > 1 %}
+{% for f in event.filaments %}
+{{ f.label }}: {{ f.grams|round|int }} g
+{% endfor %}
+{% endif %}
+{% endif %}
 {# Objects excluded during the print job #}
 {% if job.objects.excluded %}
 {{ job.objects.excluded|plural("1 object", "objects") }} excluded

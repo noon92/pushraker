@@ -269,11 +269,15 @@ class Printer:
         # MMUs (plugins with mmu_units: multiACE, AFC, Happy Hare): their
         # objects subscribed, for mmu.* and event.mmu (pushraker.mmu)
         self.mmu_mods: List[Any] = []
+        # ...the ones that say which tool is loaded
+        self.mmu_fed: Set[str] = set()
         for ext_id in extensions.REGISTRY.plugin_ids():
             mod = extensions.active(ext_id, self.objects)
             if mod is None or not hasattr(mod, "mmu_units"):
                 continue
             self.mmu_mods.append(mod)
+            if hasattr(mod, "tool_spools"):
+                self.mmu_fed |= set(mod.mmu_fields(self.objects) or {})
             fields = dict(self.status_fields)
             for obj, f in (mod.mmu_fields(self.objects) or {}).items():
                 if f is None or fields.get(obj, []) is None:
@@ -307,6 +311,10 @@ class Printer:
         else:
             self.rows_unavailable = tuple(
                 r for r in self.rows_unavailable if r != "filament_change")
+        # MMU humidity high: only where one measures it
+        if self.humidity_object not in self.objects:
+            self.rows_unavailable = tuple(self.rows_unavailable) + (
+                "mmu_humid",)
         # A filament dryer (pushraker.dryers): its rows only with one
         if not dryers.find(self.objects):
             self.rows_unavailable = tuple(self.rows_unavailable) + tuple(
@@ -345,6 +353,16 @@ class Printer:
     #    not known), "backups": [the keys of those]}
     # None: it knows nothing.
     own_spools: Any = None
+
+    # How damp it is in an MMU's units, for MMU humidity high: the object
+    # that is there when one measures it, and mmu_humidity(status) ->
+    # [{"id", "name" ("AMS 1"), "humidity" (%, or None), "level" (what its
+    # screen shows without a percentage: "D"), "damp" (by the level: True;
+    # False: well below; None: between), "drying"}]
+    humidity_object = ""
+
+    def mmu_humidity(self, status: Dict[str, Any]) -> List[Dict[str, Any]]:
+        return []
 
     def spool_notes(self, status: Dict[str, Any]) -> Dict[str, str]:
         """With own_spools: what each of the two notifications needs, for

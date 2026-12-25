@@ -132,6 +132,41 @@ def amount(t: Dict[str, Any]) -> Tuple[Optional[float], Optional[float]]:
     return full * left / 100., float(full)
 
 
+# How damp it is in an AMS. `humidity_raw`, on newer firmware, is the
+# relative humidity in %. `humidity` is a level that runs the other way: 5
+# is the driest, 1 the dampest (Bambu Studio, DevFilaSystem.h: "0-5, larger
+# means drier"; OpenBambuAPI: "humidity:30%;humidity_idx:4"). The screen and
+# Bambu Studio draw them as letters: 5 is A, 1 is E. `info` (its lowest 4
+# bits) says which AMS it is: 1 the first, 2 the AMS Lite, 3 the AMS 2 Pro,
+# 4 the AMS HT, 5 the A2L's AMS Lite. An AMS Lite is open and measures
+# nothing (Bambu Studio shows nothing for one); it says 5 all the same.
+LEVELS = {5: "A", 4: "B", 3: "C", 2: "D", 1: "E"}
+LITE = (2, 5)
+
+
+def humidity(b: Dict[str, Any], lite: bool) -> List[Dict[str, Any]]:
+    """Every AMS that measures: {"id", "percent" (None: not said), "level"
+    ("": not said), "drying"}. lite: a printer whose AMS is the Lite
+    unless `info` says otherwise (an A1's)."""
+    out: List[Dict[str, Any]] = []
+    for u in (b.get("ams") or {}).get("ams") or []:
+        uid = _int(u.get("id"))
+        if uid is None:
+            continue
+        kind = (_int(str(u.get("info") or ""), 16) or 0) & 0xF
+        if kind in LITE or (not kind and lite and not 128 <= uid <= 135):
+            continue
+        percent = _int(u.get("humidity_raw"))
+        level = LEVELS.get(_int(u.get("humidity")) or 0, "")
+        if percent is not None and not 1 <= percent <= 100:
+            percent = None      # (0: no reading)
+        if percent is None and not level:
+            continue
+        out.append({"id": str(uid), "percent": percent, "level": level,
+                    "drying": (_int(u.get("dry_time")) or 0) > 0})
+    return out
+
+
 def _nozzle(u: Dict[str, Any], nozzles: int) -> Optional[int]:
     """Which nozzle an AMS feeds, on a printer with two (0 the right one,
     as `extruder`); None: both, or not said."""
