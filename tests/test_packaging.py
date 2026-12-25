@@ -295,6 +295,15 @@ def run_packaging_tests():
                    'curl() { case "$*" in\n'
                    '  *server/info*) printf \'{"result": {"klippy_state": '
                    '"%s"}}\' "${KLIPPY:-ready}" ;;\n'
+                   '  *homed_axes*) printf \'{"result": {"status": '
+                   '{"toolhead": {"homed_axes": "%s"}, "heaters": '
+                   '{"available_heaters": ["extruder", "heater_generic '
+                   'chamber"]}, "configfile": {"save_config_pending": '
+                   '%s}}}}\' "${HOMED:-}" "${PENDING:-false}" ;;\n'
+                   '  *heater_generic%20chamber=target*) printf '
+                   '\'{"result": {"status": {"extruder": {"target": 0}, '
+                   '"heater_generic chamber": {"target": %s}}}}\' '
+                   '"${TARGET:-0}" ;;\n'
                    '  *) [ -z "$STATE" ] || printf \'{"result": {"status": '
                    '{"print_stats": {"state": "%s"}, "idle_timeout": '
                    '{"state": "%s"}}}}\' "$STATE" "$IDLE" ;;\n'
@@ -320,6 +329,12 @@ def run_packaging_tests():
                         ("paused", {"STATE": "paused"}),
                         ("busy", {"STATE": "standby", "IDLE": "Printing"}),
                         ("idle", {"STATE": "standby", "IDLE": "Ready"}),
+                        ("heated", {"STATE": "standby", "IDLE": "Ready",
+                                    "TARGET": "60"}),
+                        ("homed", {"STATE": "standby", "IDLE": "Ready",
+                                   "HOMED": "xyz"}),
+                        ("calibrated", {"STATE": "standby", "IDLE": "Ready",
+                                        "PENDING": "true"}),
                         ("Klipper stopped with an error",
                          {"STATE": "", "KLIPPY": "error"})):
                     r = subprocess.run(
@@ -335,6 +350,10 @@ def run_packaging_tests():
                         "paused": neither, "busy": (True, False),
                         "idle": both, "Klipper stopped with an error":
                         both if name == "sync.sh" else neither}
+                # (sync.sh runs unasked: a restart there costs nothing)
+                want.update(dict.fromkeys(
+                    ("heated", "homed", "calibrated"),
+                    (True, False) if name == "sync.sh" else both))
                 check(f"FLSUN {name}: Moonraker restarted unless printing, "
                       "paused or not answering, Klipper only when idle",
                       got == want, got)
