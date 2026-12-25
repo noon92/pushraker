@@ -434,7 +434,23 @@ def is_app_url(url: str) -> bool:
     if not RX_APP_URL.fullmatch(url):
         return False
     return url.split("://", 1)[0] not in NOT_APP_SCHEMES
-RX_NAME = re.compile(r"[\w .()\-]{1,32}")     # \w: letters in any script
+# A printer's name: whatever its owner calls it ("Dave's U1", "Voron #2",
+# "AC/DC"), in any script. Not what a line of the settings file can't hold,
+# or what turns the text round it about (control characters, line and
+# paragraph separators, half an emoji, the marks that reverse a text)
+NAME_MAX = 60
+NAME_NOT = "\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069" \
+    "\ud800-\udfff"
+RX_NAME = re.compile(f"[^{NAME_NOT}]{{1,{NAME_MAX}}}")
+
+
+def clean_name(text: Any) -> str:
+    """A printer's name as it can be saved: what a name can't have is a
+    space, and it ends at NAME_MAX. "" when nothing is left."""
+    text = re.sub(f"[{NAME_NOT}]+", " ", str(text or "")).strip()
+    return text[:NAME_MAX].strip()
+
+
 # Notification buttons (the Buttons/links tab): three slots and the fault
 # button (on faults: after the others, or in place of the third). ui: the
 # UI link (Web UI, or the maker's app); camera: the Live Camera link;
@@ -1473,6 +1489,8 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
         same = key not in FACTS and v == base[key]
         if key in BOOL_FIELDS:
             v = "true" if v else "false"
+        elif key == "name":
+            v = name_line(v)
         elif key == "camera":
             if s.get("camera_none") and not v:
                 v, same = "none", False
@@ -1639,6 +1657,27 @@ def camera_line(name: str) -> str:
     return name if bare else json.dumps(name, ensure_ascii=False)
 
 
+def plain_name(raw: Any) -> str:
+    """The printer's name without the comment after it. One in double
+    quotes that needs them (name_line) is taken as it is."""
+    raw = str(raw or "").strip()
+    if raw.startswith('"'):
+        try:
+            name = _json(raw)
+            if isinstance(name, str) and name_line(name) != name:
+                return name
+        except ValueError:
+            pass
+    return plain(raw, "name")
+
+
+def name_line(name: str) -> str:
+    """The printer's name as it is written: in quotes where a part of it
+    would read as a comment ("Voron # 2"), or it starts with a quote."""
+    return name if plain(name, "name") == name and name[:1] != '"' \
+        else json.dumps(name, ensure_ascii=False)
+
+
 def _json(raw: str) -> Any:
     """A setting kept as JSON; a comment may follow it. ValueError when
     it isn't JSON."""
@@ -1651,6 +1690,7 @@ def _json(raw: str) -> Any:
 
 def _string(sec: Any, key: str) -> str:
     return plain_camera(sec.get(key)) if key == "camera" \
+        else plain_name(sec.get(key)) if key == "name" \
         else plain(sec.get(key), key)
 
 
@@ -2205,7 +2245,8 @@ class Store:
         self.secrets_path = os.path.join(data_dir, SECRETS_NAME)
         # Standalone: the destinations every printer shares
         self.shared = shared
-        self.default_name = name
+        # (one it was added under before names were checked: usable)
+        self.default_name = clean_name(name) or "Printer"
         # Rows the printer can't produce (set once it is known): they start
         # off when there is no settings file yet
         self.unavailable: Sequence[str] = ()

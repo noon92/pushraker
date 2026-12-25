@@ -36,6 +36,7 @@ import json
 import logging
 import datetime
 import os
+import re
 import threading
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -317,7 +318,9 @@ def send_webhook(body: str, title: str, notify_type: Any, attach: Any,
     qsd = meta.get("qsd") or {}
     payload = _payload(body, title, notify_type, qsd,
                        mention(qsd.get("ping", "")))
-    if qsd.get("name"):
+    # (Discord refuses the whole message for a name with one of these in it:
+    # sent under the webhook's own name, the printer's is at the bottom)
+    if qsd.get("name") and not re.search("clyde|discord", qsd["name"], re.I):
         payload["username"] = qsd["name"][:80]
     try:
         r = _post(f"{API}/webhooks/{hook_id}/{token}?wait=true", {},
