@@ -2874,6 +2874,10 @@ window.Restore = {
         });
     }
     let hooksWired = false;
+    // Not enough filament and Spool running low: with Spoolman, or a printer
+    // that knows its spools itself (spool_notes: what each needs)
+    const ownSpools = meta => Object.keys(meta.spool_notes || {}).length > 0;
+    const noSpools = meta => !meta.spoolman && !ownSpools(meta);
     function renderRows() {
         let group = null;
         if (flBox.parentNode) flBox.remove();    // kept across re-renders
@@ -2881,9 +2885,9 @@ window.Restore = {
             const row = state.rows[meta.id];
             let html = '';
             // Rows this printer can't produce and that are off (one turned
-            // on in pushraker.conf shows), and Spoolman's without Spoolman.
+            // on in pushraker.conf shows), and the spools' where nothing knows them.
             // A row left off isn't sent on save, so it keeps its setting.
-            if (meta.hidden || (meta.group === 'spoolman' && !state.meta.spoolman)) return html;
+            if (meta.hidden || (meta.group === 'spoolman' && noSpools(state.meta))) return html;
             // Spoolman's and the backup spools' rows: one group, Spools
             const g = ['spoolman', 'refill', 'filament'].includes(meta.group) ? 'filaments' : meta.group;
             if (g !== group) {
@@ -2955,6 +2959,8 @@ window.Restore = {
                 ? '<span class="nt-sub">' + TH('stock.js1.sub.slot_empty') + '</span>'
                 : meta.id === 'maintenance'
                 ? `<span class="nt-sub">${slots(TH('stock.js1.sub.maintenance'), { list: `<a href="#" data-mr-list>${TH('gen.maint')}</a>` })}</span>`
+                : (state.meta.spool_notes || {})[meta.id]
+                ? `<span class="nt-sub">${esc(state.meta.spool_notes[meta.id])}${infoButton(state.meta.spool_notes[meta.id + '.tip'])}</span>`
                 : meta.id === 'paused'
                 ? '<span class="nt-sub">' + TH('stock.js1.sub.paused') + '</span>'
                     : '';
@@ -5845,7 +5851,7 @@ window.Restore = {
             others[p.id] = { loading: true };
             try {
                 const data = await apiAt(p.id, '/server/pushraker/config');
-                const shown = new Set((data.meta.rows || []).filter(m => !m.hidden && !(m.group === 'spoolman' && !data.meta.spoolman)).map(m => m.id));
+                const shown = new Set((data.meta.rows || []).filter(m => !m.hidden && !(m.group === 'spoolman' && noSpools(data.meta))).map(m => m.id));
                 const rows = {};
                 Object.keys(data.rows || {}).forEach(rid => { if (shown.has(rid)) rows[rid] = { to: [...(data.rows[rid].to || [])], enabled: data.rows[rid].enabled, priority: data.rows[rid].priority, email: data.rows[rid].email }; });
                 const page = { rows, custom: JSON.parse(JSON.stringify(data.custom || [])), dest_channels: Object.assign({}, data.dest_channels || {}) };
@@ -7859,9 +7865,14 @@ window.Restore = {
         el('nt-fl-percent').value = data.filament_low_percent;
         el('nt-fl-grams').value = data.filament_low_grams;
         el('nt-fl-unknown').checked = !!data.filament_unknown;
-        // Without Spoolman: shown, greyed out; its ? says what it needs
-        el('nt-filament').classList.toggle('nt-greyed', !data.meta.spoolman);
-        el('nt-filament').querySelectorAll('input').forEach(i => { i.disabled = !data.meta.spoolman; });
+        // Without Spoolman: shown, greyed out; its ? says what it needs. On
+        // a printer that knows its spools itself, the rows say it, and no
+        // spool is ever at 0 g in Spoolman
+        const unknown = noSpools(data.meta), own = ownSpools(data.meta);
+        el('nt-filament').classList.toggle('nt-greyed', unknown);
+        el('nt-filament').querySelectorAll('input').forEach(i => { i.disabled = unknown; });
+        el('nt-fl-info').style.display = own ? 'none' : '';
+        el('nt-fl-unknown').closest('.nt-field').style.display = own ? 'none' : '';
         // (a page come back to says null for what is at its default)
         tplEdits = {};
         Object.entries(data.templates || {}).forEach(([k, t]) => {

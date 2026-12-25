@@ -73,6 +73,10 @@ don't have it.
   open-source unit that works like one). Templates can show its four
   slots as `mmu.ams`, and the external spool as
   `printer.external_spool`.
+- **Not enough filament and Spool running low,** for Bambu Lab's own
+  spools in an AMS, from the amounts that the AMS reports. **Not enough
+  filament** needs an AMS that reports accurate amounts. See
+  [Bambu Lab AMS](../notifications.md#bambu-lab-ams).
 - **AMS runout,** and the automatic switch to another spool of the same
   filament. The notification names both slots.
 - **Manual calibrations.** A calibration started from the printer's

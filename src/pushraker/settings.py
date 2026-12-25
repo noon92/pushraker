@@ -1023,8 +1023,15 @@ class Env:
                  picture_light: bool = False,
                  mmu: bool = False, mute_url: str = "",
                  fault_codes: Optional[Dict[str, str]] = None,
+                 own_spools: bool = False,
+                 spool_notes: Optional[Dict[str, str]] = None,
                  known: bool = True) -> None:
         self.known = known
+        # The printer itself knows what is left on its spools (a Bambu Lab
+        # printer's AMS), and what its two notifications need, for their
+        # rows; empty: nothing there to know it now, the rows aren't shown
+        self.own_spools = own_spools
+        self.spool_notes = dict(spool_notes or {})
         # The Mute this print button's page (pushraker.mute), "" when
         # Pushraker's address isn't known; the print's key is added when
         # a notification is sent
@@ -6891,10 +6898,12 @@ def old_links(src: Dict[str, Any], here: Dict[str, Any]) -> None:
 
 
 def available_rows(env: Env) -> List[str]:
-    """The filament rows need the Spoolman integration; pre-print
-    calibrations, a printer that has them."""
+    """The filament rows need the Spoolman integration or a printer that
+    knows its spools itself; pre-print calibrations, a printer that has
+    them."""
     return [rid for rid in ROW_IDS
-            if (env.spoolman_url or rid not in SPOOLMAN_ONLY)
+            if (env.spoolman_url or env.own_spools
+                or rid not in SPOOLMAN_ONLY)
             and (env.preprint or rid != PREPRINT_ROW)]
 
 
@@ -7059,8 +7068,10 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         out["time_left"] = s["time_left"]
     out["external_gcode"] = "true" if s.get("external_gcode", True) \
         else "false"
-    if any(r in rows for r in SPOOLMAN_ROWS) and env.spoolman_url:
-        out["spoolman_url"] = env.spoolman_url
+    if any(r in rows for r in SPOOLMAN_ROWS) and (env.spoolman_url
+                                                  or env.own_spools):
+        if env.spoolman_url:
+            out["spoolman_url"] = env.spoolman_url
         out["filament_low_percent"] = str(s["filament_low_percent"])
         out["filament_low_grams"] = str(s["filament_low_grams"])
         out["filament_unknown"] = "true" if s["filament_unknown"] else "false"
@@ -7398,6 +7409,8 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
                  for r in ROWS],
         "email_presets": EMAIL_PRESETS,
         "spoolman": bool(env.spoolman_url),
+        # ...or the printer's own data: what the two notifications need
+        "spool_notes": env.spool_notes,
         # Where the Spoolman button opens (the page warns of a local one)
         "spoolman_link": spoolman_link(s, env),
         "preprint": env.preprint,
