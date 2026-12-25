@@ -1056,6 +1056,32 @@ async def test_limit_while_failing():
           "says why", (await first, await second, got(log))
           == (True, False, ["A"]) and "at most one every"
           in str(e.get("sends")), (got(log), e.get("sends")))
+    # More than one behind the first: one of them is sent, no more
+    scaled(k)
+    log, down = [], [True]
+    server, c = mk(["paused"], {
+        "Phone": Svc(log, "ntfy", lambda *a: DOWN if down[0] else ""),
+        "Tablet": Svc(log, "gotify", lambda *a: DOWN if down[0] else "")})
+    c.settings["templates"] = {"paused": {"limit": 60}}
+    t0 = time.monotonic()
+    sends = [asyncio.ensure_future(c._send("paused", "U1 L0", "x",
+                                           plain=True))]
+    for i in range(1, 5):
+        await asyncio.sleep(60 / k)
+        sends.append(asyncio.ensure_future(
+            c._send("paused", f"U1 L{i}", "x", plain=True)))
+    await asyncio.sleep(max(0, t0 + 630 / k - time.monotonic()))
+    # (one that comes after the first was given up, before any arrived)
+    sends.append(asyncio.ensure_future(
+        c._send("paused", "U1 L5", "x", plain=True)))
+    await asyncio.sleep(1 / k)
+    down[0] = False
+    await asyncio.wait(sends, timeout=300 / k)
+    await asyncio.sleep(120 / k)
+    phone, tablet = got(log, "ntfy"), got(log, "gotify")
+    check("five waited behind the first, which was given up: one of them "
+          "arrives, once at a destination", len(set(phone + tablet)) == 1
+          and len(phone) < 2 and len(tablet) < 2, (phone, tablet))
 
 
 
