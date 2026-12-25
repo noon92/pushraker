@@ -271,7 +271,27 @@ async def test_pairs():
 
 
 async def main():
-    await test_pairs()
+    # (what is saved is the test's, nothing is sent: these destinations'
+    # servers aren't this computer)
+    sent = []
+
+    async def no_send(self, rid, *a, **k):
+        sent.append((rid,) + a[:2])
+        return True
+    with patched(pn.PushNotifications, _send=no_send):
+        await test_pairs()
+        # What the printers still do in the background ends before their
+        # folders go: a save into a folder that's gone is an error of its
+        # own
+        while True:
+            left = asyncio.all_tasks() - {asyncio.current_task()}
+            if not left:
+                break
+            for t in left:
+                t.cancel()
+            await asyncio.gather(*left, return_exceptions=True)
+    check("nothing went wrong in the background", not [
+        x for x in sent if x[0] == pn.ERROR_ROW], sent)
     shutil.rmtree(tp.WORK, ignore_errors=True)
 
 
