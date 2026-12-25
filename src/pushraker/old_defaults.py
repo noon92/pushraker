@@ -7,11 +7,13 @@
 A value in such a file that is one of these was never chosen, so it follows
 today's default. 0.4.6, 0.5.0b1 and 0.5.0b2 had the same ones.
 
-A record of the past: NEVER changed with a new default. A setting made
-since isn't here: the files that have it say themselves what was chosen."""
+A record of the past: NEVER changed with a new default (OLD_TEXTS, at the
+end, is added to). A setting made since isn't here: the files that have it
+say themselves what was chosen."""
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any, Dict, Tuple
 
 PLAIN: Dict[str, Any] = {
@@ -120,3 +122,111 @@ HISTORY = {"printer": 27, "standalone": 50}
 HISTORY_MB = 5
 DEBUG_MB = 150
 COUNTDOWN = 3
+
+# The default titles and contents there have been since 0.4 (the first
+# with notification files) that aren't today's: old_text() of each. A
+# notification's file has its texts written out, so that is how one nobody
+# edited is known (settings.follow_old_texts). The settings and a backup
+# have edited texts only: theirs follow by themselves. The one part of this
+# file that grows: a default text that is changed is added here
+OLD_TEXTS: Dict[str, Dict[str, Tuple[str, ...]]] = {
+    "bed_cooled": {
+        "contents": (
+            "acfa8e18a9688408",)},
+    "cancelled": {
+        "title": (
+            "35ffbc61e50b818a",),
+        "contents": (
+            "fbcc87d2152bd277",)},
+    "chamber_fault": {
+        "contents": (
+            "887d5610e145c1a5", "db0a88c37c984755",)},
+    "complete": {
+        "title": (
+            "55b006a63b1279df",),
+        "contents": (
+            "192fe62c2589a744", "0132dbbd6754ee88",)},
+    "driver_hot": {
+        "contents": (
+            "8072f703ae3e7adb",)},
+    "error": {
+        "title": (
+            "ac305ce9017f94a1",),
+        "contents": (
+            "21b49a873abad927",)},
+    "filament_change": {
+        "title": (
+            "dac80568728ab512",),
+        "contents": (
+            "f4ac8184b0106b08",)},
+    "filament_low": {
+        "title": (
+            "2579de4dfb6c55a0",),
+        "contents": (
+            "77e495aa4b8e4b62",)},
+    "filament_short": {
+        "contents": (
+            "24dadf8556404f0c",)},
+    "first_layer": {
+        "contents": (
+            "5d0e0ecf532db5f1",)},
+    "klipper_restart": {
+        "title": (
+            "3f6f0cf50d0b0a76",)},
+    "layer_started": {
+        "contents": (
+            "d2535db6f1367dc3",)},
+    "paused": {
+        "title": (
+            "af714bd92974c5b4",),
+        "contents": (
+            "7aa296004b75fa6d",)},
+    "power_loss": {
+        "contents": (
+            "ea0815bc655c367a",)},
+    "progress": {
+        "contents": (
+            "d2535db6f1367dc3",)},
+    "pushraker_error": {
+        "title": (
+            "ec4e190ca758128e",)},
+    "pushraker_update": {
+        "title": (
+            "432003d9d9cee260",),
+        "contents": (
+            "1842605cb168bfbd",)},
+    "reconnected": {
+        "contents": (
+            "6eb60e8e021acc1d",)},
+    "resumed": {
+        "title": (
+            "2c1d3ec2d232aba4",),
+        "contents": (
+            "d2535db6f1367dc3", "e188351335761546",)},
+    "shutdown": {
+        "title": (
+            "ea7948362000d3fb",)},
+    "slot_empty": {
+        "title": (
+            "4dd8d77fd8c68417",)},
+    "started": {
+        "title": (
+            "a01ca81f6b9f1c05",),
+        "contents": (
+            "d0ad3410b61eb253", "3f65d1b16dc0b4c4", "c13c23e41e558c4f",
+            "3c0c0dbe13e0b6d3", "9101024575b34407",)},
+    "status_report": {
+        "contents": (
+            "7048accb70c24730",)},
+    "upcoming_pause": {
+        "title": (
+            "3cdb602edf4ed929",),
+        "contents": (
+            "f6d3f0e406e99b4c",)},
+}
+
+
+def old_text(text: str) -> str:
+    """A default text as OLD_TEXTS has it."""
+    return hashlib.sha256(text.strip("\n").rstrip().encode(
+        "utf-8", "surrogatepass")).hexdigest()[:16]

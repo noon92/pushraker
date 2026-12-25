@@ -88,9 +88,9 @@ def _refill(p: str) -> List[Part]:
          {"spool": "{{ b.label }}", "grams": "{{ b.grams_left|round|int }}",
           "match": "{% if b.exact %}" + x["exact"] + "{% else %}"
                    + x["inexact"] + "{% endif %}"},
-         "Refill is on: {{ b.label }}{% if b.grams_left > 0 %}, "
+         "Refill is on. Next: {{ b.label }}{% if b.grams_left > 0 %}, "
          "{{ b.grams_left|round|int }} g left{% else %}, amount left "
-         "unknown{% endif %}, is {% if b.exact %}an exact match{% else %}an "
+         "unknown{% endif %}, {% if b.exact %}an exact match{% else %}an "
          "inexact match (same filament, different colour){% endif %}."),
         ("{% if i.refill_exact %}" + x["no_exact"] + "{% else %}"
          + x["no_match"] + "{% endif %}", {},
@@ -283,7 +283,11 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
           "No answer for {{ event.seconds }} s{% if event.error %}: "
           "{{ event.error }}{% endif %}.")]),
     "error": (
-        [("[[srv.tpl.error.title]]", dict(_NAME, kind="{{ event.kind }}"))],
+        [("{% if event.kind == \"error\" %}[[srv.tpl.error.title_plain]]"
+          "{% else %}[[srv.tpl.error.title]]{% endif %}",
+          dict(_NAME, kind="{{ event.kind }}"),
+          "⚠️ {{ machine.name }} {% if event.kind == \"error\" %}error"
+          "{% else %}Error: {{ event.kind }}{% endif %}")],
         [_ended("srv.tpl.error.ended_ago", "srv.tpl.error.ended")]),
     "filament_change": (
         [("[[srv.tpl.filament_change.title]]", dict(
@@ -475,8 +479,8 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
     "resumed": (
         [("{% if event.recovered %}[[srv.tpl.resumed.title_power]]{% else %}"
           "[[srv.tpl.resumed.title]]{% endif %}", _NAME,
-          "▶️ {{ machine.name }} resumed{% if event.recovered %} after power "
-          "loss{% endif %}")],
+          "▶️ {{ machine.name }} {% if not event.recovered %}print {% endif %}"
+          "resumed{% if event.recovered %} after power loss{% endif %}")],
         [_left("srv.tpl.resumed.left_eta", "srv.tpl.resumed.left"),
          ("[[srv.tpl.resumed.next_pause]]",
           {"time": "{{ job.pauses.next.eta }}"})]),
@@ -527,13 +531,11 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
           "{{ job.time.eta }}{% endif %}"),
          ("[[srv.tpl.started.first_layer]]",
           {"time": "{{ job.time.first_layer }}"}),
-         ("{% if job.queue.time %}[[srv.tpl.started.queue_total]]{% else %}"
-          "[[srv.tpl.started.queue]]{% endif %}",
-          {"count": "{{ job.queue.remaining + 1 }}",
-           "time": "{{ job.time.estimated + job.queue.time }}"},
-          "Print 1/{{ job.queue.remaining + 1 }} remaining in queue"
-          "{% if job.queue.time %} (total {{ job.time.estimated + "
-          "job.queue.time }}){% endif %}"),
+         ("{{ job.queue.remaining|plural([[n:srv.tpl.started.queue]]) }}",
+          {}, '{{ job.queue.remaining|plural("1 more print", "more prints") '
+          "}} in queue"),
+         ("[[srv.tpl.started.queue_total]]",
+          {"time": "{{ job.queue.time }}"}),
          ("⏸️ {{ job.pauses.count|plural([[n:srv.tpl.started.pauses]]) }}"
           "{% if job.pauses.layers %} ({{ job.pauses.count|plural("
           "[[n:srv.tpl.started.layers]]) }} {{ job.pauses.layers }})"

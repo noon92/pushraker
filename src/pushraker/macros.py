@@ -183,6 +183,34 @@ async def _write_cfg(client: Any, text: str) -> None:
                         text.encode("utf-8", "surrogateescape"))
 
 
+# What an owner's own macros call for the picture (the names from before
+# version 3 too)
+RX_CALLS = (re.compile(r"^\s*(_PUSHRAKER_PRINT_END|_PRINT_END_NTFY)\b",
+                       re.I | re.M),
+            re.compile(r"^\s*(_PUSHRAKER_CANCEL_PRINT|_CANCEL_PRINT_NTFY)\b",
+                       re.I | re.M))
+RX_OWN_MACRO = re.compile(r"gcode_macro (_pushraker_|_ntfy_|\w+_ntfy$)", re.I)
+
+
+async def called(client: Any) -> Optional[bool]:
+    """Whether the printer's own macros call both of Pushraker's, by the
+    configuration Klipper runs. None: not known. Not looked at while
+    printing (the whole configuration is a lot for a small printer)."""
+    try:
+        if await printing(client):
+            return True             # (nothing to tell anybody now)
+        res = await client.call("printer.objects.query",
+                                {"objects": {"configfile": ["settings"]}})
+        config = res["status"]["configfile"]["settings"]
+        theirs = [str((v or {}).get("gcode") or "")
+                  for k, v in config.items()
+                  if k.lower().startswith("gcode_macro ")
+                  and not RX_OWN_MACRO.match(k)]
+    except Exception:
+        return None
+    return all(any(rx.search(t) for t in theirs) for rx in RX_CALLS)
+
+
 async def status(client: Any, objects: Sequence[str] = (),
                  model: str = "", own_only: bool = False
                  ) -> Dict[str, Any]:
@@ -264,6 +292,16 @@ async def status(client: Any, objects: Sequence[str] = (),
         "printer_pushraker": "pushraker" in getattr(client, "remote_taken",
                                                     ()),
             "macros": ours, "include": INCLUDE, "stub": stub}
+
+
+async def page_status(client: Any, objects: Sequence[str] = (),
+                      model: str = "", own_only: bool = False
+                      ) -> Dict[str, Any]:
+    """status, for the General tab: with "called" too."""
+    out = await status(client, objects, model, own_only)
+    if out["file"] and out["included"] and not out["elsewhere"]:
+        out["called"] = await called(client)
+    return out
 
 
 async def install(client: Any, objects: Sequence[str] = (),

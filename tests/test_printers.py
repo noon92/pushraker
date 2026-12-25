@@ -263,7 +263,7 @@ async def test_name_sent():
                     if len(sent) >= 7:
                         break
                     await asyncio.sleep(0.05)
-            title, bad = f"✅ {name} complete", []
+            title, bad = f"✅ {name} print complete", []
             kinds = set()
             for url, data, _kw in sent:
                 if isinstance(data, (str, bytes)) and url != "mail":

@@ -6603,7 +6603,27 @@ def notification_read(data: Any) -> Tuple[str, str, Dict[str, Any],
     n = {k: v for k, v in n.items() if k in allowed}
     if marks_left_out(data):
         n["progress_values"] = None     # (the ones here: notification_values)
+    if kind == "stock":
+        follow_old_texts(data, ident, n)
     return kind, ident, n, unused
+
+
+def follow_old_texts(data: Dict[str, Any], key: str,
+                     n: Dict[str, Any]) -> None:
+    """A title or contents nobody edited, in a file a Pushraker with
+    another default exported: left out of n, so that it follows today's.
+    One the file says is its owner's own stays ("own", written by Export
+    since these defaults changed), and so does everything in a file
+    written by hand (no "from")."""
+    if not isinstance(data.get("from"), dict):
+        return
+    own = data.get("own")
+    for field, were in old_defaults.OLD_TEXTS.get(key, {}).items():
+        if isinstance(n.get(field), str) and not (
+                isinstance(own, list) and field in own) and \
+                old_defaults.old_text(n[field]) in were:
+            del n[field]
+            n.pop(WORD_LANGUAGE[field], None)
 
 
 def marks_left_out(data: Any) -> bool:
@@ -6746,6 +6766,8 @@ def notification_export(values: Dict[str, Any], kind: str, ident: str,
                 n[key] = lang
         n.update(values["options"])
         head = {"kind": "stock", "id": ident}
+        # (an edited text that was once the default stays an edited one)
+        head["own"] = [f for f in WORD_FIELDS if f in mine]
     if given:
         n["buttons"] = map_note_buttons(
             given, lambda x: x if RX_BUTTON_NAME.fullmatch(x) else None)

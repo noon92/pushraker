@@ -630,7 +630,7 @@ address, as an HTTP POST request with JSON data. For example:
 ```json
 {
   "version": "1.0",
-  "title": "✅ U1 complete",
+  "title": "✅ U1 print complete",
   "message": "Benchy\nPrint time: 1h 12m",
   "type": "success",
   "event": "complete",

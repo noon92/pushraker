@@ -1,1 +1,1 @@
-⚠️ {{ machine.name }} Error: {{ event.kind }}
+⚠️ {{ machine.name }} {% if event.kind == "error" %}error{% else %}Error: {{ event.kind }}{% endif %}

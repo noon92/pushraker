@@ -313,7 +313,8 @@ def why(e: BaseException) -> str:
         return T("moonraker.why.name",
                  "Unknown name: use the IP address")
     if isinstance(e, ConnectionRefusedError) or "refused" in low:
-        return T("moonraker.why.refused", "Connection refused")
+        return T("moonraker.why.refused",
+                 "No printer answered at this address.")
     code = getattr(e, "code", None)
     if code in (401, 403):
         return T("moonraker.why.login", "Moonraker wants a login (API key, "

@@ -304,7 +304,7 @@ async def test_print():
     await event(server, tp.JobEvent.COMPLETE, "complete")
     await quiet(c)
     check("the end state, in the same messages", len(W.messages) == 3 and all(
-        "✅ U1 complete" in texts(m) and "Benchy" in texts(m)
+        "✅ U1 print complete" in texts(m) and "Benchy" in texts(m)
         and "10m" in texts(m) for m in W.messages.values()),
         [texts(m) for m in W.messages.values()])
     check("no errors on the way (the templates among them)", not said, said)
@@ -325,7 +325,7 @@ async def test_print():
 async def test_ends():
     print("Cancelled, an error, another print right after")
     for ev, state, words in (
-            (tp.JobEvent.CANCELLED, "cancelled", "🚫 U1 cancelled"),
+            (tp.JobEvent.CANCELLED, "cancelled", "🚫 U1 print cancelled"),
             (tp.JobEvent.ERROR, "error", "❌ U1 stopped by an error")):
         tp.reset_world()
         server, c = printer()

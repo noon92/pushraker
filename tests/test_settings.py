@@ -518,14 +518,14 @@ def run_settings_tests():
     e = problem_of(lambda: st.validate(dict(provider="pushover", pushover_user="u" * 30), back,
                     ENV))
     check("...and asks for the new service's own token",
-              "another service" in e, e)
+              "The server changed." in e, e)
     moved = st.validate(dict(server="http://NTFY.example.com:8080",
                              auth="basic", username="me"), back, ENV)
     check("the same host (port, scheme, path, auth mode changed) keeps it",
           D(moved)["secret"] == "tk_secret123", D(moved)["secret_for"])
     e = problem_of(lambda: st.validate(dict(server="https://evil.example.net"), back, ENV))
     check("another host: refused, the token is never sent there",
-              "another service or server" in e, e)
+              "The server changed." in e, e)
     off = st.validate(dict(server="https://evil.example.net",
                            enabled=False, push_enabled=False), back, ENV)
     check("...with push off: saved, the token dropped",
@@ -546,14 +546,14 @@ def run_settings_tests():
     e = problem_of(lambda: st.validate(dict(server="https://evil.example.net"),
                     with_dest(back, secret_for="ntfy"), ENV))
     check("...which then can't move to another host",
-              "another service or server" in e, e)
+              "The server changed." in e, e)
     e = problem_of(lambda: st.validate({}, with_dest(back, secret_for="ntfy|token|https://a.example|"),
                     ENV))
     check("...an old scope for another host isn't carried over", bool(e), e)
     gt = st.validate(dict(provider="gotify", gotify_server="https://g.example",
                           secret="AbCdEf123456789"), back, ENV)
     e = problem_of(lambda: st.validate(dict(gotify_server="https://h.example"), gt, ENV))
-    check("Gotify: the same", "another service or server" in e)
+    check("Gotify: the same", "The server changed." in e)
     saved_conf = open(store.settings_path).read()
     with open(store.settings_path, "w") as f:
         f.write(saved_conf.replace("server: https://ntfy.example.com",

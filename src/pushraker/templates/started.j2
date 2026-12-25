@@ -7,9 +7,9 @@ Estimated print time {{ job.time.estimated }}{% if job.time.eta and not event.ca
 {% if job.time.first_layer %}
 ETA to start of first layer ~{{ job.time.first_layer }}
 {% endif %}
-{# Moonraker's job queue: this print job, then the ones waiting #}
+{# Moonraker's job queue: the prints waiting after this one, and how long they take #}
 {% if job.queue.remaining %}
-Print 1/{{ job.queue.remaining + 1 }} remaining in queue{% if job.queue.time %} (total {{ job.time.estimated + job.queue.time }}){% endif %}
+{{ job.queue.remaining|plural("1 more print", "more prints") }} in queue{% if job.queue.time %} (total {{ job.queue.time }}){% endif %}
 {% endif %}
 {# Pauses written into the file (M600, PAUSE, M601) #}
 {% if job.pauses.count %}

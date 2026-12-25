@@ -38,8 +38,11 @@ image and camera, and the settings shown under the notification on the
 **Stock notifications** tab.
 
 - Export writes every setting into the file, including those that are
-  at their defaults. A file therefore means the same in a later version
-  of Pushraker whose defaults have changed.
+  at their defaults. A file's settings therefore mean the same in a later
+  version of Pushraker whose defaults have changed.
+- A title or contents that you never edited follow Pushraker. When a later
+  version words them differently, importing the file gives you the new
+  wording. A title or contents that you edited stay as you wrote them.
 - In a file written by hand, any setting you leave out takes the default
   of the version that imports it.
 
@@ -82,6 +85,7 @@ stock notification Print complete, with a title of its own:
 |---|---|---|
 | `pushraker_notification` | yes | `1` |
 | `from` | no | `{"pushraker": <version>, "printer": <model>}`: written by Export; used only for the notices. Leave it out when writing a file by hand |
+| `own` | no | stock, written by Export: which of `title` and `contents` its owner edited, for example `["title"]`. Leave it out when writing a file by hand |
 | `kind` | yes | `"stock"` (one of Pushraker's notifications) or `"custom"` |
 | `id` | stock | which one (table below) |
 | `name` | custom | its name: up to 32 letters, digits and `_`, starting with a letter. G-code sends it as `pushraker.<name>` |
