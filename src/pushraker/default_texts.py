@@ -209,7 +209,7 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
            "object": "{{ event.object.name }}"}),
          _left("srv.tpl.complete.left_eta", "srv.tpl.complete.left"),
          ("[[srv.tpl.complete.time]]",
-          {"time": '{{ job.time.elapsed|default("0m") }}'}),
+          {"time": "{{ job.time.elapsed }}"}),
          ("{{ job.objects.excluded|plural([[n:srv.tpl.complete.excluded]])"
           " }}", {},
           '{{ job.objects.excluded|plural("1 object", "objects") }} '

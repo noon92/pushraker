@@ -87,6 +87,7 @@ applite.install()
 
 from . import mmu as mmumod
 from . import mute as mutemod
+from . import whichprint
 from . import resources
 
 try:
@@ -222,7 +223,10 @@ LIVE_END_RETRY = (60., 300., 1800., 7200.)
 # A print's record on disk is no use after this long; and how far a print's
 # own clock may be off when it is told from the one before
 LIVE_KEPT = 7 * 86400.
-LIVE_SLACK = 120.
+# Which print it is (_print_tick): looked at, and kept on disk, no more
+# often than this (seconds)
+PRINT_LOOK = 5.
+PRINT_KEEP = 120.
 SPOOLMAN_ROWS = ("filament_short", "filament_low", "spool_switch")
 DATA_QUERY_TIMEOUT = 5.
 # Time-left methods, id -> (label, help); see _left_seconds
@@ -1689,6 +1693,13 @@ class PushNotifications:
         # The light's state from before a picture, while it is on for one
         self._light_path = os.path.join(data_path, "pushraker",
                                         "light.json")
+        # The print being followed (pushraker.whichprint), kept over a
+        # restart: which print it is, for all that goes on with it
+        self._print_path = os.path.join(data_path, "pushraker",
+                                        "print.json")
+        self._print: Optional[Dict[str, Any]] = \
+            whichprint.load(self._print_path)
+        self._print_seen = self._print_saved = 0.
         # Mute this print (pushraker.mute): the running print's key and
         # whether it is muted, kept over a restart
         self._mute_path = os.path.join(data_path, "pushraker", "mute.json")
@@ -6971,6 +6982,7 @@ class PushNotifications:
     def _job_live(self) -> Dict[str, Any]:
         info = self._status["print_stats"].get("info") or {}
         pd = float(self._status["print_stats"].get("print_duration") or 0.)
+        whole = self.printer.print_time_known(self._status)
         filename = self._job_filename
         fils = self._filaments()
         used = [f for f in fils if f.get("used")]
@@ -6986,8 +6998,10 @@ class PushNotifications:
                 {m: self._left_seconds(m) for m in self._time_methods()},
                 self._left_seconds(self._time_method()), pd,
                 prep=self._prep_left(pd)),
+                **({} if whole else {"elapsed": None}),
                 estimated=self._dur(self._estimated_time(filename) or None),
-                started=self._clock_at(self._started_at()),
+                started=self._clock_at(self._started_at()) if whole
+                else None,
                 sliced=self._clock_at(self._job_sliced)),
             "filaments": fils,
             # (as the queue)
@@ -9505,14 +9519,15 @@ class PushNotifications:
             # the pause it causes): that ends by itself
             if self._remind_every(was["key"]) and not self._remind_every(key):
                 return
-            if was["about"] == about == "pause":
+            if was["about"] == about == "pause" and \
+                    was["print"] == self._print_id():
                 since, n = was["since"], was["n"]   # told of twice
         self._remind_go({
             "key": key, "about": about, "since": since, "last": now, "n": n,
             "title": title, "body": built(body), "filename": filename,
             "event": event, "every": self._remind_every(key),
             "file": str(self._status["print_stats"].get("filename") or ""),
-            "place": None, "seen": now})
+            "print": self._print_id(), "place": None, "seen": now})
 
     def _remind_go(self, c: Dict[str, Any]) -> None:
         c.setdefault("due", c["last"] + c["every"])
@@ -9569,6 +9584,8 @@ class PushNotifications:
             return None
         if c["about"] == "fault":
             return self._fault_there(c["event"])
+        if c["print"] != self._print_id():
+            return False                    # (another print's)
         # (the same pause: the print is where it was)
         if c["place"] is None and asked:
             c["place"] = place
@@ -9675,7 +9692,7 @@ class PushNotifications:
             now = time.monotonic()
             c = {k: kept[k] for k in (
                 "key", "about", "n", "title", "body", "filename", "event",
-                "every", "file", "place")}
+                "every", "file", "print", "place")}
             c.update(since=min(now, float(kept["since"]) - wall),
                      last=min(now, float(kept["last"]) - wall), seen=now)
             c["due"] = max(c["last"] + float(c["every"]),
@@ -10286,10 +10303,12 @@ class PushNotifications:
             if not filename:
                 return card
             card["file"] = shown(filename)
+            whole = self.printer.print_time_known(self._status)
             if state in ("printing", "paused"):
                 pd = float(ps.get("print_duration") or 0.)
                 card["progress"] = self._progress()
-                card["print_time"] = format_duration(pd)
+                if whole:
+                    card["print_time"] = format_duration(pd)
                 left = self._left_seconds(self._time_method())
                 if left is not None:
                     card["eta"] = time.time() + max(0., left)
@@ -10300,7 +10319,7 @@ class PushNotifications:
                 card["layer"] = info.get("current_layer")
                 card["layers"] = info.get("total_layer")
             total = float(ps.get("total_duration") or 0.)
-            if total:
+            if total and whole:
                 card["total_time"] = format_duration(total)
             return card
         except Exception as e:
@@ -10641,8 +10660,8 @@ class PushNotifications:
 
     # ---- the Progress message that updates itself -----------------------
     # (progress_update, Discord and Telegram: progressmsg.py). One record
-    # for each print, on disk too: {"file", "at" (when it began here),
-    # "pct", "topic" (Telegram's, if it has one of its own), "end" ("", or how it ended), "ended", "total" (seconds), "sent":
+    # for each print, on disk too: {"file", "print" (_print_id), "at" (when
+    # it began here), "topic" (Telegram's, if it has one of its own), "end" ("", or how it ended), "ended", "total" (seconds), "sent":
     # {place (progressmsg.key): {"id", "file", "name", "pic"}}}; a place
     # that is over with for this print has "over" (why) in place of an id.
     # None of it takes a turn in the send order: an update that fails is
@@ -10670,7 +10689,7 @@ class PushNotifications:
 
     async def _onemsg_save(self) -> None:
         keep = [{k: v for k, v in rec.items() if k in (
-            "file", "at", "end", "ended", "total", "topic", "pct", "done",
+            "file", "print", "at", "end", "ended", "total", "topic", "done",
             "sent")}
             for rec in self._onemsgs if rec["sent"]]
         text = json.dumps({"prints": keep})
@@ -10699,19 +10718,21 @@ class PushNotifications:
         """The running print's record."""
         return next((r for r in reversed(self._onemsgs) if not r["end"]), None)
 
-    def _onemsg_begin(self, filename: str, recovered: bool = False) -> None:
-        """A print began (recovered: after a power loss, the same one goes
-        on, and its message with it)."""
+    def _onemsg_begin(self, filename: str) -> None:
+        """A print began, or goes on after a power loss: then its message
+        does too."""
         self._onemsg_load()
+        pid = self._print_id()
         was = next((r for r in reversed(self._onemsgs)
-                    if r["file"] == filename), None) if recovered else None
+                    if pid and r.get("print") == pid), None)
         for rec in list(self._onemsgs):
             if rec is not was and rec.get("done"):
                 self._onemsgs.remove(rec)
             elif rec is not was and not rec["end"]:
                 self._onemsg_end("ended", None, rec)
         if was is None:
-            was = {"file": filename, "at": time.time(), "sent": {}}
+            was = {"file": filename, "print": pid, "at": time.time(),
+                   "sent": {}}
             self._onemsgs.append(was)
         was.update(end="", back=False, done=False)
         self._onemsg_due = 0.
@@ -10723,25 +10744,17 @@ class PushNotifications:
         rec = self._onemsg_now()
         filename = str(ps.get("filename") or "")
         if ps.get("state") in ("printing", "paused"):
-            if rec is not None and rec["file"] == filename:
-                # The same file again isn't the same print: this one has
-                # run for less time than the message has been there, and
-                # isn't as far. (The time alone doesn't tell: a Bambu Lab
-                # printer's is counted from when Pushraker joined)
-                ran = float(ps.get("total_duration") or 0.)
-                if not rec.get("back") or \
-                        ran + LIVE_SLACK >= time.time() - rec["at"] or \
-                        self._progress() * 100. >= rec.get("pct", 0):
-                    rec["back"] = False
-                    self._onemsg_due = 0.
-                    rec = None
-                    filename = ""
-            if filename:
+            if rec is not None and rec.get("print") == self._print_id():
+                rec["back"] = False
+                self._onemsg_due = 0.
+            else:
                 self._onemsg_begin(filename)
         elif rec is not None:
             state = str(ps.get("state"))
-            self._onemsg_end(state if rec["file"] == filename and state in
-                           LIVE_ENDS else "ended", ps, rec)
+            mine = rec.get("print") == self._print_id() and \
+                state in LIVE_ENDS and self._print_is(ps)
+            self._onemsg_end(state if mine else "ended", ps if mine
+                             else None, rec)
         for rec in self._onemsgs:
             # An end that hadn't got through before the restart
             if rec["end"] and rec.pop("back", False) and \
@@ -10843,7 +10856,6 @@ class PushNotifications:
         btns = self._set_buttons(LIVE_ROW, sets)
         topic = sets.get("topic") or \
             self._template("progress").get("topic") or ""
-        rec["pct"] = pct
         rec["topic"] = topic if str(topic).isdecimal() else ""
         mute = self._mute_swap()
         MUTE_PAGE.set(mute)
@@ -11011,8 +11023,8 @@ class PushNotifications:
         rec = rec or self._onemsg_now()
         if rec is None:
             return
-        rec.update(end=state, ended=time.time(), back=False, total=int(
-            float((ps or {}).get("print_duration") or 0.)))
+        rec.update(end=state, ended=time.time(), back=False,
+                   total=int(self._print_time(ps or {})))
         self._spawn(self._onemsg_finish(rec))
 
     async def _onemsg_finish(self, rec: Dict[str, Any]) -> None:
@@ -11369,7 +11381,8 @@ class PushNotifications:
             self._remind_over()
         if job_event == JobEvent.STARTED:
             self._stale_fault = None
-            self._mute_new(filename)
+            was, was_mute = self._print, self._mute
+            self._print_begin(ps)
             self._job_gen += 1
             gen = self._job_gen
             progress = await self._start_job(filename)
@@ -11383,8 +11396,10 @@ class PushNotifications:
                 progress >= RECOVERY_MIN_PROGRESS and (
                     float(ps.get("print_duration") or 0.) > RECOVERY_MIN_TIME
                     or progress >= RECOVERY_SURE_PROGRESS)
+            if recovered:
+                self._print_goes_on(was, was_mute)
             self._thread_start(filename, recovered)
-            self._onemsg_begin(filename, recovered)
+            self._onemsg_begin(filename)
             self._preprint_seed(recovered)
             if recovered:
                 # Snapmaker resumes a power-loss print as a new job
@@ -11493,6 +11508,7 @@ class PushNotifications:
             if self._pause_rec is not None:
                 self._pause_rec["over"] = True
                 self._pause_rec = None
+            self._print_over()
             self._mute_end()
             self._pause_now = None
             self._onemsg_end("complete" if job_event == JobEvent.COMPLETE
@@ -11741,22 +11757,142 @@ class PushNotifications:
         except Exception:
             return ""
 
+    # ---- which print it is (pushraker.whichprint) ------------------------
+
+    def _print_id(self) -> str:
+        """The followed print's own id: what goes on with a print keeps
+        it, and is over once this is another."""
+        return str((self._print or {}).get("id") or "")
+
+    def _print_facts(self, ps: Dict[str, Any]) -> Dict[str, Any]:
+        """What the printer says about the print it has (whichprint)."""
+        running = ps.get("state") in ("printing", "paused")
+        klipper = getattr(self.printer, "klipper", True)
+        ids = {str(k): str(v) for k, v in
+               self.printer.print_ids(self._status).items() if v}
+        start = None if klipper else ids.pop("start", None)
+        job = self._history_id(not running)
+        if job:
+            # (without Klipper it is Pushraker's own count, which starts
+            # over with each start of Pushraker: never kept on disk)
+            ids["job" if klipper else "_job"] = job
+        out: Dict[str, Any] = {
+            "file": str(ps.get("filename") or ""), "ids": ids, "start": None,
+            "running": running, "total": None, "pct": None}
+        for key, value, times in (
+                ("start", self._print_start(ps) if klipper and running
+                 else start, 1.),
+                ("total", ps.get("total_duration") if klipper else None, 1.),
+                ("pct", self._status["virtual_sdcard"].get("progress"),
+                 100.)):
+            try:
+                out[key] = float(value) * times
+            except (TypeError, ValueError):
+                pass
+        return out
+
+    def _print_is(self, ps: Dict[str, Any]) -> bool:
+        """Whether the print in print_stats is the followed one, as far as
+        that can be told."""
+        return whichprint.same(self._print, self._print_facts(ps)) \
+            is not False
+
+    def _print_keep(self) -> None:
+        self._print_saved = time.monotonic()
+        whichprint.save(self._print_path, self._print)
+
+    def _print_begin(self, ps: Dict[str, Any]) -> None:
+        """A print began. (One that the printer itself says is the one
+        from before, by its ids, goes on: a Bambu Lab printer's after a
+        power loss.)"""
+        now = self._print_facts(ps)
+        if self._print is not None and \
+                whichprint.same(self._print, now) is True:
+            self._mute_follow()
+            return
+        # (its progress and time can still be the last one's)
+        if now["start"] is None and getattr(self.printer, "klipper", True):
+            now["start"] = time.time()
+        self._print = whichprint.new(dict(now, pct=None, total=None))
+        self._print_keep()
+        self._mute_follow()
+
+    def _print_join(self, ps: Dict[str, Any], other: bool) -> None:
+        """A print found running: the one that was followed, or another
+        (`other`: known to be)."""
+        now = self._print_facts(ps)
+        if other or whichprint.same(self._print, now) is False:
+            self._print = whichprint.new(now)
+        elif self._print is not None:
+            self._print.update(ids=dict(self._print["ids"], **now["ids"]))
+        self._print_keep()
+        self._mute_follow()
+
+    def _print_goes_on(self, was: Optional[Dict[str, Any]],
+                       mute: Optional[Dict[str, Any]]) -> None:
+        """The print that began is the one from before a power loss, in a
+        new job of the printer's: it stays the print it was."""
+        if was is None or self._print is None or was.get("over") or \
+                was["file"] != self._print["file"]:
+            return
+        self._print["id"] = was["id"]
+        self._print_keep()
+        if mute is not None and mute.get("print") == was["id"]:
+            self._mute = mute
+            self._mute_follow()
+
+    def _print_tick(self, ps: Dict[str, Any]) -> None:
+        """How far it is, every few seconds; on disk only where that is
+        what may have to tell two prints apart."""
+        now = time.monotonic()
+        if self._print is None or now - self._print_seen < PRINT_LOOK or \
+                ps.get("state") not in ("printing", "paused"):
+            return
+        self._print_seen = now
+        f = self._print_facts(ps)
+        if f["file"] != self._print["file"]:
+            return
+        new = set(f["ids"]) - set(self._print["ids"])
+        self._print.update(ids=dict(self._print["ids"], **f["ids"]),
+                           total=f["total"], pct=f["pct"])
+        if not getattr(self.printer, "klipper", True):
+            self._print["start"] = f["start"]
+        if new - {"_job"} or now - self._print_saved >= PRINT_KEEP and (
+                f["start"] is None
+                or not getattr(self.printer, "klipper", True)):
+            self._print_keep()
+
+    def _print_time(self, rec: Dict[str, Any]) -> float:
+        """The whole print's time, from print_stats or a record of the job
+        history (seconds); 0: not known, so not told."""
+        known = rec.get("print_time_known")
+        if known is None:
+            known = self.printer.print_time_known(self._status)
+        return float(rec.get("print_duration") or 0.) if known else 0.
+
+    def _print_over(self) -> None:
+        """Its end was seen: nothing goes on with it."""
+        if self._print is not None and not self._print["over"]:
+            self._print["over"] = True
+            self._print_keep()
+
     def _same_print(self, before: Dict[str, Any]) -> bool:
         """Whether the print the printer has now is the one being
         followed (`before`: its print_stats when last heard of)."""
         ps = self._status["print_stats"]
-        fn = ps.get("filename") or ""
-        if not fn or fn != self._job_filename:
-            return False
-        now = self._history_id(ps.get("state") not in ("printing", "paused"))
-        if self._job_hist and now:
-            return self._job_hist == now
-        for key in ("total_duration", "print_duration"):
+        kept = dict(self._print or {"ids": {}}, file=self._job_filename,
+                    over=False)
+        if self._job_hist:
+            kept["ids"] = dict(kept["ids"], **{
+                "job" if getattr(self.printer, "klipper", True)
+                else "_job": self._job_hist})
+        now = self._print_facts(ps)
+        if now["total"] is not None:
             try:
-                return float(ps[key]) + 1. >= float(before[key])
+                kept["total"] = float(before["total_duration"])
             except (KeyError, TypeError, ValueError):
-                continue
-        return True
+                pass
+        return whichprint.same(kept, now) is not False
 
     async def _catch_up(self, before: Dict[str, Any],
                         first_ready: bool) -> bool:
@@ -11796,16 +11932,28 @@ class PushNotifications:
             self._job_active = False
             self._pause_now = None
             self._job_gen += 1
+        muted = bool((self._mute or {}).get("muted"))
+        if ended:
+            # (the print the printer shows was never followed)
+            self._print = self._mute = None
+            whichprint.save(self._print_path, None)
+            mutemod.save(self._mute_path, None)
         if told:
+            self._onemsg_end("ended")
             return True
         # (over too, the same file and no id: the newest record is the
         # print the printer shows, the one before it the one followed)
         job = await self._history_end(old_id, old, ended and not old_id
                                       and old == (ps.get("filename") or ""))
+        self._onemsg_end({"completed": "complete", "cancelled": "cancelled"}
+                         .get(str((job or {}).get("status")), "ended"), job)
         if job is None:
             logging.info("[pushraker] %s ended while the printer couldn't "
                          "be reached; its job history doesn't say how: "
                          "not told", old)
+        elif muted and job.get("status") in ("completed", "cancelled"):
+            self._skip("complete" if job["status"] == "completed"
+                       else "cancelled", "that print was muted")
         else:
             self._spawn(self._report_gone(old, job))
         return True
@@ -11845,9 +11993,10 @@ class PushNotifications:
         event: Dict[str, Any] = {}
         if status == "completed":
             rid, title = "complete", self._title("complete")
+            took = self._print_time(job)
             body = self._lines(
-                shown(filename), "Print time: "
-                f"{format_duration(job.get('print_duration') or 0)}")
+                shown(filename), f"Print time: {format_duration(took)}"
+                if took else "")
         elif status == "cancelled":
             rid, title = "cancelled", self._title("cancelled")
             body = shown(filename)
@@ -12164,10 +12313,10 @@ class PushNotifications:
             {k: ps[k] for k in ("print_duration",) if k in ps})
         if event == "complete":
             rid, title = "complete", self._title("complete")
+            took = self._print_time(ps)
             body = self._lines(
                 shown(filename),
-                "Print time: "
-                f"{format_duration(ps.get('print_duration', 0))}",
+                f"Print time: {format_duration(took)}" if took else "",
                 self._queue_line(filename, starting=False))
             via = self._bed_cooled_via()
             if via:
@@ -14106,7 +14255,7 @@ class PushNotifications:
                 await self._caught_up(before)
             else:
                 # Started before Moonraker: track it without re-notifying
-                self._mute_join(fn, ps)
+                self._print_join(ps, other)
                 await self._start_job(fn, query=False)
                 # (its emails: this file's thread if it has one from
                 # before a restart, never the print before's)
@@ -14119,7 +14268,7 @@ class PushNotifications:
                     # It waits for someone now, and nobody was told
                     await self._on_job_event(JobEvent.PAUSED, before,
                                              dict(ps))
-        else:
+        elif ps.get("state"):
             if self._job_active and not self._job_done_sent and \
                     ps.get("state") in ("complete", "cancelled", "error"):
                 # It ended while the printer couldn't be reached
@@ -14130,8 +14279,13 @@ class PushNotifications:
                 self._job_active = False
             # (a print that ended while Pushraker wasn't looking: its
             # Mute this print link is good for nothing more)
+            if ps["state"] in LIVE_ENDS and self._print_is(ps):
+                self._print_over()
             self._mute_end()
-        self._onemsg_settle(ps)
+        if ps.get("state"):
+            # (no answer: whether something prints isn't known, so nothing
+            # that belongs to the print is brought to its end)
+            self._onemsg_settle(ps)
         self._maint_look = True
         self._maint_poke()
         # A print that ended just before a restart: its Bed cooled
@@ -14433,6 +14587,7 @@ class PushNotifications:
             self._idle_heater_faults()
         if self._job_active:
             self._custom_events(data)
+            self._print_tick(ps)
             self._onemsg_tick()
         # Hot drivers: at any time (a calibration or a macro runs them too),
         # once, then again after they've cooled DRIVER_COOL below the limit
@@ -15780,33 +15935,30 @@ class PushNotifications:
             return None
         return time.time() - total if total > 0 else None
 
-    def _mute_new(self, filename: str) -> None:
-        """A print began: a key of its own, not muted (whatever the one
-        before was)."""
-        self._mute = {"key": mutemod.new_key(), "file": filename,
-                      "start": time.time(), "muted": False, "ended": False}
+    def _mute_follow(self) -> None:
+        """The print that goes on keeps its key and its mute; another has
+        a key of its own and isn't muted."""
+        m, pid = self._mute, self._print_id()
+        if m is not None and m.get("print") == pid:
+            if m.get("ended"):
+                m["ended"] = False
+                mutemod.save(self._mute_path, m)
+            return
+        self._mute = {"key": mutemod.new_key(), "print": pid,
+                      "file": str((self._print or {}).get("file") or ""),
+                      "muted": False, "ended": False}
         self._mute_told = set()
         mutemod.save(self._mute_path, self._mute)
-
-    def _mute_join(self, filename: str, ps: Dict[str, Any]) -> None:
-        """A print found running (Pushraker or Moonraker restarted): the
-        print that was kept keeps its key and its mute; another is new."""
-        start = self._print_start(ps)
-        if mutemod.same_print(self._mute, filename, start):
-            return
-        self._mute_new(filename)
-        if start is not None and self._mute is not None:
-            self._mute["start"] = start
-            mutemod.save(self._mute_path, self._mute)
 
     def _mute_end(self) -> None:
         """The print ended: its key is good for nothing more. A muted
         one's own end isn't told either (mute.END_ROWS), so that is kept
-        until the next print begins."""
+        until the next print begins; one whose end wasn't seen may go on
+        (after a power loss)."""
         m = self._mute
         if m is None or m.get("ended"):
             return
-        if m.get("muted"):
+        if m.get("muted") or not (self._print or {}).get("over", True):
             m["ended"] = True
             mutemod.save(self._mute_path, m)
         else:
