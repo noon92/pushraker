@@ -34,7 +34,7 @@ from __future__ import annotations
 import hmac
 import secrets
 import sys
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, Optional, Tuple
 
 ARG = "pk"
 HEADER = "X-Pushraker-Key"
@@ -75,50 +75,71 @@ def from_here(headers: Mapping[str, Any], host: Any = None) -> bool:
     return "mozilla" not in str(headers.get("User-Agent") or "").lower()
 
 
-def http_request(action: str) -> Optional[Any]:
-    """The HTTP request Moonraker is answering by calling this endpoint
-    (tornado's, with its headers): Moonraker hands an endpoint the
-    arguments only, so it is looked for up the calls that led here.
-    None: not over HTTP (Moonraker's websocket, which checks where a
-    connection is from itself), or not to be found."""
+class Inside:
+    """A request Pushraker makes itself, to one of its own endpoints. By
+    this alone allowed() knows one: never by what a request lacks (an
+    older Moonraker's lacks what today's has)."""
+
+
+# Moonraker's own ways in that no browser has: another part of Moonraker,
+# and its MQTT client. Their requests look like HTTP ones, so each is known
+# by the object up the calls that handles it
+NOT_BROWSERS = ("InternalTransport", "MQTTClient")
+
+
+def _came_by(action: str) -> Tuple[Optional[Any], bool]:
+    """How a request came to the endpoint Moonraker is calling: the HTTP
+    request (tornado's, with its headers) and whether it came one of the
+    NOT_BROWSERS ways. Moonraker hands an endpoint the arguments only, so
+    both are looked for up the calls that led here (the same in every
+    Moonraker from 2021 on: tests/test_security.py). (None, False): its
+    websocket or Unix socket, or not to be found."""
+    inside = False
     try:
         frame = sys._getframe(1)
-        for _ in range(16):
+        for _ in range(64):
             frame = frame.f_back        # type: ignore[assignment]
             if frame is None:
-                return None
-            req = getattr(frame.f_locals.get("self"), "request", None)
+                break
+            owner = frame.f_locals.get("self")
+            if type(owner).__name__ in NOT_BROWSERS:
+                inside = True
+            req = getattr(owner, "request", None)
             if req is not None and hasattr(req, "headers") \
                     and hasattr(req, "method"):
-                # (a websocket's own request is the GET that opened it)
-                return req if str(req.method).upper() == action else None
+                # (a websocket's own request is the GET that opened it;
+                # Moonraker checks where that is from itself)
+                if str(req.method).upper() == "GET" != action:
+                    return None, inside
+                return req, False
     except Exception:
-        return None
-    return None
+        return None, False
+    return None, inside
 
 
 def allowed(web_request: Any) -> bool:
     """Whether Moonraker's request may change something (on a printer).
     Takes the key out of its arguments."""
-    connection = getattr(web_request, "get_client_connection", None)
     try:
         action = str(web_request.get_action()).upper()
         args = web_request.get_args()
     except AttributeError:
-        connection = action = args = None
+        action, args = "", None
     key = args.pop(ARG, None) if isinstance(args, dict) else None
-    if connection is None:
-        # Not Moonraker's own request: a call from inside the program
+    if isinstance(web_request, Inside) or action in READS or has_key(key):
         return True
-    if action in READS or has_key(key):
-        return True
-    req = http_request(action)
+    req, inside = _came_by(action)
     if req is not None:
         return has_key(req.headers.get(HEADER)) or from_here(req.headers)
+    if inside:
+        return True
     # Not over HTTP as far as can be seen: Moonraker's websocket has a
-    # connection; without one it is HTTP all the same, and unseen
+    # connection; without one it is HTTP all the same, and unseen.
+    # (get_connection: its name before 2023)
+    connection = getattr(web_request, "get_client_connection", None) or \
+        getattr(web_request, "get_connection", None)
     try:
-        return connection() is not None
+        return connection is not None and connection() is not None
     except Exception:
         return False
 

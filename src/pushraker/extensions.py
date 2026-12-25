@@ -1014,7 +1014,11 @@ class Registry:
         for ext_id in todo:
             lines: List[str] = []
             try:
-                if self._install(ext_id, lines, missing=True):
+                # (or another printer's download, waited for, just
+                # brought it: this printer has to be picked again too)
+                if self._install(ext_id, lines, missing=True) or (
+                        self.installed(ext_id)
+                        and not self._stale.get(ext_id)):
                     done.append(ext_id)
             except Exception as e:
                 if self._stale.get(ext_id):

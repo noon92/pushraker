@@ -109,8 +109,9 @@ trust.
 
 If a third-party plugin replaces one of Pushraker's own (a fixed version
 someone shared, for example), you're asked first. It's then marked
-**Custom**, and Pushraker doesn't update it. Removing it brings
-Pushraker's own version back.
+**Custom**, and Pushraker doesn't update it. To bring Pushraker's own
+version back, press **Revert to Pushraker's release** in the plugin's
+**Settings**.
 
 To write your own, see [Writing a plugin](writing-plugins.md).
 

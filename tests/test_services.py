@@ -242,12 +242,14 @@ def made(d, prio="default", links=True):
     return st.row_url(v, "complete", prio, ENV)
 
 
-def go(kind, prio="default", pic=None, body=None, title="U1 <50%>", **more):
+def go(kind, prio="default", pic=None, body=None, title="U1 <50%>",
+       keep=False, **more):
     """(sent, why) of one notification, its text made as the component
     makes it."""
     GOT.clear()
     SAID.clear()
-    servicesend._rooms.clear()
+    if not keep:
+        servicesend._rooms.clear()
     url = made(dest(kind, **more), prio)
     ap = apprise.Apprise()
     if not ap.add(url):
@@ -357,6 +359,18 @@ def t_send():
     check("...an older server: rooms.upload", ok and GOT[-1]["path"].endswith(
         "rooms.upload/RID1") and GOT[-1]["file"][2] == DATA
         and "line 2" in GOT[-1]["form"]["msg"], GOT[-1])
+    go("rocketchat")
+    ODD[("POST", "/api/v1/chat.postMessage")] = (400, {
+        "success": False, "error": "[invalid-channel]",
+        "errorType": "invalid-channel"})
+    ok, why = go("rocketchat", keep=True)
+    ODD.clear()
+    asked = [g["path"] for g in GOT if "rooms.info" in g["path"]]
+    check("...a channel deleted and made again: its old room is refused",
+          not ok and not asked, (why, asked))
+    ok, why = go("rocketchat", keep=True)
+    check("...then its new room is asked for", ok and any(
+        "rooms.info" in g["path"] for g in GOT), why)
     go("rocketchat", service_channel="@robin")
     check("...a direct message", GOT[-1]["json"]["roomId"] == "DM1")
     go("rocketchat", service_channel="https://r.example.com/channel/printer"

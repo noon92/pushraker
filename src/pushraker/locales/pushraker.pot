@@ -1674,7 +1674,7 @@ msgstr ""
 
 #. The ? beside the Notifications column of the table of printers and destinations.
 msgctxt "dest.js2.count.tip"
-msgid "How many of this printer's notifications go here. Add to all or remove from all of them at once; a new custom notification starts with the destinations on all of them."
+msgid "How many of this printer's notifications go here. Add to all or remove from all of them at once."
 msgstr ""
 
 #. The ? beside a printer's ntfy topic.
@@ -2910,7 +2910,7 @@ msgstr ""
 
 #. The ? beside the Channel column's heading.
 msgctxt "gen.js2.dest.channel.tip"
-msgid "Where this printer's notifications go on each destination: the ntfy topic, the email recipients, the Telegram chat, the Discord user."
+msgid "Where this printer's notifications go on each destination, for example the ntfy topic, the email recipients or the Telegram chat."
 msgstr ""
 
 #. A printer's General tab, under its address, when Telegram is a destination. {dot} is a period sign and {example} an example address. Web UI and Live Camera are buttons in a notification; Fill in is a button beside the address. Keep <b> and </b>.
@@ -3682,7 +3682,7 @@ msgstr ""
 
 #. Text of the window "Remove the macros?".
 msgctxt "gen.js1.macros.remove_text"
-msgid "Completed and cancelled prints no longer get a picture."
+msgid "Pictures of completed and cancelled prints are taken after the print head parks."
 msgstr ""
 
 #. Text of the window "Remove the macros?", its second sentence, when a Pushraker is installed on the printer itself too.
@@ -3747,7 +3747,7 @@ msgstr ""
 
 #. Text of the window "Add the macros?".
 msgctxt "gen.js1.macros.add_text"
-msgid "Completed and cancelled prints get a picture. Printer may restart."
+msgid "For a picture before the print head parks. Printer may restart."
 msgstr ""
 
 #. Button of the window "Add the macros?".
@@ -3872,7 +3872,7 @@ msgstr ""
 
 #. The ? beside a printer's name. {name} is the printer's name; the quoted title is an example.
 msgctxt "gen.js2.name.tip"
-msgid "Shown by default in every title, e.g. \"✅ {name} complete\"."
+msgid "Shown by default in every title, e.g. \"✅ {name} print complete\"."
 msgstr ""
 
 #. In place of {name} in that example, when the printer has no name.
@@ -4530,9 +4530,9 @@ msgctxt "edit.js1.set.button_hint"
 msgid "what it opens"
 msgstr ""
 
-#. Notification editor, the list of objects: the ? tooltip beside "button1". ui, camera, error, spoolman, mmu and none are typed as they are: don't translate them. {number}: 1, 2 or 3.
+#. Notification editor, the list of objects: the ? tooltip beside "button1". ui, camera, error, spoolman, mmu, mute and none are typed as they are: don't translate them. {number}: 1, 2 or 3.
 msgctxt "edit.js1.set.button"
-msgid "What button {number} opens: ui, camera, error, spoolman, mmu, none, or a custom button's name."
+msgid "What button {number} opens: ui, camera, error, spoolman, mmu, mute, none, or a custom button's name."
 msgstr ""
 
 #. Notification editor, the list of objects: small text beside "timezone". ETA: when the print will be done.
@@ -14065,6 +14065,16 @@ msgstr ""
 #. Pushraker › About, after Update: why the new version isn't there. {why} is a program's own message, in English.
 msgctxt "srv.upd.failed"
 msgid "Not updated to {version}: {why}"
+msgstr ""
+
+#. The start of a Pushraker error, after an update of Pushraker that didn't work; ": " and the reason follow. {current} is the version before, which runs again.
+msgctxt "srv.upd.back"
+msgid "The update to {version} didn't work, so {current} is back"
+msgstr ""
+
+#. As srv.upd.back, when the update was a security update.
+msgctxt "srv.upd.back.security"
+msgid "The security update to {version} didn't work, so {current} is back"
 msgstr ""
 
 #. An error while Pushraker checks for or installs its own update: pip is the program that installs it.

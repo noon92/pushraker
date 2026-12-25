@@ -23,15 +23,16 @@ Then add the printer, under **Add a printer** on Pushraker's
 **Printers** tab:
 
 1. Press **Scan** and choose the printer under **Found printers…**. If
-   it isn't found, type the printer's **IP address** and choose its
-   model under **Printer harness**.
+   it isn't found, choose **Manually enter IP address**, type the
+   printer's IP address and press **Test**. Pushraker reads the model
+   and the serial number from the printer.
 2. Enter the printer's **Access code**. Pushraker needs the code to
    read the printer over your network. On the printer's screen, the
    code is under **Settings › Network** (on the X1, under **Settings ›
-   LAN Only**). The **Serial number** is filled in by itself when the
-   printer is found. If you typed the IP address, enter the serial
-   number too. It is on the printer's screen under **Settings ›
-   Device**, on the printer's label, and in Bambu Studio's device list.
+   LAN Only**). The **Serial number** is filled in by itself. If it is
+   empty, enter it: the number is on the printer's screen under
+   **Settings › Device**, on the printer's label, and in Bambu Studio's
+   device list.
 3. Press **Add printer**, then **Save & Apply**.
 
 You don't need to turn on the printer's LAN Only mode. Pushraker only

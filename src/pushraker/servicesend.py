@@ -396,6 +396,17 @@ def _rocketchat(job: Job) -> None:
         if not room:
             raise Fail("channel", 400)
         _rooms[known] = room
+    try:
+        _rocket_post(job, ask, room, thread)
+    except Fail:
+        # (deleted, and perhaps made again under its name: asked for anew
+        # next time)
+        _rooms.pop(known, None)
+        raise
+
+
+def _rocket_post(job: Job, ask: Callable[..., Dict[str, Any]], room: str,
+                 thread: str) -> None:
     msg = {"tmid": thread} if thread else {}
     text = _headed(job, "*")
     if not job.picture:
