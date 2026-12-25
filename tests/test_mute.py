@@ -276,13 +276,153 @@ async def test_mute_print():
     c2._mute_set(True)
     server3, c3 = tp.make({}, {r: [("ntfy", ntfy, False)] for r in ROWS})
     tp.STATE["print_stats"] = tp.ps("printing", total_duration=5.)
-    mm.save(path, dict(c2._mute, start=c2._mute["start"] - 7200))
-    c3._mute = mm.load(path)
+    c3._print["start"] -= 7200
     await server3.handlers["server:klippy_ready"]()
     check("another print of the same file isn't the muted one",
           not c3._mute["muted"] and c3._mute["key"] != c2._mute["key"],
           c3._mute)
     forget()
+
+
+async def test_power_loss():
+    print("Mute this print over a power loss, and an answer that is lost")
+    for muted in (True, False):
+        tp.reset_world()
+        forget()
+        log = []
+        ntfy = tp.FakeService(log, "ntfy")
+        rows = {r: [("ntfy", ntfy, False)] for r in ROWS}
+        server, c = tp.make({}, rows)
+        await tp.start_job(server)
+        await asyncio.sleep(0.3)
+        key = c._mute["key"]
+        c._mute_set(muted)
+        await c.close()
+        log.clear()
+        # The printer comes back with nothing printing; then the U1 goes
+        # on with the print, as a new job part-way into the file
+        server, c = tp.make({}, rows)
+        tp.STATE["print_stats"] = tp.ps("standby", "")
+        await server.handlers["server:klippy_ready"]()
+        check("nothing prints now: the link is good for nothing",
+              c._mute_for(key) is None)
+        c.printer.power_loss_env_paths = ["/nonexistent"]
+        tp.STATE["print_stats"] = tp.ps("printing", print_duration=4000)
+        tp.STATE["virtual_sdcard"] = {"file_position": 6000,
+                                      "progress": 0.5}
+        await server.handlers["job_state:state_changed"](
+            JobEvent.STARTED, {}, tp.STATE["print_stats"])
+        await asyncio.sleep(0.3)
+        await c._send("progress_50", "U1 50%", "half")
+        await asyncio.sleep(0.2)
+        check("resumed after a power loss: " + (
+            "still muted, the same link" if muted else
+            "not muted, the same link"),
+            c._mute["key"] == key and c._mute_for(key) is not None
+            and bool(log) is not muted, (titles(log), c._mute))
+        # The next print is another one
+        await server.handlers["job_state:state_changed"](
+            JobEvent.COMPLETE, {}, tp.ps("complete"))
+        tp.STATE["print_stats"] = tp.ps("printing", print_duration=4000)
+        await server.handlers["job_state:state_changed"](
+            JobEvent.STARTED, {}, tp.STATE["print_stats"])
+        check("...once its end was seen, nothing goes on with it",
+              c._mute["key"] != key and not c._mute["muted"], c._mute)
+        # Moonraker restarts, and Klipper's first answer doesn't come
+        c._mute_set(True)
+        key = c._mute["key"]
+        await c.close()
+        server, c = tp.make({}, rows)
+        c._onemsg_load()
+        c._onemsgs.append({"file": "Benchy.gcode", "print": c._print["id"],
+                           "at": 0, "end": "", "sent": {}, "back": True})
+        real = tp.Klippy.subscribe_objects
+
+        async def lost(self, *a, **kw):
+            raise RuntimeError("Klippy Request Timed Out")
+        tp.Klippy.subscribe_objects = lost
+        try:
+            await server.handlers["server:klippy_ready"]()
+        finally:
+            tp.Klippy.subscribe_objects = real
+        check("no answer: the mute and the Progress message aren't ended",
+              c._mute["key"] == key and c._mute["muted"]
+              and not c._mute["ended"] and not c._onemsgs[-1]["end"],
+              (c._mute, c._onemsgs))
+        await c.close()
+    forget()
+
+
+async def test_repeats():
+    print("A repeat isn't the next print's")
+    tp.reset_world()
+    forget()
+    server, c = tp.make({}, {"paused": [("ntfy", tp.FakeService(
+        [], "ntfy"), False)]})
+    c._remind_every = lambda key: 3600.
+    await tp.start_job(server)
+    c._status["print_stats"].update(tp.ps("paused"))
+    got = {"print_stats": tp.ps("paused"),
+           "virtual_sdcard": {"file_position": 1500}}
+    c._remind_begin("paused", "U1 paused", "x", "", {})
+    first = c._remind
+    on = c._remind_on(first, got), c._remind_on(first, got)
+    # The same file again, paused at the same place, while the connection
+    # was gone
+    c._print_join(dict(tp.ps("paused")), True)
+    check("the same file paused at the same place in another print: over",
+          on == (True, True) and c._remind_on(first, got) is False, on)
+    first["since"] -= 9999
+    c._remind_begin("paused", "U1 paused", "x", "", {})
+    check("...and that one's pause counts from its own start",
+          c._remind["since"] > first["since"] + 9000, c._remind)
+    c._remind_over()
+    await c.close()
+
+
+def test_which_print():
+    print("Which print it is")
+    wp = pn.whichprint
+
+    def said(kept, **now):
+        base = {"file": "A", "ids": {}, "start": None, "total": None,
+                "pct": None, "running": True}
+        return wp.same(dict(base, **dict({"over": False}, **kept)),
+                       dict(base, **now))
+    check("another file, or its end was seen: another print",
+          said({"file": "B"}) is False and said({"over": True}) is False
+          and said({"over": True}, running=False) is not False)
+    check("the job history's id decides, whatever else is said",
+          said({"ids": {"job": "1"}, "pct": 60.}, ids={"job": "1"},
+               pct=1.) is True
+          and said({"ids": {"job": "1"}}, ids={"job": "2"}) is False)
+    check("begun later: another; a clock set back says nothing",
+          said({"start": 1e9}, start=1e9 + 7200) is False
+          and said({"start": 1e9}, start=1e9 + 60) is None
+          and said({"start": 1e9}, start=1e9 - 7200) is None)
+    check("less far than it was: another, although its ids are the same "
+          "(some programs send constant ones)",
+          said({"pct": 60.}, pct=10.) is False
+          and said({"pct": 60., "ids": {"task_id": "1"}},
+                   ids={"task_id": "1"}, pct=10.) is False
+          and said({"pct": 60., "ids": {"task_id": "1"}},
+                   ids={"task_id": "1"}, pct=60.) is True)
+    check("nothing said against it: None", said({"pct": 60.}, pct=61.)
+          is None and said({}) is None)
+    path = os.path.join(tp.WORK, "data", "pushraker", "print.json")
+    rec = wp.new({"file": "A", "ids": {"task_id": "1", "_job": "7"},
+                  "start": 5., "total": None, "pct": 3.})
+    wp.save(path, rec)
+    check("kept in a file, without this run's own count",
+          wp.load(path) == dict(rec, ids={"task_id": "1"}), wp.load(path))
+    for bad in ("", "{", "[]", '{"id": 5}', '{"id": "x", "file": "A", '
+                '"ids": [], "start": "soon"}'):
+        with open(path, "w") as f:
+            f.write(bad)
+        if wp.load(path) is not None:
+            check("a damaged file: as if there were none", False, bad)
+    wp.save(path, None)
+    check("forgotten", wp.load(path) is None and not os.path.exists(path))
 
 
 async def test_mute_unmuted_end():
@@ -337,7 +477,7 @@ async def test_endpoints():
           .startswith("409"))
     tp.STATE["print_stats"] = tp.ps("printing")
     c._status["print_stats"].update(tp.STATE["print_stats"])
-    c._mute_new("Benchy.gcode")
+    c._print_begin(tp.STATE["print_stats"])
     key = c._mute["key"]
     c.settings["printer_url"] = "http://u1.home/"
     c.env.mute_url = c._mute_url()

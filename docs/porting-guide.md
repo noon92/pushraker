@@ -829,7 +829,11 @@ What every Bambu printer has is the connector's `BambuPrinter`
 (`harnesses/bambu/printer.py`): `klipper = False` (the page leaves out
 macros, the Klipper console, the Mainsail link and HelixScreen),
 `mmu_units()` (the AMS), `pause_reason()`, `fault_there()` (whether a
-fault is still reported: Repeat until dealt with ends when it isn't), `fault_row()` (an AMS spool
+fault is still reported: Repeat until dealt with ends when it isn't),
+`print_ids()` (the printer's own ids for its print: whether it is still the
+same print after a restart, `pushraker/whichprint.py`),
+`print_time_known()` (False for a print seen only in part: its print time
+isn't told), `fault_row()` (an AMS spool
 taken over), `own_spools()` (what the AMS says is left, for Not enough
 filament and Spool running low: `spools.py`, the shape in
 `printers.Printer`) and `spool_notes()` (what the two need, for their rows
