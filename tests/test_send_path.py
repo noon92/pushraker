@@ -561,8 +561,9 @@ async def test_timelapse():
                                  repeat="job_pause")]
     edits = []
 
-    async def edit(rec, picture=True, paused=None):
-        edits.append(paused)
+    async def edit(rec, picture=True, paused=None, pictured=False):
+        if not pictured:        # (the picture, after the text)
+            edits.append(paused)
     c._onemsg_update = edit
     c.rows["progress_live"] = c.rows["paused"]
     await tp.start_job(server)

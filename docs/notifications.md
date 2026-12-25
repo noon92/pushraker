@@ -151,8 +151,9 @@ number of days in front, for example "~+1d 02:45".
   Your other destinations still get a notification at each percentage.
 - Your phone alerts you when the message is first sent. Discord and
   Telegram change a message without a sound and without a new alert.
-- When the print pauses, resumes or ends, the message says so at once, and
-  its last picture stays. **Print paused**, **Print complete** and the
+- When the print pauses or resumes, the message says so at once, and a new
+  picture follows as soon as the camera has taken it. When the print ends,
+  the message says so at once, and its last picture stays. **Print paused**, **Print complete** and the
   others are still sent as notifications of their own.
 - If you delete the message, Pushraker sends no other for that print. If
   you send Progress to another chat or channel during a print, a new message
@@ -165,9 +166,11 @@ number of days in front, for example "~+1d 02:45".
   begun. A message that is already there still changes, without a sound.
 - **At most one every** in the notification's editor makes the updates
   less frequent if it is longer than 5 minutes.
-- With [Turn on light for pictures](guide.md#turn-on-light-for-pictures)
-  on, the picture changes every 30 minutes, so that the light doesn't go on
-  every 5 minutes. The text still changes every 5 minutes.
+- The picture is a new one with every update. With
+  [Turn on light for pictures](guide.md#turn-on-light-for-pictures) on, the
+  printer's light goes on for each picture and goes back to how it was
+  after it. If the camera takes longer than a minute, the message is
+  updated without a new picture.
 
 ### Status report
 
