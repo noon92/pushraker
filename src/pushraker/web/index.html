@@ -465,7 +465,6 @@
     #mr-modal .mr-f { margin-bottom: 14px; }
     #mr-modal .mr-num { display: flex; gap: 8px; align-items: center; font-size: 13px; }
     #mr-modal .mr-num input { width: 100px; }
-    #mr-modal .mr-num select { width: auto; }
     #mr-modal #mr-name { width: 100%; }
     .nt-hook-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .nt-hook-add .nt-input { width: 170px; }
@@ -1685,8 +1684,7 @@
     <div class="pr-modal-box">
         <h3 id="mr-title"></h3>
         <div class="mr-f"><label for="mr-name">[[t:gen.maint.name]]</label><input class="nt-input" id="mr-name" autocomplete="off"></div>
-        <div class="mr-f"><label for="mr-every">[[t:gen.maint.every]]</label><div class="mr-num"><input class="nt-input" id="mr-every" type="number" min="1" inputmode="numeric"><select class="nt-input" id="mr-unit" aria-label="[[t:gen.maint.unit]]"><option value="hours">[[t:gen.maint.unit.hours]]</option><option value="days">[[t:gen.maint.unit.days]]</option></select></div></div>
-        <div class="mr-f"><label for="mr-used">[[t:gen.maint.used]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.maint.used.tip]]" aria-label="[[t:gen.maint.used.about]]">?</button></label><div class="mr-num"><input class="nt-input" id="mr-used" type="number" min="0" inputmode="numeric"><span id="mr-used-unit"></span></div></div>
+        <div class="mr-f"><label for="mr-every">[[t:gen.maint.every]]</label><div class="mr-num"><input class="nt-input" id="mr-every" type="number" min="1" inputmode="numeric"><span>[[t:gen.maint.unit.hours]]</span></div></div>
         <div class="mr-msg" id="mr-err" hidden></div>
         <div class="pr-buttons">
             <button type="button" class="btn btn-save" id="mr-ok"></button>
@@ -2494,13 +2492,12 @@ window.Restore = {
     // ---- maintenance reminders (General) ----
     // The user's own list. _new, _chg, _gone: added, changed or deleted
     // here and not saved. Done and Undo happen at once (/maintenance);
-    // the counts are the server's (meta.maintenance). A count typed in
-    // Edit is a new id: the server starts that one at what was typed
+    // the counts are the server's (meta.maintenance)
     let reminders = [];
-    const mrKept = () => reminders.filter(x => !x._gone).map(x => ({ id: x.id, name: x.name, every: x.every, unit: x.unit, used: x.used }));
+    const mrKept = () => reminders.filter(x => !x._gone).map(x => ({ id: x.id, name: x.name, every: x.every, used: x.used }));
     const mrStat = x => ((state && state.meta.maintenance) || {})[x.id];
     const mrCount = x => { const st = mrStat(x); return st ? st.count : x.used; };
-    const mrLimits = () => (state && state.meta.reminders) || { max: 50, name_max: 60, every_max: { hours: 100000, days: 3650 } };
+    const mrLimits = () => (state && state.meta.reminders) || { max: 50, name_max: 60, every_max: 100000 };
     const mrSay = (id, t) => { el(id).textContent = t || ''; el(id).hidden = !t; };
     function mrDone(at) {
         const d = new Date(at * 1000), now = new Date();
@@ -2510,7 +2507,7 @@ window.Restore = {
     function mrRender() {
         el('mr-list').innerHTML = reminders.map((x, i) => {
             const st = mrStat(x), count = mrCount(x), due = count >= x.every && !x._gone;
-            const words = x.unit === 'days' ? T('gen.maint.of_days', { count, n: x.every }) : T('gen.maint.of_hours', { count, n: x.every });
+            const words = T('gen.maint.of_hours', { count, n: x.every });
             // Undo stays a week: the wrong one can be noticed days later
             const undo = st && st.undo && Date.now() / 1000 - st.done < 7 * 86400;
             const tag = x._gone ? T('gen.maint.tag_gone') : x._new ? T('gen.maint.tag_new') : x._chg ? T('gen.maint.tag_chg') : '';
@@ -2546,9 +2543,6 @@ window.Restore = {
         if (of === state) mrRender();       // (another printer's page may be open by now)
     }
     let mrEditing = null;
-    function mrUnits() {
-        el('mr-used-unit').textContent = el('mr-unit').selectedOptions[0].textContent;
-    }
     function mrOpen(x) {
         mrEditing = x || null;
         el('mr-title').textContent = x ? T('gen.maint.edit_title') : T('gen.maint.add_title');
@@ -2556,11 +2550,8 @@ window.Restore = {
         el('mr-name').maxLength = mrLimits().name_max;
         el('mr-name').value = x ? x.name : '';
         el('mr-every').value = x ? x.every : '';
-        el('mr-unit').value = x ? x.unit : 'hours';
-        el('mr-used').value = el('mr-used').dataset.was = x ? mrCount(x) : 0;
-        ['mr-name', 'mr-every', 'mr-used'].forEach(id => el(id).classList.remove('nt-bad'));
+        ['mr-name', 'mr-every'].forEach(id => el(id).classList.remove('nt-bad'));
         mrSay('mr-err', '');
-        mrUnits();
         el('mr-modal').classList.add('open');
         document.addEventListener('keydown', mrKey);
         el('mr-name').focus();
@@ -2575,25 +2566,23 @@ window.Restore = {
         else if (e.key === 'Enter' && e.target.closest && e.target.closest('#mr-modal input')) { e.preventDefault(); mrOk(); }
     };
     function mrOk() {
-        const unit = el('mr-unit').value, most = mrLimits().every_max[unit];
+        const most = mrLimits().every_max;
         const name = el('mr-name').value.trim().replace(/\s+/g, ' ');
-        const num = (id, least) => { const v = el(id).value.trim(); const n = /^\d+$/.test(v) ? Number(v) : NaN; return n >= least && n <= most ? n : NaN; };
-        const every = num('mr-every', 1), used = num('mr-used', 0);
+        const typed = el('mr-every').value.trim(), n = /^\d+$/.test(typed) ? Number(typed) : NaN;
+        const every = n >= 1 && n <= most ? n : NaN;
         el('mr-name').classList.toggle('nt-bad', !name);
         el('mr-every').classList.toggle('nt-bad', isNaN(every));
-        el('mr-used').classList.toggle('nt-bad', isNaN(used));
-        if (!name || isNaN(every) || isNaN(used)) {
-            mrSay('mr-err', !name ? T('gen.maint.need_name') : T('gen.maint.need_number', { least: isNaN(every) ? 1 : 0, most }));
-            el(!name ? 'mr-name' : isNaN(every) ? 'mr-every' : 'mr-used').focus();
+        if (!name || isNaN(every)) {
+            mrSay('mr-err', !name ? T('gen.maint.need_name') : T('gen.maint.need_number', { least: 1, most }));
+            el(!name ? 'mr-name' : 'mr-every').focus();
             return;
         }
         const x = mrEditing;
         const id = () => [...crypto.getRandomValues(new Uint8Array(4))].map(n => n.toString(16).padStart(2, '0')).join('');
-        if (!x) reminders.push({ id: id(), name, every, unit, used, _new: true });
+        if (!x) reminders.push({ id: id(), name, every, used: 0, _new: true });
         else {
-            if (unit !== x.unit || el('mr-used').value.trim() !== el('mr-used').dataset.was) Object.assign(x, { id: x._new ? x.id : id(), used });
-            if (x.name !== name || x.every !== every || x.unit !== unit || !mrStat(x)) x._chg = true;
-            Object.assign(x, { name, every, unit });
+            if (x.name !== name || x.every !== every) x._chg = true;
+            Object.assign(x, { name, every });
         }
         mrClose();
         mrRender();
@@ -2602,7 +2591,6 @@ window.Restore = {
     el('mr-add').onclick = () => mrOpen(null);
     el('mr-ok').onclick = mrOk;
     el('mr-cancel').onclick = mrClose;
-    el('mr-unit').onchange = mrUnits;
     el('mr-row-link').onclick = e => { e.preventDefault(); goToRow('maintenance'); };
     // From a notification's Maintenance button (#maintenance=<ids>): the
     // list, the ones it was about glowing. It only shows them: an app that
@@ -4196,7 +4184,7 @@ window.Restore = {
         'event.issues': ['label', 'extruder', 'name', 'spool_id', 'status', 'grams_left', 'grams_full', 'grams_needed', 'enough', 'refill', 'refill_exact', 'backups', 'together.grams', 'together.status', 'together.unknown', 'quad_replenish.on', 'quad_replenish.where', 'blockers'],
         'event.drivers': ['name', 'temperature', 'hot'],
         'event.next': ['label', 'slot', 'name'],
-        'event.tasks': ['name', 'count', 'every', 'unit'],
+        'event.tasks': ['name', 'count', 'every'],
         'event.updates': ['name', 'text', 'version', 'remote', 'kind'],
         'event.problems': ['name', 'text', 'why', 'version', 'remote', 'kind'],
         '.backups': ['label', 'ace', 'extruder', 'slot', 'name', 'spool_id', 'grams_left', 'grams_full', 'also_needed', 'exact'],

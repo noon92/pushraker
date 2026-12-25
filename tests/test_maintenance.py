@@ -96,10 +96,8 @@ class Printer:
                 self.stats["state"] in ("printing", "paused"))
 
 
-GREASE = {"id": "grease01", "name": "Grease", "every": 300, "unit": "hours",
-          "used": 0}
-FANS = {"id": "fans0001", "name": "Fans", "every": 90, "unit": "days",
-        "used": 0}
+GREASE = {"id": "grease01", "name": "Grease", "every": 300, "used": 0}
+FANS = {"id": "fans0001", "name": "Fans", "every": 900, "used": 0}
 
 
 def world(name="c.json"):
@@ -329,42 +327,48 @@ def run_reminder_tests():
     clock, p, path = world()
     c = mt.Counter(path)
     late = dict(GREASE, id="late0001", used=120)
-    c.follow([GREASE, late, dict(FANS, used=89)])
-    fans = dict(FANS, used=89)
-    check("hours and days already on the count",
-          (c.count(GREASE), c.count(late), c.count(fans)) == (0, 120, 89))
-    clock.go(86400)
-    check("days count by the calendar, hours by the prints",
-          (c.count(GREASE), c.count(fans)) == (0, 90)
-          and c.due(fans) and not c.due(late))
-    check("due: told, then not again for a week",
-          c.to_tell([GREASE, late, fans]) == [fans]
-          and (c.told([fans]), c.to_tell([fans]))[1] == []
-          and (clock.go(6.9 * 86400), c.to_tell([fans]))[1] == []
-          and (clock.go(.2 * 86400), c.to_tell([fans]))[1] == [fans])
-    c.told([fans])
-    c.total += 200 * 3600
-    c.done("late0001")
-    c.done("fans0001")
-    check("Done: its count starts over, the others' go on",
-          (c.count(late), c.count(fans), c.count(GREASE)) == (0, 0, 200))
+    both = [GREASE, late]
+    c.follow(both)
+    check("a count restored from a backup goes on from there",
+          (c.count(GREASE), c.count(late)) == (0, 120))
+    clock.go(400 * 86400)
+    check("only prints count, not the time that passes",
+          (c.count(GREASE), c.count(late)) == (0, 120))
+    c.total += 180 * 3600
+    check("due: told once", c.to_tell(both) == [late]
+          and (c.told([late]), c.to_tell(both))[1] == [])
+    clock.go(60 * 86400)
     c.total += 3600
-    clock.go(3600)
+    c.save()
+    c = mt.Counter(path)
+    c.follow(both)
+    check("...not again after a restart, however late",
+          c.to_tell(both) == [] and c.due(late))
+    more = dict(late, every=320)
+    c.follow([GREASE, more])
+    c.total += 19 * 3600
+    check("told, then given more hours: told again once those are printed",
+          c.to_tell([more]) == [more], c.marks)
+    c.told([more])
+    c.done("late0001")
+    check("Done: its count starts over, the others' go on",
+          (c.count(late), c.count(GREASE)) == (0, 200))
+    c.total += 3600
     c.save()
     c = mt.Counter(path)
     c.undo("late0001")
     check("Undo, after a restart too: the count from before, with what was "
           "printed since", c.count(late) == 321, c.count(late))
     check("...once", not c.undo("late0001") and c.count(late) == 321)
-    c.done("fans0001")
-    c.done("fans0001")
-    c.undo("fans0001")
+    check("...and it was told already", c.to_tell([late]) == [])
+    c.done("late0001")
+    c.done("late0001")
+    c.undo("late0001")
     check("Done pressed twice: Undo still brings back the count",
-          c.count(fans) == 0 or c.count(fans) >= 90, c.count(fans))
-    clock.now = 1e9
-    check("the clock not set yet: nothing is told",
-          c.to_tell([GREASE, late, fans]) == [])
-    clock.now = 1.81e9
+          c.count(late) == 321, c.count(late))
+    c.done("late0001")
+    c.total += 300 * 3600
+    check("due again after Done: told again", c.to_tell([late]) == [late])
     n = c.count(GREASE)
     c.follow([])
     c.follow([GREASE])
@@ -391,7 +395,7 @@ def run_settings_tests():
           all(refused(**k) for k in (
               {"name": " "}, {"name": "x" * 61}, {"every": None},
               {"every": 0}, {"every": "often"}, {"every": 1e999},
-              {"used": -1}, {"every": 100001})))
+              {"used": -1}, {"every": 100001}, {"every": 2.5e6})))
     by_hand = [{"name": "Belts", "every": 500}, {"name": "", "every": 1}]
     one = st.clean_reminders(by_hand)
     check("typed into the file: the same id each time, a wrong one left out",
@@ -481,10 +485,18 @@ async def run_component_tests():
     check("...the default text says the same, in pieces too", not bad, bad)
     await c._maint_check()
     check("...once", len(log) == 1)
-    c._maint.marks["late0001"]["told"] -= 8 * 86400
+    # Pushraker started again: the same settings, the file as it was left
+    c._maint = mt.Counter(c._maint.path)
+    c._maint_look = True
+    c._maint_follow()
     await c._maint_check()
-    check("a week later: only the one told a week ago",
-          len(log) == 2 and log[1]["body"] == "Belts: 300 of 300 hours", log)
+    check("...not again when Pushraker starts again", len(log) == 1, log)
+    c._ready_once = False
+    seen = c._maint.seen
+    await ep("POST", action="done", id="fans0001")
+    check("Done before the printer was read: what it printed meanwhile is "
+          "still to be counted", c._maint.seen == seen)
+    c._ready_once = True
 
     before = await ep()
     for how in ("done", "undo"):
@@ -576,7 +588,102 @@ async def run_component_tests():
             None, [], [])["reminders"]]
     check("restored on the same printer: with them", back() == [301, 300, 0])
     check("...on another printer: from 0", back(name="Other") == [0, 0, 0])
+    old = json.loads(json.dumps(file))
+    del old["settings"]["reminders"]
+    check("a backup from before there were reminders: the list here stays",
+          [i["name"] for i in c._restored(
+              c.settings, old, ["general"], None, None, None, None, [],
+              [])["reminders"]] == ["Grease", "Belts", "Fans"])
     await c.close()
+
+
+def run_upgrade_tests():
+    print("Settings from before there were reminders")
+    import configparser
+    s = st.defaults("U1")
+    s["enabled"] = True
+    s["destinations"] = [dict(st.new_destination("ntfy", "push"), id="d1",
+                              enabled=True)]
+    lines = "".join(st.section_lines(s))
+    cfg = configparser.RawConfigParser(strict=False)
+    cfg.read_string(lines)
+    sec = cfg["pushraker"]
+    for k in ("maintenance", "reminders"):
+        sec.pop(k, None)
+    got = st.parse_section(sec, st.defaults("U1"))
+    check("no reminders, and the other settings as they were",
+          got["reminders"] == [] and got["rows"]["error"]
+          == s["rows"]["error"], got["reminders"])
+    check("Maintenance due is on, to every destination",
+          st.row_to(dict(got, destinations=s["destinations"]),
+                    got["rows"]["maintenance"], "maintenance") == ["d1"],
+          got["rows"]["maintenance"])
+
+
+async def run_printers_tests():
+    """Standalone, two printers: each its own list and count."""
+    print("Several printers")
+    import time
+    import test_standalone as ts
+    from aiohttp.test_utils import TestClient, TestServer
+    from pushraker.standalone import host
+    mt.time = time
+    data = tempfile.mkdtemp(dir=WORK)
+    servers = []
+
+    async def up():
+        h = host.Host(data)
+        client = TestClient(TestServer(h.app()))
+        await client.start_server()
+        return h, client
+    h, client = await up()
+    for name in ("Alpha", "Beta"):
+        m = TestServer(ts.FakeMoonraker().app())
+        await m.start_server()
+        servers.append(m)
+        await ts.add_printer(client, address=f"127.0.0.1:{m.port}",
+                             name=name)
+
+    def comps(h):
+        return {(p.component.settings or {}).get("name"): p.component
+                for p in h.printers.values()}
+    a, b = (comps(h)[n] for n in ("Alpha", "Beta"))
+    for c in (a, b):
+        s = c.store.load()
+        s["reminders"] = [dict(GREASE)]       # (the same id on both)
+        c.store.save(s)
+        await c._reload("test")
+    a._maint.total += 7 * 3600
+    b._maint.total += 9 * 3600
+    for c in (a, b):
+        c._maint_save()
+    check("each has its own count, for the same job too",
+          [c._maint_view()["grease01"]["count"] for c in (a, b)] == [7, 9]
+          and a._maint.path != b._maint.path)
+    a._maint.done("grease01")
+    a._maint_save()
+    check("Done on one: the other's goes on",
+          [c._maint_view()["grease01"]["count"] for c in (a, b)] == [0, 9])
+    path, gone = b._maint.path, next(
+        p.id for p in h.printers.values() if p.component is a)
+    folder = os.path.dirname(a._maint.path)
+    await client.close()
+    h, client = await up()
+    for _ in range(100):
+        if len(comps(h)) == 2 and None not in comps(h) and all(
+                c._maint.on for c in comps(h).values()):
+            break
+        await asyncio.sleep(.1)
+    check("Pushraker started again: the lists and the counts are there",
+          {n: c._maint_view()["grease01"]["count"]
+           for n, c in comps(h).items()} == {"Alpha": 0, "Beta": 9})
+    await h.remove_printer(gone)
+    check("a printer removed: its count goes with it, the other's stays",
+          not os.path.exists(os.path.join(folder, "maintenance.json"))
+          and os.path.exists(path))
+    await client.close()
+    for m in servers:
+        await m.close()
 
 
 def main():
@@ -584,7 +691,9 @@ def main():
     run_random_tests()
     run_reminder_tests()
     run_settings_tests()
+    run_upgrade_tests()
     asyncio.run(run_component_tests())
+    asyncio.run(run_printers_tests())
     shutil.rmtree(WORK, ignore_errors=True)
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0

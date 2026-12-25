@@ -2501,7 +2501,7 @@ def everything_set():
         "system_channels": {"d1": "system", "d2": "c@example.com"},
         "plugin_links": {"afc": "http://10.0.0.9:7912"},
         "reminders": [{"id": "abcd1234", "name": "Grease", "every": 300,
-                       "unit": "hours", "used": 12}],
+                       "used": 12}],
         "custom": [dict(st.CUSTOM_DEFAULT, name="hot", when="1 > 0",
                         title="Hot", contents="Very", image="render",
                         camera="case", topic="own-topic", card=False,

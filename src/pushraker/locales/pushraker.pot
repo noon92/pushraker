@@ -3173,7 +3173,7 @@ msgstr ""
 
 #. The tooltip of the ? beside "Maintenance reminders". Maintenance due is the name of a notification, Done a button.
 msgctxt "gen.maint.tip"
-msgid "Your own list. When a job is due, Maintenance due is sent after the print, then once a week until you press Done."
+msgid "Your own list. When a job is due, Maintenance due is sent once, after the print. Done starts its count over."
 msgstr ""
 
 #. Read out by screen readers: the round ? button beside "Maintenance reminders".
@@ -3186,161 +3186,129 @@ msgctxt "gen.maint.guide"
 msgid "Guide"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): a button that opens a window to add one.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): a button that opens a window to add one.
 msgctxt "gen.maint.add"
 msgid "+ Add reminder"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): a link to the "Maintenance due" notification.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): a link to the "Maintenance due" notification.
 msgctxt "gen.maint.configure"
 msgid "Configure notification"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): the label of the box for the job's name.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): the label of the box for the job's name.
 msgctxt "gen.maint.name"
 msgid "Job"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): the label of a number and a list (hours of printing, days): how often the job is due.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): the label of a number: how often the job is due.
 msgctxt "gen.maint.every"
 msgid "Every"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): read out by screen readers: the list beside the number, hours of printing or days.
-msgctxt "gen.maint.unit"
-msgid "Hours of printing or days"
-msgstr ""
-
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): a choice in that list.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): after the number, in the window that adds one: "Every 300 hours of printing".
 msgctxt "gen.maint.unit.hours"
 msgid "hours of printing"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): a choice in that list.
-msgctxt "gen.maint.unit.days"
-msgid "days"
-msgstr ""
-
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): the label of a number: the hours printed, or days, since the job was last done.
-msgctxt "gen.maint.used"
-msgid "Since it was last done"
-msgstr ""
-
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): the tooltip of the ? beside "Since it was last done". 0 is what the box starts with.
-msgctxt "gen.maint.used.tip"
-msgid "For a job done a while ago: how much is on its count already. 0: the count starts now."
-msgstr ""
-
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): read out by screen readers: the round ? button beside "Since it was last done".
-msgctxt "gen.maint.used.about"
-msgid "About"
-msgstr ""
-
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): closes the window.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): closes the window.
 msgctxt "gen.maint.cancel"
 msgid "Cancel"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): the title of the window that adds one.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): the title of the window that adds one.
 msgctxt "gen.maint.add_title"
 msgid "Add maintenance reminder"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): the title of the window that changes one.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): the title of the window that changes one.
 msgctxt "gen.maint.edit_title"
 msgid "Edit maintenance reminder"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): the window's button when adding one.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): the window's button when adding one.
 msgctxt "gen.maint.add_ok"
 msgid "Add"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): the window's button when changing one.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): the window's button when changing one.
 msgctxt "gen.maint.change"
 msgid "Change"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): the window has no name for the job yet.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): the window has no name for the job yet.
 msgctxt "gen.maint.need_name"
 msgid "Enter a job"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): a number in the window isn't right. {least} and {most} are numbers.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): a number in the window isn't right. {least} and {most} are numbers.
 msgctxt "gen.maint.need_number"
 msgid "Enter a whole number from {least} to {most}"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): how much is on a job's count, "120 of 300 hours". {n} is how often the job is due.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): how much is on a job's count, "120 of 300 hours". {n} is how often the job is due.
 msgctxt "gen.maint.of_hours"
 msgid "{count} of {n} hour"
 msgid_plural "{count} of {n} hours"
 msgstr[0] ""
 msgstr[1] ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): how much is on a job's count, "12 of 90 days". {n} is how often the job is due.
-msgctxt "gen.maint.of_days"
-msgid "{count} of {n} day"
-msgid_plural "{count} of {n} days"
-msgstr[0] ""
-msgstr[1] ""
-
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): a job that is due. {count} is "312 of 300 hours".
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): a job that is due. {count} is "312 of 300 hours".
 msgctxt "gen.maint.due"
 msgid "Due: {count}"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): a button: the job was done, so its count starts over.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): a button: the job was done, so its count starts over.
 msgctxt "gen.maint.done"
 msgid "Done"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): when the job was last done.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): when the job was last done.
 msgctxt "gen.maint.done_today"
 msgid "Done today"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): when the job was last done. {date} is a date (3 Dec).
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): when the job was last done. {date} is a date (3 Dec).
 msgctxt "gen.maint.done_on"
 msgid "Done {date}"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): a button beside "Done today": the count goes back to what it was.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): a button beside "Done today": the count goes back to what it was.
 msgctxt "gen.maint.undo_done"
 msgid "Undo"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): a button on one that is to be removed: it stays.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): a button on one that is to be removed: it stays.
 msgctxt "gen.maint.undo"
 msgid "Undo"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): a button on each one.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): a button on each one.
 msgctxt "gen.maint.edit"
 msgid "Edit"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): read out by screen readers: the ✕ on each one. {name} is the job.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): read out by screen readers: the ✕ on each one. {name} is the job.
 msgctxt "gen.maint.delete"
 msgid "Delete {name}"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): beside one added and not saved yet.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): beside one added and not saved yet.
 msgctxt "gen.maint.tag_new"
 msgid "Added when you save"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): beside one changed and not saved yet.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): beside one changed and not saved yet.
 msgctxt "gen.maint.tag_chg"
 msgid "Changed when you save"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): beside one deleted and not saved yet.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): beside one deleted and not saved yet.
 msgctxt "gen.maint.tag_gone"
 msgid "Removed when you save"
 msgstr ""
 
-#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing or days): Done or Undo didn't work. {name} is the job, {error} why.
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): Done or Undo didn't work. {name} is the job, {error} why.
 msgctxt "gen.maint.failed"
 msgid "{name}: not changed ({error})"
 msgstr ""
@@ -10807,22 +10775,10 @@ msgctxt "srv.tpl.maintenance.hours"
 msgid "{task}: {count} of {every_hours}"
 msgstr ""
 
-#. Default text of the notification "Maintenance due": one line a job: "Clean the fans: 90 of 90 days". {every_days} is "90 days".
-msgctxt "srv.tpl.maintenance.days"
-msgid "{task}: {count} of {every_days}"
-msgstr ""
-
 #. Default text of the notification "Maintenance due": {every_hours} in "{task}: {count} of {every_hours}".
 msgctxt "srv.tpl.maintenance.every_hours"
 msgid "{n} hour"
 msgid_plural "{n} hours"
-msgstr[0] ""
-msgstr[1] ""
-
-#. Default text of the notification "Maintenance due": {every_days} in "{task}: {count} of {every_days}".
-msgctxt "srv.tpl.maintenance.every_days"
-msgid "{n} day"
-msgid_plural "{n} days"
 msgstr[0] ""
 msgstr[1] ""
 

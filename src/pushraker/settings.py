@@ -120,7 +120,7 @@ ROWS = [
     ("klipper_restart", "Firmware restarted", "🔄", False, "default", None,
      "printer", False),
     # The user's own list of jobs (General › Maintenance reminders), one of
-    # them due: after the print, once a week while it is
+    # them due: told once, after the print
     ("maintenance", "Maintenance due", "🔧", True, "default", None,
      "printer", False),
     # Moonraker's update manager, checked at update_times on update_days:
@@ -982,8 +982,9 @@ def _defaults(name: str) -> Dict[str, Any]:
         # the default: {key: {title, contents, image, camera, remaining}}.
         # What isn't here follows the default, also after an upgrade.
         "templates": {},
-        # Maintenance reminders, the user's own list: {id, name, every,
-        # unit (hours, days), used (counted when it was put on the list)}.
+        # Maintenance reminders, the user's own list: {id, name, every
+        # (print hours), used (counted when it was put on the list: a
+        # backup's)}.
         # What is counted since is in maintenance.json (maintenance.py)
         "reminders": [],
         # Notifications of the user's own: [pushraker custom <name>]
@@ -1525,10 +1526,10 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
         lines.append("plugin_links: " + json.dumps(
             s["plugin_links"], ensure_ascii=False))
     if s.get("reminders"):
-        lines.append("# Maintenance reminders: every so many print hours, or "
-                     "days (unit); used: how many")
-        lines.append("# were on the count when it was added. A new id "
-                     "starts a new count")
+        lines.append("# Maintenance reminders: every so many print hours; "
+                     "used: how many were on the")
+        lines.append("# count when it was added. A new id starts a new "
+                     "count")
         lines.append("reminders: " + json.dumps(
             s["reminders"], ensure_ascii=False))
     lines.append("# Templates (Jinja; \\n for a line break) and images, "
@@ -4232,10 +4233,7 @@ def clean_reminders(raw: Any, strict: bool = False
                 raise ConfigError(i18n.t("srv.set.reminder.name",
                                          most=maintenance.NAME_MAX),
                                   "reminders")
-            unit = str(x.get("unit") or "hours")
-            if unit not in maintenance.UNITS:
-                raise ConfigError(i18n.t("srv.set.invalid_request"))
-            most = maintenance.EVERY_MAX[unit]
+            most = maintenance.EVERY_MAX
             try:
                 every, used = int(x.get("every") or 0), int(
                     x.get("used") or 0)
@@ -4255,12 +4253,12 @@ def clean_reminders(raw: Any, strict: bool = False
             n = 0
             while True:
                 ident = hashlib.sha256(
-                    f"{name}/{unit}/{n}".encode()).hexdigest()[:8]
+                    f"{name}/{n}".encode()).hexdigest()[:8]
                 if ident not in ids:
                     break
                 n += 1
         ids.add(ident)
-        out.append({"id": ident, "name": name, "every": every, "unit": unit,
+        out.append({"id": ident, "name": name, "every": every,
                     "used": used})
     if len(out) > maintenance.MAX:
         if strict:
