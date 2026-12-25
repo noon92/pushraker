@@ -915,24 +915,34 @@ async def test_jobs(bp, bambu, tmp):
         card["wait"] = 0.
 
         # Failed, then its error cleared on the printer's screen
+        # (what its start sends may take a while on a busy computer)
+        at = len(sent)
         await feed(.6, gcode_state="PREPARE", gcode_file="C.gcode.3mf",
                    subtask_name="C", **fresh)
         await feed(.2, gcode_state="RUNNING", layer_num=1, mc_percent=5)
+        await until(lambda: "started" in rids(at)
+                    and "layer_started" in rids(at))
         at = len(sent)
         await feed(1., gcode_state="FAILED", print_error=0x03008009)
+        await until(lambda: len(sent) > at)
         await feed(.6, print_error=0)
         check("a failed print, its error cleared afterwards: one Error",
               rids(at) == ["error"]
               and c.jobs[-1].status == "error", rids(at))
 
         # Paused for a fault, then failing with that same fault
+        at = len(sent)
         await feed(.6, gcode_state="PREPARE", gcode_file="D.gcode.3mf",
                    subtask_name="D", **fresh)
         await feed(.2, gcode_state="RUNNING", layer_num=2, mc_percent=6)
+        await until(lambda: "started" in rids(at)
+                    and "layer_started" in rids(at))
         at = len(sent)
         await feed(1., gcode_state="PAUSE", print_error=0x12008006)
+        await until(lambda: len(sent) > at)
         paused = rids(at)
         await feed(1., gcode_state="FAILED")
+        await until(lambda: len(sent) > at + 1)
         check("paused for a fault: one Error; ending with it: that the "
               "print ended is told too", paused == ["error"]
               and rids(at) == ["error", "error"]
