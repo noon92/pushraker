@@ -28,7 +28,7 @@ from urllib.parse import quote, unquote
 
 import requests
 
-from . import compat, i18n
+from . import answers, compat, i18n
 from .services import (CAUSES, LABELS, NO_PICTURE, RX_MM_LINK,
                        RX_ROCKET_LINK, SCHEMA, _md_escape, _slack_escape,
                        matrix_room, people, slack_channel)
@@ -95,10 +95,11 @@ def _call(method: str, url: str, headers: Optional[Dict[str, str]] = None,
           **kw: Any) -> requests.Response:
     """A request. Never sent on to another address: that would hand the
     token to it (or turn a POST into a GET)."""
-    r = requests.request(
-        method, url, headers=dict({"User-Agent": "pushraker"},
-                                  **(headers or {})),
-        timeout=TIMEOUT, allow_redirects=False, **kw)
+    with answers.limited():
+        r = requests.request(
+            method, url, headers=dict({"User-Agent": "pushraker"},
+                                      **(headers or {})),
+            timeout=TIMEOUT, allow_redirects=False, **kw)
     if 300 <= r.status_code < 400:
         raise Fail("moved")
     if r.status_code == 429:

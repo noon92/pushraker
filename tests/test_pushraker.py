@@ -351,6 +351,9 @@ class FakeServer:
     socket_connect_timeout = 1.
     socket_read_timeout = 1.
 
+    def send(self, *_args, **_kw):
+        return True
+
 
 class FakeService:
     """Apprise stand-in: records what was sent, fails the first `fail`

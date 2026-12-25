@@ -2774,7 +2774,7 @@ window.Restore = {
                 : '';
             const marks = meta.id === 'progress'
                 ? `<span class="nt-sub">${(state.meta.progress_marks || [25, 50, 75]).map(m =>
-                    `<label class="nt-pm"><input type="checkbox" id="nt-pm-${m}"${progressMarks().includes(m) ? ' checked' : ''} aria-label="${TH('stock.js1.progress.mark', { percent: m })}"><input class="nt-input nt-layer nt-deg" id="nt-pv-${m}" type="number" min="1" max="99" inputmode="numeric" value="${esc(progressValues()[m])}" aria-label="${TH('stock.js1.progress.percent')}"> %</label>`).join('')}</span>`
+                    `<label class="nt-pm"><input type="checkbox" id="nt-pm-${m}"${progressMarks().includes(m) ? ' checked' : ''} aria-label="${TH('stock.js1.progress.mark', { percent: m })}"><input class="nt-input nt-layer nt-deg" id="nt-pv-${m}" type="number" min="1" max="99" inputmode="numeric" value="${esc(progressValues()[m])}" aria-label="${TH('stock.js1.progress.percent')}"> %</label>`).join('')}</span><span class="nt-sub"><label><input type="checkbox" id="nt-progress-update"${state.progress_update ? ' checked' : ''}> ${TH('stock.js1.progress.update')}</label> ${infoButton(T('stock.js1.progress.update_tip'))}</span>`
                 : '';
             const report = meta.id === 'status_report'
                 ? `<span class="nt-sub">${slots(TH('stock.js1.report_every'), { minutes: `<input class="nt-input nt-layer nt-deg" id="nt-report-interval" type="number" min="5" max="720" inputmode="numeric" value="${esc(state.report_interval)}">` })}</span>`
@@ -7973,6 +7973,7 @@ window.Restore = {
                 ? (state.meta.progress_marks || [25, 50, 75]).filter(m => el('nt-pm-' + m) && el('nt-pm-' + m).checked).join(',')
                 : progressMarks().join(','),
             progress_values: el('nt-pv-25') ? [25, 50, 75].map(m => el('nt-pv-' + m).value.trim()).join(',') : (state.progress_values || '25,50,75'),
+            progress_update: el('nt-progress-update') ? el('nt-progress-update').checked : !!state.progress_update,
             // The printer's clock may be UTC: ETAs are shown in this browser's time zone
             timezone: el('nt-tz').value || 'browser',
             mainsail_link: el('nt-mainsail-link').value,
