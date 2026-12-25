@@ -21,6 +21,9 @@ read an answer. So:
   whatever was written against the endpoints, keep working.
 - Anything else is refused with 428; the page then reads the key again
   and repeats the request (Pushraker started again since: a new key).
+- The page shows nothing but a link to itself when another site shows it
+  in a frame (its own requests carry the key, so a click that another
+  site led onto one of its buttons would count).
 
 Reading (GET) is never refused: no endpoint changes anything on GET.
 G-code and the incoming webhooks have their own ways in.
@@ -123,6 +126,37 @@ def allowed(web_request: Any) -> bool:
 # The page's part, put into every page as it is served: one place for all
 # its requests. No texts in it
 SCRIPT = """<script>
+/* Shown inside a page of another site, a click meant for that page could
+   land on a button here. Then nothing of this page is shown but its
+   address, a link that opens it by itself. A page of this same computer
+   may show it (the printer's own web interface, on another port).
+   Standalone says the same in its headers; Moonraker's endpoints have
+   none to say it in. */
+(function () {
+    var d = document, own = false, names = [], a, i;
+    try { own = window.top === window.self || window.top.location.origin === location.origin; } catch (e) {}
+    if (own) return;
+    try {
+        a = location.ancestorOrigins;
+        if (a && a.length) for (i = 0; i < a.length; i++) names.push(a[i]);
+        else names.push(d.referrer);
+        for (i = 0; i < names.length; i++) if (new URL(names[i]).hostname !== location.hostname) throw 0;
+        return;
+    } catch (e) {}
+    var style = d.createElement('style');
+    style.textContent = 'body > :not(.pushraker-by-itself) { display: none !important }';
+    (d.head || d.documentElement).appendChild(style);
+    d.addEventListener('DOMContentLoaded', function () {
+        var link = d.createElement('a');
+        link.className = 'pushraker-by-itself';
+        link.href = location.href;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = location.href;
+        link.style.cssText = 'display:block;margin:1em;font:16px sans-serif';
+        d.body.appendChild(link);
+    });
+})();
 /* Each request that changes something carries this Pushraker's key, which
    pages of other sites can't read (door.py). To one of its endpoints: in
    the request's JSON (Moonraker hands an endpoint nothing else), or in
