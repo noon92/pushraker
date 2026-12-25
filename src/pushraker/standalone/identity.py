@@ -29,7 +29,8 @@ them, from one image) and Moonraker's own id (a file, copied with the
 rest). Without a login Moonraker answers nothing that identifies it.
 
 A Bambu Lab printer has its serial number in its certificate, which comes
-before the access code is sent (Identity.cert_*).
+before the access code is sent (Identity.cert_*). An Elegoo printer says
+its own (Identity.serial_*).
 """
 
 from __future__ import annotations
@@ -217,29 +218,43 @@ class Identity:
         """Certainly another printer's certificate: of one added here, or
         not the one this printer had when it last connected. (Only
         reads: called in the connection's own thread.)"""
-        s = cert_serial(der)
-        if not s or s in (self._own_serial, self.known.get("serial")):
-            return False
-        return bool(self.known.get("serial")) or any(
-            str(o.get("username") or "").strip().upper() == s
-            for o in self.others() if o.get("connector") == "bambu")
+        return self.serial_other(cert_serial(der))
 
     def cert_refused(self, der: Optional[bytes]) -> str:
         """Why, for that certificate, or for one with another serial
         number once the printer refused the login or sent nothing; "" when
         the certificate is this printer's."""
-        s = cert_serial(der)
+        return self.serial_refused(cert_serial(der))
+
+    def cert_good(self, der: Optional[bytes]) -> None:
+        """Connected, with this certificate."""
+        self.serial_good(cert_serial(der))
+
+    # -- any printer that says its serial number --
+
+    def serial_other(self, serial: str, connector: str = "bambu") -> bool:
+        """cert_other, for a serial number."""
+        s = serial.strip().upper()
+        if not s or s in (self._own_serial, self.known.get("serial")):
+            return False
+        return bool(self.known.get("serial")) or any(
+            str(o.get("username") or "").strip().upper() == s
+            for o in self.others() if o.get("connector") == connector)
+
+    def serial_refused(self, serial: str, connector: str = "bambu") -> str:
+        """cert_refused, for a serial number."""
+        s = serial.strip().upper()
         if not s or s in (self._own_serial, self.known.get("serial")):
             self.other = None
             return ""
         name = next((str(o.get("name") or "") for o in self.others()
                      if str(o.get("username") or "").strip().upper() == s
-                     and o.get("connector") == "bambu"), "")
+                     and o.get("connector") == connector), "")
         return self._refuse({"serial": s}, name or s)
 
-    def cert_good(self, der: Optional[bytes]) -> None:
-        """Connected, with this certificate."""
-        s = cert_serial(der)
+    def serial_good(self, serial: str) -> None:
+        """Connected to the printer that has it."""
+        s = serial.strip().upper()
         self._keep({"serial": s} if s else self.known)
 
     # -- the user's answer --

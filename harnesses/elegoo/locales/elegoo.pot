@@ -1,0 +1,424 @@
+msgid ""
+msgstr ""
+"X-Language-Name: English\n"
+"X-Language-Name-English: English\n"
+"Project-Id-Version: pushraker elegoo\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+msgctxt "elegoo.manifest.description"
+msgid "Elegoo's Centauri printers, over their own local network API: the connector the Elegoo Centauri harnesses run on."
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. It follows the printer's name and a colon.
+msgctxt "elegoo.connect.no_answer"
+msgid "no answer from the printer"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. It follows the printer's name and a colon.
+msgctxt "elegoo.connect.dropped"
+msgid "the connection dropped"
+msgstr ""
+
+#. Why a notification has no camera picture. It follows 'No camera picture:' in the notification's log.
+msgctxt "elegoo.camera.no_answer"
+msgid "the camera doesn't answer"
+msgstr ""
+
+#. Why a notification has no camera picture. It follows 'No camera picture:' in the notification's log.
+msgctxt "elegoo.camera.refused"
+msgid "the camera refused (HTTP {status})"
+msgstr ""
+
+#. Why a notification has no camera picture. It follows 'No camera picture:' in the notification's log.
+msgctxt "elegoo.camera.none"
+msgid "the camera sent no picture: another program may be using it"
+msgstr ""
+
+#. Why a notification has no camera picture. It follows 'No camera picture:' in the notification's log.
+msgctxt "elegoo.camera.bad"
+msgid "the camera sent something that isn't a picture"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. It follows the printer's name and a colon.
+msgctxt "elegoo.connect.code"
+msgid "the access code is needed"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. It follows the printer's name and a colon.
+msgctxt "elegoo.connect.no_status"
+msgid "connected, but the printer sent no status"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. It follows the printer's name and a colon.
+msgctxt "elegoo.connect.refused"
+msgid "refused: {reason}"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. It follows the printer's name and a colon.
+msgctxt "elegoo.connect.too_many"
+msgid "too many programs are connected to the printer: close one (a slicer, a browser page)"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. It follows the printer's name and a colon.
+msgctxt "elegoo.connect.bad_code"
+msgid "the printer refused the access code"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. It follows the printer's name and a colon.
+msgctxt "elegoo.connect.no_serial"
+msgid "the printer didn't say its serial number"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. It follows the printer's name and a colon.
+msgctxt "elegoo.connect.lan_only"
+msgid "turn on LAN Only mode on the printer, in its network settings"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.runout"
+msgid "Filament ran out"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.other"
+msgid "The printer reports a printing error (reason {n})"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.bed_heat"
+msgid "The bed doesn't heat"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.bed_sensor"
+msgid "The bed's temperature sensor isn't connected"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.nozzle_heat"
+msgid "The nozzle doesn't heat"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.nozzle_sensor"
+msgid "The nozzle's temperature sensor isn't connected"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.nozzle_short"
+msgid "The nozzle's temperature sensor has a short circuit"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.bed_short"
+msgid "The bed's temperature sensor has a short circuit"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.nozzle_hot"
+msgid "The print head got too hot"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.bed_hot"
+msgid "The bed got too hot"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.chamber_sensor"
+msgid "The chamber's temperature sensor doesn't work"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.home_z"
+msgid "Homing failed on the Z axis"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.accelerometer"
+msgid "The vibration sensor doesn't work"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.pressure"
+msgid "The levelling sensor's readings are wrong"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.fan_board"
+msgid "The mainboard's fan doesn't work"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.fan_nozzle"
+msgid "The nozzle's cooling fan doesn't work"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.fan_model"
+msgid "The fan that cools the print doesn't work"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.level"
+msgid "Bed levelling failed"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.fan_aux"
+msgid "The auxiliary fan doesn't work"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.fan_case"
+msgid "The chamber's fan doesn't work"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.cover"
+msgid "The print head's front cover is off"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.head_link"
+msgid "The print head and the mainboard lost contact"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.level_link"
+msgid "The levelling sensor and the mainboard lost contact"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.system"
+msgid "Critical system error"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.chamber_hot"
+msgid "The chamber got too hot"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.drivers_hot"
+msgid "The motor drivers got too hot"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.usb_full"
+msgid "The USB drive is full"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.usb_read"
+msgid "The USB drive can't be read"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.update"
+msgid "The firmware update failed"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.vent_open"
+msgid "The exhaust vent didn't open"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.vent_close"
+msgid "The exhaust vent didn't close"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.motor_y"
+msgid "The Y motor's driver reports an error"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.motor_z"
+msgid "The Z motor's driver reports an error"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.motor_e"
+msgid "The extruder motor's driver reports an error"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.canvas_link"
+msgid "The Canvas and the printer lost contact"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.canvas_extra"
+msgid "Filament that shouldn't be there is in the extruder"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.cutter"
+msgid "The filament cutter doesn't work"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.canvas_feed"
+msgid "The Canvas couldn't feed the filament to the print head"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.clog"
+msgid "No filament comes out of the nozzle: it may be clogged"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.canvas_retract"
+msgid "The Canvas couldn't pull the filament back"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.tangle"
+msgid "The filament is tangled or stuck"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.spool_stuck"
+msgid "The filament from the spool holder is stuck"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.head_jam"
+msgid "The filament didn't reach the print head: it may be jammed"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.head_sensor"
+msgid "The print head's filament sensor reports filament when there should be none"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.file"
+msgid "The print file can't be read"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.spaghetti"
+msgid "The camera sees loose filament (spaghetti)"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.defect"
+msgid "The camera sees a fault in the print"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.server"
+msgid "The printer can't reach Elegoo's server"
+msgstr ""
+
+#. One of the printer's error codes in words: in a notification.
+msgctxt "elegoo.error.unknown"
+msgid "No description known"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.temperature"
+msgid "The nozzle or the bed got too hot"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.jam"
+msgid "Filament jam or clog"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.usb"
+msgid "The USB drive was removed"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.home_x"
+msgid "Homing failed on the X axis"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.home_y"
+msgid "Homing failed on the Y axis"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.home"
+msgid "Homing failed"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.adhesion"
+msgid "The print came off the bed"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.motor"
+msgid "A motor didn't move as it should"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.camera"
+msgid "The camera isn't connected"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.network"
+msgid "The printer lost its network connection"
+msgstr ""
+
+#. Why a print paused or failed, by what the printer reports: in a notification.
+msgctxt "elegoo.reason.app"
+msgid "The app that ran the print disconnected"
+msgstr ""
+
+#. An error in the log and on the page. Moonraker is a program's name.
+msgctxt "elegoo.needs_moonraker"
+msgid "The Elegoo connector needs the Moonraker connector, which didn't load"
+msgstr ""
+
+#. Why a notification has no camera picture. It follows 'No camera picture:' in the notification's log.
+msgctxt "elegoo.camera.offline"
+msgid "not connected to printer"
+msgstr ""
+
+#. Why a print paused: the printer reports an error without saying which.
+msgctxt "elegoo.pause.failed"
+msgid "The printer stopped because of an error"
+msgstr ""
+
+#. Notifications, Time left: where the time comes from.
+msgctxt "elegoo.time"
+msgid "Printer's estimate"
+msgstr ""
+
+#. The ? beside that choice.
+msgctxt "elegoo.time.tip"
+msgid "The time left the printer itself shows."
+msgstr ""
+
+#. Why a notification has no camera picture. It follows 'No camera picture:' in the notification's log.
+msgctxt "elegoo.camera.failed"
+msgid "the camera didn't answer ({why})"
+msgstr ""
+
+#. Why a print paused: the printer's error code, one that has no words here.
+msgctxt "elegoo.pause.code"
+msgid "Error {code}"
+msgstr ""
+
+#. One place for a spool in a Canvas (Elegoo's unit that feeds several filaments): 'Canvas slot 2'.
+msgctxt "elegoo.slot"
+msgid "slot"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. It follows the printer's name and a colon.
+msgctxt "elegoo.connect.not_elegoo"
+msgid "what answers there isn't an Elegoo printer (HTTP {status})"
+msgstr ""

@@ -1,0 +1,56 @@
+# Where what this connector knows comes from
+
+No printer was here when it was written (Dec 2026). Every field, state and
+code is from a public source. Facts of a protocol only: no code was copied.
+
+| Short name | What | Licence |
+|---|---|---|
+| elegoo-link | Elegoo's own library, [ELEGOO-3D/elegoo-link](https://github.com/ELEGOO-3D/elegoo-link) (`src/lan/adapters/elegoo_fdm_cc`, `elegoo_fdm_cc2`) | Apache-2.0 |
+| SDCP | the protocol's maker, [SDCP V3.0.0](https://github.com/cbd-tech/SDCP-Smart-Device-Control-Protocol-V3.0.0) | none given |
+| OpenCentauri | [OpenCentauri](https://github.com/OpenCentauri/OpenCentauri), `docs/software/api.md` | MIT |
+| elegoo-ha | [danielcherubini/elegoo-homeassistant](https://github.com/danielcherubini/elegoo-homeassistant), its `docs/CC2_PROTOCOL.md`, tests and issues, with recordings of both printers | MIT |
+| pycentauri | [bjan/pycentauri](https://github.com/bjan/pycentauri), `docs/PROTOCOL.md`: tried on both printers | Apache-2.0 |
+| sdcp-cc | [WalkerFrederick/sdcp-centauri-carbon](https://github.com/WalkerFrederick/sdcp-centauri-carbon): messages of a Centauri Carbon, firmware 1.1.29 | none given |
+| elegoo-web | [runnane/elegoo-web](https://github.com/runnane/elegoo-web): the Centauri Carbon 2's code lists | none given |
+| FLG | [First Layer Guide's error code index](https://firstlayerguide.com/guide/elegoo-centauri-carbon-2-combo-error-code-index/), from Elegoo's wiki | |
+
+## Centauri Carbon, Centauri (sdcp.py)
+
+| What | Source |
+|---|---|
+| WebSocket on 3030, `/websocket`, no login; requests and topics | SDCP, OpenCentauri, elegoo-link, pycentauri |
+| Print states (`PrintInfo.Status`): 13 printing, 5 and 6 pausing and paused, 8 stopped, 9 complete, 14 error, 10 to 12 and 15 to 22 before and between | elegoo-link, elegoo-ha, pycentauri. sdcp-cc names 8, 9 and 10 otherwise, from watching: not used |
+| Firmware 1.4.46 stays on 20 for a whole print | elegoo-ha |
+| Once a print is over, `TaskId` and `Filename` are empty, and the state can be 0 by the next look | elegoo-ha #447 (1.1.29), sdcp-cc |
+| How a print ended, afterwards: Cmd 321, `TaskStatus` 1 complete, 2 error, 3 stopped | SDCP, OpenCentauri; 1 and 3 seen by pycentauri and elegoo-ha |
+| Why it paused: Cmd 321, `ErrorStatusReason`; 45 is what a runout gives | OpenCentauri, elegoo-ha #476 (recorded on 1.4.49) |
+| State 14 can be resumed (a cover opened) | elegoo-ha |
+| Ticks are seconds (a resin printer's are milliseconds) | elegoo-link, elegoo-ha, pycentauri |
+| At most 5 WebSocket connections; one that is silent for 60 s is closed | pycentauri; sdcp-cc |
+| An unknown command can crash the printer's program, and the print with it | pycentauri |
+| Discovery: `M99999` to UDP 3000. Firmware 1.4.49 may not answer it | SDCP, elegoo-link; elegoo-ha #464 |
+| Camera: MJPEG on 3031, `/video`; few connections, let go of slowly | OpenCentauri, pycentauri |
+
+## Centauri Carbon 2, Centauri 2 (cc2.py)
+
+| What | Source |
+|---|---|
+| The printer is the MQTT broker (1883); user `elegoo`, the access code as the password; registration, PING every 10 s | elegoo-link, elegoo-ha, pycentauri |
+| LAN Only mode has to be on | elegoo-ha, pycentauri |
+| `machine_status.status` and `sub_status` | elegoo-link, elegoo-ha, pycentauri, elegoo-web |
+| `exception_status`: the codes | FLG and elegoo-web; those only elegoo-web has are marked in codes.py |
+| How a print ended, afterwards: method 1036, `task_status` 1 complete, 2 and 3 not | elegoo-ha, pycentauri |
+| A complete print's name and id go in the same message that says so | elegoo-ha |
+| About 4 connections; answers stop for 5 s after three quick requests | elegoo-ha; pycentauri |
+| Files aren't served while printing | elegoo-ha |
+| Discovery: `{"id": 0, "method": 7000}` to UDP 52700 | elegoo-link, elegoo-ha |
+| Camera: MJPEG on 8080, no login | elegoo-ha, pycentauri |
+
+## Not known
+
+- Both: what is reported around a power cut and the resume after it, and
+  whether the print keeps its id then.
+- Whether a pause that the slicer put into the file has a reason of its own.
+- Centauri Carbon with a Canvas: Cmd 324 is in elegoo-link, but nobody says
+  what older firmware does with it. Never sent.
+- Centauri 2, Centauri: nobody published a recording of one.
