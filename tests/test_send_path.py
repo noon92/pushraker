@@ -1336,6 +1336,32 @@ async def test_long_line():
 
 # ---- Pushraker errors -------------------------------------------------------
 
+async def test_burst():
+    print("Many notifications at once for a destination that takes them")
+    scaled(100.)
+    log, gap = [], pn.SEND_GAP
+    pn.SEND_GAP = {"ntfy": .05}
+    before = temp_folders()
+    try:
+        server, c = mk(["complete"], {"Phone": Svc(log, "ntfy")},
+                       image="snapshot")
+        for n, want in ((10, 10), (pn.LINE_MOST, pn.BURST_PICTURES + 1)):
+            del log[:]
+            await asyncio.gather(*(c._send(
+                "complete", f"U1 b{i}", "x", plain=True, snapshot=picture(),
+                snapshot_ready=True) for i in range(n)))
+            await asyncio.sleep(.2)
+            pictured = [bool(e["attach"]) for e in log if e["ok"]]
+            # (the first can be on its way before the last take a place)
+            check(f"{n} at once: all arrive, {'each' if n == 10 else 'the first %d or so' % pn.BURST_PICTURES} "
+                  "with its picture", len(pictured) == n
+                  and (all(pictured) if n == 10 else pn.BURST_PICTURES
+                       <= sum(pictured) <= want), pictured)
+    finally:
+        pn.SEND_GAP = gap
+    check("no pictures left behind", temp_folders() == before)
+
+
 async def test_pushraker_error_sent():
     print("A Pushraker error after one destination failed")
     import apprise
