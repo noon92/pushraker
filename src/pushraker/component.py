@@ -9239,6 +9239,8 @@ class PushNotifications:
             btns = self._set_buttons(rid, sets)
             if rid == "maintenance":
                 btns = self._maint_button(event, sets, btns)
+            if mute is None:
+                btns = self._no_mute(rid, btns)
             own = dests
             if sets.get("priority") or topic or swap or mute or \
                     btns is not None:
@@ -10899,6 +10901,8 @@ class PushNotifications:
         rec["topic"] = topic if str(topic).isdecimal() else ""
         mute = self._mute_swap()
         MUTE_PAGE.set(mute)
+        if mute is None:
+            btns = self._no_mute(LIVE_ROW, btns)
         if sets.get("priority") or topic or mute or btns is not None:
             dests = self._at_priority(LIVE_ROW, dests, sets.get("priority"),
                                       topic, None, btns, mute)
@@ -15929,6 +15933,22 @@ class PushNotifications:
             return None
         return (base, f"{base}?k={m['key']}")
 
+    def _no_mute(self, rid: str,
+                 btns: Optional[List[Tuple[str, str, str]]]
+                 ) -> Optional[List[Tuple[str, str, str]]]:
+        """A notification's buttons (btns: the ones its template set, None:
+        none set) while nothing prints: without Mute this print, whose page
+        would only say that the print has ended."""
+        if self.env is None or not getattr(self.env, "mute_url", ""):
+            return btns
+        items = cfgmod.button_items(self.settings or {}, rid, self.env) \
+            if btns is None else btns
+        left = [x for x in items if x[0] != "mute"]
+        if len(left) == len(items):
+            return btns
+        NOTE_BUTTONS.set((rid, left))
+        return left
+
     def _muted(self, rid: str, event: Optional[Dict[str, Any]]) -> bool:
         """Whether Mute this print keeps this notification back."""
         m = self._mute
@@ -18976,6 +18996,8 @@ class PushNotifications:
                 btns = self._set_buttons(rid, picked_by)
                 mute = self._mute_swap()
                 MUTE_PAGE.set(mute)
+                if mute is None:
+                    btns = self._no_mute(rid, btns)
                 # (asked of the whole row: the addresses are kept one a
                 # push destination, in their order)
                 moved = self._at_priority(rid, dests, prio, topic, None,
