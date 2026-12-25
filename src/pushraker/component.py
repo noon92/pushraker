@@ -16862,15 +16862,26 @@ class PushNotifications:
             await self._ran_out_alert(filename, why["reason"], None,
                                       why["reason_detail"])
             return
+        shot: Optional[str] = None
+        if why["reason_source"] == "obico" and \
+                (self.rows.get("paused") or ("",))[0] == "snapshot":
+            # Obico's own picture, with what it saw marked, if it is here
+            # by the time the camera's would be taken
+            at = time.monotonic()
+            r = obicomod.LINK.row_of(self._obico)
+            shot = await self._obico.picture_in(r, "paused", delay) \
+                if r is not None else None
+            delay = 0. if shot else max(0., delay - (time.monotonic() - at))
         # (nobody: Do not disturb held it back at every destination)
         nobody: List[bool] = []
         sent = await self._send("paused", self._title("paused"),
                                 self._lines(shown(filename), line),
-                                delay=delay, event=dict(event,
-                                                        _nobody=nobody))
+                                delay=delay, snapshot=shot,
+                                snapshot_ready=bool(shot),
+                                event=dict(event, _nobody=nobody))
         sent = bool(sent) and not nobody
         if rec is not None:
-            # (Obico can say later that this was its pause)
+            # (dealt with, for Obico's alert that comes after it)
             rec["sent"] = sent
         if why["reason_source"] == "obico" and not sent:
             # Obico paused it, and Print paused goes nowhere: Possible

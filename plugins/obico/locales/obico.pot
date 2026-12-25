@@ -55,7 +55,7 @@ msgstr ""
 
 #. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
 msgctxt "obico.error.token"
-msgid "Obico didn't accept the access token. Make a new one, with the scope read."
+msgid "Obico didn't accept the access token. Make a new one: the guide shows how."
 msgstr ""
 
 #. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
@@ -105,7 +105,7 @@ msgstr ""
 
 #. The Obico plugin's Settings.
 msgctxt "obico.manifest.options.token.info"
-msgid "Made on your Obico server's admin page. The guide shows how."
+msgid "Made with a command on the computer that runs Obico. The guide has it."
 msgstr ""
 
 #. The Obico plugin's Settings.

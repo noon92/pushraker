@@ -89,6 +89,8 @@ class Link:
         self._task: Optional["asyncio.Task[None]"] = None
         self._wake: Optional[asyncio.Event] = None
         self._asked = 0         # requests, by when they were made
+        # Standalone: the ids of every printer it has, started or not
+        self.configured: Optional[Callable[[], List[str]]] = None
 
     def _forget(self) -> None:
         self.rows: List[Dict[str, Any]] = []
@@ -181,8 +183,9 @@ class Link:
             said = o.get("printers")
             return (str(o.get("server") or ""), reg.secret(ID, "token"),
                     dict(said) if isinstance(said, dict) else {})
-        server, token, choices = await asyncio.get_running_loop() \
-            .run_in_executor(POOL, read)
+        # (not on POOL: a server that holds its threads up would hold up
+        # the save that changes it)
+        server, token, choices = await lowprio.run(read)
         if (server, token) != (self.server, self.token):
             self.server, self.token = server, token
             self._forget()
@@ -211,10 +214,16 @@ class Link:
         mine, server = self._asked, self.server
         rows, trouble = [], None
         try:
-            rows = await asyncio.get_running_loop().run_in_executor(
-                POOL, mod.look, server, self.token, timeout)
+            # (the plugin's own limit can't see a server that sends its
+            # headers a letter at a time)
+            rows = await asyncio.wait_for(
+                asyncio.get_running_loop().run_in_executor(
+                    POOL, mod.look, server, self.token, timeout), timeout + 1)
         except mod.Trouble as e:
             trouble = e
+        except asyncio.TimeoutError:
+            trouble = mod.Trouble("away", getattr(mod, "silent", mod._odd)(
+                server.partition("://")[2]))
         except Exception as e:
             logging.warning("[pushraker] Obico: %s", type(e).__name__)
             trouble = mod.Trouble("answer", mod._odd(server))
@@ -254,22 +263,41 @@ class Link:
     # -- which of Obico's printers is which --
 
     def row_of(self, w: "Watch") -> Optional[Dict[str, Any]]:
-        """The one chosen; without a choice, the only one with the same
-        name, else the only one there is, for the only printer here."""
+        """The one chosen; without a choice, the one it was before (a
+        printer added later changes nothing for this one); else a guess:
+        the only one with the same name, or the only one there is, for the
+        only printer here. No guess while a printer that Pushraker has
+        isn't started: it could be that one's."""
         said = self.choices.get(w.key())
         if said == "none":
             return None
         if said:
             return next((r for r in self.rows if r["id"] == said), None)
-        taken = {self.choices.get(o.key()) for o in self.watches}
-        free = [r for r in self.rows if r["id"] not in taken]
+        # (chosen for a printer that isn't started counts too)
+        chosen = set(self.choices.values())
+        was = self._before(w)
+        if was is not None and was["id"] not in chosen:
+            return was
+        here = {o.key() for o in self.watches}
+        if self.configured is not None and set(self.configured()) - here:
+            return None
+        held = {(self._before(o) or {}).get("id") for o in self.watches
+                if o is not w and not self.choices.get(o.key())}
+        free = [r for r in self.rows if r["id"] not in chosen | held]
         same = [r for r in free if _same(r["name"], w.name())]
         if same:
             alone = sum(1 for o in self.watches if not self.choices.get(
                 o.key()) and _same(o.name(), w.name())) == 1
             return same[0] if len(same) == 1 and alone else None
-        return self.rows[0] if len(self.rows) == len(self.watches) == 1 \
-            else None
+        return free[0] if len(self.rows) == len(self.watches) == 1 \
+            and free else None
+
+    def _before(self, w: "Watch") -> Optional[Dict[str, Any]]:
+        """The one this printer was matched to last (kept on disk), while
+        the server still has it."""
+        of = w.kept().get("of")
+        return next((r for r in self.rows
+                     if of == f"{self.server} {r['id']}"), None)
 
     # -- the plugin's Settings --
 
@@ -478,20 +506,15 @@ class Watch:
 
     async def _paused_by(self, r: Dict[str, Any]) -> None:
         """Obico alerted and paused the print: Print paused tells of it
-        (paused, below), or went out already; else Possible print
-        failure."""
+        (paused, below), else Possible print failure."""
         try:
+            # Until the printer's own pause was dealt with: it says so
+            # itself when it knew that this was Obico's. One that went out
+            # without that (Obico was too slow, or away) didn't say that
+            # it is a failure: told then, after it
             end = time.monotonic() + PAUSE_WAIT
-            while time.monotonic() < end and "paused" in self.c.rows:
-                if not self._newer(r, "pause"):
-                    self._done(r)
-                    return
-                sent = (self.c._pause_rec or {}).get("sent")
-                if sent is not None:
-                    if sent:
-                        self._done(r)
-                        return
-                    break
+            while time.monotonic() < end and self._newer(r, "pause") and \
+                    (self.c._pause_rec or {}).get("sent") is None:
                 await asyncio.sleep(.25)
             if not self._newer(r, "pause"):
                 self._done(r)
@@ -507,11 +530,10 @@ class Watch:
         if not self.here() or LINK.at is None or LINK.row_of(self) is None:
             return None
         try:
-            if not await asyncio.wait_for(LINK.look(PAUSE_TIMEOUT),
-                                          PAUSE_TIMEOUT):
-                return None
+            await asyncio.wait_for(LINK.look(PAUSE_TIMEOUT), PAUSE_TIMEOUT)
         except asyncio.TimeoutError:
-            return None
+            pass
+        # (no answer now: the one before can have the pause already)
         r = LINK.row_of(self)
         if r is None or not r["paused"] or not self._newer(r, "pause"):
             return None
@@ -522,7 +544,7 @@ class Watch:
         """Possible print failure."""
         if FAILURE not in self.c.rows:
             return False
-        path = await self._picture(r)
+        path = await self._picture(r, FAILURE)
         file = str(self.c._status["print_stats"].get("filename") or "") \
             if self.busy() else ""
         return await self.c._send(
@@ -530,13 +552,26 @@ class Watch:
             snapshot=path, snapshot_ready=bool(path),
             event={"score": r["score"], "paused": paused, "url": r["url"]})
 
-    async def _picture(self, r: Dict[str, Any]) -> Optional[str]:
+    async def picture_in(self, r: Dict[str, Any], rid: str,
+                         seconds: float) -> Optional[str]:
+        """Obico's picture for a notification that waits no longer than
+        this for it; None: the camera's."""
+        task = asyncio.ensure_future(self._picture(r, rid))
+        done, _ = await asyncio.wait({task}, timeout=max(0., seconds))
+        if done:
+            return task.result()
+        # (too late: its file isn't left behind)
+        task.add_done_callback(lambda t: None if t.cancelled()
+                               else self.c._drop_picture(t.result()))
+        return None
+
+    async def _picture(self, r: Dict[str, Any], rid: str) -> Optional[str]:
         """Obico's own picture (what it saw, marked) in a file, or None:
         the printer's camera then. Not where another camera was chosen for
         this notification."""
         mod = plugin()
         if mod is None or not r["picture"] or \
-                self.c.snapshot_urls.get(FAILURE):
+                self.c.snapshot_urls.get(rid):
             return None
 
         def fetch() -> Optional[str]:

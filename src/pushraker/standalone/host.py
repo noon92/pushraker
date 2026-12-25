@@ -1112,6 +1112,9 @@ class Host:
     async def _startup(self, _app: web.Application) -> None:
         import aiohttp
         self.session = aiohttp.ClientSession()
+        # (one that can't be started yet counts: _add_later)
+        obicomod.LINK.configured = lambda: [
+            str(c.get("id")) for c in self.conf["printers"]]
         # (debug logging: the memory in use every 30 s)
         debuglog.start_memory_log("standalone")
         # A diagnostics download from before a restart: kept for the rest

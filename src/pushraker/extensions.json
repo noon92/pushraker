@@ -777,9 +777,9 @@
    "docs": "plugins.md#obico",
    "experimental": true,
    "files": {
-    "__init__.py": "21570dbcd4f6d5e5fe96a7da5d659b0ec5acc30f217aaf7830a5296ca15d0bfc",
-    "locales/tlh.po": "a60753560c4e7cfe502a849f1c9a883d53f7ed596b13262a69dccdad36602c20",
-    "plugin.json": "5f84c94150fa2d52c42123076b4e11f80dc028454c93ca440c888e9bd103566d"
+    "__init__.py": "89e187dbd8983b7e7634fcfa30b5f6ac53a9b31c2f9d892b7c3a37d8004f6bb5",
+    "locales/tlh.po": "6eaf0a53b82b21540466cbbc555f9e6303ed3b2ff652daed2143ff6e4a38a76e",
+    "plugin.json": "4769a1b7c866c776a98e23a2549f421d81beb20f21942a8c6da7476694df0452"
    },
    "global": true,
    "id": "obico",
@@ -799,7 +799,7 @@
     {
      "default": "",
      "id": "token",
-     "info": "Made on your Obico server's admin page. The guide shows how.",
+     "info": "Made with a command on the computer that runs Obico. The guide has it.",
      "label": "Access token",
      "type": "secret"
     },
@@ -813,7 +813,7 @@
    ],
    "requires_pushraker": "0.5.0b2",
    "rows": [],
-   "size": 20618,
+   "size": 20800,
    "translations": {
     "tlh": {
      "obico.manifest.description": "AI lo'taHvIS Qu' bej Obico: luj 'e' DuHmoHDI' Qu' ghuHmoH; bejbe'chugh Obico, ghuHmoH. Obico jabwI' DaghajnIS.",
@@ -822,13 +822,13 @@
      "obico.manifest.options.printers.label": "Obico-Daq chenmoHwI'mey",
      "obico.manifest.options.server.info": "Obico jabwI'lIj Daq, nejwI'Daq Dapoj'bogh.",
      "obico.manifest.options.server.label": "Obico jabwI'",
-     "obico.manifest.options.token.info": "Obico jabwI'lIj loHwI' navDaq chenmoHlu'. DevwI' yIlaD.",
+     "obico.manifest.options.token.info": "Obico De'wI'Daq ra' lo'lu'taHvIS chenmoHlu'. DevwI' yIlaD.",
      "obico.manifest.options.token.label": "'elmeH ngoq"
     }
    },
    "type": "software",
    "url": "https://www.obico.io",
-   "version": "1.0.0"
+   "version": "1.0.1"
   }
  ],
  "ref": "architecture"
