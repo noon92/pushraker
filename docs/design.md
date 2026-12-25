@@ -158,6 +158,11 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   allowed, with a red warning.
 - **Destinations:** each its own tab and settings; any number of each
   kind. Removing one waits for Save & Apply (struck out, Undo).
+- **Destination types, in every list** (decided 25 Dec): the popular
+  ones first (Discord, Email, Home Assistant, ntfy, Telegram, Webhook),
+  then the rest, each alphabetical; **Other** always last. A type's limit
+  ("Free accounts: up to 500 notifications per month.") is in red
+  directly under the Type drop-down.
 - **A destination not fully set up is saved as it is** (decided 20 Dec):
   its missing or wrong fields outlined red, red text above the buttons
   ("Destination Email disabled, check configuration", the link opening
@@ -199,10 +204,13 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Do not disturb** (decided 25 Dec): each destination's own, on its
   tab. Any number of times, each with its days of the week, from and to
   (over midnight: the day it starts on; or All day) and its own
-  checkboxes: **Lower the priority by 1** and **Only faults and errors**
+  checkboxes: **Lower the priority by [1]** (1 to 4) and **Only faults and errors**
   (both can be ticked), and **Disable "<name>"**, which unticks and
   greys the other two. In the printer's time zone, by the clock. A
   template's priority and destinations come first, Do not disturb last.
+  All day and From … to … the next day are one line, on a phone too;
+  All day greys the times, it doesn't hide them. The page adds up to 7
+  sets of times.
   Nothing held back is ever sent later (but one repeat of Repeat until
   dealt with, and Maintenance due, once the time is over: 25 Dec);
   Notification history says it was held back. Send Test always goes through, and says when Do not
@@ -368,6 +376,12 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   sit together on one line down to an iPhone SE. On a phone the objects
   (and if / elif / else / for each / set) open in a pop-up from
   **{ } Objects** on the Contents line.
+- **What a button says appears where the button is** (decided 25 Dec),
+  never on a tab the user doesn't see. A notification can be imported
+  with unsaved changes on the page; restoring a backup needs them saved
+  or discarded.
+- **Progress as one message** (decided 25 Dec): the picture is a new one
+  with every update, with the light for pictures too.
 - **A notification's own buttons** (decided 24 Dec): directly under the
   preview's black box, one line: **Buttons** and its **?** at the left
   (Image's text size) and one drawn arrow over the middle drop-down;

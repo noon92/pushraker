@@ -550,18 +550,42 @@
     .dn-day.on { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 600; }
     .dn-x { position: absolute; top: 12px; inset-inline-end: 12px; width: 34px; height: 34px; padding: 0; border-radius: 6px; border: 1px solid #666; background: none; color: #ccc; font-size: 16px; line-height: 1; cursor: pointer; }
     .dn-x:hover { color: #fff; border-color: #999; }
-    .dn-time { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; margin: 12px 0 8px; color: #fff; font-size: 14px; min-height: 34px; }
-    .dn-time label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
-    .dn-time input[type=time] { width: 112px; height: 34px; padding: 4px 8px; box-sizing: border-box; font-family: inherit; }
-    .dn-time .dn-span { display: inline-flex; align-items: center; gap: 8px 10px; flex-wrap: nowrap; }
-    .dn-time .dn-span[hidden] { display: none; }
-    .dn-time .dn-next { color: var(--muted); font-size: 12px; }
+    /* All day, From and to and "the next day": one line, on a phone too
+       (a clock with AM and PM is wider: there the last words wrap) */
+    .dn-time { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 12px 0 8px; color: #fff; font-size: 14px; min-height: 34px; }
+    .dn-time label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .dn-time label:first-child { cursor: pointer; margin-inline-end: 8px; }
+    .dn-time input[type=time] { width: auto; min-width: 0; flex: none; height: 34px; padding: 4px 8px; box-sizing: border-box; font-family: inherit; text-align: center; }
+    /* (no clock picture: the box is as wide as the time) */
+    .dn-time input[type=time]::-webkit-calendar-picker-indicator { display: none; }
+    .dn-time .dn-next { white-space: nowrap; }
+    .dn-time.dn-allday :is(.dn-grey-with, .dn-next) { color: var(--muted); }
+    .dn-rule :is(input[type=time], input[type=number]):disabled { opacity: .5; cursor: default; }
+    .dn-what .dn-by { width: 44px; height: 30px; padding: 2px 6px; text-align: center; font-family: inherit; flex: none; }
+    .dn-faults { display: flex; align-items: center; gap: 10px; }
+    .dn-faults label { flex: none; }
+    .dn-max { color: var(--error); font-size: 12px; line-height: 1.3; }
+    .dn-max[hidden] { display: none; }
+    .dn-lower { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .dn-what label { display: flex; align-items: center; gap: 8px; padding: 5px 0; color: #fff; font-size: 14px; cursor: pointer; }
     .dn-what label.dn-grey { color: var(--muted); cursor: default; }
     .dn-what .nt-i { top: 0; flex: none; }
     .dn-rule input[type=checkbox] { flex: none; }
     .dn-idle { color: var(--muted); font-size: 12px; margin-top: 4px; }
     .dn-idle:empty { display: none; }
+    @media (max-width: 600px) {
+        .dn-time { gap: 6px 4px; font-size: 13px; }
+        .dn-time label { gap: 4px; }
+        .dn-time label:first-child { margin-inline-end: 2px; }
+        .dn-time input[type=time] { padding: 4px 3px; }
+    }
+    @media (max-width: 380px) {
+        .dn-rule { padding-inline: 10px; }
+        .dn-x { inset-inline-end: 10px; }
+        .dn-time { column-gap: 3px; }
+        .dn-time label { gap: 3px; }
+        .dn-time input[type=time] { padding: 4px 1px; }
+    }
     .ds-actions { display: flex; gap: 10px; margin: 18px 0 4px; flex-wrap: wrap; }
     .ds-gone-note { color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 12px; }
     .ds-gone-note .btn-undo { margin-inline-start: 10px; }
@@ -1342,8 +1366,6 @@
         <div id="ds-push">
         <input type="checkbox" id="nt-push-enabled" hidden>
         <div id="nt-push">
-        <div class="nt-grid">
-            <div class="nt-field">
                 <label for="nt-provider" style="display:none">[[t:dest.push_service]]</label>
                 <select class="nt-input" id="nt-provider" hidden>
                     <option value="discord_dm">[[t:dest.kind.discord_dm]]</option>
@@ -7620,12 +7642,14 @@ window.Restore = {
 
     // ---- Do not disturb: a destination's own times ---------------------------
     // d.do_not_disturb is its rules as the settings file has them:
-    // "mon,tue 22:00-07:00 lower,faults; sat 00:00-24:00 off" (settings.py:
+    // "mon,tue 22:00-07:00 lower,by2,faults; sat 00:00-24:00 off" (settings.py:
     // DND_KEY). Each rule: the days it starts on, from and to, and what it
-    // does: the priority one step lower, only faults and errors (both can
+    // does: the priority lowered (by: the steps, 1 without it), only faults and errors (both can
     // be ticked), or the destination disabled (then the other two aren't)
     const DN_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
     const DN_WHAT = ['lower', 'faults', 'off'];
+    const DN_STEPS = 4;     // from max to min
+    const dnBy = n => Math.max(1, Math.min(DN_STEPS, Math.round(Number(n)) || 1));
     function dnParse(text) {
         return String(text || '').split(';').map(part => {
             const m = /^(\S+)\s+(\d\d:\d\d)-(\d\d:\d\d)(?:\s+(\S+))?$/.exec(part.trim());
@@ -7634,10 +7658,10 @@ window.Restore = {
             // (a time box has no 24:00: until midnight is until 00:00, the next day)
             if (m[3] === '24:00' && m[2] !== '00:00') m[3] = '00:00';
             return { days: DN_DAYS.filter(x => m[1].split(',').includes(x)), from: m[2], to: m[3],
-                lower: what.includes('lower'), faults: what.includes('faults'), off: what.includes('off') };
+                lower: what.includes('lower'), by: dnBy((/(?:^|,)by(\d)(?=,|$)/.exec(m[4] || '') || [])[1] || 1), faults: what.includes('faults'), off: what.includes('off') };
         }).filter(Boolean);
     }
-    const dnText = rules => rules.map(r => `${DN_DAYS.filter(x => r.days.includes(x)).join(',') || 'none'} ${r.from}-${r.to} ${DN_WHAT.filter(w => r[w]).join(',')}`.trim()).join('; ');
+    const dnText = rules => rules.map(r => `${DN_DAYS.filter(x => r.days.includes(x)).join(',') || 'none'} ${r.from}-${r.to} ${DN_WHAT.filter(w => r[w]).map(w => w === 'lower' && r.by > 1 ? `lower,by${r.by}` : w).join(',')}`.trim()).join('; ');
     // The week as this browser's region starts it (Sunday or Monday...)
     const dnWeek = (() => {
         let first = 1;
@@ -7646,7 +7670,7 @@ window.Restore = {
     })();
     const dnDayName = x => ({ mon: T('dnd.js.day.mon'), tue: T('dnd.js.day.tue'), wed: T('dnd.js.day.wed'), thu: T('dnd.js.day.thu'),
         fri: T('dnd.js.day.fri'), sat: T('dnd.js.day.sat'), sun: T('dnd.js.day.sun') })[x];
-    let dnMax = 10;
+    let dnMax = 7;
     // "Disable "<name>"": the name as it is typed
     function dnNames() {
         const d = curDest();
@@ -7666,11 +7690,11 @@ window.Restore = {
                 + dnWeek.map(x => `<button type="button" class="dn-day${r.days.includes(x) ? ' on' : ''}" data-day="${x}" aria-pressed="${r.days.includes(x)}">${esc(dnDayName(x))}</button>`).join('') + '</div>'
                 + `<button type="button" class="dn-x" aria-label="${TH('dnd.js.remove')}" title="${TH('dnd.js.remove')}">✕</button>`
                 + `<div class="dn-time"><label><input type="checkbox" class="dn-all"${all ? ' checked' : ''}> ${TH('dnd.js.allday')}</label>`
-                + `<span class="dn-span"${all ? ' hidden' : ''}><label>${TH('dnd.js.from')} <input type="time" class="nt-input dn-from" value="${all ? '22:00' : esc(r.from)}" required></label>`
-                + `<label>${TH('dnd.js.to')} <input type="time" class="nt-input dn-to" value="${all ? '07:00' : esc(r.to)}" required></label></span>`
+                + `<label class="dn-grey-with">${TH('dnd.js.from')} <input type="time" class="nt-input dn-from" value="${all ? '22:00' : esc(r.from)}" required></label>`
+                + `<label class="dn-grey-with">${TH('dnd.js.to')} <input type="time" class="nt-input dn-to" value="${all ? '07:00' : esc(r.to)}" required></label>`
                 + `<span class="dn-next"></span></div>`
-                + `<div class="dn-what"><label><input type="checkbox" data-what="lower"> ${TH('dnd.js.lower')}${infoButton(T('dnd.js.lower.tip'))}</label>`
-                + `<label><input type="checkbox" data-what="faults"> ${TH('dnd.js.faults')}${infoButton(T('dnd.js.faults.tip'))}</label>`
+                + `<div class="dn-what"><label><input type="checkbox" data-what="lower"> <span class="dn-lower">${slots(TH('dnd.js.lower'), { steps: `<input type="number" class="nt-input dn-by" min="1" max="${DN_STEPS}" step="1" inputmode="numeric" value="${r.by}" aria-label="${TH('dnd.js.lower.steps')}">` })}</span>${infoButton(T('dnd.js.lower.tip'))}</label>`
+                + `<div class="dn-faults"><label><input type="checkbox" data-what="faults"> ${TH('dnd.js.faults')}${infoButton(T('dnd.js.faults.tip'))}</label><span class="dn-max" hidden>${TH('dnd.js.faults.max')}</span></div>`
                 + `<label><input type="checkbox" data-what="off"> <span class="dn-off-name"></span></label></div><div class="dn-idle"></div>`;
             const q = sel => div.querySelector(sel);
             // These times do nothing: why
@@ -7685,11 +7709,14 @@ window.Restore = {
                     c.disabled = grey;
                     c.closest('label').classList.toggle('dn-grey', grey);
                 });
+                q('.dn-by').disabled = !r.lower;
+                q('.dn-max').hidden = !r.faults;
                 idle();
             };
             const times = () => {
                 const on = q('.dn-all').checked;
-                div.querySelectorAll('.dn-span').forEach(n => { n.hidden = on; });
+                q('.dn-time').classList.toggle('dn-allday', on);
+                q('.dn-from').disabled = q('.dn-to').disabled = on;
                 if (on) { r.from = '00:00'; r.to = '24:00'; }
                 else {
                     // (a box emptied: as it was)
@@ -7698,7 +7725,7 @@ window.Restore = {
                     r.from = q('.dn-from').value; r.to = q('.dn-to').value;
                 }
                 // (ending at or before its start: it runs into the next day)
-                q('.dn-next').textContent = !on && r.to <= r.from ? T('dnd.js.nextday') : '';
+                q('.dn-next').textContent = q('.dn-to').value <= q('.dn-from').value ? T('dnd.js.nextday') : '';
             };
             what(); times();
             div.querySelectorAll('.dn-day').forEach(b => b.onclick = () => {
@@ -7716,10 +7743,13 @@ window.Restore = {
                 } else if (c.dataset.what === 'off') Object.assign(r, before);
                 what(); put();
             });
+            // (as it is typed; one that can't be, as it was or the nearest)
+            q('.dn-by').oninput = () => { if (/^[1-4]$/.test(q('.dn-by').value)) { r.by = +q('.dn-by').value; put(); } };
+            q('.dn-by').onchange = () => { if (q('.dn-by').value) r.by = dnBy(q('.dn-by').value); q('.dn-by').value = r.by; put(); };
             q('.dn-x').onclick = () => { rules.splice(i, 1); put(); dnRender(); };
             return div;
         }));
-        el('dn-add').disabled = rules.length >= dnMax;
+        el('dn-add').hidden = rules.length >= dnMax;
         dnNames();
         wireTips(box);
     }
@@ -7727,7 +7757,7 @@ window.Restore = {
         const d = curDest();
         if (!d) return;
         // Every night, the priority lowered: the mildest, to change from
-        d.do_not_disturb = dnText(dnParse(d.do_not_disturb).concat({ days: [...DN_DAYS], from: '22:00', to: '07:00', lower: true, faults: false, off: false }));
+        d.do_not_disturb = dnText(dnParse(d.do_not_disturb).concat({ days: [...DN_DAYS], from: '22:00', to: '07:00', lower: true, by: 1, faults: false, off: false }));
         markDirty();
         dnRender();
         const last = el('dn-rules').lastElementChild;
