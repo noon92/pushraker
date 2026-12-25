@@ -24,6 +24,7 @@ import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
 import test_pushraker as tp  # noqa: E402
 
 pn = tp.pn
@@ -1248,6 +1249,78 @@ def test_history_keep():
               slow.id not in h._ids() and len(h._ids()) == 2, h._ids())
     finally:
         hm.KEEP, hm.MB, hm._keep_file, hm.INSTANCES = was
+
+
+async def test_clock_set_back():
+    print("The clock set back: history and 'at most one every N minutes'")
+    from pushraker import history as hm
+    tp.reset_world()
+    d = tempfile.mkdtemp(dir=tp.WORK)
+    real = time.time
+
+    def add(h, title):
+        e = h.start("complete", "complete", "Print complete", title, "b", [])
+        h.finish(e)
+        return e.id, os.path.isdir(e.folder)
+    h = hm.History(d, 3)
+    ids = [add(h, str(i))[0] for i in range(3)]
+    month = 30 * 86400
+    with patched(time, time=lambda: real() - month):
+        t0 = time.monotonic()
+        # (a million tries for each quarter of an hour, on Moonraker's
+        # event loop: with a timer, as it would never have ended)
+        done = threading.Event()
+        late = []
+
+        def go():
+            late.append(add(h, "running"))
+            done.set()
+        threading.Thread(target=go, daemon=True).start()
+        while not done.is_set() and time.monotonic() - t0 < 5:
+            await asyncio.sleep(.01)
+        check("set back while running: the next entry at once",
+              done.is_set() and late[0][1] and late[0][0] > ids[-1], late)
+        if not done.is_set():
+            os._exit(1)         # (that thread never stops)
+        got = add(hm.History(d, 3), "after a restart")
+    check("started with an old date: a new entry is kept, as the newest",
+          got[1] and got[0] == max(os.listdir(d)), got)
+
+    log = []
+    _s, c = tp.make({}, {"error": [("ntfy", tp.FakeService(log, "ntfy"),
+                                    False)]})
+    real_tpl = c._template
+    c._template = lambda k: dict(real_tpl(k), limit=5)
+    await c._send("error", "one", "x")
+    c._last_sent["error"] -= 301       # 5 minutes and a second later
+    with patched(time, time=lambda: real() - month):
+        await c._send("error", "two", "x")
+        await asyncio.sleep(.3)
+    check("a notification limited to one every 5 minutes: sent again "
+          "after them, though the clock was set back",
+          len([e for e in log if e["ok"]]) == 2, [e["title"] for e in log])
+
+
+async def test_uptime_clock():
+    print("Standalone's clock set: not a printer switched off and on")
+    from harnesses.moonraker import client as mc, shim as ms
+    d = tempfile.mkdtemp(dir=tp.WORK)
+    s = ms.Shim("p", mc.MoonrakerClient("http://127.0.0.1:1"), d)
+    up = [5000.]
+
+    async def call(method, *_a, **_k):
+        return {"system_uptime": up[0]}
+    s.client.call = call
+    first = await s._read_uptime()
+    real = time.time
+    with patched(time, time=lambda: real() + 3600):
+        moved = await s._read_uptime()
+    up[0] = 20.
+    booted = await s._read_uptime()
+    check("the clock moved an hour: the same start; up for 20 s: a new one",
+          (first, moved, booted) == (False, False, True),
+          (first, moved, booted))
+    s.forget()
 
 
 async def main():

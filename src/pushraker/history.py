@@ -353,16 +353,16 @@ class History:
 
     def new_id(self) -> str:
         with self._lock:
-            ms = int(time.time() * 1000)
-            n = 0
-            while True:
-                ident = f"{ms:013d}-{n:03d}"
-                if ident > self._last:
-                    break
-                if n < 999:
-                    n += 1
-                else:
+            # After the newest there is, whatever the clock says: one set
+            # back (a printer with no clock of its own starts at an old
+            # date) made each new entry the oldest, removed at once
+            last = self._last or next(iter(self._ids()), "")
+            ms, n = int(time.time() * 1000), 0
+            if last and f"{ms:013d}-{n:03d}" <= last:
+                ms, n = int(last[:13]), int(last[14:]) + 1
+                if n > 999:
                     ms, n = ms + 1, 0
+            ident = f"{ms:013d}-{n:03d}"
             self._last = ident
             return ident
 

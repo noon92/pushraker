@@ -8796,14 +8796,15 @@ class PushNotifications:
         rate_before: Optional[Tuple[str, Optional[float]]] = None
         if limit:
             last = self._last_sent.get(key)
-            if last is not None and time.time() - last < limit * 60:
+            # (monotonic: a clock set back would hold it for as long)
+            if last is not None and time.monotonic() - last < limit * 60:
                 logging.info("[pushraker] %s: not sent, sent %d s ago "
                              "(at most one every %d min)", key,
-                             int(time.time() - last), limit)
+                             int(time.monotonic() - last), limit)
                 self._drop_picture(snapshot if snapshot_ready else None)
                 return False
             rate_before = (key, last)
-            self._last_sent[key] = time.time()
+            self._last_sent[key] = time.monotonic()
         # event.time: this moment, even when the sending waits
         event = dict(event or {}, _at=time.time())
         await self._parity(key, title, body, event)
@@ -14084,9 +14085,9 @@ class PushNotifications:
         except (TypeError, ValueError):
             every = LOST_EVERY_MINUTES
         last = getattr(self, "_lost_sent_at", None)
-        if last is not None and time.time() - last < every * 60:
+        if last is not None and time.monotonic() - last < every * 60:
             logging.info("[pushraker] Connection lost: not sent, sent %d s "
-                         "ago", int(time.time() - last))
+                         "ago", int(time.monotonic() - last))
             return
         up = self._lost_priority()
         down = format_duration(wait)
@@ -14101,7 +14102,7 @@ class PushNotifications:
         # The hour starts, and Connection restored will follow, only when
         # it went out
         if sent:
-            self._lost_sent_at = time.time()
+            self._lost_sent_at = time.monotonic()
         else:
             self._lost_announced = False
 
@@ -16669,12 +16670,12 @@ class PushNotifications:
             limit = 0
         last = self._last_sent.get(rid)
         if limit:
-            if last is not None and time.time() - last < limit * 60:
+            if last is not None and time.monotonic() - last < limit * 60:
                 logging.info("[pushraker] %s: not sent, sent %d s ago "
                              "(at most one every %d min)", rid,
-                             int(time.time() - last), limit)
+                             int(time.monotonic() - last), limit)
                 return False
-            self._last_sent[rid] = time.time()
+            self._last_sent[rid] = time.monotonic()
         sent = False
         self._parts_none = False
         try:
