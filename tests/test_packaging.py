@@ -322,7 +322,7 @@ def run_packaging_tests():
             }
             both, neither = (True, True), (False, False)
             for name, part in parts.items():
-                got, stamp = {}, {}
+                got, stamp, died = {}, {}, {}
                 for what, env in (
                         ("no answer", {"STATE": ""}),
                         ("printing", {"STATE": "printing"}),
@@ -342,10 +342,15 @@ def run_packaging_tests():
                         capture_output=True, env=dict(
                             dict(os.environ, IDLE="Idle", KLIPPY="",
                                  DOWN="", WORK=work), **env))
+                    if r.returncode:
+                        died[what] = (r.returncode, r.stderr)
                     got[what] = ("RESTARTED moonraker" in r.stdout,
                                  "RESTARTED klipper" in r.stdout)
                     if name == "sync.sh":
-                        stamp[what] = read(work, "stamp").strip()
+                        at = os.path.join(work, "stamp")
+                        if os.path.exists(at):
+                            stamp[what] = read(work, "stamp").strip()
+                            os.remove(at)
                 want = {"no answer": neither, "printing": neither,
                         "paused": neither, "busy": (True, False),
                         "idle": both, "Klipper stopped with an error":
@@ -356,7 +361,7 @@ def run_packaging_tests():
                     (True, False) if name == "sync.sh" else both))
                 check(f"FLSUN {name}: Moonraker restarted unless printing, "
                       "paused or not answering, Klipper only when idle",
-                      got == want, got)
+                      got == want and not died, (got, died))
                 if name == "sync.sh":
                     check("...and a Moonraker that wasn't restarted is at "
                           "the next run", {k: bool(v) for k, v
