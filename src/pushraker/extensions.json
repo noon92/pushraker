@@ -119,14 +119,14 @@
    "files": {
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "5db762ebff839cee7557068dc5fd9e4cb7b493f32fc5ac0c4f08c288212998b6",
-    "client.py": "60804dbe6067aa5196214070e3c0670ea1b0f5c08b16ea7caa8b3a3d7e17a0e7",
+    "client.py": "d9223eaa2040f7eb6524fa67bdd31ade157d219a8d32222d25626f3c48200f0a",
     "diagnostics.py": "0986cfc1620f1c80893e3116adf7c2fd9946e39a450904f5ab97159150bcb309",
-    "harness.json": "8351e7db55fe252a3d650f6a77f6d14faf10f4ce15a1a62641e9182bb03edaba",
+    "harness.json": "432bc4ecea7156abf0575ab853433013869412a079b929e4e184c44a8831a726",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "locales/tlh.po": "b281b701cf28dfe0c18d45e04dfb98847b2de0be4ccf78933faae4782741ad93",
     "moonraker.py": "b1bc10aea259f84707fc5fb8dfc018002e815b44b36854cbb5651593927a11f0",
-    "printer.py": "8736355884f7c6039faeaf72648bdeafb559f7ecff5385618f73418b15aeb7a1",
-    "protocol.py": "81cc5a151aabe87aac96616bcda22858339910a8662d0934a18fb194cf30cf14",
+    "printer.py": "19cca47ab80af58d164c920d135c98467baaeb414f1dcad242958efb1c19db14",
+    "protocol.py": "1bab64988d0afab1817ad96a8c1433a169e8fc94e136b0a937c62b2725a64916",
     "spools.py": "519ded90eb836f12748bf229206c5570dbdfa782f011df8127dcd339173868e3",
     "words.py": "5e8a4f4c7d196124192230de578aa8abfda84d611ee13af9f108eee42488b9e6"
    },
@@ -134,7 +134,7 @@
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 277648,
+   "size": 288193,
    "standalone_requires": [
     {
      "import": "paho",
@@ -146,7 +146,7 @@
      "bambu.manifest.description": "Bambu Lab chenmoHwI'mey, De'wI' mIrDaq APIchaj lo'taHvIS (MQTT, FTPS, mIllogh qonwI'): rarwI'vam lulo' Bambu chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.7.14"
+   "version": "1.8.0"
   },
   {
    "connector": "bambu",
@@ -495,8 +495,8 @@
     "Elegoo Neptune 4 Max"
    ],
    "files": {
-    "__init__.py": "94b5b4950f753d7391967a2177160a7e9171641ae8972738bc9d6dddb0a07768",
-    "harness.json": "a3daa98d41cd6431bc39f3b9f34b0f0f271fb198ee7af0cdaa33142769ba6da1",
+    "__init__.py": "45471e79b4d626f8b6d028f6ea5063db415b05cd70406e86fb33686302e24123",
+    "harness.json": "0853d5fa52aae26a1c70c12ca5d197087d3cd06c25134ef7018fbd56e16b8dc6",
     "locales/tlh.po": "33c5a8cff088a9cd6dab01ff60cfbabad1bb92207d32f4425058a7de87038ab2"
    },
    "id": "elegoo_neptune4",
@@ -532,13 +532,13 @@
    ],
    "name": "Elegoo Neptune 4",
    "rows": [],
-   "size": 4465,
+   "size": 4622,
    "translations": {
     "tlh": {
      "elegoo_neptune4.manifest.description": "Elegoo Neptune 4 Pro, Plus, Max je, Elegoo ngoqDe' pagh OpenNept4une lo'lu'chugh: chenmoHwI' Segh (raS juvlu'), raS Hur mIch (pa' tujmoHwI' 'oHbe'), Fluidd je (Web UI 'oH). Plus, Max je: wej waHlu' (rap circuit raS mIchmey je)."
     }
    },
-   "version": "1.1.3"
+   "version": "1.1.4"
   },
   {
    "connector": "moonraker",
