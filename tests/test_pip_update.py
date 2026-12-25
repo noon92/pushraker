@@ -211,6 +211,41 @@ def main():
         check("a pip that stops half-way: what it took is put back",
               "REFUSED pip couldn't install 5.0: Killed" in said
               and c.there() == ("4.0", True, []), (said, c.there()))
+        # The power gone while pip had both versions half there: the
+        # command in the docs, as it is written
+        with open(os.path.join(HERE, "..", "docs", "install-standalone.md"),
+                  encoding="utf-8") as f:
+            block = [b for b in f.read().split("```sh\n")
+                     if "pushraker.before" in b.split("```")[0]]
+        command = block[0].split("```")[0] if block else "false"
+        os.symlink(os.path.join(c.dir, "venv"),
+                   os.path.join(c.dir, "pushraker-env"))
+        keep = [c.python, "-c", "from pushraker import selfupdate; "
+                "print(selfupdate._keep())"]
+        for shell in filter(shutil.which, ("sh", "bash", "zsh")):
+            for gone in (("pushraker", "dist-info"), ("dist-info",), ()):
+                subprocess.run(keep, check=True, env=c.env,
+                               stdout=subprocess.DEVNULL)
+                for n in os.listdir(c.site):
+                    if n == "pushraker" and n in gone or n.startswith(
+                            "pushraker-") and "dist-info" in gone:
+                        shutil.rmtree(os.path.join(c.site, n))
+                if not gone:
+                    os.remove(os.path.join(c.site, "pushraker",
+                                           "__main__.py"))
+                r = subprocess.run([shell, "-c", command], env=dict(
+                    c.env, HOME=c.dir), stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT, text=True)
+                check(f"a power cut during pip ({' and '.join(gone) or 'half'}"
+                      f" gone): the docs' command puts it back ({shell})",
+                      r.returncode == 0 and c.there() == ("4.0", True, []),
+                      (r.stdout, c.there()))
+        r = subprocess.run(["sh", "-c", command], env=dict(
+            c.env, HOME=c.dir), stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True)
+        check("...with nothing to put back: it changes nothing, and says so",
+              r.returncode != 0 and "No such file or directory" in r.stdout
+              and c.there() == ("4.0", True, []), (r.stdout, c.there()))
     finally:
         shutil.rmtree(c.dir, ignore_errors=True)
 
