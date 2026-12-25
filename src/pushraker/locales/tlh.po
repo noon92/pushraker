@@ -14462,6 +14462,13 @@ msgctxt "srv.tpl.resumed.left"
 msgid "~{left} left"
 msgstr "chuv ~{left}"
 
+#. Default text of the notification "Print resumed": the clock time (04:30; +1d 04:30 tomorrow) of the next pause written into the file. ~ means about.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.resumed.next_pause"
+msgid "Next planned pause: ~{time}"
+msgstr "yevqa' nab: ~{time}"
+
 #. Default text of the notification "Klipper shutdown": its title. {name} is the printer's name; its firmware stopped.
 # Machine translated.
 #, fuzzy
@@ -14659,6 +14666,13 @@ msgctxt "srv.tpl.started.layers"
 msgid "layer"
 msgid_plural "layers"
 msgstr[0] "rav"
+
+#. Default text of the notification "Print started": the clock time (14:45; +1d 02:45 tomorrow) of the first pause written into the file. ~ means about.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.started.first_pause"
+msgid "First planned pause: ~{time}"
+msgstr "wa'DIch yev nab: ~{time}"
 
 #. Default text of the notification "Print started": {calibrations} is a list of names (Bed levelling, Flow calibration).
 # Machine translated.
@@ -18010,6 +18024,34 @@ msgstr "M600, PAUSE, M601…, QuDaq ghItlhlu'pu'bogh. HochvaD job.pauses yIlo' (
 msgctxt "srv.tree.pauses.layers"
 msgid "When every pause's layer is known."
 msgstr "Hoch yevmeH Daq rav Sovlu'chugh."
+
+#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: next to "next", the next pause written into the print job.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tree.pauses.next"
+msgid "the next planned pause"
+msgstr "veb yev nab"
+
+#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: in the ? of "next".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tree.pauses.next.tip"
+msgid "The first of the pauses in the file that the print has not come to yet."
+msgstr "teywI'Daq yevmeH Daqmey: wa'DIch ghoSbe'bogh Qu'."
+
+#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a pause's clock time.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tree.pause.eta"
+msgid "About when the print pauses. Empty for a pause that is over, and without a time zone."
+msgstr "yevDI' poH, chaq. rInpu'chugh yev pagh poH mIch Hutlhchugh, chIm."
+
+#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: the time until a pause.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tree.pause.left"
+msgid "About how long until the print pauses."
+msgstr "yevpa' poH, chaq."
 
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value.
 # Machine translated.

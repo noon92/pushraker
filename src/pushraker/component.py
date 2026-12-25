@@ -199,6 +199,9 @@ TIME_METHODS = {
 # own and picks the default. KlipperScreen's blend hands over from the
 # slicer's estimate to the measured pace from this far into the file
 BLEND_ABOVE = 0.3
+# How fast the print goes, for when its next pause comes: half trusted
+# after this much of it (_pace)
+PACE_TRUST = 600.
 # The preview's sample print job (when none is running): a Benchy, with as
 # many filaments and loaded toolheads as a token asks for
 SAMPLE_FILAMENTS = [
@@ -1037,7 +1040,7 @@ PARITY_LOG: List[Tuple[str, str, str, str]] = []
 JOB_BRANCHES = [re.compile(p) for p in (
     r"time", r"time\.remaining", r"filaments", r"filament\d+",
     r"queue", r"queue\.next", r"queue\.(?:job)?\d+", r"extruders",
-    r"pauses", r"pause\d+", r"pause", r"objects")]
+    r"pauses", r"pauses\.next", r"pause\d+", r"pause", r"objects")]
 
 # job.* values: while a print job runs or is paused, and this long after it
 # ends, for the notifications sent just after it
@@ -2155,6 +2158,11 @@ class PushNotifications:
         # job.pause: the pause now (planned in the file or not)
         self._pause_now: Optional[Dict[str, Any]] = None
         self._pause_at: Any = None      # the file position it paused at
+        # The last of the file's pauses it came to, by index (-1: none yet)
+        self._pause_last = -1
+        # Where layer 1 began (or this print was joined): (print time, place
+        # in the file), for how fast the print goes (_pace)
+        self._pace_from: Optional[Tuple[float, int]] = None
         # Why the print job paused: what a macro said (notify_pause), an
         # MMU (Happy Hare, AFC), a runout sensor that just ran out, the
         # recent console errors
@@ -2255,7 +2263,7 @@ class PushNotifications:
         self._job_sliced: Optional[datetime.datetime] = None
         # Pauses in the print job's file (jobfile.py) and the ones
         # already reported, by index
-        self._job_pauses: List[Dict[str, Any]] = []
+        self._job_pauses = jobfile.Pauses()
         self._pauses_seen: Set[int] = set()
         self._obj_cur: Optional[str] = None
         self._obj_start: Dict[str, int] = {}
@@ -5706,9 +5714,9 @@ class PushNotifications:
                 return [dict(f) for f in base.get("filaments") or []
                         if f.get("used", True)]
             if path == ["queue"]:
-                return list(self._job_queue(base).get("items") or [])
+                return list(self._job_part(base, "queue").get("items") or [])
             if path == ["pauses"]:
-                return list((base.get("pauses") or {}).get("items") or [])
+                return list(self._job_part(base, "pauses").get("items") or [])
             return list(base.get("extruders") or [])
         return self._live_view(look, branch, items, "job")
 
@@ -6122,13 +6130,13 @@ class PushNotifications:
         return self._job_sample() if sample else {}
 
     @staticmethod
-    def _job_queue(base: Dict[str, Any]) -> Dict[str, Any]:
-        """job.queue, worked out the first time a template reads it: most
+    def _job_part(base: Dict[str, Any], part: str) -> Dict[str, Any]:
+        """job.queue or job.pauses, worked out the first time a template reads it: most
         never do, and a custom notification's When is looked at every few
         seconds."""
-        q = base.get("queue")
+        q = base.get(part)
         if callable(q):
-            q = base["queue"] = q()
+            q = base[part] = q()
         return q or {}
 
     def _job_values(self, sample: bool = False) -> Any:
@@ -6164,7 +6172,7 @@ class PushNotifications:
                          "grams": "grams"}.get(key)
                 return [f.get(field) for f in fl] if field and fl else None
             if head == "queue":
-                q = self._job_queue(base)
+                q = self._job_part(base, "queue")
                 items = q.get("items") or []
                 if not rest:
                     return q.get("remaining")
@@ -6184,18 +6192,18 @@ class PushNotifications:
                     return len(names or []) if base else None
                 return names if rest in ([], ["names"]) else None
             if head == "pauses":
-                pz = base.get("pauses") or {}
+                pz = self._job_part(base, "pauses")
                 if not rest:
                     return pz.get("count")
                 return tp.dig(pz, rest) if rest[0] != "items" else None
             m = re.fullmatch(r"pause(\d+)", head)
             if m:
-                items = (base.get("pauses") or {}).get("items") or []
+                items = self._job_part(base, "pauses").get("items") or []
                 n = int(m.group(1))
                 # The sample job has any pause asked for, like its filaments
                 it = items[n - 1] if 0 < n <= len(items) else (
-                    self._sample_pause(n) if sample and not active and n > 0
-                    else None)
+                    self._sample_pauses(n)["items"][0]
+                    if sample and not active and n > 0 else None)
                 if it is None:
                     return None
                 return tp.dig(it, rest) if rest else it.get("layer")
@@ -6392,7 +6400,7 @@ class PushNotifications:
             "layer": info.get("current_layer"),
             "layers": info.get("total_layer"),
             "plate": self._job_slicer.get("curr_bed_type") or None,
-            # (worked out when it's asked for: _job_queue)
+            # (worked out when it's asked for: _job_part)
             "queue": lambda: self._queue_values(
                 filename, self._left_seconds(self._time_method())),
             "time": dict(self._times(
@@ -6403,7 +6411,9 @@ class PushNotifications:
                 started=self._clock_at(self._started_at()),
                 sliced=self._clock_at(self._job_sliced)),
             "filaments": fils,
-            "pauses": self._pauses_values(self._job_pauses),
+            # (as the queue)
+            "pauses": lambda: self._pauses_values(
+                self._job_pauses, self._next_pause(), self._pauses_left()),
             "objects": self._objects_values(),
             "preprint": self._preprint_values(),
             "extruders": sorted({f["extruder"] for f in used
@@ -6427,15 +6437,26 @@ class PushNotifications:
                 "current": self._object_info(cur)["name"] if cur else None,
                 "by_object": bool(self._by_object)}
 
-    @staticmethod
-    def _pauses_values(pauses: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def _pauses_values(self, pauses: List[Dict[str, Any]],
+                       ahead: Optional[int] = None,
+                       left: Callable[[int], Optional[float]] = lambda i: None,
+                       sample: bool = False) -> Dict[str, Any]:
         """The file's pauses: count, layers (when every pause's layer is
-        known) and each pause (layer, message, kind)."""
-        items = [{"layer": p.get("layer") or None,
-                  "message": p.get("message") or None,
-                  "kind": p.get("kind") or "pause"} for p in pauses]
+        known) and each pause (layer, message, kind; for one still ahead,
+        from index `ahead` on, how long until it and its clock time); next:
+        the first of those."""
+        items: List[Dict[str, Any]] = []
+        for i, p in enumerate(pauses):
+            secs = left(i) if ahead is not None and i >= ahead else None
+            items.append({
+                "number": p.get("number") or i + 1,
+                "layer": p.get("layer") or None,
+                "message": p.get("message") or None,
+                "kind": p.get("kind") or "pause", "left": self._dur(secs),
+                "eta": self._eta(secs, sample)})
         layers = [i["layer"] for i in items if i["layer"]]
         return {"count": len(items), "items": items,
+                "next": items[ahead] if ahead is not None else None,
                 "layers": layers if items and len(layers) == len(items)
                 else None}
 
@@ -6527,10 +6548,12 @@ class PushNotifications:
             files = files[1:]
         return files
 
-    @staticmethod
-    def _sample_pause(n: int) -> Dict[str, Any]:
-        return {"layer": 42 + 30 * (n - 1), "message": "Insert the magnets",
-                "kind": "filament change"}
+    def _sample_pauses(self, n: int) -> Dict[str, Any]:
+        """The sample job's pauses, its n-th the only one."""
+        return self._pauses_values([{
+            "number": n, "layer": 42 + 30 * (n - 1),
+            "message": "Insert the magnets", "kind": "filament change"}],
+            0, lambda i: SAMPLE_PAUSE_LEFT * n, sample=True)
 
     def _job_sample(self) -> Dict[str, Any]:
         methods = self._time_methods()
@@ -6548,7 +6571,7 @@ class PushNotifications:
                 "layer": 120, "layers": 285, "plate": "Textured PEI Plate",
                 "queue": self._queue_summary(queue, SAMPLE_LEFT, sample=True),
                 "preprint": self._preprint_values(sample=True),
-                "pauses": self._pauses_values([self._sample_pause(1)]),
+                "pauses": self._sample_pauses(1),
                 "objects": {"count": 3, "names": ["Base", "Lid", "Hinge"],
                             "current": "Lid", "by_object": True,
                             "excluded": 1},
@@ -7068,8 +7091,20 @@ class PushNotifications:
                 leaf("objects.by_object", info=i18n.t("srv.tree.objects.by_object"))]),
             n("pauses", hint=i18n.t("srv.tree.pauses"), info=i18n.t("srv.tree.pauses.tip"), children=[
                   leaf("pauses.count"),
-                  leaf("pauses.layers", info=i18n.t("srv.tree.pauses.layers"))]),
+                  leaf("pauses.layers", info=i18n.t("srv.tree.pauses.layers")),
+                  n("next", hint=i18n.t("srv.tree.pauses.next"),
+                    info=i18n.t("srv.tree.pauses.next.tip"), children=[
+                        leaf("pauses.next.eta",
+                             info=i18n.t("srv.tree.pause.eta")),
+                        leaf("pauses.next.left",
+                             info=i18n.t("srv.tree.pause.left")),
+                        leaf("pauses.next.number"),
+                        leaf("pauses.next.layer"),
+                        leaf("pauses.next.message"),
+                        leaf("pauses.next.kind")])]),
             n("pause#", hint=i18n.t("srv.tree.pause_number"), info=i18n.t("srv.tree.pause_number.tip"), children=[
+                  leaf("pause#.eta", info=i18n.t("srv.tree.pause.eta")),
+                  leaf("pause#.left", info=i18n.t("srv.tree.pause.left")),
                   leaf("pause#.layer"), leaf("pause#.message",
                                              info=i18n.t("srv.tree.pause.message")),
                   leaf("pause#.kind")]),
@@ -9717,9 +9752,11 @@ class PushNotifications:
             self._preprint_seed(recovered)
             if recovered:
                 # Snapmaker resumes a power-loss print as a new job
+                left = self._time_left()
                 self._spawn(self._send(
                     "resumed", self._title("recovered"),
-                    self._lines(shown(filename), self._time_left()),
+                    lambda: self._lines(shown(filename), left,
+                                        self._next_pause_line()),
                     event={"recovered": True}))
             else:
                 self._spawn(self._send(
@@ -9758,9 +9795,11 @@ class PushNotifications:
                 self._stale_fault = fault_key(ex)
             self._status["print_stats"].update(
                 {k: ps[k] for k in ("print_duration",) if k in ps})
+            left = self._time_left()
             self._spawn(self._send(
                 "resumed", self._title("resumed"),
-                self._lines(shown(filename), self._time_left()),
+                lambda: self._lines(shown(filename), left,
+                                    self._next_pause_line()),
                 event={"recovered": False}))
         elif job_event == JobEvent.ERROR:
             # A Klipper shutdown ends the job with an error too: that goes
@@ -9860,8 +9899,9 @@ class PushNotifications:
                     "stall_sent": False, "used": False, "faults": set(),
                     "fault": None, "connected": None,
                     "wait_start": 0., "announced": False, "gen": 0}
-        self._layer1_pd = None
+        self._layer1_pd = self._pace_from = None
         self._pauses_seen = set()
+        self._pause_last = -1
         await self._scan_job_file(filename, int(layer))
         self._obj_start = {}
         self._obj_first_sent = set()
@@ -10647,6 +10687,7 @@ class PushNotifications:
             self._pause_now = {"planned": False}
             return
         p = self._job_pauses[i]
+        self._pause_last = i
         self._pause_now = {"planned": True, "number": i + 1,
                            "layer": p["layer"] or None,
                            "kind": p["kind"] or "pause",
@@ -12278,6 +12319,11 @@ class PushNotifications:
             layer = (ps.get("info") or {}).get("current_layer")
             if layer is not None and int(layer) >= 1:
                 self._layer1_pd = float(ps.get("print_duration") or 0.)
+        if self._pace_from is None and self._job_pauses:
+            here, layer = self._here()
+            if here is not None and self._begun(here, layer):
+                self._pace_from = (
+                    float(ps.get("print_duration") or 0.), here)
         if not self._pp_sent:
             # Layer 1 began: the start routine is over, even if a chosen
             # calibration was skipped (a toolhead already calibrated)
@@ -12384,7 +12430,7 @@ class PushNotifications:
         self._job_file_stop.set()
         self._job_file_stop = threading.Event()
         self._job_file, self._job_read = None, {}
-        self._job_m73, self._job_pauses = [], []
+        self._job_m73, self._job_pauses = [], jobfile.Pauses()
         self._upcoming_sent = set()
         run = self.eventloop.run_in_thread
         if not self._on_printer:
@@ -12671,6 +12717,111 @@ class PushNotifications:
                         self._time_left()),
             filename=filename))
 
+    # -- when the file's pauses come
+
+    def _printed_at(self, offset: Any, est: float) -> Optional[float]:
+        """The slicer's seconds of printing before this place in the job's
+        file: by its markers (jobfile.Clock), else the same share of its
+        estimate (est) as of the G-code's bytes."""
+        if offset is None:
+            return None
+        at = self._job_pauses.clock.at(int(offset), est)
+        if at is not None:
+            return at
+        start, end = self._gcode_bytes
+        if est <= 0. or start is None or end is None or end <= start:
+            return None
+        return est * min(1., max(0., (int(offset) - start) / (end - start)))
+
+    def _file_place(self, position: Any, layer: int) -> Optional[int]:
+        """Where in the job's file the print is: Klipper's position; on a
+        printer that doesn't say (Bambu Lab), where its layer begins, or
+        the pause it was at in that layer."""
+        if getattr(self.printer, "klipper", True):
+            return None if position is None else int(position)
+        starts = self._job_pauses.clock.layers
+        if not 1 <= layer <= len(starts):
+            return None
+        at = starts[layer - 1]
+        if 0 <= self._pause_last < len(self._job_pauses):
+            at = max(at, self._job_pauses[self._pause_last]["offset"])
+        return at
+
+    def _here(self) -> Tuple[Optional[int], int]:
+        """(_file_place, layer) now."""
+        layer = int((self._status["print_stats"].get("info") or {})
+                    .get("current_layer") or 0)
+        return self._file_place(self._status["virtual_sdcard"].get(
+            "file_position"), layer), layer
+
+    def _begun(self, here: Optional[int], layer: int) -> bool:
+        """Layer 1 has begun; by the file where the printer doesn't count
+        layers."""
+        starts = self._job_pauses.clock.layers
+        first = starts[0] if starts else self._gcode_bytes[0]
+        return layer >= 1 or (here is not None and first is not None
+                              and here > first)
+
+    def _next_pause(self) -> Optional[int]:
+        """The first of the file's pauses still ahead, by index."""
+        here, layer = self._here()
+        if not getattr(self.printer, "klipper", True) and layer < 1:
+            here = None             # (its layer isn't known: from the start)
+        for i in range(self._pause_last + 1, len(self._job_pauses)):
+            if here is None or self._job_pauses[i]["offset"] > here:
+                return i
+        return None
+
+    def _pace(self, here: int, est: float) -> float:
+        """How much longer the print takes than the slicer thought: since
+        layer 1, trusted more the longer that is."""
+        if self._pace_from is None:
+            return 1.
+        printed, place = self._pace_from
+        was = self._printed_at(place, est)
+        now = self._printed_at(here, est)
+        took = float(self._status["print_stats"].get("print_duration")
+                     or 0.) - printed
+        if was is None or now is None or now - was < 60. or took <= 0.:
+            return 1.
+        planned = now - was
+        off = min(3., max(1 / 3., took / planned)) - 1.
+        return 1. + off * planned / (planned + PACE_TRUST)
+
+    def _pauses_left(self) -> Callable[[int], Optional[float]]:
+        """Seconds until a pause of the file (by index), as things are now;
+        None when that can't be told, or it is behind."""
+        est = self._estimated_time(self._job_filename)
+        here, layer = self._here()
+        begun = self._begun(here, layer)
+        now = self._printed_at(here, est)
+        # Before layer 1: the slicer's clock from the print's start, and
+        # the printer's preparation, as the ETA has it
+        printed = float(self._status["print_stats"].get(
+            "print_duration") or 0.)
+        prep = 0. if begun else self._prep_left(printed)
+        pace = self._pace(here, est) if begun and here is not None else 1.
+
+        def left(i: int) -> Optional[float]:
+            offset = self._job_pauses[i]["offset"]
+            at = self._printed_at(offset, est)
+            if at is None or not self._job_active:
+                return None
+            if not begun:
+                return max(0., at - printed) + prep
+            if now is None or here is None or offset <= here:
+                return None
+            return max(0., at - now) * pace
+        return left
+
+    def _next_pause_line(self, first: bool = False) -> str:
+        """Print started's and Print resumed's "Next planned pause: ~4:30"."""
+        i = self._next_pause()
+        left = None if i is None else self._pauses_left()(i)
+        clock = "" if left is None else self._clock(left)
+        return f"{'First' if first else 'Next'} planned pause: ~{clock}" \
+            if clock else ""
+
     def _pauses_line(self) -> str:
         """For the started notification: how many pauses the file has."""
         ps = self._job_pauses
@@ -12681,8 +12832,9 @@ class PushNotifications:
         if len(layers) == len(ps):
             where = (f" (layer {layers[0]})" if len(layers) == 1 else
                      " (layers " + ", ".join(str(n) for n in layers) + ")")
-        return ("\n⏸️ Print job contains a pause" if len(ps) == 1 else
+        line = ("\n⏸️ Print job contains a pause" if len(ps) == 1 else
                 f"\n⏸️ Print job contains {len(ps)} pauses") + where + "."
+        return self._lines(line, self._next_pause_line(first=True))
 
     def _upcoming_pause(self, filename: str) -> None:
         """Upcoming pause: once per pause in the file whose layer is
@@ -12917,6 +13069,7 @@ class PushNotifications:
             await self._unplanned_pause(filename)
             return
         self._pauses_seen.add(i)
+        self._pause_last = i
         p = self._job_pauses[i]
         n = len(self._job_pauses)
         what = (f"Pause {i + 1} of {n}" if n > 1 else "Pause") + (

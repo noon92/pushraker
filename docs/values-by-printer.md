@@ -141,8 +141,10 @@ Which notifications a printer can send, and which template values have data on i
 | `job.objects.current` | ✅ | ✅ | ✅ |
 | `job.objects.excluded` | ✅ | ✅ | ✅ |
 | `job.objects.names` | ✅ | ✅ | ✅ |
+| `job.pause#.eta` | ✅ | ✅ | ✅ |
 | `job.pause#.kind` | ✅ | ✅ | ✅ |
 | `job.pause#.layer` | ✅ | ✅ | ✅ |
+| `job.pause#.left` | ✅ | ✅ | ✅ |
 | `job.pause#.message` | ✅ | ✅ | ✅ |
 | `job.pause.kind` | ✅ | ✅ | ✅ |
 | `job.pause.layer` | ✅ | ✅ | ✅ |
@@ -151,6 +153,12 @@ Which notifications a printer can send, and which template values have data on i
 | `job.pause.planned` | ✅ | ✅ | ✅ |
 | `job.pauses.count` | ✅ | ✅ | ✅ |
 | `job.pauses.layers` | ✅ | ✅ | ✅ |
+| `job.pauses.next.eta` | ✅ | ✅ | ✅ |
+| `job.pauses.next.kind` | ✅ | ✅ | ✅ |
+| `job.pauses.next.layer` | ✅ | ✅ | ✅ |
+| `job.pauses.next.left` | ✅ | ✅ | ✅ |
+| `job.pauses.next.message` | ✅ | ✅ | ✅ |
+| `job.pauses.next.number` | ✅ | ✅ | ✅ |
 | `job.plate` | ✅ | ✅ | ✅ |
 | `job.preprint` | ✅ | ✅ | ✅ |
 | `job.preprint.bed_levelling.enabled` | ✅ | ❌ | ❌ |
