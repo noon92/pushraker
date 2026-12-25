@@ -674,6 +674,7 @@ pre-print calibration there.
 | `find_model()` | the model, read from Klipper's settings at connect, where the manifest has `model_by` |
 | `app_urls` | the maker's phone app as a choice for the first button (Bambu Handy) |
 | `own_addresses()` | on the printer: network addresses that Moonraker leaves out of its list (Tailscale) |
+| `finds_cameras`, `web_ports` | whether camera servers Moonraker does not list are looked for on the printer, and on which ports its web pages are. For a printer with a program of its own on those ports: `finds_cameras = False` leaves its camera alone |
 | `preprint_ids` | each pre-print calibration's id in templates (`job.preprint.<id>`) |
 | `msm_other` | states of the printer that aren't calibrations; every other state is then reported as one |
 | `remote_host` | standalone: the printer's address, set by Pushraker; None on the printer itself |
