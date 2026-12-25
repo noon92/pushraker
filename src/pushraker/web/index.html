@@ -3225,7 +3225,11 @@ window.Restore = {
                 const r = await fetch('/api/printers', { credentials: 'same-origin' });
                 const d = await r.json();
                 for (const p of d.printers || []) {
-                    if (p.id === window.PUSHRAKER_PRINTER) offlineLine(p);
+                    // (a page drawn later goes by this list, not by how
+                    // things were when it was loaded)
+                    const x = window.PUSHRAKER_PRINTERS.find(y => y.id === p.id);
+                    if (x) Object.assign(x, { connected: p.connected, error: p.error || '', offline_since: p.offline_since, harness_name: p.harness_name });
+                    if (x && x.id === window.PUSHRAKER_PRINTER && state) harnessLine();
                     const dot = document.querySelector(`[data-printer-dot="${CSS.escape(p.id)}"]`);
                     if (!dot) continue;
                     pstat(dot, p);
@@ -7010,6 +7014,26 @@ window.Restore = {
         if (experimental) name = T('gen.js2.harness.experimental', { name });
         return third ? T('gen.js2.harness.third', { name }) : name;
     }
+    // Which harness (and its version) the open printer runs with, and its
+    // red line while it's off (drawn again when that changes)
+    function harnessLine() {
+        const hn = state.meta.harness || {};
+        // Standalone, not connected yet: the printer isn't known, so the
+        // harness it will run with (chosen or last found), and why not
+        const meP = Array.isArray(window.PUSHRAKER_PRINTERS) && window.PUSHRAKER_PRINTERS.find(x => x.id === window.PUSHRAKER_PRINTER);
+        offlineLine(meP);
+        if (meP && meP.connected === false) meP.wasOff = true;
+        el('nt-harness').textContent = meP && meP.connected === false
+            ? (() => {
+                const harness = meP.harness_name || T('gen.js2.harness.connector', { connector: meP.connector_name || 'Moonraker' });
+                return meP.error ? T('gen.js2.harness.off.why', { harness, error: meP.error }) : T('gen.js2.harness.off', { harness });
+            })()
+            // (off when these settings were read, connected since: they
+            // don't know its harness yet)
+            : hn.generic && meP && meP.wasOff && meP.harness_name && meP.harness !== (meP.connector || 'moonraker') ? meP.harness_name
+            : hn.generic ? T('gen.js2.harness.connector', { connector: hn.id === 'bambu' ? 'Bambu Lab' : 'Moonraker' })
+            : hn.name ? hn.name + (hn.version ? ' ' + hn.version : '') : '';
+    }
     let savedState = null;
     function render(data) {
         state = data;
@@ -7018,19 +7042,7 @@ window.Restore = {
         // Discard goes back to this
         savedState = JSON.parse(JSON.stringify(data));
         el('pr-version').textContent = data.meta.version ? `Pushraker ${data.meta.version}` : '';
-        // Which harness (and its version) this printer runs with
-        const hn = data.meta.harness || {};
-        // Standalone, not connected yet: the printer isn't known, so the
-        // harness it will run with (chosen or last found), and why not
-        const meP = Array.isArray(window.PUSHRAKER_PRINTERS) && window.PUSHRAKER_PRINTERS.find(x => x.id === window.PUSHRAKER_PRINTER);
-        offlineLine(meP);
-        el('nt-harness').textContent = meP && meP.connected === false
-            ? (() => {
-                const harness = meP.harness_name || T('gen.js2.harness.connector', { connector: meP.connector_name || 'Moonraker' });
-                return meP.error ? T('gen.js2.harness.off.why', { harness, error: meP.error }) : T('gen.js2.harness.off', { harness });
-            })()
-            : hn.generic ? T('gen.js2.harness.connector', { connector: hn.id === 'bambu' ? 'Bambu Lab' : 'Moonraker' })
-            : hn.name ? hn.name + (hn.version ? ' ' + hn.version : '') : '';
+        harnessLine();
         el('ab-ver').textContent = data.meta.version || '';
         hiData = null;
         if (document.querySelector('.tb-tab.on[data-tab="history"]')) hiLoad();
