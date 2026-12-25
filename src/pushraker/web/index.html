@@ -912,6 +912,33 @@
     .pr-fmt button.pr-f small { font-family: -apple-system, sans-serif; color: #ccc; margin-inline-start: 4px; }
     .pr-any { padding: 8px 10px; border-top: 1px solid #333; color: var(--muted); font-size: 12px; }
     .pr-any code { color: var(--text); }
+    /* Set preview conditions: the window with the values a notification uses. It leaves the
+       preview in view: at the right on a computer, over the lower half on a
+       phone, and what is behind it can still be scrolled */
+    .pr-wi { background: none; pointer-events: none; align-items: flex-start; justify-content: flex-end; padding: max(20px, 5vh) 3vw; }
+    .pr-wi .pr-modal-box { pointer-events: auto; max-width: min(460px, 34vw); max-height: 88vh; max-height: 88dvh; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #555; border-radius: 12px; padding: 16px 0 0; box-shadow: 0 8px 32px rgba(0,0,0,.6); }
+    .pr-wi .pr-objtop { padding: 0 16px; }
+    .wi-rows { overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid #444; }
+    .wi-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 16px; border-bottom: 1px solid #3a3a3a; border-inline-start: 3px solid transparent; }
+    .wi-row.on { border-inline-start-color: var(--warning); background: rgba(255,152,0,.08); }
+    .wi-name { flex: 1 1 130px; min-width: 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+    .pr-wi .pr-now { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 0 16px; } .pr-wi .pr-now:empty { display: none; }
+    .wi-val { flex: 1 1 170px; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+    .wi-val .nt-input { flex: 1 1 auto; width: 100%; min-width: 0; height: 34px; font-size: 13px; padding: 4px 8px; }
+    .wi-val input[type=datetime-local] { color-scheme: dark; }
+    .wi-val textarea.nt-input { height: 52px; resize: vertical; }
+    .wi-was { flex: 1 1 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 12px; color: var(--muted); }
+    .wi-was span { min-width: 0; overflow-wrap: anywhere; }
+    .wi-was .pr-link { flex: none; }
+    .wi-err { flex: 1 1 100%; font-size: 12px; color: var(--error); }
+    .pr-wi .pr-buttons { margin: 0; padding: 12px 16px; justify-content: flex-start; gap: 10px; }
+    .pr-wi .pr-buttons .btn { margin: 0; }
+    .wi-none { padding: 14px 16px; font-size: 13px; color: var(--muted); }
+    .wi-mark { color: var(--warning); font-weight: 600; }
+    .pr-prev.wi-on { outline: 2px solid var(--warning); outline-offset: -1px; }
+    /* Test: what became of it, above the buttons */
+    .pr-said { flex: 0 0 100%; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+    .pr-said.ok { color: var(--success); } .pr-said.err { color: var(--error); } .pr-said:empty { display: none; }
     .pr-prev { background: #111; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; min-height: 60px; }
     .pr-prev .pr-pt { font-weight: 700; color: #fff; }
     .pr-prev .pr-px { color: var(--accent); }
@@ -927,7 +954,7 @@
     .pr-note { font-size: 11px; color: var(--muted); margin-top: 3px; }
     .pr-data .pr-buttons { margin-top: 16px; justify-content: flex-start; gap: 10px; flex-wrap: wrap; }
     .pr-data .pr-buttons .btn { font-size: 14px; min-height: 38px; }
-    .pr-data .pr-buttons .pr-gap { width: 30px; }
+    .pr-data .pr-buttons .pr-gap { width: 14px; }
     .pr-data .pr-buttons .btn-save { margin-inline-start: 0; }
     @media (max-width: 600px) {
         /* A phone: contents, preview, image, then the pairs; the objects
@@ -940,8 +967,14 @@
         .pr-objbtn { display: inline-block; }
         .pr-data .pr-buttons { gap: 6px; margin-top: 12px; }
         .pr-rec { display: none; }
-        .pr-data .pr-buttons .pr-gap { width: 8px; }
-        .pr-data .pr-buttons .btn { padding: 8px 11px; }
+        .pr-data .pr-buttons .pr-gap { width: 6px; }
+        .pr-data .pr-buttons .btn { padding: 8px 9px; }
+        .pr-wi { align-items: flex-end; padding: 0; }
+        .pr-wi .pr-modal-box { max-width: 100%; max-height: 52vh; max-height: 52dvh; border-radius: 12px 12px 0 0; padding-top: 10px; }
+        .pr-wi .pr-objtop { margin-bottom: 6px; }
+        .pr-wi .pr-buttons { padding: 8px 16px; }
+        /* (room to scroll the preview clear of the window) */
+        #pr-data.wi-open .pr-modal-box { padding-bottom: 54vh; }
         .pr-pick { max-height: 260px; }
         .pr-data .pr-modal-box { padding: 12px 10px; max-width: 100%; }
         .pr-modal { padding: 6px; }
@@ -999,6 +1032,9 @@
     }
     /* The smallest phones: the destinations' tables within the screen */
     @media (max-width: 380px) {
+        .pr-data .pr-buttons { gap: 4px; }
+        .pr-data .pr-buttons .pr-gap { width: 3px; }
+        .pr-data .pr-buttons .btn { padding: 8px 6px; font-size: 13px; }
         .dt { table-layout: fixed; }
         .dt th { font-size: 10px; letter-spacing: 0; padding-inline: 3px; }
         .dt th.c, .dt td.c { width: 88px; }
@@ -1979,7 +2015,7 @@
                 <div class="pr-data-err" id="pr-data-err" style="display:none"></div>
             </div>
             <div class="pr-prevwrap">
-                <div class="pr-lbl">[[t:edit.preview]]</div>
+                <div class="pr-lblrow"><div class="pr-lbl" id="wi-lbl">[[t:edit.preview]]</div><span class="pr-lbltools"><button type="button" class="pr-link" id="wi-undo" style="display:none">[[t:edit.conditions.undo]]</button><button type="button" class="pr-link" id="wi-open">[[t:edit.conditions]]</button></span></div>
                 <div class="pr-prev" id="pr-prev"><div id="pr-prev-in" dir="auto"></div><div class="nb-chips" id="nb-chips"></div></div>
                 <div class="nb-under" id="nb-under">
                     <div class="nb-line"><div class="pr-lbl">[[t:edit.buttons]] <button type="button" class="nt-i pr-info" data-info="[[t:edit.buttons.tip]]" aria-label="[[t:edit.buttons.about]]">?</button></div><svg width="11" height="7" viewBox="0 0 11 7" aria-hidden="true"><path d="M0 0h11L5.5 7z" fill="currentColor"/></svg></div>
@@ -2031,13 +2067,25 @@
             <div class="pr-block-pop" id="pr-block-pop" role="alert" style="display:none"></div>
             <div class="pr-off-note" id="pr-off-note" style="display:none">[[t:edit.off_note]]</div>
             <div class="pr-ro-note" id="pr-ro-note" style="display:none">[[t:edit.readonly]]</div>
+            <div class="pr-said" id="pr-said" role="status"></div>
             <button type="button" class="btn btn-save" id="pr-data-ok">[[t:edit.save]]</button>
+            <span class="pr-gap"></span>
+            <button type="button" class="btn btn-primary" id="pr-data-test">[[t:edit.test]]</button>
             <span class="pr-gap"></span>
             <button type="button" class="btn btn-secondary" id="pr-data-cancel">[[t:edit.close]]</button>
             <button type="button" class="btn btn-secondary" id="pr-data-delete" style="display:none">[[t:edit.delete]]</button>
             <button type="button" class="btn btn-secondary" id="pr-data-reset">[[t:edit.reset]]</button>
             <button type="button" class="btn btn-secondary" id="nx-send">[[t:edit.export]]</button>
         </div>
+    </div>
+</div>
+
+<div class="pr-modal pr-wi" id="pr-wi" data-esc="wi-x" role="dialog" aria-labelledby="wi-title">
+    <div class="pr-modal-box">
+        <div class="pr-objtop"><h3 id="wi-title">[[t:edit.conditions.title]] <button type="button" class="nt-i pr-info" data-info="[[t:edit.conditions.tip]]" data-guide="preview-conditions" aria-label="[[t:edit.conditions.about]]">?</button></h3><button type="button" class="pr-objx" id="wi-x" aria-label="[[t:edit.conditions.close]]">✕</button></div>
+        <div class="pr-now" id="wi-now"></div>
+        <div class="wi-rows" id="wi-rows"></div>
+        <div class="pr-buttons"><button type="button" class="btn btn-secondary" id="wi-reset" disabled>[[t:edit.conditions.reset]]</button></div>
     </div>
 </div>
 
@@ -5206,6 +5254,8 @@ window.Restore = {
                 + (r && r.holds || []).map(h => '<span>⏱️ ' + slots(h.done ? TH('edit.js1.hold.done') : !h.now ? TH('edit.js1.hold.no')
                     : h.so_far ? TH('edit.js1.hold.so_far') : TH('edit.js1.hold.new'), { time: esc(h.time), so_far: esc(h.so_far) }) + '</span>').join('');
         }
+        // (the condition is out of sight behind the window)
+        el('wi-now').innerHTML = editing && isCustom(editing.key) ? el('pr-now').innerHTML : '';
         previewError = msgs.length ? msgs.join(' ') : null;
         previewMsgs = msgs;
         // Shown: a field with something in it, or typed in, or after Save
@@ -5216,24 +5266,26 @@ window.Restore = {
         err.style.display = visible.length ? '' : 'none';
     }
     // What a preview is of, and the last one whose mistakes were read
-    const previewKey = () => JSON.stringify([editing.key, editing.name, editing.title, editing.contents, editing.when, editing.topic, editing.repeat, editing.repeat_minutes]);
+    const previewKey = () => JSON.stringify([wiSet, editing.key, editing.name, editing.title, editing.contents, editing.when, editing.topic, editing.repeat, editing.repeat_minutes]);
     let previewOf = '';
     async function preview() {
         const r = await previewCheck();
         if (!r) return;
-        const seq = previewSeq, size = imageSize(editing);
+        // The picture the template chose, in place of the editor's
+        const shows = Object.assign({}, editing, r.image ? { image: r.image } : {}, r.camera ? { camera: r.camera } : {});
+        const seq = previewSeq, size = imageSize(shows);
         const draw = pic => { el('pr-prev-in').innerHTML = `<div class="pr-pt">${esc(r.title || '')}</div>${esc(r.text || '')}${pic}`; };
         // The room for the picture, as wide and high as it will be, until it
         // is here: nothing around it moves
         const room = size ? `class="pr-room" style="aspect-ratio:${size[0]}/${size[1]};width:min(100%,${Math.min(size[0], Math.round(340 * size[0] / size[1]))}px)"` : '';
         let here = false;
-        const coming = imageFor(editing);
+        const coming = imageFor(shows);
         coming.then(() => { here = true; });
         await Promise.resolve();
         if (!here && size) draw(`<div ${room}><span class="mini-spin" role="img" aria-label="${TH('edit.js1.prev.waiting')}"></span></div>`);
         const img = await coming;
         if (seq !== previewSeq || !editing) return;
-        const why = !img && editing.image === 'camera' && camWhy(editing) ? `<div class="pr-now">${slots(TH('edit.js1.prev.no_camera'), { why: esc(camWhy(editing)) })}</div>` : '';
+        const why = !img && shows.image === 'camera' && camWhy(shows) ? `<div class="pr-now">${slots(TH('edit.js1.prev.no_camera'), { why: esc(camWhy(shows)) })}</div>` : '';
         draw(img ? `<img src="${img}" alt="" ${room}>` : why);
     }
     // The preview's text and what's wrong with it (null: another one began
@@ -5245,8 +5297,9 @@ window.Restore = {
         try {
             const custom = isCustom(editing.key);
             r = await api('/server/pushraker/preview', 'POST', {
-                key: custom ? 'custom_' + (editing.name || 'my_notification') + catKey(editing.key).slice(6) : editing.key,
-                title: editing.title, contents: editing.contents, when: custom ? editing.when : ''
+                key: noteKey(),
+                title: editing.title, contents: editing.contents, when: custom ? editing.when : '',
+                ...(wiOpen() ? { values: true } : {}), ...(wiOn() ? { conditions: wiSet } : {})
             });
         } catch (e) {
             if (seq === previewSeq && editing) el('pr-prev-in').textContent = T('edit.js1.prev.failed', { error: e.message });
@@ -5257,8 +5310,182 @@ window.Restore = {
         showErrors(r);
         nbSet = r.buttons || [];
         nbChips();
+        wiDraw(r.values);
         return r;
     }
+    const noteKey = () => isCustom(editing.key) ? 'custom_' + (editing.name || 'my_notification') + catKey(editing.key).slice(6) : editing.key;
+    // ---- Set preview conditions ----
+    // The values this notification uses (the server finds them), and what
+    // the user set: for this preview and Test only, never saved, forgotten
+    // when the editor closes. {id: as typed}
+    let wiSet = {}, wiRows = [];
+    const wiOn = () => Object.keys(wiSet).length > 0;
+    const wiOpen = () => el('pr-wi').classList.contains('open');
+    function wiMark() {
+        const n = Object.keys(wiSet).length;
+        el('wi-lbl').innerHTML = n ? `${TH('edit.preview')} · <span class="wi-mark">${TH('edit.conditions.on', { n })}</span>` : TH('edit.preview');
+        el('wi-undo').style.display = n ? '' : 'none';
+        el('wi-reset').disabled = !n;
+        el('pr-prev').classList.toggle('wi-on', n > 0);
+    }
+    function wiClear() {
+        wiSet = {};
+        wiMark();
+    }
+    function wiShut() {
+        el('pr-wi').classList.remove('open');
+        el('pr-data').classList.remove('wi-open');
+        hideTip();
+    }
+    // What the Objects list says about a value: by its name there
+    // (job.filament2.name is job.filament#.name's)
+    function wiAbout(id) {
+        const cats = catalogues[catKey(editing.key)] || [], of = x => String(x).replace(/'/g, '"');
+        const names = [id, id.replace(/\[\]\.(name|material|color|vendor)$/, '.$1s'), id.replace(/\[\]\..*$/, ''), id.replace(/(filament|pause|job)\d+/, '$1#'), id + '.default'];
+        let best = null, at = names.length;
+        const walk = n => {
+            const i = n.expr ? names.indexOf(of(n.expr)) : -1;
+            if (i >= 0 && i < at) { best = n; at = i; }
+            (n.children || []).forEach(walk);
+        };
+        cats.forEach(c => (c.children || []).forEach(walk));
+        // (what is said beside its name there: of that very value only)
+        return best ? { info: best.info, hint: at ? '' : best.hint } : {};
+    }
+    function wiControl(v, i) {
+        const has = `class="nt-input" data-wi="${i}" aria-label="${esc(v.name)}"`, gone = v.actual === '' || v.value === '';
+        const pick = v.choices ? v.choices.map(c => Array.isArray(c) ? c : [c, c])
+            : v.kind === 'yes_no' || v.kind === 'there' ? [['yes', T('edit.conditions.yes')], ['no', T('edit.conditions.no')]] : null;
+        if (pick && !v.many) {
+            const all = (gone && v.kind !== 'there' ? [['', T('edit.conditions.none')]] : []).concat(pick);
+            if (v.actual && !all.some(c => c[0] === v.actual)) all.push([v.actual, v.actual]);
+            return `<select ${has}>${all.map(([x, l]) => `<option value="${esc(x)}">${esc(l)}</option>`).join('')}</select>`;
+        }
+        if (v.kind === 'clock' && !v.many) return `<input type="datetime-local" ${has}>`;
+        if (/\n/.test(v.actual) && !v.many) return `<textarea ${has} maxlength="500"></textarea>`;
+        const opts = v.options || (v.many && pick ? pick.map(c => c[0]) : null);
+        return `<input type="text" ${has} maxlength="500" autocomplete="off" spellcheck="false" placeholder="${TH('edit.conditions.none')}"${v.kind === 'number' && !v.many ? ' inputmode="decimal"' : ''}${opts ? ` list="wi-list-${i}"` : ''}>`
+            + (opts ? `<datalist id="wi-list-${i}">${opts.map(o => `<option value="${esc(o)}">`).join('')}</datalist>` : '');
+    }
+    // Drawn again only when other values are used: a box being typed in
+    // stays as it is
+    function wiDraw(rows) {
+        if (!rows) return;
+        const ids = JSON.stringify(rows.map(v => [v.id, v.kind, v.many])), box = el('wi-rows');
+        Object.keys(wiSet).forEach(id => { if (!rows.some(v => v.id === id)) delete wiSet[id]; });
+        if (box.dataset.ids !== ids) {
+            box.dataset.ids = ids;
+            box.innerHTML = rows.length ? rows.map((v, i) => {
+                const about = wiAbout(v.id), info = [about.hint, about.info, v.many ? T('edit.conditions.many') : '', v.id].filter(Boolean).join(' · ');
+                return `<div class="wi-row"><div class="wi-name">${esc(v.name)} <button type="button" class="nt-i pr-info" data-info="${esc(info)}" aria-label="${TH('gen.js1.about')}">?</button></div><div class="wi-val">${wiControl(v, i)}${v.unit ? `<span>${esc(v.unit)}</span>` : ''}</div></div>`;
+            }).join('') : `<div class="wi-none">${TH('edit.conditions.empty')}</div>`;
+            wireTips(box);
+        }
+        wiRows = rows;
+        [...box.querySelectorAll('.wi-row')].forEach((row, i) => {
+            const v = rows[i], input = row.querySelector('[data-wi]'), on = v.id in wiSet;
+            if (on ? input.value !== wiSet[v.id] && document.activeElement !== input : input.value !== v.value) input.value = on ? wiSet[v.id] : v.value;
+            wiRow(row, v, on);
+        });
+        wiMark();
+    }
+    function wiRow(row, v, on) {
+        row.classList.toggle('on', on);
+        row.querySelector('[data-wi]').classList.toggle('nt-live-bad', !!(on && v.error));
+        row.querySelectorAll('.wi-was, .wi-err').forEach(x => x.remove());
+        if (!on) return;
+        const was = v.kind === 'yes_no' || v.kind === 'there' ? { yes: T('edit.conditions.yes'), no: T('edit.conditions.no') }[v.actual] || v.actual : v.kind === 'clock' && !v.many ? v.actual.replace('T', ' ') : v.actual;
+        row.insertAdjacentHTML('beforeend', (v.error ? `<div class="wi-err">${esc(v.error)}</div>` : '')
+            + `<div class="wi-was"><span>${slots(TH('edit.conditions.actual'), { value: was ? esc(was + (v.unit ? ' ' + v.unit : '')) : TH('edit.conditions.none') })}</span><button type="button" class="pr-link">${TH('edit.conditions.back')}</button></div>`);
+        row.querySelector('.wi-was button').onclick = () => {
+            delete wiSet[v.id];
+            row.querySelector('[data-wi]').focus();
+            wiAsk();
+        };
+    }
+    function wiAsk() {
+        wiMark();
+        clearTimeout(previewTimer);
+        previewTimer = setTimeout(preview, 400);
+    }
+    el('wi-rows').addEventListener('input', e => {
+        const i = e.target.dataset && e.target.dataset.wi;
+        if (i === undefined || !editing) return;
+        const v = wiRows[i], text = e.target.value;
+        // (typed back to what it is: nothing is set)
+        if (text === v.actual) delete wiSet[v.id]; else wiSet[v.id] = text;
+        wiRow(e.target.closest('.wi-row'), Object.assign({}, v, { error: '' }), v.id in wiSet);
+        wiAsk();
+    });
+    el('wi-open').onclick = () => {
+        if (!editing) return;
+        delete el('wi-rows').dataset.ids;
+        el('wi-rows').innerHTML = `<div class="wi-none"><span class="mini-spin" role="img" aria-label="${TH('edit.loading')}"></span></div>`;
+        el('pr-wi').classList.add('open');
+        el('pr-data').classList.add('wi-open');
+        // The preview at the top, above the window (a phone)
+        const box = el('pr-data').querySelector('.pr-modal-box');
+        box.scrollTop += el('wi-lbl').getBoundingClientRect().top - box.getBoundingClientRect().top - 10;
+        preview();
+    };
+    el('wi-x').onclick = wiShut;
+    el('wi-undo').onclick = el('wi-reset').onclick = () => { wiClear(); preview(); };
+    // ---- Test: this notification, sent now as the preview shows it ----
+    let testing = false;
+    function testSaid(text, ok) {
+        el('pr-said').textContent = text;
+        el('pr-said').className = 'pr-said ' + (ok ? 'ok' : 'err');
+        // (the line pushes the buttons down: they stay in view)
+        if (text) el('pr-data-test').scrollIntoView({ block: 'nearest' });
+    }
+    // What the server needs of the page: the destinations and what goes
+    // into a notification, and this one as it is in the editor
+    function testPayload() {
+        const all = collect(false), out = {}, key = editing.key;
+        ['enabled', 'destinations', 'dest_channels', 'name', 'camera', 'printer_url', 'live_camera', 'remote_host', 'buttons', 'plugin_links',
+            'timezone', 'browser_timezone', 'picture_light', 'texts_language'].forEach(k => { if (k in all) out[k] = all[k]; });
+        out.system_channels = Object.assign({}, state.system_channels || {});
+        if (isCustom(key)) {
+            const c = customById(Number(key.slice(7)));
+            out.custom = [Object.assign(pickCustom(editing), { to: toOf('c:' + key.slice(7)) })];
+            if (c && !out.custom[0].email) out.custom[0].email = false;
+        } else {
+            const row = tplMeta(key).row, t = {}, none = {};
+            TPL_FIELDS.forEach(f => { t[f] = editing[f]; none[f] = null; });
+            const diff = diffFromDefault(key, t);
+            if (isLocked(key)) { delete diff.title; delete diff.contents; }
+            out.templates = { [key]: Object.keys(diff).length ? Object.assign(none, diff) : null };
+            const to = toOf(row).filter(id => all.destinations.some(d => d.id === id));
+            out.rows = { [row]: { enabled: to.length > 0, priority: editing.priority, email: to.some(id => destKind((all.destinations.find(d => d.id === id) || {}).type) === 'email'), to } };
+        }
+        out.note = { key: noteKey(), ...(wiOn() ? { conditions: wiSet } : {}) };
+        return out;
+    }
+    el('pr-data-test').onclick = async () => {
+        if (!editing || testing) return;
+        const ed = editing, btn = el('pr-data-test');
+        testing = btn.disabled = true;
+        testSaid(T('edit.test.sending'), true);
+        try {
+            // (the last words typed are in it, and their mistakes found)
+            editorChanged();
+            clearTimeout(previewTimer);
+            await preview();
+            if (editing !== ed) return;
+            if (previewError) {
+                FIELDS.forEach(f => touched.add(f));
+                testSaid(' ', false);
+                el('pr-said').innerHTML = previewMsgs.join('<br>');
+                return;
+            }
+            const r = await api('/server/pushraker/test_notification', 'POST', testPayload());
+            if (editing !== ed) return;
+            if (r.ok) testSaid(T('edit.test.sent', { destinations: r.sent.join(', ') }), true);
+            else testSaid([r.error, ...(r.failed || []), ...((r.sent || []).length ? [T('edit.test.sent', { destinations: r.sent.join(', ') })] : [])].filter(Boolean).join(' '), false);
+        } catch (e) {
+            if (editing === ed) testSaid(e.message, false);
+        } finally { testing = btn.disabled = false; }
+    };
     // ---- the notification's own buttons ----
     // Kept as "first,second,third" (settings.NOTE_BUTTON_KINDS): each
     // empty, the Buttons/links tab's, or what that button opens (ui, mmu,
@@ -5588,6 +5815,9 @@ window.Restore = {
         el('pr-data').classList.add('open', 'pr-ed-loading');
         document.body.classList.add('pr-locked');
         previewError = null;    // (the notification edited before this one's)
+        wiClear();
+        wiShut();
+        testSaid('', true);
         previewOf = '';
         try {
             await mountEditor();
@@ -5601,13 +5831,20 @@ window.Restore = {
         el('pr-data').querySelector('.pr-modal-box').scrollTop = 0;
         if (isCustom(key) && !editing.name) el('pr-cname').focus({ preventScroll: true });
     }
+    // Closed however it is (Save, Close, Delete): the conditions set go with it
+    new MutationObserver(() => {
+        if (!el('pr-data').classList.contains('open') && (wiOpen() || wiOn())) { wiClear(); wiShut(); }
+    }).observe(el('pr-data'), { attributes: true, attributeFilter: ['class'] });
     let checkingClose = false;      // (Save pressed: its check is on its way)
     async function closeEditor(keep) {
         // Pressed again meanwhile: that check was taken for no answer, and
         // the mistake it was finding was saved
         if (keep && checkingClose) return;
+        // (what is saved is checked with the actual values)
+        const tried = wiSet;
         if (keep) {
             checkingClose = true;
+            wiClear();
             // The last words typed are checked first: their preview comes
             // a moment after typing stops
             editorChanged();
@@ -5625,6 +5862,8 @@ window.Restore = {
         if (keep && previewError) {
             // Next to Save: why it can't close (the fields are outlined)
             FIELDS.forEach(f => touched.add(f));
+            wiSet = tried;
+            wiMark();
             preview();
             const pop = el('pr-block-pop');
             pop.innerHTML = '⚠️ ' + previewMsgs.join('<br>⚠️ ');
@@ -5633,7 +5872,11 @@ window.Restore = {
             return;
         }
         if (editing && isCustom(editing.key)) {
-            if (keep && !(await keepCustom())) return;
+            if (keep && !(await keepCustom())) {
+                wiSet = tried;
+                wiMark();
+                return;
+            }
             el('pr-data').classList.remove('open');
             document.body.classList.remove('pr-locked');
             clearTimeout(previewTimer);
@@ -6427,7 +6670,7 @@ window.Restore = {
     const GUIDE = DOCS + 'guide.md';
     // Where each guide section lives (the docs are several pages); any
     // other name is a section of guide.md
-    const GUIDE_AT = {
+    const GUIDE_AT = { 'preview-conditions': 'templates.md#set-preview-conditions',
         templates: 'templates.md', images: 'templates.md#priority-topic-image',
         'custom-notifications': 'templates.md#custom-notifications',
         'pushraker-values': 'pushraker-values.md#pushraker-values',

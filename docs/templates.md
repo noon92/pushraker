@@ -50,6 +50,41 @@ buttons, updated as you type. Under the preview you choose what each
   fields, with line numbers, colours and autocomplete. CodeMirror is a
   free code-editing component; it is a download of about 330 KB.
 
+### Set preview conditions
+
+The preview goes by the printer as it is at that moment and, while nothing
+is printing, by a sample print job. To see the notification under other
+conditions, press **Conditions**, beside **Preview**. The window lists every
+value that this notification uses, in its condition, its title and its
+contents: the material, the print's state, a temperature, the date and
+time. Change any of them, and the preview shows the notification with
+them. For a custom notification, the line that says whether its condition
+is true goes by them too, and `for 3 minutes` counts as passed.
+
+- A value with several parts, such as the materials of a print, is typed
+  with commas between them: `PLA, PETG`. A part that has a comma of its
+  own goes in double quotes.
+- A length of time is typed as `1h 20m`. An empty box means that the value
+  isn't there.
+- **Date and time** sets the clock for the whole notification: the weekday,
+  the hour and the ETA follow from it. The ETA also follows from the time
+  remaining.
+- **Back to actual** undoes one change, **Reset** all of them. While any is
+  set, the line above the preview says so.
+
+The conditions are only for the preview and for **Test**. Nothing changes on
+the printer, the notifications of a running print stay as they are, and the
+conditions are forgotten when the editor closes. A value that a template
+reads through a name it works out itself (`job[name]`) isn't listed.
+
+### Test
+
+**Test** sends the notification at once, as the preview shows it, to the
+destinations chosen for it, with its own topic, priority, picture and
+buttons. Changes that aren't saved yet are included. It is sent even when
+the notification's condition is false or Do not disturb is on, and it
+doesn't count for **At most one every** or once per print job.
+
 ## Writing one
 
 A template is the notification's text with Jinja mixed in. For example:

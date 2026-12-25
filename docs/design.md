@@ -400,10 +400,19 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   with changes it asks "Discard all changes to this notification?" (the
   destructive box above). **Export** downloads at once. Order: contents,
   preview, image, Topic beside Priority, Status card beside At most one
-  every, with one even gap between them. Save, Close, Reset and Export
-  sit together on one line down to an iPhone SE. On a phone the objects
+  every, with one even gap between them. Save, Test, Close, Reset and Export
+  sit together on one line down to an iPhone SE; Test is blue, between Save
+  and Close with a bit more room on either side. On a phone the objects
   (and if / elif / else / for each / set) open in a pop-up from
   **{ } Objects** on the Contents line.
+- **Set preview conditions and Test** (decided 25 Dec): **Conditions**, on
+  the Preview's line, opens a window with every value the notification
+  uses, and only those; the preview follows what is set there, and says in
+  plain words that it does. The window never covers the preview. What is
+  set is never saved and never reaches the printer or a real notification.
+  **Test** sends what the preview shows, at one press, to the
+  notification's own destinations, as it is in the editor; no window, no
+  countdown, nothing to choose, and no "test" in its text.
 - **What a button says appears where the button is** (decided 25 Dec),
   never on a tab the user doesn't see. A notification can be imported
   with unsaved changes on the page; restoring a backup needs them saved
