@@ -147,6 +147,19 @@ the method. The default depends on the printer.
 - A [template](templates.md) can use any method, whichever is chosen:
   for example, `job.time.remaining.blend`.
 
+### Planned pauses
+
+A slicer can write a pause into the print job, for example to change the
+filament or to insert magnets. **Print started** tells you about when the
+first pause comes, for example "First planned pause: ~14:45", and **Print
+resumed** tells you when the next one comes. The times need your time
+zone, on the printer's **General** tab, as the ETA does.
+
+A pause that you miss leaves the printer waiting. Pushraker can keep
+reminding you: open **Print paused** on the printer's **Stock
+notifications** tab and choose a time under **Repeat until dealt with**.
+See [Repeat until dealt with](notifications.md#repeat-until-dealt-with).
+
 ## Mainsail sidebar link
 
 Mainsail is one of the web interfaces for Klipper printers. Pushraker

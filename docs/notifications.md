@@ -60,7 +60,9 @@ model that the slicer saves in the file).
 - If more prints are waiting in Moonraker's job queue, the notification
   says how many remain and how long they take together.
 - If pauses are written into the file, the notification lists them, for
-  example "⏸️ Print job contains 3 pauses (layers 12, 40 and 55)."
+  example "⏸️ Print job contains 3 pauses (layers 12, 40 and 55)." The line under it says about
+  when the first one comes. See
+  [When a planned pause comes](#when-a-planned-pause-comes).
 - On the Snapmaker U1, the notification lists the pre-print calibrations
   chosen for the print.
 
@@ -89,6 +91,30 @@ Many printers run calibrations before a print, such as bed levelling.
   [Why a print paused](#why-a-print-paused).
 - The picture is taken 3 seconds after the pause begins, when the nozzle
   has moved off the print.
+
+- The notification can be sent again until somebody resumes or cancels
+  the print. See [Repeat until dealt with](#repeat-until-dealt-with).
+
+### When a planned pause comes
+
+**Print started** gives the time of the first pause that is written into
+the file, for example "First planned pause: ~14:45". **Print resumed**
+gives the time of the next one, after a planned pause or any other, for
+example "Next planned pause: ~16:30". A time on a later day has the
+number of days in front, for example "~+1d 02:45".
+
+- The time is an estimate. Pushraker reads it from the time marks that
+  the slicer writes into the file (`M73`, or Cura's `;TIME_ELAPSED`). In
+  a file without them, Pushraker uses the pause's place in the file and
+  the slicer's estimate for the whole print, which is less exact.
+- **Print started** allows for the printer's preparation in the same way
+  as the ETA. After that, Pushraker compares how long the print has taken
+  with the slicer's estimate, and corrects the time of the next pause.
+- The line is left out when there is no pause ahead, when the file has no
+  estimate, and when no time zone is set.
+- In a template, the values are `job.pauses.next.eta`, `.left`, `.number`,
+  `.layer`, `.message` and `.kind`. Each pause has them too, for example
+  `job.pause2.eta`.
 
 ### Upcoming pause
 
