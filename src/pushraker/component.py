@@ -1344,6 +1344,7 @@ def jpeg_end(data: bytes, start: int) -> Optional[int]:
 
 # A harness's methods that failed, said once each (harness, method)
 _HARNESS_FAILED: Set[Tuple[str, str]] = set()
+_DRYER_FAILED: Set[str] = set()
 # Not guarded: their callers say why themselves
 UNGUARDED = ("snapshot",)
 
@@ -9856,6 +9857,7 @@ class PushNotifications:
             ap = apprise.Apprise()
             if not ap.add(u):
                 continue
+            answers.limit(ap)
             for srv in ap:
                 srv.socket_read_timeout = max(srv.socket_read_timeout,
                                               SEND_READ_TIMEOUT)
@@ -11440,7 +11442,8 @@ class PushNotifications:
             gen = self._job_gen
             progress = await self._start_job(filename)
             if gen != self._job_gen:
-                self._job_active = False    # it ended while being seeded
+                # It ended while being seeded (every end says so itself;
+                # the print started since is another's to say)
                 return
             # Snapmaker resumes a power-loss print as a new job, part-way
             # into the file with its print time kept. A small file's start
@@ -14167,9 +14170,12 @@ class PushNotifications:
         self._exist_gens = {}
         self._track_filament_change()
         # What the dryers say now isn't news (their first reading)
-        for w in self._dryers:
-            w.update(dryers.reading(w.adapter, self._status),
-                     self.dryer_humidity)
+        for w in list(self._dryers):
+            try:
+                w.update(dryers.reading(w.adapter, self._status),
+                         self.dryer_humidity)
+            except Exception as e:
+                self._dryer_raised(w, e)
         self._feed_state.clear()
         for obj in self._feeds:
             self._track_feed(obj, self._status[obj])
@@ -14503,9 +14509,12 @@ class PushNotifications:
             self._track_afc()
         if "mmu" in data and self._hh_mod() is not None:
             self._track_hh()
-        for w in self._dryers:
-            if any(o in data for o in dryers.subscriptions(w.adapter)):
-                self._track_dryer(w)
+        for w in list(self._dryers):
+            try:
+                if any(o in data for o in dryers.subscriptions(w.adapter)):
+                    self._track_dryer(w)
+            except Exception as e:
+                self._dryer_raised(w, e)
         if self._job_active and self._ch:
             self._track_chamber()
         elif self._ch_device and (DRAGONBREATH in data or
@@ -17602,7 +17611,12 @@ class PushNotifications:
                 return
             if self._status["print_stats"].get("state") != "printing":
                 continue
-            await self._poll_spools(filename, track)
+            try:
+                await self._poll_spools(filename, track)
+            except Exception as e:
+                # (one look that fails never ends the watch)
+                logging.warning("[pushraker] filament: %s",
+                                i18n.in_english(e))
 
     async def _poll_spools(
         self, filename: str, track: Dict[int, Dict[str, Any]]
@@ -18291,6 +18305,18 @@ class PushNotifications:
                 continue
             self._spawn(self._dryer_send(w, kind, chamber, info))
 
+    def _dryer_raised(self, w: "dryers.DryerWatch", e: Exception) -> None:
+        """A plugin's dryer that raises (plugins are updated apart from
+        Pushraker): left alone until Klipper is next ready, said once
+        through Pushraker errors, and nothing else goes with it."""
+        self._dryers = [x for x in self._dryers if x is not w]
+        name = str(getattr(w.adapter, "name", "") or type(w.adapter).__name__)
+        if name not in _DRYER_FAILED:
+            _DRYER_FAILED.add(name)
+            logging.error("[pushraker] the %s dryer's readings failed; "
+                          "not watched until the printer next starts",
+                          name, exc_info=e)
+
     @staticmethod
     def _dryer_reading(info: Dict[str, Any]) -> str:
         """"55 °C, 18 % humidity" (what is known of it)."""
@@ -18834,11 +18860,14 @@ class PushNotifications:
     def _render_rows(self, rows: List[Dict[str, Any]]) -> Optional[str]:
         if images is None:
             return None
-        tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+        tmpdir = ""
         try:
+            # (a temp folder that is full or read-only: the text alone)
+            tmpdir = tempfile.mkdtemp(prefix="pushraker_")
             return images.render(rows, os.path.join(tmpdir, "spools.jpg"))
         except Exception as e:
-            shutil.rmtree(tmpdir, ignore_errors=True)
+            if tmpdir:
+                shutil.rmtree(tmpdir, ignore_errors=True)
             logging.warning("[pushraker] spool image failed: %s",
                             i18n.in_english(e))
             return None
