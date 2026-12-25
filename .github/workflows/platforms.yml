@@ -25,6 +25,12 @@ on:
         description: "Release tag, for example v0.4.3"
         type: string
         required: true
+# Actions are pinned to the commit each tag had when this was written (a
+# tag can be moved). What a job may do with the repository is said job by
+# job; the rest only read it
+permissions:
+  contents: read
+
 jobs:
   plugin:
     if: vars.PLUGIN_REPO != ''
@@ -33,10 +39,10 @@ jobs:
       TAG: ${{ inputs.tag }}
       PLUGIN_REPO: ${{ vars.PLUGIN_REPO }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           ref: ${{ inputs.tag }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.12"
       - name: The token is set

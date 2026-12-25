@@ -11,6 +11,7 @@ went wrong. On test_pushraker.py's stand-in Moonraker.
 
 import asyncio
 import os
+import re
 import sys
 import tempfile
 
@@ -132,7 +133,59 @@ async def test_file_sets_no_topic():
               got == (text if want is None else want), got)
 
 
+def workflow_jobs(text):
+    """A workflow's jobs, each as its own text (no YAML reader here)."""
+    body = text.split("\njobs:\n", 1)[1]
+    jobs, name = {}, None
+    for line in body.splitlines():
+        m = re.match(r"  ([A-Za-z0-9_-]+):\s*$", line)
+        if m:
+            name = m.group(1)
+            jobs[name] = []
+        elif name:
+            jobs[name].append(line)
+    return {k: "\n".join(v) for k, v in jobs.items()}
+
+
+def test_workflows():
+    print("The workflows: what runs in them, and what it may do")
+    folder = os.path.join(HERE, "..", ".github", "workflows")
+    loose, wide, mixed, bare = [], [], [], []
+    for name in sorted(os.listdir(folder)):
+        with open(os.path.join(folder, name), encoding="utf-8") as f:
+            text = f.read()
+        code = "\n".join(x for x in text.splitlines()
+                         if not x.lstrip().startswith("#"))
+        for m in re.finditer(r"uses:\s*(\S+)", code):
+            if not m.group(1).startswith("./") and not re.search(
+                    r"@[0-9a-f]{40}$", m.group(1)):
+                loose.append(f"{name}: {m.group(1)}")
+        head = code.split("\njobs:\n", 1)[0]
+        m = re.search(r"\npermissions:\n((?:  .*\n?)+)", head + "\n")
+        if not m or "write" in m.group(1):
+            wide.append(name)
+        for job, body in workflow_jobs(code).items():
+            other = "repository:" in body
+            writes = re.search(r"^    permissions:\n(?:      .*\n)*?"
+                               r"      [a-z-]+: write", body, re.M)
+            if other and writes:
+                mixed.append(f"{name}: {job}")
+            if other and "persist-credentials: false" not in body:
+                mixed.append(f"{name}: {job} keeps the token")
+            at = body.find("tools/catalog.py")
+            if at >= 0 and "pip install" not in body[:at]:
+                bare.append(f"{name}: {job}")
+    check("every action is used by its commit, not by a tag that can move",
+          not loose, loose)
+    check("no workflow may write unless a job says so", not wide, wide)
+    check("no job that takes another repository's files may write here, "
+          "or keeps this repository's token", not mixed, mixed)
+    check("a job that makes the catalogue installs what its harnesses "
+          "need first", not bare, bare)
+
+
 async def main():
+    test_workflows()
     await test_file_sets_no_topic()
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0
