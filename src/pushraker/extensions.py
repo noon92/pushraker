@@ -109,7 +109,8 @@ log = logging.getLogger(__name__)
 
 
 # A harness's connector, as its row's tag names it (Plugins and harnesses)
-CONNECTOR_LABELS = {"moonraker": "Klipper", "bambu": "Bambu"}
+CONNECTOR_LABELS = {"moonraker": "Klipper", "bambu": "Bambu",
+                    "anycubic": "Anycubic"}
 # A plugin's program built for each kind of computer (a manifest's
 # "builds": the FFmpeg plugin): release assets, gzipped, checked against
 # the manifest's checksums
@@ -2056,4 +2057,6 @@ def harness_line(harness: str, connector: str) -> str:
             (f" {v}" if v else "")
     return (i18n.t("srv.ext.harness_bambu")
             if connector == "bambu" else
+            i18n.t("srv.ext.harness_anycubic")
+            if connector == "anycubic" else
             i18n.t("srv.ext.harness_moonraker"))

@@ -1,0 +1,209 @@
+msgid ""
+msgstr ""
+"X-Language-Name: English\n"
+"X-Language-Name-English: English\n"
+"Project-Id-Version: pushraker anycubic\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+msgctxt "anycubic.manifest.description"
+msgid "Anycubic Kobra printers with LAN mode turned on, over their local network API (MQTT, camera): the connector the Anycubic printer harnesses run on. Experimental."
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "anycubic.camera.off"
+msgid "the camera is off: it runs while Anycubic's slicer shows it"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "anycubic.camera.no_ffmpeg"
+msgid "pictures from this camera need the FFmpeg plugin (Pushraker › Plugins and harnesses)"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "anycubic.camera.codec"
+msgid "the camera's video is of an unknown kind"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "anycubic.camera.strange"
+msgid "the camera's answer couldn't be read"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. LAN mode is a setting on the printer's screen; Anycubic Slicer Next is a program.
+msgctxt "anycubic.connect.other"
+msgid "another printer answers at this address"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. LAN mode is a setting on the printer's screen; Anycubic Slicer Next is a program.
+msgctxt "anycubic.connect.no_answer"
+msgid "no answer from the printer"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. LAN mode is a setting on the printer's screen; Anycubic Slicer Next is a program.
+msgctxt "anycubic.connect.no_status"
+msgid "connected, but the printer sends no status"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. LAN mode is a setting on the printer's screen; Anycubic Slicer Next is a program.
+msgctxt "anycubic.connect.dropped"
+msgid "the connection dropped"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. LAN mode is a setting on the printer's screen; Anycubic Slicer Next is a program.
+msgctxt "anycubic.connect.silent"
+msgid "the printer stopped answering"
+msgstr ""
+
+#. An error: a part of Pushraker is missing.
+msgctxt "anycubic.needs_moonraker"
+msgid "The Anycubic connector needs the Moonraker connector, which didn't load"
+msgstr ""
+
+#. A printer's General tab, ways to work out the time left: the printer's own; .tip is its ?.
+msgctxt "anycubic.time"
+msgid "Printer's estimate"
+msgstr ""
+
+#. A printer's General tab, ways to work out the time left: the printer's own; .tip is its ?.
+msgctxt "anycubic.time.tip"
+msgid "The time left the printer itself shows, in whole minutes"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "anycubic.camera.offline"
+msgid "not connected to printer"
+msgstr ""
+
+#. Why there is no camera picture, in a notification's text and on the camera's page.
+msgctxt "anycubic.camera.no_answer"
+msgid "the camera didn't answer ({why})"
+msgstr ""
+
+#. One place for a spool in an ACE, before its number: slot 1.
+msgctxt "anycubic.slot"
+msgid "slot"
+msgstr ""
+
+#. A notification: why the print is paused.
+msgctxt "anycubic.pause.runout"
+msgid "Filament ran out"
+msgstr ""
+
+#. A notification: why the print is paused.
+msgctxt "anycubic.pause.user"
+msgid "Paused on the printer or in Anycubic's slicer"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.10107"
+msgid "Filament broken"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.10111"
+msgid "The printer ended the print by itself"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.10115"
+msgid "The printer can't read the file"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.10118"
+msgid "X-axis homing failed"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.10119"
+msgid "Y-axis homing failed"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.10120"
+msgid "Z-axis homing failed"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.10121"
+msgid "Bed heating fault"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.10122"
+msgid "Nozzle heating fault"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.10123"
+msgid "Bed temperature sensor fault"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.10124"
+msgid "Nozzle temperature sensor fault"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.10402"
+msgid "Filament ran out"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.11518"
+msgid "Filament is stuck"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.11519"
+msgid "Filament is tangled"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.11520"
+msgid "ACE filament fault"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.11801"
+msgid "Spaghetti detected"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.11842"
+msgid "Filament is stuck or tangled"
+msgstr ""
+
+#. A notification: what an error code of the printer means. ACE is Anycubic's multi-material unit.
+msgctxt "anycubic.fault.unknown"
+msgid "No description known"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. LAN mode is a setting on the printer's screen; Anycubic Slicer Next is a program.
+msgctxt "anycubic.connect.lan_off"
+msgid "LAN mode is off on the printer. Turning it on removes the printer from your Anycubic account, and turning LAN mode off again doesn't bring the printer back"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. LAN mode is a setting on the printer's screen; Anycubic Slicer Next is a program.
+msgctxt "anycubic.connect.busy"
+msgid "the printer takes no more connections: close Anycubic Slicer Next, or another program connected to the printer"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. LAN mode is a setting on the printer's screen; Anycubic Slicer Next is a program.
+msgctxt "anycubic.connect.unsupported"
+msgid "this printer has no LAN mode that Pushraker can use"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. LAN mode is a setting on the printer's screen; Anycubic Slicer Next is a program.
+msgctxt "anycubic.connect.strange"
+msgid "the printer's answer couldn't be read"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added. LAN mode is a setting on the printer's screen; Anycubic Slicer Next is a program.
+msgctxt "anycubic.connect.refused"
+msgid "the printer refused the connection (code {code})"
+msgstr ""

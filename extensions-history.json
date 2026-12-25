@@ -5473,6 +5473,95 @@
     }
    },
    "version": "1.0.11"
+  },
+  {
+   "commit": "12b2a6162616a7bbeb110947747ef5fa01ff3595",
+   "connector": "anycubic",
+   "description": "Anycubic Kobra 3, 3 V2 and 3 Max in LAN mode, with or without an ACE: status, why it paused, error codes. Experimental: not yet tested on one.",
+   "experimental": [
+    "Anycubic Kobra 3",
+    "Anycubic Kobra 3 V2",
+    "Anycubic Kobra 3 Max"
+   ],
+   "files": {
+    "__init__.py": "bc85e0e9f1ec68fc0b156df8d8e67ac815d8e1d116ec50d58ae76b251d90aa35",
+    "harness.json": "e77a8b5ce05ab5e6f0f96e0f873d9c2532bc1f8fd03542f531a8104fa0bcb6ec"
+   },
+   "id": "anycubic_kobra3",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Anycubic",
+   "match": {
+    "objects_any": [
+     "anycubic_model kobra3",
+     "anycubic_model kobra3_v2",
+     "anycubic_model kobra3_max"
+    ]
+   },
+   "models": [],
+   "name": "Anycubic Kobra 3 / 3 V2 / 3 Max",
+   "rows": [],
+   "size": 1883,
+   "version": "1.0.0"
+  },
+  {
+   "commit": "12b2a6162616a7bbeb110947747ef5fa01ff3595",
+   "connector": "anycubic",
+   "description": "Anycubic Kobra 4 and Kobra X in LAN mode, with or without an ACE: status, why it paused, error codes, the camera (through the FFmpeg plugin). Experimental: not yet tested on one.",
+   "experimental": [
+    "Anycubic Kobra 4",
+    "Anycubic Kobra X"
+   ],
+   "files": {
+    "__init__.py": "fa7a4f94fd7292cd2e5e8407c92ff8c1dbb5e976ae68a6473396f8e48bcea5c3",
+    "harness.json": "962945f758149f1c72b940620dca1d7a633f67f588f25e99b0c6409f76b0315e"
+   },
+   "hardware": [
+    "rtsp_camera"
+   ],
+   "id": "anycubic_kobra4",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Anycubic",
+   "match": {
+    "objects_any": [
+     "anycubic_model kobra4",
+     "anycubic_model kobra_x"
+    ]
+   },
+   "models": [],
+   "name": "Anycubic Kobra 4 / Kobra X",
+   "rows": [],
+   "size": 2198,
+   "version": "1.0.0"
+  },
+  {
+   "commit": "12b2a6162616a7bbeb110947747ef5fa01ff3595",
+   "connector": "anycubic",
+   "description": "Anycubic Kobra S1 and S1 Max in LAN mode, with or without an ACE: status, why it paused, error codes, the S1 Max's chamber temperature. Experimental: not yet tested on one.",
+   "experimental": [
+    "Anycubic Kobra S1",
+    "Anycubic Kobra S1 Max"
+   ],
+   "files": {
+    "__init__.py": "c71abadeb9dac1d0788df4ca183e46f22cd7c8a6d88829192214999bb01a8e76",
+    "harness.json": "c86fed86c4c3ffafb4d07ea9caa074c41631b566fcb365d8f84b9023cdda8c5c"
+   },
+   "id": "anycubic_kobra_s1",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Anycubic",
+   "match": {
+    "objects_any": [
+     "anycubic_model kobra_s1",
+     "anycubic_model kobra_s1_max"
+    ]
+   },
+   "models": [],
+   "name": "Anycubic Kobra S1 / S1 Max",
+   "rows": [],
+   "size": 2379,
+   "version": "1.0.0"
   }
  ]
 }

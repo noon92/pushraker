@@ -2149,6 +2149,8 @@ window.Onboard = {
                 return { macros: false, plugins: r.plugins || [] };
             } catch (e) { return { macros: false }; }
         }
+        // (Anycubic: no macros, and its plugins are offered once it's there)
+        if (body.kind === 'anycubic') return { macros: false };
         try {
             const r = await this.post('/api/probe', { address: body.address });
             // (macros already on the printer: not asked)
@@ -8092,7 +8094,7 @@ window.Restore = {
             // (off when these settings were read, connected since: they
             // don't know its harness yet)
             : hn.generic && meP && meP.wasOff && meP.harness_name && meP.harness !== (meP.connector || 'moonraker') ? meP.harness_name
-            : hn.generic ? T('gen.js2.harness.connector', { connector: hn.id === 'bambu' ? 'Bambu Lab' : 'Moonraker' })
+            : hn.generic ? T('gen.js2.harness.connector', { connector: { bambu: 'Bambu Lab', anycubic: 'Anycubic' }[hn.id] || 'Moonraker' })
             : hn.name ? hn.name + (hn.version ? ' ' + hn.version : '') : '';
     }
     let savedState = null;
@@ -8137,7 +8139,7 @@ window.Restore = {
             const hs = (window.PUSHRAKER_HARNESSES || []).filter(h => (h.connector || 'moonraker') === conn);
             el('nt-hn').innerHTML = opt('', T('gen.js2.harness.detect')) +
                 hs.map(h => opt(h.id, harnessLabel(h.name, (h.experimental || []).length && !(h.models || []).length, h.third_party))).join('') +
-                opt(conn, conn === 'bambu' ? T('gen.js2.harness.none.bambu') : T('gen.js2.harness.none.klipper'));
+                opt(conn, conn === 'bambu' ? T('gen.js2.harness.none.bambu') : conn === 'anycubic' ? T('gen.js2.harness.none.anycubic') : T('gen.js2.harness.none.klipper'));
             el('nt-hn').value = data._harness !== undefined ? data._harness : (me.harness || '');
         }
         dests = (data.destinations || []).map(d => Object.assign({}, d, { _orig: d._orig || Object.assign({}, d) }));
@@ -10609,7 +10611,7 @@ window.Restore = {
                 c.name = name;
                 return p.connector === 'bambu'
                     ? { kind: 'bambu', name, model: p.model || '', address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || '' }
-                    : { name, model: p.model || '', address: p.address, harness: p.harness || '' };
+                    : Object.assign(p.connector === 'anycubic' ? { kind: 'anycubic' } : {}, { name, model: p.model || '', address: p.address, harness: p.harness || '' });
             });
             let got = [];
             try { got = await Onboard.add(bodies, pfAsk, l => showConsole(lines.concat(l))); }
