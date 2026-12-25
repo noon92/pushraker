@@ -5975,6 +5975,11 @@ msgctxt "backup.js2.plug.option"
 msgid "{name}: setting {setting} not restored ({error})"
 msgstr ""
 
+#. Standalone, Restore, a line of the console: a plugin ({name}) that was on for these printers in the backup couldn't be added to them: what it is for wasn't seen on them, as they are off, say.
+msgctxt "backup.js2.plug.not_seen"
+msgid "{name}: not added to {printers}, hardware not detected"
+msgstr ""
+
 #. Restore's window, a warning: {name} is a plugin's name, {error} why it wasn't added to its printers.
 msgctxt "backup.js2.plug.printers"
 msgid "{name}: {error}"
