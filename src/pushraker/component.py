@@ -6601,6 +6601,7 @@ class PushNotifications:
         ev.pop("_ids", None)            # (Maintenance due's own)
         ev.pop("_got", None)
         ev.pop("_held", None)
+        who = self._dnd_who(str(ev.pop("_key", "")))
         ev = jj.prune(ev)
         ev["time"] = self._time_view(at)
         return {"printer": state,
@@ -6610,7 +6611,7 @@ class PushNotifications:
                 "event": ev,
                 "machine": self._machine(),
                 "mmu": self._mmus(),
-                "pushraker": self._pushraker_view()}
+                "pushraker": self._pushraker_view(at, who)}
 
     # event.time: when the notification was set off, in its time zone;
     # {{ event.time }} is the clock time, its parts are fields
@@ -7887,6 +7888,13 @@ class PushNotifications:
             leaf("pushraker.email", "", "", [
                 leaf("pushraker.email.enabled", i18n.t("srv.tree.yes_no")),
                 leaf("pushraker.email.to", i18n.t("srv.tree.addresses"))]),
+            leaf("pushraker.do_not_disturb", "", "", [
+                leaf("pushraker.do_not_disturb.active",
+                     i18n.t("srv.tree.yes_no"), i18n.t("srv.tree.dnd.active")),
+                leaf("pushraker.do_not_disturb.destinations",
+                     i18n.t("srv.tree.dnd.names"),
+                     i18n.t("srv.tree.dnd.dests", code='{% if "Phone" in '
+                            'pushraker.do_not_disturb.destinations %}'))]),
             leaf("pushraker.last", i18n.t("srv.tree.last"),
                  i18n.t("srv.tree.last.tip"),
                  [leaf("pushraker.last.name"),
@@ -8148,8 +8156,8 @@ class PushNotifications:
         when = cfgmod.clean_text(args.get("when", ""), cfgmod.WHEN_MAX)
         texts = [title, contents] + ([cfgmod.when_template(when)]
                                      if when.strip() else [])
-        ctx = await self._template_context(texts, True,
-                                           self._sample_event(key))
+        ctx = await self._template_context(
+            texts, True, dict(self._sample_event(key), _key=key))
         if when.strip():
             # The condition with the printer's values now (the print job's
             # values: the sample's when none is running)
@@ -12102,7 +12110,8 @@ class PushNotifications:
         d = dflt.default(key)
         try:
             ctx = await self._template_context(
-                [tpl["title"], tpl["contents"]], False, event)
+                [tpl["title"], tpl["contents"]], False,
+                dict(event or {}, _key=key))
             return await self._render_pair(tpl["title"], tpl["contents"],
                                            ctx)
         except jj.TemplateError as e:
@@ -12123,7 +12132,8 @@ class PushNotifications:
                     body, "⚠️ " + i18n.t("srv.cmp.template_error",
                                          why=e)), {}
             try:
-                ctx = await self._template_context(list(d), False, event)
+                ctx = await self._template_context(
+                    list(d), False, dict(event or {}, _key=key))
                 t, c, sets = await self._render_pair(d[0], d[1], ctx)
                 return t, self._lines(c, "⚠️ " + i18n.t(
                     "srv.cmp.template_default", why=e)), \
@@ -13922,6 +13932,16 @@ class PushNotifications:
                            "kind": p["kind"] or "pause",
                            "message": p["message"] or None}
 
+    def _dnd_values(self, at: float, who: str) -> Dict[str, Any]:
+        """pushraker.do_not_disturb: the destinations a set of times
+        applies to at this moment, for this printer's notifications (or
+        Pushraker's own): by what decides about sending, and the moons."""
+        s = self.settings or {}
+        when = self._dnd_at({"_at": at})
+        quiet = [str(d.get("name") or "") for d in s.get("destinations") or []
+                 if cfgmod.dnd_end(s.get(cfgmod.DND_KEY), when, d["id"], who)]
+        return {"active": bool(quiet), "destinations": quiet}
+
     def _pushraker_values(self) -> Dict[str, Any]:
         """pushraker.*: its settings and what each notification sent since
         it started. A dict's "" is the value of the name itself (fired is
@@ -14008,15 +14028,17 @@ class PushNotifications:
             out.setdefault(name, v)
         return out
 
-    def _pushraker_view(self) -> jj.View:
+    def _pushraker_view(self, at: float, who: str) -> jj.View:
         """pushraker.* for a template: read when the template reads it, on
-        Moonraker's event loop (what was sent changes under a render)."""
+        Moonraker's event loop (what was sent changes under a render). at,
+        who: when, and whose the notification is, for Do not disturb."""
         values: Optional[Dict[str, Any]] = None
 
         def node(path: List[str]) -> Any:
             nonlocal values
             if values is None:
-                values = self._pushraker_values()
+                values = dict(self._pushraker_values(),
+                              do_not_disturb=self._dnd_values(at, who))
             cur: Any = values
             for p in path:
                 if not isinstance(cur, dict) or p == "":

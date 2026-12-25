@@ -458,12 +458,17 @@ def test_script_texts(pg, errors):
                           ".textContent")
         check("...\"Saved and applied\" goes with the next change",
               got == "", got)
-        # A restore with that change unsaved: refused, and what it said
-        # goes once there's nothing unsaved
-        pg.evaluate("document.querySelector('#bk-restore').click()")
-        a = pg.evaluate("document.querySelector('#bk-status').textContent")
+        # A backup picked with that change unsaved: refused, and what it
+        # said goes once there's nothing unsaved
+        pg.set_input_files("#bk-file", {
+            "name": "b.json", "mimeType": "application/json",
+            "buffer": b'{"pushraker_backup": 2, "printers": []}'})
+        pg.wait_for_timeout(300)
+        # (on General it would be beside its button)
+        said_there = "document.querySelector('#pr-status').textContent"
+        a = pg.evaluate(said_there)
         pg.fill("#nt-name", "Words")
-        b = pg.evaluate("document.querySelector('#bk-status').textContent")
+        b = pg.evaluate(said_there)
         check("...\"Save or discard your changes first\" goes once nothing "
               "is unsaved", a == "¤⚠️ Save or discard your changes first"
               and b == "", (a, b))

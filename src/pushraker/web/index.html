@@ -9612,10 +9612,13 @@ window.Restore = {
     // bad: what went wrong (red)
     // Said where the user is: beside the button on General, beside Import…
     // on Custom notifications, else by Save & Apply, which every tab has
+    let bkBar = '';         // (what it said by Save & Apply)
     const bkSay = (t, bad) => {
         const all = [el('bk-status'), el('nt-import-said')].filter(Boolean);
         const at = all.find(n => n.offsetParent) || el('pr-status');
         all.forEach(n => { n.textContent = ''; });
+        if (bkBar && el('pr-status').textContent === bkBar) el('pr-status').textContent = '';
+        bkBar = at === el('pr-status') ? t : '';
         at.textContent = t;
         if (at !== el('pr-status')) at.classList.toggle('err', !!bad);
     };
@@ -11391,11 +11394,13 @@ window.Restore = {
         el('pr-unsaved').textContent = T('save.js2.unsaved');
         // (the last save's "Saved and applied" goes once there's more to save)
         const said = (id, ...texts) => { if (el(id) && texts.includes(el(id).textContent)) el(id).textContent = ''; };
-        if (d) said('bk-status', T('import.js2.same'));
+        // (bkSay's places)
+        const saidBk = (...texts) => ['bk-status', 'nt-import-said', 'pr-status'].forEach(id => said(id, ...texts));
+        if (d) saidBk(T('import.js2.same'));
         if (d) said('pr-status', T('save.js2.end.saved'), T('save.js2.end.partly'), T('save.js2.discarded'));
-        else if (wasDirty) said('bk-status', T('import.js2.done'));
+        else if (wasDirty) saidBk(T('import.js2.done'));
         wasDirty = d;
-        if (!d) { said('bk-status', T('backup.js2.unsaved')); said('rs-status', T('reset.js2.unsaved')); }
+        if (!d) { saidBk(T('backup.js2.unsaved')); said('rs-status', T('reset.js2.unsaved')); }
         // ("Not saved: fix the setting outlined in red", once it is)
         if (!document.querySelector('.nt-live-bad, input.nt-bad, tr.nt-bad') && el('pr-error').textContent === T('save.js2.outlined')) showError('');
         markChanged(); renderTopicWarning();
