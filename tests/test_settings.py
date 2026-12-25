@@ -2476,7 +2476,7 @@ def everything_set():
           "custom": [{"id": "c1", "name": "Grafana",
                       "url": "http://grafana.example.com"}]}
     tpl = {r: {"title": "T " + r, "contents": "C " + r, "card": False,
-               "limit": 5, "topic": "own-topic", "camera": "case",
+               "limit": 5, "remind": 15, "topic": "own-topic", "camera": "case",
                "remaining": False, "buttons": "custom:c1,none,"}
            for r in st.TEMPLATE_KEYS}
     s = st.validate({
@@ -2709,8 +2709,8 @@ def run_restore_whole_tests():
         return change
     plain = dict(new, custom=[dict(st.CUSTOM_DEFAULT, name="hot",
                                    title="Was", to=["d1"], enabled=True)])
-    for version, fields in (("0.5.0b2", ("buttons",)),
-                            ("0.4.8", ("buttons", "limit"))):
+    for version, fields in (("0.5.0b2", ("buttons", "remind")),
+                            ("0.4.8", ("buttons", "limit", "remind"))):
         got = back(plain, s, st.BACKUP_PARTS, old(*fields), version)
         want = {k: {f: v for f, v in t.items() if f in fields}
                 for k, t in s["templates"].items()}
