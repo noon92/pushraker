@@ -9037,6 +9037,11 @@ window.Restore = {
             catch (e) { return; }
         } else ps = [{ id: '', name: (state && state.name) || T('save.js2.enable.this'), enabled: el('nt-enabled').checked }];
         if (!ps.length || ps.some(p => p.enabled)) return;
+        // Another window opened before the answer: never over it (over a
+        // console, that one couldn't be read or closed). Asked once a
+        // console is closed; over any other, not at all
+        if (el('pr-run').classList.contains('open')) { afterClose.push(enableAsk); return; }
+        if (document.querySelector('.pr-modal.open')) return;
         const pick = await enableBox(ps);
         if (!pick.length) return;
         runStart(T('save.js2.enable.run'), TH('save.js2.enable.running'));
