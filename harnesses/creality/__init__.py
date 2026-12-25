@@ -767,13 +767,30 @@ def answer_words(sdp: str) -> str:
     return ", ".join(said) or "no video"
 
 
+def with_outside(sdp: str) -> str:
+    """The offer with one address "as seen from the internet" (srflx) in it.
+
+    The Hi's live page answers an offer without one, and its connection
+    opens, but it never answers the encrypted handshake (tried in turn on a
+    Hi, 26 Dec 2026: never without, within a second with). Its own page asks
+    a server of Google's for it. Any address will do: this one belongs to
+    nobody (RFC 5737), and nobody is asked."""
+    if " typ srflx" in sdp:
+        return sdp
+    port = re.search(r"^a=candidate:\S+ 1 udp \d+ \S+ (\d+) ", sdp, re.M)
+    line = f"a=candidate:1 1 udp 1677729535 192.0.2.1 " \
+        f"{port.group(1) if port else 9} typ srflx raddr 0.0.0.0 rport 0\r\n"
+    # (after the last of the others)
+    at = [m.end() for m in re.finditer(r"^a=candidate:[^\n]*\n", sdp, re.M)]
+    return sdp[:at[-1]] + line + sdp[at[-1]:] if at else sdp + line
+
+
 def plain_handshake(pc: Any) -> bool:
     """The encrypted connection opened with DTLS 1.2, as every browser's
     WebRTC and the Hi's know it. The newest encryption library (OpenSSL
     4.1, in cryptography 51) opens with DTLS 1.3 and a key so large that
-    the first message comes in two pieces (1,531 bytes, 173 before): the
-    Hi never answered it, and each picture waited for nothing (24 Dec
-    2026). Whether it could be set; if not, it is tried as it is."""
+    the first message comes in two pieces (1,531 bytes, 173 before), which
+    the Hi may not take. Whether it could be set; if not, it is tried as it is."""
     try:
         for cert in pc._RTCPeerConnection__certificates:
             def context(*a: Any, _make: Any = cert._create_ssl_context,
@@ -821,7 +838,8 @@ async def webrtc_frame(host: str, port: Optional[int] = None,
         pc.addTransceiver("video", direction="sendrecv")
         await pc.setLocalDescription(await pc.createOffer())
         body = base64.b64encode(json.dumps({
-            "type": "offer", "sdp": pc.localDescription.sdp}).encode())
+            "type": "offer", "sdp": with_outside(
+                pc.localDescription.sdp)}).encode())
         url = f"http://{discover.netloc(host)}:{port or WEBRTC_PORT}" \
             f"{WEBRTC_PATH}"
 

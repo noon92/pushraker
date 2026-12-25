@@ -5950,6 +5950,44 @@
     }
    },
    "version": "1.1.4"
+  },
+  {
+   "commit": "6e2f41425ebde91b54997e032cb5da2764c72bb4",
+   "connector": "moonraker",
+   "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
+   "files": {
+    "__init__.py": "3ca51e370b615e61f2c338cc8e6a68b5331b0259dbedb037fda9d68ef49ae1f0",
+    "harness.json": "5f4205436882c0e8fb99c4984e16130a90501c27378ccb34f324640cb16f2312",
+    "locales/tlh.po": "c9fab2b4a7d43bb0cb8d33289e84fe017c8373662d4e65679375d30f6697231a"
+   },
+   "id": "creality",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Creality",
+   "match": {
+    "objects_any": [
+     "box",
+     "filament_rack"
+    ]
+   },
+   "models": [
+    "Creality Hi"
+   ],
+   "name": "Creality Hi",
+   "rows": [],
+   "size": 45109,
+   "standalone_requires": [
+    {
+     "import": "aiortc",
+     "pip": "aiortc>=1.6"
+    }
+   ],
+   "translations": {
+    "tlh": {
+     "creality.manifest.description": "Creality Hi: CFS, RFID gho laDwI', mIllogh qonwI' je."
+    }
+   },
+   "version": "1.0.17"
   }
  ]
 }
