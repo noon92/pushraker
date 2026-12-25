@@ -9529,7 +9529,7 @@ class PushNotifications:
                     "waiting for this destination" % LINE_PICTURES
             try:
                 ok = await self._deliver(rid, d, t, msgs, report, card, hist,
-                                         note)
+                                         **({"note": note} if note else {}))
                 if ok and not got.done():
                     # The first destination has it: it counts as sent
                     # from now, not when the slowest one is through
@@ -10849,7 +10849,8 @@ class PushNotifications:
                     if not self._takes_picture(dest.channel, ap):
                         path = None
                 if not attempt and time.monotonic() - t.created > \
-                        SEND_LATER_FOR + sum(SEND_RETRY_DELAYS):
+                        max(SEND_LATER_FOR, INTERNET_WAIT) \
+                        + sum(SEND_RETRY_DELAYS):
                     late = True
                     log.append([time.time(), "Waited %s for its turn: one "
                                 "attempt" % format_duration(

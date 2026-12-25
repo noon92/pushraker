@@ -1164,7 +1164,7 @@ async def test_long_line():
         asyncio.ensure_future(c._send(
             "complete", f"U1 n{i}", "x", plain=True, snapshot=picture(),
             snapshot_ready=True))
-        await asyncio.sleep(0)
+        await asyncio.sleep(.002)   # (each takes its place in turn)
     await asyncio.sleep(30 / k)
     gate = c._gates["ntfy:Phone"]
     check("no more than LINE_MOST wait", len(gate._tickets) == pn.LINE_MOST,
@@ -1182,10 +1182,11 @@ async def test_long_line():
     check("one Pushraker error for all of them", len(said) == 1
           and "more than %d waiting" % pn.LINE_MOST in said[0], said)
     await asyncio.sleep(800 / k)
-    late = [len([e for e in log if e["title"] == f"U1 n{i}"])
-            for i in range(20, 26)]
+    late = sorted(len([e for e in log if e["title"] == f"U1 n{i}"])
+                  for i in range(11, n))
+    # (but the first ones, whose turn came between 10 and 11 minutes)
     check("those whose turn comes after 11 minutes: one attempt each",
-          late == [1] * 6, late)
+          late.count(1) >= n - 14 and late[0] == 1, late)
     last = f"U1 n{n - 1}"
     check("...without the picture, which History says", [
         bool(e["attach"]) for e in log if e["title"] == last] == [False]
