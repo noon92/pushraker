@@ -3822,10 +3822,12 @@ async def test_everything_back():
             each = [(await call(p, "backup", {
                 "how": "export", "parts": list(st.BACKUP_PARTS)}))["printer"]
                 for p in pids]
-            dests = (await call(pids[0], "backup", {
-                "how": "export", "destinations": True}))["destinations"]
+            both = await call(pids[0], "backup", {
+                "how": "export", "destinations": True})
+            dests = both["destinations"]
             file = (await call(pids[0], "backup", {
                 "how": "bundle", "printers": each, "destinations": dests,
+                "do_not_disturb": {"times": both["do_not_disturb"]},
                 "pushraker": dict(await own_parts(), system=was_uni)}))[
                     "backup"]
             was_own = await own_parts()
@@ -3863,6 +3865,9 @@ async def test_everything_back():
                 await call(p, "backup", {
                     "how": "apply", "printer": x, "parts": x["parts"],
                     "ids": ids, "known": rd["destinations"]})
+            await call(pids[0], "do_not_disturb", {
+                "times": rd["do_not_disturb"]["times"], "dests": ids,
+                "printers": {}})
             await call(pids[0], "universal", rd["pushraker"]["system"])
             await put_own(rd["pushraker"])
             check("Restore: Pushraker's own others are back",
@@ -3939,8 +3944,12 @@ async def test_everything_back():
                               for c in now(p)["custom"]),
                   [now(p)["dest_channels"] for p in pids])
             left = [k for k in was[pids[1]] if k not in (
-                "destinations", "dest_channels", "custom", "rows")
-                and now(pids[1])[k] != was[pids[1]][k]]
+                "destinations", "dest_channels", "custom", "rows",
+                "do_not_disturb") and now(pids[1])[k] != was[pids[1]][k]]
+            check("...and it goes out of Do not disturb, on every printer",
+                  [now(p)["do_not_disturb"] for p in pids]
+                  == [["sat 00:00-24:00 off to=- on=*"]] * 2,
+                  now(pids[1])["do_not_disturb"])
             check("...and nothing else of the other printer's", not left,
                   left)
         finally:

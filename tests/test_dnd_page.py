@@ -254,6 +254,66 @@ def test_tab(url, p):
         check("times for a destination added on the same save",
               times(pg)[1] == f"sat 00:00-24:00 off to={new} on=printer",
               (times(pg), new))
+        # The moon, as the server says
+        moons = {"second": 60, "printers": {}, "dests": {}}
+
+        def answer(route):
+            if route.request.method != "GET":
+                return route.fallback()
+            route.fulfill(json={"result": moons})
+        pg.route("**/server/pushraker/do_not_disturb", answer)
+        pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        pg.wait_for_timeout(600)
+        none = pg.locator(".tb-moon").count()
+        until = {"time": "07:00", "day": None}
+        moons.update(printers={"printer": until}, dests={
+            ids["Phone"]: until, new: {"time": "00:00", "day": 0}})
+        pg.wait_for_timeout(2500)
+        said = pg.evaluate("[...document.querySelectorAll('.tb-moon')].map("
+                           "m => [m.previousSibling.textContent, "
+                           "m.firstChild.title, "
+                           "m.firstChild.getAttribute('aria-label')])")
+        a, z = "Do not disturb until 07:00", "Do not disturb until Mon 00:00"
+        check("the moon comes by itself, beside the names, and says until "
+              "when", none == 0 and sorted(said) == sorted([
+                  ["New", z, z], ["Phone", a, a],
+                  [pg.inner_text("#me-head"), a, a]]), (none, said))
+        place = """[...document.querySelectorAll('.tb-moon')].filter(m =>
+            m.offsetParent).map(m => { const b = m.firstChild
+            .getBoundingClientRect(), l = m.previousSibling, r =
+            document.createRange(); r.selectNodeContents(l);
+            const w = [...r.getClientRects()].pop(),
+            n = document.getElementById('tb-navin').getBoundingClientRect();
+            return [b.left - w.right, Math.abs(b.top + b.height / 2 - w.top -
+            w.height / 2), n.right - b.right]; })"""
+        for width in (1200, 390):
+            pg.set_viewport_size({"width": width, "height": 900})
+            pg.wait_for_timeout(300)
+            if width == 390:
+                pg.click("#tb-menu")
+            pg.evaluate("""document.querySelectorAll('#ds-acc, #me-acc')
+                .forEach(a => a.classList.add('open'))""")
+            pg.wait_for_timeout(300)
+            at = pg.evaluate(place)
+            check(f"{width} px: right after each name, on its line",
+                  len(at) == 3 and all(0 <= x <= 6 and y <= 2 and r >= 0
+                                       for x, y, r in at), at)
+            shot(pg, f"dnd-moon-{width}")
+        pg.evaluate("document.querySelector(\"[data-tab='general']\")"
+                    ".click()")
+        pg.click("#tb-menu")
+        pg.locator(".tb-moon button").first.click()
+        pg.wait_for_timeout(300)
+        check("pressed: the Do not disturb tab, the phone's menu closed",
+              pg.locator("#dn-add").is_visible() and not pg.evaluate(
+                  "document.getElementById('tb-nav').classList"
+                  ".contains('open')"))
+        pg.set_viewport_size({"width": 1280, "height": 900})
+        moons.update(printers={}, dests={})
+        pg.wait_for_timeout(2500)
+        check("...and it goes by itself",
+              pg.locator(".tb-moon").count() == 0)
+        pg.unroute("**/server/pushraker/do_not_disturb")
         # How many
         tab(pg)
         while pg.locator("#dn-add").is_visible():
@@ -349,6 +409,30 @@ def test_standalone(p):
         check("...another change discarded: still as saved",
               pg.locator(".dn-rule").count() == 1
               and not pg.locator("#pr-unsaved").is_visible())
+        # The moons, by what is saved: Beta and Phone
+        moon = """[...document.querySelectorAll('.tb-moon')].map(m =>
+            [m.previousSibling.textContent, m.firstChild.title])"""
+        pg.click("#dn-add")
+        pg.locator(".dn-all").nth(1).check()
+        pg.wait_for_timeout(300)
+        before = pg.evaluate(moon)
+        pg.locator("[data-all=printers]").nth(1).uncheck()
+        pg.locator("[data-of=printers][value=alpha]").nth(1).uncheck()
+        save(pg)
+        pg.wait_for_timeout(800)
+        got = pg.evaluate(moon)
+        check("the moon: beside the printer and the destination it applies "
+              "to, once it is saved", ["Alpha"] not in [x[:1] for x in before]
+              and got == [["Phone", "Do not disturb"],
+                          ["Beta", "Do not disturb"]], (before, got))
+        go("beta")
+        check("...from the other printer's page too",
+              pg.evaluate(moon) == got, pg.evaluate(moon))
+        shot(pg, "dnd-moon-standalone-1200")
+        go("alpha")
+        tab(pg)
+        pg.locator(".dn-x").nth(1).click()
+        save(pg)
         # Backup and Restore
         pg.evaluate("document.querySelector(\"[data-tab='backup']\")"
                     ".click()")

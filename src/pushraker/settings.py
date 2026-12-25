@@ -1031,6 +1031,79 @@ def dnd_read(cfg: Any, dests: List[Dict[str, Any]]) -> List[str]:
     return dnd_clean([x for x in out if x])
 
 
+def dnd_end(raw: Any, when: datetime.datetime, dest: Optional[str],
+            printer: Optional[str]) -> Optional[datetime.datetime]:
+    """Until when Do not disturb applies to them without a break, by the
+    clock (when's time zone left out); None: not now. A week on: always."""
+    start = at = when.replace(tzinfo=None, second=0, microsecond=0)
+    rules = [r for r in dnd_rules(raw) if _dnd_for(r, dest, printer)
+             and any(r[w] for w in DND_WHAT)]
+    while at - start < datetime.timedelta(days=7):
+        ends = [e for r in rules for e in [_dnd_until(r, at)] if e]
+        if not ends:
+            break
+        at = max(ends)
+    return at if at > start else None
+
+
+def dnd_active(raw: Any, dests: List[str], zones: Dict[str, Any]
+               ) -> Dict[str, Dict[str, Dict[str, Any]]]:
+    """The destinations and printers a set of times applies to now, each
+    with until when: {"time": "07:00", "day": 0..6 when that is more than
+    a day away, else None}; {} when it doesn't end. zones: {a printer's id:
+    now, in its time zone}. Pushraker's own notifications: by the first
+    printer's."""
+    out: Dict[str, Dict[str, Dict[str, Any]]] = {"dests": {}, "printers": {}}
+    left: Dict[Tuple[str, str], datetime.timedelta] = {}
+    who = list(zones.items())
+    who += [(DND_OWN, who[0][1])] if who else []
+    for pid, now in who:
+        now = now.replace(tzinfo=None, second=0, microsecond=0)
+        for did in dests:
+            end = dnd_end(raw, now, did, pid)
+            if end is None:
+                continue
+            long = end - now
+            said = {} if long >= datetime.timedelta(days=7) else {
+                "time": f"{end:%H:%M}", "day": end.weekday()
+                if long > datetime.timedelta(days=1) else None}
+            for kind, i in (("dests", did), ("printers", pid)):
+                if i != DND_OWN and long > left.get(
+                        (kind, i), datetime.timedelta()):
+                    left[kind, i], out[kind][i] = long, said
+    return out
+
+
+def _dnd_for(r: Dict[str, Any], dest: Optional[str],
+             printer: Optional[str]) -> bool:
+    """Whether a set of times is for this destination and this printer
+    (None: whichever)."""
+    return r["dests"] != [] and r["printers"] != [] and not any(
+        who is not None and ids is not None and who not in ids
+        for who, ids in ((dest, r["dests"]), (printer, r["printers"])))
+
+
+def _dnd_until(r: Dict[str, Any], when: datetime.datetime
+               ) -> Optional[datetime.datetime]:
+    """When a set of times that applies at this moment is over, by the
+    clock; None: it doesn't apply."""
+    now = when.hour * 60 + when.minute
+    day = when.replace(tzinfo=None, hour=0, minute=0, second=0,
+                       microsecond=0)
+    ends = []
+    if r["from"] < r["to"]:
+        if when.weekday() in r["days"] and r["from"] <= now < r["to"]:
+            ends.append(r["to"])
+    else:
+        # Over midnight (or a whole day from its start): the day it
+        # started on is the one ticked
+        if (when.weekday() - 1) % 7 in r["days"] and now < r["to"]:
+            ends.append(r["to"])
+        if when.weekday() in r["days"] and now >= r["from"]:
+            ends.append(r["to"] + 24 * 60)
+    return day + datetime.timedelta(minutes=max(ends)) if ends else None
+
+
 def dnd_now(raw: Any, when: datetime.datetime, dest: Optional[str] = None,
             printer: Optional[str] = None) -> Dict[str, int]:
     """What Do not disturb does at a moment (when: in the printer's time
@@ -1039,24 +1112,9 @@ def dnd_now(raw: Any, when: datetime.datetime, dest: Optional[str] = None,
     (the steps; of two sets of times, the larger number) and "faults"
     (every one that applies, together). By the day and the time the clock
     shows, so right on a day the clock changes."""
-    now = when.hour * 60 + when.minute
-    today = when.weekday()
-    yesterday = (when.date() - datetime.timedelta(days=1)).weekday()
     out: Dict[str, int] = {}
     for r in dnd_rules(raw):
-        if any(who is not None and ids is not None and who not in ids
-               for who, ids in ((dest, r["dests"]),
-                                (printer, r["printers"]))) \
-                or r["dests"] == [] or r["printers"] == []:
-            continue
-        if r["from"] < r["to"]:
-            on = today in r["days"] and r["from"] <= now < r["to"]
-        else:
-            # Over midnight (or a whole day from its start): the day it
-            # started on is the one ticked
-            on = (today in r["days"] and now >= r["from"]) or \
-                (yesterday in r["days"] and now < r["to"])
-        if on:
+        if _dnd_for(r, dest, printer) and _dnd_until(r, when):
             for w in DND_WHAT:
                 if r[w]:
                     out[w] = max(out.get(w, 0), r[w])

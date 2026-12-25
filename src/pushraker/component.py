@@ -2009,7 +2009,7 @@ class PushNotifications:
                          self._ep_updates_check),
                         ("history", ["GET", "POST"], self._ep_history),
                         ("universal", ["POST"], self._ep_universal),
-                        ("do_not_disturb", ["POST"],
+                        ("do_not_disturb", ["GET", "POST"],
                          self._ep_do_not_disturb),
                         ("mute", ["GET", "POST"], self._ep_mute),
                         ("resources", ["GET"], self._ep_resources)):
@@ -3191,6 +3191,8 @@ class PushNotifications:
     # Pushraker's, not a printer's: the host keeps them (universal() gives
     # them, None before they're first set) and sets them (set_universal)
     universal: Any = None
+    # Standalone: {each printer's id: the time where it is}
+    dnd_zones: Any = None
     set_universal: Any = None
     # Standalone: the first printer added's topics and recipients (a reset)
     first_channels: Any = None
@@ -3280,9 +3282,18 @@ class PushNotifications:
         """Pushraker › Do not disturb: {"times": its list}, for the whole
         of Pushraker (standalone: kept with the destinations every printer
         shares). From a backup, with "dests" and "printers": {an id there:
-        the one here}."""
+        the one here}. GET: what it applies to at this moment (the moons in
+        the page's menu)."""
         assert self.store is not None
         await self._refresh()
+        if web_request.get_action() == "GET":
+            s = self.settings or {}
+            zones = self.dnd_zones() if self.dnd_zones is not None \
+                else {self._dnd_who(""): self._local_now()}
+            return dict(cfgmod.dnd_active(
+                s.get(cfgmod.DND_KEY),
+                [d["id"] for d in s.get("destinations") or []], zones),
+                second=int(time.time()) % 60)
         data = web_request.get_args()
         times = data.get("times")
         if not isinstance(times, list):
