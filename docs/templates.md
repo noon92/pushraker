@@ -166,7 +166,9 @@ the preview, on the line **Buttons**, set what each one opens:
 - **Default** is the button from the **Buttons/links** tab. On an error,
   a warning or a shutdown, the default for button 3 is the **Fault**
   button from that tab, which is the printer maker's error page unless
-  you change it.
+  you change it. On **Maintenance due**, the defaults for buttons 2 and 3
+  are the maker's page about maintenance and your list of
+  [maintenance reminders](notifications.md#maintenance-due).
 - The other choices are the ones the **Buttons/links** tab has, with
   your custom buttons by their names. Custom buttons are added on that
   tab.

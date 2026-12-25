@@ -1,7 +1,7 @@
 {
   "id": "bambu_x2d",
   "name": "Bambu Lab X2D",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "maker": "Bambu Lab",
   "models": [],
   "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",

@@ -84,6 +84,16 @@ class Flashforge(Printer):
         "temperature_sensor extruder_servo_value",
     )
 
+    # The maker's page about maintenance (Maintenance due's button)
+    maintenance_urls = {
+        "Flashforge AD5X":
+            "https://wiki.flashforge.com/en/ad5x/maintenance",
+        "Flashforge Creator 5":
+            "https://wiki.flashforge.com/en/creator-series/creator-5-series/"
+            "maintenance",
+        "Flashforge Adventurer 5M":
+            "https://wiki.flashforge.com/en/adventurer-series/maintenance",
+    }
     @classmethod
     def matches(cls, objects: Sequence[str]) -> bool:
         return any(o in objects for o in ZMOD + KILN_AD5X + (CREATOR_5,))

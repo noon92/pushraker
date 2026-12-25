@@ -122,6 +122,8 @@ def test_hours(b, url, errors):
 
     def window(name="", every="", used=None):
         if name:
+            if pg.is_hidden("#mr-name"):
+                pg.select_option("#mr-job", "other")
             pg.fill("#mr-name", name)
             pg.fill("#mr-every", every)
         if used is not None:
@@ -182,6 +184,109 @@ def test_hours(b, url, errors):
           text == "Done" and pg.is_visible("#pr-block-pop")
           and "topic" in pg.inner_text("#pr-block-pop"),
           (text, pg.inner_text("#pr-block-pop")))
+    pg.close()
+
+
+def test_jobs(b, url, errors):
+    """A reminder's job: chosen in the list, or typed after Other…."""
+    print("A maintenance reminder's job")
+    pg = page(b, url, errors)
+    tab(pg, "general")
+
+    def names():
+        return pg.locator("#mr-list .mr-name").all_inner_texts()
+
+    def focus():
+        return pg.evaluate("document.activeElement.id")
+
+    def shown():
+        return pg.is_visible("#mr-job"), pg.is_visible("#mr-name")
+    pg.click("#mr-add")
+    lines = pg.locator("#mr-job option").all_text_contents()
+    check("a drop-down, nothing chosen, Other… last",
+          shown() == (True, False) and focus() == "mr-job"
+          and pg.input_value("#mr-job") == "" and lines[-1] == "Other…"
+          and "Grease the rails" in lines, lines)
+    pg.fill("#mr-every", "300")
+    pg.click("#mr-ok")
+    check("nothing chosen: outlined, said, and the drop-down has the focus",
+          "nt-bad" in pg.get_attribute("#mr-job", "class")
+          and pg.inner_text("#mr-err") == "Choose a job"
+          and focus() == "mr-job", pg.inner_text("#mr-err"))
+    pg.select_option("#mr-job", label="Tighten the belts")
+    check("no hours suggested", pg.input_value("#mr-every") == "300"
+          and pg.input_value("#mr-used") == "")
+    pg.click("#mr-ok")
+    # Other…, by keyboard alone
+    pg.click("#mr-add")
+    pg.keyboard.press("End")
+    pg.wait_for_timeout(100)
+    check("End on the keyboard: Other…, a text box with the focus",
+          shown() == (False, True) and focus() == "mr-name", (shown(),
+                                                              focus()))
+    check("...still named Job for a screen reader",
+          pg.get_by_label("Job", exact=True).get_attribute("id")
+          == "mr-name")
+    pg.keyboard.type("Feed the cat")
+    pg.keyboard.press("Tab")
+    check("...then the chevron, with a name of its own",
+          focus() == "mr-to-list" and bool(pg.get_attribute(
+              "#mr-to-list", "aria-label")))
+    pg.keyboard.press("Enter")
+    pg.wait_for_timeout(200)
+    check("...which brings the list back", shown() == (True, False)
+          and focus() == "mr-job" and pg.is_visible("#mr-modal"), shown())
+    pg.evaluate("document.activeElement.blur()")
+    pg.select_option("#mr-job", "other")
+    check("Other… again: what was typed is there",
+          pg.input_value("#mr-name") == "Feed the cat")
+    pg.fill("#mr-every", "50")
+    pg.fill("#mr-name", "  ")
+    pg.click("#mr-ok")
+    check("an empty text box: said", pg.inner_text("#mr-err")
+          == "Enter a job" and focus() == "mr-name")
+    pg.fill("#mr-name", "Feed the cat")
+    pg.click("#mr-ok")
+    check("both in the list", names() == ["Tighten the belts",
+                                          "Feed the cat"], names())
+    save(pg)
+    kept = pg.evaluate(CONFIG, "")["reminders"]
+    check("saved as the plain names", [r["name"] for r in kept]
+          == names() and all(set(r) == {"id", "name", "every", "used"}
+                             for r in kept), kept)
+    pg.locator("[data-mr-edit]").nth(0).click()
+    check("Edit: one of the list opens as the drop-down",
+          shown() == (True, False) and pg.locator(
+              "#mr-job option:checked").text_content()
+          == "Tighten the belts")
+    pg.click("#mr-ok")
+    check("...and nothing changed by looking",
+          not pg.locator("#mr-list .q-tag").count())
+    pg.locator("[data-mr-edit]").nth(1).click()
+    check("...one with a name of its own as the text box",
+          shown() == (False, True)
+          and pg.input_value("#mr-name") == "Feed the cat")
+    pg.click("#mr-cancel")
+
+    print("Maintenance due's buttons in its editor")
+    tab(pg, "stock")
+    pg.evaluate("document.querySelector('tr[data-row=maintenance] .nt-data "
+                "button').click()")
+    pg.wait_for_selector("#pr-data.open:not(.pr-ed-loading)")
+    pg.wait_for_timeout(1000)
+
+    def chips():
+        return [x.strip() for x in pg.locator(
+            "#nb-chips > *").all_inner_texts()]
+    got = chips()
+    check("the maker's page, then the list", got[1:] == [
+        "Maintenance guide", "Maintenance"], got)
+    check("...its address is the U1's", "wiki.snapmaker.com" in (
+        pg.locator("#nb-chips > *").nth(1).get_attribute("href") or ""))
+    pg.select_option("[data-nb='1']", "none")
+    pg.wait_for_timeout(100)
+    check("another choice for the second button: that one",
+          chips()[1:] == ["", "Maintenance"], chips())
     pg.close()
 
 
@@ -530,7 +635,7 @@ def test_removed_with_destination(pg, url):
           and "HTTP" not in own + said, (got, own, said))
 
 
-ONE = (test_email_port, test_hours, test_minutes, test_late_answers,
+ONE = (test_email_port, test_hours, test_jobs, test_minutes, test_late_answers,
        test_camera_again)
 TWO = (test_status, test_webhooks, test_reset_unread, test_tailscale_list,
        test_removed_with_destination)
