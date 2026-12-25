@@ -369,7 +369,8 @@ async def test_picture_refused():
           and "paused" in sent[1]["title"]
           and all(e["attach"] is None for e in sent), log)
     check("with no wait between the refusal and the text",
-          not [w for w in waits if w >= pn.SEND_RETRY_DELAYS[0]], waits)
+          # (other waits: what else Pushraker does meanwhile)
+          not set(waits) & set(pn.SEND_RETRY_DELAYS), waits)
     check("each tried with its picture once", len(log) == 4, len(log))
 
     # A server that is only busy keeps its picture and its retries
