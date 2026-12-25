@@ -956,6 +956,37 @@ def test_registry_lock():
           (len(calls), files, list(good.values())))
 
 
+async def test_save_doesnt_wait_for_klipper():
+    print("Save & Apply while Klipper is in a long command")
+    tp.reset_world()
+    d = tempfile.mkdtemp(prefix="hooks_", dir=tp.WORK)
+    server = tp.Server()
+    c = pn.PushNotifications(tp.Config(server, dict(
+        name="A", config_dir=d, data_dir=d)))
+    await server.handlers["server:klippy_ready"]()
+    await asyncio.sleep(.2)
+    held = asyncio.Event()
+    started = []
+
+    async def hooks():
+        started.append(1)
+        await held.wait()
+    c._push_hooks = hooks
+    view = dict(await c._ep_config(tp.WebRequest("GET")))
+    view.pop("meta", None)
+    try:
+        await asyncio.wait_for(c._ep_config(tp.WebRequest(
+            "POST", dict(view, name="Renamed"))), 5)
+        ok = True
+    except asyncio.TimeoutError:
+        ok = False
+    await asyncio.sleep(.05)
+    check("the save answers; the print hooks are told behind it",
+          ok and started and c.settings["name"] == "Renamed",
+          (ok, started))
+    held.set()
+
+
 async def main():
     only = sys.argv[1:]
     for t in [v for k, v in globals().items() if k.startswith("test_")
