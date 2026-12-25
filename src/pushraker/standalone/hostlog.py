@@ -22,9 +22,9 @@ import os
 import re
 import time
 import zipfile
-from typing import Callable, List, Optional
+from typing import Callable, Iterable, List, Optional
 
-from ..scrub import scrub_text
+from ..scrub import pieces, scrub_text
 
 MAX_BYTES = 5 * 1024 * 1024
 BACKUPS = 1                    # two files in all
@@ -34,6 +34,11 @@ NAME = "pushraker.log"
 # connection, its page's requests); tasks started from there inherit it
 PRINTER: contextvars.ContextVar[str] = contextvars.ContextVar(
     "pushraker_printer", default="")
+
+# What is private in this install's own settings, every printer's (its
+# topics, accounts, servers, access codes): the log is about all of them.
+# The host puts its own here (host.py)
+private: Callable[[], Iterable[str]] = lambda: ()
 
 # This install's log file, once setup() has run (standalone only)
 path: Optional[str] = None
@@ -107,19 +112,28 @@ def files() -> List[str]:
     return [p for p in out if os.path.isfile(p)]
 
 
-def scrub(text: str) -> str:
+def scrub(text: str, literals: Iterable[str] = ()) -> str:
     """Everything private out (pushraker.scrub), as the printer's
     diagnostics do."""
-    return scrub_text(text)
+    return scrub_text(text, literals)
 
 
 def write_to(z: zipfile.ZipFile, folder: str = "standalone-logs",
-             moved: Optional[Callable[[int, int], None]] = None) -> int:
+             moved: Optional[Callable[[int, int], None]] = None,
+             literals: Iterable[str] = ()) -> int:
     """This install's log files into an open .zip, scrubbed. How many.
     A piece at a time (whole lines): a debug log is many MB, and read
     whole it would take several times its size in memory. moved(done,
-    total): how far along, in bytes of the logs, after each piece."""
+    total): how far along, in bytes of the logs, after each piece.
+    `literals`: more to remove wherever it is, with what every printer's
+    settings say is private."""
     n = 0
+    gone = list(literals)
+    try:
+        gone += private()
+    except Exception as e:
+        logging.warning("[pushraker] diagnostics: the settings' names not "
+                        "read: %s", type(e).__name__)
     paths = files()
     total = sum(os.path.getsize(p) for p in paths if os.path.isfile(p))
     done = 0
@@ -130,13 +144,10 @@ def write_to(z: zipfile.ZipFile, folder: str = "standalone-logs",
             info.compress_type = zipfile.ZIP_DEFLATED
             with open(p, encoding="utf-8", errors="replace") as f, \
                     z.open(info, "w", force_zip64=True) as out:
-                while True:
-                    # (128 KB at a time: on a slow computer each piece
-                    # takes seconds, and the progress bar moves with it)
-                    lines = f.readlines(1 << 17)
-                    if not lines:
-                        break
-                    out.write(scrub("".join(lines)).encode("utf-8"))
+                # (128 KB at a time: on a slow computer each piece
+                # takes seconds, and the progress bar moves with it)
+                for lines in pieces(f, 1 << 17):
+                    out.write(scrub("".join(lines), gone).encode("utf-8"))
                     done += sum(len(x) for x in lines)
                     if moved is not None:
                         moved(min(done, total), total)
@@ -146,20 +157,20 @@ def write_to(z: zipfile.ZipFile, folder: str = "standalone-logs",
     return n
 
 
-def add_to_file(path: str) -> None:
+def add_to_file(path: str, literals: Iterable[str] = ()) -> None:
     """A printer's diagnostics .zip on disk with this install's logs
     added, a piece at a time."""
     if not files():
         return
     with zipfile.ZipFile(path, "a") as z:
-        write_to(z)
+        write_to(z, literals=literals)
 
 
-def add_to(data: bytes) -> bytes:
+def add_to(data: bytes, literals: Iterable[str] = ()) -> bytes:
     """A printer's diagnostics .zip with this install's logs added."""
     if not files():
         return data
     buf = io.BytesIO(data)
     with zipfile.ZipFile(buf, "a") as z:
-        write_to(z)
+        write_to(z, literals=literals)
     return buf.getvalue()

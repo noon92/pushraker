@@ -41,8 +41,10 @@ import json
 import re
 import time
 import zipfile
-from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
+from typing import (Any, Callable, Deque, Dict, List, Optional, Sequence, Set,
+                    Tuple)
 
+from pushraker import scrub as scrubbing
 from pushraker.scrub import literals_from, scrub_text
 
 from . import protocol as bp
@@ -67,6 +69,30 @@ def _scrub(text: str, serial: str, literals: List[str] = (),
     if serial:
         text = text.replace(serial, serial[:3] + "<serial>")
     return scrub_text(text, literals, moved)
+
+
+def as_json(value: Any, serial: str, literals: Sequence[str] = (),
+            indent: Optional[int] = 1) -> str:
+    """JSON with everything private out of its values, before it's
+    written. (With an older Pushraker, which can't: out of its text.)"""
+    data = getattr(scrubbing, "scrub_data", None)
+    value = _no_ips(value)
+    if data is None:
+        return _scrub(json.dumps(value, indent=indent, default=str),
+                      serial, literals)
+    return json.dumps(data(_no_serial(value, serial), literals),
+                      indent=indent, default=str)
+
+
+def _no_serial(x: Any, serial: str) -> Any:
+    if not serial or x is None or isinstance(x, (bool, int, float)):
+        return x
+    if isinstance(x, dict):
+        return {_no_serial(str(k), serial): _no_serial(v, serial)
+                for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_no_serial(v, serial) for v in x]
+    return str(x).replace(serial, serial[:3] + "<serial>")
 
 
 def _no_ips(x: Any) -> Any:
@@ -218,42 +244,49 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
              "jobs": [j.record(now) for j in client.jobs],
              "connected": client.connected.is_set(),
              "last_error": client.last_error}
-    files: Dict[str, str] = {}
-    for name, f in (client.files or {}).items():
-        files[f"job/{name}.json"] = json.dumps(
-            {"name": name, "path": f.get("path"), "size": f.get("size"),
-             "plate": f.get("plate"), "metadata": f.get("meta"),
-             "objects": f.get("objects"), "filaments": f.get("filaments")},
-            indent=1, default=str)
-        if f.get("gcode"):
-            try:
-                text, whole = await run_in_thread(_gcode, f["file"],
-                                                  f["gcode"])
-                files[f"job/{name}.gcode" if whole
-                      else f"job/{name}.gcode.excerpt"] = text
-            except Exception as e:      # (another job started meanwhile)
-                notes.append(f"The job's G-code couldn't be read: {e}")
     serial = client.serial
     literals = literals_from(state) + list(literals) + [
         x for x in (getattr(client, "code", ""),
                     getattr(client, "access_code", "")) if x and len(x) >= 4]
-
+    named = getattr(scrubbing, "scrub_name", None)
+    used: Set[str] = set()
+    # Text (scrubbed as it's written), and what is written as JSON (its
+    # values scrubbed first)
+    texts: Dict[str, str] = {}
+    data: Dict[str, Any] = {"pushraker.json": extra, "state.json": state,
+                            "mqtt.jsonl": msgs}
+    for name, f in (client.files or {}).items():
+        safe = str(name)
+        if serial:
+            safe = safe.replace(serial, serial[:3] + "(serial)")
+        # (its name too: a print called after the customer's e-mail)
+        safe = "job/" + (named(safe, literals, used) if named else safe)
+        data[f"{safe}.json"] = {
+            "name": name, "path": f.get("path"), "size": f.get("size"),
+            "plate": f.get("plate"), "metadata": f.get("meta"),
+            "objects": f.get("objects"), "filaments": f.get("filaments")}
+        if f.get("gcode"):
+            try:
+                text, whole = await run_in_thread(_gcode, f["file"],
+                                                  f["gcode"])
+                texts[f"{safe}.gcode" if whole
+                      else f"{safe}.gcode.excerpt"] = text
+            except Exception as e:      # (another job started meanwhile)
+                notes.append(f"The job's G-code couldn't be read: {e}")
     texts = {
         "README.txt": __doc__.split("\n", 2)[2].strip() + "\n\n"
         + (("Notes:\n" + "\n".join(notes) + "\n") if notes else "")
         + f"\npushraker {version}, {asked:%Y-%m-%d %H:%M}\n",
-        "pushraker.json": json.dumps(extra, indent=1, default=str),
-        "state.json": json.dumps(_no_ips(state), indent=1, default=str),
-        "mqtt.jsonl": "\n".join(json.dumps(_no_ips(m), default=str)
-                                for m in msgs) + "\n",
-        "sdcard.txt": sd, "ports.txt": ports, "announce.txt": announce}
-    texts.update(files)
-    total = max(1, sum(len(t) for t in texts.values()))
+        "sdcard.txt": sd, "ports.txt": ports, "announce.txt": announce,
+        **texts}
     say(100)
 
     def build() -> bytes:
         buf = io.BytesIO()
         done = [0]
+        sizes = {n: len(json.dumps(v, default=str)) for n, v in data.items()}
+        total = max(1, sum(sizes.values())
+                    + sum(len(t) for t in texts.values()))
 
         def moved(n: int) -> None:
             say(min(99, int(100 * (done[0] + n) / total)), "anonymizing")
@@ -261,6 +294,16 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
             for n, t in texts.items():
                 z.writestr(n, _scrub(t, serial, literals, moved))
                 done[0] += len(t)
+            for n, v in data.items():
+                if n == "mqtt.jsonl":
+                    with z.open(n, "w") as out:
+                        for m in v:
+                            out.write((as_json(m, serial, literals, None)
+                                       + "\n").encode("utf-8"))
+                else:
+                    z.writestr(n, as_json(v, serial, literals))
+                done[0] += sizes[n]
+                moved(0)
         return buf.getvalue()
     say(0, "anonymizing")
     data = await run_in_thread(build)

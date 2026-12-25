@@ -5775,9 +5775,9 @@ msgctxt "backup.js2.go.send"
 msgid "Send"
 msgstr ""
 
-#. The Backup window: what a backup never holds.
+#. The Backup window: what a backup never holds, and that the addresses of the user's own buttons are in it exactly as typed (one can hold a password).
 msgctxt "backup.js2.never"
-msgid "Not included: tokens, passwords and webhook URLs."
+msgid "Not included: tokens, passwords and webhook URLs. Button addresses are included as typed."
 msgstr ""
 
 #. The Backup window, after that, when Destinations isn't ticked.
@@ -12149,7 +12149,7 @@ msgstr ""
 
 #. An error on the settings pages: text of the message a backup file is sent with.
 msgctxt "srv.cmp.backup.body"
-msgid "Pushraker settings backup. Not included: tokens, passwords, webhook URLs."
+msgid "Pushraker settings backup. Not included: tokens, passwords, webhook URLs. Button addresses are included as typed."
 msgstr ""
 
 #. An error on the settings pages.

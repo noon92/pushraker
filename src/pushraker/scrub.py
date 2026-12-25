@@ -13,18 +13,25 @@ a value **looks like**, not only by what it's labelled:
   ids (NFC tags, Bluetooth).
 - E-mail addresses.
 - Phone numbers: "+972 54-123-4567", "(555) 123-4567", "054-1234567",
-  "0541234567". Dates, times, decimals and number grids (a bed mesh) are
-  left alone.
+  "0541234567", "tel:+1555...", in other scripts' digits too. Dates, times,
+  decimals and number grids (a bed mesh) are left alone.
 - Card numbers (13 to 19 digits that pass the Luhn check) and IBANs.
 - Passwords, tokens and keys: a value whose name says so (key = value,
-  key: value, "key": "value", key=value in a URL), Authorization and
-  Bearer headers, credentials in URLs (user:pass@), Telegram bot tokens,
-  Discord webhook tokens, JWTs, and any long random-looking string
-  (24+ letters and digits mixed: API keys, access codes, hashes).
+  key: value, "key": "value", key=value in an address or a log line, on
+  the line below its name, or after --key), Authorization and Bearer
+  headers, credentials in addresses (user:pass@), Telegram and Discord
+  bot tokens, Discord webhook tokens, JWTs, and any long random-looking
+  string (24+ letters and digits mixed: API keys, access codes, hashes).
+- Shell commands (a config's "command:", RUN_SHELL_COMMAND's PARAMS, a
+  curl or mosquitto_pub line in a log): only the program, its options'
+  names and the paths of files stay. What is a password there can't be
+  told from what isn't.
 - UUIDs, and the hardware id in a serial device path
   (/dev/serial/by-id/usb-Klipper_stm32..._<id>-if00).
 - Notification addresses (ntfy, Gotify, Pushover, Telegram, Discord,
-  e-mail and webhook URLs Apprise uses): only their kind stays.
+  e-mail, webhook and every other kind Apprise uses): only their kind
+  stays. The same for any address whose kind isn't a usual one (http,
+  rtsp, mqtt...).
 - What follows the ? or # of an address (http://10.0.0.2/x?k=abc): every
   value but a camera's own few (action=snapshot), except in the requests
   of the printer's own API and to well-known public services.
@@ -35,71 +42,129 @@ a value **looks like**, not only by what it's labelled:
   ntfy.sh, Discord...): a self-hosted server's name says who you are.
 - The user name in home folders (/home/<user>/), except the ones printer
   makers use (pi, mks, lava...).
+- Wi-Fi names, serial numbers and board ids where something says that's
+  what they are.
 - Exact strings given by the caller: Wi-Fi names, the machine's host name,
-  a Bambu Lab printer's serial and access code.
+  a Bambu Lab printer's serial and access code. A short name only as a
+  word of its own, and not at all when it's an ordinary word ("print",
+  "Home"): that names no one, and is on every other line.
+
+The same inside other text: escaped (JSON in a log line), or as an address
+holds it (%3A, %40).
+
+A structure (JSON the printer answered with) goes through scrub_data(),
+value by value, before it's written out: written out first, a line break
+is a backslash and an n, and hides what follows it.
+
+Speed matters: a printer has little of it, and this reads every log. A
+rule runs only on a piece of text that could hold a match, and none may
+take longer than in proportion to the text (tests/test_scrub.py times
+each on hostile text).
 
 What it can't find: names, addresses and other words people typed (file
 names, macro comments). The download says so."""
 
 from __future__ import annotations
 
+import base64
 import functools
 import json
+import os
 import re
-from typing import Any, Callable, Iterable, List, Optional
+import unicodedata
+import urllib.parse
+from typing import (Any, Callable, Dict, Iterable, Iterator, List, Optional,
+                    Set, Tuple)
 
 REMOVED = "<removed>"
 
 # No zero-padded parts: "00.00.06.40" is a Bambu firmware version
 _OCTET = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d)"
-IPV4 = re.compile(r"(?<![\w.])(?:" + _OCTET + r"\.){3}" + _OCTET +
+# (after "\\n": a line break as JSON writes it)
+IPV4 = re.compile(r"(?:(?<![\w.])|(?<=\\[nrt]))(?:" + _OCTET + r"\.){3}" + _OCTET +
                   r"(?![\w]|\.\d)")
+# On someone's own network, whatever is around it ("cam_192.168.1.5x"),
+# and as a host name has it (ip-192-168-1-50)
+LAN_IPV4 = re.compile(r"(?<!\d)192\.168\.\d{1,3}\.\d{1,3}(?!\d)")
+DASHED_IP = re.compile(
+    r"(?<!\d)192([-_])168\1\d{1,3}\1\d{1,3}(?!\d)|"
+    r"(?i:(?<![a-z0-9])ip([-_]))\d{1,3}([-_])\d{1,3}\3\d{1,3}\3\d{1,3}(?!\d)")
+_PRIVATE_IP = re.compile(r"192\.168\.|10\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])"
+                         r"\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.")
+# A number of four parts right after one of these is a version
+_VERSIONED = re.compile(
+    r"(?i)(?:version|firmware|release|(?<![a-z])ver|(?<![a-z])[sf]w)"
+    r"(?:[ _-]?(?:version|ver|rev|release))?[\"'\\\]]*[ \t]*[:=]?[ \t]*"
+    r"[\"'\\(]*v?$")
+_VERSION_NAME = re.compile(r"(?i)version|firmware|release|"
+                           r"(?:^|[_ -])(?:ver|[sf]w)(?:$|[_ -])")
+_VERSION = re.compile(r"[vV]?\d+(?:\.\d+){3}")
 # With an IPv4 address as its end too ("::ffff:192.168.1.5")
-IPV6 = re.compile(r"(?i)(?<![\w:.])(?=[0-9a-f:]*[a-f][0-9a-f:]*|"
+IPV6 = re.compile(r"(?i)(?:(?<![\w:.])|(?<=\\[nrt]))(?=[0-9a-f:]*[a-f][0-9a-f:]*|"
                   r"[0-9a-f:]*::)(?:[0-9a-f]{0,4}:){2,7}"
                   r"(?:(?:" + _OCTET + r"\.){3}" + _OCTET +
                   r"|[0-9a-f]{0,4})(?![\w:])")
 MAC = re.compile(r"(?i)(?<![\w:-])(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}"
                  r"(?![\w:-])")
+# The same with no separators, or as network equipment writes it
+# (b827.eb12.3456), a CAN board's id too: 12 hex digits, some of them
+# letters (_hex12)
+HEX12 = re.compile(r"(?<![\w.-])[0-9a-fA-F]{12}(?![\w-]|\.\w)")
+CISCO_MAC = re.compile(r"(?<![\w.-])[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}\."
+                       r"[0-9a-fA-F]{4}(?![\w-]|\.\w)")
 # NFC tag ids and the like: 4 or more colon-separated hex bytes
 HEX_ID = re.compile(r"(?i)(?<![\w:])(?:[0-9a-f]{2}:){3,15}[0-9a-f]{2}"
                     r"(?![\w:])")
-EMAIL = re.compile(r"(?i)(?<![\w.+-])[\w.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*"
-                   r"\.[a-z]{2,}(?![\w-])")
+EMAIL = re.compile(r"(?i)(?<![\w.+-])[\w.+-]+@[^\W_](?:[^\W_]|-)*"
+                   r"(?:\.(?:[^\W_]|-)+)*\.[^\W\d_]{2,}(?![^\W_]|-)")
 UUID = re.compile(r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}"
                   r"-[0-9a-f]{12}\b")
-# Credentials inside a URL: scheme://user:pass@ and scheme://token@
-# (a password may itself hold @, / or #: with a user:password, up to the
-# address's last @)
-# (no scheme is longer than 21: without a limit, a long line of dotted
-# text took minutes)
-URL_CRED = re.compile(r"(?i)\b([a-z][a-z0-9+.-]{0,20}://)[^/@\s:\"']+"
-                      r"(?::[^\s\"'?]*)?@")
 # Also as Telegram's own API has it: ".../bot123456:AA.../sendMessage"
 TELEGRAM_TOKEN = re.compile(r"(?:\b|(?<=bot))\d{6,12}:[A-Za-z0-9_-]{30,}\b")
-# An ntfy.sh topic is the only lock on it: https://ntfy.sh/<topic>
-NTFY_TOPIC = re.compile(r"(?i)(\bhttps?://ntfy\.sh/)(?!docs(?![\w-])|static/|"
-                        r"v1/|app(?![\w-]))[^\s\"'<>/?#]+")
-# A Pushover user key in a URL: "user" says nothing, the value does
-URL_USER = re.compile(r"(?i)([?&]user=)[A-Za-z0-9]{20,}")
-# With or without the host (a request line in a log has only the path)
 # "Sent ntfy notification to 'https://my.server/the-topic'." (Apprise)
 NTFY_SENT = re.compile(r"(?i)(ntfy notification to '?[a-z]+://[^/'\s]+/)"
                        r"[^'\s]+")
+# With or without the host (a request line in a log has only the path)
 DISCORD_HOOK = re.compile(r"(?i)((?:discord(?:app)?\.com)?/api/"
                           r"(?:v\d+/)?webhooks/)"
                           r"[^\s\"'<>]+")
-JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"
+JWT = re.compile(r"(?<![\w-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"
                  r"\.[A-Za-z0-9_-]{8,}\b")
+# Discord's bot tokens and SendGrid's keys: long random parts joined by
+# dots
+DOTTED = re.compile(r"(?<![\w.-])(?:SG|[A-Za-z0-9_-]{20,40})\."
+                    r"[A-Za-z0-9_-]{5,40}\.[A-Za-z0-9_-]{20,}")
+# Keys that say themselves whose they are
+PREFIXES = ("tskey-", "ghp_", "gho_", "ghs_", "ghu_", "github_pat_",
+            "glpat-", "xoxb-", "xoxp-", "xoxa-", "sk-", "AIza", "AKIA",
+            "ya29.", "tk_", "hf_")
+PREFIXED = re.compile(r"(?<![\w.-])(?:" + "|".join(
+    re.escape(x) for x in PREFIXES) + r")(?=[\w.-]*\d)[\w.-]{10,}")
+# A login as "Basic" sends it, where nothing says so: read, it is
+# "user:password"
+PADDED = re.compile(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{7,200}={1,2}"
+                    r"(?![A-Za-z0-9=])")
+_PAD_END = re.compile(r"=(?<=[A-Za-z0-9+/=]=)(?![\w.<\"'\[({ +/-])")
+PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z ]{0,20}PRIVATE KEY-----"
+                         r"(?:(?!-----)[^\"'])*(?:-----END [A-Z ]{0,20}"
+                         r"PRIVATE KEY-----)?")
 # "Bearer x" is a credential whatever x looks like; after "Basic" or
 # "Token" only something long with a digit is (not "BASIC VARIABLES")
 BEARER = re.compile(r"(?i)\b(bearer)([ \t]+)[A-Za-z0-9._~+/=-]{4,}"
                     r"|\b([Bb]asic|BASIC|[Tt]oken|TOKEN)([ \t]+)"
                     r"(?=[A-Za-z0-9._~+/=-]*\d)[A-Za-z0-9._~+/=-]{16,}")
 AUTH_HEADER = re.compile(r"(?i)(\b(?:authorization|x-api-key|cookie|"
-                         r"set-cookie)\b[\"']?\s*[:=]\s*[\"']?)[^\"'\n]+")
-SERIAL_PATH = re.compile(r"(/dev/serial/by-(?:id|path)/[^\s\"']*?_)"
+                         r"set-cookie)\b\\*[\"']?\s*[:=]\s*\\*[\"']?)"
+                         r"(?:digest [^\n]+|(?:bearer|basic|token)[ \t]+"
+                         r"[^\s\"'\\;]+|[^\"'\n\\]+)")
+# A board's own id at the end of its USB name, before "-if00": hex, or
+# with a digit in it ("usb-1a86_USB_Serial-if00" has none)
+SERIAL_PATH = re.compile(r"(/dev/serial/by-(?:id|path)/[^\s\"']{0,100}?_)"
                          r"([0-9A-Fa-f]{8,})(?=[-_\s\"']|$)")
+USB_ID = re.compile(r"(?i)((?<![a-z0-9])usb-[^\s\"'/]{0,100}?_)"
+                    r"(?:[0-9a-f]{8,}(?=[-_\s\"',;:)\]\\]|$)|"
+                    r"(?![a-z-]*-(?:if|port)\d)[a-z0-9-]{6,64}"
+                    r"(?=-(?:if|port)\d))")
 # A name that says the value is private: one of these as a whole part of
 # the name (parts split by _ . -), so "bypass" or "variable_user_..."
 # aren't
@@ -113,28 +178,24 @@ _SECRET_WORDS = (r"(?:pass|password|passwd|passphrase|token|tokens|secret|"
                  r"user_key|userkey|user_id|channel_id|recipient|recipients|"
                  r"sender|sn|usn|ssid|essid|chat|pw|pwd|passcode|cred|creds|"
                  r"jwt|discord_user|discord_mention|pushover_user|"
-                 r"pushover_device|remote_host|tailnet|dns_name)")
-_SECRET_NAME = (r"(?:[A-Za-z0-9]+[_.-])*" + _SECRET_WORDS +
-                r"(?:[_.-][A-Za-z0-9]+)*(?![A-Za-z0-9])")
-JSON_SECRET = re.compile(r'(?i)("' + _SECRET_NAME + r'"\s*:\s*)'
-                         r'("(?:[^"\\]|\\.)*"|-?\d[\d.]*)')
-KV_SECRET = re.compile(r"(?im)^([ \t]*(?:[#;]+[ \t]*)?" + _SECRET_NAME +
-                       r"[ \t]*[:=][ \t]*)(\S.*)$")
-# name=value in a URL, or loose in a log line (" key=abc")
-QUERY_SECRET = re.compile(r"(?im)((?:^|[?&;\s,(])" + _SECRET_NAME +
-                          r"=)[^&\s\"'#,)]+")
-# The same three, fast: a plain pattern finds every name and value, and
-# the name is checked against the secret words in Python
+                 r"pushover_device|remote_host|tailnet|dns_name|"
+                 r"passwords|cookies|api_keys|authkey|bearer|otp|pincode|"
+                 r"pin_code|uuid|mac|mac_address|macaddress|hwaddr|"
+                 r"device_id|deviceid|printer_id|user_name|mqtt_user|"
+                 r"http_user|printhost_user|latitude|longitude)")
 _WORDSET = set(_SECRET_WORDS[3:-1].split("|"))
-_JSON_PAIR = re.compile(r'("([A-Za-z0-9_.-]+)"\s*:\s*)'
-                        r'("(?:[^"\\]|\\.)*"|-?\d[\d.]*)')
-# The same as Python prints a dict in a log: {'token': 'abc'}
-_PY_PAIR = re.compile(r"('([A-Za-z0-9_.-]+)'\s*:\s*)"
-                      r"('(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|-?\d[\d.]*)")
-_KV_PAIR = re.compile(r"(?m)^([ \t]*(?:[#;]+[ \t]*)?([A-Za-z0-9_.-]+)"
-                      r"[ \t]*[:=][ \t]*)(\S.*)$")
-_QUERY_PAIR = re.compile(r"(?m)((?:^|[?&;\s,(])([A-Za-z0-9_.-]+)=)"
-                         r"[^&\s\"'#,)]+")
+# ...and the ones whose value is a secret whatever it looks like
+_STRONGSET = frozenset((
+    "pass", "password", "passwd", "passphrase", "passcode", "pw", "pwd",
+    "passwords", "psk", "token", "tokens", "accesstoken", "refreshtoken",
+    "authtoken", "apitoken", "secret", "secrets", "clientsecret", "apikey",
+    "api_key", "api_keys", "authkey", "access_code", "accesscode",
+    "credential", "credentials", "cred", "creds", "jwt", "cookie", "cookies",
+    "user_key", "userkey", "bearer", "otp", "pincode", "pin_code",
+    "private_key", "auth_key", "dest_channels", "system_channels"))
+# Joined to what is before it with nothing between ("mqttpassword")
+_JOINED = ("password", "passwd", "passphrase", "passcode", "token",
+           "secret", "apikey")
 
 
 from . import __version__ as _version
@@ -142,27 +203,63 @@ from . import __version__ as _version
 _OWN_VERSION = (re.match(r"\d+(?:\.\d+)*", _version) or [""])[0]
 
 @functools.lru_cache(maxsize=4096)
-def _secret_name(name: str) -> bool:
-    """A name with one of the secret words as a whole part of it. (The
-    same few hundred names come by millions of times: remembered.)"""
+def _kind(name: str) -> str:
+    """What a name says of its value: "strong" (a secret whatever it looks
+    like), "private", "ssid", "serial" (an id, or a device's path),
+    "command", "url", "host"; "" nothing. One of the words as a whole part
+    of it, so "bypass" isn't one. (The same few hundred names come by
+    millions of times: remembered.)"""
     # ("accessToken", "clientSecret": as access_token, client_secret)
-    name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name)
-    parts = re.split(r"[_.-]", name.lower())
-    if not all(parts):
-        return False
+    name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name.strip("_.-"))
+    parts = [p.rstrip("0123456789") or p
+             for p in re.split(r"[_.-]", name.lower())]
+    if not all(parts) or parts[-1] == "pin":
+        return ""               # ("key_pin": a board's)
     # Whole parts, or a run of them joined by "_" ("chat_id", "api_key")
-    return any("_".join(parts[i:j]) in _WORDSET
-               for i in range(len(parts))
-               for j in range(i + 1, min(len(parts), i + 3) + 1))
-# Notification addresses Apprise uses: everything after the scheme
-NOTIFY_URL = re.compile(r"(?i)\b(ntfys?|gotifys?|pover|tgram|discord|"
-                        r"mailtos?|jsons?|xmls?|forms?|pushover|telegram|"
-                        r"slack|matrixs?|signals?|apprises?)://[^\s\"'<>]+")
-# An address up to its ? or #, and the rest (parts of it may be removed
-# already)
-URL_REST = re.compile(
-    r"(?i)\b([a-z][a-z0-9+.-]{0,20}://((?:[^\s\"'<>?#/]|<removed>)*)"
-    r"((?:[^\s\"'<>?#]|<removed>)*))([?#](?:[^\s\"'<>]|<removed>)*)?")
+    runs = {"_".join(parts[i:j]) for i in range(len(parts))
+            for j in range(i + 1, min(len(parts), i + 3) + 1)}
+    if runs & _STRONGSET or any(p.endswith(_JOINED) for p in parts):
+        return "strong"
+    if runs & {"ssid", "essid"}:
+        return "ssid"
+    if runs & _WORDSET:
+        return "private"
+    last = parts[-1]
+    if last == "serial":
+        return "serial"
+    if name.lower() in ("command", "shell_command", "cmd"):
+        return "command"
+    if name.lower() in ("url", "notify_url", "apprise_url"):
+        return "url"
+    if last in ("hostname", "nodename") or name.lower() in (
+            "host_name", "host", "server", "broker", "address",
+            "print_host", "printhost", "mqtt_host", "mqtt_server",
+            "server_name"):
+        return "host"
+    return ""
+
+
+def _secret_name(name: str) -> bool:
+    """A name that says its value is private."""
+    return _kind(name) in ("strong", "private", "ssid")
+
+
+# The kinds of address that may stay (each part of it looked at, _url).
+# Any other kind is a notification service's: everything after it goes
+KEEP_SCHEMES = frozenset((
+    "http", "https", "ws", "wss", "rtsp", "rtsps", "rtmp", "rtmps", "rtp",
+    "ftp", "ftps", "sftp", "mqtt", "mqtts", "tcp", "udp", "ssh", "git",
+    "stun", "turn", "turns", "webrtc", "srt", "socks4", "socks5", "smb",
+    "nfs", "bambu", "moonraker", "redis", "mysql", "postgres", "postgresql", "amqp", "ldap"))
+NO_HOST_SCHEMES = frozenset((
+    "file", "unix", "http+unix", "data", "about", "chrome", "blob", "res",
+    "sqlite", "moz-extension", "chrome-extension"))
+_SCHEME_END = re.compile(r"(?i)[a-z][a-z0-9+.-]{0,20}$")
+_URL_BODY = re.compile(r"(?:[^\s\"'<>]|<[a-z]{1,10}>)*")
+_NOT_SPACE = re.compile(r"[^\s\"']*")
+_LOGIN = re.compile(r"[^/:@?#]*:[^\s]*@|[^/?#]*@")
+_PORT_FIRST = re.compile(r"[^/:@?#]*:\d{1,5}(?:[/?#]|$)")
+_AUTHORITY = re.compile(r"(\[[^\]/]*\]|[^/:?#&\\,;)\]}|`*]*)(:\d+)?")
 REST_PIECE = re.compile(r"([?&;#])([^?&;#=]*)(=?)([^?&;#]*)")
 # What a camera's or a page's address says that is no one's secret
 KEEP_QUERY = frozenset((
@@ -175,27 +272,25 @@ _SIMPLE = re.compile(r"[A-Za-z]{0,12}|[\d.x:]{1,6}")
 API_PATH = re.compile(r"/(?:printer|server|machine|access)/")
 # A webhook's id is all it takes to use it (Home Assistant's
 # /api/webhook/<id>)
-HOOK_PATH = re.compile(r"(?i)(/webhooks?/)[^\s\"'<>?#]+")
+HOOK_PATH = re.compile(r"(?i)(/webhook[a-z0-9]{0,5}/)[^\s\"'<>?#]+")
 # Names that are only on someone's own network, or say whose it is
 OWN_NAME = re.compile(r"(?i)(?<![\w.-])(?:[a-z0-9_-]+\.)+(?:ts\.net|"
                       r"tailscale\.net|duckdns\.org|ddns\.net|no-ip\.org|"
                       r"dyndns\.org|myfritz\.net|synology\.me|home\.arpa)"
                       r"(?![\w-])")
-# Each destination's topic, recipients or chat, by its id; and any list
-# under a private name: their texts
+# The same on a home network
+LAN_NAME = re.compile(r"(?i)(?<![\w.-])(?:[^\W_]|[_-])+(?:\.(?:[^\W_]|[_-])+){0,4}?"
+                      r"\.(?:local|lan|localdomain|fritz\.box|intranet|"
+                      r"internal)(?![\w(-]|\.\w)")
+_LAN_ENDS = (".local", ".lan", ".fritz.box", ".intranet", ".internal")
+# Python's own (a traceback), not a machine's
+_NOT_LAN = frozenset(("threading", "gevent", "asyncio", "werkzeug", "self",
+                      "_thread"))
 _STR = r'(?:"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')'
-CHANNELS = re.compile(r"((?:dest|system)_channels[\"']\s*:\s*)"
-                      r"(\{(?:[^{}\"']|" + _STR + r")*\})")
-_ANY_LIST = re.compile(r"([\"']([A-Za-z0-9_.-]+)[\"']\s*:\s*)"
-                       r"(\[(?:[^\[\]{}\"']|" + _STR + r")*\])")
-_AFTER_COLON = re.compile(r"(:\s*)" + _STR)
 _ANY_STR = re.compile(_STR)
 # The remote access name, wherever else in the same text it is
 _REMOTE = re.compile(r"(?mi)^[ \t]*\"?remote_host\"?[ \t]*[:=][ \t]*\"?"
                      r"([a-z0-9-]+(?:\.[a-z0-9-]+)+)")
-URL_HOST = re.compile(r"(?i)\b((?:https?|wss?|rtsps?|ftps?|mqtts?)://)"
-                      r"([a-z0-9.-]+\.[a-z]{2,}|[a-z0-9_-]+)"
-                      r"(?=[:/?#\s\"';>]|$)")
 # Host names with no dot that aren't anyone's machine: nginx's upstream
 # names on printer images, and the services behind them (an upstream
 # named in the same file is kept too)
@@ -220,23 +315,40 @@ PUBLIC_HOSTS = (
     "anthropic.com", "ellis3dp.com", "wikipedia.org", "kiauh.dev",
     "launchpad.net", "raspberrypi.com", "raspberrypi.org", "kernel.org",
     "nginx.org", "gnu.org", "freedesktop.org", "mozilla.org")
-# A name with spaces ("C:\Users\Robin Smith\") only up to a next folder
-HOME_USER = re.compile(r"(/home/|/Users/|\\Users\\)"
-                       r"([^/\\\s\"']+(?: [^/\\\s\"']+){1,3}(?=[/\\])"
-                       r"|[^/\\\s\"']+)")
+# A name with spaces ("C:\Users\Robin Smith\") only up to a next folder;
+# "\\\\" and "\\u05e8" as JSON writes them
+HOME_USER = re.compile(r"(?i)(/home/|/Users/|(?<![\w/.])/(?:run/)?media/|"
+                       r"\\{1,4}Users\\{1,4})"
+                       r"((?:[^/\\\s\"']|\\u[0-9a-f]{4})+"
+                       r"(?: [^/\\\s\"']+){1,3}(?=[/\\])"
+                       r"|(?:[^/\\\s\"']|\\u[0-9a-f]{4})+)")
+_DRIVE = re.compile(r"(?i)usb|sd[a-z]\d*$|disk|mmc|nvme|udisk|card|gcode")
 GENERIC_USERS = {"pi", "mks", "lava", "root", "biqu", "klipper", "debian",
                  "orangepi", "rock", "ubuntu", "user", "admin", "creality",
                  "sovol", "qidi", "fly", "armbian", "radxa", "<user>",
                  "printer", "elegoo", "flsun", "snapmaker", "kiln"}
 # Phone number candidates: a + or a digit, then digits with separators
-PHONE = re.compile(r"(?<![\w.+:/-])(\+?\(?\d[\d \t().-]{6,}\d)(?![\w:/-]|\.\d)")
+# (all of a row of digits and what can be between them at once, never a
+# part of it tried again; _phone_end() finds where the number ends)
+PHONE = re.compile(r"(?<![A-Za-z0-9.+:/-])\+?\(?\d(?=([\d \t().-]{7,}))\1")
+# ...with what other scripts and word processors put between digits
+_JUNK = "\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u2007\\u202f\\u2010-\\u2015\\u2212"
+WIDE_PHONE = re.compile(
+    r"(?<![A-Za-z0-9.+:/-])\+?[" + _JUNK + r"]{0,3}\(?\d(?=([\d \t()." +
+    _JUNK + r"-]{7,}))\1")
+_BARE_PHONE = re.compile(r"(?<!\S)0\d{8,10}(?!\S)")
+_PHONE_END = re.compile(r"[A-Za-z0-9:/-]|\.\d")
+# ...where something says it's one, and with a slash ("030/1234567")
+SAID_PHONE = re.compile(r"(?i)((?<![a-z])(?:tel|sms|callto|whatsapp):|"
+                        r"wa\.me/)\+?[\d()./ -]{5,}\d")
+SLASH_PHONE = re.compile(r"(?<![\w./-])0\d{2,4}/\d{6,8}(?![\w/.-])")
 CARD = re.compile(r"(?<![\w.])(\d(?:[ -]?\d){12,18})(?![\w.])")
 IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b")
 # Long random-looking strings: API keys, access codes, tokens, hashes
 # A long base64 blob (keys, pickled calibration data): wiped whole
 BLOB = re.compile(r"(?<![A-Za-z0-9+/])(?=[A-Za-z0-9+/]*[+/])"
                   r"(?=[A-Za-z0-9+/]*\d)[A-Za-z0-9+/]{60,}={0,2}")
-LONG_TOKEN = re.compile(r"(?<![\w/.:=-])[A-Za-z0-9_-]{24,}={0,2}(?![\w/.:-])")
+LONG_TOKEN = re.compile(r"(?<![\w.-])[A-Za-z0-9_-]{24,}={0,2}(?![\w.-])")
 DATE_LIKE = re.compile(r"^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|"
                        r"^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$|^\d{1,2}:\d{2}")
 
@@ -287,12 +399,29 @@ def looks_like_phone(s: str) -> bool:
         # time, a size or an id has neither)
         return t.startswith("+") or (t.startswith("0") and len(digits) >= 9
                                      and len(digits) <= 11)
-    if len(groups) > 5 or all(len(g) == 1 for g in groups) or \
+    if len(groups) > (7 if t.startswith("+") else 5) or all(len(g) == 1 for g in groups) or \
             sum(len(g) <= 1 for g in groups) > 1:
         return False            # a grid of numbers
     if any(len(g) > 8 for g in groups):
         return False
-    return t.startswith(("+", "(", "0")) or len(groups) >= 3
+    if t.startswith(("+", "(")):
+        return True
+    if t.startswith("0"):
+        return groups[0] != "0"     # ("0 1000 2000 300": a row of numbers)
+    if not re.search(r"[().-]", t):
+        # Only spaces between: "555 123 4567", not "123 456 789"
+        return [len(g) for g in groups[-3:]] == [3, 3, 4] and \
+            len(groups) <= 4
+    return len(groups) >= 3
+
+
+def _shuffled(s: str) -> bool:
+    """Capital and small letters in no order words have (a key can be
+    without a digit)."""
+    if s.islower() or s.isupper() or "_" in s or "-" in s:
+        return False
+    turns = sum(a.isupper() != b.isupper() for a, b in zip(s, s[1:]))
+    return turns >= .42 * len(s)
 
 
 def _token_like(s: str) -> bool:
@@ -304,7 +433,7 @@ def _token_like(s: str) -> bool:
         return False            # a git commit or a checksum: not private
     letters = sum(c.isalpha() for c in core)
     digits = sum(c.isdigit() for c in core)
-    if digits < 3 or letters < 3:
+    if letters < 3 or digits < 3 and not _shuffled(core):
         return False
     # Words joined by _ or - (a macro or a file name) aren't random
     parts = re.split(r"[_-]", core)
@@ -322,83 +451,903 @@ def _public(host: str) -> bool:
     return any(host == h or host.endswith("." + h) for h in PUBLIC_HOSTS)
 
 
-def _address(m: "re.Match[str]") -> str:
-    """An address: the values after its ? or #, and the long random parts
-    of its path, removed."""
-    head, host, path, rest = m.group(1), m.group(2), m.group(3), m.group(4)
-    if _public(re.sub(r"^.*@|:\d+$", "", host).lower()):
-        return m.group(0)
-    if path.count("/") and len(path) > 24:
-        head = head[:len(head) - len(path)] + "/".join(
-            REMOVED if _token_like(x) else x for x in path.split("/"))
-    if not rest or API_PATH.search(path):
-        return head + (rest or "")
-
-    def piece(p: "re.Match[str]") -> str:
-        mark, name, eq, value = p.groups()
-        if mark == "#" and not eq and re.fullmatch(r"[A-Za-z/_-]*", name):
-            return p.group(0)       # (a place in a page)
-        if name.lower() in KEEP_QUERY and _SIMPLE.fullmatch(value):
-            return p.group(0)
-        if not eq:
-            return mark + (REMOVED if name else "")
-        return mark + name + eq + (REMOVED if value else "")
-    return head + REST_PIECE.sub(piece, rest)
+def _host_word(host: str, keep: Iterable[str] = ()) -> str:
+    """A host name as it may be shown: a public site's, this machine's own
+    and a printer image's usual ones; else <host>."""
+    h = host.rstrip(".").lower()
+    if not h or h[0] in "<{%$[(" or h.isdigit() or IPV4.fullmatch(h) or \
+            _public(h):
+        return host
+    first = h[:-6] if h.endswith(".local") else h
+    if "." not in first and (first in KEEP_DOTLESS or first in keep):
+        return host
+    return "<host>"
 
 
-def _host(m: "re.Match[str]", keep: Iterable[str] = ()) -> str:
-    host = m.group(2).lower()
-    if _public(host) or host.startswith("<") or host.isdigit():
+# In an address's path, what comes after one of these can be a login
+# ("/admin/<password>/snap.jpg", as some cameras have it)
+_LOGIN_PLACES = frozenset(("admin", "user", "username", "root"))
+_CODE_HOSTS = ("github.com", "githubusercontent.com", "github.io")
+
+
+def _url(rest: str, keep: Iterable[str] = ()) -> str:
+    """What follows an address's "://": its login, its host's name, the
+    values after its ? or #, and what is or could be a key in its path,
+    removed."""
+    login = ""
+    if "@" in rest:
+        m = _LOGIN.match(rest)
+        # (host:port and an @ only after the ?: not a login. A password
+        # may itself hold @, / or #: up to the last @)
+        if m and not (_PORT_FIRST.match(rest)
+                      and "@" not in re.split(r"[?#]", rest, maxsplit=1)[0]):
+            login, rest = REMOVED + "@", rest[m.end():]
+    elif re.match(r"[^/:@?#\[<{]*:\d*[^\d/?#,.;:)\]}{%$<\\|`*]", rest):
+        # "user:pass" and no @: cut short, or a quote in the password
+        return REMOVED
+    m = _AUTHORITY.match(rest)
+    host, port = m.group(1), m.group(2) or ""
+    rest = rest[m.end():]
+    m = re.search(r"[?#&]", rest)
+    path, query = (rest[:m.start()], rest[m.start():]) if m else (rest, "")
+    name = host.rstrip(".").lower()
+    public = _public(name)
+    if name == "ntfy.sh" or name.endswith(".ntfy.sh"):
+        # An ntfy.sh topic is the only lock on it: https://ntfy.sh/<topic>
+        path = re.sub(r"(?i)^/(?!docs(?![\w-])|static/|v1/|app(?![\w-]))"
+                      r"[^/]+", "/" + REMOVED, path)
+    if len(path) > 2 and not API_PATH.search(path):
+        parts = path.split("/")
+        for i, x in enumerate(parts):
+            before = parts[i - 1].lower() if i else ""
+            if x and (_token_like(x) or not public and (
+                    before in _LOGIN_PLACES or _secret_name(before))
+                    and x not in ("index.html", REMOVED)):
+                parts[i] = REMOVED
+        path = "/".join(parts)
+    if query and not public and not API_PATH.search(path):
+        if query[0] == "&":
+            query = "?" + query[1:]
+        query = REST_PIECE.sub(_rest_piece, query)
+    return login + _host_word(host, keep) + port + path + query
+
+
+def _rest_piece(p: "re.Match[str]") -> str:
+    mark, name, eq, value = p.groups()
+    if mark == "#" and not eq and re.fullmatch(r"[A-Za-z/_-]*", name):
+        return p.group(0)       # (a place in a page)
+    if name.lower() in KEEP_QUERY and _SIMPLE.fullmatch(value):
+        return p.group(0)
+    if not eq:
+        return mark + (REMOVED if name else "")
+    return mark + name + eq + (REMOVED if value else "")
+
+
+def _addresses(text: str, keep: Iterable[str] = ()) -> str:
+    """Every address in the text, as _url() shows it; one of a kind that
+    isn't a usual one (a notification service's), only its kind."""
+    out: List[str] = []
+    pos, i = 0, text.find("://")
+    while i >= 0:
+        after = i + 3
+        m = _SCHEME_END.search(text, max(pos, i - 21), i)
+        # (up to the next one: that is looked at by itself)
+        j = text.find("://", after)
+        end = _URL_BODY.match(text, after, j if j >= 0 else
+                              len(text)).end()
+        if m and end > after:
+            scheme = m.group(0).lower()
+            if scheme[0] in "nrt" and text[m.start() - 1:m.start()] == "\\":
+                scheme = scheme[1:]     # (a line break, as JSON has it)
+            if scheme not in KEEP_SCHEMES and scheme not in NO_HOST_SCHEMES:
+                last = re.split(r"[+.-]", scheme)[-1]   # "git+https"
+                scheme = last if last in KEEP_SCHEMES else scheme
+            if scheme in KEEP_SCHEMES:
+                if j == end:
+                    n = _SCHEME_END.search(text, max(after, j - 21), j)
+                    end = n.start() if n else end
+                out += (text[pos:after], _url(text[after:end], keep))
+                pos = end
+            elif scheme not in NO_HOST_SCHEMES:
+                end = _NOT_SPACE.match(text, after).end()
+                out += (text[pos:after], REMOVED)
+                pos = end
+        i = text.find("://", max(end, after))
+    return "".join(out) + text[pos:] if out else text
+
+
+# ---- Shell commands -------------------------------------------------------
+# A word of one: quoted parts and all
+_SH_WORD = re.compile(r"\s+|(?:[^\s\"'\\]|\\.|\"(?:[^\"\\]|\\.)*\"|"
+                      r"'[^'\n]*'|[\"'\\])+")
+_SH_AGAIN = frozenset(("|", "||", "&&", ";", "&", "then", "do", "else"))
+# Programs that start the one after them
+_SH_WRAP = frozenset(("sudo", "env", "nohup", "timeout", "nice", "ionice",
+                      "sh", "bash", "ash", "zsh", "exec", "time", "sshpass",
+                      "python", "python3", "setsid", "xargs"))
+_SH_SAFE = frozenset((
+    "start stop restart status enable disable reload on off pull fetch "
+    "install update upgrade klipper moonraker klipper_mcu crowsnest mainsail "
+    "fluidd KlipperScreen ustreamer reboot poweroff halt get set up down now "
+    "true false GET POST PUT PATCH DELETE read write wlan0 eth0 service "
+    "systemctl journalctl git curl wget -- - \\ [ ] fi done").split())
+_SH_REDIRECT = re.compile(r"[0-9&]?[<>]{1,2}(?:&[0-9]|/dev/null)?")
+_SH_PATH = re.compile(r"(?:~|\.{1,2})?/[\w./~+@-]*|[\w.-]+\.(?:sh|py)")
+_SH_FORM = re.compile(r"([A-Za-z][\w.\[\]-]{0,40}(?:=|:(?=\s|$)))(.*)", re.S)
+# Options a password, a login or a token follows (-u name:pass, -P pass)
+_SH_LOGIN = re.compile(r"[uUpPa]")
+
+
+def _shell(command: str, prog: bool = True) -> str:
+    """A shell command with what could be private in it removed: a word
+    after an option, a bare word, a value. The programs, the options'
+    names, files' paths and a few ordinary words stay; which host or
+    service an address is for, as in any other text. `prog`: it starts
+    with a program (not only arguments)."""
+    out: List[str] = []
+    login = form = wrapped = inner = False
+    for m in _SH_WORD.finditer(command):
+        word = m.group(0)
+        if word.isspace():
+            out.append(word)
+            continue
+        ends = word.endswith(";") and len(word) > 1 and \
+            not word.endswith("\\;")
+        if ends:
+            word = word[:-1]
+        body = word.strip("\"'\\") if word[0] in "\"'\\" else word
+        got = REMOVED
+        if login and not (word.startswith("-") and wrapped):
+            login = False
+        elif word in _SH_AGAIN:
+            got, prog, wrapped, form = word, True, False, False
+        elif inner and " " in body:
+            # sh -c "..."
+            got = word[:word.index(body)] + _shell(body) + \
+                word[word.index(body) + len(body):]
+            inner = False
+        elif _SH_REDIRECT.fullmatch(word):
+            got = word
+        elif word.startswith("-") and len(word) > 1 and \
+                (prog is False or wrapped):
+            got, login, form = _option(word)
+            inner = wrapped and word == "-c"
+        elif prog:
+            env = re.match(r"[A-Za-z_]\w*=", body)
+            if env:
+                got = env.group(0) + REMOVED
+            else:
+                if re.fullmatch(r"[\w./~+-]{1,100}|\[", body) and \
+                        not _token_like(body):
+                    got = word
+                name = body.rsplit("/", 1)[-1]
+                wrapped = name in _SH_WRAP
+                # ("timeout 5 curl": the number, then the program)
+                prog = wrapped or bool(re.fullmatch(r"\d+[smh]?", body))
+                wrapped = wrapped or prog
+                form = False
+        elif "://" in body:
+            got = _shell_url(body)
+        elif body in _SH_SAFE or re.fullmatch(r"\$\{?[A-Z_]+\}?", body):
+            got = body
+        elif _SH_PATH.fullmatch(body) and not any(
+                _token_like(x) for x in body.split("/")):
+            got = body
+        else:
+            f = _SH_FORM.fullmatch(body)
+            if f and (form or _secret_name(f.group(1)[:-1])):
+                got = f.group(1) + (REMOVED if f.group(2) else "")
+                if word[0] in "\"'\\":
+                    lead = word[:word.index(body[0])]
+                    tail = word[len(word.rstrip("\"'\\")):]
+                    got = lead + got + tail
+        out.append(got + (";" if ends else ""))
+        if ends:
+            prog, wrapped, form, login = True, False, False, False
+    return "".join(out)
+
+
+def _option(word: str) -> Tuple[str, bool, bool]:
+    """(an option of a command as it may be shown, whether a login or a
+    password follows it, whether a name=value or a header does)."""
+    if word.startswith("--"):
+        m = re.fullmatch(r"(--[A-Za-z][A-Za-z-]{0,30})(=.*)?", word, re.S)
+        if not m:
+            return REMOVED, False, False
+        name = m.group(1)[2:]
+        if m.group(2):
+            return m.group(1) + "=" + REMOVED, False, False
+        return word, bool(_secret_name(name) or "user" in name), True
+    m = re.match(r"-[A-Za-z]*?" + _SH_LOGIN.pattern, word)
+    if m:
+        # ("-ppass", "-suser:pass")
+        rest = word[m.end():]
+        return m.group(0) + (REMOVED if rest else ""), not rest, False
+    if re.fullmatch(r"-[A-Za-z]{1,5}", word):
+        return word, False, True
+    return word[:2] + REMOVED, False, False
+
+
+def _shell_url(word: str) -> str:
+    """An address in a command: its kind and host; what follows only on
+    this machine itself, and only up to its ?"""
+    m = re.match(r"([A-Za-z][A-Za-z0-9+.-]{0,20}://)(.*)", word, re.S)
+    if not m:
+        return REMOVED
+    if m.group(1)[:-3].lower() not in KEEP_SCHEMES:
+        return m.group(1) + REMOVED
+    rest = _url(m.group(2))
+    host = _AUTHORITY.match(rest)
+    if rest.startswith(("127.0.0.1", "localhost")):
+        return m.group(1) + re.sub(r"\?.*", "?" + REMOVED, rest, flags=re.S)
+    tail = rest[host.end():]
+    return m.group(1) + rest[:host.end()] + (
+        "/" + REMOVED if len(tail) > 1 else tail)
+
+
+_PROGRAMS = ("curl", "wget", "mosquitto_pub", "mosquitto_sub", "sshpass",
+             "smbclient", "lftp", "rsync", "apprise", "tailscale", "mysql",
+             "gotify", "scp", "ssh", "ntfy", "pushover", "smbmount",
+             "mount", "nmcli", "wpa_passphrase", "htpasswd")
+_PROGRAMS_SP = tuple(p + x for p in _PROGRAMS for x in " \t")
+# A command in the middle of a line, to its end (or the end of the JSON
+# text it's in)
+_RUN_LINE = re.compile(r"(?<![\w.:-])(" + "|".join(_PROGRAMS) +
+                       r")([ \t]+)((?:(?!(?<!\\)\"\s{0,8}[,}\]])[^\n])*)")
+_RUN_ARGS = re.compile(r"(?i)(\bPARAMS=)((?:\\*\"(?:[^\"\\\n]|\\+[^\"\n])*"
+                       r"(?:\\*\")?)|[^\n]*)")
+
+
+def _run_line(m: "re.Match[str]") -> str:
+    name, gap, rest = m.groups()
+    # (in a sentence, "ssh is off": no option and no address)
+    if not (name in ("nmcli", "wpa_passphrase", "htpasswd")
+            or re.search(r"(?:^|[\s\"'])-{1,2}[A-Za-z]|://", rest)):
         return m.group(0)
-    if "." not in host and (host in KEEP_DOTLESS or host in keep):
-        return m.group(0)
-    return m.group(1) + "<host>"
+    shown = _shell(name + " " + rest)
+    return name + gap + shown[len(name) + 1:]
+
+
+def _run_args(m: "re.Match[str]") -> str:
+    value = m.group(2)
+    lead = re.match(r"\\*\"?", value).group(0)
+    tail = lead if lead and value.endswith(lead) and \
+        len(value) >= 2 * len(lead) else ""
+    inner = value[len(lead):len(value) - len(tail)]
+    return m.group(1) + lead + _shell(inner, False) + tail
+
+
+def _notify(value: str) -> Optional[str]:
+    """A notifier's address (a config's "url:"): its service only. None:
+    left to the other rules (this machine, a public page)."""
+    m = re.match(r"([\"']?)([A-Za-z][A-Za-z0-9+.-]{0,20})://(.*)", value,
+                 re.S)
+    if not m:
+        return None
+    scheme, rest = m.group(2).lower(), _url(m.group(3))
+    if scheme not in KEEP_SCHEMES:
+        return None if scheme in NO_HOST_SCHEMES else \
+            f"{m.group(2)}://{REMOVED}"
+    host = _AUTHORITY.match(rest)
+    name = host.group(1).lower()
+    if name in ("127.0.0.1", "localhost") or _public(name) and \
+            not name.endswith(_MESSAGING):
+        return None
+    tail = rest[host.end():]
+    return f"{m.group(2)}://{rest[:host.end()]}" + (
+        "/" + REMOVED if len(tail) > 1 else tail)
+
+
+_MESSAGING = ("ntfy.sh", "discord.com", "discordapp.com", "telegram.org",
+              "pushover.net", "gotify.net", "brevo.com", "gmail.com",
+              "googleapis.com")
+_HOSTISH = re.compile(r"[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*")
+_NOT_HOST = frozenset(("auto", "none", "any", "true", "false", "null",
+                       "default", "nginx", "all", "unix"))
+
+
+def _host_value(value: str) -> Optional[str]:
+    """The value of "host:", "server:" or "hostname:" when it is a
+    machine's own name."""
+    v = value.strip()
+    m = re.fullmatch(r"([\"']?)(" + _HOSTISH.pattern + r")(:\d{1,5})?\1", v)
+    if not m or m.group(2).lower() in _NOT_HOST | GENERIC_USERS or \
+            _host_word(m.group(2)) != "<host>":
+        return None
+    return m.group(1) + "<host>" + (m.group(3) or "") + m.group(1)
+
+
+def _any_of(words: Iterable[str]) -> str:
+    """A pattern for any of these words, by their letters in turn: with a
+    hundred words, several times faster than a row of them ("a|b|c")."""
+    tree: Dict[str, Any] = {}
+    for w in words:
+        at = tree
+        for ch in w:
+            at = at.setdefault(ch, {})
+        at[""] = {}
+
+    def of(at: Dict[str, Any]) -> str:
+        # (the longer word first: "tokens" before "token")
+        ways = [re.escape(ch) + of(at[ch]) for ch in sorted(at) if ch]
+        if not ways:
+            return ""
+        out = ways[0] if len(ways) == 1 else "(?:" + "|".join(ways) + ")"
+        return f"(?:{out})?" if "" in at else out
+    return of(tree)
+
+
+# ---- Values whose name says they're private -------------------------------
+_NAME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                        "0123456789_.-")
+_RUN = re.compile(r"[A-Za-z0-9_.-]+")
+_WORDS = r"(?:" + _any_of(_WORDSET) + r"\d{0,2}(?![a-z0-9])|" + _any_of((
+    "serial", "command", "cmd", "url", "hostname", "nodename", "host_name",
+    "print_host", "printhost", "host", "server", "broker", "address")) + \
+    r"(?=[\\\"' \t]{0,6}[:=]))"
+_WORD = re.compile(r"(?<![a-z0-9])" + _WORDS)
+# (after a line break as JSON writes it)
+_WORD_ESC = re.compile(r"\\[nrt](" + _WORDS + ")")
+_JOINED_WORD = re.compile(_any_of(_JOINED) + r"s?\d{0,2}(?![a-z0-9])")
+# A secret word starting a camelCase name's later part ("userToken"):
+# what is before it is looked at after (a search that starts by looking
+# back is several times slower)
+_CAMEL = re.compile(_any_of({w.capitalize() for w in _WORDSET
+                             if "_" not in w} | {"Id", "Code", "Number",
+                                                 "Name"}) +
+                    r"s?(?![a-z])")
+_SEP = re.compile(r"(\\{0,8}[\"'])?[ \t]*(?:=>|:=|==|[:=](?!//))[ \t]*")
+_PAIR = re.compile(r"[\"']\s{0,4},\s{0,4}[\"']([^\"'\n]+)[\"']\s{0,4}[)\]]")
+_MARK = re.compile(r"(\\{0,8})([\"'])")
+_IN_QUOTES = {'"': re.compile(r"(?:[^\"\\\n]|\\.)*"),
+              "'": re.compile(r"(?:[^'\\\n]|\\.)*")}
+_LINE = re.compile(r"[^\r\n]*")
+_ESC_LINE = re.compile(r"(?:(?!\\n)[^\"\n])*")
+_LINE_ENDS = re.compile(r"[ \t]{0,20}(\r?\n|(?:\\r)?\\n)")
+_BARE = re.compile(r"(?:[^\s\"'&\\]|\\(?!(?:[nrt][\w.-]{0,40}[ ]?[:=]|"
+                   r"[\"'])))+")
+_BARE_SHORT = re.compile(r"[^\s\"'&\\#,;)\]}]+")
+_JSON_WORD = re.compile(r"(?:true|false|null|none)\b", re.I)
+_NUMBER = re.compile(r"-?\d[\d.]*")
+_SPACE = re.compile(r"\s*")
+_BOX_MAX = 20000
+_FLAT_LIST = re.compile(r"\[(?:[^\[\]{}\"']|" + _STR + r")*\]")
+_BOX_PIECE = re.compile(_STR + r"|[\[\]{}]")
+_BOX_VALUE = re.compile(r"(" + _STR + r")(\s{0,8}:)?|"
+                        r"(?<![\w.])-?\d[\d.]*(?![\w.])")
+_BELOW = re.compile(r"(\r?\n(?:[ \t#;]*\r?\n){0,3}[#;]*[ \t]+)([^\s][^\r\n]*)")
+_BELOW_ESC = re.compile(r"((?:\\r)?\\n(?: |\\t)+)((?:(?!\\n)[^\"\s\n])"
+                        r"(?:(?!\\n)[^\"\n])*)")
+_NAMED = re.compile(r"[\"']?[A-Za-z_][\w.-]*[\"']?[ \t]*(?::(?=[ \t]|$|\\n)|=)")
+_SSID_BARE = re.compile(r"(?:(?![ \t]+[\w-]+[=:]|\\n)[^\n,\"'])+")
+_SAID = re.compile(r"[ \t]+(?:(?:is|was)[ \t]+)?")
+
+
+def _lead(text: str, a: int) -> Tuple[int, int]:
+    """Whether a name at `a` starts its line (but for a # and the like, a
+    line number or a time), and how far in it is: 0 no, 1 yes, 2 in a line
+    as JSON writes them ("\\n" as two characters)."""
+    low = max(0, a - 80)
+    n, k = text.rfind("\n", low, a), text.rfind("\\n", low, a)
+    start = k + 2 if k > n else n + 1 if n >= 0 else 0 if low == 0 else -1
+    if start < 0 or text[start:a].strip(" \t#;/-0123456789:.,"):
+        return 0, 0
+    return (2 if k > n else 1), a - start
+
+
+def _next_below(text: str, i: int, how: int, indent: int
+                ) -> Optional["re.Match[str]"]:
+    """The line after `i` when it's further in than `indent`, so part of
+    what's above it."""
+    m = (_BELOW if how == 1 else _BELOW_ESC).match(text, i)
+    if not m or len(m.group(1).rsplit("\n" if how == 1 else "\\n", 1)[-1]
+                    ) <= indent:
+        return None
+    return m
+
+
+def _below(text: str, i: int, strong: bool, how: int, indent: int,
+           empty: bool = True) -> Tuple[int, List[str]]:
+    """The indented lines under a private name: its value too ("password:"
+    and the password on the next line). Where they end, and as they may be
+    shown. One that is itself a "name: value" is left to be looked at by
+    its own name, unless the value is surely a secret. `empty`: nothing
+    was on the name's own line; else only a single word is more of it (a
+    list, a key over several lines)."""
+    out: List[str] = []
+    while True:
+        m = _next_below(text, i, how, indent)
+        if not m or not strong and _NAMED.match(m.group(2)) or \
+                not empty and " " in m.group(2).strip():
+            return i, out
+        out += (m.group(1), REMOVED)
+        i = m.end()
+
+
+def _quoted(text: str, i: int) -> Optional[Tuple[int, int, int]]:
+    """A quoted text at i: (where what's in it starts, where that ends,
+    where the whole ends); to the end of the line when it isn't closed."""
+    m = _MARK.match(text, i)
+    if not m:
+        return None
+    start, mark = m.end(), m.group(0)
+    if m.group(1):
+        end = text.find(mark, start)
+        stop = text.find("\n", start, end if end >= 0 else len(text))
+        if end >= 0 and stop < 0:
+            return start, end, end + len(mark)
+        stop = stop if stop >= 0 else len(text)
+        return start, stop, stop
+    end = _IN_QUOTES[mark].match(text, start).end()
+    if text[end:end + 1] == mark:
+        return start, end, end + 1
+    end = _LINE.match(text, start).end()
+    return start, end, end
+
+
+def _private_value(text: str, a: int, b: int, kind: str
+                   ) -> Optional[Tuple[int, int, str]]:
+    """The value of the name at text[a:b]: (where it starts, where it
+    ends, what to show instead); None to leave it."""
+    strong = kind == "strong"
+    m = _SEP.match(text, b)
+    if strong and a and m is None:
+        if text[a - 1] == "<" and text[b:b + 1] == ">":
+            end = text.find("<", b)     # <password>x</password>
+            return (b + 1, end, REMOVED) if end > b + 1 else None
+        m = _PAIR.match(text, b) if text[a - 2:a - 1] in ("(", "[") else None
+        if m:                           # ("password", "x")
+            return m.start(1), m.end(1), REMOVED
+    if m is None:
+        return _value_with_no_sign(text, a, b, kind)
+    i = m.end()
+    if m.group(1):
+        i = _SPACE.match(text, i).end()     # ("name": on the next line)
+    q = _quoted(text, i)
+    lead, indent = (0, 0) if m.group(1) else _lead(text, a)
+    if lead:
+        stop = (_LINE if lead == 1 else _ESC_LINE).match(text, i).end()
+        value = text[i:stop]
+        if kind == "command":
+            under, end = [], stop
+            while True:
+                n = _next_below(text, end, lead, indent)
+                if not n:
+                    break
+                under.append(n.group(0))
+                end = n.end()
+            whole = value + "".join(under)
+            return (i, end, _shell(whole)) if whole.strip() else None
+        if kind == "url":
+            if value.strip():
+                got = _notify(value.strip())
+                return None if got is None else (i, stop, got)
+            n = _next_below(text, stop, lead, indent)
+            got = _notify(n.group(2)) if n else None
+            return None if got is None else (n.start(2), n.end(), got)
+        if kind == "host":
+            got = _host_value(value)
+            n = _BARE_SHORT.match(text, i)
+            if got is None and n and (text[n.end():n.end() + 1] in ";,"
+                                      or "name" in text[a:b].lower()):
+                stop, got = n.end(), _host_value(n.group(0))
+            return None if got is None else (i, stop, got)
+        if kind == "serial":
+            return (i, stop, REMOVED) if _is_serial(value.strip()) else None
+        # ("|" and ">": YAML's for "the lines below")
+        empty = value.strip() in ("", "|", ">", "|-", ">-")
+        end, under = _below(text, stop, strong, lead, indent, empty)
+        if empty and not under:
+            return None
+        return (i, end, (value if empty else REMOVED) + "".join(under))
+    if q:
+        start, end, after = q
+        inner = text[start:end]
+        if not inner:
+            return None
+        got: Optional[str] = REMOVED
+        if kind == "command":
+            got = _shell(inner)
+        elif kind == "url":
+            got = _notify(inner)
+        elif kind == "host":
+            got = _host_value(inner)
+        elif kind == "serial":
+            got = REMOVED if _is_serial(inner) else None
+        return None if got is None else (start, end, got)
+    if m.group(1):
+        if kind in ("command", "url", "host", "serial"):
+            return None
+        n = _NUMBER.match(text, i)
+        if n:
+            return i, n.end(), m.group(1) + REMOVED + m.group(1)
+        if text[i:i + 1] in ("[", "{"):
+            shown = m.group(1) + REMOVED + m.group(1)
+            if strong:
+                # All of it, whatever is in what
+                depth, end = 0, min(len(text), i + _BOX_MAX)
+                for n in _BOX_PIECE.finditer(text, i, end):
+                    depth += (n.group(0) in "[{") - (n.group(0) in "]}")
+                    if not depth:
+                        end = n.end()
+                        break
+                return i, end, _BOX_VALUE.sub(
+                    lambda x: x.group(0) if x.group(2)
+                    or x.group(1) in ('""', "''") else shown, text[i:end])
+            box = _FLAT_LIST.match(text, i, i + 4096)
+            return None if not box else (
+                i, box.end(), _ANY_STR.sub(lambda _: shown, box.group(0)))
+        if _JSON_WORD.match(text, i):
+            return None
+    if kind in ("command", "url", "serial"):
+        return None
+    if kind != "host" and not m.group(1):
+        # ("...; password:" ends the line: the value is on the next)
+        n = _LINE_ENDS.match(text, i)
+        if n:
+            end, under = _below(text, n.start(1), strong,
+                                1 if n.group(1)[-1] == "\n" else 2, 0)
+            if under:
+                return n.start(1), end, "".join(under)
+    if kind == "ssid":
+        n = _SSID_BARE.match(text, i)
+        return (i, n.end(), REMOVED) if n else None
+    if text[a - 1:a] in ("'", '"') and not m.group(1) and a:
+        # "token=what is private": all of the quoted text
+        end = _IN_QUOTES[text[a - 1]].match(text, i).end()
+        if end > i and kind != "host":
+            return i, end, REMOVED
+    n = (_BARE if strong else _BARE_SHORT).match(text, i)
+    if not n:
+        return None
+    if kind == "host":
+        # ("server: x" in a sentence: only what is surely a machine)
+        got = _host_value(n.group(0)) if "=" in m.group(0) or \
+            text[a - 1:a] in ("'", '"') and a or "." in n.group(0) or \
+            "name" in text[a:b].lower() else None
+        return None if got is None else (i, n.end(), got)
+    return i, n.end(), REMOVED
+
+
+def _is_serial(value: str) -> bool:
+    """A serial number, not a device's path or name."""
+    return bool(re.fullmatch(r"(?=.*\d)[A-Za-z0-9-]{6,64}", value)) and \
+        not value.lower().startswith("tty")
+
+
+def _value_with_no_sign(text: str, a: int, b: int, kind: str
+                        ) -> Optional[Tuple[int, int, str]]:
+    """The same where no : or = follows the name: "--password x",
+    "SSID 'x'", "token x"."""
+    m = _SAID.match(text, b)
+    if m is None or kind not in ("strong", "private", "ssid"):
+        return None
+    i = m.end()
+    option = text[a] == "-"
+    if kind == "private" and not option:
+        return None
+    q = _quoted(text, i)
+    if q:
+        return (q[0], q[1], REMOVED) if q[1] > q[0] else None
+    if kind == "ssid":
+        n = _SSID_BARE.match(text, i)
+        return (i, n.end(), REMOVED) if n else None
+    n = _BARE.match(text, i)
+    if n is None or option and n.group(0).startswith("-"):
+        return None
+    value = n.group(0)
+    # (in a sentence, "token expired": only what can't be a word)
+    if option or m.group(0).strip() or \
+            len(value) >= 6 and any(c.isdigit() for c in value):
+        return i, n.end(), REMOVED
+    return None
+
+
+def _named_values(text: str, low: str) -> str:
+    """The values whose names say they're private, removed: in JSON, as
+    Python prints them, in a config file and in the middle of a line."""
+    starts = [m.start() for m in _WORD.finditer(low)]
+    more = [m.start() for m in _CAMEL.finditer(text)
+            if m.start() and text[m.start() - 1] in _NAME_CHARS]
+    if "\\" in low:
+        more += [m.start(1) for m in _WORD_ESC.finditer(low)]
+    if any(w in low for w in _JOINED):
+        more += [m.start() for m in _JOINED_WORD.finditer(low)]
+    if more:
+        starts = sorted({*starts, *more})
+    out: List[str] = []
+    pos = done = 0
+    for s in starts:
+        if s < done or s < pos:
+            continue
+        a = s
+        while a > done and text[a - 1] in _NAME_CHARS:
+            a -= 1
+        if a and text[a - 1] == "\\" and text[a] in "nrt" and a < s:
+            a += 1
+        b = _RUN.match(text, s).end()
+        done = b
+        kind = _kind(text[a:b]) if b - a <= 200 else ""
+        if not kind:
+            continue
+        got = _private_value(text, a, b, kind)
+        if got is not None:
+            out += (text[pos:got[0]], got[2])
+            pos = got[1]
+    return "".join(out) + text[pos:] if out else text
+
+
+# The same where the name is two words ("Access code: 12345678"), and a
+# serial number ("SN 01S00C...", "serial number 5044...")
+_SECOND = re.compile(r"[ -](?:key|code|token|id|name|password|secret)"
+                     r"(?![a-z0-9])")
+_FIRST = re.compile(
+    r"(?<![a-z])(?:api|access|private|secret|auth|user|chat|pairing|bot|"
+    r"login|app|device|security|one-time|network|wi-?fi)$")
+_SAID_VALUE = re.compile(
+    r"([\"']?(?:[ \t]*(?:[:=]|\bis\b|\bwas\b)[ \t]*|[ \t]+))"
+    r"([^\s\"',;)]+|\"[^\"\n]+\"?|'[^'\n]+'?)")
+# A login after its option, whatever program it's for
+_OPTION_LOGIN = re.compile(r"((?<!\S)(?:-u|-U|--user|--userpwd|--proxy-user)"
+                           r"(?:[ \t]+|=))[^\s:\"']{1,100}:[^\s\"']+")
+# A macro's variable set from the console
+_SET_VARIABLE = re.compile(r"(?i)(\bVARIABLE=([\w.-]{1,100})[ \t]+VALUE=)"
+                           r"(\"[^\"\n]*\"?|'[^'\n]*'?|\S+)")
+# What a request asked for, in a web server's log
+_REQUEST = re.compile(r"(\b(?:GET|POST|PUT|HEAD|PATCH|DELETE) /(?!(?:printer|"
+                      r"server|machine|access)/)[^\s?\"']*)"
+                      r"(\?[^\s\"']+)")
+_SERIAL_SAID = re.compile(
+    r"((?i:(?<![a-z])serial[ _-]?(?:number|num|no\.?|#))|(?<![\w/])S/?N\b)"
+    r"([\"']?[ \t]*[:=#]?[ \t]*[\"']?)(?=[A-Za-z-]*\d)([A-Za-z0-9-]{5,64})")
+# Wi-Fi named in a sentence: "wifi connection 'x'"
+_WIFI_SAID = re.compile(r"(?i)((?<![a-z])(?:wi-?fi|hotspot|access[ -]point)\)?"
+                        r"(?:[ \t:]+\w{1,20}){0,3}?[ \t:]+)([\"'])([^\"'\n]{1,64})\2")
+
+
+def _two_words(text: str) -> str:
+    out: List[str] = []
+    pos = 0
+    low = text.replace("\u0130", "I").lower()
+    for m in _SECOND.finditer(low):
+        if m.start() < pos or not _FIRST.search(
+                low, max(0, m.start() - 9), m.start()):
+            continue
+        v = _SAID_VALUE.match(text, m.end())
+        if v and (v.group(1).strip(" \t\"'")
+                  or any(c.isdigit() for c in v.group(2))):
+            out += (text[pos:v.start(2)], REMOVED)
+            pos = v.end()
+    return "".join(out) + text[pos:] if out else text
+
+
+# ---- What an address or a login is hidden in ------------------------------
+_PERCENT = re.compile(r"%[0-9A-Fa-f]{2}")
+_PERCENT_RUN = re.compile(r"(?<![A-Za-z0-9._~+%-])[A-Za-z0-9._~+%-]+")
+
+
+def _percent(m: "re.Match[str]", keep: Iterable[str]) -> str:
+    """Text as an address holds it ("http%3A%2F%2F..."): read, scrubbed,
+    and written back when something in it was private."""
+    raw = text = m.group(0)
+    if not _PERCENT.search(raw):
+        return raw
+    for _ in range(3):
+        read = urllib.parse.unquote(text)
+        if read == text:
+            break
+        text = read
+    if _PLAIN.fullmatch(text):
+        return raw
+    shown = _scrub_short(text, keep) if len(text) <= 200 else \
+        _scrub_part(text, keep)
+    return raw if shown == text else \
+        urllib.parse.quote(shown, safe="<>")
+
+
+# A quoted text with something escaped in it: JSON in a log line, or a
+# text as Python prints it
+# (the closing one isn't required: then nothing is tried twice)
+_ESC_JSON = re.compile(r'(?<!\\)"[^"\\\n]*(?:\\.[^"\\\n]*)*"?')
+_ESC_PY = re.compile(r"(?<!\\)'[^'\\\n]*(?:\\.[^'\\\n]*)*'?")
+
+
+def _escaped(m: "re.Match[str]", keep: Iterable[str]) -> str:
+    """...read, scrubbed as the text it is, and written back."""
+    raw = m.group(0)
+    if "\\" not in raw or raw[-1] != raw[0]:
+        return raw
+    try:
+        text = json.loads(raw if raw[0] == '"' else '"' + raw[1:-1].replace(
+            "\\'", "'").replace('"', '\\"') + '"')
+    except ValueError:
+        return raw
+    if _PLAIN.fullmatch(text):
+        return raw
+    shown = _scrub_short(text, keep) if len(text) <= 200 else \
+        _scrub_part(text, keep)
+    if shown == text:
+        return raw
+    out = json.dumps(shown, ensure_ascii=raw.isascii())
+    return out if raw[0] == '"' else "'" + out[1:-1].replace(
+        '\\"', '"').replace("'", "\\'") + "'"
+
+
+def _padded(m: "re.Match[str]") -> str:
+    raw = m.group(0)
+    if len(raw) % 4:
+        return raw
+    try:
+        said = base64.b64decode(raw).decode("utf-8")
+    except ValueError:
+        return raw
+    return REMOVED if ":" in said and said.isprintable() else raw
+
+
+def _hex12(m: "re.Match[str]") -> str:
+    s = m.group(0).replace(".", "")
+    return "<id>" if not s.isdigit() and not s.isalpha() else m.group(0)
+
+
+def _phone_end(m: "re.Match[str]") -> int:
+    """Where the number in a row of digits ends: at a digit with nothing
+    after it that says it's part of something else."""
+    text, i, low = m.string, m.end(), m.start() + 7
+    while i > low and not (text[i - 1].isdigit()
+                           and not _PHONE_END.match(text, i)):
+        i -= 1
+    return i if i > low else 0
+
+
+def _phone(m: "re.Match[str]") -> str:
+    """A phone number in any script's digits, with long dashes or
+    direction marks in it."""
+    end = _phone_end(m)
+    t = "".join(str(unicodedata.digit(c)) if c.isdigit() else
+                "-" if unicodedata.category(c) == "Pd" or c == "\u2212"
+                else "" if unicodedata.category(c) == "Cf"
+                else " " if c.isspace() else c
+                for c in m.string[m.start():end or m.start()])
+    shown = _phones(t) if end else t
+    return m.group(0) if shown == t else shown + m.string[end:m.end()]
+
+
+def _ascii_phone(m: "re.Match[str]") -> str:
+    s = m.group(0)
+    if s.isdigit() and s[0] != "0":
+        return s                # (most of them: a time, a size, a count)
+    if "-" not in s and "(" not in s and s[0] != "+" and " 0" not in s and \
+            (s[0] != "0" or s[1] in " .") and \
+            (s.count(" ") < 2 or " " not in s.strip()) and s.count(".") < 2:
+        return s                # (...or a decimal, with nothing beside it)
+    end = _phone_end(m)
+    return _phones(m.string[m.start():end]) + m.string[end:m.end()] \
+        if end else s
+
+
+def _phones(row: str) -> str:
+    """A row of digits: a phone number, or one with other numbers beside
+    it ("054-1234567 12")."""
+    if looks_like_phone(row):
+        return "<phone>"
+    if " " not in row or not ("-" in row or "(" in row or "+" in row
+                              or _BARE_PHONE.search(row)):
+        return row
+    words, out, i = row.split(" "), [], 0
+    while i < len(words):
+        # (more than one word only after a + or a bracket: "0300 0100
+        # 0001 0001" is a printer's error)
+        for j in range(min(len(words), i + 7) if words[i][:1] in ("+", "(")
+                       else i + 1, i, -1):
+            if looks_like_phone(" ".join(words[i:j])):
+                out.append("<phone>")
+                i = j
+                break
+        else:
+            out.append(words[i])
+            i += 1
+    return " ".join(out)
+
+
+def _ip(m: "re.Match[str]") -> str:
+    ip = m.group(0)
+    # (Pushraker's own version can look like one: 0.4.4.1)
+    if ip in ("127.0.0.1", "0.0.0.0", _OWN_VERSION):
+        return ip
+    if not _PRIVATE_IP.match(ip) and _VERSIONED.search(
+            m.string, max(0, m.start() - 40), m.start()):
+        return ip               # a firmware's version, by its name
+    return "<ip>"
 
 
 # A rule is only run on a part of the text that could hold a match: most
 # of a log has no "@", no "://" and no secret names, so most rules skip it
 # (several times faster on large logs)
 _PART = 64 * 1024
-_SECRET_WORD = re.compile(r"(?<![a-z0-9])" + _SECRET_WORDS + r"(?![a-z0-9])")
-# A secret word starting a camelCase name's later part ("userToken")
-_CAMEL_SECRET = re.compile(
-    r"[a-z0-9](?:" + "|".join(sorted(
-        {w.capitalize() for w in _SECRET_WORDS[3:-1].split("|")
-         if "_" not in w} | {"Id", "Code", "Number", "Name"},
-        key=len, reverse=True)) + r")s?(?![a-z])")
 # Four hex pairs in a row (a MAC has six): not a time ("12:34:56")
-_HEXPAIR = re.compile(r"[0-9a-fA-F]{2}[:-][0-9a-fA-F]{2}[:-]"
-                      r"[0-9a-fA-F]{2}[:-][0-9a-fA-F]{2}")
+_HEXPAIR = re.compile(r"[:-][0-9a-fA-F]{2}[:-][0-9a-fA-F]{2}[:-]"
+                      r"[0-9a-fA-F]{2}")
+_COLON_TOKEN = re.compile(r":[A-Za-z0-9_-]{30}")
+_DOT_TOKEN = re.compile(r"\.[A-Za-z0-9_-]{5,40}\.[A-Za-z0-9_-]{20}")
+_UUID_PART = re.compile(r"-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-")
+_CISCO_PART = re.compile(r"\.[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}(?!\w)")
+_SLASH_DIGITS = re.compile(r"/\d{6,8}(?![\w/.-])")
 # A run of base64 characters long enough to be a blob
 _B64RUN = re.compile(r"[A-Za-z0-9+/]{60,}={0,2}")
-_IP6ISH = re.compile(r"(?i)[0-9a-f]{0,4}:[0-9a-f]{0,4}:")
+# Three colons with hex between them (a time has two)
+_IP6ISH = re.compile(r":[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}:[0-9a-fA-F]")
+
+
+def _cut(text: str, low: int, top: int) -> int:
+    """Where to cut a piece that has no line end: after something whole
+    in JSON (a name must stay with its value), a comma, or a space."""
+    for mark, n in (("},", 2), ("],", 2), ('",', 2), (",", 1), (" ", 1)):
+        j = text.rfind(mark, low, top)
+        if j >= 0:
+            return j + n
+    return top
 
 
 def _parts(text: str) -> List[str]:
-    """The text in pieces of about _PART characters, cut at line ends.
-    Never longer than twice that: a file that is one long line (a .json
-    written without line breaks) is cut after a comma, else at a space,
-    else where it is, so that no rule ever runs on megabytes at once
-    (one such run can't be interrupted, and Moonraker waits for it)."""
+    """The text in pieces of about _PART characters, cut at line ends (one
+    with no indented line after it, if it can: that can be the value of
+    the name above it). Never longer than twice that: a file that is one
+    long line (a .json written without line breaks) is cut after a comma,
+    else at a space, else where it is, so that no rule ever runs on
+    megabytes at once (one such run can't be interrupted, and Moonraker
+    waits for it)."""
     out, i, n = [], 0, len(text)
     while i < n:
         top = i + 2 * _PART
-        j = text.find("\n", min(n, i + _PART), top)
-        if j < 0 and top < n:
-            j = text.rfind(",", i + _PART, top)
-            if j < 0:
-                j = text.rfind(" ", i + _PART, top)
-            if j < 0:
-                j = top - 1
-        j = n if j < 0 else j + 1
+        j = first = text.find("\n", min(n, i + _PART), top)
+        while 0 <= j < n - 1 and text[j + 1] in " \t\r\n":
+            j = text.find("\n", j + 1, top)
+        j = first if j < 0 else j
+        if j >= 0:
+            j += 1
+        else:
+            j = _cut(text, i + _PART, top) if top < n else n
         out.append(text[i:j])
         i = j
     return out
 
 
+def pieces(f: Any, size: int) -> Iterator[List[Any]]:
+    """The lines of an open file (text or bytes) in groups of about
+    `size`, never cut before an indented line (_parts)."""
+    held: List[Any] = []
+    while True:
+        lines = held + f.readlines(size)
+        held = []
+        if not lines:
+            return
+        for _ in range(1000):
+            line = f.readline()
+            if not line:
+                break
+            if line[:1] in (" ", "\t", b" ", b"\t"):
+                lines.append(line)
+            else:
+                held = [line]
+                break
+        yield lines
+
+
 def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
     low = text.lower()
+    if len(low) != len(text):
+        # (one letter, a Turkish I, is two in small letters)
+        low = text.replace("\u0130", "I").lower()
+    if "\\" in text:
+        text = _ESC_JSON.sub(lambda m: _escaped(m, keep), text)
+        text = _ESC_PY.sub(lambda m: _escaped(m, keep), text)
+        low = text.replace("\u0130", "I").lower()
     url = "://" in text
+    if "ssid" in low:
+        text = _without(text, _plan(tuple(_ssids(text))))
+    if "tel:" in low or "wa.me/" in low or "sms:" in low or \
+            "callto:" in low or "whatsapp:" in low:
+        text = SAID_PHONE.sub(r"\1<phone>", text)
     if "/webhooks/" in low:
         text = DISCORD_HOOK.sub(r"\1" + REMOVED, text)
     if "/webhook" in low:
@@ -407,80 +1356,121 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
         if "ntfy notification to" in low:
             # Apprise's own line, with the topic after one's own server
             text = NTFY_SENT.sub(r"\1" + REMOVED, text)
-        text = NOTIFY_URL.sub(lambda m: m.group(1) + "://" + REMOVED, text)
-        if "ntfy.sh/" in low:
-            text = NTFY_TOPIC.sub(r"\1" + REMOVED, text)
-        if "user=" in low:
-            text = URL_USER.sub(r"\1" + REMOVED, text)
-        text = URL_CRED.sub(r"\1" + REMOVED + "@", text)
-        text = URL_REST.sub(_address, text)
+        text = _addresses(text, keep)
     if "authorization" in low or "api-key" in low or "cookie" in low:
-        text = AUTH_HEADER.sub(r"\1" + REMOVED, text)
-    if "bearer" in low or "basic" in low or "token" in low:
+        text = AUTH_HEADER.sub(_auth_header, text)
+    if any(x in low for x in ("bearer ", "basic ", "token ", "bearer\t",
+                              "basic\t", "token\t")):
         text = BEARER.sub(lambda m: (m.group(1) or m.group(3)) +
                           (m.group(2) or m.group(4)) + REMOVED, text)
+    if "PRIVATE KEY" in text:
+        text = PRIVATE_KEY.sub(REMOVED, text)
     if "eyJ" in text:
         text = JWT.sub(REMOVED, text)
+    if any(p in text for p in PREFIXES):
+        text = PREFIXED.sub(REMOVED, text)
     if "+" in text or "/" in text:
         text = _B64RUN.sub(lambda m: "<blob>" if (
             "+" in m.group(0) or "/" in m.group(0)) and any(
             c.isdigit() for c in m.group(0)) else m.group(0), text)
-    text = TELEGRAM_TOKEN.sub(REMOVED, text)
-    # (also inside a camelCase name: "userToken", "wifiPassword")
-    if _SECRET_WORD.search(low) or _CAMEL_SECRET.search(text):
-        if "_channels" in low:
-            text = CHANNELS.sub(lambda m: m.group(1) + _AFTER_COLON.sub(
-                r'\1"' + REMOVED + '"', m.group(2)), text)
-        if "[" in text:
-            text = _ANY_LIST.sub(lambda m: m.group(1) + _ANY_STR.sub(
-                '"' + REMOVED + '"', m.group(3))
-                if _secret_name(m.group(2)) else m.group(0), text)
-        if '"' in text:
-            # (an empty one stays: it says that nothing is set)
-            text = _JSON_PAIR.sub(lambda m: m.group(1) + '"' + REMOVED + '"'
-                                  if m.group(3) != '""'
-                                  and _secret_name(m.group(2))
-                                  else m.group(0), text)
-        if "'" in text:
-            text = _PY_PAIR.sub(lambda m: m.group(1) + "'" + REMOVED + "'"
-                                if _secret_name(m.group(2))
-                                else m.group(0), text)
-        text = _KV_PAIR.sub(lambda m: m.group(1) + REMOVED
-                            if _secret_name(m.group(2)) else m.group(0), text)
-        if "=" in text:
-            text = _QUERY_PAIR.sub(lambda m: m.group(1) + REMOVED
-                                   if _secret_name(m.group(2))
-                                   else m.group(0), text)
+    # (a quick look for a part of it first: one that starts with a fixed
+    # character is found several times faster)
+    if _COLON_TOKEN.search(text):
+        text = TELEGRAM_TOKEN.sub(REMOVED, text)
+    if _DOT_TOKEN.search(text):
+        text = DOTTED.sub(lambda m: REMOVED if re.search(
+            r"\d", m.group(0)) and re.search(r"[A-Z]", m.group(0))
+            else m.group(0), text)
+    if _PAD_END.search(text):
+        text = PADDED.sub(_padded, text)
+    low = text.replace("\u0130", "I").lower()
+    text = _named_values(text, low)
+    if any(p in text for p in _PROGRAMS_SP):
+        text = _RUN_LINE.sub(_run_line, text)
+    if "params=" in low:
+        text = _RUN_ARGS.sub(_run_args, text)
+    if _SECOND.search(low):
+        text = _two_words(text)
+    if " -u" in low or "--user" in low or "--proxy-user" in low:
+        text = _OPTION_LOGIN.sub(r"\1" + REMOVED, text)
+    if "variable=" in low and "value=" in low:
+        text = _SET_VARIABLE.sub(lambda m: m.group(1) + REMOVED
+                                 if _secret_name(m.group(2))
+                                 else m.group(0), text)
+    if "?" in text and " /" in text:
+        text = _REQUEST.sub(lambda m: m.group(1) + REST_PIECE.sub(
+            lambda p: p.group(0) if p.group(3) and _SIMPLE.fullmatch(
+                p.group(4)) else _rest_piece(p), m.group(2)), text)
+    if "serial" in low or "SN" in text or "S/N" in text:
+        text = _SERIAL_SAID.sub(r"\1\2" + REMOVED, text)
+    if "wifi" in low or "wi-fi" in low or "hotspot" in low or \
+            "access point" in low:
+        text = _WIFI_SAID.sub(r"\1\2" + REMOVED + r"\2", text)
+    if "%" in text and _PERCENT.search(text):
+        text = _PERCENT_RUN.sub(lambda m: _percent(m, keep), text)
     if "@" in text:
         text = EMAIL.sub("<email>", text)
-    if url:
-        text = URL_HOST.sub(lambda m: _host(m, keep), text)
     if ".net" in low or ".org" in low or ".me" in low or ".arpa" in low:
         text = OWN_NAME.sub("<host>", text)
-    if "-" in text:
+    if any(x in low for x in _LAN_ENDS):
+        text = LAN_NAME.sub(_lan_name, text)
+    if _UUID_PART.search(text):
         text = UUID.sub("<uuid>", text)
     if "/dev/serial/" in text:
         text = SERIAL_PATH.sub(r"\1<id>", text)
+    if "usb-" in low:
+        text = USB_ID.sub(r"\1<id>", text)
     if _HEXPAIR.search(text):
         text = MAC.sub("<mac>", text)
         text = HEX_ID.sub("<id>", text)
     if "::" in text or _IP6ISH.search(text):
         text = IPV6.sub("<ip>", text)
     if "." in text:
-        # (Pushraker's own version can look like one: 0.4.4.1)
-        text = IPV4.sub(lambda m: m.group(0) if m.group(0) in (
-            "127.0.0.1", "0.0.0.0", _OWN_VERSION) else "<ip>", text)
-    if "/home/" in text or "Users" in text:
-        text = HOME_USER.sub(lambda m: m.group(0) if m.group(2).lower()
-                             in GENERIC_USERS else m.group(1) + "<user>", text)
+        if "192.168." in text:
+            text = LAN_IPV4.sub("<ip>", text)
+        text = IPV4.sub(_ip, text)
+        if _CISCO_PART.search(text):
+            text = CISCO_MAC.sub(_hex12, text)
+    if "192-168" in text or "192_168" in text or "ip-" in low or \
+            "ip_" in low:
+        text = DASHED_IP.sub("<ip>", text)
+    if "/home/" in low or "users" in low or "/media/" in low:
+        text = HOME_USER.sub(_home, text)
     text = IBAN.sub("<iban>", text)
     text = CARD.sub(lambda m: "<card>" if looks_like_card(m.group(1))
                     else m.group(0), text)
-    text = PHONE.sub(lambda m: "<phone>" if looks_like_phone(m.group(1))
-                     else m.group(0), text)
+    if text.isascii():
+        text = PHONE.sub(_ascii_phone, text)
+    else:
+        text = WIDE_PHONE.sub(_phone, text)
+    if _SLASH_DIGITS.search(text):
+        text = SLASH_PHONE.sub("<phone>", text)
+    text = HEX12.sub(_hex12, text)
     text = LONG_TOKEN.sub(lambda m: REMOVED if _token_like(m.group(0))
                           else m.group(0), text)
     return text
+
+
+def _auth_header(m: "re.Match[str]") -> str:
+    # (a name at the end of it stays: its value is on the next line)
+    last = re.search(r"(?<![\w.-])([\w.-]{1,60})[ \t]{0,8}[:=][ \t]*$",
+                     m.group(0)[len(m.group(1)):][-80:])
+    return m.group(1) + REMOVED + (
+        "; " + last.group(0) if last and _secret_name(last.group(1)) else "")
+
+
+def _lan_name(m: "re.Match[str]") -> str:
+    first = m.group(0).split(".", 1)[0].lower()
+    return m.group(0) if first in _NOT_LAN or first in KEEP_DOTLESS \
+        else "<host>"
+
+
+def _home(m: "re.Match[str]") -> str:
+    user = m.group(2).lower()
+    if user in GENERIC_USERS or "media" in m.group(1).lower() and \
+            _DRIVE.match(user):
+        return m.group(0)
+    return m.group(1) + "<user>"
 
 
 # A value with nothing in it that any pattern looks for: letters, spaces,
@@ -498,41 +1488,148 @@ def _scrub_short(text: str, keep: Any) -> str:
     return _scrub_part(text, keep)
 
 
-def _scrub_value(v: Any, keep: Iterable[str]) -> Any:
-    """A value read from JSON, scrubbed: texts as any text is, a value
-    under a private name removed (as _JSON_PAIR does), numbers left (no
-    pattern is meant for them; read as text, a long count could look
-    like a phone number)."""
-    if isinstance(v, str):
-        return v if _PLAIN.fullmatch(v) else _scrub_short(v, keep) \
-            if len(v) <= 200 else _scrub_part(v, keep)
+def _scrub_str(v: str, keep: Iterable[str], plan: Any = ()) -> str:
+    if plan:
+        v = _without(v, plan)
+    if _PLAIN.fullmatch(v):
+        # (said in so few words: "pw hunter", "SSID Levi")
+        return v if " " not in v or not _WORD.search(v.lower()) else \
+            _scrub_short(v, keep)
+    return _scrub_short(v, keep) if len(v) <= 200 else \
+        _scrub_plain(v, keep)
+
+
+def _all_gone(v: Any) -> Any:
+    """Every text and number in a value whose name says it's a secret
+    (what is empty, on or off stays: it says that nothing is set)."""
     if isinstance(v, dict):
-        out = {}
+        return {str(k): _all_gone(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_all_gone(x) for x in v]
+    return v if v is None or isinstance(v, bool) or v == "" else REMOVED
+
+
+def _is_words(x: Any) -> bool:
+    return isinstance(x, (list, tuple)) and bool(x) and \
+        all(isinstance(y, str) for y in x)
+
+
+def _shell_words(words: Any) -> str:
+    """A command given as a list of its words."""
+    return _shell(" ".join(json.dumps(w) if re.search(r"\s", w) else w
+                           for w in words))
+
+
+def _named(name: str, x: Any, keep: Iterable[str], plan: Any) -> Any:
+    """A value by its name."""
+    kind = _kind(name) if _NAME.fullmatch(name) else ""
+    if isinstance(x, (str, int, float)) and not isinstance(x, bool):
+        if kind in ("strong", "private", "ssid"):
+            return REMOVED if x != "" else x
+        if isinstance(x, str) and x:
+            got = None
+            if kind == "command":
+                got = _shell(x)
+            elif kind == "url":
+                got = _notify(x)
+            elif kind == "host":
+                got = _host_value(x)
+            elif kind == "serial" and _is_serial(x):
+                got = REMOVED
+            elif _VERSION_NAME.search(name) and _VERSION.fullmatch(x) \
+                    and not _PRIVATE_IP.match(x):
+                return x
+            return _scrub_str(x if got is None else got, keep, plan)
+        return x
+    if kind == "strong" or isinstance(x, dict) and name.lower() in (
+            "auth", "session", "login"):
+        return _all_gone(x)
+    if kind == "command" and _is_words(x):
+        return [_shell_words(x)]
+    if kind in ("private", "ssid") and isinstance(x, (list, tuple)):
+        return [REMOVED if isinstance(y, str) and y or
+                isinstance(y, int) and abs(y) >= 10000
+                else _scrub_value(y, keep, plan) for y in x]
+    return _scrub_value(x, keep, plan)
+
+
+def _scrub_value(v: Any, keep: Iterable[str], plan: Any = ()) -> Any:
+    """A value read from JSON, scrubbed: texts as any text is, a value
+    under a private name removed, numbers left (no pattern is meant for
+    them; read as text, a long count could look like a phone number).
+    `plan`: exact strings to remove (_plan)."""
+    if isinstance(v, str):
+        return _scrub_str(v, keep, plan)
+    if isinstance(v, dict):
+        out: Dict[str, Any] = {}
+        # ({"name": "password", "value": "x"})
+        said = next((v[n] for n in ("name", "key", "id", "field", "variable",
+                               "option", "label")
+                     if isinstance(v.get(n), str)), "") \
+            if "value" in v else ""
         for k, x in v.items():
-            k = str(k)
-            if not _PLAIN.fullmatch(k):
-                k = _scrub_short(k, keep)
+            name = k = str(k)
+            if plan or not _PLAIN.fullmatch(k):
+                k = _scrub_str(k, keep, plan)
                 # (two names scrubbed to the same text: both kept)
                 n = 1
                 while k in out:
                     n += 1
                     k = f"{k.split(' #')[0]} #{n}"
-            if isinstance(x, (str, int, float)) and not isinstance(x, bool) \
-                    and _NAME.fullmatch(k) and _secret_name(k):
-                out[k] = REMOVED if x != "" else x
-            elif k in ("dest_channels", "system_channels") and \
-                    isinstance(x, dict):
-                out[k] = {str(i): REMOVED if y else y for i, y in x.items()}
-            elif isinstance(x, list) and _NAME.fullmatch(k) \
-                    and _secret_name(k):
-                out[k] = [REMOVED if isinstance(y, str) and y
-                          else _scrub_value(y, keep) for y in x]
+            if name == "value" and said and _NAME.fullmatch(said) and \
+                    _secret_name(said):
+                out[k] = _all_gone(x)
             else:
-                out[k] = _scrub_value(x, keep)
+                out[k] = _named(name, x, keep, plan)
         return out
-    if isinstance(v, list):
-        return [_scrub_value(x, keep) for x in v]
-    return v
+    if isinstance(v, (list, tuple)):
+        if len(v) == 2 and isinstance(v[0], str) and \
+                isinstance(v[1], str) and _NAME.fullmatch(v[0]) and \
+                _kind(v[0]) == "strong":
+            return [v[0], REMOVED if v[1] else v[1]]    # (a header)
+        if _is_words(v) and v[0].rsplit("/", 1)[-1] in _PROGRAMS:
+            return [_shell_words(v)]
+        return [_scrub_value(x, keep, plan) for x in v]
+    if v is None or isinstance(v, (bool, int, float)):
+        return v
+    return _scrub_str(str(v), keep, plan)
+
+
+def scrub_data(value: Any, literals: Iterable[str] = ()) -> Any:
+    """A structure (dicts, lists, texts, numbers: what is about to be
+    written as JSON) with everything private out of it. Before it's
+    written, never after: the text of JSON hides what the patterns look
+    for (a line break is a backslash and an n)."""
+    return _scrub_value(value, frozenset(), _plan(tuple(literals)))
+
+
+def scrub_name(name: str, literals: Iterable[str] = (),
+               used: Optional[Set[str]] = None) -> str:
+    """The name (and folders) of a file going into the download, scrubbed
+    as what's in the file is. `used`: the names already there; one that
+    comes out the same gets a number."""
+    out = []
+    for piece in re.split(r"[/\\]", str(name)):
+        if piece in ("", ".", ".."):
+            continue
+        stem, ext = os.path.splitext(piece)
+        if not re.fullmatch(r"\.[A-Za-z0-9]{1,12}", ext):
+            stem, ext = piece, ""
+        # (whole first: "robin@example.net")
+        got = scrub_text(scrub_text(stem, literals) + ext, literals)
+        # (< and > can't be in a file's name on Windows)
+        got = re.sub(r"[<>:\"|?*\x00-\x1f]", "_", got.replace(
+            "<", "(").replace(">", ")"))
+        out.append(got)
+    shown = first = "/".join(out) or "file"
+    if used is not None:
+        n = 1
+        while shown.lower() in used:
+            n += 1
+            stem, ext = os.path.splitext(first)
+            shown = f"{stem} ({n}){ext}"
+        used.add(shown.lower())
+    return shown
 
 
 def _scrub_rec(line: str, keep: Iterable[str]) -> Optional[str]:
@@ -552,12 +1649,56 @@ def _scrub_rec(line: str, keep: Iterable[str]) -> Optional[str]:
         j = k + 2
     try:
         data = json.loads(line[j:])
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     if not isinstance(data, list):
         return None
     return _scrub_part(line[:j], keep) + json.dumps(
         _scrub_value(data, keep))
+
+
+class Word(str):
+    """A string to remove that is somebody's word (a Wi-Fi network's or a
+    computer's name), so a short one only where it stands by itself."""
+
+
+@functools.lru_cache(maxsize=64)
+def _plan(literals: Tuple[str, ...]) -> Tuple[Tuple[str, Any], ...]:
+    """The exact strings to remove, the longest first, each also as JSON
+    and as an address write it; and the pattern for one that is only
+    removed as a whole word."""
+    found: Dict[str, bool] = {}
+    for x in literals:
+        s = str(x or "")
+        if len(s) < 3 or s == REMOVED:
+            continue
+        whole = isinstance(x, Word) and len(s) < 9
+        for form in {s, json.dumps(s)[1:-1],
+                     json.dumps(s, ensure_ascii=False)[1:-1],
+                     urllib.parse.quote(s), urllib.parse.quote(s, safe="")}:
+            found[form] = found.get(form, True) and whole
+    return tuple((s, re.compile(r"(?:(?<!\w)|(?<=\\[nrt]))" + re.escape(s) +
+                                r"(?!\w)") if found[s] else None)
+                 for s in sorted(found, key=len, reverse=True))
+
+
+def _without(text: str, plan: Any) -> str:
+    for s, whole in plan:
+        if s in text:
+            text = whole.sub(REMOVED, text) if whole else \
+                text.replace(s, REMOVED)
+    return text
+
+
+# A Wi-Fi network's name a log gives once ("SSID 'x'"): removed wherever
+# else it is in the same text
+_SSID_SAID = re.compile(r"(?i)(?<![a-z])E?SSID\b\\*[\"']?[ \t]*[:=]?[ \t]*"
+                        r"(?:\\*\"([^\"\\\n]{3,32})\\*\"|'([^'\\\n]{3,32})')")
+
+
+def _ssids(text: str) -> List[str]:
+    return sorted({Word(x) for m in _SSID_SAID.finditer(text)
+                   for x in [m.group(1) or m.group(2)] if is_name(x)})
 
 
 def scrub_text(text: str, literals: Iterable[str] = (),
@@ -569,9 +1710,9 @@ def scrub_text(text: str, literals: Iterable[str] = (),
     if "remote_host" in text:
         literals = [*literals, *(x for x in _REMOTE.findall(text)
                                  if not IPV4.fullmatch(x))]
-    for lit in sorted({str(x) for x in literals if x and len(str(x)) >= 3},
-                      key=len, reverse=True):
-        text = text.replace(lit, REMOVED)
+    if "SSID" in text or "ssid" in text:
+        literals = [*literals, *_ssids(text)]
+    text = _without(text, _plan(tuple(literals)))
     keep = frozenset(x.lower() for x in UPSTREAM.findall(text)) \
         if "upstream" in text else frozenset()
     if REC_MARK in text:
@@ -609,26 +1750,75 @@ def _scrub_plain(text: str, keep: Iterable[str] = (),
     return "".join(out)
 
 
+# Words that are on every other line of a printer's files: as the name of
+# someone's Wi-Fi or computer they say nothing, and removing them
+# everywhere would leave little to read
+ORDINARY = frozenset((
+    "print printer printers printing prints 3dprint home homing house wifi "
+    "wi-fi wlan network internet router modem office guest work workshop "
+    "garage lab room shop bed fan fans heat heater hotend nozzle extruder "
+    "tool toolhead probe mesh move speed layer layers file files job jobs "
+    "gcode macro macros config start started stop stopped pause paused "
+    "resume cancel cancelled complete completed ready standby idle error "
+    "errors warning info debug state status stats time date day light "
+    "lights led camera cam cams server client host hosts name names user "
+    "users root test default local localhost linux python system service "
+    "voron ender prusa bambu anycubic sovol creality qidi elegoo flsun "
+    "snapmaker flashforge artillery ratrig ratos mainsailos fluiddpi "
+    "klipper klippy moonraker mainsail fluidd octoprint octopi octopus "
+    "manta raspberry raspberrypi raspi orangepi armbian debian ubuntu "
+    "robot maker filament spool temperature temp target position value "
+    "true false none null auto public private free open black white red "
+    "green blue yellow orange pink purple pla petg abs asa tpu nylon "
+    "message title body text page update updates version object objects "
+    "center left right front back top bottom small medium large "
+    "network1 wifi1 wifi2 u1").split())
+# (G-code's own words, and a bare number of a few digits)
+_LIKE_GCODE = re.compile(r"(?i)[a-z]\d{1,4}|\d{1,5}")
+
+
+def is_name(x: object, least: int = 3) -> bool:
+    """Whether a text is somebody's own word, to remove wherever it is."""
+    s = str(x or "").strip()
+    return len(s) >= least and not s.startswith("<") and \
+        s.lower() not in ORDINARY | COMMON | GENERIC_USERS | KEEP_DOTLESS \
+        and not _LIKE_GCODE.fullmatch(s)
+
+
 def literals_from(state: object) -> List[str]:
     """Strings to remove wherever they appear, found in the printer's
-    answers: Wi-Fi names and the machine's host name."""
-    found = set()
+    answers: Wi-Fi names, the machine's host name, and passwords, tokens
+    and boards' ids that are there under their names. Not the first word
+    of a Klipper object ("print_stats", "gcode_macro x"): the files are
+    made of those."""
+    found: Dict[str, str] = {}
+    objects: Set[str] = set()
 
     def walk(v: object) -> None:
         if isinstance(v, dict):
             for k, x in v.items():
                 key = str(k).lower()
-                if key in ("ssid", "wifi_ssid", "hostname", "host_name") \
-                        and isinstance(x, str) and len(x) >= 3 and \
-                        x.lower() not in GENERIC_USERS and x.lower() not in (
-                            "localhost", "<removed>"):
-                    found.add(x)
+                if key == "objects" and isinstance(x, list):
+                    for o in x:
+                        first = str(o).split(" ")[0].lower()
+                        objects.update((first, *first.split("_")))
+                if isinstance(x, str):
+                    if key in ("ssid", "wifi_ssid", "hostname",
+                               "host_name", "essid"):
+                        if is_name(x):
+                            found.setdefault(x, Word(x))
+                    elif _kind(str(k)) == "strong" or key in (
+                            "canbus_uuid", "serial_number", "mac_address"):
+                        if is_name(x, 9 if x.isalpha() else 6) and \
+                                not (x.isdigit() and len(x) < 8):
+                            found[x] = x
                 walk(x)
-        elif isinstance(v, list):
+        elif isinstance(v, (list, tuple)):
             for x in v:
                 walk(x)
     walk(state)
-    return sorted(found, key=len, reverse=True)
+    return sorted((x for x in found.values() if x.lower() not in objects),
+                  key=len, reverse=True)
 
 
 # Words of the files themselves: a topic of this name is no secret, and

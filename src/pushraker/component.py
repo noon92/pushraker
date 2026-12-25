@@ -4519,8 +4519,10 @@ class PushNotifications:
                 # Standalone, this printer alone: its own log too (in a
                 # download of several printers, it's added once, at the
                 # end; on a printer, pushraker's lines are in Moonraker's)
+                from . import scrub as scrubmod
                 from .standalone import hostlog
-                await lowprio.run(hostlog.add_to_file, dest)
+                await lowprio.run(hostlog.add_to_file, dest,
+                                  scrubmod.settings_literals(self.settings))
         except bootguard.TooHeavy as e:
             logging.error("[pushraker] diagnostics: %s", i18n.in_english(e))
             raise self.server.error(i18n.t("srv.cmp.diag.failed", why=e), 500)
@@ -4776,8 +4778,9 @@ class PushNotifications:
                     scrubmod.settings_literals(settings)
                 with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED,
                                      compresslevel=1) as z:
-                    z.writestr("pushraker.json", scrubmod.scrub_text(
-                        json.dumps(extra, indent=1, default=str), literals))
+                    z.writestr("pushraker.json", json.dumps(
+                        scrubmod.scrub_data(extra, literals), indent=1,
+                        default=str))
                     # (the bar moves through the log, 50% to 99%)
                     size = os.path.getsize(log) if log else 0
 
@@ -4827,10 +4830,7 @@ class PushNotifications:
         info.compress_type = zipfile.ZIP_DEFLATED
         with open(path, encoding="utf-8", errors="replace") as f, \
                 z.open(info, "w", force_zip64=True) as out:
-            while True:
-                piece = f.readlines(1 << 20)
-                if not piece:
-                    break
+            for piece in scrubmod.pieces(f, 1 << 20):
                 if check is not None:
                     check()
                 out.write(scrubmod.scrub_text(
@@ -4905,11 +4905,11 @@ class PushNotifications:
     def _add_history(self, path: str) -> None:
         """The diagnostics .zip at `path` with this printer's notification
         history added: each notification's record (scrubbed) and its
-        photos (as they are: the page says so), copied from disk into the
-        file. A failure stops there: what was added stays, the .zip still
+        photos (as they are: the page says so; what their files say besides
+        the picture left out, photo.py), copied from disk into the file. A failure stops there: what was added stays, the .zip still
         whole."""
         import zipfile
-        from . import scrub as scrubmod
+        from . import photo, scrub as scrubmod
         folder = self.history.folder
         if not os.path.isdir(folder):
             return
@@ -4928,16 +4928,28 @@ class PushNotifications:
                         arc = f"notification-history/{ident}/{name}"
                         if name == "entry.json":
                             with open(p, encoding="utf-8") as f:
-                                z.writestr(arc, scrubmod.scrub_text(
-                                    f.read(), literals))
+                                text = f.read()
+                            try:
+                                text = json.dumps(scrubmod.scrub_data(
+                                    json.loads(text), literals))
+                            except (ValueError, RecursionError):
+                                text = scrubmod.scrub_text(text, literals)
+                            z.writestr(arc, text)
                             continue
+                        if name.startswith(("rid.", "entry.json")):
+                            continue    # (Pushraker's own marks)
                         size = os.path.getsize(p)
                         if size > histmod.PICTURE_MAX or (
                                 left is not None and size > left):
                             continue
                         if left is not None:
                             left -= size
-                        z.write(p, arc, compress_type=zipfile.ZIP_STORED)
+                        info = zipfile.ZipInfo(arc, time.localtime(
+                            os.path.getmtime(p))[:6])
+                        if not photo.copy(p, lambda: z.open(info, "w")):
+                            logging.info("[pushraker] diagnostics: %s left "
+                                         "out: not readable as a picture",
+                                         arc)
         except Exception:
             logging.exception("[pushraker] diagnostics: notification "
                               "history not added")
