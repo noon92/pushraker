@@ -177,6 +177,14 @@ PROJECTS: Dict[str, Tuple[str, str]] = {
     "N6": ("x2d", "Bambu Lab X2D"),
     "N7": ("p2s", "Bambu Lab P2S"),
     "O1D": ("h2d", "Bambu Lab H2D"),
+    # (from Bambu Studio's resources/printers and Bambuddy)
+    "BL-P001": ("x1c", "Bambu Lab X1 Carbon"),
+    "BL-P002": ("x1", "Bambu Lab X1"),
+    "C13": ("x1e", "Bambu Lab X1E"),
+    "O1S": ("h2s", "Bambu Lab H2S"),
+    "O1C": ("h2c", "Bambu Lab H2C"),
+    "O1C2": ("h2c", "Bambu Lab H2C"),
+    "O1E": ("h2d_pro", "Bambu Lab H2D Pro"),
 }
 # Or the name some firmware gives (product_name of the ota module)
 PRODUCTS: Dict[str, Tuple[str, str]] = {
