@@ -4928,6 +4928,81 @@
    "type": "hardware",
    "url": "https://github.com/moggieuk/Happy-Hare",
    "version": "1.3.4"
+  },
+  {
+   "commit": "9bb0852db616844d9b3d4312eb5e38c077e5dd86",
+   "connector": "moonraker",
+   "description": "Snapmaker U1 with the extended firmware.",
+   "events": [
+    "snapmaker:exception_notification"
+   ],
+   "files": {
+    "__init__.py": "8e8782b59a7b87b1df0cb3182a6f4b9b7d317df886f27e962940b108bca17c25",
+    "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
+    "harness.json": "7bd606fe775f49c234a05f20178890b5e755a8dd9e8ba5845de72f00ac79c14a",
+    "locales/tlh.po": "b17ba23329c683f8198a0f2273fa127f3767c43654644bd2c170c66aed72ec08"
+   },
+   "id": "snapmaker_u1",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Snapmaker",
+   "match": {
+    "objects_any": [
+     "print_task_config"
+    ]
+   },
+   "models": [
+    "Snapmaker U1"
+   ],
+   "name": "Snapmaker U1",
+   "rows": [
+    "calibration",
+    "filament_change",
+    "power_loss",
+    "preprint_done",
+    "slot_empty",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 100940,
+   "translations": {
+    "tlh": {
+     "snapmaker_u1.manifest.description": "Snapmaker U1, extended firmware lo'bogh."
+    }
+   },
+   "version": "1.0.10"
+  },
+  {
+   "commit": "9bb0852db616844d9b3d4312eb5e38c077e5dd86",
+   "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
+   "docs": "plugins.md#afc",
+   "files": {
+    "__init__.py": "c9346b948fa78d3d35553e5f1ff3f5f0e5528d663bc1a125c9de18ffbc462942",
+    "locales/tlh.po": "74468023da0184a7331b01f469f0d8aef3021c140489d0a3dfc0c50678630b76",
+    "plugin.json": "87d93acdacfaf34fdd803c174993a3e7e230b529444f38635dc0d4f4185a5557"
+   },
+   "id": "afc",
+   "kind": "plugin",
+   "made_for": "0.5.0b2",
+   "match": {
+    "objects_all": [
+     "AFC"
+    ]
+   },
+   "name": "Automated Filament Control (AFC Klipper Add-on)",
+   "rows": [
+    "filament_change",
+    "spool_switch"
+   ],
+   "size": 20026,
+   "translations": {
+    "tlh": {
+     "afc.manifest.description": "AFC (Box Turtle, latlh je): ghuHmoHwI'meyDaq Hemey lulanlu'bogh, Hemey lulellu'bogh, qa'choHbogh qa'meH Hemey je lucha'lu'."
+    }
+   },
+   "type": "hardware",
+   "url": "https://github.com/AFCProject/AFC-Klipper-Add-On",
+   "version": "1.2.4"
   }
  ]
 }
