@@ -84,7 +84,7 @@ class NA(jinja2.ChainableUndefined):
     __truediv__ = __rtruediv__ = __floordiv__ = __rfloordiv__ = _same
     __mod__ = __rmod__ = __pow__ = __rpow__ = __neg__ = __pos__ = _same
     __lt__ = __le__ = __gt__ = __ge__ = _false
-    __round__ = _same
+    __round__ = __abs__ = _same
 
 
 def raw(value: Any) -> Any:
@@ -277,6 +277,18 @@ class View:
 
 
 # ---- filters: pushraker's own (Jinja's own work as in Klipper) --------------
+
+def _missing_kept(f: Callable[..., Any]) -> Callable[..., Any]:
+    """Jinja's |int and |float, for a value that isn't there: n/a (or the
+    default, when one is given), not a mistake that loses the
+    notification."""
+    @functools.wraps(f)
+    def run(value: Any, *args: Any, **kwargs: Any) -> Any:
+        if isinstance(value, NA):
+            return args[0] if args else kwargs.get("default", value)
+        return f(value, *args, **kwargs)
+    return run
+
 
 def _duration(value: Any, pattern: str = "") -> str:
     """57h 22m, or a pattern of D/H/M: |duration("H:MM") -> 57:22."""
@@ -1092,6 +1104,8 @@ def _ticked(f: Callable[..., Any]) -> Callable[..., Any]:
 for _name in list(ENV.tests):
     ENV.tests[_name] = _ticked(ENV.tests[_name])
 ENV.filters.update(FILTERS)
+for _name in ("int", "float"):
+    ENV.filters[_name] = _missing_kept(ENV.filters[_name])
 for _name in list(ENV.filters):
     ENV.filters[_name] = _guarded(_name, ENV.filters[_name])
 
