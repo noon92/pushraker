@@ -2504,6 +2504,121 @@ msgctxt "dest.remove"
 msgid "Remove destination"
 msgstr ""
 
+#. A destination's tab, Do not disturb: section heading. At the times set under it, notifications to this destination are quieter or aren't sent.
+msgctxt "dnd.title"
+msgid "Do not disturb"
+msgstr ""
+
+#. A destination's tab, Do not disturb: the tooltip of the ? beside the heading.
+msgctxt "dnd.tip"
+msgid "At the times set here, notifications to this destination are sent at a lower priority or not sent, never later. The times are in the printer's time zone."
+msgstr ""
+
+#. Read out by screen readers: the round ? button beside \"Do not disturb\".
+msgctxt "dnd.about"
+msgid "About"
+msgstr ""
+
+#. A destination's tab, Do not disturb: small link to the guide, beside the heading.
+msgctxt "dnd.guide"
+msgid "Guide"
+msgstr ""
+
+#. A destination's tab, Do not disturb: a button. It adds days and a time of day at which Do not disturb applies.
+msgctxt "dnd.add"
+msgid "+ Add times"
+msgstr ""
+
+#. A destination's tab, Do not disturb. Read out by screen readers: the row of buttons for the days of the week.
+msgctxt "dnd.js.days"
+msgid "Days"
+msgstr ""
+
+#. A destination's tab, Do not disturb: a button for a day of the week, Monday, short.
+msgctxt "dnd.js.day.mon"
+msgid "Mon"
+msgstr ""
+
+#. A destination's tab, Do not disturb: a button for a day of the week, Tuesday, short.
+msgctxt "dnd.js.day.tue"
+msgid "Tue"
+msgstr ""
+
+#. A destination's tab, Do not disturb: a button for a day of the week, Wednesday, short.
+msgctxt "dnd.js.day.wed"
+msgid "Wed"
+msgstr ""
+
+#. A destination's tab, Do not disturb: a button for a day of the week, Thursday, short.
+msgctxt "dnd.js.day.thu"
+msgid "Thu"
+msgstr ""
+
+#. A destination's tab, Do not disturb: a button for a day of the week, Friday, short.
+msgctxt "dnd.js.day.fri"
+msgid "Fri"
+msgstr ""
+
+#. A destination's tab, Do not disturb: a button for a day of the week, Saturday, short.
+msgctxt "dnd.js.day.sat"
+msgid "Sat"
+msgstr ""
+
+#. A destination's tab, Do not disturb: a button for a day of the week, Sunday, short.
+msgctxt "dnd.js.day.sun"
+msgid "Sun"
+msgstr ""
+
+#. A destination's tab, Do not disturb. The tooltip of the ✕ button beside days and times, also read out by screen readers.
+msgctxt "dnd.js.remove"
+msgid "Remove these times"
+msgstr ""
+
+#. A destination's tab, Do not disturb: a checkbox. Ticked, Do not disturb applies for the whole of each chosen day.
+msgctxt "dnd.js.allday"
+msgid "All day"
+msgstr ""
+
+#. A destination's tab, Do not disturb: before the box for the time it starts (From 22:00 to 07:00).
+msgctxt "dnd.js.from"
+msgid "From"
+msgstr ""
+
+#. A destination's tab, Do not disturb: before the box for the time it ends (From 22:00 to 07:00).
+msgctxt "dnd.js.to"
+msgid "to"
+msgstr ""
+
+#. A destination's tab, Do not disturb: after the time it ends, when that is on the day after it starts (From 22:00 to 07:00 the next day).
+msgctxt "dnd.js.nextday"
+msgid "the next day"
+msgstr ""
+
+#. A destination's tab, Do not disturb: a checkbox. At these times, each notification is sent one priority lower (high becomes default).
+msgctxt "dnd.js.lower"
+msgid "Lower the priority by 1"
+msgstr ""
+
+#. A destination's tab, Do not disturb: the tooltip of the ? beside \"Lower the priority by 1\".
+msgctxt "dnd.js.lower.tip"
+msgid "One step down: for example from high to default. On Telegram, without a sound. Email and webhooks have no priority."
+msgstr ""
+
+#. A destination's tab, Do not disturb: a checkbox. At these times, only notifications about faults and errors are sent to this destination.
+msgctxt "dnd.js.faults"
+msgid "Only faults and errors"
+msgstr ""
+
+#. A destination's tab, Do not disturb: the tooltip of the ? beside \"Only faults and errors\".
+msgctxt "dnd.js.faults.tip"
+msgid "The printer's errors, warnings and faults, connection lost, and Pushraker errors. A custom or incoming notification counts at max priority."
+msgstr ""
+
+#. A destination's tab, Do not disturb: a checkbox. At these times nothing is sent to this destination. {destination} is the destination's name.
+msgctxt "dnd.js.off"
+msgid "Disable \"{destination}\""
+msgstr ""
+
 #. A new destination's Type list, before one is chosen.
 msgctxt "dest.js2.type.choose"
 msgid "Choose a type…"
@@ -2862,6 +2977,21 @@ msgstr ""
 #. In red above Save & Apply.
 msgctxt "gen.js2.off"
 msgid "Notifications are disabled"
+msgstr ""
+
+#. In red above Save & Apply: the printer's notifications are enabled, and no notification goes to any destination. {choose} is a link whose text is gen.js2.none.choose.
+msgctxt "gen.js2.none"
+msgid "No notifications chosen. {choose}"
+msgstr ""
+
+#. The same with several printers. {printer} is the printer's name; {choose} is a link whose text is gen.js2.none.choose.
+msgctxt "gen.js2.none.named"
+msgid "{printer}: no notifications chosen. {choose}"
+msgstr ""
+
+#. The link in \"No notifications chosen.\": it opens the Stock notifications tab.
+msgctxt "gen.js2.none.choose"
+msgid "Choose"
 msgstr ""
 
 #. A printer's General tab: the title of the big card for a new user. It opens the guide.
@@ -5338,6 +5468,21 @@ msgstr ""
 #. An opened notification in the history, beside a destination. {error} is why.
 msgctxt "hist.js2.undelivered.why"
 msgid "✗ Failed: {error}"
+msgstr ""
+
+#. Notification history, on a notification in the list: it wasn't sent, because Do not disturb applied at every destination.
+msgctxt "hist.js2.held"
+msgid "Do not disturb"
+msgstr ""
+
+#. An opened notification in the history, beside a destination: its Do not disturb had the destination disabled then.
+msgctxt "hist.js2.held.off"
+msgid "Not sent: Do not disturb"
+msgstr ""
+
+#. An opened notification in the history, beside a destination: its Do not disturb let only faults and errors through then.
+msgctxt "hist.js2.held.faults"
+msgid "Not sent: Do not disturb, only faults and errors"
 msgstr ""
 
 #. An opened notification in the history: no destination was chosen for it.
@@ -12360,6 +12505,26 @@ msgstr ""
 #. Send Test, a test notification, or a line about it in the window.
 msgctxt "srv.cmp.test.no_dest"
 msgid "No destinations set up"
+msgstr ""
+
+#. Send Test, a line in the window: a notification sent at this moment would be held back or lowered. {destination} is the destination's name, {what} what Do not disturb does (srv.cmp.test.dnd.lower, .faults, .off).
+msgctxt "srv.cmp.test.dnd"
+msgid "Do not disturb applies to {destination} now ({what}). The test is sent anyway."
+msgstr ""
+
+#. Send Test, a line in the window, inside srv.cmp.test.dnd: what Do not disturb does now.
+msgctxt "srv.cmp.test.dnd.lower"
+msgid "priority lowered by 1"
+msgstr ""
+
+#. Send Test, a line in the window, inside srv.cmp.test.dnd: what Do not disturb does now.
+msgctxt "srv.cmp.test.dnd.faults"
+msgid "only faults and errors"
+msgstr ""
+
+#. Send Test, a line in the window, inside srv.cmp.test.dnd: what Do not disturb does now.
+msgctxt "srv.cmp.test.dnd.off"
+msgid "destination disabled"
 msgstr ""
 
 #. Send Test, a test notification, or a line about it in the window.

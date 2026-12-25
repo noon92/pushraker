@@ -3487,6 +3487,167 @@ msgctxt "dest.remove"
 msgid "Remove destination"
 msgstr "ghoch yIteq"
 
+#. A destination's tab, Do not disturb: section heading. At the times set under it, notifications to this destination are quieter or aren't sent.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.title"
+msgid "Do not disturb"
+msgstr "yInuQQo'"
+
+#. A destination's tab, Do not disturb: the tooltip of the ? beside the heading.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.tip"
+msgid "At the times set here, notifications to this destination are sent at a lower priority or not sent, never later. The times are in the printer's time zone."
+msgstr "poHmeyvam, ghochvamDaq ghuHmoHwI'mey potlh patlh nup ngeHlu' pagh ngeHlu'be'; ghIq not ngeHlu'. prIntervaD poH mIch lo'lu'."
+
+#. Read out by screen readers: the round ? button beside \"Do not disturb\".
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.about"
+msgid "About"
+msgstr "De'"
+
+#. A destination's tab, Do not disturb: small link to the guide, beside the heading.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.guide"
+msgid "Guide"
+msgstr "DevwI'"
+
+#. A destination's tab, Do not disturb: a button. It adds days and a time of day at which Do not disturb applies.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.add"
+msgid "+ Add times"
+msgstr "+ poHmey tIchel"
+
+#. A destination's tab, Do not disturb. Read out by screen readers: the row of buttons for the days of the week.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.days"
+msgid "Days"
+msgstr "jajmey"
+
+#. A destination's tab, Do not disturb: a button for a day of the week, Monday, short.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.day.mon"
+msgid "Mon"
+msgstr "DaSjaj"
+
+#. A destination's tab, Do not disturb: a button for a day of the week, Tuesday, short.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.day.tue"
+msgid "Tue"
+msgstr "povjaj"
+
+#. A destination's tab, Do not disturb: a button for a day of the week, Wednesday, short.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.day.wed"
+msgid "Wed"
+msgstr "ghItlhjaj"
+
+#. A destination's tab, Do not disturb: a button for a day of the week, Thursday, short.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.day.thu"
+msgid "Thu"
+msgstr "loghjaj"
+
+#. A destination's tab, Do not disturb: a button for a day of the week, Friday, short.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.day.fri"
+msgid "Fri"
+msgstr "buqjaj"
+
+#. A destination's tab, Do not disturb: a button for a day of the week, Saturday, short.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.day.sat"
+msgid "Sat"
+msgstr "lojmItjaj"
+
+#. A destination's tab, Do not disturb: a button for a day of the week, Sunday, short.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.day.sun"
+msgid "Sun"
+msgstr "jaj wa'"
+
+#. A destination's tab, Do not disturb. The tooltip of the ✕ button beside days and times, also read out by screen readers.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.remove"
+msgid "Remove these times"
+msgstr "poHmeyvam tIteq"
+
+#. A destination's tab, Do not disturb: a checkbox. Ticked, Do not disturb applies for the whole of each chosen day.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.allday"
+msgid "All day"
+msgstr "jaj naQ"
+
+#. A destination's tab, Do not disturb: before the box for the time it starts (From 22:00 to 07:00).
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.from"
+msgid "From"
+msgstr "vo'"
+
+#. A destination's tab, Do not disturb: before the box for the time it ends (From 22:00 to 07:00).
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.to"
+msgid "to"
+msgstr "-Daq"
+
+#. A destination's tab, Do not disturb: after the time it ends, when that is on the day after it starts (From 22:00 to 07:00 the next day).
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.nextday"
+msgid "the next day"
+msgstr "jaj veb"
+
+#. A destination's tab, Do not disturb: a checkbox. At these times, each notification is sent one priority lower (high becomes default).
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.lower"
+msgid "Lower the priority by 1"
+msgstr "potlh patlh wa' yInupmoH"
+
+#. A destination's tab, Do not disturb: the tooltip of the ? beside \"Lower the priority by 1\".
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.lower.tip"
+msgid "One step down: for example from high to default. On Telegram, without a sound. Email and webhooks have no priority."
+msgstr "wa' mIw nup: jen vo' motlh, ghantoH. Telegram: wab Hutlh. Email, webhook je: potlh patlh tu'lu'be'."
+
+#. A destination's tab, Do not disturb: a checkbox. At these times, only notifications about faults and errors are sent to this destination.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.faults"
+msgid "Only faults and errors"
+msgstr "Qaghmey neH"
+
+#. A destination's tab, Do not disturb: the tooltip of the ? beside \"Only faults and errors\".
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.faults.tip"
+msgid "The printer's errors, warnings and faults, connection lost, and Pushraker errors. A custom or incoming notification counts at max priority."
+msgstr "prInter Qaghmey, ghuHmey, rarHa'ghach, Pushraker Qaghmey je. ghuHmoHwI' le' pagh 'elbogh ghuHmoHwI': potlh patlh nIvDaq neH."
+
+#. A destination's tab, Do not disturb: a checkbox. At these times nothing is sent to this destination. {destination} is the destination's name.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.off"
+msgid "Disable \"{destination}\""
+msgstr "\"{destination}\" yIchu'Ha'"
+
 #. A new destination's Type list, before one is chosen.
 # Machine translated.
 #, fuzzy
@@ -3990,6 +4151,27 @@ msgstr "{printer}: ghuHmoHwI'mey luchu'Ha'lu'"
 msgctxt "gen.js2.off"
 msgid "Notifications are disabled"
 msgstr "ghuHmoHwI'mey luchu'Ha'lu'"
+
+#. In red above Save & Apply: the printer's notifications are enabled, and no notification goes to any destination. {choose} is a link whose text is gen.js2.none.choose.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.none"
+msgid "No notifications chosen. {choose}"
+msgstr "ghuHmoHwI'mey wIvlu'be'. {choose}"
+
+#. The same with several printers. {printer} is the printer's name; {choose} is a link whose text is gen.js2.none.choose.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.none.named"
+msgid "{printer}: no notifications chosen. {choose}"
+msgstr "{printer}: ghuHmoHwI'mey wIvlu'be'. {choose}"
+
+#. The link in \"No notifications chosen.\": it opens the Stock notifications tab.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.none.choose"
+msgid "Choose"
+msgstr "yIwIv"
 
 #. A printer's General tab: the title of the big card for a new user. It opens the guide.
 # Machine translated.
@@ -7451,6 +7633,27 @@ msgstr "✗ lujta'"
 msgctxt "hist.js2.undelivered.why"
 msgid "✗ Failed: {error}"
 msgstr "✗ lujta': {error}"
+
+#. Notification history, on a notification in the list: it wasn't sent, because Do not disturb applied at every destination.
+# Machine translated.
+#, fuzzy
+msgctxt "hist.js2.held"
+msgid "Do not disturb"
+msgstr "yInuQQo'"
+
+#. An opened notification in the history, beside a destination: its Do not disturb had the destination disabled then.
+# Machine translated.
+#, fuzzy
+msgctxt "hist.js2.held.off"
+msgid "Not sent: Do not disturb"
+msgstr "ngeHlu'be': yInuQQo'"
+
+#. An opened notification in the history, beside a destination: its Do not disturb let only faults and errors through then.
+# Machine translated.
+#, fuzzy
+msgctxt "hist.js2.held.faults"
+msgid "Not sent: Do not disturb, only faults and errors"
+msgstr "ngeHlu'be': yInuQQo', Qaghmey neH"
 
 #. An opened notification in the history: no destination was chosen for it.
 # Machine translated.
@@ -17226,6 +17429,34 @@ msgstr "{destination} ({address}), {server} lo'lu'"
 msgctxt "srv.cmp.test.no_dest"
 msgid "No destinations set up"
 msgstr "pagh ghoch cherlu'ta'"
+
+#. Send Test, a line in the window: a notification sent at this moment would be held back or lowered. {destination} is the destination's name, {what} what Do not disturb does (srv.cmp.test.dnd.lower, .faults, .off).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.test.dnd"
+msgid "Do not disturb applies to {destination} now ({what}). The test is sent anyway."
+msgstr "DaH {destination}vaD yInuQQo' lo'lu' ({what}). waH ngeHlu'taH."
+
+#. Send Test, a line in the window, inside srv.cmp.test.dnd: what Do not disturb does now.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.test.dnd.lower"
+msgid "priority lowered by 1"
+msgstr "potlh patlh wa' nupmoHlu'"
+
+#. Send Test, a line in the window, inside srv.cmp.test.dnd: what Do not disturb does now.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.test.dnd.faults"
+msgid "only faults and errors"
+msgstr "Qaghmey neH"
+
+#. Send Test, a line in the window, inside srv.cmp.test.dnd: what Do not disturb does now.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.test.dnd.off"
+msgid "destination disabled"
+msgstr "ghoch chu'Ha'lu'"
 
 #. Send Test, a test notification, or a line about it in the window.
 # Machine translated.

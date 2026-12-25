@@ -17,8 +17,9 @@ text that you can [edit](templates.md).
   that printer can send. [Features by printer](printers.md) shows which
   those are.
 - In the tables on this page, "(off)" after a name means that the
-  notification isn't sent until you turn it on. The others are sent as
-  soon as notifications are enabled and a destination is set up.
+  notification isn't sent until you turn it on. A destination that you
+  add starts with the others, so they are sent as soon as notifications
+  are enabled and a destination is set up.
 - Fault notifications, **Power loss recovery** and **Not enough
   filament** are also sent by email by default.
 
@@ -521,5 +522,11 @@ meant for looking into a notification that arrived late or not at all.
   such as **Progress** and **Layer complete**, are dropped if they are
   still unsent 5 minutes after they happened. Faults and **Print
   complete** are never dropped.
+- **Do not disturb.** A destination can have times at which
+  notifications are sent to it at a lower priority, only when they
+  report a fault or an error, or not at all:
+  [Do not disturb](destinations.md#do-not-disturb). A notification
+  that isn't sent for that reason is never sent later, and
+  **Pushraker › History** says so beside the destination.
 - **Giving up.** After the last attempt fails, the console shows the
   reason and **Pushraker errors** reports it.
