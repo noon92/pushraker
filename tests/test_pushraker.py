@@ -3192,7 +3192,7 @@ async def test_file_mode():
                         "preview_image", "codemirror", "codemirror_js",
                         "extensions",
                         "status", "backup", "diagnostics", "language", "screen",
-                        "macros",
+                        "macros", "maintenance",
                         "updates_check", "selfupdate", "history", "universal",
                         "resources")}
           | {"/server/pushraker/page", "/pushraker", "/server/pushraker/hook"}
