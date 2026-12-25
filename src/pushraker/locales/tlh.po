@@ -4692,6 +4692,13 @@ msgctxt "gen.maint.every"
 msgid "Every"
 msgstr "Hoch"
 
+#. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): the label of a number that can be left empty: how many hours were already printed since the job was last done.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.maint.used"
+msgid "Since last done (optional)"
+msgstr "qaSpu'DI' (wIvlu'chugh)"
+
 #. A printer's General tab, Maintenance reminders (the user's own list of jobs, each every so many hours of printing): after the number, in the window that adds one: "Every 300 hours of printing".
 # Machine translated.
 #, fuzzy
@@ -17063,6 +17070,13 @@ msgctxt "srv.set.dest.unnamed"
 msgid "Destination"
 msgstr "ghoch"
 
+#. At the top of the settings pages: a rule of a destination's Do not disturb, typed into the settings file by hand, has a mistake. {name} is the destination, {rule} the rule as it was typed.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.dnd.unread"
+msgid "{name}: this Do not disturb rule can't be read: {rule}. Set its times on the destination's tab."
+msgstr "{name}: chutvam laDlaHbe'lu': {rule}. ghochDaq poH yIwIv."
+
 #. Shown when settings can't be saved (settings pages): {setting} is a setting's name in the settings file, in English.
 # Machine translated.
 #, fuzzy
@@ -18000,6 +18014,27 @@ msgstr "ghochmey ngaSbe' velqa': naDev ghochDaj motlhDaq ghoS Hoch ghuHmoHwI'."
 msgctxt "srv.cmp.restore.cameras"
 msgid "Not restored, no such camera on this printer: {names}"
 msgstr "chenmoHwI'vamDaq tu'lu'be': {names}; naDev mIllogh qonwI' lo'taH"
+
+#. Restore, a line of the console: the backup's Mute error codes has codes ({codes}) that aren't written like this printer's error codes.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.restore.codes"
+msgid "Not restored, not error codes of this printer: {codes}"
+msgstr "chenmoHwI'vam Qagh ngoq bIH: {codes}; cha'qa'be'lu'"
+
+#. Restore, a line of the console, about General › Maintenance reminders: the hours printed since each job was last done were in the backup.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.restore.maint_kept"
+msgid "Maintenance reminders: the hours from the backup are kept."
+msgstr "leHmeH ghItlhmey: rep pol"
+
+#. Restore, a line of the console, about General › Maintenance reminders: the hours printed since each job was last done aren't taken from the backup.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.restore.maint_zero"
+msgid "Maintenance reminders: the backup is from another printer, so the hours start from 0."
+msgstr "leHmeH ghItlhmey: latlh chenmoHwI' 'oH; 0 rep taghlu'"
 
 #. An error on the settings pages: a line about what was restored.
 # Machine translated.
@@ -20848,7 +20883,14 @@ msgstr "chenmoHwI'vamDaq tu'lu'be': {name}."
 #, fuzzy
 msgctxt "srv.set.import.left_out"
 msgid "Left out: the lines that set {names}."
-msgstr "teqlu'pu': {names} cherbogh tlheghmey."
+msgstr "lanbe'lu': {names} choHbogh tlheghmey."
+
+#. In the notification editor, after Export: lines of the notification's text that aren't in the file. {names} are words of the template language (topic, destinations), not translated.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.export.left_out"
+msgid "Left out of the file: the lines that set {names}."
+msgstr "teywI'Daq tu'lu'be'bogh tlheghmey: {names}."
 
 #. A line in the window Import, about the file of one notification: values in its text, such as mmu.count.
 # Machine translated.

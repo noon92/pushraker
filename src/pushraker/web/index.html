@@ -1777,6 +1777,7 @@
         <h3 id="mr-title"></h3>
         <div class="mr-f"><label for="mr-name">[[t:gen.maint.name]]</label><input class="nt-input" id="mr-name" autocomplete="off"></div>
         <div class="mr-f"><label for="mr-every">[[t:gen.maint.every]]</label><div class="mr-num"><input class="nt-input" id="mr-every" type="number" min="1" inputmode="numeric"><span>[[t:gen.maint.unit.hours]]</span></div></div>
+        <div class="mr-f"><label for="mr-used">[[t:gen.maint.used]]</label><div class="mr-num"><input class="nt-input" id="mr-used" type="number" min="0" inputmode="numeric"><span>[[t:gen.maint.unit.hours]]</span></div></div>
         <div class="mr-msg" id="mr-err" hidden></div>
         <div class="pr-buttons">
             <button type="button" class="btn btn-save" id="mr-ok"></button>
@@ -2752,7 +2753,9 @@ window.Restore = {
         el('mr-name').maxLength = mrLimits().name_max;
         el('mr-name').value = x ? x.name : '';
         el('mr-every').value = x ? x.every : '';
-        ['mr-name', 'mr-every'].forEach(id => el(id).classList.remove('nt-bad'));
+        // (never filled in: the count in the list is the printer's)
+        el('mr-used').value = '';
+        ['mr-name', 'mr-every', 'mr-used'].forEach(id => el(id).classList.remove('nt-bad'));
         mrSay('mr-err', '');
         el('mr-modal').classList.add('open');
         document.addEventListener('keydown', mrKey);
@@ -2770,21 +2773,30 @@ window.Restore = {
     function mrOk() {
         const most = mrLimits().every_max;
         const name = el('mr-name').value.trim().replace(/\s+/g, ' ');
-        const typed = el('mr-every').value.trim(), n = /^\d+$/.test(typed) ? Number(typed) : NaN;
-        const every = n >= 1 && n <= most ? n : NaN;
+        const num = (id, least) => { const t = el(id).value.trim(), n = /^\d+$/.test(t) ? Number(t) : NaN; return n >= least && n <= most ? n : NaN; };
+        const every = num('mr-every', 1);
+        // (left empty: from 0, or the count it has; a number box says
+        // empty for what isn't a number too)
+        const used = el('mr-used').value.trim() || el('mr-used').validity.badInput ? num('mr-used', 0) : null;
+        const usedBad = used !== null && isNaN(used);
         el('mr-name').classList.toggle('nt-bad', !name);
         el('mr-every').classList.toggle('nt-bad', isNaN(every));
-        if (!name || isNaN(every)) {
-            mrSay('mr-err', !name ? T('gen.maint.need_name') : T('gen.maint.need_number', { least: 1, most }));
-            el(!name ? 'mr-name' : 'mr-every').focus();
+        el('mr-used').classList.toggle('nt-bad', usedBad);
+        if (!name || isNaN(every) || usedBad) {
+            mrSay('mr-err', !name ? T('gen.maint.need_name') : T('gen.maint.need_number', { least: isNaN(every) ? 1 : 0, most }));
+            el(!name ? 'mr-name' : isNaN(every) ? 'mr-every' : 'mr-used').focus();
             return;
         }
         const x = mrEditing;
         const id = () => [...crypto.getRandomValues(new Uint8Array(4))].map(n => n.toString(16).padStart(2, '0')).join('');
-        if (!x) reminders.push({ id: id(), name, every, used: 0, _new: true });
+        if (!x) reminders.push({ id: id(), name, every, used: used || 0, _new: true });
         else {
-            if (x.name !== name || x.every !== every) x._chg = true;
+            if (x.name !== name || x.every !== every || used !== null) x._chg = true;
             Object.assign(x, { name, every });
+            // Its count typed in: a count of its own from Save & Apply on
+            // (the server keeps a count by id and never takes one it has
+            // from the page)
+            if (used !== null) Object.assign(x, { id: id(), used });
         }
         mrClose();
         mrRender();
@@ -5345,6 +5357,7 @@ window.Restore = {
             preview();
             const pop = el('pr-block-pop');
             pop.innerHTML = '⚠️ ' + previewMsgs.join('<br>⚠️ ');
+            pop.style.borderColor = '';
             pop.style.display = '';
             return;
         }
@@ -8035,7 +8048,7 @@ window.Restore = {
         snapshotFields();
         // pushraker.conf has a value Pushraker replaced: saving writes
         // the replacement, so there is something to save
-        if ((data.meta.stored_problem || {}).using !== undefined || (data.meta.stored_problem || {}).alone) { saved = ''; setTimeout(markDirty, 0); }
+        if ((data.meta.stored_problem || {}).using !== undefined || ((data.meta.stored_problem || {}).alone && !data.meta.stored_problem.told)) { saved = ''; setTimeout(markDirty, 0); }
     }
 
     // Changed fields: each control's value as last loaded or saved; a
@@ -10205,7 +10218,7 @@ window.Restore = {
             // (⚠️ and ✓ stay out of the texts: the end looks for ⚠️)
             say(T('backup.js2.say.dest'));
             try {
-                const r = await bkApi(bkMe(), { how: 'apply', destinations: rd.destinations });
+                const r = await bkApi(bkMe(), { how: 'apply', destinations: rd.destinations, both: chosen.some(c => c.parts.length) });
                 ids = r.ids || null;
                 say('✓ ' + T('backup.js2.say.dest.done'), ...(r.notes || []));
             } catch (e) { say('⚠️ ' + T('backup.js2.say.dest.failed', { error: e.message })); }
@@ -10266,7 +10279,7 @@ window.Restore = {
             if (!t || !parts.length) continue;
             say(T('backup.js2.say.printer', { printer: t.name }));
             try {
-                const r = await bkApi(t.id, { how: 'apply', printer: p, parts, ids, known: (rd.destinations || []).map(d => ({ id: d.id, name: d.name, type: d.type })) });
+                const r = await bkApi(t.id, { how: 'apply', printer: p, parts, ids, both: !!want.dest, known: (rd.destinations || []).map(d => ({ id: d.id, name: d.name, type: d.type })) });
                 say('✓ ' + T('backup.js2.say.printer.done', { printer: t.name, parts: parts.map(bkPart).join(', '), from: p.name }), ...(r.notes || []));
             } catch (e) { say('⚠️ ' + T('backup.js2.say.printer.failed', { printer: t.name, error: e.message })); }
         }
@@ -10464,6 +10477,7 @@ window.Restore = {
         if (!editing || go.disabled) return;
         go.disabled = true;
         pop.style.display = 'none';
+        pop.style.borderColor = '';
         try {
             const data = await api('/server/pushraker/backup', 'POST', { how: 'notification', via: 'download', notification: nxNow() });
             const url = URL.createObjectURL(new Blob([JSON.stringify(data.file, null, 2)], { type: 'application/json' }));
@@ -10471,6 +10485,10 @@ window.Restore = {
             a.href = url; a.download = data.name;
             document.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 10000);
+            // (what the file doesn't have)
+            pop.textContent = (data.notes || []).join(' ');
+            pop.style.borderColor = 'var(--accent)';     // (not an error)
+            pop.style.display = pop.textContent ? '' : 'none';
         } catch (e) {
             pop.textContent = '⚠️ ' + e.message;
             pop.style.display = '';

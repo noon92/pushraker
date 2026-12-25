@@ -3878,7 +3878,7 @@ def run_deep_review_tests():
           "ntfy.example.com" in out.get("custom_hot", ""), out)
     s["custom"][0]["to"] = ["w1"]
     check("...to a webhook too",
-          st.render_options(s, ENV).get("custom_hot_webhook"))
+          st.render_options(s, ENV).get("custom_hot.webhook"))
     s["custom"][0]["to"] = []
     check("...and with it nowhere either, nothing",
           st.render_options(s, ENV) == {})

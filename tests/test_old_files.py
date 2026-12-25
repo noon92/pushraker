@@ -227,9 +227,13 @@ async def test_notifications():
             # message that is updated: what a file lacks is the default
             want = {"progress_update": False, "progress_marks": "25,75", "progress_values":
                     "20,40,60" if beta and here else "25,50,75"}
+            # (settings from after that release: at their defaults)
+            new = {k: v for k, v in r["options"].items() if k not in want}
             check(f"{tag} on {where}: on, its priority, its percentages",
                   r["row"]["enabled"] and r["row"]["priority"] == "min"
-                  and r["options"] == want, (r["row"], r["options"]))
+                  and dict(r["options"], **want) == r["options"]
+                  and new == {k: st.defaults()[k] for k in new},
+                  (r["row"], r["options"]))
             notes = (await c._ep_backup(Request("POST", {
                 "how": "notification_inspect", "file": file})))["notes"]
             check("...and the percentages said to be missing"

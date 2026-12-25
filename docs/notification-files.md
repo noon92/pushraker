@@ -55,7 +55,8 @@ is ignored, and the import window lists it under "Not used".
 A template can also choose where its notification goes and whether it is
 sent, with the lines `{% set topic = ... %}`, `{% set destinations = ... %}`,
 `{% set skip = ... %}` and `{% set send = ... %}`. A file could use these
-lines to send your notifications to its author. When you import a file,
+lines to send your notifications to its author. **Export** leaves the `topic`
+and `destinations` lines out of the file, and says so. When you import a file,
 Pushraker removes these lines from the title and contents, and the import
 window lists them under "Left out". You can type the lines back into the
 notification after importing it.

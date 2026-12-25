@@ -12,6 +12,7 @@ something else's.
 Needs Playwright and a Chrome or Chromium, as test_settings_page.py does;
 skipped, and said so, without them."""
 
+import json
 import os
 import subprocess
 import sys
@@ -109,6 +110,78 @@ def test_email_port(b, url, errors):
     pg.wait_for_selector("#pr-danger-yes:enabled", timeout=9000)
     pg.click("#pr-danger-yes")
     close_run(pg)
+    pg.close()
+
+
+def test_hours(b, url, errors):
+    """A maintenance reminder's hours already printed; Export says what
+    it left out."""
+    print("Hours already printed since a job was last done")
+    pg = page(b, url, errors)
+    tab(pg, "general")
+
+    def window(name="", every="", used=None):
+        if name:
+            pg.fill("#mr-name", name)
+            pg.fill("#mr-every", every)
+        if used is not None:
+            pg.fill("#mr-used", used)
+        pg.click("#mr-ok")
+        pg.wait_for_timeout(150)
+
+    def counts():
+        return [x.strip().split(" hour")[0] for x in
+                pg.locator("#mr-list .mr-count").all_inner_texts()]
+    pg.click("#mr-add")
+    check("its box is empty, and may stay empty",
+          pg.input_value("#mr-used") == ""
+          and not pg.get_attribute("#mr-used", "placeholder"))
+    window("Grease", "300")
+    pg.click("#mr-add")
+    window("Belts", "500", "1.5")
+    check("1.5: outlined, and said", pg.is_visible("#mr-err")
+          and "nt-bad" in pg.get_attribute("#mr-used", "class")
+          and "from 0 to" in pg.inner_text("#mr-err"),
+          pg.inner_text("#mr-err"))
+    window(used="120")
+    check("the list shows them", counts() == ["0 of 300", "120 of 500"],
+          counts())
+    save(pg)
+    check("...saved too", counts() == ["0 of 300", "120 of 500"], counts())
+    pg.locator("[data-mr-edit]").nth(1).click()
+    was = pg.input_value("#mr-used")
+    window("Belts", "600")
+    pg.locator("[data-mr-edit]").nth(0).click()
+    window(used="200")
+    save(pg)
+    check("changed: left empty it keeps its count, typed in it is that",
+          (was, counts()) == ("", ["200 of 300", "120 of 600"]),
+          (was, counts()))
+    # (one deleted stays in its place, with Undo for its buttons)
+    pg.locator("[data-mr-del]").nth(1).click()
+    pg.locator("[data-mr-del]").nth(0).click()
+    pg.click("#pr-save")
+    pg.wait_for_selector("#pr-danger-yes:enabled", timeout=9000)
+    pg.click("#pr-danger-yes")
+    close_run(pg)
+
+    print("Export, of a notification whose text sets its topic")
+    tab(pg, "stock")
+    pg.evaluate("document.querySelector('tr[data-row=complete] .nt-data "
+                "button').click()")
+    pg.wait_for_selector("#pr-data.open:not(.pr-ed-loading)")
+    pg.wait_for_timeout(1000)
+    pg.fill("#pr-t-title", "{% set topic = 'mine' %}Done")
+    pg.wait_for_timeout(1200)
+    with pg.expect_download() as got:
+        pg.click("#nx-send")
+    with open(got.value.path(), encoding="utf-8") as f:
+        text = json.load(f)["notification"]["title"]
+    pg.wait_for_timeout(300)
+    check("the file is without the line, and the window says so",
+          text == "Done" and pg.is_visible("#pr-block-pop")
+          and "topic" in pg.inner_text("#pr-block-pop"),
+          (text, pg.inner_text("#pr-block-pop")))
     pg.close()
 
 
@@ -457,7 +530,8 @@ def test_removed_with_destination(pg, url):
           and "HTTP" not in own + said, (got, own, said))
 
 
-ONE = (test_email_port, test_minutes, test_late_answers, test_camera_again)
+ONE = (test_email_port, test_hours, test_minutes, test_late_answers,
+       test_camera_again)
 TWO = (test_status, test_webhooks, test_reset_unread, test_tailscale_list,
        test_removed_with_destination)
 

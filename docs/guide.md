@@ -259,9 +259,13 @@ To add a job, press **+ Add reminder** and fill in:
 - **Job:** what has to be done, for example "Grease the rails".
 - **Every:** how often, in hours of printing. The printer's or the part's
   manual usually says.
+- **Since last done (optional):** the hours the printer has already printed
+  since the job was last done, if you know them. Left empty, the job's count
+  starts at 0.
 
-Then press **Add** and **Save & Apply**. The job's count starts at 0, and the
-list shows it, for example "120 of 300 hours".
+Then press **Add** and **Save & Apply**. The list shows the job's count, for
+example "120 of 300 hours". To correct a count later, press **Edit** and fill in
+**Since last done**. If you leave it empty there, the count stays as it is.
 
 When you have done a job, press **Done** beside it: its count starts over at
 once, without Save & Apply. If you pressed the wrong one, press **Undo**. Undo
@@ -274,8 +278,11 @@ printer's job history; clearing that history changes nothing. A Bambu Lab
 printer doesn't give its history to other programs, so prints made while
 Pushraker isn't running aren't counted there.
 
-A [backup](#backup) holds the list and the counts. Restored on another printer,
-the counts start from 0.
+A [backup](#backup) holds the list and the counts. When you restore it on a new
+installation of Pushraker, the counts go on from the ones in the backup. On
+another model of printer, or on a printer of another name that already has
+counts of its own, they start from 0. If the backup is from a printer of
+another name or model, the restore says which it did.
 
 ## Mainsail sidebar link
 
