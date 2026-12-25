@@ -663,14 +663,16 @@ class ElegooBase:
         """Over, and what the printer says now doesn't say how: its own
         list of prints does, or nobody."""
         how: Optional[Dict[str, Any]] = None
-        for wait in ASK_AGAIN if job.task else ():
+        # (as it connects, not for long: nothing else is told meanwhile)
+        waits = ASK_AGAIN if self.connected.is_set() else ASK_AGAIN[:2]
+        for wait in waits if job.task else ():
             if wait:
                 await asyncio.sleep(wait)
             how = await self._history(job.task)
             if how is not None and how["status"]:
                 break
-            if how is not None and gap > SEEN:
-                break       # (long over: its list won't change any more)
+            if how is not None and (gap > SEEN or seen.running):
+                break       # (over for a while: its list won't change)
         if how is None or not how["status"]:
             log.info("[pushraker] %s: %s is over; the printer doesn't say "
                      "how it ended", self.host, job.filename)

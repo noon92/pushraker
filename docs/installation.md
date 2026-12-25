@@ -6,7 +6,7 @@ Pushraker can be installed in two ways. On a printer that runs Klipper,
 it can be installed on the printer itself. It can also run standalone:
 on another computer that watches your printers over the network, with
 nothing installed on the printers. Standalone is the only way for Bambu
-Lab printers.
+Lab printers and Elegoo's Centauri printers.
 
 Each printer has its own page with the steps:
 
@@ -19,6 +19,7 @@ Each printer has its own page with the steps:
 | [FLSUN T1, T1 Pro](printers/flsun-t1.md) | As a plugin, with pip, or one command over SSH |
 | [Elegoo Neptune 4 Pro, Plus, Max](printers/elegoo-neptune-4.md) | With pip, or one command over SSH |
 | [Bambu Lab A1, A1 mini, P1, X1, H2, X2D, P2S](printers/bambu-lab.md) | Standalone only |
+| [Elegoo Centauri Carbon, Centauri, Centauri Carbon 2, Centauri 2](printers/elegoo-centauri.md) (experimental) | Standalone only |
 | [Other Klipper printers](printers/other-klipper.md) | With pip, or one command over SSH |
 | [Standalone](install-standalone.md) | On another computer, for any of the printers above, with Docker or pip |
 

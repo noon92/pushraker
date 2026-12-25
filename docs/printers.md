@@ -25,48 +25,49 @@ and what to know about that printer:
 (on the Zmod or Kiln OS firmware),
 [FLSUN T1 and T1 Pro](printers/flsun-t1.md),
 [Elegoo Neptune 4](printers/elegoo-neptune-4.md),
+[Elegoo Centauri](printers/elegoo-centauri.md) (experimental),
 [Bambu Lab printers](printers/bambu-lab.md) and
 [other Klipper printers](printers/other-klipper.md).
 
-| | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge (Zmod, Kiln OS) | FLSUN T1 | Elegoo Neptune 4 | Other Klipper | Bambu Lab |
-|---|---|---|---|---|---|---|---|---|
-| **Where Pushraker runs** | | | | | | | | |
-| On the printer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ |
-| Standalone | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Print job** | | | | | | | | |
-| Started, paused, resumed, complete, cancelled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Progress, status report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| First layer, layer complete, upcoming pause | ✅ | ✅ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ |
-| Pre-print calibrations finished | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² |
-| Bed cooled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Manual calibrations | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ ²¹ |
-| Incoming webhooks | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| From G-code and macros | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ³ |
-| **Filament** | | | | | | | | |
-| Not enough filament, spool running low | ✅ ²⁵ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁶ |
-| Filament loaded / unloaded | ✅ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ➖ |
-| Switched to backup spool | ✅ | ➖ | ➖ | ✅ ⁴ | ➖ | ✅ ⁴ | ✅ ⁴ | ✅ ⁵ |
-| Spool in MMU ran out | ✅ ⁶ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| MMU slots in templates | ✅ ⁶ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ✅ ⁵ |
-| **Hardware** | | | | | | | | |
-| Chamber temperature | ✅ ⁹ | ➖ | ✅ | ✅ ¹⁰ | ➖ | ✅ ⁹ | ✅ ⁹ | ➖ ²² |
-| Dryer | ➖ | ➖ | ✅ ⁷ | ✅ ¹¹ | ➖ | ✅ ¹² | ✅ ¹² | ➖ |
-| Driver running hot | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ ¹³ | ✅ ¹³ | ➖ |
-| **Faults** | | | | | | | | |
-| Error, Klipper shutdown | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Error codes and warnings | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ |
-| Power loss recovery | ✅ | ➖ | ➖ | ✅ ¹⁴ | ✅ | ➖ | ➖ | ➖ ² |
-| **Printer** | | | | | | | | |
-| Printer on, Firmware restarted | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² |
-| Maintenance due | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Software updates | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ➖ |
-| **Pictures and links** | | | | | | | | |
-| Camera picture | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²³ |
-| Live Camera link | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²⁰ ²³ |
-| Model preview | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Picture before the printer parks | ✅ | ➖ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁹ |
-| Time left and ETA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| On the printer's screen | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ➖ |
+| | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge (Zmod, Kiln OS) | FLSUN T1 | Elegoo Neptune 4 | Other Klipper | Bambu Lab | Elegoo Centauri |
+|---|---|---|---|---|---|---|---|---|---|
+| **Where Pushraker runs** | | | | | | | | | |
+| On the printer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ |
+| Standalone | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Print job** | | | | | | | | | |
+| Started, paused, resumed, complete, cancelled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Progress, status report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| First layer, layer complete, upcoming pause | ✅ | ✅ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ | ✅ ²⁷ |
+| Pre-print calibrations finished | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² | ➖ |
+| Bed cooled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Manual calibrations | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ ²¹ | ➖ |
+| Incoming webhooks | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| From G-code and macros | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ³ | ➖ |
+| **Filament** | | | | | | | | | |
+| Not enough filament, spool running low | ✅ ²⁵ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁶ | ➖ |
+| Filament loaded / unloaded | ✅ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ➖ | ➖ |
+| Switched to backup spool | ✅ | ➖ | ➖ | ✅ ⁴ | ➖ | ✅ ⁴ | ✅ ⁴ | ✅ ⁵ | ➖ |
+| Spool in MMU ran out | ✅ ⁶ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| MMU slots in templates | ✅ ⁶ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ✅ ⁵ | ✅ ²⁸ |
+| **Hardware** | | | | | | | | | |
+| Chamber temperature | ✅ ⁹ | ➖ | ✅ | ✅ ¹⁰ | ➖ | ✅ ⁹ | ✅ ⁹ | ➖ ²² | ➖ ²⁹ |
+| Dryer | ➖ | ➖ | ✅ ⁷ | ✅ ¹¹ | ➖ | ✅ ¹² | ✅ ¹² | ➖ | ➖ |
+| Driver running hot | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ ¹³ | ✅ ¹³ | ➖ | ➖ |
+| **Faults** | | | | | | | | | |
+| Error, Klipper shutdown | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Error codes and warnings | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ✅ ³⁰ |
+| Power loss recovery | ✅ | ➖ | ➖ | ✅ ¹⁴ | ✅ | ➖ | ➖ | ➖ ² | ➖ |
+| **Printer** | | | | | | | | | |
+| Printer on, Firmware restarted | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² | ➖ |
+| Maintenance due | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Software updates | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ➖ | ➖ |
+| **Pictures and links** | | | | | | | | | |
+| Camera picture | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²³ | ✅ |
+| Live Camera link | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²⁰ ²³ | ✅ ²⁰ |
+| Model preview | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Picture before the printer parks | ✅ | ➖ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁹ | ➖ |
+| Time left and ETA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| On the printer's screen | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ➖ | ➖ |
 
 ¹ Needs layer information in the file, which the slicer writes as `SET_PRINT_STATS_INFO` commands.  
 ² Not available on Bambu Lab printers.  
@@ -93,6 +94,10 @@ and what to know about that printer:
 ²³ The X1, H2, X2D and P2S need the [FFmpeg plugin](plugins.md#ffmpeg) and the printer's **LAN Mode Liveview** setting turned on.  
 ²⁴ Needs [Spoolman](notifications.md#spoolman), a program that keeps track of filament spools, and a `[spoolman]` section in Moonraker's configuration. On a printer with one toolhead, the spool checked is Moonraker's active spool. With AFC or Happy Hare and the matching plugin, each lane's or gate's spool is checked. Not available on a printer with several toolheads and neither of the two: nothing says which spool is on which toolhead. See [Spoolman](notifications.md#spoolman) for when **Not enough filament** can't be sent.  
 ²⁵ Needs [Spoolman](notifications.md#spoolman).  
-²⁶ Needs an AMS, and covers only Bambu Lab's own spools in it. **Not enough filament** also needs an AMS that reports accurate amounts. See [Bambu Lab AMS](notifications.md#bambu-lab-ams).
+²⁶ Needs an AMS, and covers only Bambu Lab's own spools in it. **Not enough filament** also needs an AMS that reports accurate amounts. See [Bambu Lab AMS](notifications.md#bambu-lab-ams).  
+²⁷ No **Upcoming pause**: the printer doesn't give out the print's file while it prints.  
+²⁸ Needs a Canvas on a Centauri Carbon 2 or Centauri 2.  
+²⁹ No chamber notifications are sent. On the Centauri Carbon and Centauri Carbon 2, a template can show the chamber temperature.  
+³⁰ The codes of Elegoo's wiki on the Centauri Carbon 2 and Centauri 2; on the Centauri Carbon, the reason a print paused or failed.
 
 To install Pushraker, see [Installation](installation.md).

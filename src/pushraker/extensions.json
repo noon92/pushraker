@@ -295,14 +295,14 @@
    "files": {
     "NOTICE.md": "71bd25b8a6594dfda3f764e0408865bdd4552573da0450e284a964f794700abd",
     "__init__.py": "028a011f5289b8a2234fdac3a6dfc4a93233d0e1285f595cc99ce628c966ecbe",
-    "base.py": "c874e17cbe5b2e6a7c64114634444eb8067d61ea020e04cba676db0653a596a9",
+    "base.py": "093c2d93b5798fc14728e245c61b999de7bcdf07c5f4deb80a114b7f2e2a3e03",
     "camera.py": "ed295a1481bc07a9f9538a9701a7b329faed14d205114cb9f0e95db7eb750050",
     "cc2.py": "e1905455fa8e627352d95a0d409585d35c49a527bccff030dd647bf205c1808e",
     "codes.py": "e806ec7e980d9835a6cff7bed69ddfe337802853d12899f21cab01f28a48d8be",
     "diagnostics.py": "3441f37dda216648456183935b53c7a0909835360889a5d1e0047074970bdb76",
     "harness.json": "4c88a6a80ab1f2e482573f8fc7b0edb8da4be7067416e5fcdbfc852669e2c7ec",
     "moonraker.py": "0cfb49e49eccc0a0037831ace9cda6dca918a73997f9b708598aa59abcf7cc79",
-    "printer.py": "eb1e3aaced4a6887910da6805a2813e5242067ec17762030bc867512d94ca145",
+    "printer.py": "f735335302b903e233a2d7981bdc1a3a13a33ed3bf405addd5789e23e877e073",
     "sdcp.py": "fbdaaf704a5f1d6957cf8f5246dc85cdc9d81882063fd43f4a5be77cf898302d",
     "words.py": "536585aac19a1a461b7ce5dd083ae5f0a603e709c71b50af3ccb2397f66d0344"
    },
@@ -310,7 +310,7 @@
    "kind": "harness",
    "name": "Elegoo",
    "rows": [],
-   "size": 124263,
+   "size": 124607,
    "standalone_requires": [
     {
      "import": "paho",

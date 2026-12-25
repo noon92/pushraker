@@ -5675,9 +5675,11 @@ msgid "None: generic Bambu Lab connector"
 msgstr "pagh: Bambu Lab rarwI' motlh"
 
 #. A printer's General tab, the list of harnesses: none, only the connection to an Elegoo Centauri printer.
+# Machine translated.
+#, fuzzy
 msgctxt "gen.js2.harness.none.elegoo"
 msgid "None: generic Elegoo connector"
-msgstr ""
+msgstr "pagh: Elegoo rarwI' motlh"
 
 #. A printer's General tab, the list of harnesses: none, only the connection to a Klipper printer. Moonraker and Klipper are the printer's software.
 # Machine translated.
@@ -11107,14 +11109,18 @@ msgid "On the printer's screen: Settings › Network (A1, P1) or Settings › LA
 msgstr "chenmoHwI' HaStaDaq: Settings › Network (A1, P1), Settings › LAN Only (X1) ghap. chenmoHwI' laD neH Pushraker: not ra' ngeHbe'."
 
 #. Add a printer (standalone), an Elegoo Centauri printer: the ? of the text box Access code. LAN Only is what the printer's screen says, in English.
+# Machine translated.
+#, fuzzy
 msgctxt "home.add.elegoo.code.tip"
 msgid "Only the Centauri Carbon 2 and Centauri 2 have one: on the printer's screen, in its network settings, where LAN Only mode has to be on."
-msgstr ""
+msgstr "'elmeH ngoq ghaj Centauri Carbon 2, Centauri 2 je neH: chenmoHwI' HaStaDaq, network settings. LAN Only yIchu'."
 
 #. Add a printer (standalone), an Elegoo Centauri printer: in red when the printer says that it is off. LAN Only is what the printer's screen says, in English.
+# Machine translated.
+#, fuzzy
 msgctxt "home.add.elegoo.lan"
 msgid "Turn on LAN Only mode on the printer first, in its network settings."
-msgstr ""
+msgstr "wa'DIch chenmoHwI'Daq LAN Only yIchu', network settings."
 
 #. Standalone, Pushraker › Printers tab: opens the boxes for an API key, or a user name and password, for a printer that asks for them.
 # Machine translated.
@@ -12630,9 +12636,11 @@ msgid "Bambu Lab printer"
 msgstr "Bambu Lab chenmoHwI'"
 
 #. Pushraker › Printers, the list: the kind of printer, while its model isn't known.
+# Machine translated.
+#, fuzzy
 msgctxt "home.printers.elegoo"
 msgid "Elegoo printer"
-msgstr ""
+msgstr "Elegoo chenmoHwI'"
 
 #. Standalone, Pushraker › Printers tab: under a printer's name, when its model isn't known. Klipper is a printer firmware.
 # Machine translated.
@@ -12833,9 +12841,11 @@ msgid "None: generic Bambu Lab connector"
 msgstr "pagh: Bambu Lab rarwI' motlh"
 
 #. Add a printer (standalone), the last choices of the list of harnesses: none, only the connection to an Elegoo Centauri printer.
+# Machine translated.
+#, fuzzy
 msgctxt "home.add.harness.none.elegoo"
 msgid "None: generic Elegoo connector"
-msgstr ""
+msgstr "pagh: Elegoo rarwI' motlh"
 
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address. {model} is the printer's model. Keep <b> and </b>.
 # Machine translated.
@@ -20100,9 +20110,11 @@ msgid "No harness: the generic Bambu Lab connector"
 msgstr "pagh ngaq: Bambu Lab rarwI' motlh"
 
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.ext.harness_elegoo"
 msgid "No harness: the generic Elegoo connector"
-msgstr ""
+msgstr "pagh ngaq: Elegoo rarwI' motlh"
 
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
 # Machine translated.
