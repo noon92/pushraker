@@ -3638,6 +3638,7 @@ async def test_file_mode():
           and c.name == "U1" and c.error_index_url.endswith("/errors")
           and view["meta"]["summary"] == "Enabled: ntfy", (sorted(c.rows),
                                                             c.snapshot_url))
+    await asyncio.sleep(0.05)       # (told behind the save, not in it)
     check("...the Klipper hooks are told what to do",
           any("MACRO=_NTFY_HOOKS VARIABLE=complete VALUE=2" in g for g in GCODE)
           and any("VARIABLE=fault VALUE=2" in g for g in GCODE), GCODE)

@@ -3503,7 +3503,10 @@ class PushNotifications:
             raise cfgmod.ConfigError(i18n.t("srv.cmp.save.nothing", why=e))
         self._applied = s
         s = live
-        await self._push_hooks()
+        # (not waited for: Klipper runs it after the command it is in, a
+        # heat-up or a bed mesh of minutes, and the save, already written
+        # and applied, would stay on "saving" that long)
+        self._spawn(self._push_hooks())
         await self._mainsail_link()
         await self._history_own()
         for v in cfgmod.push_views(s):
