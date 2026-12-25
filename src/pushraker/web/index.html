@@ -546,28 +546,69 @@
     .nt-offline { color: #e5484d; font-weight: 600; margin: 0 0 8px; }
     .nt-other { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
     .nt-other[hidden] { display: none; }
-    #ds-form.ds-untyped .nt-section, #ds-form.ds-untyped #dp-table, #ds-form.ds-untyped #ds-test, #ds-form.ds-untyped #dn-wrap { display: none; }
-    /* Do not disturb: a destination's own times */
-    #dn-wrap { margin-top: 22px; }
-    #dn-wrap .nt-section .nt-i { top: 0; vertical-align: middle; margin-inline-start: 4px; }
+    #ds-form.ds-untyped #ds-type-warn, #ds-form.ds-untyped .nt-section, #ds-form.ds-untyped #dp-table, #ds-form.ds-untyped #ds-test, #ds-form.ds-untyped #ds-dnd { display: none; }
+    /* Do not disturb: a moon beside a name in the menu while it applies
+       (a button of its own over the line: moonPlace puts it there) */
+    .tb-moon { display: block; position: relative; height: 0; z-index: 1; }
+    .tb-acc-body > .tb-moon { margin-top: -4px; }
+    .tb-moon button { position: absolute; top: -32px; width: 26px; height: 26px; padding: 5px; border: 0; background: none; color: #f5c542; cursor: pointer; border-radius: 6px; }
+    .tb-moon button:hover { background: #ffffff1f; }
+    .tb-moon svg { display: block; width: 16px; height: 16px; fill: currentColor; }
+    :is(.tb-tab, .tb-acc-head).has-moon { padding-inline-end: 30px; }
+    .tb-acc-head.has-moon { padding-inline-end: 12px; }
+    /* Do not disturb */
+    [data-panel=dnd] .nt-section .nt-i { top: 0; vertical-align: middle; margin-inline-start: 4px; }
+    #ds-dnd { font-size: 14px; margin-top: 18px; }
+    #ds-dnd a { color: var(--accent); }
+    .dn-who { border-top: 1px solid #555; margin-top: 10px; padding-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
+    .dn-who > b { grid-column: 1 / -1; font-size: 14px; color: #fff; }
+    .dn-who small { display: block; font-size: 12px; color: var(--muted); }
+    .dn-who label { display: flex; align-items: center; gap: 8px; padding: 5px 0; color: #fff; font-size: 14px; cursor: pointer; overflow-wrap: anywhere; min-width: 0; }
+    .dn-who label.dn-grey { color: var(--muted); cursor: default; }
+    .dn-who .nt-i { top: 0; flex: none; }
+    .dn-bad { color: var(--error); font-size: 13px; margin-inline-end: 44px; overflow-wrap: anywhere; min-height: 34px; }
     .dn-rule { background: var(--item); border-radius: 6px; padding: 12px; margin: 0 0 8px; position: relative; }
     .dn-days { display: flex; gap: 4px; margin-inline-end: 40px; }
     .dn-day { flex: 1 1 0; min-width: 0; max-width: 56px; height: 34px; padding: 0; border-radius: 6px; border: 1px solid #666; background: none; color: #ccc; font: inherit; font-size: 13px; cursor: pointer; }
     .dn-day.on { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 600; }
     .dn-x { position: absolute; top: 12px; inset-inline-end: 12px; width: 34px; height: 34px; padding: 0; border-radius: 6px; border: 1px solid #666; background: none; color: #ccc; font-size: 16px; line-height: 1; cursor: pointer; }
     .dn-x:hover { color: #fff; border-color: #999; }
-    .dn-time { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; margin: 12px 0 8px; color: #fff; font-size: 14px; min-height: 34px; }
-    .dn-time label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
-    .dn-time input[type=time] { width: 112px; height: 34px; padding: 4px 8px; box-sizing: border-box; font-family: inherit; }
-    .dn-time .dn-span { display: inline-flex; align-items: center; gap: 8px 10px; flex-wrap: nowrap; }
-    .dn-time .dn-span[hidden] { display: none; }
-    .dn-time .dn-next { color: var(--muted); font-size: 12px; }
+    /* All day, From and to and "the next day": one line, on a phone too
+       (a clock with AM and PM is wider: there the last words wrap) */
+    .dn-time { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 12px 0 8px; color: #fff; font-size: 14px; min-height: 34px; }
+    .dn-time label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .dn-time label:first-child { cursor: pointer; margin-inline-end: 8px; }
+    .dn-time input[type=time] { width: auto; min-width: 0; flex: none; height: 34px; padding: 4px 8px; box-sizing: border-box; font-family: inherit; text-align: center; }
+    /* (no clock picture: the box is as wide as the time) */
+    .dn-time input[type=time]::-webkit-calendar-picker-indicator { display: none; }
+    .dn-time .dn-next { white-space: nowrap; }
+    .dn-time.dn-allday :is(.dn-grey-with, .dn-next) { color: var(--muted); }
+    .dn-rule :is(input[type=time], input[type=number]):disabled { opacity: .5; cursor: default; }
+    .dn-what .dn-by { width: 44px; height: 30px; padding: 2px 6px; text-align: center; font-family: inherit; flex: none; }
+    .dn-faults { display: flex; align-items: center; gap: 10px; }
+    .dn-faults label { flex: none; }
+    .dn-max { color: var(--error); font-size: 12px; line-height: 1.3; }
+    .dn-max[hidden] { display: none; }
+    .dn-lower { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .dn-what label { display: flex; align-items: center; gap: 8px; padding: 5px 0; color: #fff; font-size: 14px; cursor: pointer; }
     .dn-what label.dn-grey { color: var(--muted); cursor: default; }
     .dn-what .nt-i { top: 0; flex: none; }
     .dn-rule input[type=checkbox] { flex: none; }
-    .dn-idle { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .dn-idle { color: var(--error); font-size: 12px; margin-top: 4px; }
     .dn-idle:empty { display: none; }
+    @media (max-width: 600px) {
+        .dn-time { gap: 6px 4px; font-size: 13px; }
+        .dn-time label { gap: 4px; }
+        .dn-time label:first-child { margin-inline-end: 2px; }
+        .dn-time input[type=time] { padding: 4px 3px; }
+    }
+    @media (max-width: 380px) {
+        .dn-rule { padding-inline: 10px; }
+        .dn-x { inset-inline-end: 10px; }
+        .dn-time { column-gap: 3px; }
+        .dn-time label { gap: 3px; }
+        .dn-time input[type=time] { padding: 4px 1px; }
+    }
     .ds-actions { display: flex; gap: 10px; margin: 18px 0 4px; flex-wrap: wrap; }
     .ds-gone-note { color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 12px; }
     .ds-gone-note .btn-undo { margin-inline-start: 10px; }
@@ -691,6 +732,7 @@
     .pr-whenlbl select { background: #2a2a2a; color: #eee; border: 1px solid #555; border-radius: 6px; padding: 0 6px; height: 36px; font-size: 13px; margin: 0 1px; }
     .pr-whenlbl .pr-info { margin-inline-start: 6px; }
     .pr-now { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+    #pr-now { display: flex; flex-wrap: wrap; gap: 2px 28px; }
     .pr-now b { font-weight: 600; }
     .pr-now b.yes { color: var(--success); } .pr-now b.no { color: var(--muted); }
     /* The name with its fixed pushraker. in front, in one box */
@@ -720,6 +762,11 @@
     .nt-crow code { font-size: 11px; }
     .nt-gone .nt-name { text-decoration: line-through; opacity: .6; }
     .nt-add td { padding-top: 10px; }
+    /* What Import… says: beside the button, under both on a phone */
+    @media (max-width: 700px) {
+        .nt-table .nt-add td { flex-wrap: wrap; }
+        #nt-import-said:not(:empty) { flex: 1 1 100%; }
+    }
     .nt-add .nt-data-btn { margin-block: 0 6px; margin-inline: 0 6px; }   /* apart, also when they wrap */
     tr.nt-topic-bad, tr.nt-bad { outline: 2px solid var(--error); outline-offset: -2px; }
     input.nt-bad, select.nt-bad, input.nt-live-bad, select.nt-live-bad,
@@ -1171,7 +1218,7 @@
     <nav class="tb-nav" id="tb-nav" aria-label="[[t:nav.label]]">
         <button type="button" class="tb-menu" id="tb-menu" aria-expanded="false" aria-controls="tb-navin"><span class="tb-burger" aria-hidden="true">☰</span><span id="tb-where">[[t:nav.menu]]</span></button>
         <div class="tb-navin" id="tb-navin" role="tablist">
-            <div class="tb-acc here open" id="pk-acc"><a class="tb-acc-head" href="#" id="pk-head">Pushraker</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="backup">[[t:nav.tab.general]]</button><button type="button" class="tb-tab" role="tab" data-tab="printer" id="pf-tab" style="display:none">[[t:nav.tab.printer]]</button><button type="button" class="tb-tab" role="tab" data-tab="plugins">[[t:nav.tab.plugins]]</button><button type="button" class="tb-tab" role="tab" data-tab="history">[[t:nav.tab.history]]</button><button type="button" class="tb-tab" role="tab" data-tab="about">[[t:nav.tab.about]]</button></div></div>
+            <div class="tb-acc here open" id="pk-acc"><a class="tb-acc-head" href="#" id="pk-head">Pushraker</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="backup">[[t:nav.tab.general]]</button><button type="button" class="tb-tab" role="tab" data-tab="printer" id="pf-tab" style="display:none">[[t:nav.tab.printer]]</button><button type="button" class="tb-tab" role="tab" data-tab="plugins">[[t:nav.tab.plugins]]</button><button type="button" class="tb-tab" role="tab" data-tab="dnd">[[t:nav.tab.dnd]]</button><button type="button" class="tb-tab" role="tab" data-tab="history">[[t:nav.tab.history]]</button><button type="button" class="tb-tab" role="tab" data-tab="about">[[t:nav.tab.about]]</button></div></div>
             <div class="tb-acc tb-dests here open" id="ds-acc"><a class="tb-acc-head" href="#" id="ds-head">[[t:nav.destinations]]</a><div class="tb-acc-body" id="ds-body"></div></div>
             <div class="tb-label">[[t:nav.printers]]</div>
             <div class="tb-acc here open" id="me-acc"><a class="tb-acc-head" href="#" id="me-head">[[t:nav.printer]]</a><div class="tb-acc-body"><button type="button" class="tb-tab" role="tab" data-tab="general">[[t:nav.tab.printer_general]]</button><button type="button" class="tb-tab" role="tab" data-tab="buttons">[[t:nav.tab.buttons]]</button><button type="button" class="tb-tab" role="tab" data-tab="stock">[[t:nav.tab.stock]]</button><button type="button" class="tb-tab" role="tab" data-tab="custom">[[t:nav.tab.custom]]</button></div></div>
@@ -1333,6 +1380,7 @@
             <div class="nt-field">
                 <label for="ds-type">[[t:dest.type]] <button type="button" class="nt-i pr-info" id="ds-type-info" data-info="" aria-label="[[t:dest.type.about]]" hidden>?</button></label>
                 <select class="nt-input" id="ds-type"></select>
+                <div id="ds-type-warn"><div class="nt-hint" id="nt-provider-hint"></div><div class="nt-warn" id="nt-topic-warn" style="display:none"></div></div>
             </div>
             <div class="nt-field">
                 <label for="ds-name">[[t:dest.name]] <button type="button" class="nt-i pr-info" data-info="[[t:dest.name.tip]]" aria-label="[[t:dest.name.about]]">?</button></label>
@@ -1343,8 +1391,6 @@
         <div id="ds-push">
         <input type="checkbox" id="nt-push-enabled" hidden>
         <div id="nt-push">
-        <div class="nt-grid">
-            <div class="nt-field">
                 <label for="nt-provider" style="display:none">[[t:dest.push_service]]</label>
                 <select class="nt-input" id="nt-provider" hidden>
                     <option value="discord_dm">[[t:dest.kind.discord_dm]]</option>
@@ -1354,10 +1400,6 @@
                     <option value="pushover">Pushover</option>
                     <option value="telegram">Telegram</option>
                 </select>
-                <div class="nt-hint" id="nt-provider-hint"></div>
-                <div class="nt-warn" id="nt-topic-warn" style="display:none"></div>
-            </div>
-        </div>
         <div class="nt-grid" id="nt-gotify">
             <div class="nt-field">
                 <label for="nt-gt-server">[[t:dest.gotify.server]]</label>
@@ -1566,11 +1608,7 @@
         </div>
         </div>
         <table class="dt" id="dp-table" style="margin-top:24px"></table>
-        <div id="dn-wrap">
-            <div class="nt-section">[[t:dnd.title]]<button type="button" class="nt-i pr-info" data-info="[[t:dnd.tip]]" aria-label="[[t:dnd.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/destinations.md#do-not-disturb" target="_blank" rel="noopener">[[t:dnd.guide]]</a></div>
-            <div id="dn-rules"></div>
-            <button type="button" class="btn btn-secondary" id="dn-add">[[t:dnd.add]]</button>
-        </div>
+        <div id="ds-dnd" hidden></div>
         <div class="ds-actions" style="margin-top:20px"><button type="button" class="btn btn-secondary" id="ds-test">[[t:dest.test]]</button><button type="button" class="btn btn-secondary" id="ds-remove">[[t:dest.remove]]</button></div>
         </div>
     </div>
@@ -1619,6 +1657,11 @@
                 <tbody id="nt-crows"></tbody>
             </table>
         </div>
+    </div>
+    <div class="tb-panel" data-panel="dnd" role="tabpanel">
+        <div class="nt-section">[[t:dnd.title]]<button type="button" class="nt-i pr-info" data-info="[[t:dnd.tip]]" aria-label="[[t:dnd.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#do-not-disturb" target="_blank" rel="noopener">[[t:dnd.guide]]</a></div>
+        <div id="dn-rules"></div>
+        <button type="button" class="btn btn-secondary" id="dn-add">[[t:dnd.add]]</button>
     </div>
     <div class="tb-panel" data-panel="history" role="tabpanel">
         <div class="nt-section">[[t:hist.title]] <button type="button" class="nt-i pr-info" data-info="[[t:hist.title.tip]]" aria-label="[[t:hist.title.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#notification-history" target="_blank" rel="noopener">[[t:hist.guide]]</a></div>
@@ -1933,7 +1976,7 @@
             <button type="button" class="btn btn-save" id="pr-data-ok">[[t:edit.save]]</button>
             <span class="pr-gap"></span>
             <button type="button" class="btn btn-secondary" id="pr-data-cancel">[[t:edit.close]]</button>
-            <button type="button" class="btn btn-remove" id="pr-data-delete" style="display:none">[[t:edit.delete]]</button>
+            <button type="button" class="btn btn-secondary" id="pr-data-delete" style="display:none">[[t:edit.delete]]</button>
             <button type="button" class="btn btn-secondary" id="pr-data-reset">[[t:edit.reset]]</button>
             <button type="button" class="btn btn-secondary" id="nx-send">[[t:edit.export]]</button>
         </div>
@@ -2241,7 +2284,7 @@ window.Restore = {
         if (hasTs) h += `<label><input type="checkbox" id="bk-ts" checked> <span><b>Tailscale</b><small>${(own.tailscale.printers || []).length ? TH('backup.in.tailscale.printers', { site: own.tailscale.site, printers: own.tailscale.printers.join(', ') }) : TH('backup.in.tailscale.site', { site: own.tailscale.site })}</small></span></label>`
             + (ctx.canAdv ? `<label class="rs-in"><input type="checkbox" id="bk-ts-adv"> <span><b>${TH('backup.in.routes')}</b><small>${TH('backup.in.routes.note')}</small></span></label>`
                 : `<label class="rs-in rs-off"><input type="checkbox" id="bk-ts-adv" disabled data-never> <span><b>${TH('backup.in.routes_off')}</b><small>${TH('backup.in.routes_off.note')} <a href="${Onboard.DOCS}tailscale.md" target="_blank" rel="noopener">${TH('backup.in.routes_off.docs')}</a></small></span></label>`);
-        if (hasDest) h += `<label><input type="checkbox" id="bk-dest" checked> <span><b>${TH('backup.in.destinations', { n: rd.destinations.length })}</b><small>${TH('backup.in.destinations.note')}</small></span></label>`;
+        if (hasDest) h += `<label><input type="checkbox" id="bk-dest" checked> <span><b>${TH('backup.in.destinations', { n: rd.destinations.length })}</b><small>${TH('backup.in.destinations.note')}${rd.do_not_disturb ? '. ' + TH('backup.in.destinations.dnd') : ''}</small></span></label>`;
         if (pl) {
             const all = (pl.plugins || []).concat((pl.harnesses || []).filter(x => x.held));
             const ups = (pl.plugins || []).filter(x => x.uploaded).map(x => x.name).concat((pl.harnesses || []).filter(x => x.custom).map(x => x.name));
@@ -3093,7 +3136,7 @@ window.Restore = {
                 <td class="nt-c nt-col-push" data-st="c:${id}"></td>
             </tr>`;
         }).join('') + (customsKept().length < max
-            ? '<tr class="nt-add"><td colspan="3"><button type="button" class="btn btn-secondary nt-data-btn" id="nt-add-custom">' + TH('custom.js1.add') + '</button> <button type="button" class="btn btn-secondary nt-data-btn" id="nt-import-custom">' + TH('custom.js1.import') + '</button></td></tr>' : '');
+            ? '<tr class="nt-add"><td colspan="3"><button type="button" class="btn btn-secondary nt-data-btn" id="nt-add-custom">' + TH('custom.js1.add') + '</button> <button type="button" class="btn btn-secondary nt-data-btn" id="nt-import-custom">' + TH('custom.js1.import') + '</button> <span class="bk-status" id="nt-import-said" role="status"></span></td></tr>' : '');
         const rows = el('nt-crows');
         nameRows(rows);
         stFill(rows);
@@ -3107,7 +3150,7 @@ window.Restore = {
             setTimeout(markDirty, 0);
         }; });
         // Import…: a notification file (or a backup), as Restore / Import… on General
-        if (el('nt-import-custom')) el('nt-import-custom').onclick = e => { e.preventDefault(); el('bk-restore').click(); };
+        if (el('nt-import-custom')) el('nt-import-custom').onclick = e => { e.preventDefault(); bkPick(); };
         if (el('nt-add-custom')) el('nt-add-custom').onclick = e => {
             e.preventDefault();
             draft = Object.assign({ _id: ++customSeq, _saved: null, name: '' }, JSON.parse(JSON.stringify(state.meta.custom_default)));
@@ -3396,7 +3439,7 @@ window.Restore = {
             .concat(off.map(m => slots(TH('plug.js1.banner.not_added', { n: m.printers.length }), { printers: shown(m.printers), plugin: esc(m.name) })))
             .concat(screen.length ? [slots(TH('plug.js1.banner.screen', { n: screen.length }), { printers: shown(screen) })] : [])
             .concat(ups.map(u => slots(TH('plug.js1.banner.update'), { name: esc(u.name), version: esc(u.latest) })))
-            .concat(macs.map((m, i) => slots(TH('plug.js1.banner.update'), { name: esc(T('plug.js1.banner.macros', { printer: m.name })), version: 'v' + esc(m.latest) })
+            .concat(macs.map((m, i) => slots(TH('plug.js1.banner.macros'), { printer: esc(m.name), version: 'v' + esc(m.latest) })
                 + ` <a href="#" data-mac="${i}">${TH('plug.js1.banner.go_macros')}</a>`)).join('<br>')
             + (!kinds ? '' : ` <a href="#" id="px-banner-go">${kinds > 1 ? TH('plug.js1.banner.go_tab') : miss.length ? TH('plug.js1.banner.go_install') : (off.length || screen.length) ? TH('plug.js1.banner.go_add') : TH('plug.js1.banner.go_update')}</a>`);
         el('px-banner-text').querySelectorAll('[data-mac]').forEach(a => {
@@ -3577,6 +3620,7 @@ window.Restore = {
         if (k === 'about') abResources();
         // (these two after the whole script: the page may open at them)
         if (k === 'history') setTimeout(() => hiLoad(), 0);
+        if (k === 'dnd') setTimeout(() => dnRender(), 0);
         if (k === 'backup') setTimeout(() => hkLoad(), 0);
         document.querySelectorAll('.tb-tab[data-tab]').forEach(b => {
             const on = b.dataset.tab === k && (k !== 'dest' || b.dataset.dest === curId);
@@ -3660,7 +3704,7 @@ window.Restore = {
         // Plugins are global: under Pushraker, not under a printer; so are
         // the destinations (every printer sends to them)
         const destAcc = el('ds-acc');
-        const pkAcc = el('pk-acc'), bkTab = pkAcc.querySelector('[data-tab="backup"]'), abTab = pkAcc.querySelector('[data-tab="about"]'), hiTab = pkAcc.querySelector('[data-tab="history"]');
+        const pkAcc = el('pk-acc'), bkTab = pkAcc.querySelector('[data-tab="backup"]'), abTab = pkAcc.querySelector('[data-tab="about"]'), hiTab = pkAcc.querySelector('[data-tab="history"]'), dnTab = pkAcc.querySelector('[data-tab="dnd"]');
         const tabs = [...navin.querySelectorAll('.tb-tab')].filter(t => !pkAcc.contains(t) && !destAcc.contains(t));
         navin.textContent = '';
         // Pushraker: an accordion like the printers' (Printers, Plugins:
@@ -3685,7 +3729,7 @@ window.Restore = {
         };
         // General (address, port, password, backup and reset) first; a new
         // install still opens on Printers
-        pbody.append(bkTab, saTab(T('nav.js1.printers_tab'), 'printers', '/'), saTab(T('nav.js1.plugins_tab'), 'hm-plugins', '/#plugins'), saTab('Tailscale', 'hm-tailscale', '/#tailscale'), hiTab, abTab);
+        pbody.append(bkTab, saTab(T('nav.js1.printers_tab'), 'printers', '/'), saTab(T('nav.js1.plugins_tab'), 'hm-plugins', '/#plugins'), saTab('Tailscale', 'hm-tailscale', '/#tailscale'), dnTab, hiTab, abTab);
         pacc.append(phead, pbody);
         if (/^#(backup|printers|plugins|tailscale)$/.test(location.hash)) pacc.classList.add('open');
         navin.append(pacc);
@@ -4450,7 +4494,7 @@ window.Restore = {
         if (first === 'plugins') loadPlugins();
         // Opened on one of Pushraker's tabs (standalone): its accordion
         // open, the printers' closed
-        if (['backup', 'printers', 'hm-plugins', 'hm-tailscale', 'history', 'about'].includes(first) && window.PUSHRAKER_PRINTERS) {
+        if (['backup', 'printers', 'hm-plugins', 'hm-tailscale', 'dnd', 'history', 'about'].includes(first) && window.PUSHRAKER_PRINTERS) {
             document.querySelectorAll('#tb-navin > .tb-acc').forEach(a => {
                 if (a.querySelector('.tb-pstat')) a.classList.remove('open');
                 else if (a.querySelector('.tb-tab[data-tab="printers"], .tb-tab[href="/"]')) a.classList.add('open');
@@ -5029,10 +5073,10 @@ window.Restore = {
             if (editing.repeat === 'minutes' && !minutesOk(editing.repeat_minutes)) add('repeat_minutes', TH('edit.js1.err.minutes'));
             // State: what the condition is now (empty: never true)
             const st = !editing.when.trim() ? false : r && typeof r.when_now === 'boolean' ? r.when_now : null;
-            el('pr-now').innerHTML = st === null ? '' : slots(TH('edit.js1.state'), { value: `<b class="${st ? 'yes' : 'no'}">${st ? TH('edit.js1.state_true') : TH('edit.js1.state_false')}</b>` })
+            el('pr-now').innerHTML = st === null ? '' : '<span>' + slots(TH('edit.js1.state'), { value: `<b class="${st ? 'yes' : 'no'}">${st ? TH('edit.js1.state_true') : TH('edit.js1.state_false')}</b>` }) + '</span>'
                 // Each "for 3 minutes" in it: whether that is counting
-                + (r && r.holds || []).map(h => '<br>⏱️ ' + slots(h.done ? TH('edit.js1.hold.done') : !h.now ? TH('edit.js1.hold.no')
-                    : h.so_far ? TH('edit.js1.hold.so_far') : TH('edit.js1.hold.new'), { time: esc(h.time), so_far: esc(h.so_far) })).join('');
+                + (r && r.holds || []).map(h => '<span>⏱️ ' + slots(h.done ? TH('edit.js1.hold.done') : !h.now ? TH('edit.js1.hold.no')
+                    : h.so_far ? TH('edit.js1.hold.so_far') : TH('edit.js1.hold.new'), { time: esc(h.time), so_far: esc(h.so_far) }) + '</span>').join('');
         }
         previewError = msgs.length ? msgs.join(' ') : null;
         previewMsgs = msgs;
@@ -7354,7 +7398,6 @@ window.Restore = {
         if (k === 'push' && t.secret) o.secret = t.secret;
         if (k === 'email' && t.email_password) o.email_password = t.email_password;
         if (k === 'webhook' && t.webhook_url) o.webhook_url = t.webhook_url;
-        o.do_not_disturb = d.do_not_disturb || '';
         return o;
     }
     // The form from a destination (sets values only: no events)
@@ -7368,7 +7411,8 @@ window.Restore = {
         el('ds-name').value = d.name || '';
         // On wherever a notification sends to it (each printer's own)
         el('ds-enabled').checked = true;
-        el('ds-push').hidden = k !== 'push';
+        // (a push service's limits: email and a webhook have none)
+        el('ds-push').hidden = el('ds-type-warn').hidden = k !== 'push';
         el('ds-email').hidden = k !== 'email';
         el('ds-webhook').hidden = k !== 'webhook';
         el('nt-push-enabled').checked = k === 'push';
@@ -7436,7 +7480,7 @@ window.Restore = {
         updatePublicWarning();
         markChanged();
         dpRender();
-        dnRender();
+        dnHere();
     }
     // The form back into the open destination
     function storeDest() {
@@ -7470,7 +7514,7 @@ window.Restore = {
             webhook_url: k === 'webhook' ? v('nt-wh-url') : ''
         };
         el('ds-heading').textContent = d.name || defaultDestName(d.type);
-        dnNames();
+        dnHere();
         dpNudge();
     }
     // The Destinations tabs: one each (a green dot when set up and on),
@@ -7539,6 +7583,7 @@ window.Restore = {
             }
         });
         have.forEach(b => b.remove());
+        moonDraw();
         add.disabled = dests.length >= ((state.meta && state.meta.max_destinations) || 20);
         destBadRender();
         navWhere();
@@ -7667,26 +7712,44 @@ window.Restore = {
     };
     el('ds-test').onclick = () => test(curId);
 
-    // ---- Do not disturb: a destination's own times ---------------------------
-    // d.do_not_disturb is its rules as the settings file has them:
-    // "mon,tue 22:00-07:00 lower,faults; sat 00:00-24:00 off" (settings.py:
-    // DND_KEY). Each rule: the days it starts on, from and to, and what it
-    // does: the priority one step lower, only faults and errors (both can
-    // be ticked), or the destination disabled (then the other two aren't)
+    // ---- Do not disturb: one list for the whole of Pushraker -----------------
+    // Its lines as the settings file has them (settings.py: DND_KEY):
+    // "mon,tue 22:00-07:00 lower,by2,faults to=* on=*",
+    // "sat 00:00-24:00 off to=d1+d2 on=voron+@pushraker". Each: the days it
+    // starts on, from and to, what it does (the priority lowered by so many
+    // steps and only faults and errors, both can be ticked; or nothing
+    // sent, then the other two aren't), and what it applies to: dests and
+    // printers, ids (null: all, also the ones added later). Saved on its
+    // own with Save & Apply, not with a printer (dnChanged)
     const DN_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
     const DN_WHAT = ['lower', 'faults', 'off'];
-    function dnParse(text) {
-        return String(text || '').split(';').map(part => {
-            const m = /^(\S+)\s+(\d\d:\d\d)-(\d\d:\d\d)(?:\s+(\S+))?$/.exec(part.trim());
-            if (!m) return null;
-            const what = (m[4] || '').split(',');
-            // (a time box has no 24:00: until midnight is until 00:00, the next day)
-            if (m[3] === '24:00' && m[2] !== '00:00') m[3] = '00:00';
-            return { days: DN_DAYS.filter(x => m[1].split(',').includes(x)), from: m[2], to: m[3],
-                lower: what.includes('lower'), faults: what.includes('faults'), off: what.includes('off') };
-        }).filter(Boolean);
+    const DN_OWN = '@pushraker';
+    const DN_STEPS = 4;     // from max to min
+    const dnBy = n => Math.max(1, Math.min(DN_STEPS, Math.round(Number(n)) || 1));
+    const dnIds = v => !v || v === '*' ? null : v === '-' ? [] : v.split('+');
+    function dnParse(line) {
+        const m = /^(\S+) (\d\d:\d\d)-(\d\d:\d\d)(?: ((?!to=|on=)\S+))?(?: to=(\S+))?(?: on=(\S+))?$/.exec(line);
+        if (!m) return { bad: line };       // (typed into the file with a mistake)
+        const what = (m[4] || '').split(',');
+        // (a time box has no 24:00: until midnight is until 00:00, the next day)
+        if (m[3] === '24:00' && m[2] !== '00:00') m[3] = '00:00';
+        return { days: DN_DAYS.filter(x => m[1].split(',').includes(x)), from: m[2], to: m[3],
+            lower: what.includes('lower'), by: dnBy((/(?:^|,)by(\d)(?=,|$)/.exec(m[4] || '') || [])[1] || 1), faults: what.includes('faults'), off: what.includes('off'),
+            dests: dnIds(m[5]), printers: dnIds(m[6]) };
     }
-    const dnText = rules => rules.map(r => `${DN_DAYS.filter(x => r.days.includes(x)).join(',') || 'none'} ${r.from}-${r.to} ${DN_WHAT.filter(w => r[w]).join(',')}`.trim()).join('; ');
+    const dnLine = r => r.bad !== undefined ? r.bad : [DN_DAYS.filter(x => r.days.includes(x)).join(',') || 'none', `${r.from}-${r.to}`,
+        DN_WHAT.filter(w => r[w]).map(w => w === 'lower' && r.by > 1 ? `lower,by${r.by}` : w).join(','),
+        ...[['to', r.dests], ['on', r.printers]].map(([k, v]) => `${k}=${v ? v.join('+') || '-' : '*'}`)].filter(Boolean).join(' ');
+    let dnRules = [], dnSaved = null;
+    const dnTimes = () => dnRules.map(dnLine);
+    const dnChanged = () => dnSaved !== null && JSON.stringify(dnTimes()) !== dnSaved;
+    // As stored (null: as they were read last, a Discard)
+    function dnLoad(times) {
+        if (times) dnSaved = JSON.stringify(times.map(dnParse).map(dnLine));
+        dnRules = JSON.parse(dnSaved || '[]').map(dnParse);
+        if (document.querySelector('.tb-tab.on[data-tab="dnd"]')) dnRender();
+        dnHere();
+    }
     // The week as this browser's region starts it (Sunday or Monday...)
     const dnWeek = (() => {
         let first = 1;
@@ -7695,38 +7758,147 @@ window.Restore = {
     })();
     const dnDayName = x => ({ mon: T('dnd.js.day.mon'), tue: T('dnd.js.day.tue'), wed: T('dnd.js.day.wed'), thu: T('dnd.js.day.thu'),
         fri: T('dnd.js.day.fri'), sat: T('dnd.js.day.sat'), sun: T('dnd.js.day.sun') })[x];
-    let dnMax = 10;
-    // "Disable "<name>"": the name as it is typed
-    function dnNames() {
-        const d = curDest();
-        if (!d) return;
-        document.querySelectorAll('#dn-rules .dn-off-name').forEach(n => { n.textContent = T('dnd.js.off', { destination: d.name || defaultDestName(d.type) }); });
+    let dnMax = 8;
+    const dnPrinters = () => window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(p => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name))
+        : [{ id: 'printer', name: (state && state.name) || '' }];
+    const dnDests = () => dests.filter(d => !d._removed).map(d => ({ id: d.id, name: d.name || defaultDestName(d.type) }));
+    // Why these times do nothing ('' when they do something)
+    function dnIdle(r) {
+        const ps = dnPrinters().map(p => p.id).concat(DN_OWN), ds = dnDests().map(d => d.id);
+        return !r.days.length ? T('dnd.js.nodays') : !DN_WHAT.some(w => r[w]) ? T('dnd.js.nowhat')
+            : r.dests && !r.dests.some(x => ds.includes(x)) ? T('dnd.js.nodests')
+            : r.printers && !r.printers.some(x => ps.includes(x)) ? T('dnd.js.noprinters') : '';
+    }
+    const dnClock = t => new Date(2000, 0, 1, ...t.split(':').map(Number)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    // On a destination's tab: when it is quiet, with the way there
+    function dnHere() {
+        const d = curDest(), box = el('ds-dnd');
+        if (!box) return;
+        const on = d ? dnRules.filter(r => r.bad === undefined && !dnIdle(r) && (!r.dests || r.dests.includes(d.id))) : [];
+        box.hidden = !on.length;
+        if (!on.length) return;
+        const said = [...new Set(on.map(r => {
+            const time = r.from === '00:00' && r.to === '24:00' ? T('dnd.js.allday') : T('dnd.js.range', { from: dnClock(r.from), to: dnClock(r.to) });
+            return r.days.length === 7 ? time : T('dnd.js.on_days', { days: dnWeek.filter(x => r.days.includes(x)).map(dnDayName).join(' '), time });
+        }))].join(', ');
+        box.innerHTML = slots(TH('dnd.js.here'), { times: `<a href="#">${esc(said)}</a>` });
+        box.querySelector('a').onclick = e => { e.preventDefault(); dnOpen(); };
+    }
+    // "Applies to": the destinations, and whose notifications. While All is
+    // ticked the others are too, greyed; cleared, they can be chosen
+    function dnWho(r, box, put) {
+        const ps = dnPrinters();
+        const own = { id: DN_OWN, name: 'Pushraker', tip: T('dnd.js.own.tip') };
+        const list = (key, title, all, items) => `<div><small>${title}</small><label><input type="checkbox" data-all="${key}"${r[key] ? '' : ' checked'}> ${all}</label>`
+            + items.map(x => `<label${r[key] ? '' : ' class="dn-grey"'}><input type="checkbox" data-of="${key}" value="${esc(x.id)}"${!r[key] || r[key].includes(x.id) ? ' checked' : ''}${r[key] ? '' : ' disabled'}> <span>${esc(x.name)}</span>${x.tip ? infoButton(x.tip) : ''}</label>`).join('') + '</div>';
+        // One printer: only whether Pushraker's own notifications are in it
+        const one = ps.length === 1 && (!r.printers || r.printers.join() === ps[0].id);
+        box.innerHTML = `<b>${TH('dnd.js.applies')}</b>` + list('dests', TH('dnd.js.dests'), TH('dnd.js.dests.all'), dnDests())
+            + (one ? `<div><small>${TH('dnd.js.also')}</small><label><input type="checkbox" class="dn-own"${r.printers ? '' : ' checked'}> <span>${TH('dnd.js.own')}</span>${infoButton(own.tip)}</label></div>`
+                : list('printers', TH('dnd.js.printers'), TH('dnd.js.printers.all'), ps.concat(own)));
+        const again = () => { dnWho(r, box, put); put(); };
+        box.querySelectorAll('[data-all]').forEach(c => c.onchange = () => {
+            const key = c.dataset.all;
+            r[key] = c.checked ? null : [...box.querySelectorAll(`[data-of="${key}"]`)].map(x => x.value);
+            again();
+            const back = box.querySelector(`[data-all="${key}"]`);
+            if (back) back.focus();
+        });
+        box.querySelectorAll('[data-of]').forEach(c => c.onchange = () => {
+            const key = c.dataset.of;
+            // (one the page doesn't show, being removed, stays in it)
+            r[key] = r[key].filter(x => x !== c.value).concat(c.checked ? c.value : []);
+            put();
+        });
+        const o = box.querySelector('.dn-own');
+        if (o) o.onchange = () => { r.printers = o.checked ? null : [ps[0].id]; put(); };
+        wireTips(box);
+    }
+    // The moons: what the times as saved apply to now, by Pushraker's
+    // clock. Asked again as each minute begins, while the page is seen
+    let moons = { dests: {}, printers: {} }, moonTimer = null;
+    async function moonLoad() {
+        clearTimeout(moonTimer);
+        let wait = 60;
+        if (!document.hidden) try {
+            moons = await api('/server/pushraker/do_not_disturb');
+            wait = 61 - (moons.second || 0);
+            moonDraw();
+        } catch (e) { /* as they were, until it answers again */ }
+        clearTimeout(moonTimer);
+        moonTimer = setTimeout(moonLoad, wait * 1000);
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && state) moonLoad(); });
+    function moonDraw() {
+        const heads = window.PUSHRAKER_PRINTER ? [...document.querySelectorAll('#tb-navin [data-printer-dot]')].map(h => [h, moons.printers[h.dataset.printerDot]])
+            : [[el('me-head'), moons.printers.printer]];
+        heads.concat([...el('ds-body').querySelectorAll('[data-dest]')].map(b => [b, moons.dests[b.dataset.dest]])).forEach(([line, on]) => {
+            if (!line) return;
+            let m = line._moon;
+            line.classList.toggle('has-moon', !!on);
+            if (!on) { if (m) m.remove(); line._moon = null; return; }
+            if (!m) {
+                m = line._moon = document.createElement('span');
+                m.className = 'tb-moon';
+                m.innerHTML = '<button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.2A9 9 0 1 1 10.8 3a7.2 7.2 0 0 0 10.2 10.2z"/></svg></button>';
+                m.firstChild.onclick = e => { e.preventDefault(); e.stopPropagation(); navOpen(false); dnOpen(); };
+            }
+            if (line.nextSibling !== m) line.after(m);
+            const said = !on.time ? T('dnd.js.now') : T('dnd.js.until', { time: (on.day === null ? '' : dnDayName(DN_DAYS[on.day]) + ' ') + dnClock(on.time) });
+            m.firstChild.title = said;
+            m.firstChild.setAttribute('aria-label', said);
+        });
+        // (a line that went: its moon too)
+        document.querySelectorAll('#tb-navin .tb-moon').forEach(m => { if (!m.previousSibling || m.previousSibling._moon !== m) m.remove(); });
+        moonPlace();
+    }
+    // Right after the name (the end of its last line), wherever that is
+    function moonPlace() {
+        document.querySelectorAll('#tb-navin .tb-moon').forEach(m => {
+            const line = m.previousSibling, words = document.createRange();
+            if (!line || !line.firstChild || !line.offsetParent) return;
+            words.selectNodeContents(line);
+            const at = [...words.getClientRects()].pop(), box = m.getBoundingClientRect();
+            if (!at) return;
+            const b = m.firstChild;
+            b.style.left = (RTL ? at.left - 28 : at.right + 2) - box.left + 'px';
+            b.style.top = at.top + at.height / 2 - 13 - box.top + 'px';
+        });
+    }
+    new ResizeObserver(moonPlace).observe(el('tb-navin'));
+    function dnOpen() {
+        document.querySelector('.tb-tab[data-tab="dnd"]').closest('.tb-acc').classList.add('open');
+        showTab('dnd');
     }
     function dnRender() {
-        const d = curDest(), box = el('dn-rules');
-        if (!d || !box) return;
-        const rules = dnParse(d.do_not_disturb);
-        const put = () => { d.do_not_disturb = dnText(rules); markDirty(); };
+        const box = el('dn-rules'), rules = dnRules;
         box.replaceChildren(...rules.map((r, i) => {
             const div = document.createElement('div');
             div.className = 'dn-rule';
+            const x = `<button type="button" class="dn-x" aria-label="${TH('dnd.js.remove')}" title="${TH('dnd.js.remove')}">✕</button>`;
+            const q = sel => div.querySelector(sel);
+            const gone = () => { rules.splice(i, 1); markDirty(); dnRender(); };
+            if (r.bad !== undefined) {
+                div.innerHTML = `<div class="dn-bad">${TH('dnd.js.unread', { rule: r.bad })}</div>` + x;
+                q('.dn-x').onclick = gone;
+                return div;
+            }
             const all = r.from === '00:00' && r.to === '24:00';
             div.innerHTML = `<div class="dn-days" role="group" aria-label="${TH('dnd.js.days')}">`
                 + dnWeek.map(x => `<button type="button" class="dn-day${r.days.includes(x) ? ' on' : ''}" data-day="${x}" aria-pressed="${r.days.includes(x)}">${esc(dnDayName(x))}</button>`).join('') + '</div>'
-                + `<button type="button" class="dn-x" aria-label="${TH('dnd.js.remove')}" title="${TH('dnd.js.remove')}">✕</button>`
+                + x
                 + `<div class="dn-time"><label><input type="checkbox" class="dn-all"${all ? ' checked' : ''}> ${TH('dnd.js.allday')}</label>`
-                + `<span class="dn-span"${all ? ' hidden' : ''}><label>${TH('dnd.js.from')} <input type="time" class="nt-input dn-from" value="${all ? '22:00' : esc(r.from)}" required></label>`
-                + `<label>${TH('dnd.js.to')} <input type="time" class="nt-input dn-to" value="${all ? '07:00' : esc(r.to)}" required></label></span>`
+                + `<label class="dn-grey-with">${TH('dnd.js.from')} <input type="time" class="nt-input dn-from" value="${all ? '22:00' : esc(r.from)}" required></label>`
+                + `<label class="dn-grey-with">${TH('dnd.js.to')} <input type="time" class="nt-input dn-to" value="${all ? '07:00' : esc(r.to)}" required></label>`
                 + `<span class="dn-next"></span></div>`
-                + `<div class="dn-what"><label><input type="checkbox" data-what="lower"> ${TH('dnd.js.lower')}${infoButton(T('dnd.js.lower.tip'))}</label>`
-                + `<label><input type="checkbox" data-what="faults"> ${TH('dnd.js.faults')}${infoButton(T('dnd.js.faults.tip'))}</label>`
-                + `<label><input type="checkbox" data-what="off"> <span class="dn-off-name"></span></label></div><div class="dn-idle"></div>`;
-            const q = sel => div.querySelector(sel);
-            // These times do nothing: why
-            const idle = () => { q('.dn-idle').textContent = !r.days.length ? T('dnd.js.nodays') : DN_WHAT.some(w => r[w]) ? '' : T('dnd.js.nowhat'); };
-            // (Disable unticked: what it had unticked is ticked again)
+                + `<div class="dn-what"><label><input type="checkbox" data-what="lower"> <span class="dn-lower">${slots(TH('dnd.js.lower'), { steps: `<input type="number" class="nt-input dn-by" min="1" max="${DN_STEPS}" step="1" inputmode="numeric" value="${r.by}" aria-label="${TH('dnd.js.lower.steps')}">` })}</span>${infoButton(T('dnd.js.lower.tip'))}</label>`
+                + `<div class="dn-faults"><label><input type="checkbox" data-what="faults"> ${TH('dnd.js.faults')}${infoButton(T('dnd.js.faults.tip'))}</label><span class="dn-max" hidden>${TH('dnd.js.faults.max')}</span></div>`
+                + `<label><input type="checkbox" data-what="off"> ${TH('dnd.js.nothing')}</label></div><div class="dn-who"></div><div class="dn-idle"></div>`;
+            const idle = () => { q('.dn-idle').textContent = dnIdle(r); };
+            const put = () => { idle(); markDirty(); };
+            // (Send nothing unticked: what it had unticked is ticked again)
             let before = { lower: r.lower || !r.faults, faults: r.faults };
-            // What it does: Disable unticks and greys the other two
+            // What it does: Send nothing unticks and greys the other two
             const what = () => {
                 div.querySelectorAll('[data-what]').forEach(c => {
                     const grey = r.off && c.dataset.what !== 'off';
@@ -7734,11 +7906,14 @@ window.Restore = {
                     c.disabled = grey;
                     c.closest('label').classList.toggle('dn-grey', grey);
                 });
+                q('.dn-by').disabled = !r.lower;
+                q('.dn-max').hidden = !r.faults;
                 idle();
             };
             const times = () => {
                 const on = q('.dn-all').checked;
-                div.querySelectorAll('.dn-span').forEach(n => { n.hidden = on; });
+                q('.dn-time').classList.toggle('dn-allday', on);
+                q('.dn-from').disabled = q('.dn-to').disabled = on;
                 if (on) { r.from = '00:00'; r.to = '24:00'; }
                 else {
                     // (a box emptied: as it was)
@@ -7747,7 +7922,7 @@ window.Restore = {
                     r.from = q('.dn-from').value; r.to = q('.dn-to').value;
                 }
                 // (ending at or before its start: it runs into the next day)
-                q('.dn-next').textContent = !on && r.to <= r.from ? T('dnd.js.nextday') : '';
+                q('.dn-next').textContent = q('.dn-to').value <= q('.dn-from').value ? T('dnd.js.nextday') : '';
             };
             what(); times();
             div.querySelectorAll('.dn-day').forEach(b => b.onclick = () => {
@@ -7765,22 +7940,23 @@ window.Restore = {
                 } else if (c.dataset.what === 'off') Object.assign(r, before);
                 what(); put();
             });
-            q('.dn-x').onclick = () => { rules.splice(i, 1); put(); dnRender(); };
+            // (as it is typed; one that can't be, as it was or the nearest)
+            q('.dn-by').oninput = () => { if (/^[1-4]$/.test(q('.dn-by').value)) { r.by = +q('.dn-by').value; put(); } };
+            q('.dn-by').onchange = () => { if (q('.dn-by').value) r.by = dnBy(q('.dn-by').value); q('.dn-by').value = r.by; put(); };
+            q('.dn-x').onclick = gone;
+            dnWho(r, q('.dn-who'), put);
             return div;
         }));
-        el('dn-add').disabled = rules.length >= dnMax;
-        dnNames();
+        el('dn-add').hidden = rules.length >= dnMax;
         wireTips(box);
+        dnHere();
     }
     el('dn-add').onclick = () => {
-        const d = curDest();
-        if (!d) return;
         // Every night, the priority lowered: the mildest, to change from
-        d.do_not_disturb = dnText(dnParse(d.do_not_disturb).concat({ days: [...DN_DAYS], from: '22:00', to: '07:00', lower: true, faults: false, off: false }));
+        dnRules.push({ days: [...DN_DAYS], from: '22:00', to: '07:00', lower: true, by: 1, faults: false, off: false, dests: null, printers: null });
         markDirty();
         dnRender();
-        const last = el('dn-rules').lastElementChild;
-        if (last) last.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        el('dn-rules').lastElementChild.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
 
     // ---- a new destination's notifications -----------------------------------
@@ -7946,7 +8122,13 @@ window.Restore = {
         dests = (data.destinations || []).map(d => Object.assign({}, d, { _orig: d._orig || Object.assign({}, d) }));
         if (!dests.some(d => d.id === curId)) curId = dests.length ? dests[0].id : '';
         el('ds-type').innerHTML = '<option value="" disabled>' + TH('dest.js2.type.choose') + '</option>'
-            + (data.meta.dest_types || []).map(t => `<option value="${esc(t.type)}">${esc(t.label)}</option>`).join('');
+            // (in the server's order: the popular ones, the rest)
+            + [[true, TH('dest.js2.type.popular')], [false, TH('dest.js2.type.more')]].map(([popular, label]) => `<optgroup label="${label}">`
+                + (data.meta.dest_types || []).filter(t => !!t.popular === popular).map(t => `<option value="${esc(t.type)}">${esc(t.label)}</option>`).join('') + '</optgroup>').join('');
+        dnMax = data.meta.dnd_max || dnMax;
+        // (a page kept from before, or one with unsaved times: as they are)
+        if (!data._opened && !dnChanged()) dnLoad(data.do_not_disturb || []);
+        if (!data._opened) moonLoad();
         // (the form goes by this one, never seen)
         Object.keys(data.meta.services || {}).forEach(t => { if (![...el('nt-provider').options].some(o => o.value === t)) el('nt-provider').add(new Option(t, t)); });
         el('nt-name').value = data.name;
@@ -8882,7 +9064,7 @@ window.Restore = {
         // A destination added now: every printer's page read first (its
         // notifications are ticked on each: destDefaults)
         if (window.PUSHRAKER_PRINTER && dests.some(d => !d._orig && !d._removed && d.type)) await othersBusy;
-        const dbg = dbgChanged(), pf = pfChanged(), upa = upAutoChanged(), hk = hkChanged(), uni = uniChanged();
+        const dbg = dbgChanged(), pf = pfChanged(), upa = upAutoChanged(), hk = hkChanged(), uni = uniChanged(), dn = dnChanged() ? dnTimes() : null;
         if (hk && hkBad()) { showError(T('save.js2.outlined')); el(el('hk-keep').classList.contains('nt-bad') ? 'hk-keep' : 'hk-mb').focus(); return; }
         const uniBody = uni ? uniPayload() : null;
         let payload;
@@ -8940,7 +9122,7 @@ window.Restore = {
             if (gone.has(id) || ctxs[id] || JSON.stringify(o.page) === o.saved) continue;
             jobs.push({ id, payload: Object.assign({}, o.page, { destinations: payload.destinations }), queued: [], opened: openedFor(o.opened) });
         }
-        if (!home && !jobs.length && !dbg && !upa && !pf && !hk && !uni) { el('pr-status').textContent = T('save.js2.nothing'); return; }
+        if (!home && !jobs.length && !dbg && !upa && !pf && !hk && !uni && !dn) { el('pr-status').textContent = T('save.js2.nothing'); return; }
         // Not ready (a Pushraker setting that can't be used): why, right of
         // Save & Apply
         if (home && !await H.ready(notReady, true)) return;
@@ -9122,6 +9304,18 @@ window.Restore = {
                 else { savedUni = JSON.stringify(uniPayload()); lines.push(T('save.js2.system.reload')); }
             } catch (e) { ok = false; lines.push('!! ' + T('save.js2.system.failed', { error: e.message })); }
         }
+        // (after the destinations: one added now is there to apply to. Not
+        // with one that couldn't be saved: it would go out of the list)
+        if (dn && destTouched && !destsStored) { ok = false; lines.push('!! ' + T('save.js2.dnd.waits')); }
+        else if (dn) {
+            try {
+                const kept = (await api('/server/pushraker/do_not_disturb', 'POST', { times: dn })).times;
+                state.do_not_disturb = savedState.do_not_disturb = kept;
+                dnLoad(kept);
+                moonLoad();
+                lines.push('++ ' + T('save.js2.dnd.saved'));
+            } catch (e) { ok = false; lines.push('!! ' + T('save.js2.dnd.failed', { error: e.message })); }
+        }
         if (hk) {
             try {
                 hkShow(await api('/server/pushraker/history', 'POST', { action: 'keep', keep: hkNum('hk-keep'), mb: hkNum('hk-keep') ? hkNum('hk-mb') : (hkMbSaved || 5) }), true);
@@ -9302,8 +9496,8 @@ window.Restore = {
                     // page was open, or made on this destination's
                     // Printers table, such as its topic)
                     const theirs = (ctxs[p.id] && ctxs[p.id].page) || (others[p.id] && others[p.id].page) || {};
-                    const body = mine ? payload : Object.assign({}, theirs,
-                        { destinations: payload.destinations, dest: only });
+                    const body = mine ? Object.assign({}, payload, { do_not_disturb: dnTimes() }) : Object.assign({}, theirs,
+                        { destinations: payload.destinations, dest: only, do_not_disturb: dnTimes() });
                     lines.push(`— ${printerName(p.id)} —`);
                     try {
                         const r = await apiAt(p.id, '/server/pushraker/test', 'POST', body);
@@ -9312,7 +9506,7 @@ window.Restore = {
                     } catch (e) { lines.push('!! ' + e.message); okAll = false; }
                 }
                 data = { lines, ok: okAll };
-            } else data = await api('/server/pushraker/test', 'POST', payload);
+            } else data = await api('/server/pushraker/test', 'POST', Object.assign({}, payload, { do_not_disturb: dnTimes() }));
             showConsole(data.lines || []);
             if (data.ok) el('pr-status').textContent = T('dest.js2.test.sent');
             else el('pr-status').innerHTML = failed;
@@ -9397,7 +9591,15 @@ window.Restore = {
     const bkMenu = el('bk-menu');
     let bkHow = '', bkIn = null;
     // bad: what went wrong (red)
-    const bkSay = (t, bad) => { el('bk-status').textContent = t; el('bk-status').classList.toggle('err', !!bad); };
+    // Said where the user is: beside the button on General, beside Import…
+    // on Custom notifications, else by Save & Apply, which every tab has
+    const bkSay = (t, bad) => {
+        const all = [el('bk-status'), el('nt-import-said')].filter(Boolean);
+        const at = all.find(n => n.offsetParent) || el('pr-status');
+        all.forEach(n => { n.textContent = ''; });
+        at.textContent = t;
+        if (at !== el('pr-status')) at.classList.toggle('err', !!bad);
+    };
     const BK_SA = Array.isArray(window.PUSHRAKER_PRINTERS);
     const bkMe = () => BK_SA ? window.PUSHRAKER_PRINTER : '';
     const bkPrinters = () => BK_SA
@@ -9591,16 +9793,19 @@ window.Restore = {
         go.textContent = bkHow === 'download' ? T('backup.js2.going.download') : T('backup.js2.going.send');
         try {
             const printers = [];
-            let dests;
+            let dests, times = [];
             // Without the destinations, nothing about them goes in: not
             // which ones a notification goes to, nor topics or recipients
             const withDests = w.dest;
             for (const id of w.ids) {
                 const r = await bkApi(id, { how: 'export', parts: w.per[id], assignments: w.dest, destinations: withDests && dests === undefined });
                 printers.push(r.printer);
-                if (r.destinations) dests = r.destinations;
+                if (r.destinations) { dests = r.destinations; times = r.do_not_disturb; }
             }
-            if (withDests && dests === undefined) dests = (await bkApi(bkMe(), { how: 'export', parts: [], destinations: true })).destinations;
+            if (withDests && dests === undefined) {
+                const r = await bkApi(bkMe(), { how: 'export', parts: [], destinations: true });
+                dests = r.destinations; times = r.do_not_disturb;
+            }
             const own = await bkOwnGather(w);
             // Where each printer is, for a restore to add it back
             printers.forEach((pr, n) => {
@@ -9609,6 +9814,7 @@ window.Restore = {
                 else if (state && state.meta && state.meta.own_ip) pr.address = state.meta.own_ip;
             });
             const data = await bkApi(bkMe(), { how: 'bundle', printers, destinations: withDests ? dests : null, pushraker: own,
+                do_not_disturb: { times, printers: Object.fromEntries(dnPrinters().map(p => [p.id, p.name])) },
                 via: bkHow, to: bkHow === 'email' ? el('bk-to').value.trim() : '' });
             if (bkHow === 'download') {
                 const url = URL.createObjectURL(new Blob([JSON.stringify(data.backup, null, 2)], { type: 'application/json' }));
@@ -10228,11 +10434,13 @@ window.Restore = {
         el('rs-modal').classList.remove('open');
         bkDone(T('reset.js2.complete'), lines, go);
     };
-    el('bk-restore').onclick = () => {
-        // (said before a file is picked and its choices made, not after)
-        if (dirtyPrinters().length) { bkSay(T('backup.js2.unsaved'), true); return; }
-        if (state) { el('bk-file').value = ''; el('bk-file').click(); }
-    };
+    function bkPick() {
+        if (!state) return;
+        bkSay('');
+        el('bk-file').value = '';
+        el('bk-file').click();
+    }
+    el('bk-restore').onclick = bkPick;
     el('bk-file').onchange = async () => {
         const f = el('bk-file').files[0];
         if (!f) return;
@@ -10296,6 +10504,9 @@ window.Restore = {
             bkSay(T('backup.js2.cant.what', { file: f.name }), true);
             return;
         }
+        // (a restore reloads the page; a notification above goes in beside
+        // what is unsaved. Said before the choices are made, not after)
+        if (dirtyPrinters().length) { bkSay(T('backup.js2.unsaved'), true); return; }
         let rd;
         try {
             rd = await bkApi(bkMe(), { how: 'read', backup: data });
@@ -10414,6 +10625,17 @@ window.Restore = {
                 const r = await bkApi(t.id, { how: 'apply', printer: p, parts, ids, both: !!want.dest, known: (rd.destinations || []).map(d => ({ id: d.id, name: d.name, type: d.type })) });
                 say('✓ ' + T('backup.js2.say.printer.done', { printer: t.name, parts: parts.map(bkPart).join(', '), from: p.name }), ...(r.notes || []));
             } catch (e) { say('⚠️ ' + T('backup.js2.say.printer.failed', { printer: t.name, error: e.message })); }
+        }
+        // Do not disturb, with the destinations: by the ids they and the
+        // printers have here
+        const dn = want.dest && ids && rd.do_not_disturb;
+        if (dn) {
+            const at = here.filter(h => Object.values(dn.printers || {}).length && bkWas(Object.values(dn.printers), h));
+            const printers = Object.fromEntries(Object.entries(dn.printers || {}).map(([k, n]) => [k, (at.find(h => bkWas([n], h)) || {}).id]).filter(x => x[1]));
+            try {
+                await api('/server/pushraker/do_not_disturb', 'POST', { times: dn.times, dests: ids, printers });
+                say('✓ ' + T('backup.js2.say.dnd'));
+            } catch (e) { say('⚠️ ' + T('backup.js2.say.dnd.failed', { error: e.message })); }
         }
         const own = rd.pushraker || {};
         if (want.own) say(...await bkOwnRestore(own, ids));
@@ -11129,7 +11351,7 @@ window.Restore = {
     function dirtyPrinters() {
         if (!state) return [];
         const page = collect(false), out = [];
-        if ((window.PushrakerHome && window.PushrakerHome.anyChange()) || dbgChanged() || upAutoChanged() || hkChanged() || pfChanged() || uniChanged()) out.push('pushraker');
+        if ((window.PushrakerHome && window.PushrakerHome.anyChange()) || dbgChanged() || upAutoChanged() || hkChanged() || pfChanged() || uniChanged() || dnChanged()) out.push('pushraker');
         if (queued.length > 0 || JSON.stringify(page) !== saved || typedBad()) out.push(window.PUSHRAKER_PRINTER || '');
         for (const [id, c] of Object.entries(ctxs)) {
             if (c.queued.length || JSON.stringify(Object.assign({}, c.page, { destinations: page.destinations })) !== c.saved) out.push(id);
@@ -11200,6 +11422,7 @@ window.Restore = {
         if (upAutoSaved !== null) el('up-auto').checked = upAutoSaved;
         if (hkSaved !== null) { el('hk-keep').value = String(hkSaved); if (hkMbSaved) el('hk-mb').value = String(hkMbSaved); hiOffNote(); hkBad(); el('hk-mb-wrap').style.display = hkSaved === 0 ? 'none' : ''; el('hk-warn').style.display = 'none'; }
         if (pfSaved !== null) el('pf-harness').value = pfSaved;
+        dnLoad(null);
         render(savedState || state);
         // (a field outlined before is as it was saved)
         document.querySelectorAll(LIVE).forEach(i => { if (i.classList.contains('nt-live-bad')) liveCheck(i); });

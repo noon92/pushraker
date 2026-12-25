@@ -734,6 +734,9 @@ SECRET_SCOPES = ("secret_for", "email_password_for")
 DEST_FIELDS = DEST_STRING_FIELDS + ("email_port",) + SECRET_FIELDS \
     + SECRET_SCOPES
 DEST_TYPES = PROVIDERS + ["email", "webhook"]
+# A group of their own at the top of the page's list (dest_types)
+DEST_POPULAR = ("discord", "discord_dm", "email", "homeassistant", "ntfy",
+                "telegram", "webhook")
 DEST_SECTION = "pushraker destination "
 RX_DEST_ID = re.compile(r"[a-z0-9]{1,16}")
 RX_DEST_NAME = re.compile(r"[\w .()@+\-]{1,32}")
@@ -795,21 +798,34 @@ FACTS = ("enabled", "name", "timezone", "browser_timezone", "printer_url",
 # A destination's settings that have a default (the rest are its own facts)
 DEST_FOLLOW = ("auth", "email_port", "email_security")
 
-# Do not disturb, each destination's own (do_not_disturb in its section):
-# rules, "; " between them, each "<days> <from>-<to> <what>":
-#   mon,tue,wed,thu,fri 22:00-07:00 lower,faults; sat 00:00-24:00 off
+# Do not disturb, one list for the whole of Pushraker, kept with the
+# destinations ([pushraker do_not_disturb] in their file). A line each:
+#   1: mon,tue,wed,thu,fri 22:00-07:00 lower,faults to=* on=*
+#   2: sat 00:00-24:00 off to=d1+d2 on=voron+@pushraker
+# to: the destinations it applies to, on: whose notifications (printers'
+# ids; @pushraker: Pushraker's own). *: all of them, also the ones added
+# later; -: none. One removed goes out of the lists, which never become *.
 # days: the days a rule starts on (one that ends at or before its start
-# runs into the next day); what: lower (the priority one step down),
-# faults (only faults and errors), off (nothing is sent). The times are the
+# runs into the next day); what: lower (the priority one step down; with
+# by2, by3 or by4 after it, that many steps), faults (only faults and
+# errors), off (nothing is sent). The steps are a word of their own, so
+# that a Pushraker that doesn't know them reads "lower,by3" as lower: the
+# rule isn't lost there, it lowers by 1. The times are the
 # printer's (time_zone), by the clock on the wall: 22:00 is 22:00 on a day
 # the clock changes too. Nothing held back is sent later.
 DND_KEY = "do_not_disturb"
 DND_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 DND_WHAT = ("lower", "faults", "off")
-DND_MAX = 10
+DND_SECTION = "pushraker do_not_disturb"
+DND_OWN = "@pushraker"      # (no printer's id: slug() in standalone/host.py)
+DND_MAX = 100               # in the file (the page adds up to DND_PAGE_MAX)
+DND_PAGE_MAX = 8
+DND_STEPS = 4               # from max to min
 RX_DND_TIME = re.compile(r"([01]?\d|2[0-4]):([0-5]\d)")
+RX_DND_BY = re.compile(r"(?:^|,)by(\d)(?=,|$)")
 RX_DND_RULE = re.compile(r"(\S+)\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})"
-                         r"(?:\s+(\S+))?")
+                         r"(?:\s+((?!to=|on=)\S+))?"
+                         r"(?:\s+to=(\S+))?(?:\s+on=(\S+))?")
 # "Only faults and errors": the stock notifications that say something
 # went wrong with the printer, its print or Pushraker. A custom or an
 # incoming notification has no kind: one sent at max priority counts
@@ -852,106 +868,264 @@ def _dnd_days(text: str) -> Optional[List[int]]:
     return sorted(out)
 
 
+def _dnd_steps(raw: Any) -> int:
+    """How far a rule lowers the priority: True (as it was before there
+    were steps) is 1; 0: not at all."""
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return int(bool(raw))
+    return max(0, min(DND_STEPS, int(raw)))
+
+
+def _dnd_ids(raw: Any) -> Optional[List[str]]:
+    """to= or on=: None: all; a list: only these."""
+    if raw is None or raw == "*":
+        return None
+    items = raw.split("+") if isinstance(raw, str) else raw
+    if not isinstance(items, list):
+        return []
+    return list(dict.fromkeys(
+        x for x in items if isinstance(x, str)
+        and re.fullmatch(r"@?[\w.-]+", x) and x != "-"))
+
+
+def _dnd_rule(r: Any) -> Optional[Dict[str, Any]]:
+    """One set of times, from its line or as a dict; None: can't be read."""
+    if isinstance(r, str):
+        m = RX_DND_RULE.fullmatch(" ".join(r.split()))
+        if not m:
+            return None
+        does = (m.group(4) or "").lower()
+        if does and not set(does.split(",")) & set(DND_WHAT):
+            return None
+        by = RX_DND_BY.search(does)
+        r = {"days": m.group(1), "from": m.group(2), "to": m.group(3),
+             **{w: True for w in does.split(",") if w in DND_WHAT},
+             "dests": m.group(5), "printers": m.group(6)}
+        if by and r.get("lower"):
+            r["lower"] = max(1, int(by.group(1)))
+    if not isinstance(r, dict):
+        return None
+    days = r.get("days")
+    if isinstance(days, str):
+        days = _dnd_days(days)
+    start, end = _dnd_minutes(r.get("from")), _dnd_minutes(r.get("to"))
+    if not isinstance(days, list) or start is None or end is None or \
+            start == 24 * 60 or not all(
+                isinstance(x, int) and not isinstance(x, bool)
+                and 0 <= x < 7 for x in days):
+        return None
+    off = bool(r.get("off"))
+    return {"days": sorted(set(days)), "from": start, "to": end,
+            "lower": 0 if off else _dnd_steps(r.get("lower")),
+            "faults": bool(r.get("faults")) and not off, "off": off,
+            "dests": _dnd_ids(r.get("dests")),
+            "printers": _dnd_ids(r.get("printers"))}
+
+
 def dnd_rules(raw: Any) -> List[Dict[str, Any]]:
-    """A destination's Do not disturb rules, from its line in the file or
-    from the page (the same text, or a list of rules): [{"days": [0..6,
-    Monday first], "from", "to": minutes of the day, "lower", "faults",
-    "off"}]. A rule that can't be read is left out (then more is sent,
-    never less)."""
-    out: List[Dict[str, Any]] = []
-    if isinstance(raw, str):
-        items: List[Any] = []
-        for part in raw.split(";"):
-            m = RX_DND_RULE.fullmatch(part.strip())
-            if m:
-                items.append({"days": _dnd_days(m.group(1)),
-                              "from": m.group(2), "to": m.group(3),
-                              **{w: True for w in (m.group(4) or "")
-                                 .lower().split(",") if w in DND_WHAT}})
-    else:
-        items = list(raw) if isinstance(raw, list) else []
-    for r in items:
-        if not isinstance(r, dict):
-            continue
-        days = r.get("days")
-        if isinstance(days, str):
-            days = _dnd_days(days)
-        start, end = _dnd_minutes(r.get("from")), _dnd_minutes(r.get("to"))
-        if not isinstance(days, list) or start is None or end is None or \
-                start == 24 * 60 or not all(
-                    isinstance(x, int) and not isinstance(x, bool)
-                    and 0 <= x < 7 for x in days):
-            continue
-        off = bool(r.get("off"))
-        out.append({"days": sorted(set(days)), "from": start, "to": end,
-                    "lower": bool(r.get("lower")) and not off,
-                    "faults": bool(r.get("faults")) and not off,
-                    "off": off})
+    """The sets of times that can be read: [{"days": [0..6, Monday first],
+    "from", "to": minutes of the day, "lower": the steps (0: not lowered),
+    "faults", "off", "dests", "printers": ids (None: all)}]. raw: their
+    lines, or the same as dicts."""
+    return [r for r in map(_dnd_rule, raw if isinstance(raw, list) else [])
+            if r is not None]
+
+
+def dnd_line(r: Dict[str, Any]) -> str:
+    """A set of times (_dnd_rule's) as the file and the page have it."""
+    does = ",".join(w + (f",by{r[w]}" if w == "lower" and r[w] > 1 else "")
+                    for w in DND_WHAT if r[w])
+
+    def ids(xs: Optional[List[str]]) -> str:
+        return "*" if xs is None else "+".join(xs) or "-"
+    return " ".join(x for x in (
+        ",".join(DND_DAYS[d] for d in r["days"]) or "none",
+        f"{_dnd_clock(r['from'])}-{_dnd_clock(r['to'])}", does,
+        f"to={ids(r['dests'])}", f"on={ids(r['printers'])}") if x)
+
+
+def dnd_clean(raw: Any) -> List[str]:
+    """The list as it is stored. A line that can't be read (typed into the
+    file) stays as it is: it does nothing, and the page says so."""
+    out: List[str] = []
+    for x in raw if isinstance(raw, list) else []:
+        r = _dnd_rule(x)
+        if r is not None:
+            out.append(dnd_line(r))
+        elif isinstance(x, str) and x.strip():
+            out.append(" ".join(RX_CONTROL.sub(" ", x).split())[:200])
     return out[:DND_MAX]
 
 
-def dnd_text(raw: Any) -> str:
-    """The rules as the file (and the page) has them."""
-    return "; ".join(
-        f"{','.join(DND_DAYS[x] for x in r['days']) or 'none'} "
-        f"{_dnd_clock(r['from'])}-{_dnd_clock(r['to'])} "
-        f"{','.join(w for w in DND_WHAT if r[w])}".rstrip()
-        for r in dnd_rules(raw))
-
-
-def _dnd_sorted(raw: Any) -> Tuple[Any, List[str]]:
-    """(the rules that can be read, the ones that can't as typed): a time
-    without its minutes, a word that isn't lower, faults or off."""
-    if not isinstance(raw, str):
-        return raw, []
-    good: List[str] = []
-    bad: List[str] = []
-    for part in raw.split(";"):
-        part = " ".join(RX_CONTROL.sub(" ", part).split())
-        m = RX_DND_RULE.fullmatch(part)
-        if part and (not dnd_rules(part) or (m and m.group(4) and not set(
-                m.group(4).lower().split(",")) & set(DND_WHAT))):
-            bad.append(part[:200])
-        elif part:
-            good.append(part)
-    return "; ".join(good), bad[:DND_MAX]
-
-
 def dnd_unread(raw: Any) -> List[str]:
-    """The rules typed into the file that can't be read: they do nothing,
-    and the page says so (component._view)."""
-    return _dnd_sorted(raw)[1]
+    """The lines that can't be read."""
+    return [x for x in raw if _dnd_rule(x) is None] \
+        if isinstance(raw, list) else []
 
 
-def dnd_kept(raw: Any) -> str:
-    """dnd_text, and after it the rules that can't be read: they stay in
-    the file until that destination's rules are changed on the page (it
-    sends only the ones it shows then)."""
-    good, bad = _dnd_sorted(raw)
-    return "; ".join([x for x in [dnd_text(good)] if x] + bad)
+def dnd_only(raw: Any, dests: Any = None, printers: Any = None,
+             gone: Any = None) -> List[str]:
+    """The list without the ids that aren't here any more: dests: the
+    destinations there are; gone: a printer that was removed."""
+    out: List[str] = []
+    for x in dnd_clean(raw):
+        r = _dnd_rule(x)
+        if r is not None:
+            if dests is not None and r["dests"] is not None:
+                r["dests"] = [d for d in r["dests"] if d in dests]
+            if r["printers"] is not None:
+                r["printers"] = [p for p in r["printers"] if p != gone]
+            x = dnd_line(r)
+        out.append(x)
+    return out
 
 
-def dnd_now(raw: Any, when: datetime.datetime) -> Dict[str, bool]:
-    """What a destination's Do not disturb does at a moment (when: in the
-    printer's time zone): {} nothing, else "off", or "lower" and "faults"
-    (every rule that applies, together). By the day and the time the
-    clock shows, so right on a day the clock changes."""
+def dnd_moved(raw: Any, dests: Any, printers: Any) -> List[str]:
+    """A backup's list with the ids here: dests, printers: {its id there:
+    the one here}. One that isn't here goes out of its list."""
+    dests = dests if isinstance(dests, dict) else {}
+    printers = dict(printers if isinstance(printers, dict) else {},
+                    **{DND_OWN: DND_OWN})
+    out: List[str] = []
+    for x in dnd_clean(raw):
+        r = _dnd_rule(x)
+        if r is not None:
+            for key, ids in (("dests", dests), ("printers", printers)):
+                if r[key] is not None:
+                    r[key] = [str(ids[i]) for i in r[key] if ids.get(i)]
+            x = dnd_line(dict(r, dests=_dnd_ids(r["dests"]),
+                              printers=_dnd_ids(r["printers"])))
+        out.append(x)
+    return out
+
+
+def dnd_from_dests(dests: Any) -> List[str]:
+    """From when each destination had its own times (do_not_disturb in its
+    section, "; " between them): each different one once, for the
+    destinations that had it and every printer."""
+    had: Dict[str, List[str]] = {}
+    for d in dests if isinstance(dests, list) else []:
+        raw = d.get(DND_KEY) if isinstance(d, dict) else None
+        for x in raw.split(";") if isinstance(raw, str) else []:
+            for line in dnd_clean([x]):
+                had.setdefault(line, []).append(str(d.get("id")))
+    out: List[str] = []
+    for line, ids in had.items():
+        r = _dnd_rule(line)
+        out.append(line if r is None else dnd_line(dict(
+            r, dests=list(dict.fromkeys(ids)))))
+    return out
+
+
+def dnd_lines(raw: Any) -> List[str]:
+    """[pushraker do_not_disturb], when there are any."""
+    items = dnd_clean(raw)
+    return ["", f"[{DND_SECTION}]",
+            "# <days> <from>-<to> <what> to=<destination ids, joined by +> "
+            "on=<printer ids>",
+            f"# (*: all, -: none, {DND_OWN}: Pushraker's own notifications)"
+            ] + [f"{n}: {x}" for n, x in enumerate(items, 1)] \
+        if items else []
+
+
+def dnd_read(cfg: Any, dests: List[Dict[str, Any]]) -> List[str]:
+    """The list from a settings file, with what its destinations still had
+    of their own (taken out of them)."""
+    out = [plain(v) for k, v in cfg[DND_SECTION].items()] \
+        if cfg.has_section(DND_SECTION) else []
+    out += dnd_from_dests(dests)
+    for d in dests:
+        d.pop(DND_KEY, None)
+    return dnd_clean([x for x in out if x])
+
+
+def dnd_end(raw: Any, when: datetime.datetime, dest: Optional[str],
+            printer: Optional[str]) -> Optional[datetime.datetime]:
+    """Until when Do not disturb applies to them without a break, by the
+    clock (when's time zone left out); None: not now. A week on: always."""
+    start = at = when.replace(tzinfo=None, second=0, microsecond=0)
+    rules = [r for r in dnd_rules(raw) if _dnd_for(r, dest, printer)
+             and any(r[w] for w in DND_WHAT)]
+    while at - start < datetime.timedelta(days=7):
+        ends = [e for r in rules for e in [_dnd_until(r, at)] if e]
+        if not ends:
+            break
+        at = max(ends)
+    return at if at > start else None
+
+
+def dnd_active(raw: Any, dests: List[str], zones: Dict[str, Any]
+               ) -> Dict[str, Dict[str, Dict[str, Any]]]:
+    """The destinations and printers a set of times applies to now, each
+    with until when: {"time": "07:00", "day": 0..6 when that is more than
+    a day away, else None}; {} when it doesn't end. zones: {a printer's id:
+    now, in its time zone}. Pushraker's own notifications: by the first
+    printer's."""
+    out: Dict[str, Dict[str, Dict[str, Any]]] = {"dests": {}, "printers": {}}
+    left: Dict[Tuple[str, str], datetime.timedelta] = {}
+    who = list(zones.items())
+    who += [(DND_OWN, who[0][1])] if who else []
+    for pid, now in who:
+        now = now.replace(tzinfo=None, second=0, microsecond=0)
+        for did in dests:
+            end = dnd_end(raw, now, did, pid)
+            if end is None:
+                continue
+            long = end - now
+            said = {} if long >= datetime.timedelta(days=7) else {
+                "time": f"{end:%H:%M}", "day": end.weekday()
+                if long > datetime.timedelta(days=1) else None}
+            for kind, i in (("dests", did), ("printers", pid)):
+                if i != DND_OWN and long > left.get(
+                        (kind, i), datetime.timedelta()):
+                    left[kind, i], out[kind][i] = long, said
+    return out
+
+
+def _dnd_for(r: Dict[str, Any], dest: Optional[str],
+             printer: Optional[str]) -> bool:
+    """Whether a set of times is for this destination and this printer
+    (None: whichever)."""
+    return r["dests"] != [] and r["printers"] != [] and not any(
+        who is not None and ids is not None and who not in ids
+        for who, ids in ((dest, r["dests"]), (printer, r["printers"])))
+
+
+def _dnd_until(r: Dict[str, Any], when: datetime.datetime
+               ) -> Optional[datetime.datetime]:
+    """When a set of times that applies at this moment is over, by the
+    clock; None: it doesn't apply."""
     now = when.hour * 60 + when.minute
-    today = when.weekday()
-    yesterday = (when.date() - datetime.timedelta(days=1)).weekday()
-    out: Dict[str, bool] = {}
+    day = when.replace(tzinfo=None, hour=0, minute=0, second=0,
+                       microsecond=0)
+    ends = []
+    if r["from"] < r["to"]:
+        if when.weekday() in r["days"] and r["from"] <= now < r["to"]:
+            ends.append(r["to"])
+    else:
+        # Over midnight (or a whole day from its start): the day it
+        # started on is the one ticked
+        if (when.weekday() - 1) % 7 in r["days"] and now < r["to"]:
+            ends.append(r["to"])
+        if when.weekday() in r["days"] and now >= r["from"]:
+            ends.append(r["to"] + 24 * 60)
+    return day + datetime.timedelta(minutes=max(ends)) if ends else None
+
+
+def dnd_now(raw: Any, when: datetime.datetime, dest: Optional[str] = None,
+            printer: Optional[str] = None) -> Dict[str, int]:
+    """What Do not disturb does at a moment (when: in the printer's time
+    zone) for this destination and this printer (DND_OWN: Pushraker's own
+    notifications; None: whichever): {} nothing, else "off", or "lower"
+    (the steps; of two sets of times, the larger number) and "faults"
+    (every one that applies, together). By the day and the time the clock
+    shows, so right on a day the clock changes."""
+    out: Dict[str, int] = {}
     for r in dnd_rules(raw):
-        if r["from"] < r["to"]:
-            on = today in r["days"] and r["from"] <= now < r["to"]
-        else:
-            # Over midnight (or a whole day from its start): the day it
-            # started on is the one ticked
-            on = (today in r["days"] and now >= r["from"]) or \
-                (yesterday in r["days"] and now < r["to"])
-        if on:
+        if _dnd_for(r, dest, printer) and _dnd_until(r, when):
             for w in DND_WHAT:
                 if r[w]:
-                    out[w] = True
+                    out[w] = max(out.get(w, 0), r[w])
     if out.get("off"):
         return {"off": True}
     return out
@@ -986,18 +1160,20 @@ def _dnd_level(service: str, priority: str) -> Any:
     return priority
 
 
-def dnd_lowered(service: str, priority: str) -> str:
-    """A priority lowered by 1, as the service has them: the next one
-    down that arrives differently there (Pushover has high for both high
-    and max: normal; Telegram has only with a sound and without: without;
-    Discord: with a mention, with a sound, without). The lowest stays
-    the lowest; email and a webhook have no priority."""
+def dnd_lowered(service: str, priority: str, steps: int = 1) -> str:
+    """A priority lowered by so many steps, as the service has them: each
+    is the next one down that arrives differently there (Pushover has high
+    for both high and max: normal; Telegram has only with a sound and
+    without: without; Discord: with a mention, with a sound, without). The
+    lowest stays the lowest; email and a webhook have no priority."""
     if service in ("email", "webhook") or priority not in PRIORITIES:
         return priority
-    i = PRIORITIES.index(priority)
-    for p in reversed(PRIORITIES[:i]):
+    for p in reversed(PRIORITIES[:PRIORITIES.index(priority)]):
+        if steps < 1:
+            break
         if _dnd_level(service, p) != _dnd_level(service, priority):
-            return p
+            priority = p
+            steps -= 1
     return priority
 
 
@@ -1166,8 +1342,6 @@ DEST_DEFAULTS: Dict[str, Any] = {
     "email_from": "",
     "email_to": "",
     "webhook_url": "",
-    # Do not disturb: its rules as text (DND_KEY above); "": none
-    "do_not_disturb": "",
 }
 
 
@@ -1266,6 +1440,8 @@ def _defaults(name: str) -> Dict[str, Any]:
         # The system notifications' own channel for a destination (empty:
         # the printer's that sends them)
         "system_channels": {},
+        # Do not disturb: the whole of Pushraker's (DND_KEY above)
+        "do_not_disturb": [],
         # The notifications' buttons (DEFAULT_BUTTONS, clean_buttons)
         "buttons": json.loads(json.dumps(DEFAULT_BUTTONS)),
         # A plugin's web page for this printer, typed in its Settings in
@@ -1865,6 +2041,7 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
     lines += custom_lines(s)
     if not s.get("_shared_destinations"):
         lines += destination_lines(s.get("destinations") or [])
+        lines += dnd_lines(s.get(DND_KEY))
     return [ln + "\n" for ln in lines]
 
 
@@ -1910,8 +2087,6 @@ def destination_lines(dests: List[Dict[str, Any]]) -> List[str]:
                 continue
             lines.append(_setting(key, d[key], key in DEST_FOLLOW
                                   and d[key] == DEST_DEFAULTS[key]))
-        quiet = dnd_kept(d.get(DND_KEY))
-        lines.append(_setting(DND_KEY, quiet, not quiet))
         # (its own: standalone's file of them has no [pushraker] section)
         lines.append(f"format: {SETTINGS_FORMAT}")
     return lines
@@ -2036,7 +2211,9 @@ def parse_destinations(cfg: Any) -> List[Dict[str, Any]]:
         for key in DEST_STRING_FIELDS:
             if key in sec:
                 d[key] = _string(sec, key)
-        d[DND_KEY] = dnd_kept(plain(sec.get(DND_KEY, "")))
+        # (from before the list for the whole of Pushraker: dnd_read)
+        if plain(sec.get(DND_KEY, "")):
+            d[DND_KEY] = plain(sec.get(DND_KEY))
         try:
             d["email_port"] = int(plain(sec.get("email_port", d["email_port"])))
         except ValueError:
@@ -2246,24 +2423,43 @@ class DestinationStore(_Files):
         return Store._stamp_of((self.settings_path, self.secrets_path))
 
     def load(self) -> List[Dict[str, Any]]:
-        """OSError: a file is there and can't be read (Store.load)."""
+        """The destinations (load_all)."""
+        return self.load_all()[0]
+
+    def load_all(self) -> Tuple[List[Dict[str, Any]], List[str]]:
+        """The destinations and Do not disturb's times. OSError: a file is
+        there and can't be read (Store.load)."""
         raw, raw_secrets = self._read()[:2]
-        dests = parse_destinations(_parse_ini(_decode(raw, "replace"))[0])
+        cfg = _parse_ini(_decode(raw, "replace"))[0]
+        dests = parse_destinations(cfg)
+        quiet = dnd_read(cfg, dests)
         fill_secrets(dests, _parse_secrets(_decode(
             raw_secrets, "surrogateescape"), SECRETS_SECTION)[0])
-        return dests
+        return dests, quiet
+
+    def printer_gone(self, pid: str) -> None:
+        """A printer removed: out of Do not disturb's lists (one added
+        later under its name gets the same id)."""
+        dests, quiet = self.load_all()
+        left = dnd_only(quiet, gone=pid)
+        if left != quiet:
+            self.save(dests, quiet=left)
 
     def save(self, dests: List[Dict[str, Any]],
-             forget: bool = False) -> None:
+             forget: bool = False, quiet: Any = None) -> None:
         """Both files, or neither. forget (a reset): also without the
-        destinations in the file that couldn't be loaded."""
+        destinations in the file that couldn't be loaded, and without Do
+        not disturb's times. quiet: those (None: as they are stored)."""
+        if quiet is None:
+            quiet = [] if forget else self.load_all()[1]
         secrets: Dict[str, str] = {}
         for d in dests:
             secrets.update(dest_secrets(d))
         os.makedirs(os.path.dirname(self.settings_path), exist_ok=True)
         lines = ["# pushraker: where every printer's notifications go "
                  "(the tokens and", "# passwords are in "
-                 "destinations.secrets)"] + destination_lines(dests)
+                 "destinations.secrets)"] + destination_lines(dests) \
+            + dnd_lines(dnd_only(quiet, dests={d["id"] for d in dests}))
         _save_files(self,
                     [ln + "\n" for ln in lines], secrets,
                     {d["id"] for d in dests}, forget)
@@ -2360,7 +2556,7 @@ def _save_files(files: _Files, lines: List[str],
     known = _dest_sections(cfg)
     loads, odd = set(known.values()), not whole
     for name in cfg.sections():
-        if name == SECTION or name in loads or (
+        if name in (SECTION, DND_SECTION) or name in loads or (
                 name.startswith(CUSTOM_SECTION)
                 and name[len(CUSTOM_SECTION):].strip()):
             continue        # (the custom ones: custom_lines)
@@ -2784,18 +2980,20 @@ class Store(_Files):
             # The first printer here with settings of its own (from before
             # destinations were shared): they become everyone's
             own = parse_destinations(cfg)
+            quiet = dnd_read(cfg, own)
             if not own:
                 legacy.update({k: secrets[k] for k in SECRET_FIELDS
                                + SECRET_SCOPES if secrets.get(k)})
                 own = migrate_destinations(legacy)
             fill_secrets(own, secrets, legacy=not parse_destinations(cfg))
             if own:
-                self.shared.save(own)
+                self.shared.save(own, quiet=quiet)
                 self._made_shared = True
         if self.shared is not None:
-            s["destinations"] = self.shared.load()
+            s["destinations"], s[DND_KEY] = self.shared.load_all()
         else:
             dests = parse_destinations(cfg)
+            s[DND_KEY] = dnd_read(cfg, dests)
             # From before destinations: the one push service, email
             # account and webhook become destinations (written as such
             # on the next save)
@@ -2829,7 +3027,8 @@ class Store(_Files):
         ids: Set[str] = set()
         if self.shared is not None:
             if not own_only:
-                self.shared.save(s.get("destinations") or [], forget)
+                self.shared.save(s.get("destinations") or [], forget,
+                                 s.get(DND_KEY) or [])
             s = dict(s, _shared_destinations=True)
         else:
             for d in s.get("destinations") or []:
@@ -3704,6 +3903,10 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     s["dest_channels"] = _here(s.get("dest_channels"), s["destinations"])
     s["system_channels"] = _system_here(s.get("system_channels"),
                                         s["destinations"])
+    if DND_KEY in data:
+        s[DND_KEY] = data[DND_KEY]
+    s[DND_KEY] = dnd_only(s.get(DND_KEY),
+                          dests={d["id"] for d in s["destinations"]})
     # A destination a notification sends to needs this printer's channel
     ss = system_settings(s)
     # The system notifications' own channels: checked as a printer's. One
@@ -3949,7 +4152,7 @@ def merge_page(data: Dict[str, Any],
                 taken.add(d["name"].lower())
         data["destinations"] = out + [
             {k: d[k] for k in ("id", "type", "name", "enabled",
-                               "email_port", DND_KEY) + DEST_STRING_FIELDS}
+                               "email_port") + DEST_STRING_FIELDS}
             for d in new]
     # One value for each of several names: added, changed or removed
     # elsewhere and untouched here, as it is stored
@@ -4104,8 +4307,6 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
                                                 setting=key), key)
                 if plain(d[key], key) != d[key]:
                     raise _dest_error(d, i18n.t("srv.set.dest.hash"), key)
-        if DND_KEY in item:
-            d[DND_KEY] = dnd_kept(item[DND_KEY])
         if "email_port" in item:
             try:
                 d["email_port"] = int(item["email_port"])
@@ -4693,6 +4894,16 @@ def dest_label(dtype: str) -> str:
             "discord_dm": "srv.set.type.discord_dm",
             services.OTHER: "srv.svc.type.other"}
     return i18n.t(keys[dtype]) if dtype in keys else type_name(dtype)
+
+
+def dest_types() -> List[Dict[str, Any]]:
+    """The types as the page lists them: the popular ones, then the rest,
+    each group by name; Other (what is for everything else) last."""
+    return sorted(
+        ({"type": t, "label": dest_label(t), "kind": dest_kind(t),
+          "popular": t in DEST_POPULAR} for t in DEST_TYPES),
+        key=lambda d: (not d["popular"], d["type"] == services.OTHER,
+                       str(d["label"]).casefold()))
 
 
 def type_name(dtype: str) -> str:
@@ -5719,7 +5930,7 @@ PROVIDER_LABELS = {"ntfy": "ntfy", "gotify": "Gotify", "pushover": "Pushover",
 # puts back to a new install's and the secret it drops
 RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
     # Every destination, with its tokens and passwords
-    "destinations": (("destinations",), ()),
+    "destinations": (("destinations", "do_not_disturb"), ()),
     # (each setting under a notification's row; it is in ROW_OPTIONS too,
     # for that notification's file. tests/test_settings.py goes through
     # every setting there is: a new one with no place fails it)
@@ -5907,7 +6118,7 @@ def part_keys(s: Dict[str, Any], part: str) -> List[str]:
             [UI_DEFAULT] if UI_DEFAULT in s else [])
     taken = set(RESET_SECTIONS["stock"][0]) | set(
         RESET_SECTIONS["buttons"][0]) | {UI_DEFAULT, "custom", "custom_kept",
-                                         "destinations", "hooks"}
+                                         "destinations", "hooks", DND_KEY}
     if "rows" not in s:
         taken.discard("progress_values")
     return [k for k in s if k not in taken]
@@ -6163,9 +6374,11 @@ def _in_language(t: Dict[str, Any], language: str) -> Dict[str, Any]:
 
 
 def backup_file(printers: Any, destinations: Any, version: str,
-                created: str, own: Any = None) -> Dict[str, Any]:
+                created: str, own: Any = None,
+                quiet: Any = None) -> Dict[str, Any]:
     """A backup file: the printers' parts and, if chosen, the
-    destinations."""
+    destinations, with Do not disturb (quiet: {"times": its list,
+    "printers": {a printer's id: its name}})."""
     if not isinstance(printers, list) or not all(
             isinstance(p, dict) for p in printers):
         raise ConfigError(i18n.t("srv.set.backup.none"))
@@ -6177,6 +6390,9 @@ def backup_file(printers: Any, destinations: Any, version: str,
         "printers": printers}
     if isinstance(destinations, list):
         data["destinations"] = destinations
+        quiet = _backup_quiet(quiet)
+        if quiet:
+            data[DND_KEY] = quiet
     if isinstance(own, dict) and own:
         # Pushraker's own settings (the page gathers them): as given, and
         # what of them is at its default
@@ -6199,6 +6415,16 @@ def backup_file(printers: Any, destinations: Any, version: str,
                     if isinstance(t, dict)}))
         data["pushraker"] = own
     return data
+
+
+def _backup_quiet(raw: Any) -> Optional[Dict[str, Any]]:
+    """Do not disturb in a backup file, in the shape it is read."""
+    if not isinstance(raw, dict) or not dnd_clean(raw.get("times")):
+        return None
+    names = raw.get("printers")
+    return {"times": dnd_clean(raw["times"]), "printers": {
+        str(k): str(v) for k, v in names.items()}
+        if isinstance(names, dict) else {}}
 
 
 def backup_file_name(printers: List[Dict[str, Any]], day: str) -> str:
@@ -6283,6 +6509,13 @@ def _backup_read(data: Any) -> Dict[str, Any]:
     out["destinations"] = follow_items(dests, "destinations") \
         if isinstance(dests, list) else None
     out["pushraker"] = _backup_own(data.get("pushraker"), dests)
+    if out["destinations"] is not None:
+        # (from when each destination had its own: in them)
+        out[DND_KEY] = _backup_quiet(data.get(DND_KEY)) or _backup_quiet(
+            {"times": dnd_from_dests(out["destinations"])})
+        for d in out["destinations"]:
+            if isinstance(d, dict):
+                d.pop(DND_KEY, None)
     if not printers and out["destinations"] is None \
             and out["pushraker"] is None:
         raise ConfigError(i18n.t("srv.set.backup.empty"))
@@ -6406,6 +6639,7 @@ def backup(s: Dict[str, Any], version: str, created: str,
     whether the link is at it; not known, the backup doesn't say."""
     out = json.loads(json.dumps(s))
     out.pop("hooks", None)
+    out.pop(DND_KEY, None)      # (not a printer's: backup_file)
     for d in out.get("destinations") or []:
         for key in SECRET_FIELDS + SECRET_SCOPES + (
                 "lookup_failed",) + PROBLEM_KEYS:
@@ -7600,11 +7834,8 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         "backup": backup_targets(s),
         "priorities": PRIORITIES,
         "providers": PROVIDERS,
-        "dest_types": [{"type": t, "label": dest_label(t),
-                        "kind": dest_kind(t)}
-                       # (what is for everything else, last)
-                       for t in sorted(DEST_TYPES,
-                                       key=lambda t: t == services.OTHER)],
+        "dest_types": dest_types(),
+        "dnd_max": DND_PAGE_MAX,
         "dest_defaults": dict(DEST_DEFAULTS, **{k: "" for k in SECRET_FIELDS}),
         "max_destinations": MAX_DESTINATIONS,
         "channel_labels": {

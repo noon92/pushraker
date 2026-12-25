@@ -151,8 +151,9 @@ number of days in front, for example "~+1d 02:45".
   Your other destinations still get a notification at each percentage.
 - Your phone alerts you when the message is first sent. Discord and
   Telegram change a message without a sound and without a new alert.
-- When the print pauses, resumes or ends, the message says so at once, and
-  its last picture stays. **Print paused**, **Print complete** and the
+- When the print pauses or resumes, the message says so at once, and a new
+  picture follows as soon as the camera has taken it. When the print ends,
+  the message says so at once, and its last picture stays. **Print paused**, **Print complete** and the
   others are still sent as notifications of their own.
 - If you delete the message, Pushraker sends no other for that print. If
   you send Progress to another chat or channel during a print, a new message
@@ -160,14 +161,16 @@ number of days in front, for example "~+1d 02:45".
 - An update that can't be sent is left out, and the next one brings the
   message up to date. After the end of a print, Pushraker tries again for
   up to about two and a half hours to bring the message to its end.
-- While [Do not disturb](destinations.md#do-not-disturb) holds progress
+- While [Do not disturb](guide.md#do-not-disturb) holds progress
   back, or the print is [muted](guide.md#mute-this-print), no message is
   begun. A message that is already there still changes, without a sound.
 - **At most one every** in the notification's editor makes the updates
   less frequent if it is longer than 5 minutes.
-- With [Turn on light for pictures](guide.md#turn-on-light-for-pictures)
-  on, the picture changes every 30 minutes, so that the light doesn't go on
-  every 5 minutes. The text still changes every 5 minutes.
+- The picture is a new one with every update. With
+  [Turn on light for pictures](guide.md#turn-on-light-for-pictures) on, the
+  printer's light goes on for each picture and goes back to how it was
+  after it. If the camera takes longer than a minute, the message is
+  updated without a new picture.
 
 ### Status report
 
@@ -448,7 +451,7 @@ Sent when a job in the printer's list of
 "Grease the rails: 304 of 300 hours". If a print is running, the notification
 comes after it. Each job is told once: the next time is after you press **Done**
 beside the job and its hours have been printed again. With an empty list, nothing
-is sent. A destination whose [Do not disturb](destinations.md#do-not-disturb)
+is sent. A destination whose [Do not disturb](guide.md#do-not-disturb)
 holds the notification back gets it once that time is over; the other
 destinations get it only once.
 
@@ -635,7 +638,7 @@ every hour. It is off unless you turn it on.
 - After 12 repeats Pushraker stops, and the last one says that it is the
   last.
 - A repeat that no destination would get, because of
-  [Do not disturb](destinations.md#do-not-disturb) or **Mute this print**,
+  [Do not disturb](guide.md#do-not-disturb) or **Mute this print**,
   isn't one of the 12. The next repeat is sent when a destination can get
   it, and says how long the printer has waited by then. The last of the
   12 repeats waits until no destination's Do not disturb holds it back.
@@ -813,7 +816,7 @@ meant for looking into a notification that arrived late or not at all.
 - **Do not disturb.** A destination can have times at which
   notifications are sent to it at a lower priority, only when they
   report a fault or an error, or not at all:
-  [Do not disturb](destinations.md#do-not-disturb). A notification
+  [Do not disturb](guide.md#do-not-disturb). A notification
   that isn't sent for that reason is never sent later, and
   **Pushraker › History** says so beside the destination. There are two
   exceptions: [Repeat until dealt with](#repeat-until-dealt-with) sends

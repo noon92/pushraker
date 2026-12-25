@@ -19,6 +19,7 @@ import re
 import sys
 import threading
 import time
+import types
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -300,7 +301,7 @@ async def test_print():
     check("paused: said once the pause is told", all(
         "Paused" in texts(m) for m in W.messages.values()),
         [texts(m) for m in W.messages.values()])
-    check("...with the picture it had", first["attachments"][0]["id"] == pic
+    check("...and its picture is new too", first["attachments"][0]["id"] != pic
           and first["embeds"][0]["image"]["url"].endswith(
               first["attachments"][0]["filename"]), first)
     await event(server, tp.JobEvent.RESUMED, "printing")
@@ -323,7 +324,7 @@ async def test_print():
         entry = json.load(f)
     check("Notification history: one entry, with its updates",
           entry["label"] == "Progress" and len(entry["sends"]) == 3 and all(
-              "Updated 4 times" in str(x["log"]) for x in entry["sends"]),
+              "Updated 6 times" in str(x["log"]) for x in entry["sends"]),
           entry)
     check("no token on disk", TG not in text and HOOK not in text)
 
@@ -611,26 +612,39 @@ async def test_choices():
     check("no picture from the camera: the last one stays", all(
         "20%" in texts(m) and (m.get("photo") or m.get("attachments"))
         for m in W.messages.values()), W.messages)
-    # ...with the light: a new picture only every half hour
-    taken = []
+    # With the light on for pictures: a new one with every update too, and
+    # the light on for no longer than each picture takes
+    c._fetch_snapshot = types.MethodType(type(c)._fetch_snapshot, c)
+    light, taken = [], []
 
-    async def lit(*a, **k):
-        taken.append(1)
-        return await snap()
+    @contextlib.asynccontextmanager
+    async def on(_rush=False):
+        light.append("on")
+        yield True
+        light.append("off")
+
+    def camera(*_a):
+        taken.append(len(light) % 2)
+        return b"\xff\xd8" + b"%d" % len(taken) + b"\xff\xd9", ""
 
     async def own(*_a):
         return True
-    c._fetch_snapshot, c._own_picture = lit, own
-    c._light_wanted = lambda *_a: True
-    c.snapshot_url = "http://127.0.0.1/s"
-    c._onemsg_lit = 0.
-    for pct in (30, 40, 50):
-        c._onemsg_due = 0.
-        await to(server, pct)
-        await quiet(c)
-    check("where the light goes on for it: one, not three",
-          len(taken) == 1 and "50%" in texts(list(W.messages.values())[0]),
-          taken)
+    with patched(c, _picture=camera, _own_picture=own,
+                 _light_wanted=lambda *_a: True,
+                 snapshot_url="http://127.0.0.1/s",
+                 _light=types.SimpleNamespace(on=on)):
+        for pct in (30, 40, 50):
+            c._onemsg_due = 0.
+            await to(server, pct)
+            await quiet(c)
+            check(f"with the light for pictures: at {pct} % a new picture "
+                  "and the current percent",
+                  taken == [1] * (pct // 10 - 2) and all(
+                      f"{pct}%" in texts(m) for m in W.messages.values()),
+                  (taken, W.messages))
+        check("...and the light on only while each is taken",
+              light == ["on", "off"] * 3, light)
+    await test_slow_camera()
     # No picture first, then one
     tp.reset_world()
     server, c = printer(("telegram",))
@@ -647,6 +661,58 @@ async def test_choices():
     await quiet(c)
     check("...and gets one when there is one", bool(m["photo"])
           and "20%" in m["text"] and m["edits"] == 1, m)
+
+
+async def test_slow_camera():
+    print("A slow camera")
+    tp.reset_world()
+    server, c = printer(("telegram",))
+    snap, gate, made = c._fetch_snapshot, asyncio.Event(), []
+
+    async def slow(*_a, **_k):
+        made.append(1)
+        await gate.wait()
+        return await snap()
+    await tp.start_job(server)
+    c._onemsg_due = 0.
+    await to(server, 10)
+    await quiet(c)
+    m = list(W.messages.values())[0]
+    c._fetch_snapshot = slow
+    c._onemsg_due = 0.
+    await to(server, 20)
+    await asyncio.sleep(0.1)
+    await to(server, 26)
+    check("...is waited for", "10%" in m["text"], m["text"])
+    # A pause meanwhile isn't
+    await c._onemsg_update(c._onemsg_now(), False, True)
+    check("...but a pause is said at once, with the current percent",
+          "Paused" in m["text"] and "26%" in m["text"], m["text"])
+    gate.set()
+    await quiet(c)
+    check("the picture there: the percent is the one at that moment",
+          "26%" in m["text"] and "Paused" not in m["text"], m["text"])
+    # One that doesn't answer in time: the text goes without it
+    gate.clear()
+    with patched(pn, LIVE_PICTURE=0.1):
+        for pct in (30, 40):
+            c._onemsg_due = 0.
+            await to(server, pct)
+            await asyncio.sleep(0.4)
+            check(f"no picture in time: {pct} % all the same",
+                  f"{pct}%" in m["text"], m["text"])
+    check("...and never two waiting for the camera", len(made) == 2, made)
+    dropped = []
+    with patched(c, _drop_picture=dropped.append):
+        gate.set()
+        await quiet(c)
+        await asyncio.sleep(0.1)
+    check("...the late one's file is removed", len(dropped) == 1, dropped)
+    c._onemsg_due = 0.
+    await to(server, 50)
+    await quiet(c)
+    check("...and the next update has a picture again", len(made) == 3
+          and "50%" in m["text"], (made, m["text"]))
 
 
 def test_settings():
