@@ -17,6 +17,7 @@ harness, not in the component.
 """
 
 from __future__ import annotations
+import re
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from .. import dryers, extensions, lights, preprint
@@ -375,6 +376,20 @@ class Printer:
         heater_generic but an MMU's dryers."""
         return [o for o in self.objects if o.startswith("heater_generic ")
                 and o not in self.mmu_heaters]
+
+    def chamber_object(self) -> str:
+        """The object with the chamber's temperature: the harness's sensor
+        (also before the printer has said what it has), else one named for
+        a chamber; "" for none."""
+        if self.chamber_sensor and (not self.objects
+                                    or self.chamber_sensor in self.objects):
+            return self.chamber_sensor
+        return next((o for kind in ("temperature_sensor ", "heater_generic ",
+                                    "temperature_fan ")
+                     for o in self.objects if o.startswith(kind)
+                     and re.search(r"chamber|cavity|enclosure", o, re.I)
+                     and o not in self.mmu_heaters
+                     and o not in self.hidden_objects), "")
 
     def runout_sensors(self) -> List[str]:
         """The printer's filament sensors: with Happy Hare, not its own

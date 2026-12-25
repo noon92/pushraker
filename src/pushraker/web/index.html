@@ -758,6 +758,9 @@
         .nt-table .nt-add td { flex-wrap: wrap; }
         #nt-import-said:not(:empty) { flex: 1 1 100%; }
     }
+    /* As wide as its own words, not as its longest line */
+    #nt-example { width: 9.5em; padding-block: 5px; margin-block: 0 6px; margin-inline: 0 6px; }
+    @supports (field-sizing: content) { #nt-example { width: auto; field-sizing: content; } }
     .nt-add .nt-data-btn { margin-block: 0 6px; margin-inline: 0 6px; }   /* apart, also when they wrap */
     tr.nt-topic-bad, tr.nt-bad { outline: 2px solid var(--error); outline-offset: -2px; }
     input.nt-bad, select.nt-bad, input.nt-live-bad, select.nt-live-bad,
@@ -3107,6 +3110,13 @@ window.Restore = {
     // ...with a condition ({condition})
     const EVALUATE_WHEN = { layer: TH('custom.js1.at_when.layer'), tool: TH('custom.js1.at_when.tool'), object: TH('custom.js1.at_when.object'),
         excluded: TH('custom.js1.at_when.excluded'), progress: TH('custom.js1.at_when.progress'), console: TH('custom.js1.at_when.console') };
+    // Load example: ready-made ones (examples.py), greyed out where this
+    // printer lacks what one needs
+    const exampleMenu = () => {
+        const list = state.meta.custom_examples || [];
+        return !list.length ? '' : `<select class="nt-input" id="nt-example" aria-label="${TH('custom.js1.example')}"><option value="">${TH('custom.js1.example')}</option>`
+            + list.map(x => `<option value="${esc(x.id)}"${x.off ? ' disabled' : ''}>${esc(x.label + (x.off ? ' (' + x.off + ')' : ''))}</option>`).join('') + '</select>';
+    };
     // Custom notifications' rows, and ➕ Add
     function renderCustomRows() {
         const max = state.meta.custom_max || 20;
@@ -3125,7 +3135,7 @@ window.Restore = {
                 <td class="nt-c nt-col-push" data-st="c:${id}"></td>
             </tr>`;
         }).join('') + (customsKept().length < max
-            ? '<tr class="nt-add"><td colspan="3"><button type="button" class="btn btn-secondary nt-data-btn" id="nt-add-custom">' + TH('custom.js1.add') + '</button> <button type="button" class="btn btn-secondary nt-data-btn" id="nt-import-custom">' + TH('custom.js1.import') + '</button> <span class="bk-status" id="nt-import-said" role="status"></span></td></tr>' : '');
+            ? '<tr class="nt-add"><td colspan="3"><button type="button" class="btn btn-secondary nt-data-btn" id="nt-add-custom">' + TH('custom.js1.add') + '</button> ' + exampleMenu() + ' <button type="button" class="btn btn-secondary nt-data-btn" id="nt-import-custom">' + TH('custom.js1.import') + '</button> <span class="bk-status" id="nt-import-said" role="status"></span></td></tr>' : '');
         const rows = el('nt-crows');
         nameRows(rows);
         stFill(rows);
@@ -3140,10 +3150,20 @@ window.Restore = {
         }; });
         // Import…: a notification file (or a backup), as Restore / Import… on General
         if (el('nt-import-custom')) el('nt-import-custom').onclick = e => { e.preventDefault(); bkPick(); };
-        if (el('nt-add-custom')) el('nt-add-custom').onclick = e => {
-            e.preventDefault();
-            draft = Object.assign({ _id: ++customSeq, _saved: null, name: '' }, JSON.parse(JSON.stringify(state.meta.custom_default)));
+        const start = more => {
+            draft = Object.assign({ _id: ++customSeq, _saved: null, name: '' }, JSON.parse(JSON.stringify(state.meta.custom_default)), more);
             openEditor('custom:' + draft._id);
+        };
+        if (el('nt-add-custom')) el('nt-add-custom').onclick = e => { e.preventDefault(); start({}); };
+        // Load example: a new one, filled in (its name with a number when
+        // there is one of that name)
+        if (el('nt-example')) el('nt-example').onchange = e => {
+            const x = (state.meta.custom_examples || []).find(o => o.id === e.target.value);
+            e.target.value = '';
+            if (!x || x.off) return;
+            const set = JSON.parse(JSON.stringify(x.set)), name = set.name;
+            for (let n = 2; customs.some(c => c.name.toLowerCase() === set.name.toLowerCase()); n++) set.name = name + '_' + n;
+            start(set);
         };
         updateRowDimming();
         updateGuides();

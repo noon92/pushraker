@@ -629,7 +629,7 @@ pre-print calibration there.
 | `fault_skip()` | a coded fault that isn't one to report (the U1's power-loss codes, reported as power loss when it's back) |
 | `fault_code_example`, `fault_code_pattern` | a printer whose faults have codes a user sees: one code as a notification writes it, and a regular expression for a code reduced to its letters and digits, upper case. With an example set, the printer's General tab has **Mute error codes** |
 | `calibrations`, `msm_idle`, `msm_abnormal`, `manual_clean` | touchscreen calibrations and steps waiting for a person |
-| `chamber_sensor`, `action_preheat_chamber` | chamber temperature and the vendor's chamber wait |
+| `chamber_sensor`, `action_preheat_chamber` | chamber temperature and the vendor's chamber wait. `chamber_object()` is the object that Load example uses: `chamber_sensor`, else a sensor or heater with chamber, cavity or enclosure in its name |
 | `power_loss_env_paths` | power-loss recovery records |
 | `extruders`, `toolhead_map`, `filament_extruder()`, `extruder_values()`, `extruder_catalogue()` | multi-toolhead filament, refills, MMU slots |
 | `time_methods`, `time_default`, `left_seconds()` | the vendor's own time-left estimate |
