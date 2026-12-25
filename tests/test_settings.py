@@ -210,6 +210,10 @@ def run_settings_tests():
           and d["dryer_humidity"] == 40, d["dryer_humidity"])
     bad(dict(dryer_humidity=95), "Dryer humidity high: rejects 95 %")
     bad(dict(dryer_humidity="wet"), "...and a word")
+    check("MMU humidity high: off, 40 %", not d["rows"]["mmu_humid"]["enabled"]
+          and d["mmu_humidity"] == 40)
+    bad(dict(mmu_humidity=95), "...rejects 95 %")
+    bad(dict(mmu_humidity="wet"), "...and a word")
     dh = st.validate(dict(enabled=True, provider="ntfy",
                           server="https://ntfy.example.com", topic="u1",
                           dryer_humidity="35",
@@ -219,6 +223,12 @@ def run_settings_tests():
     check("...35 % with the row on: given to the component",
           dh["dryer_humidity"] == 35 and dopts.get("dryer_humidity") == "35"
           and "dryer_humid" in dopts, dopts.get("dryer_humidity"))
+    mh = st.render_options(st.validate(dict(
+        enabled=True, provider="ntfy", server="https://ntfy.example.com",
+        topic="u1", mmu_humidity="55",
+        rows={"mmu_humid": {"enabled": True}}), fresh(), ENV), ENV)
+    check("...MMU humidity high's limit too", mh.get("mmu_humidity") == "55"
+          and "mmu_humid" in mh, mh)
     check("...not with it off", "dryer_humidity" not in st.render_options(
         st.validate(dict(enabled=True, provider="ntfy",
                          server="https://ntfy.example.com", topic="u1"),
@@ -2495,7 +2505,7 @@ def everything_set():
         "time_left": "slicer_first_layer", "mainsail_link": "shown",
         "driver_temp": 99, "bed_cool_temp": 33, "reconnect_minutes": 7,
         "countdown": 9, "upcoming_pause_layers": 5, "report_interval": 45,
-        "dryer_humidity": 22, "update_times": "07:15", "update_days": "mon",
+        "dryer_humidity": 22, "mmu_humidity": 23, "update_times": "07:15", "update_days": "mon",
         "update_notify": "always", "update_ignore": "klipper",
         "mute_codes": "0002-0532-0000-0002",
         "rows": rows, "templates": tpl, "buttons": bt,

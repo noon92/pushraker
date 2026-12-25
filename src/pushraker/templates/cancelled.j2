@@ -3,6 +3,15 @@
 {% if event.fault %}
 {% if event.after_fault %}After: {% endif %}{{ event.fault.text }}
 {% endif %}
+{# Grams, only where what was really used is known #}
+{% if event.filament_grams %}
+Filament used: {{ event.filament_grams }} g
+{% if event.filaments|length > 1 %}
+{% for f in event.filaments %}
+{{ f.label }}: {{ f.grams|round|int }} g
+{% endfor %}
+{% endif %}
+{% endif %}
 {# Ended while Pushraker couldn't reach the printer (standalone): when #}
 {% if event.unseen %}
 Ended {% if event.ended_ago %}{{ event.ended_ago }} ago, {% endif %}while Pushraker couldn't reach the printer.

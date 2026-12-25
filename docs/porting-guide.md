@@ -659,6 +659,7 @@ pre-print calibration there.
 | `exception_event`, `exception_text_paths`, `runout_exception_id` | vendor fault events with coded texts |
 | `fault_skip()` | a coded fault that isn't one to report (the U1's power-loss codes, reported as power loss when it's back) |
 | `fault_code_example`, `fault_code_pattern` | a printer whose faults have codes a user sees: one code as a notification writes it, and a regular expression for a code reduced to its letters and digits, upper case. With an example set, the printer's General tab has **Mute error codes** |
+| `refill_fault_ids`, `action_refilling` | a refill from a backup spool that fails: the exception modules whose fault then says so, and `machine_state_manager`'s `action_code` while the printer refills |
 | `calibrations`, `msm_idle`, `msm_abnormal`, `manual_clean` | touchscreen calibrations and steps waiting for a person |
 | `chamber_sensor`, `action_preheat_chamber` | chamber temperature and the vendor's chamber wait |
 | `power_loss_env_paths` | power-loss recovery records |
@@ -874,7 +875,8 @@ fault is still reported: Repeat until dealt with ends when it isn't),
 same print after a restart, `pushraker/whichprint.py`),
 `print_time_known()` (False for a print seen only in part: its print time
 isn't told), `fault_row()` (an AMS spool
-taken over), `own_spools()` (what the AMS says is left, for Not enough
+taken over), `mmu_humidity()` with `humidity_object` (how damp each AMS is, for MMU
+humidity high), `own_spools()` (what the AMS says is left, for Not enough
 filament and Spool running low: `spools.py`, the shape in
 `printers.Printer`) and `spool_notes()` (what the two need, for their rows
 on the page), `cameras()`/`snapshot()` (port 6000), `time_methods`/

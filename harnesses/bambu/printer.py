@@ -84,7 +84,8 @@ class BambuPrinter(Printer):
     hidden_objects = tuple(sorted({"bambu_model " + k for k, _n in
                                    list(protocol.MODELS.values())
                                    + list(protocol.PRODUCTS.values())})) \
-        + ("bambu_model unknown", "rtsp_camera", protocol.CHAMBER_OBJECT)
+        + ("bambu_model unknown", "rtsp_camera", "ams_humidity",
+           protocol.CHAMBER_OBJECT)
     # What its AMS is called on this model
     ams_name = "AMS"
     time_methods = Words(lambda: {
@@ -97,7 +98,9 @@ class BambuPrinter(Printer):
     status_fields = dict(Printer.status_fields, bambu=[
         "stg_cur", "print_error", "hms", "mc_remaining_time",
         "gcode_state", "stage", "ams", "vt_tray", "home_flag", "pause_hms",
-        "cfg", "job_slots", "print_ids", "print_time_known"])
+        "cfg", "job_slots", "print_ids", "print_time_known"],
+        ams_humidity=["units"])
+    humidity_object = "ams_humidity"
     # What Bambu's own people call it
     mmu_word = "AMS"
 
@@ -198,6 +201,19 @@ class BambuPrinter(Printer):
             t.get("tray_sub_brands") or "", "", None, grams, active,
             word=T("bambu.slot", "slot"))
 
+    def mmu_humidity(self, status: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Each AMS that measures it (spools.humidity). Without a
+        percentage it is the level's letter: C and up is damp (Bambu Lab's
+        wiki: "relatively humid"), as 40 % is for Bambu Studio."""
+        names = {u["id"]: u["name"] for u in self.mmu_units(status)}
+        return [{"id": u["id"], "name": names.get(u["id"], self.ams_name),
+                 "humidity": u["percent"], "level": u["level"],
+                 "damp": u["level"] in ("C", "D", "E")
+                 if u["level"] else None,
+                 "drying": u["drying"]}
+                for u in (status.get("ams_humidity") or {}).get("units")
+                or []]
+
     def own_spools(self, status: Dict[str, Any]) -> List[Dict[str, Any]]:
         """What the AMS says is left on its spools (spools.py)."""
         info = (status.get("print_stats") or {}).get("info") or {}
@@ -214,6 +230,11 @@ class BambuPrinter(Printer):
         if not ((status.get("bambu") or {}).get("ams") or {}).get("ams"):
             return {}
         return {
+            "mmu_humid.tip": T(
+                "bambu.humid.tip",
+                "An AMS that shows a letter and no percentage: from "
+                "level C (A is dry, E is damp). The AMS Lite doesn't "
+                "measure humidity."),
             "filament_short": T("bambu.spool.short",
                                 "Bambu Lab spools, in an AMS that measures "
                                 "accurately"),

@@ -29,6 +29,7 @@ Which notifications a printer can send, and which template values have data on i
 | Spool running low (`filament_low`) | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman |
 | Switched to backup spool (`spool_switch`) | ✅ | ❌ | ❌ |
 | Spool in MMU ran out (`slot_empty`) | ✅ | ❌ | ❌ |
+| MMU humidity high (`mmu_humid`) | ❌ | ❌ | ❌ |
 | Printer on (`printer_on`) | ✅ | ✅ | ✅ |
 | Firmware restarted (`klipper_restart`) | ✅ | ✅ | ✅ |
 | Maintenance due (`maintenance`) | ✅ | ✅ | ✅ |

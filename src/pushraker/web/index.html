@@ -2983,6 +2983,8 @@ window.Restore = {
                 : '';
             const dryer = meta.id === 'dryer_humid'
                 ? `<span class="nt-sub">${slots(TH('stock.js1.dryer.humid'), { percent: `<input class="nt-input nt-layer nt-deg" id="nt-dryer-humidity" type="number" min="10" max="90" inputmode="numeric" value="${esc(state.dryer_humidity)}">` })}</span>`
+                : meta.id === 'mmu_humid'
+                ? `<span class="nt-sub">${slots(TH('stock.js1.mmu.humid'), { percent: `<input class="nt-input nt-layer nt-deg" id="nt-mmu-humidity" type="number" min="10" max="90" inputmode="numeric" value="${esc(state.mmu_humidity)}">` })}${(state.meta.spool_notes || {})['mmu_humid.tip'] ? infoButton(state.meta.spool_notes['mmu_humid.tip']) : ''}</span>`
                 : meta.id === 'dryer_done'
                 ? '<span class="nt-sub">' + TH('stock.js1.dryer.done') + '</span>'
                 : meta.id === 'dryer_lost'
@@ -6047,7 +6049,7 @@ window.Restore = {
         } else cell.append(inp);
     }
     // A setting (its pushraker.conf name) and the field it is set in
-    const FIELD_INPUT = Object.assign({ driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', mute_codes: 'nt-mute-codes', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
+    const FIELD_INPUT = Object.assign({ driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', mmu_humidity: 'nt-mmu-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', mute_codes: 'nt-mute-codes', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
         server: 'nt-server', email_host: 'nt-email-host', email_from: 'nt-email-from', email_username: 'nt-email-username', email_password: 'nt-email-password',
         gotify_server: 'nt-gt-server', pushover_user: 'nt-po-user', webhook_url: 'nt-wh-url',
         service_server: 'nt-sv-server', service_user: 'nt-sv-user', service_mention: 'nt-sv-mention' });
@@ -8273,6 +8275,7 @@ window.Restore = {
             bed_cool_temp: el('nt-bed-cool') ? parseInt(el('nt-bed-cool').value, 10) || 40 : state.bed_cool_temp,
             reconnect_minutes: el('nt-reconnect') ? parseInt(el('nt-reconnect').value, 10) || 10 : state.reconnect_minutes,
             dryer_humidity: el('nt-dryer-humidity') ? parseInt(el('nt-dryer-humidity').value, 10) || 40 : state.dryer_humidity,
+            mmu_humidity: el('nt-mmu-humidity') ? parseInt(el('nt-mmu-humidity').value, 10) || 40 : state.mmu_humidity,
             upcoming_pause_layers: el('nt-upcoming-layers') ? parseInt(el('nt-upcoming-layers').value, 10) || 3 : state.upcoming_pause_layers,
             report_interval: el('nt-report-interval') ? parseInt(el('nt-report-interval').value, 10) || 30 : state.report_interval,
             update_times: el('nt-upd-times') ? el('nt-upd-times').value.trim() : state.update_times,

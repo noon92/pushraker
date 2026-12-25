@@ -121,6 +121,7 @@ name: U1
 # driver_temp: 105             # °C, X or Y stepper driver
 # bed_cool_temp: 40            # °C, the bed after a print (Bed cooled)
 # dryer_humidity: 40           # %, a dryer chamber that isn't drying (Dryer humidity high)
+# mmu_humidity: 40             # %, an AMS that isn't drying (AMS humidity high)
 # upcoming_pause_layers: 3     # layers before each pause in the file (Upcoming pause)
 # update_times: 09:00          # Software updates: when to check (HH:MM, comma-separated)
 # update_days: daily           # daily, weekdays, weekends, or days: mon, wed, fri

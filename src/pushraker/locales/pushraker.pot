@@ -657,6 +657,11 @@ msgctxt "stock.js1.dryer.humid"
 msgid "A chamber at or over {percent} % humidity while it isn't drying"
 msgstr ""
 
+#. Stock notifications: when the notification "MMU humidity high" is sent. {percent}: a box with a number; the % sign after it is part of the text.
+msgctxt "stock.js1.mmu.humid"
+msgid "At or over {percent} %, not while drying"
+msgstr ""
+
 #. Stock notifications: when a filament dryer's "finished" notification is sent.
 msgctxt "stock.js1.dryer.done"
 msgid "A timed dry that ended by itself (one stopped early isn't sent)"
@@ -10279,6 +10284,16 @@ msgctxt "srv.tpl.complete.time"
 msgid "Print time: {time}"
 msgstr ""
 
+#. Default text of the notifications "Print complete" and "Print cancelled": the filament the print used, all of it together. g: grams.
+msgctxt "srv.tpl.complete.used"
+msgid "Filament used: {grams} g"
+msgstr ""
+
+#. Default text of "Print complete" and "Print cancelled", a print with several filaments: one line for each. {filament}: "Toolhead 2 (Elegoo PETG)", or only the name.
+msgctxt "srv.tpl.complete.used_each"
+msgid "{filament}: {grams} g"
+msgstr ""
+
 #. Default text of the notification "Print complete": objects left out during the print.
 msgctxt "srv.tpl.complete.excluded"
 msgid "{n} object excluded"
@@ -10396,6 +10411,21 @@ msgstr ""
 #. Default text of the notification "Dryer humidity high": the limit is the user's setting.
 msgctxt "srv.tpl.dryer_humid.over"
 msgid "At or over the {limit} % limit, not drying."
+msgstr ""
+
+#. Title of the notification "MMU humidity high". {unit}: "AMS 1".
+msgctxt "srv.tpl.mmu_humid.title"
+msgid "💧 {name} {unit} humidity {humidity} %"
+msgstr ""
+
+#. ...of an AMS that shows a letter, A (dry) to E (damp), and no percentage.
+msgctxt "srv.tpl.mmu_humid.title_level"
+msgid "💧 {name} {unit} humidity level {level}"
+msgstr ""
+
+#. Default text of the notification "MMU humidity high". "It" is the desiccant (the bags that keep the air in the MMU dry).
+msgctxt "srv.tpl.mmu_humid.text"
+msgid "Replace the desiccant, or dry it."
 msgstr ""
 
 #. Default text of the notification "Dryer not responding": its title when the dryer answers again. {name} is the printer's name, {dryer} the dryer's.
@@ -12300,6 +12330,11 @@ msgstr ""
 #. Shown when settings can't be saved (settings pages): it starts with the notification's name.
 msgctxt "srv.set.humidity_range"
 msgid "Dryer humidity high: the limit must be 10 to 90 %"
+msgstr ""
+
+#. Shown when settings can't be saved (settings pages): it starts with the notification's name.
+msgctxt "srv.set.mmu_humidity"
+msgid "MMU humidity high: the limit must be 10 to 90 %"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages): it starts with the notification's name.
@@ -14387,6 +14422,11 @@ msgctxt "srv.row.dryer_humid"
 msgid "Dryer humidity high"
 msgstr ""
 
+#. Name of a notification, in the lists of notifications and in messages about it. MMU: the page puts the printer's own word there (AMS).
+msgctxt "srv.row.mmu_humid"
+msgid "MMU humidity high"
+msgstr ""
+
 #. Name of a notification, in the lists of notifications and in messages about it.
 msgctxt "srv.row.chamber_waiting"
 msgid "Waiting for chamber temperature"
@@ -14865,6 +14905,11 @@ msgstr ""
 #. What a toolhead is called, in notifications and pictures.
 msgctxt "srv.cmp.toolhead"
 msgid "Toolhead {number}"
+msgstr ""
+
+#. What one of a print's filaments is called when its name isn't known, or isn't the only one with that name: the slicer's number for it.
+msgctxt "srv.cmp.filament_n"
+msgid "Filament {number}"
 msgstr ""
 
 #. In the notification "Pushraker errors": plugins or harnesses; the next text follows after a colon.

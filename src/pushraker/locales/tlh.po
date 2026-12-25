@@ -921,6 +921,13 @@ msgctxt "stock.js1.dryer.humid"
 msgid "A chamber at or over {percent} % humidity while it isn't drying"
 msgstr "QaDmoHbe'taHvIS, {percent} % SIchDI' pa' yIQtaHghach, pagh juSDI'"
 
+#. Stock notifications: when the notification "MMU humidity high" is sent. {percent}: a box with a number; the % sign after it is part of the text.
+# Machine translated.
+#, fuzzy
+msgctxt "stock.js1.mmu.humid"
+msgid "At or over {percent} %, not while drying"
+msgstr "{percent} % SIchDI' pagh juSDI', QaDmoHbe'taHvIS"
+
 #. Stock notifications: when a filament dryer's "finished" notification is sent.
 # Machine translated.
 #, fuzzy
@@ -4707,90 +4714,105 @@ msgctxt "gen.maint.name"
 msgid "Job"
 msgstr "Qu'"
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: the first line of the Job drop-down, until a job is chosen.
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.choose"
 msgid "Choose a job"
 msgstr "Qu' yIwIv"
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down: grease the linear rails.
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.job.rails"
 msgid "Grease the rails"
 msgstr "tlhegh naQmey yIngoH"
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down: oil the smooth rods.
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.job.rods"
 msgid "Oil the rods"
 msgstr "naQmey yIngoH"
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down: grease the lead screws, which move the bed or the gantry up and down.
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.job.screws"
 msgid "Grease the lead screws"
 msgstr "'uSmey yIngoH"
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down.
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.job.belts"
 msgid "Tighten the belts"
 msgstr "baghneQmey yISeH"
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down.
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.job.clean_nozzle"
 msgid "Clean the nozzle"
 msgstr "ghong yISay'moH"
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down.
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.job.new_nozzle"
 msgid "Replace the nozzle"
 msgstr "ghong yItam"
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down: the gears that push the filament.
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.job.gears"
 msgid "Clean the extruder gears"
 msgstr "gho'Ha'mey yISay'moH"
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down: the plate that prints are made on.
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.job.bed"
 msgid "Clean the bed"
 msgstr "raS yISay'moH"
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down.
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.job.fans"
 msgid "Clean the fans"
 msgstr "SuSmey yISay'moH"
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down.
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.job.filter"
 msgid "Replace the air filter"
 msgstr "muD Say'moHwI' yItam"
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: a ready job in the Job drop-down: whether the printer's screws are still tight.
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.job.tighten"
 msgid "Check the screws"
 msgstr "'uSmey yI'ol"
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: the last line of the Job drop-down: makes it a text box, for a job that isn't in the list.
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.other"
 msgid "Other…"
 msgstr "latlh…"
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: read out by screen readers: the chevron at the end of the Job text box, which brings the drop-down back.
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.to_list"
 msgid "Show the list of jobs"
 msgstr "Qu' tetlh yI'agh"
 
+#. A printer's General tab, Maintenance reminders, the window that adds or changes one: shown when Add is pressed and no job is chosen in the drop-down.
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.need_choice"
@@ -14312,6 +14334,20 @@ msgctxt "srv.tpl.complete.time"
 msgid "Print time: {time}"
 msgstr "chenmoHmeH poH: {time}"
 
+#. Default text of the notifications "Print complete" and "Print cancelled": the filament the print used, all of it together. g: grams.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.complete.used"
+msgid "Filament used: {grams} g"
+msgstr "Hap lo'lu'pu'bogh: {grams} g"
+
+#. Default text of "Print complete" and "Print cancelled", a print with several filaments: one line for each. {filament}: "Toolhead 2 (Elegoo PETG)", or only the name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.complete.used_each"
+msgid "{filament}: {grams} g"
+msgstr "{filament}: {grams} g"
+
 #. Default text of the notification "Print complete": objects left out during the print.
 # Machine translated.
 #, fuzzy
@@ -14474,6 +14510,27 @@ msgstr "💧 {name}: {dryer} yIQtaHghach {humidity} %"
 msgctxt "srv.tpl.dryer_humid.over"
 msgid "At or over the {limit} % limit, not drying."
 msgstr "{limit} % 'aqroS SIchta' pagh juSta', 'ej QaDmoHbe'taH."
+
+#. Title of the notification "MMU humidity high". {unit}: "AMS 1".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.mmu_humid.title"
+msgid "💧 {name} {unit} humidity {humidity} %"
+msgstr "💧 {name} {unit} yIQtaHghach {humidity} %"
+
+#. ...of an AMS that shows a letter, A (dry) to E (damp), and no percentage.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.mmu_humid.title_level"
+msgid "💧 {name} {unit} humidity level {level}"
+msgstr "💧 {name} {unit} yIQtaHghach patlh {level}"
+
+#. Default text of the notification "MMU humidity high". "It" is the desiccant (the bags that keep the air in the MMU dry).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.mmu_humid.text"
+msgid "Replace the desiccant, or dry it."
+msgstr "QaDmoHwI' yItam pagh yIQaDmoH."
 
 #. Default text of the notification "Dryer not responding": its title when the dryer answers again. {name} is the printer's name, {dryer} the dryer's.
 # Machine translated.
@@ -17122,6 +17179,13 @@ msgstr "yIQqu' QaDmoHwI': rav 10, 'aqroS 90 %"
 #. Shown when settings can't be saved (settings pages): it starts with the notification's name.
 # Machine translated.
 #, fuzzy
+msgctxt "srv.set.mmu_humidity"
+msgid "MMU humidity high: the limit must be 10 to 90 %"
+msgstr "yIQqu' MMU: rav 10, 'aqroS 90 %"
+
+#. Shown when settings can't be saved (settings pages): it starts with the notification's name.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.set.pause_number"
 msgid "Upcoming pause: layers must be a number"
 msgstr "tugh yev: mI' 'oHnIS rav'e'"
@@ -17819,6 +17883,7 @@ msgctxt "srv.set.title.maintenance"
 msgid "Maintenance"
 msgstr "leH"
 
+#. A button of the notification "Maintenance due": opens the printer maker's own page about maintenance.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.set.title.guide"
@@ -20037,6 +20102,13 @@ msgctxt "srv.row.dryer_humid"
 msgid "Dryer humidity high"
 msgstr "yIQqu' QaDmoHwI'"
 
+#. Name of a notification, in the lists of notifications and in messages about it. MMU: the page puts the printer's own word there (AMS).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.row.mmu_humid"
+msgid "MMU humidity high"
+msgstr "yIQqu' MMU"
+
 #. Name of a notification, in the lists of notifications and in messages about it.
 # Machine translated.
 #, fuzzy
@@ -20708,6 +20780,13 @@ msgstr "{destination}vaD HIjlu'be' ({why})."
 msgctxt "srv.cmp.toolhead"
 msgid "Toolhead {number}"
 msgstr "nach {number}"
+
+#. What one of a print's filaments is called when its name isn't known, or isn't the only one with that name: the slicer's number for it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.filament_n"
+msgid "Filament {number}"
+msgstr "Hap {number}"
 
 #. In the notification "Pushraker errors": plugins or harnesses; the next text follows after a colon.
 # Machine translated.
