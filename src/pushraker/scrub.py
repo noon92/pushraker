@@ -1877,4 +1877,9 @@ def settings_literals(settings: object) -> List[str]:
             add(d.get("email_host"))
         for key in ("secret", "email_password", "webhook_url"):
             add(d.get(key), 6)
+            whole = str(d.get(key) or "").strip()
+            if len(whole) >= 6 and len(whole.split()) > 1:
+                # (one with spaces, as Google writes its app passwords:
+                # its parts are too short to go on their own)
+                found.add(whole)
     return sorted(found, key=len, reverse=True)
