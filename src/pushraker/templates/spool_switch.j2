@@ -6,7 +6,7 @@ To {{ event.to.label }}.
 {# multiACE: the slots Quad Replenish would load next, or why there are none #}
 {% if event.next %}
 {% for n in event.next %}
-Next: {{ n.label }}, an exact match.
+{% if loop.first %}Next{% else %}Then{% endif %}: {{ n.label }}, an exact match.
 {% endfor %}
 {% elif event.quad_replenish.on %}
 Quad Replenish is on.

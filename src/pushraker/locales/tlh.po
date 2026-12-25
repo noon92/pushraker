@@ -1100,8 +1100,8 @@ msgstr "pa' Hat DoS loSDI' Qu'"
 # Machine translated.
 #, fuzzy
 msgctxt "stock.js1.sub.chamber_fault"
-msgid "Timed out, not heating, chamber heater faults"
-msgstr "poH natlhta', tujchoHbe', pa' tujmoHwI' Duy'mey"
+msgid "Timed out, turned off, not heating, chamber heater faults"
+msgstr "poH natlhta', chu'Ha'lu'pu', tujchoHbe', pa' tujmoHwI' Duy'mey"
 
 #. Stock notifications: a line under the notification for a switch to another spool. multiACE and Quad Replenish are product names: don't translate.
 # Machine translated.
@@ -13994,6 +13994,13 @@ msgstr "tlhoy nI'pu' pa' Hat loSmeH poH, 'ach chenmoHchoH"
 #. Default text of the notification "Chamber heating faults": in the title, after the printer's name.
 # Machine translated.
 #, fuzzy
+msgctxt "srv.tpl.chamber_fault.title_off"
+msgid "chamber heating turned off"
+msgstr "pa' tujmoHwI' chu'Ha'lu'pu'"
+
+#. Default text of the notification "Chamber heating faults": in the title, after the printer's name.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.tpl.chamber_fault.title_stalled"
 msgid "chamber not heating"
 msgstr "tujchoHbe' pa'"
@@ -14018,6 +14025,13 @@ msgstr "pa' tujmoHwI' Duy'"
 msgctxt "srv.tpl.chamber_fault.now"
 msgid "Chamber {temperature} °C, target {target} °C."
 msgstr "pa' Hat {temperature} °C, DoS {target} °C."
+
+#. Default text of the notification "Chamber heating faults": the chamber's temperature now and the one it was to reach, before its heating was turned off.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.chamber_fault.was"
+msgid "Chamber {temperature} °C, target was {target} °C."
+msgstr "pa' Hat {temperature} °C, DoS {target} °C 'oHpu'."
 
 #. Default text of the notification "Chamber heating faults": the printer went on without waiting longer.
 # Machine translated.
@@ -14512,6 +14526,13 @@ msgctxt "srv.tpl.filament_low.quad_match"
 msgid "Quad Replenish is on: {spool} is an exact match."
 msgstr "Quad Replenish chu'lu': rapchu' {spool}."
 
+#. Default text of the notification "Spool running low": the spool after that one.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.filament_low.quad_then"
+msgid "Then: {spool}, an exact match."
+msgstr "ghIq: {spool}, rapchu'."
+
 #. Default text of the notification "Spool running low": Refill: the printer goes on with another spool, {spool}. {match} is one of the texts "an exact match" and "an inexact match…".
 # Machine translated.
 #, fuzzy
@@ -14525,6 +14546,20 @@ msgstr "tebqa'meH mIw chu'lu'. veb: {spool}, chuv {grams} g, {match}."
 msgctxt "srv.tpl.filament_low.refill_unknown"
 msgid "Refill is on. Next: {spool}, amount left unknown, {match}."
 msgstr "tebqa'meH mIw chu'lu'. veb: {spool}, SIrgh chuvbogh Sovlu'be', {match}."
+
+#. Default text of the notification "Spool running low": the spool after the next one, in a line under it. {match} says how well it matches.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.filament_low.then_left"
+msgid "Then: {spool}, {grams} g left, {match}."
+msgstr "ghIq: {spool}, chuv {grams} g, {match}."
+
+#. Default text of the notification "Spool running low": the same when it isn't known how much is left on it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.filament_low.then_unknown"
+msgid "Then: {spool}, amount left unknown, {match}."
+msgstr "ghIq: {spool}, SIrgh chuvbogh Sovlu'be', {match}."
 
 #. Default text of the notification "Spool running low": {match} in "Refill is on: …".
 # Machine translated.
@@ -14695,6 +14730,13 @@ msgctxt "srv.tpl.filament_short.quad_match"
 msgid "Quad Replenish is on: {spool} is an exact match."
 msgstr "Quad Replenish chu'lu': rapchu' {spool}."
 
+#. Default text of the notification "Not enough filament": the spool after that one.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.filament_short.quad_then"
+msgid "Then: {spool}, an exact match."
+msgstr "ghIq: {spool}, rapchu'."
+
 #. Default text of the notification "Not enough filament": Refill: the printer goes on with another spool, {spool}. {match} is one of the texts "an exact match" and "an inexact match…".
 # Machine translated.
 #, fuzzy
@@ -14708,6 +14750,20 @@ msgstr "tebqa'meH mIw chu'lu'. veb: {spool}, chuv {grams} g, {match}."
 msgctxt "srv.tpl.filament_short.refill_unknown"
 msgid "Refill is on. Next: {spool}, amount left unknown, {match}."
 msgstr "tebqa'meH mIw chu'lu'. veb: {spool}, SIrgh chuvbogh Sovlu'be', {match}."
+
+#. Default text of the notification "Not enough filament": the spool after the next one, in a line under it. {match} says how well it matches.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.filament_short.then_left"
+msgid "Then: {spool}, {grams} g left, {match}."
+msgstr "ghIq: {spool}, chuv {grams} g, {match}."
+
+#. Default text of the notification "Not enough filament": the same when it isn't known how much is left on it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.filament_short.then_unknown"
+msgid "Then: {spool}, amount left unknown, {match}."
+msgstr "ghIq: {spool}, SIrgh chuvbogh Sovlu'be', {match}."
 
 #. Default text of the notification "Not enough filament": {match} in "Refill is on: …".
 # Machine translated.
@@ -15214,6 +15270,13 @@ msgctxt "srv.tpl.slot_empty.next"
 msgid "Next: {slot}, an exact match."
 msgstr "veb: {slot}, rapchu'."
 
+#. Default text of the notification "Spool in MMU ran out" (a multi-spool unit): the slot the unit loads after the next one.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.slot_empty.then"
+msgid "Then: {slot}, an exact match."
+msgstr "ghIq: {slot}, rapchu'."
+
 #. Default text of the notification "Spool in MMU ran out" (a multi-spool unit): Quad Replenish is a feature's name: it goes on with another slot.
 # Machine translated.
 #, fuzzy
@@ -15276,6 +15339,13 @@ msgstr "{slot}Daq."
 msgctxt "srv.tpl.spool_switch.next"
 msgid "Next: {slot}, an exact match."
 msgstr "veb: {slot}, rapchu'."
+
+#. Default text of the notification "Switched to backup spool": the slot the unit loads after the next one.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.spool_switch.then"
+msgid "Then: {slot}, an exact match."
+msgstr "ghIq: {slot}, rapchu'."
 
 #. Default text of the notification "Switched to backup spool": Quad Replenish is a feature's name: it goes on with another slot.
 # Machine translated.

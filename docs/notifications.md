@@ -468,10 +468,12 @@ and with the Snapmaker U1's own chamber wait.
 | 🌡️ Reached chamber temperature | When the chamber reaches the target, or is within 5 °C of it when the first layer starts | Camera |
 | ⚠️ Chamber heating faults | When heating the chamber goes wrong (see below) | Camera |
 
-**Chamber heating faults** covers three problems:
+**Chamber heating faults** covers these problems:
 
 - **Timed out:** the first layer started with the chamber more than
   5 °C below the target.
+- **Turned off:** the chamber's heating was turned off while the print
+  was waiting for it.
 - **Not heating:** the chamber's temperature didn't rise by 1 °C in 10
   minutes.
 - **DragonBreath faults:** the DragonBreath reported a heater fault, at
