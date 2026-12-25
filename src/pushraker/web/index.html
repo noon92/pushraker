@@ -9129,21 +9129,21 @@ window.Restore = {
         const goneDests = dests.filter(d => d._removed && d._orig).map(d => d.name || defaultDestName(d.type));
         if (goneDests.length) groups.push({ title: T('save.js2.warn.dest', { n: goneDests.length }), names: goneDests });
         // This printer's queue and every other printer's kept one (all are
-        // saved; standalone), each name with its printer's when several
+        // saved; standalone), each name with its printer's when there are several
         const me = window.PUSHRAKER_PRINTER || '', gone = H ? H.removing() : new Set();
+        const at = id => (window.PUSHRAKER_PRINTERS || []).length > 1 ? printerName(id) : '';
         const qs = [[me, queued], ...Object.entries(ctxs).filter(([id]) => id !== me && !gone.has(id)).map(([id, c]) => [id, c.queued || []])];
         const pick = f => {
-            const hit = qs.map(([id, q]) => [id, q.filter(f)]).filter(([, q]) => q.length);
-            return hit.flatMap(([id, q]) => q.map(x => ({ ...x, at: hit.length > 1 || id !== me ? printerName(id) : '' })));
+            return qs.map(([id, q]) => [id, q.filter(f)]).flatMap(([id, q]) => q.map(x => ({ ...x, at: at(id) })));
         };
         const named = xs => xs.map(x => x.at ? T('save.js2.warn.at', { name: x.name, printer: x.at }) : x.name);
         const goneHooks = named(pick(q => q.kind === 'hook-del'));
         if (goneHooks.length) groups.push({ title: T('save.js2.warn.hook', { n: goneHooks.length }), names: goneHooks, note: T('save.js2.warn.hook.note') });
         const goneCustoms = [[me, customs], ...Object.entries(ctxs).filter(([id]) => id !== me).map(([id, c]) => [id, c.customs])]
-            .filter(([id]) => !gone.has(id)).flatMap(([id, cs]) => cs.filter(c => c._removed).map(c => ({ name: c._saved, at: id !== me ? printerName(id) : '' })));
+            .filter(([id]) => !gone.has(id)).flatMap(([id, cs]) => cs.filter(c => c._removed).map(c => ({ name: c._saved, at: at(id) })));
         if (goneCustoms.length) groups.push({ title: T('save.js2.warn.custom', { n: goneCustoms.length }), names: named(goneCustoms), note: T('save.js2.warn.custom.note') });
         const goneMr = [[me, reminders], ...Object.entries(ctxs).filter(([id]) => id !== me).map(([id, c]) => [id, c.reminders || []])]
-            .filter(([id]) => !gone.has(id)).flatMap(([id, xs]) => xs.filter(x => x._gone).map(x => ({ name: x.name, at: id !== me ? printerName(id) : '' })));
+            .filter(([id]) => !gone.has(id)).flatMap(([id, xs]) => xs.filter(x => x._gone).map(x => ({ name: x.name, at: at(id) })));
         if (goneMr.length) groups.push({ title: T('save.js2.warn.maint', { n: goneMr.length }), names: named(goneMr) });
         const pxGone = pick(q => q.kind === 'plugin' && q.action === 'remove');
         // (FFmpeg and HelixScreen have no notifications of their own)
