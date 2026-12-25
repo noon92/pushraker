@@ -18992,8 +18992,12 @@ class PushNotifications:
     async def _filament_watch(
         self, job: int, filename: str, progress: float, check_start: bool
     ) -> None:
+        # (never asked of a printer that doesn't list it: Anycubic's own
+        # Klipper, GoKlipper, can stop working over an object it hasn't,
+        # by Rinkhals' account)
         ptc = (await self._query({"print_task_config": PTC_FIELDS})
-               ).get("print_task_config") or {}
+               ).get("print_task_config") or {} \
+            if self.printer.has("print_task_config") else {}
         self._status["print_task_config"].update(ptc)
         self._job_ptc = dict(ptc)
         ids = list(ptc.get("filament_spool_id") or [])
