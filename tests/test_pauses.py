@@ -668,6 +668,23 @@ async def test_restart():
         check("...and forgotten", "remind" not in json.load(f))
 
 
+def test_standalone_start():
+    print("Standalone: carried on with at its start too")
+    try:
+        from pushraker.standalone import host
+    except ImportError as e:
+        print(f"  (skipped: {e})")
+        return
+    from types import SimpleNamespace as NS
+    did = []
+    host.Printer.start(NS(
+        display_name=lambda: "U1",
+        client=NS(start=lambda: did.append("connects")),
+        component=NS(remind_restore=lambda: did.append("restores"))))
+    check("each printer's, with its connection",
+          did == ["connects", "restores"], did)
+
+
 async def test_late():
     print("Dealt with while it was being sent")
     server, c, log, ntfy = service()
