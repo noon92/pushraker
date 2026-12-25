@@ -1845,17 +1845,55 @@ class Host:
         from its log and summary wherever it is."""
         out = scrubmod.settings_literals(
             {"printer_url": f"http://{self.conf.get('address') or ''}"})
+        try:
+            # (the destinations every printer shares, as they are stored:
+            # with no printer reached yet, no printer has them)
+            out += scrubmod.settings_literals({
+                "destinations": cfgmod.DestinationStore(
+                    self.data_dir).load()})
+        except Exception:
+            pass
         for p in list(self.printers.values()):
             conf = p.conf if isinstance(p.conf, dict) else {}
+            comp = getattr(p, "component", None)
             out += scrubmod.settings_literals(
-                getattr(getattr(p, "component", None), "settings", None))
+                getattr(comp, "settings", None)
+                or self._stored_settings(comp))
             out += scrubmod.settings_literals(
                 {"printer_url": conf.get("url")})
             out += [str(conf[k]) for k in (
                 "api_key", "username", "password", "access_code", "serial")
                 if len(str(conf.get(k) or "")) >= 5
                 and scrubmod.is_name(conf[k])]
+            # Another printer that answered at this one's address: what
+            # it was told apart by (its serial number is in the log)
+            known = [conf.get("other_told"), conf.get("identity"),
+                     getattr(getattr(p, "identity", None), "other", None)]
+            while known:
+                v = known.pop()
+                if isinstance(v, dict):
+                    known += list(v.values())
+                elif isinstance(v, (list, tuple)):
+                    known += list(v)
+                elif isinstance(v, str) and len(v) >= 8 and \
+                        scrubmod.is_name(v):
+                    out.append(v)
         return out
+
+    @staticmethod
+    def _stored_settings(comp: Any) -> Optional[Dict[str, Any]]:
+        """A printer's settings as its files have them: one that hasn't
+        answered since Pushraker started has none loaded yet, and its log
+        lines of earlier runs name its topic and channels all the same.
+        Only read (a store of its own: nothing of the printer's changes)."""
+        store = getattr(comp, "store", None)
+        try:
+            return cfgmod.Store(
+                os.path.dirname(store.settings_path),
+                os.path.dirname(store.secrets_path),
+                name=store.default_name).load()
+        except Exception:
+            return None
 
     def _diag_dir(self) -> str:
         d = os.path.join(self.data_dir, "diagnostics")
