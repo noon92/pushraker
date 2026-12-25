@@ -15005,6 +15005,13 @@ msgctxt "srv.host.add.name"
 msgid "Give the printer a name"
 msgstr "chenmoHwI'vaD pong yInob"
 
+#. Standalone, red text, when a printer is added or renamed: {name} is the name that was typed.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.name_taken"
+msgid "There's already a printer called {name}"
+msgstr "DaH {name} 'oH latlh chenmoHwI' pong'e'"
+
 #. Standalone, Add a printer, red text: a printer at this address was added before. {name} is its name.
 # Machine translated.
 #, fuzzy
