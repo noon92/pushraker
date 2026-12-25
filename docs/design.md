@@ -440,8 +440,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   never on a tab the user doesn't see. A notification can be imported
   with unsaved changes on the page; restoring a backup needs them saved
   or discarded.
-- **Progress as one message** (decided 25 Dec): the picture is a new one
-  with every update, with the light for pictures too.
+- **Progress as one message that updates itself is out** (decided 25 Dec):
+  what is updated has scrolled away by then, in every app. The code stays
+  (settings.ONE_MESSAGE), nothing shows it.
 - **Load example** (decided 25 Dec): a drop-down to the right of Import,
   a little apart from it, at the right edge on a phone: eleven ready-made ones (examples.py) that open the editor
   unsaved, as + Add does. They are there to teach too: short conditions,

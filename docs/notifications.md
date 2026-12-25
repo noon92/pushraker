@@ -145,33 +145,6 @@ number of days in front, for example "~+1d 02:45".
 
 - You choose up to three percentages, and a notification is sent when the
   print reaches each of them.
-- With **One message that updates itself (Discord, Telegram)** on, Discord
-  and Telegram get one message for each print instead. It is sent once the
-  first layer has begun. Every 5 minutes, Pushraker changes its progress,
-  its time left and its picture. The option is off unless you turn it on.
-  Your other destinations still get a notification at each percentage.
-- Your phone alerts you when the message is first sent. Discord and
-  Telegram change a message without a sound and without a new alert.
-- When the print pauses or resumes, the message says so at once, and a new
-  picture follows as soon as the camera has taken it. When the print ends,
-  the message says so at once, and its last picture stays. **Print paused**, **Print complete** and the
-  others are still sent as notifications of their own.
-- If you delete the message, Pushraker sends no other for that print. If
-  you send Progress to another chat or channel during a print, a new message
-  starts in the new place, and the old one stays as it was.
-- An update that can't be sent is left out, and the next one brings the
-  message up to date. After the end of a print, Pushraker tries again for
-  up to about two and a half hours to bring the message to its end.
-- While [Do not disturb](guide.md#do-not-disturb) holds progress
-  back, or the print is [muted](guide.md#mute-this-print), no message is
-  begun. A message that is already there still changes, without a sound.
-- **At most one every** in the notification's editor makes the updates
-  less frequent if it is longer than 5 minutes.
-- The picture is a new one with every update. With
-  [Turn on light for pictures](guide.md#turn-on-light-for-pictures) on, the
-  printer's light goes on for each picture and goes back to how it was
-  after it. If the camera takes longer than a minute, the message is
-  updated without a new picture.
 
 ### Status report
 

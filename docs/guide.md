@@ -13,7 +13,6 @@ settings page.
 - **Start here:** [Setup](#setup) · [The settings page](#the-settings-page)
 - **A printer's settings:** [Camera](#camera) ·
   [Time left and ETA](#time-left-and-eta) · [Muting](#muting) ·
-  [Progress in one message](#progress-in-one-message) ·
   [Maintenance reminders](#maintenance-reminders) ·
   [Mainsail sidebar link](#mainsail-sidebar-link) ·
   [Print-end macros](#print-end-macros)
@@ -241,16 +240,6 @@ then press **Save & Apply**.
 - To find a code, open the fault's notification in
   [Notification history](#notification-history): **Error code** shows
   the code, and **Copy** copies it.
-
-## Progress in one message
-
-On Discord and Telegram, Pushraker can keep one message for each print and
-change its progress, time left and picture as the print goes on, instead of
-sending a new notification at each percentage. To turn this on, open the
-printer's **Stock notifications**, tick **One message that updates itself
-(Discord, Telegram)** under **Progress**, and press **Save & Apply**. Your
-phone doesn't make a sound when the message changes. See
-[Progress](notifications.md#progress) for the details.
 
 ## Maintenance reminders
 

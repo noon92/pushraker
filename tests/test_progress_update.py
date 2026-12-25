@@ -27,6 +27,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import test_pushraker as tp  # noqa: E402
 
+# (out of the software since 25 Dec; its code is kept and goes on being tested)
+tp.pn.cfgmod.ONE_MESSAGE = True
+
 pn = tp.pn
 st = pn.cfgmod
 _passes = _failures = 0

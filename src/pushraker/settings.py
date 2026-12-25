@@ -5001,6 +5001,12 @@ def progress_values(s: Dict[str, Any]) -> Dict[int, int]:
     return dict(zip(PROGRESS_MARKS, PROGRESS_MARKS))
 
 
+# Progress as one message that updates itself (Discord, Telegram;
+# progressmsg.py): taken out on 25 Dec, before it was ever released: an old
+# message has scrolled away long before the print ends. The code is kept.
+# False: not on the page, and a setting left from a build that had it does
+# nothing
+ONE_MESSAGE = False
 # The destinations whose Progress can be one message that is updated
 UPDATE_PROVIDERS = ("telegram", "discord", "discord_dm")
 # ...and the component's row for it
@@ -7809,7 +7815,7 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         if rid == "progress":
             # The component has a row per mark, and one for the message
             # that is updated: a destination is in one or the other
-            live = [v for v in pv if s["progress_update"]
+            live = [v for v in pv if ONE_MESSAGE and s["progress_update"]
                     and v["provider"] in UPDATE_PROVIDERS]
             others = [v for v in pv if v not in live]
             if rid in push_on and _views_to(live, to):
@@ -8033,6 +8039,7 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
     out = shown(s)
     out["meta"] = {
         "version": version,
+        "one_message": ONE_MESSAGE,
         # A stock notification's own settings, for its file (Export)
         "row_options": {k: list(v) for k, v in ROW_OPTIONS.items()},
         "rows": [{"id": r[0], "label": row_label(r[0]), "icon": r[2],
