@@ -1206,13 +1206,16 @@ CUSTOM_SAMPLES: Dict[str, Dict[str, Any]] = {
 SAMPLE_PAUSE = {"planned": True, "number": 1, "layer": 42,
                 "kind": "filament change", "message": "Change to red"}
 SAMPLE_PAUSE_LEFT = 2 * 3600.     # ...and until the one in job.pauses.next
-# ...and event.repeat, in one repeated until dealt with
+# ...and event.repeat, in one repeated until dealt with (Maintenance due:
+# every so many days)
 SAMPLE_REPEAT = {"number": 2, "waiting": tp.Duration(20 * 60), "last": False}
 SAMPLE_EXTRA: Dict[str, Dict[str, Any]] = {
     "error": {"repeat": SAMPLE_REPEAT}, "shutdown": {"repeat": SAMPLE_REPEAT},
     "paused": {"repeat": SAMPLE_REPEAT, "planned": True, "pause": {
         "number": 1, "layer": 42, "kind": "filament change",
         "message": "Insert the magnets"}},
+    "maintenance": {"repeat": {"number": 2, "last": False,
+                               "waiting": tp.Duration(2 * 86400)}},
     "complete": {"object": {"name": "3DBenchy #3", "number": 3,
                             "count": 40}},
 }
@@ -8777,7 +8780,7 @@ class PushNotifications:
         if key == "maintenance":
             return {"count": 1, "tasks": [
                 {"name": i18n.t("srv.cmp.maint.sample"), "printed": 304,
-                 "every": 300}]}
+                 "every": 300, "repeats": 0, "waiting": tp.Duration(0)}]}
         if key == "updates":
             return {"count": 2, "updates": [
                 {"name": "klipper", "kind": "git_repo",
@@ -17896,9 +17899,21 @@ class PushNotifications:
         if self._busy():
             return False                # told between prints
         items = self._maint_items()
-        due = self._maint.to_tell(items)
         if "maintenance" not in self.rows:
             return False
+        due = self._maint.to_tell(items)
+        every, most = (int((self.settings or {}).get(k) or 0) for k in (
+            "maintenance_repeat_days", "maintenance_repeat_times"))
+        holds = self._dnd_holds("maintenance")
+        if due or self._maint.to_repeat(items, every, most, self.tz) and \
+                not (holds and all(holds)):
+            # All in one, in the list's order. (Repeats by themselves wait
+            # for the end of a Do not disturb that holds them back from
+            # every destination: not counted, and sent once)
+            new = {i["id"] for i in due}
+            again = {i["id"] for i in self._maint.to_repeat(
+                items, every, most, self.tz, joining=True)}
+            due = [i for i in items if i["id"] in new | again]
         # Told, but held back from a destination by its Do not disturb:
         # it gets what is still due once that is over
         names = [d.name for d in self.rows["maintenance"][1]]
@@ -17908,7 +17923,7 @@ class PushNotifications:
         only = ""
         if not due:
             awake = [n for n, held in zip(
-                names, self._dnd_holds("maintenance"))
+                names, holds)
                 if not held and owed.get(n)]
             if not awake:
                 return False
@@ -17921,8 +17936,27 @@ class PushNotifications:
         if left > 0 or self._busy():
             self._maint_in = min(MAINT_EVERY, max(.05, left))
             return False
-        tasks = [{"name": i["name"], "printed": self._maint.count(i),
-                  "every": i["every"]} for i in due]
+        # (repeats: how often each was told before. One that a destination
+        # only gets now, after its Do not disturb, was counted then)
+        now, tasks = time.time(), []
+        for i in due:
+            m = self._maint.marks[i["id"]]
+            tasks.append({
+                "name": i["name"], "printed": self._maint.count(i),
+                "every": i["every"],
+                "repeats": max(0, m["times"] - (1 if only else 0)),
+                "waiting": tp.Duration(max(0., now - m["first"])
+                                       if m["told"] else 0.)})
+        event: Dict[str, Any] = {
+            "count": len(tasks), "tasks": tasks,
+            "_ids": [i["id"] for i in due]}
+        if all(t["repeats"] for t in tasks):
+            # (one that is new in it: not a repeat)
+            event["repeat"] = {
+                "number": max(t["repeats"] for t in tasks),
+                "waiting": max(t["waiting"] for t in tasks),
+                "last": not every or bool(most) and all(
+                    t["repeats"] >= most for t in tasks)}
         held: List[str] = []
         got = await self._send(
             "maintenance", self._title("maintenance"),
@@ -17930,19 +17964,20 @@ class PushNotifications:
                 f"{t['name']}: {t['printed']} of {t['every']} hour"
                 f"{'s' if t['every'] != 1 else ''}"
                 for t in tasks)),
-            event={"count": len(tasks), "tasks": tasks,
-                   "_ids": [i["id"] for i in due], "_held": held},
+            event=dict(event, _held=held),
             sets={"destinations": only} if only else None)
         # (one destination that got it is enough: sent again for the
         # others, it would arrive twice there)
         if got:
-            self._maint.told(due)
-            self._maint_save()
+            if not only:
+                self._maint.told(due)
+                self._maint_save()
             self._maint_not_before, self._maint_wait = 0., MAINT_RETRY[0]
-            if only not in held:
-                owed.pop(only, None)
-            for n in held:
-                owed.setdefault(n, set()).update(i["id"] for i in due)
+            for n in [only] if only else names:
+                if n in held:
+                    owed.setdefault(n, set()).update(event["_ids"])
+                elif n in owed:
+                    owed[n] -= set(event["_ids"])
         else:
             self._maint_not_before = time.monotonic() + self._maint_wait
             self._maint_wait = min(self._maint_wait * 2, MAINT_RETRY[1])

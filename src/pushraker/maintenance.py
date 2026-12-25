@@ -22,19 +22,22 @@ What feeds the counter:
 Nothing raises it by more than the time that has passed on the clock, so
 a wrong value from a printer can't make it jump."""
 from __future__ import annotations
+import datetime
 import json
 import logging
 import os
 import re
 import secrets
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 HOUR = 3600.
 DAY = 86400.
 MAX = 50                    # reminders a printer
 NAME_MAX = 60
 EVERY_MAX = 100000          # hours
+REPEAT_DAYS_MAX = 365       # Maintenance due repeated: every so many days
+REPEAT_TIMES_MAX = 100      # ...and so many times
 RX_ID = re.compile(r"[a-z0-9]{4,16}")
 SAVE_EVERY = 600.           # s, the count written during a print
 SLACK = 5.                  # s, two readings of the same moment
@@ -43,6 +46,8 @@ UNREAD = ".unread"          # one that couldn't be read, kept
 LAST_EVERY = 600.           # s, how often .last is brought up at most
 JOBS_KEPT = 20
 MARKS_KEPT = 100
+
+NOT_TOLD: Dict[str, Any] = {"told": 0., "first": 0., "times": 0}
 
 
 def new_id() -> str:
@@ -75,9 +80,15 @@ class Counter:
         # (its start in the history, once known)
         self.jobs: List[Dict[str, Any]] = []
         # Each reminder: from (the counter when it was done), told (when
-        # notified, 0: not yet), done (when Done was pressed), undo (the
-        # three from before that)
+        # last notified, 0: not yet), first (when the first time), times
+        # (how often), done (when Done was pressed), undo (those from
+        # before that). A version from before the repeats leaves first and
+        # times out: told once then (_mark)
         self.marks: Dict[str, Dict[str, Any]] = {}
+        # Told while the clock was known to be behind; and since when one
+        # is dated in the future (told while the clock was ahead)
+        self._unsure: Set[str] = set()
+        self._ahead: Dict[str, float] = {}
         self._mono: Optional[float] = None
         self._saved = 0.
         self._stored = ""
@@ -148,7 +159,10 @@ class Counter:
                 start = float(x.get("from") or 0.)   # (may be under 0)
             except (TypeError, ValueError):
                 start = 0.
-            return {"from": start, "told": number(x.get("told")),
+            told = number(x.get("told"))
+            return {"from": start, "told": told,
+                    "first": told and (number(x.get("first")) or told),
+                    "times": told and (int(number(x.get("times"))) or 1),
                     "done": number(x.get("done"))}
         undo = m.get("undo")
         return dict(one(m), undo=one(undo) if isinstance(undo, dict)
@@ -338,10 +352,10 @@ class Counter:
             if i["id"] not in self.marks:
                 self.marks[i["id"]] = {
                     "from": self.total - (i.get("used") or 0) * HOUR,
-                    "told": 0., "done": 0., "undo": None}
+                    **NOT_TOLD, "done": 0., "undo": None}
             elif not self.due(i):
                 # (told of, then given more hours: told again at those)
-                self.marks[i["id"]]["told"] = 0.
+                self.marks[i["id"]].update(NOT_TOLD)
         keep = {i["id"] for i in items}
         for k in [k for k in self.marks if k not in keep][:-MARKS_KEPT]:
             del self.marks[k]
@@ -357,14 +371,81 @@ class Counter:
         return self.count(item) >= item["every"]
 
     def to_tell(self, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """The ones due that weren't told of: once, until Done."""
+        """The ones due that weren't told of yet (again: to_repeat)."""
         return [i for i in items if i["id"] in self.marks and self.due(i)
                 and not self.marks[i["id"]]["told"]]
 
     def told(self, items: List[Dict[str, Any]]) -> None:
+        now = time.time()
         for i in items:
-            if i["id"] in self.marks:
-                self.marks[i["id"]]["told"] = time.time()
+            m = self.marks.get(i["id"])
+            if m is None:
+                continue
+            if not m["told"]:
+                m.update(NOT_TOLD, first=now)
+            m.update(told=now, times=m["times"] + 1)
+            if self.clock_behind():
+                self._unsure.add(i["id"])
+
+    def _next(self, m: Dict[str, Any], days: int,
+              tz: Optional[datetime.tzinfo]) -> float:
+        """When one that was told is told again: `days` after the last
+        time, at the time of day of the first. (One told late, at night
+        say, not again within half a day.)"""
+        last = m["told"]
+        try:
+            at = datetime.datetime.fromtimestamp(m["first"], tz).time()
+            day = datetime.datetime.fromtimestamp(last, tz).date()
+            for more in (0, 1):
+                got = datetime.datetime.combine(
+                    day + datetime.timedelta(days=days + more), at,
+                    tzinfo=tz).timestamp()
+                if got >= last + (days - .5) * DAY:
+                    return got
+        except (OverflowError, ValueError, OSError):
+            pass
+        return last + days * DAY
+
+    def to_repeat(self, items: List[Dict[str, Any]], days: int, times: int,
+                  tz: Optional[datetime.tzinfo] = None,
+                  joining: bool = False) -> List[Dict[str, Any]]:
+        """The ones told of and still due whose turn it is again: every
+        `days` (0: never), at most `times` more (0: until Done). A day that
+        passed (a long print, everything off) isn't made up for: the next
+        is counted from when it was told. joining: for a notification that
+        goes out now, also those whose turn is within half a day, so that
+        two jobs don't make two notifications a day."""
+        if not days:
+            return []
+        now = time.time()
+        self._dates_right(now)
+        out = []
+        for i in items:
+            m = self.marks.get(i["id"])
+            if m is None or not m["told"] or not self.due(i) or \
+                    times and m["times"] > times:
+                continue
+            if self._next(m, days, tz) <= now or joining and \
+                    self._next(m, days, tz) <= now + DAY / 2 and \
+                    now - m["told"] >= (days - .5) * DAY:
+                out.append(i)
+        return out
+
+    def _dates_right(self, now: float) -> None:
+        """Told by a wrong clock: the days count from now. Behind: as soon
+        as the clock is right. Ahead (it would wait for that date): after
+        an hour, as the clock may only not be set yet."""
+        if self._unsure and not self.clock_behind():
+            for k in self._unsure & set(self.marks):
+                if self.marks[k]["told"]:
+                    self.marks[k].update(told=now, first=now)
+            self._unsure.clear()
+        ahead = {k for k, m in self.marks.items() if m["told"] > now + DAY}
+        mono = time.monotonic()
+        self._ahead = {k: self._ahead.get(k, mono) for k in ahead}
+        for k, since in self._ahead.items():
+            if mono - since >= HOUR:
+                self.marks[k].update(told=now, first=now)
 
     def done(self, ident: str) -> bool:
         """The job was done: its count starts over. Pressed twice, Undo
@@ -373,12 +454,13 @@ class Counter:
         if m is None:
             return False
         now = time.time()
-        old = {k: m[k] for k in ("from", "told", "done")}
+        old = {k: m[k] for k in ("from", "told", "first", "times",
+                                 "done")}
         if m["undo"] and self.total - m["from"] < 60. and \
                 0 <= now - m["done"] < 60.:
             old = m["undo"]
-        self.marks[ident] = {"from": self.total, "told": 0., "done": now,
-                             "undo": old}
+        self.marks[ident] = dict(NOT_TOLD, **{
+            "from": self.total, "done": now, "undo": old})
         return True
 
     def undo(self, ident: str) -> bool:

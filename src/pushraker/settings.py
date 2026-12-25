@@ -729,7 +729,8 @@ INT_FIELDS = ("layers_complete", "filament_low_percent",
               "filament_low_grams", "driver_temp", "report_interval",
               "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity",
               "mmu_humidity",
-              "reconnect_minutes", "countdown")
+              "reconnect_minutes", "maintenance_repeat_days",
+              "maintenance_repeat_times", "countdown")
 BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode",
                "picture_light", "macros_update", "progress_update",
                "history_enabled")
@@ -1547,6 +1548,10 @@ def _defaults(name: str) -> Dict[str, Any]:
         "driver_temp": 105,     # °C, X or Y stepper driver (row: driver_hot)
         "bed_cool_temp": 40,    # °C, the bed after a print (row: bed_cooled)
         "reconnect_minutes": 10,  # min unreachable (row: reconnected)
+        # Maintenance due sent again while a job is due: every so many
+        # days (0: never), so many times (0: until it is done)
+        "maintenance_repeat_days": 0,
+        "maintenance_repeat_times": 0,
         # Seconds before a confirmation's red button works (Reset, Remove,
         # Restore, Discard changes...); 0: no countdown. Only in the file
         "countdown": 3,
@@ -3784,6 +3789,19 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if not 1 <= s["reconnect_minutes"] <= 1440:
         raise ConfigError(i18n.t("srv.set.reconnect_range"),
                           "reconnect_minutes")
+    for key, most in (
+            ("maintenance_repeat_days", maintenance.REPEAT_DAYS_MAX),
+            ("maintenance_repeat_times", maintenance.REPEAT_TIMES_MAX)):
+        try:
+            number = int(data.get(key, s[key]))
+        except (TypeError, ValueError, OverflowError):
+            number = -1
+        if not 0 <= number <= most:
+            raise ConfigError(
+                i18n.t("srv.set.maint_days", most=most)
+                if key == "maintenance_repeat_days"
+                else i18n.t("srv.set.maint_times", most=most), key)
+        s[key] = number
     if "countdown" in data:
         try:
             s["countdown"] = int(data["countdown"])
@@ -6075,7 +6093,8 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                "filament_low_percent", "filament_low_grams",
                "filament_unknown", "progress_marks", "progress_values",
                "progress_update", "driver_temp", "bed_cool_temp", "reconnect_minutes",
-               "upcoming_pause_layers",
+               "upcoming_pause_layers", "maintenance_repeat_days",
+               "maintenance_repeat_times",
                "report_interval", "dryer_humidity", "mmu_humidity",
                "update_times",
                "update_days", "update_notify", "update_ignore"), ()),
@@ -6981,6 +7000,7 @@ ROW_OPTIONS: Dict[str, Tuple[str, ...]] = {
     "reconnected": ("reconnect_minutes",),
     "upcoming_pause": ("upcoming_pause_layers",),
     "driver_hot": ("driver_temp",),
+    "maintenance": ("maintenance_repeat_days", "maintenance_repeat_times"),
     "dryer_humid": ("dryer_humidity",),
     "mmu_humid": ("mmu_humidity",),
     "filament_low": ("filament_low_percent", "filament_low_grams"),
