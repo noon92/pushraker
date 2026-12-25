@@ -150,8 +150,12 @@ class BambuPrinter(Printer):
                 uid = int(u.get("id"))
             except (TypeError, ValueError):
                 continue
-            name = self.ams_name if len(ams.get("ams") or []) == 1 \
-                else f"{self.ams_name} {uid + 1}"
+            # An AMS HT: one spool, its unit 128 to 135, which is also
+            # what tray_now says for it
+            ht = 128 <= uid <= 135
+            kind, n = ("AMS HT", uid - 127) if ht else \
+                (self.ams_name, uid + 1)
+            name = kind if len(ams.get("ams") or []) == 1 else f"{kind} {n}"
             slots = []
             for t in u.get("tray") or []:
                 try:
@@ -159,8 +163,9 @@ class BambuPrinter(Printer):
                 except (TypeError, ValueError):
                     continue
                 slots.append(self._slot(mmu, name, tid + 1, t,
-                                        now == uid * 4 + tid))
-            out.append(dict(mmu.unit("ams", str(uid), name, self.ams_name,
+                                        now == (uid if ht else
+                                                uid * 4 + tid)))
+            out.append(dict(mmu.unit("ams", str(uid), name, kind,
                                      slots), auto_refill=refill))
         # The spool on the printer's own holder: printer.external_spool
         return out

@@ -87,6 +87,74 @@ def _merge(into: Dict[str, Any], new: Dict[str, Any]) -> None:
 
 
 
+def _full_status(p: Dict[str, Any]) -> bool:
+    """The answer to a pushall: everything, not only what changed."""
+    return p.get("command") == "push_status" and "gcode_state" in p and \
+        "nozzle_temper" in p
+
+
+def _bits(v: Any) -> Optional[int]:
+    try:
+        return int(v, 16) if isinstance(v, str) else int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _merge_ams(old: Any, new: Dict[str, Any], full: bool) -> List[Any]:
+    """The AMS units after a message (print.ams): it can list only some
+    units and slots, and for a slot only what changed (Bambuddy #784, an
+    H2D: {id, state}), so they are merged by their ids. A slot is empty
+    when the message says so: no more than its id, no material, a state
+    other than 11 (loaded; an AMS HT says 9 with its spool in), or its
+    bit in tray_exist_bits."""
+    units = {str(u.get("id")): u for u in old or [] if isinstance(u, dict)}
+    listed = []
+    for u in new.get("ams") or []:
+        if not isinstance(u, dict):
+            continue
+        uid = str(u.get("id"))
+        listed.append(uid)
+        was = units.get(uid) or {}
+        trays = {str(t.get("id")): t for t in was.get("tray") or []
+                 if isinstance(t, dict)}
+        for t in u.get("tray") or []:
+            if not isinstance(t, dict):
+                continue
+            tid = str(t.get("id"))
+            if "tray_type" in t:
+                empty = not t["tray_type"]
+            else:
+                empty = set(t) <= {"id"} or (
+                    "state" in t and str(t["state"]) != "11"
+                    and _num(uid) < 128)
+            trays[tid] = dict(t) if empty else {**trays.get(tid, {}), **t}
+        units[uid] = {**was, **u}
+        if trays:
+            units[uid]["tray"] = [trays[k] for k in sorted(trays, key=_num)]
+    # Unplugged: a full status doesn't list it, or its bit is off (known
+    # for units 0-3 only)
+    there = _bits(new.get("ams_exist_bits"))
+    for uid in [k for k in units if k not in listed]:
+        n = int(_num(uid, -1))
+        if full or (there is not None and (
+                (not there and not listed)
+                or (0 <= n <= 3 and not there >> n & 1))):
+            del units[uid]
+    # (all off as the printer switches off says nothing about spools)
+    spools = _bits(new.get("tray_exist_bits"))
+    if spools is not None and (spools or new.get("power_on_flag", True)):
+        for uid, u in units.items():
+            n = int(_num(uid, -1))
+            if not (0 <= n <= 3 or 128 <= n <= 135):
+                continue
+            u["tray"] = [
+                t if spools >> (16 + n - 128 if n >= 128 else
+                                n * 4 + int(_num(t.get("id")))) & 1
+                else {"id": t.get("id")} for t in u.get("tray") or []]
+    return [units[k] for k in sorted(units, key=_num)]
+
+
+
 def _external_spool(t: Dict[str, Any], active: bool) -> Dict[str, Any]:
     """printer.external_spool: the spool on the printer's holder. Grams
     left only for Bambu's own (RFID) spools: the printer says 100% for any
@@ -810,9 +878,15 @@ class BambuClient:
         p = body.get("print")
         if not isinstance(p, dict):
             return
+        full = _full_status(p)
+        ams = p.get("ams")
+        if isinstance(ams, dict) and isinstance(ams.get("ams"), list):
+            old = self.raw.get("ams")
+            p = dict(p, ams=dict(ams, ams=_merge_ams(
+                old.get("ams") if isinstance(old, dict) else None,
+                ams, full)))
         _merge(self.raw, p)
-        if p.get("command") == "push_status" and "gcode_state" in p and \
-                "nozzle_temper" in p:
+        if full:
             self._full.set()
         self._track_job()
         if self.connected.is_set():
