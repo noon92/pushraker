@@ -175,8 +175,8 @@ jobs:
 
   # The printer plugin for Kiln OS, Zmod and the FLSUN T1 (install/plugin/),
   # when the plugin repo is set up (vars.PLUGIN_REPO); skipped otherwise.
-  # Pre-releases too: an update entry on channel: stable doesn't take a
-  # beta tag, so only testers who set channel: beta get it
+  # Pre-releases too: they go to the plugin repo's branch beta, which only
+  # testers follow
   platforms:
     needs: pypi
     uses: ./.github/workflows/platforms.yml

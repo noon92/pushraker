@@ -49,7 +49,9 @@ packages aren't changed.
 - **After a firmware update,** run the same command again to put
   Pushraker back.
 - **To remove Pushraker,** add `--uninstall` after the command. Add
-  `--purge` as well to remove your settings too.
+  `--purge` as well to remove your settings too. If you added the
+  [print-end macros](../guide.md#print-end-macros), the file
+  `pushraker.cfg` stays, with macros that do nothing.
 - Add `--help` after the command to list its other options.
 
 ## What works
