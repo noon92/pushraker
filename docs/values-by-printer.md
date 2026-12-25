@@ -225,6 +225,9 @@ Which notifications a printer can send, and which template values have data on i
 | `printer.extruder3.power` | ✅ | ❌ | ❌ |
 | `printer.extruder3.target` | ✅ | ❌ | ❌ |
 | `printer.extruder3.temperature` | ✅ | ❌ | ❌ |
+| `pushraker.do_not_disturb` | ✅ | ✅ | ✅ |
+| `pushraker.do_not_disturb.active` | ✅ | ✅ | ✅ |
+| `pushraker.do_not_disturb.destinations` | ✅ | ✅ | ✅ |
 | `pushraker.email` | ✅ | ✅ | ✅ |
 | `pushraker.email.enabled` | ✅ | ✅ | ✅ |
 | `pushraker.email.to` | ✅ | ✅ | ✅ |
