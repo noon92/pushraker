@@ -36,6 +36,10 @@ class KobraS1(AnycubicPrinter):
             "https://wiki.anycubic.com/en/fdm-3d-printer/"
             "kobra-s1-max-combo/maintenance-recommendations"}
 
+    # The chamber's light (harnesses/anycubic/NOTICE.md: lan on an S1, local
+    # on an S1 Max)
+    light_type = 2
+
     def __init__(self, objects: Any) -> None:
         super().__init__(objects)
         if "anycubic_model kobra_s1_max" in self.objects:

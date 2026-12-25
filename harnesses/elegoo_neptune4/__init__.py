@@ -32,8 +32,10 @@ OUTER_BED = "heater_generic heater_bed_outer"
 class Neptune4(Printer):
     name = "Elegoo Neptune 4"
     model_name = "Elegoo Neptune 4"
-    # Two lights (OpenNept4une): the one on the frame, over the whole bed;
-    # Part_Light is the print head's
+    # Two lights (OpenNept4une, printer-confs/base.cfg, by SET_PIN; both on
+    # the Neptune 4 Pro this was made from): the one on the frame, over the
+    # whole bed; Part_Light is the print head's. Elegoo's own image has
+    # neither
     picture_light = "output_pin Frame_Light"
     # Fluidd on port 80 (both images; OpenNept4une puts Mainsail on 81)
     web_page = "http://{host}/"

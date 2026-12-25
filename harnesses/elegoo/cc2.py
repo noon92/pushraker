@@ -13,8 +13,9 @@ broker (1883, not encrypted), and its LAN Only mode has to be on
   PING       every 10 s, or the printer forgets the client
   requests   {"id", "method", "params"}, never two within 2 seconds (a
              PING counts as one): after three quick ones the printer
-             answers nobody for a while. Only those in READS are sent, and
-             none of them changes anything
+             answers nobody for a while. Only those in READS are sent,
+             none of which changes anything, and the light's (CHANGES)
+             where somebody chose Turn on light for pictures
   status     one whole (method 1002), then only what changed (6000)"""
 
 from __future__ import annotations
@@ -45,6 +46,8 @@ FIND_PORT = 52700
 FIND = b'{"id": 0, "method": 7000}'
 ATTRIBUTES, STATUS, PRINT_LIST = 1001, 1002, 1036
 FILE_PICTURE, FILE_DETAIL, CANVAS = 1045, 1046, 2005
+SET_LIGHT = 1029
+LIGHT_TIMEOUT = 2.
 PUSHED, PUSHED_ATTRIBUTES = 6000, 6008
 SPACING = 2.                # seconds between two requests, at least
 PING_EVERY = 10.
@@ -131,6 +134,7 @@ class Cc2Client(ElegooBase):
              "PING": "keeps this client registered",
              "UDP 7000": "which printer it is, before the access code goes "
                          "there"}
+    CHANGES = {"1029": "the light on or off, for a picture"}
 
     def __init__(self, *a: Any, **k: Any) -> None:
         super().__init__(*a, **k)
@@ -409,6 +413,27 @@ class Cc2Client(ElegooBase):
         """One of READS, and its answer; None: none, or refused."""
         if str(method) not in self.READS:
             raise ValueError(f"method {method} is never sent")
+        try:
+            got = await self._request(method, params, ASK_TIMEOUT)
+        except (asyncio.TimeoutError, RpcError):
+            return None
+        if not isinstance(got, dict) or int(number(got.get("error_code"))):
+            return None
+        return got
+
+    async def _switch_light(self, on: bool) -> None:
+        if self._light_told[0] is None:
+            raise RpcError("the printer reports no light")
+        got = await self._request(SET_LIGHT, {"power": int(on)},
+                                  LIGHT_TIMEOUT)
+        code = number(got.get("error_code"), -1.) \
+            if isinstance(got, dict) else -1.
+        if code != 0:
+            raise RpcError(f"the printer refused (error {code:g})")
+
+    async def _request(self, method: int, params: Optional[Dict[str, Any]],
+                       timeout: float) -> Any:
+        """One request in its turn, and its answer."""
         async with self._ask_lock:
             self._n += 1
             n = self._n
@@ -418,18 +443,13 @@ class Cc2Client(ElegooBase):
                 await self._paced(self._topic("api_request"),
                                   {"id": n, "method": method,
                                    "params": params or {}})
-                got = await asyncio.wait_for(f, ASK_TIMEOUT)
-            except (asyncio.TimeoutError, RpcError):
-                return None
+                return await asyncio.wait_for(f, timeout)
             except asyncio.CancelledError:
                 if f.cancelled():
-                    return None     # (hung up meanwhile)
+                    raise asyncio.TimeoutError() from None  # (hung up)
                 raise
             finally:
                 self._answers.pop(n, None)
-        if not isinstance(got, dict) or int(number(got.get("error_code"))):
-            return None
-        return got
 
     def _message(self, topic: str, d: Dict[str, Any], size: int = 0
                  ) -> None:
@@ -472,6 +492,7 @@ class Cc2Client(ElegooBase):
                 self.raw = before
             else:
                 self._whole, self._seq = True, None
+                self._led(r)
                 self._looks.put(self._state, raw)
         try:
             f = self._answers.pop(int(number(d.get("id"), -1.)), None)
@@ -479,6 +500,11 @@ class Cc2Client(ElegooBase):
             f = None
         if f is not None and not f.done():
             f.set_result(r)
+
+    def _led(self, r: Dict[str, Any]) -> None:
+        led = r.get("led")
+        if isinstance(led, dict):
+            self._light_says(led.get("status"))
 
     @staticmethod
     def _state_of(raw: Dict[str, Any]) -> Any:
@@ -529,6 +555,7 @@ class Cc2Client(ElegooBase):
         self._hear(d, note, size)
         if raw is None:
             return                          # (far too long for a status)
+        self._led(r)
         if isinstance(r.get("canvas_info"), dict):
             self._read_canvas(r)
         self._looks.put(state, raw)

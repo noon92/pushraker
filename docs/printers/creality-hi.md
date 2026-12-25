@@ -69,6 +69,10 @@ and chamber temperature.
 
 - **Camera:** Pushraker uses the Hi's own camera unless you choose
   another, and notifications link to its live view.
+- **Turn on light for pictures** (experimental) turns on the Hi's own
+  light while the camera takes a picture. It hasn't been tested on a Hi
+  yet. See
+  [Turn on light for pictures](../guide.md#turn-on-light-for-pictures).
 - **If the camera fails,** Pushraker sends the last picture the Hi took
   for its per-layer timelapse instead, and the notification says how
   old the picture is.

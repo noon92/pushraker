@@ -36,6 +36,10 @@ class Kobra4(AnycubicPrinter):
             "https://wiki.anycubic.com/en/fdm-3d-printer/"
             "anycubic-kobra-x/maintenance-recommendations"}
 
+    # The camera's light (harnesses/anycubic/NOTICE.md: link on a Kobra 4,
+    # control on a Kobra X)
+    light_type = 3
+
     def _name(self, u: Any, count: int) -> str:
         # The Kobra X's own changer, beside the ACEs it can have
         return "Kobra X" if u["id"] < 0 else super()._name(

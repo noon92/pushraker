@@ -123,30 +123,49 @@ finished its own steps at the end of the print, such as parking and unloading.
 
 The setting is shown only for a printer whose light Pushraker can control:
 
-- the Snapmaker U1;
-- the Creality Hi;
-- other printers with Klipper that have one light named as such in Klipper's
-  configuration (for example `[led chamber_led]`, `[neopixel caselight]` or
-  `[output_pin LED]`);
-- the Elegoo Neptune 4 with OpenNept4une, where Pushraker uses the light on
-  the frame;
-- Bambu Lab printers (experimental, see
-  [Light for pictures](printers/bambu-lab.md#light-for-pictures)).
+| Printer | The light |
+|---|---|
+| Snapmaker U1 | The light inside the printer |
+| Creality Hi (experimental) | The printer's own light |
+| Qidi Q2 (experimental) | The light inside the printer |
+| Flashforge AD5X, Adventurer 5M, Creator 5 (experimental) | The printer's own light |
+| FLSUN T1, T1 Pro (experimental) | The printer's own light |
+| Elegoo Neptune 4 Pro, Plus, Max with OpenNept4une (experimental) | The light on the frame |
+| Elegoo Centauri Carbon, Centauri, Centauri Carbon 2, Centauri 2 (experimental) | The printer's own light, if the printer reports one |
+| Bambu Lab printers (experimental) | The printer's own light. The H2 series has two, and both are used |
+| Anycubic Kobra 4, Kobra X, Kobra 3 (experimental) | The light at the camera |
+| Anycubic Kobra S1, S1 Max (experimental) | The light inside the printer |
 
-Some lights can only be turned on and off, such as a Bambu Lab printer's.
+Experimental means that Pushraker was given the way to control this light
+from public descriptions of the printer, or from the printer's own
+configuration, and that the setting hasn't been tested on a real printer of
+that kind yet. If the light doesn't go on, or doesn't go back to how it was,
+set the setting to **No**, and please
+[tell us](adding-support.md).
+
+Any other printer doesn't show the setting, even if it has a light. For each
+printer, someone has to add which light to use and how to control it to
+Pushraker's support for that printer: Pushraker doesn't guess from a light's
+name.
+
+On most of these printers, the light can only be turned on and off.
 
 The light's power supply must be able to run the light at full brightness.
-This matters for LED strips that are powered by the printer's control board:
-when a strip draws more than the board can supply, the print can fail. A strip
-with white LEDs shines white only; one without them shines red, green and blue
-together.
+This matters for LED strips that you added yourself and that are powered by the printer's control board:
+when a strip draws more than the board can supply, the print can fail.
 
-On a printer with Klipper, the light can't change while the printer is
+If the printer refuses to change the light or doesn't answer, the picture is
+sent without the light. After a printer didn't answer, Pushraker can take the
+pictures of the next ten minutes without asking for the light again, so that
+notifications don't arrive late.
+
+On a printer whose light is controlled by Klipper (the Snapmaker U1, Qidi Q2,
+Flashforge, FLSUN and Neptune 4 printers), the light can't change while the printer is
 heating up, homing or running a macro. A notification sent at such a moment
 has a picture without the light. This includes the picture of a cancelled
 print, unless the light was already on.
 
-With an MMU (such as AFC), the light may not behave predictably during
+With an MMU (such as AFC) on one of these printers, the light may not behave predictably during
 filament swaps, due to Klipper's limitations.
 
 ## Time left and ETA

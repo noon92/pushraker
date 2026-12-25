@@ -11,8 +11,9 @@ been tested on a real printer yet. If you have one, a
 [diagnostics file](#send-us-a-diagnostics-file) from it helps a lot.
 
 Pushraker reads the printer over your own network, without Elegoo's
-cloud. It only reads: it never sends the printer a command that changes
-anything.
+cloud. It never sends the printer a command that changes anything, with
+one exception: the printer's light, which Pushraker switches on and off for
+pictures if you choose that (see [Light for pictures](#light-for-pictures)).
 
 This page is for printers with Elegoo's own firmware. These two go
 another way:
@@ -49,6 +50,23 @@ Then add the printer, under **Add a printer** on Pushraker's
 3. Press **Add printer**, then **Save & Apply**.
 
 Next, [set up Pushraker](../guide.md).
+
+## Light for pictures
+
+Pushraker can turn on the printer's light while the camera takes a picture
+for a notification, and then turn it off again. To use this, set **Turn on
+light for pictures**, on the printer's **General** tab, to **Yes**. It is
+set to **No** until you change it. The guide says more about
+[Turn on light for pictures](../guide.md#turn-on-light-for-pictures).
+
+This is experimental: it hasn't been tested on an Elegoo Centauri printer
+yet. The command comes from other people's programs that use it on a
+Centauri Carbon and a Centauri Carbon 2. On a Centauri Carbon, a command that
+the printer's firmware doesn't know can stop the printer's program, and the
+print with it. Nobody has reported that for this command, but try it for the
+first time while no important print is running.
+
+A printer that doesn't report a light doesn't show the setting.
 
 ## What works
 

@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from pushraker.printers import Printer
 
 from . import codes
-from .base import CHAMBER, CLIENTS, MODELS
+from .base import CHAMBER, CLIENTS, LIGHT, MODELS
 from .camera import CameraOff
 from .words import T, Words, words
 
@@ -37,7 +37,10 @@ class ElegooPrinter(Printer):
                         "upcoming_pause", "shutdown")
     hidden_objects = tuple("elegoo_model " + k for k, _n in
                            MODELS.values()) + (
-        "elegoo_model unknown", "elegoo_canvas", CHAMBER)
+        "elegoo_model unknown", "elegoo_canvas", CHAMBER, LIGHT)
+    # The light for pictures: set by the client (set_light). That a model has
+    # one, its harness says: picture_light = LIGHT
+    light_by_client = True
     status_fields = dict(
         Printer.status_fields,
         elegoo=["reason", "faults", "failed", "time_left", "print_ids",

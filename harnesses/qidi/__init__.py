@@ -13,6 +13,10 @@ from pushraker.printers import Printer
 
 class QidiQ2(Printer):
     name = "Qidi Q2"
+    # The chamber light: Qidi's own configuration (github.com/QIDITECH/
+    # QIDI_Q2, config/printer.cfg) and its wiki ("How to control LED light",
+    # by SET_PIN); on the Q2 with Happy Hare that this was made from too
+    picture_light = "output_pin caselight"
     # Qidi's error codes, a page each (the fault button). Not the Q2's
     # own "Error Code List": it has one entry
     error_index_url = "https://wiki.qidi3d.com/en/QDC"

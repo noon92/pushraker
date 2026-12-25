@@ -5990,7 +5990,7 @@
    "version": "1.0.17"
   },
   {
-   "commit": "347ff6e4f3f2540b268e271575d6c8a11c3e67fc",
+   "commit": "37d2d1795184dea7f80ec0fce8538ba56d01efb2",
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
@@ -6026,6 +6026,582 @@
     }
    },
    "version": "1.0.18"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "anycubic",
+   "description": "Anycubic Kobra 3, 3 V2 and 3 Max in LAN mode, with or without an ACE: status, why it paused, error codes. Experimental: not yet tested on one.",
+   "experimental": [
+    "Anycubic Kobra 3",
+    "Anycubic Kobra 3 V2",
+    "Anycubic Kobra 3 Max"
+   ],
+   "files": {
+    "__init__.py": "f618945b423aa690494e0b0a22fbf38b22cd132dd3408ddfa6219577a63dd82b",
+    "harness.json": "297cc3d334825b89cb96640fe1d07f8246cf73c7a0a7063f8c593b3bfecb86bf"
+   },
+   "id": "anycubic_kobra3",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Anycubic",
+   "match": {
+    "objects_any": [
+     "anycubic_model kobra3",
+     "anycubic_model kobra3_v2",
+     "anycubic_model kobra3_max"
+    ]
+   },
+   "models": [],
+   "name": "Anycubic Kobra 3 / 3 V2 / 3 Max",
+   "rows": [],
+   "size": 2223,
+   "version": "1.0.1"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "anycubic",
+   "description": "Anycubic Kobra 4 and Kobra X in LAN mode, with or without an ACE: status, why it paused, error codes, the camera (through the FFmpeg plugin). Experimental: not yet tested on one.",
+   "experimental": [
+    "Anycubic Kobra 4",
+    "Anycubic Kobra X"
+   ],
+   "files": {
+    "__init__.py": "eff4208e36e80f59be5839e3a6a6c189ec551deb967b85ef5e4f1346a3ed3b38",
+    "harness.json": "a4a59856d4f9394e2b88f27830817b136527d28e755c65930e46eae3bad29fd6"
+   },
+   "hardware": [
+    "rtsp_camera"
+   ],
+   "id": "anycubic_kobra4",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Anycubic",
+   "match": {
+    "objects_any": [
+     "anycubic_model kobra4",
+     "anycubic_model kobra_x"
+    ]
+   },
+   "models": [],
+   "name": "Anycubic Kobra 4 / Kobra X",
+   "rows": [],
+   "size": 2321,
+   "version": "1.0.1"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "anycubic",
+   "description": "Anycubic Kobra S1 and S1 Max in LAN mode, with or without an ACE: status, why it paused, error codes, the S1 Max's chamber temperature. Experimental: not yet tested on one.",
+   "experimental": [
+    "Anycubic Kobra S1",
+    "Anycubic Kobra S1 Max"
+   ],
+   "files": {
+    "__init__.py": "ac07066e6c570a0547c1b3236c5fa355e7b8d3ad8c36a57aefe8db223838a982",
+    "harness.json": "fc37f6c9b024c5e58da67ee74f3cab2a72ec295a91ec6378b5270869d588692b"
+   },
+   "id": "anycubic_kobra_s1",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Anycubic",
+   "match": {
+    "objects_any": [
+     "anycubic_model kobra_s1",
+     "anycubic_model kobra_s1_max"
+    ]
+   },
+   "models": [],
+   "name": "Anycubic Kobra S1 / S1 Max",
+   "rows": [],
+   "size": 2496,
+   "version": "1.0.1"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "bambu",
+   "description": "Bambu Lab A1 and A1 mini, with or without the AMS Lite: status, HMS errors, the camera, the job's thumbnail. Experimental on the A2L (the same build, not yet tested).",
+   "experimental": [
+    "Bambu Lab A2L"
+   ],
+   "files": {
+    "__init__.py": "6cec82007019e54c627c8c49dcb35a338ead74e6045ab4d040c0ab96866e88bb",
+    "harness.json": "1705fa676c4f360e42139d937843c7bc469104114f10aa17a5c3420cde7a8270",
+    "locales/tlh.po": "c59f71a749d3ad32a91346212c014373979cf38fd912c03cdd468b2bb9bf507a"
+   },
+   "id": "bambu_a1",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model a1_mini",
+     "bambu_model a1",
+     "bambu_model a2l"
+    ]
+   },
+   "models": [
+    "Bambu Lab A1",
+    "Bambu Lab A1 mini"
+   ],
+   "name": "Bambu Lab A1 / A1 mini",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 3468,
+   "translations": {
+    "tlh": {
+     "bambu_a1.manifest.description": "Bambu Lab A1, A1 mini je, AMS Lite ghajchugh pagh ghajbe'chugh: Dotlh, HMS Qaghmey, mIllogh qonwI', Qu' mIllogh mach je. A2L: wej waHlu' (rap chenmoHghachDaj)."
+    }
+   },
+   "version": "1.0.3"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "bambu",
+   "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
+   "files": {
+    "__init__.py": "97fe3a2be92c4c0eba295ca2e6cfce824d71193268370d3e081e0b569738745c",
+    "harness.json": "a9a4c98cf540cbe1d5cd934a00953fc444f59dd3e82376892e7577d429956f38",
+    "locales/tlh.po": "14245d38c70ad58f8c880399024d5b056f5b9b8a587e5b970164a11648b1bcac"
+   },
+   "hardware": [
+    "rtsp_camera"
+   ],
+   "id": "bambu_h2",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model h2d",
+     "bambu_model h2d_pro",
+     "bambu_model h2s",
+     "bambu_model h2c"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab H2D / H2S",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 5976,
+   "translations": {
+    "tlh": {
+     "bambu_h2.manifest.description": "Bambu Lab H2D, H2D Pro, H2S, H2C je, AMS ghajchugh pagh ghajbe'chugh: Dotlh, HMS Qaghmey, H2D cha' 'ochmey (nIH 'och, poS 'och), pa' Hat, mIllogh qonwI' (FFmpeg chelwI' lo'lu'), Qu' mIllogh mach je."
+    }
+   },
+   "version": "1.0.7"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "bambu",
+   "description": "Bambu Lab P1P and P1S, with or without an AMS: status, HMS errors, the camera, the job's thumbnail.",
+   "files": {
+    "__init__.py": "509ea36f796ffba59b69410d165d84d2a4f700f7dcc835932d4e99fc62da5bd6",
+    "harness.json": "e0ba20de5d6088eb85f94a5ca3f66336ec50041bcc82f9c1a8d819db2a030eab",
+    "locales/tlh.po": "85f5e1dd72e8dad7b6a351efb3d874c9b3bc6f32f5160e458c2d86a560050ce2"
+   },
+   "id": "bambu_p1",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model p1p",
+     "bambu_model p1s"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab P1P / P1S",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 2681,
+   "translations": {
+    "tlh": {
+     "bambu_p1.manifest.description": "Bambu Lab P1P, P1S je, AMS ghajchugh pagh ghajbe'chugh: Dotlh, HMS Qaghmey, mIllogh qonwI', Qu' mIllogh mach je."
+    }
+   },
+   "version": "1.0.4"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "bambu",
+   "description": "Bambu Lab P2S, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
+   "files": {
+    "__init__.py": "11810a0be823bebd5dd3431e33f05376bd5bfa7c76a80d82c6ded72def26656f",
+    "harness.json": "af69207df3317191cc268df68e63bf04abe2e1bcaf29546df3c1f63949d249e0",
+    "locales/tlh.po": "f218949c6d66e55ef903dbfe73bb2fcca9606af3862c6d1d27693a7cb173f09d"
+   },
+   "hardware": [
+    "rtsp_camera"
+   ],
+   "id": "bambu_p2s",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model p2s"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab P2S",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 3225,
+   "translations": {
+    "tlh": {
+     "bambu_p2s.manifest.description": "Bambu Lab P2S, AMS ghajchugh pagh ghajbe'chugh: Dotlh, HMS Qaghmey, pa' Hat, mIllogh qonwI' (FFmpeg chelwI' lo'lu'), Qu' mIllogh mach je."
+    }
+   },
+   "version": "1.0.5"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "bambu",
+   "description": "Bambu Lab X1, X1 Carbon and X1E, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: not yet tested on one.",
+   "experimental": [
+    "Bambu Lab X1",
+    "Bambu Lab X1 Carbon",
+    "Bambu Lab X1E"
+   ],
+   "files": {
+    "__init__.py": "dcfec49e6309a067ca58ac39e145e8fe13bb564ebc1b6d1a46a5538af8e13529",
+    "harness.json": "60c171e05a3846eb636e53ee194ec7322a8095bfc4233c46676f6c1b6fcedc9f",
+    "locales/tlh.po": "78a2a2bf7ef74f8e80fdd27cfa3cc9c1c50e71e92c54dd63ca7627f764ce4f44"
+   },
+   "hardware": [
+    "rtsp_camera"
+   ],
+   "id": "bambu_x1",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model x1",
+     "bambu_model x1c",
+     "bambu_model x1e"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab X1 / X1 Carbon / X1E",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 3820,
+   "translations": {
+    "tlh": {
+     "bambu_x1.manifest.description": "Bambu Lab X1, X1 Carbon, X1E je, AMS ghajchugh pagh ghajbe'chugh: Dotlh, HMS Qaghmey, pa' Hat, mIllogh qonwI' (FFmpeg chelwI' lo'lu'), Qu' mIllogh mach je. wej waHlu'."
+    }
+   },
+   "version": "1.0.4"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "bambu",
+   "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
+   "files": {
+    "__init__.py": "553a2e73abbd007164161d32e31e0768f586d3127bdd904fa06673169283fea0",
+    "harness.json": "83579213b61c475213c85283193f52656ffa561a876205984f2c420f1e898c60",
+    "locales/tlh.po": "5394a16705d94d05a96b05eac2ba0c991351d7f4050a43f1a5e60e8f9aaf73f0"
+   },
+   "hardware": [
+    "rtsp_camera"
+   ],
+   "id": "bambu_x2d",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model x2d"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab X2D",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 5145,
+   "translations": {
+    "tlh": {
+     "bambu_x2d.manifest.description": "Bambu Lab X2D, AMS ghajchugh pagh ghajbe'chugh: Dotlh, HMS Qaghmey, cha' 'ochmey (nIH 'och, poS 'och), pa' Hat, mIllogh qonwI' (FFmpeg chelwI' lo'lu'), Qu' mIllogh mach je."
+    }
+   },
+   "version": "1.0.7"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "moonraker",
+   "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
+   "files": {
+    "__init__.py": "b1875688cfa78425b82638ceab12d08c8f5d316d4df09da140e0656c21df29d8",
+    "harness.json": "e49a4fb20f1c2e322c9679f4bc0ff37126bbca34a9cf934288d4de2638c8fee2",
+    "locales/tlh.po": "c9fab2b4a7d43bb0cb8d33289e84fe017c8373662d4e65679375d30f6697231a"
+   },
+   "id": "creality",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Creality",
+   "match": {
+    "objects_any": [
+     "box",
+     "filament_rack"
+    ]
+   },
+   "models": [
+    "Creality Hi"
+   ],
+   "name": "Creality Hi",
+   "rows": [],
+   "size": 47744,
+   "standalone_requires": [
+    {
+     "import": "aiortc",
+     "pip": "aiortc>=1.6"
+    }
+   ],
+   "translations": {
+    "tlh": {
+     "creality.manifest.description": "Creality Hi: CFS, RFID gho laDwI', mIllogh qonwI' je."
+    }
+   },
+   "version": "1.0.19"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "elegoo",
+   "description": "Elegoo Centauri Carbon and Centauri with Elegoo's own firmware: prints, why one paused or failed, temperatures, the camera, the print's picture. Experimental: not yet tested on one.",
+   "experimental": [
+    "Elegoo Centauri Carbon",
+    "Elegoo Centauri"
+   ],
+   "files": {
+    "__init__.py": "53c779b1bf2796280483c1410231f0094ff7bf9a6e5c7b2e12528661a8dbbd16",
+    "harness.json": "91be50962fb6e2b0bb86a4c6a5042fcbb058380188232521c77307bed4973ffa"
+   },
+   "id": "elegoo_centauri",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Elegoo",
+   "match": {
+    "objects_any": [
+     "elegoo_model centauri_carbon",
+     "elegoo_model centauri"
+    ]
+   },
+   "models": [],
+   "name": "Elegoo Centauri Carbon / Centauri",
+   "rows": [
+    "warning"
+   ],
+   "size": 2399,
+   "version": "1.0.1"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "elegoo",
+   "description": "Elegoo Centauri Carbon 2 and Centauri 2, with or without a Canvas: prints, why one paused or failed, error codes, temperatures, the camera, the print's picture. Experimental: not yet tested on one.",
+   "experimental": [
+    "Elegoo Centauri Carbon 2",
+    "Elegoo Centauri 2"
+   ],
+   "files": {
+    "__init__.py": "a1733c33fe0defe4cb9e754fc4f7be2cb490ed81606f358edba85ef6f3375d30",
+    "harness.json": "0ee8da9ff780be4d809bf2d894516df8d16c36f18d37f462622001961b80ab6b"
+   },
+   "id": "elegoo_centauri2",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Elegoo",
+   "match": {
+    "objects_any": [
+     "elegoo_model centauri_carbon_2",
+     "elegoo_model centauri_2"
+    ]
+   },
+   "models": [],
+   "name": "Elegoo Centauri Carbon 2 / Centauri 2",
+   "rows": [
+    "warning"
+   ],
+   "size": 2863,
+   "version": "1.0.1"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "moonraker",
+   "description": "Elegoo Neptune 4 Pro, Plus and Max, with Elegoo's image or OpenNept4une: the model (by bed size), the bed's outer zone (not a chamber heater) and Fluidd as the Web UI. Experimental on the Plus and Max (the same board and bed zones, not yet tested).",
+   "experimental": [
+    "Elegoo Neptune 4 Plus",
+    "Elegoo Neptune 4 Max"
+   ],
+   "files": {
+    "__init__.py": "33e183b1ca4a044a4c5a4fd423b9ea185c38bd444733e77da8f4020c0a162b2f",
+    "harness.json": "222017cb54babf32525ffc876c44ee80199009a8ada2d6ac0eeac60b14c88ae9",
+    "locales/tlh.po": "33c5a8cff088a9cd6dab01ff60cfbabad1bb92207d32f4425058a7de87038ab2"
+   },
+   "id": "elegoo_neptune4",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Elegoo",
+   "match": {
+    "objects_any": [
+     "heater_generic heater_bed_outer"
+    ]
+   },
+   "model_by": {
+    "config": [
+     "stepper_y",
+     "position_max"
+    ],
+    "ranges": [
+     [
+      280,
+      "Elegoo Neptune 4 Pro"
+     ],
+     [
+      380,
+      "Elegoo Neptune 4 Plus"
+     ],
+     [
+      600,
+      "Elegoo Neptune 4 Max"
+     ]
+    ]
+   },
+   "models": [
+    "Elegoo Neptune 4 Pro"
+   ],
+   "name": "Elegoo Neptune 4",
+   "rows": [],
+   "size": 4748,
+   "translations": {
+    "tlh": {
+     "elegoo_neptune4.manifest.description": "Elegoo Neptune 4 Pro, Plus, Max je, Elegoo ngoqDe' pagh OpenNept4une lo'lu'chugh: chenmoHwI' Segh (raS juvlu'), raS Hur mIch (pa' tujmoHwI' 'oHbe'), Fluidd je (Web UI 'oH). Plus, Max je: wej waHlu' (rap circuit raS mIchmey je)."
+    }
+   },
+   "version": "1.1.5"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "moonraker",
+   "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
+   "files": {
+    "__init__.py": "6284af278c5b28c13760f078a0e1c4af9837165db77aa5884a14c2c3564dd2db",
+    "harness.json": "7b2975513b95d2f39439f076105eff5945510c7317b02b501c6e547c5a05755e",
+    "locales/tlh.po": "129556fa0dbc0c1824000065f19cb04490ee2da7eccdb867cf0da2500295dcd9"
+   },
+   "id": "flashforge",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Flashforge",
+   "match": {
+    "objects_any": [
+     "zmod_color",
+     "zmod_ifs",
+     "ad5x_config",
+     "ad5x_setup",
+     "mcu eheaterboard"
+    ]
+   },
+   "models": [
+    "Flashforge AD5X (Zmod, Kiln OS)",
+    "Flashforge Adventurer 5M (Zmod)",
+    "Flashforge Creator 5 (Zmod)"
+   ],
+   "name": "Flashforge AD5X / Creator 5",
+   "rows": [],
+   "size": 8513,
+   "translations": {
+    "tlh": {
+     "flashforge.manifest.description": "Flashforge AD5X, Creator 5, Adventurer 5M je, Zmod pagh Kiln OS lo'lu'chugh: chenmoHwI' Segh; HatmeyDaq ADC mI'meyDaj lucha'lu'be'."
+    }
+   },
+   "version": "1.0.5"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "moonraker",
+   "description": "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically.",
+   "files": {
+    "__init__.py": "afcb79bd0825cc44d91794fa9144a94183bceae231b31cea7648825822ff8489",
+    "harness.json": "acec05e8a10b236de9dff7e2de416458495e7fc81ce7787966f00ac10ba49dba",
+    "locales/tlh.po": "3c2f496df342edeb752c566d412da6a8226aecc4ad33d99e692433dc299e9722"
+   },
+   "id": "flsun_t1",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "FLSUN",
+   "match": {
+    "objects_any": [
+     "t1_power_loss",
+     "t1_box_light",
+     "deltakit_box_light"
+    ]
+   },
+   "models": [
+    "FLSUN T1"
+   ],
+   "name": "FLSUN T1",
+   "rows": [],
+   "size": 5904,
+   "translations": {
+    "tlh": {
+     "flsun_t1.manifest.description": "FLSUN T1, T1 Pro je (delta): chenmoHwI' Segh; HoS chIlmeH qun, A, B, C QuQ SeHwI'mey je Qorgh mIw motlh."
+    }
+   },
+   "version": "1.0.6"
+  },
+  {
+   "commit": "7cd2f8992f7816572d74331cfeef7d5c3fc65ff7",
+   "connector": "moonraker",
+   "description": "Qidi Q2: its chamber heater and the Qidi Box (Happy Hare). Tested on a Q2 running mainline Klipper with Happy Hare driving the Box; a Q2 on Qidi's own firmware is experimental.",
+   "experimental": [
+    "Qidi Q2 (stock firmware)"
+   ],
+   "files": {
+    "__init__.py": "cc20ac66206a2a49f9613c36d9dc3d51e5bdf9277bbcd56a229c4aea9a114466",
+    "harness.json": "a28d1ac0d4eb4a68be92d9d27ff91655f5cac423d0d124235fd0f904608ba30c",
+    "locales/tlh.po": "c43ddd8bcdeedc0189403b60772b9d904a19450e7d12f643997db6879d2891e4"
+   },
+   "id": "qidi",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Qidi",
+   "match": {
+    "objects_all": [
+     "multi_color_controller",
+     "load_cell_probe"
+    ]
+   },
+   "models": [
+    "Qidi Q2 (mainline Klipper, Happy Hare)"
+   ],
+   "name": "Qidi Q2",
+   "rows": [],
+   "size": 2943,
+   "translations": {
+    "tlh": {
+     "qidi.manifest.description": "Qidi Q2: pa' tujmoHwI'Daj, Qidi Box je (Happy Hare). Klipper motlh lo'bogh Q2 waHlu'pu', Box SeHtaHvIS Happy Hare; Qidi ngoqDe' lo'bogh Q2: wej waHlu'."
+    }
+   },
+   "version": "1.1.5"
   }
  ]
 }

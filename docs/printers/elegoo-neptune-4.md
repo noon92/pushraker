@@ -66,3 +66,9 @@ calibrations and power loss recovery.
   layer information in your slicer.
 - Camera pictures need a camera to be plugged in. OpenNept4une lists a
   camera even when none is connected.
+- **Turn on light for pictures** (experimental) turns on the light on
+  the frame while the camera takes a picture. It hasn't been tested on a
+  Neptune 4 yet. See
+  [Turn on light for pictures](../guide.md#turn-on-light-for-pictures).
+  It needs OpenNept4une: Elegoo's own firmware doesn't give Pushraker
+  control of the light, so the setting isn't shown.

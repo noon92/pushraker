@@ -32,6 +32,7 @@ code is from a public source. Facts of a protocol only: no code was copied.
 | At most 5 WebSocket connections; one that is silent for 60 s is closed | pycentauri; sdcp-cc |
 | An unknown command can crash the printer's program, and the print with it | pycentauri |
 | Discovery: `M99999` to UDP 3000. Firmware 1.4.49 may not answer it | SDCP, elegoo-link; elegoo-ha #464 |
+| The light, only for a picture and only where somebody chose that: Cmd 403, `{"LightStatus": {"SecondLight": 0 or 1, "RgbLight": [r, g, b]}}`, answered with `Ack` 0; its state is `LightStatus.SecondLight` in the status. Sent in elegoo-ha's form (with `RgbLight`, 255 or 0), as that one is in use on Elegoo's firmware; pycentauri sends `SecondLight` alone, tried on OpenCentauri's. Not sent to a printer whose status has no `LightStatus` | elegoo-ha, sdcp-cc (1.1.29), pycentauri |
 | Camera: MJPEG on 3031, `/video`; few connections, let go of slowly | OpenCentauri, pycentauri |
 
 ## Centauri Carbon 2, Centauri 2 (cc2.py)
@@ -46,6 +47,7 @@ code is from a public source. Facts of a protocol only: no code was copied.
 | How a print ended, afterwards: method 1036, `task_status` 1 complete, 2 and 3 not | elegoo-ha, pycentauri |
 | A complete print's name and id go in the same message that says so | elegoo-ha |
 | About 4 connections; answers stop for 5 s after three quick requests. Whether a PING counts as one isn't known: here it does | elegoo-ha; pycentauri |
+| The light, only for a picture and only where somebody chose that: method 1029, `{"power": 0 or 1}`, answered with `error_code` 0; its state is `led.status` in the status | elegoo-ha, pycentauri |
 | Files aren't served while printing | elegoo-ha |
 | Discovery: `{"id": 0, "method": 7000}` to UDP 52700 | elegoo-link, elegoo-ha |
 | Camera: MJPEG on 8080, no login | elegoo-ha, pycentauri |

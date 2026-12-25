@@ -20,7 +20,8 @@ Moonraker connector's Shim and the unchanged component run on it.
             printer says nothing of is an error that says so
   job.json  the print being followed, for a restart of Pushraker
 
-Read only: it only ever asks (ASKED; NOTICE.md has the list)."""
+Read only: it only ever asks (ASKED; NOTICE.md has the list), but for the
+light, for "Turn on light for pictures" (read_light, set_light)."""
 
 from __future__ import annotations
 
@@ -39,7 +40,7 @@ import time
 import urllib.parse
 import uuid
 from typing import Any, Awaitable, Callable, Deque, Dict, List, Optional, \
-    Tuple
+    Sequence, Tuple
 
 from . import camera
 from . import protocol as ap
@@ -55,7 +56,11 @@ Handler = Callable[..., Any]
 # Everything it asks the printer: type -> action ("multiColorBox" answers
 # only getInfo: local, link, lan)
 ASKED = {"info": "query", "multiColorBox": "getInfo",
-         "peripherie": "query", "file": "fileDetails"}
+         "peripherie": "query", "file": "fileDetails",
+         # (only before a picture, where somebody chose the light for it)
+         "light": "query"}
+# The light's answer: a report within about 0.2 s (control, local)
+LIGHT_TIMEOUT = 1.4
 INFO_EVERY = 30.            # seconds between questions; while printing:
 INFO_PRINTING = 15.
 UNITS_EVERY = 60.
@@ -295,6 +300,8 @@ class AnycubicClient:
         self.fitted: Dict[str, bool] = {}
         self.spool: Dict[str, Any] = {}
         self._camera = ""
+        # Who waits for a word of the light: (its type, what, the answer)
+        self._light_waits: List[Tuple[int, str, "asyncio.Future[bool]"]] = []
         self._first = asyncio.Event()
         self._heard = 0.
         # The certificate the printer gives out, once one is asked for
@@ -722,14 +729,70 @@ class AnycubicClient:
                     asked[kind] = now
                     self._ask(kind)
 
-    def _ask(self, kind: str, data: Any = None) -> None:
+    def _ask(self, kind: str, data: Any = None, action: str = "") -> None:
         if self._mqtt is not None:
             self._mqtt.publish(f"{self._ask_on}/{kind}", json.dumps({
-                "type": kind, "action": ASKED[kind],
+                "type": kind, "action": action or ASKED[kind],
                 "timestamp": int(time.time() * 1000),
                 "msgid": str(uuid.uuid4()), "data": data}))
 
+    # ---- the light for pictures (pushraker.lights) -----------------------
+
+    async def read_light(self, name: str) -> bool:
+        """Whether light "anycubic_light <type>" is on: asked now. Raises
+        when the printer has no such light, or doesn't say."""
+        return await self._light(name, "query", None)
+
+    async def set_light(self, name: str, want: Sequence[
+            Tuple[float, float, float, float]]) -> None:
+        """Raises with the printer's reason when it refuses, TimeoutError
+        when it doesn't answer."""
+        on = max(want[0]) > .5
+        await self._light(name, "control", {
+            "type": int(name.split()[-1]), "status": int(on),
+            "brightness": 100 if on else 0})
+
+    async def _light(self, name: str, action: str, data: Any) -> bool:
+        if self._mqtt is None or not self.connected.is_set():
+            raise RpcError("not connected to the printer")
+        f: "asyncio.Future[bool]" = \
+            asyncio.get_running_loop().create_future()
+        wait = (int(name.split()[-1]), action, f)
+        self._light_waits.append(wait)
+        try:
+            self._ask("light", data, action)
+            on = await asyncio.wait_for(f, LIGHT_TIMEOUT)
+        finally:
+            self._light_waits.remove(wait)
+        if data is not None and on != bool(data["status"]):
+            raise RpcError("the printer left its light as it was")
+        return on
+
+    def _light_said(self, body: Dict[str, Any], data: Dict[str, Any]
+                    ) -> None:
+        """A question is answered with every light the printer has, a
+        command with the one it was for. (The msgid is the printer's own.)"""
+        rows = data.get("lights")
+        rows = rows if isinstance(rows, list) else [data]
+        state = {ap.whole(r.get("type")): ap.whole(r.get("status")) == 1
+                 for r in rows[:READINGS]
+                 if isinstance(r, dict) and "status" in r}
+        for kind, action, f in self._light_waits:
+            if f.done() or body.get("action") not in (None, "", action):
+                continue
+            if body.get("state") == "failed":
+                f.set_exception(RpcError(
+                    f"the printer refused ({ap.whole(body.get('code'))} "
+                    f"{ap.text(body.get('msg'), 80)})"))
+            elif kind in state:
+                f.set_result(state[kind])
+            elif "lights" in data:
+                f.set_exception(RpcError("the printer has no such light"))
+
     def _stop_mqtt(self) -> None:
+        for _kind, _action, f in self._light_waits:
+            if not f.done():
+                f.set_exception(asyncio.TimeoutError())
         c, self._mqtt = self._mqtt, None
         if c is None:
             return
@@ -820,6 +883,8 @@ class AnycubicClient:
             self.spool = {"material": ap.text(data.get("type"), 40),
                           "color": ap._color(data.get("color")),
                           "loaded": ap.whole(data.get("loaded")) == 1}
+        elif kind == "light":
+            self._light_said(body, data)
         elif kind == "file" and body.get("action") == "fileDetails":
             self._details(data)
 

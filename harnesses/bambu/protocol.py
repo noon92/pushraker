@@ -22,7 +22,7 @@ import ssl
 import struct
 import time
 import zipfile
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .words import T
 
@@ -97,8 +97,20 @@ CAL_STAGES = {1: 1, 9: 1, 3: 2, 25: 3}
 # temperature sensor). Which models have a real chamber sensor is their
 # harness's to say (its chamber_sensor); the P1S reports a fixed 5
 CHAMBER_OBJECT = "temperature_sensor chamber"
-# The lights over the print, for pictures (client.set_light)
-LIGHTS_OBJECT = "bambu_lights"
+# The lights over the print, as the printer names them in lights_report (the
+# second: the H2 series' only). Its others (work_light, the X1's logo) are
+# left alone. For pictures (client.set_light): which a model has, its harness
+# says
+LIGHTS = ("chamber_light", "chamber_light2")
+
+
+def lights_object(nodes: Sequence[str]) -> str:
+    """The object with these lights' colours."""
+    return " ".join(("bambu_lights", *nodes))
+
+
+LIGHTS_OBJECTS = tuple(lights_object(LIGHTS[:n + 1])
+                       for n in range(len(LIGHTS)))
 
 
 def _packed(v: Any) -> Tuple[Optional[float], float]:

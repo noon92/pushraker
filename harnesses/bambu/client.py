@@ -25,7 +25,7 @@ What it does:
                 API would give them
   history       print jobs, worked out from gcode_state
 
-  light         "bambu_lights", for "Turn on light for pictures" (set_light)
+  light         "bambu_lights chamber_light", for "Turn on light for pictures" (set_light)
 
 Read only but for that light: nothing else is ever sent to the printer than
 pushall and get_version (printer.gcode.script is accepted and dropped)."""
@@ -60,9 +60,7 @@ PUSHALL_EVERY = 300.        # seconds between full status reports asked for
 QUIET_PUSHALL = 60.         # ask again after this long with nothing heard
 CONNECT_TIMEOUT = 20.
 RECONNECT_MAX = 30.
-# The lights over the print, as the printer names them in lights_report (the
-# second: the H2 series' heatbed light). Its others (work_light) are left alone
-LIGHTS = ("chamber_light", "chamber_light2")
+LIGHTS = bp.LIGHTS          # for pictures
 LIGHT_ANSWER = 2.           # an answer to a command for the light, at most
 LIGHT_DEAF = 600.           # none came: not switched on again for this long
 # A status sent before the command can come after its answer (an X1 sends all
@@ -611,18 +609,19 @@ class BambuClient:
             return mode
         return told
 
-    def _light_colors(self) -> List[Tuple[float, float, float, float]]:
+    def _light_colors(self, nodes: Sequence[str]
+                      ) -> List[Tuple[float, float, float, float]]:
         return [DARK if self._light_mode(n) == "off" else
                 THEIRS if n in self._light_theirs else LIT
-                for n in LIGHTS if n in self._light_told]
+                for n in nodes]
 
-    async def set_light(self, _name: str, want: Sequence[
+    async def set_light(self, name: str, want: Sequence[
             Tuple[float, float, float, float]]) -> None:
-        """Each light on or off; one that is so already isn't sent anything.
+        """Each light in the object's name on or off; one that is so already isn't sent anything.
         Done when the printer says so. Raises with its reason when it
         refuses, TimeoutError when it doesn't answer."""
         nodes = [(n, "on" if max(c) > .5 else "off") for n, c in zip(
-            [n for n in LIGHTS if n in self._light_told], want)]
+            [n for n in name.split()[1:] if n in self._light_told], want)]
         for n, m in nodes:
             if n in self._light_never:
                 self._light_never[n] = m
@@ -1697,9 +1696,10 @@ class BambuClient:
         if chamber is not None:
             out[bp.CHAMBER_OBJECT] = {"temperature": chamber}
         # Its lights, for pictures
-        lights = self._light_colors()
-        if lights:
-            out[bp.LIGHTS_OBJECT] = {"color_data": lights}
+        for name in bp.LIGHTS_OBJECTS:
+            nodes = name.split()[1:]
+            if all(n in self._light_told for n in nodes):
+                out[name] = {"color_data": self._light_colors(nodes)}
         # How damp it is in each AMS that measures it
         damp = ams_spools.humidity(r, self.family.startswith("a"))
         if damp:

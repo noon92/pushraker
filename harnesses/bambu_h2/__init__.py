@@ -61,6 +61,10 @@ class BambuH2(BambuPrinter):
     name = "Bambu Lab H2D / H2S"
     model_name = "Bambu Lab H2D"
     ams_name = "AMS"
+    # Its lights for pictures: the two the H2 series has in
+    # github.com/greghesp/ha-bambulab (CHAMBER_LIGHT_2). The heatbed's is
+    # left out: the printer doesn't say whether it is on
+    light_nodes = ("chamber_light", "chamber_light2")
     toolhead_labels = NozzleLabels()
     # Its chamber sensor (the connector's chamber object), shown in the
     # values

@@ -22,8 +22,9 @@ How a print ended is only ever what the printer says: the state it is in as
 it ends, else its own list of prints (_ended). Where neither says, nothing
 is told: a wrong "complete" is worse than none.
 
-Read only: printer.gcode.script is accepted and dropped. Every request the
-two ways send is in their READS."""
+Read only but for the light, for "Turn on light for pictures" (set_light):
+printer.gcode.script is accepted and dropped. Every request the two ways send
+is in their READS, and what changes something in their CHANGES."""
 
 from __future__ import annotations
 
@@ -38,7 +39,8 @@ import secrets
 import threading
 import time
 import urllib.parse
-from typing import Any, Awaitable, Callable, Deque, Dict, List, Optional, Tuple
+from typing import (Any, Awaitable, Callable, Deque, Dict, List, Optional,
+                    Sequence, Tuple)
 
 from . import camera, codes
 from .moonraker import moonraker
@@ -297,6 +299,13 @@ class Job:
             return None
 
 
+# The printer's light, 1 or 0 as its status has it, for pictures
+LIGHT = "elegoo_light"
+# A status from before a command can come after its answer: one that says
+# otherwise so soon after counts only once no other has come for as long again
+LIGHT_STALE = 3.
+
+
 class ElegooBase:
     CONNECTOR = "elegoo"
     # "sdcp" | "cc2"
@@ -307,6 +316,8 @@ class ElegooBase:
     LIST_KNOWS_ERRORS = False
     # The requests sent, and what each only reads (diagnostics.py)
     READS: Dict[str, str] = {}
+    # Those that change something: only when somebody chose it
+    CHANGES: Dict[str, str] = {}
 
     def __init__(self, url: str, api_key: str = "", session: Any = None,
                  username: str = "", password: str = "",
@@ -605,6 +616,39 @@ class ElegooBase:
                 self.tap(self.WAY, what)
             except Exception:
                 pass
+
+    # ---- the light for pictures (pushraker.lights) -----------------------
+
+    # As the printer said last, and as a command of Pushraker's made it
+    # since: (on, when)
+    _light_told: Tuple[Optional[bool], float] = (None, 0.)
+    _light_made: Tuple[Optional[bool], float] = (None, float("-inf"))
+
+    def _light_says(self, v: Any) -> None:
+        n = number(v, -1.)
+        if n >= 0:
+            self._light_told = (n > 0, time.monotonic())
+
+    def _light_now(self) -> Optional[bool]:
+        """None: this printer doesn't say."""
+        (told, at), (made, since) = self._light_told, self._light_made
+        if told is None or made is None:
+            return told
+        if at <= since or told != made and at < since + LIGHT_STALE and \
+                time.monotonic() < since + 2 * LIGHT_STALE:
+            return made
+        return told
+
+    async def set_light(self, _name: str, want: Sequence[
+            Tuple[float, float, float, float]]) -> None:
+        """Raises with the printer's reason when it refuses, TimeoutError
+        when it doesn't answer."""
+        on = max(want[0]) > .5
+        await self._switch_light(on)
+        self._light_made = (on, time.monotonic())
+
+    async def _switch_light(self, on: bool) -> None:
+        raise NotImplementedError
 
     def _merged(self, new: Dict[str, Any]) -> Optional[str]:
         """What came added to self.raw; the whole as JSON, or None (and
@@ -925,6 +969,9 @@ class ElegooBase:
             "elegoo_model " + (self.key or "unknown"): {
                 "name": self.model_name}}
         out.update(self._objects())
+        light = self._light_now()
+        if light is not None:
+            out[LIGHT] = {"value": int(light)}
         return out
 
     def _changed(self) -> None:

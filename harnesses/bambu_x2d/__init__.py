@@ -58,6 +58,9 @@ class BambuX2D(BambuPrinter):
     name = "Bambu Lab X2D"
     model_name = "Bambu Lab X2D"
     ams_name = "AMS"
+    # Its light for pictures: every model's in
+    # github.com/greghesp/ha-bambulab (pybambu, Lights)
+    light_nodes = ("chamber_light",)
     toolhead_labels = NozzleLabels()
     # Its chamber sensor (the connector's chamber object), shown in the
     # values

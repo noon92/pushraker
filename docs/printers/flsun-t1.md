@@ -74,6 +74,10 @@ chamber temperature, and filament loaded and unloaded.
 - Layer notifications need layer information in the file. Turn on
   layer information in your slicer.
 - Camera pictures need a camera that is set up in Moonraker.
+- **Turn on light for pictures** (experimental) turns on the printer's
+  own light while the camera takes a picture. It hasn't been tested on a
+  T1 yet. See
+  [Turn on light for pictures](../guide.md#turn-on-light-for-pictures).
 - If you used diehard-pushraker before: its add-ons are now part of
   Pushraker. Your settings carry over, because Pushraker uses the same
   files in the same places.

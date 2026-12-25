@@ -36,6 +36,9 @@ class BambuA1(BambuPrinter):
     model_name = "Bambu Lab A1"
     prep_minutes = 6
     ams_name = "AMS Lite"
+    # Its light for pictures, on the toolhead: "chamber_light" in the A1
+    # mini's own reports; every model's in github.com/greghesp/ha-bambulab
+    light_nodes = ("chamber_light",)
     # The maker's page about maintenance (Maintenance due's button)
     maintenance_urls = {
         "Bambu Lab A1":

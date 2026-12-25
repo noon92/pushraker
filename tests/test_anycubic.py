@@ -80,7 +80,8 @@ from pushraker.standalone import host as hostmod, scan  # noqa: E402
 # Everything it may ever ask a printer
 ALLOWED = {("GET", "/info"), ("POST", "/ctrl"), ("info", "query"),
            ("multiColorBox", "getInfo"), ("peripherie", "query"),
-           ("file", "fileDetails"), ("GET", "/live/tok3n")}
+           ("file", "fileDetails"), ("light", "query"),
+           ("light", "control"), ("GET", "/live/tok3n")}
 ROWS = ("started", "layer_started", "paused", "resumed", "complete",
         "cancelled", "error", "mmu_humid", "lost", "reconnected")
 
@@ -1110,6 +1111,77 @@ async def test_diagnostics(tmp):
               and "info/report" in text["mqtt.jsonl"],
               text["mqtt.jsonl"][:600] + text["recent.jsonl"][:300])
         check("which ports answer", "18910" in text["ports.txt"])
+
+
+async def test_light(tmp):
+    print("the light for pictures")
+    from pushraker import lights
+    was = lights.EXPOSURE, lights.LINGER, lights.LATE_EVERY, cm.LIGHT_TIMEOUT
+    lights.EXPOSURE, lights.LINGER, lights.LATE_EVERY = .2, .3, .2
+    cm.LIGHT_TIMEOUT = .5
+    for model, name, kind in (("20025", "Anycubic Kobra S1", 2),
+                              ("20024", "Anycubic Kobra 3", 3)):
+        print(" ", name)
+        sub = tempfile.mkdtemp(dir=tmp)
+        async with World(sub, model_id=model, name=name) as w:
+            w.k.lights = {1: 0, kind: 0}
+            await w.start()
+            c, k = w.comp, w.k
+            seen = []
+            c.printer.snapshot = lambda *_a: (
+                seen.append(k.lights[kind]), (None, "none"))[1]
+            sent = lambda: [a for a in k.asked if a[0] == "light"]
+
+            async def picture(on=True):
+                c.settings = dict(c.settings, picture_light=on)
+                t = time.monotonic()
+                await c._fetch_snapshot(url="printer:camera")
+                return time.monotonic() - t
+            check("the setting is there", c.printer.light()
+                  == f"anycubic_light {kind}"
+                  and (await c._env()).picture_light, c.printer.light())
+            await picture(False)
+            await asyncio.sleep(.3)
+            check("at No: nothing asked, nothing sent", not sent(), sent())
+            await picture()
+            await until(lambda: k.lights[kind] == 0, 4)
+            await asyncio.sleep(.5)
+            check("on, the picture, off; no other light", seen[-1] == 1
+                  and k.lights == {1: 0, kind: 0} and [
+                      a for a in sent() if a[1] == "control"]
+                  == [("light", "control")] * 2, (seen, sent()))
+            k.lights[kind] = 1
+            k.asked.clear()
+            await picture()
+            await asyncio.sleep(1.)
+            check("on already: left alone", k.lights[kind] == 1 and
+                  ("light", "control") not in sent(), sent())
+            k.lights[kind] = 0
+            for code, what in ((10301, "refused"), (None, "no answer")):
+                k.light_code = code
+                c._light_deaf = 0.
+                k.asked.clear()
+                took = await picture()
+                n = len(sent())
+                again = await picture()
+                check(f"{what}: the picture without it, and the next "
+                      "doesn't ask again", took < 1. and again < .3
+                      and n == len(sent()) == 1 and seen[-1] == 0,
+                      (took, again, sent()))
+            k.light_code = 200
+            c._light_deaf = 0.
+            k.lights = {1: 0}
+            c.printer.snapshot = lambda *_a: (None, "none")
+            await picture()
+            check("a printer without that light: nothing switched",
+                  k.lights == {1: 0}, k.lights)
+    for model, name in (("20027", "Kobra 3 V2"), ("20026", "Kobra 3 Max")):
+        key = ap.MODELS[model][0]
+        p = printers.detect(["anycubic", f"anycubic_model {key}"])
+        check(f"{name}: no light that anybody has written down",
+              p.key == "anycubic_kobra3" and p.light() == "",
+              (p.key, p.light()))
+    lights.EXPOSURE, lights.LINGER, lights.LATE_EVERY, cm.LIGHT_TIMEOUT = was
 
 
 TESTS = [v for k, v in list(globals().items()) if k.startswith("test_")]

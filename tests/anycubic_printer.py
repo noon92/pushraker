@@ -95,6 +95,8 @@ class Kobra:
         self.http = self.broker = None
         self.port = self.mqtt = 0
         self.quiet = False          # doesn't answer
+        self.lights = {2: 0}        # its lights, by its own number
+        self.light_code = 200       # another: refused; None: no answer
         self.project = self.last = None
         self.pushed_last = True     # last_project kept up to date
         self.files = {}
@@ -297,6 +299,18 @@ class Kobra:
         elif (kind, body["action"]) == ("peripherie", "query"):
             self.send(kind, {"camera": 1, "multiColorBox":
                              int(bool(self.boxes)), "udisk": 0}, "query")
+        elif kind == "light" and self.light_code is not None:
+            if self.light_code != 200:
+                self.send(kind, None, body["action"], "failed",
+                          self.light_code, "refused")
+            elif body["action"] == "query":
+                self.send(kind, {"lights": [
+                    {"type": t, "status": s, "brightness": 100 * s}
+                    for t, s in self.lights.items()]}, "query")
+            else:
+                d = body["data"]
+                self.lights[d["type"]] = d["status"]
+                self.send(kind, d, "control")
         elif (kind, body["action"]) == ("file", "fileDetails"):
             name = body["data"]["filename"]
             if name in self.files:

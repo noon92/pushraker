@@ -49,6 +49,13 @@ class Words:
 OBJECTS = ("t1_power_loss", "t1_box_light", "deltakit_box_light")
 
 
+# The chamber light: a module of DeltaKit's (github.com/DIEHARDave/
+# deltakit-klipper, extras/deltakit_box_light.py; t1_box_light.py before),
+# with FLSUN's own command F106 S1 and S0, and a "value", 1 or 0, that is
+# read from the light itself
+BOX_LIGHTS = ("deltakit_box_light", "t1_box_light")
+
+
 class FlsunT1(Printer):
     name = "FLSUN T1"
     model_name = "FLSUN T1"
@@ -67,6 +74,14 @@ class FlsunT1(Printer):
     @classmethod
     def matches(cls, objects: Sequence[str]) -> bool:
         return any(o in objects for o in OBJECTS)
+
+    def __init__(self, objects: Sequence[str]) -> None:
+        super().__init__(objects)
+        self.picture_light = next(
+            (o for o in BOX_LIGHTS if o in self.objects), "")
+
+    def light_gcode(self, name: str, on: bool) -> str:
+        return f"F106 S{int(on)}"
 
     def model(self, hostname: str = "") -> str:
         return "FLSUN T1 Pro" if "pro" in hostname.lower() else self.name

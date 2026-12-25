@@ -538,6 +538,13 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   for a printer that has no harness. What's specific to models (their
   names, nozzles, chamber sensor, camera) goes in a harness for those
   models, even when only one printer has been seen.
+- **The light for pictures is the one the harness defines, with the way to
+  set it, never one found by its name** (decided 26 Dec). A name can lie:
+  the Creality Hi has a pin called LED that isn't its light. A harness
+  defines a light only on evidence, named in a comment; a printer without
+  one doesn't show **Turn on light for pictures**. It is marked
+  experimental in the docs and the release notes until it was seen
+  working on a real printer of that kind.
 - **The HelixScreen plugin's part on the printer follows the plugin
   once it's there** (decided 21 Dec): installing the plugin doesn't put
   it on any printer; the user adds it to each printer in the plugin's
