@@ -4826,7 +4826,7 @@ window.Restore = {
         edSnap = null;
         editing = Object.assign({ key }, effective(key));
         if (!isCustom(key)) editing.priority = (state.rows[key] || {}).priority || 'default';
-        delete imgCache['camera:' + (editing.camera || '')];
+        delete imgCache['camera:' + (editing.camera || el('nt-camera').value)];
         el('pr-data-title').textContent = mmuWord(meta.label);
         el('pr-prev-in').innerHTML = '';
         nbSet = [];
