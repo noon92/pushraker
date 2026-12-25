@@ -69,9 +69,19 @@ class Stand(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n).decode("utf-8")
-        SEEN.append((self.command, self.path, body))
-        if f"pk={KEY[0]}" not in self.path.partition("?")[2].split("&") \
-                and "/hook" not in self.path and "/other" not in self.path:
+        head = self.headers.get("X-Pushraker-Key")
+        SEEN.append((self.command, self.path, body, head))
+        # (an endpoint, as on a printer, sees its arguments only)
+        if "/server/" in self.path:
+            try:
+                got = json.loads(body).get("pk")
+            except ValueError:
+                got = None
+            ok = got == KEY[0] or f"pk={KEY[0]}" in self.path.partition(
+                "?")[2].split("&")
+        else:
+            ok = head == KEY[0]
+        if not ok and "/hook" not in self.path and "/other" not in self.path:
             self._send(428, json.dumps({"error": {"message": "refused"}}))
         else:
             self._send(200, json.dumps({"result": {"ok": True}}))
@@ -110,43 +120,55 @@ def run(p, url):
         SEEN.clear()
         st, _ = pg.evaluate(POST, ["/server/pushraker/config", "POST", "K"])
         check("a save: the key is read first (with Moonraker's API key), "
-              "then sent with it; the body as it was",
-              st == 200 and SEEN == [
-                  ("GET", "/server/pushraker/status", "K"),
-                  ("POST", "/server/pushraker/config?pk=first", '{"a": 1}')],
-              SEEN)
+              "then sent in its JSON; the address as it was",
+              st == 200 and SEEN[0] == (
+                  "GET", "/server/pushraker/status", "K")
+              and SEEN[1][:2] == ("POST", "/server/pushraker/config")
+              and json.loads(SEEN[1][2]) == {"pk": "first", "a": 1}
+              and len(SEEN) == 2, SEEN)
         SEEN.clear()
         st, _ = pg.evaluate(POST, ["/server/pushraker/backup?x=1", "POST",
                                    ""])
         check("the next one: the key isn't read again",
-              st == 200 and SEEN == [
-                  ("POST", "/server/pushraker/backup?x=1&pk=first",
-                   '{"a": 1}')], SEEN)
+              st == 200 and [s[:2] for s in SEEN] == [
+                  ("POST", "/server/pushraker/backup?x=1")], SEEN)
         KEY[0] = "second"
         SEEN.clear()
         st, _ = pg.evaluate(POST, ["/server/pushraker/test", "POST", ""])
         check("Pushraker started again since (a new key): refused once, "
               "the key read again, the request repeated",
               st == 200 and [s[1] for s in SEEN] == [
-                  "/server/pushraker/test?pk=first",
-                  "/server/pushraker/status",
-                  "/server/pushraker/test?pk=second"], SEEN)
+                  "/server/pushraker/test", "/server/pushraker/status",
+                  "/server/pushraker/test"]
+              and '"pk":"second"' in SEEN[2][2], SEEN)
+        SEEN.clear()
+        st = pg.evaluate("""() => fetch('/server/pushraker/x', {method:
+            'POST', body: '{}'}).then(r => r.status)""")
+        st2 = pg.evaluate("""() => fetch('/server/pushraker/y', {method:
+            'POST'}).then(r => r.status)""")
+        check("an empty JSON, and no JSON at all (then in the address)",
+              (st, st2) == (200, 200) and [s[1:3] for s in SEEN] == [
+                  ("/server/pushraker/x", '{"pk":"second"}'),
+                  ("/server/pushraker/y?pk=second", "")], SEEN)
         SEEN.clear()
         st, _ = pg.evaluate(POST, ["/p/u1/server/pushraker/config", "POST",
                                    ""])
         st2, _ = pg.evaluate(POST, ["/api/printers/u1", "DELETE", ""])
-        check("standalone: a printer's endpoints and Pushraker's own",
-              (st, st2) == (200, 200) and [s[1] for s in posts()] == [
-                  "/p/u1/server/pushraker/config?pk=second",
-                  "/api/printers/u1?pk=second"], SEEN)
+        check("standalone: a printer's endpoints, and Pushraker's own (a "
+              "header: their JSON is as it was)",
+              (st, st2) == (200, 200) and [s[1:] for s in posts()] == [
+                  ("/p/u1/server/pushraker/config",
+                   '{"pk":"second","a": 1}', "second"),
+                  ("/api/printers/u1", '{"a": 1}', "second")], SEEN)
         SEEN.clear()
         pg.evaluate("() => fetch('/server/pushraker/config?a=1')")
         pg.evaluate(POST, ["/server/pushraker/hook?key=abc", "POST", ""])
         pg.evaluate(POST, ["/other/thing", "POST", ""])
         check("reading, the incoming webhooks and other addresses: as "
-              "they were", [s[1] for s in SEEN] == [
-                  "/server/pushraker/config?a=1",
-                  "/server/pushraker/hook?key=abc", "/other/thing"], SEEN)
+              "they were", [s[1:] for s in SEEN] == [
+                  ("/server/pushraker/config?a=1", None),
+                  ("/server/pushraker/hook?key=abc", '{"a": 1}', None),
+                  ("/other/thing", '{"a": 1}', None)], SEEN)
         KEY[0] = "third"
         SEEN.clear()
         got = pg.evaluate("""() => Promise.all([1, 2, 3].map(i =>
@@ -156,6 +178,13 @@ def run(p, url):
               "read once", got == [200, 200, 200] and len(
                   [s for s in SEEN if s[1].endswith("/status")]) == 1,
               (got, SEEN))
+        pg2 = b.new_page()
+        pg2.add_init_script("window.PUSHRAKER_KEY = 'third';")
+        pg2.goto(url)
+        SEEN.clear()
+        st, _ = pg2.evaluate(POST, ["/api/language", "POST", ""])
+        check("a page standalone served has the key from the start: "
+              "nothing asked", st == 200 and len(SEEN) == 1, SEEN)
     finally:
         b.close()
 
