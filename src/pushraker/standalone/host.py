@@ -2640,6 +2640,7 @@ class Host:
                             await self.macro_install(p, restart=False)
                             item["macros"] = "installed"
                             say(i18n.t("srv.host.macros.added"))
+                            say(i18n.t("srv.host.macros.call"))
                     except Exception as e:
                         # ("failed: " is a code: the page looks for it)
                         item["macros"] = "failed: " + (str(e) or
@@ -2825,7 +2826,8 @@ class Host:
     async def h_macros(self, request: web.Request) -> web.Response:
         p = self._printer(request)
         try:
-            return web.json_response(await self.macro_status(p))
+            return web.json_response(await macros.page_status(
+                p.client, p.component.printer.objects, p.model()))
         except Exception as e:
             return web.json_response({"error": {"message": str(e)}},
                                      status=502)
@@ -4094,6 +4096,14 @@ def in_docker() -> bool:
     return os.environ.get("PUSHRAKER_DOCKER") == "1"
 
 
+def open_at(bind: str, port: int) -> str:
+    """Where to open the page, said at the start. Listening on every
+    address (0.0.0.0) isn't one that opens."""
+    where = "<this computer's address>" if bind in ("", "0.0.0.0", "::") \
+        else f"[{bind}]" if ":" in bind else bind
+    return f"http://{where}:{port}/"
+
+
 def run(data_dir: str, port: Optional[int] = None,
         bind: str = "0.0.0.0") -> None:
     # glibc keeping less freed memory (resources.lean_malloc)
@@ -4115,8 +4125,8 @@ def run(data_dir: str, port: Optional[int] = None,
         await host.runner.setup()
         host.site = web.TCPSite(host.runner, bind, int(host.conf["port"]))
         await host.site.start()
-        print(f"Pushraker {__version__} standalone: http://{bind}:"
-              f"{host.conf['port']}/ (data: {host.data_dir})", flush=True)
+        print(f"Open {open_at(bind, int(host.conf['port']))}\n"
+              f"Pushraker {__version__}, data: {host.data_dir}", flush=True)
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):

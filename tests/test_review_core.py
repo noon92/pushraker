@@ -594,7 +594,7 @@ async def test_shutdown_off_error_on():
     await job(server, JobEvent.ERROR, "error")
     await asyncio.sleep(.3)
     check("the print's Error is sent", len(log) == 1
-          and "Error" in log[0]["title"], titles(log))
+          and "error" in log[0]["title"], titles(log))
 
 
 class Hangs(tp.FakeService):

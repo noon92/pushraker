@@ -701,7 +701,7 @@ async def test_late():
         await asyncio.sleep(.8)
         check("a retry: not sent after Print resumed", len(failed) == 1
               and [e["title"] for e in log if e["ok"]][1:]
-              == ["▶️ U1 resumed"], [(e["title"], e["ok"]) for e in log])
+              == ["▶️ U1 print resumed"], [(e["title"], e["ok"]) for e in log])
     finally:
         pn.SEND_RETRY_DELAYS = was
     await c.close()

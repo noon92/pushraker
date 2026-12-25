@@ -489,6 +489,7 @@
     .nt-hook-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .nt-hook-add .nt-input { width: 170px; }
     .nt-hook-msg { display: block; margin-top: 4px; }
+    .nt-unsent { margin-top: 8px; color: var(--error); }
     .nt-hook-msg.err { color: var(--error); }
     .nt-hook-btn { min-height: 26px; padding: 3px 10px; font-size: 12px; }
     .nt-sub select.nt-input.nt-layer { font-size: 12px; padding: 2px 4px; max-width: 140px; }
@@ -1276,11 +1277,13 @@
             <div id="nt-hooks"></div>
             <div class="nt-hook-add"><input class="nt-input" id="nt-hook-name" aria-labelledby="nt-hook-lbl" type="text" maxlength="40" placeholder="[[t:gen.incoming.name_example]]"> <button type="button" class="btn btn-secondary nt-hook-btn" id="nt-hook-addbtn">[[t:gen.incoming.add]]</button></div>
             <div class="nt-hook-msg" id="nt-hook-msg"></div>
+            <div class="nt-unsent" id="nt-hook-unsent" hidden><span>[[t:gen.incoming.unsent]]</span> <a href="#" id="nt-hook-choose">[[t:gen.incoming.choose]]</a></div>
             <a class="nt-ext-row" href="#" id="nt-ext-row">[[t:gen.incoming.configure]]</a>
         </div>
         <div id="mx-wrap" style="display:none">
         <div class="nt-section">[[t:gen.macros]]<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">[[t:gen.macros.more]]</a></div>
         <div class="bk-row"><button type="button" class="btn btn-secondary" id="mx-btn" style="display:none"></button><span class="bk-status" id="mx-status"></span></div>
+        <div id="mx-call" style="margin-top:8px;font-size:13px;overflow-wrap:anywhere" hidden>[[t:gen.macros.call]] <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-end-macros" target="_blank" rel="noopener">[[t:gen.macros.call.guide]]</a></div>
         <div class="nt-hist-field" id="mx-keep-field" style="margin-top:10px"><label class="nt-hist-on" style="display:inline-flex"><input type="checkbox" id="mx-keep"> [[t:gen.macros.keep]]</label> <button type="button" class="nt-i pr-info" id="mx-keep-info" data-info="" aria-label="[[t:gen.macros.keep.about]]">?</button></div>
         </div>
         <div id="hx-wrap" style="display:none">
@@ -1801,7 +1804,7 @@
         <div class="bk-file" id="bk-out-file"></div>
         <div class="rs-list" id="bk-what"></div>
         <p class="bk-note" id="bk-out-never"></p>
-        <p class="bk-note">[[t:backup.out.saved]]</p>
+        <p class="bk-note" id="bk-out-unsaved" hidden>[[t:backup.out.saved]]</p>
         <div class="bk-to" id="bk-to-wrap">
             <label for="bk-to">[[t:backup.out.to]]</label>
             <input class="nt-input" id="bk-to" type="email" autocomplete="off" spellcheck="false">
@@ -3720,6 +3723,7 @@ window.Restore = {
         if (state && state.meta && state.meta.klipper === false) { el('mx-wrap').style.display = 'none'; return; }
         // (a slow answer for a printer since left: not shown on this one)
         const asked = window.PUSHRAKER_PRINTER;
+        el('mx-call').hidden = true;
         try { m = await mxCall(); if (asked !== window.PUSHRAKER_PRINTER) return; } catch (e) {
             if (asked !== window.PUSHRAKER_PRINTER) return;
             // Not answering (or another error): said as it is, no button
@@ -3752,6 +3756,9 @@ window.Restore = {
         // Klipper skipped)
         const replace = m.file && (!m.current || m.old_include);
         const vers = { theirs: m.printer_version, ours: m.version };
+        // (older ones don't have these names; not once the printer's own
+        // macros call them)
+        el('mx-call').hidden = !on || replace || m.called === true;
         if (replace && m.current) el('mx-status').textContent = T('gen.js1.macros.skipped');
         else if (replace) el('mx-status').textContent = m.compare === 'newer' ? T('gen.js1.macros.has_newer', vers)
             : m.compare !== 'older' ? T('gen.js1.macros.has_other', vers)
@@ -3926,7 +3933,8 @@ window.Restore = {
                 dot.setAttribute('role', 'img');
                 // A plugin that has no way to say whether it's active here
                 // gets no dot
-                if (x.id === 'helixscreen') {
+                // (nor one that serves every printer: FFmpeg)
+                if (x.global) { /* no dot */ } else if (x.id === 'helixscreen') {
                     lit(false);
                     api('/server/pushraker/screen').then(st => lit(!!(st && st.added))).catch(() => { /* stays red */ });
                     pair.append(dot);
@@ -5699,6 +5707,9 @@ window.Restore = {
         rowQ('tr[data-row]').forEach(tr => mark(tr, toOf(tr.dataset.row)));
         el('nt-crows').querySelectorAll('tr[data-crow]').forEach(tr => mark(tr, toOf('c:' + tr.dataset.crow)));
         stHeads();
+        // What comes in has nowhere to go (without a destination at all, the
+        // page asks for one already)
+        el('nt-hook-unsent').hidden = !liveDests().length || toOf('macro').some(x => kinds[x]);
         if (typeof gdRender === 'function') gdRender();
         if (typeof noneChosenRender === 'function') noneChosenRender();
     }
@@ -8004,7 +8015,7 @@ window.Restore = {
         el('mx-keep').checked = data.macros_update !== false;
         el('mx-keep-info').dataset.info = T('gen.macros.keep.tip', { printer: data.name || data.meta.default_name || '' });
         el('nt-history-warn').hidden = el('nt-history-on').checked || !histSavedOn;
-        el('nt-ext-row').onclick = e => { e.preventDefault(); goToRow('macro'); };
+        el('nt-ext-row').onclick = el('nt-hook-choose').onclick = e => { e.preventDefault(); goToRow('macro'); };
         if (!hooksWired) { hooksWired = true; wireHooks(); }
         pxBanner();
         updateEnabled();
@@ -8459,6 +8470,7 @@ window.Restore = {
             try {
                 await api('/server/pushraker/macros', 'POST', { action: 'add', restart: false });
                 say(T('setup.js2.macros.added'));
+                say(T('setup.js2.macros.call'));
             } catch (e) { ok = false; say('!! ' + T('setup.js2.macros.failed', { error: e.message })); }
         }
         for (const id of ans.plugins) {
@@ -8942,6 +8954,10 @@ window.Restore = {
                 }
             }
         }
+        // The destinations as stored: one that isn't sent to until it's
+        // filled in (one with a problem for some printer only still sends)
+        if (destsStored) openedDests.loaded.filter(d => d.enabled !== false && d.problem && !chanProblem(d) && !sysProblem(d))
+            .forEach(d => lines.push('!! ' + T('save.js2.dest.unfinished', { destination: d.name || defaultDestName(d.type) })));
         if (upa) {
             try {
                 upAuto(await upCall({ action: 'auto', on: el('up-auto').checked }));
@@ -9400,6 +9416,7 @@ window.Restore = {
         el('bk-to-wrap').style.display = bkHow === 'email' ? '' : 'none';
         el('bk-to').value = t.email_to || '';
         el('bk-err').style.display = 'none';
+        el('bk-out-unsaved').hidden = !dirtyPrinters().length;
         el('bk-out').classList.add('open');
         if (bkHow === 'email') el('bk-to').focus();
     };

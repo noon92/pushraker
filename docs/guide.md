@@ -331,6 +331,8 @@ After adding the macros, make the printer call them:
 - Add `_PUSHRAKER_CANCEL_PRINT` as the first line of your `CANCEL_PRINT`
   macro.
 
+The **General** tab reminds you of this step until both macros call them.
+
 Pushraker never edits your own macros, so this step is yours to do. The
 older names, `_PRINT_END_NTFY` and `_CANCEL_PRINT_NTFY`, still work. The
 new names need version 3 or newer of the macros: if the **General** tab

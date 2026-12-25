@@ -196,7 +196,7 @@ async def test_mute_print():
     events = server.handlers["job_state:state_changed"]
     await tp.start_job(server)
     await asyncio.sleep(0.3)
-    check("a print starts unmuted", titles(log) == ["U1 started"]
+    check("a print starts unmuted", titles(log) == ["U1 print started"]
           and c._mute and not c._mute["muted"], titles(log))
     key = c._mute["key"]
     check("...with a key of its own, kept in a file",
@@ -267,7 +267,8 @@ async def test_mute_print():
     await events(JobEvent.PAUSED, {}, tp.STATE["print_stats"])
     await asyncio.sleep(4.5)
     check("the next print isn't muted, and has another key",
-          titles(log)[:1] == ["U1 started"] and "U1 paused" in titles(log)
+          titles(log)[:1] == ["U1 print started"]
+          and "U1 print paused" in titles(log)
           and not c2._mute["muted"] and c2._mute["key"] != key,
           (titles(log), c2._mute))
 
@@ -301,7 +302,7 @@ async def test_mute_unmuted_end():
     await events(JobEvent.COMPLETE, {}, tp.STATE["print_stats"])
     await asyncio.sleep(0.5)
     check("its end is told, and nothing is kept of it",
-          "U1 complete" in titles(log) and c._mute is None
+          "U1 print complete" in titles(log) and c._mute is None
           and not os.path.exists(path), (titles(log), c._mute))
     check("nothing printing: nothing to mute", not c._mute_set(True))
 
