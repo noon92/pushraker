@@ -9408,6 +9408,7 @@ class PushNotifications:
                     self._hist_held(hist, held, title, body)
                     await self._hist_finish(hist)
                     self._limit_done(lim, True)
+                    event.get("_nobody", []).append(True)
                     return True
                 if not dests:
                     # {% set send = false %} (or nothing left to send
@@ -17023,19 +17024,70 @@ class PushNotifications:
         asyncio.ensure_future(send())
 
     def _updates_load(self) -> List[str]:
+        sent = self._updates_kept().get("sent")
+        return [str(x) for x in sent] if isinstance(sent, list) else []
+
+    def _updates_kept(self) -> Dict[str, Any]:
         try:
             with open(self._updates_path) as f:
-                sent = json.load(f).get("sent")
-            return [str(x) for x in sent] if isinstance(sent, list) else []
+                kept = json.load(f)
+            return kept if isinstance(kept, dict) else {}
         except Exception:
-            return []
+            return {}
 
-    def _updates_save(self, sent: List[str]) -> None:
+    # An update's notification that a destination's Do not disturb held
+    # back is sent there at the next check that finds the update still
+    # there: "owed" in the file, by what it is about ("updates" for
+    # Software updates, "pushraker", a plugin's id): [its version, the
+    # destinations' names].
+
+    def _update_owed(self, what: str, version: str) -> List[str]:
+        """The destinations that are owed it and can have it now."""
+        owed = (self._updates_kept().get("owed") or {}).get(what)
+        if not isinstance(owed, list) or len(owed) != 2 or \
+                owed[0] != version:
+            return []
+        rid = "updates" if what == "updates" else "pushraker_update"
+        return [d.name for d, held in zip(
+            (self.rows.get(rid) or ("", []))[1], self._dnd_holds(rid))
+            if not held and d.name in owed[1]]
+
+    async def _update_send(self, what: str, version: str, title: str,
+                           body: str, event: Dict[str, Any],
+                           only: Sequence[str] = ()) -> bool:
+        """An update's notification (`only`: to these destinations, which
+        were owed it). False too when Do not disturb held it back
+        everywhere: it wasn't told, and is new at the next check."""
+        held: List[str] = []
+        nobody: List[bool] = []
+        sent = await self._send(
+            "updates" if what == "updates" else "pushraker_update",
+            title, body, event=dict(event, _held=held, _nobody=nobody),
+            sets={"destinations": "\n".join(only)} if only else None)
+        if not sent or nobody:
+            return False
+        owed = dict(self._updates_kept().get("owed") or {})
+        was = owed.get(what)
+        if only:
+            held += [n for n in was[1] if n not in only]
+        if held:
+            owed[what] = [version, held]
+        else:
+            owed.pop(what, None)
+        if owed.get(what) != was:
+            self._updates_save(self._updates_load(), owed)
+        return True
+
+    def _updates_save(self, sent: List[str],
+                      owed: Optional[Dict[str, Any]] = None) -> None:
         try:
             os.makedirs(os.path.dirname(self._updates_path), exist_ok=True)
             tmp = self._updates_path + ".tmp"
+            if owed is None:
+                owed = self._updates_kept().get("owed")
             with open(tmp, "w") as f:
-                json.dump({"sent": sent}, f)
+                json.dump({"sent": sent, **({"owed": owed} if owed
+                                            else {})}, f)
             os.replace(tmp, self._updates_path)
         except Exception as e:
             logging.warning("[pushraker] can't save %s: %s",
@@ -17067,27 +17119,36 @@ class PushNotifications:
         last = self._updates_load()
         if not sig:
             if last:
-                self._updates_save([])
+                self._updates_save([], {
+                    k: v for k, v in (self._updates_kept().get("owed")
+                                      or {}).items() if k != "updates"})
             out["reason"] = i18n.t("srv.cmp.updates.current")
             self._skip("updates", i18n.in_english(out["reason"]))
             return out
+        only: List[str] = []
         if not manual and self.update_notify == "changes" and sig == last:
+            only = self._update_owed("updates", "")
+        if not manual and self.update_notify == "changes" and \
+                sig == last and not only:
             out["reason"] = i18n.t("srv.cmp.updates.same")
             self._skip("updates", i18n.in_english(out["reason"]))
             return out
         self._update_links = ups
         try:
-            sent = await self._send(
-                "updates", self._title("updates"),
+            sent = await self._update_send(
+                "updates", "", self._title("updates"),
                 updmod.body(ups, problems),
-                event={"count": len(ups), "updates": ups,
-                       "problems": problems})
+                {"count": len(ups), "updates": ups,
+                 "problems": problems}, only)
         finally:
             self._update_links = []
         if sent:
             self._updates_save(sig)
         else:
-            out["reason"] = i18n.t("srv.cmp.updates.unsent")
+            quiet = self._dnd_holds("updates")
+            out["reason"] = i18n.t("srv.cmp.updates.quiet"
+                                   if quiet and all(quiet)
+                                   else "srv.cmp.updates.unsent")
         out["sent"] = bool(sent)
         return out
 
@@ -17134,9 +17195,13 @@ class PushNotifications:
         template). True when it went out."""
         new = str(info.get("latest") or "")
         if not new or not selfupdate.newer(new) or \
-                selfupdate.notified() == new or \
                 "pushraker_update" not in self.rows:
             return False
+        only: List[str] = []
+        if selfupdate.notified() == new:
+            only = self._update_owed("pushraker", new)
+            if not only:
+                return False
         how = selfupdate.method()
         event = {"what": "Pushraker", "version": new,
                  "current": __version__.split("+")[0],
@@ -17145,16 +17210,15 @@ class PushNotifications:
                  "how": i18n.t(selfupdate.HOW[how])
                  if how in selfupdate.HOW else ""}
         event["how"] = self._with_page(event["how"])
-        sent = await self._send(
-            "pushraker_update",
+        sent = await self._update_send(
+            "pushraker", new,
             self._title("pushraker_update", what="Pushraker", version=new),
             self._lines(
                 f"Pushraker {new}"
                 + (f" ({event['date']})" if event["date"] else "")
                 + f" is available. You have {event['current']}.",
                 "This is a security update." if event["security"] else "",
-                event["how"]),
-            event=event)
+                event["how"]), event, only)
         if sent:
             # (only then: a failed send is tried again at the next check)
             selfupdate.mark_notified(new)
@@ -17170,10 +17234,19 @@ class PushNotifications:
             url = ""
         return "\n".join(x for x in (how, url) if x)
 
-    async def plugin_update(self, u: Dict[str, Any]) -> bool:
+    async def plugin_owed(self) -> None:
+        """The plugin updates told already that a destination's Do not
+        disturb held back: to that one now, if it can have them."""
+        for u in extensions.REGISTRY.updates():
+            only = self._update_owed(str(u["id"]), str(u["latest"]))
+            if only and not u["held"]:
+                await self.plugin_update(u, only)
+
+    async def plugin_update(self, u: Dict[str, Any],
+                            only: Sequence[str] = ()) -> bool:
         """Pushraker updates, for a plugin (extensions.Registry.updates's
         entry): once for each update (the registry keeps which). True
-        when it went out."""
+        when it went out. `only`: _update_send."""
         if "pushraker_update" not in self.rows:
             return False
         how = i18n.t("srv.cmp.plugin.how") if u.get("ok") else \
@@ -17182,13 +17255,13 @@ class PushNotifications:
         event = {"what": str(u["name"]), "version": str(u["latest"]),
                  "current": str(u["current"]), "date": "",
                  "security": False, "updated": False, "how": how}
-        return await self._send(
-            "pushraker_update",
+        return await self._update_send(
+            str(u["id"]), event["version"],
             self._title("pushraker_update", what=event["what"],
                         version=event["version"]),
             self._lines(f"{event['what']} {event['version']} is available. "
                         f"You have {event['current']}.", how),
-            event=event)
+            event, only)
 
     async def _rtsp_only(self) -> bool:
         """Whether a camera here needs the FFmpeg plugin (what offers it):
@@ -17286,6 +17359,7 @@ class PushNotifications:
                    for i, e in reg.catalog.items()):
             return
         await self.eventloop.run_in_thread(reg.check_updates)
+        await self.plugin_owed()
         for u in reg.unnotified():
             if await self.plugin_update(u):
                 # (off the loop: the registry's lock is held through a

@@ -14757,6 +14757,11 @@ msgctxt "srv.cmp.updates.unsent"
 msgid "not sent (see the Klipper console)"
 msgstr ""
 
+#. Software updates, Check now: why no notification went out: every destination's Do not disturb held it back.
+msgctxt "srv.cmp.updates.quiet"
+msgid "not sent: Do not disturb"
+msgstr ""
+
 #. A web page found on the printer whose title isn't known.
 msgctxt "srv.cmp.web_page"
 msgid "Web page"

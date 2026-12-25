@@ -20571,6 +20571,13 @@ msgctxt "srv.cmp.updates.unsent"
 msgid "not sent (see the Klipper console)"
 msgstr "ngeHlu'be' (Klipper QIn jIH yIlaD)"
 
+#. Software updates, Check now: why no notification went out: every destination's Do not disturb held it back.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.updates.quiet"
+msgid "not sent: Do not disturb"
+msgstr "ngeHlu'be': yInISQo'"
+
 #. A web page found on the printer whose title isn't known.
 # Machine translated.
 #, fuzzy
