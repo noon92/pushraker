@@ -294,6 +294,17 @@ async def test_next_print_while_unreachable():
           len(got) == 2 and "Benchy" in got[0][1] and "Cube" in got[1][1],
           got)
 
+    # Klipper restarted (its shutdown was told): nothing from the history
+    server, c, log = await begin([("000001", "Benchy.gcode", "in_progress",
+                                   0, 0)])
+    await at(c, 80, 80, 3000)
+    log.clear()
+    await gone(server, "standby", 0, 0, 0, filename="", jobs=[
+        ("000001", "Benchy.gcode", "klippy_shutdown", 3000, 30)])
+    await asyncio.sleep(.3)
+    check("no print there any more: let go, nothing made up",
+          not log and not c._job_active, titles(log))
+
     # The same print, by its id, though another reader would doubt
     server, c, log = await begin([("000001", "Benchy.gcode", "in_progress",
                                    0, 0)])
