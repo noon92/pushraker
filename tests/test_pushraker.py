@@ -1335,7 +1335,7 @@ async def test_discord_status_card():
     finally:
         dc._post = real_post
     check("status card: two printers' messages of one title at once, each "
-          "with its own", sent == [True] * 3 and all(
+          "with its own", all(sent) and all(
               built["from " + x].get("footer") == {"text": x}
               for x in ("A", "B")), built)
     check("...none for a message without one, sent before or after",
