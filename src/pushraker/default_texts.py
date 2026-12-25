@@ -43,11 +43,21 @@ def _left(both: str, only: str, cond: str = " and not event.card") -> Part:
              "eta": "{{ job.time.eta }}"}, en)
 
 
-def _ended(ago: str, plain: str) -> Part:
-    return ("{% if event.ended_ago %}[[" + ago + "]]{% else %}[[" + plain
-            + "]]{% endif %}", {"time": "{{ event.ended_ago }}"},
-            "Ended {% if event.ended_ago %}{{ event.ended_ago }} ago, "
-            "{% endif %}while Pushraker couldn't reach the printer.")
+def _ended(ago: str, plain: str, what: str = "ended") -> Part:
+    when = f"event.{what}_ago"
+    return ("{% if " + when + " %}[[" + ago + "]]{% else %}[[" + plain
+            + "]]{% endif %}", {"time": "{{ " + when + " }}"},
+            what.capitalize() + " {% if " + when + " %}{{ " + when
+            + " }} ago, {% endif %}while Pushraker couldn't reach the "
+            "printer.")
+
+
+def _next(first: str, then: str) -> Part:
+    """The slots Quad Replenish would load, in order."""
+    return ("{% if loop.first %}[[" + first + "]]{% else %}[[" + then
+            + "]]{% endif %}", {"slot": "{{ n.label }}"},
+            "{% if loop.first %}Next{% else %}Then{% endif %}: "
+            "{{ n.label }}, an exact match.")
 
 
 def _refill(p: str) -> List[Part]:
@@ -56,6 +66,9 @@ def _refill(p: str) -> List[Part]:
     texts: Dict[str, Dict[str, str]] = {
         "low": {
             "quad": "[[srv.tpl.filament_low.quad_match]]",
+            "quad_then": "[[srv.tpl.filament_low.quad_then]]",
+            "then": "[[srv.tpl.filament_low.then_left]]",
+            "then_unknown": "[[srv.tpl.filament_low.then_unknown]]",
             "exact": "[[srv.tpl.filament_low.exact]]",
             "inexact": "[[srv.tpl.filament_low.inexact]]",
             "left": "[[srv.tpl.filament_low.refill_left]]",
@@ -69,6 +82,9 @@ def _refill(p: str) -> List[Part]:
             "head": "[[s:srv.tpl.filament_low.toolhead]]"},
         "short": {
             "quad": "[[srv.tpl.filament_short.quad_match]]",
+            "quad_then": "[[srv.tpl.filament_short.quad_then]]",
+            "then": "[[srv.tpl.filament_short.then_left]]",
+            "then_unknown": "[[srv.tpl.filament_short.then_unknown]]",
             "exact": "[[srv.tpl.filament_short.exact]]",
             "inexact": "[[srv.tpl.filament_short.inexact]]",
             "left": "[[srv.tpl.filament_short.refill_left]]",
@@ -82,13 +98,20 @@ def _refill(p: str) -> List[Part]:
             "head": "[[s:srv.tpl.filament_short.toolhead]]"}}
     x = texts[p]
     return [
-        (x["quad"], {"spool": "{{ b.label }}"}),
-        ("{% if b.grams_left > 0 %}" + x["left"] + "{% else %}"
-         + x["unknown"] + "{% endif %}",
+        ("{% if loop.first %}" + x["quad"] + "{% else %}"
+         + x["quad_then"] + "{% endif %}", {"spool": "{{ b.label }}"},
+         "{% if loop.first %}Quad Replenish is on: {{ b.label }} is an "
+         "exact match.{% else %}Then: {{ b.label }}, an exact match."
+         "{% endif %}"),
+        ("{% if loop.first %}{% if b.grams_left > 0 %}" + x["left"]
+         + "{% else %}" + x["unknown"] + "{% endif %}{% elif "
+         "b.grams_left > 0 %}" + x["then"] + "{% else %}"
+         + x["then_unknown"] + "{% endif %}",
          {"spool": "{{ b.label }}", "grams": "{{ b.grams_left|round|int }}",
           "match": "{% if b.exact %}" + x["exact"] + "{% else %}"
                    + x["inexact"] + "{% endif %}"},
-         "Refill is on. Next: {{ b.label }}{% if b.grams_left > 0 %}, "
+         "{% if loop.first %}Refill is on. Next{% else %}Then{% endif %}: "
+         "{{ b.label }}{% if b.grams_left > 0 %}, "
          "{{ b.grams_left|round|int }} g left{% else %}, amount left "
          "unknown{% endif %}, {% if b.exact %}an exact match{% else %}an "
          "inexact match (same filament, different colour){% endif %}."),
@@ -145,6 +168,8 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
         [("[[srv.tpl.chamber_fault.title]]", dict(
             _NAME, what="{% if event.chamber.kind == \"timeout\" %}"
             "[[srv.tpl.chamber_fault.title_timeout]]"
+            "{% elif event.chamber.kind == \"off\" %}"
+            "[[srv.tpl.chamber_fault.title_off]]"
             "{% elif event.chamber.kind == \"stalled\" %}"
             "[[srv.tpl.chamber_fault.title_stalled]]"
             "{% elif event.chamber.kind == \"disconnected\" %}"
@@ -154,6 +179,9 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
           {"temperature": "{{ event.chamber.temperature|round|int }}",
            "target": "{{ event.chamber.target|round|int }}"}),
          ("[[srv.tpl.chamber_fault.below]]", {}),
+         ("[[srv.tpl.chamber_fault.was]]",
+          {"temperature": "{{ event.chamber.temperature|round|int }}",
+           "target": "{{ event.chamber.target|round|int }}"}),
          ("[[srv.tpl.chamber_fault.no_rise]]",
           {"time": "{{ event.chamber.stalled }}"}),
          ("[[srv.tpl.chamber_fault.still_waiting]]",
@@ -490,7 +518,7 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
         [("[[srv.tpl.slot_empty.empty]]",
           {"slot": "{{ event.slot.label }} ({{ event.slot.name }})",
            "toolhead": _HEAD % "srv.tpl.slot_empty.toolhead"}),
-         ("[[srv.tpl.slot_empty.next]]", {"slot": "{{ n.label }}"}),
+         _next("srv.tpl.slot_empty.next", "srv.tpl.slot_empty.then"),
          ("[[srv.tpl.slot_empty.quad_on]]", {}),
          ("[[srv.tpl.slot_empty.no_slot]]",
           {"where": "{{ event.quad_replenish.where }}",
@@ -505,7 +533,7 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
            "toolhead": _HEAD % "srv.tpl.spool_switch.toolhead"}),
          ("[[srv.tpl.spool_switch.ace_to]]",
           {"slot": "{{ event.to.label }}"}),
-         ("[[srv.tpl.spool_switch.next]]", {"slot": "{{ n.label }}"}),
+         _next("srv.tpl.spool_switch.next", "srv.tpl.spool_switch.then"),
          ("[[srv.tpl.spool_switch.quad_on]]", {}),
          ("[[srv.tpl.spool_switch.no_slot]]",
           {"where": "{{ event.quad_replenish.where }}"}),
@@ -547,7 +575,9 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
          ("[[srv.tpl.started.first_pause]]",
           {"time": "{{ job.pauses.next.eta }}"}),
          ("[[srv.tpl.started.preprint]]",
-          {"calibrations": "{{ job.preprint }}"})]),
+          {"calibrations": "{{ job.preprint }}"}),
+         _ended("srv.tpl.started.started_ago", "srv.tpl.started.unseen",
+                "started")]),
     "status_report": (
         [("[[srv.tpl.status_report.title]]", _NAME)],
         [("[[srv.tpl.status_report.progress]]",

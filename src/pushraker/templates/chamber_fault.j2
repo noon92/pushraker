@@ -1,8 +1,10 @@
 {{ event.file }}
-{# kind: timeout, stalled, disconnected or fault (the last two: DragonBreath; idle: not printing) #}
+{# kind: timeout, off (turned off while the print waited), stalled, disconnected or fault (the last two: DragonBreath; idle: not printing) #}
 {% if event.chamber.kind == "timeout" %}
 Chamber {{ event.chamber.temperature|round|int }} °C, target {{ event.chamber.target|round|int }} °C.
 Printing below target chamber temperature…
+{% elif event.chamber.kind == "off" %}
+Chamber {{ event.chamber.temperature|round|int }} °C, target was {{ event.chamber.target|round|int }} °C.
 {% elif event.chamber.kind == "stalled" %}
 No rise in {{ event.chamber.stalled }}.
 Printer still waiting for {{ event.chamber.target|round|int }} °C (currently {{ event.chamber.temperature|round|int }} °C)…

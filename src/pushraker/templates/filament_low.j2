@@ -9,9 +9,9 @@ This print needs ~{{ i.grams_needed|round|int }} g: {% if i.enough %}enough is l
 {% endif %}
 {% for b in i.backups %}
 {% if b.ace %}
-Quad Replenish is on: {{ b.label }} is an exact match.
+{% if loop.first %}Quad Replenish is on: {{ b.label }} is an exact match.{% else %}Then: {{ b.label }}, an exact match.{% endif %}
 {% else %}
-Refill is on. Next: {{ b.label }}{% if b.grams_left > 0 %}, {{ b.grams_left|round|int }} g left{% else %}, amount left unknown{% endif %}, {% if b.exact %}an exact match{% else %}an inexact match (same filament, different colour){% endif %}.
+{% if loop.first %}Refill is on. Next{% else %}Then{% endif %}: {{ b.label }}{% if b.grams_left > 0 %}, {{ b.grams_left|round|int }} g left{% else %}, amount left unknown{% endif %}, {% if b.exact %}an exact match{% else %}an inexact match (same filament, different colour){% endif %}.
 {% endif %}
 {% endfor %}
 {% if not i.backups and i.refill %}

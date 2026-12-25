@@ -103,6 +103,11 @@ class Printer:
     exception_text_paths: Sequence[str] = ()
     # The exception manager module id of filament runouts (see the U1)
     runout_exception_id: Optional[int] = None
+    # The modules whose faults, while a runout is being refilled from a
+    # backup spool, say that the refill failed (toolheads, feeders); and
+    # machine_state_manager's action_code while the printer refills
+    refill_fault_ids: Tuple[int, ...] = ()
+    action_refilling: Optional[int] = None
     # machine_state_manager.main_state values of the touchscreen
     # calibrations, and the states that mean idle and abnormal
     calibrations: Dict[int, str] = {}
