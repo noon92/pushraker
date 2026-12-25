@@ -35,6 +35,17 @@ class Neptune4(Printer):
     # Fluidd on port 80 (both images; OpenNept4une puts Mainsail on 81)
     web_page = "http://{host}/"
     web_page_name = "Fluidd"
+    # The maker's page about maintenance (Maintenance due's button)
+    # The Pro has one of its own; for the Plus and Max there is the whole
+    # series' page about the lead screws
+    maintenance_url = (
+        "https://wiki.elegoo.com/en/machines/neptune/maintenance/"
+        "neptune-4-series/lead-screw-routine-maintenance")
+    maintenance_urls = {
+        "Elegoo Neptune 4 Pro":
+            "https://wiki.elegoo.com/en/neptune/neptune-4-pro/"
+            "routine-maintenance",
+    }
 
     @classmethod
     def matches(cls, objects: Sequence[str]) -> bool:

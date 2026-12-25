@@ -212,6 +212,13 @@ class Creality(Printer):
     # The Hi's only: another model's faults aren't on it
     error_pages = {
         "Creality Hi": "https://wiki.creality.com/en/cr-series/creality-hi"}
+    # The maker's page about maintenance (Maintenance due's button)
+    # The Hi's only, as above
+    maintenance_urls = {
+        "Creality Hi":
+            "https://wiki.creality.com/en/cr-series/creality-hi/"
+            "transmission-kit",
+    }
     timelapse = TIMELAPSE
     print_refer = PRINT_REFER
     proc = "/proc"

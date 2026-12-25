@@ -32,6 +32,10 @@ class BambuP1(BambuPrinter):
     name = "Bambu Lab P1"
     model_name = "Bambu Lab P1S"
     ams_name = "AMS"
+    # The maker's page about maintenance (Maintenance due's button)
+    # Bambu's one for the whole P1 series, named after the P1P
+    maintenance_url = (
+        "https://wiki.bambulab.com/en/p1/maintenance/p1p-maintenance")
 
     @classmethod
     def matches(cls, objects: Any) -> bool:
