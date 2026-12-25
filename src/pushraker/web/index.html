@@ -2478,14 +2478,17 @@ window.Restore = {
     }
     async function hookCall(body) {
         const msg = el('nt-hook-msg');
+        // (a slow answer for a printer since left: not shown on this one)
+        const asked = window.PUSHRAKER_PRINTER;
         try {
             const r = await api('/server/pushraker/hooks', body ? 'POST' : 'GET', body);
+            if (asked !== window.PUSHRAKER_PRINTER) return false;
             hooks = r.hooks; hookPath = r.path || hookPath;
             if (msg) msg.textContent = '';
             drawHooks();
             return true;
         } catch (e) {
-            if (msg) msg.textContent = e.message;
+            if (msg && asked === window.PUSHRAKER_PRINTER) msg.textContent = e.message;
             return false;
         }
     }
@@ -3978,8 +3981,11 @@ window.Restore = {
     const catalogues = {};
     async function loadCatalogue(key) {
         if (catalogues[key]) return catalogues[key];
+        const asked = window.PUSHRAKER_PRINTER;
         try {
             const r = await api('/server/pushraker/objects?key=' + encodeURIComponent(key));
+            // (another printer opened meanwhile: not kept as its values)
+            if (asked !== window.PUSHRAKER_PRINTER) return (r && r.categories) || [];
             catalogues[key] = (r && r.categories) || [];
             return catalogues[key];
         } catch (e) {
@@ -4654,10 +4660,13 @@ window.Restore = {
             }
         }
         if (el('pr-remaining')) el('pr-remaining').onchange = () => { editing.remaining = el('pr-remaining').checked; renderImages(); preview(); };
+        // (this drawing's own buttons: another notification may be in the
+        // editor by the time a picture is here)
+        const ths = Object.fromEntries(meta.images.map(k => [k, box.querySelector(`[data-img="${k}"] .pr-th`)]));
         for (const k of meta.images) {
             if (k === 'none') continue;
             const src = await imageFor(t, k);
-            const th = box.querySelector(`[data-img="${k}"] .pr-th`);
+            const th = ths[k];
             if (th && src) th.style.backgroundImage = `url(${src})`;
             else if (th) {
                 th.innerHTML = k === 'camera' && !(t.camera || el('nt-camera').value) ? `<small>${TH('edit.js1.img.no_camera')}</small>` : k === 'camera' ? `<small>${TH('edit.js1.img.no_picture')}</small>` : '—';
@@ -7899,6 +7908,7 @@ window.Restore = {
         history.replaceState(null, '', `/p/${encodeURIComponent(id)}/${location.search}`);
         saPlace(id);
         hooks = null;
+        drawHooks();        // (the last printer's, until this one's are here)
         for (const k of Object.keys(imgCache)) delete imgCache[k];
         // (the editor's values are this printer's: not the last one's)
         for (const k of Object.keys(catalogues)) delete catalogues[k];
@@ -9934,19 +9944,25 @@ window.Restore = {
         el('hi-clear').style.display = all ? '' : 'none';
     }
     el('hi-refresh').onclick = async () => { el('hi-refresh').disabled = true; await hiLoad(); el('hi-refresh').disabled = false; };
+    let hiSeq = 0;
     async function hiLoad() {
+        // (a slow answer for a filter or page since left: not shown)
+        const seq = ++hiSeq;
         if (!hiData) el('hi-grid').innerHTML = '<div class="hi-empty pr-loading"></div>';
         try {
             // Standalone: every printer's together, from Pushraker itself
             // Only the page shown: its number, how many to a page, whose
             const q = { page: hiPage, per: hiPer(), filter: hiFilter };
+            let got;
             if (hiSA()) {
                 const r = await fetch('/api/history?' + new URLSearchParams(q), { credentials: 'same-origin' });
                 if (!r.ok) throw new Error('HTTP ' + r.status);
-                hiData = await r.json();
-            } else hiData = await api('/server/pushraker/history?' + new URLSearchParams(q));
+                got = await r.json();
+            } else got = await api('/server/pushraker/history?' + new URLSearchParams(q));
+            if (seq !== hiSeq) return;
+            hiData = got;
             hiPage = hiData.page || 0;
-        } catch (e) { el('hi-grid').innerHTML = `<div class="hi-empty">${slots(TH('hist.js2.failed'), { error: esc(e.message) })}</div>`; return; }
+        } catch (e) { if (seq !== hiSeq) return; el('hi-grid').innerHTML = `<div class="hi-empty">${slots(TH('hist.js2.failed'), { error: esc(e.message) })}</div>`; return; }
         hkShow(hiData);
         hiFilterDraw();
         hiDraw();
@@ -10030,8 +10046,9 @@ window.Restore = {
             + hiCard(s && s.card)
             + (links.length ? `<div class="hi-btns">${links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</div>` : '');
         if (s && s.picture) {
-            const src = await hiPic(n.id, s.picture, n.printer);
+            // (this one's: another may be open once the picture is here)
             const img = el('hi-vimg');
+            const src = await hiPic(n.id, s.picture, n.printer);
             if (img && src) img.src = src; else if (img) img.remove();
         }
     }
