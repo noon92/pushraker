@@ -726,6 +726,9 @@ SECRET_SCOPES = ("secret_for", "email_password_for")
 DEST_FIELDS = DEST_STRING_FIELDS + ("email_port",) + SECRET_FIELDS \
     + SECRET_SCOPES
 DEST_TYPES = PROVIDERS + ["email", "webhook"]
+# A group of their own at the top of the page's list (dest_types)
+DEST_POPULAR = ("discord", "discord_dm", "email", "homeassistant", "ntfy",
+                "telegram", "webhook")
 DEST_SECTION = "pushraker destination "
 RX_DEST_ID = re.compile(r"[a-z0-9]{1,16}")
 RX_DEST_NAME = re.compile(r"[\w .()@+\-]{1,32}")
@@ -4679,6 +4682,16 @@ def dest_label(dtype: str) -> str:
     return i18n.t(keys[dtype]) if dtype in keys else type_name(dtype)
 
 
+def dest_types() -> List[Dict[str, Any]]:
+    """The types as the page lists them: the popular ones, then the rest,
+    each group by name; Other (what is for everything else) last."""
+    return sorted(
+        ({"type": t, "label": dest_label(t), "kind": dest_kind(t),
+          "popular": t in DEST_POPULAR} for t in DEST_TYPES),
+        key=lambda d: (not d["popular"], d["type"] == services.OTHER,
+                       str(d["label"]).casefold()))
+
+
 def type_name(dtype: str) -> str:
     """A destination type's name in English: a new destination's, which
     is stored."""
@@ -7580,11 +7593,8 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         "backup": backup_targets(s),
         "priorities": PRIORITIES,
         "providers": PROVIDERS,
-        "dest_types": [{"type": t, "label": dest_label(t),
-                        "kind": dest_kind(t)}
-                       # (what is for everything else, last)
-                       for t in sorted(DEST_TYPES,
-                                       key=lambda t: t == services.OTHER)],
+        "dest_types": dest_types(),
+        "dnd_max": DND_PAGE_MAX,
         "dest_defaults": dict(DEST_DEFAULTS, **{k: "" for k in SECRET_FIELDS}),
         "max_destinations": MAX_DESTINATIONS,
         "channel_labels": {
