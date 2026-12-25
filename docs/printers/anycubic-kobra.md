@@ -117,9 +117,7 @@ printer as a Klipper printer, by its IP address. It doesn't need LAN mode
 for Pushraker. This hasn't been tested on a real printer either. From
 reading Rinkhals' code, we expect:
 
-- Print started, paused, resumed and complete work.
-- **Print cancelled may not arrive,** because these printers can report a
-  cancelled print as if there had been none.
+- Print started, paused, resumed, complete and cancelled work.
 - Don't press **Add macros**. The macros need a restart that Rinkhals
   refuses, because it can make the printer hang until it is switched off
   and on.

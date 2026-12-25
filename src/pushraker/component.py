@@ -219,6 +219,11 @@ LIVE_ROW = "progress_live"
 LIVE_EVERY = 300.
 LIVE_PICTURE = 60.
 LIVE_ENDS = ("complete", "cancelled", "error")
+# A print that is just gone from the printer (_gone_job): the job history is
+# asked at once and again after these seconds; and from this progress on (%)
+# it had reached its end, so it was not cancelled
+GONE_LOOKS = (0., 1., 4.)
+GONE_AT_END = 98.
 # The end state that didn't get through: again after these seconds
 LIVE_END_RETRY = (60., 300., 1800., 7200.)
 # A print's record on disk is no use after this long; and how far a print's
@@ -12331,6 +12336,9 @@ class PushNotifications:
                 logging.info("[pushraker] %s: no print hook "
                              "report, sending from the job event", job_event)
                 self._tell(ended, self._report_end(ended, ps))
+        elif job_event == JobEvent.STANDBY and \
+                prev_stats.get("state") in ("printing", "paused"):
+            self._spawn(self._ended_unsaid(dict(prev_stats)))
         if job_event.finished:
             if self._pause_rec is not None:
                 self._pause_rec["over"] = True
@@ -12931,6 +12939,94 @@ class PushNotifications:
         except Exception as e:
             logging.debug("[pushraker] job history: %s", i18n.in_english(e))
         return None
+
+    # ---- a print that is just gone -----------------------------------------
+    #
+    # Some printers clear a cancelled print without ever saying it was
+    # cancelled (Rinkhals on an Anycubic Kobra; a CANCEL_PRINT that only
+    # clears the file): print_stats goes from printing or paused straight
+    # to standby. How it ended is then what the job history says, if it
+    # says. But Moonraker writes "cancelled" for every print that goes this
+    # way, so also for one whose end G-code clears the file just before
+    # Klipper calls it complete: a print that had reached its end is never
+    # told as cancelled.
+
+    async def _gone_job(self, live: bool) -> Optional[Dict[str, Any]]:
+        """The job history's record of the followed print, which the
+        printer doesn't have any more, when it says how it ended and that
+        is to be told. `live`: seen until its end, so how far it was is
+        known. A record that isn't to be told settles the print."""
+        rec = self._print
+        if not self._job_active or self._job_done_sent or rec is None or \
+                whichprint.settled(rec) or \
+                not getattr(self.printer, "klipper", True):
+            return None
+        pid, hist = rec["id"], self._job_hist
+        job = await self._history_end(
+            hist, self._job_filename,
+            began=None if hist else rec.get("start") or 0.)
+        if job is None or not self._job_active or self._job_done_sent or \
+                self._print_id() != pid:
+            return None
+        status = job.get("status")
+        if status in ("completed", "error") or \
+                status == "cancelled" and self._stopped_short(job, live):
+            return job
+        logging.info("[pushraker] %s is gone from the printer; its job "
+                     "history says %s: not told", self._job_filename, status)
+        self._print_gone()
+        return None
+
+    def _stopped_short(self, job: Dict[str, Any], live: bool) -> bool:
+        """Whether the print certainly ended before the end of its file:
+        by its progress when last seen, and by the filament it used."""
+        if self._ev_pct >= GONE_AT_END:
+            return False
+        meta = job.get("metadata")
+        try:
+            used = float(job["filament_used"]) * 100. / \
+                float(meta["filament_total"])  # type: ignore[index]
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            return live
+        return used < GONE_AT_END
+
+    async def _ended_unsaid(self, prev: Dict[str, Any]) -> None:
+        """The followed print went straight to standby: its end is told
+        as the job history has it (which can take a moment to say)."""
+        pid = self._print_id()
+        for wait in GONE_LOOKS:
+            await asyncio.sleep(wait)
+            if self._print_id() != pid or \
+                    self._ps_state() in ("printing", "paused"):
+                return
+            job = await self._gone_job(True)
+            if job is not None:
+                break
+        else:
+            return
+        event = {"completed": JobEvent.COMPLETE,
+                 "cancelled": JobEvent.CANCELLED}.get(
+                     str(job["status"]), JobEvent.ERROR)
+        await self._on_job_event(event, prev, dict(
+            prev, state=event.name.lower(), filename=self._job_filename))
+
+    async def _gone_unseen(self) -> bool:
+        """At Klipper's ready the printer has no print, but one was being
+        followed: its end is told from the job history, if that says.
+        True then."""
+        job = await self._gone_job(False)
+        if job is None:
+            return False
+        state = {"completed": "complete"}.get(
+            str(job["status"]), str(job["status"]))
+        self._onemsg_end(state, job)
+        if (self._mute or {}).get("muted") and state != "error":
+            self._skip(state, "that print was muted")
+            self._tell(state)
+        else:
+            self._tell(state, self._report_gone(self._job_filename, job))
+        self._print_over()
+        return True
 
     @staticmethod
     def _began_then(job: Dict[str, Any], began: float) -> bool:
@@ -15453,6 +15549,7 @@ class PushNotifications:
                     await self._on_job_event(JobEvent.RESUMED, before,
                                              dict(ps))
         elif ps.get("state"):
+            gone = False
             if self._job_active and not self._job_done_sent and \
                     ps.get("state") in ("complete", "cancelled", "error"):
                 # It ended while the printer couldn't be reached
@@ -15460,12 +15557,13 @@ class PushNotifications:
                 # values kept for it until then)
                 self._spawn(self._report_unseen_end(dict(ps)))
             else:
+                gone = ps["state"] == "standby" and await self._gone_unseen()
                 self._job_active = False
             # (a print that ended while Pushraker wasn't looking: its
             # Mute this print link is good for nothing more)
             if ps["state"] in LIVE_ENDS and self._print_is(ps):
                 self._print_over()
-            elif ps["state"] not in LIVE_ENDS:
+            elif ps["state"] not in LIVE_ENDS and not gone:
                 self._print_gone()
             self._mute_end()
         if ps.get("state"):
