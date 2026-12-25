@@ -165,12 +165,13 @@ class H(BaseHTTPRequestHandler):
         # the address asks for (?klingon), else the one chosen in the
         # page's own list)
         from urllib.parse import parse_qsl, urlsplit
-        from pushraker import i18n
+        from pushraker import extensions, i18n
         asked = i18n.by_argument(dict(parse_qsl(
             urlsplit(self.path).query, keep_blank_values=True)))
+        with open(WEB, encoding="utf-8") as f:
+            page = extensions.docs_links(f.read())
         self._send(200, i18n.localize(
-            open(WEB, encoding="utf-8").read(), asked or i18n.language()).encode(
-                "utf-8"), "text/html")
+            page, asked or i18n.language()).encode("utf-8"), "text/html")
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)

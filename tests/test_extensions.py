@@ -495,8 +495,8 @@ def run_tests():
         check("...listed as third party, detected, with no guide of ours",
               row["third_party"] and row["needed"] and row["docs"] == "")
         check("docs: an official plugin's guide is ours",
-              ex._docs_url({"docs": "plugins.md#afc"}, False)
-              == ex.DOCS_BASE + "plugins.md#afc")
+              ex._docs_url({"docs": "plugins.md#afc"}, False, "")
+              == ex.DOCS_MAIN + "docs/plugins.md#afc")
         check("...a third party's only a full https address",
               ex._docs_url({"docs": "https://x.org/g"}, True)
               == "https://x.org/g"

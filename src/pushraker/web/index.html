@@ -453,7 +453,6 @@
     .nt-table td:last-child { border-radius: 0; border-start-end-radius: 6px; border-end-end-radius: 6px; }
     .nt-table tr.nt-group td { background: none; padding: 10px 2px 0; font-size: 12px; color: var(--muted); }
     .nt-name { color: #fff; }
-    .pr-guide { display: inline-block; font-size: 15px; font-weight: 600; margin-bottom: 8px; }
     /* Its own line above the buttons, never over the preview */
     .pr-off-note { flex: 0 0 100%; color: #ff6b6b; font-weight: 600; font-size: 13px; }
     .pr-ro-note { flex: 0 0 100%; color: #a4a9b2; font-size: 13px; }
@@ -843,7 +842,10 @@
     .nt-live-msg { color: var(--error); font-size: 12px; margin-inline-start: 8px; }
     .nt-field > .nt-live-msg { display: block; margin: 4px 0 0; }
     #nt-stored-error { border-color: var(--error); }
-    .pr-data h3 { font-size: 18px; margin-bottom: 10px; }
+    /* (its name, however long, then Guide right of it) */
+    .pr-data h3 { display: flex; align-items: baseline; font-size: 18px; margin-bottom: 10px; }
+    .pr-data h3 > span { min-width: 0; overflow-wrap: anywhere; }
+    .pr-data h3 > .nt-guide { flex: none; }
     .pr-modes { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 14px; }
     .pr-lblrow { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
     .pr-link { color: var(--accent); text-decoration: underline; font-size: 12px; cursor: pointer; background: none; border: none; padding: 0; font-family: inherit; }
@@ -1397,7 +1399,7 @@
                 <div class="nt-public" id="nt-remote-warn" style="display:none">[[t:gen.remote.local_warning]]</div>
             </div>
             <div class="nt-field" id="nt-ui-field" style="grid-column: 1 / -1; display:none">
-                <label for="nt-printer-url">[[t:gen.ui]] <button type="button" class="nt-i pr-info" id="nt-printer-url-i" data-info="" aria-label="[[t:gen.ui.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/buttons-links.md" target="_blank" rel="noopener">[[t:gen.ui.guide]]</a></label>
+                <label for="nt-printer-url">[[t:gen.ui]] <button type="button" class="nt-i pr-info" id="nt-printer-url-i" data-info="" aria-label="[[t:gen.ui.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/buttons-links.md#buttonlink-urls" target="_blank" rel="noopener">[[t:gen.ui.guide]]</a></label>
                 <div class="nt-fill-wrap">
                     <div class="nt-inline">
                         <input class="nt-input" id="nt-printer-url" placeholder="http://u1.home" autocomplete="off" spellcheck="false">
@@ -1437,7 +1439,7 @@
         <div class="mr-list" id="mr-list"></div>
         <div class="mr-msg" id="mr-msg" hidden></div>
         <div class="mr-foot"><button type="button" class="btn btn-secondary" id="mr-add">[[t:gen.maint.add]]</button><a href="#" id="mr-row-link" hidden>[[t:gen.maint.configure]]</a></div>
-        <div class="nt-section">[[t:gen.incoming]]<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/incoming.md#incoming-webhooks" target="_blank" rel="noopener">[[t:gen.incoming.guide]]</a></div>
+        <div class="nt-section">[[t:gen.incoming]]<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/incoming.md" target="_blank" rel="noopener">[[t:gen.incoming.guide]]</a></div>
         <div class="nt-ext" id="nt-ext">
             <label class="nt-chk"><input type="checkbox" id="nt-ext-gcode" checked> [[t:gen.incoming.gcode]] <button type="button" class="nt-i pr-info" data-info='[[t:gen.incoming.gcode.tip]]' aria-label="[[t:gen.incoming.gcode.about]]">?</button></label>
             <div class="nt-ext-lbl"><span id="nt-hook-lbl">[[t:gen.incoming.hooks]]</span> <button type="button" class="nt-i pr-info" data-info="[[t:gen.incoming.hooks.tip]]" aria-label="[[t:gen.incoming.hooks.about]]">?</button></div>
@@ -1476,7 +1478,7 @@
     <div class="tb-panel" data-panel="dest" role="tabpanel">
         <div class="nt-section"><span id="ds-heading">[[t:dest.title]]</span><a class="nt-guide" id="ds-guide-link" href="https://github.com/noon92/pushraker/blob/main/docs/destinations.md" target="_blank" rel="noopener">[[t:dest.guide]]</a></div>
         <div id="ds-none">
-            <a class="tb-guide" href="https://github.com/noon92/pushraker/blob/main/docs/destinations.md" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>[[t:dest.first.title]]</b><small>[[t:dest.first.text]]</small></span><span class="tb-go">[[t:dest.first.guide]] ›</span></a>
+            <a class="tb-guide" href="https://github.com/noon92/pushraker/blob/main/docs/destinations.md#choosing-a-destination" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>[[t:dest.first.title]]</b><small>[[t:dest.first.text]]</small></span><span class="tb-go">[[t:dest.first.guide]] ›</span></a>
             <button type="button" class="btn btn-secondary" id="ds-add-first">[[t:dest.first.add]]</button>
         </div>
         <div id="ds-form">
@@ -1718,8 +1720,8 @@
         </div>
     </div>
     <div class="tb-panel" data-panel="stock" role="tabpanel">
-        <div class="nt-section">[[t:stock.title]]<a class="nt-guide" id="tb-stock-link" href="https://github.com/noon92/pushraker/blob/main/docs/templates.md" target="_blank">[[t:stock.guide]]</a></div>
-        <a class="tb-guide" id="tb-stock-guide" href="https://github.com/noon92/pushraker/blob/main/docs/templates.md" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>[[t:stock.start.title]]</b><small>[[t:stock.start.text]]</small></span><span class="tb-go">[[t:stock.start.guide]] ›</span></a>
+        <div class="nt-section">[[t:stock.title]]<a class="nt-guide" id="tb-stock-link" href="https://github.com/noon92/pushraker/blob/main/docs/notifications.md" target="_blank">[[t:stock.guide]]</a></div>
+        <a class="tb-guide" id="tb-stock-guide" href="https://github.com/noon92/pushraker/blob/main/docs/notifications.md" target="_blank" rel="noopener"><span class="tb-gi">📖</span><span><b>[[t:stock.start.title]]</b><small>[[t:stock.start.text]]</small></span><span class="tb-go">[[t:stock.start.guide]] ›</span></a>
         <div class="nt-table-wrap">
             <table class="nt-table" id="nt-table">
                 <thead>
@@ -1780,7 +1782,7 @@
         <div id="dn-rules"></div>
     </div>
     <div class="tb-panel" data-panel="history" role="tabpanel">
-        <div class="nt-section">[[t:hist.title]] <button type="button" class="nt-i pr-info" data-info="[[t:hist.title.tip]]" aria-label="[[t:hist.title.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#notification-history" target="_blank" rel="noopener">[[t:hist.guide]]</a></div>
+        <div class="nt-section">[[t:hist.title]] <button type="button" class="nt-i pr-info" data-info="[[t:hist.title.tip]]" aria-label="[[t:hist.title.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#the-history-tab" target="_blank" rel="noopener">[[t:hist.guide]]</a></div>
         <div class="hi-top">
             <label for="hi-filter" style="color:var(--muted)">[[t:hist.filter]]</label>
             <select class="nt-input" id="hi-filter" aria-label="[[t:hist.filter.box]]"></select>
@@ -1808,7 +1810,7 @@
             <input type="file" id="bk-file" accept=".json,application/json" style="display:none">
             <span class="bk-status" id="bk-status"></span>
         </div>
-        <div class="nt-section" style="margin-top:24px">[[t:own.history]] <button type="button" class="nt-i pr-info" data-info="[[t:own.history.tip]]" aria-label="[[t:own.history.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#notification-history" target="_blank" rel="noopener">[[t:own.history.guide]]</a></div>
+        <div class="nt-section" style="margin-top:24px">[[t:own.history]] <button type="button" class="nt-i pr-info" data-info="[[t:own.history.tip]]" aria-label="[[t:own.history.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#how-much-is-kept" target="_blank" rel="noopener">[[t:own.history.guide]]</a></div>
         <div class="hi-top">
             <label for="hk-keep">[[t:own.history.keep]]</label>
             <input class="nt-input hk-num" id="hk-keep" inputmode="numeric" autocomplete="off" spellcheck="false">
@@ -1860,7 +1862,7 @@
         <div class="nt-section" style="margin-top:24px">[[t:about.warranty]]</div>
         <p class="ab-p">[[t:about.warranty.text]]</p>
         <div class="nt-section" style="margin-top:24px">[[t:about.logging]]</div>
-        <label class="ab-chk"><input type="checkbox" id="ab-debug"> [[t:about.debug]] <button type="button" class="nt-i pr-info" data-info="[[t:about.debug.tip]]" data-guide="adding-support" aria-label="[[t:about.debug.about]]">?</button></label>
+        <label class="ab-chk"><input type="checkbox" id="ab-debug"> [[t:about.debug]] <button type="button" class="nt-i pr-info" data-info="[[t:about.debug.tip]]" data-guide="debug-logging" aria-label="[[t:about.debug.about]]">?</button></label>
         <div class="ab-mb"><label for="ab-debug-mb">[[t:about.debug.size]]</label> <input class="nt-input" id="ab-debug-mb" type="number" min="10" max="5000" step="1" inputmode="numeric"><span>[[t:about.debug.mb]]</span><span class="nt-dim" id="ab-debug-free"></span></div>
         <div class="nt-section" style="margin-top:24px">[[t:about.diag.title]]<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#diagnostics" target="_blank" rel="noopener">[[t:about.diag.guide]]</a></div>
         <p class="ab-p">[[t:about.diag.intro]]</p>
@@ -2016,7 +2018,7 @@
 
 <div class="pr-modal pr-data" id="pr-data" data-esc="pr-data-cancel" role="dialog" aria-labelledby="pr-data-title">
     <div class="pr-modal-box" data-loading="[[t:edit.loading]]">
-        <h3 id="pr-data-title"></h3>
+        <h3><span id="pr-data-title"></span><a class="nt-guide" id="pr-guide" href="https://github.com/noon92/pushraker/blob/main/docs/templates.md#the-editor" target="_blank" rel="noopener">[[t:edit.guide]]</a></h3>
         <div class="pr-data-grid">
             <div class="pr-col-l">
             <div class="pr-ed">
@@ -2047,7 +2049,6 @@
             </div>
             <div class="pr-col-r">
             <div class="pr-side" id="pr-side">
-                <a class="pr-guide" id="pr-guide" href="https://github.com/noon92/pushraker/blob/main/docs/templates.md" target="_blank" rel="noopener">📖 [[t:edit.guide]]</a>
                 <div class="pr-jj" id="pr-jj">
                     <span id="pr-blocks"><button type="button" class="pr-j" data-j="if">if</button><button type="button" class="pr-j" data-j="elif">elif</button><button type="button" class="pr-j" data-j="else">else</button><button type="button" class="pr-j" data-j="for">for each</button><button type="button" class="pr-j" data-j="set">set</button><button type="button" class="pr-j" data-j="comment">{# comment #}</button></span>
                     <div class="pr-ops" id="pr-ops" style="display:none">
@@ -2224,7 +2225,7 @@ window.Onboard = {
     DOCS: 'https://github.com/noon92/pushraker/blob/main/docs/',
     esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
     // info: {name, model, macros: false to skip the question,
-    // plugins: [{id, name, installed}], helixscreen: its screen has
+    // plugins: [{id, name, installed, docs}], helixscreen: its screen has
     // HelixScreen}. ask(title, html, yesText): the page's question box,
     // true for yes. Answers: {macros, plugins: [ids], helixscreen}
     async ask(info, ask) {
@@ -2233,7 +2234,7 @@ window.Onboard = {
         if (info.macros !== false)
             out.macros = await ask(title, `${TH('setup.add.macros', { printer: info.model || T('setup.add.this_printer') })} <a href="${this.DOCS}guide.md#print-end-macros" target="_blank" rel="noopener">${TH('setup.add.macros.more')}</a>`, T('setup.add.macros.yes'));
         for (const x of info.plugins || [])
-            if (await ask(title, `${x.installed ? TH('setup.add.plugin_add', { printer: info.name, plugin: x.name }) : TH('setup.add.plugin_install', { printer: info.name, plugin: x.name })} <a href="${this.DOCS}plugins.md" target="_blank" rel="noopener">${TH('setup.add.plugin.more')}</a>`, x.installed ? T('setup.add.plugin_add.yes') : T('setup.add.plugin_install.yes')))
+            if (await ask(title, `${x.installed ? TH('setup.add.plugin_add', { printer: info.name, plugin: x.name }) : TH('setup.add.plugin_install', { printer: info.name, plugin: x.name })} <a href="${this.esc(x.docs || this.DOCS + 'plugins.md')}" target="_blank" rel="noopener">${TH('setup.add.plugin.more')}</a>`, x.installed ? T('setup.add.plugin_add.yes') : T('setup.add.plugin_install.yes')))
                 out.plugins.push(x.id);
         if (info.helixscreen)
             out.helixscreen = await ask(title, `${TH('setup.add.screen', { printer: info.name })} <a href="${this.DOCS}plugins.md#helixscreen" target="_blank" rel="noopener">${TH('setup.add.screen.more')}</a>`, T('setup.add.screen.yes'));
@@ -2558,7 +2559,7 @@ window.Restore = {
         // computer's Tailscale (as Pushraker › Tailscale works it out)
         if (hasTs) h += `<label><input type="checkbox" id="bk-ts" checked> <span><b>Tailscale</b><small>${(own.tailscale.printers || []).length ? TH('backup.in.tailscale.printers', { site: own.tailscale.site, printers: own.tailscale.printers.join(', ') }) : TH('backup.in.tailscale.site', { site: own.tailscale.site })}</small></span></label>`
             + (ctx.canAdv ? `<label class="rs-in"><input type="checkbox" id="bk-ts-adv"> <span><b>${TH('backup.in.routes')}</b><small>${TH('backup.in.routes.note')}</small></span></label>`
-                : `<label class="rs-in rs-off"><input type="checkbox" id="bk-ts-adv" disabled data-never> <span><b>${TH('backup.in.routes_off')}</b><small>${TH('backup.in.routes_off.note')} <a href="${Onboard.DOCS}tailscale.md" target="_blank" rel="noopener">${TH('backup.in.routes_off.docs')}</a></small></span></label>`);
+                : `<label class="rs-in rs-off"><input type="checkbox" id="bk-ts-adv" disabled data-never> <span><b>${TH('backup.in.routes_off')}</b><small>${TH('backup.in.routes_off.note')} <a href="${Onboard.DOCS}tailscale.md#set-it-up" target="_blank" rel="noopener">${TH('backup.in.routes_off.docs')}</a></small></span></label>`);
         if (hasDest) h += `<label><input type="checkbox" id="bk-dest" checked> <span><b>${TH('backup.in.destinations', { n: rd.destinations.length })}</b><small>${TH('backup.in.destinations.note')}${rd.do_not_disturb ? '. ' + TH('backup.in.destinations.dnd') : ''}</small></span></label>`;
         if (pl) {
             const all = (pl.plugins || []).concat((pl.harnesses || []).filter(x => x.held));
@@ -5070,7 +5071,7 @@ window.Restore = {
             `<div class="pr-kids" style="display:none">${c.children.map(n => nodeHtml(n, 1)).join('')}</div>`).join('') +
             `<div class="pr-any">${slots(TH('edit.js1.pick.or_type'), { example: '<code>{{ printer.object.field }}</code>',
                 reference: `<a href="https://www.klipper3d.org/Status_Reference.html" target="_blank">${TH('edit.js1.pick.reference')}</a>`,
-                guide: `<a href="${guideHref('templates')}" target="_blank">${TH('edit.js1.pick.guide')}</a>` })}</div>`;
+                guide: `<a href="${guideHref('writing-one')}" target="_blank">${TH('edit.js1.pick.guide')}</a>` })}</div>`;
         pick.querySelectorAll('[data-node]').forEach(row => {
             row.onclick = e => {
                 if (e.target.closest('a')) return;
@@ -5965,8 +5966,7 @@ window.Restore = {
             ? el('nt-crows').querySelector(`tr[data-crow="${key.slice(7)}"]`)
             : rowTr(key);
         el('pr-off-note').style.display = tr && tr.classList.contains('nt-off') ? '' : 'none';
-        el('pr-guide').href = 'https://github.com/noon92/pushraker/blob/main/docs/guide.md#'
-            + (isCustom(key) ? 'custom-notifications' : 'templates');
+        el('pr-guide').href = guideHref(isCustom(key) ? 'custom-notifications' : 'editor');
     }
     // pushraker's own notifications (settings.LOCKED_ROWS): their text
     // (title and message) can't be changed; priority, the limit and the
@@ -6869,20 +6869,22 @@ window.Restore = {
     }
 
     // The user guide, and the section of it for each push service
-    const DOCS = 'https://github.com/noon92/pushraker/blob/main/docs/';
-    const GUIDE = DOCS + 'guide.md';
+    const DOCS = Onboard.DOCS;
     // Where each guide section lives (the docs are several pages); any
-    // other name is a section of guide.md
+    // other name is a section of guide.md. A new one goes here too: every
+    // address and its heading are checked by tests/test_doc_links.py
     const GUIDE_AT = { 'preview-conditions': 'templates.md#set-preview-conditions',
-        templates: 'templates.md', images: 'templates.md#priority-topic-image',
+        editor: 'templates.md#the-editor', 'writing-one': 'templates.md#writing-one',
+        images: 'templates.md#image',
         'custom-notifications': 'templates.md#custom-notifications',
         'pushraker-values': 'pushraker-values.md#pushraker-values',
-        'adding-support': 'adding-support.md',
         'print-job-values': 'pushraker-values.md#print-job-values',
         event: 'pushraker-values.md#event', mmu: 'pushraker-values.md#mmu',
-        ntfy: 'destinations.md#ntfy', 'ntfy-server': 'destinations.md#ntfy-server',
+        obico: 'values.md#obico-obico', destinations: 'destinations.md',
+        ntfy: 'destinations.md#ntfy',
         gotify: 'destinations.md#gotify', pushover: 'destinations.md#pushover',
-        telegram: 'destinations.md#telegram', discord: 'destinations.md#discord',
+        telegram: 'destinations.md#telegram', discord: 'destinations.md#in-a-server-channel',
+        discord_dm: 'destinations.md#as-a-direct-message',
         email: 'destinations.md#email', webhook: 'destinations.md#webhook',
         slack: 'destinations.md#slack', matrix: 'destinations.md#matrix', signal: 'destinations.md#signal',
         homeassistant: 'destinations.md#home-assistant', bark: 'destinations.md#bark',
@@ -6897,7 +6899,7 @@ window.Restore = {
         gotify: [T('dest.js2.type.gotify'), 'gotify'],
         pushover: [T('dest.js2.type.pushover'), 'pushover'],
         telegram: [T('dest.js2.type.telegram'), 'telegram'],
-        discord_dm: [T('dest.js2.type.discord_dm'), 'discord'],
+        discord_dm: [T('dest.js2.type.discord_dm'), 'discord_dm'],
         discord: [T('dest.js2.type.discord'), 'discord'],
         email: [T('dest.js2.type.email'), 'email'],
         webhook: [T('dest.js2.type.webhook'), 'webhook']
@@ -6908,6 +6910,7 @@ window.Restore = {
         b.hidden = !t;
         b.dataset.info = t ? t[0] : '';
         b.dataset.guide = t ? t[1] : '';
+        el('ds-guide-link').href = guideHref(t ? t[1] : 'destinations');
     }
 
     const EMAIL_HINTS = {
@@ -9490,7 +9493,7 @@ window.Restore = {
         try {
             const d = await api('/server/pushraker/extensions');
             info.plugins = (d.extensions || []).filter(x => x.kind === 'plugin' && !x.installed && !x.third_party && x.needed && x.id !== 'helixscreen')
-                .map(x => ({ id: x.id, name: x.name, installed: false }));
+                .map(x => ({ id: x.id, name: x.name, installed: false, docs: x.docs }));
         } catch (e) { info.plugins = []; }
         try {
             const st = await api('/server/pushraker/screen');

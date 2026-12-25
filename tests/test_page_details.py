@@ -19,10 +19,12 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, HERE)
 import test_page_saves as V  # noqa: E402
 from test_quiet_page import add_dest, bulk  # noqa: E402
 from test_settings_page import check  # noqa: E402
+from pushraker import extensions  # noqa: E402
 
 SHOTS = os.environ.get("DETAILS_SHOTS", "")
 CROW = """[...document.querySelectorAll('#nt-crows tr[data-crow]')].map(
@@ -191,6 +193,64 @@ def test_many_lines(b, url, errors):
     check("...its link opens the first, what it needs outlined",
           got[0] == "D0" and got[1] > 0, got)
     pg.close()
+
+
+def test_guide_links(b, url, errors):
+    print("The editor's Guide link: beside the name, to the section about it")
+    ref = extensions.catalog_ref() or "main"
+    docs = f"https://github.com/noon92/pushraker/blob/{ref}/docs/"
+    pg = V.page(b, url, errors)
+    new_custom(pg, "a_chamber_that_stays_hot_40_min")
+    V.tab(pg, "stock")
+    look = """() => { const g = document.getElementById('pr-guide'),
+        box = document.querySelector('#pr-data .pr-modal-box'),
+        like = getComputedStyle(document.getElementById('px-guide-small')),
+        is = getComputedStyle(g), t = document.getElementById(
+        'pr-data-title').getBoundingClientRect(), a = g.getBoundingClientRect(),
+            grid = document.querySelector('.pr-data-grid')
+                .getBoundingClientRect(), w = box.getBoundingClientRect();
+        return { gap: Math.round(a.left - t.right), same: a.top < t.bottom
+            && a.bottom > t.top, above: a.bottom <= grid.top,
+            inside: a.right <= w.right && box.scrollWidth <= box.clientWidth,
+            look: ['fontSize', 'fontWeight', 'color'].every(
+                k => is[k] === like[k]), href: g.href,
+            links: document.querySelectorAll('#pr-guide').length }; }"""
+    for key, row, to in (
+            ("complete", "[data-tpl='complete']", "templates.md#the-editor"),
+            ("custom", "#nt-crows [data-ctpl]",
+             "templates.md#custom-notifications")):
+        for w, h in ((1200, 900), (390, 844), (320, 568)):
+            pg.set_viewport_size({"width": w, "height": h})
+            pg.evaluate("s => document.querySelector(s).click()", row)
+            pg.wait_for_selector("#pr-data.open:not(.pr-ed-loading)")
+            pg.wait_for_timeout(500)
+            got = pg.evaluate(look)
+            check(f"{key}, {w} px: right of the name, in the window's "
+                  "heading, as Plugins and harnesses has it",
+                  got["same"] and got["gap"] == 10 and got["above"]
+                  and got["inside"] and got["look"] and got["links"] == 1,
+                  got)
+            check(f"...to {to}", got["href"] == docs + to, got["href"])
+            if SHOTS:
+                pg.screenshot(path=os.path.join(
+                    SHOTS, f"guide-{key}-{w}.png"))
+            pg.evaluate("document.getElementById('pr-data-cancel').click()")
+            pg.wait_for_selector("#pr-data:not(.open)", state="attached")
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    # A destination's Guide: its type's section
+    heading = "document.getElementById('ds-guide-link').href"
+    for kind, to in (("ntfy", "ntfy"), ("discord", "in-a-server-channel"),
+                     ("discord_dm", "as-a-direct-message"),
+                     ("homeassistant", "home-assistant")):
+        add_dest(pg, kind, "To " + kind)
+        got = pg.evaluate(heading)
+        check(f"a {kind} destination's Guide", got
+              == docs + "destinations.md#" + to, got)
+    got = pg.evaluate("""() => [...document.querySelectorAll('a[href]')]
+        .map(a => a.href).filter(h => h.includes('noon92/pushraker/blob/'))""")
+    check("every link to the docs on the page: this build's branch",
+          len(got) > 25 and all(f"/blob/{ref}/" in h for h in got),
+          [h for h in got if f"/blob/{ref}/" not in h])
 
 
 # ---- standalone, two printers --------------------------------------------
@@ -372,7 +432,7 @@ def test_other_printer(pg, url):
 
 if __name__ == "__main__":
     V.ONE = [test_custom_destinations, test_do_nothing_times, test_names,
-             test_many_lines]
+             test_many_lines, test_guide_links]
     V.TWO = [test_editor_first_press, test_add_title, test_other_printer,
              test_enable_ask]
     V.main()
