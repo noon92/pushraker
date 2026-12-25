@@ -389,7 +389,8 @@ def test_parts():
               == set(st.CUSTOM_FOLLOW) | {"priority"}
               and set(later) == set(st.CUSTOM_FOLLOW) | {
                   "enabled", "priority", "email", "to", "when",
-                  "repeat_minutes"})
+                  # (nothing set is the only default they can have)
+                  "repeat_minutes", "conditions"})
         mine = {"priority": "max", "image": "render", "title": "Mine",
                 "contents": "Mine", "limit": 10, "evaluate": "tool",
                 "repeat": "minutes", "repeat_minutes": 10, "card": True,

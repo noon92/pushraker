@@ -415,14 +415,27 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   CodeMirror**. Either works at once, with the editor open and what is
   typed kept. Wherever it is described, it says that it is a stripped-down
   version of CodeMirror, made for Pushraker.
-- **Set preview conditions and Test** (decided 25 Dec): **Preview conditions**, on
-  the Preview's line, opens a window with every value the notification
-  uses, and only those; the preview follows what is set there, and says in
-  plain words that it does. The window never covers the preview. What is
-  set is never saved and never reaches the printer or a real notification.
+- **Set preview conditions and Test** (decided 25 Dec): **Preview
+  conditions**, on the Preview's line, opens a window right beside that
+  link (on a phone, over the lower half) with every value the notification
+  uses, and only those; one that is the same every time (the printer's
+  name, its addresses, Pushraker's settings) isn't listed. The preview
+  follows what is set there, and the line above it says how many are set.
+  The window never covers the preview. **Reset** is the way back; there is
+  no Undo. What is set is **saved with that notification**, and goes with
+  it into an export and a backup, but never reaches the printer or a real
+  notification, and never makes a stock notification count as changed.
   **Test** sends what the preview shows, at one press, to the
   notification's own destinations, as it is in the editor; no window, no
   countdown, nothing to choose, and no "test" in its text.
+- **Every value has an explanation** (decided 25 Dec; value_texts.py), the
+  same in Objects, in Set preview conditions and in docs/values.md: what
+  it is, in one plain sentence; then when it is empty, one cause to a
+  sentence, never two joined so that they can be read two ways; an example
+  where its form isn't obvious. What is left says "remaining". A time zone
+  is mentioned only with what the reader would do about it. Good:
+  "Estimated time of the next planned pause. Empty when no more pauses are
+  planned." A new value without one fails tests/test_value_texts.py.
 - **What a button says appears where the button is** (decided 25 Dec),
   never on a tab the user doesn't see. A notification can be imported
   with unsaved changes on the page; restoring a backup needs them saved

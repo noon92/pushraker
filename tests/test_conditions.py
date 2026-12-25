@@ -156,6 +156,13 @@ def test_reading():
         check(text[:58], [g for g in got if g != "job.layer" or
                           "job.layer" in want] == want
               and set(got) == set(want), got)
+    check("the printer's name, addresses and Pushraker's settings aren't "
+          "listed", found("{{ machine.name }}{{ machine.links.web_ui }}"
+                          "{{ event.url }}{{ pushraker.push.enabled }}"
+                          "{{ pushraker.complete.priority }}"
+                          "{{ machine.connected }}{{ pushraker.complete.count"
+                          " }}") == ["machine.connected",
+                                     "pushraker.complete.count"])
     # A template made to be long to read
     deep = "{{ " + "(" * 60 + "job.layer" + ")" * 60 + " }}"
     t0 = time.monotonic()
@@ -191,7 +198,7 @@ async def test_every_text():
         ids = [v["id"] for v in r["values"]]
         for root, path in pn.jj.chains(title + contents + (
                 st.when_template(when) if when else "")):
-            if path and (root, path[0]) != ("event", "card"):
+            if path and not cd._same_every_time((root,) + tuple(path)):
                 stem = cd.text_of((root,) + tuple(path[:1]))
                 if not any(i.startswith(stem) for i in ids):
                     silent.append((name, root, path))
@@ -521,6 +528,108 @@ async def test_sends():
           all(x.startswith("Send Test: ") for x in labels), labels[:4])
 
 
+async def test_kept():
+    print("Saved with the notification")
+    server, c, data = await component()
+    given = {"job.file": "Vase", "event.time": "2027-01-02T03:04",
+             "event.filaments[].label": 'A, "B, C"'}
+    text = {"contents": "{{ job.file }} {{ event.time.weekday }} "
+            "{% for f in event.filaments %}{{ f.label }}{% endfor %}"}
+    mine = {"name": "mine", "enabled": True, "to": ["d1"], "email": False,
+            "evaluate": "poll", "when": 'job.state == "paused"',
+            "title": "M", "contents": "x",
+            "conditions": {"job.state": "paused", "job.layer": "7"}}
+
+    async def stored(what=""):
+        return await server.endpoints["/server/pushraker/config"](
+            T.WebRequest("GET", {}))
+    path = c.store.settings_path if hasattr(c.store, "settings_path") \
+        else os.path.join(T.WORK, "data", "config", "pushraker.conf")
+    r = await call(server, "config", **dict(
+        data, custom=[mine], templates={
+            "complete": dict(text, conditions=dict(
+                given, **{"job.layers": "5"})),
+            "started": {"conditions": {"job.file": "Only this"}}}))
+    now = await stored()
+    check("a stock one's, as they were set; one it doesn't use is dropped",
+          now["templates"]["complete"].get("conditions") == given,
+          (r.get("error"), now["templates"]))
+    check("a custom one's too (its When counts)", now["custom"][0][
+        "conditions"] == {"job.state": "paused"}, now["custom"])
+    with open(path, encoding="utf-8") as f:
+        said = f.read()
+    check("in pushraker.conf, readable", 'complete_conditions: {"event.'
+          in said and "conditions: {" in said.split("[pushraker custom")[1],
+          said[-900:])
+    again = st.load(path, path + ".none")[0] if hasattr(st, "load") \
+        else c.store.load()
+    check("...and read back", again["templates"]["complete"]["conditions"]
+          == given and again["custom"][0]["conditions"] == {
+              "job.state": "paused"}, again["templates"])
+    check("they don't make a notification a changed one: its text is the "
+          "default's", set(now["templates"]["started"]) == {"conditions"}
+          and st.template(now, "started")["title"] ==
+          defaults.default("started")[0])
+    s = json.loads(json.dumps(now))
+    row = next(iter(st.PLUGIN_ROWS))
+    s["templates"][row] = {"conditions": {"job.file": "x"}}
+    check("...nor a plugin's one something to ask about at its uninstall",
+          row not in st.changed_plugin_rows(s, st.PLUGIN_ROWS[row]))
+    s["templates"][row]["title"] = "x"
+    check("...a changed text is", row in st.changed_plugin_rows(
+        s, st.PLUGIN_ROWS[row]))
+    del Ntfy.got[:]
+    await c._send("started", "x", "", filename="Real.gcode")
+    await asyncio.sleep(2.5)
+    check("a real one never reads them", len(Ntfy.got) == 1 and "Only this"
+          not in str(message(Ntfy.got[0])), Ntfy.got)
+
+    async def bk(**args):
+        return await call(server, "backup", **args)
+    got = (await bk(how="notification", via="download", notification={
+        "pushraker_notification": 1, "kind": "stock", "id": "complete",
+        "notification": dict(text, conditions=given)}))
+    file = json.loads(json.dumps(got.get("file") or got.get("backup")
+                                 or got.get("data") or got))
+    check("in an exported notification", (file.get("notification") or {})
+          .get("conditions") == given, got)
+    r = await bk(how="notification_import", file=file)
+    kept = json.dumps(r)
+    check("...and back out of one", "Vase" in kept
+          and "error" not in r, r)
+    bad = json.loads(json.dumps(file))
+    bad["notification"]["conditions"] = {"job.file": {"a": [1]}}
+    r = await bk(how="notification_import", file=bad)
+    check("a file's are checked as a request's are", "error" in r
+          and "preview conditions" in r["error"], r)
+    whole = (await bk(how="download"))["backup"]
+    check("in a backup", "Vase" in json.dumps(whole))
+    # (Reset in the window, saved: none)
+    r = await call(server, "config", **dict(
+        data, custom=[dict(mine, conditions={})], templates={
+            "complete": dict(text, conditions=None), "started": None}))
+    now = await stored()
+    check("taken away again", "conditions" not in now["templates"][
+        "complete"] and "started" not in now["templates"]
+        and not now["custom"][0]["conditions"], now["templates"])
+    r = await bk(how="restore", backup=whole, sections=None,
+                 parts=["general", "stock", "custom"])
+    now = await stored()
+    back = json.dumps(r) + json.dumps(now["templates"])
+    check("back with a restore", "Vase" in back and "error" not in r, r)
+    # What is typed into the file
+    for said, want in (('{"job.file": "ok"}', {"job.file": "ok"}),
+                       ('{"job.file": 5}', None), ("nonsense", None),
+                       ("[" * 5000, None), ('{"a": "%s"}' % ("x" * 501),
+                                            None)):
+        got = st.clean_conditions(said)
+        check(f"in the file, {said[:20]}: {'taken' if want else 'left out'}",
+              got == want, got)
+    got = st.clean_custom([dict(mine, conditions="nonsense")])
+    check("...a custom notification itself is never lost by them",
+          len(got) == 1 and got[0]["conditions"] == {}, got)
+
+
 async def test_card():
     print("With a status card (Discord, email)")
     server, c, data = await component()
@@ -553,6 +662,7 @@ async def main():
         await test_limits()
         await test_isolation()
         await test_sends()
+        await test_kept()
         await test_card()
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0
