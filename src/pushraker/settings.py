@@ -6666,14 +6666,19 @@ def marks_left_out(data: Any) -> bool:
 # else may not: where it goes ({% set topic %}: on a public ntfy server,
 # to whoever wrote the file; destinations, skip) and whether it is sent
 FILE_NO_SETS = ("topic", "destinations", "skip", "send")
+# ...and what Export leaves out of the file: the topic and the names of the
+# destinations are this install's own
+EXPORT_NO_SETS = ("topic", "destinations")
 
 
-def notification_foreign(n: Dict[str, Any]
+def notification_foreign(n: Dict[str, Any],
+                         names: Sequence[str] = FILE_NO_SETS
                          ) -> Tuple[Dict[str, Any], List[str]]:
     """A file's notification as it is imported: its title and contents
     without their {% set topic %}, destinations, skip and send lines, and
     which of those they had (the Import window says so). Whoever imports
-    it can type them back in. Not for a backup: that is the user's own."""
+    it can type them back in. Not for a backup: that is the user's own.
+    names: the ones to leave out (EXPORT_NO_SETS for Export)."""
     from . import engine
     out = dict(n)
     left: List[str] = []
@@ -6681,11 +6686,11 @@ def notification_foreign(n: Dict[str, Any]
         if not isinstance(n.get(field), str):
             continue
         try:
-            out[field], had = engine.without_sets(n[field], FILE_NO_SETS)
+            out[field], had = engine.without_sets(n[field], names)
         except engine.TemplateError as e:
             raise ConfigError(str(e)) from None
         left += [x for x in had if x not in left]
-    return out, [x for x in FILE_NO_SETS if x in left]
+    return out, [x for x in names if x in left]
 
 
 def file_buttons(raw: Any, s: Dict[str, Any]

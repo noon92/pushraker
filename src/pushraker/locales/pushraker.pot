@@ -14923,6 +14923,11 @@ msgctxt "srv.set.import.left_out"
 msgid "Left out: the lines that set {names}."
 msgstr ""
 
+#. In the notification editor, after Export: lines of the notification's text that aren't in the file. {names} are words of the template language (topic, destinations), not translated.
+msgctxt "srv.set.export.left_out"
+msgid "Left out of the file: the lines that set {names}."
+msgstr ""
+
 #. A line in the window Import, about the file of one notification: values in its text, such as mmu.count.
 msgctxt "srv.set.import.missing"
 msgid "Uses values this printer doesn't have: {values}."

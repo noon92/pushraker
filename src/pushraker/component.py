@@ -5192,6 +5192,10 @@ class PushNotifications:
                 # (somebody else's file: it doesn't choose where the
                 # notification goes, or whether it is sent)
                 n, left = cfgmod.notification_foreign(n)
+            else:
+                # (where it goes is this install's own: not in the file)
+                n, left = cfgmod.notification_foreign(
+                    n, cfgmod.EXPORT_NO_SETS)
             values = cfgmod.notification_values(
                 s, kind, ident, n, self.env, set(self.env.cameras))
         except cfgmod.ConfigError as e:
@@ -5236,7 +5240,9 @@ class PushNotifications:
         name = cfgmod.notification_file_name(kind, ident)
         via = str(args.get("via") or "download")
         if via == "download":
-            return {"name": name, "file": data}
+            return {"name": name, "file": data, "notes": [i18n.t(
+                "srv.set.export.left_out", names=", ".join(left))]
+                if left else []}
         if via not in ("push", "email"):
             raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
         return await self._send_file(
