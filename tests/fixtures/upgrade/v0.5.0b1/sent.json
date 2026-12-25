@@ -1,0 +1,252 @@
+{
+ "to": {
+  "started": [],
+  "preprint_done": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Hook"
+  ],
+  "paused": [],
+  "upcoming_pause": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Hook"
+  ],
+  "resumed": [
+   "My ntfy",
+   "My gotify",
+   "My pushover"
+  ],
+  "layer_started": [
+   "Hook"
+  ],
+  "first_layer": [
+   "Hook"
+  ],
+  "progress": [
+   "My pushover",
+   "My telegram",
+   "My discord"
+  ],
+  "status_report": [
+   "Hook"
+  ],
+  "complete": [
+   "My gotify",
+   "My pushover",
+   "My telegram"
+  ],
+  "cancelled": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Hook"
+  ],
+  "bed_cooled": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Hook"
+  ],
+  "calibration": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Hook"
+  ],
+  "filament_change": [
+   "Hook"
+  ],
+  "mmu_change": [
+   "Hook"
+  ],
+  "filament_short": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Mail",
+   "Hook"
+  ],
+  "filament_low": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Hook"
+  ],
+  "spool_switch": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Hook"
+  ],
+  "slot_empty": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Hook"
+  ],
+  "printer_on": [
+   "Hook"
+  ],
+  "klipper_restart": [
+   "Hook"
+  ],
+  "updates": [],
+  "dryer_done": [
+   "Hook"
+  ],
+  "dryer_fault": [
+   "Mail",
+   "Hook"
+  ],
+  "dryer_lost": [
+   "Hook"
+  ],
+  "dryer_humid": [
+   "Hook"
+  ],
+  "chamber_waiting": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Hook"
+  ],
+  "chamber_reached": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Hook"
+  ],
+  "chamber_fault": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Mail",
+   "Hook"
+  ],
+  "error": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Mail",
+   "Hook"
+  ],
+  "warning": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Mail",
+   "Hook"
+  ],
+  "shutdown": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Mail",
+   "Hook"
+  ],
+  "power_loss": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Mail",
+   "Hook"
+  ],
+  "driver_hot": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Mail",
+   "Hook"
+  ],
+  "reconnected": [
+   "Hook"
+  ],
+  "pushraker_error": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Mail",
+   "Hook"
+  ],
+  "pushraker_update": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Hook"
+  ],
+  "macro": [
+   "My ntfy",
+   "My gotify",
+   "My pushover",
+   "My telegram",
+   "My discord",
+   "My discord_dm",
+   "Hook"
+  ],
+  "custom_Hot": [
+   "My ntfy",
+   "Hook"
+  ]
+ },
+ "printer_url": "http://u1.tail.example.com:8443/ui"
+}

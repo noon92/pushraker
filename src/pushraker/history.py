@@ -346,6 +346,9 @@ class History:
         # id -> rid, from each entry's rid.<rid> file (an entry from
         # before it: its entry.json read once, and the file written)
         self._rids: Dict[str, str] = {}
+        # Those still being sent (one waiting for the internet can become
+        # the oldest: its pictures are there, its entry.json not yet)
+        self._open: "weakref.WeakSet[Entry]" = weakref.WeakSet()
         INSTANCES.add(self)
 
     def new_id(self) -> str:
@@ -371,12 +374,19 @@ class History:
               links: List[Any], test: bool = False) -> Optional[Entry]:
         if not self.on or (not self.own and rid not in SYSTEM_ROWS):
             return None
-        return Entry(self, rid, key, label, title, body,
-                     [[str(a), str(b)] for a, b in links], test)
+        entry = Entry(self, rid, key, label, title, body,
+                      [[str(a), str(b)] for a, b in links], test)
+        with self._lock:
+            self._open.add(entry)
+        return entry
 
     def finish(self, entry: Optional[Entry]) -> None:
         """Written, then the oldest beyond `keep` removed."""
-        if entry is None or not self.on:
+        if entry is None:
+            return
+        with self._lock:
+            self._open.discard(entry)
+        if not self.on:
             return
         data = dict(entry.data)
         data["sends"] = sorted(data["sends"], key=lambda s: s.get("name")
@@ -401,7 +411,9 @@ class History:
         return sorted((n for n in names if RX_ID.match(n)), reverse=True)
 
     def prune(self) -> None:
-        ids = self._ids()
+        with self._lock:
+            sending = {e.id for e in self._open}
+        ids = [i for i in self._ids() if i not in sending]
         for ident in ids[self.keep:]:
             shutil.rmtree(os.path.join(self.folder, ident),
                           ignore_errors=True)

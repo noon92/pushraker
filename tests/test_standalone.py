@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 import time
 # (tests never send to the project's real diagnostics relay)
 os.environ["PUSHRAKER_DIAG_RELAY"] = "none"
@@ -2649,6 +2650,14 @@ async def test_tailscale():
             d = await (await client.get("/api/tailscale")).json()
             check("...Test tries the UI link's port first",
                   d["printers"][0]["port"] == 4408, d["printers"][0])
+            await client.post("/api/tailscale", json={
+                "action": "site", "site": 43})
+            cfg = await p.component._ep_config(Request("GET", {}))
+            check("another site number: the printer's links go on its new "
+                  "name", cfg["printer_url"]
+                  == "http://192-168-77-5-via-43:4408/", cfg["printer_url"])
+            await client.post("/api/tailscale", json={
+                "action": "site", "site": 42})
             r = await (await client.post("/api/tailscale", json={
                 "action": "test", "id": pid})).json()
             check("Test: an answer either way, with what happened",
@@ -3046,6 +3055,118 @@ async def test_diagnostics():
                   and "<mac>" in log and "SECRET123" not in conf
                   and "api_key: <removed>" in conf
                   and "# token: <removed>" in conf, (log, conf))
+        finally:
+            await client.close()
+            await msrv.close()
+
+
+UNWRITABLE = """
+import os, sys, threading, time, urllib.request
+sys.path.insert(0, sys.argv[1])
+from pushraker.standalone import host
+
+def full(self):
+    raise OSError(28, "No space left on device")
+host.Host.save = full
+
+def look():
+    for _ in range(100):
+        time.sleep(0.1)
+        try:
+            with urllib.request.urlopen(
+                    f"http://127.0.0.1:{sys.argv[3]}/", timeout=5) as r:
+                print("serving", r.status, flush=True)
+                os._exit(0)
+        except OSError:
+            pass
+    os._exit(1)
+threading.Thread(target=look, daemon=True).start()
+host.run(sys.argv[2], port=int(sys.argv[3]), bind="127.0.0.1")
+"""
+
+
+async def test_unwritable_folder():
+    """Started with its data folder full or read-only."""
+    import socket
+    import subprocess
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    env = {k: v for k, v in os.environ.items()
+           if not k.lower().endswith("_proxy")}
+    with tempfile.TemporaryDirectory() as data:
+        r = await asyncio.get_running_loop().run_in_executor(
+            None, lambda: subprocess.run(
+                [sys.executable, "-c", UNWRITABLE,
+                 os.path.join(HERE, "..", "src"), data, str(port)],
+                capture_output=True, text=True, timeout=60, env=env))
+    check("a data folder that can't be written: Pushraker starts all the "
+          "same", "serving 200" in r.stdout, (r.stdout + r.stderr)[-600:])
+
+
+async def test_odd_names_and_addresses():
+    print("A printer's odd name, Pushraker at an IPv6 address, diagnostics "
+          "cancelled at the end")
+    from urllib.parse import urlsplit
+    from pushraker import diagsend
+    from pushraker.standalone import host as hostmod
+    from pushraker import extensions as exmod
+    fake = FakeMoonraker()
+    msrv = TestServer(fake.app())
+    await msrv.start_server()
+    with tempfile.TemporaryDirectory() as data:
+        exmod.REGISTRY.install_dir = None
+        host = hostmod.Host(data)
+        client = TestClient(TestServer(host.app()))
+        await client.start_server()
+        try:
+            _, j = await add_printer(client, address=f"127.0.0.1:{msrv.port}",
+                                     name="Odd")
+            pid = j["result"]["id"]
+            p = host.printers[pid]
+            await wait_for(lambda: p.client.connected.is_set(), 10)
+            name, was = "<!--<script>", p.display_name
+            p.display_name = lambda: name
+            page = await (await client.get(f"/p/{pid}/")).text()
+            p.display_name = was
+            line = page.split("window.PUSHRAKER_PRINTERS=")[1]
+            got, end = json.JSONDecoder().raw_decode(line)
+            check("a printer named <!--<script>: the page's script ends "
+                  "where it should, the name as it is",
+                  got[0]["name"] == name and "<" not in line[:end],
+                  line[:200])
+
+            async def gather():
+                return (await (await client.post(
+                    "/api/diagnostics", json={})).json())["job"]
+            jid = await gather()
+            await wait_for(lambda: host.jobs[jid]["done"], 30)
+            old = host._diag_file["path"]
+            host.conf["address"] = "fd00::5"
+            urls = [host.page_url(pid), host.diag_info()["url"]]
+            check("Pushraker's address an IPv6 one: its links are addresses",
+                  all(urlsplit(u).hostname == "fd00::5" and urlsplit(u).port
+                      for u in urls), urls)
+            there, go = threading.Event(), threading.Event()
+
+            def slow(path):
+                there.set()
+                go.wait(10)
+                return "ABCDEF"
+            real, diagsend.stamp = diagsend.stamp, slow
+            try:
+                jid = await gather()
+                await wait_for(there.is_set, 30)
+                await client.delete(f"/api/jobs/{jid}")
+                await wait_for(lambda: host.jobs[jid]["done"], 10)
+            finally:
+                go.set()
+                diagsend.stamp = real
+            folder = os.path.dirname(old)
+            check("cancelled as it was about to be ready: the download "
+                  "before it is still there, and nothing half done",
+                  os.listdir(folder) == [os.path.basename(old)]
+                  and host.diag_info(), os.listdir(folder))
         finally:
             await client.close()
             await msrv.close()
@@ -4058,6 +4179,8 @@ if __name__ == "__main__":
     asyncio.run(test_scan_strangers())
     asyncio.run(test_tailscale())
     asyncio.run(test_universal_rows())
+    asyncio.run(test_unwritable_folder())
+    asyncio.run(test_odd_names_and_addresses())
     asyncio.run(test_mmu_panel())
     asyncio.run(test_mmu_typed())
     asyncio.run(test_rtsp_bridge())

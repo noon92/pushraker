@@ -49,6 +49,7 @@ from .. import __version__, extensions, history, lowprio, macros, selfupdate
 from .. import debuglog, diagsend, i18n, livepage, old_defaults, resources
 from .. import door
 from . import tailscale
+from ..discover import netloc
 from ..extensions import download_size, harness_line, is_connector
 from .. import settings as cfgmod
 from . import hostlog, scan
@@ -546,11 +547,7 @@ class Host:
             # On the disk before it takes the old file's place: a power
             # cut otherwise left an empty file on some file systems, and
             # Pushraker didn't start again
-            f.flush()
-            try:
-                os.fsync(f.fileno())
-            except OSError:
-                pass
+            cfgmod._to_disk(f)
         # The last one that worked, to fall back on (_load)
         # (as private as the file itself: it holds the same keys)
         try:
@@ -1752,7 +1749,8 @@ class Host:
                 "upload": f["up"].info() if f.get("up") else None,
                 # (what Open a GitHub issue fills in from this install)
                 "issue": self._issue_fields(),
-                "url": f"http://{addr}:{port}{path}" if addr else "",
+                "url": f"http://{netloc(addr)}:{port}{path}"
+                if addr else "",
                 "until": f["made"] + self.DIAG_KEEP}
 
     def _diag_adopt(self, path: str) -> None:
@@ -1934,7 +1932,6 @@ class Host:
                 raise
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
-            self._diag_drop()
             final = os.path.join(folder, name)
             try:
                 # Its identifier: in the file and in its name (what a
@@ -1945,6 +1942,14 @@ class Host:
             except Exception as e:
                 logging.info("[pushraker] diagnostics: no identifier (%s)",
                              e)
+            except BaseException:
+                # Cancelled: the download before it stays
+                try:
+                    os.remove(part)
+                except OSError:
+                    pass
+                raise
+            self._diag_drop()
             os.replace(part, final)
             self._diag_adopt(final)
             # What the printers' zips used goes back to the system
@@ -3266,7 +3271,7 @@ class Host:
             return ""
         port = int(self.conf.get("public_port") or self.conf.get("port")
                    or PORT)
-        return f"http://{addr}:{port}/p/{printer_id}/"
+        return f"http://{netloc(addr)}:{port}/p/{printer_id}/"
 
     async def _relink(self) -> None:
         """The address or port changed: each printer's camera bridge is
@@ -3313,7 +3318,10 @@ class Host:
         n = tailscale.SITE_FIRST + secrets.randbelow(
             tailscale.SITE_MAX - tailscale.SITE_FIRST + 1)
         self.conf["tailscale_site"] = n
-        self.save()
+        try:
+            self.save()
+        except OSError:
+            pass            # (at a start: run() says it; the next save has it)
         return n
 
     def ts_chosen(self, pid: str) -> bool:
@@ -3401,6 +3409,19 @@ class Host:
             # The earlier site numbers: their routes are dropped too
             old = self.ts_site()
             if old != n:
+                # The printers whose remote access is on its Tailscale name:
+                # on the new one (their links open nothing on the old)
+                try:
+                    for pr in list(self.printers.values()):
+                        cur = str((pr.component.settings or {}).get(
+                            "remote_host") or "")
+                        new = re.sub(rf"-via-{old}(?=\.|$)", f"-via-{n}", cur)
+                        if new != cur:
+                            await pr.component._ep_config(Request("POST", {
+                                "remote_host": new}))
+                except Exception as e:
+                    return web.json_response({"error": {"message": str(e)}},
+                                             status=502)
                 sites = [int(x) for x in self.conf.get("tailscale_old_sites")
                          or [] if str(x).isdigit() and int(x) != n]
                 self.conf["tailscale_old_sites"] = list(dict.fromkeys(
@@ -3611,7 +3632,9 @@ class Host:
         p = self._printer(request)
         page = await p.component._ep_page(Request("GET", dict(request.query)))
         def js(v: Any) -> str:
-            return json.dumps(v).replace("</", "<\\/")
+            # (no < at all: a printer named "<!--<script>" kept the script
+            # from ending)
+            return json.dumps(v).replace("<", "\\u003c")
         boot = "<script>window.PUSHRAKER_BASE=%s;window.PUSHRAKER_PRINTER=%s;"\
                "window.PUSHRAKER_PRINTERS=%s;window.PUSHRAKER_HARNESSES=%s;"\
                "</script>" % (
@@ -3848,7 +3871,13 @@ def run(data_dir: str, port: Optional[int] = None,
     resources.lean_malloc()
     hostlog.setup(data_dir)
     host = Host(data_dir, port)
-    host.save()
+    try:
+        host.save()
+    except OSError as e:
+        # A full or read-only disk: every printer's notifications still go
+        # out with the settings that are there
+        log.error("[pushraker] %s can't be written (%s): started with the "
+                  "settings as they are", host.path, e)
     host.bind = bind
 
     async def main() -> None:

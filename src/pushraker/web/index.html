@@ -7105,7 +7105,7 @@ window.Restore = {
                 ? TH('gen.js2.stored.nothing')
                 : TH('gen.js2.stored.before');
             const where = pb.field ? slots(TH('gen.js2.stored.where'), { setting: `<code>${esc(pb.field)}: ${esc(pb.value)}</code>` }) : TH('gen.js2.stored.somewhere');
-            el('nt-stored-error').innerHTML = `⚠️ ${sending} ${where} ${esc(pb.message)}. ${pb.using !== undefined ? slots(TH('gen.js2.stored.keep'), { value: esc(pb.using) }) : TH('gen.js2.stored.change')}`;
+            el('nt-stored-error').innerHTML = pb.alone ? `⚠️ ${esc(pb.message)}` : `⚠️ ${sending} ${where} ${esc(pb.message)}. ${pb.using !== undefined ? slots(TH('gen.js2.stored.keep'), { value: esc(pb.using) }) : TH('gen.js2.stored.change')}`;
             // Outlined once the rows are drawn
             setTimeout(() => {
                 liveCheckAll();
@@ -7273,7 +7273,7 @@ window.Restore = {
         snapshotFields();
         // pushraker.conf has a value Pushraker replaced: saving writes
         // the replacement, so there is something to save
-        if ((data.meta.stored_problem || {}).using !== undefined) { saved = ''; setTimeout(markDirty, 0); }
+        if ((data.meta.stored_problem || {}).using !== undefined || (data.meta.stored_problem || {}).alone) { saved = ''; setTimeout(markDirty, 0); }
     }
 
     // Changed fields: each control's value as last loaded or saved; a

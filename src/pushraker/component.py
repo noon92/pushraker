@@ -2613,6 +2613,7 @@ class PushNotifications:
         # (the maker's error page: by the model as it is now)
         self._error_index_for = (None, "")
         self.settings = self._in_use(self._universal_in(stored))
+        damage = self.store.damage()
         # (the camera bridge's address, by the settings and cameras just
         # read: at a start there were none when the cameras were listed,
         # and a camera that only sends RTSP got no Live Camera button)
@@ -2639,6 +2640,13 @@ class PushNotifications:
             logging.error("[pushraker] settings not applied: %s",
                           i18n.in_english(e))
             return
+        if damage and damage != self._damage_said:
+            # (through what is left to send with; the page says it too)
+            self._pushraker_error(
+                i18n.t("srv.cmp.damaged", file=", ".join(damage)),
+                i18n.t("srv.cmp.damaged.last" if all(damage.values())
+                       else "srv.cmp.damaged.lost"), key="damaged")
+        self._damage_said = damage
         said = "; ".join(
             f"{f['field']} can't be {f['was']!r} ({f['why']}): using "
             f"{f['now']!r}" for f in fixes)
@@ -2859,6 +2867,8 @@ class PushNotifications:
     # What was last said about stored settings that needed repair (said
     # once, not at every reload)
     _stored_said = ""
+    # The damaged settings files already told of (settings.damage)
+    _damage_said: Dict[str, bool] = {}
     # What was replaced in the stored settings to make them usable, and
     # the store's count of saves then (a save writes the replacement)
     _stored_fixes: Tuple[List[Dict[str, Any]], int] = ([], 0)
@@ -3098,6 +3108,8 @@ class PushNotifications:
                 if self.store is not None and self.store.changed() \
                         and self._ready_once:
                     await self._reload("file changed")
+                if self.store is not None:
+                    await lowprio.run(self.store.keep_last)
             except asyncio.CancelledError:
                 return
             except Exception as e:
@@ -3230,6 +3242,15 @@ class PushNotifications:
             out["meta"]["stored_problem"] = {
                 "message": f["why"], "field": f["field"], "dest": "",
                 "value": str(f["was"]), "using": str(f["now"])}
+            out["meta"]["sending"] = "repaired"
+        damage = self.store.damage()
+        if damage and not out["meta"].get("stored_error"):
+            why = i18n.t("srv.cmp.damaged.page.last"
+                         if all(damage.values())
+                         else "srv.cmp.damaged.page.lost",
+                         file=", ".join(damage))
+            out["meta"]["stored_error"] = why
+            out["meta"]["stored_problem"] = {"message": why, "alone": True}
             out["meta"]["sending"] = "repaired"
         return out
 
@@ -5068,10 +5089,11 @@ class PushNotifications:
             cfgmod.whole_notes(data, self.settings, cfgmod.backup_knows(
                 {"knows": backup.get("knows"), "settings": data},
                 str(backup.get("version") or "")))
-            data = self._restore_clean(
-                data, bool(cfgmod.other_model(
-                    backup, self.printer.model(self._hostname))),
-                self.settings)
+            other = bool(cfgmod.other_model(
+                backup, self.printer.model(self._hostname)))
+            if not other:
+                cfgmod.old_links(data, self.settings)
+            data = self._restore_clean(data, other, self.settings)
             if self.store.shared is not None:
                 # Standalone: the destinations are every printer's, not
                 # one printer's backup's
@@ -5280,6 +5302,20 @@ class PushNotifications:
                         if isinstance(r, dict)
                         and isinstance(r.get("to"), list)
                         for x in r["to"] if isinstance(x, str)}
+                # (one with no list of its own goes by push and email being
+                # on: lost where nothing of that kind is here)
+                there = [d for d in known if isinstance(d, dict)
+                         and isinstance(d.get("id"), str)
+                         and isinstance(d.get("type"), str)
+                         and not any(cfgmod.dest_kind(d["type"])
+                                     == cfgmod.dest_kind(h["type"])
+                                     for h in here_dests)] \
+                    if isinstance(known, list) else []
+                used |= {x for rid, r in list((
+                    src.get("rows") or {}).items()) + [
+                        ("", c) for c in src.get("custom") or []]
+                    if isinstance(r, dict) and r.get("to") is None
+                    for x in cfgmod.row_to({"destinations": there}, r, rid)}
                 lost = sorted(used - set(ids))
                 if lost and {"stock", "custom"} & set(parts):
                     names = {str(d.get("id")): str(d.get("name") or "")
@@ -5300,6 +5336,11 @@ class PushNotifications:
             knows = cfgmod.backup_knows(printer)
             cfgmod.whole_notes(src, now, knows,
                                printer.get("assignments") is not False)
+            here = self.printer.model(self._hostname)
+            theirs = str(printer.get("model") or "")
+            other = bool(theirs and here and theirs.lower() != here.lower())
+            if not other:
+                cfgmod.old_links(src, now)
             keys = {k for x in parts for k in cfgmod.part_keys(src, x)}
             if "general" in parts and "buttons" not in (
                     printer.get("parts") or []):
@@ -5332,10 +5373,7 @@ class PushNotifications:
             if gone:
                 notes.append(i18n.t(cfgmod.IMPORT_NOTES["buttons"],
                                     names=", ".join(gone)))
-            here = self.printer.model(self._hostname)
-            theirs = str(printer.get("model") or "")
-            data = self._restore_clean(data, bool(
-                theirs and here and theirs.lower() != here.lower()), now)
+            data = self._restore_clean(data, other, now)
         if dests is not None:
             data["destinations"] = dests
         # The backup's incoming webhooks that aren't here: made again, by
@@ -7405,9 +7443,7 @@ class PushNotifications:
             except jj.TemplateError as e:
                 out["error"] = {"field": "when",
                                 "message": cfgmod.when_error(str(e), when)}
-            left = jj.RX_PLACEHOLDER.search(when)
-            if left:
-                out["placeholders"].append(left.group(0))
+            out["placeholders"] += jj.unfilled(when)[:1]
         # What the template set its buttons to, for the preview's (""
         # nothing): by name, as the page may have buttons not saved yet
         btns = out["buttons"] = [""] * cfgmod.BUTTON_SLOTS
@@ -9361,7 +9397,7 @@ class PushNotifications:
         card (Discord, email)."""
         ok = True
         # Email draws the card into its page; Discord adds it to the embed
-        # (held for discord.py while Apprise sends)
+        # (carried to discord.py by each attempt)
         email_card = card if dest.email else None
         card = card if not dest.email and dest.channel == "discord" \
             and discord is not None else None
@@ -9371,11 +9407,9 @@ class PushNotifications:
                                                  body, path, email_card)
             result: Dict[str, Any] = dict(title=shown_title,
                                           channel=dest.channel)
-            if card:
-                discord.hold_card(title, card)
             try:
                 ok = await self._attempts(rid, dest, t, title, body, headers,
-                                          path, result) and ok
+                                          path, result, card) and ok
             except Exception as e:
                 # Reported on the console as a failure too (the caller
                 # logs it with its traceback)
@@ -9386,8 +9420,6 @@ class PushNotifications:
                     report.append(result)
                 raise
             finally:
-                if card:
-                    discord.drop_card(title, card)
                 if hist is not None:
                     await self._hist_add(hist, dest, shown_title,
                                          said if dest.email else body, path,
@@ -9607,7 +9639,8 @@ class PushNotifications:
     async def _attempts(
         self, rid: str, dest: Destination, t: Ticket, title: str, body: str,
         headers: Dict[str, str], path: Optional[str],
-        result: Optional[Dict[str, Any]] = None
+        result: Optional[Dict[str, Any]] = None,
+        card: Optional[Dict[str, Any]] = None
     ) -> bool:
         """One message with retries. The channel is busy only during an
         attempt, but this notification's ticket keeps the channel's later
@@ -9654,6 +9687,10 @@ class PushNotifications:
                     for srv in ap:
                         if hasattr(srv, "headers"):
                             srv.headers = dict(headers)
+                if dest.channel == "discord" and discord is not None:
+                    # (this attempt's: a fault sent between two of them
+                    # has a card of its own)
+                    discord.carry_card(ap, card)
                 # Each attempt waits for the server's answer before the next
                 # is scheduled. The last one is text only, in case the image
                 # is what the server rejects (e.g. no attachments allowed).

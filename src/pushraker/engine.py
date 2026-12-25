@@ -1161,14 +1161,22 @@ def compile_template(text: str) -> jinja2.Template:
 # number is to be typed in. Not a # inside a filter's text (|toolhead('T#')).
 RX_PLACEHOLDER = re.compile(r"(?<![\w'\"#])[a-z_]+\d*(?:\.\w+)*#[\w.]*")
 _RX_TAGS = re.compile(r"\{\{.*?\}\}|\{%.*?%\}", re.S)
+_RX_QUOTED = re.compile(r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*\"""", re.S)
+
+
+def unfilled(expression: str) -> List[str]:
+    """The # placeholders left in an expression. Not in its quoted text
+    ("tool#2", a link's #top): that is the user's own."""
+    return [m.group(0) for m in RX_PLACEHOLDER.finditer(
+        _RX_QUOTED.sub("''", expression))]
 
 
 def placeholders(text: str) -> List[str]:
     """The # placeholders left in a title's or a message's text: only
     inside {{ }} and {% %} (plain words like "job#12", or a link ending
     in #top, are the user's own text)."""
-    return [m.group(0) for tag in _RX_TAGS.findall(text or "")
-            for m in RX_PLACEHOLDER.finditer(tag)]
+    return [x for tag in _RX_TAGS.findall(text or "")
+            for x in unfilled(tag)]
 
 
 def _tag_end(text: str, at: int, close: str) -> int:

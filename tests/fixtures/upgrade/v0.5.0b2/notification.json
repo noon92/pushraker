@@ -1,0 +1,22 @@
+{
+ "pushraker_notification": 1,
+ "from": {
+  "pushraker": "0.5.0b2",
+  "printer": "Snapmaker U1"
+ },
+ "kind": "stock",
+ "id": "progress",
+ "notification": {
+  "enabled": true,
+  "priority": "min",
+  "email": false,
+  "title": "⏳ {{ machine.name }} {{ event.progress }}%",
+  "contents": "{{ job.file }}\n{# Time left by the estimation method chosen in settings; the ETA needs the time zone, and is left out when the status card shows it #}\n{% if job.time.remaining %}\n~{{ job.time.remaining }} left{% if job.time.eta and not event.card %}, ETA {{ job.time.eta }}{% endif %}\n{% endif %}",
+  "image": "camera",
+  "camera": "",
+  "remaining": true,
+  "card": true,
+  "limit": 0,
+  "progress_marks": "25,75"
+ }
+}
