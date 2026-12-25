@@ -2171,6 +2171,13 @@ class PushNotifications:
         customs = [cfgmod.custom_rid(c["name"])
                    for c in (self.settings or {}).get("custom") or []]
         push_base: Dict[str, str] = {}
+        # An address a row had before keeps its service: making each one
+        # again (every row's, at every save and every reload) is most of
+        # what applying the settings costs. By row and address, so no
+        # two rows ever share one
+        free = {k: list(v) for k, v in
+                getattr(self, "_row_services", {}).items()}
+        used: Dict[Tuple[str, str], List[Any]] = {}
         for rid in list(ROW_IDS) + customs:
             image = ""
             dests: List[Destination] = []
@@ -2192,15 +2199,20 @@ class PushNotifications:
                     raise ValueError(
                         f"{key}: expected '<render|snapshot|spool|none>, "
                         "<url>'")
-                ap = apprise.Apprise()
-                if not ap.add(url):
-                    raise ValueError(f"{key}: invalid notification URL")
-                answers.limit(ap)
-                for srv in ap:
-                    srv.socket_read_timeout = max(
-                        srv.socket_read_timeout, SEND_READ_TIMEOUT)
-                    srv.socket_connect_timeout = max(
-                        srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
+                had = free.get((key, url))
+                if had:
+                    ap = had.pop()
+                else:
+                    ap = apprise.Apprise()
+                    if not ap.add(url):
+                        raise ValueError(f"{key}: invalid notification URL")
+                    answers.limit(ap)
+                    for srv in ap:
+                        srv.socket_read_timeout = max(
+                            srv.socket_read_timeout, SEND_READ_TIMEOUT)
+                        srv.socket_connect_timeout = max(
+                            srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
+                used.setdefault((key, url), []).append(ap)
                 channel = "email" if email else \
                     services.kind_of(url) or url.split(":", 1)[0]
                 channel = {"ntfys": "ntfy", "pntfy": "ntfy",
@@ -2218,6 +2230,7 @@ class PushNotifications:
             if dests:
                 rows[rid] = (image, dests)
         self.rows = rows
+        self._row_services = used
         self.name: str = get("name", "Printer")
         self.snapshot_url: Optional[str] = opts.get("snapshot_url") or None
         # A notification's own camera, where it has one (by template key)
@@ -3764,9 +3777,13 @@ class PushNotifications:
                     continue
                 if key in ROW_IDS or key.endswith(("_email", "_webhook")) \
                         or key.startswith(("macro_", "custom_")):
-                    if all(apprise.Apprise().add(
-                            line.split(",", 1)[1].strip())
-                           for line in value.split("\n") if "," in line):
+                    # (one in use at this row already was read)
+                    known = getattr(self, "_row_services", {})
+                    if all((key, url) in known or apprise.Apprise().add(url)
+                           for url in (
+                               line.split(",", 1)[1].strip()
+                               for line in value.split("\n")
+                               if "," in line)):
                         continue
                     raise cfgmod.ConfigError(i18n.t(
                         "srv.cmp.save.address_email"

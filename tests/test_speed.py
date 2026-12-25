@@ -14,6 +14,7 @@ import shutil
 import stat
 import sys
 import tempfile
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -187,7 +188,70 @@ def test_history_sizes():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_services_kept():
+    print("Applying the settings: an address as before keeps its service")
+    sys.path.insert(0, HERE)
+    import test_pushraker as tp
+    pn = tp.pn
+    tp.reset_world()
+    d = tempfile.mkdtemp(prefix="speed_", dir=tp.WORK)
+    c = pn.PushNotifications(tp.Config(tp.Server(), dict(
+        name="U1", config_dir=d, data_dir=d)))
+    one, two = "json://127.0.0.1/one", "json://127.0.0.1/two"
+
+    def aps(rid):
+        return [x.ap for x in c.rows[rid][1]]
+    opts = {"name": "U1", "started": f"none, {one}\nnone, {one}",
+            "complete": f"snapshot, {one}", "paused": f"none, {two}"}
+    c._apply_options(opts)
+    before = {r: aps(r) for r in ("started", "complete", "paused")}
+    every = before["started"] + before["complete"] + before["paused"]
+    check("each line of each notification has a service of its own",
+          len({id(a) for a in every}) == 4, every)
+    made = []
+    real = pn.apprise.Apprise
+
+    def counted(*a, **k):
+        made.append(1)
+        return real(*a, **k)
+    with mock.patch.object(pn.apprise, "Apprise", counted):
+        c._apply_options(dict(opts, name="Other"))
+        check("applied again, addresses as they were: none made",
+              not made and c.name == "Other"
+              and all(x is y for r in before
+                      for x, y in zip(sorted(aps(r), key=id),
+                                      sorted(before[r], key=id))), made)
+        c._apply_options(dict(opts, paused=f"none, {one}",
+                              complete=f"none, {one}"))
+        check("an address changed: its service made anew, never another "
+              "notification's", len(made) == 1
+              and aps("paused")[0] not in every
+              and aps("complete") == before["complete"]
+              and c.rows["complete"][0] == "none", made)
+        kept = c.rows
+        try:
+            c._apply_options(dict(opts, paused="none, nothing"))
+            check("an address that can't be read: refused", False)
+        except ValueError:
+            pass
+        check("...and everything stays as it was", c.rows is kept)
+        made.clear()
+        c._apply_options(dict(opts))
+        check("...the next one applied still finds its services",
+              len(made) == 1 and len(c._row_services) == 3, made)
+        c._apply_options({"name": "U1", "started": f"none, {one}"})
+        check("addresses no longer used are let go",
+              list(c._row_services) == [("started", one)]
+              and len(c._row_services[("started", one)]) == 1, c._row_services)
+    twice = []
+    srv = list(aps("started")[0])[0]
+    check("answers are still limited once (not once more at each save)",
+          getattr(srv.send, "__wrapped__", None) is not None and getattr(
+              srv.send.__wrapped__, "__wrapped__", None) is None, twice)
+
+
 if __name__ == "__main__":
+    test_services_kept()
     test_template_kept()
     test_unchanged_files()
     test_history_sizes()
