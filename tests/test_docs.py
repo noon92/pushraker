@@ -142,7 +142,7 @@ def run_page_tests():
     missing = [x for x in tabs if x not in said]
     check("the guide's list of the menu has every tab",
           all(tabs) and not missing, missing or tabs)
-    contents = guide.split("Sections of this guide:")[1].split("\n\n")[0]
+    contents = guide.split("\n## In this guide\n\n")[1].split("\n\n")[0]
     heads = [h for h in re.findall(r"^## (.+)$", guide, re.M)
              if h not in ("Setup", "Other pages")]
     links = set(re.findall(r"\]\(#([\w-]+)\)", contents))
