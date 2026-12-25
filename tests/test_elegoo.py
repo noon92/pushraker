@@ -378,6 +378,9 @@ async def test_cc_whole(w):
     await f.printing(1)
     check("the same file again is another print, not told as past its "
           "first layer", await told("started"), TOLD)
+    check("...with its number of layers", c._status["print_stats"]["info"]
+          == {"total_layer": 50, "current_layer": 1},
+          c._status["print_stats"])
     check("one connection to the printer, the camera's let go",
           len(f.sockets) == 1 and f.camera_open == 0,
           (len(f.sockets), f.camera_open))
@@ -1149,6 +1152,67 @@ async def test_dropped_at_once():
         base.STEADY = steady
     finally:
         asyncio.sleep, base.RECONNECT_MAX = real, old
+
+
+@world(fe.CentauriCarbon)
+async def test_cc_details(w):
+    """What is known of a print that Pushraker didn't see begin"""
+    f, base = w.fake, w.m["base"]
+
+    async def nothing():
+        pass
+
+    async def late():
+        await f.begin("/local/late.gcode")
+        await f.printing(25)
+    steady, base.SEEN = base.SEEN, .1
+    try:
+        await w.drop(late)
+        ok = await wait_for(lambda: TOLD, 10)
+        job = w.p.client.job
+        check("begun half an hour ago, while the printer couldn't be "
+              "reached: how long ago is told", ok and events() == ["started"]
+              and "30m ago" in TOLD[0][2]
+              and abs(time.time() - job.start - 1800) < 30,
+              (TOLD, time.time() - job.start))
+    finally:
+        base.SEEN = steady
+    await wait_for(lambda: w.p.client.job.thumb)
+    await w.restart(nothing)
+    await wait_for(lambda: w.p.client.job.thumb, 10)
+    job = w.p.client.job
+    check("after a restart: the model's picture and the slicer's time are "
+          "asked for again", job.thumb == fe.PNG
+          and job.meta["estimated_time"] == 3600, job.meta)
+    check("...nothing told", await told(), TOLD)
+
+
+@world(fe.Centauri2)
+async def test_cc2_details(w):
+    """Centauri Carbon 2: a restart in a pause; UDP that is blocked"""
+    f = w.fake
+
+    async def nothing():
+        pass
+    await f.begin()
+    await f.printing(5)
+    await told("started")
+    await f.pause(1243)
+    await wait_for(lambda: "error" in events())
+    await asyncio.sleep(1.)
+    await w.restart(nothing)
+    why = w.c.printer.pause_reason(w.c._status)
+    check("why it paused is still known", why and "clogged" in why[0], why)
+    check("...and not told again", await told(), TOLD)
+    cl = w.p.client
+    f.udp.close()
+    await f.drop()
+    check("it doesn't say which one it is: said so, not \"no answer\"",
+          await wait_for(lambda: "didn't say which one" in cl.last_error,
+                         12), cl.last_error)
+    await f.broker.stop()
+    check("...off: no answer", await wait_for(
+        lambda: "no answer" in cl.last_error, 12), cl.last_error)
 
 
 async def test_adding():

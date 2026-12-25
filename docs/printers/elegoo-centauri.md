@@ -85,7 +85,8 @@ Next, [set up Pushraker](../guide.md).
 - Pushraker sends the access code of a Centauri Carbon 2 or Centauri 2
   only after the printer has said which one it is. It asks over UDP, port
   52700. If the printer is on another network than Pushraker, let that
-  port through as well as 1883 and 8080.
+  port through as well as 1883 and 8080. If Pushraker says that the
+  printer didn't say which one it is, that port is blocked.
 - After a power cut, the printer may not say how the interrupted print
   ended. Pushraker then sends nothing about its end, rather than
   something that may be wrong.
@@ -104,7 +105,9 @@ Next, [set up Pushraker](../guide.md).
    screen, wait a minute, and resume it. Let it finish.
 3. Start the same print again, and cancel it after the first layer.
 4. If you can, let the filament run out during a print.
-5. In **Pushraker › About**, press **Download diagnostics**, and send the
+5. Don't restart Pushraker before the next step: what it kept of the
+   prints would be lost.
+6. In **Pushraker › About**, press **Download diagnostics**, and send the
    file as described in
    [Adding support for your printer](../adding-support.md#next-steps).
 
