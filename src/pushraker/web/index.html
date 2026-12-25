@@ -133,7 +133,7 @@
     .pr-modal-box h3 { color: #fff; margin-bottom: 12px; font-size: 16px; }
     .pr-modal-box p { white-space: pre-wrap; margin-bottom: 20px; font-size: 14px; line-height: 1.5; }
     .pr-modal-box .pr-buttons { display: flex; gap: 10px; justify-content: flex-end; }
-    .sw-list { display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.45; margin-bottom: 20px; }
+    .sw-list { overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.45; margin-bottom: 20px; }
     .sw-title { color: #fff; font-weight: 600; }
     .sw-note { color: var(--muted); font-size: 13px; }
     .sw-end { color: #ef9a9a; margin-top: 4px; }
@@ -177,13 +177,15 @@
     #pr-data.pr-ed-loading .pr-modal-box::before { position: absolute; left: calc(50% - 20px); top: calc(50% - 30px); z-index: 1; }
     .pr-loading::before { display: block; margin: 0 auto 12px; }
     @keyframes pr-spin { to { transform: rotate(360deg); } }
-    .tb-nav { flex: 0 0 190px; position: sticky; top: 12px; }
+    /* (a long name goes on the next line: the list keeps its width) */
+    .tb-nav { min-width: 0; overflow-wrap: anywhere; flex: 0 0 190px; position: sticky; top: 12px; }
     .tb-navin { display: flex; flex-direction: column; gap: 4px; }
     .tb-tab { text-align: start; background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 8px; cursor: pointer; border-inline-start: 3px solid transparent; }
     .tb-tab:hover { background: var(--item); color: var(--text); }
     .px-intro { margin: 0 0 12px; }
     .px-printer { font-size: 14px; margin: 0 0 12px; }
     .px-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line, #333); border-radius: 8px; margin-bottom: 8px; }
+    .px-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
     .px-row b { font-size: 14px; }
     .px-row small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
     .px-tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--item); color: var(--muted); margin-inline-start: 6px; vertical-align: 1px; }
@@ -205,7 +207,7 @@
     .px-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: var(--error); margin-inline-end: 2px; }
     .px-dot.on { background: var(--success); }
     .px-gear { padding-inline: 10px; }
-    .px-gear-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid #3a3a3a; }
+    .px-gear-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid #3a3a3a; }
     .px-gear-btns { display: flex; gap: 6px; }
     .px-gear-btns .btn { padding: 5px 10px; font-size: 13px; }
     .px-hx-models { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
@@ -338,6 +340,7 @@
     .rs-list .rs-grid input { margin: 0; }
     .rs-grid td:first-child, .rs-grid th:first-child { text-align: start; }
     .rs-list .rs-grid td:first-child label { align-items: center; gap: 8px; font-weight: 600; }
+    .rs-grid td:first-child, .px-gear-row > :first-child { overflow-wrap: anywhere; }
     .rs-grid tr + tr td { border-top: 1px solid #383838; }
     .rs-grid .rs-na { color: #666; }
     /* "Notifications" over Stock and Custom: a square bracket, its
@@ -936,7 +939,7 @@
     }
     /* Notification history: a grid of what was sent, newest first */
     .hi-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; font-size: 14px; }
-    .hi-top select { width: auto; }
+    .hi-top select { width: auto; max-width: 100%; }
     .hi-top .hk-num { width: 5.5em; }
     .hi-size { color: var(--muted); font-size: 13px; }
     .hi-off { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
