@@ -526,7 +526,8 @@ For both:
     and **Other** have no priority and aren't changed.
   - **Only faults and errors** sends only the notifications that report
     a problem: **Error**, **Warning**, **Klipper shutdown**, **Power
-    loss recovery**, **Driver running hot**, **Chamber heating faults**,
+    loss recovery**, **Driver running hot**, **Possible print
+    failure**, **Chamber heating faults**,
     **Dryer faults**, connection lost and **Pushraker errors**. A custom
     notification or an incoming notification is sent only when its
     priority is Max.

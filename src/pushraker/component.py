@@ -87,6 +87,7 @@ applite.install()
 
 from . import mmu as mmumod
 from . import mute as mutemod
+from . import obico as obicomod
 from . import whichprint
 from . import resources
 
@@ -205,6 +206,7 @@ ROW_IDS = (
     "filament_change", "mmu_change",
     "macro_min", "macro_low", "macro_default", "macro_high", "macro_max",
     "error", "warning", "shutdown", "power_loss", "driver_hot",
+    "print_failure", "obico_unwatched",
     "filament_short", "filament_low", "spool_switch", "slot_empty",
     "mmu_humid",
     "printer_on", "klipper_restart", "reconnected", "pushraker_error",
@@ -345,6 +347,8 @@ TITLES = {
     "dryer_lost": "🔌 {name} {dryer} not responding",
     "dryer_back": "🔌 {name} {dryer} responding again",
     "dryer_humid": "💧 {name} {where} humidity {humidity} %",
+    "print_failure": "⚠️ {name} possible print failure",
+    "obico_unwatched": "👁️ {name} Obico isn't watching this print",
     "error": "⚠️ {name} Error: {kind}",
     "error_plain": "⚠️ {name} error",       # (no kind of its own)
     "warning": "⚠️ {name} Warning",
@@ -622,6 +626,7 @@ NOTIFY_TYPES = {"pushraker_error": "warning",
                 "driver_hot": "warning", "error": "failure",
                 "warning": "failure", "shutdown": "failure",
                 "power_loss": "failure", "filament_short": "failure",
+                "print_failure": "failure", "obico_unwatched": "warning",
                 "cancelled": "warning", "paused": "warning",
                 "file_pause": "warning",
                 "filament_low": "warning", "spool_switch": "warning",
@@ -1883,6 +1888,10 @@ class PushNotifications:
         self._maint_left: Optional[float] = None
         self._maint_at = 0.
         # (not before then, and then after how long: a failed send)
+        # What Obico sees of this printer (the Obico plugin), and what was
+        # told of it
+        self._obico = obicomod.Watch(self, os.path.join(
+            data_path, "pushraker", "obico.json"))
         self._maint_not_before = 0.
         self._maint_wait = MAINT_RETRY[0]
         # Maintenance due held back by a destination's Do not disturb: the
@@ -2237,6 +2246,7 @@ class PushNotifications:
         if self._guard is not None:
             self._guard.stopped()
         ErrorLog.remove(self)
+        obicomod.LINK.detach(self._obico)
         live = getattr(self, "_rtsp_live", None)
         if live is not None:
             # (the camera bridge: its FFmpeg ends, whoever watches is let go)
@@ -2283,6 +2293,7 @@ class PushNotifications:
             # rest of its 24 hours (older ones deleted)
             self._diag_find()
         self.remind_restore()
+        obicomod.LINK.attach(self._obico)
         if self._guard is not None:
             self._spawn(self._steady())
         if self._on_printer:
@@ -2937,6 +2948,8 @@ class PushNotifications:
             spoolman = re.sub(r"/api(/v\d+)?/?$", "", url.rstrip("/"))
         except Exception:
             spoolman = ""
+        missing = self.printer.missing_rows() | self._missing_services()
+        self._obico.rows(missing)
         return cfgmod.Env(cameras=cams, spoolman_url=spoolman,
                           error_index_url=self.error_index_url,
                           name=self.store.default_name if self.store
@@ -2952,8 +2965,7 @@ class PushNotifications:
                           printer_host=self._probe_host() or "",
                           ui_path=str(getattr(self.printer, "web_page", "")
                                       or "").partition("{host}")[2],
-                          rows_missing=self.printer.missing_rows()
-                          | self._missing_services(),
+                          rows_missing=missing,
                           ntfy_token=ntfy is None or ntfy.apprise_has_token(),
                           # The profile's own (the U1) or stock Klipper's
                           # (printers.Printer.generic_preprint: the Hi)
@@ -3668,6 +3680,11 @@ class PushNotifications:
             "title": i18n.t("srv.set.title.maintenance"), "url": url} \
             if url else None
         guide = self.maintenance_url
+        # ...and Obico's page of this printer
+        there = obicomod.LINK.row_of(self._obico)
+        out["meta"]["obico_button"] = {"title": "Obico",
+                                       "url": there["url"]} \
+            if there else None
         out["meta"]["maintenance_guide"] = {
             "title": i18n.t("srv.set.title.guide"), "url": guide} \
             if guide else None
@@ -6657,6 +6674,7 @@ class PushNotifications:
         ev.pop("_ids", None)            # (Maintenance due's own)
         ev.pop("_got", None)
         ev.pop("_held", None)
+        ev.pop("_nobody", None)
         who = self._dnd_who(str(ev.pop("_key", "")))
         ev = jj.prune(ev)
         ev["time"] = self._time_view(at)
@@ -6667,6 +6685,7 @@ class PushNotifications:
                 "event": ev,
                 "machine": self._machine(),
                 "mmu": self._mmus(),
+                "obico": self._obico.values(),
                 "pushraker": self._pushraker_view(at, who)}
 
     # event.time: when the notification was set off, in its time zone;
@@ -7878,11 +7897,35 @@ class PushNotifications:
             cats.insert(len(cats) - 1, {
                 "id": "mmu", "label": "🎛️ MMU", "guide": "mmu",
                 "children": self._value_tree("mmu", jj.prune(mm))})
+        if self._obico.here():
+            cats.insert(len(cats) - 1, {
+                "id": "obico", "label": "👁️ Obico",
+                "info": i18n.t("srv.tree.obico.tip"), "guide": "obico",
+                "children": self._obico_tree()})
         cats.insert(len(cats) - 1, {"id": "machine", "label": "🖥️ " + i18n.t(
             "srv.tree.cat.machine"),
                      "children": self._value_tree(
                          "machine", jj.prune(self._machine()))})
         return {"categories": [c for c in cats if c["children"]]}
+
+    def _obico_tree(self) -> List[Dict[str, Any]]:
+        """obico.* for the Objects pane: all of it, known now or not."""
+        now = self._obico.values()
+        out = []
+        for name, info in (
+                ("score", i18n.t("srv.tree.obico.score")),
+                ("alert", i18n.t("srv.tree.obico.alert")),
+                ("watching", i18n.t("srv.tree.obico.watching")),
+                ("reason", i18n.t("srv.tree.obico.reason")),
+                ("printer", i18n.t("srv.tree.obico.printer")),
+                ("url", i18n.t("srv.tree.obico.url"))):
+            n = {"name": name, "expr": f"obico.{name}", "info": info}
+            if name in ("alert", "watching"):
+                n["hint"] = i18n.t("srv.tree.yes_no")
+            elif name == "score":
+                n["formats"] = tp.format_options(now.get(name, 0.72))
+            out.append(n)
+        return out
 
     def _pushraker_tree(self) -> List[Dict[str, Any]]:
         """pushraker.* for the Objects pane."""
@@ -8369,6 +8412,12 @@ class PushNotifications:
                     "reason": i18n.t("srv.cmp.pause.runout"),
                     "reason_source": "runout_sensor",
                     "reason_detail": "filament_sensor"}
+        if key == "print_failure":
+            return {"score": 0.72, "paused": False,
+                    "url": "http://192.168.1.20:3334/printers/1/control/"}
+        if key == "obico_unwatched":
+            return {"reason": i18n.t("srv.obico.sample"),
+                    "url": "http://192.168.1.20:3334/printers/1/control/"}
         if key == "upcoming_pause":
             return {"layer": 39, "layers_left": 3, "layers_before": 3,
                     "pause": {"number": 1, "layer": 42}}
@@ -8749,6 +8798,8 @@ class PushNotifications:
                         "srv.cmp.ext.saved",
                         plugin=(reg.manifest(ext_id) or {}).get("name")
                         or ext_id))
+                    if ext_id == obicomod.ID:
+                        log += await obicomod.saved()
                 elif action == "auto":
                     # Settings › Automatically check for updates (this
                     # plugin's own), as standalone's
@@ -8774,6 +8825,8 @@ class PushNotifications:
         # (a check or a setting: no plugin changed; as standalone's)
         applied = bool(action) and not error and action not in (
             "check", "auto", "link", "option") and await self._repick()
+        if action in obicomod.CHANGES:
+            await obicomod.LINK.refresh()
         objs = list(self.printer.objects)
         known = bool(objs)
         # A camera that needs the FFmpeg plugin: the plugin's "hardware",
@@ -8786,7 +8839,8 @@ class PushNotifications:
                             "harness": getattr(self.printer, "key",
                                                "generic")},
                 "known": known,
-                "extensions": reg.overview(objs, self._on_printer),
+                "extensions": obicomod.LINK.describe(
+                    reg.overview(objs, self._on_printer)),
                 # Plugin updates: what's newer, and when that was read;
                 # each one's own automatic check, and the one for all
                 # Older macros left to the user
@@ -9680,6 +9734,8 @@ class PushNotifications:
             btns = self._set_buttons(rid, sets)
             if rid == "maintenance":
                 btns = self._maint_button(event, sets, btns)
+            elif rid in obicomod.ROWS:
+                btns = self._obico_button(rid, event, sets, btns)
             if mute is None:
                 btns = self._no_mute(rid, btns)
             own = dests
@@ -12262,6 +12318,7 @@ class PushNotifications:
             was, was_mute = self._print, self._mute
             self._print_begin(ps)
             self._job_gen += 1
+            obicomod.LINK.poke()
             gen = self._job_gen
             progress = await self._start_job(filename)
             if gen != self._job_gen:
@@ -16672,7 +16729,27 @@ class PushNotifications:
         before."""
         now = time.monotonic()
         out = {"reason": "", "reason_source": "", "reason_detail": ""}
+        # (asked beside the rest, whose reasons are only there for a while)
+        obico = asyncio.ensure_future(self._obico.paused()) \
+            if self._obico.here() else None
+        try:
+            why = await self._pause_reason_here(now, out)
+        except BaseException:
+            if obico is not None:
+                obico.cancel()
+            raise
+        if obico is not None:
+            try:
+                if await obico is not None:
+                    return dict(out, reason=i18n.t("srv.cmp.pause.obico"),
+                                reason_source="obico")
+            except Exception as e:
+                logging.warning("[pushraker] Obico: %s", i18n.in_english(e))
+        return why
 
+    async def _pause_reason_here(self, now: float, out: Dict[str, str]
+                                 ) -> Dict[str, str]:
+        """_pause_reason, from what the printer says."""
         def found(reason: str, source: str, detail: str = ""
                   ) -> Dict[str, str]:
             reason = " ".join(str(reason).split()).rstrip(". ")
@@ -16785,9 +16862,22 @@ class PushNotifications:
             await self._ran_out_alert(filename, why["reason"], None,
                                       why["reason_detail"])
             return
-        await self._send("paused", self._title("paused"),
-                         self._lines(shown(filename), line),
-                         delay=delay, event=event)
+        # (nobody: Do not disturb held it back at every destination)
+        nobody: List[bool] = []
+        sent = await self._send("paused", self._title("paused"),
+                                self._lines(shown(filename), line),
+                                delay=delay, event=dict(event,
+                                                        _nobody=nobody))
+        sent = bool(sent) and not nobody
+        if rec is not None:
+            # (Obico can say later that this was its pause)
+            rec["sent"] = sent
+        if why["reason_source"] == "obico" and not sent:
+            # Obico paused it, and Print paused goes nowhere: Possible
+            # print failure in its place
+            r = obicomod.LINK.row_of(self._obico)
+            if r is not None:
+                await self._obico.tell(r, True)
 
     async def _ran_out_alert(self, filename: str, reason: str,
                              ch: Optional[int], detail: str = "") -> None:
@@ -17375,6 +17465,24 @@ class PushNotifications:
         items = [x for x in slots if x]
         NOTE_BUTTONS.set(("maintenance", items))
         return items
+
+    def _obico_button(self, rid: str, event: Dict[str, Any],
+                      sets: Dict[str, str],
+                      items: Optional[List[Tuple[str, str, str]]]
+                      ) -> Optional[List[Tuple[str, str, str]]]:
+        """The Obico plugin's notifications: the third button opens the
+        printer in Obico, unless that button was chosen."""
+        s = self.settings
+        if not s or self.env is None or sets.get(SET_BUTTONS[2]) or \
+                cfgmod.note_buttons(s, rid)[2]:
+            return items
+        got = obicomod.button(rid, event, lambda: list(cfgmod.button_slots(
+            s, rid, self.env, {i: sets[name] for i, name in enumerate(
+                SET_BUTTONS) if sets.get(name)})))
+        if got is None:
+            return items
+        NOTE_BUTTONS.set((rid, got))
+        return got
 
     async def _ep_maintenance(self, web_request: Any) -> Dict[str, Any]:
         """The reminders' counts; POST {id, action: done|undo}: its count

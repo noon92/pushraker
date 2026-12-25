@@ -26,7 +26,8 @@ from jinja2 import nodes
 from . import engine
 
 # pushraker's own roots (printer.* is Klipper's: any object it has)
-OWN_ROOTS = ("job", "extruders", "event", "machine", "mmu", "pushraker")
+OWN_ROOTS = ("job", "extruders", "event", "machine", "mmu", "obico",
+             "pushraker")
 ROOTS = ("printer",) + OWN_ROOTS
 class _Env(jinja2.Environment):
     """Jinja's, reading "for 3 minutes" too (engine.py)."""

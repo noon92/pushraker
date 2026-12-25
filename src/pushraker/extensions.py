@@ -91,6 +91,11 @@ MAX_HISTORY = 16 * 1024 * 1024
 # In the install folder: the newest catalogue's plugins, the updates the
 # user took, the plugins whose automatic check is off, what was notified
 UPDATES_FILE = "_updates.json"
+# What a plugin's settings hold that is secret (an access token): apart
+# from the rest, for its owner's eyes only (mode 0600), never on a page,
+# in a backup, a log or a diagnostics file. Beside the harnesses and
+# plugins, outside printer_data/config, as pushraker.secrets is
+SECRETS_FILE = "_plugins.secrets"
 # Ids that can't be an extension's (folders of the install folder)
 RESERVED = {"third_party"}
 # A third-party repository's files, unpacked, at most
@@ -1512,12 +1517,39 @@ class Registry:
 
     def options(self, ext_id: str) -> Dict[str, Any]:
         """A plugin's own settings (its manifest's "options"), as chosen,
-        else their defaults."""
+        else their defaults. A secret one is always "" here (secret())."""
         man = self.manifest(ext_id) or self.catalog.get(ext_id) or {}
         chosen = (self._state().get("options") or {}).get(ext_id) or {}
-        return {str(o.get("id")): chosen.get(str(o.get("id")),
-                                             o.get("default"))
+        return {str(o.get("id")): "" if o.get("type") == "secret"
+                else chosen.get(str(o.get("id")), o.get("default"))
                 for o in man.get("options") or [] if o.get("id")}
+
+    def secret(self, ext_id: str, key: str) -> str:
+        """A plugin's secret setting ("": none stored)."""
+        return str((self._secrets().get(ext_id) or {}).get(key) or "")
+
+    def _secrets(self) -> Dict[str, Dict[str, str]]:
+        got = self._read_json(SECRETS_FILE, {})
+        return {k: v for k, v in got.items() if isinstance(v, dict)}
+
+    def _save_secrets(self, all_: Dict[str, Dict[str, str]]) -> None:
+        """Whole or not at all, never readable by others; no file when
+        there is nothing to keep."""
+        if not self.install_dir:
+            return
+        path = os.path.join(self.install_dir, SECRETS_FILE)
+        if not any(all_.values()):
+            if os.path.exists(path):
+                os.remove(path)
+            return
+        os.makedirs(self.install_dir, exist_ok=True)
+        tmp = path + ".tmp"
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(all_, f)
+        os.replace(tmp, path)
 
     def set_option(self, ext_id: str, key: str, value: Any) -> None:
         """One of a plugin's own settings chosen (its Settings). Only one
@@ -1527,12 +1559,44 @@ class Registry:
         if key not in decl:
             raise RuntimeError(i18n.t("srv.ext.no_option", id=ext_id,
                                       setting=key))
-        if decl[key].get("type", "bool") == "bool":
+        kind = decl[key].get("type", "bool")
+        if kind == "bool":
             value = bool(value)
+        elif kind in ("address", "secret"):
+            # (as the plugin itself wants it; what it can't use is refused)
+            clean = getattr(self.module(ext_id), "clean_option", None)
+            value = clean(key, value) if clean else str(value or "").strip()
+        elif kind == "printers":
+            # {printer: which of the server's it is}: only what is named
+            # changes
+            value = {str(k)[:80]: v for k, v in value.items()
+                     if v == "none" or isinstance(v, int)
+                     and not isinstance(v, bool) or v == ""} \
+                if isinstance(value, dict) else {}
         with self._lock:
+            if kind == "secret":
+                every = self._secrets()
+                own = {k: v for k, v in (every.get(ext_id) or {}).items()
+                       if k != key}
+                every[ext_id] = dict(own, **({key: value} if value else {}))
+                self._save_secrets(every)
+                return
             st = self._state()
             opts = dict(st.get("options") or {})
             mine = dict(opts.get(ext_id) or {})
+            if kind == "address" and value != (
+                    mine.get(key) or decl[key].get("default") or ""):
+                # Another server: what was entered for the one before (its
+                # token, which of its printers is which) stays behind
+                every = self._secrets()
+                if every.pop(ext_id, None):
+                    self._save_secrets(every)
+                for k, o in decl.items():
+                    if o.get("type") == "printers":
+                        mine.pop(k, None)
+            elif kind == "printers":
+                value = {k: v for k, v in dict(
+                    mine.get(key) or {}, **value).items() if v != ""}
             mine[key] = value
             if value == decl[key].get("default"):
                 # (at its default: follows a later version's)
@@ -1569,6 +1633,9 @@ class Registry:
                     hit = True
             if hit:
                 self._save_state(st)
+            every = self._secrets()
+            if every.pop(ext_id, None):
+                self._save_secrets(every)
             if ext_id in self.bundled:
                 self.catalog[ext_id] = self.bundled[ext_id]
 
@@ -1801,8 +1868,11 @@ class Registry:
                 "global": bool(man.get("global")),
                 # Its own settings (its Settings): each declared one, with
                 # its value now
+                # (a secret one: only whether it's stored)
                 "options": [dict(o, value=self.options(ext_id).get(
-                    str(o.get("id"))), **{
+                    str(o.get("id"))), **({"has": bool(self.secret(
+                        ext_id, str(o.get("id"))))}
+                        if o.get("type") == "secret" else {}), **{
                         k: self.text(ext_id, man,
                                      f"options.{o.get('id')}.{k}", o[k])
                         for k in ("label", "info") if o.get(k)})

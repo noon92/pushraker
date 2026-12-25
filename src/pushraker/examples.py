@@ -34,11 +34,13 @@ def _whole(value: str) -> str:
     return "{{ " + value + "|round|int }}"
 
 
-def examples(chamber: str = "", known: bool = True) -> List[Dict[str, Any]]:
+def examples(chamber: str = "", known: bool = True, obico: bool = False
+             ) -> List[Dict[str, Any]]:
     """In the drop-down's order: id, label (its line there), off (why it
     can't be used here, or ""), and set: what the new notification has
     that a blank one hasn't. chamber: this printer's chamber sensor, as
-    the printer names it; known: the printer has said what it has."""
+    the printer names it; known: the printer has said what it has; obico:
+    the Obico plugin watches it."""
     left = "{{ job.time.remaining }}"
     eta = "{{ job.time.eta }}"
     sensor = f"printer[{json.dumps(chamber or 'temperature_sensor chamber')}]"
@@ -143,9 +145,19 @@ def examples(chamber: str = "", known: bool = True) -> List[Dict[str, Any]]:
                 "{{ job.file }}",
                 _say("srv.example.nozzle.text",
                      temperature=_whole(f"{nozzle}.temperature"),
-                     target=_whole(f"{nozzle}.target"))]})]
+                     target=_whole(f"{nozzle}.target"))]}),
+        ("obico", T("srv.example.obico"), {
+            "name": "Obico_score_high", "priority": "high",
+            "when": "obico.score > 0.6 for 3 minutes",
+            "title": _say("srv.example.obico.title", printer=NAME),
+            "contents": [
+                _note("srv.example.obico.note"),
+                "{{ job.file }}",
+                _say("srv.example.obico.text", score="{{ obico.score }}")]})]
     off = {} if chamber else {"chamber": T(
         "srv.example.no_chamber" if known else "srv.example.unknown")}
+    if not obico:
+        off["obico"] = T("srv.example.no_obico")
     return [{"id": i, "label": label, "off": off.get(i, ""),
              "set": dict(s, contents="\n".join(s["contents"]))}
             for i, label, s in out]

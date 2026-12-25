@@ -341,7 +341,7 @@ extruders.current.filament.material == "TPU"
 with a ready-made notification. Nothing is saved until you press **Save**
 in the editor and then **Save & Apply**. The first line of its
 **Contents** is a comment that says what to change. An example that needs
-a sensor the printer doesn't have is greyed out.
+a sensor the printer doesn't have, or a plugin that isn't set up, is greyed out.
 
 Each example also shows one way to write a condition:
 
@@ -357,6 +357,7 @@ Each example also shows one way to write a condition:
 | A print longer than 10 hours started | `job.time.estimated` is the slicer's estimate, in seconds. If the file has no estimate, nothing is sent |
 | The print finished during the night | **When** is true at the end of every print, and the template decides: `{% set send = false %}` stops the notification between 7:00 and 23:00 |
 | The nozzle is 10° below its target during a print | Two values compared with each other. `job.layer >= 1` leaves out the heating before the print, and `for 1 minute` leaves out a toolhead that is still heating after a tool change |
+| Obico's failure score stays high | A value of a plugin's. `obico.score` is empty while Obico can't be reached, and an empty value is never over 0.6. Needs the [Obico plugin](plugins.md#obico) |
 
 ### Sending a custom notification from G-code
 

@@ -236,6 +236,14 @@
     .px-dim { opacity: 0.45; }
     .px-tag.up { background: #4a3a1c; color: var(--warning); }
     .px-note.warn { color: var(--warning); }
+    .px-opt { position: relative; }
+    .px-opt + .px-opt { margin-top: 12px; }
+    .px-opt > .nt-input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; }
+    .px-opt-pr { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; }
+    .px-opt-pr > span { min-width: 0; overflow-wrap: anywhere; }
+    .px-opt-pr > select { flex: 0 1 55%; min-width: 0; }
+    .px-opt-status { margin-bottom: 12px; text-align: start; }
+    .px-opt-status.bad, .px-note.bad { color: var(--error, #ff6b6b); }
     .px-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .px-checked { text-align: end; margin: -4px 0 10px; }
     /* Plugins / Harnesses: subheadings under the page's heading */
@@ -2233,6 +2241,73 @@ window.PluginLink = function (link, go) {
     if (a) { a.onclick = go; a.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; }
     return { el: row, value: () => undefined };
 };
+// A plugin's own settings, in its Settings (x.options, from its manifest;
+// pending: the changes that wait for Save & Apply, {key, value}). By type:
+// a tick box (bool), a server's address, a secret (never sent back to the
+// page: only whether one is stored), and which of the server's printers
+// each printer is. read(): what differs from what is stored
+window.PluginOptions = function (x, pending) {
+    const E = Onboard.esc;
+    const box = document.createElement('div');
+    box.className = 'px-gear-auto';
+    const list = x.options || [];
+    const was = o => { const q = pending.find(q => q.key === o.id); return q ? q.value : o.value; };
+    const tip = o => o.info ? `<button type="button" class="nt-i" aria-label="${TH('plug.js1.gear.about')}">?</button><div class="nt-tip">${E(o.info)}</div>` : '';
+    if (x.status && x.status.text) {
+        const s = document.createElement('div');
+        s.className = 'px-opt-status px-st ' + (x.status.ok ? 'ok' : 'bad');
+        s.textContent = x.status.text;
+        box.append(s);
+    }
+    const inputs = {};
+    for (const o of list) {
+        const row = document.createElement('div');
+        row.className = 'px-opt';
+        const v = was(o);
+        if (o.type === 'address' || o.type === 'secret') {
+            row.innerHTML = `<label for="px-opt-${E(o.id)}">${E(o.label || o.id)}</label> ${tip(o)}`
+                + `<input class="nt-input" id="px-opt-${E(o.id)}" data-key="${E(o.id)}" autocomplete="off" spellcheck="false" autocapitalize="off" type="${o.type === 'secret' ? 'password' : 'text'}" inputmode="${o.type === 'secret' ? 'text' : 'url'}" placeholder="${o.type === 'secret' ? (o.has ? TH('plug.option.stored') : '') : E(o.example || '')}">`;
+            const i = row.querySelector('input');
+            i.value = v || '';
+            inputs[o.id] = () => i.value.trim();
+        } else if (o.type === 'printers') {
+            // (nothing to choose from until the server has answered)
+            if (!(o.choices || []).length || !(o.printers || []).length) { inputs[o.id] = () => ({}); continue; }
+            row.innerHTML = `<b>${E(o.label || o.id)}</b> ${tip(o)}` + o.printers.map(p => {
+                const cur = String(((v || {})[p.id] !== undefined ? v[p.id] : p.said) || p.now || '');
+                const all = [...o.choices.map(c => [String(c.id), c.name]), ['none', T('plug.option.none')]];
+                if (!all.some(([k]) => k === cur)) all.unshift(['', T('plug.option.choose')]);
+                return `<label class="px-opt-pr"><span>${E(p.name)}</span><select class="nt-input" data-pr="${E(p.id)}" data-was="${E(cur)}">`
+                    + all.map(([k, n]) => `<option value="${E(k)}"${k === cur ? ' selected' : ''}>${E(n)}</option>`).join('') + '</select></label>';
+            }).join('');
+            inputs[o.id] = () => {
+                const out = Object.assign({}, pending.some(q => q.key === o.id) ? v : {});
+                row.querySelectorAll('select').forEach(s => { if (s.value !== s.dataset.was) out[s.dataset.pr] = s.value === 'none' || !s.value ? s.value : Number(s.value); });
+                return out;
+            };
+        } else {
+            row.innerHTML = `<label><input type="checkbox" data-key="${E(o.id)}"${v ? ' checked' : ''}> ${E(o.label || o.id)}</label>${tip(o)}`;
+            const i = row.querySelector('input');
+            inputs[o.id] = () => i.checked;
+        }
+        row.querySelectorAll('.nt-i').forEach(b => { b.onclick = () => row.querySelector('.nt-tip').classList.toggle('open'); });
+        box.append(row);
+    }
+    const read = () => {
+        const out = [];
+        let moved = false;
+        for (const o of list) {
+            const value = inputs[o.id]();
+            if (o.type === 'address') { if (value !== (o.value || '')) { moved = true; out.push({ key: o.id, value }); } }
+            else if (o.type === 'secret') { if (value) out.push({ key: o.id, value }); }
+            // (another server has other printers)
+            else if (o.type === 'printers') { if (!moved && Object.keys(value).length) out.push({ key: o.id, value }); }
+            else if (value !== !!o.value) out.push({ key: o.id, value });
+        }
+        return out;
+    };
+    return { el: box, read };
+};
 // "Restore this backup?" (one copy: the host puts it into standalone's
 // home page too, for a Restore before any printer is added). rd: the
 // backup as read; file: its name; ctx: {sa: standalone, here: [{id,
@@ -4063,7 +4138,9 @@ window.Restore = {
                 small.append(a);
             }
             info.append(small);
-            if (x.installed && x.note) { const n = document.createElement('span'); n.className = 'px-note'; n.textContent = x.note; info.append(n); }
+            if (x.installed && x.note && !(x.status && x.status.text)) { const n = document.createElement('span'); n.className = 'px-note'; n.textContent = x.note; info.append(n); }
+            // How the connection to its server stands, when it isn't well
+            if (x.status && x.status.ok === false) { const n = document.createElement('span'); n.className = 'px-note bad'; n.textContent = x.status.text; info.append(n); }
             row.append(info);
             const btn = document.createElement('button');
             btn.type = 'button';
@@ -4304,24 +4381,11 @@ window.Restore = {
             + (autoAll ? '' : `<button type="button" class="nt-i" aria-label="${TH('plug.js1.gear.auto_why')}">?</button><div class="nt-tip">${TH('plug.js1.gear.auto_tip')}</div>`);
         const tipBtn = auto.querySelector('.nt-i');
         if (tipBtn) tipBtn.onclick = () => auto.querySelector('.nt-tip').classList.toggle('open');
-        // The plugin's own settings (its manifest's options): a tick box
-        // each, with its ?
+        // The plugin's own settings (its manifest's options)
         const qo = queued.filter(q => q.kind === 'plugin' && q.id === x.id && q.action === 'option');
-        const opts = document.createElement('div');
-        opts.className = 'px-gear-auto';
-        for (const o of x.options || []) {
-            const q = qo.find(q => q.key === o.id);
-            const row = document.createElement('div');
-            row.innerHTML = `<label><input type="checkbox" data-key="${esc(o.id)}"${(q ? q.value : o.value) ? ' checked' : ''}> ${esc(o.label || o.id)}</label>`
-                + (o.info ? `<button type="button" class="nt-i" aria-label="${TH('plug.js1.gear.about')}">?</button><div class="nt-tip"></div>` : '');
-            if (o.info) {
-                row.querySelector('.nt-tip').textContent = o.info;
-                row.querySelector('.nt-i').onclick = () => row.querySelector('.nt-tip').classList.toggle('open');
-            }
-            opts.append(row);
-        }
+        const opts = PluginOptions(x, qo);
         box.append(list);
-        if ((x.options || []).length) box.append(opts);
+        if ((x.options || []).length) box.append(opts.el);
         if (!x.third_party) box.append(auto);
         box.append(rm);
         // Far left: Install another version (ours); someone else's in
@@ -4346,10 +4410,7 @@ window.Restore = {
         if (act) queue({ kind: 'screen', action: act, name: 'HelixScreen', id: 'helixscreen@screen' });
         if (qa) unqueue(qa);
         qo.forEach(unqueue);
-        for (const o of x.options || []) {
-            const v = opts.querySelector(`input[data-key="${CSS.escape(o.id)}"]`).checked;
-            if (v !== !!o.value) queue({ kind: 'plugin', action: 'option', id: x.id, name: x.name, key: o.id, value: v });
-        }
+        for (const { key, value } of opts.read()) queue({ kind: 'plugin', action: 'option', id: x.id, name: x.name, key, value });
         const now = auto.querySelector('input').checked;
         const saved = !(pxLast && pxLast.auto && pxLast.auto[x.id] === false);
         if (!x.third_party && autoAll && now !== saved) queue({ kind: 'plugin', action: 'auto', id: x.id, name: x.name, on: now });
@@ -5226,6 +5287,8 @@ window.Restore = {
         // third the list (component._maint_button)
         if (key === 'maintenance' && !own[1] && bt.slots[1] && btEff(bt.slots[1], 1) === 'camera' && state.meta.maintenance_guide) out[1] = state.meta.maintenance_guide;
         if (key === 'maintenance' && !own[2] && state.meta.maintenance_button) out[2] = state.meta.maintenance_button;
+        // The Obico plugin's: the third opens the printer in Obico
+        if (['print_failure', 'obico_unwatched'].includes(key) && !own[2] && state.meta.obico_button) out[2] = state.meta.obico_button;
         return out;
     }
     function nbChips() {
@@ -9876,7 +9939,9 @@ window.Restore = {
                 third_party: !!x.third_party, source: x.third_party ? (x.source || x.url || '') : '', uploaded: bkUploaded(x),
                 auto: x.auto === undefined ? null : !!x.auto,
                 // its own settings
-                options: Object.fromEntries((x.options || []).map(o => [o.id, o.value])),
+                // (never a secret one; which printer is which, by their names)
+                options: Object.fromEntries((x.options || []).filter(o => o.type !== 'secret').map(o => [o.id, o.type === 'printers'
+                    ? Object.fromEntries((o.printers || []).filter(p => p.said).map(p => [p.name, p.said])) : o.value])),
                 on: x.id === 'helixscreen' || !Array.isArray(x.printers) ? null : x.printers.filter(e => e.fits && e.on).map(e => e.name),
                 // (every printer it could be on then: a printer added since is left alone)
                 known: x.id === 'helixscreen' || !Array.isArray(x.printers) ? null : x.printers.filter(e => e.fits).map(e => e.name) })),
@@ -10896,7 +10961,14 @@ window.Restore = {
             if (!was && x.build && cur && cur.build && x.build !== cur.build) lines.push(T('backup.js2.plug.build', { name: x.name, theirs: x.build, ours: cur.build }));
             if (x.auto !== null && x.auto !== undefined) await bkPlugPost({ action: 'auto', id: x.id, on: !!x.auto });
             // (a setting this version doesn't have: said, the rest goes on)
-            for (const [key, value] of Object.entries(x.options || {})) {
+            const decl = ((cur && cur.options) || []).reduce((d, o) => Object.assign(d, { [o.id]: o.type }), {});
+            for (let [key, value] of Object.entries(x.options || {})) {
+                if (decl[key] === 'printers') {
+                    // (a printer's own id is another one on every install)
+                    const named = Object.entries(value || {});
+                    value = BK_SA ? Object.fromEntries(named.flatMap(([n, v]) => here.filter(h => bkWas([n], h)).map(h => [h.id, v])))
+                        : named.length === 1 ? { printer: named[0][1] } : {};
+                }
                 const bad = said(await bkPlugPost({ action: 'option', id: x.id, key, value }));
                 if (bad) lines.push('⚠️ ' + T('backup.js2.plug.option', { name: x.name, setting: key, error: bad }));
             }

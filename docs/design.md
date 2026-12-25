@@ -411,7 +411,7 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Progress as one message** (decided 25 Dec): the picture is a new one
   with every update, with the light for pictures too.
 - **Load example** (decided 25 Dec): a drop-down beside + Add
-  new, ten ready-made ones (examples.py) that open the editor
+  new, eleven ready-made ones (examples.py) that open the editor
   unsaved, as + Add does. They are there to teach too: short conditions,
   a comment first that says what to change. One that needs something the
   printer lacks is greyed out, with why. Each is proved by a print that

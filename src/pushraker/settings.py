@@ -95,6 +95,10 @@ ROWS = [
      False),
     ("calibration", "Manual calibrations", "📐", True, "high", "snapshot",
      "print", False),
+    # The Obico plugin's: once for each print that Obico doesn't watch, or
+    # stops watching
+    ("obico_unwatched", "Obico isn't watching this print", "👁️", True,
+     "default", None, "print", False),
     # Filaments: loaded into or unloaded from a toolhead,
     # outside a print job
     ("filament_change", "Filament loaded / unloaded", "🧵", False, "low",
@@ -166,6 +170,11 @@ ROWS = [
     # job, again after a pause
     ("driver_hot", "Driver running hot", "🌡️", True, "max", "snapshot",
      "fault", True),
+    # The Obico plugin's (pushraker.obico): only on a printer that Obico
+    # watches. Obico saw what looks like a failure; not a second time when
+    # Obico paused the print and Print paused says why
+    ("print_failure", "Possible print failure", "⚠️", True, "high",
+     "snapshot", "fault", True),
     # Standalone: the printer unreachable for at least reconnect_minutes
     # (one priority step above the row's), and answering again after that
     # (at the row's); off by default
@@ -234,6 +243,8 @@ TEMPLATES = [
     ("bed_cooled", "bed_cooled", "Bed cooled", "render", JOB_IMAGES),
     ("calibration", "calibration", "Manual calibrations", "camera",
      JOB_IMAGES),
+    ("obico_unwatched", "obico_unwatched", "Obico isn't watching this print",
+     "none", JOB_IMAGES),
     ("macro", "macro", "Incoming (external) notifications", "camera", JOB_IMAGES),
     ("filament_change", "filament_change", "Filament loaded / unloaded",
      "graphic", ("none", "camera", "graphic")),
@@ -258,6 +269,8 @@ TEMPLATES = [
     ("power_loss", "power_loss", "Power loss recovery", "camera",
      JOB_IMAGES),
     ("driver_hot", "driver_hot", "Driver running hot", "camera", JOB_IMAGES),
+    ("print_failure", "print_failure", "Possible print failure", "camera",
+     JOB_IMAGES),
     ("printer_on", "printer_on", "Printer on", "none", ("none", "camera")),
     ("reconnected", "reconnected", "Connection lost / restored", "none",
      ("none", "camera")),
@@ -405,6 +418,8 @@ ROW_LABELS = {
     "shutdown": "srv.row.shutdown",
     "power_loss": "srv.row.power_loss",
     "driver_hot": "srv.row.driver_hot",
+    "print_failure": "srv.row.print_failure",
+    "obico_unwatched": "srv.row.obico_unwatched",
     "reconnected": "srv.row.reconnected",
     "pushraker_error": "srv.row.pushraker_error",
     "pushraker_update": "srv.row.pushraker_update",
@@ -846,6 +861,7 @@ RX_DND_RULE = re.compile(
 # incoming notification has no kind: one sent at max priority counts
 # (dnd_fault)
 DND_FAULT_ROWS = ("error", "warning", "shutdown", "power_loss", "driver_hot",
+                  "print_failure",
                   "chamber_fault", "dryer_fault", "reconnected",
                   "pushraker_error")
 
@@ -6723,12 +6739,18 @@ def _backup_own(own: Any, dests: Any = None) -> Optional[Dict[str, Any]]:
                         y[k] = bool(x.get(k))
                     y["auto"] = x.get("auto") if isinstance(
                         x.get("auto"), bool) else None
-                    # its own settings: yes/no and plain values only
+                    # its own settings: yes/no and plain values only, or
+                    # one for each printer, by its name
                     if isinstance(x.get("options"), dict):
+                        plain = (bool, int, float, str)
                         y["options"] = {
-                            str(k): v for k, v in x["options"].items()
+                            str(k): v if isinstance(v, plain) else {
+                                n: w for n, w in v.items()
+                                if isinstance(n, str)
+                                and isinstance(w, plain)}
+                            for k, v in x["options"].items()
                             if isinstance(k, str) and isinstance(
-                                v, (bool, int, float, str))}
+                                v, plain + (dict,))}
                     for k in ("on", "known"):
                         y[k] = strs(x[k]) if isinstance(x.get(k), list) \
                             else None
@@ -7944,7 +7966,8 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
                       for t in TEMPLATES],
         "title_max": TITLE_MAX, "contents_max": CONTENTS_MAX,
         "custom_default": CUSTOM_DEFAULT, "custom_max": CUSTOM_MAX,
-        "custom_examples": examples.examples(env.chamber, env.known),
+        "custom_examples": examples.examples(
+            env.chamber, env.known, "print_failure" not in env.rows_missing),
         # A new install's (the Stock notifications tab's guide card)
         "filament_default": {k: defaults()[k] for k in (
             "filament_low_percent", "filament_low_grams", "filament_unknown")},

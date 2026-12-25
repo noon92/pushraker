@@ -53,6 +53,7 @@ model that the slicer saves in the file).
 | 🚫 Print cancelled | When the print job is cancelled | Camera |
 | 🛏️ Bed cooled | When the bed is cool enough to take the print off | Model preview |
 | 📐 Manual calibrations | When a calibration started from the printer's touchscreen finishes, fails or needs you | Camera |
+| 👁️ Obico isn't watching this print | With the [Obico plugin](plugins.md#obico): once for a print that Obico doesn't watch, or stops watching | None |
 
 ### Print started
 
@@ -238,6 +239,10 @@ uses the first of these sources that has a reason:
    before the pause. The notification's picture then shows the empty
    spool.
 5. An error from Klipper in the 10 seconds before the pause.
+
+With the [Obico plugin](plugins.md#obico), Pushraker also asks Obico
+whether it paused the print because of a possible print failure. If it
+did, that is the reason.
 
 If none of them has a reason, the notification says only that the print
 paused. In a template, the reason is available as `event.reason`,
@@ -536,7 +541,7 @@ it is continuing, or it isn't printing.
 ## Faults
 
 These notifications tell you that something went wrong. All but
-**Connection lost / restored** are sent at the highest priority unless
+**Possible print failure** (high) and **Connection lost / restored** are sent at the highest priority unless
 you change it.
 
 | Notification | When it is sent | Picture |
@@ -546,6 +551,7 @@ you change it.
 | 🛑 Klipper shutdown | When Klipper shuts down: heater, temperature sensor and controller board faults, and the emergency stop | Camera |
 | 🔌 Power loss recovery | After the printer starts, when a print that was interrupted by a power loss can be resumed | Camera |
 | 🌡️ Driver running hot | When a stepper motor driver reaches the temperature limit (105 °C unless you change it) | Camera |
+| ⚠️ Possible print failure | With the [Obico plugin](plugins.md#obico): when Obico's AI sees what looks like a failing print | Obico's picture, or the camera |
 | 🔗 Connection lost / restored (off) | Standalone only: when Pushraker hasn't been able to reach the printer for the time you set (10 minutes unless you change it), and when the printer answers again after that | None |
 
 <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="screenshots/ntfy-error-foreign-object.png" /><br>
