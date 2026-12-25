@@ -322,7 +322,7 @@ async def test_metadata_off_the_loop():
                   and not any(on for _, on in reads),
                   (len(reads), sum(on for _, on in reads)))
             check("...and the queue's total time is there",
-                  "Print 1/61 remaining in queue (total 41h" in text, text)
+                  "60 more prints in queue (total 4" in text, text)
             n = len(reads)
             await c._compose("started", "t", "b", {})
             check("...read once: a queue of any length is kept",

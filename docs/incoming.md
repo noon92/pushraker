@@ -116,9 +116,11 @@ address.
   "…"}}` when the notification was accepted (`notification` is the
   row it went to). When it wasn't accepted, `queued` is `false` and
   `why` gives the reason, although the HTTP status is still 200. For
-  example, `high external notifications are off` means that no
-  destination is ticked for **Incoming (external) notifications**, or
-  that **Enable notifications** is off for the printer.
+  example, `Not sent: no destination ticked for Incoming (external)
+  notifications` means that the notification has nowhere to go: tick a
+  destination for it on the **Stock notifications** tab. `Not sent:
+  notifications are disabled` means that **Enable notifications** is off
+  for the printer.
 - An incoming webhook works while Klipper is shut down or busy. G-code
   doesn't.
 - Standalone, a notification from an incoming webhook is sent even when

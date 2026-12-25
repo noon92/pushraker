@@ -71,8 +71,8 @@ msgstr "pong Sovlu'be': IP Daq yIlo'"
 # Machine translated.
 #, fuzzy
 msgctxt "moonraker.why.refused"
-msgid "Connection refused"
-msgstr "rartaHghach lajQo'lu'"
+msgid "No printer answered at this address."
+msgstr "mIchvamDaq jangta' pagh chenmoHwI'."
 
 #. Why the printer isn't connected, on its page and when it is added.
 # Machine translated.
