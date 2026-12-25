@@ -869,8 +869,10 @@
     .bu-box { display: flex; align-items: center; height: 36px; box-sizing: border-box; background: var(--item); border: 1px solid #555; border-radius: 6px; overflow: hidden; min-width: 0; }
     .bu-box:has(input.nt-live-bad) { outline: 2px solid var(--error); }
     .bu-box input.nt-live-bad { outline: none; }
-    .bu-box .bu-fix { padding-block: 0; padding-inline: 10px 0; color: var(--muted); font: 13px monospace; white-space: nowrap; user-select: none; }
-    .bu-box input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font: 13px monospace; padding-block: 0; padding-inline: 0 10px; height: 100%; outline: none; }
+    .bu-box:focus-within, .bu-cname:focus-within { border-color: var(--accent); }
+    /* (a long address gives way: what is typed after it keeps its room) */
+    .bu-box .bu-fix { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-block: 0; padding-inline: 10px 0; color: var(--muted); font: 13px monospace; white-space: nowrap; user-select: none; }
+    .bu-box input { flex: 1 0 10ch; min-width: 0; border: 0; background: none; color: var(--text); font: 13px monospace; padding-block: 0; padding-inline: 0 10px; height: 100%; outline: none; }
     .bu-box input.bu-all { padding-inline-start: 10px; }
     /* No camera: just "The printer has no camera", the address before it
        back as soon as something is typed */
