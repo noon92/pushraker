@@ -15572,6 +15572,8 @@ class PushNotifications:
         client = getattr(self.server, "client", None)
         if client is None or not getattr(self.printer, "klipper", True):
             return True         # (none: only what is seen is counted)
+        if self._maint.clock_behind():
+            return False
         jobs: List[Dict[str, Any]] = []
         floor = self._maint.floor
         if floor is None:
@@ -15591,8 +15593,7 @@ class PushNotifications:
                     break
                 floor = last
         # (nothing awaited since the answer: the job as it is now)
-        self._maint.past(jobs, *self._maint_ps())
-        return True
+        return self._maint.past(jobs, *self._maint_ps())
 
     async def _maint_watch(self) -> None:
         """Counts, and tells what is due: every MAINT_EVERY, and when a
@@ -15616,6 +15617,9 @@ class PushNotifications:
 
     async def _maint_check(self) -> bool:
         """One look. True when a notification went out."""
+        if self._maint.again():
+            # (the counts couldn't be read before: now they are)
+            self._maint_follow()
         if not self._maint.on or not self._ready_once or \
                 self._klippy_shutdown() or not self._maint_reached():
             return False
