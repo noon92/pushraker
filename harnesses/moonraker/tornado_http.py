@@ -25,6 +25,12 @@ from tornado import httpclient, httputil, simple_httpclient, websocket
 from .words import T
 
 
+# Pieces of an answer (up to 64 KB each) that may wait for their reader:
+# with more, the sender is held up. A download otherwise piled up in
+# memory as fast as the network gave it (a 200 MB file: 100 MB and more)
+AHEAD = 16
+
+
 class WSMsgType(enum.Enum):
     TEXT = 1
     CLOSED = 8
@@ -92,6 +98,7 @@ class ClientResponse:
     def __init__(self, code: int, headers: Any,
                  queue: "asyncio.Queue[Optional[bytes]]",
                  task: "asyncio.Future[Any]", client: "_Client") -> None:
+        self._room = client.room
         self.status = code
         self.headers = headers
         self._q = queue
@@ -103,6 +110,8 @@ class ClientResponse:
     async def _chunks(self) -> AsyncIterator[bytes]:
         while not self._ended:
             chunk = await self._q.get()
+            if self._q.qsize() <= AHEAD // 2:
+                self._room.set()
             if chunk is None:
                 self._ended = True
                 self._client.check()
@@ -166,6 +175,9 @@ class _Request:
         loop = asyncio.get_event_loop()
         q: "asyncio.Queue[Optional[bytes]]" = asyncio.Queue()
         got_headers = loop.create_future()
+        # Set: the reader keeps up, more may come
+        room = asyncio.Event()
+        room.set()
         state: Dict[str, Any] = {"code": 0,
                                  "headers": httputil.HTTPHeaders()}
 
@@ -189,6 +201,8 @@ class _Request:
                 raise _Left()
             self._heard = True
             q.put_nowait(chunk)
+            if q.qsize() >= AHEAD:
+                room.clear()
 
         req = httpclient.HTTPRequest(
             self.url, method=self.method, headers=self.headers, body=body,
@@ -199,6 +213,7 @@ class _Request:
         # places, and gives no way to end one transfer
         client = self._client = _Client(force_instance=True,
                                         max_body_size=1024 * 1024 * 1024)
+        client.room = room
         task = self._task = asyncio.ensure_future(
             client.fetch(req, raise_error=False))
         task.add_done_callback(lambda _t: q.put_nowait(None))
@@ -228,6 +243,10 @@ class _Request:
         # Left before its end (too big, an error): the connection is closed
         # now, not when the next piece comes (a stalled one's never does)
         self._open = False
+        if self._client is not None:
+            # (one held up for its reader goes on, to its end or into
+            # the closed connection)
+            self._client.room.set()
         if self._task is not None and not self._task.done() \
                 and self._client is not None:
             self._client.abort()
@@ -246,7 +265,10 @@ class _Request:
         quiet = 0
         while quiet < 4 or not self._client.abort("timed out"):
             await asyncio.sleep(self.idle / 4)
-            quiet = 0 if self._heard else quiet + 1
+            # (held up for its reader: that isn't a sender gone quiet)
+            held = self._client is not None and \
+                not self._client.room.is_set()
+            quiet = 0 if self._heard or held else quiet + 1
             self._heard = False
 
 
@@ -255,12 +277,23 @@ class _Client(simple_httpclient.SimpleAsyncHTTPClient):
 
     _conn: Any = None
     ended_by = ""       # why abort() ended it
+    room: Any = None    # (an asyncio.Event; _Request sets it)
 
     def _connection_class(self) -> Any:
         cls = super()._connection_class()
+        client = self
+
+        class Paced(cls):       # type: ignore[valid-type, misc]
+            # Tornado waits for what this returns before it reads on, so
+            # the sender is held up while the reader is behind
+            def data_received(self, chunk: bytes) -> Any:
+                super().data_received(chunk)
+                room = client.room
+                return None if room is None or room.is_set() \
+                    else room.wait()
 
         def connect(*a: Any, **kw: Any) -> Any:
-            self._conn = cls(*a, **kw)
+            self._conn = Paced(*a, **kw)
             return self._conn
         return connect
 
@@ -277,6 +310,8 @@ class _Client(simple_httpclient.SimpleAsyncHTTPClient):
             return False
         self.ended_by = reason
         stream.close()
+        if self.room is not None:
+            self.room.set()
         return True
 
 

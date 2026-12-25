@@ -346,6 +346,9 @@ class History:
         # id -> rid, from each entry's rid.<rid> file (an entry from
         # before it: its entry.json read once, and the file written)
         self._rids: Dict[str, str] = {}
+        # id -> bytes, of entries already written (one never changes
+        # after that): not measured again at every notification
+        self._sizes: Dict[str, int] = {}
         # Those still being sent (one waiting for the internet can become
         # the oldest: its pictures are there, its entry.json not yet)
         self._open: "weakref.WeakSet[Entry]" = weakref.WeakSet()
@@ -419,10 +422,22 @@ class History:
                           ignore_errors=True)
         # ...and the oldest beyond the size limit (the newest always stays)
         ids = ids[:self.keep]
-        sizes = [_size(os.path.join(self.folder, i)) for i in ids]
+        sizes, known = [], {}
+        for i in ids:
+            n = self._sizes.get(i)
+            if n is None:
+                folder = os.path.join(self.folder, i)
+                n = _size(folder)
+                if not os.path.exists(os.path.join(folder, "entry.json")):
+                    sizes.append(n)     # (still being put together)
+                    continue
+            known[i] = n
+            sizes.append(n)
+        self._sizes = known
         total, limit = sum(sizes), MB * 1024 * 1024
         while len(ids) > 1 and total > limit:
             total -= sizes.pop()
+            known.pop(ids[-1], None)
             shutil.rmtree(os.path.join(self.folder, ids.pop()),
                           ignore_errors=True)
 

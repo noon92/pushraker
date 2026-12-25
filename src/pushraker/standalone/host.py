@@ -41,6 +41,7 @@ import socket
 import tempfile
 import threading
 import time
+import zlib
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from aiohttp import web
@@ -3850,7 +3851,11 @@ class Host:
 
     async def h_page(self, request: web.Request) -> web.Response:
         p = self._printer(request)
-        page = await p.component._ep_page(Request("GET", dict(request.query)))
+        asked = Request("GET", dict(request.query))
+        asked.page_bytes = True     # type: ignore[attr-defined]
+        page = await p.component._ep_page(asked)
+        # (a megabyte otherwise, to a phone far away too)
+        packed = "gzip" in request.headers.get("Accept-Encoding", "").lower()
         def js(v: Any) -> str:
             # (no < at all: a printer named "<!--<script>" kept the script
             # from ending)
@@ -3886,21 +3891,30 @@ class Host:
         # (what the page sends with a request that changes something)
         boot += "<script>window.PUSHRAKER_KEY=%s;</script>" % js(door.KEY)
 
-        def whole(page: str) -> bytes:
+        def whole(page: bytes) -> bytes:
             panels, modals = _home_parts(dict(request.query))
-            page = page.replace("</head>", boot + _HOME_STYLE + "</head>",
-                                1) if "</head>" in page else boot + page
+            top = (boot + _HOME_STYLE).encode("utf-8")
+            page = page.replace(b"</head>", top + b"</head>", 1) \
+                if b"</head>" in page else boot.encode("utf-8") + page
             # The Pushraker panels with the printer's tabs, their script
             # after the page's (it uses window.PushrakerPage)
             page = page.replace(
-                '<div class="tb-main nt-body">',
-                '<div class="tb-main nt-body">' + panels, 1)
-            i = page.rindex("</body>")
-            return (page[:i] + modals + _HOME_SCRIPT + page[i:]).encode(
-                "utf-8")
+                b'<div class="tb-main nt-body">',
+                b'<div class="tb-main nt-body">' + panels.encode("utf-8"), 1)
+            i = page.rindex(b"</body>")
+            parts = (page[:i], (modals + _HOME_SCRIPT).encode("utf-8"),
+                     page[i:])
+            if not packed:
+                return b"".join(parts)
+            z = zlib.compressobj(5, zlib.DEFLATED, 31)
+            return b"".join([z.compress(x) for x in parts] + [z.flush()])
         # (hundreds of kilobytes put together: off the event loop)
+        headers = {"Vary": "Accept-Encoding"}
+        if packed:
+            headers["Content-Encoding"] = "gzip"
         return web.Response(body=await lowprio.run(whole, page),
-                            content_type="text/html", charset="utf-8")
+                            content_type="text/html", charset="utf-8",
+                            headers=headers)
 
     async def h_system_info(self, request: web.Request) -> web.Response:
         """The printer's own system info (its network interfaces, for the

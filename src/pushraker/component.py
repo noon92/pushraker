@@ -2033,7 +2033,7 @@ class PushNotifications:
                 await gen.aclose()
         return mime, parts()
 
-    async def _ep_page(self, web_request: Any) -> str:
+    async def _ep_page(self, web_request: Any) -> Any:
         """The settings page (web/index.html) in this Pushraker's language,
         or the one the address asks for (?klingon: i18n.py). Made on a
         low-priority thread, never on Moonraker's event loop, and kept:
@@ -2051,18 +2051,25 @@ class PushNotifications:
                 return door.in_page(i18n.localize(
                     extensions.docs_links(f.read()), code)).encode("utf-8")
 
-        def page() -> str:
+        # (standalone puts its own parts in and sends the bytes: as text
+        # the page is four times its size, for its emoji)
+        raw = bool(getattr(web_request, "page_bytes", False))
+
+        def page() -> Any:
             global _PAGE
             asked = i18n.by_argument(args)
             if asked:
                 # (for this one browser: not kept)
-                return made(asked).decode("utf-8")
+                return made(asked) if raw else made(asked).decode("utf-8")
             code = i18n.language()
             stamp = (os.stat(path).st_mtime_ns,) + i18n.state(code)
             had = _PAGE
             if had is None or had[0] != stamp:
                 had = _PAGE = (stamp, made(code))
-            return had[1].decode("utf-8")
+                if raw:
+                    # (several whole copies went into making it)
+                    resources.trim()
+            return had[1] if raw else had[1].decode("utf-8")
         try:
             return await lowprio.run(page)
         except OSError as e:
@@ -2200,6 +2207,13 @@ class PushNotifications:
         customs = [cfgmod.custom_rid(c["name"])
                    for c in (self.settings or {}).get("custom") or []]
         push_base: Dict[str, str] = {}
+        # An address a row had before keeps its service: making each one
+        # again (every row's, at every save and every reload) is most of
+        # what applying the settings costs. By row and address, so no
+        # two rows ever share one
+        free = {k: list(v) for k, v in
+                getattr(self, "_row_services", {}).items()}
+        used: Dict[Tuple[str, str], List[Any]] = {}
         for rid in list(ROW_IDS) + customs:
             image = ""
             dests: List[Destination] = []
@@ -2223,15 +2237,20 @@ class PushNotifications:
                     raise ValueError(
                         f"{key}: expected '<render|snapshot|spool|none>, "
                         "<url>'")
-                ap = apprise.Apprise()
-                if not ap.add(url):
-                    raise ValueError(f"{key}: invalid notification URL")
-                answers.limit(ap)
-                for srv in ap:
-                    srv.socket_read_timeout = max(
-                        srv.socket_read_timeout, SEND_READ_TIMEOUT)
-                    srv.socket_connect_timeout = max(
-                        srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
+                had = free.get((key, url))
+                if had:
+                    ap = had.pop()
+                else:
+                    ap = apprise.Apprise()
+                    if not ap.add(url):
+                        raise ValueError(f"{key}: invalid notification URL")
+                    answers.limit(ap)
+                    for srv in ap:
+                        srv.socket_read_timeout = max(
+                            srv.socket_read_timeout, SEND_READ_TIMEOUT)
+                        srv.socket_connect_timeout = max(
+                            srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
+                used.setdefault((key, url), []).append(ap)
                 channel = "email" if email else \
                     services.kind_of(url) or url.split(":", 1)[0]
                 channel = {"ntfys": "ntfy", "pntfy": "ntfy",
@@ -2249,6 +2268,7 @@ class PushNotifications:
             if dests:
                 rows[rid] = (image, dests)
         self.rows = rows
+        self._row_services = used
         self.name: str = get("name", "Printer")
         self.snapshot_url: Optional[str] = opts.get("snapshot_url") or None
         # A notification's own camera, where it has one (by template key)
@@ -3815,9 +3835,13 @@ class PushNotifications:
                 if key in ROW_IDS or key.endswith((
                         "_email", "_webhook", ".email", ".webhook")) \
                         or key.startswith(("macro_", "custom_")):
-                    if all(apprise.Apprise().add(
-                            line.split(",", 1)[1].strip())
-                           for line in value.split("\n") if "," in line):
+                    # (one in use at this row already was read)
+                    known = getattr(self, "_row_services", {})
+                    if all((key, url) in known or apprise.Apprise().add(url)
+                           for url in (
+                               line.split(",", 1)[1].strip()
+                               for line in value.split("\n")
+                               if "," in line)):
                         continue
                     raise cfgmod.ConfigError(i18n.t(
                         "srv.cmp.save.address_email"
@@ -12869,7 +12893,8 @@ class PushNotifications:
         ctx = await self._template_context(texts)
         reads = [any(root in ("printer", "extruders")
                      for root, _path in jj.chains(t)) for t in texts]
-        if not ctx["printer"] and any(reads) and not await self._printer_answers():
+        if not ctx["printer"] and any(reads) and not await \
+                self._printer_answers():
             # The printer didn't answer (Klipper restarting, a lost
             # connection): its values are missing, not false. A condition
             # that reads them waits for the next look

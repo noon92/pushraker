@@ -16,7 +16,7 @@ import logging
 import os
 import secrets
 import urllib.parse
-from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 # Talking to Moonraker: on Tornado, everywhere (Moonraker's own library, so
 # on every printer; standalone installs it). One client, one code path.
@@ -24,6 +24,14 @@ from . import tornado_http as web_client
 from .words import T, in_english
 
 from pushraker import __version__
+
+try:
+    from pushraker.lowprio import run as _in_thread
+except (ImportError, AttributeError):
+    # (a Pushraker from before its low-priority threads)
+    async def _in_thread(fn: Callable[..., Any], *args: Any) -> Any:
+        return await asyncio.get_event_loop().run_in_executor(
+            None, fn, *args)
 
 log = logging.getLogger(__name__)
 
@@ -534,11 +542,25 @@ class MoonrakerClient:
                 if int(r.headers.get("Content-Length") or 0) > max_bytes:
                     return False
                 with open(tmp, "wb") as f:
+                    # Written half a megabyte at a time, never on the
+                    # event loop: a slow card holds a write up
+                    held: List[bytes] = []
+                    size = 0
                     async for chunk in r.content.iter_chunked(65536):
                         got += len(chunk)
                         if got > max_bytes:
                             raise ValueError("too big")
-                        f.write(chunk)
+                        held.append(chunk)
+                        size += len(chunk)
+                        if size >= 512 * 1024:
+                            await _in_thread(f.writelines, held)
+                            held, size = [], 0
+                    if held and got == size:
+                        # (a small file, a configuration: as it always
+                        # was, with no wait for a thread's turn)
+                        f.writelines(held)
+                    elif held:
+                        await _in_thread(f.writelines, held)
             os.replace(tmp, dest)
             return True
         except Exception:

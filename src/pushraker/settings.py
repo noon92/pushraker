@@ -2858,6 +2858,16 @@ class Store(_Files):
             except OSError:
                 pass
             return
+        try:
+            with open(path, "rb") as had:
+                same = had.read() == text.encode("utf-8", "surrogateescape") \
+                    and os.fstat(had.fileno()).st_mode & 0o777 == mode
+        except (OSError, UnicodeEncodeError):
+            same = False
+        if same:
+            # (as it is already: nothing for the disk to do, and no other
+            # printer reads it again)
+            return
         tmp = path + ".tmp"
         try:
             fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
