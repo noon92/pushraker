@@ -239,6 +239,35 @@ async def test_no_answer():
     await look(False)
     await look()
     check("true before and after: not sent", not log, log)
+    # One answer that is late, the next one quick
+    limit, pn.DATA_QUERY_TIMEOUT = pn.DATA_QUERY_TIMEOUT, .2
+    left = [1]
+
+    async def late_once(self, *a, **k):
+        if left:
+            left.pop()
+            await asyncio.sleep(1.)
+        return await real(self, *a, **k)
+    tp.Klippy.query_objects = late_once
+    try:
+        await c._custom_check()
+    finally:
+        tp.Klippy.query_objects = real
+    check("...one answer late: that look says nothing", not left
+          and c._custom_was.get("x") is True, c._custom_was)
+    await look()
+    check("...and nothing is sent after it", not log, log)
+    # The toolhead in use, asked for late: the last one known
+    c._status["toolhead"]["extruder"] = "extruder2"
+    left.append(1)
+    tp.Klippy.query_objects = late_once
+    try:
+        got = await c._current_extruder()
+    finally:
+        tp.Klippy.query_objects = real
+        pn.DATA_QUERY_TIMEOUT = limit
+    check("...extruders.current: still the same toolhead",
+          got == "extruder2", got)
     log.clear()
     c._custom_sent.clear()
     STATE["heater_bed"] = {"temperature": 60., "target": 60.}

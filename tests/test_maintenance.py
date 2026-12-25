@@ -576,11 +576,119 @@ class Client:
         return {"count": len(jobs), "jobs": jobs[:params["limit"]]}
 
 
+async def run_gap_tests(c, log, gap):
+    """Between prints: 10 minutes after one ended."""
+    print("Between prints")
+    check("10 minutes", gap == 600., gap)
+    pn.MAINT_GAP = gap
+    import time
+    client = c.server.client
+
+    async def look(due=True):
+        """How many go out at this look."""
+        if due:
+            c._maint.marks["late0001"]["told"] = 0
+        c._maint_not_before, n = 0., len(log)
+        await c._maint_check()
+        return len(log) - n
+
+    def state(s, file="x.gcode"):
+        tp.STATE["print_stats"] = tp.ps(s, file)
+        c._status["print_stats"].update(tp.STATE["print_stats"])
+
+    def ended(ago):
+        c._print_end_keep(time.time() - ago, c._status["print_stats"])
+        c._job_ended = -1e9
+    for how in (JobEvent.COMPLETE, JobEvent.CANCELLED, JobEvent.ERROR):
+        state("printing")
+        await c._on_job_event(JobEvent.STARTED, {}, dict(
+            tp.STATE["print_stats"]))
+        got = [await look()]
+        state("paused")
+        got.append(await look())
+        state({JobEvent.COMPLETE: "complete", JobEvent.ERROR: "error"}.get(
+            how, "cancelled"))
+        await c._on_job_event(how, tp.ps("printing", "x.gcode"), dict(
+            tp.STATE["print_stats"]))
+        got.append(await look())
+        check(f"due during a print, or just after it ({how}): waits",
+              got == [0, 0, 0] and 590 < await c._maint_wait_left() <= 600,
+              got)
+    await asyncio.sleep(.3)
+    ended(599)
+    check("...9 minutes and 59 seconds after it, too, and looks again then",
+          await look() == 0 and c._maint_in <= 1., c._maint_in)
+    c._maint_in = pn.MAINT_EVERY
+    ended(601)
+    check("...sent after 10 minutes, once",
+          (await look(), await look(False)) == (1, 0))
+    check("due with no print for 10 minutes: at once", await look() == 1)
+    c._job_ended = time.monotonic() - 60
+    check("the clock set forward a minute after a print: still waits",
+          await look() == 0)
+    ended(-9000)
+    check("the clock set back: 10 minutes from now, not hours",
+          await look() == 0 and await c._maint_wait_left() <= 600)
+
+    print("...when its end wasn't seen")
+    now = time.time()
+
+    async def left(jobs, kept, klipper=True):
+        """Seconds left at the first look after a restart."""
+        client.jobs, c._print_end = jobs, kept
+        c._end_look, c._job_ended = True, -1e9
+        c.printer.klipper = klipper
+        try:
+            return round(await c._maint_wait_left(), -1)
+        finally:
+            del c.printer.klipper
+
+    def rec(i="0A", end=None, start=now - 4000, status="completed"):
+        return {"job_id": i, "filename": "x.gcode", "status": status,
+                "start_time": start, "end_time": end}
+
+    def kept(at, i="0A", file="x.gcode"):
+        return {"at": at, "file": file, "ids": {"job": i} if i else {}}
+    state("complete")
+    for name, want, got in (
+            ("it ended 4 minutes ago by the job history", 360,
+             await left([rec(end=now - 240)], kept(0.))),
+            ("another one began and ended meanwhile", 360,
+             await left([rec("0B", now - 240)], kept(now - 5000))),
+            ("the one that was seen, the printer's clock ahead", 300,
+             await left([rec(end=now + 3600)], kept(now - 300))),
+            ("nobody knows when: from now", 600,
+             await left([], kept(0.))),
+            ("another was cut off, no end in the history: from now", 600,
+             await left([rec("0B", start=now - 500, status="in_progress")],
+                        kept(now - 5000))),
+            ("Bambu Lab, the print that was seen", 300,
+             await left([rec("000001", start=now)], {
+                 "at": now - 300, "file": "x.gcode", "ids": {}}, False)),
+            ("Bambu Lab, another print", 600,
+             await left([rec("000001", start=now)], {
+                 "at": now - 5000, "file": "y.gcode", "ids": {}}, False))):
+        check(name, got == want, got)
+    state("standby", "")
+    got = await left([], None)
+    check("a printer that never had a print: nothing to wait for",
+          got <= 0, got)
+    client.fail = RuntimeError("timed out")
+    c._print_end, c._end_look = kept(now - 5000), True
+    check("the job history doesn't answer: waits, and asks again",
+          await look() == 0 and c._end_look is True)
+    client.fail = None
+    check("...then sent", await look() == 1)
+    client.jobs = []
+    state("complete")
+
+
 async def run_component_tests():
     print("The notification")
     import time
     mt.time = time
     pn.MAINT_SETTLE = .05
+    gap, pn.MAINT_GAP = pn.MAINT_GAP, 0.    # (that one: further on)
     tp.reset_world()
     log = []
     server, c = tp.make({}, {"maintenance": [
@@ -693,6 +801,42 @@ async def run_component_tests():
     await c._maint_check()
     check("...one that didn't answer: asked again", c._maint_look is True)
     server.client.fail = None
+
+    print("Pushraker started during a print")
+    server.client.jobs = []
+    known = dict(c._status["print_stats"])
+    c._status["print_stats"].clear()        # (not read yet)
+    c._maint.marks["late0001"]["told"], c._maint_look = 0, True
+    c._maint_not_before = 0.
+    asked, n = len(server.client.asked), len(log)
+    real = tp.Klippy.query_objects
+
+    async def nobody(*_a, **_k):
+        return {}
+    for what, state, query in (("printing", "printing", real),
+                               ("paused", "paused", real),
+                               ("no answer", "standby", nobody)):
+        tp.STATE["print_stats"] = tp.ps(state, "x.gcode")
+        tp.Klippy.query_objects = query
+        try:
+            await c._maint_check()
+        finally:
+            tp.Klippy.query_objects = real
+        check(f"the print isn't read yet ({what}): not told, nothing "
+              "counted", len(log) == n
+              and len(server.client.asked) == asked, log[n:])
+    # Known from before a lost connection, and a print began meanwhile
+    c._status["print_stats"].update(known)
+    tp.STATE["print_stats"] = tp.ps("printing", "x.gcode")
+    await c._maint_check()
+    check("a print began while the connection was lost: not told",
+          len(log) == n, log[n:])
+    tp.STATE["print_stats"] = tp.ps("complete", "x.gcode")
+    await c._maint_check()
+    check("...told after the print", len(log) == n + 1, log[n:])
+
+    await run_gap_tests(c, log, gap)
+    pn.MAINT_GAP = 0.
 
     print("Its button, backups")
     c.printer.maintenance_url = ""      # (the U1's: further on)

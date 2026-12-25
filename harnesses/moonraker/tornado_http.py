@@ -325,9 +325,13 @@ class _Left(Exception):
 
 def _not_left(record: Any) -> bool:
     """Tornado logs what a streaming callback raises as "Uncaught
-    exception": not this one, which is how a transfer is stopped."""
+    exception": not this one, which is how a transfer is stopped. (Then
+    it raises one of its own in its place, which is logged as well when
+    nobody waits for the request any more.)"""
     exc = record.exc_info[1] if record.exc_info else None
-    return not isinstance(exc, _Left)
+    return not (isinstance(exc, _Left) or
+                type(exc).__name__ == "_QuietException" and
+                isinstance(exc.__context__, _Left))
 
 
 logging.getLogger("tornado.application").addFilter(_not_left)

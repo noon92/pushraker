@@ -37,6 +37,8 @@ ROWS = ("started", "paused", "resumed", "complete", "cancelled", "error",
 # before it is out (None: nothing)
 SENT = []
 GATE = [None]
+# Notifications on beside ROWS, custom ones, and options, for one test
+MORE, CUSTOM, OPTIONS, DUE = [], [], {}, []
 # Seconds between the repeats of Repeat until dealt with, here
 REPEAT = 1.5
 
@@ -206,8 +208,15 @@ def stand_in():
 
     def applied(self, *a, **k):
         r = real[1](self, *a, **k)
-        self.rows = {r: ("none", []) for r in ROWS}
+        self.rows = {r: ("none", []) for r in ROWS + tuple(MORE)}
         self.settle_time = .1
+        if DUE:
+            self.settings = dict(self.settings, reminders=list(DUE))
+        if CUSTOM:
+            self.settings = dict(self.settings, custom=[
+                dict(c) for c in CUSTOM])
+        for k, v in OPTIONS.items():
+            setattr(self, k, v)
         return r
 
     def every(self, key):
@@ -581,6 +590,248 @@ async def test_cold_bed():
                       ("when bed has cooled" in body) != cold, body)
         finally:
             del SENT[:]
+            await w.close()
+
+
+async def test_connection_restored():
+    print("Connection restored for a Connection lost from before a restart")
+    MORE[:] = ["reconnected"]
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        try:
+            await w.start()
+            await w.restart()
+            check("Pushraker starts and the printer answers: nothing",
+                  await told(wait=1.), SENT)
+            OPTIONS["reconnect_minutes"] = w.c.reconnect_minutes = .005
+            await w.c._on_connection_lost()
+            check("the printer doesn't answer: Connection lost",
+                  await told("reconnected"), SENT)
+            await w.c._connection_lost()
+            check("...once in an outage", rids() == ["reconnected"], SENT)
+            path, rec = w.kept(".pushraker.json")
+
+            async def ten_minutes_ago():
+                with open(path, "w") as fh:
+                    json.dump(dict(rec, lost=time.time() - 600), fh)
+            await w.restart(ten_minutes_ago)
+            check("Pushraker restarted, then the printer answers: "
+                  "Connection restored, with the whole time",
+                  await told("reconnected") and
+                  SENT[0][1] == "Unreachable for 10m.", SENT)
+            await w.restart()
+            check("...once", await told(wait=1.), SENT)
+        finally:
+            del MORE[:], SENT[:]
+            OPTIONS.clear()
+            await w.close()
+
+
+async def test_maintenance_between_prints():
+    print("Maintenance due comes between prints, over a restart too")
+    from pushraker import component as comp
+    was = comp.MAINT_GAP, comp.MAINT_SETTLE, comp.MAINT_EVERY
+    comp.MAINT_GAP, comp.MAINT_SETTLE, comp.MAINT_EVERY = 4., .05, .3
+    MORE[:] = ["maintenance"]
+
+    def count():
+        return rids().count("maintenance")
+
+    def due(n):
+        DUE[:] = [{"id": f"grease{n:02}", "name": "Grease", "every": 10,
+                   "used": 10}]
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake
+        try:
+            due(1)
+            f.jobs = [job("0001", "completed", ago=7200)]
+            await w.start()
+            check("due while the printer has long been without a print: at "
+                  "once", await wait_for(lambda: count() == 1, 3), SENT)
+            await f.begin("0002")
+            await wait_for(lambda: "started" in rids(), 8)
+            due(2)
+            await w.restart()
+            await asyncio.sleep(1.5)
+            check("due during a print, Pushraker restarted in it: not told",
+                  not count(), SENT)
+            f.ended("cancelled")
+            await f.update(state="cancelled")
+            await asyncio.sleep(2.)
+            await f.begin("0003")
+            await asyncio.sleep(3.5)
+            check("the next print began before the gap was over: not told",
+                  not count(), SENT)
+            f.ended("completed")
+            await f.update(state="complete")
+            end = time.time()
+            await asyncio.sleep(1.)
+            at = w.kept(".pushraker.json")[1]["print_end"]["at"]
+            comp.MAINT_GAP = 8.
+            await w.restart()
+            check("restarted within the gap: not told yet, and the end of "
+                  "the print is still the same", not count() and
+                  w.kept(".pushraker.json")[1]["print_end"]["at"] == at,
+                  (SENT, at))
+            ok = await wait_for(lambda: count(), 12)
+            took = time.time() - end
+            check("...told when the gap is over, counted from the print's "
+                  "end", ok and 8. <= took + .1 and took < 10.5, took)
+            await w.restart()
+            await asyncio.sleep(1.)
+            check("...once", not count(), SENT)
+        finally:
+            comp.MAINT_GAP, comp.MAINT_SETTLE, comp.MAINT_EVERY = was
+            del MORE[:], DUE[:], SENT[:]
+            await w.close()
+
+
+async def test_custom_once_per_print():
+    print("custom notifications once per print job, over a restart")
+    base = {"when": "printer.heater_bed.temperature > 50", "title": "x",
+            "contents": "x", "evaluate": "poll", "repeat_minutes": 0}
+    CUSTOM[:] = [dict(base, name="once", repeat="job"),
+                 dict(base, name="pauses", repeat="job_pause")]
+    both = ["custom_once", "custom_pauses"]
+    MORE[:] = both
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake
+
+        async def turns_true():
+            """What it reads isn't known at the first look, then is."""
+            del SENT[:]
+            w.c._custom_was.clear()
+            for bed in (20., 60.):
+                f.bed = bed
+                await w.c._custom_check()
+            await asyncio.sleep(.5)
+            return sorted(rids())
+        try:
+            f.bed = 20.
+            await w.start()
+            await f.begin("0001")
+            await told("started")
+            got = await turns_true()
+            check("sent in the print", got == both, SENT)
+            await w.restart()
+            got = await turns_true()
+            check("Pushraker restarted in the same print: not again",
+                  not got, SENT)
+            # Not known yet which print the printer has
+            w.c._custom_job.clear()
+            w.c._marks_due = True
+            got = await turns_true()
+            check("...nor before that print is read", not got and
+                  not w.c._custom_was, (SENT, w.c._custom_was))
+            w.c._marks_back()
+            await f.update(state="paused", total_duration=40)
+            await told("paused")
+            await f.update(state="printing", total_duration=90)
+            await wait_for(lambda: "resumed" in rids(), 8)
+            await asyncio.sleep(.3)
+            await w.restart()
+            got = await turns_true()
+            check("a pause, then a restart: only the one that may come "
+                  "again after a pause", got == ["custom_pauses"], SENT)
+            await w.restart()
+            got = await turns_true()
+            check("...once", not got, SENT)
+            f.ended("completed")
+            await f.update(state="complete")
+            await wait_for(lambda: "complete" in rids(), 8)
+            await wait_for(lambda: w.kept()[1]["told"] == "complete", 3)
+            await w.restart()
+            got = await turns_true()
+            check("restarted after the print: still that print job",
+                  not got, SENT)
+
+            async def next_print():
+                f.jobs.insert(0, dict(job("0002", "in_progress"),
+                                      start_time=time.time()))
+                f.ps = dict(f.ps, state="printing", print_duration=5,
+                            total_duration=5)
+            await w.restart(next_print)
+            got = await turns_true()
+            check("another print began while Pushraker restarted: sent",
+                  got == both, SENT)
+            # A record of an earlier version, and a damaged one
+            for new in ({}, {"sent": 5, "report": "x"}):
+                async def older():
+                    path, rec = w.kept()
+                    rec.pop("sent"), rec.pop("report")
+                    with open(path, "w") as fh:
+                        json.dump(dict(rec, **new), fh)
+                before = w.kept()[1]["id"]
+                await w.restart(older)
+                check(f"print.json {'with ' + str(new) if new else 'of an '
+                      'earlier version'}: the print is still followed",
+                      w.kept()[1]["id"] == before and w.c._job_active,
+                      w.kept()[1])
+        finally:
+            del MORE[:], CUSTOM[:], SENT[:]
+            await w.close()
+
+
+async def test_status_report():
+    print("the status report's interval, over a restart")
+    MORE[:] = ["status_report"]
+    OPTIONS["report_interval"] = 120.
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake
+
+        async def at(minutes, **ps):
+            await f.update(print_duration=minutes * 60.,
+                           total_duration=minutes * 60. + 60, **ps)
+            await asyncio.sleep(.4)
+            return rids().count("status_report")
+
+        def due():
+            return w.kept()[1]["report"]
+        try:
+            await w.start()
+            await f.begin("0001")
+            await told("started")
+            check("before the interval: nothing", not await at(100), SENT)
+            await w.restart()
+            check("restarted 20 minutes before a report is due: nothing yet",
+                  not await at(119), SENT)
+            check("...sent when it is due", await at(120.5) == 1, SENT)
+            await wait_for(lambda: due() == 240.5 * 60, 3)
+            await w.restart()
+            check("restarted right after it: not again",
+                  not await at(121) and not await at(240), SENT)
+
+            async def past_it():
+                f.ps = dict(f.ps, print_duration=250 * 60.,
+                            total_duration=251 * 60.)
+            await w.restart(past_it)
+            check("due while Pushraker restarted: sent when it is back, "
+                  "once", await at(250.2) == 1 and await at(251) == 1, SENT)
+            GATE[0] = asyncio.Event()
+            del SENT[:]
+            await at(371)
+            check("...stopped while the next one is on its way: not kept "
+                  "as sent", not SENT and due() == 370.2 * 60, due())
+            GATE[0] = None
+            await w.restart()
+            check("...sent when it is back", await at(372) == 1, SENT)
+
+            async def earlier_version():
+                path, rec = w.kept()
+                rec.pop("report")
+                with open(path, "w") as fh:
+                    json.dump(rec, fh)
+            await w.restart(earlier_version)
+            check("a print an earlier version followed: at the next "
+                  "multiple of the interval", not await at(479)
+                  and await at(480) == 1, SENT)
+        finally:
+            GATE[0] = None
+            del MORE[:], SENT[:]
+            OPTIONS.clear()
             await w.close()
 
 

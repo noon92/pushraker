@@ -3567,7 +3567,7 @@ msgstr ""
 
 #. The tooltip of the ? beside "Maintenance reminders". Maintenance due is the name of a notification, Done a button.
 msgctxt "gen.maint.tip"
-msgid "Your own list. When a job is due, Maintenance due is sent once, after the print. Done starts its count over."
+msgid "Your own list. When a job is due, Maintenance due is sent once, between prints. Done starts its count over."
 msgstr ""
 
 #. Read out by screen readers: the round ? button beside "Maintenance reminders".

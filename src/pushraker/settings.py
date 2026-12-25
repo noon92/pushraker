@@ -128,7 +128,7 @@ ROWS = [
     ("klipper_restart", "Firmware restarted", "🔄", False, "default", None,
      "printer", False),
     # The user's own list of jobs (General › Maintenance reminders), one of
-    # them due: told once, after the print
+    # them due: told once, between prints
     ("maintenance", "Maintenance due", "🔧", True, "default", None,
      "printer", False),
     # Moonraker's update manager, checked at update_times on update_days:

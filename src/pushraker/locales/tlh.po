@@ -4971,8 +4971,8 @@ msgstr "Qu'mey leHmeH QIn"
 # Machine translated.
 #, fuzzy
 msgctxt "gen.maint.tip"
-msgid "Your own list. When a job is due, Maintenance due is sent once, after the print. Done starts its count over."
-msgstr "tetlhlIj. Qu' poH paw, rIntaHvIS ghItlh wa'logh QIn ngeHlu'. rInta' DawIvDI' togh taghqa'lu'."
+msgid "Your own list. When a job is due, Maintenance due is sent once, between prints. Done starts its count over."
+msgstr "tetlhlIj. Qu' poH paw, ghItlhmey jojDaq wa'logh QIn ngeHlu'. rInta' DawIvDI' togh taghqa'lu'."
 
 #. Read out by screen readers: the round ? button beside "Maintenance reminders".
 # Machine translated.

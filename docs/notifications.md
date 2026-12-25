@@ -448,8 +448,11 @@ a picture.
 
 Sent when a job in the printer's list of
 [maintenance reminders](guide.md#maintenance-reminders) is due, with its count:
-"Grease the rails: 304 of 300 hours". If a print is running, the notification
-comes after it. Each job is told once: the next time is after you press **Done**
+"Grease the rails: 304 of 300 hours". The notification comes between prints: at
+least 10 minutes after a print has completed, failed or been cancelled. If the
+next print starts within those 10 minutes, the notification waits until the
+printer has been without a print for 10 minutes. If the printer has had no print
+for that long when a job becomes due, the notification is sent at once. Each job is told once: the next time is after you press **Done**
 beside the job and its hours have been printed again. With an empty list, nothing
 is sent. A destination whose [Do not disturb](guide.md#do-not-disturb)
 holds the notification back gets it once that time is over; the other
@@ -611,6 +614,13 @@ printer.
   firmware (Klipper) shut down in that time.
 - The layers and progress marks that a print passed in that time are
   not sent.
+- **Connection restored** is sent when the printer answers again, also
+  when Pushraker restarted after it sent "lost".
+- The interval of the **Status report** goes on over a restart of
+  Pushraker. A report that was due in that time is sent when Pushraker is
+  back.
+- A custom notification that is sent once per print job isn't sent again
+  in the same print.
 - Nothing is sent about a print that Pushraker never followed. An
   example is a printer that is added to Pushraker in the middle of a
   print, or with a failed print from the day before.

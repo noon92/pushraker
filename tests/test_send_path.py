@@ -505,6 +505,8 @@ async def test_maintenance_do_not_disturb():
     c._maint.total += 2 * 3600
     c._ready_once = True
     c._maint_look = False
+    pn.MAINT_GAP = 0.                   # (between prints: test_maintenance)
+    c._status["print_stats"]["state"] = "standby"
     c.history.own = True
     c.history.clear()
     first = await c._maint_check()

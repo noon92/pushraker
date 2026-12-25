@@ -12,6 +12,7 @@ standalone tests' fake Moonraker.
 """
 
 import asyncio
+import logging
 import os
 import sys
 import tempfile
@@ -197,6 +198,14 @@ async def streams(th):
             return r
         app.router._frozen = False
         app.router.add_get("/huge", huge)
+        logged = []
+
+        class Keep(logging.Handler):
+            def emit(self, record):
+                logged.append(record.getMessage())
+        keep = Keep()
+        app_log = logging.getLogger("tornado.application")
+        app_log.addHandler(keep)
         async with s.get(f"http://127.0.0.1:{srv.port}/huge") as r:
             async for chunk in r.content.iter_chunked(65536):
                 break                       # too big: left
@@ -207,6 +216,24 @@ async def streams(th):
                 break
         check("a download given up on stops: the rest is never sent",
               sent[0] < 20 * 1024 * 1024, f"{sent[0] // (1024 * 1024)} MB")
+        app_log.removeHandler(keep)
+        check("...without an error in the log", not logged, logged)
+        # The connection drops at that moment: nobody waits for the request
+        # any more, and Tornado logs the error it raised in its place
+        from tornado.http1connection import _ExceptionLoggingContext
+        app_log.addHandler(keep)
+        for what, error in (("a transfer that was left", th._Left()),
+                            ("any other error", ValueError("another"))):
+            logged.clear()
+            try:
+                with _ExceptionLoggingContext(app_log):
+                    raise error
+            except Exception:
+                app_log.error("Exception in callback", exc_info=True)
+            want = 2 if isinstance(error, ValueError) else 0
+            check(f"...{what}: {'logged' if want else 'not in the log'}",
+                  len(logged) == want, logged)
+        app_log.removeHandler(keep)
         async with s.get(f"http://127.0.0.1:{srv.port}/nothing") as r:
             st = r.status
         check("a 404's status, its body never read", st == 404, st)
