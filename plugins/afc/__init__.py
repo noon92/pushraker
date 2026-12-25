@@ -158,6 +158,38 @@ def mmu_units(status: Status, objects: Sequence[str]
             for u, slots in by_unit.items()]
 
 
+def tool_spools(status: Status, objects: Sequence[str]
+                ) -> List[Dict[str, Any]]:
+    """For Not enough filament and Spool running low: the Spoolman spool
+    behind each of the slicer's tools, as AFC has it now. A lane's map
+    (T1) is the tool it stands for, and its spool_id the spool on it
+    (None: no spool chosen). unit and slot are mmu_units' own. A tool
+    two lanes claim is left out: which spool it prints from isn't
+    known."""
+    load = (status.get(OBJECT) or {}).get("current_load") or None
+    out: Dict[int, Optional[Dict[str, Any]]] = {}
+    for obj in lanes(objects):
+        st = status.get(obj) or {}
+        m = re.fullmatch(r"T(\d+)", str(st.get("map") or "").strip())
+        if not m:
+            continue
+        tool, name = int(m.group(1)), short(obj)
+        if tool in out:
+            out[tool] = None
+            continue
+        try:
+            sid: Optional[int] = int(st.get("spool_id"))
+        except (TypeError, ValueError):
+            sid = None
+        out[tool] = {
+            "tool": tool, "spool_id": sid if sid and sid > 0 else None,
+            "extruder": str(st.get("extruder") or ""),
+            "unit": str(st.get("unit") or "AFC").split(":")[0],
+            "slot": name,
+            "active": load is not None and load in (obj, name)}
+    return [row for _tool, row in sorted(out.items()) if row]
+
+
 # AFC's error texts (AFC-Klipper-Add-On, Dec 2026) in plain words: the
 # failures a print can meet. Its diagrams (||==>--||) and HTML are left
 # out; anything else is AFC's own text, tidied.

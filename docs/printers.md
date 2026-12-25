@@ -43,7 +43,7 @@ and what to know about that printer:
 | Incoming webhooks | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | From G-code and macros | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ³ |
 | **Filament** | | | | | | | | |
-| Not enough filament, spool running low (Spoolman) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ |
+| Not enough filament, spool running low (Spoolman) | ✅ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ➖ |
 | Filament loaded / unloaded | ✅ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ➖ |
 | Switched to backup spool | ✅ | ➖ | ➖ | ✅ ⁴ | ➖ | ✅ ⁴ | ✅ ⁴ | ✅ ⁵ |
 | Spool in MMU ran out | ✅ ⁶ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
@@ -89,6 +89,7 @@ and what to know about that printer:
 ²⁰ Standalone, the button opens Pushraker's own [live view](printers/bambu-lab.md#camera-bridge), or an address of your own.  
 ²¹ For calibrations started from the printer's menu (Settings › Calibration): bed levelling, vibration compensation and motor noise.  
 ²² No chamber notifications are sent. On the X1, H2, X2D and P2S, a template can show the chamber temperature.  
-²³ The X1, H2, X2D and P2S need the [FFmpeg plugin](plugins.md#ffmpeg) and the printer's **LAN Mode Liveview** setting turned on.
+²³ The X1, H2, X2D and P2S need the [FFmpeg plugin](plugins.md#ffmpeg) and the printer's **LAN Mode Liveview** setting turned on.  
+²⁴ Needs a `[spoolman]` section in Moonraker's configuration. On a printer with one toolhead, the spool checked is Moonraker's active spool. With AFC or Happy Hare and the matching plugin, each lane's or gate's spool is checked. Not available on a printer with several toolheads and neither of the two: nothing says which spool is on which toolhead. See [Spoolman](notifications.md#spoolman) for when **Not enough filament** can't be sent.
 
 To install Pushraker, see [Installation](installation.md).
