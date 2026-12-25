@@ -1174,6 +1174,48 @@ async def test_jobs(bp, bambu, tmp):
                   rids(at) == ["complete"]
                   and "Print time" not in body(sent[at]), sent[at:])
 
+        # Pushraker restarts, and the print ends meanwhile
+        async def restarted(followed=True, **kw):
+            await asyncio.sleep(.3)
+            comp._print_keep()
+            kept = pn.whichprint.load(comp._print_path) if followed else None
+            c.jobs, c._state = [], ""
+            comp._job_active, comp._print = False, kept
+            comp._job_hist, comp._kept_due = "", True
+            n = len(sent)
+            await away(0, **kw)
+            await asyncio.sleep(.5)
+            return n
+        for name, err, rid in (("N", 0, "complete"),
+                               ("O", 0x03008009, "error"),
+                               ("P", 0x0300400C, "cancelled")):
+            await begin(name, 60)
+            over = dict(gcode_state="FAILED" if err else "FINISH",
+                        print_error=err, gcode_file="",
+                        mc_percent=60 if err else 100)
+            at = await restarted(**over)
+            check(f"ended ({rid}) while Pushraker restarted: told once, "
+                  "without a time", rids(at) == [rid]
+                  and "Ended while" in body(sent[at])
+                  and "Print time" not in body(sent[at]), sent[at:])
+            at = await restarted(**over)
+            check("...and not again at the next restart", rids(at) == [],
+                  sent[at:])
+            # (over, it goes by its project's name: a cloud print's file
+            # had another)
+            comp._print["file"] = name + ".3mf"
+            at = await restarted(**over)
+            check("...nor when it goes by another name", rids(at) == [],
+                  sent[at:])
+            at = await restarted(followed=False, **over)
+            check("...nor of a print that was never followed",
+                  rids(at) == [], sent[at:])
+        await begin("Q", 60)
+        at = await restarted(gcode_state="RUNNING", mc_percent=61)
+        await feed(.5, gcode_state="FINISH", mc_percent=100, gcode_file="")
+        check("still printing after the restart: its end is told once",
+              rids(at) == ["complete"], sent[at:])
+
         # A printer that has gone quiet
         await asyncio.sleep(.5)
         asked = []
