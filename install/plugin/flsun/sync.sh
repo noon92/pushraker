@@ -65,6 +65,32 @@ if state in ("printing", "paused"):
 elif state in ("standby", "complete", "cancelled", "error"):
     print("busy" if st["idle_timeout"]["state"] == "Printing" else "yes")'
 }
+# "yes" when a restart of Klipper loses nothing, as Pushraker itself asks
+# (macros.nothing_to_lose): no heater is on, no axis homed, no calibration
+# waiting to be saved. "" otherwise, or when Klipper doesn't say
+nothing_to_lose() {
+    case "$(query "/server/info" \
+        'import sys, json; print(json.load(sys.stdin)["result"]["klippy_state"])')" in
+        error|shutdown) echo yes; return ;;
+    esac
+    heaters=$(query "/printer/objects/query?toolhead=homed_axes&heaters=available_heaters&configfile=save_config_pending&manual_probe=is_active" '
+import sys, json, urllib.parse
+st = json.load(sys.stdin)["result"]["status"]
+names = st["heaters"]["available_heaters"]
+if st["toolhead"]["homed_axes"] == "" \
+        and st["configfile"]["save_config_pending"] is False \
+        and not (st.get("manual_probe") or {}).get("is_active"):
+    print("&".join(urllib.parse.quote(n) + "=target" for n in names) or "none")')
+    case "$heaters" in
+        "") ;;
+        none) echo yes ;;
+        *) query "/printer/objects/query?${heaters}" '
+import sys, json
+st = json.load(sys.stdin)["result"]["status"]
+if st and all(h["target"] == 0 for h in st.values()):
+    print("yes")' ;;
+    esac
+}
 # After an update, Moonraker restarts this service and then finishes its
 # own bookkeeping; restarting Moonraker before then would cut it off.
 wait_update_manager() {
@@ -76,8 +102,16 @@ wait_update_manager() {
     done
 }
 
+STAMP="${HOME_DIR}/printer_data/.pushraker_plugin_code"
 restart_moonraker=0
 restart_klipper=0
+# The macros' file deleted since Pushraker was set up here (as the file
+# that Remove macros leaves says to): it stays away, until install.sh runs
+klipper=()
+if [ $# -eq 0 ] && [ -e "$STAMP" ] &&
+        [ ! -e "${HOME_DIR}/printer_data/config/pushraker.cfg" ]; then
+    klipper=(--no-klipper)
+fi
 for arg in "$@"; do
     case "$arg" in
         --restart-moonraker) restart_moonraker=1 ;;
@@ -108,7 +142,7 @@ msg "Setting up pushraker"
 # macros (pushraker.cfg, included from printer.cfg). Only writes what
 # differs.
 out=$(cd "$HOME_DIR" && as_user env PYTHONPATH="$PKG" "$PY" -m pushraker install \
-    --name "$NAME" --site-packages "$PKG")
+    --name "$NAME" --site-packages "$PKG" "${klipper[@]}")
 echo "$out"
 if echo "$out" | grep -q '^Updated: .*\(components/\|moonraker\.conf\|\[pushraker\]\|push_notifications\)'; then
     restart_moonraker=1
@@ -127,7 +161,6 @@ if [ -d "${HOME_DIR}/moonraker/.git" ]; then
 fi
 # An update changes the code, but Moonraker only restarts this service; it
 # loads the new code when restarted.
-STAMP="${HOME_DIR}/printer_data/.pushraker_plugin_code"
 sum=$( (ls "$PKG"; find "${PKG}/pushraker" -type f -name '*.py' | sort | xargs cat) \
     | sha256sum | cut -d' ' -f1)
 if [ "$(cat "$STAMP" 2> /dev/null)" != "$sum" ]; then
@@ -167,6 +200,9 @@ printf '%s\n' "$sum" > "$STAMP"
 if [ "$restart_klipper" = 1 ]; then
     # Only when the printer says it does nothing
     idle=$(is_idle)
+    if [ "$idle" = yes ] && [ "$(nothing_to_lose)" != yes ]; then
+        idle="heated, homed or with a calibration to save"
+    fi
     case "$idle" in
         yes)
             msg "Restarting Klipper"

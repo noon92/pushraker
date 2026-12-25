@@ -373,6 +373,39 @@ def section_text(a: argparse.Namespace) -> str:
     return "\n".join(lines) + "\n"
 
 
+# Why the macros on the printer stay as they are (macros.left_alone)
+MACROS_STAY = {
+    "removed": "left as it is: the macros were removed on Pushraker's page, "
+               "where they can be added again.",
+    "edited": "left as it is: edited, or newer than this Pushraker's.",
+    "off": "left as it is: Keep macros up to date is off."}
+
+
+def macros_stay(p: dict, ours: str, before: bool) -> str:
+    """Why the printer's macros aren't written over ("": they are). before:
+    Pushraker was set up here already. Macros its owner edited are never
+    replaced. What was chosen on the page (Remove macros, Keep macros up to
+    date off) stays, unless Pushraker is new here or install.py was told
+    to add them (--klipper)."""
+    from . import macros as _macros
+    try:
+        with open(p["klipper_include"], encoding="utf-8",
+                  errors="surrogateescape") as f:
+            theirs = f.read()
+    except OSError:
+        return ""
+    asked = not before or bool(os.environ.get("PUSHRAKER_INSTALLER"))
+    keep_up = True
+    if not asked:
+        try:
+            keep_up = bool(not p["store"].exists()
+                           or p["store"].now().get("macros_update", True))
+        except OSError:
+            pass
+    why = _macros.left_alone(theirs, ours, keep_up)
+    return "" if asked and why == "removed" else why
+
+
 def cmd_install(a: argparse.Namespace) -> int:
     p = places(a)
     changed = []
@@ -386,6 +419,10 @@ def cmd_install(a: argparse.Namespace) -> int:
               f"{os.path.dirname(p['shim'])} (--moonraker-dir, "
               f"--components-dir)")
         return 1
+    # Set up already: an update, or the FLSUN T1's look at each boot
+    before = os.path.isfile(p["shim"]) or any(
+        is_header(ln, SECTION) for ln in read_lines(
+            p["moonraker_include"] or p["moonraker_conf"]))
     if write(p["shim"], SHIM.format(paths=list(a.site_packages)),
              owner=a.owner):
         changed.append(p["shim"])
@@ -413,7 +450,10 @@ def cmd_install(a: argparse.Namespace) -> int:
     if not a.no_klipper:
         with open(macro_file()) as f:
             macros = f.read()
-        if write(p["klipper_include"], macros, owner=a.owner):
+        why = macros_stay(p, macros, before)
+        if why in MACROS_STAY:
+            print(f"{p['klipper_include']}: {MACROS_STAY[why]}")
+        if not why and write(p["klipper_include"], macros, owner=a.owner):
             changed.append(p["klipper_include"])
         if not a.klipper_include_dir:
             if not any(is_header(ln, f"include {KLIPPER_INCLUDE_AS}")

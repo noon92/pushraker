@@ -102,6 +102,33 @@ def _loads(line: str) -> bool:
         MACRO_FILE, re.sub(r"^\./", "", m.group(1).strip()))
 
 
+def left_alone(text: str, ours: str, keep_up: bool = True) -> str:
+    """Why the macros on a printer (text) aren't replaced with this
+    version's (ours) when Pushraker is set up again over them: "current",
+    "removed" (Remove macros), "edited" (or newer), or "off" (an older
+    version, with Keep macros up to date off). "": they are replaced."""
+    if is_stub(text):
+        return "removed"
+    if _body(text) == _body(ours):
+        return "current"
+    if hashlib.sha256(_body(text).encode(
+            "utf-8", "surrogateescape")).hexdigest() not in KNOWN:
+        return "edited"
+    return "" if keep_up else "off"
+
+
+def forget(printer: str) -> None:
+    """A printer removed: its notes in macros.json
+    (component._macros_note)."""
+    reg = extensions.REGISTRY
+    with reg._lock:
+        have = reg._read_json("macros.json", {})
+        left = {k: v for k, v in have.items() if k not in (
+            printer, f"{printer}:failed", f"{printer}:kept")}
+        if left != have:
+            reg._write_json("macros.json", left)
+
+
 def is_stub(text: Optional[str]) -> bool:
     return (text or "").startswith(STUB_HEAD)
 

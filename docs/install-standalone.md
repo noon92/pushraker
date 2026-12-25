@@ -84,7 +84,8 @@ python3 -m venv ~/pushraker-env && \
 - **To update,** press **Update** in Pushraker under **Pushraker ›
   About**. You can also run
   `~/pushraker-env/bin/pip install --upgrade "pushraker[standalone]"`,
-  then restart Pushraker.
+  then restart Pushraker. If you press **Update** and the new version
+  can't start, Pushraker goes back to the version you had.
 
 ## Adding your printers
 

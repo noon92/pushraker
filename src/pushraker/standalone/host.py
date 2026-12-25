@@ -294,8 +294,11 @@ class Printer:
         self.host = host
         self.conf = conf
         self.id = conf["id"]
-        mr = connector(conf.get("connector") or conf.get("connection")
-                         or CONNECTOR)
+        kind = str(conf.get("connector") or conf.get("connection")
+                   or CONNECTOR)
+        # (on the event loop: the one that is here, also an earlier
+        # version. A newer one is ensure_connector's to download)
+        mr = extensions.REGISTRY.module(kind) or connector(kind)
         self.client = mr.MoonrakerClient(
             conf["url"], conf.get("api_key", ""), host.session,
             conf.get("username", ""), conf.get("password", ""),
@@ -892,6 +895,9 @@ class Host:
         self.save()
         await asyncio.get_event_loop().run_in_executor(
             lowprio.POOL, extensions.REGISTRY.hardware_new, pid, None)
+        # (a printer added later under this name gets the same id)
+        await asyncio.get_event_loop().run_in_executor(
+            lowprio.POOL, macros.forget, pid)
         folder = os.path.join(self.data_dir, "printers", pid)
         if os.path.isdir(folder):
             shutil.rmtree(folder, ignore_errors=True)
@@ -961,12 +967,23 @@ class Host:
         p.conf["added"] = sorted(added)
         self.save()
 
+    @staticmethod
+    def _settings_of(p: Printer) -> Dict[str, Any]:
+        """A printer's settings, from its file while it hasn't connected
+        since Pushraker started (none are loaded before that)."""
+        if p.component.settings:
+            return dict(p.component.settings)
+        try:
+            return p.component.store.now() if p.component.store else {}
+        except OSError:
+            return {}
+
     def added_to(self, p: Printer) -> List[Dict[str, str]]:
         """What pushraker put on this printer, by its own records: the
         macros added from here, the Mainsail sidebar link when the
         printer's settings show it, the HelixScreen plugin it added."""
         added = set(p.conf.get("added") or [])
-        s = p.component.settings or {}
+        s = self._settings_of(p)
         out = []
         if "macros" in added:
             out.append({"id": "macros",
@@ -1768,12 +1785,8 @@ class Host:
             # (also the ones in the file that couldn't be loaded)
             shared.save([], forget=True)
             self._dests_gone(gone)
-            for p in list(self.printers.values()):
-                s = p.component.settings or {}
-                if s.get("destinations") or s.get("enabled"):
-                    await p.component._save(
-                        lambda now: {} if now.get("destinations")
-                        else {"enabled": False}, own_only=True)
+            # (by their files: one that hasn't connected yet too)
+            await self._off_without_dests()
             from ..component import drop_copies
             for st in [shared] + [p.component.store
                                   for p in self.printers.values()]:
@@ -2222,19 +2235,21 @@ class Host:
 
     async def _diag_notify(self, info: Optional[Dict[str, Any]]) -> None:
         """Diagnostics ready, sent once for the install (by the first
-        printer whose Pushraker is running: system notifications go
-        through a printer's)."""
+        printer that sends it: system notifications go through a
+        printer's)."""
         for p in sorted(self.printers.values(),
                         key=lambda x: x.display_name().lower()):
             comp = getattr(p, "component", None)
             if comp is None:
                 continue
             try:
-                await comp.diagnostics_ready(info, (info or {}).get("url")
-                                             or "")
+                # (one with its notifications off, or not connected since
+                # Pushraker started, doesn't send it: the next one does)
+                if await comp.diagnostics_ready(
+                        info, (info or {}).get("url") or ""):
+                    return
             except Exception as e:
                 log.info("[pushraker] diagnostics ready: %s", e)
-            return
 
     async def h_diagnostics_info(self, request: web.Request
                                  ) -> web.Response:
@@ -3525,6 +3540,13 @@ class Host:
             out.append(item)
         return out
 
+    @staticmethod
+    def _ts_part(failed: List[Tuple[str, Exception]]) -> web.Response:
+        """The site number is changed, but not for these printers."""
+        return web.json_response({"error": {"message": i18n.t(
+            "srv.host.ts.part", printers=", ".join(n for n, _e in failed),
+            error=failed[0][1])}}, status=502)
+
     async def h_tailscale(self, request: web.Request) -> web.Response:
         """GET: Tailscale on this computer (when its socket is reachable),
         the site number, and each printer's route and name, with the
@@ -3554,26 +3576,32 @@ class Host:
                     "srv.host.ts.site", max=tailscale.SITE_MAX)}}, status=400)
             # The earlier site numbers: their routes are dropped too
             old = self.ts_site()
+            sites = [int(x) for x in self.conf.get("tailscale_old_sites")
+                     or [] if str(x).isdigit() and int(x) != n]
             if old != n:
-                # The printers whose remote access is on its Tailscale name:
-                # on the new one (their links open nothing on the old)
-                try:
-                    for pr in list(self.printers.values()):
-                        cur = str((pr.component.settings or {}).get(
-                            "remote_host") or "")
-                        new = re.sub(rf"-via-{old}(?=\.|$)", f"-via-{n}", cur)
-                        if new != cur:
-                            await pr.component._ep_config(Request("POST", {
-                                "remote_host": new}))
-                except Exception as e:
-                    return web.json_response({"error": {"message": str(e)}},
-                                             status=502)
-                sites = [int(x) for x in self.conf.get("tailscale_old_sites")
-                         or [] if str(x).isdigit() and int(x) != n]
-                self.conf["tailscale_old_sites"] = list(dict.fromkeys(
-                    sites + [old]))[-20:]
+                sites = list(dict.fromkeys(sites + [old]))[-20:]
+                self.conf["tailscale_old_sites"] = sites
             self.conf["tailscale_site"] = n
             self.save()
+
+            def moved(m: Any) -> str:
+                return f"-via-{n}" if int(m.group(1)) in sites \
+                    else str(m.group(0))
+            # The printers whose remote access is on its Tailscale name:
+            # on the new one (their links open nothing on the old). Also
+            # one an earlier change couldn't be saved for
+            failed: List[Tuple[str, Exception]] = []
+            for pr in list(self.printers.values()):
+                cur = str(self._settings_of(pr).get("remote_host") or "")
+                new = re.sub(r"-via-(\d+)(?=\.|$)", moved, cur)
+                if new != cur:
+                    try:
+                        await pr.component._ep_config(Request("POST", {
+                            "remote_host": new}))
+                    except Exception as e:
+                        failed.append((pr.display_name(), e))
+            if failed:
+                return self._ts_part(failed)
         elif action == "choose":
             self.conf["tailscale_ids"] = [str(x) for x in body.get("ids")
                                           or [] if str(x) in self.printers]
@@ -3583,22 +3611,28 @@ class Host:
             # as when it's changed), every printer ticked, and a
             # printer's remote access on its Tailscale name back on its
             # own address
-            old = self.ts_site()
+            old, failed = self.ts_site(), []
             for p in await self._ts_printers(old):
                 pr = self.printers.get(p["id"])
-                cur = str((pr.component.settings or {}).get("remote_host")
+                cur = str(self._settings_of(pr).get("remote_host")
                           or "") if pr is not None else ""
                 if cur and (cur == p.get("via") or cur.endswith(".ts.net")
                             or "-via-" in cur):
-                    await pr.component._ep_config(Request("POST", {
-                        "remote_host": p.get("ip") or scan.address_of(
-                            pr.conf["url"]).split(":")[0]}))
+                    try:
+                        await pr.component._ep_config(Request("POST", {
+                            "remote_host": p.get("ip") or scan.address_of(
+                                pr.conf["url"]).split(":")[0]}))
+                    except Exception as e:
+                        failed.append((p["name"], e))
             self.conf["tailscale_old_sites"] = list(dict.fromkeys(
                 [int(x) for x in self.conf.get("tailscale_old_sites") or []
                  if str(x).isdigit()] + [old]))[-20:]
             self.conf.pop("tailscale_site", None)
             self.conf.pop("tailscale_ids", None)
             self.save()
+            self.ts_site()
+            if failed:
+                return self._ts_part(failed)
         site = self.ts_site()
         printers = await self._ts_printers(site)
         if action == "test":
@@ -3725,7 +3759,7 @@ class Host:
                 "message": i18n.t("srv.host.update.running")}}, status=409)
         self._updating = True
         try:
-            await selfupdate.pip_install(new)
+            await selfupdate.pip_install(new, standalone=True)
         except Exception as e:
             self._updating = False
             return web.json_response({"error": {"message": str(e)}},
