@@ -166,6 +166,26 @@ async def test_two_steps():
           (a, b, problem))
 
 
+async def test_custom_names():
+    print("Custom notifications named door and door_email")
+    c = await install({"enabled": True, "destinations": [
+        dict(PHONE), {"id": "d2", "type": "email", "name": "Mail",
+                      "email_host": "smtp.example.com",
+                      "email_from": "a@example.com",
+                      "email_to": "b@example.com"},
+        {"id": "d3", "type": "webhook", "name": "Hook",
+         "webhook_url": "https://hook.example.com/x"}],
+        "custom": [{"name": "door", "when": "0", "to": ["d2", "d3"]},
+                   {"name": "door_email", "when": "0", "to": ["d1"]},
+                   {"name": "door_webhook", "when": "0", "to": ["d1"]},
+                   {"name": "door_names", "when": "0", "to": ["d1"]}]})
+    got = {r: [d.name for d in c.rows[r][1]] for r in c.rows
+           if r.startswith("custom_")}
+    check("each goes to its own destinations", got == {
+        "custom_door": ["Mail", "Hook"], "custom_door_email": ["Phone"],
+        "custom_door_webhook": ["Phone"], "custom_door_names": ["Phone"]},
+        got)
+
 
 
 
@@ -177,6 +197,7 @@ async def main():
         await test_mute_codes()
         await test_dnd()
         await test_two_steps()
+        await test_custom_names()
     finally:
         shutil.rmtree(tp.WORK, ignore_errors=True)
 

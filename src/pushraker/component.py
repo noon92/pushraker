@@ -2182,11 +2182,13 @@ class PushNotifications:
             # Each destination a line of its own ("<image>, <url>"); its
             # name on the same line of <key>_names
             for key, email, value, dname in (
-                    (k, e, line, (str(opts.get(f"{k}_names") or "")
+                    (k, e, line, (str(opts.get(cfgmod.option_key(k, "names"))
+                                       or "")
                                   .split("\n") + [""] * 99)[i])
                     for k, e in (
-                        (rid, False), (f"{rid}_email", True),
-                        (f"{rid}_webhook", False))
+                        (rid, False),
+                        (cfgmod.option_key(rid, "email"), True),
+                        (cfgmod.option_key(rid, "webhook"), False))
                     for i, line in enumerate(
                         (opts.get(k) or "").split("\n"))):
                 if not value:
@@ -3784,7 +3786,8 @@ class PushNotifications:
             for key, value in opts.items():
                 if "," not in value or not value.split(",", 1)[1].strip():
                     continue
-                if key in ROW_IDS or key.endswith(("_email", "_webhook")) \
+                if key in ROW_IDS or key.endswith((
+                        "_email", "_webhook", ".email", ".webhook")) \
                         or key.startswith(("macro_", "custom_")):
                     if all(apprise.Apprise().add(
                             line.split(",", 1)[1].strip())
@@ -3792,9 +3795,9 @@ class PushNotifications:
                         continue
                     raise cfgmod.ConfigError(i18n.t(
                         "srv.cmp.save.address_email"
-                        if key.endswith("_email")
+                        if key.endswith(("_email", ".email"))
                         else "srv.cmp.save.address_webhook"
-                        if key.endswith("_webhook")
+                        if key.endswith(("_webhook", ".webhook"))
                         else "srv.cmp.save.address_push"))
         try:
             live = self._put(s, own_only, check)
