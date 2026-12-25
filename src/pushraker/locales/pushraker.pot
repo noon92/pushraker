@@ -682,6 +682,16 @@ msgctxt "stock.js1.progress.percent"
 msgid "Percent"
 msgstr ""
 
+#. Stock notifications, Progress: a checkbox: on Discord and Telegram, one message for the whole print whose text and picture change, in place of a new one at each percentage.
+msgctxt "stock.js1.progress.update"
+msgid "One message that updates itself (Discord, Telegram)"
+msgstr ""
+
+#. Stock notifications, Progress: the ? beside "One message that updates itself (Discord, Telegram)".
+msgctxt "stock.js1.progress.update_tip"
+msgid "Every 5 minutes, without a sound. Other destinations get the percentages."
+msgstr ""
+
 #. Stock notifications: how often the status report is sent. {minutes}: a box with a number.
 msgctxt "stock.js1.report_every"
 msgid "Every {minutes} minutes of print time (a pause stops the clock)"
@@ -14584,6 +14594,16 @@ msgstr ""
 #. On the status card of a Discord notification: the printer's state.
 msgctxt "srv.cmp.card.paused"
 msgid "Paused"
+msgstr ""
+
+#. Title of the Progress message that updates itself, once an error stopped the print. {name} is the printer's name.
+msgctxt "srv.cmp.progress.error"
+msgid "❌ {name} stopped by an error"
+msgstr ""
+
+#. Title of the Progress message that updates itself, once the print is over and it isn't known how it ended. {name} is the printer's name.
+msgctxt "srv.cmp.progress.ended"
+msgid "⏹️ {name} print ended"
 msgstr ""
 
 #. On the status card of a Discord notification: the printer's state: the print is.

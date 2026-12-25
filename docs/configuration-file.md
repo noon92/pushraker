@@ -124,6 +124,7 @@ name: U1
 # complete_objects: each
 # progress_marks: 25,50,75     # the Progress row's ticked marks (its three slots, named 25, 50, 75)
 # progress_values: 25,50,75    # each slot's percentage, 1 to 99
+# progress_update: false       # Progress on Discord and Telegram: one message that updates itself, in place of one at each percentage: true | false
 # time_left:                   # time-left method; empty for the printer's default
 # console: all                 # Klipper console lines about sends: all | failures | none
 # mainsail_link: hidden        # "Push notifications" in Mainsail's sidebar: shown | hidden

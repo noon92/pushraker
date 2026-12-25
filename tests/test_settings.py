@@ -2491,6 +2491,7 @@ def everything_set():
         "external_gcode": False, "history_enabled": False,
         "picture_light": True, "macros_update": False,
         "progress_marks": "25,75", "progress_values": "26,51,76",
+        "progress_update": True,
         "time_left": "slicer_first_layer", "mainsail_link": "shown",
         "driver_temp": 99, "bed_cool_temp": 33, "reconnect_minutes": 7,
         "countdown": 9, "upcoming_pause_layers": 5, "report_interval": 45,

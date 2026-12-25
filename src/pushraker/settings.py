@@ -327,7 +327,7 @@ def with_topic(url: str, topic: str) -> Optional[str]:
 TITLE_MAX = 1000          # the template, not the title it writes
 CONTENTS_MAX = 5000
 # The component's names for a row's notifications, to their templates
-OPTION_KEYS = dict({f"progress_{m}": "progress" for m in (25, 50, 75)},
+OPTION_KEYS = dict({f"progress_{m}": "progress" for m in (25, 50, 75, "live")},
                    **{f"macro_{p}": "macro" for p in
                       ("min", "low", "default", "high", "max")})
 ROW = {r[0]: r for r in ROWS}
@@ -655,7 +655,7 @@ INT_FIELDS = ("layers_complete", "filament_low_percent",
               "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity",
               "reconnect_minutes", "countdown")
 BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode",
-               "picture_light", "macros_update",
+               "picture_light", "macros_update", "progress_update",
                "history_enabled")
 # Destinations: where notifications go, each its own section
 # ([pushraker destination <id>]): a push service, an email account or a
@@ -930,6 +930,9 @@ def _defaults(name: str) -> Dict[str, Any]:
         # The Progress row's three percentages, one per mark slot (the
         # slots keep their names 25, 50, 75: progress_marks ticks them)
         "progress_values": "25,50,75",
+        # The Progress row on Discord and Telegram: one message that is
+        # updated (component.LIVE_ROW), in place of one at each mark
+        "progress_update": False,
         # Time-left method (component.TIME_METHODS and the printer's own);
         # "" for the printer's default
         "time_left": "",
@@ -3991,6 +3994,12 @@ def progress_values(s: Dict[str, Any]) -> Dict[int, int]:
     return dict(zip(PROGRESS_MARKS, PROGRESS_MARKS))
 
 
+# The destinations whose Progress can be one message that is updated
+UPDATE_PROVIDERS = ("telegram", "discord", "discord_dm")
+# ...and the component's row for it
+PROGRESS_LIVE = "progress_live"
+
+
 def progress_marks(s: Dict[str, Any]) -> List[int]:
     return [m for m in PROGRESS_MARKS if str(m) in s["progress_marks"].split(",")]
 
@@ -5043,7 +5052,7 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                "filament_change_events", "complete_objects",
                "filament_low_percent", "filament_low_grams",
                "filament_unknown", "progress_marks", "progress_values",
-               "driver_temp", "bed_cool_temp", "reconnect_minutes",
+               "progress_update", "driver_temp", "bed_cool_temp", "reconnect_minutes",
                "upcoming_pause_layers",
                "report_interval", "dryer_humidity", "update_times",
                "update_days", "update_notify", "update_ignore"), ()),
@@ -5907,7 +5916,7 @@ NOTIFICATION_FORMAT = 1
 ROW_OPTIONS: Dict[str, Tuple[str, ...]] = {
     "first_layer": ("layers_complete", "first_layer_objects"),
     "complete": ("complete_objects",),
-    "progress": ("progress_marks", "progress_values"),
+    "progress": ("progress_marks", "progress_values", "progress_update"),
     "status_report": ("report_interval",),
     "bed_cooled": ("bed_cool_temp",),
     "reconnected": ("reconnect_minutes",),
@@ -6461,12 +6470,24 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         kind = image_kind(s, rid, env)
         to[:] = row_to(s, s["rows"][rid], rid)
         if rid == "progress":
-            # The component has a row per mark
+            # The component has a row per mark, and one for the message
+            # that is updated: a destination is in one or the other
+            live = [v for v in pv if s["progress_update"]
+                    and v["provider"] in UPDATE_PROVIDERS]
+            others = [v for v in pv if v not in live]
+            if rid in push_on and _views_to(live, to):
+                prio = s["rows"][rid]["priority"]
+                cur[0] = (live, ev, wv)
+                put(PROGRESS_LIVE, push(rid, prio, kind), live)
+                for pr in PRIORITIES:
+                    if pr != prio:
+                        out[f"{PROGRESS_LIVE}@{pr}"] = push_urls(rid, pr)
+            cur[0] = (others, ev, wv)
             for m in progress_marks(s):
                 name = PROGRESS_ROWS[m]
                 if rid in push_on:
                     prio = s["rows"][rid]["priority"]
-                    put(name, push(rid, prio, kind), pv)
+                    put(name, push(rid, prio, kind), others)
                     for pr in PRIORITIES:
                         if pr != prio:
                             out[f"{name}@{pr}"] = push_urls(rid, pr)

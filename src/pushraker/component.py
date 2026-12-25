@@ -115,6 +115,12 @@ except Exception as e:
     logging.warning("[pushraker] Discord unavailable: %s", e)
     discord = None  # type: ignore
 
+try:
+    from . import progressmsg
+except Exception as e:
+    logging.warning("[pushraker] Progress can't update itself: %s", e)
+    progressmsg = None  # type: ignore
+
 from . import compat
 from . import diagsend
 from . import i18n
@@ -168,7 +174,7 @@ OLD_REMOTE_METHOD = "push_notification"
 MILESTONES = (25, 50, 75)
 ROW_IDS = (
     "started", "preprint_done", "layer_started", "first_layer", "progress_25", "progress_50", "progress_75",
-    "status_report",
+    "progress_live", "status_report",
     "paused", "file_pause", "upcoming_pause", "resumed", "object_complete",
     "complete", "cancelled", "bed_cooled",
     "calibration",
@@ -182,6 +188,20 @@ ROW_IDS = (
     "updates", "pushraker_update", "pushraker_hardware",
     "pushraker_diagnostics",
 )
+# Progress as one message that is updated (_onemsg_*): a row of its own, for
+# the destinations that can. Its own steady pace, in seconds: a fortieth of
+# what the services allow, and one camera picture each time. Where the light
+# goes on for a picture, a new one only every LIVE_LIT
+LIVE_ROW = "progress_live"
+LIVE_EVERY = 300.
+LIVE_LIT = 1800.
+LIVE_ENDS = ("complete", "cancelled", "error")
+# The end state that didn't get through: again after these seconds
+LIVE_END_RETRY = (60., 300., 1800., 7200.)
+# A print's record on disk is no use after this long; and how far a print's
+# own clock may be off when it is told from the one before
+LIVE_KEPT = 7 * 86400.
+LIVE_SLACK = 120.
 SPOOLMAN_ROWS = ("filament_short", "filament_low", "spool_switch")
 DATA_QUERY_TIMEOUT = 5.
 # Time-left methods, id -> (label, help); see _left_seconds
@@ -1396,6 +1416,7 @@ class Destination(NamedTuple):
     ap: apprise.Apprise
     email: bool
     name: str = ""           # the destination's name (a template picks by it)
+    url: str = ""            # its address (progressmsg.py)
 
 
 def has_internet(timeout: float = 3.) -> bool:
@@ -1498,6 +1519,9 @@ class PushNotifications:
         # printer_data/config, also when moonraker.conf lives elsewhere
         config_dir = compat.config_dir(app_args, data_path)
         self._low_path = os.path.join(data_path, ".pushraker.json")
+        # The Progress messages that update themselves (_onemsg_load)
+        self._onemsg_path = os.path.join(data_path, "pushraker",
+                                       "progress.json")
         # The light's state from before a picture, while it is on for one
         self._light_path = os.path.join(data_path, "pushraker",
                                         "light.json")
@@ -1983,7 +2007,7 @@ class PushNotifications:
                            "jsons": "webhook"}.get(
                     channel, channel)
                 image = image or kind
-                dests.append(Destination(channel, ap, email, dname))
+                dests.append(Destination(channel, ap, email, dname, url))
                 if key == rid:
                     push_base[rid] = "\n".join(
                         x for x in (push_base.get(rid), url) if x)
@@ -2223,6 +2247,17 @@ class PushNotifications:
         self._bad_webcams: Set[str] = set()
         # Each notification's last send, for its "at most one every"
         self._last_sent: Dict[str, float] = {}
+        # Progress as one message that is updated: each print's record, when
+        # the next update is due, when the next picture that needs the light
+        # is, the places that asked to wait, those a failure was said of
+        self._onemsgs: List[Dict[str, Any]] = []
+        self._onemsg_read = False
+        self._onemsg_saved: Optional[str] = None
+        self._onemsg_file: Optional[asyncio.Lock] = None
+        self._onemsg_due = 0.
+        self._onemsg_lit = 0.
+        self._onemsg_wait: Dict[str, float] = {}
+        self._onemsg_failed: Set[str] = set()
         self._bed_watching = False
         # The printer's web pages (pushraker.discover.web_pages), for the
         # page's UI link "Fill in"; found at Klippy ready
@@ -8700,7 +8735,7 @@ class PushNotifications:
                                               SEND_READ_TIMEOUT)
                 srv.socket_connect_timeout = max(
                     srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
-            swap[id(d)] = Destination(d.channel, ap, d.email, d.name)
+            swap[id(d)] = Destination(d.channel, ap, d.email, d.name, u)
         return [swap.get(id(d), d) for d in dests]
 
     @staticmethod
@@ -9430,6 +9465,452 @@ class PushNotifications:
         return at.strftime("%H:%M") if days == 0 else \
             f"+{days}d {at.strftime('%H:%M')}"
 
+    # ---- the Progress message that updates itself -----------------------
+    # (progress_update, Discord and Telegram: progressmsg.py). One record
+    # for each print, on disk too: {"file", "at" (when it began here),
+    # "pct", "topic" (Telegram's, if it has one of its own), "end" ("", or how it ended), "ended", "total" (seconds), "sent":
+    # {place (progressmsg.key): {"id", "file", "name", "pic"}}}; a place
+    # that is over with for this print has "over" (why) in place of an id.
+    # None of it takes a turn in the send order: an update that fails is
+    # left out, and the next one says it all.
+
+    def _onemsg_load(self) -> None:
+        """The records from before a restart (once)."""
+        if self._onemsg_read:
+            return
+        self._onemsg_read = True
+        try:
+            with open(self._onemsg_path, encoding="utf-8") as f:
+                got = json.load(f)
+            for rec in got.get("prints") or []:
+                if isinstance(rec, dict) and isinstance(
+                        rec.get("sent"), dict) and "file" in rec and \
+                        time.time() - float(rec.get("ended") or rec["at"]) \
+                        < LIVE_KEPT:
+                    self._onemsgs.append(dict(rec, back=True))
+        except FileNotFoundError:
+            pass
+        except Exception as e:
+            logging.warning("[pushraker] progress messages from before: %s",
+                            i18n.in_english(e))
+
+    async def _onemsg_save(self) -> None:
+        keep = [{k: v for k, v in rec.items() if k in (
+            "file", "at", "end", "ended", "total", "topic", "pct", "done",
+            "sent")}
+            for rec in self._onemsgs if rec["sent"]]
+        text = json.dumps({"prints": keep})
+        if text == self._onemsg_saved or (
+                not keep and self._onemsg_saved is None
+                and not os.path.exists(self._onemsg_path)):
+            return
+        self._onemsg_saved = text
+
+        def write() -> None:
+            tmp = self._onemsg_path + ".tmp"
+            os.makedirs(os.path.dirname(tmp), exist_ok=True)
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(text)
+            os.replace(tmp, self._onemsg_path)
+        try:
+            if self._onemsg_file is None:
+                self._onemsg_file = asyncio.Lock()
+            async with self._onemsg_file:
+                await self.eventloop.run_in_thread(write)
+        except OSError as e:
+            logging.warning("[pushraker] can't save %s: %s",
+                            self._onemsg_path, i18n.in_english(e))
+
+    def _onemsg_now(self) -> Optional[Dict[str, Any]]:
+        """The running print's record."""
+        return next((r for r in reversed(self._onemsgs) if not r["end"]), None)
+
+    def _onemsg_begin(self, filename: str, recovered: bool = False) -> None:
+        """A print began (recovered: after a power loss, the same one goes
+        on, and its message with it)."""
+        self._onemsg_load()
+        was = next((r for r in reversed(self._onemsgs)
+                    if r["file"] == filename), None) if recovered else None
+        for rec in list(self._onemsgs):
+            if rec is not was and rec.get("done"):
+                self._onemsgs.remove(rec)
+            elif rec is not was and not rec["end"]:
+                self._onemsg_end("ended", None, rec)
+        if was is None:
+            was = {"file": filename, "at": time.time(), "sent": {}}
+            self._onemsgs.append(was)
+        was.update(end="", back=False, done=False)
+        self._onemsg_due = 0.
+
+    def _onemsg_settle(self, ps: Dict[str, Any]) -> None:
+        """Klipper is ready: the record from before a restart (or a lost
+        connection) goes on with its print, or is brought to its end."""
+        self._onemsg_load()
+        rec = self._onemsg_now()
+        filename = str(ps.get("filename") or "")
+        if ps.get("state") in ("printing", "paused"):
+            if rec is not None and rec["file"] == filename:
+                # The same file again isn't the same print: this one has
+                # run for less time than the message has been there, and
+                # isn't as far. (The time alone doesn't tell: a Bambu Lab
+                # printer's is counted from when Pushraker joined)
+                ran = float(ps.get("total_duration") or 0.)
+                if not rec.get("back") or \
+                        ran + LIVE_SLACK >= time.time() - rec["at"] or \
+                        self._progress() * 100. >= rec.get("pct", 0):
+                    rec["back"] = False
+                    self._onemsg_due = 0.
+                    rec = None
+                    filename = ""
+            if filename:
+                self._onemsg_begin(filename)
+        elif rec is not None:
+            state = str(ps.get("state"))
+            self._onemsg_end(state if rec["file"] == filename and state in
+                           LIVE_ENDS else "ended", ps, rec)
+        for rec in self._onemsgs:
+            # An end that hadn't got through before the restart
+            if rec["end"] and rec.pop("back", False) and \
+                    not rec.get("done"):
+                self._spawn(self._onemsg_finish(rec))
+
+    def _onemsg_tick(self) -> None:
+        """At each status update: time for the next one? (Nothing runs
+        while the printer says nothing: what's there stays.)"""
+        if time.monotonic() < self._onemsg_due or LIVE_ROW not in self.rows \
+                or progressmsg is None \
+                or self._ps_state() not in ("printing", "paused"):
+            return
+        rec = self._onemsg_now()
+        if rec is None:
+            return
+        if not rec["sent"]:
+            # The first one: once it is printing (Print started has said
+            # that it is about to)
+            info = self._status["print_stats"].get("info") or {}
+            if self._ps_state() != "printing" or not (
+                    int(info.get("current_layer") or 0) >= 1
+                    or self._progress() >= .01):
+                return
+        try:
+            limit = int(self._template("progress").get("limit") or 0)
+        except (TypeError, ValueError):
+            limit = 0
+        self._onemsg_due = time.monotonic() + max(LIVE_EVERY, limit * 60.)
+        self._spawn(self._onemsg_update(rec))
+
+    def _onemsg_changed(self, paused: bool) -> None:
+        """Paused or resumed: said at once (the text only)."""
+        rec = self._onemsg_now()
+        if rec is not None and rec["sent"] and LIVE_ROW in self.rows:
+            self._spawn(self._onemsg_update(rec, False, paused))
+
+    def _onemsg_lock(self, rec: Dict[str, Any]) -> asyncio.Lock:
+        """One update of a message at a time, in their order."""
+        lock = rec.get("lock")
+        if lock is None:
+            lock = rec["lock"] = asyncio.Lock()
+        return lock
+
+    async def _onemsg_update(self, rec: Dict[str, Any],
+                           picture: bool = True,
+                           paused: Optional[bool] = None) -> None:
+        """paused: what the printer just said (None: its state)."""
+        lock = self._onemsg_lock(rec)
+        if picture and lock.locked():
+            return              # (one is on its way still)
+        async with lock:
+            if not rec["end"] and not self._closed:
+                await self._onemsg_update_run(rec, picture, paused)
+
+    def _onemsg_places(self, dests: List[Destination]
+                     ) -> List[Tuple[Destination, progressmsg.Address, str]]:
+        """The destinations with their addresses, each place once."""
+        out: Dict[str, Any] = {}
+        for d in dests:
+            a = progressmsg.address(d.url)
+            if a is not None:
+                k = progressmsg.key(a)
+                out.setdefault(k, (d, a, k))
+        return list(out.values())
+
+    async def _onemsg_update_run(self, rec: Dict[str, Any], picture: bool,
+                               paused: Optional[bool]) -> None:
+        await self._language_follow()
+        row = self.rows.get(LIVE_ROW)
+        if row is None:
+            return
+        image, dests = row
+        now = time.time()
+        pct = int(self._progress() * 100.)
+        event: Dict[str, Any] = {"progress": pct, "_at": now}
+        if paused is None:
+            paused = self._ps_state() == "paused"
+        built_title = self._title("progress", pct=pct)
+        built_body = self._lines(shown(rec["file"]), self._time_left())
+        title, body, sets = await self._compose("progress", built_title,
+                                                built_body, event)
+        card, ctitle, cbody = None, title, body
+        if any(self._takes_card(d) for d in dests) and \
+                self._card_on("progress", sets):
+            ctitle, cbody, csets = await self._compose(
+                "progress", built_title, built_body, dict(event, card=True))
+            if self._card_on("progress", csets):
+                card = await self._status_card(LIVE_ROW)
+                if card is not None:
+                    card["state"] = "paused" if paused else "printing"
+            if card is None:
+                ctitle, cbody = title, body
+        if paused:
+            # (the card has it in its Status)
+            sign, text, _colour = discord.CARD_STATES["paused"] \
+                if discord is not None else ("⏸️", "srv.cmp.card.paused", 0)
+            body = self._lines(f"{sign} {i18n.t(text)}", body)
+        btns = self._set_buttons(LIVE_ROW, sets)
+        topic = sets.get("topic") or \
+            self._template("progress").get("topic") or ""
+        rec["pct"] = pct
+        rec["topic"] = topic if str(topic).isdecimal() else ""
+        if sets.get("priority") or topic or btns is not None:
+            dests = self._at_priority(LIVE_ROW, dests, sets.get("priority"),
+                                      topic, None, btns)
+        keep = self._picked(dests, sets)
+        places = [p for p in self._onemsg_places(
+            dests if keep is None else keep)
+            if not (rec["sent"].get(p[2]) or {}).get("over")
+            and time.monotonic() >= self._onemsg_wait.get(p[2], 0.)]
+        if not places:
+            return
+        first = any(p[2] not in rec["sent"] for p in places)
+        path, why, mine = await self._onemsg_picture(
+            rec, image, sets, first, picture and not paused)
+        report: List[Dict[str, Any]] = []
+        hist = None
+        try:
+            # (the print ended, or another began, while this was made: it
+            # would say the new one's progress)
+            if rec["end"] or rec is not self._onemsg_now():
+                return
+            if first:
+                hist = self.history.start(
+                    LIVE_ROW, "progress", self._hist_label(
+                        LIVE_ROW, "progress"), title, body,
+                    self._links(LIVE_ROW))
+
+            async def one(d: Destination, a: progressmsg.Address,
+                          k: str) -> None:
+                on = card if self._takes_card(d) else None
+                t, b = (ctitle, cbody) if on else (title, body)
+                b = with_camera_error(b, why)
+                await self._onemsg_send(rec, d, a, k, t, b, on, path, report,
+                                      hist)
+            await asyncio.gather(*(one(*p) for p in places))
+            self._console_report(report)
+            if report:
+                self._mark_sent(LIVE_ROW, now,
+                                all(r.get("ok") for r in report))
+            if hist is not None and hist.data["sends"]:
+                await self._hist_finish(hist)
+                rec["hist"] = hist
+        finally:
+            if mine:
+                self._drop_picture(path)
+        await self._onemsg_save()
+
+    async def _onemsg_picture(
+        self, rec: Dict[str, Any], image: str, sets: Dict[str, str],
+        first: bool, wanted: bool
+    ) -> Tuple[Optional[str], Any, bool]:
+        """(the picture for this update or None, why the camera gave none,
+        whether the file is ours to remove). A new one with each update; where
+        the light goes on for it, only every LIVE_LIT; the print's render
+        once."""
+        if sets.get("image") and IMAGE_SET[sets["image"]] != "spool":
+            image = IMAGE_SET[sets["image"]]
+        if image == "render":
+            return (await self.eventloop.run_in_thread(
+                self._thumbnail, rec["file"]) if first else None), "", False
+        if image != "snapshot" or not (first or wanted):
+            return None, "", False
+        url = str(((self.env.cameras or {}).get(sets["camera"]) or {})
+                  .get("snapshot") or "") \
+            if sets.get("camera") and self.env else ""
+        url = url or self.snapshot_urls.get("progress") or \
+            self.snapshot_url or ""
+        if not first and time.monotonic() < self._onemsg_lit and \
+                self._light_wanted() and await self._own_picture(url):
+            return None, "", False
+        self._onemsg_lit = time.monotonic() + LIVE_LIT
+        got = await self._fetch_snapshot(quiet=not first, key="progress",
+                                         url=url or None)
+        if got:
+            return got, got, True
+        if not first:
+            return None, "", False      # (the one that is there stays)
+        return await self.eventloop.run_in_thread(
+            self._thumbnail, rec["file"]), got, False
+
+    async def _onemsg_send(
+        self, rec: Dict[str, Any], d: Destination, a: progressmsg.Address,
+        k: str, title: str, body: str, card: Optional[Dict[str, Any]],
+        path: Optional[str], report: List[Dict[str, Any]],
+        hist: Optional[histmod.Entry]
+    ) -> bool:
+        """The message sent to one place, or the one there changed."""
+        m = rec["sent"].get(k) or {}
+        what = f"progress message ({d.channel})"
+        shown_title = title
+        ready, text, _ = self._prepare(LIVE_ROW, d, title, body, None)
+        if d.channel == "telegram" and (path or m.get("pic")):
+            # (a picture's text is shorter than a message's)
+            over = progressmsg.visible(ready + "\n" + text) \
+                - progressmsg.CAPTION_MAX
+            if over > 0:
+                body = body[:max(0, len(body) - over - 1)].rstrip() + "…"
+                ready, text, _ = self._prepare(LIVE_ROW, d, title, body,
+                                               None)
+        got = await self.eventloop.run_in_thread(functools.partial(
+            progressmsg.send, a, ready, text, card=card, path=path,
+            message=str(m.get("id") or ""), file=str(m.get("file") or ""),
+            name=str(m.get("name") or "image.jpg"),
+            pictured=bool(m.get("pic"))))
+        if got.wait:
+            self._onemsg_wait[k] = time.monotonic() + got.wait
+        if got.ok:
+            new = {"id": got.id, "file": got.file,
+                   "pic": got.pictured or bool(m.get("pic")),
+                   "name": progressmsg._picture(path)[0] if got.pictured
+                   else str(m.get("name") or "")}
+            rec["sent"][k] = new
+            self._onemsg_failed.discard(k)
+        elif got.gone or (got.refused and m):
+            # Deleted: whoever did wants no more of it, so no new one
+            # for this print
+            rec["sent"][k] = {"over": got.cause}
+        if m:
+            n = rec.setdefault("count", {}).setdefault(k, [d.name, 0, 0, ""])
+            n[1 if got.ok else 2] += 1
+            if not got.ok:
+                n[3] = got.cause
+            (logging.debug if got.ok else logging.info)(
+                "[pushraker] %s: %s", what, "updated" if got.ok
+                else f"not updated: {got.cause}")
+            return got.ok
+        result = dict(title=shown_title, channel=d.channel, ok=got.ok,
+                      picture=got.pictured, attempts=1, cause=got.cause,
+                      log=[[time.time(), "Sent" if got.ok else
+                            f"Not sent: {got.cause}"]])
+        if got.ok:
+            logging.info("[pushraker] %s: sent", what)
+        else:
+            logging.warning("[pushraker] %s: not sent: %s", what, got.cause,
+                            extra=REPORTED)
+            if k in self._onemsg_failed:
+                return False    # (said already; the next update tries again)
+            self._onemsg_failed.add(k)
+            if got.refused:
+                rec["sent"][k] = {"over": got.cause}
+                self._pushraker_error(
+                    i18n.t("srv.cmp.unsent", title=repr(shown_title),
+                           destination=d.name or d.channel), got.cause, d,
+                    mine=True)
+        report.append(result)
+        if hist is not None:
+            await self._hist_add(hist, d, shown_title, text, path, card,
+                                 result)
+        return got.ok
+
+    def _onemsg_end(self, state: str, ps: Optional[Dict[str, Any]] = None,
+                  rec: Optional[Dict[str, Any]] = None) -> None:
+        """The print is over: its message is brought to its end. What it
+        says is taken now: another print can begin before it's sent."""
+        rec = rec or self._onemsg_now()
+        if rec is None:
+            return
+        rec.update(end=state, ended=time.time(), back=False, total=int(
+            float((ps or {}).get("print_duration") or 0.)))
+        self._spawn(self._onemsg_finish(rec))
+
+    async def _onemsg_finish(self, rec: Dict[str, Any]) -> None:
+        """Tried again after a while, on its own (nothing waits for it):
+        a message that says 95 % for good would be wrong."""
+        done: Set[str] = set()
+        ended = rec["ended"]
+        for wait in (0.,) + LIVE_END_RETRY:
+            await asyncio.sleep(wait)
+            async with self._onemsg_lock(rec):
+                if rec["end"] == "" or rec["ended"] != ended:
+                    return      # (the same print goes on: power loss)
+                await self._onemsg_save()
+                row = self.rows.get(LIVE_ROW)
+                topic = rec.get("topic") or ""
+                dests = row[1] if row else []
+                # (with a topic of its own, or without: whichever it is in)
+                both = dests + (self._at_priority(LIVE_ROW, dests, None,
+                                                  topic) if topic else [])
+                left = [p for p in self._onemsg_places(both)
+                        if p[2] not in done
+                        and (rec["sent"].get(p[2]) or {}).get("id")]
+                if left:
+                    title, body, card = self._onemsg_end_text(rec)
+                    for (_d, _a, k), ok in zip(left, await asyncio.gather(*(
+                            self._onemsg_send(
+                                rec, d, a, k, title,
+                                shown(rec["file"]) if card and
+                                self._takes_card(d) else body,
+                                card if self._takes_card(d) else None,
+                                None, [], None) for d, a, k in left))):
+                        if ok or rec["sent"][k].get("over"):
+                            done.add(k)
+            if all(p[2] in done for p in left):
+                break
+        await self._onemsg_hist(rec)
+        if rec["end"] == "ended" and rec["ended"] == ended and \
+                rec is self._onemsgs[-1]:
+            # Kept until the next print: after a power loss that is this
+            # one again
+            rec["done"] = True
+            await self._onemsg_save()
+            return
+        if rec in self._onemsgs and rec["end"]:
+            self._onemsgs.remove(rec)
+        await self._onemsg_save()
+
+    def _onemsg_end_text(self, rec: Dict[str, Any]
+                       ) -> Tuple[str, str, Optional[Dict[str, Any]]]:
+        """The end state: title, text, and the status card for Discord."""
+        state, file = rec["end"], shown(rec["file"])
+        title = {"complete": i18n.t("srv.tpl.complete.title",
+                                    name=self.name),
+                 "cancelled": i18n.t("srv.tpl.cancelled.title",
+                                     name=self.name),
+                 "error": i18n.t("srv.cmp.progress.error", name=self.name)}.get(
+            state) or i18n.t("srv.cmp.progress.ended", name=self.name)
+        took = format_duration(rec["total"]) if rec.get("total") else ""
+        body = self._lines(file, i18n.t("srv.tpl.complete.time", time=took)
+                           if took else "")
+        card = None
+        if state in LIVE_ENDS and self._card_on("progress", {}):
+            card = {"state": state, "name": self.name, "file": file}
+            if took:
+                card["total_time"] = took
+        return title, body, card
+
+    async def _onemsg_hist(self, rec: Dict[str, Any]) -> None:
+        """Notification history: how the message's updates went, added to
+        its entry once the print is over."""
+        hist = rec.pop("hist", None)
+        if hist is None or not os.path.isdir(hist.folder):
+            return
+        for name, good, bad, cause in rec.get("count", {}).values():
+            for send in hist.data["sends"]:
+                if send.get("name") == name and send.get("ok"):
+                    send["log"].append([time.time(), f"Updated {good} times"])
+                    if bad:
+                        send["log"].append([
+                            time.time(), f"{bad} updates failed: {cause}"])
+        await self._hist_finish(hist)
+
     # ---- time left -------------------------------------------------------
 
     def _time_method(self) -> str:
@@ -9714,6 +10195,7 @@ class PushNotifications:
                     float(ps.get("print_duration") or 0.) > RECOVERY_MIN_TIME
                     or progress >= RECOVERY_SURE_PROGRESS)
             self._thread_start(filename, recovered)
+            self._onemsg_begin(filename, recovered)
             self._preprint_seed(recovered)
             if recovered:
                 # Snapmaker resumes a power-loss print as a new job
@@ -9732,6 +10214,7 @@ class PushNotifications:
         elif job_event == JobEvent.PAUSED:
             self._light_ahead_over()
             self._spawn(self._note_pause())
+            self._onemsg_changed(True)
             if ex is not None and "error" in self.rows and \
                     self._refill_expected(ex):
                 self._mark_fault(fault_key(ex))
@@ -9758,6 +10241,7 @@ class PushNotifications:
                 self._stale_fault = fault_key(ex)
             self._status["print_stats"].update(
                 {k: ps[k] for k in ("print_duration",) if k in ps})
+            self._onemsg_changed(False)
             self._spawn(self._send(
                 "resumed", self._title("resumed"),
                 self._lines(shown(filename), self._time_left()),
@@ -9801,6 +10285,9 @@ class PushNotifications:
                     else "cancelled", ps))
         if job_event.finished:
             self._pause_now = None
+            self._onemsg_end("complete" if job_event == JobEvent.COMPLETE
+                           else "error" if job_event == JobEvent.ERROR
+                           else "cancelled", ps)
             self._job_active = False
             self._job_ended = time.monotonic()
             self._job_gen += 1
@@ -11963,6 +12450,7 @@ class PushNotifications:
                 self._spawn(self._report_unseen_end(dict(ps)))
             else:
                 self._job_active = False
+        self._onemsg_settle(ps)
         # A print that ended just before a restart: its Bed cooled
         self._spawn(self._resume_bed_watch())
         # Not while a print job runs: nothing is waiting to be resumed
@@ -12255,6 +12743,7 @@ class PushNotifications:
             self._idle_heater_faults()
         if self._job_active:
             self._custom_events(data)
+            self._onemsg_tick()
         # Hot drivers: at any time (a calibration or a macro runs them too),
         # once, then again after they've cooled DRIVER_COOL below the limit
         if "driver_hot" in self.rows and \
