@@ -205,7 +205,9 @@ class FakeMoonraker:
         return ws
 
     async def answer(self, method, params):
-        status = {"print_stats": {"state": self.state, "filename": "",
+        # (state "": it doesn't say)
+        status = {"print_stats": {} if not self.state else {
+                                  "state": self.state, "filename": "",
                                   "info": {}, "print_duration": 0,
                                   "total_duration": 0, "filament_used": 0},
                   "toolhead": {"estimated_print_time": self.ept},
@@ -213,7 +215,8 @@ class FakeMoonraker:
         if method in ("printer.firmware_restart", "printer.restart"):
             return "ok"
         if method == "printer.info":
-            return {"state": "ready", "hostname": "u1",
+            return {"state": getattr(self, "klippy", "ready"),
+                    "hostname": "u1",
                     "software_version": "v0.13"}
         if method == "printer.objects.list":
             return {"objects": self.objects}
@@ -1209,7 +1212,24 @@ async def run_tests():
             fake.state = "printing"
             r = await client.post("/api/printers/u1-martha/restart")
             check("Klipper restart refused while printing", r.status == 409)
-            fake.state = "standby"
+            fake.calls.clear()
+            fake.state, fake.idle = "standby", "Printing"
+            r = await client.post("/api/printers/u1-martha/restart")
+            said = (await r.json())["error"]["message"]
+            check("...while it homes, probes its bed or heats",
+                  r.status == 409 and "busy" in said
+                  and "printer.restart" not in fake.calls, (r.status, said))
+            fake.state, fake.idle = "", "Idle"
+            r = await client.post("/api/printers/u1-martha/restart")
+            check("...and when the printer doesn't say whether it prints",
+                  r.status == 409 and "printer.restart" not in fake.calls,
+                  r.status)
+            fake.klippy = "error"
+            r = await client.post("/api/printers/u1-martha/restart")
+            check("...but not a Klipper that stopped with an error",
+                  r.status == 200 and "printer.restart" in fake.calls,
+                  r.status)
+            fake.klippy, fake.state = "ready", "standby"
             fake.calls.clear()
             r = await client.post("/api/printers/u1-martha/restart")
             check("...idle: RESTART (the config reloaded), never "
