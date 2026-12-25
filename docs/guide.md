@@ -249,8 +249,10 @@ Printers are added under **Pushraker › Printers** (standalone only).
 
 1. Press **Scan**. Pushraker looks for printers on your network and
    lists them under **Found printers…**. Choose your printer from the
-   list. If the printer isn't found, choose **Manually enter IP
-   address** and type the printer's address.
+   list. **Scan** only works when you opened Pushraker at its
+   computer's IP address, not at `localhost`. If the printer isn't
+   found, choose **Manually enter IP address** and type the printer's
+   address.
 2. Press **Add printer**. You can add as many printers as you like.
 3. Press **Save & Apply**. For each new Klipper printer, Pushraker asks
    whether to add the [print-end macros](#print-end-macros).
@@ -510,7 +512,9 @@ Pushraker is available.
 
 - With **Check for updates automatically** ticked (it is ticked unless
   you clear it), Pushraker checks once a day. You can also press **Check
-  for updates**.
+  for updates**. Pushraker doesn't check for its own updates where the
+  printer's firmware or **Software Updates** updates it; the table in
+  this section shows which those are.
 - When a newer version is found, a banner appears at the top of the
   settings page and the
   [Pushraker updates](notifications.md#pushraker) notification is sent.
@@ -523,7 +527,8 @@ How you update depends on how Pushraker was installed:
 |---|---|
 | pip, or the one-command installer | Press **Update to** followed by the version number, under **Pushraker › About**. Updating isn't possible while the printer is printing. |
 | Bespok3d | Update Pushraker in the Bespok3d app. |
-| Docker | Run the commands shown under **Pushraker › About**. They are the same commands as for [installing](install-standalone.md#with-docker). |
+| Docker | Run `docker rm -f pushraker`, then the two [install commands](install-standalone.md#with-docker), with the same options as the first time. The commands shown under **Pushraker › About** are the ones for Linux, without any options you added. |
+| A plugin of Zmod, Kiln OS or the FLSUN T1 | Update Pushraker under **Software Updates** in Mainsail or Fluidd. |
 | The Snapmaker U1's extended firmware | Pushraker is updated with the firmware. Pushraker doesn't check for updates. |
 
 Updating restarts Pushraker. When Pushraker is installed on a printer,

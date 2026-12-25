@@ -72,6 +72,11 @@ The `install` step changes these things on the printer:
 
 Updating keeps your settings.
 
+If you added the print-end macros, removing Pushraker leaves the file
+`pushraker.cfg` with macros that do nothing, so that your own
+`PRINT_END` and `CANCEL_PRINT` macros keep working. To delete the file
+too, see [Removing by hand](../guide.md#removing-by-hand).
+
 ## What works
 
 On any Klipper printer, Pushraker sends notifications about the print
@@ -97,21 +102,31 @@ your `CANCEL_PRINT` macro.
 Pushraker's settings page is served by Moonraker, on Moonraker's port.
 It can also be opened at the address of Mainsail or Fluidd, as
 `http://<printer>/notifications/`. For that, the web server on the
-printer (nginx) needs a few lines of configuration, which `install` can
-write. Uninstalling removes them again.
+printer (nginx) needs a few lines of configuration.
+`python -m pushraker install` can write them, and uninstalling removes
+them again. The one-command installer has no options for this.
 
-- Add `--page-include-dir <folder>` to write the lines into a folder
-  whose files your Fluidd or Mainsail server already includes.
-- Add `--page-port 81` to give the page a server of its own, on port 81
-  in this example. Use this when the web interface's server can't reach
-  Moonraker.
+- Run `python -m pushraker install --page-include-dir <folder>` to write
+  the lines into a folder whose files your Fluidd or Mainsail server
+  already includes.
+- Run `python -m pushraker install --page-port 81` to give the page a
+  server of its own, on port 81 in this example. Use this when the web
+  interface's server can't reach Moonraker.
 
-You can also add the lines to nginx's configuration by hand:
+You can also add the lines by hand, to the server in nginx's
+configuration that serves Mainsail or Fluidd. That server must also pass
+`/server/` to Moonraker, as Mainsail's and Fluidd's usual configuration
+does.
 
 ```nginx
-location /notifications/ {
-    alias /path/to/site-packages/pushraker/web/;
-    index index.html;
+location = /notifications { return 301 /notifications/; }
+location = /notifications/ {
+    proxy_pass http://127.0.0.1:7125/server/pushraker/page;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Scheme $scheme;
+    add_header Cache-Control "no-store";
 }
 ```
 

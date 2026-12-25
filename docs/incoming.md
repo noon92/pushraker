@@ -16,7 +16,8 @@ another program sends its notification to.
 All of them are sent through one notification on the printer's **Stock
 notifications** tab, **Incoming (external) notifications**. Its
 destinations, its priority and its template apply to every incoming
-notification.
+notification. In its **Send to** column, tick at least one destination:
+until you do, incoming notifications aren't sent.
 
 In that notification's template, `event.source` says where a
 notification came from: `gcode`, or the name of the incoming webhook.
@@ -113,7 +114,11 @@ address.
   are refused with the HTTP status 429.
 - Pushraker answers `{"result": {"queued": true, "notification":
   "…"}}` when the notification was accepted (`notification` is the
-  row it went to).
+  row it went to). When it wasn't accepted, `queued` is `false` and
+  `why` gives the reason, although the HTTP status is still 200. For
+  example, `high external notifications are off` means that no
+  destination is ticked for **Incoming (external) notifications**, or
+  that **Enable notifications** is off for the printer.
 - An incoming webhook works while Klipper is shut down or busy. G-code
   doesn't.
 - Standalone, a notification from an incoming webhook is sent even when
