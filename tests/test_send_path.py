@@ -1,0 +1,874 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""One destination that fails never holds up or loses anything for the
+others, nor its own later notifications for longer than is useful; and
+what is out of date by the time it could go out isn't sent. Simulated
+prints with dead, slow and refusing destinations beside a good one, on
+test_pushraker.py's stand-in Moonraker. Minutes are run in fractions of a
+second (scaled()); the times checked are in real seconds.
+
+  python3 tests/test_send_path.py [test_name ...]
+"""
+
+import asyncio
+import datetime
+import logging
+import os
+import shutil
+import socket
+import sys
+import tempfile
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_pushraker as tp  # noqa: E402
+
+pn = tp.pn
+st = pn.cfgmod
+JobEvent = tp.JobEvent
+_passes = _failures = 0
+REAL = {k: getattr(pn, k) for k in (
+    "SEND_RETRY_DELAYS", "SEND_LATER_EVERY", "SEND_LATER_FOR",
+    "INTERNET_WAIT", "INTERNET_POLL", "STATUS_EXPIRY", "REMIND_POLL",
+    "PAUSE_SNAPSHOT_DELAY", "CUSTOM_EVENT_GAP", "SEND_LIMIT")
+    if hasattr(pn, k)}
+REAL["SEND_LATER_FOR"] = 600.
+REAL["INTERNET_POLL"] = 15.
+REAL.update({k: getattr(pn, k) for k in ("SEND_TOGETHER", "REMIND_HELD")
+             if hasattr(pn, k)})
+REFUSED_400 = "Failed to send notification: Bad Request, error=400."
+DOWN = "Connection refused"
+
+
+def check(name, ok, detail=""):
+    global _passes, _failures
+    if ok:
+        _passes += 1
+        print(f"  ok    {name}")
+    else:
+        _failures += 1
+        print(f"  FAIL  {name}  {str(detail)[:700]}")
+
+
+def scaled(k):
+    """Time runs k times faster in the send path."""
+    for name, real in REAL.items():
+        setattr(pn, name, tuple(x / k for x in real)
+                if isinstance(real, tuple) else real / k)
+    pn.SEND_LIMIT = REAL["SEND_LIMIT"]
+    pn.PAUSE_SNAPSHOT_DELAY = REAL["PAUSE_SNAPSHOT_DELAY"]
+    pn.CUSTOM_EVENT_GAP = REAL["CUSTOM_EVENT_GAP"]
+
+
+class Svc(tp.FakeService):
+    """A destination that answers as rule(title, body, attach) says: ""
+    takes it, anything else is what Apprise would log for the failure."""
+
+    def __init__(self, log, channel, rule=None, delay=0.):
+        super().__init__(log, channel, delay=delay)
+        self.rule = rule or (lambda *a: "")
+
+    async def async_notify(self, body, title, attach=None, notify_type=None,
+                           **_k):
+        self.why = self.rule(title, body, attach)
+        self.fail = 1 if self.why else 0
+        return await super().async_notify(body, title, attach, notify_type)
+
+
+def mk(rows, dests, image="none"):
+    """A component sending these notifications to {name: Svc}."""
+    tp.reset_world()
+    server, c = tp.make({}, {})
+    c.rows = {r: ("spool" if r.startswith(("filament", "spool")) else image,
+                  [pn.Destination(s.channel, s, s.channel == "email", n)
+                   for n, s in dests.items()]) for r in rows}
+    s = st.defaults("U1")
+    s["destinations"] = [dict(st.new_destination(
+        "email" if v.channel == "email" else "ntfy", n.lower()), name=n)
+        for n, v in dests.items()]
+    c.settings = s
+    pn.dest_is_local = lambda d: True
+    pn.has_internet = lambda *a: True
+    return server, c
+
+
+def got(log, channel=None):
+    """What arrived, each by its title's last word ("⏸️ U1 paused":
+    "paused")."""
+    return [e["title"].split()[-1] for e in log if e["ok"]
+            and channel in (None, e["channel"])]
+
+
+def when(log, t0, k, title, channel=None):
+    """When a notification arrived, in real seconds (None: it didn't)."""
+    return next((round((e["t"] - t0) * k) for e in log if e["ok"]
+                 and e["title"].endswith(title)
+                 and channel in (None, e["channel"])), None)
+
+
+async def job(server, event, state, **kw):
+    tp.STATE["print_stats"] = tp.ps(state, **kw)
+    await server.handlers["job_state:state_changed"](
+        event, {}, tp.STATE["print_stats"])
+
+
+ROW = dict(toolhead="T1", word="", status="red", needs="", remaining=0.,
+           full=None, colour=None, name="PLA")
+
+
+# ---- a dead, a slow destination beside a good one --------------------------
+
+async def test_dead_beside_good():
+    print("A dead destination beside a good one")
+    k = 150.
+    scaled(k)
+    log = []
+    server, c = mk(["paused", "resumed", "filament_low", "filament_short"],
+                   {"Phone": Svc(log, "ntfy"),
+                    "Mail": Svc(log, "email", lambda *a: DOWN)})
+    t0 = time.monotonic()
+    sent = await c._send("paused", "Paused", "x")
+    took = (time.monotonic() - t0) * k
+    check("a send answers once one destination has it, not when the dead "
+          "one is given up", sent is True and took < 150, (sent, took))
+    # What is sent one after the other (Not enough filament, then Spool
+    # running low)
+    await c._send_parts("filament_short", [("Short", "x", [ROW])])
+    await c._send_parts("filament_low", [("Low", "x", [ROW])])
+    at = [when(log, t0, k, t, "ntfy") for t in ("paused", "unknown", "low")]
+    check("...so what follows it reaches the good one at once",
+          None not in at and max(at) < 300, at)
+    tries = len([e for e in log if e["channel"] == "email"])
+    await asyncio.sleep(700 / k)
+    more = len([e for e in log if e["channel"] == "email"])
+    check("...while the dead one is still tried, for 10 minutes",
+          tries < more and got(log, "email") == [], (tries, more))
+    check("...and the good one got each of them once",
+          got(log, "ntfy") == ["paused", "unknown", "low"], got(log, "ntfy"))
+    # All dead: False, once nobody will get it
+    log.clear()
+    server, c = mk(["paused"], {"Mail": Svc(log, "email", lambda *a: DOWN)})
+    t0 = time.monotonic()
+    sent = await c._send("paused", "Paused", "x")
+    took = (time.monotonic() - t0) * k
+    check("with no destination that takes it: answered once all gave up",
+          sent is False and 500 < took < 1200, (sent, took))
+
+
+async def test_slow_beside_good():
+    print("A slow destination beside a good one")
+    scaled(1.)
+    pn.SEND_TOGETHER = .1
+    log = []
+    server, c = mk(["paused", "resumed"], {
+        "Phone": Svc(log, "ntfy"), "Slow": Svc(log, "gotify", delay=2.)})
+    t0 = time.monotonic()
+    sent = await c._send("paused", "Paused", "x")
+    await c._send("resumed", "Resumed", "x")
+    took = time.monotonic() - t0
+    check("the good one has both before the slow one answered the first",
+          sent is True and took < 1.5
+          and got(log, "ntfy") == ["paused", "resumed"], (took, got(log)))
+    await asyncio.sleep(4.5)
+    check("...and the slow one gets both, in their order",
+          got(log, "gotify") == ["paused", "resumed"], got(log, "gotify"))
+    check("...each recorded once sent",
+          c._sent.get("paused", {}).get("count") == 1
+          and not c._sent["paused"]["failed"], c._sent)
+
+
+async def test_went_out():
+    print("What went out with one destination dead")
+    k = 300.
+    scaled(k)
+    log = []
+    server, c = mk(["reconnected", "updates"],
+                   {"Phone": Svc(log, "ntfy"),
+                    "Mail": Svc(log, "email", lambda *a: DOWN)})
+    c.reconnect_minutes = 0.
+    t0 = time.monotonic()
+    for _ in range(2):
+        await c._on_connection_lost()
+        await asyncio.sleep(700 / k)        # (unreachable for 11 min 40)
+        await c._on_reconnected(700.)
+        await asyncio.sleep(90 / k)
+    titles = got(log, "ntfy")
+    check("Connection lost, then Connection restored; a second outage "
+          "within the hour isn't told",
+          len(titles) == 2 and c._lost_sent_at is not None, titles)
+    sent = await c._send("updates", "Updates", "x")
+    check("an update's notification counts as sent (it isn't sent again "
+          "at each check)", sent is True, sent)
+
+
+# ---- a destination that refuses ---------------------------------------------
+
+async def test_refused_text():
+    print("One notification that its destination refuses")
+    k = 100.
+    scaled(k)
+    log = []
+    tg = Svc(log, "telegram",
+             lambda t, b, a: REFUSED_400 if "paused" in t else "")
+    server, c = mk(["paused", "resumed", "progress_50", "complete"],
+                   {"Phone": tg, "Other": Svc(log, "ntfy")})
+    t0 = time.monotonic()
+    first = asyncio.ensure_future(c._send("paused", "U1 paused", "x"))
+    await asyncio.sleep(.02)
+    for rid, title in (("resumed", "U1 resumed"), ("progress_50", "U1 50%"),
+                       ("complete", "U1 complete")):
+        asyncio.ensure_future(c._send(rid, title, "x"))
+    await asyncio.sleep(150 / k)
+    at = [when(log, t0, k, t, "telegram")
+          for t in ("resumed", "50%", "complete")]
+    check("what follows it arrives at once, Progress too (not 10 minutes "
+          "later)", None not in at and max(at) < 120, at)
+    tries = [e for e in log if e["title"].endswith("paused")
+             and e["channel"] == "telegram"]
+    check("...and the refused one was tried once", len(tries) == 1,
+          len(tries))
+    check("...the other destination got all four",
+          len(got(log, "ntfy")) == 4 and await first is True, got(log))
+    # Email's 4xx mean "later", a webhook's server is anybody's: tried on
+    for channel in ("email", "webhook"):
+        log.clear()
+        state = {"n": 0}
+
+        def rule(*a):
+            state["n"] += 1
+            return "" if state["n"] > 2 else (
+                "450 mailbox busy" if channel == "email" else REFUSED_400)
+        server, c = mk(["paused"], {"D": Svc(log, channel, rule)})
+        sent = await c._send("paused", "Paused", "x")
+        check(f"{channel}: a 4xx is tried again", sent is True
+              and state["n"] == 3, (sent, state))
+
+
+async def test_later_picture():
+    print("A destination that refuses pictures, down for a minute and a "
+          "half")
+    k = 100.
+    scaled(k)
+    log = []
+    t0 = time.monotonic()
+
+    def rule(t, b, a):
+        if (time.monotonic() - t0) * k < 90:
+            return DOWN
+        return REFUSED_400 if a else ""
+    server, c = mk(["complete", "resumed"], {"Phone": Svc(log, "ntfy", rule)},
+                   image="snapshot")
+    first = asyncio.ensure_future(c._send("complete", "Complete", "x"))
+    await asyncio.sleep(.2)
+    second = asyncio.ensure_future(c._send("resumed", "Resumed", "x"))
+    sent = await first, await second
+    at = when(log, t0, k, "complete")
+    late = [e for e in log if (e["t"] - t0) * k > 90
+            and e["title"].endswith("complete")]
+    check("once it is back the text goes at once, when the picture is "
+          "refused", sent == (True, True) and at is not None and at < 330
+          and [bool(e["attach"]) for e in late] == [True, False],
+          (sent, at, [(e["ok"], bool(e["attach"])) for e in late]))
+    check("...and what waited behind it follows",
+          got(log) == ["complete", "resumed"], got(log))
+
+
+async def test_later_card_and_repeat():
+    print("The attempts after the first minute")
+    k = 200.
+    scaled(k)
+    log = []
+    down = [True]
+    cards = []
+    real = pn.discord.carry_card if pn.discord is not None else None
+    if real is not None:
+        pn.discord.carry_card = lambda ap, card: cards.append(card)
+    try:
+        server, c = mk(["complete"], {"D": Svc(
+            log, "discord", lambda *a: DOWN if down[0] else "")})
+        r = asyncio.ensure_future(c._attempts(
+            "complete", c.rows["complete"][1][0],
+            c._reserve("discord:D", "complete"), "Complete", "x", {}, None,
+            {}, {"state": "complete"}))
+        await asyncio.sleep(100 / k)
+        n = len(cards)
+        down[0] = False
+        ok = await r
+        check("Discord: each later attempt carries its own status card",
+              real is None or ok and len(cards) > n
+              and cards[-1] == {"state": "complete"}, (ok, n, cards[-2:]))
+    finally:
+        if real is not None:
+            pn.discord.carry_card = real
+    # A repeat that was dealt with while its destination was down
+    log.clear()
+    down[0] = False
+    server, c = mk(["error"], {"Phone": Svc(
+        log, "ntfy", lambda *a: DOWN if down[0] else "")})
+    c.settings["templates"] = {"error": {"remind": 5}}
+    c._remind_every = lambda key: pn.PushNotifications._remind_every(
+        c, key) / k
+    await tp.start_job(server)
+    await job(server, JobEvent.ERROR, "error", message="Heater fault")
+    await asyncio.sleep(250 / k)
+    down[0] = True
+    while not (c._remind and c._remind["n"]):
+        await asyncio.sleep(.01)
+    await asyncio.sleep(120 / k)            # (past the first minute)
+    await job(server, JobEvent.STARTED, "printing", filename="Next.gcode")
+    down[0] = False
+    await asyncio.sleep(200 / k)
+    check("a repeat dealt with meanwhile isn't sent minutes later",
+          c._remind is None and len(got(log)) == 1, got(log))
+
+
+async def test_no_internet():
+    print("No internet for 45 minutes")
+    k = 400.
+    scaled(k)
+    log = []
+    t0 = time.monotonic()
+
+    def up():
+        return (time.monotonic() - t0) * k > 45 * 60
+    server, c = mk(["paused"], {"Phone": Svc(
+        log, "telegram", lambda *a: "" if up() else DOWN)})
+    pn.has_internet = lambda *a: up()
+    pn.dest_is_local = lambda d: False
+    sent = await c._send("paused", "Paused", "x")
+    took = (time.monotonic() - t0) * k
+    check("waited for 10 minutes in all, not for each attempt",
+          sent is False and 550 < took < 1500, (sent, took))
+    # Back within the 10 minutes: it arrives then
+    log.clear()
+    t0 = time.monotonic()
+
+    def up():                               # noqa: F811
+        return (time.monotonic() - t0) * k > 5 * 60
+    pn.has_internet = lambda *a: up()
+    server, c = mk(["paused"], {"Phone": Svc(
+        log, "telegram", lambda *a: "" if up() else DOWN)})
+    pn.dest_is_local = lambda d: False
+    sent = await c._send("paused", "Paused", "x")
+    at = when(log, t0, k, "paused")
+    check("back after 5 minutes: sent then", sent is True
+          and at is not None and 290 < at < 560, (sent, at))
+
+
+# ---- repeats and maintenance under Do not disturb ---------------------------
+
+def night(c, t0, k, start=(22, 30)):
+    """The clock runs k times faster from 25 Dec, `start`."""
+    c._dnd_at = lambda ev=None: datetime.datetime(
+        2026, 12, 25, *start) + datetime.timedelta(
+            seconds=(time.monotonic() - t0) * k)
+
+
+async def test_repeat_do_not_disturb():
+    print("Repeat until dealt with, through a night of Do not disturb")
+    k = 2000.
+    scaled(k)
+    for mixed in (False, True):
+        log = []
+        dests = {"Phone": Svc(log, "ntfy")}
+        if mixed:
+            dests["Chat"] = Svc(log, "discord")
+        server, c = mk(["paused", "resumed"], dests)
+        c.settings["destinations"][0]["do_not_disturb"] = \
+            "daily 22:00-07:00 faults"
+        c.settings["templates"] = {"paused": {"remind": 30}}
+        c._remind_every = lambda key, c=c: \
+            pn.PushNotifications._remind_every(c, key) / k
+        c.history.own = True
+        c.history.clear()
+        t0 = time.monotonic()
+        night(c, t0, k)
+        await tp.start_job(server)
+        await job(server, JobEvent.PAUSED, "paused")
+        await asyncio.sleep(8.2 * 3600 / k)                 # to 06:42
+        phone, chat = got(log, "ntfy"), got(log, "discord")
+        if mixed:
+            check("one destination awake: it gets the pause and 11 "
+                  "repeats, the last one is kept for the morning",
+                  phone == [] and len(chat) == 12
+                  and c._remind is not None, (len(chat), c._remind))
+        else:
+            check("held back all night: nothing arrives, and none of the "
+                  "12 repeats is used up", phone == []
+                  and c._remind is not None and c._remind["n"] == 0,
+                  (phone, c._remind and c._remind["n"]))
+            held = [e for e in c.history.entries() if e["rid"] == "paused"]
+            check("...and Notification history says it once, not at each "
+                  "repeat", len(held) <= 1, len(held))
+        if c._remind is not None:
+            c._remind["since"] -= 8.5 * 3600    # (as long, on the clock)
+        await asyncio.sleep(.7 * 3600 / k)                  # to 07:24
+        body = next((e["body"] for e in log if e["ok"]
+                     and e["channel"] == "ntfy"), "")
+        check("in the morning one repeat arrives, saying how long the "
+              "printer has waited", len(got(log, "ntfy")) == 1
+              and "8h" in body, (got(log, "ntfy"), body))
+        if mixed:
+            check("...the last one, for both", "ast" in body
+                  and len(got(log, "discord")) == 13 and c._remind is None,
+                  (body, len(got(log, "discord"))))
+        c._remind_over()
+
+
+async def test_repeat_pace():
+    print("Repeats with one destination dead")
+    k = 200.
+    scaled(k)
+    log = []
+    server, c = mk(["paused", "resumed"], {
+        "Phone": Svc(log, "ntfy"),
+        "Mail": Svc(log, "email", lambda *a: DOWN)})
+    c.settings["templates"] = {"paused": {"remind": 5}}
+    c._remind_every = lambda key: pn.PushNotifications._remind_every(
+        c, key) / k
+    await tp.start_job(server)
+    t0 = time.monotonic()
+    await job(server, JobEvent.PAUSED, "paused")
+    await asyncio.sleep(1100 / k)
+    at = [round((e["t"] - t0) * k) for e in log if e["ok"]][1:]
+    check("the good one gets them every 5 minutes all the same",
+          len(at) == 3 and at[0] < 450 and at[2] < 1100, at)
+    late = [e for e in log if e["channel"] == "email"
+            and "5m" in e["body"] and (e["t"] - t0) * k > 660]
+    check("...and the dead one isn't tried with a repeat that the next "
+          "one has overtaken", late == [], len(late))
+    c._remind_over()
+
+
+async def test_maintenance_do_not_disturb():
+    print("Maintenance due at night")
+    scaled(1.)
+    log = []
+    server, c = mk(["maintenance"], {"Phone": Svc(log, "ntfy"),
+                                     "Chat": Svc(log, "discord")})
+    c.settings["destinations"][0]["do_not_disturb"] = \
+        "daily 22:00-07:00 off"
+    now = [datetime.datetime(2026, 12, 25, 23, 0)]
+    c._dnd_at = lambda ev=None: now[0]
+    item = {"id": "belts", "name": "Belts", "every": 1}
+    c._maint_items = lambda: [item]
+    c._maint.on = True
+    c._maint.follow([item])
+    c._maint.total += 2 * 3600
+    c._ready_once = True
+    c._maint_look = False
+    c.history.own = True
+    c.history.clear()
+    first = await c._maint_check()
+    again = await c._maint_check()
+    check("the destination that is awake gets it, once",
+          first and not again
+          and [e["channel"] for e in log] == ["discord"],
+          (first, again, [(e["channel"], e["title"]) for e in log]))
+    now[0] = datetime.datetime(2026, 12, 26, 7, 1)
+    await c._maint_check()
+    await c._maint_check()
+    check("the one held back gets it once its Do not disturb is over; "
+          "the other not a second time",
+          sorted(e["channel"] for e in log) == ["discord", "ntfy"],
+          [e["channel"] for e in log])
+    # Held back everywhere: said once, sent once in the morning
+    log.clear()
+    c.history.clear()
+    c.settings["destinations"][1]["do_not_disturb"] = \
+        "daily 22:00-07:00 off"
+    c._maint.done("belts")
+    c._maint.total += 2 * 3600
+    now[0] = datetime.datetime(2026, 12, 26, 23, 0)
+    for _ in range(3):
+        await c._maint_check()
+    entries = [e for e in c.history.entries() if e["rid"] == "maintenance"]
+    check("held back everywhere: nothing sent, one entry in the history",
+          log == [] and len(entries) == 1, (log, len(entries)))
+    now[0] = datetime.datetime(2026, 12, 27, 7, 1)
+    for _ in range(3):
+        await c._maint_check()
+    check("...and each destination gets it once in the morning",
+          sorted(e["channel"] for e in log) == ["discord", "ntfy"],
+          [e["channel"] for e in log])
+    log.clear()
+    c._maint_owed = {"Phone": {"belts"}}
+    c._maint.done("belts")
+    await c._maint_check()
+    check("done meanwhile: nothing more is owed", log == []
+          and not any(c._maint_owed.values()), (log, c._maint_owed))
+
+
+# ---- what is out of date, or isn't news --------------------------------------
+
+async def test_timelapse():
+    print("A timelapse that pauses and resumes at every layer")
+    scaled(1.)
+    pn.PAUSE_SNAPSHOT_DELAY = .4
+    pn.CUSTOM_EVENT_GAP = 0.
+    log = []
+    server, c = mk(["paused", "resumed", "driver_hot", "custom_cam"],
+                   {"Phone": Svc(log, "ntfy")})
+    c.settings["custom"] = [dict(st.CUSTOM_DEFAULT, name="cam",
+                                 when="job.layer >= 2", evaluate="layer",
+                                 repeat="job_pause")]
+    edits = []
+
+    async def edit(rec, picture=True, paused=None):
+        edits.append(paused)
+    c._onemsg_update = edit
+    c.rows["progress_live"] = c.rows["paused"]
+    await tp.start_job(server)
+    c.printer.drivers = {"tmc2240 stepper_x": "X"}
+    c._status.setdefault("tmc2240 stepper_x", {})
+    c._onemsg_now()["sent"] = {"k": {"id": "1"}}
+    c._onemsg_due = time.monotonic() + 999
+    for layer in range(1, 9):
+        await c._on_status_update({
+            "print_stats": tp.ps("printing", info={"current_layer": layer}),
+            "tmc2240 stepper_x": {"temperature": 108.}}, None)
+        await asyncio.sleep(.05)
+        await job(server, JobEvent.PAUSED, "paused")
+        await asyncio.sleep(.02)
+        await job(server, JobEvent.RESUMED, "printing")
+        await asyncio.sleep(.5)
+    await asyncio.sleep(.3)
+    titles = got(log)
+    hot = [t for t in titles if t == "hot"]
+    check("Driver running hot once, not at every layer", len(hot) == 1,
+          titles)
+    check("a custom notification \"again after a pause\": once",
+          titles.count("cam") == 1, titles)
+    check("the Progress message isn't edited for them", edits == [], edits)
+    check("...and no Print paused or resumed",
+          len(titles) == 2, titles)
+    # A pause that is told: all three as before
+    await job(server, JobEvent.PAUSED, "paused")
+    await asyncio.sleep(.9)
+    await job(server, JobEvent.RESUMED, "printing")
+    await asyncio.sleep(.3)
+    await c._on_status_update({
+        "print_stats": tp.ps("printing", info={"current_layer": 9}),
+        "tmc2240 stepper_x": {"temperature": 108.}}, None)
+    await asyncio.sleep(.3)
+    titles = got(log)
+    check("a pause that is told: the Progress message says paused and "
+          "resumed, and both notifications may come again",
+          edits == [True, False]
+          and titles.count("cam") == 2 and titles.count("hot") == 2,
+          (edits, titles))
+
+
+async def test_restored_and_limits():
+    print("At most one every N minutes")
+    scaled(1.)
+    log = []
+    server, c = mk(["reconnected", "dryer_lost"], {"Phone": Svc(log, "ntfy")})
+    c.settings["templates"] = {"reconnected": {"limit": 60},
+                               "dryer_lost": {"limit": 60}}
+    c.reconnect_minutes = 0.
+    await c._on_connection_lost()
+    await asyncio.sleep(.2)
+    await c._on_reconnected(700.)
+    await asyncio.sleep(.2)
+    check("Connection restored follows its Connection lost within the "
+          "limit", len(got(log)) == 2, got(log))
+    await c._send("dryer_lost", "Dryer lost", "x", event={"kind": "lost"})
+    await c._send("dryer_lost", "Dryer back", "x", event={"kind": "back"})
+    more = await c._send("dryer_lost", "Dryer lost again", "x",
+                         event={"kind": "lost"})
+    check("...a dryer's \"answers again\" too; the next lost is still "
+          "limited", len(got(log)) == 4 and not more, got(log))
+    # A send that reached nobody doesn't use the limit up
+    k = 2000.
+    scaled(k)
+    log.clear()
+    dead = [True]
+    server, c = mk(["filament_low", "error"], {"Phone": Svc(
+        log, "ntfy", lambda *a: DOWN if dead[0] else "")})
+    c.settings["templates"] = {"filament_low": {"limit": 60},
+                               "error": {"limit": 60}}
+    a = await c._send_parts("filament_low", [("Low 1", "x", [ROW])])
+    dead[0] = False
+    b = await c._send_parts("filament_low", [("Low 2", "x", [ROW])])
+    d = await c._send_parts("filament_low", [("Low 3", "x", [ROW])])
+    check("a spool notification that reached nobody: the next one is "
+          "sent, the one after that is limited",
+          (bool(a), bool(b), bool(d)) == (False, True, False), (a, b, d))
+    # Pushraker errors about the only destination it would go to
+    scaled(1.)
+    log.clear()
+    server, c = mk([pn.ERROR_ROW], {"Phone": Svc(log, "ntfy")})
+    c.settings["templates"] = {pn.ERROR_ROW: {"limit": 60}}
+    only = c.rows[pn.ERROR_ROW][1][0]
+    await c._send(pn.ERROR_ROW, "Error 1", "x", skip=only)
+    sent = await c._send(pn.ERROR_ROW, "Error 2", "x")
+    check("a Pushraker error that went nowhere doesn't silence the next",
+          sent is True and len(got(log)) == 1, (sent, got(log)))
+    # A custom notification, once per print job, that reached nobody
+    k = 2000.
+    scaled(k)
+    log.clear()
+    dead[0] = True
+    server, c = mk(["custom_door"], {"Phone": Svc(
+        log, "ntfy", lambda *a: DOWN if dead[0] else "")})
+    cust = dict(st.CUSTOM_DEFAULT, name="door", repeat="job")
+    c.settings["custom"] = [cust]
+    await tp.start_job(server)
+    await c._send_custom(cust, "condition")
+    dead[0] = False
+    check("a custom notification \"once per print job\" that reached "
+          "nobody may be sent again", c._custom_due(cust),
+          c._custom_job)
+    await c._send_custom(cust, "condition")
+    check("...and once it arrived, it isn't", not c._custom_due(cust)
+          and len(got(log)) == 1, (c._custom_job, got(log)))
+
+
+async def test_muted_end_and_queue():
+    print("A muted print ends, the next one of the queue starts")
+    scaled(1.)
+    log = []
+    server, c = mk(["started", "complete"], {"Phone": Svc(log, "ntfy")},
+                   image="snapshot")
+
+    async def slow(*a, **kw):
+        await asyncio.sleep(.3)
+        return tp.snapshot_file()
+    c._fetch_snapshot = slow
+    await tp.start_job(server)
+    await asyncio.sleep(.6)
+    log.clear()
+    c._mute_set(True)
+    await job(server, JobEvent.COMPLETE, "complete")
+    await asyncio.sleep(.05)
+    await job(server, JobEvent.STARTED, "printing", filename="Next.gcode")
+    await asyncio.sleep(1.2)
+    check("its Print complete stays muted while the picture would be "
+          "taken", "complete" not in got(log), got(log))
+
+
+async def test_cancelled_while_seeding():
+    print("Cancelled during its set-up, the next print started at once")
+    scaled(1.)
+    log = []
+    server, c = mk(["started", "progress_50"], {"Phone": Svc(log, "ntfy")})
+    await server.handlers["server:klippy_ready"]()
+    real = c._start_job
+    gate = asyncio.Event()
+
+    async def start(filename):
+        if filename == "Big.gcode":
+            await gate.wait()
+            return 0.
+        return await real(filename)
+    c._start_job = start
+    tp.STATE["print_stats"] = tp.ps("printing", "Big.gcode")
+    first = asyncio.ensure_future(server.handlers[
+        "job_state:state_changed"](JobEvent.STARTED, {},
+                                   tp.STATE["print_stats"]))
+    await asyncio.sleep(.05)
+    await job(server, JobEvent.CANCELLED, "cancelled", filename="Big.gcode")
+    tp.STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
+    await job(server, JobEvent.STARTED, "printing", filename="Small.gcode")
+    await asyncio.sleep(.2)
+    active = c._job_active
+    gate.set()
+    await first
+    check("the second print is still followed once the first one's "
+          "set-up ends", active and c._job_active, (active, c._job_active))
+
+
+# ---- around the send ----------------------------------------------------------
+
+async def test_spool_picture_no_temp():
+    print("A temp folder that can't be written: spool notifications")
+    scaled(1.)
+    log = []
+    server, c = mk(["filament_low"], {"Phone": Svc(log, "ntfy")})
+    real = tempfile.mkdtemp
+
+    def refuse(*a, **kw):
+        raise OSError(30, "Read-only file system")
+    tempfile.mkdtemp = refuse
+    try:
+        sent = await c._send_parts("filament_low", [("Low", "x", [ROW])])
+    finally:
+        tempfile.mkdtemp = real
+    check("sent, without the spool picture", sent is True
+          and got(log) == ["low"] and not log[0]["attach"],
+          (sent, got(log)))
+    # ...and a look at the spools that raises doesn't end the watch
+    looks = []
+
+    async def poll(filename, track):
+        looks.append(1)
+        raise OSError(30, "Read-only file system")
+    src = pn.PushNotifications._filament_watch
+    import inspect
+    text = inspect.getsource(src)
+    check("a look at the spools that fails is caught in the watch's loop",
+          "await self._poll_spools(filename, track)\n            except"
+          in text, "")
+
+
+async def test_answer_limit_at_priority():
+    print("A notification with its own priority or topic: answers limited")
+    import apprise
+    server, c = mk(["paused"], {"Phone": Svc([], "ntfy")})
+    ap = apprise.Apprise()
+    ap.add("json://127.0.0.1:9/x")
+    c.rows["paused"] = ("none", [pn.Destination("ntfy", ap, False, "Phone",
+                                                "json://127.0.0.1:9/x")])
+    c.priority_urls = {"paused": "json://127.0.0.1:9/x",
+                       "paused@max": "json://127.0.0.1:9/y"}
+    moved = c._at_priority("paused", c.rows["paused"][1], "max")
+    sends = [getattr(s.send, "__wrapped__", None) for s in moved[0].ap]
+    check("the address at a template's priority reads only the start of "
+          "an answer", moved[0].ap is not ap and all(sends), sends)
+
+
+def trickle_server(trickle):
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen(64)
+
+    def one(conn):
+        try:
+            conn.recv(65536)
+            if trickle:
+                conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: "
+                             b"text/event-stream\r\n\r\n")
+                while True:
+                    conn.sendall(b": keepalive\n")
+                    time.sleep(.05)
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+            conn.close()
+        except OSError:
+            pass
+
+    def run():
+        while True:
+            try:
+                conn, _ = s.accept()
+            except OSError:
+                return
+            threading.Thread(target=one, args=(conn,), daemon=True).start()
+    threading.Thread(target=run, daemon=True).start()
+    return s
+
+
+async def test_trickling_answer():
+    print("A server that trickles its answer")
+    import apprise
+    from pushraker import answers
+    real = answers.WITHIN if hasattr(answers, "WITHIN") else None
+    answers.WITHIN = .5
+    pn.SEND_LIMIT = .3
+    servers = [trickle_server(True), trickle_server(False)]
+    try:
+        aps = []
+        for s in servers:
+            ap = apprise.Apprise()
+            ap.add(f"json://127.0.0.1:{s.getsockname()[1]}/x")
+            answers.limit(ap)
+            aps.append(ap)
+        before = threading.active_count()
+        for _ in range(14):
+            await pn.PushNotifications._notify(aps[0], body="b", title="t")
+        t = time.monotonic()
+        ok = await pn.PushNotifications._notify(aps[1], body="b", title="t")
+        check("after 14 attempts at it, a healthy destination is still "
+              "sent to", ok is True and time.monotonic() - t < .3,
+              (ok, time.monotonic() - t))
+        await asyncio.sleep(1.5)
+        ok = await asyncio.wait_for(aps[0].async_notify(body="b", title="t"),
+                                    5)
+        check("...and its own attempt ends, failed, when the answer "
+              "doesn't", not ok, ok)
+        check("...no thread left reading", threading.active_count()
+              <= before + 40, threading.active_count())
+    finally:
+        pn.SEND_LIMIT = REAL["SEND_LIMIT"]
+        if real is not None:
+            answers.WITHIN = real
+        for s in servers:
+            s.close()
+
+
+async def test_dryer_raises():
+    print("A plugin's dryer that raises")
+    scaled(1.)
+
+    class Adapter:
+        name, object, fields = "Box", "box", ["t"]
+        mode, n = "", 0
+
+        def connected(self, status):
+            return True
+
+        def error(self, status):
+            return ""
+
+        def chambers(self, status):
+            Adapter.n += 1
+            if Adapter.mode == "ready" or Adapter.n > 1:
+                raise KeyError("humidity")
+            return {}
+    find = pn.dryers.find
+    pn.dryers.find = lambda objs: [Adapter()]
+    try:
+        for mode in ("ready", "update"):
+            Adapter.mode, Adapter.n = mode, 0
+            log = []
+            server, c = mk(["started", "progress_50", "complete"],
+                           {"Phone": Svc(log, "ntfy")})
+            tp.STATE["box"] = {"t": 1}
+            failed = []
+            try:
+                await tp.start_job(server)
+                await asyncio.sleep(.3)
+                await c._on_status_update({
+                    "box": {"t": 2},
+                    "virtual_sdcard": {"file_position": 6500,
+                                       "progress": .55},
+                    "print_stats": {"print_duration": 1200}}, 0.)
+            except Exception as e:
+                failed.append(repr(e))
+            await asyncio.sleep(.3)
+            check(f"raising at {'Klipper ready' if mode == 'ready' else 'a status update'}"
+                  ": started and 50 % arrive all the same",
+                  not failed and got(log) == ["started", "50%"],
+                  (failed, got(log)))
+            check("...and that dryer is left alone from then on",
+                  c._dryers == [], c._dryers)
+    finally:
+        pn.dryers.find = find
+
+
+async def main():
+    only = sys.argv[1:]
+    for t in [v for name, v in globals().items() if name.startswith("test_")
+              and callable(v) and (not only or name in only)]:
+        try:
+            await asyncio.wait_for(t(), 120)
+        except BaseException as e:
+            if os.environ.get("TRACE"):
+                import traceback
+                traceback.print_exc()
+            check(t.__name__, False, repr(e))
+    shutil.rmtree(tp.WORK, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    logging.disable(logging.CRITICAL)
+    asyncio.run(main())
+    print(f"\n{_passes} passed, {_failures} failed")
+    # (threads of the trickling server's sends may still be reading)
+    sys.stdout.flush()
+    os._exit(1 if _failures else 0)

@@ -7285,8 +7285,9 @@ async def test_console():
     CONSOLE.clear()
     ok = await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
     await asyncio.sleep(0.3)
-    check("a crashed delivery counts as failed and is reported",
-          ok is False and CONSOLE == [
+    check("a crashed delivery counts as failed and is reported (the "
+          "notification went out: another destination has it)",
+          ok is True and c._sent["complete"]["failed"] and CONSOLE == [
               'Sent notification "✅ U1 complete" to email, with picture',
               '!! Failed to send notification "✅ U1 complete" to ntfy '
               '(error: RuntimeError), attempt 5/5'], (ok, CONSOLE))
@@ -7924,8 +7925,15 @@ async def test_driver_hot():
           and "X driver: 104 °C\n" in hot[0]["body"], [e["body"] for e in hot])
     STATE["print_stats"] = ps("paused")
     await events(JobEvent.PAUSED, {}, STATE["print_stats"])
+    # (a pause that is told: one over within moments, with nothing saying
+    # why, starts nothing afresh. test_send_path.py's timelapse)
+    for _ in range(100):
+        if c._pause_rec is None or c._pause_rec["told"] is not None:
+            break
+        await asyncio.sleep(0.05)
     STATE["print_stats"] = ps("printing")
     await events(JobEvent.RESUMED, {}, STATE["print_stats"])
+    await asyncio.sleep(0.1)
     await temps(109, 100)
     await asyncio.sleep(0.4)
     hot = [e for e in log if "driver" in e["title"]]
@@ -9464,7 +9472,7 @@ async def test_custom_notifications():
     c._custom_sent["bed_cool"] -= 120
     check("once per print job, again after a pause: not before one",
           not c._custom_due(cust[0]))
-    c._resumes += 1
+    c._resumes_told += 1
     check("...and after one, again", c._custom_due(cust[0]))
     cust[0]["repeat"] = "change"
     c._on_gcode_response("notify_custom bed_cool")
