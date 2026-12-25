@@ -14,7 +14,9 @@ How it can be updated depends on how it was installed (method()):
              new version; it restarts Moonraker and rolls back if
              pushraker doesn't load
   pip        pip (on a printer, or standalone): pip installs the new
-             version, then Moonraker (or standalone pushraker) restarts
+             version, then Moonraker (or standalone pushraker) restarts.
+             One that can't be loaded, or with which standalone doesn't
+             start, is taken back (putback.py)
   docker     pushraker's Docker image: the commands to run
   source     a checkout of the repository: git
 
@@ -28,12 +30,13 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.request
 from typing import Any, Dict, Optional, Tuple
 
-from . import __version__, i18n, lowprio
+from . import __version__, bootguard, i18n, lowprio, putback
 
 PYPI = "https://pypi.org/pypi/pushraker/json"
 INSTALLER = ("https://raw.githubusercontent.com/noon92/pushraker/"
@@ -43,6 +46,9 @@ INSTALL_MARKER = ".pushraker-install.json"
 # The Snapmaker U1's extended firmware
 FIRMWARE_DIRS = ("/usr/local/share/firmware-config/extended",)
 TIMEOUT = 20.
+# A new version that takes longer than this to load, tried before it is
+# used, doesn't work (a small printer needs about 25 s)
+LOAD_WAIT = 180.
 # Where a newer release on PyPI is one the user can install now
 CHECKABLE = ("pip", "installer", "docker", "bespok3d")
 METHODS = ("firmware", "bespok3d", "installer", "pip", "docker", "source")
@@ -114,6 +120,8 @@ auto = True
 auto_file = ""
 notified_file = ""
 last: Dict[str, Any] = {}
+# Why the last update didn't work: its version and the reason
+failed: Tuple[str, str] = ("", "")
 
 
 def load_auto(folder: str) -> None:
@@ -122,7 +130,13 @@ def load_auto(folder: str) -> None:
     auto_file = os.path.join(folder, "no_update_check")
     notified_file = os.path.join(folder, "update_notified")
     auto = not os.path.exists(auto_file)
-    global closed, closed_file
+    global closed, closed_file, failed
+    told = os.environ.pop(putback.TOLD, "")
+    if told:
+        # (standalone, started again after an update that didn't start)
+        failed = (told.partition("\n")[0], told.partition("\n")[2])
+        log.warning("[pushraker] update to %s: it didn't start, so the "
+                    "version before is back: %s", *failed)
     closed_file = os.path.join(folder, "update_closed")
     try:
         with open(closed_file) as f:
@@ -268,6 +282,7 @@ def status(latest_version: str = "", error: str = "",
     """What the About tab shows. Without latest_version: what the last
     automatic check found (the banner)."""
     how = method(pkg)
+    no, why = _not_updated()
     latest_version = latest_version or str(last.get("latest") or "")
     return {"version": __version__, "method": how,
             "latest": latest_version,
@@ -283,26 +298,129 @@ def status(latest_version: str = "", error: str = "",
             # version now (not a firmware that may not have it yet)
             "checkable": how in CHECKABLE,
             "commands": DOCKER_COMMANDS if how == "docker" else "",
+            # The last update, when it didn't work: why
+            "failed": i18n.t("srv.upd.failed", version=no, why=why)
+            if no else "",
             "error": error}
 
 
-def _pip(version: str) -> None:
+# Standalone: the copy of the version before, and the version it was made
+# for (restart_self)
+_kept: Tuple[str, str] = ("", "")
+
+
+def _keep() -> str:
+    """This version copied beside itself ("": nothing of pip's to keep, or
+    a folder only another user can write to, where pip puts the new one
+    elsewhere)."""
+    if method() != "pip":
+        return ""
+    try:
+        return putback.keep(os.path.dirname(package_dir()))
+    except PermissionError:
+        return ""
+
+
+class _Refused(Exception):
+    """An update that didn't go in: (its text's key, why). Worded once the
+    version before is back, with its texts."""
+
+
+def _loads(standalone: bool) -> None:
+    """The version pip installed can be loaded, tried in a Python of its
+    own; _Refused: it can't. Not where memory is short."""
+    if 0 <= bootguard.free_mb() < bootguard.MIN_FREE_MB:
+        return
+    # (names that every later version has to keep)
+    code = "import pushraker.standalone.host" if standalone else \
+        "import pushraker.component as c; c.load_component"
+    try:
+        r = subprocess.run([sys.executable, "-c", code],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                           universal_newlines=True, timeout=LOAD_WAIT,
+                           **lowprio.started())
+    except subprocess.TimeoutExpired as e:
+        raise _Refused("srv.upd.failed", str(e))
+    if r.returncode != 0:
+        said = r.stderr.strip().splitlines()
+        raise _Refused("srv.upd.failed",
+                       said[-1] if said else f"exit {r.returncode}")
+
+
+def _pip(version: str, standalone: bool = False) -> None:
+    global _kept, failed
+    failed, _kept = ("", ""), ("", "")
+    kept, done = _keep(), False
+    # (with what standalone needs: a version can need more than the one
+    # before)
+    extra = "[standalone]" if standalone else ""
+    try:
+        _pip_run(version, extra)
+        done = True
+        _loads(standalone)
+    except BaseException as e:
+        if kept:
+            putback.put_back(kept)
+        elif done and method() == "pip":
+            # (it went into this user's own folder, over the shared one)
+            try:
+                _pip_run(__version__, extra)
+            except _Refused as no:
+                log.warning("[pushraker] %s not put back: %s", __version__,
+                            no.args[1])
+        if isinstance(e, _Refused):
+            key, why = e.args
+            raise RuntimeError(i18n.t(key, version=version, why=why))
+        raise
+    if standalone:
+        _kept = (kept, version)
+    elif kept:
+        shutil.rmtree(kept, ignore_errors=True)
+
+
+def _pip_run(version: str, extra: str) -> None:
     r = subprocess.run(
         [sys.executable, "-m", "pip", "install", "--upgrade",
-         "--disable-pip-version-check", f"pushraker=={version}"],
+         "--disable-pip-version-check", f"pushraker{extra}=={version}"],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         universal_newlines=True, timeout=900, **lowprio.started())
     if r.returncode != 0:
         tail = " ".join(r.stdout.strip().splitlines()[-3:])
-        raise RuntimeError(i18n.t("srv.upd.pip", version=version, why=tail))
+        raise _Refused("srv.upd.pip", tail)
 
 
-async def pip_install(version: str) -> None:
-    """pip installs version (into the Python running pushraker)."""
-    await lowprio.run(_pip, version)
+async def pip_install(version: str, standalone: bool = False) -> None:
+    """pip installs version (into the Python running pushraker). When that
+    fails, or the version can't be loaded, the one before is back."""
+    await lowprio.run(_pip, version, standalone)
+
+
+# The installer started from here, its version and its log
+_installer: Optional["subprocess.Popen[bytes]"] = None
+_installing: Tuple[str, str] = ("", "")
+
+
+def installer_running() -> bool:
+    return _installer is not None and _installer.poll() is None
+
+
+def _not_updated() -> Tuple[str, str]:
+    """The version the last update was to and why it didn't work, or two
+    empty texts."""
+    if _installer is None or not _installer.poll():
+        return failed
+    try:
+        with open(_installing[1], encoding="utf-8", errors="replace") as f:
+            said = f.read()[-4000:]
+    except OSError:
+        said = ""
+    # (install.py ends with its reason, after a ⚠️)
+    why = " ".join(said.rpartition("⚠️")[2].split())
+    return _installing[0], why[-500:] or f"exit {_installer.returncode}"
 
 
 def _start_installer(version: str, opener: Any = None) -> str:
+    global _installer, _installing
     folder = installer_dir()
     if not folder:
         raise RuntimeError(i18n.t("srv.upd.folder"))
@@ -315,11 +433,13 @@ def _start_installer(version: str, opener: Any = None) -> str:
     out = os.path.join(folder, "update.log")
     # Its own session: it outlives the Moonraker it restarts
     with open(out, "w") as f:
-        subprocess.Popen(
-            [sys.executable, script, "--version", version],
+        _installer = subprocess.Popen(
+            [sys.executable, script, "--version", version,
+             "--install-dir", folder],
             stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
             cwd=folder, start_new_session=True,
             close_fds=True, **lowprio.started())
+    _installing = (version, out)
     return out
 
 
@@ -330,7 +450,13 @@ async def start_installer(version: str, opener: Any = None) -> str:
 
 
 def restart_self() -> None:
-    """Standalone: this process starts again as itself (after pip)."""
-    args = [sys.executable, "-m", "pushraker"] + sys.argv[1:]
+    """Standalone: this process starts again as itself (after pip), by way
+    of the version before, which comes back when the new one doesn't start
+    (putback.py)."""
+    kept, version = _kept
+    way = os.path.join(kept, "pushraker", "putback.py")
+    args = [sys.executable] + (
+        [way, version] if kept and os.path.isfile(way)
+        else ["-m", "pushraker"]) + sys.argv[1:]
     log.info("restarting: %s", " ".join(args))
     os.execv(sys.executable, args)

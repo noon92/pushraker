@@ -827,15 +827,16 @@ async function upRun(v) {
         upBusy = false; el('hm-up-go').disabled = el('hm-up-check').disabled = false; bar.hidden = true;
         st.classList.add('bk-red'); st.textContent = String(e.message || e); return;
     }
+    let failed = '';
     const t0 = Date.now(), wait = 300000;
     while (Date.now() - t0 < wait) {
         const pct = Math.min(95, 50 + Math.round((Date.now() - t0) / wait * 45));
         step(pct, T('home.updates.restarting', {percent: pct}));
         await new Promise(r => setTimeout(r, 3000));
-        try { const d = await upCall(); if (d.version === v) { step(100, T('home.updates.done', {percent: 100})); location.reload(); return; } } catch (e) { /* restarting */ }
+        try { const d = await upCall(); if (d.version === v) { step(100, T('home.updates.done', {percent: 100})); location.reload(); return; } if (d.failed) { failed = d.failed; break; } } catch (e) { /* restarting */ }
     }
     upBusy = false; el('hm-up-go').disabled = el('hm-up-check').disabled = false; bar.hidden = true;
-    st.classList.add('bk-red'); st.textContent = T('home.updates.slow');
+    st.classList.add('bk-red'); st.textContent = failed || T('home.updates.slow');
 }
 
 // ⚠️ confirm: the red button works after 5 seconds; Keep has the focus

@@ -13973,6 +13973,11 @@ msgctxt "srv.upd.pip"
 msgid "pip couldn't install {version}: {why}"
 msgstr ""
 
+#. Pushraker › About, after Update: why the new version isn't there. {why} is a program's own message, in English.
+msgctxt "srv.upd.failed"
+msgid "Not updated to {version}: {why}"
+msgstr ""
+
 #. An error while Pushraker checks for or installs its own update.
 msgctxt "srv.upd.folder"
 msgid "The installer's folder isn't here"
