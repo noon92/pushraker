@@ -198,7 +198,7 @@ async def test_busy():
                    hostmod.RESTART_POLL)
             idle = dict(fake.ps, state="complete")
 
-            async def pip(version):
+            async def pip(version, standalone=False):
                 # (a print begins while pip runs)
                 c._status["print_stats"]["state"] = "printing"
 

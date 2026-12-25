@@ -2052,8 +2052,11 @@ def test_mac_findings(p):
         got = lines()
         # (both printers now: a new destination starts with each one's
         # default notifications; an empty line sets the printers apart)
-        check("an unfinished destination: saved as it is, every line green",
-              got and all(c == "ok" for c, t in got if t), got)
+        check("an unfinished destination: saved as it is, every printer's "
+              "line green, and one red line says it isn't finished",
+              [t for c, t in got if t and c != "ok"]
+              == ["ntfy: not finished, nothing is sent there."]
+              and sum(c == "ok" for c, _t in got) >= 3, got)
         check("...and said above the buttons, with the link to it",
               "check configuration" in pg.inner_text("#pr-dest-bad"),
               pg.inner_text("#pr-dest-bad"))
@@ -2897,7 +2900,7 @@ def test_language_texts(p):
         seen = pg.inner_text("#pr-data")
         check("the editor: the default title in the page's language, and "
               "the preview's too", "rInta'" in title
-              and "\u2705 rInta'" in seen, (title, seen[:300]))
+              and "\u2705 Printer: rInta'" in seen, (title, seen[:300]))
         pg.evaluate("document.getElementById('pr-data-cancel').click()")
         pg.wait_for_timeout(500)
         pg.fill("#nt-name", "Alpha 9")

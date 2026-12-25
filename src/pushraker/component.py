@@ -5722,8 +5722,9 @@ class PushNotifications:
                                     names=", ".join(gone)))
             data = self._restore_clean(data, other, now)
             if "general" in parts:
+                # (a printer that is off: its model isn't known)
                 self._maint_restored(
-                    data, printer["settings"], other,
+                    data, printer["settings"], other and self.env.known,
                     str(printer.get("name") or "").lower()
                     != str(now.get("name") or "").lower(), notes)
         if dests is not None:
