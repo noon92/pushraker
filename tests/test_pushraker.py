@@ -7263,8 +7263,9 @@ async def test_console():
     CONSOLE.clear()
     ok = await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
     await asyncio.sleep(0.3)
-    check("a crashed delivery counts as failed and is reported",
-          ok is False and CONSOLE == [
+    check("a crashed delivery counts as failed and is reported (the "
+          "notification went out: another destination has it)",
+          ok is True and c._sent["complete"]["failed"] and CONSOLE == [
               'Sent notification "✅ U1 complete" to email, with picture',
               '!! Failed to send notification "✅ U1 complete" to ntfy '
               '(error: RuntimeError), attempt 5/5'], (ok, CONSOLE))

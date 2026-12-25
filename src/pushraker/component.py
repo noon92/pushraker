@@ -807,6 +807,10 @@ SEND_LIMIT = SEND_CONNECT_TIMEOUT + SEND_READ_TIMEOUT + 30.
 # Faults go ahead of it meanwhile
 SEND_LATER_EVERY = 60.
 SEND_LATER_FOR = INTERNET_WAIT
+# Whoever waits for a send (to send the next thing, to note that it went
+# out) waits until one destination has it, and this much longer for the
+# others: never for one that is slow or is being tried again
+SEND_TOGETHER = 1.
 # (power_loss_env_paths: printers.py)
 PL_WAIT_TIME = 60.
 BOOT_WINDOW = 600.
@@ -9127,7 +9131,7 @@ class PushNotifications:
             limit = int(self._template(key).get("limit") or 0)
         except (TypeError, ValueError):
             limit = 0
-        rate_before: Optional[Tuple[str, Optional[float]]] = None
+        rate_before: Optional[Tuple[str, Optional[float], float]] = None
         if limit and not again:
             last = self._last_sent.get(key)
             # (monotonic: a clock set back would hold it for as long)
@@ -9137,8 +9141,8 @@ class PushNotifications:
                              int(time.monotonic() - last), limit)
                 self._drop_picture(snapshot if snapshot_ready else None)
                 return False
-            rate_before = (key, last)
-            self._last_sent[key] = time.monotonic()
+            rate_before = (key, last, time.monotonic())
+            self._last_sent[key] = rate_before[2]
         # event.time: this moment, even when the sending waits
         event = dict(event or {}, _at=time.time())
         await self._parity(key, title, body, event)
@@ -9230,10 +9234,7 @@ class PushNotifications:
                     # {% set send = false %} (or nothing left to send
                     # to): not sent, so not counted as sent either
                     if rate_before is not None:
-                        if rate_before[1] is None:
-                            self._last_sent.pop(rate_before[0], None)
-                        else:
-                            self._last_sent[rate_before[0]] = rate_before[1]
+                        self._limit_back(*rate_before)
                     if not again:
                         self._remind_unwanted(key)
                     self._drop_picture(snapshot if snapshot_ready else None)
@@ -9301,48 +9302,87 @@ class PushNotifications:
                 if isinstance(fault, dict) and fault.get("code"):
                     hist.data["code"] = str(fault["code"])
 
+            got: "asyncio.Future[bool]" = \
+                asyncio.get_running_loop().create_future()
+
             async def one(d: Destination, t: Ticket, msg: Tuple[str, str, Any],
                           c: Optional[Dict[str, Any]]) -> bool:
                 # Its place in this destination's order is given up as soon
                 # as this destination is done: one that is still retrying
                 # elsewhere never holds it up
                 try:
-                    return await self._deliver(rid, d, t, [msg], report, c,
-                                               hist)
+                    ok = await self._deliver(rid, d, t, [msg], report, c,
+                                             hist)
+                    if ok and not got.done():
+                        got.set_result(True)
+                    return ok
                 finally:
                     await t.gate.done(t.ticket)
-            try:
-                results = self._outcomes(rid, dests, await asyncio.gather(*(
-                    one(d, t, (ctitle, cbody, named), card)
-                    if card and self._takes_card(d) else
-                    one(d, t, (title, body, named), None)
-                    for d, t in zip(dests, tickets)), return_exceptions=True))
-                if rate_before is not None and not any(results):
-                    # It reached nobody: "at most one every" doesn't count
-                    # it, the next one is sent
-                    if rate_before[1] is None:
-                        self._last_sent.pop(rate_before[0], None)
-                    else:
-                        self._last_sent[rate_before[0]] = rate_before[1]
-                self._mark_sent(rid, event["_at"], all(results))
-                if any(results) and "_got" in event:
-                    event["_got"].append(True)
-                self._console_report(report)
-                await self._hist_finish(hist)
-            finally:
-                # Only the copy's own folder: never the original's (a
-                # Moonraker thumbnail, the render cache)
-                if named is not None and named not in (path, attach):
-                    shutil.rmtree(os.path.dirname(named), ignore_errors=True)
-                if path and image == "snapshot":
-                    shutil.rmtree(os.path.dirname(path), ignore_errors=True)
-                if snapshot_ready and snapshot and snapshot != path:
-                    # Taken ahead, then the template chose another image
-                    self._drop_picture(snapshot)
+
+            async def rest(dests: List[Destination],
+                           tickets: List[Ticket]) -> bool:
+                try:
+                    results = self._outcomes(rid, dests, await asyncio.gather(
+                        *(one(d, t, (ctitle, cbody, named), card)
+                          if card and self._takes_card(d) else
+                          one(d, t, (title, body, named), None)
+                          for d, t in zip(dests, tickets)),
+                        return_exceptions=True))
+                    if rate_before is not None and not any(results):
+                        # It reached nobody: "at most one every" doesn't
+                        # count it, the next one is sent
+                        self._limit_back(*rate_before)
+                    self._mark_sent(rid, event["_at"], all(results))
+                    self._console_report(report)
+                    await self._hist_finish(hist)
+                    return any(results)
+                finally:
+                    # Only the copy's own folder: never the original's (a
+                    # Moonraker thumbnail, the render cache)
+                    if named is not None and named not in (path, attach):
+                        shutil.rmtree(os.path.dirname(named),
+                                      ignore_errors=True)
+                    if path and image == "snapshot":
+                        shutil.rmtree(os.path.dirname(path),
+                                      ignore_errors=True)
+                    if snapshot_ready and snapshot and snapshot != path:
+                        # Taken ahead, then the template chose another image
+                        self._drop_picture(snapshot)
+                    for t in tickets:
+                        await t.gate.done(t.ticket)
+            # (from here on the tickets are the sending's own)
+            sending, tickets = self._spawn(rest(dests, tickets)), []
         finally:
             for t in tickets:
                 await t.gate.done(t.ticket)
-        return all(results)
+        return await self._went_out(got, sending)
+
+    def _limit_back(self, key: str, before: Optional[float],
+                    mine: float) -> None:
+        """"At most one every": this one doesn't count (it wasn't sent, or
+        reached nobody), unless another was sent since."""
+        if self._last_sent.get(key) != mine:
+            return
+        if before is None:
+            self._last_sent.pop(key, None)
+        else:
+            self._last_sent[key] = before
+
+    @staticmethod
+    async def _went_out(got: "asyncio.Future[bool]",
+                        sending: "asyncio.Task[bool]") -> bool:
+        """What a send answers: True once one destination has the
+        notification, False once none will get it. The sending goes on by
+        itself, so nobody who waits for a send waits for a destination that
+        is slow or is tried again for minutes: the others get SEND_TOGETHER
+        to be done as well (they nearly always are), no more."""
+        await asyncio.wait({got, sending},
+                           return_when=asyncio.FIRST_COMPLETED)
+        if not sending.done():
+            await asyncio.wait({sending}, timeout=SEND_TOGETHER)
+        if sending.done():
+            return bool(sending.result())
+        return True
 
     def _row_priority(self, rid: str) -> str:
         """The priority a notification has in the settings ("": unknown)."""
@@ -15573,15 +15613,14 @@ class PushNotifications:
             return False
         tasks = [{"name": i["name"], "printed": self._maint.count(i),
                   "every": i["every"]} for i in due]
-        got: List[bool] = []
-        await self._send(
+        got = await self._send(
             "maintenance", self._title("maintenance"),
             self._lines(*(
                 f"{t['name']}: {t['printed']} of {t['every']} hour"
                 f"{'s' if t['every'] != 1 else ''}"
                 for t in tasks)),
             event={"count": len(tasks), "tasks": tasks,
-                   "_ids": [i["id"] for i in due], "_got": got})
+                   "_ids": [i["id"] for i in due]})
         # (one destination that got it is enough: sent again for the
         # others, it would arrive twice there)
         if got:
@@ -18744,7 +18783,8 @@ class PushNotifications:
         """_send_parts_now, within the notification's "at most one every
         N minutes" as _send has it (these rows accepted the limit and
         never applied it). One that sends nothing (its template said not
-        to, no destination left) doesn't use the limit up."""
+        to, no destination left) or reaches nobody doesn't use the limit
+        up."""
         if rid in self.rows and self._muted(rid, kw.get("event")):
             # Mute this print
             packer = kw.get("packer")
@@ -18768,21 +18808,17 @@ class PushNotifications:
                              "(at most one every %d min)", rid,
                              int(time.monotonic() - last), limit)
                 return False
-            self._last_sent[rid] = time.monotonic()
+            self._last_sent[rid] = mine = time.monotonic()
         sent = False
-        self._parts_none = False
         try:
             sent = await self._send_parts_now(rid, *args, **kw)
         finally:
-            # (given back only when nothing was to be sent; one
-            # destination of two failing still counts as sent)
-            if self._parts_none:
+            if sent is REFUSED:
                 self._remind_unwanted(rid)
-            if limit and not sent and self._parts_none:
-                if last is None:
-                    self._last_sent.pop(rid, None)
-                else:
-                    self._last_sent[rid] = last
+            # (given back when nobody got it, or nothing was to be sent;
+            # one destination of two failing still counts as sent)
+            if limit and not sent:
+                self._limit_back(rid, last, mine)
         return sent
 
     async def _send_parts_now(
@@ -18815,6 +18851,10 @@ class PushNotifications:
                     k, self._job_filename if self._job_active else "",
                     None, False, rid)
             return shared_by[k]
+
+        def made() -> List[Optional[str]]:
+            return list(paths.values()) + (
+                [shared_by["snapshot"]] if "snapshot" in shared_by else [])
         try:
             remaining = self._template(rid).get("remaining", True)
             per_dest: List[List[Tuple[str, str, Optional[str]]]] = []
@@ -18944,8 +18984,7 @@ class PushNotifications:
                     return True
                 if not dests:
                     # (nothing was to be sent: the limit isn't used up)
-                    self._parts_none = True
-                    return False
+                    return REFUSED      # type: ignore[return-value]
             report: List[Dict[str, Any]] = []
             first = next((m[0] for m in per_dest if m), None)
             hist = self.history.start(
@@ -18955,31 +18994,53 @@ class PushNotifications:
             self._hist_held(hist, held, first[0] if first else "",
                             first[1] if first else "")
 
+            got: "asyncio.Future[bool]" = \
+                asyncio.get_running_loop().create_future()
+
             async def one(d: Destination, t: Ticket, msgs: List[
                     Tuple[str, str, Optional[str]]]) -> bool:
                 # (its place given up as soon as it is done: as _send's)
                 try:
-                    return await self._deliver(rid, d, t, msgs, report, None,
-                                               hist)
+                    ok = await self._deliver(rid, d, t, msgs, report, None,
+                                             hist)
+                    if ok and not got.done():
+                        got.set_result(True)
+                    return ok
                 finally:
                     await t.gate.done(t.ticket)
-            results = self._outcomes(rid, dests, await asyncio.gather(*(
-                one(d, t, msgs)
-                for d, t, msgs in zip(sent_to, tickets, per_dest)),
-                return_exceptions=True))
-            self._console_report(report)
-            await self._hist_finish(hist)
-            if dests:
-                self._mark_sent(rid, time.time(), all(results))
+
+            async def rest(dests: List[Destination], tickets: List[Ticket],
+                           pictures: List[Optional[str]]) -> bool:
+                try:
+                    results = self._outcomes(rid, dests, await asyncio.gather(
+                        *(one(d, t, msgs)
+                          for d, t, msgs in zip(sent_to, tickets, per_dest)),
+                        return_exceptions=True))
+                    self._console_report(report)
+                    await self._hist_finish(hist)
+                    if dests:
+                        self._mark_sent(rid, time.time(), all(results))
+                    return any(results)
+                finally:
+                    for t in tickets:
+                        await t.gate.done(t.ticket)
+                    self._drop_drawn(pictures)
+            # (from here on the tickets and pictures are the sending's own)
+            sending, tickets = self._spawn(
+                rest(dests, tickets, made())), []
+            paths.clear()
+            shared_by.clear()
         finally:
             for t in tickets:
                 await t.gate.done(t.ticket)
-            for p in list(paths.values()) + (
-                    [shared_by["snapshot"]] if "snapshot" in shared_by
-                    else []):
-                if p:
-                    shutil.rmtree(os.path.dirname(p), ignore_errors=True)
-        return all(results)
+            self._drop_drawn(made())
+        return await self._went_out(got, sending)
+
+    @staticmethod
+    def _drop_drawn(pictures: List[Optional[str]]) -> None:
+        for p in pictures:
+            if p:
+                shutil.rmtree(os.path.dirname(p), ignore_errors=True)
 
     @staticmethod
     def _no_amounts(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
