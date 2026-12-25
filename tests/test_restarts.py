@@ -546,6 +546,29 @@ async def test_first_runout():
             await w.close()
 
 
+async def test_only_what_is_there():
+    """Anycubic's own Klipper (GoKlipper) can stop working when it is asked
+    for an object it hasn't (Rinkhals' account of it)."""
+    print("a printer is only asked for what it lists")
+    with tempfile.TemporaryDirectory() as tmp:
+        w = World(os.path.join(tmp, "data"))
+        asked, answer = set(), w.fake.answer
+
+        async def listen(method, params):
+            if method.startswith("printer.objects."):
+                asked.update((params or {}).get("objects") or {})
+            return await answer(method, params)
+        w.fake.answer = listen
+        await w.start()
+        await w.fake.begin(1)
+        await told("started")
+        await asyncio.sleep(1.)
+        other = asked - set(w.fake.objects)
+        check("through a print's start, nothing else is asked for",
+              asked and not other, other)
+        await w.close()
+
+
 async def test_cold_bed():
     print("Print complete on a bed that is cool already")
     with tempfile.TemporaryDirectory() as data:
