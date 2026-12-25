@@ -23,10 +23,20 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, \
 import jinja2
 from jinja2 import nodes
 
+from . import engine
+
 # pushraker's own roots (printer.* is Klipper's: any object it has)
 OWN_ROOTS = ("job", "extruders", "event", "machine", "mmu", "pushraker")
 ROOTS = ("printer",) + OWN_ROOTS
-_ENV = jinja2.Environment(extensions=["jinja2.ext.loopcontrols"])
+class _Env(jinja2.Environment):
+    """Jinja's, reading "for 3 minutes" too (engine.py)."""
+
+    def _parse(self, source: str, name: Optional[str],
+               filename: Optional[str]) -> nodes.Template:
+        return engine._Parser(self, source, name, filename).parse()
+
+
+_ENV = _Env(extensions=["jinja2.ext.loopcontrols"])
 
 
 # Values the editor's list doesn't show, so values_map lacks them, that

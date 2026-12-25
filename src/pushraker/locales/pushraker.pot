@@ -4279,6 +4279,21 @@ msgctxt "edit.js1.set.tip"
 msgid "Settings a template can change for its own notification. Click one to add the line, then change the value."
 msgstr ""
 
+#. Notification editor, the list of objects: a heading: over "for 3 minutes", which a condition can end with.
+msgctxt "edit.js1.hold.name"
+msgid "How long"
+msgstr ""
+
+#. Notification editor, the list of objects: beside "for 3 minutes": the only field it works in. When is that field's name (edit.when).
+msgctxt "edit.js1.hold.hint"
+msgid "in When"
+msgstr ""
+
+#. Notification editor, the list of objects: the ? tooltip beside "for 3 minutes". Everything after a colon and the words seconds and hours are typed in English: don't translate them.
+msgctxt "edit.js1.hold.tip"
+msgid "Sent once the condition has stayed true that long: printer.heater_bed.temperature > 60 for 3 minutes. Also with seconds or hours. For several conditions, use brackets: (… and …) for 10 minutes."
+msgstr ""
+
 #. Notification editor, the list of objects: the ? tooltip beside "priority". min, low, default, high and max are typed as they are: don't translate them.
 msgctxt "edit.js1.set.priority"
 msgid "min, low, default, high or max, for this notification."
@@ -4487,6 +4502,26 @@ msgstr ""
 #. Notification editor, under When: the condition doesn't hold now.
 msgctxt "edit.js1.state_false"
 msgid "False"
+msgstr ""
+
+#. Notification editor, under When: one "for 3 minutes" of the condition. {time}: "3 minutes", as it was typed. What must be true that long isn't at this moment.
+msgctxt "edit.js1.hold.no"
+msgid "for {time}: not true now"
+msgstr ""
+
+#. Notification editor, under When: one "for 3 minutes" of the condition. {time}: "3 minutes", as it was typed. It is true at this moment; the time starts once the notification is saved.
+msgctxt "edit.js1.hold.new"
+msgid "for {time}: true now, counted from when you save"
+msgstr ""
+
+#. Notification editor, under When: one "for 3 minutes" of the condition. {time}: "3 minutes", as it was typed. {so_far}: how long it has been true, "45s" or "2m".
+msgctxt "edit.js1.hold.so_far"
+msgid "for {time}: true for {so_far} so far"
+msgstr ""
+
+#. Notification editor, under When: one "for 3 minutes" of the condition. {time}: "3 minutes", as it was typed. It has been true for at least that long.
+msgctxt "edit.js1.hold.done"
+msgid "for {time}: true"
 msgstr ""
 
 #. Notification editor: in place of the preview. {error}: why.
@@ -13480,6 +13515,36 @@ msgstr ""
 #. A mistake in a notification's template, shown in the notification editor: the text a template gives.
 msgctxt "srv.tmpl.long"
 msgid "longer than {max} characters"
+msgstr ""
+
+#. A mistake in a notification's template, shown in the notification editor: there is no number and unit after the word for, as in "x > 60 for 3 minutes". for, seconds, minutes and hours are typed in English: don't translate them.
+msgctxt "srv.tmpl.hold_how"
+msgid "after “for”, write how long: for 3 minutes (or seconds, or hours)"
+msgstr ""
+
+#. A mistake in a notification's template, shown in the notification editor: it isn't clear what the time belongs to. and, or, for and minutes are typed in English: don't translate them.
+msgctxt "srv.tmpl.hold_brackets"
+msgid "with “and” or “or”, put what has to last in brackets: (… and …) for 3 minutes"
+msgstr ""
+
+#. A mistake in a notification's template, shown in the notification editor: the time is too short or too long. for is typed in English: don't translate it.
+msgctxt "srv.tmpl.hold_range"
+msgid "after “for”: from 1 second to 24 hours"
+msgstr ""
+
+#. A mistake in a notification's template, shown in the notification editor: nothing is compared before the time, as in "x > for 3 minutes". for is typed in English: don't translate it.
+msgctxt "srv.tmpl.hold_empty"
+msgid "the condition before “for” isn't finished"
+msgstr ""
+
+#. A mistake in a notification's template, shown in the notification editor: a time was written in the wrong field. for 3 minutes is typed in English: don't translate it. When is the field's name (edit.when).
+msgctxt "srv.tmpl.hold_only_when"
+msgid "“for 3 minutes” works only in When, not in a title or contents"
+msgstr ""
+
+#. A mistake in a notification's template, shown in the notification editor: a time was written in a condition that is evaluated at an event. for 3 minutes is typed in English: don't translate it. every 5 seconds is the first choice in the drop-down (edit.when.poll).
+msgctxt "srv.tmpl.hold_poll"
+msgid "“for 3 minutes” works only with “every 5 seconds” beside When"
 msgstr ""
 
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: in place of a kind of computer (64-bit ARM).
