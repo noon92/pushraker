@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""The docs against the program: what they give to copy or look up is what
+the code has (nginx's lines, the installers' options, the notifications'
+ids, a harness's attributes), every page has its breadcrumb line, and
+every link between them leads somewhere. No network, no printer.
+
+  python3 tests/test_docs.py
+"""
+
+import glob
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, "src"))
+sys.path.insert(0, HERE)
+
+from pushraker import printers, selfupdate, settings, webpage  # noqa: E402
+
+_passes = 0
+_failures = 0
+
+
+def check(name, ok, detail=""):
+    global _passes, _failures
+    if ok:
+        _passes += 1
+        print(f"  ok    {name}")
+    else:
+        _failures += 1
+        print(f"  FAIL  {name}" + (f": {detail}" if detail else ""))
+
+
+def read(*path):
+    with open(os.path.join(ROOT, *path), encoding="utf-8") as f:
+        return f.read()
+
+
+def pages():
+    return sorted(glob.glob(os.path.join(ROOT, "docs", "**", "*.md"),
+                            recursive=True))
+
+
+def anchors(text):
+    """The anchors GitHub gives a page's headings, and its own <a id>."""
+    out = set(re.findall(r'<a id="([^"]+)"', text))
+    for h in re.findall(r"^#{1,6} +(.+?) *$", re.sub(
+            r"```.*?```", "", text, flags=re.S), re.M):
+        h = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", h).replace("`", "")
+        slug = re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-")
+        n, name = 0, slug
+        while name in out:
+            n += 1
+            name = f"{slug}-{n}"
+        out.add(name)
+    return out
+
+
+def run_pages_tests():
+    print("Docs: every page")
+    bad = [os.path.relpath(p, ROOT) for p in pages()
+           if os.path.basename(p) != "design.md"
+           and not re.match(r"\[Pushraker\]\((\.\./)+README\.md\) › ",
+                            open(p, encoding="utf-8").read())]
+    check("a breadcrumb line first (docs/design.md, Docs)", not bad, bad)
+    broken = []
+    for p in pages() + [os.path.join(ROOT, "README.md"),
+                        os.path.join(ROOT, "CONTRIBUTING.md")]:
+        text = open(p, encoding="utf-8").read()
+        for to in re.findall(r"\]\(([^)\s]+)\)", re.sub(
+                r"```.*?```", "", text, flags=re.S)):
+            if re.match(r"[a-z]+:", to):
+                continue
+            path, _, at = to.partition("#")
+            full = os.path.normpath(os.path.join(os.path.dirname(p), path)) \
+                if path else p
+            if not os.path.exists(full) or (
+                    at and full.endswith(".md") and at not in anchors(
+                        open(full, encoding="utf-8").read())):
+                broken.append(f"{os.path.relpath(p, ROOT)}: {to}")
+    check("every link between them leads somewhere", not broken, broken)
+
+
+def run_facts_tests():
+    print("Docs: what they say is what the program has")
+    other = read("docs", "printers", "other-klipper.md")
+    block = re.search(r"```nginx\n(.*?)```", other, re.S)
+    check("nginx's lines by hand are the ones install writes",
+          block is not None and block.group(1) == webpage.page_location(),
+          block and block.group(1))
+    # An option only `python -m pushraker install` has, said without it
+    one = set(re.findall(r'add_argument\("(--[\w-]+)"',
+                         read("install", "install.py")))
+    said = set(re.findall(r"^- Add `(--[\w-]+)", other, re.M))
+    check("an option to \"add\" is one the one-command installer has too",
+          said <= one, sorted(said - one))
+    files = read("docs", "notification-files.md")
+    ids = set(re.findall(r"^\| `(\w+)` \| ", files, re.M))
+    check("notification files: every notification's id",
+          set(settings.ROW_IDS) <= ids, sorted(set(settings.ROW_IDS) - ids))
+    guide = read("docs", "porting-guide.md")
+    names = [n for n in vars(printers.Printer) if not n.startswith("_")
+             and n not in ("MMU_SENSORS", "ace_mod")]
+    missing = [n for n in names if not re.search(rf"\b{n}\b", guide)]
+    check("porting guide: every attribute a harness can set", not missing,
+          missing)
+    values = read("docs", "printers", "bambu-lab.md")
+    check("Bambu Lab: the external spool by the name templates have",
+          "`printer.external_spool`" in values
+          and "mmu.ams.external" not in values)
+    ntfy = read("docs", "destinations.md")
+    check("ntfy: every command for its container runs in it", not re.search(
+        r"(?<!exec -it ntfy )\bntfy (user|access|token) ", ntfy))
+    updates = read("docs", "guide.md")
+    check("Updates: an install that never checks has its row",
+          "source" not in selfupdate.CHECKABLE
+          and "| A plugin of Zmod, Kiln OS or the FLSUN T1 |" in updates)
+
+
+if __name__ == "__main__":
+    run_pages_tests()
+    run_facts_tests()
+    print(f"\n{_passes} passed, {_failures} failed")
+    sys.exit(1 if _failures else 0)

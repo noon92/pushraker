@@ -567,7 +567,10 @@ must make sense to them on its own.
   files changed since it was installed.
   Macros: at the first look at each printer after Pushraker starts, with
   **Keep macros up to date** on (each printer's, on by default); never
-  under a print (tried again an hour later), never ones their owner
+  under a print (tried again an hour later); Klipper is restarted for them
+  only when nothing is lost by it (no heater on, nothing homed, nothing
+  running, no unsaved calibration), else they wait for its next start; the
+  old ones come back if Klipper can't start with them; never ones their owner
   edited (`macros.KNOWN`), and not where the firmware brings them. Said by
   Pushraker updates; what is left to the user is said by it once for each
   version, and by the same banner as plugin updates.

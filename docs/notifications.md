@@ -154,8 +154,10 @@ notification, for example "Why: Filament ran out (filament_sensor)." It
 uses the first of these sources that has a reason:
 
 1. A macro that gave a reason just before it paused, with the command
-   `_NTFY_PAUSE_REASON MSG="Lane 2 ran out"`. You can add this command
-   to your own macros.
+   `_PUSHRAKER_PAUSE_REASON MSG="Lane 2 ran out"`. You can add this
+   command to your own macros. It needs version 3 or newer of
+   Pushraker's [macros](guide.md#print-end-macros). Its older name,
+   `_NTFY_PAUSE_REASON`, still works.
 2. Happy Hare, the software that runs many multi-material units, when
    it paused the print.
 3. AFC, another program that runs multi-filament units, when it reported

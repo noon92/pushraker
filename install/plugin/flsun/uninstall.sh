@@ -36,21 +36,39 @@ msg "Removing the update manager entry"
 sed -i '/^\[include pushraker-plugin\.conf\]/d' "$MOONRAKER_CONF"
 rm -f "${CONFIG_DIR}/pushraker-plugin.conf"
 
-msg "Restarting Moonraker and Klipper"
-sudo systemctl restart moonraker
-# Klipper is restarted only when it says nothing is printing: no answer
-# (Moonraker still starting) is never taken for "idle"
-state=""
-for _ in $(seq 15); do
-    state=$(curl -s -m 5 "http://127.0.0.1:7125/printer/objects/query?print_stats=state" \
-        | sed -n 's/.*"state": *"\([a-z]*\)".*/\1/p')
-    [ -z "$state" ] || break
-    sleep 2
-done
+# What the printer does: "idle", "printing", "paused", "busy" (homing, a
+# mesh, heating), or "" when it doesn't say, after asking for 30 seconds
+doing() {
+    for _ in $(seq 15); do
+        answer=$(curl -s -m 5 "http://127.0.0.1:7125/printer/objects/query?print_stats=state&idle_timeout=state" \
+            | python3 -c '
+import sys, json
+st = json.load(sys.stdin)["result"]["status"]
+state = st["print_stats"]["state"]
+if state in ("printing", "paused"):
+    print(state)
+elif state in ("standby", "complete", "cancelled", "error"):
+    print("busy" if st["idle_timeout"]["state"] == "Printing" else "idle")' 2> /dev/null) || answer=""
+        [ -z "$answer" ] || break
+        sleep 2
+    done
+    echo "$answer"
+}
+# No answer is never taken for "idle"
+state=$(doing)
 case "$state" in
-    standby|complete|cancelled|error) sudo systemctl restart klipper ;;
-    printing|paused) echo "A print is $state; Klipper drops the pushraker macros at its next restart." ;;
-    *) echo "Klipper didn't say whether it is printing; it drops the pushraker macros at its next restart." ;;
+    idle|busy)
+        msg "Restarting Moonraker"
+        sudo systemctl restart moonraker
+        # (asked again: a print may have started)
+        state=$(doing) ;;
+    *) echo "Moonraker wasn't restarted (the printer: ${state:-no answer}): Pushraker runs until its next restart. Restart the printer when nothing is printing, before you delete ~/pushraker." ;;
+esac
+case "$state" in
+    idle)
+        msg "Restarting Klipper"
+        sudo systemctl restart klipper ;;
+    *) echo "Klipper wasn't restarted (the printer: ${state:-no answer}); it drops the pushraker macros at its next restart." ;;
 esac
 
 msg "Done. Delete ~/pushraker to finish."
