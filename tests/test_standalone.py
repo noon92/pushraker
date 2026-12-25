@@ -1442,6 +1442,21 @@ async def run_tests():
             check("...and from a page that hides where it's from (a "
                   "sandboxed frame: Origin null)", r.status == 403
                   and not host.conf.get("password"), r.status)
+            # Another site's page with Pushraker's in a frame
+            def framing(r):
+                return (r.headers.get("X-Frame-Options"),
+                        r.headers.get("Content-Security-Policy"),
+                        r.headers.get("X-Content-Type-Options"))
+            want = ("SAMEORIGIN", "frame-ancestors 'self'", "nosniff")
+            got = [framing(await client.get(u, allow_redirects=False))
+                   for u in ("/", "/login", "/p/u1-martha/",
+                             "/api/printers", "/p/nobody/")]
+            check("every answer (a page, the login, a redirect, JSON, an "
+                  "error): only Pushraker's own pages may show it in a "
+                  "frame", all(g == want for g in got), got)
+            r = await client.get("/p/u1-martha/live")
+            check("...but the camera bridge's page, which a dashboard may "
+                  "show", framing(r) == (None, None, "nosniff"), framing(r))
             # ...and a browser that says nothing of where a request is
             # from; Pushraker's page sends its key (door.py)
             old = {"User-Agent": "Mozilla/5.0 (Windows NT 6.1) Firefox/52.0"}
