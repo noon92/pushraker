@@ -1348,6 +1348,16 @@ msgctxt "save.js2.system.failed"
 msgid "System notifications: {error}"
 msgstr ""
 
+#. Save & Apply's window.
+msgctxt "save.js2.dest.saved"
+msgid "Destinations: saved."
+msgstr ""
+
+#. Save & Apply's window, a red line. {error} is why.
+msgctxt "save.js2.dest.failed"
+msgid "Destinations: {error}"
+msgstr ""
+
 #. Save & Apply's window: how many notifications the history keeps ({number}), or how many MB ({size}).
 msgctxt "save.js2.history.keep"
 msgid "Notification history: the newest {number} are kept, up to {size} MB."

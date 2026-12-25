@@ -8070,7 +8070,7 @@ window.Restore = {
                 after = after || location.pathname + location.search;   // the page again, with it
             } catch (e) { ok = false; lines.push('!! ' + T('save.js2.harness.failed', { error: e.message })); showConsole(lines); }
         }
-        if (home) {
+        const runHome = async () => {
             const repH = (cls, html) => {
                 const t = html.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/^[✓✗] /, '');
                 if (cls === 'err') ok = false;
@@ -8083,6 +8083,30 @@ window.Restore = {
             // Printers added or removed, or a new port: the page again
             if (r.moveTo) after = `${location.protocol}//${location.hostname}:${r.moveTo}/${location.search}`;
             else if (r.changed) after = (gone.has(me) ? '/' : location.pathname) + location.search;
+        };
+        // (the open printer is one of those removed: last, as the
+        // destinations and Pushraker's own settings are saved through it)
+        if (home && !gone.has(me)) await runHome();
+        let destsStored = false;
+        // (they are every printer's: stored now)
+        const destsNow = (sent, data) => {
+            destsStored = true;
+            openedDests = { was: copyOf(sent || []), loaded: copyOf(data.destinations || []) };
+        };
+        // (stored, and this page not drawn again: removing one is a change
+        // to save again)
+        const destsHere = () => {
+            dests.forEach(d => { const x = openedDests.loaded.find(y => y.id === d.id); if (x) d._orig = copyOf(x); });
+            savedState.destinations = copyOf(openedDests.loaded);
+            if (saved) saved = JSON.stringify(Object.assign(JSON.parse(saved), { destinations: collect(false).destinations }));
+        };
+        if (gone.has(me) && destTouched && !jobs.length) {
+            try {
+                destsNow(payload.destinations, await api('/server/pushraker/config', 'POST', { destinations: payload.destinations, page: openedFor({ was: {}, loaded: {} }) }));
+                destsHere();
+                lines.push('++ ' + T('save.js2.dest.saved'));
+            } catch (e) { ok = false; lines.push('!! ' + T('save.js2.dest.failed', { error: e.message })); }
+            showConsole(lines);
         }
         for (const job of jobs) {
             const name = printerName(job.id);
@@ -8118,16 +8142,10 @@ window.Restore = {
                     await new Promise(res => setTimeout(res, 1500));   // reconnecting
                 }
                 const data = await apiAt(job.id, '/server/pushraker/config', 'POST', body);
-                // (the destinations are every printer's: stored now)
                 // (the open printer's own save may have failed: they are no
                 // longer what this page was opened on, whichever saved them)
-                openedDests = { was: copyOf(job.payload.destinations || []), loaded: copyOf(data.destinations || []) };
-                if (job.id !== me) {
-                    // (stored: removing one is a change to save again)
-                    dests.forEach(d => { const x = openedDests.loaded.find(y => y.id === d.id); if (x) d._orig = copyOf(x); });
-                    savedState.destinations = copyOf(openedDests.loaded);
-                    if (saved) saved = JSON.stringify(Object.assign(JSON.parse(saved), { destinations: collect(false).destinations }));
-                }
+                destsNow(job.payload.destinations, data);
+                if (job.id !== me) destsHere();
                 jobs.forEach(j => { j.opened.was = Object.assign({}, j.opened.was, { destinations: job.payload.destinations }); j.opened.loaded = Object.assign({}, j.opened.loaded, { destinations: data.destinations || [] }); });
                 // Renamed: the tab list says so at once
                 const pn = (window.PUSHRAKER_PRINTERS || []).find(x => x.id === job.id);
@@ -8181,7 +8199,9 @@ window.Restore = {
                 // (its unsaved edits stay on the page): what the page
                 // shows of them counts as saved, so the next Save & Apply
                 // doesn't send the old ones back; a reload shows the new
-                if (ok) try { render(await api('/server/pushraker/config')); } catch (e) { /* the next load shows them */ }
+                // (a printer being removed: its page goes)
+                if (gone.has(me)) savedUni = JSON.stringify(uniPayload());
+                else if (ok) try { render(await api('/server/pushraker/config')); } catch (e) { /* the next load shows them */ }
                 else { savedUni = JSON.stringify(uniPayload()); lines.push(T('save.js2.system.reload')); }
             } catch (e) { ok = false; lines.push('!! ' + T('save.js2.system.failed', { error: e.message })); }
         }
@@ -8198,8 +8218,12 @@ window.Restore = {
                 lines.push('++ ' + (dbgSaved ? T('save.js2.debug.on', { size: dbgMbSaved }) : T('save.js2.debug.off', { size: dbgMbSaved })));
             } catch (e) { ok = false; lines.push('!! ' + T('save.js2.debug.failed', { error: e.message })); }
         }
+        // (destinations that couldn't be saved: the printer stays, still
+        // marked, so that what was typed isn't lost with its page)
+        const homeWaits = home && gone.has(me) && destTouched && !destsStored;
+        if (home && gone.has(me) && !homeWaits) await runHome();
         showConsole(lines);
-        if (H && !after) H.reload();
+        if (H && !after && !homeWaits) H.reload();
         // The banner as things are now (a plugin just added, say)
         if (!after) try { pxBanner(); } catch (e) { /* the next load */ }
         // The other printers as the destination tabs show them: read again
