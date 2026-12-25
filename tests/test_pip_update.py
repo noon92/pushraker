@@ -171,6 +171,16 @@ class Computer:
 def main():
     c = Computer()
     try:
+        r = subprocess.run(
+            [c.python, "-m", "pushraker.putback", "1.0", "standalone"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            cwd=c.data, env=c.env, timeout=60)
+        check("putback.py by itself, not an update's copy: ends at once, "
+              "and Python's packages are still there",
+              r.returncode == 1 and "RUNS" not in r.stdout
+              and os.path.isdir(c.site)
+              and os.path.isdir(os.path.join(c.site, "pip"))
+              and c.there() == ("1.0", True, []), r.stdout)
         ran, said, code = c.update("1.1")
         check("an update that works: running, with its arguments, nothing "
               "left over", ran == ["1.0", "1.1"] and code == 0

@@ -90,6 +90,10 @@ def main():
     import runpy
     here = os.path.dirname(os.path.abspath(__file__))
     kept = os.path.dirname(here)
+    if os.path.basename(kept) != FOLDER:
+        # (the installed file: its folder is every package's, and the
+        # copy's is deleted below)
+        sys.exit("putback.py only runs from the copy that an update makes")
     version, args = sys.argv[1], sys.argv[2:]
     # As python -m pushraker has it: not this file's folder, but the
     # current one
