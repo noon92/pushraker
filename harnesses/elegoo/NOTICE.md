@@ -19,10 +19,13 @@ code is from a public source. Facts of a protocol only: no code was copied.
 | What | Source |
 |---|---|
 | WebSocket on 3030, `/websocket`, no login; requests and topics | SDCP, OpenCentauri, elegoo-link, pycentauri |
+| Every request names the printer's board id. Only sdcp-cc shows requests with an empty one (and without a topic): never sent like that | SDCP, OpenCentauri, pycentauri |
+| The printer sends what it is (`Attributes`, with the board id) by itself as one connects, but not while it is paused or stopped by an error | pycentauri |
 | Print states (`PrintInfo.Status`): 13 printing, 5 and 6 pausing and paused, 8 stopped, 9 complete, 14 error, 10 to 12 and 15 to 22 before and between | elegoo-link, elegoo-ha, pycentauri. sdcp-cc names 8, 9 and 10 otherwise, from watching: not used |
 | Firmware 1.4.46 stays on 20 for a whole print | elegoo-ha |
 | Once a print is over, `TaskId` and `Filename` are empty, and the state can be 0 by the next look | elegoo-ha #447 (1.1.29), sdcp-cc |
 | How a print ended, afterwards: Cmd 321, `TaskStatus` 1 complete, 2 error, 3 stopped | SDCP, OpenCentauri; 1 and 3 seen by pycentauri and elegoo-ha |
+| Cmd 321 while a print is on: tried many times by pycentauri, on OpenCentauri's firmware only; Elegoo's own firmware answers it on 1.4.49. What older firmware of Elegoo's does with it isn't recorded: after no answer it isn't sent again on that connection | pycentauri; elegoo-ha #476 |
 | Why it paused: Cmd 321, `ErrorStatusReason`; 45 is what a runout gives | OpenCentauri, elegoo-ha #476 (recorded on 1.4.49) |
 | State 14 can be resumed (a cover opened) | elegoo-ha |
 | Ticks are seconds (a resin printer's are milliseconds) | elegoo-link, elegoo-ha, pycentauri |
@@ -35,13 +38,14 @@ code is from a public source. Facts of a protocol only: no code was copied.
 
 | What | Source |
 |---|---|
-| The printer is the MQTT broker (1883); user `elegoo`, the access code as the password; registration, PING every 10 s | elegoo-link, elegoo-ha, pycentauri |
+| The printer is the MQTT broker (1883); user `elegoo`, the access code as the password; registration | elegoo-link, elegoo-ha, pycentauri |
+| PING, or the printer forgets the client and answers nothing more, though its status keeps coming: every 10 s and 65 s without one by elegoo-ha, every 30 s and "several minutes" by pycentauri. Every 10 s here | elegoo-ha; pycentauri |
 | LAN Only mode has to be on | elegoo-ha, pycentauri |
 | `machine_status.status` and `sub_status` | elegoo-link, elegoo-ha, pycentauri, elegoo-web |
 | `exception_status`: the codes | FLG and elegoo-web; those only elegoo-web has are marked in codes.py |
 | How a print ended, afterwards: method 1036, `task_status` 1 complete, 2 and 3 not | elegoo-ha, pycentauri |
 | A complete print's name and id go in the same message that says so | elegoo-ha |
-| About 4 connections; answers stop for 5 s after three quick requests | elegoo-ha; pycentauri |
+| About 4 connections; answers stop for 5 s after three quick requests. Whether a PING counts as one isn't known: here it does | elegoo-ha; pycentauri |
 | Files aren't served while printing | elegoo-ha |
 | Discovery: `{"id": 0, "method": 7000}` to UDP 52700 | elegoo-link, elegoo-ha |
 | Camera: MJPEG on 8080, no login | elegoo-ha, pycentauri |

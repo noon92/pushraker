@@ -7,7 +7,8 @@
   CentauriCarbon   SDCP v3 over a WebSocket: attributes, the status (sent
                    when something changes, or asked for), a print's record,
                    the picture, five connections at most, and a "crash" on
-                   any command the real one isn't known to take
+                   any command the real one isn't known to take, or one that
+                   doesn't name its own board id
   Centauri2        an MQTT broker of its own (Broker): login, registration,
                    PING, requests by method, what changed pushed
   Broker           MQTT 3.1.1, as much as that needs (QoS 0)
@@ -89,6 +90,11 @@ class CentauriCarbon:
         self.camera_off = False
         self.camera = None
         self.answers_scan = False   # (firmware 1.4.49 doesn't)
+        self.udp_port, self.udp_asked = 0, 0
+        self.silent = False         # never says by itself what it is
+        self.no_records = False     # doesn't answer Cmd 321
+        self.opened = 0             # WebSockets, ever
+        self.udp = None
         self.reason = 0
         self.records = {}
         self.clock = 0.         # its clock, less the real one
@@ -124,17 +130,26 @@ class CentauriCarbon:
             self.camera = await camera_server(self)
             self.camera_port = self.camera.sockets[0].getsockname()[1]
         if self.answers_scan:
-            await udp_server(self, 3000, lambda d: json.dumps({
-                "Id": "x", "Data": {
-                    "Name": "Anna's printer", "MachineName": self.model,
-                    "MainboardID": self.board, "MainboardIP": "192.168.1.77",
-                    "FirmwareVersion": "V1.1.46"}}).encode()
-                if d == b"M99999" else b"")
+            await self.answer_udp()
+
+    async def answer_udp(self):
+        """M99999 answered from now on."""
+        def answer(d):
+            self.udp_asked += 1
+            return json.dumps({"Id": "x", "Data": {
+                "Name": "Anna's printer", "MachineName": self.model,
+                "MainboardID": self.board, "MainboardIP": "192.168.1.77",
+                "FirmwareVersion": "V1.1.46"}}).encode() \
+                if d == b"M99999" else b""
+        self.udp = await udp_server(self, self.udp_port, answer)
+        self.udp_port = self.udp.get_extra_info("sockname")[1]
 
     async def close(self):
         await self.drop()
         await self.runner.cleanup()
         self.camera.close()
+        if self.udp is not None:
+            self.udp.close()
 
     async def drop(self):
         for ws in list(self.sockets):
@@ -153,7 +168,12 @@ class CentauriCarbon:
         ws = web.WebSocketResponse()
         await ws.prepare(request)
         self.sockets.add(ws)
+        self.opened += 1
         try:
+            # (pycentauri: by itself when idle or printing, not when paused
+            # or stopped by an error)
+            if not self.silent and self.info["Status"] not in (5, 6, 14):
+                await ws.send_str(self._attributes())
             async for m in ws:
                 if m.type != WSMsgType.TEXT:
                     break
@@ -169,11 +189,15 @@ class CentauriCarbon:
     async def _asked(self, ws, d):
         cmd, data = d["Data"]["Cmd"], d["Data"]["Data"]
         self.asked.append(cmd)
-        if cmd not in self.KNOWN:
+        if cmd not in self.KNOWN or \
+                d["Data"]["MainboardID"] != self.board or \
+                d["Topic"] != "sdcp/request/" + self.board:
             self.crashed = True
             await self.drop()
             return
         answer = {"Ack": 0}
+        if cmd == 321 and self.no_records:
+            return
         if cmd == 321:
             answer["HistoryDetailList"] = [
                 dict(self.records[i]) for i in data["Id"]
@@ -187,7 +211,10 @@ class CentauriCarbon:
         if cmd == 0:
             await ws.send_str(self._status())
         if cmd == 1:
-            await ws.send_str(json.dumps({"Attributes": {
+            await ws.send_str(self._attributes())
+
+    def _attributes(self):
+        return json.dumps({"Attributes": {
                 "Name": "Anna's printer", "MachineName": self.model,
                 "BrandName": "ELEGOO", "ProtocolVersion": "V3.0.0",
                 "FirmwareVersion": "V1.4.49", "XYZsize": "256x256x256",
@@ -197,7 +224,7 @@ class CentauriCarbon:
                 "MainboardMAC": "00:11:22:33:44:55", "UsbDiskStatus": 0,
                 "CameraStatus": 1, "RemainingMemory": 123455},
                 "MainboardID": self.board, "TimeStamp": self.now(),
-                "Topic": f"sdcp/attributes/{self.board}"}))
+                "Topic": f"sdcp/attributes/{self.board}"})
 
     def now(self):
         return int(time.time() + self.clock)
@@ -427,6 +454,8 @@ class Centauri2:
         self.crashed = False
         self.others = 0             # places taken by other programs
         self.mute = False           # answers nobody
+        self.sent_to = []           # (when, what) came to api_request
+        self.logged_out = set()     # clients it has forgotten
         self.lan = 1
         self.history, self.files = [], {}
         self.seq = 0
@@ -484,6 +513,7 @@ class Centauri2:
         if topic == f"{base}/api_register":
             error = "too many clients" if len(self.registered) \
                 + self.others >= self.MOST else "ok"
+            self.logged_out.discard(d["client_id"])
             if error == "ok":
                 self.registered[d["client_id"]] = True
             self.broker.publish(f"{base}/{d['request_id']}/"
@@ -492,6 +522,10 @@ class Centauri2:
                                  "error": error})
             return
         cid = parts[2]
+        self.sent_to.append((time.monotonic(), d.get("method")
+                             or d.get("type")))
+        if cid in self.logged_out:
+            return
         if parts[-1] != "api_request" or cid not in self.registered or \
                 self.mute:
             return

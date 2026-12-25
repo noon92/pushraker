@@ -250,7 +250,11 @@ class Identity:
         name = next((str(o.get("name") or "") for o in self.others()
                      if str(o.get("username") or "").strip().upper() == s
                      and o.get("connector") == connector), "")
-        return self._refuse({"serial": s}, name or s)
+        found = {"serial": s}
+        if serial.strip() != s:
+            # (an Elegoo board id: it is asked by it as the printer says it)
+            found["said"] = serial.strip()
+        return self._refuse(found, name or s)
 
     def serial_good(self, serial: str) -> None:
         """Connected to the printer that has it."""
@@ -267,8 +271,8 @@ class Identity:
         if found.get("serial"):
             # (a Bambu Lab printer's mainboard replaced: its new serial
             # number is also what it is asked by)
-            self.conf["username"] = found["serial"]
-        self._keep(found)
+            self.conf["username"] = found.get("said") or found["serial"]
+        self._keep({k: v for k, v in found.items() if k != "said"})
 
     @staticmethod
     def forget(conf: Dict[str, Any]) -> None:

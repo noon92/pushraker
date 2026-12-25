@@ -14,13 +14,13 @@ In it:
   do), and what it answers on the network without a login.
 - state.json: the printer's whole status, what pushraker read in it, the
   last prints seen, and every kind of request pushraker sends.
-- recent.jsonl: the last messages that said something new (a print's start,
-  a pause, an error, an end), and every answer to a request.
+- recent.jsonl: the last messages that said something new: a print's start,
+  a pause, an error, an end, and what the printer answered about them.
 - recording.jsonl: every message during one minute.
 - last-print.json: the printer's own record of the last print seen.
 - camera.txt: whether the camera answers, and the size of a picture (not
   the picture).
-- ports.txt: which of the printer's ports answer.
+- ports.txt: which of the printer's other ports answer.
 
 Never in it: the access code, pictures. The serial number or board id is
 taken out. Removed: tokens and logins in addresses, IP and MAC addresses,
@@ -47,10 +47,10 @@ from . import cc2
 
 RECORD = 60.
 RECORD_MAX = 5 * 1024 * 1024
+# (not the camera's: it has very few places, and holds one for a while after
+# whoever had it is gone. camera.txt says whether it answers)
 PORTS = ((80, "web page, files"), (3030, "Centauri Carbon: status"),
-         (3031, "Centauri Carbon: camera"),
          (1883, "Centauri Carbon 2: status"),
-         (8080, "Centauri Carbon 2: camera"),
          (7125, "Moonraker (another firmware)"))
 # Names whose value says who somebody or which printer it is, or lets
 # somebody in
@@ -160,16 +160,17 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
             notes.append(f"The print's record: {type(e).__name__}")
     say(80)
     try:
+        jpg = await run_in_thread(client.snapshot)
+        cam = f"a picture of {len(jpg)} bytes\n"
+    except Exception as e:
+        cam = f"no picture: {e}\n"
+    say(85)
+    try:
         ports = await run_in_thread(_ports, client.host)
         found = await run_in_thread(_found, client.host)
     except Exception as e:
         ports, found = f"(not checked: {type(e).__name__})\n", {}
     say(90)
-    try:
-        jpg = await run_in_thread(client.snapshot)
-        cam = f"a picture of {len(jpg)} bytes\n"
-    except Exception as e:
-        cam = f"no picture: {e}\n"
     data: Dict[str, Any] = {
         "pushraker.json": extra,
         "printer.json": {"way": client.WAY, "model": client.model_name,

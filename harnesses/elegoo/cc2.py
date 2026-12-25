@@ -11,9 +11,10 @@ broker (1883, not encrypted), and its LAN Only mode has to be on
              takes about four. Pushraker has one, and waits a minute when
              it is told there are too many
   PING       every 10 s, or the printer forgets the client
-  requests   {"id", "method", "params"}, never two within 2 seconds: after
-             three quick ones the printer answers nobody for a while. Only
-             those in READS are sent, and none of them changes anything
+  requests   {"id", "method", "params"}, never two within 2 seconds (a
+             PING counts as one): after three quick ones the printer
+             answers nobody for a while. Only those in READS are sent, and
+             none of them changes anything
   status     one whole (method 1002), then only what changed (6000)"""
 
 from __future__ import annotations
@@ -32,8 +33,8 @@ from typing import Any, Dict, List, Optional
 
 from . import codes
 from .base import (CHAMBER, CONNECT_TIMEOUT, THUMB_MAX, ElegooBase, Job,
-                   Refused, RpcError, Seen, dropped, file_name, merge,
-                   no_answer, number)
+                   RAW_MAX, Refused, RpcError, Seen, dropped, file_name,
+                   no_answer, number, serial_of)
 from .words import T
 
 log = logging.getLogger(__name__)
@@ -47,7 +48,9 @@ FILE_PICTURE, FILE_DETAIL, CANVAS = 1045, 1046, 2005
 PUSHED, PUSHED_ATTRIBUTES = 6000, 6008
 SPACING = 2.                # seconds between two requests, at least
 PING_EVERY = 10.
-QUIET = 65.                 # no answer to a PING: the connection is dead
+# No answer to a PING for this long: the printer has forgotten this client.
+# What it does on its own goes on arriving then
+QUIET = 65.
 ASK_TIMEOUT = 10.
 WHOLE_EVERY, WHOLE_IDLE = 60., 300.     # a whole status again
 CANVAS_EVERY = 60.
@@ -73,7 +76,7 @@ def ask_who(host: str, timeout: float = 1.5, tries: int = 2
                 try:
                     s.send(FIND)
                     d = json.loads(s.recv(8192))
-                except (OSError, ValueError):
+                except (OSError, ValueError, RecursionError):
                     continue
                 r = d.get("result") if isinstance(d, dict) else None
                 if isinstance(r, dict):
@@ -125,21 +128,27 @@ class Cc2Client(ElegooBase):
              "1046": "the print's file: layers, time, filament",
              "2005": "what the Canvas holds",
              "api_register": "lets this client in",
-             "PING": "keeps this client registered"}
+             "PING": "keeps this client registered",
+             "UDP 7000": "which printer it is, before the access code goes "
+                         "there"}
 
     def __init__(self, *a: Any, **k: Any) -> None:
         super().__init__(*a, **k)
         self._mqtt: Any = None
-        self._cid = ""
+        # Named as Elegoo's own programs name themselves (whether the
+        # printer takes another kind of name isn't known). The same name
+        # each time: the printer may hold a lost client's place for a while
+        self._cid = f"1_PC_{random.randint(1000, 9999)}"
         self._gone = asyncio.Event()
         self._answers: Dict[int, asyncio.Future] = {}
         self._registered: Optional[asyncio.Future] = None
         self._serial_heard: Optional[asyncio.Future] = None
-        self._looks: "asyncio.Queue[Optional[Dict[str, Any]]]" = \
-            asyncio.Queue()
         self._n = 0
         self._ask_lock = asyncio.Lock()
-        self._asked_at = 0.
+        self._pace = asyncio.Lock()
+        self._sent_at = 0.          # when anything was last asked
+        self._ponged = 0.           # when a PING was last answered
+        self._answered: Dict[Any, str] = {}     # method -> its last answer
         self._whole = False         # a whole status is there to add to
         self._seq: Optional[int] = None
         self._missed = False
@@ -157,7 +166,12 @@ class Cc2Client(ElegooBase):
                             "needed"), REFUSED_WAIT)
         who = await loop.run_in_executor(None, ask_who, self.host)
         # (which printer it is, before the access code goes there)
+        known = self.serial or (self.identity is not None and
+                                self.identity.known.get("serial"))
         self._check_serial(who.get("sn"))
+        if known and not serial_of(who.get("sn")):
+            # (off, or something else has its address now)
+            raise RpcError(no_answer())
         if who:
             self._named(who.get("machine_model"), None)
         cloud = "lan_status" in who and not int(number(who["lan_status"]))
@@ -171,7 +185,7 @@ class Cc2Client(ElegooBase):
                     getattr(e, "wait", 0.))
             raise
         self._whole, self._seq, self._missed = False, None, False
-        self._looks = asyncio.Queue()
+        self._looks.clear()
         got = await self._ask(ATTRIBUTES)
         if got:
             self._attributes(got)
@@ -185,19 +199,18 @@ class Cc2Client(ElegooBase):
         # What is wrong already isn't news
         self._faults = set(self._codes_now())
         self._fault_at = {}
-        while not self._looks.empty():
-            self._looks.get_nowait()
+        self._looks.clear()
         await self._follow(look(self.raw))
 
     async def _log_in(self, loop: Any) -> None:
         import paho.mqtt.client as mqtt
-        # (named as Elegoo's own programs name themselves: whether the
-        # printer takes another kind of name isn't known)
-        cid = self._cid = f"1_PC_{random.randint(1000, 9999)}"
+        # (never by itself again after a drop: the access code goes only to
+        # the printer that _connect found there)
+        how = {"client_id": self._cid, "reconnect_on_failure": False}
         try:
-            c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=cid)
+            c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, **how)
         except AttributeError:
-            c = mqtt.Client(client_id=cid)
+            c = mqtt.Client(**how)
         c.username_pw_set(USER, self.code)
         up: asyncio.Future = loop.create_future()
         gone = self._gone = asyncio.Event()
@@ -222,7 +235,7 @@ class Cc2Client(ElegooBase):
                 return
             if isinstance(body, dict):
                 loop.call_soon_threadsafe(self._message, str(msg.topic),
-                                          body)
+                                          body, len(msg.payload))
         c.on_connect, c.on_disconnect, c.on_message = \
             on_connect, on_disconnect, on_message
         try:
@@ -270,8 +283,8 @@ class Cc2Client(ElegooBase):
         said = ""
         for _ in range(2):
             f = self._registered = loop.create_future()
-            self._publish(f"{base}/api_register",
-                          {"client_id": cid, "request_id": rid})
+            await self._paced(f"{base}/api_register",
+                              {"client_id": cid, "request_id": rid})
             try:
                 said = str(await asyncio.wait_for(f, 4.))
                 break
@@ -280,6 +293,9 @@ class Cc2Client(ElegooBase):
             finally:
                 self._registered = None
         if said == "ok":
+            self._connected()
+            self._ponged = time.monotonic()
+            self._soon(self._ping())
             return
         if "too many" in said:
             raise Refused(T("elegoo.connect.too_many", "too many programs "
@@ -288,17 +304,30 @@ class Cc2Client(ElegooBase):
         raise RpcError(T("elegoo.connect.refused", "refused: {reason}",
                          reason=said[:60]) if said else no_answer())
 
+    async def _ping(self) -> None:
+        """In a task of its own: _watch can be busy for longer than the
+        printer waits for one."""
+        try:
+            while True:
+                await asyncio.sleep(PING_EVERY)
+                await self._paced(self._topic("api_request"),
+                                  {"type": "PING"})
+        except RpcError:
+            pass                    # (hung up)
+
+    def _alive(self) -> bool:
+        return not self._gone.is_set() and \
+            time.monotonic() - self._ponged <= 2.5 * PING_EVERY
+
     async def _watch(self) -> None:
-        pinged = canvas = whole = time.monotonic()
+        whole = time.monotonic()
+        canvas = whole - CANVAS_EVERY / 2       # (not with `whole`)
         while not self._closing:
             now = time.monotonic()
             if self._gone.is_set():
                 raise RpcError(dropped())
-            if now - self.heard > QUIET:
+            if now - self._ponged > QUIET:
                 raise RpcError(no_answer())
-            if now - pinged >= PING_EVERY:
-                pinged = now
-                self._publish(self._topic("api_request"), {"type": "PING"})
             every = WHOLE_EVERY if self.job is not None else WHOLE_IDLE
             if now - whole >= every or self._missed and now - whole >= 10.:
                 # (missed: a message between two that came)
@@ -352,24 +381,29 @@ class Cc2Client(ElegooBase):
             raise RpcError(dropped())
         self._mqtt.publish(topic, json.dumps(what))
 
+    async def _paced(self, topic: str, what: Dict[str, Any]) -> None:
+        """Sent at least SPACING after whatever was sent before it."""
+        async with self._pace:
+            wait = self._sent_at + SPACING - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            self._sent_at = time.monotonic()
+            self._publish(topic, what)
+
     async def _ask(self, method: int, params: Optional[Dict[str, Any]] = None
                    ) -> Optional[Dict[str, Any]]:
         """One of READS, and its answer; None: none, or refused."""
         if str(method) not in self.READS:
             raise ValueError(f"method {method} is never sent")
         async with self._ask_lock:
-            wait = self._asked_at + SPACING - time.monotonic()
-            if wait > 0:
-                await asyncio.sleep(wait)
-            self._asked_at = time.monotonic()
             self._n += 1
             n = self._n
             f = self._answers[n] = \
                 asyncio.get_running_loop().create_future()
             try:
-                self._publish(self._topic("api_request"),
-                              {"id": n, "method": method,
-                               "params": params or {}})
+                await self._paced(self._topic("api_request"),
+                                  {"id": n, "method": method,
+                                   "params": params or {}})
                 got = await asyncio.wait_for(f, ASK_TIMEOUT)
             except (asyncio.TimeoutError, RpcError):
                 return None
@@ -383,8 +417,11 @@ class Cc2Client(ElegooBase):
             return None
         return got
 
-    def _message(self, topic: str, d: Dict[str, Any]) -> None:
-        """One message (in the event loop)."""
+    def _message(self, topic: str, d: Dict[str, Any], size: int = 0
+                 ) -> None:
+        """One message (in the event loop), `size` bytes long."""
+        if size > 4 * RAW_MAX and d.get("method") != FILE_PICTURE:
+            return                  # (nothing else of theirs is that long)
         parts = topic.split("/")
         if len(parts) < 3 or parts[0] != "elegoo":
             return
@@ -400,24 +437,28 @@ class Cc2Client(ElegooBase):
                 self._registered.set_result(str(d.get("error") or "fail"))
             return
         if d.get("type") == "PONG":
-            self.heard = time.monotonic()
+            self.heard = self._ponged = time.monotonic()
             return
         method, r = d.get("method"), d.get("result")
         if not isinstance(r, dict):
             r = {}
         if method == PUSHED:
-            self._pushed(d, r)
+            self._pushed(d, r, size)
             return
-        self._hear(d, method != FILE_PICTURE)
+        self._hear(d, self._says_new(method, r), size)
         if method == PUSHED_ATTRIBUTES:
             self._attributes(r)
             return
         if method == STATUS and not int(number(r.get("error_code"))) and \
                 isinstance(r.get("machine_status"), dict):
             # (a refusal or a part of one never stands in for the status)
-            self.raw, self._whole = dict(r), True
-            self._seq = None
-            self._news()
+            before, self.raw = self.raw, {}
+            raw = self._merged(r)
+            if raw is None:
+                self.raw = before
+            else:
+                self._whole, self._seq = True, None
+                self._looks.put(self._state, raw)
         try:
             f = self._answers.pop(int(number(d.get("id"), -1.)), None)
         except (ValueError, OverflowError):
@@ -425,7 +466,36 @@ class Cc2Client(ElegooBase):
         if f is not None and not f.done():
             f.set_result(r)
 
-    def _pushed(self, d: Dict[str, Any], r: Dict[str, Any]) -> None:
+    @staticmethod
+    def _state_of(raw: Dict[str, Any]) -> Any:
+        """What makes a status say something new: not a temperature or a
+        second more."""
+        m, p, x = (raw.get(k) for k in (
+            "machine_status", "print_status", "exception"))
+        m, p, x = (v if isinstance(v, dict) else {} for v in (m, p, x))
+        return [str(v)[:200] for v in (
+            m.get("status"), m.get("sub_status"), m.get("exception_status"),
+            x.get("exception_code"), p.get("state"), p.get("uuid"),
+            p.get("filename"))]
+
+    def _says_new(self, method: Any, r: Dict[str, Any]) -> bool:
+        """Whether an answer is worth keeping for a diagnostics file: the
+        status and the Canvas are asked for every minute."""
+        if method == FILE_PICTURE:
+            return False
+        if method == STATUS and isinstance(r.get("machine_status"), dict):
+            state = self._state_of(r)
+            new, self._state = state != self._state, state
+            return new
+        if method not in (ATTRIBUTES, STATUS, CANVAS):
+            return True
+        said = json.dumps(r)[:RAW_MAX]
+        new = said != self._answered.get(method)
+        self._answered[method] = said
+        return new
+
+    def _pushed(self, d: Dict[str, Any], r: Dict[str, Any], size: int
+                ) -> None:
         """Only what changed. Numbered: one left out is asked after."""
         seq = d.get("id")
         if isinstance(seq, int):
@@ -434,25 +504,20 @@ class Cc2Client(ElegooBase):
             if self._seq is not None and seq != self._seq + 1:
                 self._missed = True
             self._seq = seq
-        if self._whole:
-            exception = r.get("exception")
-            if isinstance(exception, dict) and "exception" in self.raw:
-                self.raw["exception"] = {}      # (all of them, each time)
-            merge(self.raw, r)
-        m, p = self.raw.get("machine_status"), self.raw.get("print_status")
-        state = (m.get("status"), m.get("sub_status"),
-                 str(m.get("exception_status")),
-                 p.get("uuid") if isinstance(p, dict) else None) \
-            if isinstance(m, dict) else None
+        if not self._whole:
+            self._hear(d, True, size)
+            return
+        if isinstance(r.get("exception"), dict) and "exception" in self.raw:
+            self.raw["exception"] = {}      # (all of them, each time)
+        raw = self._merged(r)
+        state = self._state_of(self.raw)
         note, self._state = state != self._state, state
-        self._hear(d, note)
-        if self._whole:
-            if isinstance(r.get("canvas_info"), dict):
-                self._read_canvas(r)
-            self._news()
-
-    def _news(self) -> None:
-        self._looks.put_nowait(json.loads(json.dumps(self.raw)))
+        self._hear(d, note, size)
+        if raw is None:
+            return                          # (far too long for a status)
+        if isinstance(r.get("canvas_info"), dict):
+            self._read_canvas(r)
+        self._looks.put(state, raw)
 
     def _attributes(self, r: Dict[str, Any]) -> None:
         self.attributes = r
@@ -470,10 +535,12 @@ class Cc2Client(ElegooBase):
         x = x.get("exception_code") if isinstance(x, dict) else None
         if isinstance(x, dict):
             found += codes.numbers(list(x))
-        return [n for n in dict.fromkeys(found) if n > 0]
+        return [n for n in dict.fromkeys(found) if n > 0][:50]
 
     def _new_faults(self, raw: Dict[str, Any]) -> None:
         now = self._codes_now(raw)
+        self._fault_at = {n: t for n, t in self._fault_at.items()
+                          if n in now or time.monotonic() - t <= NEAR}
         for n in now:
             if n in self._faults:
                 continue

@@ -7,8 +7,9 @@ printer (3030, /websocket), without a login (NOTICE.md has the sources).
 
 On these printers one program does everything, the print too, and a command
 it doesn't know can crash it. So only the three commands in READS are ever
-sent, each in the form Elegoo's own programs send it: they ask for the
-status, for what the printer is, and for the record of one print. The
+sent, each in the form the protocol's maker describes, with the printer's
+own board id: they ask for the status, for what the printer is, and for the
+record of one print. Until the board id is known, nothing is sent. The
 printer takes at most five connections; Pushraker has one, closed properly.
 
 What the printer says of a print once it is over is little: its name and
@@ -21,6 +22,7 @@ import asyncio
 import json
 import logging
 import re
+import socket
 import time
 import urllib.parse
 import uuid
@@ -28,13 +30,16 @@ from typing import Any, Dict, List, Optional
 
 from . import codes
 from .base import (CHAMBER, CONNECT_TIMEOUT, THUMB_MAX, ElegooBase, Job,
-                   Refused, RpcError, Seen, dropped, file_name, merge,
-                   no_answer, number)
+                   RAW_MAX, Refused, RpcError, Seen, dropped, file_name,
+                   no_answer, number, serial_of)
 from .words import T
 
 log = logging.getLogger(__name__)
 
 PORT = 3030
+FIND_PORT, FIND = 3000, b"M99999"
+# How long the printer has to say its board id by itself, once connected
+WHO_WAIT = 2.
 STATUS, ATTRIBUTES, PRINT_RECORD = 0, 1, 321
 # Asked for a status when none came for this long (seconds): printing, not
 POLL, POLL_IDLE = 4., 10.
@@ -43,6 +48,28 @@ QUIET = 45.                 # nothing heard: the connection is dead
 ASK_TIMEOUT = 6.
 MESSAGE_MAX = 4 * 1024 * 1024
 TOO_MANY_WAIT = 60.
+
+
+def ask_board(host: str, timeout: float = 1., tries: int = 2) -> str:
+    """The board id of the printer at `host`, asked over UDP (blocking); ""
+    when it doesn't answer, as firmware 1.4.49 may not."""
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    try:
+        with socket.socket(family, socket.SOCK_DGRAM) as s:
+            s.settimeout(timeout)
+            s.connect((host, FIND_PORT))
+            for _ in range(tries):
+                try:
+                    s.send(FIND)
+                    d = json.loads(s.recv(8192))
+                except (OSError, ValueError, RecursionError):
+                    continue
+                data = d.get("Data") if isinstance(d, dict) else None
+                if isinstance(data, dict):
+                    return serial_of(data.get("MainboardID"))
+    except OSError:
+        pass
+    return ""
 
 
 def parse(text: Any) -> Optional[Dict[str, Any]]:
@@ -103,18 +130,19 @@ class SdcpClient(ElegooBase):
              "Cmd 1": "what the printer is: model, firmware, board id",
              "Cmd 321": "the record of one print: how it ended, why it "
                         "paused, its picture's address",
-             "ping": "keeps the connection open"}
+             "ping": "keeps the connection open",
+             "UDP M99999": "which printer it is, where it didn't say so "
+                           "by itself"}
 
     def __init__(self, *a: Any, **k: Any) -> None:
         super().__init__(*a, **k)
         self._ws: Any = None
         self._reader: Optional[asyncio.Task] = None
-        self._looks: "asyncio.Queue[Optional[Dict[str, Any]]]" = \
-            asyncio.Queue()
         self._answers: Dict[str, asyncio.Future] = {}
         self._first = asyncio.Event()
         self._who = asyncio.Event()
         self._board = ""
+        self._board_known = asyncio.Event()
         self._status_at = 0.
         self._clock: Optional[float] = None     # the printer's, less ours
         self._state: Any = None
@@ -124,10 +152,11 @@ class SdcpClient(ElegooBase):
     async def _connect(self) -> None:
         import aiohttp
         where = f"[{self.host}]" if ":" in self.host else self.host
-        self._looks = asyncio.Queue()
+        self._looks.clear()
         self._first.clear()
         self._who.clear()
-        self._board = ""
+        self._board_known.clear()
+        self._board, self._no_records = "", False
         try:
             self._ws = await asyncio.wait_for(self.session.ws_connect(
                 f"ws://{where}:{PORT}/websocket", autoping=True,
@@ -144,7 +173,9 @@ class SdcpClient(ElegooBase):
         except (aiohttp.ClientError, OSError, asyncio.TimeoutError):
             raise RpcError(no_answer())
         self._reader = asyncio.ensure_future(self._read(self._ws))
-        await self._send(ATTRIBUTES)
+        await self._learn_board()
+        if not self._who.is_set():
+            await self._send(ATTRIBUTES)
         await self._send(STATUS)
         try:
             await asyncio.wait_for(self._first.wait(), CONNECT_TIMEOUT / 2)
@@ -164,7 +195,30 @@ class SdcpClient(ElegooBase):
         except asyncio.TimeoutError:
             pass                    # (its model isn't known, then)
         self._check_serial(self._board)
+        self._connected()
         await self._take(await self._looks.get())
+
+    async def _learn_board(self) -> None:
+        """The board id, before anything is sent. A printer that is idle or
+        prints says it by itself as one connects. One that is paused or
+        stopped by an error doesn't: asked over UDP, else it is the one this
+        printer had. Another printer's is refused."""
+        try:
+            await asyncio.wait_for(self._board_known.wait(), WHO_WAIT)
+        except asyncio.TimeoutError:
+            if self._ws.closed:
+                raise RpcError(dropped())
+            said = await asyncio.get_running_loop().run_in_executor(
+                None, ask_board, self.host)
+            self._board = self._board or said
+        self._check_serial(self._board)
+        if not (self._board or self.serial):
+            raise RpcError(T("elegoo.connect.no_serial", "the printer "
+                             "didn't say its serial number"))
+
+    def _alive(self) -> bool:
+        return self._ws is not None and not self._ws.closed and \
+            time.monotonic() - self.heard <= QUIET
 
     async def _watch(self) -> None:
         pinged = asked = time.monotonic()
@@ -212,9 +266,11 @@ class SdcpClient(ElegooBase):
                     except Exception:
                         log.exception("[pushraker] %s: a message", self.host)
         finally:
-            self._looks.put_nowait(None)
+            self._looks.wake()
 
     def _message(self, text: str) -> None:
+        if len(text) > 4 * RAW_MAX:
+            return                  # (nothing of theirs is that long)
         d = parse(text)
         if d is None:
             if text.strip() == "pong":
@@ -224,21 +280,25 @@ class SdcpClient(ElegooBase):
         if status is not None:
             info = status.get("PrintInfo")
             info = info if isinstance(info, dict) else {}
-            state = (status.get("CurrentStatus"), info.get("Status"),
-                     info.get("TaskId"))
+            state = [str(x)[:200] for x in (
+                status.get("CurrentStatus"), info.get("Status"),
+                info.get("TaskId"), info.get("Filename"))]
             note, self._state = state != self._state, state
         else:
-            note = True
-        self._hear(d, note)
+            state = None
+            # (that a status was asked for is nothing new)
+            note = not (isinstance(d.get("Data"), dict)
+                        and d["Data"].get("Cmd") == STATUS)
+        self._hear(d, note, len(text))
         data = d.get("Data")
-        board = d.get("MainboardID") or (
+        board = attributes.get("MainboardID") if attributes else ""
+        self._board = serial_of(board) or self._board or serial_of(
+            d.get("MainboardID")) or serial_of(
             data.get("MainboardID") if isinstance(data, dict) else "")
-        if board and not self._board:
-            self._board = str(board)[:64]
+        if self._board:
+            self._board_known.set()
         if attributes is not None:
             self.attributes = attributes
-            self._board = str(attributes.get("MainboardID")
-                              or self._board)[:64]
             self._named(attributes.get("MachineName"),
                         attributes.get("FirmwareVersion"))
             self._who.set()
@@ -250,8 +310,10 @@ class SdcpClient(ElegooBase):
             self._clock = stamp - time.time() if stamp > 1e9 else None
             if not self._first.is_set():
                 self.raw = {}       # (not what it was before the drop)
-            merge(self.raw, status)
-            self._looks.put_nowait(json.loads(json.dumps(self.raw)))
+            raw = self._merged(status)
+            if raw is None:
+                return              # (far too long for a status)
+            self._looks.put(state, raw)
             self._first.set()
         elif isinstance(data, dict):
             f = self._answers.pop(str(data.get("RequestID")), None)
@@ -277,6 +339,8 @@ class SdcpClient(ElegooBase):
         if cmd not in (STATUS, ATTRIBUTES, PRINT_RECORD):
             raise ValueError(f"Cmd {cmd} is never sent")
         rid, board = uuid.uuid4().hex, self._board or self.serial
+        if not board:
+            raise RpcError(no_answer())     # (never with an empty id)
         await self._say(json.dumps({
             "Id": uuid.uuid4().hex, "Topic": f"sdcp/request/{board}",
             "Data": {"Cmd": cmd, "Data": data or {}, "RequestID": rid,
@@ -288,8 +352,10 @@ class SdcpClient(ElegooBase):
 
     async def _record(self, task: str) -> Optional[Dict[str, Any]]:
         """The printer's record of a print; {}: it has none. None: no
-        answer."""
-        if not task:
+        answer. That it is safe is known of the firmware that answers it
+        (NOTICE.md): after no answer, it isn't asked again on this
+        connection."""
+        if not task or self._no_records:
             return None
         try:
             rid = await self._send(PRINT_RECORD, {"Id": [task]})
@@ -299,6 +365,9 @@ class SdcpClient(ElegooBase):
         try:
             got = await asyncio.wait_for(f, ASK_TIMEOUT)
         except asyncio.TimeoutError:
+            self._no_records = True
+            log.info("[pushraker] %s: no answer to Cmd %d: not asked again "
+                     "on this connection", self.host, PRINT_RECORD)
             return None
         except asyncio.CancelledError:
             if f.cancelled():
