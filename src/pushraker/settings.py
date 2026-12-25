@@ -6627,6 +6627,8 @@ def marks_left_out(data: Any) -> bool:
 # else may not: where it goes ({% set topic %}: on a public ntfy server,
 # to whoever wrote the file; destinations, skip) and whether it is sent
 FILE_NO_SETS = ("topic", "destinations", "skip", "send")
+# A file's templates, and how long each may be
+FILE_TEXTS = (("title", TITLE_MAX), ("contents", CONTENTS_MAX))
 
 
 def notification_foreign(n: Dict[str, Any]
@@ -6638,15 +6640,66 @@ def notification_foreign(n: Dict[str, Any]
     from . import engine
     out = dict(n)
     left: List[str] = []
-    for field in ("title", "contents"):
-        if not isinstance(n.get(field), str):
+    for field, cap in FILE_TEXTS:
+        if field not in n:
             continue
+        if not isinstance(n[field], str):
+            # (a list or a number would be made a text of later on, past
+            # this look at it)
+            raise ConfigError(i18n.t("srv.set.file.text"))
         try:
-            out[field], had = engine.without_sets(n[field], FILE_NO_SETS)
+            # As a save keeps it: what is looked at is what is sent
+            out[field], had = engine.without_sets(
+                clean_text(_encodable(n[field]), cap), FILE_NO_SETS)
         except engine.TemplateError as e:
             raise ConfigError(str(e)) from None
         left += [x for x in had if x not in left]
     return out, [x for x in FILE_NO_SETS if x in left]
+
+
+def text_read_back(text: str, cap: int) -> str:
+    """A title or contents as a send has it after this one is saved and
+    Pushraker has started again: cleaned as a save cleans it, written to
+    the settings file and read from it."""
+    text = clean_text(_encodable(text), cap)
+    raw = ("[s]\nk: " + escape_text(text) + "\n").encode(
+        "utf-8", "surrogateescape")
+    cfg = _parse_ini(_decode(raw, "replace"))[0]
+    back = cfg.get("s", "k", fallback="") if cfg.has_section("s") else ""
+    return clean_text(unescape_text(back.strip()), cap)
+
+
+def foreign_texts_ok(values: Dict[str, Any]) -> None:
+    """A file's notification as it would be kept (notification_values'
+    result): refused when its title or contents still chooses where the
+    notification goes or whether it is sent, or when that can't be told
+    for certain. Asked of the template engine itself, about the text as
+    it is kept and as it is read back from the settings file: whatever
+    the file held, and whatever cleaning the text went through."""
+    from . import engine
+    kept = values.get("custom") or values.get("template") or {}
+    for field, cap in FILE_TEXTS:
+        text = kept.get(field)
+        if text is None:
+            continue        # (the default: Pushraker's own)
+        for _ in range(3):
+            if not isinstance(text, str):
+                raise ConfigError(i18n.t("srv.set.file.text"))
+            try:
+                found = engine.exports(text)
+            except engine.TemplateError as e:
+                raise ConfigError(str(e)) from None
+            bad = [x for x in FILE_NO_SETS if x in found]
+            if bad:
+                raise ConfigError(i18n.t("srv.tmpl.sets",
+                                         names=", ".join(bad)))
+            was, text = text, text_read_back(text, cap)
+            if text == was:
+                break
+        else:
+            # (a text that keeps changing as it is kept)
+            raise ConfigError(i18n.t("srv.tmpl.sets",
+                                     names=", ".join(FILE_NO_SETS)))
 
 
 def file_buttons(raw: Any, s: Dict[str, Any]
@@ -6669,13 +6722,24 @@ def file_buttons(raw: Any, s: Dict[str, Any]
 
 def notification_values(s: Dict[str, Any], kind: str, ident: str,
                         n: Dict[str, Any], env: Optional[Env] = None,
-                        cams: Optional[Set[str]] = None
-                        ) -> Dict[str, Any]:
+                        cams: Optional[Set[str]] = None,
+                        foreign: bool = False) -> Dict[str, Any]:
     """A notification's settings from a file, checked like a save, as
     they replace that notification here: what the file leaves out is the
     default. A camera this printer doesn't have: the one set here stays.
     {"row", "template" (the edits over the default, None for none),
-    "options"} for a stock one; {"custom"} for a custom one."""
+    "options"} for a stock one; {"custom"} for a custom one. foreign:
+    somebody else's file (foreign_texts_ok)."""
+    out = _notification_values(s, kind, ident, n, env, cams)
+    if foreign:
+        foreign_texts_ok(out)
+    return out
+
+
+def _notification_values(s: Dict[str, Any], kind: str, ident: str,
+                         n: Dict[str, Any], env: Optional[Env] = None,
+                         cams: Optional[Set[str]] = None
+                         ) -> Dict[str, Any]:
     cams = set(cams or ())
     if "buttons" in n:
         n = dict(n, buttons=file_buttons(n["buttons"], s)[0])

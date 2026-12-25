@@ -23,6 +23,7 @@ true, which stock Jinja can't:
 (_Parser reads it, Holds keeps the time.)
 """
 
+import ast
 import functools
 import inspect
 import math
@@ -1489,6 +1490,54 @@ def _sets(tree: nodes.Template, names: Sequence[str]) -> Set[str]:
     return found & set(names)
 
 
+_EXPORT_CALLS = ("add", "update", "discard")
+
+
+def exports(text: str) -> Set[str]:
+    """The names a template hands back when it runs (render_vars: what a
+    notification then reads as its own topic, destinations...), whatever
+    in it does the setting. Read off the program Jinja itself makes of the
+    template: the same one a send runs, on whichever Jinja this is.
+    Raises TemplateError for a text Jinja can't read, and where that
+    program names them in a way not known here (so never a guess)."""
+    try:
+        tree = ast.parse(ENV.compile(_tag_lines(text), raw=True))
+    except jinja2.TemplateSyntaxError as e:
+        raise TemplateError(i18n.t("srv.tmpl.line", line=e.lineno,
+                                   mistake=e.message)) from None
+    except (RecursionError, MemoryError, SyntaxError, ValueError):
+        raise TemplateError(i18n.t("srv.tmpl.nested")) from None
+    names: Set[str] = set()
+    known: Set[int] = set()
+    try:
+        every = list(ast.walk(tree))
+    except RecursionError:
+        raise TemplateError(i18n.t("srv.tmpl.nested")) from None
+    for node in every:
+        # context.exported_vars.add('a'), .update(('a', 'b')), .discard('a')
+        f = node.func if isinstance(node, ast.Call) else None
+        if not isinstance(f, ast.Attribute) or f.attr not in _EXPORT_CALLS \
+                or not isinstance(f.value, ast.Attribute) \
+                or f.value.attr != "exported_vars" \
+                or node.keywords or len(node.args) != 1:
+            continue
+        arg = node.args[0]
+        given = arg.elts if f.attr == "update" and isinstance(
+            arg, (ast.Tuple, ast.List, ast.Set)) else [arg]
+        if not all(isinstance(g, ast.Constant) and isinstance(g.value, str)
+                   for g in given):
+            continue
+        known.add(id(f.value))
+        if f.attr != "discard":
+            names.update(g.value for g in given)
+    for node in every:
+        if (isinstance(node, ast.Attribute) and id(node) not in known
+                and node.attr == "exported_vars") or (
+                isinstance(node, ast.Name) and node.id == "exported_vars"):
+            raise TemplateError(i18n.t("srv.tmpl.nested"))
+    return names
+
+
 def without_sets(text: str, names: Sequence[str]
                  ) -> Tuple[str, List[str]]:
     """A template without its {% set name = ... %} lines for these names
@@ -1497,13 +1546,15 @@ def without_sets(text: str, names: Sequence[str]
     template sets is read as the notification's own settings when it is
     sent (its topic, its destinations, whether it is sent at all).
     Raises TemplateError where one can't be taken out for certain; a text
-    Jinja can't read is handed back as it is (a save says what's wrong)."""
+    Jinja can't read is handed back as it is (a save says what's wrong,
+    and whoever takes a file refuses it: exports())."""
     if not text or "{%" not in text:
         return text, []
     try:
-        had = _sets(ENV.parse(_tag_lines(text)), names)
+        had = _sets(ENV.parse(_tag_lines(text)), names) | (
+            exports(text) & set(names))
     except (jinja2.TemplateSyntaxError, RecursionError, MemoryError,
-            SyntaxError):
+            SyntaxError, TemplateError):
         return text, []
     if not had:
         return text, []
@@ -1574,9 +1625,10 @@ def without_sets(text: str, names: Sequence[str]
         out = before + after
     # Certain, or not at all: what is left sets none of them
     try:
-        left = _sets(ENV.parse(_tag_lines(out)), names)
+        left = _sets(ENV.parse(_tag_lines(out)), names) | (
+            exports(out) & set(names))
     except (jinja2.TemplateSyntaxError, RecursionError, MemoryError,
-            SyntaxError):
+            SyntaxError, TemplateError):
         left = set(names)
     if left:
         raise TemplateError(i18n.t(
