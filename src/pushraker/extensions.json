@@ -7,21 +7,21 @@
    "files": {
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "5db762ebff839cee7557068dc5fd9e4cb7b493f32fc5ac0c4f08c288212998b6",
-    "client.py": "d052c5b3c360eafc641900354e4cb9fe8fc1e3f70bd356d3c0d23f8c06086d21",
+    "client.py": "2fa5fbf760ce3b3930973a12a1eeaaf253fea4866b874a83fbd15f3dc890e4b1",
     "diagnostics.py": "f88b2c1a47f745e8dab3a78d685e874a9420f93f5ed038519b00342bd317551f",
-    "harness.json": "e48075ddfc700029d72f23ea56c291cc9c7b536899580d09b3677574889cfe70",
+    "harness.json": "f333533111e68eb2f612dbb6d1d514fe7bd409867dc0dd7c6b6dfd974a940a70",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "locales/tlh.po": "f86a14ca5a51406f16ff59492b1bab3bfe7df4c8a864743541a16e9438ef1e7c",
     "moonraker.py": "b1bc10aea259f84707fc5fb8dfc018002e815b44b36854cbb5651593927a11f0",
-    "printer.py": "86f65b768a9d62b68210a65fb35363766cc6ac5fff3abb39a4741bc5996a7d9d",
-    "protocol.py": "ace6b4e5904f357e9ed3df39775587c0f88fe07d13b76c52003edbccdd440a95",
+    "printer.py": "d62d847f15fb4cc4f91c8a3996df2c870362fa6cd34f6999428c32d9923d748c",
+    "protocol.py": "9609952a59b05600139414fa4ad8f7810363e8993b7a7bfb8dcd15c680fd8823",
     "words.py": "5e8a4f4c7d196124192230de578aa8abfda84d611ee13af9f108eee42488b9e6"
    },
    "id": "bambu",
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 230973,
+   "size": 250802,
    "standalone_requires": [
     {
      "import": "paho",
@@ -33,7 +33,7 @@
      "bambu.manifest.description": "Bambu Lab chenmoHwI'mey, De'wI' mIrDaq APIchaj lo'taHvIS (MQTT, FTPS, mIllogh qonwI'): rarwI'vam lulo' Bambu chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.7.7"
+   "version": "1.7.8"
   },
   {
    "connector": "bambu",
@@ -421,10 +421,10 @@
     "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
     "client.py": "5626abb8e7cf7eed7c3842ef1d602f7eb3819c2bdf60370d592fff57ef6f9344",
     "diagnostics.py": "9d7e8f5cd10bef68c564fd2726433977a689384eca3c85987deb004666d39473",
-    "harness.json": "f926f7250568c0a7e9ee3e6391ec25897b2c90b94a576dcd955326a88fea3ff7",
+    "harness.json": "af85c9dc16836fe3f9ba0d000822bcd3388351e917dd04ec832ae746f801de0f",
     "locales/tlh.po": "6c7e012fa80e165a7547a81333d5213f4626763054131607c10e331ff0814bf3",
     "pushraker.cfg": "7196fac006b9214b3f42f96fbe012a8c9f6e01d31a1ea7c88ef7b4a8a29429a8",
-    "shim.py": "0f2911f84570b181324db6cc4ecc5ca72322a563d35e7dfd333b45c03f887510",
+    "shim.py": "e602e5f95b2db269f32a5496a449912200cccb780b1e7b72a46414006be628c6",
     "tornado_http.py": "f3ae368bc6284e6982c0e73a321c6850d997a6288cc4079c92c746bd75493f85",
     "words.py": "1e76ac049d0f9d9c38b9cd19a0bdffec53a27c8918fdcc52c4e4b975808b9423"
    },
@@ -432,7 +432,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 130494,
+   "size": 131273,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -440,7 +440,7 @@
      "moonraker.manifest.description": "Klipper chenmoHwI'mey, Moonraker lo'taHvIS: rarwI'vam lulo' chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.6.22"
+   "version": "1.6.23"
   },
   {
    "connector": "moonraker",

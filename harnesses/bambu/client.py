@@ -56,6 +56,16 @@ PUSHALL_EVERY = 300.        # seconds between full status reports asked for
 QUIET_PUSHALL = 60.         # ask again after this long with nothing heard
 CONNECT_TIMEOUT = 20.
 RECONNECT_MAX = 30.
+# The job's file wasn't on the SD card once the print ran: once more after
+# this long (seconds)
+FILE_AGAIN = 20.
+# An HMS message belongs to a pause when it came within this long of it
+# (seconds)
+HMS_NEAR = 30.
+# Printing hasn't begun: the layer, percentage and time left reported are
+# still the last print's
+BEFORE = ("PREPARE", "SLICING")
+PROGRESS = ("layer_num", "mc_percent", "mc_remaining_time")
 # A picture from the live view stands in for a new one while it's this
 # recent (seconds)
 LIVE_FRESH = 5.
@@ -84,7 +94,6 @@ def _merge(into: Dict[str, Any], new: Dict[str, Any]) -> None:
             _merge(into[k], v)
         else:
             into[k] = v
-
 
 
 def _full_status(p: Dict[str, Any]) -> bool:
@@ -193,6 +202,28 @@ class Job:
         self.printing_since: Optional[float] = None
         self.printed = 0.            # seconds in RUNNING, not paused
         self.meta: Dict[str, Any] = {}
+        # The last print's progress, still reported (PROGRESS): not this
+        # one's until another value comes
+        self.stale: Dict[str, float] = {}
+        # What tells this job from another one (_track_job)
+        self.ids: Dict[str, str] = {}
+        # Its print_error: in the pause it's in, and when it failed
+        self.pause_error = 0
+        self.error = 0
+        # Its file (_fetch): on the SD card by now; printing; looked for
+        # once without all of it found (Print started doesn't wait longer)
+        self.file_there = asyncio.Event()
+        self.printing = asyncio.Event()
+        self.tried = asyncio.Event()
+        # The files it can be, where the printer gives only its project
+        self.names: List[str] = []
+        # The plate it named itself
+        self.plate = 0
+
+    def release(self) -> None:
+        """Nothing waits for this job any more."""
+        self.file_there.set()
+        self.printing.set()
 
     def print_duration(self, now: float) -> float:
         extra = now - self.printing_since if self.printing_since else 0.
@@ -215,6 +246,9 @@ class BambuClient:
 
     # Which connector this is (its diagnostics.py)
     CONNECTOR = "bambu"
+    # A job's file can reach the SD card after its print started (the Shim
+    # asks for its details again then)
+    LATE_FILES = True
 
     def __init__(self, url: str, api_key: str = "", session: Any = None,
                  username: str = "", password: str = "",
@@ -283,6 +317,16 @@ class BambuClient:
         self._job_n = int(time.time()) & 0xFFFFF
         self._state = ""
         self._hms_seen: set = set()
+        # When each HMS message there is came, when the print_error did,
+        # and when the print paused
+        self._hms_at: Dict[tuple, float] = {}
+        self._error_at = float("-inf")
+        self._paused_at: Optional[float] = None
+        # Connected again: the first full status can be another job's
+        self._rejoin = False
+        # What the printer reports, handled one at a time (_work)
+        self._queue: "asyncio.Queue[Any]" = asyncio.Queue()
+        self._worker: Optional[asyncio.Task] = None
         self._error_seen = 0
         # The job file's contents, by its name on the SD card
         self.files: Dict[str, Dict[str, Any]] = {}
@@ -310,6 +354,11 @@ class BambuClient:
         if CLIENTS.get(self.host) is self:
             CLIENTS.pop(self.host, None)
         self._stop_mqtt()
+        if self._worker is not None:
+            self._worker.cancel()
+        if self.jobs:
+            # (a file still waited for: no longer)
+            self.jobs[-1].release()
         if self._task:
             self._task.cancel()
             try:
@@ -806,6 +855,12 @@ class BambuClient:
                           for h in self.raw.get("hms") or []
                           if isinstance(h, dict)}
         self._error_seen = int(_num(self.raw.get("print_error")))
+        # What came before the connection dropped is handled first: never
+        # after what the printer says now
+        try:
+            await asyncio.wait_for(self._queue.join(), CONNECT_TIMEOUT)
+        except asyncio.TimeoutError:
+            pass
         self.last_error = ""
         self.connected.set()
         self._subscribed = False
@@ -847,6 +902,7 @@ class BambuClient:
     async def _lost(self) -> None:
         was = self.connected.is_set()
         self.connected.clear()
+        self._rejoin = True
         if was and self.on_disconnect:
             try:
                 await self.on_disconnect()
@@ -878,6 +934,7 @@ class BambuClient:
         p = body.get("print")
         if not isinstance(p, dict):
             return
+        was = {k: self.raw.get(k) for k in PROGRESS}
         full = _full_status(p)
         ams = p.get("ams")
         if isinstance(ams, dict) and isinstance(ams.get("ams"), list):
@@ -885,15 +942,28 @@ class BambuClient:
             p = dict(p, ams=dict(ams, ams=_merge_ams(
                 old.get("ams") if isinstance(old, dict) else None,
                 ams, full)))
+        # (there already when it connected: of no known time)
+        now = self._heard if self.connected.is_set() else float("-inf")
+        if "print_error" in p and \
+                _num(p["print_error"]) != _num(self.raw.get("print_error")):
+            self._error_at = now
         _merge(self.raw, p)
+        if isinstance(p.get("hms"), list):
+            self._hms_at = {k: self._hms_at.get(k, now)
+                            for k in map(self._hms_key, p["hms"]) if k}
         if full:
             self._full.set()
-        self._track_job()
+        self._track_job(p, was, full)
         if self.connected.is_set():
             self._faults(p)
             if self._subscribed:
                 self._push_changes()
             self._end_marker()
+
+    @staticmethod
+    def _hms_key(h: Any) -> Optional[tuple]:
+        return (int(_num(h.get("attr"))), int(_num(h.get("code")))) \
+            if isinstance(h, dict) else None
 
     def _end_marker(self) -> None:
         """The slicer's end G-code reached pushraker's line (M1002
@@ -911,41 +981,159 @@ class BambuClient:
             return
         fn = self.remote.get("pushraker")
         if fn is not None:
-            self._call(lambda: fn(event="complete"))
+            # (now, not in the queue: the picture is of this moment)
+            asyncio.ensure_future(self._marker(fn))
+
+    @staticmethod
+    async def _marker(fn: Handler) -> None:
+        try:
+            await fn(event="complete")
+        except Exception:
+            log.exception("[pushraker] end-of-print marker")
 
     # ---- jobs ------------------------------------------------------------
 
-    def _track_job(self) -> None:
+    def _job_name(self, p: Dict[str, Any]) -> str:
+        """The job's file on the SD card. An X1 gives the plate's G-code
+        in its own memory (/data/Metadata/plate_1.gcode), out of reach:
+        its project's name then (ha-bambulab)."""
+        r = self.raw
+        name = str(r.get("gcode_file") or "").strip().lstrip("/")
+        if name and not bp.plate_in(name):
+            return name
+        project = re.sub(r"[\\/]", "_",
+                         str(r.get("subtask_name") or "").strip())
+        if not project or not (name or p.get("subtask_name")):
+            # (without a file, a project named earlier is the last job's)
+            return name
+        return project if project.lower().endswith((".3mf", ".gcode")) \
+            else project + ".gcode.3mf"
+
+    def _job_files(self) -> List[str]:
+        """What a job named by its project can be called on the SD card:
+        from Bambu's cloud <project>.3mf, else <project>.gcode.3mf."""
+        r = self.raw
+        if not bp.plate_in(str(r.get("gcode_file") or "")):
+            return []
+        project = bp.on_disk(str(r.get("subtask_name") or "").strip())
+        if not project or project.lower().endswith((".3mf", ".gcode")):
+            return [project] if project else []
+        names = [project + ".gcode.3mf", project + ".3mf"]
+        return names[::-1] if str(r.get("print_type") or "") == "cloud" \
+            else names
+
+    def _job_ids(self, p: Dict[str, Any]) -> Dict[str, str]:
+        """What tells one job from another (an id of 0: none, as for a
+        file sent over the local network)."""
+        ids = {k: str(self.raw.get(k) or "").strip() for k in (
+            "task_id", "subtask_id", "gcode_start_time")}
+        ids["name"] = re.sub(r"(?i)(\.gcode)?\.3mf$", "", self._job_name(p))
+        return {k: v for k, v in ids.items() if v.strip("0")}
+
+    def _new_job(self, now: float, p: Dict[str, Any],
+                 was: Dict[str, Any]) -> Job:
+        r = self.raw
+        state = str(r.get("gcode_state") or "")
+        # (the one before is over, whether its end was seen or not)
+        if self.jobs and self.jobs[-1].status == "in_progress":
+            self._end_job(self.jobs[-1], now, "interrupted")
+        name = self._job_name(p)
+        self._job_n += 1
+        job = Job(self._job_n, name, now)
+        # The printer goes on reporting the last print's progress until
+        # this one prints (an A1 mini: 6 seconds; Bambuddy #3317, an H2S:
+        # once more after that)
+        for k in PROGRESS:
+            v, last = _num(r.get(k)), _num(was.get(k))
+            if state in BEFORE:
+                last = v or last
+            elif v not in (0., last):
+                last = 0.
+            if last > 1 or (last and v):
+                job.stale[k] = last
+        self.jobs = self.jobs[-49:] + [job]
+        # Its file: there already, unless it's one the printer downloads
+        # first (from Bambu's cloud; gcode_file_prepare_percent). A
+        # percentage from before this job says nothing
+        pct = p.get("gcode_file_prepare_percent")
+        job.plate = int(_num(p.get("plate_idx")))
+        if state not in BEFORE:
+            job.release()
+        elif _num(pct) >= 99 or (
+                pct is None and str(r.get("print_type") or "") != "cloud"):
+            job.file_there.set()
+        self._read_file(job)
+        return job
+
+    def _read_file(self, job: Job) -> None:
+        """A new job's file, read again: the same name may be another
+        slice, with another thumbnail and time."""
+        # (and a read of the job before it still going: that's the file
+        # as it was)
+        for name in list(self._file_tasks):
+            self._file_tasks.pop(name).cancel()
+        job.tried.clear()
+        job.names = self._job_files()
+        if job.filename:
+            self._drop_file(job.filename)
+            self._prefetch(job.filename)
+
+    @staticmethod
+    def _end_job(job: Job, now: float, status: str) -> None:
+        if job.printing_since:
+            job.printed += now - job.printing_since
+            job.printing_since = None
+        job.end, job.status = now, status
+        job.release()
+
+    def _track_job(self, p: Dict[str, Any], was: Dict[str, Any],
+                   full: bool) -> None:
         r, now = self.raw, time.time()
         state = str(r.get("gcode_state") or "")
+        job = self.jobs[-1] if self.jobs else None
+        running = job is not None and job.status == "in_progress"
+        active = state in ("PREPARE", "SLICING", "RUNNING", "PAUSE")
+        rejoined = full and self._rejoin
+        if rejoined:
+            self._rejoin = False
+        if running and active:
+            ids = self._job_ids(p)
+            if rejoined and any(job.ids.get(k, v) != v
+                                for k, v in ids.items()):
+                # Another print was started while disconnected (as far in
+                # as it says; how the one before ended, nobody saw)
+                log.info("[pushraker] %s: another print started while "
+                         "disconnected", self.host)
+                self._state = state
+                job = self._new_job(now, p, {})
+                if state == "RUNNING":
+                    job.printing_since = now
+                job.ids = ids
+                return
+            if not self._rejoin:
+                job.ids = {**job.ids, **ids}
+            name = self._job_name(p)
+            if name and name != job.filename and (
+                    not job.filename or state in BEFORE):
+                # Its name came after its state
+                job.filename = name
+                self._read_file(job)
+            self._job_progress(job, p, state)
         if state == self._state:
             return
         old, self._state = self._state, state
-        job = self.jobs[-1] if self.jobs else None
-        active = state in ("PREPARE", "SLICING", "RUNNING", "PAUSE")
+        self._paused_at = time.monotonic() if state in ("PAUSE", "FAILED") \
+            else None
         # A calibration from the printer's menu (print_type "system", e.g.
         # auto_cali_for_user_param.gcode) runs like a print but isn't a
         # print job: machine_state_manager reports it instead
         if active and str(r.get("print_type") or "") == "system" and \
-                (job is None or job.status != "in_progress"):
+                not running:
             return
-        if active and (job is None or job.status != "in_progress"):
+        if active and not running:
             # (joined mid-job: a job all the same, from now)
-            name = str(r.get("gcode_file") or r.get("subtask_name") or "")
-            name = name.lstrip("/")
-            self._job_n += 1
-            job = Job(self._job_n, name, now)
-            self.jobs = self.jobs[-49:] + [job]
-            if name:
-                # (a new job: its file read again. The same name may be
-                # another slice, with another thumbnail and time)
-                self._drop_file(name)
-                # (and a read of the job before it still going: that's
-                # the file as it was)
-                old = self._file_tasks.pop(name, None)
-                if old is not None:
-                    old.cancel()
-                self._prefetch(name)
+            job = self._new_job(now, p, was if old else {})
+            job.ids = self._job_ids(p)
         if job is None:
             return
         if job.printing_since and state != "RUNNING":
@@ -955,11 +1143,34 @@ class BambuClient:
             job.printing_since = now
         if job.status == "in_progress" and state in ("FINISH", "FAILED",
                                                      "IDLE") and old:
-            job.end = now
             err = int(_num(r.get("print_error")))
-            job.status = "completed" if state == "FINISH" else (
+            self._end_job(job, now, "completed" if state == "FINISH" else (
                 "cancelled" if state == "IDLE" or not err or
-                err in bp.CANCEL_ERRORS else "error")
+                err in bp.CANCEL_ERRORS else "error"))
+            if job.status == "error":
+                job.error = err
+
+    def _job_progress(self, job: Job, p: Dict[str, Any], state: str) -> None:
+        """One message of the job running: whether its progress is this
+        job's by now, and whether its file is on the SD card."""
+        for k, last in list(job.stale.items()):
+            # (another value than the last print's; a 0 in between isn't
+            # the end of it, except where the last print's was a 1: this
+            # one's own first layer)
+            if k in p and _num(p[k]) != last and (_num(p[k]) or last <= 1):
+                del job.stale[k]
+        if state == "PAUSE":
+            job.pause_error = int(_num(self.raw.get("print_error"))) or \
+                job.pause_error
+        elif state == "RUNNING":
+            job.pause_error = 0
+        job.plate = int(_num(p.get("plate_idx"))) or job.plate
+        if state not in BEFORE:
+            job.release()
+        elif "gcode_file_prepare_percent" in p and not job.printing.is_set():
+            # (99: a P1 doesn't always say 100)
+            if _num(p["gcode_file_prepare_percent"]) >= 99:
+                job.file_there.set()
 
     # ---- faults ----------------------------------------------------------
 
@@ -970,8 +1181,7 @@ class BambuClient:
             for h in p["hms"]:
                 if not isinstance(h, dict):
                     continue
-                attr, code = int(_num(h.get("attr"))), int(_num(h.get("code")))
-                key = (attr, code)
+                key = attr, code = self._hms_key(h)
                 now.add(key)
                 if key in self._hms_seen or cb is None:
                     continue
@@ -988,20 +1198,34 @@ class BambuClient:
             if err and err != self._error_seen and cb is not None and \
                     err not in bp.CANCEL_ERRORS:
                 paused = self.raw.get("gcode_state") in ("PAUSE", "FAILED")
-                self._call(cb, {
-                    "id": err >> 16, "index": 1, "code": err & 0xFFFF,
-                    "level": 2 if paused else 1,
-                    "display": bp.error_code(err),
-                    "message": bp.error_text(err) or _no_description()})
+                self._call(cb, self._error_fault(err, 2 if paused else 1))
             self._error_seen = err
 
+    @staticmethod
+    def _error_fault(err: int, level: int) -> Dict[str, Any]:
+        return {"id": err >> 16, "index": 1, "code": err & 0xFFFF,
+                "level": level, "display": bp.error_code(err),
+                "message": bp.error_text(err) or _no_description()}
+
     def _call(self, fn: Handler, *args: Any) -> None:
-        try:
-            r = fn(*args)
-            if asyncio.iscoroutine(r):
-                asyncio.ensure_future(r)
-        except Exception:
-            log.exception("[pushraker] %s", getattr(fn, "__name__", fn))
+        """In order, one at a time (as MoonrakerClient): a new print waits
+        a few seconds for its file's details, and a cancel meanwhile must
+        not overtake its start."""
+        self._queue.put_nowait((fn, args))
+        if self._worker is None or self._worker.done():
+            self._worker = asyncio.ensure_future(self._work())
+
+    async def _work(self) -> None:
+        while True:
+            fn, args = await self._queue.get()
+            try:
+                r = fn(*args)
+                if asyncio.iscoroutine(r):
+                    await r
+            except Exception:
+                log.exception("[pushraker] %s", getattr(fn, "__name__", fn))
+            finally:
+                self._queue.task_done()
 
     # ---- Klipper-style status --------------------------------------------
 
@@ -1018,8 +1242,13 @@ class BambuClient:
                  "SLICING": "printing", "PAUSE": "paused",
                  "FINISH": "complete"}.get(gs, "standby")
         if gs == "FAILED":
-            state = "cancelled" if not err or err in bp.CANCEL_ERRORS \
-                else "error"
+            # (as it was when the job ended: the error is cleared on the
+            # printer's screen later, and that's no cancel)
+            if job is not None and job.status in ("cancelled", "error"):
+                state, err = job.status, job.error
+            else:
+                state = "cancelled" if not err or err in bp.CANCEL_ERRORS \
+                    else "error"
         if job is None and state in ("complete", "cancelled", "error"):
             state = "standby"       # nothing this connection saw ended
         system = str(r.get("print_type") or "") == "system"
@@ -1027,13 +1256,25 @@ class BambuClient:
             state = "standby"       # a calibration, not a print job
         filename = job.filename if job else ""
         meta = (self.files.get(filename) or {}).get("meta") or {}
-        pct = _num(r.get("mc_percent")) / 100.
+        # The last print's progress isn't this one's
+        old = set(PROGRESS) if gs in BEFORE else set(
+            job.stale) if job and gs != "FINISH" else set()
+        pct = 0. if "mc_percent" in old else _num(r.get("mc_percent")) / 100.
         stg = int(_num(r.get("stg_cur"), -1))
-        layer = int(_num(r.get("layer_num")))
-        total = int(_num(r.get("total_layer_num")))
-        msg = ""
+        layer = 0 if "layer_num" in old else int(_num(r.get("layer_num")))
+        total = 0 if gs in BEFORE else int(_num(r.get("total_layer_num")))
+        msg, fault = "", None
         if err and err not in bp.CANCEL_ERRORS and state in ("paused", "error"):
             msg = bp.error_text(err) or bp.error_code(err)
+            # The fault behind the pause or the end, as the component
+            # knows it: told with it, not a second time by itself. Not one
+            # that was there long before the pause. A print that fails
+            # while paused for that same fault has ended all the same:
+            # without it, so that's told too
+            if (self._paused_at or 0.) - self._error_at <= HMS_NEAR \
+                    if state == "paused" else \
+                    job is None or err != job.pause_error:
+                fault = self._error_fault(err, 2)
         printing = state in ("printing", "paused")
         ft = _num(meta.get("filament_total"))
         out: Dict[str, Dict[str, Any]] = {
@@ -1045,7 +1286,7 @@ class BambuClient:
                 "total_duration": round((job.end or now) - job.start, 1)
                 if job else 0.,
                 "filament_used": round(ft * pct, 1) if ft else 0.,
-                "message": msg,
+                "message": msg, "exception": fault,
                 "info": {"total_layer": total or None,
                          "current_layer": layer if total else None}},
             "virtual_sdcard": {"progress": pct, "is_active": state == "printing",
@@ -1067,8 +1308,11 @@ class BambuClient:
             "bambu": dict(json.loads(json.dumps(r, default=str)),
                           stage=bp.STAGES.get(stg, "") if stg not in (-1, 255)
                           else "", model=self.model_name,
-                          serial=self.serial, firmware=self.version),
+                          serial=self.serial, firmware=self.version,
+                          pause_hms=self._pause_hms()),
         }
+        if "mc_remaining_time" in old:
+            out["bambu"]["mc_remaining_time"] = None
         out["bambu_model " + (self.family or "unknown")] = {
             "name": self.model_name}
         # Calibrations from the printer's menu, as Snapmaker's machine
@@ -1109,6 +1353,14 @@ class BambuClient:
             out["external_spool"] = _external_spool(
                 vt, str((r.get("ams") or {}).get("tray_now")) == "254")
         return out
+
+    def _pause_hms(self) -> List[Dict[str, int]]:
+        """The HMS messages that came with the pause (or the failure), not
+        those there before it."""
+        at = self._paused_at
+        return [] if at is None else [
+            {"attr": k[0], "code": k[1]} for k, came in self._hms_at.items()
+            if abs(came - at) <= HMS_NEAR]
 
     def _push_changes(self) -> None:
         cb = self.notify.get("notify_status_update")
@@ -1153,35 +1405,99 @@ class BambuClient:
             except OSError:
                 pass        # (being read, on Windows: cleared later)
 
-    async def _file(self, name: str) -> Optional[Dict[str, Any]]:
+    def _job_of(self, name: str) -> Optional[Job]:
+        """The job running, when that's its file."""
+        job = self.jobs[-1] if self.jobs else None
+        return job if job is not None and job.filename == name and \
+            job.status == "in_progress" else None
+
+    async def _file(self, name: str, soon: bool = False
+                    ) -> Optional[Dict[str, Any]]:
+        """A job's file, waited for until there's nothing more to try.
+        soon: only until it was looked for once."""
         if name in self.files:
             if os.path.isfile(self.files[name]["file"]):
                 return self.files[name]
             self._drop_file(name)       # (its copy was deleted: again)
         self._prefetch(name)
-        task = self._file_tasks.get(name)
-        if task is None:
-            return self.files.get(name)
-        try:
-            return await asyncio.shield(task)
-        except asyncio.CancelledError:
-            if not task.cancelled():
-                raise               # (whoever asked was cancelled)
-            # That read was of the job before (the same file started
-            # again): the new job's, once
-            new = self._file_tasks.get(name)
-            if new is None or new is task:
+        while True:
+            task = self._file_tasks.get(name)
+            if task is None:
                 return self.files.get(name)
+            job = self._job_of(name)
+            waits: List[Any] = [task]
+            if soon and job is not None:
+                waits.append(asyncio.ensure_future(job.tried.wait()))
             try:
-                return await asyncio.shield(new)
-            except asyncio.CancelledError:
-                if not new.cancelled():
-                    raise
+                await asyncio.wait(waits,
+                                   return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for w in waits[1:]:
+                    w.cancel()
+            if not task.done():
                 return None
-            except Exception:
+            if not task.cancelled():
+                return None if task.exception() else task.result()
+            # That read was of the job before (the same file started
+            # again): the new job's
+            if self._file_tasks.get(name) is task:
                 return None
-        except Exception:
-            return None
+
+    async def _copy(self, name: str, dest: str) -> Optional[str]:
+        """The job's file from the SD card to `dest`: where it was, None
+        when it isn't there. Looked for once it can be there; when it
+        isn't, again once the print runs, and once more a little later."""
+        job = self._job_of(name)
+        loop = asyncio.get_event_loop()
+        failed: Optional[Exception] = None
+        last = False
+        while True:
+            if job is not None:
+                await job.file_there.wait()
+                last = last or job.end is not None
+                running = job.printing.is_set()
+            for n in (job.names if job is not None else None) or [name]:
+                try:
+                    where = await loop.run_in_executor(
+                        None, bp.download, self.host, self.code, n, dest,
+                        FILE_MAX)
+                    if where is not None:
+                        return where
+                except Exception as e:
+                    failed = e
+            if job is None or last or self._closing:
+                if failed is not None:
+                    raise failed
+                return None
+            job.tried.set()
+            if running:
+                await asyncio.sleep(FILE_AGAIN)
+                last = True
+            else:
+                await job.printing.wait()
+
+    async def _plate(self, name: str, dest: str) -> Optional[int]:
+        """The plate being printed, in a file with several: as the printer
+        named it, else (a P1S on 01.10 gives the file's name only) the one
+        with as many layers as the print, once it runs. None: unknown."""
+        loop = asyncio.get_event_loop()
+        layers = await loop.run_in_executor(None, bp.plates, dest)
+        job = self._job_of(name)
+        if len(layers) < 2 or job is None:
+            return 0
+        said = bp.plate_in(str(self.raw.get("gcode_file") or "")) or job.plate
+        if said in layers:
+            return said
+        if not job.printing.is_set():
+            job.tried.set()
+            await job.printing.wait()
+        await asyncio.sleep(2)      # (this print's own count by then)
+        said = job.plate or int(_num(self.raw.get("plate_idx")))
+        if said in layers:
+            return said
+        total = int(_num(self.raw.get("total_layer_num")))
+        same = [n for n, count in layers.items() if count == total]
+        return same[0] if len(same) == 1 else None
 
     async def _fetch(self, name: str) -> Optional[Dict[str, Any]]:
         loop = asyncio.get_event_loop()
@@ -1205,13 +1521,18 @@ class BambuClient:
             except OSError:
                 pass
         try:
-            where = await loop.run_in_executor(
-                None, bp.download, self.host, self.code, name, dest, FILE_MAX)
+            where = await self._copy(name, dest)
             if where is None:
                 log.info("[pushraker] %s: %s isn't on the SD card", self.host,
                          name)
                 return None
-            got = await loop.run_in_executor(None, bp.read_3mf, dest, 0)
+            plate = await self._plate(name, dest)
+            # (which plate isn't known: no picture or estimate, rather
+            # than another plate's)
+            got = await loop.run_in_executor(
+                None, bp.read_3mf, dest, plate) if plate is not None else {
+                    "gcode": None, "thumbnail": None, "meta": {},
+                    "objects": [], "plate": 0}
             got["path"] = where
             got["size"] = os.path.getsize(dest)
             got["modified"] = time.time()
@@ -1244,7 +1565,7 @@ class BambuClient:
                     pass
 
     async def _metadata(self, filename: str) -> Dict[str, Any]:
-        f = await self._file(filename)
+        f = await self._file(filename, soon=True)
         if not f:
             raise RpcError(f"{filename}: no metadata", 404)
         meta = dict(f.get("meta") or {})
