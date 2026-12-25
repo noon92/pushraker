@@ -237,9 +237,11 @@ def test_do_not_disturb(url, p):
                    for w in ("lower", "faults", "off")]
               == [True, True, False], two.inner_text())
         two.locator("[data-what=off]").uncheck()
-        check("...unticked: the other two can be ticked again",
+        check("...unticked: what was ticked before it is again, and both "
+              "can be changed",
               not two.locator("[data-what=lower]").is_disabled()
-              and not two.locator("[data-what=lower]").is_checked())
+              and not two.locator("[data-what=faults]").is_disabled()
+              and two.locator("[data-what=lower]").is_checked())
         two.locator("[data-what=off]").check()
         pg.fill("#ds-name", "Tab")
         pg.wait_for_timeout(200)

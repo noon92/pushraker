@@ -2056,6 +2056,13 @@ msgctxt "dest.js2.disabled.check"
 msgid "check configuration"
 msgstr ""
 
+#. In red above Save & Apply on a phone, in place of a line for each of more than three destinations. {n} is how many; {check} is a link to the first one's tab, whose text is dest.js2.disabled.check.
+msgctxt "dest.js2.disabled.many"
+msgid "{n} destination disabled, {check}"
+msgid_plural "{n} destinations disabled, {check}"
+msgstr[0] ""
+msgstr[1] ""
+
 #. That link's tooltip. {printers} is a list of printers' names.
 msgctxt "dest.js2.disabled.why"
 msgid "A channel (topic, recipients) is missing or invalid for {printers}"
@@ -2629,6 +2636,16 @@ msgstr ""
 #. A destination's tab, Do not disturb: after the time it ends, when that is on the day after it starts (From 22:00 to 07:00 the next day).
 msgctxt "dnd.js.nextday"
 msgid "the next day"
+msgstr ""
+
+#. A destination's tab, Do not disturb: under one set of times, in grey, when none of its days is chosen (it does nothing then).
+msgctxt "dnd.js.nodays"
+msgid "No day chosen"
+msgstr ""
+
+#. A destination's tab, Do not disturb: under one set of times, in grey, when none of its checkboxes (Lower the priority by 1, Only faults and errors, Disable) is ticked (it does nothing then).
+msgctxt "dnd.js.nowhat"
+msgid "Nothing chosen"
 msgstr ""
 
 #. A destination's tab, Do not disturb: a checkbox. At these times, each notification is sent one priority lower (high becomes default).

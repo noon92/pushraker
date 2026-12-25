@@ -161,7 +161,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **A destination not fully set up is saved as it is** (decided 20 Dec):
   its missing or wrong fields outlined red, red text above the buttons
   ("Destination Email disabled, check configuration", the link opening
-  its tab), its menu line red. It isn't sent to until it's fixed. Only
+  its tab; on a phone, more than three become one line, "5 destinations
+  disabled, check configuration", opening the first), its menu line red.
+  It isn't sent to until it's fixed. Only
   what can't be stored (control characters, a name taken) refuses a
   save.
 - **Status lines in the menu** (decided 15 Dec; no dots: a long name left
@@ -183,7 +185,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   no separate "default") and the channel (ntfy topic, email recipients,
   Telegram chat, Discord user) for that printer. A destination has no
   channel of its own and no on/off box. A new custom notification starts
-  with the destinations on all of them. Templates pick by name:
+  with the destinations ticked for most of the stock notifications that
+  are on by default for their kind (decided 25 Dec), not one kept for a
+  few things. Templates pick by name:
   `{% set destinations = [...] %}`, `{% set skip = [...] %}`.
 - **A new destination starts with the stock notifications that are on
   by default** (decided 25 Dec), on every printer (by email: the ones
