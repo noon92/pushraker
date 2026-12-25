@@ -389,11 +389,11 @@ bags that keep the air dry) or dry it. It is off until you turn it on.
 - The limit is 40 % unless you change it.
 - An older AMS, or one with older firmware, gives a letter from A (dry)
   to E (damp) in place of a percentage. The notification is then sent at
-  level D. Bambu Lab's wiki calls an AMS
-  [relatively humid from level C ↗](https://wiki.bambulab.com/en/ams/manual/humidity-detection-function).
+  level C, from which Bambu Lab's wiki calls an AMS
+  [relatively humid ↗](https://wiki.bambulab.com/en/ams/manual/humidity-detection-function).
 - It is sent once, when the humidity has been at the limit for a minute.
   It is sent again only after the humidity fell 5 points below the limit,
-  or to level B.
+  or stayed at level A or B for an hour.
 - Nothing is sent while the AMS is drying filament, or for an AMS that
   was already over the limit when Pushraker started.
 - The AMS Lite doesn't measure humidity. The notification isn't listed

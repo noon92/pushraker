@@ -218,8 +218,8 @@ msgstr "lanmeH Daq"
 # Machine translated.
 #, fuzzy
 msgctxt "bambu.humid.tip"
-msgid "An AMS that shows a letter and no percentage: at level D or E (A is dry, E is damp). The AMS Lite doesn't measure humidity."
-msgstr "mI' 'angbe'bogh AMS: patlh D pagh E (QaD A, yIQ E). yIQtaHghach juvbe' AMS Lite."
+msgid "An AMS that shows a letter and no percentage: from level C (A is dry, E is damp). The AMS Lite doesn't measure humidity."
+msgstr "mI' 'angbe'bogh AMS: patlh C, D pagh E (QaD A, yIQ E). yIQtaHghach juvbe' AMS Lite."
 
 #. Why a print is paused, in the Print paused notification.
 # Machine translated.

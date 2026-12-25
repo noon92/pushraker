@@ -491,12 +491,16 @@ async def test_humidity_sent():
     check("...again only after it was well below", not out[2] and not out[3]
           and out[5] == [("💧 U1 AMS 1 humidity 41 %", text)], out)
     check("the notification is offered", there)
-    out, _ = await run_through([(0, 4, 0)], [(0, 3, 0)], [(0, 2, 0)],
-                               [(0, 3, 0)], [(0, 1, 0)], [(0, 4, 0)],
-                               [(0, 1, 0)])
-    check("without a percentage: at D, again after B",
-          out == [[], [("💧 U1 AMS humidity level D", text)], [], [], [],
-                  [("💧 U1 AMS humidity level E", text)]], out)
+    steps = ([(0, 4, 0)], [(0, 3, 0)], [(0, 2, 0)], [(0, 4, 0)],
+             [(0, 3, 0)])
+    first = [("💧 U1 AMS humidity level C", text)]
+    out, _ = await run_through(*steps)
+    check("without a percentage: at C, not again for D or right after B",
+          out == [first, [], [], []], out)
+    stay, pn.dryers.LEVEL_DRY = pn.dryers.LEVEL_DRY, .1
+    out, _ = await run_through(*steps)
+    pn.dryers.LEVEL_DRY = stay
+    check("...again once it stayed at B", out == [first, [], [], first], out)
     out, _ = await run_through([(30, 4, 0)], [(60, 2, 1)], [(60, 2, 0)])
     check("not while it dries, after it if it's still damp", not out[0]
           and out[1] == [("💧 U1 AMS humidity 60 %", text)], out)
