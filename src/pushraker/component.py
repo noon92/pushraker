@@ -116,7 +116,15 @@ except Exception as e:
     discord = None  # type: ignore
 
 from . import answers
+
+try:
+    # Registers psvc://: Slack, Matrix, Signal...
+    from . import servicesend  # noqa: F401
+except Exception as e:
+    logging.warning("[pushraker] Slack, Matrix and others unavailable: %s", e)
+
 from . import compat
+from . import services
 from . import diagsend
 from . import door
 from . import i18n
@@ -513,7 +521,8 @@ RANK = {"green": 0, "orange": 1, "red": 2}
 # Telegram's is 4096 characters after HTML escaping and the links.
 # Discord's embed text is 4096 characters, after Markdown escaping and links.
 BODY_LIMITS = {"pushover": (True, 1024), "ntfy": (False, 4000),
-               "telegram": (True, 3500), "discord": (True, 3500)}
+               "telegram": (True, 3500), "discord": (True, 3500),
+               **services.LIMITS}
 # Discord's embed colour (Apprise notification type) for each notification
 NOTIFY_TYPES = {"pushraker_error": "warning",
                 "complete": "success", "object_complete": "success",
@@ -1153,6 +1162,7 @@ class Ticket(NamedTuple):
 CONSOLE_GROUP = 1.
 CHANNEL_NAMES = {"ntfy": "ntfy", "gotify": "Gotify", "pushover": "Pushover",
                  "telegram": "Telegram", "discord": "Discord",
+                 **services.LABELS,
                  "email": "email", "webhook": "webhook"}
 CHANNEL_ORDER = list(CHANNEL_NAMES)
 # Which service an Apprise log line is about: the file that logged it
@@ -1170,6 +1180,9 @@ SMTP_PHRASES = {421: "server busy", 450: "mailbox busy", 451: "server busy",
 def short_cause(messages: List[str]) -> str:
     """Why a send failed, in a few words, from what Apprise logged:
     "401 Unauthorized", "timed out", "SSL error", "535 login rejected"."""
+    said = services.cause_of(messages)
+    if said:
+        return said
     text = " | ".join(messages)
     low = text.lower()
     # ntfy's own codes have five digits, the HTTP status first (40301)
@@ -1211,7 +1224,8 @@ CAUSE_KEYS = {
 
 
 def cause_text(cause: str) -> str:
-    return i18n.t(CAUSE_KEYS[cause]) if cause in CAUSE_KEYS else cause
+    return i18n.t(CAUSE_KEYS[cause]) if cause in CAUSE_KEYS else \
+        services.cause_text(cause) or cause
 
 
 def jpeg_end(data: bytes, start: int) -> Optional[int]:
@@ -2076,7 +2090,8 @@ class PushNotifications:
                         srv.socket_read_timeout, SEND_READ_TIMEOUT)
                     srv.socket_connect_timeout = max(
                         srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
-                channel = "email" if email else url.split(":", 1)[0]
+                channel = "email" if email else \
+                    services.kind_of(url) or url.split(":", 1)[0]
                 channel = {"ntfys": "ntfy", "pntfy": "ntfy",
                            "pover": "pushover",
                            "gotifys": "gotify",
@@ -5753,8 +5768,9 @@ class PushNotifications:
                                          id=v['telegram_chat']),
                       "discord": i18n.t("srv.cmp.test.discord"),
                       "discord_dm": i18n.t("srv.cmp.test.discord_user",
-                                           id=v['discord_user'])}[
-                          v["provider"]]
+                                           id=v['discord_user']),
+                      **{t: v["dest_name"] for t in
+                         cfgmod.LABELLED_SERVICES}}[v["provider"]]
             if target != v["dest_name"]:
                 target = f"{v['dest_name']} ({target})"
             text = body
@@ -5765,6 +5781,8 @@ class PushNotifications:
             elif v["provider"] in ("discord", "discord_dm") and discord:
                 text = body + "\n\n" + " · ".join(
                     discord.link(t, u) for t, u in btns)
+            elif v["provider"] in cfgmod.LABELLED_SERVICES:
+                text = services.with_links(v["provider"], body, btns)
             elif v["provider"] == "gotify":
                 text = body + "\n\n" + " · ".join(
                     f"[{t}]({u})" for t, u in btns)
@@ -5862,19 +5880,22 @@ class PushNotifications:
                         srv.socket_connect_timeout, SEND_CONNECT_TIMEOUT)
                     srv.socket_read_timeout = max(
                         srv.socket_read_timeout, SEND_READ_TIMEOUT)
-                channel = "email" if url.startswith("mailto") else (
+                channel = services.kind_of(url) or (
+                    "email" if url.startswith("mailto") else
                     "webhook" if url.startswith("json") else
                     {"pntfy": "ntfy", "ntfys": "ntfy"}.get(
                         url.split(":", 1)[0], url.split(":", 1)[0]))
                 mine = AppriseLog.tag(ap)
                 self.apprise_log.take(channel, mine)
                 lines.append(i18n.t("srv.cmp.test.sending", destination=target))
-                pictured = bool(path) and not url.startswith("gotify")
+                sends = path if self._takes_picture(channel, ap) else None
+                pictured = bool(sends)
+                fmt = {"body_format": "text"} \
+                    if channel == services.OTHER else {}
                 ok = await ap.async_notify(
-                    title=title, body=text or body,
-                    attach=None if url.startswith("gotify") else path)
+                    title=title, body=text or body, attach=sends, **fmt)
                 tries, why = 1, ""
-                if not ok and path:
+                if not ok and sends:
                     why = short_cause(self.apprise_log.take(channel, mine))
                     tlog.append([time.time(), "Attempt 1: "
                                  + (why or "failed")])
@@ -5884,9 +5905,12 @@ class PushNotifications:
                              and email_html else
                              (text or body) + "\n" + i18n.t(
                                  "srv.cmp.no_image"))
-                    ok = await ap.async_notify(title=title, body=retry)
+                    ok = await ap.async_notify(title=title, body=retry,
+                                               **fmt)
                     tries, pictured = 2, False
                 if ok:
+                    if services.no_picture(mine):
+                        pictured = False
                     lines.append("++ " + i18n.t(
                         "srv.cmp.test.sent", destination=target,
                         seconds=f"{time.monotonic() - t0:.0f}"))
@@ -9389,6 +9413,13 @@ class PushNotifications:
                                for t, u in self._links(rid, False) + rest)
             if links:
                 body += "\n\n" + links
+        elif dest.channel in services.TEXT_LINKS:
+            esc = services.escape_for(dest.channel)
+            body, rest = self._update_changes(
+                rid, esc(body.strip() or title), esc,
+                services.link_for(dest.channel))
+            body = services.with_links(dest.channel, body,
+                                       self._links(rid, False) + rest)
         return title, body, {}
 
     def _fit_body(self, channel: str, body: str) -> str:
@@ -9726,6 +9757,16 @@ class PushNotifications:
                             i18n.in_english(e))
 
     @staticmethod
+    def _takes_picture(channel: str, ap: Any) -> bool:
+        """Whether a destination can carry a picture at all: Gotify's and
+        Bark's messages can't, and an "Other" service that Apprise says
+        can't isn't tried with one."""
+        if channel in ("gotify", "gotifys", "bark"):
+            return False
+        return channel != services.OTHER or any(
+            getattr(srv, "attachment_support", True) for srv in ap)
+
+    @staticmethod
     def _takes_card(dest: Destination) -> bool:
         """Discord and email show the status card; the others have no
         room for it."""
@@ -9884,8 +9925,9 @@ class PushNotifications:
         what = f"{rid} ({dest.channel})"
         ap = dest.ap
         body = body.strip() or title
-        if dest.channel == "gotify":
-            path = None         # Gotify messages can't carry attachments
+        if not self._takes_picture(dest.channel, ap):
+            path = None
+        fmt = self._format(dest)
         ok = False
         attempts = 1 + len(SEND_RETRY_DELAYS)
         kind = NOTIFY_TYPES.get(rid, "info")
@@ -9934,7 +9976,8 @@ class PushNotifications:
                 if (attempt < attempts - 1 and not refused) or path is None:
                     pictured = path is not None
                     ok = await self._notify(ap, body=body, title=title,
-                                            attach=path, notify_type=kind)
+                                            attach=path, notify_type=kind,
+                                            **fmt)
                 else:
                     pictured = False
                     if email_html is not None and email_html.is_page(body):
@@ -9942,12 +9985,14 @@ class PushNotifications:
                     else:
                         last = body + "\n" + i18n.t("srv.cmp.no_image")
                     ok = await self._notify(ap, body=last, title=title,
-                                            notify_type=kind)
+                                            notify_type=kind, **fmt)
             finally:
                 t.gate.last_sent = time.monotonic()
                 await t.gate.release(t.ticket)
             timed, ok = ok is None, bool(ok)
             if ok:
+                if services.no_picture(mine):
+                    pictured = False
                 log.append([time.time(), f"Attempt {attempt + 1}: sent"
                             + ("" if pictured or path is None
                                else " (without the picture)")])
@@ -9962,7 +10007,8 @@ class PushNotifications:
             if cause.startswith(AUTH_CAUSES) or (
                     cause[:3] in REFUSED_CAUSES.get(dest.channel, ())
                     # (400 may be about the picture)
-                    and not (pictured and cause.startswith("400"))):
+                    and not (pictured and cause.startswith("400"))) \
+                    or services.is_final(cause):
                 # A wrong password or token: retrying can't fix it
                 auth = True
                 result.update(attempts=attempt + 1)
@@ -10019,6 +10065,13 @@ class PushNotifications:
         return bool(ok)
 
     @staticmethod
+    def _format(dest: Destination) -> Dict[str, Any]:
+        """An "Other" address: Apprise turns the text into what its
+        service shows (HTML, Markdown)."""
+        return {"body_format": "text"} \
+            if dest.channel == services.OTHER else {}
+
+    @staticmethod
     async def _notify(ap: Any, **kw: Any) -> Optional[bool]:
         """One send through Apprise, SEND_LIMIT at most for each of its
         servers. None: it never ended (the attempt failed, "timed out")."""
@@ -10054,7 +10107,8 @@ class PushNotifications:
                 mine = AppriseLog.tag(dest.ap)
                 self.apprise_log.take(dest.channel, mine)
                 ok = await self._notify(dest.ap, body=body, title=title,
-                                        attach=path, notify_type=kind)
+                                        attach=path, notify_type=kind,
+                                        **self._format(dest))
             finally:
                 t.gate.last_sent = time.monotonic()
                 await t.gate.release(t.ticket)
@@ -10069,7 +10123,7 @@ class PushNotifications:
                 return True
             log.append([time.time(), f"Attempt {n}: {cause or 'failed'}"])
             result.update(cause=cause, attempts=n)
-            if cause.startswith(AUTH_CAUSES):
+            if cause.startswith(AUTH_CAUSES) or services.is_final(cause):
                 break
         logging.warning("[pushraker] %s: given up", what)
         return False

@@ -73,7 +73,7 @@ Sections of this guide: [Camera](#camera) ·
 |---|---|
 | [Installation](installation.md) | Installing Pushraker on each printer, or [standalone](install-standalone.md) on another computer |
 | [Notifications](notifications.md) | Every notification, and when it is sent |
-| [Destinations](destinations.md) | Setting up ntfy, Gotify, Pushover, Telegram, Discord, email and webhooks |
+| [Destinations](destinations.md) | Setting up ntfy, Pushover, Telegram, Discord, Slack, Matrix, Signal, Home Assistant, email and the others |
 | [Notification buttons/links](buttons-links.md) | The buttons shown on each notification |
 | [Templates](templates.md) | Editing a notification's text, and writing notifications of your own |
 | [Pushraker's values](pushraker-values.md) | The information a template can show |
@@ -680,6 +680,20 @@ any message, and try again.
 
 **Discord answers "the bot can't message you".** See
 [Discord](destinations.md#discord).
+
+**Slack doesn't alert your phone.** Slack only alerts you when a message
+mentions you, unless you change the channel's notification settings. See
+[Slack](destinations.md#slack).
+
+**Pictures don't reach Slack or Home Assistant, but the text does.** The
+Slack app needs the permission `files:write`, and Home Assistant needs the
+token of an administrator. See [Slack](destinations.md#slack) and [Home
+Assistant](destinations.md#home-assistant).
+
+**A destination's tab says that the Apprise installed there has no such
+service.** Apprise is the software Pushraker sends with, and the version on
+some printers is an older one. See [Other (Apprise
+address)](destinations.md#other-apprise-address).
 
 **No layer notifications arrive.** Pushraker needs layer information
 from the slicer. Turn on layer information in your slicer's settings.

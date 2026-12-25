@@ -167,7 +167,7 @@ complete_limit: 5
 # token or password is in pushraker.secrets, as <id>.secret,
 # <id>.email_password or <id>.webhook_url)
 [pushraker destination push]
-type: ntfy                   # ntfy, gotify, pushover, telegram, discord, discord_dm, email, webhook
+type: ntfy                   # ntfy, gotify, pushover, telegram, discord, discord_dm, slack, matrix, signal, mattermost, rocketchat, homeassistant, bark, pushbullet, apprise, email, webhook
 name: ntfy
 enabled: true
 server: https://ntfy.example.com
@@ -191,6 +191,19 @@ email_from: me@gmail.com
 # do_not_disturb:
 format: 3
 ```
+
+The types from `slack` to `pushbullet` share four settings. Each type uses
+the ones that its tab shows:
+
+| Setting | What it is |
+|---|---|
+| `service_server` | The server's address |
+| `service_user` | Signal: the sender's number. Rocket.Chat: the user ID |
+| `service_channel` | The channel, room, recipients or notify action of a printer that has none of its own in `dest_channels` |
+| `service_mention` | Who is mentioned at high and max priority |
+
+The type `apprise` is **Other (Apprise address)**. The address is in
+`pushraker.secrets`, as `<id>.secret`.
 
 ## Notifications
 
@@ -276,7 +289,8 @@ printer has its own copies.
 
 ## Other notification services
 
-Slack, Matrix and other services aren't Pushraker destinations. When
+Pushraker reaches a service that has no destination type of its own through
+[Other (Apprise address)](destinations.md#other-apprise-address). When
 Pushraker is installed on a printer, Moonraker's own
 [`[notifier]` ↗](https://moonraker.readthedocs.io/en/latest/configuration/#notifier)
 section can send notifications to them. It is separate from Pushraker.

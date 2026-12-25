@@ -521,6 +521,10 @@ See [Incoming notifications](incoming.md).
   [Buttons/links](buttons-links.md) tab.
 - **Long messages** are split into several to fit the destination's
   limit. A toolhead's lines are never split across two messages.
+- **A picture that a service refuses** never holds the text up. Slack,
+  Matrix, Signal, Mattermost, Rocket.Chat, Home Assistant and Pushbullet
+  then get the text at once, and **History** shows no picture for that
+  destination.
 - **Retries:** a notification that can't be delivered is tried five
   times within a minute. See
   [Sending and retries](#sending-and-retries).
