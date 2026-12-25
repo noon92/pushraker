@@ -308,11 +308,134 @@ async def test_page_packed():
     await moon.close()
 
 
+async def test_download_paced():
+    print("A download is held up while its reader is behind")
+    import importlib.util
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+    # (under a name of its own: test_pushraker has a stand-in "moonraker")
+    folder = os.path.join(HERE, "..", "harnesses", "moonraker")
+    spec = importlib.util.spec_from_file_location(
+        "speed_moonraker", os.path.join(folder, "__init__.py"),
+        submodule_search_locations=[folder])
+    sys.modules["speed_moonraker"] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sys.modules["speed_moonraker"])
+    from speed_moonraker import client as cl
+    from speed_moonraker import tornado_http as th
+    data = os.urandom(1 << 20) * 24
+    sent = [0]
+
+    async def big(request):
+        r = web.StreamResponse()
+        r.content_length = len(data)
+        await r.prepare(request)
+        try:
+            for i in range(0, len(data), 1 << 16):
+                await r.write(data[i:i + (1 << 16)])
+                sent[0] = i + (1 << 16)
+        except (ConnectionError, asyncio.CancelledError):
+            pass
+        return r
+    app = web.Application()
+    app.router.add_get("/server/files/gcodes/big.gcode", big)
+    app.router.add_get("/small.cfg", lambda r: web.Response(
+        body=data[:5000]))
+    srv = TestServer(app)
+    await srv.start_server()
+    url = f"http://127.0.0.1:{srv.port}"
+    session = th.ClientSession()
+    try:
+        most, got = 0, []
+        async with session.get(url + "/server/files/gcodes/big.gcode") as r:
+            n = 0
+            async for chunk in r.content.iter_chunked(65536):
+                got.append(chunk)
+                n += 1
+                if n % 8 == 0:
+                    await asyncio.sleep(0.02)   # (a slow card)
+                most = max(most, r._q.qsize())
+        check("a slow reader: at most %d pieces wait for it" % th.AHEAD,
+              most <= th.AHEAD, most)
+        check("...and every byte arrives, in order", b"".join(got) == data)
+        del got
+        sent[0] = 0
+        async with session.get(url + "/server/files/gcodes/big.gcode") as r:
+            await asyncio.sleep(0.5)
+            held, task = sent[0], r._task
+            check("nobody reading: the sender is held up, not read into "
+                  "memory", r._q.qsize() <= th.AHEAD and held < len(data) / 2,
+                  (r._q.qsize(), held))
+        await asyncio.sleep(0.3)
+        check("left before its end: the transfer ends", task.done())
+        with tempfile.TemporaryDirectory() as d:
+            c = cl.MoonrakerClient(url, session=session)
+            dest = os.path.join(d, "big.gcode")
+            on_loop = []
+            real_open = cl.open if hasattr(cl, "open") else open
+            main = __import__("threading").main_thread()
+
+            class Watched:
+                def __init__(self, f):
+                    self.f = f
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *a):
+                    self.f.close()
+
+                def writelines(self, lines):
+                    on_loop.append(
+                        __import__("threading").current_thread() is main)
+                    self.f.writelines(lines)
+
+                def write(self, b):
+                    on_loop.append(
+                        __import__("threading").current_thread() is main)
+                    return self.f.write(b)
+            cl.open = lambda p, m="r", *a, **k: Watched(
+                real_open(p, m, *a, **k)) if "w" in m \
+                else real_open(p, m, *a, **k)
+            try:
+                ok = await c.download("/server/files/gcodes/big.gcode", dest,
+                                      1 << 26)
+            finally:
+                del cl.open
+            with open(dest, "rb") as f:
+                same = f.read() == data
+            check("a download: whole and the same", ok and same)
+            check("...written off the event loop, half a megabyte at a "
+                  "time", on_loop and not any(on_loop)
+                  and len(on_loop) <= len(data) // (512 * 1024) + 1,
+                  (len(on_loop), sum(on_loop)))
+            on_loop.clear()
+            cl.open = lambda p, m="r", *a, **k: Watched(
+                real_open(p, m, *a, **k)) if "w" in m \
+                else real_open(p, m, *a, **k)
+            try:
+                ok = await c.download("/small.cfg", dest + ".cfg", 1 << 20)
+            finally:
+                del cl.open
+            with open(dest + ".cfg", "rb") as f:
+                same = f.read() == data[:5000]
+            os.remove(dest + ".cfg")
+            check("a small file: whole, and with no wait for a thread",
+                  ok and same and on_loop == [True], on_loop)
+            check("one over its limit is still refused, nothing kept",
+                  not await c.download("/server/files/gcodes/big.gcode",
+                                       dest + "2", 1 << 20)
+                  and os.listdir(d) == ["big.gcode"], os.listdir(d))
+    finally:
+        await session.close()
+        await srv.close()
+
+
 if __name__ == "__main__":
     test_services_kept()
     test_template_kept()
     test_unchanged_files()
     test_history_sizes()
     asyncio.run(test_page_packed())
+    asyncio.run(test_download_paced())
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

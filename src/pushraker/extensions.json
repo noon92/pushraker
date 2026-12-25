@@ -419,20 +419,20 @@
    "files": {
     "__init__.py": "b0f29c6820059b46e7cf1071195e9b65de6cf30b7f2ebaf9ec55b732531e34ce",
     "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
-    "client.py": "f309ffcbe800254b4e59fd5935a982894ef526b3702444063d7602de4de9645d",
+    "client.py": "1ea16a888a3feafb0b8271a10747ac3cabaa7419c83514c4170e5a6afed02ae5",
     "diagnostics.py": "50f9110ec5e532ea7d4d2ffa2a7c0c599eab01162b70e0f9f731e690e57be775",
-    "harness.json": "45ec9ff84463b462c7771128eb2b31bbdf4858fcaa41112e2a852b6ffd2f0d2a",
+    "harness.json": "cb6184668f239e8c56e68b9db2b22fb17e3e048e6f1136ed03f3d4c15c8a3f7d",
     "locales/tlh.po": "6c7e012fa80e165a7547a81333d5213f4626763054131607c10e331ff0814bf3",
     "pushraker.cfg": "17bebbf7601f9b4fdd8b12e40fa0cc022020aacf7f618bc63890d3c7316b03f6",
     "shim.py": "3de4e5bc7d8dc4678c3fc4ecd684e32049287e79242fffb6345313c6b42ecdf1",
-    "tornado_http.py": "f3ae368bc6284e6982c0e73a321c6850d997a6288cc4079c92c746bd75493f85",
+    "tornado_http.py": "3c865bd4c6c06de5cfeed517026a800aaf789d68804ade023fa0f0a1bc02fb56",
     "words.py": "1e76ac049d0f9d9c38b9cd19a0bdffec53a27c8918fdcc52c4e4b975808b9423"
    },
    "id": "moonraker",
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 143731,
+   "size": 146028,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -440,7 +440,7 @@
      "moonraker.manifest.description": "Klipper chenmoHwI'mey, Moonraker lo'taHvIS: rarwI'vam lulo' chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.6.25"
+   "version": "1.6.26"
   },
   {
    "connector": "moonraker",
