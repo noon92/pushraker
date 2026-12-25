@@ -143,7 +143,7 @@
                 <div class="nt-field"><label for="hm-addr">[[t:home.add.ip]]</label><div class="hm-ipline"><input class="nt-input" id="hm-addr" placeholder="192.168.1.50" autocomplete="off" inputmode="decimal" spellcheck="false"><button type="button" class="btn btn-secondary" id="hm-test" disabled>[[t:home.add.test]]</button></div></div>
                 <div class="nt-field"><label for="hm-harness">[[t:home.add.harness]] <button type="button" class="nt-i pr-info" data-info="[[t:home.add.harness.tip]]" aria-label="[[t:home.info]]">?</button></label><select class="nt-input" id="hm-harness"></select></div>
                 <input type="hidden" id="hm-kind" value="">
-                <div class="nt-field"><label for="hm-name">[[t:home.add.name]] <button type="button" class="nt-i pr-info" data-info="[[t:home.add.name.tip]]" aria-label="[[t:home.info]]">?</button></label><input class="nt-input" id="hm-name" placeholder="[[t:home.add.name.example]]" style="font-family:inherit"></div>
+                <div class="nt-field"><label for="hm-name">[[t:home.add.name]] <button type="button" class="nt-i pr-info" data-info="[[t:home.add.name.tip]]" aria-label="[[t:home.info]]">?</button></label><input class="nt-input" id="hm-name" maxlength="60" placeholder="[[t:home.add.name.example]]" style="font-family:inherit"></div>
             </div>
             <div class="hm-detect" id="hm-detect" style="display:none">
                 <div class="hm-found" id="hm-found"></div>
@@ -910,14 +910,18 @@ if (el('hm-rs-go')) {
         const ch = await Restore.open(rd, f.name, {sa: true, here: [], addrHere: state.address || '',
             canAdv, countdown: window.PUSHRAKER_COUNTDOWN ?? 3});
         if (!ch) return;
-        const lines = [], todo = [], at = {};
+        const lines = [], todo = [], at = [], names = new Set();
         for (const c of ch.chosen) {
             const p = rd.printers[c.i];
             if (!p || c.value !== '+') continue;
-            at[p.name.toLowerCase()] = c.i;
+            // (two of one name in the backup: the second gets a number)
+            let name = p.name;
+            for (let n = 2; names.has(name.toLowerCase()); n++) name = `${p.name.slice(0, 56)} ${n}`;
+            names.add(name.toLowerCase());
+            at.push(c.i);
             todo.push(p.connector === 'bambu'
-                ? {kind: 'bambu', name: p.name, model: p.model || '', address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || ''}
-                : {name: p.name, model: p.model || '', address: p.address, harness: p.harness || ''});
+                ? {kind: 'bambu', name, model: p.model || '', address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || ''}
+                : {name, model: p.model || '', address: p.address, harness: p.harness || ''});
         }
         if (!todo.length) { say(T('home.restore.none')); return; }
         const run = el('run'), con = el('con');
@@ -937,13 +941,13 @@ if (el('hm-rs-go')) {
         lines.push(...job);
         const made = {};
         let first = null;
-        for (const r of results) {
+        // (in the order they were asked for)
+        for (const [n, r] of results.entries()) {
             if (!r.ok) { lines.push(T('home.restore.printer.failed', {name: r.name, error: r.error})); continue; }
             (r.errors || []).forEach(t => lines.push(T('home.restore.printer.error', {name: r.name, error: t})));
             if (r.macros && r.macros.startsWith('failed')) lines.push(T('home.restore.printer.macros', {name: r.name, error: r.macros.slice(8)}));
             lines.push(T('home.restore.printer.ok', {name: r.name}));
-            const i = at[String(r.name).toLowerCase()];
-            if (i !== undefined) made[i] = {id: r.id, name: r.name};
+            made[at[n]] = {id: r.id, name: r.name};
             first = first || r.id;
         }
         show(lines);

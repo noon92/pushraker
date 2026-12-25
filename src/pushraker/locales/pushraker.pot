@@ -1168,7 +1168,7 @@ msgstr ""
 
 #. In red under the box for a printer's name: what it can hold.
 msgctxt "save.js2.live.name"
-msgid "Up to 32 letters, digits, spaces and . ( ) - _"
+msgid "Up to 60 characters"
 msgstr ""
 
 #. In red under the box for the printer's remote access address.
@@ -5990,6 +5990,11 @@ msgctxt "backup.js2.plug.option"
 msgid "{name}: setting {setting} not restored ({error})"
 msgstr ""
 
+#. Standalone, Restore, a line of the console: a plugin ({name}) that was on for these printers in the backup couldn't be added to them: what it is for wasn't seen on them, as they are off, say.
+msgctxt "backup.js2.plug.not_seen"
+msgid "{name}: not added to {printers}, hardware not detected"
+msgstr ""
+
 #. Restore's window, a warning: {name} is a plugin's name, {error} why it wasn't added to its printers.
 msgctxt "backup.js2.plug.printers"
 msgid "{name}: {error}"
@@ -10796,6 +10801,11 @@ msgctxt "srv.host.add.name"
 msgid "Give the printer a name"
 msgstr ""
 
+#. Standalone, red text, when a printer is added or renamed: {name} is the name that was typed.
+msgctxt "srv.host.name_taken"
+msgid "There's already a printer called {name}"
+msgstr ""
+
 #. Standalone, Add a printer, red text: a printer at this address was added before. {name} is its name.
 msgctxt "srv.host.add.already"
 msgid "Already added, as {name}"
@@ -11442,6 +11452,16 @@ msgctxt "srv.host.ts.no_answer"
 msgid "no answer"
 msgstr ""
 
+#. Standalone, a line of Save & Apply's console: the last destination was removed, so notifications were turned off on the other printers. {printers} is their names.
+msgctxt "srv.host.dests.none_left"
+msgid "{printers}: notifications disabled, no destinations left"
+msgstr ""
+
+#. Standalone, a printer's General tab, red text: at its new address is a different printer (another make, or another serial number). {address} is an IP address. Printers is the page's tab.
+msgctxt "srv.host.printer.address.other"
+msgid "Another printer is at {address}: add it under Printers"
+msgstr ""
+
 #. Standalone, a printer's General tab, red text: its new address is another printer's. {name} is that printer's name, {address} an IP address.
 msgctxt "srv.host.printer.address.taken"
 msgid "{name} is already at {address}"
@@ -11679,7 +11699,7 @@ msgstr ""
 
 #. Shown when settings can't be saved (settings pages).
 msgctxt "srv.set.name"
-msgid "Printer name: up to 32 letters, digits, spaces and . _ - ( )"
+msgid "Printer name: up to 60 characters"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages).
@@ -12380,6 +12400,11 @@ msgstr ""
 #. An error on the settings pages: a line about what was restored.
 msgctxt "srv.cmp.restore.no_dests"
 msgid "The backup has no destinations: each notification goes where it went here."
+msgstr ""
+
+#. Restore, a line of the console: the backup chose cameras (their names in {names}) that this printer doesn't have; the camera chosen here stays.
+msgctxt "srv.cmp.restore.cameras"
+msgid "Not restored, no such camera on this printer: {names}"
 msgstr ""
 
 #. An error on the settings pages: a line about what was restored.

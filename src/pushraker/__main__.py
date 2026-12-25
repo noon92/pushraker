@@ -358,10 +358,14 @@ def helix_uninstall(a: argparse.Namespace) -> Optional[str]:
 
 
 def section_text(a: argparse.Namespace) -> str:
+    # (Moonraker takes a # or ; after a space for a comment, unless there's
+    # a backslash before it)
+    name = re.sub(r"(^| )([#;])", r"\1\\\2",
+                  cfgmod.clean_name(a.name) or "Printer")
     lines = [f"[{SECTION}]",
              "# pushraker (python -m pushraker install); settings are in "
              "pushraker.conf",
-             f"name: {a.name}"]
+             f"name: {name}"]
     if a.error_index_url:
         lines.append(f"error_index_url: {a.error_index_url}")
     if getattr(a, "harness", ""):

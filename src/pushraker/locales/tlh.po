@@ -1634,8 +1634,8 @@ msgstr "mI' poQlu': rav {low}, 'aqroS {high}."
 # Machine translated.
 #, fuzzy
 msgctxt "save.js2.live.name"
-msgid "Up to 32 letters, digits, spaces and . ( ) - _"
-msgstr "'aqroS 32: ngutlhmey, mI'mey, loghmey, . ( ) - _ je"
+msgid "Up to 60 characters"
+msgstr "'aqroS 60: ngutlhmey"
 
 #. In red under the box for the printer's remote access address.
 # Machine translated.
@@ -8362,6 +8362,13 @@ msgctxt "backup.js2.plug.option"
 msgid "{name}: setting {setting} not restored ({error})"
 msgstr "{name}: SeHlaw {setting} cherqa'lu'be' ({error})"
 
+#. Standalone, Restore, a line of the console: a plugin ({name}) that was on for these printers in the backup couldn't be added to them: what it is for wasn't seen on them, as they are off, say.
+# Machine translated.
+#, fuzzy
+msgctxt "backup.js2.plug.not_seen"
+msgid "{name}: not added to {printers}, hardware not detected"
+msgstr "{name}: {printers}Daq chellu'be': jan tu'lu'be'"
+
 #. Restore's window, a warning: {name} is a plugin's name, {error} why it wasn't added to its printers.
 # Machine translated.
 #, fuzzy
@@ -15040,6 +15047,13 @@ msgctxt "srv.host.add.name"
 msgid "Give the printer a name"
 msgstr "chenmoHwI'vaD pong yInob"
 
+#. Standalone, red text, when a printer is added or renamed: {name} is the name that was typed.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.name_taken"
+msgid "There's already a printer called {name}"
+msgstr "DaH {name} 'oH latlh chenmoHwI' pong'e'"
+
 #. Standalone, Add a printer, red text: a printer at this address was added before. {name} is its name.
 # Machine translated.
 #, fuzzy
@@ -15939,6 +15953,20 @@ msgctxt "srv.host.ts.no_answer"
 msgid "no answer"
 msgstr "jangbe'"
 
+#. Standalone, a line of Save & Apply's console: the last destination was removed, so notifications were turned off on the other printers. {printers} is their names.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.dests.none_left"
+msgid "{printers}: notifications disabled, no destinations left"
+msgstr "{printers}: ghuHmoHwI'mey luchu'Ha'lu', ghochmey tu'lu'be'"
+
+#. Standalone, a printer's General tab, red text: at its new address is a different printer (another make, or another serial number). {address} is an IP address. Printers is the page's tab.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.printer.address.other"
+msgid "Another printer is at {address}: add it under Printers"
+msgstr "{address}Daq latlh chenmoHwI' tu'lu': chenmoHwI'meyDaq yIchel"
+
 #. Standalone, a printer's General tab, red text: its new address is another printer's. {name} is that printer's name, {address} an IP address.
 # Machine translated.
 #, fuzzy
@@ -16272,8 +16300,8 @@ msgstr "SIrgh lanlu'ta' / lellu'ta': lanlu'ta', lellu'ta'"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.set.name"
-msgid "Printer name: up to 32 letters, digits, spaces and . _ - ( )"
-msgstr "chenmoHwI' pong: 'aqroS 32: ngutlhmey, mI'mey, loghmey, . _ - ( ) je"
+msgid "Printer name: up to 60 characters"
+msgstr "chenmoHwI' pong: 'aqroS 60: ngutlhmey"
 
 #. Shown when settings can't be saved (settings pages).
 # Machine translated.
@@ -17254,6 +17282,13 @@ msgstr "Dochmey Dacherqa'bogh tIwIv"
 msgctxt "srv.cmp.restore.no_dests"
 msgid "The backup has no destinations: each notification goes where it went here."
 msgstr "ghochmey ngaSbe' velqa': naDev ghochDaj motlhDaq ghoS Hoch ghuHmoHwI'."
+
+#. Restore, a line of the console: the backup chose cameras (their names in {names}) that this printer doesn't have; the camera chosen here stays.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.restore.cameras"
+msgid "Not restored, no such camera on this printer: {names}"
+msgstr "chenmoHwI'vamDaq tu'lu'be': {names}; naDev mIllogh qonwI' lo'taH"
 
 #. An error on the settings pages: a line about what was restored.
 # Machine translated.

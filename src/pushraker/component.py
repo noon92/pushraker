@@ -2591,7 +2591,19 @@ class PushNotifications:
                               for m, (l, h) in self._time_methods().items()],
                           time_default=self.printer.time_default,
                           picture_light=bool(self.printer.light()),
-                          mmu=bool(getattr(self.printer, "mmu_mods", None)))
+                          mmu=bool(getattr(self.printer, "mmu_mods", None)),
+                          known=self._printer_known)
+
+    # The printer has said what it is, and its harness is here, since
+    # Pushraker started (_on_klippy_ready)
+    _printer_known = False
+
+    def _cameras_known(self) -> bool:
+        """Whether the cameras in self.env are all the printer has: it's
+        connected, and they were looked for."""
+        up = getattr(getattr(self.server, "client", None), "connected", None)
+        return self.env.known and (up is None or up.is_set()) \
+            and getattr(self, "_cams_checked", False)
 
     # The language the settings were last applied in: some of what is made
     # of them is text (the buttons' names, a destination's problem)
@@ -5150,10 +5162,19 @@ class PushNotifications:
                        now: Dict[str, Any]) -> Dict[str, Any]:
         """A backup's settings made to fit here: cameras this printer
         doesn't have, and another model's UI link, stay as here."""
+        data[cfgmod.AS_STORED] = True
         # Cameras this printer doesn't have (the backup is from another
-        # one): the camera chosen here stays, default and per row
+        # one): the camera chosen here stays, default and per row. While
+        # it's off its cameras aren't known: the backup's are kept (one it
+        # turns out not to have is marked on the page)
         cams = set(self.env.cameras)
+        if not self._cameras_known():
+            cams |= {data.get("camera")} | {
+                t.get("camera") for t in (data.get("templates") or {}).values()
+                if isinstance(t, dict)}
+        gone: Set[str] = set()
         if data.get("camera") and data["camera"] not in cams:
+            gone |= {data["camera"]} - {now.get("camera")}
             data["camera"] = now.get("camera", "")
             data["camera_none"] = bool(now.get("camera_none"))
         elif "camera" in data:
@@ -5165,9 +5186,16 @@ class PushNotifications:
                     and tpl["camera"] not in cams:
                 mine = here_tpl.get(key) if isinstance(
                     here_tpl.get(key), dict) else {}
+                gone |= {tpl["camera"]} - {mine.get("camera")}
                 tpl["camera"] = mine.get("camera", "")
+        # (for the restore to say)
+        data["_cameras_gone"] = sorted(map(str, gone))
         # Another printer model's backup: its UI link is that
-        # printer's address; the one here stays (same model: restored)
+        # printer's address; the one here stays (same model: restored).
+        # While this one is off its model isn't known: by its name
+        if other and not self.env.known:
+            other = str(data.get("name")).casefold() != str(
+                now.get("name")).casefold()
         if other:
             data["printer_url"] = now.get("printer_url", "")
             data.pop(cfgmod.UI_DEFAULT, None)
@@ -5200,6 +5228,10 @@ class PushNotifications:
             said.clear()
             made = self._restored(now, printer, parts, dests, ids, known,
                                   mapped, said, new_hooks)
+            gone = made.pop("_cameras_gone", None)
+            if gone:
+                said.append(i18n.t("srv.cmp.restore.cameras",
+                                   names=", ".join(gone)))
             restored.clear()
             if dests is not None:
                 restored.update(str(x.get("id")) for x in
@@ -12536,6 +12568,7 @@ class PushNotifications:
                 self._harness if chosen else "moonraker"))
         if not self._on_printer:
             self.printer.remote_host = self._host
+        self._printer_known = not self._ext_missing(objs)
         if not self._ext_retrying and self._ext_missing(objs):
             # Not downloaded (no network yet): tried again in the
             # background, and the printer picked again when it arrives
