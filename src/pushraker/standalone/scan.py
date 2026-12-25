@@ -469,6 +469,16 @@ ANYCUBIC_MODELS = {"20024": ("kobra3", "Anycubic Kobra 3"),
                    "20030": ("kobra_x", "Anycubic Kobra X")}
 
 
+async def _all_of(r: aiohttp.ClientResponse, most: int) -> bytes:
+    """An answer's whole body, in however many pieces it comes."""
+    out = b""
+    async for piece in r.content.iter_chunked(16384):
+        out += piece
+        if len(out) > most:
+            raise ValueError("too long")
+    return out
+
+
 async def probe_anycubic(session: aiohttp.ClientSession, address: str,
                          headers: Optional[Dict[str, str]] = None,
                          timeout: float = PROBE_TIMEOUT) -> Dict[str, Any]:
@@ -483,7 +493,7 @@ async def probe_anycubic(session: aiohttp.ClientSession, address: str,
                 f"http://{discover.netloc(split[0])}:{ANYCUBIC_PORT}/info",
                 timeout=aiohttp.ClientTimeout(total=timeout),
                 allow_redirects=False) as r:
-            d = json.loads(await r.content.read(65536)) \
+            d = json.loads(await _all_of(r, 65536)) \
                 if r.status == 200 else None
     except Exception:
         return {"found": False}

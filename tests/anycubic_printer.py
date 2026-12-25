@@ -54,6 +54,7 @@ class Kobra:
         self.folder, self.model_id, self.name = folder, model_id, name
         self.lan, self.limit = True, None       # connections it takes
         self.needs_cert = False
+        self.pieces = 1             # its HTTP answers come in so many
         self.kick = False           # ends every connection at once
         self.serial = SERIAL
         self.clients, self.asked, self.logins = [], [], []
@@ -150,9 +151,13 @@ class Kobra:
             else:
                 status = 404
             w.write(b"HTTP/1.1 %d x\r\nContent-Type: text/plain\r\n"
-                    b"Content-Length: %d\r\n\r\n" % (status, len(body))
-                    + body)
-            await w.drain()
+                    b"Content-Length: %d\r\n\r\n" % (status, len(body)))
+            size = len(body) // self.pieces + 1
+            for at in range(0, len(body), size):
+                w.write(body[at:at + size])
+                await w.drain()
+                if self.pieces > 1:
+                    await asyncio.sleep(.1)
         except (OSError, asyncio.IncompleteReadError):
             pass
         finally:

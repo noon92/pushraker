@@ -295,6 +295,9 @@ async def test_find(tmp):
         check("a model that isn't known: found, without a harness",
               r["found"] and not r["harness"] and "<" not in r["model"], r)
         w.k.name, w.k.model_id = "Anycubic Kobra X", "20030"
+        w.k.pieces = 3
+        r = await w.ask("POST", "/api/probe", look)
+        check("an answer that comes in pieces: found", r["found"], r)
         j = await w.start(add=False) or await w.job(await (
             await w.http.post("/api/printers", json={
                 "kind": "anycubic", "name": "Kobra",
