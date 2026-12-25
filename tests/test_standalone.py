@@ -183,6 +183,7 @@ class FakeMoonraker:
         ws = web.WebSocketResponse()
         await ws.prepare(request)
         self.ws.append(ws)
+        identified = False
         async for msg in ws:
             d = json.loads(msg.data)
             if "method" not in d:
@@ -199,6 +200,15 @@ class FakeMoonraker:
                 continue
             if d["method"] == "server.connection.identify":
                 self.agents.append(d["params"].get("client_name"))
+                if identified:
+                    # (as Moonraker: a connection whose name was refused
+                    # is identified all the same)
+                    await ws.send_json({"jsonrpc": "2.0", "id": d["id"],
+                                        "error": {"code": 400, "message":
+                                                  "Connection already "
+                                                  "identified: {}"}})
+                    continue
+                identified = True
                 if getattr(self, "agent_taken", False) and \
                         d["params"].get("client_name") == "pushraker":
                     # Another pushraker (on the printer) got there first
@@ -1762,7 +1772,8 @@ async def run_tests():
             ps_was = dict(mc._status["print_stats"])
             mc._status["print_stats"].update(state="printing",
                                              filename="Benchy.gcode")
-            mc._mute_new("Benchy.gcode")
+            mc._print_begin({"state": "printing",
+                             "filename": "Benchy.gcode"})
             mkey = mc._mute["key"]
             r = await client.get("/p/u1-martha/server/pushraker/mute_print"
                                  f"?k={mkey}", allow_redirects=False)

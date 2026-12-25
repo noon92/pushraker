@@ -52,6 +52,10 @@ AGENT = "pushraker"
 AGENT_WAITS = (1., 2., 3.)
 
 
+class NameTaken(Exception):
+    """The saved name is another connection's just now."""
+
+
 class MoonrakerClient:
     """One printer's Moonraker. `url`: its address (http://printer:7125,
     or http://printer with Moonraker behind nginx). `api_key`: when
@@ -251,7 +255,10 @@ class MoonrakerClient:
     async def _run(self) -> None:
         delays = iter(RECONNECT)
         delay = 1
+        # How often the saved name was taken, one connection after another
+        taken = 0
         while not self._closing:
+            wait: Optional[float] = None
             try:
                 known = self.identity is not None and \
                     bool(self.identity.known)
@@ -281,22 +288,7 @@ class MoonrakerClient:
                         # Each connection under the saved name: a
                         # name taken for want of it is never kept
                         self.agent = self.saved_agent
-                        for wait in AGENT_WAITS + (None,):
-                            try:
-                                await self.call(
-                                    "server.connection.identify",
-                                    {"client_name": self.agent, **ident})
-                                break
-                            except RpcError as e:
-                                if "already" not in str(e).lower():
-                                    raise
-                            if wait is not None:
-                                # After a drop only this side noticed,
-                                # Moonraker still holds the connection
-                                # from before, under that name, for a
-                                # moment: tried again
-                                await asyncio.sleep(wait)
-                                continue
+                        if taken >= len(AGENT_WAITS):
                             # Taken all the same (another pushraker with
                             # that name): one of its own for this
                             # connection
@@ -304,9 +296,23 @@ class MoonrakerClient:
                             log.info("[pushraker] %s: another pushraker is "
                                      "connected; joining as %s", self.url,
                                      self.agent)
+                        try:
                             await self.call("server.connection.identify",
                                             {"client_name": self.agent,
                                              **ident})
+                        except RpcError as e:
+                            # After a drop only this side noticed,
+                            # Moonraker still holds the connection from
+                            # before, under that name, for a moment: tried
+                            # again, on a new connection (this one counts
+                            # as identified, and can't be a second time)
+                            if "already registered" not in str(e).lower() \
+                                    or taken >= len(AGENT_WAITS):
+                                raise
+                            wait = AGENT_WAITS[taken]
+                            taken += 1
+                            raise NameTaken()
+                        taken = 0
                         for name in self.remote:
                             try:
                                 await self.call(
@@ -349,6 +355,8 @@ class MoonrakerClient:
                         worker.cancel()
             except asyncio.CancelledError:
                 raise
+            except NameTaken:
+                pass
             except Exception as e:
                 # In words: refused, no answer, a login needed
                 self.last_error = str(e) if isinstance(e, RpcError) \
@@ -371,8 +379,9 @@ class MoonrakerClient:
                         log.exception("[pushraker] on_disconnect")
             if self._closing:
                 break
-            delay = next(delays, delay)
-            await asyncio.sleep(delay)
+            if wait is None:
+                wait = delay = next(delays, delay)
+            await asyncio.sleep(wait)
 
     async def _read(self, ws: web_client.ClientWebSocketResponse) -> None:
         async for msg in ws:
