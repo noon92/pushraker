@@ -1231,6 +1231,54 @@ def jpeg_end(data: bytes, start: int) -> Optional[int]:
     return None
 
 
+# A harness's methods that failed, said once each (harness, method)
+_HARNESS_FAILED: Set[Tuple[str, str]] = set()
+# Not guarded: their callers say why themselves
+UNGUARDED = ("snapshot",)
+
+
+def guarded(printer: Any) -> Any:
+    """The printer's harness, each method it has of its own (over
+    printers.Printer's) called the one guarded way: one that raises (a
+    firmware update changed what it reads) is reported once through
+    Pushraker errors, and the plain printer's answer is used in its
+    place. A harness is updated apart from Pushraker, and an exception
+    from one took Print started, or every notification, with it. The
+    object stays the harness's own (its class, its other attributes)."""
+    cls, base = type(printer), printers.Printer
+    if cls is base or not isinstance(printer, base):
+        return printer
+    for name, plain in vars(base).items():
+        if name.startswith("_") or name in UNGUARDED or \
+                not inspect.isfunction(plain) or \
+                inspect.iscoroutinefunction(plain) or \
+                inspect.iscoroutinefunction(getattr(cls, name, None)) or \
+                name in vars(printer):
+            continue
+
+        def call(*a: Any, _name: str = name, _plain: Any = plain,
+                 **kw: Any) -> Any:
+            own = getattr(type(printer), _name)
+            if own is _plain:
+                return _plain(printer, *a, **kw)
+            try:
+                return own(printer, *a, **kw)
+            except Exception as e:
+                key = (type(printer).__name__, _name)
+                if key not in _HARNESS_FAILED:
+                    _HARNESS_FAILED.add(key)
+                    logging.error(
+                        "[pushraker] the %s harness's %s failed; a plain "
+                        "printer's is used in its place", key[0], _name,
+                        exc_info=e)
+                return _plain(printer, *a, **kw)
+        try:
+            setattr(printer, name, call)
+        except Exception:
+            pass
+    return printer
+
+
 class _Refused:
     """What _send returns for a notification whose template said not to
     send it ({% set send = false %}, or no destination left): false, and
@@ -2298,8 +2346,8 @@ class PushNotifications:
         self.printer: printers.Printer = printers.Printer([])
         if self._harness:
             try:
-                self.printer = printers.detect([], self._on_printer,
-                                               self._harness)
+                self.printer = guarded(printers.detect(
+                    [], self._on_printer, self._harness))
             except Exception:
                 pass
         # The slicer's settings from the job's file (per-filament
@@ -12221,9 +12269,9 @@ class PushNotifications:
             logging.error("[pushraker] harnesses and plugins: %s",
                           i18n.in_english(e))
         with extensions.excluding(self._plugins_off()):
-            self.printer = printers.detect(objs, self._on_printer,
-                                           self._harness if chosen
-                                           else "moonraker")
+            self.printer = guarded(printers.detect(
+                objs, self._on_printer,
+                self._harness if chosen else "moonraker"))
         if not self._on_printer:
             self.printer.remote_host = self._host
         if not self._ext_retrying and self._ext_missing(objs):
