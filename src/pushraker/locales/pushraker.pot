@@ -13627,6 +13627,21 @@ msgctxt "srv.tree.pushraker.tip"
 msgid "pushraker's settings, and what each notification sent since Pushraker started (Moonraker restarting resets them)."
 msgstr ""
 
+#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: whether Do not disturb applies.
+msgctxt "srv.tree.dnd.active"
+msgid "Do not disturb applies now to this printer, for at least one destination."
+msgstr ""
+
+#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a list of destinations' names.
+msgctxt "srv.tree.dnd.names"
+msgid "their names"
+msgstr ""
+
+#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: the destinations Do not disturb applies to. {code}: an example of a condition. Don't translate what is between the signs.
+msgctxt "srv.tree.dnd.dests"
+msgid "The destinations that Do not disturb applies to now, for this printer's notifications. For example: {code}"
+msgstr ""
+
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: whether a notification was.
 msgctxt "srv.tree.fired"
 msgid "Sent since Pushraker started."
