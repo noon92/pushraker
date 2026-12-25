@@ -2629,8 +2629,11 @@ class PushNotifications:
         if want == self._sidebar_want:
             return
         if not self._on_printer:
+            self._sidebar_failed = False
             msg = await self._sidebar_remote(want)
-            self._sidebar_want = want
+            if not self._sidebar_failed:
+                # (one that failed is tried again at the next look)
+                self._sidebar_want = want
             if msg:
                 logging.info("[pushraker] %s", i18n.in_english(msg))
             return
@@ -2644,9 +2647,9 @@ class PushNotifications:
         try:
             msg = await self.eventloop.run_in_thread(sidebar.apply, root,
                                                      want)
+            self._sidebar_want = want
         except Exception as e:
             msg = f"Mainsail sidebar link not changed: {e}"
-        self._sidebar_want = want
         if msg:
             logging.info("[pushraker] %s", i18n.in_english(msg))
 
@@ -3003,6 +3006,7 @@ class PushNotifications:
             elif status == 404:
                 entries = []
             else:
+                self._sidebar_failed = True
                 return i18n.t("srv.cmp.sidebar.failed", why=f"HTTP {status}")
             new = sidebar.merged(entries, want, href or sidebar.HREF)
             if new == entries:
@@ -3015,6 +3019,7 @@ class PushNotifications:
             return ("Mainsail sidebar link added" if want
                     else "Mainsail sidebar link removed")
         except Exception as e:
+            self._sidebar_failed = True
             return i18n.t("srv.cmp.sidebar.failed", why=e)
 
     async def _watch_settings(self) -> None:
@@ -3794,6 +3799,9 @@ class PushNotifications:
             logging.info("[pushraker] %s: macros not looked at: %s",
                          self.name, i18n.in_english(e))
 
+    # An update of Pushraker is running (this process's: every printer's)
+    _updating = False
+
     async def _ep_selfupdate(self, web_request: Any) -> Dict[str, Any]:
         """Updating pushraker itself (pushraker.selfupdate), on the
         printer: how it was installed and the newest release (GET); the
@@ -3835,12 +3843,23 @@ class PushNotifications:
             raise self.server.error(err or i18n.t("srv.cmp.upd.current"), 400)
         if self._busy():
             raise self.server.error(i18n.t("srv.cmp.upd.printing"), 409)
-        if how == "installer":
-            await selfupdate.start_installer(new)
-            return {"version": new, "restarting": True}
-        await selfupdate.pip_install(new)
+        # One update at a time (Update pressed twice, two tabs: two pips
+        # wrote the same files, and Moonraker restarted under the second)
+        if PushNotifications._updating:
+            raise self.server.error(i18n.t("srv.cmp.upd.running"), 409)
+        PushNotifications._updating = True
+        try:
+            if how == "installer":
+                await selfupdate.start_installer(new)
+                return {"version": new, "restarting": True}
+            await selfupdate.pip_install(new)
+        except BaseException:
+            PushNotifications._updating = False
+            raise
+        # (left set: Moonraker restarts)
         client = getattr(self.server, "client", None)
         if client is None:
+            PushNotifications._updating = False
             return {"version": new, "restarting": False}
         # Answered first: Moonraker restarts right after
         asyncio.get_event_loop().call_later(
@@ -5231,7 +5250,13 @@ class PushNotifications:
                 self._repick_later()
                 lines.append(i18n.t("srv.cmp.printer.later"))
                 return
-            await self._on_klippy_ready()
+            # (quietly, as _repick: Klipper didn't restart, so no
+            # "firmware restarted")
+            self._quiet_ready = True
+            try:
+                await self._on_klippy_ready()
+            finally:
+                self._quiet_ready = False
             lines.append(extensions.harness_line(
                 str(getattr(self.printer, "key", "") or ""), CONNECTOR))
         except Exception as e:
@@ -14401,7 +14426,10 @@ class PushNotifications:
             return single
         if multi:
             return multi[0]
-        ptc = self._job_ptc or self._status["print_task_config"]
+        # (the print's filaments only during the print: one loaded after
+        # it isn't drawn in the colour the toolhead had then)
+        ptc = (self._job_ptc if self._job_active else None) \
+            or self._status["print_task_config"]
         pm = list(ptc.get("filament_color_multi") or [])
         if ch < len(pm) and isinstance(pm[ch], dict):
             cols = [images.parse_hex(v) for v in (pm[ch].get("colors") or [])]
