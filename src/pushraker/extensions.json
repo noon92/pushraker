@@ -5,30 +5,30 @@
    "connector": "anycubic",
    "description": "Anycubic Kobra printers with LAN mode turned on, over their local network API (MQTT, camera): the connector the Anycubic printer harnesses run on. Experimental.",
    "files": {
-    "NOTICE.md": "6058c5e56ddfff90ac0b7b1b3b10d2b98e21c7f50c07424d05294b980b7f6d1a",
+    "NOTICE.md": "dd3eb479df49e850ea3aa656a0ca81cd7af6a701d682fd7cea804ea543e0810d",
     "__init__.py": "b0ac1d3c9cb41020076ec17e2534b39f73c090ee4d3e3ef50066b6aeab46cbec",
     "aes.py": "5b8d8b0c0eb4312e66e55bf61928e7b6faa13c376c5d3fec10e35b1994c04672",
-    "camera.py": "a6c34e5ce854f68121e8bce1939c939ae535266a5489fa3fef00f4feb186278c",
-    "client.py": "6c573d7407f79ffbbc221a6b5de8eb4f6f2858a3bb7d81c87308a4cdfc267366",
-    "diagnostics.py": "c428054aca63cea8cc160fe88ac6c1349c858f402d54bc8e276861785cab3ada",
-    "harness.json": "3718ea586fc9a8289f7afa2beb54c49aa6b14437dce906fa2774a65aa35a4385",
+    "camera.py": "29e6dbbf43a9af3a2350cadb436925c041d4c81f7667e7f75fc3ed62e633956c",
+    "client.py": "8b97548c9659608847053e5dc7120810d584524382adadb6cf163c5c6e8292ee",
+    "diagnostics.py": "d1ff474b882cd58d9272aa6aae3aa362ce5e693bb8eca806fe5f9424b7b3489a",
+    "harness.json": "63e5173619ddaf7ff937357899f85a748d85ce1b0de1cd13478f6014878a2f39",
     "moonraker.py": "35a9eee26cb0326ef34831b6daefa568ee1358f79f638ec38c329c96e9308384",
-    "printer.py": "70496c260495b655841689ee18887e2dd7f6f87e38a1f288f6780d223e7c918d",
-    "protocol.py": "8c996809f15fbe3142e5fab98a6b0b21adf0838240376be0f4689f9fbff4f55a",
+    "printer.py": "f640974b363b51077702101badce8f6bef6ccc5269cb05706226f0f8e2d0e714",
+    "protocol.py": "4ea4a35b61b72c379069c2e8cd5b4cedfe10a7fbbf385c8a3122343a5e0ac6c5",
     "words.py": "b1fad2a7402abe9692c8c74da6d9141f1de75d328c2824fdf3b5b45c7ad4a23f"
    },
    "id": "anycubic",
    "kind": "harness",
    "name": "Anycubic",
    "rows": [],
-   "size": 100759,
+   "size": 112185,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.0.0"
+   "version": "1.0.1"
   },
   {
    "connector": "anycubic",

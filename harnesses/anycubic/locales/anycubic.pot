@@ -188,6 +188,11 @@ msgctxt "anycubic.fault.unknown"
 msgid "No description known"
 msgstr ""
 
+#. What went wrong, in the Print error notification: the print is over, and the printer doesn't say how it ended.
+msgctxt "anycubic.unseen"
+msgid "Whether the print finished isn't known: the printer doesn't say"
+msgstr ""
+
 #. Why the printer isn't connected, on its page and when it is added. LAN mode is a setting on the printer's screen; Anycubic Slicer Next is a program.
 msgctxt "anycubic.connect.lan_off"
 msgid "LAN mode is off on the printer. Turning it on removes the printer from your Anycubic account, and turning LAN mode off again doesn't bring the printer back"
