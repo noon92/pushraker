@@ -111,7 +111,29 @@ def run():
         asyncio.run(c.close())
         check("...paused stays paused (stopping doesn't clear it)",
               bg.BootGuard(data).paused())
-        asyncio.run(c._ep_resume(None))
+        # (as Moonraker calls it: the request's headers are its handler's)
+        class Handler:
+            def __init__(self, headers):
+                self.request = type("R", (), {"method": "POST",
+                                              "headers": headers})()
+
+            async def post(self):
+                req = type("W", (), {
+                    "get_action": lambda s: "POST",
+                    "get_args": lambda s: {},
+                    "get_client_connection": lambda s: None})()
+                return await c._ep_resume(req)
+        srv.error = lambda msg, code=400: Exception(f"{code} {msg}")
+        try:
+            asyncio.run(Handler({"Host": "printer", "Origin":
+                                 "http://evil.example"}).post())
+            said = ""
+        except Exception as e:
+            said = str(e)
+        check("another site's page can't turn it back on",
+              said.startswith("428") and bg.BootGuard(data).paused(), said)
+        asyncio.run(Handler({"Host": "printer",
+                             "Origin": "http://printer"}).post())
         check("turned back on from the page: the next start runs",
               not bg.BootGuard(data).paused())
         # Pushraker failing to load isn't Moonraker failing to start
