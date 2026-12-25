@@ -588,6 +588,28 @@ async def run_component_tests():
             None, [], [])["reminders"]]
     check("restored on the same printer: with them", back() == [301, 300, 0])
     check("...on another printer: from 0", back(name="Other") == [0, 0, 0])
+    said = []
+
+    def onto(**kw):
+        """On a printer that never had a reminder."""
+        said.clear()
+        kept, c._maint = c._maint, mt.Counter(
+            os.path.join(WORK, "none.json"))
+        try:
+            return [i["used"] for i in c._restored(
+                dict(c.settings, name="Printer", reminders=[]),
+                dict(file, **kw), ["general"], None, None, None, None,
+                said, [])["reminders"]]
+        finally:
+            c._maint = kept
+    check("...installed again, under a new install's name: with them, and "
+          "said", onto() == [301, 300, 0] and len(said) == 1
+          and "kept" in said[0], said)
+    c.printer.model = lambda *a: "Snapmaker U1"
+    check("...another model: from 0, and said",
+          onto(model="Creality Hi") == [0, 0, 0] and len(said) == 1
+          and "0" in said[0], said)
+    del c.printer.model
     old = json.loads(json.dumps(file))
     del old["settings"]["reminders"]
     check("a backup from before there were reminders: the list here stays",
