@@ -10097,11 +10097,20 @@ class PushNotifications:
             urls = [m or u for m, u in zip(moved, urls)]
         if "\n".join(urls) == base:
             return dests
+        # (the row's own: a Pushraker error that leaves out the
+        # destination that failed has fewer, each still with its address)
+        whole = [d for d in (self.rows.get(rid) or ("", []))[1]
+                 if not d.email and d.channel != "webhook"]
         push = [d for d in dests if not d.email and d.channel != "webhook"]
-        if len(urls) != len(push):
+        if len(urls) != len(whole) or not all(
+                any(d is w for w in whole) for d in push):
+            whole = push
+        if len(urls) != len(whole):
             return dests
         swap: Dict[int, Destination] = {}
-        for d, u in zip(push, urls):
+        for d, u in zip(whole, urls):
+            if not any(d is x for x in push):
+                continue
             ap = apprise.Apprise()
             if not ap.add(u):
                 continue
@@ -16748,6 +16757,9 @@ class PushNotifications:
         async def send() -> None:
             # What goes wrong while sending this one isn't reported again
             _NO_ERROR_REPORT.set(True)
+            # (raised while a repeat was sent: not that repeat, which
+            # _stale would drop as dealt with)
+            REMINDER.set(None)
             await self._send(ERROR_ROW, self._title(ERROR_ROW), body,
                              event={"what": what, "cause": cause,
                                     "count": count}, skip=dest)

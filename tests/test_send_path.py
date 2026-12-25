@@ -1198,6 +1198,57 @@ async def test_long_line():
 
 
 
+# ---- Pushraker errors -------------------------------------------------------
+
+async def test_pushraker_error_sent():
+    print("A Pushraker error after one destination failed")
+    import apprise
+    scaled(100.)
+    server, c = mk([pn.ERROR_ROW], {})
+
+    def dest(name, topic):
+        url = f"ntfy://ntfy.example.org/{topic * 22}?priority=high"
+        ap = apprise.Apprise()
+        ap.add(url)
+        return pn.Destination("ntfy", ap, False, name, url)
+    phone, tablet = dest("Phone", "a"), dest("Tablet", "b")
+    c.rows = {pn.ERROR_ROW: ("none", [phone, tablet])}
+    c.priority_urls = {
+        pn.ERROR_ROW: phone.url + "\n" + tablet.url,
+        pn.ERROR_ROW + "@default": (phone.url + "\n" + tablet.url).replace(
+            "high", "default")}
+    s = st.defaults("U1")
+    s["destinations"] = [dict(
+        st.new_destination("ntfy", n.lower()), name=n,
+        do_not_disturb="mon,tue,wed,thu,fri,sat,sun 00:00-24:00 lower")
+        for n in ("Phone", "Tablet")]
+    s["rows"][pn.ERROR_ROW]["priority"] = "high"
+    c.settings = s
+    out, held = c._quieted(pn.ERROR_ROW, [tablet], [tablet], None, "", None,
+                           None, {})
+    check("Do not disturb lowers its priority at the destination that is "
+          "left", [(d.name, d.url.rsplit("=", 1)[-1]) for d in out]
+          == [("Tablet", "default")] and not held, [d.url for d in out])
+    moved = c._at_priority(pn.ERROR_ROW, [tablet], "default")
+    check("...a template's priority too, at that destination's own address",
+          [d.url for d in moved] == [tablet.url.replace("high", "default")],
+          [d.url for d in moved])
+
+    log = []
+    pn._ERRORS_SEEN.clear()
+    server, c = mk([pn.ERROR_ROW], {"Phone": Svc(log, "ntfy")})
+
+    async def repeat():
+        # (as _remind_run: a repeat that was dealt with meanwhile)
+        pn.REMINDER.set(({"n": 3}, 3))
+        c._pushraker_error("Couldn't send 'x' to Mail", "failed")
+    await asyncio.ensure_future(repeat())
+    await asyncio.sleep(.3)
+    check("one raised while a repeat was sent isn't dropped with that "
+          "repeat", len(got(log)) == 1, log)
+
+
+
 async def main():
     only = sys.argv[1:]
     for t in [v for name, v in globals().items() if name.startswith("test_")
