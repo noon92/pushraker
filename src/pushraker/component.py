@@ -1493,6 +1493,7 @@ class Destination(NamedTuple):
     ap: apprise.Apprise
     email: bool
     name: str = ""           # the destination's name (a template picks by it)
+    quiet: str = ""          # what its Do not disturb did (for the history)
 
 
 def has_internet(timeout: float = 3.) -> bool:
@@ -5786,6 +5787,19 @@ class PushNotifications:
             who.append((v["dest_name"], "webhook"))
         if not dests:
             raise cfgmod.ConfigError(i18n.t("srv.cmp.test.no_dest"))
+        # A test always goes through: where Do not disturb would hold a
+        # notification back or lower it at this moment, the window says so
+        words = {"lower": i18n.t("srv.cmp.test.dnd.lower"),
+                 "faults": i18n.t("srv.cmp.test.dnd.faults"),
+                 "off": i18n.t("srv.cmp.test.dnd.off")}
+        for d in s.get("destinations") or []:
+            now = cfgmod.dnd_now(d.get(cfgmod.DND_KEY), self._local_now()) \
+                if any(d.get("name") == n for n, _ in who) else {}
+            if now:
+                lines.append(i18n.t(
+                    "srv.cmp.test.dnd", destination=d["name"],
+                    what=", ".join(words[w] for w in cfgmod.DND_WHAT
+                                   if now.get(w))))
         cam = cfgmod.camera(s, env)
         path = None
         problem: Optional[str] = None     # the camera's line (error, age)
@@ -8912,18 +8926,38 @@ class PushNotifications:
             swap = self._error_swap(rid, event)
             ERROR_PAGE.set(swap)
             btns = self._set_buttons(rid, sets)
+            own = dests
             if sets.get("priority") or topic or swap or btns is not None:
                 dests = self._at_priority(rid, dests, sets.get("priority"),
                                           topic, swap, btns)
+            # Each destination's Do not disturb, after everything the
+            # template set: a lower priority, or not sent (never later)
+            dests, quiet = self._quieted(rid, own, dests,
+                                         sets.get("priority"), topic, swap,
+                                         btns, event)
             # The destinations a template named (or left out), by name
             keep = self._picked(dests, sets)
-            if keep is not None:
-                for d, t in zip(dests, tickets):
-                    if d not in keep:
+            held: List[Tuple[Destination, str]] = []
+            if keep is not None or quiet:
+                left = [i for i, d in enumerate(dests)
+                        if keep is None or d in keep]
+                held = [(dests[i], quiet[i]) for i in left if i in quiet]
+                left = [i for i in left if i not in quiet]
+                for i, t in enumerate(tickets):
+                    if i not in left:
                         await t.gate.done(t.ticket)
-                pairs = [(d, t) for d, t in zip(dests, tickets) if d in keep]
-                dests = [d for d, _ in pairs]
-                tickets = [t for _, t in pairs]
+                dests = [dests[i] for i in left]
+                tickets = [tickets[i] for i in left]
+                if not dests and held:
+                    # Do not disturb at every destination: said in the
+                    # history, and done with (its limit used, as if sent)
+                    self._drop_picture(snapshot if snapshot_ready else None)
+                    hist = self.history.start(
+                        rid, key, self._hist_label(rid, key), title, body,
+                        self._links(rid))
+                    self._hist_held(hist, held, title, body)
+                    await self._hist_finish(hist)
+                    return True
                 if not dests:
                     # {% set send = false %} (or nothing left to send
                     # to): not sent, so not counted as sent either
@@ -8984,6 +9018,7 @@ class PushNotifications:
             report: List[Dict[str, Any]] = []
             hist = self.history.start(rid, key, self._hist_label(rid, key),
                                       title, body, self._links(rid))
+            self._hist_held(hist, held, title, body)
             if hist is not None:
                 got = self._hist_received(rid, event)
                 if got:
@@ -9032,6 +9067,131 @@ class PushNotifications:
             for t in tickets:
                 await t.gate.done(t.ticket)
         return all(results)
+
+    def _row_priority(self, rid: str) -> str:
+        """The priority a notification has in the settings ("": unknown)."""
+        s = self.settings or {}
+        if rid.startswith("macro_"):
+            return rid[len("macro_"):]
+        if rid.startswith("custom_"):
+            return next((str(c.get("priority") or "")
+                         for c in s.get("custom") or []
+                         if cfgmod.custom_rid(c["name"]) == rid), "")
+        row = (s.get("rows") or {}).get(cfgmod.OPTION_KEYS.get(rid, rid))
+        return str((row or {}).get("priority") or "")
+
+    def _dnd_at(self, event: Optional[Dict[str, Any]]) -> datetime.datetime:
+        """When a notification happened, by the clock of the time zone
+        the page and ETAs use (Do not disturb's times are in it)."""
+        at = (event or {}).get("_at")
+        return datetime.datetime.fromtimestamp(at, self.tz) if at \
+            else self._local_now()
+
+    def _dnd(self, rid: str, d: Destination, prio: Optional[str],
+             event: Optional[Dict[str, Any]]) -> Tuple[str, str]:
+        """What a destination's Do not disturb does with a notification
+        at the moment it happened: ("", "") nothing; ("off", "") or
+        ("faults", ""): not sent; ("lower", <priority>): sent at that
+        priority. prio: the one its template set."""
+        rules = next((x.get(cfgmod.DND_KEY)
+                      for x in (self.settings or {}).get("destinations")
+                      or [] if x.get("name") == d.name), "") \
+            if d.name else ""
+        if not rules:
+            return "", ""
+        now = cfgmod.dnd_now(rules, self._dnd_at(event))
+        if now.get("off"):
+            return "off", ""
+        prio = prio or self._row_priority(rid)
+        if now.get("faults"):
+            # (Connection lost is a fault; Connection restored isn't)
+            fault = cfgmod.dnd_fault(rid, prio) and not (
+                rid == "reconnected"
+                and (event or {}).get("kind") != "lost")
+            if not fault:
+                return "faults", ""
+        if now.get("lower") and prio:
+            low = cfgmod.dnd_lowered("email" if d.email else d.channel,
+                                     prio)
+            if low != prio:
+                return "lower", low
+        return "", ""
+
+    def _quiet_one(self, rid: str, own: List[Destination], i: int,
+                   prio: Optional[str], topic: str,
+                   swap: Optional[Tuple[str, str]],
+                   buttons: Optional[List[Tuple[str, str, str]]],
+                   event: Optional[Dict[str, Any]],
+                   lower: Dict[str, List[Destination]]
+                   ) -> Tuple[Optional[Destination], str]:
+        """One of a row's destinations (own: the row's, as they are kept)
+        after its Do not disturb: (the destination at a lowered priority,
+        "") or (None, "off" or "faults": held back) or (None, ""):
+        as it was. lower: the row at each lowered priority, made once."""
+        d = own[i]
+        what, low = self._dnd(rid, d, prio, event)
+        if what == "lower":
+            if low not in lower:
+                lower[low] = self._at_priority(rid, own, low, topic, swap,
+                                               buttons)
+            moved = lower[low]
+            # (its address at that priority; one that couldn't be made
+            # goes as it was: never lost)
+            if len(moved) == len(own) and (
+                    moved[i] is not d or low == self._row_priority(rid)):
+                return moved[i]._replace(
+                    quiet="Do not disturb: priority "
+                    f"{prio or self._row_priority(rid)} lowered to "
+                    f"{low}"), ""
+            return None, ""
+        if what:
+            logging.info("[pushraker] %s: not sent to %s, Do not disturb "
+                         "(%s)", rid, d.name or d.channel,
+                         "disabled" if what == "off"
+                         else "only faults and errors")
+        return None, what
+
+    def _quieted(self, rid: str, own: List[Destination],
+                 dests: List[Destination], prio: Optional[str], topic: str,
+                 swap: Optional[Tuple[str, str]],
+                 buttons: Optional[List[Tuple[str, str, str]]],
+                 event: Optional[Dict[str, Any]]
+                 ) -> Tuple[List[Destination], Dict[int, str]]:
+        """A row's destinations after each one's Do not disturb: those
+        whose priority it lowers, at that priority; and those it holds
+        back, by their place ("off" or "faults"). own: the row's, as
+        they are kept; dests: as its template left them."""
+        held: Dict[int, str] = {}
+        out = list(dests)
+        lower: Dict[str, List[Destination]] = {}
+        for i in range(len(own)):
+            moved, what = self._quiet_one(rid, own, i, prio, topic, swap,
+                                          buttons, event, lower)
+            if moved is not None:
+                out[i] = moved
+            elif what:
+                held[i] = what
+        return out, held
+
+    @staticmethod
+    def _hist_held(hist: Optional[histmod.Entry],
+                   held: List[Tuple[Destination, str]], title: str,
+                   body: str) -> None:
+        """Notification history: the destinations a notification wasn't
+        sent to because of their Do not disturb (held: "off", the
+        destination disabled then, or "faults", only faults and errors)."""
+        if hist is None:
+            return
+        for d, what in held:
+            hist.add({
+                "dest": d.name or d.channel, "name": d.name or "",
+                "type": "email" if d.email else d.channel,
+                "title": title, "body": body, "picture": "", "card": None,
+                "ok": False, "held": what, "tries": 0,
+                "cause": "Do not disturb", "at": time.time(), "log": [[
+                    time.time(), "Not sent: Do not disturb ("
+                    + ("destination disabled" if what == "off"
+                       else "only faults and errors") + ")"]]})
 
     @staticmethod
     def _picked(dests: List[Destination],
@@ -9520,7 +9680,9 @@ class PushNotifications:
                 "tries": int(result.get("attempts") or 1),
                 "cause": str(result.get("cause") or "") if not
                 result.get("ok") else "",
-                "at": time.time(), "log": list(result.get("log") or [])})
+                "at": time.time(),
+                "log": ([[time.time(), dest.quiet]] if dest.quiet else [])
+                + list(result.get("log") or [])})
         except Exception as e:
             logging.warning("[pushraker] notification history: %s",
                             i18n.in_english(e))
@@ -16842,6 +17004,9 @@ class PushNotifications:
             # What the template set, for choosing the destinations
             picked_by: Dict[str, str] = {}
             btns: Optional[List[Tuple[str, str, str]]] = None
+            quiet: Dict[int, str] = {}
+            # (when it happened: one moment for every destination)
+            when = dict(event or {}, _at=time.time())
             for d in dests:
                 prio: Optional[str] = None
                 d_topic = ""
@@ -16921,19 +17086,41 @@ class PushNotifications:
                     if prio or topic or btns is not None else dests
                 at = dests.index(d)
                 sent_to.append(moved[at] if len(moved) == len(dests) else d)
+                # Its Do not disturb, after what the template set
+                lowered, what = self._quiet_one(rid, dests, at, prio, topic,
+                                                None, btns, when, {})
+                if lowered is not None:
+                    sent_to[-1] = lowered
+                elif what:
+                    quiet[at] = what
             # The destinations a template named (or left out), by name;
             # {% set send = false %}: none
             keep = self._picked(dests, picked_by)
-            if keep is not None:
-                rows_kept = [(d, s2, t, m) for d, s2, t, m in zip(
-                    dests, sent_to, tickets, per_dest) if d in keep]
-                for d, t in zip(dests, tickets):
-                    if d not in keep:
+            held: List[Tuple[Destination, str]] = []
+            said = next((m[0] for m in per_dest if m), None)
+            if keep is not None or quiet:
+                left = [i for i, d in enumerate(dests)
+                        if keep is None or d in keep]
+                held = [(dests[i], quiet[i]) for i in left if i in quiet]
+                left = [i for i in left if i not in quiet]
+                for i, t in enumerate(tickets):
+                    if i not in left:
                         await t.gate.done(t.ticket)
-                dests = [r[0] for r in rows_kept]
-                sent_to = [r[1] for r in rows_kept]
-                tickets = [r[2] for r in rows_kept]
-                per_dest = [r[3] for r in rows_kept]
+                dests = [dests[i] for i in left]
+                sent_to = [sent_to[i] for i in left]
+                tickets = [tickets[i] for i in left]
+                per_dest = [per_dest[i] for i in left]
+                if not dests and held:
+                    # Do not disturb at every destination: said in the
+                    # history, and done with (never sent later)
+                    hist = self.history.start(
+                        rid, rid, self._hist_label(rid, rid),
+                        said[0] if said else "", said[1] if said else "",
+                        self._links(rid))
+                    self._hist_held(hist, held, said[0] if said else "",
+                                    said[1] if said else "")
+                    await self._hist_finish(hist)
+                    return True
                 if not dests:
                     # (nothing was to be sent: the limit isn't used up)
                     self._parts_none = True
@@ -16944,6 +17131,8 @@ class PushNotifications:
                 rid, rid, self._hist_label(rid, rid),
                 first[0] if first else "", first[1] if first else "",
                 self._links(rid)) if first else None
+            self._hist_held(hist, held, first[0] if first else "",
+                            first[1] if first else "")
 
             async def one(d: Destination, t: Ticket, msgs: List[
                     Tuple[str, str, Optional[str]]]) -> bool:

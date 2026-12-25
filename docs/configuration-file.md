@@ -172,6 +172,11 @@ name: ntfy
 enabled: true
 server: https://ntfy.example.com
 auth: token
+# Do not disturb: "; " between its sets of times, each <days> <from>-<to>
+# <what>. Days: mon, tue, wed, thu, fri, sat, sun, with commas. What: lower
+# (the priority by 1), faults (only faults and errors), off (the
+# destination disabled); lower and faults can go together, with a comma
+do_not_disturb: mon,tue,wed,thu,fri 22:00-07:00 lower,faults; sat 00:00-24:00 off
 format: 3
 
 [pushraker destination d2]
@@ -183,6 +188,7 @@ email_host: smtp.gmail.com
 # email_security: starttls
 email_username: me@gmail.com
 email_from: me@gmail.com
+# do_not_disturb:
 format: 3
 ```
 

@@ -21,15 +21,23 @@ and turned notifications on.
    **Destinations** in the menu, press **+ Add destination**, choose its
    **Type** and fill in its settings. [Destinations](destinations.md)
    explains each type. Press **Send Test** on the destination's tab to
-   check that a notification arrives.
+   check that a notification arrives. The new destination starts with
+   the notifications that are on by default.
 3. On the printer's **General** tab, tick **Enable notifications**.
 4. On the printer's **Stock notifications** tab, choose which
    notifications you want. In the **Send to** column, tick the
-   destinations each notification goes to. Press **Edit** next to a
+   destinations each notification goes to. When notifications are
+   enabled and no notification goes to any destination, red text above
+   **Save & Apply** says **No notifications chosen**; its **Choose**
+   link opens this tab. Press **Edit** next to a
    notification to change its priority, its picture or its text.
    [Notifications](notifications.md) describes each notification.
 5. Press **Save & Apply**. The changes take effect at once, even during
    a print.
+
+To keep a destination quiet at night or on some days, add times under
+**Do not disturb** on the destination's tab:
+[Do not disturb](destinations.md#do-not-disturb).
 
 ### The settings page
 
