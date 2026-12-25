@@ -447,6 +447,36 @@ def test_camera_again(b, url, errors):
         P.close_editor(pg)
     check("opened twice with the default camera: a picture taken each "
           "time", 0 < n[0] < n[1], n)
+    # A slow camera: its room is there from the start, and nothing moves
+    sizes = pg.evaluate("""() => fetch('/server/pushraker/config')
+        .then(r => r.json()).then(d => d.result.meta.cameras)""")
+    check("each camera's picture: its width and height are known",
+          sizes["case"].get("size") == [480, 480]
+          and sizes["nozzle"].get("size") == [480, 480], sizes)
+
+    def slow(route):
+        pg.wait_for_timeout(1500)
+        route.fallback()
+    pg.route("**/server/pushraker/preview_image*", slow)
+    where = """() => ['pr-prev', 'nb-under', 'pr-data-title', 'pr-imgs',
+        'pr-data-ok'].map(i => { const r = document.getElementById(i)
+        .getBoundingClientRect(); return [r.top, r.height].map(Math.round);
+        }).concat([[document.querySelectorAll('.pr-room .mini-spin').length,
+        document.querySelectorAll('#pr-prev-in img').length]])"""
+    for width in (1200, 390):
+        pg.set_viewport_size({"width": width, "height": 900})
+        P.open_editor(pg, "complete")
+        pg.wait_for_selector(".pr-room .mini-spin", state="attached")
+        before = pg.evaluate(where)
+        if os.environ.get("SHOTS"):
+            pg.screenshot(path=f"{os.environ['SHOTS']}/waits-{width}.png")
+        pg.wait_for_selector("#pr-prev-in img", state="attached")
+        pg.wait_for_timeout(300)
+        after = pg.evaluate(where)
+        check(f"{width} px: the picture comes late: nothing moves",
+              before[:-1] == after[:-1] and before[-1] == [1, 0]
+              and after[-1] == [0, 1], (before, after))
+        P.close_editor(pg)
     pg.close()
 
 

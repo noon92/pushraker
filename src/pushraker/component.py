@@ -973,6 +973,30 @@ def uptime_text(seconds: float) -> str:
 MMU_LOOKS = (0, 20, 60, 180)
 
 
+CAM_SIZES_MOST = 50
+
+
+def jpeg_size(data: bytes) -> Optional[Tuple[int, int]]:
+    """A JPEG's width and height, from its header; None: not told."""
+    at = 2
+    while data[:2] == b"\xff\xd8" and at + 9 < len(data):
+        if data[at] != 0xFF:
+            return None
+        kind = data[at + 1]
+        if kind == 0xFF:            # (padding)
+            at += 1
+            continue
+        if 0xC0 <= kind <= 0xCF and kind not in (0xC4, 0xC8, 0xCC):
+            high = int.from_bytes(data[at + 5:at + 7], "big")
+            wide = int.from_bytes(data[at + 7:at + 9], "big")
+            return (wide, high) if wide and high else None
+        if kind == 0x01 or 0xD0 <= kind <= 0xD7:
+            at += 2
+            continue
+        at += 2 + max(2, int.from_bytes(data[at + 2:at + 4], "big"))
+    return None
+
+
 def cam_shown(url: str) -> str:
     """A camera's address for the log: without its query (a token) or
     its user name and password (rtsp://user:pass@host)."""
@@ -1915,6 +1939,10 @@ class PushNotifications:
                                          "custom.json")
         # 0.1 kept it under this name; moved on first read
         self._holds_path = os.path.join(data_path, "pushraker", "held.json")
+        self._cam_sizes_path = os.path.join(data_path, "pushraker",
+                                            "cameras.json")
+        self._cam_sizes: Optional[Dict[str, List[int]]] = None
+        self._cams_tried: Set[str] = set()
         self._old_low_path = os.path.join(data_path, ".push_notifications.json")
         # Where the settings come from: pushraker.conf (the page edits it,
         # the component re-reads it), or, when the [pushraker]
@@ -3675,6 +3703,11 @@ class PushNotifications:
         # Each maintenance reminder's count, and whether a notification's
         # button can open them
         out["meta"]["maintenance"] = self._maint_view()
+        self._learn_cams()
+        for name, cam in self.env.cameras.items():
+            size = self._cam_size(str(cam.get("snapshot") or ""))
+            if size and name in out["meta"].get("cameras", {}):
+                out["meta"]["cameras"][name]["size"] = size
         url = self._maint_url()
         out["meta"]["maintenance_button"] = {
             "title": i18n.t("srv.set.title.maintenance"), "url": url} \
@@ -9073,6 +9106,70 @@ class PushNotifications:
         return SnapshotPath(path, note) if note else path
 
     def _picture(self, url: str) -> Tuple[Optional[bytes], str]:
+        """A JPEG from a camera, or why there's none (_camera_picture); its
+        width and height are kept for the editor. Blocking."""
+        data, why = self._camera_picture(url)
+        size = jpeg_size(data) if data else None
+        if size:
+            self._keep_cam_size(url, size)
+        return data, why
+
+    # ---- how wide and high each camera's picture is ----------------------
+    # The notification editor keeps the room for a picture that isn't there
+    # yet. Taken from every picture; a camera that is new (the page was
+    # opened, or Klipper is ready): from one taken for it. cameras.json
+    # {a hash of its address: [width, height]}: an address can hold a
+    # password
+
+    @staticmethod
+    def _cam_key(url: str) -> str:
+        return hashlib.sha256(url.encode("utf-8", "replace")).hexdigest()[:16]
+
+    def _cam_size(self, url: str) -> Optional[List[int]]:
+        if self._cam_sizes is None:
+            self._cam_sizes = {}
+            try:
+                with open(self._cam_sizes_path) as f:
+                    self._cam_sizes = {
+                        str(k): [int(v[0]), int(v[1])]
+                        for k, v in json.load(f).items()
+                        if 0 < int(v[0]) < 20000 and 0 < int(v[1]) < 20000}
+            except (OSError, ValueError, TypeError, AttributeError,
+                    IndexError, KeyError):
+                pass            # (none yet, or damaged: taken again)
+        return self._cam_sizes.get(self._cam_key(url))
+
+    def _keep_cam_size(self, url: str, size: Tuple[int, int]) -> None:
+        if self._cam_size(url) == list(size) or self._cam_sizes is None:
+            return
+        self._cam_sizes[self._cam_key(url)] = list(size)
+        while len(self._cam_sizes) > CAM_SIZES_MOST:
+            del self._cam_sizes[next(iter(self._cam_sizes))]
+        tmp = self._cam_sizes_path + f".{threading.get_ident()}.tmp"
+        try:
+            os.makedirs(os.path.dirname(tmp), exist_ok=True)
+            with open(tmp, "w") as f:
+                json.dump(dict(self._cam_sizes), f)
+            os.replace(tmp, self._cam_sizes_path)
+        except (OSError, RuntimeError) as e:
+            logging.info("[pushraker] cameras.json: %s", i18n.in_english(e))
+
+    def _learn_cams(self) -> None:
+        """A picture of each camera whose size isn't known: once each while
+        Pushraker runs, one after the other, without its light."""
+        urls = [u for u in dict.fromkeys(
+            str(c.get("snapshot") or "") for c in self.env.cameras.values())
+            if u and u not in self._cams_tried and not self._cam_size(u)]
+        if not urls or self._on_printer and self._busy():
+            return
+        self._cams_tried.update(urls)
+
+        async def look() -> None:
+            for u in urls:
+                await self.eventloop.run_in_thread(self._picture, u)
+        self._spawn(look())
+
+    def _camera_picture(self, url: str) -> Tuple[Optional[bytes], str]:
         """A JPEG from a camera: the printer's own ("printer:<name>",
         printers.Printer.snapshot) or an http(s) address. Blocking."""
         if url.startswith("printer:"):
@@ -15927,6 +16024,7 @@ class PushNotifications:
                          ", ".join(f"{n} ({cam_shown(c['snapshot'])})"
                                    for n, c in found.items()))
         self._cams_checked = True
+        self._learn_cams()
         if self.settings is not None:
             was = self.settings.get("camera")
             self.settings = self._in_use(self.settings)
