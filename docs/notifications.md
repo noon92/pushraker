@@ -416,7 +416,16 @@ is sent. A destination whose [Do not disturb](destinations.md#do-not-disturb)
 holds the notification back gets it once that time is over; the other
 destinations get it only once.
 
-The notification's third button, **Maintenance**, opens the list on the
+The notification's second button, **Maintenance guide**, opens the printer
+maker's own web page about maintenance, such as greasing and tightening belts.
+It takes the place of **Live Camera**, on printers whose maker has such a page:
+the Snapmaker U1, the Creality Hi, Bambu Lab printers, the Qidi Q2, the Elegoo
+Neptune 4 Pro, Plus and Max, the Flashforge AD5X, Adventurer 5M and Creator 5,
+and the FLSUN T1 and T1 Pro. If you have chosen another second button, on the
+[Buttons/links tab](buttons-links.md) or in the notification's
+[editor](templates.md#buttons), yours stays.
+
+The third button, **Maintenance**, opens the list on the
 printer's page, where **Done** is. Opening the link changes nothing by itself.
 In Docker or on another computer, the button needs the
 [Pushraker address](guide.md#address-port-and-password).

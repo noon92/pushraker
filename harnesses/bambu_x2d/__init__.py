@@ -64,6 +64,9 @@ class BambuX2D(BambuPrinter):
     chamber_sensor = _protocol.CHAMBER_OBJECT
     hidden_objects = tuple(o for o in BambuPrinter.hidden_objects
                            if o != _protocol.CHAMBER_OBJECT)
+    # The maker's page about maintenance (Maintenance due's button)
+    maintenance_url = (
+        "https://wiki.bambulab.com/en/x2d/maintenance/periodic-maintenance")
 
     def __init__(self, objects: Any) -> None:
         super().__init__(objects)

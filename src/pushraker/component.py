@@ -1829,6 +1829,8 @@ class PushNotifications:
         # Maintenance due held back by a destination's Do not disturb: the
         # jobs each one wasn't told of, by its name
         self._maint_owed: Dict[str, Set[str]] = {}
+        # The model maintenance_url was worked out for, and what by
+        self._maint_model: Tuple[Any, str] = (None, "")
         # Software updates: what the last check reported (notify: changes)
         self._updates_path = os.path.join(data_path, "pushraker",
                                           "updates.json")
@@ -3518,6 +3520,10 @@ class PushNotifications:
         out["meta"]["maintenance_button"] = {
             "title": i18n.t("srv.set.title.maintenance"), "url": url} \
             if url else None
+        guide = self.maintenance_url
+        out["meta"]["maintenance_guide"] = {
+            "title": i18n.t("srv.set.title.guide"), "url": guide} \
+            if guide else None
         # What is being sent right now: the file's settings, the ones from
         # before a change that can't be applied, or nothing (it couldn't
         # be applied since the start)
@@ -7010,6 +7016,27 @@ class PushNotifications:
     @error_index_url.setter
     def error_index_url(self, url: str) -> None:
         self._error_index_url = url
+
+    @property
+    def maintenance_url(self) -> str:
+        """The maker's page about looking after this printer, from its
+        harness ("": it names none)."""
+        profile = getattr(self, "printer", None)
+        by_model = getattr(profile, "maintenance_urls", None) or {}
+        url = getattr(profile, "maintenance_url", "")
+        if by_model:
+            # (worked out once for a printer and its names: the model may
+            # be read from a file)
+            key = (id(profile), getattr(self, "_hostname", "") or "",
+                   getattr(profile, "model_name", ""))
+            if self._maint_model[0] != key:
+                try:
+                    self._maint_model = (key, str(profile.model(key[1])))
+                except Exception:
+                    return ""       # (asked again the next time)
+            url = by_model.get(self._maint_model[1], url)
+        url = str(url or "")
+        return url if url.startswith("https://") else ""
 
     def _prep_allowance(self, sample: bool = False) -> float:
         """Seconds the printer's preparation is expected to take: the
@@ -16505,19 +16532,29 @@ class PushNotifications:
     def _maint_button(self, event: Dict[str, Any], sets: Dict[str, str],
                       items: Optional[List[Tuple[str, str, str]]]
                       ) -> Optional[List[Tuple[str, str, str]]]:
-        """Maintenance due's buttons: the third opens the list, unless the
-        third was chosen (in its editor or by its template)."""
+        """Maintenance due's buttons: the third opens the list, the second
+        the maker's page about maintenance (where the harness has one),
+        each unless that button was chosen (in its editor or by its
+        template; the second on the Buttons/links tab too, where the
+        Live Camera is the default)."""
         s = self.settings or {}
-        url = self._maint_url()
-        if not url or sets.get(SET_BUTTONS[2]) or \
-                cfgmod.note_buttons(s, "maintenance")[2]:
+        own = cfgmod.note_buttons(s, "maintenance")
+        url = "" if sets.get(SET_BUTTONS[2]) or own[2] else self._maint_url()
+        tab = (s.get("buttons") or cfgmod.DEFAULT_BUTTONS).get("slots") or []
+        guide = self.maintenance_url if not sets.get(SET_BUTTONS[1]) \
+            and not own[1] and len(tab) > 1 \
+            and cfgmod.button_kind(tab[1], 1) == "camera" else ""
+        if not url and not guide:
             return items
         slots = cfgmod.button_slots(s, "maintenance", self.env, {
             i: sets[name] for i, name in enumerate(SET_BUTTONS)
             if sets.get(name)})
-        ids = ",".join(event.get("_ids") or [])
-        slots[2] = ("maintenance", i18n.t("srv.set.title.maintenance"),
-                    url + (f"={ids}" if ids else ""))
+        if guide:
+            slots[1] = ("guide", i18n.t("srv.set.title.guide"), guide)
+        if url:
+            ids = ",".join(event.get("_ids") or [])
+            slots[2] = ("maintenance", i18n.t("srv.set.title.maintenance"),
+                        url + (f"={ids}" if ids else ""))
         items = [x for x in slots if x]
         NOTE_BUTTONS.set(("maintenance", items))
         return items

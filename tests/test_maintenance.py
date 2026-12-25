@@ -695,6 +695,7 @@ async def run_component_tests():
     server.client.fail = None
 
     print("Its button, backups")
+    c.printer.maintenance_url = ""      # (the U1's: further on)
     ids = {"_ids": ["late0001"]}
     c.settings = dict(c.settings, printer_url="http://u1.home/x")
     items = c._maint_button(ids, {}, None)
@@ -712,6 +713,56 @@ async def run_component_tests():
     c.settings = dict(c.settings, printer_url="", templates={})
     check("...nor without an address", c._maint_button(ids, {}, None)
           is None)
+
+    print("The maker's page about maintenance")
+    guide = ("guide", "Maintenance guide", "https://maker.example/care")
+    camera = {"kind": "camera"}
+    c.printer.maintenance_url = guide[2]
+    c.settings = dict(c.settings, printer_url="http://u1.home",
+                      live_camera="http://u1.home/cam", templates={},
+                      buttons={"slots": [{"kind": "ui"}, camera,
+                                         {"kind": "auto"}],
+                               "fault": {"kind": "error"}})
+    items = c._maint_button(ids, {}, None)
+    check("the second button opens it, the third still the list",
+          [x[0] for x in items] == ["ui", "guide", "maintenance"]
+          and items[1] == guide, items)
+    check("...in the text's links too", guide[1:] in c._links("maintenance"))
+    c.printer.maintenance_url = ""
+    items = c._maint_button(ids, {}, None)
+    check("a harness without one: the buttons as they were",
+          [x[0] for x in items] == ["ui", "camera", "maintenance"], items)
+    c.printer.maintenance_url = "javascript:alert(1)"
+    check("...nor for what isn't a web address", c.maintenance_url == "")
+    c.printer.maintenance_url = guide[2]
+    items = c._maint_button(ids, {"button2": "camera"}, None)
+    check("the template chose the second: that one, and the list",
+          [x[0] for x in items] == ["ui", "camera", "maintenance"], items)
+    for own, want in ((",camera,", ["ui", "camera", "maintenance"]),
+                      (",none,", ["ui", "maintenance"]),
+                      (",,ui", ["ui", "guide", "ui"])):
+        c.settings["templates"] = {"maintenance": {"buttons": own}}
+        items = c._maint_button(ids, {}, None)
+        check(f"its editor chose {own!r}: kept",
+              [x[0] for x in items] == want, items)
+    c.settings["templates"] = {"maintenance": {"buttons": ",camera,ui"}}
+    check("...both chosen: nothing changed",
+          c._maint_button(ids, {}, None) is None)
+    c.settings["templates"] = {}
+    for other in ({"kind": "none"}, {"kind": "ui"}):
+        c.settings["buttons"]["slots"][1] = other
+        items = c._maint_button(ids, {}, None)
+        check(f"another second button on Buttons/links ({other['kind']}): "
+              "kept", "guide" not in [x[0] for x in items]
+              and items[-1][0] == "maintenance", items)
+    c.settings["buttons"]["slots"][1] = camera
+    c.settings["live_camera"] = ""
+    c.settings["printer_url"] = ""
+    items = c._maint_button(ids, {}, None)
+    check("no camera, and no address for the list: the guide by itself",
+          items == [guide], items)
+    c.printer.maintenance_url = ""
+    c.settings = dict(c.settings, printer_url="", templates={})
     from pushraker.standalone import host
     check("a login in between keeps where the link leads (the # part)",
           "this.action=location.href" in host.LOGIN_HTML)
@@ -757,6 +808,58 @@ async def run_component_tests():
           [i["name"] for i in c._restored(
               c.settings, old, ["general"], None, None, None, None, [],
               [])["reminders"]] == ["Grease", "Belts", "Fans"])
+    await c.close()
+
+
+async def run_guide_tests():
+    """Each harness's address, by model."""
+    print("The maintenance page of each model")
+    ext = tp._ext
+    server, c = tp.make({}, {})
+
+    def at(printer, hostname=""):
+        c.printer, c._hostname = printer, hostname
+        return c.maintenance_url
+    bambu = {"bambu_a1": ("a1", "a1_mini", "a2l"),
+             "bambu_p1": ("p1p", "p1s"), "bambu_p2s": ("p2s",),
+             "bambu_x1": ("x1", "x1c", "x1e"), "bambu_x2d": ("x2d",),
+             "bambu_h2": ("h2d", "h2d_pro", "h2s", "h2c")}
+    folder = {"a1_mini": "a1-mini", "p1p": "p1", "p1s": "p1", "x1c": "x1",
+              "x1e": "x1", "h2d": "h2", "h2d_pro": "h2"}
+    got = {m: at(ext(h).PRINTER(["bambu", "bambu_model " + m]))
+           for h, models in bambu.items() for m in models}
+    wrong = {m: u for m, u in got.items() if not u.startswith(
+        f"https://wiki.bambulab.com/en/{folder.get(m, m)}/maintenance")}
+    check("every Bambu Lab model with a harness: its own series' page",
+          not wrong, wrong)
+    check("...one without a harness: none",
+          at(ext("bambu_p1").BambuPrinter(["bambu"])) == "")
+    hi = ext("creality").Creality([])
+    hi.model_code = lambda: None
+    check("the Creality Hi's: only for a Hi",
+          at(hi, "Creality Hi-78E7").endswith("/creality-hi/transmission-kit")
+          and at(hi, "Creality K2 Plus-12AB") == "" and at(hi, "x") == "")
+    t1 = ext("flsun_t1").FlsunT1([])
+    check("FLSUN: the T1's, the T1 Pro's",
+          at(t1).endswith("/FlsunT1") and at(t1, "FLSunT1Pro").endswith(
+              "/FLsunT1ProRegularMaintenanceRecommendations"))
+    ff = ext("flashforge")
+    check("Flashforge: each model's", [
+        at(ff.Flashforge(o)).split("/en/")[1]
+        for o in (["zmod_ifs"], [ff.CREATOR_5], [])] == [
+        "ad5x/maintenance", "creator-series/creator-5-series/maintenance",
+        "adventurer-series/maintenance"])
+    n4 = ext("elegoo_neptune4").Neptune4([])
+    first = at(n4)
+    n4.model_name = "Elegoo Neptune 4 Pro"      # (find_model, at connect)
+    check("Neptune 4: the series', and the Pro's once the model is read",
+          "neptune-4-series" in first and "neptune-4-pro" in at(n4),
+          (first, at(n4)))
+    check("Snapmaker U1, Qidi Q2",
+          "/snapmaker_u1/" in at(ext("snapmaker_u1").SnapmakerU1([]))
+          and "/Q2/" in at(ext("qidi").QidiQ2([])))
+    check("a printer without a harness: none",
+          at(pn.printers.Printer([])) == "")
     await c.close()
 
 
@@ -858,6 +961,7 @@ def main():
     run_settings_tests()
     run_upgrade_tests()
     asyncio.run(run_component_tests())
+    asyncio.run(run_guide_tests())
     asyncio.run(run_printers_tests())
     shutil.rmtree(WORK, ignore_errors=True)
     print(f"\n{_passes} passed, {_failures} failed")

@@ -1,7 +1,7 @@
 {
   "id": "flashforge",
   "name": "Flashforge AD5X / Creator 5",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "maker": "Flashforge",
   "models": [
     "Flashforge AD5X (Zmod, Kiln OS)",
