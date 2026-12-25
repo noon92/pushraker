@@ -899,6 +899,11 @@ class Host:
         await asyncio.get_event_loop().run_in_executor(
             lowprio.POOL, extensions.REGISTRY.hardware_new, pid, None)
         # (a printer added later under this name gets the same id)
+        try:
+            cfgmod.DestinationStore(self.data_dir).printer_gone(pid)
+        except OSError as e:
+            log.warning("[pushraker] Do not disturb still lists %s: %s",
+                        pid, e)
         await asyncio.get_event_loop().run_in_executor(
             lowprio.POOL, macros.forget, pid)
         folder = os.path.join(self.data_dir, "printers", pid)

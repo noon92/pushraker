@@ -2437,6 +2437,7 @@ def run_review_24dec_tests():
 # notification's row
 NO_PART = {
     "destinations": "a part of its own, shared by every printer",
+    "do_not_disturb": "with the destinations: backup_file",
     "hooks": "secret addresses: a backup has their names only (General)",
 }
 # General takes whatever no other part names, so what belongs there is said
@@ -2501,6 +2502,7 @@ def everything_set():
         "rows": rows, "templates": tpl, "buttons": bt,
         "dest_channels": {"d1": "mine", "d2": "b@example.com"},
         "system_channels": {"d1": "system", "d2": "c@example.com"},
+        "do_not_disturb": ["sat 00:00-24:00 off to=d1 on=*"],
         "plugin_links": {"afc": "http://10.0.0.9:7912"},
         "reminders": [{"id": "abcd1234", "name": "Grease", "every": 300,
                        "used": 12}],
@@ -2600,7 +2602,8 @@ def run_every_setting_tests():
 
     file = st.backup_file(
         [st.backup_printer(s, "1", "U1", list(st.BACKUP_PARTS))],
-        st.backup_destinations(s), "1", "")
+        st.backup_destinations(s), "1", "",
+        quiet={"times": s["do_not_disturb"]})
     dest = file["destinations"][0]
     check("a destination's settings are in the backup, or on the list",
           set(st.DEST_DEFAULTS) - set(dest) == set(DEST_LEFT_OUT),
@@ -2614,6 +2617,10 @@ def run_every_setting_tests():
           empty.pop("destinations_kept", None) == [] and empty == new)
     back = _no_secrets(_restored(empty, file, st.BACKUP_PARTS))
     was = _no_secrets(s)
+    # (its own request: component._ep_do_not_disturb)
+    back["do_not_disturb"] = st.dnd_moved(
+        st.backup_read(file)["do_not_disturb"]["times"],
+        {x["id"]: x["id"] for x in was["destinations"]}, {})
     lost = [k for k in was if back[k] != was[k]]
     check("backed up, reset, restored: every setting is back", not lost,
           [(k, back[k], was[k]) for k in lost][:2])
