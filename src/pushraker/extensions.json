@@ -424,7 +424,7 @@
     "diagnostics.py": "50f9110ec5e532ea7d4d2ffa2a7c0c599eab01162b70e0f9f731e690e57be775",
     "harness.json": "dd4ee59df16ecb5b98539d08e80471a14fe8c75ec914455cff1957c50b1e133a",
     "locales/tlh.po": "b9d09a19d2139966d969c0cbbb2514d63a632f65ff7e302418383e4696851410",
-    "pushraker.cfg": "17bebbf7601f9b4fdd8b12e40fa0cc022020aacf7f618bc63890d3c7316b03f6",
+    "pushraker.cfg": "f053ccb0562f4aaba8a15c4a8bc9c2da17a5cca05fc97966f35ca508cf1241d9",
     "shim.py": "44275b291d3699a81dd4cb7f3912c62b129ae48effeccb990aae2c9531825909",
     "tornado_http.py": "79d8fcf9b7bfc95979067ad4011fbd83c717d87e014d32a1ab1cfb62682cfee0",
     "words.py": "1e76ac049d0f9d9c38b9cd19a0bdffec53a27c8918fdcc52c4e4b975808b9423"
@@ -433,7 +433,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 147335,
+   "size": 147752,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
