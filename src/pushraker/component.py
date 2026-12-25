@@ -1925,6 +1925,11 @@ class PushNotifications:
             self.server.register_event_handler(event, self._on_exception)
         self.server.register_event_handler(
             "server:klippy_shutdown", self._on_klippy_shutdown)
+        # (Moonraker's own, since October 2021: Klipper has left its
+        # startup. The only thing it says of a Klipper that was shut down
+        # already when Moonraker started)
+        self.server.register_event_handler(
+            "server:klippy_started", self._on_klippy_started)
         self.server.register_event_handler(
             "server:klippy_ready", self._on_klippy_ready)
         # Standalone: the printer answering again after a time unreachable
@@ -12343,7 +12348,10 @@ class PushNotifications:
             n = self._told_n
         rec = self._print
         if rec is None or n < self._told_done or \
-                pid is not None and rec["id"] != pid:
+                pid is not None and rec["id"] != pid or \
+                getattr(self, "_closed", False):
+            # (stopping: its send was refused, so nobody was told, and
+            # the next start tells it)
             return
         self._told_done = n
         if rec.get("told") != state:
@@ -14491,9 +14499,23 @@ class PushNotifications:
         self._spawn(self._handle_shutdown(
             bool(getattr(self.server, "shutdown_found", False))))
 
+    async def _on_klippy_started(self, state: Any = None, *_a: Any) -> None:
+        """On a printer, Moonraker found Klipper shut down when it
+        started (or connected to it again): it sends no shutdown event
+        then, so this is where that is seen. `state`: what Klipper was in
+        when it was found ("shutdown" up to 2023, Moonraker's KlippyState
+        since). A shutdown during this very event gets Moonraker's
+        shutdown event, and is told by that."""
+        found = str(getattr(state, "name", state) or "").lower()
+        if found == "shutdown" and self._klippy_shutdown():
+            self._spawn(self._handle_shutdown(True))
+
     def _klipper_keep(self, state: str, message: str = "") -> None:
         """Klipper as it was last told of, kept for a restart (written
         only when it changes)."""
+        if getattr(self, "_closed", False):
+            # (stopping: a send that was refused for it told nobody)
+            return
         self._low_load()
         told = {"state": state, "message": message} if message \
             else {"state": state}
@@ -14625,6 +14647,11 @@ class PushNotifications:
                     < self.settle_time + 10.:
                 self._skip("shutdown", "already reported with its error code")
                 return
+        if found and self._last_fault_send and time.monotonic() \
+                - self._last_fault_send < self.settle_time + 10.:
+            # (a shutdown was heard as it happened a moment ago, and may
+            # be this one, on its way: looked at once that is kept as told)
+            await asyncio.sleep(self.settle_time + 10.)
         state = await self._query({"print_stats": None, "webhooks": None})
         wh = state.get("webhooks") or {}
         if wh.get("state") != "shutdown":
@@ -14758,6 +14785,8 @@ class PushNotifications:
                 await self._reload("klippy ready")
             except Exception as e:
                 logging.error("[pushraker] settings: %s", i18n.in_english(e))
+        if first_ready:
+            self._taken_back_late()
         # (its setting is read by now)
         self._macros_look()
         for obj in list(self.printer.drivers) + self.printer.extruders:
@@ -17105,8 +17134,9 @@ class PushNotifications:
             return
         await asyncio.sleep(selfupdate.AUTO_FIRST)
         # (by now the installer has written why)
-        self.update_taken_back()
-        selfupdate.forget_tried()
+        selfupdate.back_due = True
+        if self.update_taken_back() is not None:
+            selfupdate.back_said()
         while True:
             if selfupdate.auto:
                 try:
@@ -17123,15 +17153,33 @@ class PushNotifications:
                                  i18n.in_english(e))
             await asyncio.sleep(selfupdate.AUTO_EVERY)
 
-    def update_taken_back(self) -> bool:
+    def update_taken_back(self) -> Optional[bool]:
         """An update that didn't work was taken back, and the version
         before runs (selfupdate.taken_back): said once, as a Pushraker
-        error. False: nothing to say, or not by this printer."""
-        what, why = selfupdate.taken_back()
-        if not what or ERROR_ROW not in self.rows:
+        error. False: nothing to say, or not by this printer (it has
+        Pushraker errors off). None: this printer's settings aren't read
+        yet (they are at Klipper's first ready), so it can't tell: it
+        asks again then (_taken_back_late)."""
+        if not selfupdate.back_due:
             return False
+        what, why = selfupdate.taken_back()
+        if not what:
+            selfupdate.back_said()
+            return False
+        if not self._ready_once and not self.rows:
+            return None
+        if ERROR_ROW not in self.rows:
+            return False
+        selfupdate.back_said()
         self._pushraker_error(what, why, key="update")
         return True
+
+    def _taken_back_late(self) -> None:
+        """At this printer's first ready: an update that was taken back
+        and that nobody could say yet (no printer had its settings read
+        when it was time to)."""
+        if self.update_taken_back() is False and self._on_printer:
+            selfupdate.back_said()
 
     async def pushraker_update(self, info: Dict[str, Any]) -> bool:
         """Pushraker updates: a newer release than this one, not notified
