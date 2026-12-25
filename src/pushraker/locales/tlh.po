@@ -19142,9 +19142,11 @@ msgid "nested too deep to read"
 msgstr "laDlu'meH tlhoy Saw' qoDDaq qoD"
 
 #. A file with one notification, in the window Import: why the file was refused. {names} are words of the template language (topic, destinations, skip, send), not translated.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.tmpl.sets"
 msgid "{names} can't be set by a notification from a file"
-msgstr ""
+msgstr "teywI' QInvo' {names} choHlaHbe'lu'"
 
 #. A mistake in a notification's template, shown in the notification editor: the text a template gives.
 # Machine translated.
@@ -20799,9 +20801,18 @@ msgid "Not available on this printer: {name}."
 msgstr "chenmoHwI'vamDaq tu'lu'be': {name}."
 
 #. A line in the window Import, about the file of one notification: lines of its text that were not taken over. {names} are words of the template language (topic, destinations, skip, send), not translated.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.set.import.left_out"
 msgid "Left out: the lines that set {names}."
-msgstr ""
+msgstr "lel: {names} tlheghmey."
+
+#. In the notification editor, after Export: lines of the notification's text that aren't in the file. {names} are words of the template language (topic, destinations), not translated.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.export.left_out"
+msgid "Left out of the file: the lines that set {names}."
+msgstr "teywI'Daq tu'lu'be'bogh tlheghmey: {names}."
 
 #. A line in the window Import, about the file of one notification: values in its text, such as mmu.count.
 # Machine translated.
