@@ -18,6 +18,7 @@ from a plain request.
 - **To load a notification file,** press **Restore / Import…** under
   **Pushraker › General**. The same button restores a backup. You can
   also press **Import…** on the printer's **Custom notifications** tab.
+  Unsaved changes on the page stay as they are.
 
 Importing checks the file the same way saving a notification does, and
 the import window says what in the file doesn't fit your printer.

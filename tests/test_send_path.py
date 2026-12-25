@@ -381,8 +381,9 @@ async def test_repeat_do_not_disturb():
         if mixed:
             dests["Chat"] = Svc(log, "discord")
         server, c = mk(["paused", "resumed"], dests)
-        c.settings["destinations"][0]["do_not_disturb"] = \
-            "daily 22:00-07:00 faults"
+        c.settings["do_not_disturb"] = [
+            "daily 22:00-07:00 faults to="
+            + c.settings["destinations"][0]["id"]]
         c.settings["templates"] = {"paused": {"remind": 30}}
         c._remind_every = lambda key, c=c: \
             pn.PushNotifications._remind_every(c, key) / k
@@ -493,8 +494,8 @@ async def test_maintenance_do_not_disturb():
     log = []
     server, c = mk(["maintenance"], {"Phone": Svc(log, "ntfy"),
                                      "Chat": Svc(log, "discord")})
-    c.settings["destinations"][0]["do_not_disturb"] = \
-        "daily 22:00-07:00 off"
+    c.settings["do_not_disturb"] = [
+        "daily 22:00-07:00 off to=" + c.settings["destinations"][0]["id"]]
     now = [datetime.datetime(2026, 12, 25, 23, 0)]
     c._dnd_at = lambda ev=None: now[0]
     item = {"id": "belts", "name": "Belts", "every": 1}
@@ -522,8 +523,7 @@ async def test_maintenance_do_not_disturb():
     # Held back everywhere: said once, sent once in the morning
     log.clear()
     c.history.clear()
-    c.settings["destinations"][1]["do_not_disturb"] = \
-        "daily 22:00-07:00 off"
+    c.settings["do_not_disturb"] = ["daily 22:00-07:00 off"]
     c._maint.done("belts")
     c._maint.total += 2 * 3600
     now[0] = datetime.datetime(2026, 12, 26, 23, 0)
@@ -561,8 +561,9 @@ async def test_timelapse():
                                  repeat="job_pause")]
     edits = []
 
-    async def edit(rec, picture=True, paused=None):
-        edits.append(paused)
+    async def edit(rec, picture=True, paused=None, pictured=False):
+        if not pictured:        # (the picture, after the text)
+            edits.append(paused)
     c._onemsg_update = edit
     c.rows["progress_live"] = c.rows["paused"]
     await tp.start_job(server)
@@ -1206,9 +1207,9 @@ async def test_saved_while_retried():
         c._on_printer = True
         dest = dict(
             st.new_destination("ntfy", "n"), name="Phone",
-            server="https://ntfy.example.com", do_not_disturb="mon,tue,"
-            "wed,thu,fri,sat,sun 00:00-24:00 lower")
+            server="https://ntfy.example.com")
         body = {
+            "do_not_disturb": ["daily 00:00-24:00 lower"],
             "enabled": True, "printer_url": "http://u1.home",
             "destinations": [dest], "dest_channels": {"n": "one"},
             "rows": {"error": {"enabled": True, "priority": "max",
@@ -1381,9 +1382,9 @@ async def test_pushraker_error_sent():
             "high", "default")}
     s = st.defaults("U1")
     s["destinations"] = [dict(
-        st.new_destination("ntfy", n.lower()), name=n,
-        do_not_disturb="mon,tue,wed,thu,fri,sat,sun 00:00-24:00 lower")
+        st.new_destination("ntfy", n.lower()), name=n)
         for n in ("Phone", "Tablet")]
+    s["do_not_disturb"] = ["daily 00:00-24:00 lower"]
     s["rows"][pn.ERROR_ROW]["priority"] = "high"
     c.settings = s
     out, held = c._quieted(pn.ERROR_ROW, [tablet], [tablet], None, "", None,

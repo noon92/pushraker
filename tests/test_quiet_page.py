@@ -3,8 +3,7 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""In a real browser (as tests/test_settings_page.py): a destination's Do
-not disturb, the notifications a new destination starts with, and "No
+"""In a real browser (as tests/test_settings_page.py): the notifications a new destination starts with, and "No
 notifications chosen." above the buttons.
 
   python3 tests/test_quiet_page.py [folder for pictures]
@@ -32,13 +31,15 @@ def shot(pg, name, sel=""):
             path=os.path.join(SHOTS, f"show-{name}.png"))
 
 
-def opened(b, url, width=1280, height=900):
+def opened(b, url, width=1280, height=900, before=None):
     pg = b.new_page(viewport={"width": width, "height": height})
     pg.errors = []
     pg.on("pageerror", lambda e: pg.errors.append((e.stack or str(e))[:400]))
     # (nothing leaves this computer)
     pg.route(lambda u: "127.0.0.1" not in u and not u.startswith(
         ("data:", "blob:")), lambda r: r.abort())
+    if before:
+        before(pg)
     pg.goto(url)
     pg.wait_for_timeout(2500)
     if pg.locator("[data-a=agree]").count():
@@ -121,11 +122,6 @@ def goes(pg, pid, did):
                   and not m["id"].startswith("pushraker"))
 
 
-def rules(pg, name="Tablet", pid=""):
-    return {d["name"]: d["do_not_disturb"] for d in pg.evaluate(
-        CONFIG, pid)["destinations"]}.get(name)
-
-
 def test_new_destination(url, p):
     print("A new destination starts with the notifications that are on "
           "by default")
@@ -195,132 +191,72 @@ def test_new_destination(url, p):
         b.close()
 
 
-def test_do_not_disturb(url, p):
-    print("Do not disturb, on a destination's tab")
+def test_types_and_banner(url, p):
+    print("The Type list, a type's limit, the banner about macros, a "
+          "custom notification's Delete")
     b = browser(p)
     try:
-        pg = opened(b, url)
-        open_dest(pg, "Tablet")
-        check("its section is on the destination's tab, with nothing in "
-              "it to start", pg.locator("#dn-wrap").is_visible()
-              and pg.locator(".dn-rule").count() == 0)
-        pg.click("#dn-add")
-        pg.wait_for_timeout(200)
-        one = pg.locator(".dn-rule").nth(0)
-        check("+ Add times: every day, 22:00 to 07:00 the next day, the "
-              "priority lowered",
-              one.locator(".dn-day.on").count() == 7
-              and one.locator(".dn-from").input_value() == "22:00"
-              and one.locator(".dn-to").input_value() == "07:00"
-              and pg.inner_text(".dn-next") == "the next day"
-              and [one.locator(f"[data-what={w}]").is_checked()
-                   for w in ("lower", "faults", "off")]
-              == [True, False, False])
-        for day in ("sat", "sun"):
-            one.locator(f"[data-day={day}]").click()
-        one.locator("[data-what=faults]").check()
-        pg.click("#dn-add")
-        two = pg.locator(".dn-rule").nth(1)
-        for day in ("mon", "tue", "wed", "thu", "fri", "sun"):
-            two.locator(f"[data-day={day}]").click()
-        two.locator(".dn-all").check()
-        two.locator("[data-what=off]").check()
-        pg.wait_for_timeout(200)
-        check("All day: no times to fill in",
-              not two.locator(".dn-from").is_visible())
-        check("Disable \"Tablet\" unticks and greys the other two",
-              two.inner_text().strip().endswith('Disable "Tablet"')
-              and [two.locator(f"[data-what={w}]").is_checked()
-                   for w in ("lower", "faults", "off")]
-              == [False, False, True]
-              and [two.locator(f"[data-what={w}]").is_disabled()
-                   for w in ("lower", "faults", "off")]
-              == [True, True, False], two.inner_text())
-        two.locator("[data-what=off]").uncheck()
-        check("...unticked: what was ticked before it is again, and both "
-              "can be changed",
-              not two.locator("[data-what=lower]").is_disabled()
-              and not two.locator("[data-what=faults]").is_disabled()
-              and two.locator("[data-what=lower]").is_checked())
-        two.locator("[data-what=off]").check()
-        pg.fill("#ds-name", "Tab")
-        pg.wait_for_timeout(200)
-        check("the destination renamed: its name in the box at once",
-              'Disable "Tab"' in two.inner_text(), two.inner_text())
-        pg.fill("#ds-name", "Tablet")
-        check("the times in red above the buttons as a change to save",
-              pg.locator("#pr-unsaved").is_visible())
-        pg.locator("#dn-wrap").scroll_into_view_if_needed()
-        shot(pg, "do-not-disturb-1280")
-        shot(pg, "do-not-disturb-section-1280", "#dn-wrap")
-        said = save(pg)
-        want = "mon,tue,wed,thu,fri 22:00-07:00 lower,faults; " \
-               "sat 00:00-24:00 off"
-        check("saved with the destination: silent at night, off on "
-              "Saturday", rules(pg) == want and rules(pg, "Phone") == "",
-              (rules(pg), said))
-        pg.reload()
-        pg.wait_for_timeout(2500)
-        open_dest(pg, "Tablet")
-        two = pg.locator(".dn-rule").nth(1)
-        check("the page opened again shows them",
-              pg.locator(".dn-rule").count() == 2
-              and two.locator(".dn-all").is_checked()
-              and two.locator(".dn-day.on").count() == 1
-              and two.locator("[data-what=off]").is_checked()
-              and pg.locator(".dn-rule").nth(0).locator(".dn-to")
-              .input_value() == "07:00"
-              and not pg.locator("#pr-unsaved").is_visible())
-        # A phone
-        pg.set_viewport_size({"width": 360, "height": 740})
-        pg.wait_for_timeout(400)
-        pg.locator("#dn-wrap").scroll_into_view_if_needed()
-        wide = pg.evaluate("[document.documentElement.scrollWidth, "
-                           "innerWidth, ...[...document.querySelectorAll("
-                           "'#dn-wrap *')].filter(n => n.checkVisibility())"
-                           ".map(n => Math.round("
-                           "n.getBoundingClientRect().right))]")
-        check("at 360 px nothing of it is cut off or wider than the page",
-              wide[0] <= wide[1] and max(wide[2:]) <= wide[1], wide[:2])
-        shot(pg, "do-not-disturb-360")
-        shot(pg, "do-not-disturb-section-360", "#dn-wrap")
-        pg.set_viewport_size({"width": 1280, "height": 900})
+        seen = {"macros": [{"id": "", "name": "u1-martha", "current": 2,
+                            "latest": 3}]}
+        pg = opened(b, url, 1200, before=lambda q: q.route(
+            "**/server/pushraker/extensions", lambda r: _with(r, seen)))
+        text = pg.inner_text("#px-banner")
+        check("the banner names the printer, then Macros v3",
+              "⬆️ u1-martha: Macros v3 is available. Show macros" in text
+              and pg.locator("#px-banner-text b").first.inner_text()
+              == "u1-martha: Macros v3", text)
+        shot(pg, "banner-macros-1200", "#px-banner")
+        pg.evaluate("document.querySelector('#ds-body .ds-add').click()")
         pg.wait_for_timeout(300)
-        # Send Test: goes through, and says so. (An address nothing
-        # answers at: the send fails at once, the line is there)
-        one = pg.locator(".dn-rule").nth(0)
-        for day in ("sat", "sun"):
-            one.locator(f"[data-day={day}]").click()
-        one.locator(".dn-all").check()
-        one.locator("[data-what=lower]").uncheck()
-        pg.click("#ds-test")
-        pg.wait_for_timeout(5000)
-        said = pg.inner_text("#pr-console")
-        check("Send Test, Do not disturb applying now (unsaved): sent all "
-              "the same, and the window says so",
-              "Do not disturb applies to Tablet now (" in said
-              and "only faults and errors" in said
-              and "The test is sent anyway." in said
-              and "Sending to Tablet" in said, said)
-        shot(pg, "send-test-1280")
-        pg.click("#pr-run-close")
-        pg.wait_for_timeout(400)
-        pg.locator(".dn-rule").nth(1).locator(".dn-x").click()
-        pg.locator(".dn-rule").nth(0).locator(".dn-x").click()
-        pg.wait_for_timeout(200)
-        check("✕ removes the times", pg.locator(".dn-rule").count() == 0)
-        pg.click("#pr-close")
-        pg.wait_for_timeout(300)
-        if pg.locator("#pr-discard-yes").is_visible():
-            pg.wait_for_timeout(3400)
-            pg.click("#pr-discard-yes")
-            pg.wait_for_timeout(900)
-        open_dest(pg, "Tablet")
-        check("Discard changes brings back what is saved",
-              pg.locator(".dn-rule").count() == 2 and rules(pg) == want)
+        groups = pg.evaluate(
+            "[...document.querySelectorAll('#ds-type optgroup')].map(g => "
+            "[g.label, [...g.children].map(o => o.textContent)])")
+        check("two groups, each by name, Other last", groups == [
+            ["Popular", ["Discord (direct message)",
+                         "Discord (server channel)", "Email",
+                         "Home Assistant", "ntfy", "Telegram", "Webhook"]],
+            ["More", ["Bark", "Gotify", "Matrix", "Mattermost",
+                      "Pushbullet", "Pushover", "Rocket.Chat", "Signal",
+                      "Slack", "Other (Apprise address)"]]], groups)
+        gap = """() => { const w = document.querySelector(
+            '#nt-provider-hint .nt-public');
+            return w && w.checkVisibility() ? [w.textContent,
+            w.getBoundingClientRect().top - document.querySelector('#ds-type')
+            .getBoundingClientRect().bottom] : null; }"""
+        got = {}
+        for kind in ("pushbullet", "gotify", "bark", "matrix", "apprise",
+                     "email", "webhook", "ntfy"):
+            pg.select_option("#ds-type", kind)
+            pg.wait_for_timeout(150)
+            got[kind] = pg.evaluate(gap)
+        check("Pushbullet's limit",
+              (got["pushbullet"] or [""])[0]
+              == "Free accounts: up to 500 notifications per month.", got)
+        check("each limit right under the drop-down, and only where there "
+              "is one", all(got[k] and 0 <= got[k][1] <= 8 for k in (
+                  "pushbullet", "gotify", "bark", "matrix", "apprise"))
+              and not any(got[k] for k in ("email", "webhook", "ntfy")), got)
+        colours = pg.evaluate("""['pr-data-delete', 'pr-data-reset',
+            'nx-send', 'pr-data-cancel'].map(i => { const n =
+            document.getElementById(i), was = n.style.display;
+            n.style.display = ''; const c = getComputedStyle(n);
+            const out = c.backgroundColor + c.color; n.style.display = was;
+            return out; })""")
+        check("Delete has the colour of the buttons beside it",
+              len(set(colours)) == 1, colours)
         check("no script error", not pg.errors, pg.errors)
     finally:
         b.close()
+
+
+def _with(route, more):
+    """The printer's own answer, with this in it."""
+    import json
+    r = route.fetch()
+    data = r.json()
+    data["result"].update(more)
+    route.fulfill(status=200, content_type="application/json",
+                  body=json.dumps(data))
 
 
 def test_none_chosen(url, p):
@@ -520,9 +456,9 @@ def main():
                 return
             # (in this order: each goes on from what the one before saved)
             test_new_destination(url, p)
-            test_do_not_disturb(url, p)
             test_none_chosen(url, p)
             test_history(url, p)
+            test_types_and_banner(url, p)
             test_two_printers(p)
     finally:
         if srv:

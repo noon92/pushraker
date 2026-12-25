@@ -95,7 +95,7 @@ def test_custom_destinations(b, url, errors):
 def test_do_nothing_times(b, url, errors):
     print("Do not disturb: a set of times that does nothing")
     pg = V.page(b, url, errors)
-    add_dest(pg, "ntfy", "Phone")
+    pg.evaluate("document.querySelector(\"[data-tab='dnd']\").click()")
     pg.click("#dn-add")
     box = {w: pg.locator(f"#dn-rules [data-what={w}]")
            for w in ("lower", "faults", "off")}
@@ -106,7 +106,7 @@ def test_do_nothing_times(b, url, errors):
         return [w for w in box if box[w].is_checked()]
     box["off"].check()
     box["off"].uncheck()
-    check("Disable ticked and unticked: the priority is lowered again",
+    check("Send nothing ticked and unticked: the priority is lowered again",
           ticked() == ["lower"], ticked())
     box["faults"].check()
     box["lower"].uncheck()
@@ -114,13 +114,14 @@ def test_do_nothing_times(b, url, errors):
     box["off"].uncheck()
     check("...or what was ticked before it", ticked() == ["faults"], ticked())
     box["faults"].uncheck()
-    check("nothing ticked: said", pg.evaluate(says) == "Nothing chosen",
+    check("nothing ticked: said", pg.evaluate(says) == "Does nothing: none "
+          "of the three boxes is ticked",
           pg.evaluate(says))
     shot(pg, "idea1-nothing-chosen", ".dn-rule")
     box["lower"].check()
     for day in pg.locator("#dn-rules .dn-day").all():
         day.click()
-    check("no day: said", pg.evaluate(says) == "No day chosen",
+    check("no day: said", pg.evaluate(says) == "Does nothing: no day chosen",
           pg.evaluate(says))
     shot(pg, "idea2-no-day", ".dn-rule")
     pg.locator("#dn-rules .dn-day").first.click()

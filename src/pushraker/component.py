@@ -213,11 +213,11 @@ ROW_IDS = (
 )
 # Progress as one message that is updated (_onemsg_*): a row of its own, for
 # the destinations that can. Its own steady pace, in seconds: a fortieth of
-# what the services allow, and one camera picture each time. Where the light
-# goes on for a picture, a new one only every LIVE_LIT
+# what the services allow, and a new camera picture each time. A camera that
+# takes longer than LIVE_PICTURE: the text goes without it
 LIVE_ROW = "progress_live"
 LIVE_EVERY = 300.
-LIVE_LIT = 1800.
+LIVE_PICTURE = 60.
 LIVE_ENDS = ("complete", "cancelled", "error")
 # The end state that didn't get through: again after these seconds
 LIVE_END_RETRY = (60., 300., 1800., 7200.)
@@ -2022,6 +2022,8 @@ class PushNotifications:
                          self._ep_updates_check),
                         ("history", ["GET", "POST"], self._ep_history),
                         ("universal", ["POST"], self._ep_universal),
+                        ("do_not_disturb", ["GET", "POST"],
+                         self._ep_do_not_disturb),
                         ("mute", ["GET", "POST"], self._ep_mute),
                         ("resources", ["GET"], self._ep_resources)):
                     try:
@@ -2641,14 +2643,14 @@ class PushNotifications:
         # Each notification's last send, for its "at most one every"
         self._last_sent: Dict[str, float] = {}
         # Progress as one message that is updated: each print's record, when
-        # the next update is due, when the next picture that needs the light
-        # is, the places that asked to wait, those a failure was said of
+        # the next update is due, the places that asked to wait, those a failure was said of
         self._onemsgs: List[Dict[str, Any]] = []
         self._onemsg_read = False
         self._onemsg_saved: Optional[str] = None
         self._onemsg_file: Optional[asyncio.Lock] = None
         self._onemsg_due = 0.
-        self._onemsg_lit = 0.
+        # Its camera picture being taken
+        self._onemsg_shot: Optional["asyncio.Task[Optional[str]]"] = None
         self._onemsg_wait: Dict[str, float] = {}
         self._onemsg_failed: Set[str] = set()
         self._bed_watching = False
@@ -3211,6 +3213,8 @@ class PushNotifications:
     # Pushraker's, not a printer's: the host keeps them (universal() gives
     # them, None before they're first set) and sets them (set_universal)
     universal: Any = None
+    # Standalone: {each printer's id: the time where it is}
+    dnd_zones: Any = None
     set_universal: Any = None
     # Standalone: the first printer added's topics and recipients (a reset)
     first_channels: Any = None
@@ -3295,6 +3299,45 @@ class PushNotifications:
         else:
             await self.take_universal(u)
         return {"ok": True}
+
+    async def _ep_do_not_disturb(self, web_request: Any) -> Dict[str, Any]:
+        """Pushraker › Do not disturb: {"times": its list}, for the whole
+        of Pushraker (standalone: kept with the destinations every printer
+        shares). From a backup, with "dests" and "printers": {an id there:
+        the one here}. GET: what it applies to at this moment (the moons in
+        the page's menu)."""
+        assert self.store is not None
+        await self._refresh()
+        if web_request.get_action() == "GET":
+            s = self.settings or {}
+            zones = self.dnd_zones() if self.dnd_zones is not None \
+                else {self._dnd_who(""): self._local_now()}
+            return dict(cfgmod.dnd_active(
+                s.get(cfgmod.DND_KEY),
+                [d["id"] for d in s.get("destinations") or []], zones),
+                second=int(time.time()) % 60)
+        data = web_request.get_args()
+        times = data.get("times")
+        if not isinstance(times, list):
+            raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
+        if "dests" in data or "printers" in data:
+            times = cfgmod.dnd_moved(times, data.get("dests"),
+                                     data.get("printers"))
+        try:
+            now = self._now()
+            now[cfgmod.DND_KEY] = cfgmod.dnd_only(
+                times, dests={d["id"] for d in now.get("destinations")
+                              or []})
+            self._put(now)
+        except OSError as e:
+            raise self.server.error(str(e), 503)
+        return {"times": now[cfgmod.DND_KEY]}
+
+    def _dnd_who(self, rid: str) -> str:
+        """Whose notification it is, for Do not disturb: this printer's or
+        Pushraker's own."""
+        return cfgmod.DND_OWN if rid in cfgmod.UNIVERSAL_ROWS \
+            else str(getattr(self, "printer_key", "printer"))
 
     def plugin_links(self) -> Dict[str, Dict[str, str]]:
         """Each plugin's web page on this printer that has one (its
@@ -3609,17 +3652,14 @@ class PushNotifications:
         if not out["meta"].get("stored_error"):
             # A Do not disturb rule typed into the file that can't be read
             # does nothing: said, not only left out
-            for d in (self.settings or {}).get("destinations") or []:
-                bad = cfgmod.dnd_unread(d.get(cfgmod.DND_KEY))
-                if bad:
-                    why = i18n.t("srv.set.dnd.unread", name=d.get("name")
-                                 or i18n.t("srv.set.dest.unnamed"),
-                                 rule="; ".join(bad))
-                    out["meta"]["stored_error"] = why
-                    out["meta"]["stored_problem"] = {
-                        "message": why, "alone": True, "told": True}
-                    out["meta"]["sending"] = "repaired"
-                    break
+            bad = cfgmod.dnd_unread((self.settings or {}).get(
+                cfgmod.DND_KEY))
+            if bad:
+                why = i18n.t("srv.set.dnd.unread", rule="; ".join(bad))
+                out["meta"]["stored_error"] = why
+                out["meta"]["stored_problem"] = {
+                    "message": why, "alone": True, "told": True}
+                out["meta"]["sending"] = "repaired"
         damage = self.store.damage()
         if damage and not out["meta"].get("stored_error"):
             why = i18n.t("srv.cmp.damaged.page.last"
@@ -4048,13 +4088,14 @@ class PushNotifications:
                     if parts else None}
                 if args.get("destinations"):
                     out["destinations"] = cfgmod.backup_destinations(s)
+                    out[cfgmod.DND_KEY] = s.get(cfgmod.DND_KEY) or []
                 return out
             if how == "bundle":
                 printers = args.get("printers") or []
                 data = cfgmod.backup_file(
                     printers, args.get("destinations"), __version__,
                     now.isoformat(timespec="seconds"),
-                    args.get("pushraker"))
+                    args.get("pushraker"), args.get(cfgmod.DND_KEY))
                 name = cfgmod.backup_file_name(printers,
                                                now.strftime("%Y-%m-%d"))
                 via = str(args.get("via") or "download")
@@ -4148,8 +4189,10 @@ class PushNotifications:
                 raise self.server.error(str(e), 400)
             if self.store.shared is not None and "destinations" in keys:
                 # Standalone: every printer's destinations, not this one's
-                out["destinations"] = s.get("destinations") or []
-                keys = [k for k in keys if k != "destinations"]
+                for k in ("destinations", cfgmod.DND_KEY):
+                    out[k] = s.get(k) or []
+                keys = [k for k in keys
+                        if k not in ("destinations", cfgmod.DND_KEY)]
             view = cfgmod.public_view(self._in_use(out), self.env,
                                       self._busy(), __version__)
             view["meta"]["sending"] = (await self._view())["meta"]["sending"]
@@ -6316,17 +6359,19 @@ class PushNotifications:
             raise cfgmod.ConfigError(i18n.t("srv.cmp.test.no_dest"))
         # A test always goes through: where Do not disturb would hold a
         # notification back or lower it at this moment, the window says so
-        words = {"lower": i18n.t("srv.cmp.test.dnd.lower"),
-                 "faults": i18n.t("srv.cmp.test.dnd.faults"),
+        words = {"faults": i18n.t("srv.cmp.test.dnd.faults"),
                  "off": i18n.t("srv.cmp.test.dnd.off")}
         for d in s.get("destinations") or []:
-            now = cfgmod.dnd_now(d.get(cfgmod.DND_KEY), self._local_now()) \
+            now = cfgmod.dnd_now(s.get(cfgmod.DND_KEY), self._local_now(),
+                                 d["id"], self._dnd_who("")) \
                 if any(d.get("name") == n for n, _ in who) else {}
             if now:
                 lines.append(i18n.t(
                     "srv.cmp.test.dnd", destination=d["name"],
-                    what=", ".join(words[w] for w in cfgmod.DND_WHAT
-                                   if now.get(w))))
+                    what=", ".join(
+                        i18n.t("srv.cmp.test.dnd.lower", steps=now[w])
+                        if w == "lower" else words[w]
+                        for w in cfgmod.DND_WHAT if now.get(w))))
         cam = cfgmod.camera(s, env)
         path = None
         problem: Optional[str] = None     # the camera's line (error, age)
@@ -9876,13 +9921,13 @@ class PushNotifications:
         at the moment it happened: ("", "") nothing; ("off", "") or
         ("faults", ""): not sent; ("lower", <priority>): sent at that
         priority. prio: the one its template set."""
-        rules = next((x.get(cfgmod.DND_KEY)
-                      for x in (self.settings or {}).get("destinations")
-                      or [] if x.get("name") == d.name), "") \
-            if d.name else ""
-        if not rules:
+        s = self.settings or {}
+        ident = next((x["id"] for x in s.get("destinations") or []
+                      if x.get("name") == d.name), "") if d.name else ""
+        if not ident or not s.get(cfgmod.DND_KEY):
             return "", ""
-        now = cfgmod.dnd_now(rules, self._dnd_at(event))
+        now = cfgmod.dnd_now(s[cfgmod.DND_KEY], self._dnd_at(event), ident,
+                             self._dnd_who(rid))
         if now.get("off"):
             return "off", ""
         prio = prio or self._row_priority(rid)
@@ -9895,7 +9940,7 @@ class PushNotifications:
                 return "faults", ""
         if now.get("lower") and prio:
             low = cfgmod.dnd_lowered("email" if d.email else d.channel,
-                                     prio)
+                                     prio, now["lower"])
             if low != prio:
                 return "lower", low
         return "", ""
@@ -9938,7 +9983,7 @@ class PushNotifications:
     @staticmethod
     def _dnd_log(rid: str, d: Destination, what: str) -> None:
         logging.info("[pushraker] %s: not sent to %s, Do not disturb (%s)",
-                     rid, d.name or d.channel, "disabled" if what == "off"
+                     rid, d.name or d.channel, "nothing is sent" if what == "off"
                      else "only faults and errors")
 
     def _quieted(self, rid: str, own: List[Destination],
@@ -9980,7 +10025,7 @@ class PushNotifications:
                 "ok": False, "held": what, "tries": 0,
                 "cause": "Do not disturb", "at": time.time(), "log": [[
                     time.time(), "Not sent: Do not disturb ("
-                    + ("destination disabled" if what == "off"
+                    + ("nothing is sent" if what == "off"
                        else "only faults and errors") + ")"]]})
 
     # ---- repeated until dealt with ---------------------------------------
@@ -11473,18 +11518,30 @@ class PushNotifications:
                     int(info.get("current_layer") or 0) >= 1
                     or self._progress() >= .01):
                 return
+        self._onemsg_pace()
+        self._spawn(self._onemsg_update(rec))
+
+    def _onemsg_pace(self) -> None:
+        """When the next one is due, however long this one takes."""
         try:
             limit = int(self._template("progress").get("limit") or 0)
         except (TypeError, ValueError):
             limit = 0
         self._onemsg_due = time.monotonic() + max(LIVE_EVERY, limit * 60.)
-        self._spawn(self._onemsg_update(rec))
 
     def _onemsg_changed(self, paused: bool) -> None:
-        """Paused or resumed: said at once (the text only)."""
+        """Paused or resumed: said at once, the picture as soon as there
+        is one."""
         rec = self._onemsg_now()
-        if rec is not None and rec["sent"] and LIVE_ROW in self.rows:
-            self._spawn(self._onemsg_update(rec, False, paused))
+        if rec is None or not rec["sent"] or LIVE_ROW not in self.rows:
+            return
+        self._onemsg_pace()
+        rec["paused"] = paused
+        self._spawn(self._onemsg_said(rec, paused))
+
+    async def _onemsg_said(self, rec: Dict[str, Any], paused: bool) -> None:
+        await self._onemsg_update(rec, False, paused)
+        await self._onemsg_update(rec, pictured=True)
 
     def _onemsg_lock(self, rec: Dict[str, Any]) -> asyncio.Lock:
         """One update of a message at a time, in their order."""
@@ -11494,15 +11551,34 @@ class PushNotifications:
         return lock
 
     async def _onemsg_update(self, rec: Dict[str, Any],
-                           picture: bool = True,
-                           paused: Optional[bool] = None) -> None:
-        """paused: what the printer just said (None: its state)."""
-        lock = self._onemsg_lock(rec)
-        if picture and lock.locked():
+                             picture: bool = True,
+                             paused: Optional[bool] = None,
+                             pictured: bool = False) -> None:
+        """paused: what the printer just said (None: its state). pictured:
+        only if there is a picture (the text has been sent)."""
+        if picture and rec.get("busy"):
             return              # (one is on its way still)
-        async with lock:
-            if not rec["end"] and not self._closed:
-                await self._onemsg_update_run(rec, picture, paused)
+        path, why, mine = None, "", False
+        try:
+            if picture:
+                # Before its turn, and before its text is made: a camera
+                # holds up neither a pause nor the end, and the message
+                # says the progress at the moment it is sent
+                rec["busy"] = True
+                path, why, mine = await self._onemsg_picture(rec)
+                if pictured and not path:
+                    return
+            async with self._onemsg_lock(rec):
+                if pictured:
+                    # (the printer's state may not say it yet)
+                    paused = rec.get("paused")
+                if not rec["end"] and not self._closed:
+                    await self._onemsg_update_run(rec, path, why, paused)
+        finally:
+            if picture:
+                rec["busy"] = False
+            if mine:
+                self._drop_picture(path)
 
     def _onemsg_places(self, dests: List[Destination]
                      ) -> List[Tuple[Destination, progressmsg.Address, str]]:
@@ -11515,13 +11591,14 @@ class PushNotifications:
                 out.setdefault(k, (d, a, k))
         return list(out.values())
 
-    async def _onemsg_update_run(self, rec: Dict[str, Any], picture: bool,
-                               paused: Optional[bool]) -> None:
+    async def _onemsg_update_run(self, rec: Dict[str, Any],
+                                 path: Optional[str], why: Any,
+                                 paused: Optional[bool]) -> None:
         await self._language_follow()
         row = self.rows.get(LIVE_ROW)
         if row is None:
             return
-        image, dests = row
+        _image, dests = row
         now = time.time()
         pct = int(self._progress() * 100.)
         event: Dict[str, Any] = {"progress": pct, "_at": now}
@@ -11558,89 +11635,118 @@ class PushNotifications:
         if sets.get("priority") or topic or mute or btns is not None:
             dests = self._at_priority(LIVE_ROW, dests, sets.get("priority"),
                                       topic, None, btns, mute)
-        # Do not disturb and Mute this print: a message isn't begun then (it
-        # is once that is over); one that is there goes on, without a sound
-        dests, quiet = self._quieted(LIVE_ROW, row[1], dests,
+        places = self._onemsg_open(rec, dests, sets, topic, btns, event)
+        if not places:
+            return
+        first = any(p[2] not in rec["sent"] for p in places)
+        report: List[Dict[str, Any]] = []
+        hist = None
+        # (the print ended, or another began, while this was made: it
+        # would say the new one's progress)
+        if rec["end"] or rec is not self._onemsg_now():
+            return
+        if first:
+            hist = self.history.start(
+                LIVE_ROW, "progress", self._hist_label(
+                    LIVE_ROW, "progress"), title, body,
+                self._links(LIVE_ROW))
+
+        async def one(d: Destination, a: progressmsg.Address,
+                      k: str) -> None:
+            on = card if self._takes_card(d) else None
+            t, b = (ctitle, cbody) if on else (title, body)
+            b = with_camera_error(b, why)
+            await self._onemsg_send(rec, d, a, k, t, b, on, path, report,
+                                    hist)
+        await asyncio.gather(*(one(*p) for p in places))
+        self._console_report(report)
+        if report:
+            self._mark_sent(LIVE_ROW, now,
+                            all(r.get("ok") for r in report))
+        if hist is not None and hist.data["sends"]:
+            await self._hist_finish(hist)
+            rec["hist"] = hist
+        await self._onemsg_save()
+
+    def _onemsg_open(
+        self, rec: Dict[str, Any], dests: List[Destination],
+        sets: Dict[str, str], topic: str,
+        btns: Optional[List[Tuple[str, str, str]]], event: Dict[str, Any]
+    ) -> List[Tuple[Destination, progressmsg.Address, str]]:
+        """The places this update goes to. Do not disturb and Mute this
+        print: a message isn't begun then (it is once that is over); one
+        that is there goes on, without a sound."""
+        dests, quiet = self._quieted(LIVE_ROW, self.rows[LIVE_ROW][1], dests,
                                      sets.get("priority"), topic, None,
                                      btns, event)
         held = {id(dests[i]) for i in quiet}
         muted = self._muted("progress", event)
         keep = self._picked(dests, sets)
-        places = [p for p in self._onemsg_places(
+        return [p for p in self._onemsg_places(
             dests if keep is None else keep)
             if (p[2] in rec["sent"] or not (muted or id(p[0]) in held))
             and not (rec["sent"].get(p[2]) or {}).get("over")
             and time.monotonic() >= self._onemsg_wait.get(p[2], 0.)]
-        if not places:
-            return
-        first = any(p[2] not in rec["sent"] for p in places)
-        path, why, mine = await self._onemsg_picture(
-            rec, image, sets, first, picture and not paused)
-        report: List[Dict[str, Any]] = []
-        hist = None
-        try:
-            # (the print ended, or another began, while this was made: it
-            # would say the new one's progress)
-            if rec["end"] or rec is not self._onemsg_now():
-                return
-            if first:
-                hist = self.history.start(
-                    LIVE_ROW, "progress", self._hist_label(
-                        LIVE_ROW, "progress"), title, body,
-                    self._links(LIVE_ROW))
 
-            async def one(d: Destination, a: progressmsg.Address,
-                          k: str) -> None:
-                on = card if self._takes_card(d) else None
-                t, b = (ctitle, cbody) if on else (title, body)
-                b = with_camera_error(b, why)
-                await self._onemsg_send(rec, d, a, k, t, b, on, path, report,
-                                      hist)
-            await asyncio.gather(*(one(*p) for p in places))
-            self._console_report(report)
-            if report:
-                self._mark_sent(LIVE_ROW, now,
-                                all(r.get("ok") for r in report))
-            if hist is not None and hist.data["sends"]:
-                await self._hist_finish(hist)
-                rec["hist"] = hist
-        finally:
-            if mine:
-                self._drop_picture(path)
-        await self._onemsg_save()
-
-    async def _onemsg_picture(
-        self, rec: Dict[str, Any], image: str, sets: Dict[str, str],
-        first: bool, wanted: bool
-    ) -> Tuple[Optional[str], Any, bool]:
+    async def _onemsg_picture(self, rec: Dict[str, Any]
+                              ) -> Tuple[Optional[str], Any, bool]:
         """(the picture for this update or None, why the camera gave none,
-        whether the file is ours to remove). A new one with each update; where
-        the light goes on for it, only every LIVE_LIT; the print's render
-        once."""
+        whether the file is ours to remove). A new one with each update;
+        the print's render once."""
+        row = self.rows.get(LIVE_ROW)
+        if row is None:
+            return None, "", False
+        image, dests = row
+        pct = int(self._progress() * 100.)
+        event: Dict[str, Any] = {"progress": pct, "_at": time.time()}
+        # (which picture, and to whom, is up to the template too)
+        _title, _body, sets = await self._compose(
+            "progress", self._title("progress", pct=pct),
+            self._lines(shown(rec["file"]), self._time_left()), event)
+        topic = sets.get("topic") or \
+            self._template("progress").get("topic") or ""
+        if topic:
+            dests = self._at_priority(LIVE_ROW, dests, None, topic)
+        places = self._onemsg_open(rec, dests, sets, topic, None, event)
+        if not places:
+            return None, "", False
+        first = any(p[2] not in rec["sent"] for p in places)
         if sets.get("image") and IMAGE_SET[sets["image"]] != "spool":
             image = IMAGE_SET[sets["image"]]
         if image == "render":
             return (await self.eventloop.run_in_thread(
                 self._thumbnail, rec["file"]) if first else None), "", False
-        if image != "snapshot" or not (first or wanted):
+        if image != "snapshot":
             return None, "", False
         url = str(((self.env.cameras or {}).get(sets["camera"]) or {})
                   .get("snapshot") or "") \
             if sets.get("camera") and self.env else ""
         url = url or self.snapshot_urls.get("progress") or \
             self.snapshot_url or ""
-        if not first and time.monotonic() < self._onemsg_lit and \
-                self._light_wanted() and await self._own_picture(url):
-            return None, "", False
-        self._onemsg_lit = time.monotonic() + LIVE_LIT
-        got = await self._fetch_snapshot(quiet=not first, key="progress",
-                                         url=url or None)
+        got: Optional[str] = None
+        if self._onemsg_shot is None or self._onemsg_shot.done():
+            # (one that is still being taken: no second one beside it)
+            shot = self._onemsg_shot = self._spawn(self._fetch_snapshot(
+                quiet=not first, key="progress", url=url or None))
+            await asyncio.wait({shot}, timeout=LIVE_PICTURE)
+            if shot.done():
+                got = shot.result()
+            else:
+                logging.info("[pushraker] progress message: no picture from "
+                             "the camera in %ds, sent without it",
+                             LIVE_PICTURE)
+                shot.add_done_callback(self._onemsg_late)
         if got:
             return got, got, True
         if not first:
             return None, "", False      # (the one that is there stays)
         return await self.eventloop.run_in_thread(
             self._thumbnail, rec["file"]), got, False
+
+    def _onemsg_late(self, shot: "asyncio.Task[Optional[str]]") -> None:
+        """A picture nobody waited for any more: its file removed."""
+        if not shot.cancelled() and shot.exception() is None:
+            self._drop_picture(shot.result())
 
     async def _onemsg_send(
         self, rec: Dict[str, Any], d: Destination, a: progressmsg.Address,

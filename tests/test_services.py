@@ -650,8 +650,17 @@ def t_settings():
     check("an ntfy destination's section is as it was",
           "service_" not in lines, lines)
     meta = st.public_view(st.defaults("U1"), ENV, False, "1")["meta"]
-    check("the page's list: the one for everything else last",
-          meta["dest_types"][-1]["type"] == "apprise")
+    check("the page's list: the popular ones, then the rest, each by name; "
+          "the one for everything else last",
+          [t["type"] for t in meta["dest_types"]] == [
+              "discord_dm", "discord", "email", "homeassistant", "ntfy",
+              "telegram", "webhook", "bark", "gotify", "matrix",
+              "mattermost", "pushbullet", "pushover", "rocketchat",
+              "signal", "slack", "apprise"]
+          and [t["popular"] for t in meta["dest_types"]]
+          == [True] * 7 + [False] * 10
+          and {t["type"] for t in meta["dest_types"]} == set(st.DEST_TYPES),
+          meta["dest_types"])
     check("the page has a form for each",
           set(meta["services"]) == set(services.TYPES) | {"apprise"})
 

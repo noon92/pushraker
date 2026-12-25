@@ -674,6 +674,9 @@ class Host:
         p.component.universal = lambda: self.conf.get("universal")
         p.component.set_universal = self.set_universal
         p.component.first_channels = self.first_channels
+        p.component.dnd_zones = lambda: {
+            q.id: q.component._local_now()
+            for q in self.printers.values()}
         # Plugins turned off for this printer (Plugins › Settings)
         p.component.plugins_off = lambda pid=p.id: (
             self.conf.get("plugins_off") or {}).get(pid) or ()
@@ -899,6 +902,11 @@ class Host:
         await asyncio.get_event_loop().run_in_executor(
             lowprio.POOL, extensions.REGISTRY.hardware_new, pid, None)
         # (a printer added later under this name gets the same id)
+        try:
+            cfgmod.DestinationStore(self.data_dir).printer_gone(pid)
+        except OSError as e:
+            log.warning("[pushraker] Do not disturb still lists %s: %s",
+                        pid, e)
         await asyncio.get_event_loop().run_in_executor(
             lowprio.POOL, macros.forget, pid)
         folder = os.path.join(self.data_dir, "printers", pid)

@@ -50,16 +50,16 @@ def free_port():
     return port
 
 
-def browser(p):
+def browser(p, *more, **kw):
     """Chrome or Chromium: Playwright's own, else one installed here."""
     try:
-        return p.chromium.launch(args=["--no-sandbox"])
+        return p.chromium.launch(args=["--no-sandbox", *more], **kw)
     except Exception:
         for name in ("google-chrome", "chromium", "chromium-browser"):
             path = shutil.which(name)
             if path:
                 return p.chromium.launch(executable_path=path,
-                                         args=["--no-sandbox"])
+                                         args=["--no-sandbox", *more], **kw)
         raise
 
 
