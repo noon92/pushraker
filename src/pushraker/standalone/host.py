@@ -47,6 +47,7 @@ from aiohttp import web
 
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
 from .. import debuglog, diagsend, i18n, livepage, old_defaults, resources
+from .. import door
 from . import tailscale
 from ..extensions import download_size, harness_line, is_connector
 from .. import settings as cfgmod
@@ -129,6 +130,8 @@ _body = macros._body
 # key) and the login page
 OPEN = re.compile(r"^/(login|p/[^/]+/server/pushraker/hook)$")
 HOOK = re.compile(r"^/p/[^/]+/server/pushraker/hook$")
+# The camera bridge's page and what it shows
+LIVE = re.compile(r"^/p/[^/]+/live(\.[a-z0-9]+)?$")
 # Where to go after logging in: this host's own pages only
 # (and the Diagnostics ready link's file, opened from a phone)
 NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+(/|/live)?|"
@@ -946,7 +949,7 @@ class Host:
     # -- the web server --
 
     def app(self) -> web.Application:
-        app = web.Application(middlewares=[self._auth],
+        app = web.Application(middlewares=[self._framing, self._auth],
                               client_max_size=20 * 1024 * 1024)
         r = app.router
         r.add_get("/", self.h_index)
@@ -1122,20 +1125,44 @@ class Host:
             await self.session.close()
 
     @web.middleware
+    async def _framing(self, request: web.Request, handler: Any) -> Any:
+        """Every answer says that only Pushraker's own pages may show it
+        in a frame (another site's page with the settings in a frame,
+        unseen, has the user's clicks land on them), and that it is of
+        the kind it says it is. Not the camera bridge's page and video:
+        nothing to press on them, and a dashboard may show them."""
+        try:
+            resp = await handler(request)
+        except web.HTTPException as e:
+            self._framed(request, e)
+            raise
+        self._framed(request, resp)
+        return resp
+
+    @staticmethod
+    def _framed(request: web.Request, resp: Any) -> None:
+        # (a video already being sent has its headers out)
+        if getattr(resp, "prepared", False):
+            return
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        if not LIVE.match(request.path):
+            resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+            resp.headers.setdefault("Content-Security-Policy",
+                                    "frame-ancestors 'self'")
+
+    @web.middleware
     async def _auth(self, request: web.Request, handler: Any) -> Any:
         hook = bool(HOOK.match(request.path))
         if not hook and not self.host_allowed(request.host or ""):
             return web.Response(status=421, text=i18n.t("srv.host.door.host"))
-        if request.method not in ("GET", "HEAD", "OPTIONS") and not hook:
-            # Another site's page posting here (CSRF): browsers say where
-            # a request comes from; programs (curl) send neither header
-            origin = request.headers.get("Origin")
-            site = request.headers.get("Sec-Fetch-Site", "")
-            # ("null": a page that hides where it's from, as a
-            # sandboxed frame on any site does; never one of ours)
-            if site == "cross-site" or (origin and (
-                    origin == "null" or origin.split("://", 1)[-1]
-                    != request.host)):
+        if request.method not in door.READS and not hook:
+            # Another site's page posting here (CSRF): Pushraker's own
+            # page sends its key; without it, browsers say where a
+            # request comes from, and programs (curl) aren't browsers
+            # (door.py)
+            if not door.has_key(request.headers.get(door.HEADER)) and \
+                    not door.has_key(request.query.get(door.ARG)) and \
+                    not door.from_here(request.headers, request.host):
                 return web.json_response({"error": {
                     "message": i18n.t("srv.host.door.site")}}, status=403)
         if OPEN.match(request.path) or self.authorised(request):
@@ -1172,13 +1199,14 @@ class Host:
             raise web.HTTPFound(f"/p/{first.id}/" + (
                 "?" + request.query_string if request.query_string else "")
                 + "#printers")
-        countdown = "<script>window.PUSHRAKER_COUNTDOWN=%d;</script></head>" \
-            % self.countdown()
+        countdown = "<script>window.PUSHRAKER_COUNTDOWN=%d;" \
+            "window.PUSHRAKER_KEY=%s;</script></head>" % (
+                self.countdown(), json.dumps(door.KEY))
 
         def page() -> str:
-            return i18n.localize(
+            return door.in_page(i18n.localize(
                 INDEX_HTML.replace("</head>", countdown, 1),
-                i18n.by_argument(request.query) or None)
+                i18n.by_argument(request.query) or None))
         return web.Response(text=await lowprio.run(page),
                             content_type="text/html")
 
@@ -1587,6 +1615,8 @@ class Host:
                  "on": bool(d["enabled"]) and cfgmod.dest_ready({}, d),
                  "off": not d["enabled"] and cfgmod.dest_ready({}, d)}
                 for d in cfgmod.DestinationStore(self.data_dir).load()],
+            # (what the page sends with a request that changes something)
+            "page_key": door.KEY,
             "version": __version__})
 
     def _dests_gone(self, gone: Set[str],
@@ -3609,6 +3639,8 @@ class Host:
                    js(self.harnesses()))
         boot += "<script>window.PUSHRAKER_EMBED=true;" \
             "window.PUSHRAKER_COUNTDOWN=%s;</script>" % js(self.countdown())
+        # (what the page sends with a request that changes something)
+        boot += "<script>window.PUSHRAKER_KEY=%s;</script>" % js(door.KEY)
 
         def whole(page: str) -> bytes:
             panels, modals = _home_parts(dict(request.query))
@@ -3756,6 +3788,7 @@ class Host:
                 "message": "Method not allowed"}}, status=405)
         args: Dict[str, Any] = dict(request.query)
         args.pop("lang", None)      # (_auth's)
+        args.pop(door.ARG, None)
         if path.endswith("/hook") and not self.hook_may_send(p, request):
             # The key is checked before the body is read: anyone can
             # reach an incoming webhook, and a body can be 20 MB

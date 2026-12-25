@@ -36,6 +36,9 @@ docker run -d --name pushraker --network host -v pushraker-data:/data \
 
 - Your settings and Pushraker's log (`pushraker.log`) are kept in the
   Docker volume `pushraker-data`, so they survive updates.
+- In a new install, Pushraker runs inside Docker as a user of its own
+  and not as root (the administrator). An install made with an earlier
+  version keeps running as root, because its settings belong to root.
 - **On Docker Desktop (Mac and Windows),** replace `--network host`
   with `-p 4665:4665`. Bambu Lab printers then have to be added by
   their IP address.

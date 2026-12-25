@@ -13122,6 +13122,11 @@ msgctxt "srv.tmpl.nested"
 msgid "nested too deep to read"
 msgstr ""
 
+#. A file with one notification, in the window Import: why the file was refused. {names} are words of the template language (topic, destinations, skip, send), not translated.
+msgctxt "srv.tmpl.sets"
+msgid "{names} can't be set by a notification from a file"
+msgstr ""
+
 #. A mistake in a notification's template, shown in the notification editor: the text a template gives.
 msgctxt "srv.tmpl.long"
 msgid "longer than {max} characters"
@@ -14225,6 +14230,11 @@ msgstr ""
 #. A line in the window Import, about the file of one notification: {name} is a notification's name.
 msgctxt "srv.set.import.hidden"
 msgid "Not available on this printer: {name}."
+msgstr ""
+
+#. A line in the window Import, about the file of one notification: lines of its text that were not taken over. {names} are words of the template language (topic, destinations, skip, send), not translated.
+msgctxt "srv.set.import.left_out"
+msgid "Left out: the lines that set {names}."
 msgstr ""
 
 #. A line in the window Import, about the file of one notification: values in its text, such as mmu.count.

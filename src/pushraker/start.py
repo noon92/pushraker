@@ -25,7 +25,7 @@ import os
 import sys
 from typing import Any, Dict, List, Tuple
 
-from . import bootguard, compat, i18n
+from . import bootguard, compat, door, i18n
 
 PACKAGE = __name__.rpartition(".")[0]
 COMPONENT = PACKAGE + ".component"
@@ -208,6 +208,10 @@ class Paused:
             "{why}", html.escape(why))
 
     async def _ep_resume(self, web_request: Any) -> Dict[str, Any]:
+        # (never by another site's page in the user's browser: door.py)
+        if not door.allowed(web_request):
+            raise self.server.error("Refused: from another site",
+                                    door.REFUSED)
         if not self.guard.resume():
             raise self.server.error(
                 "Pushraker's folder can't be written to", 500)
