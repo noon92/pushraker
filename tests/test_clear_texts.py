@@ -409,6 +409,45 @@ def test_printer_page(p):
             check(f"not said: {what}", not pg.is_visible("#mx-call"))
             mx.clear()
             mx.update(was)
+        # The window before Add or Replace says what changes
+        for what, change, want in (
+                ("Add", {"file": False, "included": False, "current": False,
+                         "wraps": [], "missing": None,
+                         "wrap_wanted": ["PRINT_END", "CANCEL_PRINT"]},
+                 "Adds two files to the printer's configuration. A picture "
+                 "is then taken at the start of PRINT_END and CANCEL_PRINT, "
+                 "before the print head parks. Printer may restart."),
+                ("Add, the printer's macros not known now",
+                 {"file": False, "included": False, "current": False,
+                  "wraps": [], "missing": None, "wrap_wanted": None},
+                 "For a picture before the print head parks. Printer may "
+                 "restart."),
+                ("Replace, older macros", {
+                    "current": False, "compare": "older", "wraps": [],
+                    "printer_version": 3, "missing": None,
+                    "wrap_wanted": ["END_PRINT"]},
+                 "The printer's older macros (v3) are replaced with this "
+                 "Pushraker's (v4). A picture is then taken at the start "
+                 "of END_PRINT, before the print head parks. Printer may "
+                 "restart."),
+                ("Replace, the printer's own macros changed", {
+                    "wrap_wanted": ["PRINT_END", "CANCEL_PRINT"],
+                    "missing": []},
+                 "The printer's own macros have changed. A picture is then "
+                 "taken at the start of PRINT_END and CANCEL_PRINT, before "
+                 "the print head parks. Printer may restart.")):
+            was = dict(mx)
+            mx.update(change)
+            opened(pg, url)
+            tab(pg, "general")
+            pg.click("#mx-btn")
+            pg.wait_for_timeout(400)
+            said = pg.inner_text("#pr-modal-text")
+            check(f"the window before {what}: what changes, by the "
+                  "macros' names", said == want, said)
+            pg.click("#pr-modal-no")
+            mx.clear()
+            mx.update(was)
         check("no script error", not errors, errors)
     finally:
         b.close()

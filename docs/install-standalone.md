@@ -132,11 +132,12 @@ opens on **Pushraker › Printers**.
 4. Press **Add printer**, then **Save & Apply**. For each new Klipper
    printer, Pushraker asks whether to add the
    [print-end macros](guide.md#print-end-macros), which let Pushraker
-   take the Print complete picture before the print head parks. After
-   adding the macros, call them from your own `PRINT_END` and
-   `CANCEL_PRINT` macros; [Print-end macros](guide.md#print-end-macros)
-   has the two lines. Without them, the picture is taken after the print
-   head has parked. For a
+   take the Print complete picture before the print head parks.
+   Pushraker makes the printer's own `PRINT_END` and `CANCEL_PRINT`
+   macros start with them, without editing those macros;
+   [Print-end macros](guide.md#print-end-macros) explains how. Without
+   the macros, the picture is taken after the print head has parked.
+   For a
    Bambu Lab printer, one line in the slicer does the same; see
    [Picture before the park](printers/bambu-lab.md#picture-before-the-park).
 5. Each printer now has its own settings, under **Printers** in the

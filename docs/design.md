@@ -40,7 +40,11 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   included by a pattern (`[include pushraker.cf?]`) that Klipper skips
   when the file is missing; removing them (the button or uninstall)
   leaves do-nothing stand-ins, so a PRINT_END that still calls them runs
-  to the end.
+  to the end. The wrappers (below, Consent and the printer) are written
+  only for macros the printer has; a wrapped macro that its owner
+  deletes keeps Klipper from starting, so Pushraker takes that wrapper
+  out and restarts Klipper as soon as it sees Klipper's error, and the
+  line above their include in printer.cfg says what to delete by hand.
 - **Errors say what happened**, on the printer as standalone (Moonraker's
   own error kind, never "Internal Server Error").
 - Anything new that reads files, the network or the printer in bulk is
@@ -405,6 +409,14 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   "Printer may restart."
 - Pushraker never edits the user's own macros, and never retracts
   filament the slicer didn't ask for.
+- **Nothing is left for the user to do by hand after Add macros**
+  (decided 25 Dec). Pushraker runs before the printer's own PRINT_END,
+  END_PRINT and CANCEL_PRINT through wrappers in a file of its own
+  (`pushraker_wrap.conf`: a section of the same name in other case, with
+  `rename_existing`), never by editing them. The window before Add or
+  Replace names the macros concerned. The page tells the user to add a
+  line only where Pushraker can't: a printer with no print-end macro,
+  whose slicer parks in its end G-code; it says that this is why.
 - On a printer, Pushraker and anything it starts run at the lowest CPU
   and disk priority: it must never be why a print fails.
 - Diagnostic scripts say what they gather, what they redact and what they
@@ -576,7 +588,10 @@ must make sense to them on its own.
   only when nothing is lost by it (no heater on, nothing homed, nothing
   running, no unsaved calibration), else they wait for its next start; the
   old ones come back if Klipper can't start with them; never ones their owner
-  edited (`macros.KNOWN`), and not where the firmware brings them. Said by
+  edited (`macros.KNOWN`), and not where the firmware brings them. The
+  wrappers follow the printer's own macros each time Klipper is ready,
+  under the same setting; a wrapper Klipper can't start with is taken out
+  whatever the setting. Said by
   Pushraker updates; what is left to the user is said by it once for each
   version, and by the same banner as plugin updates.
 - **Another version** (decided 17 Dec): `extensions-history.json` (kept by
