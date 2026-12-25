@@ -116,10 +116,50 @@ def run_sandbox_tests():
         "sort(key=) by |attr":
             '{%% set f = "%s"|attr("format") %%}{%% set l = [job, job] %%}'
             '{{ l.sort(key=f) }}' % READS.replace("]}", "]:d}"),
+        # (an escaped text's format is another kind of method: let
+        # through on Jinja 3.1.4 and older)
+        "sort(key=), escaped":
+            '{%% set f = ("%s"|e).format %%}{%% set l = [job, job] %%}'
+            '{{ l.sort(key=f) }}' % READS.replace("]}", "]:d}"),
+        "sort(key=), escaped, format_map":
+            '{% set f = ("{a.__class__.__init__.__globals__[sys].modules'
+            '[os].environ[PUSHRAKER_TEST_SECRET]:d}"|e).format_map %}'
+            '{% set l = [{"a": job}] * 2 %}{{ l.sort(key=f) }}',
+        "sort(key=), escaped, by |attr":
+            '{%% set f = ("%s"|e)|attr("format") %%}'
+            '{%% set l = [job, job] %%}'
+            '{{ l.sort(key=f) }}' % READS.replace("]}", "]:d}"),
+        "sort(key=), escaped, by ['format']":
+            '{%% set f = ("%s"|e)["format"] %%}{%% set l = [job, job] %%}'
+            '{{ l.sort(key=f) }}' % READS.replace("]}", "]:d}"),
+        "sort(key=), by map(attribute=)":
+            '{%% set f = ["%s"|e]|map(attribute="format")|first %%}'
+            '{%% set l = [job, job] %%}'
+            '{{ l.sort(key=f) }}' % READS.replace("]}", "]:d}"),
     }.items():
         out = rendered(text)
         check(f"a format handed to {name} reads nothing",
               "object of type 'str'" not in out and SECRET not in out, out)
+    # A format is the checked one however a template gets it, so nothing
+    # that isn't checked is left to hand on
+    for text in ('{{ "{}".format }}', '{{ ("{}"|e).format }}',
+                 '{{ "{}"["format_map"] }}', '{{ "{}"|attr("format") }}',
+                 '{{ ["{}"|e]|map(attribute="format")|first }}'):
+        out = rendered(text)
+        check(f"never Python's own format: {text}",
+              "built-in method" not in out and "bound method" not in out,
+              out)
+    # What a list is sorted by runs within the limits, like any call
+    out = rendered('{% set l = [10000000] %}{{ l.sort(key="x".ljust) }}'
+                   '{{ l }}')
+    check("sort(key=) is held to a template's limits",
+          out.startswith("refused:") and "100000" in out, out)
+    for text in ('{{ "{:99999999}".format(1)|length }}',
+                 '{{ ("{:99999999}"|e).format(1)|length }}'):
+        out = rendered(text)
+        check(f"a format's width is checked before it is made: {text}",
+              out.startswith("refused:") and "1000" in out
+              and "million" not in out, out)
     # What templates use keeps working
     for text, want in {
         '{{ "{} {a}".format(1, a=2) }}': "1 2",
@@ -132,6 +172,13 @@ def run_sandbox_tests():
         '{{ [{"n": "b"}, {"n": "a"}]|sort(attribute="n")'
         '|map(attribute="n")|join(",") }}': "a,b",
         '{{ "%d of %d"|format(1, 2) }}': "1 of 2",
+        '{{ ("<{}>"|e).format("<b>") }}': "&lt;&lt;b&gt;&gt;",
+        '{% set f = "{:>3}".format %}{{ f("x") }}{{ f("y") }}': "  x  y",
+        '{% macro size(x) %}{{ x|length }}{% endmacro %}'
+        '{% set l = ["ccc", "a", "bb"] %}{{ l.sort(key=size) or "" }}'
+        '{{ l|join(",") }}': "a,bb,ccc",
+        '{% set l = ["b", "A", "c"] %}'
+        '{{ l.sort(key="".join, reverse=true) or "" }}{{ l|join }}': "cbA",
     }.items():
         out = rendered(text)
         check(f"still works: {text}", out == want, out)

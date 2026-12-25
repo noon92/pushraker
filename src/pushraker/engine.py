@@ -546,8 +546,10 @@ def _bare_format(value: Any) -> bool:
     its own in its place when a template calls it; one handed on to be
     called by something else (list.sort(key=...)) was never replaced on a
     Jinja older than 3.1.5."""
-    return isinstance(value, types.BuiltinMethodType) and \
-        isinstance(getattr(value, "__self__", None), str) and \
+    # (an escaped text's, "..."|e, is a method written in Python: both
+    # kinds, as Jinja itself tells a format by)
+    return isinstance(value, (types.MethodType, types.BuiltinMethodType)) \
+        and isinstance(getattr(value, "__self__", None), str) and \
         getattr(value, "__name__", "") in ("format", "format_map")
 
 
@@ -1035,6 +1037,34 @@ class _Sandbox(SandboxedEnvironment):
                                              right))
         return super().call_binop(context, operator, left, right)
 
+    def _own_format(self, value: Any) -> Any:
+        """A text's format as a template gets it, whichever way it asks
+        (value.format, value["format"], |map(attribute=...)): the checked
+        one, never Python's own. Jinja does this from 3.1.5 on; before, it
+        replaced Python's only where the template itself called it, and
+        one handed on to be called by something else read the program's
+        own values."""
+        if not _bare_format(value):
+            return value
+        text = value.__self__
+        _format_ok(text, braces=True)
+
+        def checked(*args: Any, **kwargs: Any) -> Any:
+            given = [raw(v) for v in args] + \
+                [raw(v) for v in kwargs.values()]
+            if len(given) == 1 and isinstance(given[0], dict):
+                given = list(given[0].values())     # (format_map)
+            _format_ok(text, braces=True, values=given)
+            # (the sandbox's call puts Jinja's own format in its place)
+            return self.call(None, value, *args, **kwargs)
+        return checked
+
+    def getattr(self, obj: Any, attribute: str) -> Any:
+        return self._own_format(super().getattr(obj, attribute))
+
+    def getitem(self, obj: Any, argument: Any) -> Any:
+        return self._own_format(super().getitem(obj, argument))
+
     def call(__self, __context: Any, __obj: Any, *args: Any,
              **kwargs: Any) -> Any:
         _tick()
@@ -1042,6 +1072,13 @@ class _Sandbox(SandboxedEnvironment):
                  [raw(v) for v in kwargs.values()])
         owner = getattr(__obj, "__self__", None)
         name = getattr(__obj, "__name__", "")
+        if isinstance(owner, list) and name == "sort" and \
+                kwargs.get("key") is not None:
+            # What a template hands a list to sort by is called by Python,
+            # once for each item: through here, like every other call of
+            # a template's (its limits, its time, no format of Python's)
+            by = kwargs["key"]
+            kwargs["key"] = lambda item: __self.call(__context, by, item)
         writes = isinstance(owner, str) or name in ("format", "format_map")
         keeps = isinstance(owner, (list, dict, set)) and \
             name in KEEP_METHODS
@@ -1311,11 +1348,7 @@ def _attr(environment: Any, obj: Any, name: Any) -> Any:
     except AttributeError:
         if not hasattr(obj, name):
             return environment.undefined(obj=obj, name=name)
-    value = environment.getattr(obj, name)
-    if _bare_format(value):
-        # (a Jinja older than 3.1.5 replaces it only where it's called)
-        return functools.partial(environment.call, None, value)
-    return value
+    return environment.getattr(obj, name)   # (a format: the checked one)
 
 
 FILTERS["attr"] = _attr
