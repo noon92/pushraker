@@ -161,7 +161,7 @@ number of days in front, for example "~+1d 02:45".
 - An update that can't be sent is left out, and the next one brings the
   message up to date. After the end of a print, Pushraker tries again for
   up to about two and a half hours to bring the message to its end.
-- While [Do not disturb](destinations.md#do-not-disturb) holds progress
+- While [Do not disturb](guide.md#do-not-disturb) holds progress
   back, or the print is [muted](guide.md#mute-this-print), no message is
   begun. A message that is already there still changes, without a sound.
 - **At most one every** in the notification's editor makes the updates
@@ -415,7 +415,7 @@ Sent when a job in the printer's list of
 "Grease the rails: 304 of 300 hours". If a print is running, the notification
 comes after it. Each job is told once: the next time is after you press **Done**
 beside the job and its hours have been printed again. With an empty list, nothing
-is sent. A destination whose [Do not disturb](destinations.md#do-not-disturb)
+is sent. A destination whose [Do not disturb](guide.md#do-not-disturb)
 holds the notification back gets it once that time is over; the other
 destinations get it only once.
 
@@ -591,7 +591,7 @@ every hour. It is off unless you turn it on.
 - After 12 repeats Pushraker stops, and the last one says that it is the
   last.
 - A repeat that no destination would get, because of
-  [Do not disturb](destinations.md#do-not-disturb) or **Mute this print**,
+  [Do not disturb](guide.md#do-not-disturb) or **Mute this print**,
   isn't one of the 12. The next repeat is sent when a destination can get
   it, and says how long the printer has waited by then. The last of the
   12 repeats waits until no destination's Do not disturb holds it back.
@@ -762,7 +762,7 @@ meant for looking into a notification that arrived late or not at all.
 - **Do not disturb.** A destination can have times at which
   notifications are sent to it at a lower priority, only when they
   report a fault or an error, or not at all:
-  [Do not disturb](destinations.md#do-not-disturb). A notification
+  [Do not disturb](guide.md#do-not-disturb). A notification
   that isn't sent for that reason is never sent later, and
   **Pushraker › History** says so beside the destination. There are two
   exceptions: [Repeat until dealt with](#repeat-until-dealt-with) sends

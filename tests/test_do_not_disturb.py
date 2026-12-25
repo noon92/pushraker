@@ -50,74 +50,114 @@ def at(*when, zone=None, fold=0):
     return datetime.datetime(*when, tzinfo=tz, fold=fold)
 
 
+def lines(text):
+    """Sets of times as they are typed, "; " between them."""
+    return [x for x in text.split("; ") if x]
+
+
+def text(raw):
+    return "; ".join(st.dnd_clean(lines(raw) if isinstance(raw, str)
+                                  else raw))
+
+
+def now(raw, when, *who):
+    return st.dnd_now(lines(raw), when, *who)
+
+
 def test_rules():
-    print("Do not disturb: the rules as text")
-    both = f"{NIGHT}; {SATURDAY}"
-    check("silent at night, off on Saturday: read and written the same",
-          st.dnd_text(both) == both, st.dnd_text(both))
-    rules = st.dnd_rules(both)
+    print("Do not disturb: the times as text")
+    both = f"{NIGHT} to=* on=*; {SATURDAY} to=d1+d2 on=voron+@pushraker"
+    check("silent at night everywhere, off on Saturday for some: read and "
+          "written the same", text(both) == both, text(both))
+    rules = st.dnd_rules(lines(both))
     check("...as rules", rules == [
         {"days": [0, 1, 2, 3, 4], "from": 22 * 60, "to": 7 * 60,
-         "lower": True, "faults": True, "off": False},
-        {"days": [5], "from": 0, "to": 24 * 60, "lower": False,
-         "faults": False, "off": True}], rules)
+         "lower": 1, "faults": True, "off": False, "dests": None,
+         "printers": None},
+        {"days": [5], "from": 0, "to": 24 * 60, "lower": 0,
+         "faults": False, "off": True, "dests": ["d1", "d2"],
+         "printers": ["voron", "@pushraker"]}], rules)
     check("...and the rules read again are the same",
-          st.dnd_rules(rules) == rules and st.dnd_text(rules) == both)
+          st.dnd_rules(rules) == rules
+          and [st.dnd_line(x) for x in rules] == lines(both))
+    check("nothing said of whom: everything",
+          text(NIGHT) == NIGHT + " to=* on=*")
     check("days as a range, a time without its zero, in any case",
-          st.dnd_text("Mon-Fri 9:00-17:30 LOWER; sat-mon 08:00-09:00 off")
-          == "mon,tue,wed,thu,fri 09:00-17:30 lower; "
-             "mon,sat,sun 08:00-09:00 off")
-    check("disabled: the other two aren't kept with it",
-          st.dnd_text("sun 00:00-24:00 lower,faults,off")
-          == "sun 00:00-24:00 off")
-    check("a rule that can't be read is left out, the others stay",
-          st.dnd_text("mon 25:00-07:00 off; someday 10:00-11:00 off; "
-                      "nonsense; tue 10:00-11:00 faults")
-          == "tue 10:00-11:00 faults")
+          text("Mon-Fri 9:00-17:30 LOWER; sat-mon 08:00-09:00 off to=d1")
+          == "mon,tue,wed,thu,fri 09:00-17:30 lower to=* on=*; "
+             "mon,sat,sun 08:00-09:00 off to=d1 on=*")
+    check("nothing sent: the other two aren't kept with it",
+          text("sun 00:00-24:00 lower,faults,off")
+          == "sun 00:00-24:00 off to=* on=*")
+    bad = ["mon 25:00-07:00 off", "someday 10:00-11:00 off", "nonsense",
+           "mon 10:00-11:00 quiet"]
+    check("a line that can't be read does nothing, is told, and stays",
+          st.dnd_rules(bad) == [] and st.dnd_unread(bad + [NIGHT]) == bad
+          and st.dnd_clean(bad + [NIGHT]) == bad + [NIGHT + " to=* on=*"])
     check("no day ticked yet: kept, and never applies",
-          st.dnd_text("none 22:00-07:00 lower") == "none 22:00-07:00 lower"
-          and st.dnd_now("none 22:00-07:00 lower", at(2026, 12, 25, 23))
-          == {})
-    check("at most ten", len(st.dnd_rules("; ".join(
-        ["mon 10:00-11:00 off"] * 30))) == st.DND_MAX)
-    check("nothing, or something that isn't rules: none",
-          [st.dnd_text(x) for x in ("", None, 5, {"a": 1}, "off")]
-          == [""] * 5)
+          text("none 22:00-07:00 lower")
+          == "none 22:00-07:00 lower to=* on=*"
+          and now("none 22:00-07:00 lower", at(2026, 12, 25, 23)) == {})
+    check("more than the page adds stay and work", len(st.dnd_rules(
+        ["mon 10:00-11:00 off"] * 30)) == 30 and st.DND_PAGE_MAX == 8)
+    check("nothing, or something that isn't a list: none",
+          [st.dnd_clean(x) for x in ("", None, 5, {"a": 1}, "off")]
+          == [[]] * 5)
 
 
-# How dnd_rules read the last word of a rule before there were steps: only
-# the words it knew
-def _before(text):
-    out = []
-    for part in text.split(";"):
-        words = part.split()[-1].lower().split(",")
-        out.append([w for w in ("lower", "faults", "off") if w in words])
-    return out
+def test_who():
+    print("Do not disturb: whom it applies to")
+    noon = at(2026, 12, 26, 12)
+    some = "sat 00:00-24:00 off to=d1 on=voron+@pushraker"
+    check("its destination and its printer: both have to be ticked", [
+        bool(now(some, noon, d, p)) for d, p in (
+            ("d1", "voron"), ("d1", "@pushraker"), ("d1", "u1"),
+            ("d2", "voron"))] == [True, True, False, False])
+    check("all: one added later too",
+          now("sat 00:00-24:00 off", noon, "new", "new") == {"off": True})
+    check("several at once: the strictest", now(
+        "sat 00:00-24:00 off to=d1; sat 00:00-24:00 lower,by2 on=voron; "
+        "sat 00:00-24:00 lower,faults", noon, "d1", "voron")
+        == {"off": True} and now(
+        "sat 00:00-24:00 off to=d1; sat 00:00-24:00 lower,by2 on=voron; "
+        "sat 00:00-24:00 lower,faults", noon, "d2", "voron")
+        == {"lower": 2, "faults": 1})
+    gone = st.dnd_only(["sat 00:00-24:00 off to=d1 on=voron"], dests={"d2"},
+                       gone="voron")
+    check("its last destination and printer removed: for nothing, never "
+          "for everything", gone == ["sat 00:00-24:00 off to=- on=-"]
+          and st.dnd_now(gone, noon) == {}
+          and st.dnd_now(gone, noon, "d2", "u1") == {}, gone)
+    check("one of two removed: the other stays", st.dnd_only(
+        lines("sat 00:00-24:00 off to=d1+d2 on=voron+u1"), dests={"d2"},
+        gone="voron") == ["sat 00:00-24:00 off to=d2 on=u1"])
+    check("from a backup: by the ids here, one that isn't here left out",
+          st.dnd_moved(lines("sat 00:00-24:00 off to=d1+d2 on=voron+"
+                             "@pushraker; " + NIGHT), {"d1": "x7"},
+                       {"u1": "u1"})
+          == ["sat 00:00-24:00 off to=x7 on=@pushraker",
+              NIGHT + " to=* on=*"])
+    check("times each destination had of its own: once for each different "
+          "one, with the destinations that had it", st.dnd_from_dests([
+              {"id": "a", "do_not_disturb": f"{NIGHT}; {SATURDAY}"},
+              {"id": "b"}, {"id": "c", "do_not_disturb": NIGHT},
+              {"id": "e", "do_not_disturb": "nonsense"}])
+          == [NIGHT + " to=a+c on=*", SATURDAY + " to=a on=*", "nonsense"])
 
 
 def test_steps():
     print("Do not disturb: lowered by more than 1")
     rule = "fri 22:00-07:00 lower,by3,faults"
-    check("written and read the same", st.dnd_text(rule) == rule
-          and st.dnd_rules(rule)[0]["lower"] == 3, st.dnd_text(rule))
-    check("a rule saved before: by 1, and written as it was",
-          st.dnd_rules(NIGHT)[0]["lower"] == 1 and st.dnd_text(NIGHT) == NIGHT)
-    check("an earlier Pushraker reads it as lowered, and keeps the rule",
-          _before(rule) == [["lower", "faults"]])
-    check("it isn't among the rules that can't be read",
-          st.dnd_unread(rule) == [] and st.dnd_kept(rule) == rule)
+    tail = " to=* on=*"
+    check("written and read the same", text(rule) == rule + tail
+          and st.dnd_rules([rule])[0]["lower"] == 3, text(rule))
+    check("saved before there were steps: by 1",
+          st.dnd_rules([NIGHT])[0]["lower"] == 1)
     check("only 1 to 4; without lower it says nothing", [
-        st.dnd_text(f"fri 22:00-07:00 {w}") for w in (
+        text(f"fri 22:00-07:00 {w}") for w in (
             "lower,by1", "lower,by0", "lower,by9", "by3,faults",
-            "off,lower,by2")] == [f"fri 22:00-07:00 {w}" for w in (
+            "off,lower,by2")] == [f"fri 22:00-07:00 {w}{tail}" for w in (
                 "lower", "lower", "lower,by4", "faults", "off")])
-    check("as a list of rules (a page's): True is 1", [
-        st.dnd_rules([{"days": [4], "from": "22:00", "to": "07:00",
-                       "lower": x}])[0]["lower"]
-        for x in (True, 2, 7, False, None, -1)] == [1, 2, 4, 0, 0, 0])
-    check("two at once: the larger number", st.dnd_now(
-        "fri 20:00-23:00 lower; fri 22:00-23:30 lower,by2",
-        at(2026, 12, 25, 22, 30)) == {"lower": 2})
     want = {"ntfy": ["max", "high", "default", "low", "min", "min"],
             "pushover": ["max", "default", "low", "min", "min", "min"],
             "discord": ["max", "default", "low", "low", "low", "low"],
@@ -152,53 +192,53 @@ def test_when():
          (2026, 12, 29, 7, 0), {}),
     ]
     for name, when, want in cases:
-        got = st.dnd_now(both, at(*when))
+        got = now(both, at(*when))
         check(name, got == want, got)
     check("two rules at once: what both do, together",
-          st.dnd_now("fri 20:00-23:00 lower; fri 22:00-23:30 faults",
+          now("fri 20:00-23:00 lower; fri 22:00-23:30 faults",
                      at(2026, 12, 25, 22, 30)) == night)
     check("from and to the same: a whole day from then",
-          st.dnd_now("fri 08:00-08:00 off", at(2026, 12, 26, 7, 59))
+          now("fri 08:00-08:00 off", at(2026, 12, 26, 7, 59))
           == {"off": True}
-          and st.dnd_now("fri 08:00-08:00 off", at(2026, 12, 26, 8, 0))
-          == {} and st.dnd_now("fri 08:00-08:00 off",
+          and now("fri 08:00-08:00 off", at(2026, 12, 26, 8, 0))
+          == {} and now("fri 08:00-08:00 off",
                                at(2026, 12, 25, 7, 59)) == {})
     check("until midnight: 18:00-24:00 ends as Saturday starts",
-          st.dnd_now("fri 18:00-24:00 off", at(2026, 12, 25, 23, 59))
+          now("fri 18:00-24:00 off", at(2026, 12, 25, 23, 59))
           == {"off": True}
-          and st.dnd_now("fri 18:00-24:00 off", at(2026, 12, 26, 0, 0))
+          and now("fri 18:00-24:00 off", at(2026, 12, 26, 0, 0))
           == {})
     # The clock changes. Berlin, 29 March 2026: 02:00 becomes 03:00;
     # 25 October 2026: 03:00 becomes 02:00 (02:30 comes twice)
     rule = "sat 22:00-07:00 off; sun 02:00-03:00 faults"
     berlin = "Europe/Berlin"
     check("the night the clock goes forward: until 07:00 on the clock",
-          st.dnd_now(rule, at(2026, 3, 29, 6, 59, zone=berlin))
+          now(rule, at(2026, 3, 29, 6, 59, zone=berlin))
           == {"off": True}
-          and st.dnd_now(rule, at(2026, 3, 29, 7, 0, zone=berlin)) == {})
+          and now(rule, at(2026, 3, 29, 7, 0, zone=berlin)) == {})
     check("...an hour that isn't there that night does nothing wrong",
-          st.dnd_now("sun 02:00-03:00 faults",
+          now("sun 02:00-03:00 faults",
                      at(2026, 3, 29, 3, 0, zone=berlin)) == {}
-          and st.dnd_now("sun 02:00-03:00 faults",
+          and now("sun 02:00-03:00 faults",
                          at(2026, 3, 29, 1, 59, zone=berlin)) == {})
     check("the night the clock goes back: 02:30 both times",
-          [st.dnd_now("sun 02:00-03:00 faults",
+          [now("sun 02:00-03:00 faults",
                       at(2026, 10, 25, 2, 30, zone=berlin, fold=f))
            for f in (0, 1)] == [{"faults": True}] * 2)
     # ...and by the moment, as the component gets it: 00:30 UTC is 02:30
     # the first time, 01:30 UTC the second, 02:00 UTC is 03:00
     from zoneinfo import ZoneInfo
     utc = datetime.timezone.utc
-    got = [st.dnd_now("sun 02:00-03:00 faults", datetime.datetime(
+    got = [now("sun 02:00-03:00 faults", datetime.datetime(
         2026, 10, 25, h, 30, tzinfo=utc).astimezone(ZoneInfo(berlin)))
         for h in (0, 1, 2)]
     check("...the same from the moment itself, and 03:30 is over",
           got == [{"faults": True}, {"faults": True}, {}], got)
     check("Jerusalem, Friday 27 March 2026, 02:00 becomes 03:00: a "
           "night rule holds until 07:00",
-          st.dnd_now("thu 22:00-07:00 lower", at(
+          now("thu 22:00-07:00 lower", at(
               2026, 3, 27, 6, 30, zone="Asia/Jerusalem")) == {"lower": True}
-          and st.dnd_now("thu 22:00-07:00 lower", at(
+          and now("thu 22:00-07:00 lower", at(
               2026, 3, 27, 7, 0, zone="Asia/Jerusalem")) == {})
 
 
@@ -256,83 +296,101 @@ def test_faults():
 
 def test_file():
     print("Do not disturb: in the settings file, a backup, a restore")
-    both = f"{NIGHT}; {SATURDAY}"
+    both = [NIGHT + " to=* on=*", SATURDAY + " to=n on=printer"]
+    phone = dict(st.new_destination("ntfy", "n"), name="Phone",
+                 server="https://ntfy.example.com")
     with tempfile.TemporaryDirectory() as d:
         store = st.Store(d, d, "U1")
         s = st.defaults("U1")
-        s["destinations"] = [
-            dict(st.new_destination("ntfy", "n"), name="Phone",
-                 server="https://ntfy.example.com", do_not_disturb=both),
-            dict(st.new_destination("email", "e")),
-            dict(st.new_destination("webhook", "w"),
-                 do_not_disturb=SATURDAY)]
+        s["destinations"] = [phone, st.new_destination("email", "e")]
         store.save(s)
         with open(store.settings_path, encoding="utf-8") as f:
-            text = f.read()
-        check("written in the destination's section",
-              f"\ndo_not_disturb: {both}\n" in text, text[-900:])
-        check("...none: a comment", text.count("\n# do_not_disturb:\n") == 1)
-        got = [x["do_not_disturb"] for x in store.load()["destinations"]]
-        check("...and read again", got == [both, "", SATURDAY], got)
-        tp._put(store.settings_path, text.replace(
-            f"do_not_disturb: {both}",
-            "do_not_disturb: Mon-Fri 22:00-7:00 faults,lower; "
-            "sat 00:00-24:00 off   # nights and Saturdays")) \
-            if hasattr(tp, "_put") else open(
-                store.settings_path, "w", encoding="utf-8").write(
-                text.replace(
-                    f"do_not_disturb: {both}",
-                    "do_not_disturb: Mon-Fri 22:00-7:00 faults,lower; "
-                    "sat 00:00-24:00 off   # nights and Saturdays"))
+            check("none: nothing about it in the file",
+                  "disturb" not in f.read())
+        s["do_not_disturb"] = both
+        store.save(s)
+        with open(store.settings_path, encoding="utf-8") as f:
+            had = f.read()
+        check("a section of its own", "\n[pushraker do_not_disturb]\n" in had
+              and f"\n1: {both[0]}\n2: {both[1]}\n" in had, had[-900:])
+        check("...read again", store.load()["do_not_disturb"] == both)
+        with open(store.settings_path, "w", encoding="utf-8") as f:
+            f.write(had.replace("2: ", "2: oops   # mine\nweekend: "))
         store.look_again()
-        check("typed by hand, with a comment after it",
-              store.load()["destinations"][0]["do_not_disturb"] == both,
-              store.load()["destinations"][0]["do_not_disturb"])
         s = store.load()
+        check("typed by hand: any names, comments, a line that can't be "
+              "read is kept", s["do_not_disturb"]
+              == [both[0], "oops", both[1]], s["do_not_disturb"])
+        store.save(s)
+        check("...also after the next save",
+              store.load()["do_not_disturb"] == s["do_not_disturb"])
+        # From when each destination had its own
+        with open(store.settings_path, "w", encoding="utf-8") as f:
+            f.write(had[:had.index("[pushraker do_not_disturb]")].replace(
+                "name: Phone\n", f"name: Phone\ndo_not_disturb: {NIGHT}; "
+                f"{SATURDAY}\n") + st.FILE_END + "\n")
+        store.look_again()
+        want = [NIGHT + " to=n on=*", SATURDAY + " to=n on=*"]
+        s = store.load()
+        check("a destination's own, from before: taken over",
+              s["do_not_disturb"] == want
+              and not any("do_not_disturb" in x for x in s["destinations"]),
+              s["do_not_disturb"])
+        store.save(s)
+        check("...and once", store.load()["do_not_disturb"] == want)
+        s["do_not_disturb"] = both
+        # A destination removed on the page
+        got = st.validate({"destinations": [
+            {"id": "e", "type": "email", "name": "Email"}]}, s)
+        check("its destination removed: out of the list, not for all",
+              got["do_not_disturb"] == [
+                  both[0], SATURDAY + " to=- on=printer"],
+              got["do_not_disturb"])
+        got = st.validate({"name": "X"}, s)
+        check("a save that says nothing about it: as stored",
+              got["do_not_disturb"] == both)
     with tempfile.TemporaryDirectory() as d:
         shared = st.DestinationStore(d)
-        shared.save(s["destinations"])
-        check("standalone's file of destinations: the same",
-              [x["do_not_disturb"] for x in shared.load()]
-              == [both, "", SATURDAY])
+        shared.save([phone], quiet=both)
+        check("standalone: with the destinations every printer shares",
+              shared.load_all()[1] == both)
+        shared.save(shared.load())
+        check("...kept by a save that doesn't say",
+              shared.load_all()[1] == both)
+        shared.printer_gone("printer")
+        check("...a printer removed", shared.load_all()[1]
+              == [both[0], SATURDAY + " to=n on=-"])
+        shared.save([], forget=True)
+        check("...a reset of the destinations: gone with them",
+              shared.load_all() == ([], []))
     file = st.backup_file(
         [st.backup_printer(s, "1", "U1", list(st.BACKUP_PARTS))],
-        st.backup_destinations(s), "1", "")
-    check("in a backup", [x.get("do_not_disturb") for x in
-                          file["destinations"]] == [both, "", SATURDAY],
-          file["destinations"])
-    here = [dict(st.new_destination("ntfy", "x1"), name="Phone",
-                 server="https://ntfy.example.com")]
-    kept, _ids = st.restore_destinations(file["destinations"], here)
-    got = st.validate_destinations(kept, here, dict(st.defaults("U1"),
-                                                    destinations=here))
-    check("...and restored, onto the destination of that name too",
-          [x["do_not_disturb"] for x in got] == [both, "", SATURDAY],
-          [(x["name"], x["do_not_disturb"]) for x in got])
-    fresh = st.defaults("U1")
-    out, _, _ = st.reset(s, fresh, ["destinations"])
-    check("Reset, Destinations: gone with them", out["destinations"] == [])
-    old = [dict(x) for x in s["destinations"]]
-    for x in old:
-        x.pop("do_not_disturb")
-    got = st.validate_destinations(
-        [{"id": "n", "type": "ntfy", "name": "Phone",
-          "server": "https://ntfy.example.com"}], old,
-        dict(st.defaults("U1"), destinations=old))
-    check("a page from before, which doesn't send it: as stored",
-          st.validate_destinations(
-              [{"id": "n", "type": "ntfy", "name": "Phone",
-                "server": "https://ntfy.example.com"}], s["destinations"],
-              s)[0]["do_not_disturb"] == both
-          and got[0].get("do_not_disturb", "") == "")
-    check("the page's list of rules is taken as its text is",
-          st.validate_destinations(
-              [{"id": "n", "type": "ntfy", "name": "Phone",
-                "do_not_disturb": [{"days": [5], "from": "00:00",
-                                    "to": "24:00", "off": True}]}],
-              s["destinations"], s)[0]["do_not_disturb"] == SATURDAY)
-    check("a new destination has none",
-          st.new_destination("ntfy", "z")["do_not_disturb"] == "")
+        st.backup_destinations(s), "1", "", quiet={
+            "times": both, "printers": {"printer": "U1"}})
+    check("in a backup, with the destinations and not as a printer's",
+          file["do_not_disturb"] == {"times": both,
+                                     "printers": {"printer": "U1"}}
+          and "do_not_disturb" not in file["printers"][0]["settings"], file)
+    check("...read", st.backup_read(file)["do_not_disturb"]
+          == file["do_not_disturb"])
+    check("...without the destinations: nothing about it",
+          "do_not_disturb" not in st.backup_file(
+              file["printers"], None, "1", "", quiet=file["do_not_disturb"]))
+    old = dict(file)
+    del old["do_not_disturb"]
+    old["destinations"] = [dict(x, do_not_disturb=NIGHT)
+                           for x in file["destinations"]]
+    got = st.backup_read(old)
+    check("a backup from when each destination had its own",
+          got["do_not_disturb"] == {"times": [NIGHT + " to=n+e on=*"],
+                                    "printers": {}}
+          and "do_not_disturb" not in got["destinations"][0], got)
+    out, _, _ = st.reset(s, st.defaults("U1"), ["destinations"])
+    check("Reset, Destinations: gone with them",
+          out["destinations"] == [] and out["do_not_disturb"] == [])
+    out, _, _ = st.reset(s, st.defaults("U1"), ["general"])
+    check("...a printer's General: as it is",
+          out["do_not_disturb"] == s["do_not_disturb"])
 
 
 def quiet_component(rules, rows, log, now):
@@ -349,6 +407,7 @@ def quiet_component(rules, rows, log, now):
     s["destinations"] = [dict(st.new_destination(
         "email" if n == "Mail" else "ntfy", n.lower()), name=n,
         do_not_disturb=rules.get(n, "")) for _, _, _, n in fakes]
+    s["do_not_disturb"] = st.dnd_from_dests(s["destinations"])
     s["custom"] = [dict(st.CUSTOM_DEFAULT, name="hot", priority="max"),
                    dict(st.CUSTOM_DEFAULT, name="mild", priority="high")]
     c.settings = s
@@ -446,6 +505,32 @@ async def test_send():
         t.cancel()
 
 
+async def test_own():
+    print("Do not disturb: a printer's, and Pushraker's own notifications")
+    tp.reset_world()
+    log = []
+    server, c = quiet_component({}, ("paused", "pushraker_error"), log,
+                                at(2026, 12, 25, 12))
+    for on, want in (("printer", ["pushraker_error"]),
+                     ("@pushraker", ["paused"]), ("another", [
+                         "paused", "pushraker_error"]), ("*", []),
+                     ("-", ["paused", "pushraker_error"])):
+        c.settings["do_not_disturb"] = [f"fri 00:00-24:00 off to=* on={on}"]
+        got = []
+        for rid in ("paused", "pushraker_error"):
+            log.clear()
+            await c._send(rid, "T", "x")
+            got += [rid] if log else []
+        check(f"on={on}: sent: {', '.join(want) or 'nothing'}", got == want,
+              got)
+    c.printer_key = "voron"
+    c.settings["do_not_disturb"] = ["fri 00:00-24:00 off to=a on=voron"]
+    log.clear()
+    await c._send("paused", "T", "x")
+    check("standalone: by the printer's id, and only its destination",
+          sorted(e["channel"] for e in log) == ["B", "Mail"], log)
+
+
 async def test_limit():
     print("Do not disturb: with \"at most one every N minutes\"")
     tp.reset_world()
@@ -491,9 +576,11 @@ async def test_priority():
     await c._save({"enabled": True, "destinations": dests, "rows": rows,
                    "dest_channels": {"n": "one", "o": "two",
                                      "e": "me@example.com"}})
-    check("saved with the destinations", [
-        x["do_not_disturb"] for x in c.store.load()["destinations"]]
-        == [always, always, "", always])
+    got = await c._ep_do_not_disturb(Request("POST", {
+        "times": st.dnd_from_dests(dests)}))
+    check("saved", got == {"times": [always + " to=n+p+e on=*"]}
+          and c.store.load()["do_not_disturb"] == got["times"]
+          and len(c.store.load()["destinations"]) == 4, got)
 
     def prio(rid, template=None):
         own = c.rows[rid][1]
@@ -569,13 +656,13 @@ async def test_send_test():
     try:
         always = "mon,tue,wed,thu,fri,sat,sun 00:00-24:00 "
         res = await c._ep_test(Request("POST", {
-            "name": "U1", "destinations": [
+            "name": "U1", "do_not_disturb": [
+                always + "off to=n", always + "lower,faults to=o",
+                always + "off to=q on=@pushraker"], "destinations": [
                 dict(st.new_destination("ntfy", "n"), name="Phone",
-                     server="https://ntfy.example.com",
-                     do_not_disturb=always + "off"),
+                     server="https://ntfy.example.com"),
                 dict(st.new_destination("ntfy", "o"), name="Other",
-                     server="https://ntfy.example.com",
-                     do_not_disturb=always + "lower,faults"),
+                     server="https://ntfy.example.com"),
                 dict(st.new_destination("ntfy", "q"), name="Free",
                      server="https://ntfy.example.com")],
             "dest_channels": {"n": "one", "o": "two", "q": "three"}}))
@@ -589,7 +676,7 @@ async def test_send_test():
     said = [ln for ln in lines if "Do not disturb" in ln]
     check("...and the window says where Do not disturb would apply now, "
           "and what it does", said == [
-              "Do not disturb applies to Phone now (destination disabled). "
+              "Do not disturb applies to Phone now (nothing is sent). "
               "The test is sent anyway.",
               "Do not disturb applies to Other now (priority lowered by 1, "
               "only faults and errors). The test is sent anyway."], lines)

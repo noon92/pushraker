@@ -1,0 +1,440 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""In a real browser (as tests/test_quiet_page.py): Pushraker's Do not
+disturb tab, on a printer and on standalone with two printers.
+
+  python3 tests/test_dnd_page.py [folder for pictures]
+
+Needs Playwright and a Chrome or Chromium; skipped, and said so, without
+them."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_quiet_page as Q  # noqa: E402
+
+P = Q.P
+check, opened, shot, save = Q.check, Q.opened, Q.shot, Q.save
+ALWAYS = "mon,tue,wed,thu,fri,sat,sun"
+# (a 24-hour clock)
+CLOCK = dict(env=dict(os.environ, LANGUAGE="en_GB"))
+
+
+def tab(pg):
+    pg.evaluate("""() => { const t = document.querySelector("[data-tab='dnd']");
+        t.closest('.tb-acc').classList.add('open'); t.click(); }""")
+    pg.wait_for_timeout(250)
+
+
+def times(pg, pid=""):
+    return pg.evaluate(Q.CONFIG, pid)["do_not_disturb"]
+
+
+def discard(pg):
+    pg.click("#pr-close")
+    pg.wait_for_timeout(300)
+    if pg.locator("#pr-discard-yes").is_visible():
+        pg.wait_for_timeout(5400)
+        pg.click("#pr-discard-yes")
+        pg.wait_for_timeout(900)
+
+
+def pictures(pg, name):
+    """The tab at 390 and 1200 px, whole."""
+    for width in (390, 1200):
+        pg.set_viewport_size({"width": width, "height": 1300})
+        pg.evaluate("scrollTo(0, 0)")
+        pg.wait_for_timeout(300)
+        shot(pg, f"dnd-{name}-{width}")
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    pg.wait_for_timeout(200)
+
+
+def all_there(pg, one):
+    """Nothing of an entry past the page's edge."""
+    return pg.evaluate("""n => [...n.querySelectorAll('*')].filter(x =>
+        x.checkVisibility() && x.getBoundingClientRect().right
+        > innerWidth).length === 0 && document.documentElement.scrollWidth
+        <= innerWidth""", one.element_handle())
+
+
+def test_tab(url, p):
+    print("Do not disturb: Pushraker's tab, on a printer")
+    b = Q.browser(p, "--lang=en-GB", **CLOCK)
+    try:
+        pg = opened(b, url)
+        for name in ("Phone", "Tablet"):
+            Q.add_dest(pg, "ntfy", name)
+            pg.fill("#nt-server", "http://127.0.0.1:9")
+            pg.fill("#dp-table input[data-chan-of]", name.lower())
+        check("a destination's tab: nothing of it while no times apply",
+              not pg.locator("#ds-dnd").is_visible())
+        save(pg)
+        ids = {d["name"]: d["id"] for d in
+               pg.evaluate(Q.CONFIG, "")["destinations"]}
+        tab(pg)
+        check("empty: only + Add times, and nothing unsaved",
+              pg.locator(".dn-rule").count() == 0
+              and pg.locator("#dn-add").is_visible()
+              and not pg.locator("#pr-unsaved").is_visible())
+        pictures(pg, "empty")
+        pg.click("#dn-add")
+        one = pg.locator(".dn-rule").nth(0)
+        boxes = """n => [...n.querySelectorAll('.dn-who label')].map(l =>
+            [l.textContent.replace('?', '').trim(),
+             l.querySelector('input').checked,
+             l.querySelector('input').disabled])"""
+        check("new times: every night, the priority by 1, for every "
+              "destination and Pushraker's own; the others ticked and "
+              "greyed, no list of printers with only one", one.evaluate(
+                  boxes) == [["All destinations", True, False],
+                             ["Phone", True, True], ["Tablet", True, True],
+                             ["Pushraker's own notifications", True, False]]
+              and one.locator(".dn-day.on").count() == 7
+              and one.locator(".dn-by").input_value() == "1",
+              one.evaluate(boxes))
+        for width in (390, 360):
+            pg.set_viewport_size({"width": width, "height": 844})
+            pg.wait_for_timeout(200)
+            at = one.evaluate(
+                """n => [...n.querySelectorAll('.dn-time > *')].map(x => {
+                const r = x.getBoundingClientRect();
+                return [Math.round(r.top + r.height / 2), r.right]; })""")
+            check(f"{width} px: All day, From, to and the next day on one "
+                  "line, nothing cut off", len(at) == 4
+                  and max(y for y, _ in at) - min(y for y, _ in at) <= 2
+                  and all_there(pg, one), at)
+        pictures(pg, "one")
+        # Red text beside Only faults and errors
+        red = one.locator(".dn-max")
+        hidden = not red.is_visible()
+        one.locator("[data-what=faults]").check()
+        check("what counts as an error: only while the box is ticked",
+              hidden and red.inner_text() == "Custom notifications: max "
+              "priority ones are treated as errors.")
+        check("the tooltip: some types have no priority",
+              "Some notification types have no priority." in
+              one.locator(".dn-what .nt-i").nth(0)
+              .get_attribute("data-info"))
+        # The number
+        by = one.locator(".dn-by")
+        got = []
+        for typed in ("3", "9", "", "2"):
+            by.fill(typed)
+            by.blur()
+            got.append(by.input_value())
+        check("the number: 3, no more than 4, emptied as it was, 2",
+              got == ["3", "4", "4", "2"], got)
+        one.locator("[data-what=lower]").uncheck()
+        off = by.is_disabled()
+        one.locator("[data-what=lower]").check()
+        check("...greyed while its box isn't ticked, and kept",
+              off and by.is_enabled() and by.input_value() == "2")
+        # The second: Saturday, nothing at all, Tablet only
+        pg.click("#dn-add")
+        two = pg.locator(".dn-rule").nth(1)
+        for day in ("mon", "tue", "wed", "thu", "fri", "sun"):
+            two.locator(f"[data-day={day}]").click()
+        two.locator(".dn-all").check()
+        colour = "n => getComputedStyle(n.querySelector('.dn-next')).color"
+        check("All day: the times and their words grey, not gone",
+              two.locator(".dn-from").is_visible()
+              and two.locator(".dn-from").is_disabled()
+              and two.locator(".dn-to").is_disabled()
+              and two.evaluate(colour) != one.evaluate(colour))
+        two.locator("[data-what=off]").check()
+        check("Send nothing unticks and greys the other two", [
+            (two.locator(f"[data-what={w}]").is_checked(),
+             two.locator(f"[data-what={w}]").is_disabled())
+            for w in ("lower", "faults", "off")]
+            == [(False, True), (False, True), (True, False)])
+        two.locator("[data-all=dests]").uncheck()
+        two.locator(f"[data-of=dests][value={ids['Phone']}]").uncheck()
+        two.locator(f"[data-of=dests][value={ids['Tablet']}]").uncheck()
+        idle = two.locator(".dn-idle")
+        check("no destination ticked: in red that it does nothing",
+              idle.inner_text() == "Does nothing: no destination chosen"
+              and two.evaluate("n => getComputedStyle(n.querySelector("
+                               "'.dn-idle')).color") == red.evaluate(
+                                   "n => getComputedStyle(n).color"),
+              idle.inner_text())
+        two.locator(f"[data-of=dests][value={ids['Tablet']}]").check()
+        two.locator(".dn-own").uncheck()
+        check("...one ticked: nothing said", idle.inner_text() == "")
+        pictures(pg, "two")
+        said = save(pg)
+        want = [f"{ALWAYS} 22:00-07:00 lower,by2,faults to=* on=*",
+                f"sat 00:00-24:00 off to={ids['Tablet']} on=printer"]
+        check("Save & Apply: only that", times(pg) == want
+              and "Do not disturb: saved" in said
+              and not pg.locator("#pr-unsaved").is_visible(),
+              (times(pg), said))
+        pg.reload()
+        pg.wait_for_timeout(2500)
+        tab(pg)
+        check("the page opened again shows them, nothing unsaved",
+              pg.locator(".dn-rule").count() == 2
+              and pg.locator(".dn-by").nth(0).input_value() == "2"
+              and pg.locator(".dn-all").nth(1).is_checked()
+              and not pg.locator("[data-all=dests]").nth(1).is_checked()
+              and not pg.locator("#pr-unsaved").is_visible())
+        Q.open_dest(pg, "Tablet")
+        line = pg.inner_text("#ds-dnd")
+        Q.open_dest(pg, "Phone")
+        check("each destination's tab: the times that apply to it",
+              (line, pg.inner_text("#ds-dnd")) == (
+                  "Do not disturb: 22:00 to 07:00, Sat All day",
+                  "Do not disturb: 22:00 to 07:00"),
+              (line, pg.inner_text("#ds-dnd")))
+        shot(pg, "dnd-destination-1200")
+        pg.click("#ds-dnd a")
+        pg.wait_for_timeout(300)
+        check("...with the way to the tab",
+              pg.locator("#dn-add").is_visible())
+        pg.locator(".dn-x").nth(0).click()
+        check("✕ takes one away, unsaved",
+              pg.locator(".dn-rule").count() == 1
+              and pg.locator("#pr-unsaved").is_visible())
+        discard(pg)
+        tab(pg)
+        check("Discard changes: as saved",
+              pg.locator(".dn-rule").count() == 2 and times(pg) == want)
+        # Send Test with times that aren't saved yet
+        for day in ("mon", "tue", "wed", "thu", "fri", "sun"):
+            pg.locator(".dn-rule").nth(1).locator(
+                f"[data-day={day}]").click()
+        Q.open_dest(pg, "Tablet")
+        pg.click("#ds-test")
+        pg.wait_for_timeout(5000)
+        said = pg.inner_text("#pr-console")
+        check("Send Test, applying now (unsaved): sent all the same, and "
+              "the window says so", "Do not disturb applies to Tablet now "
+              "(nothing is sent). The test is sent anyway." in said
+              and "Sending to Tablet" in said, said)
+        pg.click("#pr-run-close")
+        discard(pg)
+        # Its only destination removed: never for all
+        Q.open_dest(pg, "Tablet")
+        pg.click("#ds-remove")
+        tab(pg)
+        check("its destination being removed: does nothing, in red",
+              pg.locator(".dn-idle").nth(1).inner_text()
+              == "Does nothing: no destination chosen")
+        pg.wait_for_timeout(200)
+        pg.click("#pr-save")
+        pg.wait_for_function("!document.getElementById('pr-danger-yes')"
+                             ".disabled", timeout=9000)
+        pg.click("#pr-danger-yes")
+        pg.wait_for_timeout(3500)
+        pg.click("#pr-run-close")
+        pg.wait_for_timeout(700)
+        if pg.locator("#en-modal.open").count():
+            pg.click("#en-no")
+        check("...saved: for no destination", times(pg) == [
+            want[0], "sat 00:00-24:00 off to=- on=printer"], times(pg))
+        # A destination and times for it, new on the same save
+        Q.add_dest(pg, "ntfy", "New")
+        pg.fill("#nt-server", "http://127.0.0.1:9")
+        pg.fill("#dp-table input[data-chan-of]", "new")
+        tab(pg)
+        two = pg.locator(".dn-rule").nth(1)
+        two.locator("[data-of=dests]").nth(1).check()
+        save(pg)
+        new = {d["name"]: d["id"] for d in
+               pg.evaluate(Q.CONFIG, "")["destinations"]}["New"]
+        check("times for a destination added on the same save",
+              times(pg)[1] == f"sat 00:00-24:00 off to={new} on=printer",
+              (times(pg), new))
+        # How many
+        tab(pg)
+        while pg.locator("#dn-add").is_visible():
+            pg.click("#dn-add")
+        check("eight sets of times, and no button for more",
+              pg.locator(".dn-rule").count() == 8)
+        discard(pg)
+        many = [f"{ALWAYS} 0{n}:00-0{n}:30 off to=* on=*"
+                for n in range(9)] + ["mon 7-8 off"]
+        pg.evaluate("t => fetch('/server/pushraker/do_not_disturb', {method:"
+                    " 'POST', headers: {'Content-Type': 'application/json'},"
+                    " body: "
+                    "JSON.stringify({times: t})})", many)
+        pg.wait_for_timeout(500)
+        pg.reload()
+        pg.wait_for_timeout(2500)
+        tab(pg)
+        check("nine there, and one that can't be read: all on the page",
+              pg.locator(".dn-rule").count() == 10
+              and "can't be read, and do nothing: mon 7-8 off"
+              in pg.locator(".dn-rule").nth(9).inner_text()
+              and not pg.locator("#dn-add").is_visible(),
+              pg.locator(".dn-rule").count())
+        check("no script error", not pg.errors, pg.errors)
+    finally:
+        b.close()
+
+
+def test_standalone(p):
+    print("Do not disturb: standalone, two printers")
+    srv = subprocess.Popen(
+        [sys.executable, os.path.join(HERE, "test_settings_page.py"),
+         "--standalone"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        text=True)
+    b = Q.browser(p, "--lang=en-GB", **CLOCK)
+    try:
+        url = srv.stdout.readline().strip()
+        pg = opened(b, url + "p/alpha/")
+
+        def go(pid):
+            pg.click(f"[data-printer-dot='{pid}']")
+            pg.wait_for_timeout(1200)
+        Q.add_dest(pg, "ntfy", "Phone")
+        pg.fill("#nt-server", "http://127.0.0.1:9")
+        for who in ("Alpha", "Beta"):
+            pg.fill(f"#dp-table input[data-chan-of='{who}']", "topic")
+        save(pg)
+        tab(pg)
+        check("under Pushraker, not under a printer", pg.evaluate(
+            """() => { const t = document.querySelector("[data-tab='dnd']"),
+            h = t.closest('.tb-acc').querySelector('.tb-acc-head');
+            return h.textContent + '|' + [...t.parentNode.children]
+            .map(x => x.textContent).join(',')
+            .includes('Tailscale,Do not disturb,'); }""")
+            == "Pushraker|true")
+        pg.click("#dn-add")
+        who = """[...document.querySelectorAll('.dn-who > div')].map(d =>
+            [d.querySelector('small').textContent,
+             ...[...d.querySelectorAll('label')].map(l =>
+             l.textContent.replace('?', '').trim())])"""
+        check("Applies to: destinations and printers, Pushraker among them",
+              pg.evaluate(who) == [
+                  ["Destinations", "All destinations", "Phone"],
+                  ["Printers", "All printers", "Alpha", "Beta",
+                   "Pushraker"]], pg.evaluate(who))
+        pg.locator("[data-all=printers]").uncheck()
+        pg.locator("[data-of=printers][value=alpha]").uncheck()
+        pictures(pg, "standalone")
+        # The other printer opened: still there, unsaved
+        go("beta")
+        tab(pg)
+        check("the other printer opened: the unsaved times stay",
+              pg.locator(".dn-rule").count() == 1
+              and pg.locator("#pr-unsaved").is_visible())
+        save(pg)
+        want = [f"{ALWAYS} 22:00-07:00 lower to=* on=beta+@pushraker"]
+        check("saved once, for every printer",
+              (times(pg, "alpha"), times(pg, "beta")) == (want, want),
+              (times(pg, "alpha"), times(pg, "beta")))
+        go("alpha")
+        tab(pg)
+        check("...the first printer, opened again: as saved, nothing "
+              "unsaved", pg.locator(".dn-rule").count() == 1
+              and not pg.locator("#pr-unsaved").is_visible()
+              and not pg.locator("[data-of=printers][value=alpha]")
+              .is_checked())
+        # Something else changed and discarded: not the times from before
+        pg.evaluate("document.querySelector(\"[data-tab='general']\")"
+                    ".click()")
+        pg.fill("#nt-name", "Other")
+        discard(pg)
+        tab(pg)
+        check("...another change discarded: still as saved",
+              pg.locator(".dn-rule").count() == 1
+              and not pg.locator("#pr-unsaved").is_visible())
+        # Backup and Restore
+        pg.evaluate("document.querySelector(\"[data-tab='backup']\")"
+                    ".click()")
+        with pg.expect_download() as f:
+            pg.evaluate("document.querySelector('[data-bk=download]')"
+                        ".click()")
+            pg.wait_for_timeout(500)
+            pg.click("#bk-go")
+        path = os.path.join(tempfile.mkdtemp(), "b.json")
+        f.value.save_as(path)
+        with open(path) as fh:
+            data = json.load(fh)
+        check("in a backup, with the printers' names",
+              data.get("do_not_disturb") == {
+                  "times": want, "printers": {"alpha": "Alpha",
+                                              "beta": "Beta"}},
+              data.get("do_not_disturb"))
+        # (made on another install: other ids)
+        text = json.dumps(data["do_not_disturb"]).replace(
+            "beta", "b7").replace("to=*", "to=old")
+        data["do_not_disturb"] = json.loads(text)
+        was = data["destinations"][0]["id"]
+        with open(path, "w") as fh:
+            json.dump(json.loads(json.dumps(data).replace(
+                f'"{was}"', '"old"')), fh)
+        tab(pg)
+        pg.locator(".dn-x").click()
+        save(pg)
+        check("(taken away)", times(pg, "alpha") == [])
+        pg.evaluate("document.querySelector(\"[data-tab='backup']\")"
+                    ".click()")
+        with pg.expect_file_chooser() as c:
+            pg.click("#bk-restore")
+        c.value.set_files(path)
+        pg.wait_for_function("(document.getElementById('bk-yes') || "
+                             "{disabled: true}).disabled === false",
+                             timeout=20000)
+        note = pg.inner_text("#bk-map")
+        pg.click("#bk-yes")
+        pg.wait_for_function("!document.getElementById('pr-run-close')"
+                             ".disabled", timeout=30000)
+        said = pg.inner_text("#pr-console")
+        got = times(pg, "alpha")
+        check("restored, by the names here", got == [
+            want[0].replace("to=*", f"to={was}")]
+            and "Do not disturb: restored" in said
+            and "Do not disturb here is replaced" in note,
+            (got, said, note))
+        check("no script error", not pg.errors, pg.errors)
+    finally:
+        b.close()
+        srv.kill()
+
+
+def main():
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print("skipped: needs Playwright (pip install playwright)")
+        P.must_run()
+        return
+    srv = subprocess.Popen(
+        [sys.executable, os.path.join(HERE, "serve_page.py"),
+         str(P.free_port())],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    try:
+        url = srv.stdout.readline().strip()
+        if not url.startswith("http"):
+            print("FAIL  the test server didn't start")
+            sys.exit(1)
+        time.sleep(0.5)
+        with sync_playwright() as p:
+            try:
+                Q.browser(p).close()
+            except Exception as e:
+                print(f"skipped: no Chrome or Chromium ({e})")
+                P.must_run()
+                return
+            test_tab(url, p)
+            test_standalone(p)
+    finally:
+        srv.terminate()
+        srv.wait(10)
+
+
+if __name__ == "__main__":
+    main()
+    print(f"{P._passes} passed, {P._failures} failed")
+    sys.exit(1 if P._failures else 0)

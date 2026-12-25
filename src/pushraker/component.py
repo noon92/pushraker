@@ -1973,6 +1973,8 @@ class PushNotifications:
                          self._ep_updates_check),
                         ("history", ["GET", "POST"], self._ep_history),
                         ("universal", ["POST"], self._ep_universal),
+                        ("do_not_disturb", ["POST"],
+                         self._ep_do_not_disturb),
                         ("mute", ["GET", "POST"], self._ep_mute),
                         ("resources", ["GET"], self._ep_resources)):
                     try:
@@ -3237,6 +3239,36 @@ class PushNotifications:
             await self.take_universal(u)
         return {"ok": True}
 
+    async def _ep_do_not_disturb(self, web_request: Any) -> Dict[str, Any]:
+        """Pushraker › Do not disturb: {"times": its list}, for the whole
+        of Pushraker (standalone: kept with the destinations every printer
+        shares). From a backup, with "dests" and "printers": {an id there:
+        the one here}."""
+        assert self.store is not None
+        await self._refresh()
+        data = web_request.get_args()
+        times = data.get("times")
+        if not isinstance(times, list):
+            raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
+        if "dests" in data or "printers" in data:
+            times = cfgmod.dnd_moved(times, data.get("dests"),
+                                     data.get("printers"))
+        try:
+            now = self._now()
+            now[cfgmod.DND_KEY] = cfgmod.dnd_only(
+                times, dests={d["id"] for d in now.get("destinations")
+                              or []})
+            self._put(now)
+        except OSError as e:
+            raise self.server.error(str(e), 503)
+        return {"times": now[cfgmod.DND_KEY]}
+
+    def _dnd_who(self, rid: str) -> str:
+        """Whose notification it is, for Do not disturb: this printer's or
+        Pushraker's own."""
+        return cfgmod.DND_OWN if rid in cfgmod.UNIVERSAL_ROWS \
+            else str(getattr(self, "printer_key", "printer"))
+
     def plugin_links(self) -> Dict[str, Dict[str, str]]:
         """Each plugin's web page on this printer that has one (its
         Settings: the default, and what was typed in place of it). Every
@@ -3546,17 +3578,14 @@ class PushNotifications:
         if not out["meta"].get("stored_error"):
             # A Do not disturb rule typed into the file that can't be read
             # does nothing: said, not only left out
-            for d in (self.settings or {}).get("destinations") or []:
-                bad = cfgmod.dnd_unread(d.get(cfgmod.DND_KEY))
-                if bad:
-                    why = i18n.t("srv.set.dnd.unread", name=d.get("name")
-                                 or i18n.t("srv.set.dest.unnamed"),
-                                 rule="; ".join(bad))
-                    out["meta"]["stored_error"] = why
-                    out["meta"]["stored_problem"] = {
-                        "message": why, "alone": True, "told": True}
-                    out["meta"]["sending"] = "repaired"
-                    break
+            bad = cfgmod.dnd_unread((self.settings or {}).get(
+                cfgmod.DND_KEY))
+            if bad:
+                why = i18n.t("srv.set.dnd.unread", rule="; ".join(bad))
+                out["meta"]["stored_error"] = why
+                out["meta"]["stored_problem"] = {
+                    "message": why, "alone": True, "told": True}
+                out["meta"]["sending"] = "repaired"
         damage = self.store.damage()
         if damage and not out["meta"].get("stored_error"):
             why = i18n.t("srv.cmp.damaged.page.last"
@@ -3985,13 +4014,14 @@ class PushNotifications:
                     if parts else None}
                 if args.get("destinations"):
                     out["destinations"] = cfgmod.backup_destinations(s)
+                    out[cfgmod.DND_KEY] = s.get(cfgmod.DND_KEY) or []
                 return out
             if how == "bundle":
                 printers = args.get("printers") or []
                 data = cfgmod.backup_file(
                     printers, args.get("destinations"), __version__,
                     now.isoformat(timespec="seconds"),
-                    args.get("pushraker"))
+                    args.get("pushraker"), args.get(cfgmod.DND_KEY))
                 name = cfgmod.backup_file_name(printers,
                                                now.strftime("%Y-%m-%d"))
                 via = str(args.get("via") or "download")
@@ -4085,8 +4115,10 @@ class PushNotifications:
                 raise self.server.error(str(e), 400)
             if self.store.shared is not None and "destinations" in keys:
                 # Standalone: every printer's destinations, not this one's
-                out["destinations"] = s.get("destinations") or []
-                keys = [k for k in keys if k != "destinations"]
+                for k in ("destinations", cfgmod.DND_KEY):
+                    out[k] = s.get(k) or []
+                keys = [k for k in keys
+                        if k not in ("destinations", cfgmod.DND_KEY)]
             view = cfgmod.public_view(self._in_use(out), self.env,
                                       self._busy(), __version__)
             view["meta"]["sending"] = (await self._view())["meta"]["sending"]
@@ -6149,7 +6181,8 @@ class PushNotifications:
         words = {"faults": i18n.t("srv.cmp.test.dnd.faults"),
                  "off": i18n.t("srv.cmp.test.dnd.off")}
         for d in s.get("destinations") or []:
-            now = cfgmod.dnd_now(d.get(cfgmod.DND_KEY), self._local_now()) \
+            now = cfgmod.dnd_now(s.get(cfgmod.DND_KEY), self._local_now(),
+                                 d["id"], self._dnd_who("")) \
                 if any(d.get("name") == n for n, _ in who) else {}
             if now:
                 lines.append(i18n.t(
@@ -9668,13 +9701,13 @@ class PushNotifications:
         at the moment it happened: ("", "") nothing; ("off", "") or
         ("faults", ""): not sent; ("lower", <priority>): sent at that
         priority. prio: the one its template set."""
-        rules = next((x.get(cfgmod.DND_KEY)
-                      for x in (self.settings or {}).get("destinations")
-                      or [] if x.get("name") == d.name), "") \
-            if d.name else ""
-        if not rules:
+        s = self.settings or {}
+        ident = next((x["id"] for x in s.get("destinations") or []
+                      if x.get("name") == d.name), "") if d.name else ""
+        if not ident or not s.get(cfgmod.DND_KEY):
             return "", ""
-        now = cfgmod.dnd_now(rules, self._dnd_at(event))
+        now = cfgmod.dnd_now(s[cfgmod.DND_KEY], self._dnd_at(event), ident,
+                             self._dnd_who(rid))
         if now.get("off"):
             return "off", ""
         prio = prio or self._row_priority(rid)
@@ -9730,7 +9763,7 @@ class PushNotifications:
     @staticmethod
     def _dnd_log(rid: str, d: Destination, what: str) -> None:
         logging.info("[pushraker] %s: not sent to %s, Do not disturb (%s)",
-                     rid, d.name or d.channel, "disabled" if what == "off"
+                     rid, d.name or d.channel, "nothing is sent" if what == "off"
                      else "only faults and errors")
 
     def _quieted(self, rid: str, own: List[Destination],
@@ -9772,7 +9805,7 @@ class PushNotifications:
                 "ok": False, "held": what, "tries": 0,
                 "cause": "Do not disturb", "at": time.time(), "log": [[
                     time.time(), "Not sent: Do not disturb ("
-                    + ("destination disabled" if what == "off"
+                    + ("nothing is sent" if what == "off"
                        else "only faults and errors") + ")"]]})
 
     # ---- repeated until dealt with ---------------------------------------

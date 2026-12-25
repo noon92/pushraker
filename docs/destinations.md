@@ -711,57 +711,10 @@ alerts you. Each destination treats priorities in its own way:
 
 ## Do not disturb
 
-Do not disturb makes one destination quieter at times that you choose,
-for example at night or on a day off. Each destination has its own, in
-the **Do not disturb** section of its tab; a destination without any
-times is never quieter.
-
-Press **+ Add times** and choose:
-
-- **The days of the week.** A blue day is chosen.
-- **The time of day**, from one time to another, or **All day**. When
-  the second time is earlier than the first, for example from 22:00 to
-  07:00, the times run into the next day, and the days chosen are the
-  days on which they start: with Friday chosen, Do not disturb lasts
-  from Friday 22:00 to Saturday 07:00.
-- **What happens at those times:**
-  - **Lower the priority by 1** sends each notification one priority
-    lower, for example Default instead of High. With a larger number, up
-    to 4, it is that many priorities lower. A notification's
-    template can set its own priority; that priority is then the one
-    lowered. A notification at the lowest priority stays there and is
-    still sent. Each service has its own priorities, so one step is the
-    next priority that arrives differently on that service. On Pushover,
-    High and Max both become normal priority. On Telegram, a
-    notification with a sound arrives without one. On Discord, a
-    notification with a mention arrives without the mention, and one
-    with a sound arrives silently. Email, webhooks, Signal, Pushbullet
-    and **Other** have no priority and aren't changed.
-  - **Only faults and errors** sends only the notifications that report
-    a problem: **Error**, **Warning**, **Klipper shutdown**, **Power
-    loss recovery**, **Driver running hot**, **Chamber heating faults**,
-    **Dryer faults**, connection lost and **Pushraker errors**. A custom
-    notification or an incoming notification is sent only when its
-    priority is Max.
-  - **Disable "name"**, with the destination's name, sends nothing to
-    the destination. The other two boxes can be ticked together; this
-    box replaces them.
-
-You can add up to 7 sets of times to one destination, for example one
-that lowers the priority every night and one that disables the
-destination on Saturdays. Where two sets overlap, both apply; if both lower
-the priority, the larger number counts.
-
-- A notification that isn't sent because of Do not disturb is never
-  sent later. [Notification history](guide.md#notification-history)
-  shows it with **Not sent: Do not disturb** beside the destination.
-- The times are in the printer's time zone, which is **Time zone** on
-  the printer's **General** tab, and follow the clock when it changes
-  for summer time.
-- **Send Test** is always sent. When Do not disturb applies at that
-  moment, the test's window says so.
-- When a notification's template chooses its destinations, Do not
-  disturb still applies to each of them.
+Do not disturb makes destinations quieter at times that you choose, for
+example at night. The times are on Pushraker's **Do not disturb** tab; a
+destination's tab shows the ones that apply to it. See
+[Do not disturb](guide.md#do-not-disturb) in the guide.
 
 ## Status card
 

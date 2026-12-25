@@ -42,9 +42,8 @@ and turned notifications on.
 5. Press **Save & Apply**. The changes take effect at once, even during
    a print.
 
-To keep a destination quiet at night or on some days, add times under
-**Do not disturb** on the destination's tab:
-[Do not disturb](destinations.md#do-not-disturb).
+To keep notifications quiet at night or on some days, add times on the
+**Do not disturb** tab: [Do not disturb](#do-not-disturb).
 
 ### The settings page
 
@@ -53,7 +52,7 @@ The menu of the settings page has three parts.
 - **Pushraker** holds the settings that apply to every printer:
   **General** (backup, notification history, Pushraker's own
   notifications, reset), **Plugins and harnesses**,
-  [**History**](#notification-history) and **About** (updates, logging
+  [**Do not disturb**](#do-not-disturb), [**History**](#notification-history) and **About** (updates, logging
   and diagnostics). When Pushraker runs standalone, this part also has
   **Printers**, where you add printers, and
   [**Tailscale**](tailscale.md). When Pushraker is installed on the
@@ -70,7 +69,7 @@ The menu of the settings page has three parts.
 
 Sections of this guide: [Camera](#camera) ·
 [Time left and ETA](#time-left-and-eta) ·
-[Muting](#muting) ·
+[Muting](#muting) · [Do not disturb](#do-not-disturb) ·
 [Progress in one message](#progress-in-one-message) ·
 [Maintenance reminders](#maintenance-reminders) ·
 [Mainsail sidebar link](#mainsail-sidebar-link) ·
@@ -248,6 +247,79 @@ then press **Save & Apply**.
 - To find a code, open the fault's notification in
   [Notification history](#notification-history): **Error code** shows
   the code, and **Copy** copies it.
+
+## Do not disturb
+
+Do not disturb makes Pushraker quieter at times that you choose, for
+example at night or on a day off. The times are on the **Do not
+disturb** tab under **Pushraker** in the settings page's menu. They can
+apply to every notification, or only to some destinations or printers.
+
+Press **+ Add times** and choose:
+
+- **The days of the week.** A blue day is chosen.
+- **The time of day**, from one time to another, or **All day**. When
+  the second time is earlier than the first, for example from 22:00 to
+  07:00, the times run into the next day, and the days chosen are the
+  days on which they start: with Friday chosen, Do not disturb lasts
+  from Friday 22:00 to Saturday 07:00.
+- **What happens at those times:**
+  - **Lower the priority by 1** sends each notification one priority
+    lower, for example Default instead of High. With a larger number, up
+    to 4, it is that many priorities lower. A notification's
+    template can set its own priority; that priority is then the one
+    lowered. A notification at the lowest priority stays there and is
+    still sent. Each service has its own priorities, so one step is the
+    next priority that arrives differently on that service. On Pushover,
+    High and Max both become normal priority. On Telegram, a
+    notification with a sound arrives without one. On Discord, a
+    notification with a mention arrives without the mention, and one
+    with a sound arrives silently. Email, webhooks, Signal, Pushbullet
+    and **Other** have no priority and aren't changed.
+  - **Only faults and errors** sends only the notifications that report
+    a problem: **Error**, **Warning**, **Klipper shutdown**, **Power
+    loss recovery**, **Driver running hot**, **Chamber heating faults**,
+    **Dryer faults**, connection lost and **Pushraker errors**. A custom
+    notification or an incoming notification is sent only when its
+    priority is Max.
+  - **Send nothing** sends nothing at all. The other two boxes can be
+    ticked together; this box replaces them.
+- **What the times apply to:**
+  - Under **Destinations**, **All destinations** includes every
+    destination, also one that you add later. Clear it to choose the
+    destinations yourself.
+  - Under **Printers**, **All printers** includes the notifications of
+    every printer, and Pushraker's own: Pushraker errors, updates, new
+    hardware and diagnostics. Clear it to choose the printers yourself;
+    **Pushraker** in the list stands for Pushraker's own notifications.
+    With a single printer, the list is one checkbox, **Pushraker's own
+    notifications**.
+
+Then press **Save & Apply**. The times apply to a notification when both
+its destination and its printer are included. Red text under a set of
+times says when it does nothing, for example because its only destination
+was removed.
+
+You can add up to 8 sets of times, for example one that lowers the
+priority every night and one that sends nothing on Saturdays. Where two
+sets overlap, both apply; if both lower the priority, the larger number
+counts.
+
+- A notification that isn't sent because of Do not disturb is never
+  sent later. [Notification history](#notification-history)
+  shows it with **Not sent: Do not disturb** beside the destination.
+- The times are in the time zone of the printer that the notification is
+  about, which is **Time zone** on the printer's **General** tab, and
+  follow the clock when it changes for summer time.
+- A destination's tab shows the times that apply to it, with a link to
+  the **Do not disturb** tab.
+- A [backup](#backup) that includes the destinations includes these
+  times. Restoring the destinations replaces the times, and **Reset** of
+  the destinations removes them.
+- **Send Test** is always sent. When Do not disturb applies at that
+  moment, the test's window says so.
+- When a notification's template chooses its destinations, Do not
+  disturb still applies to each of them.
 
 ## Progress in one message
 

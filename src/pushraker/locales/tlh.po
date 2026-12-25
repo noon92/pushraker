@@ -1897,6 +1897,27 @@ msgctxt "save.js2.system.saved"
 msgid "System notifications: saved."
 msgstr "pat ghuHmoHwI'mey: pollu'ta'."
 
+#. Save & Apply, a line in the window.
+# Machine translated.
+#, fuzzy
+msgctxt "save.js2.dnd.saved"
+msgid "Do not disturb: saved"
+msgstr "yInuQQo': pollu'"
+
+#. Save & Apply, a line in the window.
+# Machine translated.
+#, fuzzy
+msgctxt "save.js2.dnd.failed"
+msgid "Do not disturb: not saved: {error}"
+msgstr "yInuQQo': pollu'be': {error}"
+
+#. Save & Apply, a line in the window: a destination couldn't be saved, and the Do not disturb times wait for it.
+# Machine translated.
+#, fuzzy
+msgctxt "save.js2.dnd.waits"
+msgid "Do not disturb: not saved, as the destinations weren't"
+msgstr "yInuQQo': pollu'be'; ghochmey pollu'be'mo'"
+
 #. Save & Apply's window.
 # Machine translated.
 #, fuzzy
@@ -3552,19 +3573,19 @@ msgctxt "dest.remove"
 msgid "Remove destination"
 msgstr "ghoch yIteq"
 
-#. A destination's tab, Do not disturb: section heading. At the times set under it, notifications to this destination are quieter or aren't sent.
+#. The heading of Pushraker's Do not disturb tab.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.title"
 msgid "Do not disturb"
 msgstr "yInuQQo'"
 
-#. A destination's tab, Do not disturb: the tooltip of the ? beside the heading.
+#. Pushraker's Do not disturb tab: the tooltip of the ? beside the heading.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.tip"
-msgid "At the times set here, notifications to this destination are sent at a lower priority, or not at all. What isn't sent isn't sent later either. The times are in the printer's time zone."
-msgstr "poHmeyvam, ghochvamDaq ghuHmoHwI'mey potlh patlh nup ngeHlu' pagh ngeHlu'be'; ghIq not ngeHlu'. prIntervaD poH mIch lo'lu'."
+msgid "At these times, notifications are sent at a lower priority, or not at all. What isn't sent isn't sent later either. The times are in each printer's time zone."
+msgstr "poHmeyvam, ghuHmoHwI'mey potlh patlh nup ngeHlu' pagh ngeHlu'be'; ghIq not ngeHlu'. Hoch prInter poH mIch lo'lu'."
 
 #. Read out by screen readers: the round ? button beside \"Do not disturb\".
 # Machine translated.
@@ -3573,126 +3594,147 @@ msgctxt "dnd.about"
 msgid "About"
 msgstr "De'"
 
-#. A destination's tab, Do not disturb: small link to the guide, beside the heading.
+#. Pushraker's Do not disturb tab: small link to the guide, beside the heading.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.guide"
 msgid "Guide"
 msgstr "DevwI'"
 
-#. A destination's tab, Do not disturb: a button. It adds days and a time of day at which Do not disturb applies.
+#. Pushraker's Do not disturb tab: a button. It adds days and a time of day at which Do not disturb applies.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.add"
 msgid "+ Add times"
 msgstr "+ poHmey tIchel"
 
-#. A destination's tab, Do not disturb. Read out by screen readers: the row of buttons for the days of the week.
+#. Pushraker's Do not disturb tab. Read out by screen readers: the row of buttons for the days of the week.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.days"
 msgid "Days"
 msgstr "jajmey"
 
-#. A destination's tab, Do not disturb: a button for a day of the week, Monday, short.
+#. Pushraker's Do not disturb tab: a button for a day of the week, Monday, short.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.day.mon"
 msgid "Mon"
 msgstr "DaSjaj"
 
-#. A destination's tab, Do not disturb: a button for a day of the week, Tuesday, short.
+#. Pushraker's Do not disturb tab: a button for a day of the week, Tuesday, short.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.day.tue"
 msgid "Tue"
 msgstr "povjaj"
 
-#. A destination's tab, Do not disturb: a button for a day of the week, Wednesday, short.
+#. Pushraker's Do not disturb tab: a button for a day of the week, Wednesday, short.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.day.wed"
 msgid "Wed"
 msgstr "ghItlhjaj"
 
-#. A destination's tab, Do not disturb: a button for a day of the week, Thursday, short.
+#. Pushraker's Do not disturb tab: a button for a day of the week, Thursday, short.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.day.thu"
 msgid "Thu"
 msgstr "loghjaj"
 
-#. A destination's tab, Do not disturb: a button for a day of the week, Friday, short.
+#. Pushraker's Do not disturb tab: a button for a day of the week, Friday, short.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.day.fri"
 msgid "Fri"
 msgstr "buqjaj"
 
-#. A destination's tab, Do not disturb: a button for a day of the week, Saturday, short.
+#. Pushraker's Do not disturb tab: a button for a day of the week, Saturday, short.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.day.sat"
 msgid "Sat"
 msgstr "lojmItjaj"
 
-#. A destination's tab, Do not disturb: a button for a day of the week, Sunday, short.
+#. Pushraker's Do not disturb tab: a button for a day of the week, Sunday, short.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.day.sun"
 msgid "Sun"
 msgstr "jaj wa'"
 
-#. A destination's tab, Do not disturb. The tooltip of the ✕ button beside days and times, also read out by screen readers.
+#. Pushraker's Do not disturb tab. The tooltip of the ✕ button beside days and times, also read out by screen readers.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.remove"
 msgid "Remove these times"
 msgstr "poHmeyvam tIteq"
 
-#. A destination's tab, Do not disturb: a checkbox. Ticked, Do not disturb applies for the whole of each chosen day.
+#. Pushraker's Do not disturb tab: a checkbox. Ticked, Do not disturb applies for the whole of each chosen day.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.allday"
 msgid "All day"
 msgstr "jaj naQ"
 
-#. A destination's tab, Do not disturb: before the box for the time it starts (From 22:00 to 07:00).
+#. Pushraker's Do not disturb tab: before the box for the time it starts (From 22:00 to 07:00).
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.from"
 msgid "From"
 msgstr "vo'"
 
-#. A destination's tab, Do not disturb: before the box for the time it ends (From 22:00 to 07:00).
+#. Pushraker's Do not disturb tab: before the box for the time it ends (From 22:00 to 07:00).
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.to"
 msgid "to"
 msgstr "-Daq"
 
-#. A destination's tab, Do not disturb: after the time it ends, when that is on the day after it starts (From 22:00 to 07:00 the next day).
+#. Pushraker's Do not disturb tab: after the time it ends, when that is on the day after it starts (From 22:00 to 07:00 the next day).
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.nextday"
 msgid "the next day"
 msgstr "jaj veb"
 
-#. A destination's tab, Do not disturb: under one set of times, in grey, when none of its days is chosen (it does nothing then).
+#. Pushraker's Do not disturb tab: in red under one set of times when none of its days is chosen.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.nodays"
-msgid "No day chosen"
-msgstr "jaj wIvlu'be'"
+msgid "Does nothing: no day chosen"
+msgstr "pagh ta': pagh jaj wIvlu'"
 
-#. A destination's tab, Do not disturb: under one set of times, in grey, when none of its checkboxes (Lower the priority by 1, Only faults and errors, Disable) is ticked (it does nothing then).
+#. Pushraker's Do not disturb tab: in red under one set of times when none of its checkboxes (Lower the priority by 1, Only faults and errors, Send nothing) is ticked.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.nowhat"
-msgid "Nothing chosen"
-msgstr "pagh wIvlu'"
+msgid "Does nothing: none of the three boxes is ticked"
+msgstr "pagh ta': pagh wIvlu'"
 
-#. A destination's tab, Do not disturb: a checkbox. At these times, each notification is sent this many priorities lower (by 1: high becomes default). {steps} is a small box for a number, 1 to 4.
+#. Pushraker's Do not disturb tab: in red under one set of times when no destination is ticked under Applies to.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.nodests"
+msgid "Does nothing: no destination chosen"
+msgstr "pagh ta': pagh ghoch wIvlu'"
+
+#. Pushraker's Do not disturb tab: in red under one set of times when no printer is ticked under Applies to.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.noprinters"
+msgid "Does nothing: no printer chosen"
+msgstr "pagh ta': pagh prInter wIvlu'"
+
+#. Pushraker's Do not disturb tab: in red, a line typed into the settings file by hand that has a mistake. {rule}: the line.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.unread"
+msgid "These times can't be read, and do nothing: {rule}"
+msgstr "poHmeyvam laDlaHbe'lu', pagh ta': {rule}"
+
+#. Pushraker's Do not disturb tab: a checkbox. At these times, each notification is sent this many priorities lower (by 1: high becomes default). {steps} is a small box for a number, 1 to 4.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.lower"
@@ -3706,40 +3748,117 @@ msgctxt "dnd.js.lower.steps"
 msgid "Lower the priority by"
 msgstr "potlh patlh yInupmoH"
 
-#. A destination's tab, Do not disturb: the tooltip of the ? beside \"Lower the priority by 1\".
+#. Pushraker's Do not disturb tab: the tooltip of the ? beside \"Lower the priority by 1\".
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.lower.tip"
 msgid "By 1: for example from high to default. On Telegram, without a sound. Some notification types have no priority."
 msgstr "1: jen vo' motlh, ghantoH. Telegram: wab Hutlh. potlh patlh Hutlh 'op ghuHmoHwI' Segh."
 
-#. A destination's tab, Do not disturb: a checkbox. At these times, only notifications about faults and errors are sent to this destination.
+#. Pushraker's Do not disturb tab: a checkbox. At these times, only notifications about faults and errors are sent to this destination.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.faults"
 msgid "Only faults and errors"
 msgstr "Qaghmey neH"
 
-#. A destination's tab, Do not disturb: the tooltip of the ? beside \"Only faults and errors\".
+#. Pushraker's Do not disturb tab: the tooltip of the ? beside \"Only faults and errors\".
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.faults.tip"
 msgid "The printer's errors, warnings and faults, connection lost, and Pushraker errors. An incoming notification counts at max priority."
 msgstr "prInter Qaghmey, ghuHmey, rarHa'ghach, Pushraker Qaghmey je. 'elbogh ghuHmoHwI': potlh patlh nIvDaq neH."
 
-#. A destination's tab, Do not disturb: in red to the right of \"Only faults and errors\" and its ?, while that box is ticked. Max is the highest priority.
+#. Pushraker's Do not disturb tab: in red to the right of \"Only faults and errors\" and its ?, while that box is ticked. Max is the highest priority.
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.faults.max"
 msgid "Custom notifications: max priority ones are treated as errors."
 msgstr "ghuHmoHwI' le': potlhqu'chugh, Qagh rur."
 
-#. A destination's tab, Do not disturb: a checkbox. At these times nothing is sent to this destination. {destination} is the destination's name.
+#. Pushraker's Do not disturb tab: a checkbox. At these times nothing is sent.
 # Machine translated.
 #, fuzzy
-msgctxt "dnd.js.off"
-msgid "Disable \"{destination}\""
-msgstr "\"{destination}\" yIchu'Ha'"
+msgctxt "dnd.js.nothing"
+msgid "Send nothing"
+msgstr "pagh yIngeH"
+
+#. Pushraker's Do not disturb tab: a heading over the lists of destinations and printers these times apply to.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.applies"
+msgid "Applies to"
+msgstr "DuQlu'"
+
+#. Pushraker's Do not disturb tab: a small heading over a list of destinations, under Applies to.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.dests"
+msgid "Destinations"
+msgstr "ghochmey"
+
+#. Pushraker's Do not disturb tab: a checkbox above the list of destinations. Ticked, the times apply to every destination, also one added later.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.dests.all"
+msgid "All destinations"
+msgstr "Hoch ghoch"
+
+#. Pushraker's Do not disturb tab: a small heading over a list of printers, under Applies to.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.printers"
+msgid "Printers"
+msgstr "prIntermey"
+
+#. Pushraker's Do not disturb tab: a checkbox above the list of printers. Ticked, the times apply to every printer, also one added later.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.printers.all"
+msgid "All printers"
+msgstr "Hoch prInter"
+
+#. Pushraker's Do not disturb tab, with one printer: a small heading over the checkbox Pushraker's own notifications.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.also"
+msgid "Also"
+msgstr "je"
+
+#. Pushraker's Do not disturb tab, with one printer: a checkbox under Applies to. Ticked, the times apply to them too.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.own"
+msgid "Pushraker's own notifications"
+msgstr "Pushraker ghuHmoHwI'mey"
+
+#. Pushraker's Do not disturb tab: the tooltip of the ? beside Pushraker's own notifications.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.own.tip"
+msgid "Pushraker errors, updates, new hardware and diagnostics."
+msgstr "Pushraker Qagh, chu'moHghach, jan chu', De' je."
+
+#. A destination's tab: when Do not disturb applies to it. {times}: the times, for example 22:00 to 07:00, a link to the Do not disturb tab.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.here"
+msgid "Do not disturb: {times}"
+msgstr "yInuQQo': {times}"
+
+#. A destination's tab, in \"Do not disturb: 22:00 to 07:00\". {from} and {to}: times of day.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.range"
+msgid "{from} to {to}"
+msgstr "{from} - {to}"
+
+#. A destination's tab, in \"Do not disturb: Sat Sun All day\". {days}: days of the week, short. {time}: All day, or 22:00 to 07:00.
+# Machine translated.
+#, fuzzy
+msgctxt "dnd.js.on_days"
+msgid "{days} {time}"
+msgstr "{days} {time}"
 
 #. A new destination's Type list, before one is chosen.
 # Machine translated.
@@ -7676,6 +7795,13 @@ msgctxt "nav.tab.history"
 msgid "History"
 msgstr "qun"
 
+#. A tab under Pushraker.
+# Machine translated.
+#, fuzzy
+msgctxt "nav.tab.dnd"
+msgid "Do not disturb"
+msgstr "yInuQQo'"
+
 #. The list of tabs, under Pushraker: version, updates, licence, diagnostics.
 # Machine translated.
 #, fuzzy
@@ -8435,6 +8561,13 @@ msgctxt "backup.in.destinations.note"
 msgid "Added, or overwritten when one here has the same name (its token or password stays). Others here are left as they are"
 msgstr "chellu', pagh pong rap ghajchugh naDev ghoch, choHlu' (ngoqDaj pagh pegh mu'Daj choHlu'be'). naDev latlh ghochmey luchoHlu'be'"
 
+#. The restore window, after \"Others here are left as they are\".
+# Machine translated.
+#, fuzzy
+msgctxt "backup.in.destinations.dnd"
+msgid "Do not disturb here is replaced"
+msgstr "yInuQQo' tamlu'"
+
 #. The box "Restore this backup?": a check box.
 # Machine translated.
 #, fuzzy
@@ -8945,6 +9078,20 @@ msgstr "{printer}: {error}"
 msgctxt "backup.js2.say.address"
 msgid "Address: restored"
 msgstr "Daq: cherqa'lu'ta'"
+
+#. Restore, a line in the window.
+# Machine translated.
+#, fuzzy
+msgctxt "backup.js2.say.dnd"
+msgid "Do not disturb: restored"
+msgstr "yInuQQo': cheghmoHlu'"
+
+#. Restore, a line in the window.
+# Machine translated.
+#, fuzzy
+msgctxt "backup.js2.say.dnd.failed"
+msgid "Do not disturb: not restored: {error}"
+msgstr "yInuQQo': cheghmoHlu'be': {error}"
 
 #. Restore's window, a warning. {error} is why.
 # Machine translated.
@@ -17127,12 +17274,12 @@ msgctxt "srv.set.dest.unnamed"
 msgid "Destination"
 msgstr "ghoch"
 
-#. At the top of the settings pages: a rule of a destination's Do not disturb, typed into the settings file by hand, has a mistake. {name} is the destination, {rule} the rule as it was typed.
+#. At the top of the settings pages: a line of Do not disturb, typed into the settings file by hand, has a mistake. {rule} is the line as it was typed.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.set.dnd.unread"
-msgid "{name}: this Do not disturb rule can't be read: {rule}. Set its times on the destination's tab."
-msgstr "{name}: chutvam laDlaHbe'lu': {rule}. ghochDaq poH yIwIv."
+msgid "These Do not disturb times can't be read and do nothing: {rule}. Set them on Pushraker's Do not disturb tab."
+msgstr "poHmeyvam laDlaHbe'lu', pagh ta': {rule}. Pushraker yInuQQo' tab yIlo'."
 
 #. Shown when settings can't be saved (settings pages): {setting} is a setting's name in the settings file, in English.
 # Machine translated.
@@ -18223,8 +18370,8 @@ msgstr "Qaghmey neH"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.cmp.test.dnd.off"
-msgid "destination disabled"
-msgstr "ghoch chu'Ha'lu'"
+msgid "nothing is sent"
+msgstr "pagh ngeHlu'"
 
 #. Send Test, a test notification, or a line about it in the window.
 # Machine translated.
@@ -22299,8 +22446,8 @@ msgstr "ghochmey"
 # Machine translated.
 #, fuzzy
 msgctxt "reset.js2.dest.note"
-msgid "All of them, with their tokens and passwords"
-msgstr "Hoch ghoch, ngoqmeychaj pegh mu'meychaj je"
+msgid "All of them, with their tokens and passwords, and Do not disturb"
+msgstr "Hoch, ngoqmey pegh je, yInuQQo' je"
 
 #. The Reset window: a heading over the printers.
 # Machine translated.

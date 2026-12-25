@@ -3242,7 +3242,7 @@ async def test_file_mode():
                         "extensions",
                         "status", "backup", "diagnostics", "language", "screen",
                         "macros", "maintenance",
-                        "updates_check", "selfupdate", "history", "universal",
+                        "updates_check", "selfupdate", "history", "universal", "do_not_disturb",
                         "mute", "resources")}
           | {"/server/pushraker/page", "/pushraker", "/server/pushraker/hook",
              "/server/pushraker/mute_print", "/server/pushraker/mute_press"}

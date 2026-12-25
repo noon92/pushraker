@@ -177,12 +177,6 @@ name: ntfy
 enabled: true
 server: https://ntfy.example.com
 auth: token
-# Do not disturb: "; " between its sets of times, each <days> <from>-<to>
-# <what>. Days: mon, tue, wed, thu, fri, sat, sun, with commas. What: lower
-# (the priority by 1; lower,by2 by 2, up to lower,by4), faults (only faults
-# and errors), off (the destination disabled); lower and faults can go
-# together, with a comma
-do_not_disturb: mon,tue,wed,thu,fri 22:00-07:00 lower,faults; sat 00:00-24:00 off
 format: 3
 
 [pushraker destination d2]
@@ -194,8 +188,20 @@ email_host: smtp.gmail.com
 # email_security: starttls
 email_username: me@gmail.com
 email_from: me@gmail.com
-# do_not_disturb:
 format: 3
+
+# Do not disturb: a line for each set of times, <name>: <days> <from>-<to>
+# <what> to=<destinations> on=<printers>. The names can be anything. Days:
+# mon, tue, wed, thu, fri, sat, sun, with commas. What: lower (the priority
+# by 1; lower,by2 by 2, up to lower,by4), faults (only faults and errors),
+# off (nothing is sent); lower and faults can go together, with a comma.
+# to: destinations' ids (above), joined by +. on: printers' ids, joined by
+# + (the printer itself is printer; standalone, the name in the printer's
+# address on the settings page), and @pushraker for Pushraker's own
+# notifications. *: all, also ones added later. -: none
+[pushraker do_not_disturb]
+1: mon,tue,wed,thu,fri 22:00-07:00 lower,faults to=* on=*
+2: sat 00:00-24:00 off to=d2 on=printer
 ```
 
 The types from `slack` to `pushbullet` share four settings. Each type uses

@@ -201,20 +201,28 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   destination never changes. A printer with notifications enabled and
   none chosen says so in red above the buttons: "No notifications
   chosen. Choose".
-- **Do not disturb** (decided 25 Dec): each destination's own, on its
-  tab. Any number of times, each with its days of the week, from and to
-  (over midnight: the day it starts on; or All day) and its own
-  checkboxes: **Lower the priority by [1]** (1 to 4) and **Only faults and errors**
-  (both can be ticked), and **Disable "<name>"**, which unticks and
-  greys the other two. In the printer's time zone, by the clock. A
-  template's priority and destinations come first, Do not disturb last.
+- **Do not disturb** (decided 25 Dec, changed the same day): one list
+  for the whole of Pushraker, on a tab of its own under Pushraker. At
+  most 8 sets of times, each with its days of the week, All day or from
+  and to (over midnight: the day it starts on), and its checkboxes:
+  **Lower the priority by [1]** (1 to 4) and **Only faults and errors**
+  (both can be ticked), and **Send nothing**, which unticks and greys the
+  other two. **Applies to** has a list of destinations and one of
+  printers, with **All** first in each, ticked for new times: ones added
+  later are then included, and the others are ticked and greyed. Under
+  Printers, **Pushraker** is its own notifications; with one printer that
+  is the only box. A set of times whose last destination or printer was
+  removed does nothing, and says so in red; it never becomes "all". A
+  destination's tab only shows the times that apply to it, as a link.
   All day and From … to … the next day are one line, on a phone too;
-  All day greys the times, it doesn't hide them. The page adds up to 7
-  sets of times.
+  All day greys the times, it doesn't hide them. In each printer's time
+  zone, by the clock. A template's priority and destinations come first,
+  Do not disturb last. Stored, backed up, restored and reset with the
+  destinations.
   Nothing held back is ever sent later (but one repeat of Repeat until
   dealt with, and Maintenance due, once the time is over: 25 Dec);
-  Notification history says it was held back. Send Test always goes through, and says when Do not
-  disturb applies.
+  Notification history says it was held back. Send Test always goes
+  through, and says when Do not disturb applies.
 - Column headers line up whether or not they have a **?**; on phones the
   channel column's header is centred over its boxes.
 - **Links to a setting** (from another tab, a message, later a setup
