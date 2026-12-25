@@ -37,6 +37,8 @@ REAL = {k: getattr(pn, k) for k in (
     "INTERNET_WAIT", "INTERNET_POLL", "STATUS_EXPIRY", "REMIND_POLL",
     "PAUSE_SNAPSHOT_DELAY", "CUSTOM_EVENT_GAP", "SEND_LIMIT")
     if hasattr(pn, k)}
+# (test_pushraker.py shortens these three for its own tests)
+REAL["SEND_RETRY_DELAYS"] = (6, 10, 14, 30)
 REAL["SEND_LATER_FOR"] = 600.
 REAL["INTERNET_POLL"] = 15.
 REAL.update({k: getattr(pn, k) for k in ("SEND_TOGETHER", "REMIND_HELD")
