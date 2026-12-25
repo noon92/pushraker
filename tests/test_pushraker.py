@@ -18,6 +18,7 @@ import datetime
 import logging
 import copy
 import email
+import hashlib
 import importlib.util
 import json
 import os
@@ -8734,7 +8735,8 @@ async def test_harness_download():
     picked again without a Klipper restarted notification."""
     print("Harness downloaded at Klippy ready")
     import urllib.error
-    saved, retry = pn.extensions.REGISTRY, pn.EXT_RETRY
+    ex = pn.extensions
+    saved, retry, dl_retry = ex.REGISTRY, pn.EXT_RETRY, ex.DL_RETRY
     tmp = tempfile.mkdtemp()
     reset_world()
     log = []
@@ -8760,7 +8762,8 @@ async def test_harness_download():
                 raise urllib.error.URLError("network unreachable")
             return R(files[url.split("/harnesses/snapmaker_u1/", 1)[1]])
 
-        pn.EXT_RETRY = (0.2, 0.2)
+        # (both a minute or more: a failed download isn't tried again sooner)
+        pn.EXT_RETRY, ex.DL_RETRY = (0.2, 0.2), 0.1
         server, c = make({}, {"klipper_restart": [("ntfy", ntfy, False)]})
         pn.extensions.REGISTRY = pn.extensions.Registry(tmp, dev=False,
                                                         opener=opener)
@@ -8782,16 +8785,40 @@ async def test_harness_download():
               not any("restarted" in str(x) for x in log), log)
         # An upgrade without network: this version's copy can't be had;
         # the one installed before is used
-        init = os.path.join(tmp, "snapmaker_u1", "__init__.py")
+        folder = os.path.join(tmp, "snapmaker_u1")
+        init = os.path.join(folder, "__init__.py")
+        noted = os.path.join(folder, ex.AS_INSTALLED)
         with open(init, "a") as f:
             f.write("\n# an earlier version\n")
-        pn.extensions.REGISTRY.forget("snapmaker_u1")
+        with open(noted) as f:
+            sums = json.load(f)
+        with open(init, "rb") as f:
+            sums["__init__.py"] = hashlib.sha256(f.read()).hexdigest()
+
+        async def ready_again(note):
+            """Klippy ready with this note of the checksums at install."""
+            if note is None:
+                os.remove(noted)
+            else:
+                with open(noted, "w") as f:
+                    json.dump(note, f)
+            ex.REGISTRY.forget("snapmaker_u1")
+            ex.REGISTRY._stale.clear()
+            await server.handlers["server:klippy_ready"]()
+            return type(c.printer).__name__
         up["ok"] = False
-        await server.handlers["server:klippy_ready"]()
-        check("upgraded offline: the earlier version's harness still used",
-              type(c.printer).__name__ == "SnapmakerU1")
+        # (both kinds of earlier copy: 0.5.0b1 and b2 noted no checksums)
+        for how, note in (("", sums), (" (from before checksums were "
+                                        "noted)", None)):
+            got = await ready_again(note)
+            check(f"upgraded offline: the earlier version's harness still "
+                  f"used{how}", got == "SnapmakerU1"
+                  and ex.REGISTRY.stale("snapmaker_u1"), got)
+        got = await ready_again(dict(sums, **{"__init__.py": "0" * 64}))
+        check("...but not one whose files changed since it was installed",
+              got == "Printer", got)
     finally:
-        pn.extensions.REGISTRY, pn.EXT_RETRY = saved, retry
+        ex.REGISTRY, pn.EXT_RETRY, ex.DL_RETRY = saved, retry, dl_retry
         STATE.pop("print_task_config", None)
         shutil.rmtree(tmp, ignore_errors=True)
 
