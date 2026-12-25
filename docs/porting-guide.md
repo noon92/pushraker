@@ -829,8 +829,9 @@ Everything above assumes Moonraker. Bambu Lab printers have no Moonraker
 and nothing can be installed on them, so they get two layers instead of
 one: the **Bambu connector** (`harnesses/bambu/`: how Pushraker talks to
 any Bambu printer) and a **harness** per model group, as for Klipper
-printers. Ports are only to Klipper printers and Bambu Lab printers for
-now.
+printers. The Elegoo Centauri printers are done the same way
+(`harnesses/elegoo/`; its `NOTICE.md` says where each fact is from and
+what isn't known; `tests/fake_elegoo.py` plays the printers).
 
 ### 11.1 The design: make it look like Moonraker
 

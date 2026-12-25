@@ -125,6 +125,9 @@ opens on **Pushraker › Printers**.
    - **Klipper printers:** open **Authentication** only if the printer's
      Moonraker requires a login, and enter the API key, or the user name
      and password.
+   - **Elegoo Centauri Carbon 2 and Centauri 2:** turn on LAN Only mode
+     on the printer, and enter its **Access code**. See
+     [Elegoo Centauri](printers/elegoo-centauri.md).
    - **Bambu Lab printers:** enter the printer's **Access code**. See
      [Bambu Lab](printers/bambu-lab.md) for where to find it. The
      **Serial number** is filled in by itself, by **Scan** or **Test**.

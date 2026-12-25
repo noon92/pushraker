@@ -5475,7 +5475,7 @@
    "version": "1.0.11"
   },
   {
-   "commit": "12b2a6162616a7bbeb110947747ef5fa01ff3595",
+   "commit": "74525713cd7ce7a7e71113f07a8deb1a1cbe0b19",
    "connector": "elegoo",
    "description": "Elegoo Centauri Carbon and Centauri with Elegoo's own firmware: prints, why one paused or failed, temperatures, the camera, the print's picture. Experimental: not yet tested on one.",
    "experimental": [
@@ -5505,7 +5505,7 @@
    "version": "1.0.0"
   },
   {
-   "commit": "12b2a6162616a7bbeb110947747ef5fa01ff3595",
+   "commit": "74525713cd7ce7a7e71113f07a8deb1a1cbe0b19",
    "connector": "elegoo",
    "description": "Elegoo Centauri Carbon 2 and Centauri 2, with or without a Canvas: prints, why one paused or failed, error codes, temperatures, the camera, the print's picture. Experimental: not yet tested on one.",
    "experimental": [

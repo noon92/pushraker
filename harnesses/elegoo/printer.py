@@ -25,9 +25,12 @@ class ElegooPrinter(Printer):
     model_name = "Elegoo printer"
     klipper = False
     # (its own calibrations, loads and unloads, and the question after a
-    # power cut aren't told apart yet: nobody recorded them)
+    # power cut aren't told apart yet: nobody recorded them. A pause in the
+    # file can't be announced: the printer doesn't give the file away while
+    # it prints. No Klipper to shut down)
     rows_unavailable = ("calibration", "filament_change", "spool_switch",
-                        "slot_empty", "power_loss", "preprint_done")
+                        "slot_empty", "power_loss", "preprint_done",
+                        "upcoming_pause", "shutdown")
     hidden_objects = tuple("elegoo_model " + k for k, _n in
                            MODELS.values()) + (
         "elegoo_model unknown", "elegoo_canvas", CHAMBER)

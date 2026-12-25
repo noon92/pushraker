@@ -53,7 +53,22 @@ async def camera_server(printer):
         finally:
             printer.camera_open -= 1
             w.close()
-    return await asyncio.start_server(serve, "127.0.0.1", 0)
+    return await asyncio.start_server(serve, printer.address,
+                                      printer.camera_port)
+
+
+async def udp_server(printer, port, answer):
+    class Udp(asyncio.DatagramProtocol):
+        def connection_made(self, t):
+            self.t = t
+
+        def datagram_received(self, data, addr):
+            said = answer(data)
+            if said:
+                self.t.sendto(said, addr)
+    t, _ = await asyncio.get_running_loop().create_datagram_endpoint(
+        Udp, local_addr=(printer.address, port))
+    return t
 
 
 class CentauriCarbon:
@@ -69,8 +84,11 @@ class CentauriCarbon:
         self.sockets, self.asked, self.crashed = set(), [], False
         self.off = False
         self.port = self.camera_port = 0
+        self.address = "127.0.0.1"
         self.camera_open = self.camera_total = 0
         self.camera_off = False
+        self.camera = None
+        self.answers_scan = False   # (firmware 1.4.49 doesn't)
         self.reason = 0
         self.records = {}
         self.clock = 0.         # its clock, less the real one
@@ -99,12 +117,19 @@ class CentauriCarbon:
         app.router.add_get("/board-resource/thumb.png", self._thumb)
         self.runner = web.AppRunner(app)
         await self.runner.setup()
-        site = web.TCPSite(self.runner, "127.0.0.1", self.port)
+        site = web.TCPSite(self.runner, self.address, self.port)
         await site.start()
         self.port = site._server.sockets[0].getsockname()[1]
-        if not self.camera_port:
+        if self.camera is None:
             self.camera = await camera_server(self)
             self.camera_port = self.camera.sockets[0].getsockname()[1]
+        if self.answers_scan:
+            await udp_server(self, 3000, lambda d: json.dumps({
+                "Id": "x", "Data": {
+                    "Name": "Anna's printer", "MachineName": self.model,
+                    "MainboardID": self.board, "MainboardIP": "192.168.1.77",
+                    "FirmwareVersion": "V1.1.46"}}).encode()
+                if d == b"M99999" else b"")
 
     async def close(self):
         await self.drop()
@@ -280,7 +305,8 @@ class Broker:
     """MQTT 3.1.1 with QoS 0. on_message(topic, payload): what a client
     published."""
 
-    def __init__(self, user, password, on_message):
+    def __init__(self, user, password, on_message, address="127.0.0.1"):
+        self.address = address
         self.user, self.password, self.on_message = user, password, on_message
         self.clients = {}       # writer -> [filters]
         self.ids = {}           # writer -> client id
@@ -288,7 +314,7 @@ class Broker:
         self.logins = []
 
     async def start(self):
-        self.srv = await asyncio.start_server(self._client, "127.0.0.1",
+        self.srv = await asyncio.start_server(self._client, self.address,
                                               self.port)
         self.port = self.srv.sockets[0].getsockname()[1]
 
@@ -391,7 +417,9 @@ class Centauri2:
         self.code, self.model, self.serial = code, model, serial
         self.canvas, self.layers_told = canvas, layers_told
         self.broker = Broker("elegoo", code, self._published)
-        self.camera_port = 0
+        self.address = "127.0.0.1"
+        self.camera_port = self.udp_port = 0
+        self.camera = None
         self.camera_open = self.camera_total = 0
         self.camera_off = False
         self.registered, self.asked, self.at = {}, [], []
@@ -426,27 +454,18 @@ class Centauri2:
             "tool_head": {"homed_axes": ""}}
 
     async def start(self):
+        self.broker.address = self.address
         await self.broker.start()
         self.port = self.broker.port
-        if not self.camera_port:
+        if self.camera is None:
             self.camera = await camera_server(self)
             self.camera_port = self.camera.sockets[0].getsockname()[1]
-        loop = asyncio.get_running_loop()
-        outer = self
-
-        class Udp(asyncio.DatagramProtocol):
-            def connection_made(self, t):
-                self.t = t
-
-            def datagram_received(self, data, addr):
-                if json.loads(data).get("method") == 7000:
-                    self.t.sendto(json.dumps({"id": 0, "result": {
-                        "host_name": "Anna's CC2",
-                        "machine_model": outer.model, "sn": outer.serial,
-                        "token_status": 1, "lan_status": outer.lan}}
-                    ).encode(), addr)
-        self.udp, _ = await loop.create_datagram_endpoint(
-            Udp, local_addr=("127.0.0.1", getattr(self, "udp_port", 0)))
+        self.udp = await udp_server(self, self.udp_port, lambda d: json.dumps(
+            {"id": 0, "result": {
+                "host_name": "Anna's CC2", "machine_model": self.model,
+                "sn": self.serial, "token_status": 1,
+                "lan_status": self.lan}}).encode()
+            if b"7000" in d else b"")
         self.udp_port = self.udp.get_extra_info("sockname")[1]
 
     async def close(self):
