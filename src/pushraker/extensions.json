@@ -7,21 +7,22 @@
    "files": {
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "5db762ebff839cee7557068dc5fd9e4cb7b493f32fc5ac0c4f08c288212998b6",
-    "client.py": "ebb75801284437ec7b8e76a79762215796b9e9dc9d5f4853384fb04f52444670",
+    "client.py": "6389fc9c25e3335e93e0b16bc6e7e88d1001931309adab24b9b1e4fd99d66507",
     "diagnostics.py": "0986cfc1620f1c80893e3116adf7c2fd9946e39a450904f5ab97159150bcb309",
-    "harness.json": "fef754b981b58cf87139be32ff441198f1528cfdd50f036c6990944adf4cd873",
+    "harness.json": "829a82532920b64fb6c61bf933690c00bb025c89b6a5dac0c36dcf9599f7493b",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
-    "locales/tlh.po": "f86a14ca5a51406f16ff59492b1bab3bfe7df4c8a864743541a16e9438ef1e7c",
+    "locales/tlh.po": "783300ba3ba819fc478ee23e4608cd5b246cb1cba3f1b0bf43fad0e3c5f52a5e",
     "moonraker.py": "b1bc10aea259f84707fc5fb8dfc018002e815b44b36854cbb5651593927a11f0",
-    "printer.py": "6113d13e8bed5ff7d28168d78db1a778679456c728ef5f18540fc606e61f9427",
-    "protocol.py": "9609952a59b05600139414fa4ad8f7810363e8993b7a7bfb8dcd15c680fd8823",
+    "printer.py": "70ba37ceb110bfff594ace6b16526fa7c6d23ebe9594c0fcb91de9e5cdac6a32",
+    "protocol.py": "81cc5a151aabe87aac96616bcda22858339910a8662d0934a18fb194cf30cf14",
+    "spools.py": "1236c2f48c0bb5b437eb9aa0e283a70532187a73eeb890d77a7df54f30e4a260",
     "words.py": "5e8a4f4c7d196124192230de578aa8abfda84d611ee13af9f108eee42488b9e6"
    },
    "id": "bambu",
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 254623,
+   "size": 268469,
    "standalone_requires": [
     {
      "import": "paho",
@@ -33,7 +34,7 @@
      "bambu.manifest.description": "Bambu Lab chenmoHwI'mey, De'wI' mIrDaq APIchaj lo'taHvIS (MQTT, FTPS, mIllogh qonwI'): rarwI'vam lulo' Bambu chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.7.9"
+   "version": "1.7.10"
   },
   {
    "connector": "bambu",

@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from pushraker.printers import Printer
 
-from . import protocol
+from . import protocol, spools
 from .client import CLIENTS
 from .words import T, Words, words
 
@@ -94,7 +94,8 @@ class BambuPrinter(Printer):
     # The connector's "bambu" object: what the printer reports itself
     status_fields = dict(Printer.status_fields, bambu=[
         "stg_cur", "print_error", "hms", "mc_remaining_time",
-        "gcode_state", "stage", "ams", "vt_tray", "home_flag", "pause_hms"])
+        "gcode_state", "stage", "ams", "vt_tray", "home_flag", "pause_hms",
+        "cfg", "job_slots"])
     # What Bambu's own people call it
     mmu_word = "AMS"
 
@@ -194,6 +195,40 @@ class BambuPrinter(Printer):
             material, str(t.get("tray_color") or "")[:6],
             t.get("tray_sub_brands") or "", "", None, grams, active,
             word=T("bambu.slot", "slot"))
+
+    def own_spools(self, status: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """What the AMS says is left on its spools (spools.py)."""
+        info = (status.get("print_stats") or {}).get("info") or {}
+        try:
+            printing = int(info.get("current_layer") or 0) >= 1
+        except (TypeError, ValueError):
+            printing = False
+        two = getattr(self, "two_nozzles", False) or \
+            "extruder1" in self.objects
+        return spools.rows(status.get("bambu") or {}, 2 if two else 1,
+                           printing)
+
+    def spool_notes(self, status: Dict[str, Any]) -> Dict[str, str]:
+        if not ((status.get("bambu") or {}).get("ams") or {}).get("ams"):
+            return {}
+        return {
+            "filament_short": T("bambu.spool.short",
+                                "Bambu Lab spools, in an AMS that measures "
+                                "accurately"),
+            "filament_short.tip": T(
+                "bambu.spool.short.tip",
+                "Only for Bambu Lab's own spools, which the AMS knows by "
+                "their tag. An AMS that reports its amounts as a rough "
+                "estimate can't be compared with what a print needs: "
+                "nothing is sent for it."),
+            "filament_low": T("bambu.spool.low",
+                              "Bambu Lab spools in the AMS"),
+            "filament_low.tip": T(
+                "bambu.spool.low.tip",
+                "Only for Bambu Lab's own spools, which the AMS knows by "
+                "their tag. Update remaining capacity must be on in the AMS "
+                "settings, in Bambu Studio or Bambu Handy. The amounts are "
+                "the AMS's estimate.")}
 
     def fault_row(self, excep: Dict[str, Any]
                   ) -> Optional[Tuple[str, Dict[str, Any]]]:

@@ -569,6 +569,11 @@ INTERNET_WAIT = 600.
 # during a print. A toolhead is "may be insufficient" (orange) when it has
 # enough by less than max(20 g, 5% of what it needs).
 FILAMENT_POLL = 60.
+# ...where the printer itself says what is left (nothing is asked for it)
+OWN_SPOOLS_POLL = 15.
+# ...and how far above the limit such a spool is before it can be low
+# again (a share of a full one): an estimate goes up and down
+OWN_SPOOLS_SLACK = .1
 FILAMENT_CLOSE = 0.05
 FILAMENT_CLOSE_G = 20.
 RANK = {"green": 0, "orange": 1, "red": 2}
@@ -2758,6 +2763,9 @@ class PushNotifications:
                           time_default=self.printer.time_default,
                           picture_light=bool(self.printer.light()),
                           mmu=bool(getattr(self.printer, "mmu_mods", None)),
+                          own_spools=self._knows_spools(),
+                          spool_notes=self.printer.spool_notes(self._status)
+                          if self._knows_spools() else {},
                           known=self._printer_known)
 
     # The printer has said what it is, and its harness is here, since
@@ -16588,6 +16596,11 @@ class PushNotifications:
     #    (remembered across restarts) until it is refilled or replaced.
     #  * spool_switch: the printer refilled from another toolhead.
 
+    def _knows_spools(self) -> bool:
+        """The printer itself says what is left on its spools: then that
+        is what the two notifications go by, never Spoolman as well."""
+        return getattr(self.printer, "own_spools", None) is not None
+
     def _spoolman_active(self) -> bool:
         return bool(self.spoolman_url) and any(
             r in self.rows for r in SPOOLMAN_ROWS)
@@ -16777,7 +16790,8 @@ class PushNotifications:
                 return inner
             return self._desc(ch, name, sid, cap)
         where = f["slot"]["label"]
-        if len(self.printer.extruders) > 1:
+        if len(self.printer.extruders) > 1 and not (it or {}).get(
+                "any_head"):
             where = i18n.t("srv.cmp.slot_on", slot=where,
                            toolhead=self._toolhead(ch))
         return f"{where} ({inner})" if inner else where
@@ -16938,9 +16952,11 @@ class PushNotifications:
         return out
 
     @staticmethod
-    def _status_of(remaining: float, need: float) -> str:
-        """red: not enough; orange: enough, but only just; green: fine."""
-        if remaining < need:
+    def _status_of(remaining: float, need: float,
+                   tolerance: float = 0.) -> str:
+        """red: not enough; orange: enough, but only just; green: fine.
+        tolerance: how far off `remaining` can be (a share)."""
+        if remaining < need * (1. - tolerance):
             return "red"
         if remaining < need + max(FILAMENT_CLOSE_G, need * FILAMENT_CLOSE):
             return "orange"
@@ -17064,6 +17080,9 @@ class PushNotifications:
                 return None
             return await self._issue(ptc, ch, sid, spool, remaining,
                                      needs.get(ch) or 0., needs)
+        if (spool or {}).get("own") and thr < remaining <= thr + \
+                OWN_SPOOLS_SLACK * (self._full_weight(spool) or 0.):
+            return None
         if key in sent and (not thr or remaining > thr):
             # Refilled, re-weighed or replaced: may alert again later
             del sent[key]
@@ -17206,6 +17225,8 @@ class PushNotifications:
             it["together"] = "orange"
         if remaining <= 0:
             it["status"] = "unknown"
+        if (spool or {}).get("own"):
+            self._own_issue(it, spool or {})
         return it
 
     def _issue_text(self, it: Dict[str, Any], cap: Optional[int]) -> str:
@@ -17327,7 +17348,8 @@ class PushNotifications:
         return {
             "label": self._low_desc(it["ch"], it["name"], it["sid"], cap,
                                     it),
-            "extruder": self._ext_name(it["ch"]),
+            "extruder": None if it.get("any_head")
+            else self._ext_name(it["ch"]),
             "slot": feeding["slot"]["label"]
             if feeding and feeding.get("slot") else None,
             "mmu": feeding,
@@ -17339,8 +17361,10 @@ class PushNotifications:
             "refill_exact": bool(it.get("exact")),
             "backups": [{
                 "label": self._bdesc(b, cap), "ace": bool(b.get("ace")),
-                "extruder": None if b.get("ace") else self._ext_name(b["ch"]),
-                "slot": self._ace_label(*b["ace"]) if b.get("ace") else None,
+                "extruder": None if b.get("ace") or b.get("label")
+                else self._ext_name(b["ch"]),
+                "slot": self._ace_label(*b["ace"]) if b.get("ace")
+                else b.get("label"),
                 "name": b["name"] or None, "spool_id": b.get("sid") or None,
                 "grams_left": b["rem"], "grams_full": b.get("full"),
                 "also_needed": b["own"] if b.get("own") and b["rem"]
@@ -17400,6 +17424,10 @@ class PushNotifications:
         self._job_weights = weights
         self._job_tools = set(weights) or {
             t for t, c in enumerate(emap[:len(ids)]) if isinstance(c, int)}
+        if self._knows_spools():
+            if any(r in self.rows for r in cfgmod.SPOOLMAN_ONLY):
+                await self._watch_known(job, filename, check_start)
+            return
         if not self._spoolman_active():
             return      # seeded for the runout hold and the backup switch
         if not self.printer.toolhead_map:
@@ -17634,13 +17662,17 @@ class PushNotifications:
         the start of the print job and every FILAMENT_POLL after it. A
         spool that shows up later (chosen after the start, loaded by the
         MMU, Spoolman back) is checked when it does."""
-        if not getattr(self.printer, "klipper", True):
+        own = self._knows_spools()
+        if not own and not getattr(self.printer, "klipper", True):
             return      # (no Moonraker: no active spool to ask for)
         grams, tools, total, changes = self._file_grams(filename)
-        single = self._mmu_spools() is None
+        single = not own and self._mmu_spools() is None
         watch: Dict[str, Any] = dict(
-            single=single, track={}, met=set(), tools=None, grams={})
-        if single:
+            single=single, track={}, met=set(), tools=None, grams={},
+            own=own)
+        if own:
+            pass        # (_own_units: what the file says can come later)
+        elif single:
             if len(self.printer.extruders) != 1:
                 self._skip("filament", "several toolheads, and nothing "
                            "says which spool is on which")
@@ -17669,7 +17701,8 @@ class PushNotifications:
         first = True
         while True:
             if not first:
-                await asyncio.sleep(FILAMENT_POLL)
+                await asyncio.sleep(min(FILAMENT_POLL, OWN_SPOOLS_POLL)
+                                    if own else FILAMENT_POLL)
                 if job != self._filament_job or not self._job_active:
                     return
                 if self._status["print_stats"].get("state") != "printing":
@@ -17679,6 +17712,91 @@ class PushNotifications:
             except Exception:
                 logging.exception("[pushraker] filament check failed")
             first = False
+
+    def _own_units(self, filename: str, watch: Dict[str, Any]
+                   ) -> Dict[int, Dict[str, Any]]:
+        """_known_units from the printer's own data (Printer.own_spools),
+        by slot: those this print takes filament from, the one in use now,
+        and those met before. Two of the slicer's filaments can come from
+        one slot: what the print needs of it is both."""
+        rows = {r["key"]: r for r in
+                self.printer.own_spools(self._status) or []}
+        grams = self._file_grams(filename)[0]
+        need = {k: sum(grams.get(t, 0.) for t in r["tools"])
+                for k, r in rows.items()}
+        watch["grams"] = {k: g for k, g in need.items() if g}
+        units = self._mmu_units()
+        ex = self.printer.extruders
+        out: Dict[int, Dict[str, Any]] = {}
+        for k, r in rows.items():
+            mine = bool(need[k]) if grams else bool(r["tools"])
+            if r["left"] is None or not r["id"] or not (
+                    mine or r["active"] or k in watch["track"]):
+                continue
+            head = r["nozzle"]
+            known = head is not None and head < len(ex)
+            backups = [self._own_backup(rows[b], units, need[b], watch)
+                       for b in r["backups"] if b in rows]
+            out[k] = dict(
+                sid=r["id"], ch=head if known else 0,
+                mmu=mmumod.find(units, r["mmu"], r["unit"], r["slot"]),
+                spool=dict(self._own_spool(r), own=dict(
+                    exact=r["exact"], tolerance=r["tolerance"],
+                    refill=bool(r["refill"]), backups=backups,
+                    any_head=not known)))
+        return out
+
+    @staticmethod
+    def _own_spool(r: Dict[str, Any]) -> Dict[str, Any]:
+        """One of the printer's own spools, as Spoolman would have it."""
+        return {"remaining_weight": r["left"], "initial_weight": r["full"],
+                "filament": {
+                    "name": r["name"], "vendor": {"name": r["vendor"]},
+                    "color_hex": r["color"],
+                    "multi_color_hexes": ",".join(r["colors"])}}
+
+    def _own_backup(self, r: Dict[str, Any], units: List[Dict[str, Any]],
+                    need: float, watch: Dict[str, Any]) -> Dict[str, Any]:
+        """A spool the printer goes on from by itself, as _issue has them:
+        "own": what the print still needs of it for itself."""
+        spool = self._own_spool(r)
+        at = mmumod.find(units, r["mmu"], r["unit"], r["slot"]) or {}
+        t = watch["track"].get(r["key"])
+        used = max(0., self._spool_start.get(r["id"], 0.)
+                   - self._spool_now.get(r["id"], 0.)) if t else 0.
+        return dict(
+            ch=0, sid=0, label=(at.get("slot") or {}).get("label") or "",
+            name=self._spool_name(spool), rem=r["left"] or 0.,
+            full=r["full"], colour=self._spool_colour(spool, -1),
+            own=max(0., need - used), exact=True, sure=r["exact"]
+            and r["left"] is not None)
+
+    def _own_issue(self, it: Dict[str, Any], spool: Dict[str, Any]) -> None:
+        """_issue's, for one of the printer's own spools: no number, the
+        AMS's slots to go on from in place of toolheads."""
+        own = spool["own"]
+        backups = [b for b in own["backups"]
+                   if b["rem"] <= 0 or b["rem"] > b["own"]]
+        total = it["rem"] + sum(max(0., b["rem"] - b["own"])
+                                for b in backups)
+        it.update(
+            sid=0, any_head=own["any_head"], refill_on=own["refill"],
+            exact=True, backups=backups, total=total,
+            status=self._status_of(it["rem"], it["need"], own["tolerance"]),
+            together=self._status_of(total, it["need"], own["tolerance"]),
+            unknown_backup=any(b["rem"] <= 0 for b in backups))
+
+    def _own_rank(self, spool: Dict[str, Any], remaining: float,
+                  need: float) -> int:
+        """How short one of the printer's own spools is (RANK). 0 when the
+        spools it goes on from by itself have enough, or when what is on
+        one of them isn't known well enough to say."""
+        own = spool["own"]
+        if not all(b["sure"] for b in own["backups"]):
+            return 0
+        total = remaining + sum(max(0., b["rem"] - b["own"])
+                                for b in own["backups"])
+        return RANK[self._status_of(total, need, own["tolerance"])]
 
     async def _known_units(self, watch: Dict[str, Any]
                            ) -> Dict[int, Dict[str, Any]]:
@@ -17719,7 +17837,8 @@ class PushNotifications:
     async def _check_known(self, filename: str, watch: Dict[str, Any],
                            first: bool, check_start: bool) -> None:
         track: Dict[int, Dict[str, Any]] = watch["track"]
-        units = await self._known_units(watch)
+        units = self._own_units(filename, watch) if watch["own"] \
+            else await self._known_units(watch)
         read: Dict[int, Tuple[Optional[Dict[str, Any]], float]] = {}
         for key in sorted(units):
             sid = units[key]["sid"]
@@ -17728,7 +17847,8 @@ class PushNotifications:
                 if first:
                     self._skip("filament", "no Spoolman spool chosen")
                 continue
-            spool = await self._spool(sid)
+            spool = units[key]["spool"] if watch["own"] \
+                else await self._spool(sid)
             remaining = self._remaining(spool)
             if remaining is None:
                 # Spoolman not reached, or no weight there: looked at again
@@ -17742,14 +17862,15 @@ class PushNotifications:
                 # the job used
                 t = track[key] = dict(sid=sid, ranks={}, spools={sid},
                                       measured=first)
-                logging.info("[pushraker] filament: watching spool #%d "
+                logging.info("[pushraker] filament: watching spool #%s "
                              "(%.0f g)", sid, remaining)
             elif sid != t["sid"]:
                 # Another spool took over: what the one before lost to
                 # its end is read once more
-                before = await self._spool(t["sid"])
-                self._seen(t["sid"], self._remaining(before))
-                logging.info("[pushraker] filament: spool #%d after #%d "
+                if not watch["own"]:
+                    before = await self._spool(t["sid"])
+                    self._seen(t["sid"], self._remaining(before))
+                logging.info("[pushraker] filament: spool #%s after #%s "
                              "(%.0f g)", sid, t["sid"], remaining)
                 t["sid"] = sid
                 t["spools"].add(sid)
@@ -17763,6 +17884,8 @@ class PushNotifications:
             sid, ch = t["sid"], u["ch"]
             where = {"mmu": u["mmu"]} if "mmu" in u else {}
             need = self._known_need(filename, key, t, watch)
+            if watch["own"] and not (spool or {})["own"]["exact"]:
+                need = 0.       # (a rough amount: nothing to compare)
             # A spool's first check in a print job watched from its start
             # is its start: one that is low is said again there
             new = sid not in watch["met"]
@@ -17778,7 +17901,9 @@ class PushNotifications:
                     issues.append(it)
                     self._low_mark(sid)
                 continue
-            rank = RANK[self._status_of(remaining, need)] if need > 0 else 0
+            rank = 0 if need <= 0 else self._own_rank(
+                spool or {}, remaining, need) if watch["own"] else \
+                RANK[self._status_of(remaining, need)]
             if first and not check_start:
                 # Watched from partway (Pushraker started during the print
                 # job): what was so before isn't said again
@@ -18027,13 +18152,16 @@ class PushNotifications:
 
     def _blabel(self, b: Dict[str, Any]) -> str:
         return self._ace_label(*b["ace"]) if b.get("ace") \
-            else self._toolhead(b["ch"])
+            else b.get("label") or self._toolhead(b["ch"])
 
     def _bdesc(self, b: Dict[str, Any], cap: Optional[int] = None) -> str:
         if b.get("ace"):
             name = self._cap(b["name"], cap)
             return f"{self._ace_label(*b['ace'])} ({name})" if name \
                 else self._ace_label(*b["ace"])
+        if b.get("label"):
+            name = self._cap(b["name"], cap)
+            return f"{b['label']} ({name})" if name else b["label"]
         return self._desc(b["ch"], b["name"], b["sid"], cap)
 
     def _job_channels(self) -> Set[int]:

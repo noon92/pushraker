@@ -8,6 +8,9 @@ test suite's fakes): for looking at the page and clicking through it, in any lan
 a file (docs/translating.md).
 
     python3 tests/serve_page.py [port]     # http://127.0.0.1:7813/
+
+SERVE_PRINTER=bambu: a stand-in Bambu Lab P1S with an AMS, in place of the
+U1 (bambu_no_ams: without one).
 """
 
 import asyncio
@@ -64,8 +67,28 @@ def u1_state():
     T.STATE["print_stats"] = T.ps("standby")
 
 
+def bambu_state(ams):
+    T.reset_world()
+    del T.STATE["print_task_config"]
+    tray = {"id": "0", "remain": 64, "tag_uid": "A100", "tray_uuid": "A100",
+            "tray_type": "PLA", "tray_sub_brands": "PLA Basic",
+            "tray_color": "F98C36FF", "tray_weight": "1000"}
+    T.STATE.update({
+        "extruder": {"temperature": 219.8, "target": 220.0},
+        "heater_bed": {"temperature": 54.7, "target": 60.0},
+        "bambu_model p1s": {"name": "Bambu Lab P1S"},
+        "bambu": {"gcode_state": "IDLE", "home_flag": 0x480, "ams": {
+            "ams": [{"id": "0", "info": "1001", "tray": [tray]}]
+            if ams else [], "tray_now": "255"}},
+        "print_stats": T.ps("standby")})
+
+
 async def make():
-    u1_state()
+    kind = os.environ.get("SERVE_PRINTER") or ""
+    if kind.startswith("bambu"):
+        bambu_state(kind == "bambu")
+    else:
+        u1_state()
     server = T.Server()
     # Two webcams, their snapshots served by this server (the sample
     # render and a grey frame)

@@ -1,7 +1,7 @@
 {
   "id": "bambu",
   "name": "Bambu Lab",
-  "version": "1.7.9",
+  "version": "1.7.10",
   "description": "Bambu Lab printers, over their local network API (MQTT, FTPS, camera): the connector the Bambu printer harnesses run on.",
   "connector": "bambu",
   "standalone_requires": [
