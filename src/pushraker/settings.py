@@ -305,7 +305,12 @@ TEMPLATES = [
 TEMPLATE_KEYS = [t[0] for t in TEMPLATES]
 TEMPLATE = {t[0]: t for t in TEMPLATES}
 TEMPLATE_FIELDS = ("title", "contents", "image", "camera", "remaining",
-                   "card", "topic", "limit", "buttons", "remind")
+                   "card", "topic", "limit", "buttons", "remind",
+                   "conditions")
+# What a user set in Set preview conditions ({value: as typed}): kept with
+# the notification for its preview and Test, never read by a real send, and
+# no change of the notification itself (it still follows the defaults)
+CONDITIONS = "conditions"
 # An edited title or contents: which language's default it was written in
 # place of (left out for English). It is only ever compared with that
 # default: a text the same as another language's default is still the
@@ -338,6 +343,30 @@ def clean_remind(v: Any) -> Optional[int]:
     except (TypeError, ValueError, OverflowError):
         return None
     return n if n in REMINDS else None
+
+
+def clean_conditions(v: Any, texts: Optional[Sequence[str]] = None
+                     ) -> Optional[Dict[str, Any]]:
+    """A notification's preview conditions, checked as the preview's
+    request is (conditions.given); None: they can't be used. texts: its
+    When, title and contents: what they no longer use is dropped."""
+    from . import conditions
+    if isinstance(v, str):
+        try:
+            v = json.loads(v or "{}")
+        except (ValueError, RecursionError):
+            return None
+    try:
+        got = conditions.given(v)
+    except ValueError:
+        return None
+    if texts is not None:
+        got = conditions.used(got, texts)
+    return dict(sorted(got.items()))
+
+
+def conditions_line(v: Dict[str, Any]) -> str:
+    return json.dumps(v, ensure_ascii=False)
 
 
 # Template fields that are yes/no (true|false in pushraker.conf)
@@ -1642,6 +1671,7 @@ CUSTOM_DEFAULT = {
     "image": "camera", "camera": "", "topic": "", "card": True, "limit": 0,
     "buttons": NOTE_BUTTONS_DEFAULT,
     "repeat": "change", "repeat_minutes": 10, "evaluate": "poll",
+    CONDITIONS: {},
 }
 # Those of them that follow their default until they are changed, besides
 # what its line says (on, its priority)
@@ -1891,6 +1921,15 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
                 raise ConfigError(i18n.t("srv.set.custom.no_evaluate",
                                          name=name))
             c["evaluate"] = evaluate
+            set_ = clean_conditions(raw.get(CONDITIONS) or {}, [
+                when_template(c["when"]), c["title"], c["contents"]]
+                if strict else None)
+            if set_ is None and strict:
+                raise ConfigError(i18n.t("srv.set.tpl.conditions",
+                                         notification=name))
+            # (in the file, a mistake in them loses them, never the
+            # notification)
+            c[CONDITIONS] = set_ or {}
             for field, text in (("When", when_template(c["when"])),
                                 ("title", c["title"]),
                                 ("contents", c["contents"])):
@@ -1955,7 +1994,9 @@ def custom_lines(s: Dict[str, Any]) -> List[str]:
                 ("limit", c["limit"]),
                 ("buttons", c.get("buttons") or NOTE_BUTTONS_DEFAULT),
                 ("repeat", c["repeat_minutes"] if c["repeat"] == "minutes"
-                 else c["repeat"])):
+                 else c["repeat"]),
+                *([(CONDITIONS, conditions_line(c[CONDITIONS]))]
+                  if c.get(CONDITIONS) else [])):
             lines.append(_setting(key, text, c.get(key) == CUSTOM_DEFAULT[key]
                                   and c["repeat"] != "minutes"
                                   if key == "repeat" else
@@ -2019,6 +2060,8 @@ def _custom_item(sec: Any, name: str, old: bool = False) -> Dict[str, Any]:
     for key in ("image", "topic", "limit", "buttons"):
         if key in sec:
             c[key] = plain(sec.get(key))
+    if CONDITIONS in sec:
+        c[CONDITIONS] = clean_conditions(sec.get(CONDITIONS)) or {}
     if "camera" in sec:
         c["camera"] = plain_camera(sec.get("camera"))
     if "card" in sec:
@@ -2160,7 +2203,9 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
     lines.append("# spoolman, mmu, mute, none or custom:<id>, comma-separated; "
                  "empty: as in buttons above),")
     lines.append("# _remind (paused, error, shutdown: repeated every N "
-                 "minutes until dealt with: 5, 10, 15, 30 or 60; 0: not)")
+                 "minutes until dealt with: 5, 10, 15, 30 or 60; 0: not),")
+    lines.append("# _conditions (the values set for its preview and Test; "
+                 "a notification never uses them)")
     for key in TEMPLATE_KEYS:
         t = s["templates"].get(key) or {}
         for field in TEMPLATE_FIELDS:
@@ -2169,7 +2214,8 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
             v = t[field]
             v = ("true" if v else "false") if field in BOOL_TEMPLATE_FIELDS else \
                 escape_text(v) if field in ("title", "contents") else \
-                camera_line(str(v)) if field == "camera" else v
+                camera_line(str(v)) if field == "camera" else \
+                conditions_line(v) if field == CONDITIONS else v
             lines.append(f"{key}_{field}: {v}")
         for field in WORD_LANGUAGE.values():
             if t.get(field):
@@ -2896,6 +2942,11 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
             if raw is None:
                 continue
             raw = raw.strip()
+            if field == CONDITIONS:
+                own = clean_conditions(raw)
+                if own:
+                    t[field] = own
+                continue
             if field not in ("title", "contents"):
                 raw = plain_camera(raw) if field == "camera" else plain(raw)
             if field in BOOL_TEMPLATE_FIELDS:
@@ -4793,7 +4844,8 @@ def template_default(key: str, language: Optional[str] = None
     return {"title": title, "contents": contents,
             "image": TEMPLATE[key][3], "camera": "", "remaining": True,
             "card": True, "topic": "", "limit": 0,
-            "buttons": NOTE_BUTTONS_DEFAULT, "remind": 0}
+            "buttons": NOTE_BUTTONS_DEFAULT, "remind": 0,
+            CONDITIONS: {}}
 
 
 def clean_templates(tpls: Dict[str, Any],
@@ -4865,6 +4917,16 @@ def clean_templates(tpls: Dict[str, Any],
                 if own is None:
                     if strict:
                         raise ConfigError(i18n.t("srv.set.tpl.no_button",
+                                                 notification=row_label(key)))
+                    continue
+                v = own
+            elif field == CONDITIONS:
+                own = clean_conditions(v, [
+                    kept.get("title", d["title"]),
+                    kept.get("contents", d["contents"])] if strict else None)
+                if own is None:
+                    if strict:
+                        raise ConfigError(i18n.t("srv.set.tpl.conditions",
                                                  notification=row_label(key)))
                     continue
                 v = own
@@ -6186,7 +6248,7 @@ def backup_knows(printer: Dict[str, Any], version: str = "") -> List[str]:
         knows.add("limit")
     if s.get("custom_kept") is not None:
         knows.add("custom_kept")
-    old = set(TEMPLATE_FIELDS) - {"limit", "buttons", "remind"}
+    old = set(TEMPLATE_FIELDS) - {"limit", "buttons", "remind", CONDITIONS}
     return [k for k in BACKUP_KNOWS if k in knows | old]
 
 
@@ -7509,7 +7571,7 @@ def system_settings(s: Dict[str, Any]) -> Dict[str, Any]:
 
 def changed_plugin_rows(s: Dict[str, Any], ext_id: str) -> List[str]:
     """A plugin's own notifications that aren't as they come: the texts,
-    the priority or the destinations changed (what uninstalling the plugin
+    the priority or the destinations changed, not the preview's conditions (what uninstalling the plugin
     keeps, unless the user says to delete it)."""
     out = []
     for rid in (r for r, i in PLUGIN_ROWS.items() if i == ext_id):
@@ -7517,7 +7579,7 @@ def changed_plugin_rows(s: Dict[str, Any], ext_id: str) -> List[str]:
         if not isinstance(r, dict):
             continue
         base = dict(row_default(rid), to=None)
-        if (s.get("templates") or {}).get(rid) \
+        if set((s.get("templates") or {}).get(rid) or ()) - {CONDITIONS} \
                 or r.get("priority") != base["priority"] \
                 or set(row_to(s, r, rid)) != set(row_to(s, base, rid)):
             out.append(rid)

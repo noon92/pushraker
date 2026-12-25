@@ -6155,8 +6155,8 @@ msgstr "cha'meH ghu'mey yIwIv"
 # Machine translated.
 #, fuzzy
 msgctxt "edit.conditions.tip"
-msgid "The values this notification uses. Change any of them, and the preview shows the notification with your values. Nothing changes on the printer, and nothing is saved."
-msgstr "ghuHvam lo'taHghach patlhmey. yIchoH: ghuH cha'. jan choHbe'; pagh polbe'."
+msgid "Every value this notification uses. Change any of them, and the preview and Test show the notification with your values. They are saved with the notification, for its preview only."
+msgstr "ghuHvam lo'taHghach Hoch patlhmey. yIchoH: ghuH cha' cha'meH mIw waH je. ghuH tlhej pollu', cha'meH mIwvaD neH."
 
 #. Read out by screen readers: the ? of the Set preview conditions window.
 # Machine translated.
@@ -6178,13 +6178,6 @@ msgstr "SoQmoH"
 msgctxt "edit.conditions.reset"
 msgid "Reset"
 msgstr "choHqa'"
-
-#. The notification editor: a button beside Preview conditions, shown while the preview uses values the user set. The preview is back to the actual values.
-# Machine translated.
-#, fuzzy
-msgctxt "edit.conditions.undo"
-msgid "Undo"
-msgstr "yIqIl"
 
 #. The notification editor: after the label Preview, in orange, while the preview uses values the user set in the Set preview conditions window. {n} is how many.
 # Machine translated.
@@ -18081,6 +18074,13 @@ msgctxt "srv.set.tpl.no_remind"
 msgid "{notification}: no such time to repeat it after"
 msgstr "{notification}: poHvetlh tu'lu'be'"
 
+#. Shown when settings can't be saved (settings pages): {notification} is the notification's name. Preview conditions: the values set in the window Set preview conditions.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.tpl.conditions"
+msgid "{notification}: its preview conditions can't be read"
+msgstr "{notification}: cha'meH ghu'mey laDlaHbe'lu'"
+
 #. Shown when settings can't be saved (settings pages): {notification} is the notification's name.
 # Machine translated.
 #, fuzzy
@@ -19068,13 +19068,6 @@ msgctxt "srv.conditions.state"
 msgid "Print state"
 msgstr "Qap'a' jan"
 
-#. The Set preview conditions window of the notification editor: the name of a value: what the printer is called.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.conditions.printer"
-msgid "Printer name"
-msgstr "jan pong"
-
 #. The Set preview conditions window of the notification editor: under a value that can't be used.
 # Machine translated.
 #, fuzzy
@@ -19306,13 +19299,6 @@ msgctxt "srv.tree.pushraker.tip"
 msgid "pushraker's settings, and what each notification sent since Pushraker started (Moonraker restarting resets them)."
 msgstr "pushraker SeHlaw; taghpu'DI' Pushraker, ghuHmoHwI'mey lungeHlu'pu'bogh De' je (taghqa'DI' Moonraker, De'vam Qaw'lu')."
 
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: whether Do not disturb applies.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.dnd.active"
-msgid "Do not disturb applies now to this printer, for at least one destination."
-msgstr "DaH prInter yInuQQo' lo'lu', wa' ghoch."
-
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a list of destinations' names.
 # Machine translated.
 #, fuzzy
@@ -19320,33 +19306,12 @@ msgctxt "srv.tree.dnd.names"
 msgid "their names"
 msgstr "pongmey"
 
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: the destinations Do not disturb applies to. {code}: an example of a condition. Don't translate what is between the signs.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.dnd.dests"
-msgid "The destinations that Do not disturb applies to now, for this printer's notifications. For example: {code}"
-msgstr "DaH yInuQQo' ghochmey. ghantoH: {code}"
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: whether a notification was.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.fired"
-msgid "Sent since Pushraker started."
-msgstr "taghpu'DI' Pushraker, ngeHlu'pu'."
-
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: when a notification was sent.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tree.fired.time"
 msgid "🕐 when"
 msgstr "🕐 ngeHlu'DI'"
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: .hour, .date and event.time are names, keep them.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.fired.time.tip"
-msgid "The last time it was sent; .hour, .date… as in event.time."
-msgstr "ngeHlu'DI' Qav; .hour, .date… event.time rur."
 
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: since a notification was sent.
 # Machine translated.
@@ -19361,13 +19326,6 @@ msgstr "ngeHlu'pu'DI', lupmey"
 msgctxt "srv.tree.count"
 msgid "times sent"
 msgstr "'arlogh ngeHlu'pu'"
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: the last one of this notification.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.failed"
-msgid "The last one didn't get through."
-msgstr "pawbe'pu' Qav."
 
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: how many times a notification didn't get through.
 # Machine translated.
@@ -19404,13 +19362,6 @@ msgctxt "srv.tree.when"
 msgid "the condition"
 msgstr "Dotlh poQlu'bogh"
 
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a custom notification's condition.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.when.state"
-msgid "True or False when last evaluated."
-msgstr "'ollu'DI' Qav: True False ghap."
-
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: the values it can have, keep them.
 # Machine translated.
 #, fuzzy
@@ -19424,13 +19375,6 @@ msgstr "poll, layer, tool…"
 msgctxt "srv.tree.custom"
 msgid "custom"
 msgstr "le'"
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: whether notifications are on for the printer.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.main"
-msgid "The main switch."
-msgstr "leQ'a'."
 
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: when Pushraker did.
 # Machine translated.
@@ -19459,20 +19403,6 @@ msgstr "Daqmey"
 msgctxt "srv.tree.last"
 msgid "the last notification sent"
 msgstr "ghuHmoHwI' Qav ngeHlu'pu'bogh"
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: .fired.time, .fired.ago and .failed are names, keep them.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.last.tip"
-msgid "Its name, and the same as any notification's: .fired.time, .fired.ago, .failed…"
-msgstr "pongDaj, Hoch ghuHmoHwI' De' rap je: .fired.time, .fired.ago, .failed…"
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.any_failed"
-msgid "The last notification sent didn't get through."
-msgstr "pawbe'pu' ghuHmoHwI' Qav ngeHlu'pu'bogh."
 
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: how many notifications didn't get through.
 # Machine translated.
@@ -19530,131 +19460,12 @@ msgctxt "srv.tree.all_toolheads"
 msgid "all toolheads"
 msgstr "Hoch nach"
 
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: the value the slicer set for the print.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.sliced"
-msgid "As sliced."
-msgstr "De'vam nob SIjwI'."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: "Print time remaining estimation method" is a setting's name, {method} the one chosen.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.remaining"
-msgid "The method selected in Print time remaining estimation method (now: {method})."
-msgstr "chuvbogh chenmoHmeH poH SImmeH mIw wIvlu'bogh (DaH: {method})."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a filament's.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.filament.toolhead"
-msgid "The toolhead it prints with."
-msgstr "nach'e' lo'bogh SIrghvam."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: multiACE is a multi-spool unit's software; it is a filament.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.filament.slot"
-msgid "multiACE slot feeding it."
-msgstr "multiACE lanmeH Daq'e' je'bogh."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a filament's nozzle temperature.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.filament.nozzle"
-msgid "As sliced; the G-code sets what's in effect."
-msgstr "De'vam nob SIjwI'; Hat lo'lu'bogh cher G-code."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a filament's bed temperature.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.filament.bed"
-msgid "As sliced for the plate type. In a multi-material print one filament's bed temperature wins, so the heated bed may run at another."
-msgstr "raS Seghvam: De'vam nob SIjwI'. SIrghmey law' lo'chugh Qu', wa' SIrgh raS Hat neH lo'lu', vaj chaq pIm raS Hat."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a queued print's length.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.queue.time"
-msgid "Slicer estimate."
-msgstr "poH noHbogh SIjwI'."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: when a queued print will end.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.queue.eta"
-msgid "If printed one after another."
-msgstr "tlha'chuqchugh Qu'mey."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: the next print in the queue.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.queue.next_eta"
-msgid "When it should finish, after this print job."
-msgstr "rInpu'DI' Qu'vam, Qu' veb rInmeH rep."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: how far the print is.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.job.progress"
-msgid "Through the file, 0-100."
-msgstr "taDaq Ser, 0-100."
-
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: the plate the print is made on.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tree.job.plate"
 msgid "plate type"
 msgstr "raS nav Segh"
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: names of slicers.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.job.plate.tip"
-msgid "Bambu Studio and OrcaSlicer (and its forks) only; other slicers have no plate types."
-msgstr "Bambu Studio OrcaSlicer (puqDaj je) neH; raS nav Segh ghajbe' latlh SIjwI'mey."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.job.elapsed"
-msgid "Print time; stops while paused."
-msgstr "chenmoHmeH poH; yevtaHvIS toghlu'be'."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: when the print ends. +1d is shown before the time; time.prep is a name, keep it.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.job.eta"
-msgid "Your time zone; +1d tomorrow. Before printing begins it allows for time.prep."
-msgstr "poH mIchlIj; wa'leS +1d. chenmoHchoHpa' time.prep togh."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.job.prep"
-msgid "The printer's usual preparation still to come (heating, homing, calibrations), before printing begins: a rough figure, added to the ETA. Empty once printing."
-msgstr "chenmoHchoHpa' chenmoHwI', taghmeH mIw motlh poH chuvbogh (tujmoHghach, juHDaq cheghmeH mIw, lISmeH mIwmey je): poH noHlu'bogh, rInmeH repDaq chellu'. chenmoHtaHvIS chIm."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: Print started is the notification's name.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.job.first_layer"
-msgid "Print started: how long until the first layer starts, when every part of the preparation can be estimated (each pre-print calibration chosen timed). Empty otherwise."
-msgstr "taghta' Qu': taghpa' rav wa'DIch, poH chuvbogh; taghmeH mIw 'ay'mey Hoch noHlaHchugh Pushraker (Hoch lISmeH mIw wIvlu'bogh juvlu'pu'). latlhDaq chIm."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.job.started"
-msgid "When it was sent to print; the date when that was another day."
-msgstr "Qu' ngeHlu'DI'; latlh jaj 'oHpu'chugh, jaj je."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: PrusaSlicer and Orca are slicers.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.job.sliced_at"
-msgid "When the slicer made the file (from its header; PrusaSlicer's in your time zone, Orca's as the slicer wrote it)."
-msgstr "ta chenmoHDI' SIjwI' (ta nachvo'; PrusaSlicer: poH mIchlIj, Orca: rep ghItlhpu'bogh SIjwI')."
 
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: of the print.
 # Machine translated.
@@ -19691,13 +19502,6 @@ msgctxt "srv.tree.queue"
 msgid "Moonraker's job queue"
 msgstr "Moonraker Qu' tetlh"
 
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.queue.remaining"
-msgid "Print jobs waiting after this one."
-msgstr "Qu'vam tlha'bogh Qu'mey loSbogh."
-
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a print in the queue, by its place.
 # Machine translated.
 #, fuzzy
@@ -19712,61 +19516,12 @@ msgctxt "srv.tree.queue.position.tip"
 msgid "Replace # with the position in the queue (1 = next)."
 msgstr "# yIteq 'ej tetlh mI' yIlan (1 = veb)."
 
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: how long they take.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.queue.total"
-msgid "All waiting print jobs, slicer estimates."
-msgstr "Hoch Qu' loSbogh, poH noHbogh SIjwI'."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: the last print in the queue.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.queue.total_eta"
-msgid "When the last one should finish."
-msgstr "Qu' Qav rInmeH rep."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: the materials they need.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.queue.materials"
-msgid "All waiting print jobs, each material once."
-msgstr "Hoch Qu' loSbogh; Hoch Hap wa'logh."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: how much filament they need.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.queue.amount"
-msgid "All waiting print jobs."
-msgstr "Hoch Qu' loSbogh."
-
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: the objects on the plate, as Klipper's exclude_object lists them.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tree.objects"
 msgid "exclude-object objects"
 msgstr "Dochmey (exclude_object)"
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: an object.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.objects.current"
-msgid "The one printing now."
-msgstr "DaH Doch chenmoHlu'taHbogh."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: objects left out during the print.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.objects.excluded"
-msgid "How many were excluded in this print job."
-msgstr "Qu'vamDaq Dochmey luqImHa'lu'pu'bogh mI'."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: Orca is a slicer; "Print sequence" and "By object" are its words.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.objects.by_object"
-msgid "True when printing by object (Orca's Print sequence: By object)."
-msgstr "nIteb Hoch Doch chenmoHlu'chugh, True (Orca Print sequence: By object)."
 
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value.
 # Machine translated.
@@ -19782,13 +19537,6 @@ msgctxt "srv.tree.pauses.tip"
 msgid "M600, PAUSE, M601… written into the print job. Loop over job.pauses for each."
 msgstr "M600, PAUSE, M601…, QuDaq ghItlhlu'pu'bogh. HochvaD job.pauses yIlo' (for)."
 
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: the value is only there then.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.pauses.layers"
-msgid "When every pause's layer is known."
-msgstr "Hoch yevmeH Daq rav Sovlu'chugh."
-
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: next to "next", the next pause written into the print job.
 # Machine translated.
 #, fuzzy
@@ -19802,20 +19550,6 @@ msgstr "veb yev nab"
 msgctxt "srv.tree.pauses.next.tip"
 msgid "The first of the pauses in the file that the print has not come to yet."
 msgstr "teywI'Daq yevmeH Daqmey: wa'DIch ghoSbe'bogh Qu'."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a pause's clock time.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.pause.eta"
-msgid "About when the print pauses. Empty for a pause that is over, and without a time zone."
-msgstr "yevDI' poH, chaq. rInpu'chugh yev pagh poH mIch Hutlhchugh, chIm."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: the time until a pause.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.pause.left"
-msgid "About how long until the print pauses."
-msgstr "yevpa' poH, chaq."
 
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value.
 # Machine translated.
@@ -19831,13 +19565,6 @@ msgctxt "srv.tree.pause_number.tip"
 msgid "Replace # with the pause's number (1 = first)."
 msgstr "# yIteq 'ej yevmeH Daq mI' yIlan (1 = wa'DIch)."
 
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a pause in the file.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.pause.message"
-msgid "Any message the slicer put with it."
-msgstr "QIn chelpu'bogh SIjwI'."
-
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: an example of what the value holds.
 # Machine translated.
 #, fuzzy
@@ -19852,40 +19579,12 @@ msgctxt "srv.tree.preprint.tip"
 msgid "Pre-print calibrations chosen (printers that report them, like the Snapmaker U1). Each by its id: .enabled, .time (its estimate, a duration), .toolheads."
 msgstr "chenmoHpa' lISmeH mIwmey luwIvlu'bogh (De'vam ja'bogh chenmoHwI'mey neH, Snapmaker U1 rur). Hoch ngu'meH pong yIlo': .enabled, .time (poH noHlu'bogh), .toolheads."
 
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a calibration.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.preprint.enabled"
-msgid "Chosen for this print."
-msgstr "Qu'vamvaD wIvlu'ta'."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a calibration.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.preprint.time"
-msgid "Its estimated time, as counted in the ETA (10% more; per toolhead)."
-msgstr "poH noHlu'bogh; rInmeH repDaq toghlu' (latlh 10%; Hoch nachvaD)."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a calibration.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.preprint.toolheads"
-msgid "The toolheads it runs on."
-msgstr "nachmey lulo'bogh mIwvam."
-
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: values it can have, keep them.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tree.state"
 msgid "printing, paused…"
 msgstr "printing, paused…"
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: Klipper is the printer's firmware; the words after the colon are values, keep them.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.state.tip"
-msgid "Klipper's: standby, printing, paused, complete, cancelled, error."
-msgstr "Klipper Dotlh: standby, printing, paused, complete, cancelled, error."
 
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value.
 # Machine translated.
@@ -19900,20 +19599,6 @@ msgstr "DaH yevtaHghach"
 msgctxt "srv.tree.pause.tip"
 msgid "While paused."
 msgstr "yevtaHvIS."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a pause. The words in brackets are commands.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.pause.planned"
-msgid "Written into the file (M600, PAUSE, M601…)."
-msgstr "taDaq ghItlhlu'pu' (M600, PAUSE, M601…)."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a pause written into the file.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.pause.number"
-msgid "Planned: which of the file's pauses."
-msgstr "nablu'pu'chugh: taDaq yevmeH Daq mI'."
 
 #. A mistake in a notification's template, shown in the notification editor.
 # Machine translated.
@@ -22183,34 +21868,6 @@ msgctxt "srv.tree.cat.toolheads"
 msgid "Toolheads"
 msgstr "nachmey"
 
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: {code} is an example of a template.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.event.card.tip"
-msgid "Yes in the version sent with the status card (Discord, email), so the text can leave out what the card shows: {code}."
-msgstr "ghuHmoHwI' tlhejchugh Dotlh nav (Discord, De'wI' QIn), HIja'; vaj De' 'angbogh nav qImHa'laH mu'mey: {code}."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: {code} is a value's name; weekday_number and timestamp are names, keep them.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.event.time.tip"
-msgid "{code}: the clock time, in its time zone. weekday_number: 1 Monday to 7 Sunday; timestamp: Unix seconds."
-msgstr "{code}: rep, poH mIchDaj lo'lu'. weekday_number: 1 = DaSjaj, 7 = jaqjaj; timestamp: Unix lupmey."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: whether a filament sensor sees filament.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.field.detected"
-msgid "yes / no."
-msgstr "HIja' / ghobe'."
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.field.enabled"
-msgid "Sensor switched on: yes / no."
-msgstr "noch chu'lu': HIja' / ghobe'."
-
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a temperature.
 # Machine translated.
 #, fuzzy
@@ -22232,13 +21889,6 @@ msgctxt "srv.tree.field.nozzle_set"
 msgid "nozzle, set"
 msgstr "'och, cherlu'bogh"
 
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a temperature that is set.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.field.off"
-msgid "0 when off."
-msgstr "chu'Ha'lu'chugh 0."
-
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value.
 # Machine translated.
 #, fuzzy
@@ -22246,26 +21896,12 @@ msgctxt "srv.tree.field.power"
 msgid "heater power"
 msgstr "tujmoHwI' HoS"
 
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a fan's speed; a tachometer measures it.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.field.rpm"
-msgid "Fans with a tachometer only."
-msgstr "Do juvwI' ghajbogh SuS chenmoHwI'mey neH."
-
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: the temperature it should have.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tree.field.set"
 msgid "set"
 msgstr "cherlu'bogh"
-
-#. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a pin of the printer's.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.field.value"
-msgid "0-1 (1 = fully on)."
-msgstr "0-1 (1 = chu'chu'lu')."
 
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value.
 # Machine translated.
@@ -24687,48 +24323,6 @@ msgctxt "srv.tree.obico.tip"
 msgid "What Obico's failure detection says about this printer. Empty while Obico can't be reached."
 msgstr "chenmoHwI'vam bejtaHvIS Obico, nuq ja'. Obico SIchlaHbe'lu'chugh, chIm."
 
-#. Template editor, the objects list: obico.score.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.obico.score"
-msgid "How much the print looks like a failure: 0 (fine) to 1 (failed). Empty while Obico isn't watching."
-msgstr "luj 'e' DuHmoH Qu': 0 (QaQ) 1 (lujpu') je. bejbe'taHvIS Obico, chIm."
-
-#. Template editor, the objects list: obico.alert.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.obico.alert"
-msgid "Obico has alerted, and nobody has answered it in Obico yet"
-msgstr "ghuHmoHpu' Obico, wej jang vay'"
-
-#. Template editor, the objects list: obico.watching.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.obico.watching"
-msgid "Obico is watching the print for failures"
-msgstr "Qu' bejtaH Obico"
-
-#. Template editor, the objects list: obico.reason.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.obico.reason"
-msgid "Why Obico isn't watching"
-msgstr "qatlh bejbe' Obico"
-
-#. Template editor, the objects list: obico.printer.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.obico.printer"
-msgid "The printer's name in Obico"
-msgstr "Obico-Daq chenmoHwI' pong"
-
-#. Template editor, the objects list: obico.url.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tree.obico.url"
-msgid "The printer's page in Obico"
-msgstr "Obico-Daq chenmoHwI' nav"
-
 #. Load example, a line of the drop-down.
 # Machine translated.
 #, fuzzy
@@ -24889,3 +24483,2712 @@ msgstr "chu'Ha'lu' chelwI'."
 msgctxt "srv.obico.type_token"
 msgid "Enter the access token."
 msgstr "'elmeH ngoq yI'el."
+
+#. The notification editor: the ? of a value a template can use (job.file, event.file). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.file"
+msgid "The name of the print file, without its folder and extension. Empty when nothing has been printed yet."
+msgstr "chenmoHmeH ta pong. wej chenmoHlu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.progress). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.progress"
+msgid "How far the print is through its file, in percent: 0 to 100."
+msgstr "ta vItlhutlhlu'pu'bogh vatlhvI': 0 100 je."
+
+#. The notification editor: the ? of a value a template can use (job.layer). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.layer"
+msgid "The number of the layer being printed. Empty until the first layer starts. Also empty when the slicer doesn't number the layers."
+msgstr "DaH chenmoHlu'bogh leS mI'. tagh wa'DIch leS pa', chIm. leSmey mI'be'chugh SIjwI', chIm."
+
+#. The notification editor: the ? of a value a template can use (job.layers). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.layers"
+msgid "How many layers the print has. Empty when the slicer doesn't say."
+msgstr "Hoch leSmey mI'. ja'be'chugh SIjwI', chIm."
+
+#. The notification editor: the ? of a value a template can use (job.state). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.state"
+msgid "What the printer is doing with the print: standby (nothing started), printing, paused, complete, cancelled or error. It stays complete until the next print starts."
+msgstr "DaH chenmoHmeH Qu' Dotlh: standby, printing, paused, complete, cancelled, error. veb tagh pa', complete taH."
+
+#. The notification editor: the ? of a value a template can use (job.plate). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.plate"
+msgid "The type of build plate the file was sliced for, for example Textured PEI Plate. Empty when the slicer doesn't say. Bambu Studio and OrcaSlicer do."
+msgstr "raS Segh wIvpu'bogh SIjwI', Textured PEI Plate rur. ja'be'chugh SIjwI', chIm."
+
+#. The notification editor: the ? of a value a template can use (job.time.remaining, job.time.remaining.default). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.remaining"
+msgid "How much longer the print takes. It is worked out by the method chosen under Print time remaining estimation method (now: {method}). Empty when nothing is printing."
+msgstr "chuvtaHbogh poH. poH chuv noHmeH mIw DawIvpu'bogh lo' (DaH: {method}). chenmoHlu'be'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.time.elapsed). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.elapsed"
+msgid "How long the printer has been printing. Pauses don't count."
+msgstr "chenmoHtaHghach poH. yevghachmey toghlu'be'."
+
+#. The notification editor: the ? of a value a template can use (job.time.estimated). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.estimated"
+msgid "How long the whole print takes, as the slicer estimated it. Empty when the slicer doesn't say."
+msgstr "Hoch Qu' poH noHpu'bogh SIjwI'. ja'be'chugh SIjwI', chIm."
+
+#. The notification editor: the ? of a value a template can use (job.time.eta). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.eta"
+msgid "The time the print should finish. Tomorrow's times start with +1d. Before printing begins, the printer's preparation is included. Empty when no time zone is known: choose one under Time zone on the printer's General tab."
+msgstr "rInDI' Qu' poH. wa'leS: +1d. tagh pa', qeqmeH poH chel. poH mIch Sovbe'lu'chugh, chIm: General Daq Time zone yIwIv."
+
+#. The notification editor: the ? of a value a template can use (job.time.prep). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.prep"
+msgid "Roughly how long the printer still needs to heat up, home and calibrate before it starts printing. Empty once it is printing."
+msgstr "tagh pa' tujmoHmeH lISmeH je poH, chaq. chenmoHchoHDI', chIm."
+
+#. The notification editor: the ? of a value a template can use (job.time.first_layer). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.first_layer"
+msgid "Roughly how long until the first layer starts. Empty once it is printing. Also empty when the length of one of the chosen calibrations isn't known."
+msgstr "tagh wa'DIch leS pa' poH, chaq. chenmoHchoHDI', chIm. wa' lISmeH mIw poH Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.time.started). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.started"
+msgid "The time the print was started. If that was on another day, the date is included."
+msgstr "Qu' taghlu'pu'bogh poH. latlh jaj 'oHchugh, jaj ja'."
+
+#. The notification editor: the ? of a value a template can use (job.time.sliced). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.sliced"
+msgid "The date and time the slicer made the file. Empty when the file doesn't say."
+msgstr "ta chenmoHpu'bogh SIjwI' jaj poH je. ja'be'chugh ta, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.time.remaining.blend). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.left_blend"
+msgid "Time left, by the method Blend: the slicer's estimate at first, then more and more by how fast the print is going."
+msgstr "poH chuv, Blend mIw: SIjwI' noHghach, ghIq Do."
+
+#. The notification editor: the ? of a value a template can use (job.time.remaining.slicer). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.left_slicer"
+msgid "Time left, by the method Slicer: the slicer's estimate minus the time printed so far."
+msgstr "poH chuv, Slicer mIw: SIjwI' noHghach, chenmoHpu'bogh poH teqlu'."
+
+#. The notification editor: the ? of a value a template can use (job.time.remaining.slicer_first_layer). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.left_first"
+msgid "Time left, by the method Slicer from first layer: the slicer's estimate minus the time printed since the first layer started."
+msgstr "poH chuv, Slicer from first layer mIw: wa'DIch leSvo' toghlu'."
+
+#. The notification editor: the ? of a value a template can use (job.time.remaining.file). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.left_file"
+msgid "Time left, by the method File: worked out from how much of the file is printed and how long that took. Unreliable early in a print."
+msgstr "poH chuv, File mIw: ta 'ay' rInpu'bogh lo'. taghDI' voqlaHbe'lu'."
+
+#. The notification editor: the ? of a value a template can use (job.time.remaining.filament). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.left_filament"
+msgid "Time left, by the method Filament: worked out from how much filament is used and how long that took."
+msgstr "poH chuv, Filament mIw: SIrgh natlhpu'bogh lo'."
+
+#. The notification editor: the ? of a value a template can use (job.time.remaining.m73). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.left_m73"
+msgid "Time left, by the method M73: the time the slicer wrote into the file for each point of the print."
+msgstr "poH chuv, M73 mIw: tavo' ghItlhpu'bogh SIjwI' lo'."
+
+#. The notification editor: the ? of a value a template can use (job.time.remaining.snapmaker). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.left_own"
+msgid "Time left, as the printer's own screen shows it."
+msgstr "poH chuv, jan HaSta 'angbogh."
+
+#. The notification editor: the ? of a value a template can use (job.filaments, job.filaments.names). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.fil_names"
+msgid "The names of the filaments this print uses, as they are called in the slicer."
+msgstr "Qu' SIrgh pongmey, SIjwI'vo'."
+
+#. The notification editor: the ? of a value a template can use (job.filaments.materials, job.filaments[].material). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.fil_materials"
+msgid "The materials this print uses, for example PLA, PETG. One for each filament, so a material can be there twice."
+msgstr "Qu' Hapmey, PLA PETG je rur. Hoch SIrgh wa'."
+
+#. The notification editor: the ? of a value a template can use (job.filaments.colors, job.filaments[].color). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.fil_colors"
+msgid "The colors of the filaments this print uses, as color codes, for example #FFFFFF for white."
+msgstr "Qu' SIrgh nguvmey, ngoqmey: #FFFFFF chIS."
+
+#. The notification editor: the ? of a value a template can use (job.filaments[].vendor). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.fil_vendors"
+msgid "The makers of the filaments this print uses."
+msgstr "Qu' SIrgh chenmoHwI'pu'."
+
+#. The notification editor: the ? of a value a template can use (job.filaments.grams, job.filaments[].grams). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.fil_grams"
+msgid "How many grams this print needs of each filament, as the slicer worked it out."
+msgstr "Hoch SIrgh ngI', SIjwI' noHpu'bogh."
+
+#. The notification editor: the ? of a value a template can use (job.filaments.count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.fil_count"
+msgid "How many filaments this print uses."
+msgstr "Qu' SIrgh mI'."
+
+#. The notification editor: the ? of a value a template can use (job.filaments.total_grams). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.fil_total"
+msgid "How many grams of filament the whole print needs, as the slicer worked it out."
+msgstr "Hoch SIrgh ngI', SIjwI' noHpu'bogh."
+
+#. The notification editor: the ? of a value a template can use (job.filament#.name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.one_name"
+msgid "The filament's name in the slicer. # is the filament's number in the slicer."
+msgstr "SIrgh pong, SIjwI'vo'. #: SIrgh mI'."
+
+#. The notification editor: the ? of a value a template can use (job.filament#.material). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.one_material"
+msgid "The filament's material, for example PLA. # is the filament's number in the slicer."
+msgstr "SIrgh Hap, PLA rur. #: SIrgh mI'."
+
+#. The notification editor: the ? of a value a template can use (job.filament#.color). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.one_color"
+msgid "The filament's color, as a color code, for example #FFFFFF for white."
+msgstr "SIrgh nguv ngoq: #FFFFFF chIS."
+
+#. The notification editor: the ? of a value a template can use (job.filament#.vendor). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.one_vendor"
+msgid "The filament's maker."
+msgstr "SIrgh chenmoHwI'."
+
+#. The notification editor: the ? of a value a template can use (job.filament#.grams). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.one_grams"
+msgid "How many grams of this filament the print needs, as the slicer worked it out."
+msgstr "SIrghvam ngI', SIjwI' noHpu'bogh."
+
+#. The notification editor: the ? of a value a template can use (job.filament#.extruder, job.filaments[].extruder). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.one_extruder"
+msgid "The toolhead that prints this filament. It reads extruder, extruder1 and so on. The filter toolhead makes that Toolhead 1, Toolhead 2."
+msgstr "SIrghvam lo'bogh nach."
+
+#. The notification editor: the ? of a value a template can use (job.filament#.slot, job.filaments[].slot). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.one_slot"
+msgid "The slot of the multi-material unit that this filament comes from. Empty when it doesn't come from one."
+msgstr "SIrghvam Daq MMUDaq. MMUvo' ghoSbe'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.filament#.nozzle_temperature, job.filaments[].nozzle_temperature). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.one_nozzle_t"
+msgid "The nozzle temperature set in the slicer for this filament."
+msgstr "SIrghvamvaD nozzle Hat, SIjwI'vo'."
+
+#. The notification editor: the ? of a value a template can use (job.filament#.nozzle_diameter, job.filaments[].nozzle_diameter). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.one_nozzle_d"
+msgid "The nozzle size this filament was sliced for, in mm."
+msgstr "SIrghvamvaD nozzle tIn, mm."
+
+#. The notification editor: the ? of a value a template can use (job.filament#.bed_temperature, job.filaments[].bed_temperature). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.one_bed_t"
+msgid "The bed temperature set in the slicer for this filament. In a print with several materials, the bed may be at the temperature of another one."
+msgstr "SIrghvamvaD raS Hat, SIjwI'vo'. Hap law' lo'lu'chugh, chaq pIm raS Hat."
+
+#. The notification editor: the ? of a value a template can use (job.extruders, job.extruders.names). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.tools_names"
+msgid "The toolheads this print uses."
+msgstr "Qu' nachmey."
+
+#. The notification editor: the ? of a value a template can use (job.extruders.count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.tools_count"
+msgid "How many toolheads this print uses."
+msgstr "Qu' nach mI'."
+
+#. The notification editor: the ? of a value a template can use (job.queue, job.queue.remaining). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.queue_remaining"
+msgid "How many prints are still waiting in the queue after this one."
+msgstr "loStaHbogh Qu'mey mI', Qu'vam tlha'bogh."
+
+#. The notification editor: the ? of a value a template can use (job.queue.list). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.queue_list"
+msgid "The names of the prints still waiting in the queue. Empty when none are waiting."
+msgstr "loStaHbogh Qu'mey pongmey. pagh loSchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.queue.time). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.queue_time"
+msgid "The printing time remaining in the queue: how long all the waiting prints take together, as their slicers estimated it. The print that is running isn't included. Empty when none are waiting."
+msgstr "loStaHbogh Hoch Qu'mey poH chuv. DaH Qu' toghlu'be'. pagh loSchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.queue.eta). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.queue_eta"
+msgid "The time the last waiting print should finish, if each starts as soon as the one before it is done. Empty when none are waiting."
+msgstr "rInDI' Qu' Qav poH. pagh loSchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.queue.materials). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.queue_materials"
+msgid "The materials the prints waiting in the queue need, each named once. Empty when none are waiting."
+msgstr "loStaHbogh Qu'mey Hapmey. pagh loSchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.queue.grams). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.queue_grams"
+msgid "How many grams of filament the prints remaining in the queue need together. The print that is running isn't included. Empty when none are waiting."
+msgstr "loStaHbogh Qu'mey SIrgh ngI'. pagh loSchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.queue.meters). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.queue_meters"
+msgid "How many meters of filament the prints remaining in the queue need together. The print that is running isn't included. Empty when none are waiting."
+msgstr "loStaHbogh Qu'mey SIrgh 'ab. pagh loSchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.queue.next.name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.next_name"
+msgid "The name of the next print in the queue. Empty when none are waiting."
+msgstr "Qu' veb pong. pagh loSchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.queue.next.time). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.next_time"
+msgid "How long the next print in the queue takes, as its slicer estimated it. Empty when none are waiting."
+msgstr "Qu' veb poH, SIjwI' noHpu'bogh. pagh loSchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.queue.next.eta). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.next_eta"
+msgid "The time the next print in the queue should finish, if it starts as soon as this one is done. Empty when none are waiting."
+msgstr "rInDI' Qu' veb poH. pagh loSchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.queue.next.grams). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.next_grams"
+msgid "How many grams of filament the next print in the queue needs. Empty when none are waiting."
+msgstr "Qu' veb SIrgh ngI'. pagh loSchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.queue.next.meters). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.next_meters"
+msgid "How many meters of filament the next print in the queue needs. Empty when none are waiting."
+msgstr "Qu' veb SIrgh 'ab. pagh loSchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.queue.next.materials). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.next_materials"
+msgid "The materials the next print in the queue needs. Empty when none are waiting."
+msgstr "Qu' veb Hapmey. pagh loSchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.queue.job#.name, job.queue[].name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.nth_name"
+msgid "The name of the print at this place in the queue. Place 1 is the next print. Empty when there are fewer waiting."
+msgstr "mI'vam ghajbogh Qu' pong. 1: Qu' veb. Qapbe'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.queue.job#.time, job.queue[].time). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.nth_time"
+msgid "How long the print at this place in the queue takes, as its slicer estimated it."
+msgstr "mI'vam ghajbogh Qu' poH, SIjwI' noHpu'bogh."
+
+#. The notification editor: the ? of a value a template can use (job.queue.job#.eta, job.queue[].eta). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.nth_eta"
+msgid "The time the print at this place in the queue should finish, if each starts as soon as the one before it is done."
+msgstr "rInDI' mI'vam ghajbogh Qu' poH."
+
+#. The notification editor: the ? of a value a template can use (job.queue.job#.grams, job.queue[].grams). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.nth_grams"
+msgid "How many grams of filament the print at this place in the queue needs."
+msgstr "mI'vam ghajbogh Qu' SIrgh ngI'."
+
+#. The notification editor: the ? of a value a template can use (job.queue.job#.meters, job.queue[].meters). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.nth_meters"
+msgid "How many meters of filament the print at this place in the queue needs."
+msgstr "mI'vam ghajbogh Qu' SIrgh 'ab."
+
+#. The notification editor: the ? of a value a template can use (job.queue.job#.materials, job.queue[].materials). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.nth_materials"
+msgid "The materials the print at this place in the queue needs."
+msgstr "mI'vam ghajbogh Qu' Hapmey."
+
+#. The notification editor: the ? of a value a template can use (job.objects.count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.objects_count"
+msgid "How many objects are on the plate. Empty when the slicer didn't name them. In the slicer, that setting is called Exclude objects or Label objects."
+msgstr "raSDaq DochmeH mI'. pongmey nobbe'chugh SIjwI', chIm."
+
+#. The notification editor: the ? of a value a template can use (job.objects.names). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.objects_names"
+msgid "The names of the objects on the plate. Empty when the slicer didn't name them. In the slicer, that setting is called Exclude objects or Label objects."
+msgstr "raSDaq Doch pongmey. pongmey nobbe'chugh SIjwI', chIm."
+
+#. The notification editor: the ? of a value a template can use (job.objects.current). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.objects_current"
+msgid "The object being printed at this moment. Empty when the slicer didn't name the objects. Also empty between two objects."
+msgstr "DaH chenmoHlu'bogh Doch. pongmey nobbe'chugh SIjwI', chIm. cha' Doch joj, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.objects.excluded). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.objects_excluded"
+msgid "How many objects were canceled during this print while the rest went on. Empty when none were."
+msgstr "Qu'vamDaq Dochmey qIllu'pu'bogh mI'. pagh qIllu'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.objects.by_object). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.objects_by"
+msgid "Yes when the objects are printed one after another, no when they are all printed layer by layer."
+msgstr "wa' Doch rInDI' latlh taghlu'chugh, HIja'. leSmey Hoch Dochmey tlhejchugh, ghobe'."
+
+#. The notification editor: the ? of a value a template can use (job.pauses, job.pauses.count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pauses_count"
+msgid "How many pauses are planned in the print file."
+msgstr "taDaq nablu'pu'bogh yevghach mI'."
+
+#. The notification editor: the ? of a value a template can use (job.pauses.layers). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pauses_layers"
+msgid "The layers of all the pauses planned in the print file. Empty when none are planned. Also empty when the layer of one of them isn't known."
+msgstr "nablu'pu'bogh yevghachmey leSmey. pagh nablu'pu'chugh, chIm. wa' leS Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.pauses.next.eta). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pnext_eta"
+msgid "Estimated time of the next planned pause. Empty when no more pauses are planned."
+msgstr "yevghach veb poH, chaq. pagh yevghach nablu'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.pauses.next.left). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pnext_left"
+msgid "Estimated time left until the next planned pause. Empty when no more pauses are planned."
+msgstr "yevghach veb pa' poH chuv, chaq. pagh yevghach nablu'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.pauses.next.number). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pnext_number"
+msgid "Which of the planned pauses comes next: 1 is the first in the print. Empty when no more pauses are planned."
+msgstr "yevghach veb mI': 1 wa'DIch. pagh yevghach nablu'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.pauses.next.layer). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pnext_layer"
+msgid "The layer of the next planned pause. Empty when no more pauses are planned."
+msgstr "yevghach veb leS. pagh yevghach nablu'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.pauses.next.message). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pnext_message"
+msgid "The message written into the file for the next planned pause. Empty when it has no message. Also empty when no more pauses are planned."
+msgstr "yevghach veb QIn. QIn Hutlhchugh, chIm. pagh yevghach nablu'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.pauses.next.kind). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pnext_kind"
+msgid "What the next planned pause is for: \"filament change\" or just \"pause\". Empty when no more pauses are planned."
+msgstr "yevghach veb meq: \"filament change\" pagh \"pause\". pagh yevghach nablu'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.pause#.eta, job.pauses[].eta). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pone_eta"
+msgid "Estimated time of this planned pause. Empty when the print is already past it."
+msgstr "yevghachvam poH, chaq. juSpu'chugh Qu', chIm."
+
+#. The notification editor: the ? of a value a template can use (job.pause#.left, job.pauses[].left). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pone_left"
+msgid "Estimated time left until this planned pause. Empty when the print is already past it."
+msgstr "yevghachvam pa' poH chuv, chaq. juSpu'chugh Qu', chIm."
+
+#. The notification editor: the ? of a value a template can use (job.pauses[].number). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pone_number"
+msgid "Which of the planned pauses this is: 1 is the first in the print."
+msgstr "yevghachvam mI': 1 wa'DIch."
+
+#. The notification editor: the ? of a value a template can use (job.pause#.layer, job.pauses[].layer). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pone_layer"
+msgid "The layer of this planned pause. Empty when the file doesn't say."
+msgstr "yevghachvam leS. ja'be'chugh ta, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.pause#.message, job.pauses[].message). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pone_message"
+msgid "The message written into the file for this planned pause. Empty when it has no message."
+msgstr "yevghachvam QIn. QIn Hutlhchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.pause#.kind, job.pauses[].kind). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pone_kind"
+msgid "What this planned pause is for: \"filament change\" or just \"pause\"."
+msgstr "yevghachvam meq: \"filament change\" pagh \"pause\"."
+
+#. The notification editor: the ? of a value a template can use (job.pause.planned, event.planned). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pnow_planned"
+msgid "Yes when the print is paused because the file has a pause at this point. No when something else paused it."
+msgstr "yevghach nablu'pu'chugh, HIja'. latlh meq tu'lu'chugh, ghobe'."
+
+#. The notification editor: the ? of a value a template can use (job.pause.number). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pnow_number"
+msgid "Which of the planned pauses the print is in now: 1 is the first in the print. Empty when the print isn't paused. Also empty when the pause wasn't planned."
+msgstr "DaH yevghach mI': 1 wa'DIch. yevbe'chugh, chIm. nablu'be'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.pause.layer). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pnow_layer"
+msgid "The layer the print is paused at. Empty when the print isn't paused."
+msgstr "yevtaHbogh Qu' leS. yevbe'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.pause.kind). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pnow_kind"
+msgid "What the pause the print is in now is for: \"filament change\" or just \"pause\". Empty when the print isn't paused."
+msgstr "DaH yevghach meq: \"filament change\" pagh \"pause\". yevbe'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.pause.message). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pnow_message"
+msgid "The message written into the file for the pause the print is in now. Empty when it has no message. Also empty when the print isn't paused."
+msgstr "DaH yevghach QIn. QIn Hutlhchugh, chIm. yevbe'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.preprint). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.preprint"
+msgid "The calibrations chosen for before this print, for example Bed levelling. Empty when none were chosen. Also empty on a printer that doesn't report them."
+msgstr "chenmoHpa' lISmeH mIwmey wIvlu'pu'bogh. pagh wIvlu'chugh, chIm. ja'be'chugh jan, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.preprint.*.enabled). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pre_enabled"
+msgid "Yes when this calibration was chosen for this print."
+msgstr "lISmeH mIwvam wIvlu'pu'chugh, HIja'."
+
+#. The notification editor: the ? of a value a template can use (job.preprint.*.time). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pre_time"
+msgid "Roughly how long this calibration takes. Empty when it wasn't chosen."
+msgstr "lISmeH mIwvam poH, chaq. wIvlu'be'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.preprint.*.toolheads). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pre_tools"
+msgid "The toolheads this calibration is done for, for example T2, T3. Empty when it wasn't chosen."
+msgstr "lISmeH mIwvam nachmey, T2 T3 rur. wIvlu'be'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.time). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.e_time"
+msgid "The time the notification was sent, for example 21:52. A condition can use its parts, such as event.time.hour."
+msgstr "ghuH ngeHlu'pu'bogh poH, 21:52 rur."
+
+#. The notification editor: the ? of a value a template can use (event.time.hour). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.e_hour"
+msgid "The hour the notification was sent: 0 to 23."
+msgstr "ghuH ngeHlu'pu'bogh rep: 0 23 je."
+
+#. The notification editor: the ? of a value a template can use (event.time.minute). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.e_minute"
+msgid "The minute the notification was sent: 0 to 59."
+msgstr "ghuH ngeHlu'pu'bogh tup: 0 59 je."
+
+#. The notification editor: the ? of a value a template can use (event.time.date). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.e_date"
+msgid "The date the notification was sent, for example 2026-12-25."
+msgstr "ghuH ngeHlu'pu'bogh jaj, 2026-12-25 rur."
+
+#. The notification editor: the ? of a value a template can use (event.time.day). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.e_day"
+msgid "The day of the month: 1 to 31."
+msgstr "jar jaj mI': 1 31 je."
+
+#. The notification editor: the ? of a value a template can use (event.time.month). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.e_month"
+msgid "The number of the month: 1 to 12."
+msgstr "jar mI': 1 12 je."
+
+#. The notification editor: the ? of a value a template can use (event.time.month_name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.e_month_name"
+msgid "The name of the month in English, for example December."
+msgstr "jar pong, DIvI' Hol."
+
+#. The notification editor: the ? of a value a template can use (event.time.year). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.e_year"
+msgid "The year, for example 2026."
+msgstr "DIS, 2026 rur."
+
+#. The notification editor: the ? of a value a template can use (event.time.weekday). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.e_weekday"
+msgid "The day of the week in English, for example Friday."
+msgstr "Hogh jaj pong, DIvI' Hol."
+
+#. The notification editor: the ? of a value a template can use (event.time.weekday_number). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.e_weekday_n"
+msgid "The number of the day of the week: 1 is Monday, 7 is Sunday."
+msgstr "Hogh jaj mI': 1 DaSjaj, 7 jaj."
+
+#. The notification editor: the ? of a value a template can use (event.time.timezone). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.e_timezone"
+msgid "The time zone the notification's times are in, for example Europe/Warsaw. Empty when none is chosen."
+msgstr "poH mIch, Europe/Warsaw rur. wIvlu'be'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.time.timestamp). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.e_timestamp"
+msgid "The time as computers count it, in seconds since 1970. For passing on to other programs."
+msgstr "poH, 1970vo' lup mI'. latlh ghunmeyvaD."
+
+#. The notification editor: the ? of a value a template can use (event.card). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.e_card"
+msgid "Yes in the version sent to email and Discord with the status card, so that the text can leave out what the card shows. No in the other versions. For example: {code}"
+msgstr "Dotlh nav tlhejchugh ghItlh, HIja'. latlh: ghobe'. {code}"
+
+#. The notification editor: the ? of a value a template can use (event.name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.e_name"
+msgid "The name of this custom notification."
+msgstr "ghuHvam pong."
+
+#. The notification editor: the ? of a value a template can use (event.trigger). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.e_trigger"
+msgid "What had this custom notification sent: condition, gcode, or when its condition was checked (layer, tool, object, excluded, progress or console)."
+msgstr "ghuHvam ngeHmoHbogh meq: condition, gcode, layer, tool, object, excluded, progress, console."
+
+#. The notification editor: the ? of a value a template can use (event.unseen). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.unseen"
+msgid "Yes when this happened while Pushraker couldn't reach the printer, so the notification comes late. Empty otherwise."
+msgstr "jan SIchlaHbe'taHvIS Pushraker qaSpu'chugh, HIja'; paS ghuH. latlh: chIm."
+
+#. The notification editor: the ? of a value a template can use (event.ended_ago). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.ended_ago"
+msgid "How long ago the print ended. Only there when it ended while Pushraker couldn't reach the printer. Empty when that was less than a minute ago."
+msgstr "rInpu'DI' Qu' poH. jan SIchlaHbe'taHvIS Pushraker rInpu'chugh neH. tup puS law' puS, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.started_ago). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.started_ago"
+msgid "How long ago the print started. Only there when it started while Pushraker couldn't reach the printer. Empty when that was less than a minute ago."
+msgstr "taghpu'DI' Qu' poH. jan SIchlaHbe'taHvIS Pushraker taghpu'chugh neH. tup puS law' puS, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.after_fault). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.after_fault"
+msgid "Yes when the print was canceled after a fault that you were already notified about. Empty otherwise."
+msgstr "Qagh ja'lu'pu'DI' Qu' qIllu'pu'chugh, HIja'. latlh: chIm."
+
+#. The notification editor: the ? of a value a template can use (event.bed_cold). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.bed_cold"
+msgid "Yes when the bed is already cool as the print completes, so no Bed cooled notification follows. Empty otherwise."
+msgstr "rInDI' Qu' bIrpu'chugh raS, HIja'. latlh: chIm."
+
+#. The notification editor: the ? of a value a template can use (event.filament_grams). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.used_grams"
+msgid "How many grams of filament the print used. Empty when that isn't known."
+msgstr "SIrgh natlhpu'bogh ngI'. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.filaments). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.used_list"
+msgid "The filaments the print used, each with its label and grams. For a loop. Empty when that isn't known."
+msgstr "SIrghmey natlhpu'bogh. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.filaments[].label). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.used_label"
+msgid "The filaments the print used, each with its toolhead, for example Toolhead 1 (PLA Basic White)."
+msgstr "SIrghmey natlhpu'bogh, nach tlhej."
+
+#. The notification editor: the ? of a value a template can use (event.filaments[].name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.used_name"
+msgid "The names of the filaments the print used."
+msgstr "SIrghmey natlhpu'bogh pongmey."
+
+#. The notification editor: the ? of a value a template can use (event.filaments[].grams). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.used_each"
+msgid "How many grams the print used of each filament."
+msgstr "Hoch SIrgh ngI' natlhpu'bogh."
+
+#. The notification editor: the ? of a value a template can use (event.object, event.object.name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.obj_name"
+msgid "The name of the object this notification is about. Empty when the objects are printed together."
+msgstr "ghuHvam Doch pong. tay' Dochmey chenmoHlu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.object.number). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.obj_number"
+msgid "Which object on the plate this is: 1 is the first. Empty when the objects are printed together."
+msgstr "Dochvam mI': 1 wa'DIch. tay' Dochmey chenmoHlu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.object.count, event.previous_object.count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.obj_count"
+msgid "How many objects are on the plate. Empty when the objects are printed together."
+msgstr "raSDaq Doch mI'. tay' Dochmey chenmoHlu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.previous_object.name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pobj_name"
+msgid "The name of the object that was printed before this one. Empty for the first object."
+msgstr "Doch vorgh pong. wa'DIch Doch: chIm."
+
+#. The notification editor: the ? of a value a template can use (event.previous_object.number). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pobj_number"
+msgid "Which object on the plate was printed before this one: 1 is the first. Empty for the first object."
+msgstr "Doch vorgh mI'. wa'DIch Doch: chIm."
+
+#. The notification editor: the ? of a value a template can use (error:event.kind, cancelled:event.kind). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_error"
+msgid "What the fault did to the print: paused, cancelled, error (the print failed), fault (it went on) or shutdown."
+msgstr "Qu'vaD Qagh: paused, cancelled, error, fault, shutdown."
+
+#. The notification editor: the ? of a value a template can use (bed_cooled:event.kind). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_bed"
+msgid "How the print ended: complete, cancelled or error."
+msgstr "Qu' bertlham: complete, cancelled, error."
+
+#. The notification editor: the ? of a value a template can use (mmu_change:event.kind). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_mmu"
+msgid "Whether the filament change has begun or is done: started or complete."
+msgstr "SIrgh tamghach: started pagh complete."
+
+#. The notification editor: the ? of a value a template can use (reconnected:event.kind). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_conn"
+msgid "Whether the connection to the printer was lost or is back: lost or restored."
+msgstr "jan rarghach: lost pagh restored."
+
+#. The notification editor: the ? of a value a template can use (dryer_lost:event.kind). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_dryer"
+msgid "Whether the dryer stopped answering or answers again: lost or back."
+msgstr "QaDmoHwI': lost pagh back."
+
+#. The notification editor: the ? of a value a template can use (event.fault, event.fault.text). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.f_text"
+msgid "The fault as the notification writes it: its code, what it is and what to do. Empty when there was no fault."
+msgstr "Qagh: ngoq, QIjmeH mu', mIw je. Qagh tu'lu'be'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.fault.code). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.f_code"
+msgid "The fault's code, for example 0003-0521. Empty when the printer gives none."
+msgstr "Qagh ngoq, 0003-0521 rur. nobbe'chugh jan, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.fault.title). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.f_title"
+msgid "What the fault is, in a few words. Empty when the code isn't one that Pushraker has words for."
+msgstr "Qagh, mu' puS. ngoq Sovbe'chugh Pushraker, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.fault.details). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.f_details"
+msgid "What the printer's maker says to do about the fault. Empty when that isn't known."
+msgstr "Qagh tI'meH mIw, jan chenmoHwI'vo'. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.fault.message). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.f_message"
+msgid "The fault as the printer itself words it."
+msgstr "Qagh, jan mu'mey."
+
+#. The notification editor: the ? of a value a template can use (event.fault.emoji). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.f_emoji"
+msgid "An emoji for the kind of fault, for example 🧵 for filament. Empty for most kinds."
+msgstr "Qagh Segh mIllogh, 🧵 SIrgh rur. Seghmey law': chIm."
+
+#. The notification editor: the ? of a value a template can use (event.fault.level). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.f_level"
+msgid "How serious the fault is, as a number from the printer: the higher the number, the more serious."
+msgstr "Qagh 'ugh mI', janvo'. tInchugh mI', 'ughqu' Qagh."
+
+#. The notification editor: the ? of a value a template can use (error:event.message, warning:event.message). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.f_msg"
+msgid "What the printer says went wrong. Empty when the fault has a code: event.fault then says it."
+msgstr "Qagh ja'bogh jan. ngoq ghajchugh Qagh, chIm."
+
+#. The notification editor: the ? of a value a template can use (custom:event.message). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.c_line"
+msgid "The line in the printer's console that this notification was checked at."
+msgstr "jan De'wI' tlhegh, ghuHvam waHmoHbogh."
+
+#. The notification editor: the ? of a value a template can use (event.title). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.g_title"
+msgid "The title that was sent to Pushraker."
+msgstr "PushrakervaD pong ngeHlu'pu'bogh."
+
+#. The notification editor: the ? of a value a template can use (macro:event.message). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.g_message"
+msgid "The message that was sent to Pushraker. Empty when only a title was sent."
+msgstr "PushrakervaD QIn ngeHlu'pu'bogh. pong neH ngeHlu'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.priority). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.g_priority"
+msgid "The priority that was sent with it: min, low, default, high or max."
+msgstr "potlhghach ngeHlu'pu'bogh: min, low, default, high, max."
+
+#. The notification editor: the ? of a value a template can use (event.source). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.g_source"
+msgid "Where the notification came from: gcode, or the name of the incoming webhook."
+msgstr "ghuH Hal: gcode pagh webhook pong."
+
+#. The notification editor: the ? of a value a template can use (event.webhook). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.g_webhook"
+msgid "Yes when it came through an incoming webhook, no when it came from G-code."
+msgstr "webhookvo' ghoSchugh, HIja'. G-codevo' ghoSchugh, ghobe'."
+
+#. The notification editor: the ? of a value a template can use (paused:event.reason). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.p_reason"
+msgid "Why the print paused, for example Filament ran out. Empty when nothing says why."
+msgstr "yevghach meq. meq ja'be'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.reason_source). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.p_source"
+msgid "What said why the print paused, for example runout_sensor, macro or console. Empty when nothing says why."
+msgstr "meq ja'pu'bogh: runout_sensor, macro, console. meq ja'be'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.reason_detail). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.p_detail"
+msgid "More about why the print paused, such as the name of the sensor. Empty when there is nothing more to say."
+msgstr "yevghach meq latlh De', noch pong rur. latlh De' tu'lu'be'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.pause.number). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.p_number"
+msgid "Which of the planned pauses this is: 1 is the first in the print. Empty when the pause wasn't planned."
+msgstr "yevghachvam mI': 1 wa'DIch. nablu'be'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.pause.layer). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.p_layer"
+msgid "The layer of the pause. Empty when the pause wasn't planned. Also empty when the file doesn't say."
+msgstr "yevghach leS. nablu'be'pu'chugh, chIm. ja'be'chugh ta, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.pause.kind). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.p_kind"
+msgid "What the pause is for: \"filament change\" or just \"pause\". Empty when the pause wasn't planned."
+msgstr "yevghach meq: \"filament change\" pagh \"pause\". nablu'be'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.pause.message). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.p_message"
+msgid "The message written into the file for this pause. Empty when it has no message. Also empty when the pause wasn't planned."
+msgstr "yevghach QIn. QIn Hutlhchugh, chIm. nablu'be'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.pause.skipped). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.p_skipped"
+msgid "Yes when the printer passed a planned pause without pausing, because it was printing an object you canceled. Empty otherwise."
+msgstr "nablu'pu'bogh yevghach juSchugh jan, HIja'. latlh: chIm."
+
+#. The notification editor: the ? of a value a template can use (event.layers_left). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.l_left"
+msgid "How many layers are left until the planned pause."
+msgstr "yevghach pa' leS mI'."
+
+#. The notification editor: the ? of a value a template can use (event.layers_before). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.l_before"
+msgid "How many layers ahead of a pause this notification is set to come."
+msgstr "yevghach pa' leS mI' DawIvpu'bogh."
+
+#. The notification editor: the ? of a value a template can use (custom:event.layer, upcoming_pause:event.layer). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.l_now"
+msgid "The layer that has just started."
+msgstr "DaH taghpu'bogh leS."
+
+#. The notification editor: the ? of a value a template can use (first_layer:event.layer). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.l_done"
+msgid "The layer that has just been completed."
+msgstr "DaH rInpu'bogh leS."
+
+#. The notification editor: the ? of a value a template can use (event.previous_layer). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.l_prev"
+msgid "The layer before the one that has just started. Empty for the first layer."
+msgstr "leS vorgh. wa'DIch leS: chIm."
+
+#. The notification editor: the ? of a value a template can use (event.recovered). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.recovered"
+msgid "Yes when the print goes on after a power cut, no when it goes on after a pause."
+msgstr "HoS luj rInDI' taHqa'chugh, HIja'. yevghach rInDI', ghobe'."
+
+#. The notification editor: the ? of a value a template can use (event.progress). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.progress_at"
+msgid "The percentage of the print that has just been reached."
+msgstr "Qu' vatlhvI' DaH SIchlu'pu'bogh."
+
+#. The notification editor: the ? of a value a template can use (event.repeat.number). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_number"
+msgid "How many times this notification has been repeated, because nobody has dealt with it yet. Empty the first time it is sent."
+msgstr "ghuHvam qaSqa'moHlu'pu'bogh mI'. wa'DIch: chIm."
+
+#. The notification editor: the ? of a value a template can use (event.repeat.waiting). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_waiting"
+msgid "How long the printer has been waiting for somebody. Empty the first time the notification is sent."
+msgstr "loStaHbogh jan poH. wa'DIch ghuH: chIm."
+
+#. The notification editor: the ? of a value a template can use (event.repeat.last). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_last"
+msgid "Yes in the last repeat: after it the notification isn't sent again. Empty the first time it is sent."
+msgstr "qaSqa'moHghach Qav 'oHchugh, HIja'. wa'DIch ghuH: chIm."
+
+#. The notification editor: the ? of a value a template can use (bed_cooled:event.limit). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.bed_limit"
+msgid "The temperature the bed had to fall below, in °C, as set for this notification."
+msgstr "raS Hat bIngDaq pumnISbogh, °C."
+
+#. The notification editor: the ? of a value a template can use (bed_cooled:event.temperature). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.bed_temp"
+msgid "The bed's temperature as the notification was sent, in °C."
+msgstr "ghuH ngeHlu'DI' raS Hat, °C."
+
+#. The notification editor: the ? of a value a template can use (event.cooled_in). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cooled_in"
+msgid "How long the bed took to cool down after the print ended."
+msgstr "bIrchoHmeH raS poH."
+
+#. The notification editor: the ? of a value a template can use (driver_hot:event.limit). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.hot_limit"
+msgid "The temperature a motor driver has to reach for this notification, in °C."
+msgstr "jonta' SeHwI' Hat veH, °C."
+
+#. The notification editor: the ? of a value a template can use (event.drivers). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.hot_list"
+msgid "The printer's motor drivers, each with its name, its temperature and whether it is too hot. For a loop."
+msgstr "jonta' SeHwI'mey."
+
+#. The notification editor: the ? of a value a template can use (event.drivers[].name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.hot_name"
+msgid "The motor drivers by their axis, for example X."
+msgstr "jonta' SeHwI' pongmey, X rur."
+
+#. The notification editor: the ? of a value a template can use (event.drivers[].temperature). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.hot_temp"
+msgid "Each motor driver's temperature, in °C."
+msgstr "Hoch jonta' SeHwI' Hat, °C."
+
+#. The notification editor: the ? of a value a template can use (event.drivers[].hot). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.hot_hot"
+msgid "Yes for each motor driver that is too hot."
+msgstr "tujqu'chugh jonta' SeHwI', HIja'."
+
+#. The notification editor: the ? of a value a template can use (event.calibration.name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cal_name"
+msgid "The calibration this notification is about, for example Bed levelling."
+msgstr "lISmeH mIw pong."
+
+#. The notification editor: the ? of a value a template can use (event.calibration.result). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cal_result"
+msgid "How the calibration went: complete, failed or intervention (somebody is needed at the printer)."
+msgstr "lISmeH mIw bertlham: complete, failed, intervention (nuv poQlu')."
+
+#. The notification editor: the ? of a value a template can use (event.calibration.next). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cal_next"
+msgid "The calibration that comes next. Empty when it was the last one."
+msgstr "lISmeH mIw veb. Qav 'oHchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.calibration.waiting_for). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cal_wait"
+msgid "What the printer is waiting for: brush (a nozzle to be brushed) or screen (a tap on its screen). Empty when it isn't waiting for anybody."
+msgstr "loSbogh jan: brush pagh screen. pagh loSchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.calibration.extruder). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cal_tool"
+msgid "The toolhead whose nozzle has to be brushed. Empty when none has to be."
+msgstr "nach nozzle Say'moHnISlu'bogh. pagh 'oHchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.chamber.temperature). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.ch_temp"
+msgid "The chamber's temperature, in °C."
+msgstr "pa' Hat, °C."
+
+#. The notification editor: the ? of a value a template can use (event.chamber.target). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.ch_target"
+msgid "The chamber temperature the print is set to, in °C."
+msgstr "pa' Hat DawIvpu'bogh, °C."
+
+#. The notification editor: the ? of a value a template can use (event.chamber.kind). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.ch_kind"
+msgid "What is wrong with the chamber heating: timeout (it took too long), off (it was turned off), stalled (the temperature stopped rising), disconnected or fault."
+msgstr "pa' tujmoHwI' Qagh: timeout, off, stalled, disconnected, fault."
+
+#. The notification editor: the ? of a value a template can use (event.chamber.stalled). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.ch_stalled"
+msgid "How long the chamber's temperature hasn't risen. Empty when that isn't what is wrong."
+msgstr "pa' Hat Sallu'be'bogh poH. latlh Qagh 'oHchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.chamber.reason). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.ch_reason"
+msgid "What the chamber heater itself says is wrong. Empty when it says nothing."
+msgstr "Qagh ja'bogh pa' tujmoHwI'. pagh ja'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.chamber.idle). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.ch_idle"
+msgid "Yes when the chamber heater has a fault while nothing is printing. Empty otherwise."
+msgstr "chenmoHlu'be'taHvIS Qaghchugh pa' tujmoHwI', HIja'. latlh: chIm."
+
+#. The notification editor: the ? of a value a template can use (event.chamber.heater_temperature). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.ch_heater"
+msgid "The temperature the chamber heater itself measures, in °C. Empty when it doesn't report one."
+msgstr "pa' tujmoHwI' Hat, °C. ja'be'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.chamber.waiting). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.ch_waiting"
+msgid "Yes while the print is waiting for the chamber to get warm."
+msgstr "tujchoHmeH pa' loStaHchugh Qu', HIja'."
+
+#. The notification editor: the ? of a value a template can use (event.dryer). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.dry_name"
+msgid "The name of the filament dryer."
+msgstr "SIrgh QaDmoHwI' pong."
+
+#. The notification editor: the ? of a value a template can use (dryer_done:event.chamber, dryer_fault:event.chamber). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.dry_chamber"
+msgid "The dryer's chamber, for example A. Empty when the dryer has only one."
+msgstr "QaDmoHwI' pa', A rur. wa' pa' neH ghajchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (dryer_done:event.temperature, dryer_fault:event.temperature). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.dry_temp"
+msgid "The temperature in the dryer, in °C."
+msgstr "QaDmoHwI' Hat, °C."
+
+#. The notification editor: the ? of a value a template can use (dryer_done:event.humidity, dryer_fault:event.humidity). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.dry_humidity"
+msgid "The humidity in the dryer, in percent."
+msgstr "QaDmoHwI' yIQghach, vatlhvI'."
+
+#. The notification editor: the ? of a value a template can use (event.left). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.dry_left"
+msgid "How much drying time is left."
+msgstr "QaDmoHmeH poH chuv."
+
+#. The notification editor: the ? of a value a template can use (dryer_fault:event.fault). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.dry_fault"
+msgid "What the dryer says is wrong."
+msgstr "Qagh ja'bogh QaDmoHwI'."
+
+#. The notification editor: the ? of a value a template can use (event.fault_code). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.dry_code"
+msgid "The dryer's code for what is wrong. Empty when it gives none."
+msgstr "QaDmoHwI' Qagh ngoq. nobbe'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (dryer_lost:event.seconds). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.dry_seconds"
+msgid "How many seconds the dryer hasn't answered."
+msgstr "jangbe'bogh QaDmoHwI' lup mI'."
+
+#. The notification editor: the ? of a value a template can use (event.error). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.dry_error"
+msgid "Why the dryer doesn't answer. Empty when that isn't known."
+msgstr "jangbe'meH QaDmoHwI' meq. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (dryer_humid:event.limit, mmu_humid:event.limit). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.hum_limit"
+msgid "The humidity this notification comes at, in percent, as set for it."
+msgstr "ghuHvam yIQghach veH, vatlhvI'."
+
+#. The notification editor: the ? of a value a template can use (event.unit). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.hum_unit"
+msgid "The multi-material unit that is humid, for example AMS 1."
+msgstr "yIQbogh MMU, AMS 1 rur."
+
+#. The notification editor: the ? of a value a template can use (mmu_humid:event.humidity). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.hum_now"
+msgid "The humidity in the unit, in percent. Empty when it reports a level in place of a percentage."
+msgstr "MMU yIQghach, vatlhvI'. patlh ja'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.level). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.hum_level"
+msgid "The unit's humidity level, as the unit itself names it. Empty when it reports a percentage."
+msgstr "MMU yIQghach patlh. vatlhvI' ja'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.loaded). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.ch_loaded"
+msgid "Yes when filament was loaded, no when it was unloaded."
+msgstr "SIrgh lanlu'pu'chugh, HIja'. teqlu'pu'chugh, ghobe'."
+
+#. The notification editor: the ? of a value a template can use (filament_change:event.extruder). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.ch_tool"
+msgid "The toolhead the filament was loaded into or unloaded from. Empty when the printer doesn't say."
+msgstr "SIrgh nach. ja'be'chugh jan, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.filament.name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.ch_name"
+msgid "The name of the filament. Empty when the printer doesn't know it."
+msgstr "SIrgh pong. Sovbe'chugh jan, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.filament.grams_left). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.ch_left"
+msgid "How many grams are left on the spool. Empty when that isn't known."
+msgstr "tlhegh ngI' chuv. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.filament.grams_full). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.ch_full"
+msgid "How many grams a full spool of this filament holds. Empty when that isn't known."
+msgstr "tlhegh ngI' naQ. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.filament.spool_id, event.from.spool_id). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.spool_id"
+msgid "The spool's number in Spoolman. Empty when it isn't in Spoolman."
+msgstr "SpoolmanDaq tlhegh mI'. SpoolmanDaq tu'lu'be'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.lane, event.lane.label). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.lane"
+msgid "The lane of the multi-material unit that was loaded or unloaded. Empty when the filament doesn't come from one."
+msgstr "MMU He. MMUvo' ghoSbe'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.from_tool). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.m_from_tool"
+msgid "The filament the print changes from, by its number in the slicer, for example T3."
+msgstr "SIrgh vorgh mI', T3 rur."
+
+#. The notification editor: the ? of a value a template can use (event.to_tool). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.m_to_tool"
+msgid "The filament the print changes to, by its number in the slicer, for example T2."
+msgstr "SIrgh veb mI', T2 rur."
+
+#. The notification editor: the ? of a value a template can use (event.from.label). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.m_from"
+msgid "Where the filament that was in use before comes from: its toolhead or its slot. Empty when that isn't known."
+msgstr "SIrgh vorgh Daq. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.to.label). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.m_to"
+msgid "Where the filament that is in use now comes from: its toolhead or its slot."
+msgstr "DaH SIrgh Daq."
+
+#. The notification editor: the ? of a value a template can use (event.from.name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.m_from_name"
+msgid "The name of the filament that was in use before. Empty when it isn't known."
+msgstr "SIrgh vorgh pong. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.to.name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.m_to_name"
+msgid "The name of the filament that is in use now. Empty when it isn't known."
+msgstr "DaH SIrgh pong. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (mmu_change:event.duration). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.m_duration"
+msgid "How long the filament change took. Empty while it has only begun."
+msgstr "SIrgh tammeH poH. taghpu' neHchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (mmu_change:event.seconds). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.m_seconds"
+msgid "How many seconds the filament change took. Empty while it has only begun."
+msgstr "SIrgh tammeH lup mI'. taghpu' neHchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.number). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.m_number"
+msgid "Which filament change of this print it is: 1 is the first."
+msgstr "SIrgh tamghachvam mI': 1 wa'DIch."
+
+#. The notification editor: the ? of a value a template can use (event.total). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.m_total"
+msgid "How many filament changes this print has. Empty when the file doesn't say."
+msgstr "Qu' SIrgh tamghach mI'. ja'be'chugh ta, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.lost_priority). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.lost_priority"
+msgid "The priority Connection lost is sent with: one step higher than the one set for this notification."
+msgstr "Connection lost potlhghach: wa' patlh jen law'."
+
+#. The notification editor: the ? of a value a template can use (event.down). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.down"
+msgid "How long the printer couldn't be reached."
+msgstr "jan SIchlaHbe'lu'bogh poH."
+
+#. The notification editor: the ? of a value a template can use (event.uptime). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.uptime"
+msgid "How long ago the printer was turned on."
+msgstr "jan chu'lu'pu'DI' poH."
+
+#. The notification editor: the ? of a value a template can use (event.z). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pl_z"
+msgid "The height the print had reached when the power was cut, in mm. Empty when the printer doesn't know."
+msgstr "HoS lujDI' 'aqroS, mm. Sovbe'chugh jan, chIm."
+
+#. The notification editor: the ? of a value a template can use (power_loss:event.duration). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pl_duration"
+msgid "How long the print had been running when the power was cut. Empty when the printer doesn't know."
+msgstr "HoS lujDI' Qu' poH. Sovbe'chugh jan, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.resume). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pl_resume"
+msgid "How to resume the print on this printer. Empty when its screen offers it."
+msgstr "Qu' taHqa'moHmeH mIw. HaSta nobchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.paused). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.o_paused"
+msgid "Yes when Obico paused the print."
+msgstr "Qu' yevmoHpu'chugh Obico, HIja'."
+
+#. The notification editor: the ? of a value a template can use (event.score, obico.score). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.o_score"
+msgid "How much the print looks like a failure to Obico: 0 is fine, 1 is failed. Empty while Obico isn't watching the print."
+msgstr "luj 'e' DuHmoH: 0 QaQ, 1 luj. bejbe'taHvIS Obico, chIm."
+
+#. The notification editor: the ? of a value a template can use (obico_unwatched:event.reason, obico.reason). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.o_reason"
+msgid "Why Obico isn't watching the print. Empty while it is watching."
+msgstr "bejbe'meH Obico meq. bejtaHvIS, chIm."
+
+#. The notification editor: the ? of a value a template can use (print_failure:event.url, obico_unwatched:event.url). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.o_url"
+msgid "The address of this printer's page in Obico."
+msgstr "ObicoDaq janvam nav Daq."
+
+#. The notification editor: the ? of a value a template can use (obico.alert). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.o_alert"
+msgid "Yes when Obico thinks the print has failed and nobody has answered that in Obico yet."
+msgstr "luj Qu' 'e' Harchugh Obico jangbe'lu'chugh, HIja'."
+
+#. The notification editor: the ? of a value a template can use (obico.watching). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.o_watching"
+msgid "Yes while Obico is watching the print for failures."
+msgstr "Qu' bejtaHvIS Obico, HIja'."
+
+#. The notification editor: the ? of a value a template can use (obico.printer). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.o_printer"
+msgid "The printer's name in Obico."
+msgstr "ObicoDaq jan pong."
+
+#. The notification editor: the ? of a value a template can use (filament_low:event.count, filament_short:event.count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.i_count"
+msgid "How many spools this notification is about."
+msgstr "ghuHvam tlhegh mI'."
+
+#. The notification editor: the ? of a value a template can use (event.issues). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.i_list"
+msgid "The spools this notification is about, each with what is left and what could refill it. For a loop."
+msgstr "ghuHvam tlheghmey."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].label). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.i_label"
+msgid "Each spool with its toolhead, for example Toolhead 2 (Elegoo PETG HF Black)."
+msgstr "Hoch tlhegh, nach tlhej."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.i_name"
+msgid "Each spool's name. Empty for one that isn't known."
+msgstr "Hoch tlhegh pong. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].extruder). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.i_extruder"
+msgid "The toolhead each spool is loaded in. Empty when the spool feeds more than one."
+msgstr "Hoch tlhegh nach. nach law' je'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].status). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.i_status"
+msgid "Whether each spool is enough for the print: green (yes), orange (maybe), red (no) or unknown (what is left isn't known)."
+msgstr "yapchugh tlhegh: green (HIja'), orange (chaq), red (ghobe'), unknown (Sovbe'lu')."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].grams_left). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.i_left"
+msgid "How many grams are left on each spool."
+msgstr "Hoch tlhegh ngI' chuv."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].grams_full). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.i_full"
+msgid "How many grams each spool holds when it is full. Empty when that isn't known."
+msgstr "Hoch tlhegh ngI' naQ. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].grams_needed). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.i_needed"
+msgid "How many grams the print still needs from each spool. Empty when that isn't known."
+msgstr "Hoch tlheghvo' ngI' poQbogh Qu'. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].enough). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.i_enough"
+msgid "Yes when what is left on the spool is enough for this print. Empty when what the print needs isn't known."
+msgstr "Qu'vaD yapchugh tlhegh, HIja'. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].refill). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.i_refill"
+msgid "Yes when the printer is set to go on with another spool once this one is empty."
+msgstr "chImDI' tlheghvam latlh lo'chugh jan, HIja'."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].refill_exact). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.i_refill_exact"
+msgid "Yes when the printer only goes on with a spool of the same filament and color."
+msgstr "rap SIrgh nguv je neH lo'chugh jan, HIja'."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].backups). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.i_backups"
+msgid "The spools the printer would go on with, in their order. For a loop. Empty when there are none."
+msgstr "latlh tlheghmey lo'laHbogh jan. pagh tu'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].backups[].label). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.b_label"
+msgid "Each spool the printer would go on with, and where it is."
+msgstr "latlh tlhegh Daq je."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].backups[].name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.b_name"
+msgid "The name of each spool the printer would go on with. Empty for one that isn't known."
+msgstr "latlh tlhegh pong. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].backups[].extruder). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.b_extruder"
+msgid "The toolhead the other spool is loaded in. Empty when it is in a multi-material unit."
+msgstr "latlh tlhegh nach. MMUDaq 'oHtaHchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].backups[].slot). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.b_slot"
+msgid "The slot the other spool is in. Empty when it isn't in a multi-material unit."
+msgstr "latlh tlhegh MMU Daq. MMUDaq 'oHbe'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].backups[].grams_left). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.b_left"
+msgid "How many grams are left on each spool the printer would go on with. 0 when that isn't known."
+msgstr "latlh tlhegh ngI' chuv. Sovbe'lu'chugh, 0."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].backups[].grams_full). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.b_full"
+msgid "How many grams each of those spools holds when it is full. Empty when that isn't known."
+msgstr "latlh tlhegh ngI' naQ. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].backups[].also_needed). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.b_needed"
+msgid "How many grams of the other spool the print needs anyway, before it can refill this one. Empty when none."
+msgstr "latlh tlheghvo' ngI' poQbogh Qu'. pagh 'oHchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].backups[].exact). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.b_exact"
+msgid "Yes when the other spool has the same filament and the same color. No when only the filament is the same."
+msgstr "rapchugh SIrgh nguv je, HIja'. SIrgh neH rapchugh, ghobe'."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].backups[].ace). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.b_ace"
+msgid "Yes when the other spool is in an Anycubic ACE and is loaded by its Quad Replenish."
+msgstr "ACEDaq 'oHtaHchugh latlh tlhegh, HIja'."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].together.grams). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.t_grams"
+msgid "How many grams the spool and the ones that would refill it have together."
+msgstr "Hoch tlheghmey ngI' tay'."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].together.status). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.t_status"
+msgid "Whether all of them together are enough for the print: green (yes), orange (maybe) or red (no)."
+msgstr "yapchugh Hoch tlheghmey: green (HIja'), orange (chaq), red (ghobe')."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].together.unknown). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.t_unknown"
+msgid "Yes when what is left on one of them isn't known, so there may be more than the total says."
+msgstr "wa' tlhegh ngI' Sovbe'lu'chugh, HIja'."
+
+#. The notification editor: the ? of a value a template can use (event.quad_replenish, event.quad_replenish.on). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.q_on"
+msgid "Yes when Quad Replenish is on: the Anycubic ACE then goes on with a matching spool from another slot. Empty when the spool isn't in an ACE."
+msgstr "Quad Replenish chu'lu'pu'chugh, HIja'. ACEDaq 'oHbe'chugh tlhegh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.quad_replenish.where, event.issues[].quad_replenish.where). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.q_where"
+msgid "Where Quad Replenish looks for a matching spool, for example ACE 1. Empty when the spool isn't in an ACE."
+msgstr "Quad Replenish nejmeH Daq, ACE 1 rur. ACEDaq 'oHbe'chugh tlhegh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].blockers). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_list"
+msgid "The spools that can't refill this one, each with why. For a loop. Empty when there are none."
+msgstr "tamlaHbe'bogh tlheghmey. pagh tu'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].blockers[].extruder). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_extruder"
+msgid "The toolheads whose spool can't refill this one. Empty when there are none."
+msgstr "tamlaHbe'bogh tlhegh nachmey. pagh tu'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.issues[].blockers[].reason). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_reason"
+msgid "Why each of those spools can't refill this one. Empty when there are none."
+msgstr "tamlaHbe'meH meqmey. pagh tu'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.part). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.i_part"
+msgid "Which part this is, when the notification is too long for one message and is sent in several. Empty when it fits in one."
+msgstr "'ay'vam mI', tIqqu'chugh ghuH. wa' QIn yapchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.parts). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.i_parts"
+msgid "In how many parts the notification is sent, when it is too long for one message. Empty when it fits in one."
+msgstr "'ay' mI', tIqqu'chugh ghuH. wa' QIn yapchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.slot.label). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.s_slot"
+msgid "The slot that ran empty, for example ACE 1 slot 2."
+msgstr "chImpu'bogh Daq, ACE 1 slot 2 rur."
+
+#. The notification editor: the ? of a value a template can use (event.slot.name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.s_name"
+msgid "The filament that was in the slot. Empty when it isn't known."
+msgstr "DaqDaq SIrgh pong. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (slot_empty:event.extruder, spool_switch:event.extruder). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.s_tool"
+msgid "The toolhead that the slot feeds. Empty when the spool isn't in a multi-material unit."
+msgstr "Daq je'bogh nach. MMUDaq 'oHbe'chugh tlhegh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.next, event.next[].label). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.s_next"
+msgid "The slots the printer goes on with, in their order. Empty when none has matching filament."
+msgstr "Daqmey veb. rapbogh SIrgh tu'lu'be'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.next[].slot). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.s_next_slot"
+msgid "The slots the printer goes on with, without the filament's name."
+msgstr "Daqmey veb, SIrgh pong Hutlh."
+
+#. The notification editor: the ? of a value a template can use (event.next[].name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.s_next_name"
+msgid "The filaments in those slots. Empty for one that isn't known."
+msgstr "Daqmey veb SIrgh pongmey. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.ace). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.s_ace"
+msgid "Yes when an Anycubic ACE switched the spool."
+msgstr "tlhegh tampu'chugh ACE, HIja'."
+
+#. The notification editor: the ? of a value a template can use (event.afc). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.s_afc"
+msgid "Yes when an AFC unit (Box Turtle and similar) switched the spool."
+msgstr "tlhegh tampu'chugh AFC, HIja'."
+
+#. The notification editor: the ? of a value a template can use (event.from.extruder). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.s_from_tool"
+msgid "The toolhead that was in use before. Empty when that isn't known."
+msgstr "nach vorgh. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.to.extruder). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.s_to_tool"
+msgid "The toolhead that is in use now."
+msgstr "DaH nach."
+
+#. The notification editor: the ? of a value a template can use (event.to.grams_left). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.s_to_left"
+msgid "How many grams are left on the spool that is in use now. Empty when that isn't known."
+msgstr "DaH tlhegh ngI' chuv. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (custom:event.toolhead, event.toolhead). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.tool_now"
+msgid "The toolhead that has just been picked up."
+msgstr "DaH nach."
+
+#. The notification editor: the ? of a value a template can use (event.previous_toolhead). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.tool_prev"
+msgid "The toolhead that was in use before."
+msgstr "nach vorgh."
+
+#. The notification editor: the ? of a value a template can use (maintenance:event.count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mt_count"
+msgid "How many maintenance reminders are due."
+msgstr "leHmeH qawmoHwI' mI'."
+
+#. The notification editor: the ? of a value a template can use (event.tasks). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mt_list"
+msgid "The maintenance reminders that are due, each with its name and hours. For a loop."
+msgstr "leHmeH qawmoHwI'mey."
+
+#. The notification editor: the ? of a value a template can use (event.tasks[].name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mt_name"
+msgid "The names of the maintenance reminders that are due."
+msgstr "leHmeH qawmoHwI' pongmey."
+
+#. The notification editor: the ? of a value a template can use (event.tasks[].printed). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mt_printed"
+msgid "How many hours have been printed since each one was last done."
+msgstr "leHlu'pu'DI' chenmoHmeH rep mI'."
+
+#. The notification editor: the ? of a value a template can use (event.tasks[].every). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mt_every"
+msgid "After how many hours of printing each one is due."
+msgstr "leHmeH qawmoHwI' rep mI'."
+
+#. The notification editor: the ? of a value a template can use (updates:event.count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.up_count"
+msgid "How many updates are available."
+msgstr "chu'moHghach mI'."
+
+#. The notification editor: the ? of a value a template can use (event.updates). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.up_list"
+msgid "The updates that can be installed, each with its name and versions. For a loop."
+msgstr "chu'moHghachmey."
+
+#. The notification editor: the ? of a value a template can use (event.problems). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.up_bad"
+msgid "The updates that can't be installed yet, each with why. For a loop. Empty when there are none."
+msgstr "jomlaHbe'lu'bogh chu'moHghachmey. pagh tu'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.updates[].name, event.problems[].name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.up_name"
+msgid "The names of the programs with an update."
+msgstr "chu'moHlaHlu'bogh ghun pongmey."
+
+#. The notification editor: the ? of a value a template can use (event.updates[].text, event.problems[].text). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.up_text"
+msgid "The installed version and the new one, for example v2.14.0 → v2.15.0."
+msgstr "DaH mI', mI' chu' je, v2.14.0 → v2.15.0 rur."
+
+#. The notification editor: the ? of a value a template can use (event.updates[].version, event.problems[].version). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.up_version"
+msgid "The version that is installed."
+msgstr "DaH jomlu'pu'bogh mI'."
+
+#. The notification editor: the ? of a value a template can use (event.updates[].remote, event.problems[].remote). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.up_remote"
+msgid "The new version."
+msgstr "mI' chu'."
+
+#. The notification editor: the ? of a value a template can use (event.updates[].kind, event.problems[].kind). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.up_kind"
+msgid "How the printer updates it, as Moonraker names it: git_repo, web, system and so on."
+msgstr "chu'moHmeH mIw: git_repo, web, system."
+
+#. The notification editor: the ? of a value a template can use (event.problems[].why). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.up_why"
+msgid "Why each of these updates can't be installed yet."
+msgstr "jomlaHbe'lu'meH meqmey."
+
+#. The notification editor: the ? of a value a template can use (pushraker_error:event.what). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pe_what"
+msgid "What Pushraker couldn't do."
+msgstr "ta'laHbe'bogh Pushraker."
+
+#. The notification editor: the ? of a value a template can use (event.cause). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pe_cause"
+msgid "Why it didn't work."
+msgstr "lujmeH meq."
+
+#. The notification editor: the ? of a value a template can use (pushraker_error:event.count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pe_count"
+msgid "How many times it has happened since the last time you were notified of it."
+msgstr "ghuH vorghvo' qaSpu'bogh mI'."
+
+#. The notification editor: the ? of a value a template can use (pushraker_update:event.what). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pu_what"
+msgid "What the update is for: Pushraker, or the name of a plugin or harness."
+msgstr "chu'moHlu'bogh: Pushraker pagh plugin pong."
+
+#. The notification editor: the ? of a value a template can use (event.version). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pu_version"
+msgid "The new version."
+msgstr "mI' chu'."
+
+#. The notification editor: the ? of a value a template can use (event.current). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pu_current"
+msgid "The version that is installed, or was before the update."
+msgstr "DaH pagh vorgh mI'."
+
+#. The notification editor: the ? of a value a template can use (event.date). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pu_date"
+msgid "The date the new version came out. Empty when that isn't known."
+msgstr "mI' chu' jaj. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.security). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pu_security"
+msgid "Yes when the update fixes a security problem."
+msgstr "Hung Qagh tI'chugh chu'moHghach, HIja'."
+
+#. The notification editor: the ? of a value a template can use (event.updated). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pu_updated"
+msgid "Yes when the update is already installed, no when it is waiting for you."
+msgstr "jomlu'pu'chugh, HIja'. DuloSchugh, ghobe'."
+
+#. The notification editor: the ? of a value a template can use (pushraker_update:event.how, pushraker_hardware:event.how). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pu_how"
+msgid "Where to install it."
+msgstr "jommeH Daq."
+
+#. The notification editor: the ? of a value a template can use (event.plugins, event.plugins[]). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.ph_plugins"
+msgid "The plugins there are for the hardware that was found."
+msgstr "jan tu'lu'pu'bogh plugins."
+
+#. The notification editor: the ? of a value a template can use (pushraker_diagnostics:event.file). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pd_file"
+msgid "The name of the diagnostics file."
+msgstr "QIjmeH ta pong."
+
+#. The notification editor: the ? of a value a template can use (event.size_mb). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pd_size"
+msgid "The size of the diagnostics file, in MB."
+msgstr "QIjmeH ta tIn, MB."
+
+#. The notification editor: the ? of a value a template can use (pushraker_diagnostics:event.url). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pd_url"
+msgid "The address to download the diagnostics file from. Empty when Pushraker doesn't know its own address."
+msgstr "QIjmeH ta Daq. Daqchaj Sovbe'chugh Pushraker, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.kept). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.pd_kept"
+msgid "How long the diagnostics file is kept."
+msgstr "QIjmeH ta pollu'bogh poH."
+
+#. The notification editor: the ? of a value a template can use (extruders, extruders.names). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_names"
+msgid "All of the printer's toolheads."
+msgstr "Hoch nachmey."
+
+#. The notification editor: the ? of a value a template can use (extruders.count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_count"
+msgid "How many toolheads the printer has."
+msgstr "jan nach mI'."
+
+#. The notification editor: the ? of a value a template can use (extruders.labels). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_labels"
+msgid "What the printer calls its toolheads, for example Toolhead 1, Toolhead 2."
+msgstr "nach pongmey, Toolhead 1 rur."
+
+#. The notification editor: the ? of a value a template can use (extruders.temperatures). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_temps"
+msgid "The nozzle temperature of each toolhead, in °C."
+msgstr "Hoch nach Hat, °C."
+
+#. The notification editor: the ? of a value a template can use (extruders.targets). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_targets"
+msgid "The temperature each toolhead is set to, in °C. 0 for one that is off."
+msgstr "Hoch nach Hat DawIvpu'bogh, °C. chu'lu'be'chugh, 0."
+
+#. The notification editor: the ? of a value a template can use (extruders.powers). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_powers"
+msgid "How hard each toolhead's heater is working: 0 is off, 1 is full power."
+msgstr "Hoch nach tujmoHwI' HoS: 0 1 je."
+
+#. The notification editor: the ? of a value a template can use (extruders.nozzle_diameters). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_diameters"
+msgid "The nozzle size of each toolhead, in mm."
+msgstr "Hoch nach nozzle tIn, mm."
+
+#. The notification editor: the ? of a value a template can use (extruders.filaments). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_filaments"
+msgid "The filament loaded in each toolhead."
+msgstr "Hoch nach SIrgh."
+
+#. The notification editor: the ? of a value a template can use (extruders.materials). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_materials"
+msgid "The material loaded in each toolhead, for example PLA."
+msgstr "Hoch nach Hap, PLA rur."
+
+#. The notification editor: the ? of a value a template can use (extruders.colors). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_colors"
+msgid "The color of the filament loaded in each toolhead, as a color code."
+msgstr "Hoch nach SIrgh nguv ngoq."
+
+#. The notification editor: the ? of a value a template can use (extruders.vendors). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_vendors"
+msgid "The maker of the filament loaded in each toolhead."
+msgstr "Hoch nach SIrgh chenmoHwI'."
+
+#. The notification editor: the ? of a value a template can use (extruders.grams_left). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_left"
+msgid "How many grams are left on the spool of each toolhead. Needs Spoolman or a printer that measures it."
+msgstr "Hoch nach tlhegh ngI' chuv. Spoolman poQ."
+
+#. The notification editor: the ? of a value a template can use (extruders.grams_full). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_full"
+msgid "How many grams the spool of each toolhead holds when it is full. Needs Spoolman or a printer that reports it."
+msgstr "Hoch nach tlhegh ngI' naQ. Spoolman poQ."
+
+#. The notification editor: the ? of a value a template can use (extruders.percent_left). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_percent"
+msgid "How much is left on the spool of each toolhead, in percent. Needs Spoolman or a printer that measures it."
+msgstr "Hoch nach tlhegh vatlhvI' chuv. Spoolman poQ."
+
+#. The notification editor: the ? of a value a template can use (extruders.slots). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.x_slots"
+msgid "The slot of the multi-material unit that feeds each toolhead. Empty for one without."
+msgstr "Hoch nach MMU Daq. MMU Hutlhchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (extruders.*.filament, extruders.*.filament.name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.xo_filament"
+msgid "The name of the filament loaded in this toolhead. Empty when nothing is loaded."
+msgstr "nachvam SIrgh pong. pagh lanlu'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (extruders.*.filament.material, extruders[].filament.material). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.xo_material"
+msgid "The material loaded in this toolhead, for example PLA. Empty when nothing is loaded."
+msgstr "nachvam Hap, PLA rur. pagh lanlu'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (extruders.*.filament.color, extruders[].filament.color). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.xo_color"
+msgid "The color of the filament loaded in this toolhead, as a color code. Empty when nothing is loaded."
+msgstr "nachvam SIrgh nguv ngoq. pagh lanlu'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (extruders.*.filament.vendor, extruders[].filament.vendor). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.xo_vendor"
+msgid "The maker of the filament loaded in this toolhead. Empty when nothing is loaded."
+msgstr "nachvam SIrgh chenmoHwI'. pagh lanlu'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (extruders.*.filament.grams_left, extruders[].filament.grams_left). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.xo_left"
+msgid "How many grams are left on this toolhead's spool. Empty when that isn't known: it needs Spoolman or a printer that measures it."
+msgstr "nachvam tlhegh ngI' chuv. Sovbe'lu'chugh, chIm: Spoolman poQ."
+
+#. The notification editor: the ? of a value a template can use (extruders.*.filament.grams_full, extruders[].filament.grams_full). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.xo_full"
+msgid "How many grams this toolhead's spool holds when it is full. Empty when that isn't known: it needs Spoolman or a printer that reports it."
+msgstr "nachvam tlhegh ngI' naQ. Sovbe'lu'chugh, chIm: Spoolman poQ."
+
+#. The notification editor: the ? of a value a template can use (extruders.*.filament.percent_left, extruders[].filament.percent_left). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.xo_percent"
+msgid "How much is left on this toolhead's spool, in percent. Empty when that isn't known: it needs Spoolman or a printer that measures it."
+msgstr "nachvam tlhegh vatlhvI' chuv. Sovbe'lu'chugh, chIm: Spoolman poQ."
+
+#. The notification editor: the ? of a value a template can use (extruders.*.slot, extruders[].slot). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.xo_slot"
+msgid "The slot of the multi-material unit that feeds this toolhead. Empty when none does."
+msgstr "nachvam MMU Daq. MMU Hutlhchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (extruders.*.label, extruders[].label). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.xo_label"
+msgid "What the printer calls this toolhead, for example Toolhead 1, or Right nozzle on a Bambu Lab H2D."
+msgstr "nachvam pong, Toolhead 1 rur; Bambu Lab H2D: Right nozzle."
+
+#. The notification editor: the ? of a value a template can use (extruders.*.temperature, extruders[].temperature). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_tool_temp"
+msgid "The nozzle's temperature at this moment, in °C."
+msgstr "DaH nozzle Hat, °C."
+
+#. The notification editor: the ? of a value a template can use (extruders.*.target, extruders[].target). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_tool_target"
+msgid "The temperature the nozzle is set to, in °C. 0 when it is off."
+msgstr "nozzle Hat DawIvpu'bogh, °C. chu'lu'be'chugh, 0."
+
+#. The notification editor: the ? of a value a template can use (extruders.*.nozzle_diameter, extruders[].nozzle_diameter). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_diameter"
+msgid "The size of the nozzle, in mm."
+msgstr "nozzle tIn, mm."
+
+#. The notification editor: the ? of a value a template can use (printer.heater_bed.temperature). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_bed_temp"
+msgid "The bed's temperature at this moment, in °C."
+msgstr "DaH raS Hat, °C."
+
+#. The notification editor: the ? of a value a template can use (printer.heater_bed.target). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_bed_target"
+msgid "The temperature the bed is set to, in °C. 0 when it is off."
+msgstr "raS Hat DawIvpu'bogh, °C. chu'lu'be'chugh, 0."
+
+#. The notification editor: the ? of a value a template can use (printer.*.temperature). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_temp"
+msgid "The temperature at this moment, in °C."
+msgstr "DaH Hat, °C."
+
+#. The notification editor: the ? of a value a template can use (printer.*.target). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_target"
+msgid "The temperature it is set to, in °C. 0 when it is off."
+msgstr "Hat DawIvpu'bogh, °C. chu'lu'be'chugh, 0."
+
+#. The notification editor: the ? of a value a template can use (printer.*.power, extruders.*.power). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_power"
+msgid "How hard the heater is working: 0 is off, 1 is full power."
+msgstr "tujmoHwI' HoS: 0 1 je."
+
+#. The notification editor: the ? of a value a template can use (printer.*.speed). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_speed"
+msgid "How fast the fan is set to turn: 0 is off, 1 is full speed."
+msgstr "SuSwI' Do: 0 1 je."
+
+#. The notification editor: the ? of a value a template can use (printer.*.rpm, printer.*_rpm). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_rpm"
+msgid "How fast the fan really turns, in turns a minute. Empty when the fan can't measure it."
+msgstr "SuSwI' Do teH, wa' tup. juvlaHbe'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (printer.*.filament_detected). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_detected"
+msgid "Yes when the sensor sees filament."
+msgstr "SIrgh leghchugh noch, HIja'."
+
+#. The notification editor: the ? of a value a template can use (printer.*.enabled). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_enabled"
+msgid "Yes when it is switched on."
+msgstr "chu'lu'pu'chugh, HIja'."
+
+#. The notification editor: the ? of a value a template can use (printer.*.value). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_value"
+msgid "What the output is set to: 0 is off, 1 is fully on."
+msgstr "DawIvpu'bogh: 0 1 je."
+
+#. The notification editor: the ? of a value a template can use (printer.*). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.k_other"
+msgid "A value of the printer's own firmware, Klipper. What it means is in Klipper's documentation."
+msgstr "Klipper De'. QIjlu' Klipper paqDaq."
+
+#. The notification editor: the ? of a value a template can use (machine.connected). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mc_connected"
+msgid "Yes while Pushraker can reach the printer."
+msgstr "jan SIchlaHtaHvIS Pushraker, HIja'."
+
+#. The notification editor: the ? of a value a template can use (machine.name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mc_name"
+msgid "The printer's name, as set on its General tab."
+msgstr "jan pong, General Daq."
+
+#. The notification editor: the ? of a value a template can use (machine.model). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mc_model"
+msgid "The printer's model, for example Creality Hi."
+msgstr "jan Segh, Creality Hi rur."
+
+#. The notification editor: the ? of a value a template can use (machine.hostname). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mc_hostname"
+msgid "The printer's name on your network. Empty when it isn't known."
+msgstr "HaghDaq jan pong. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (machine.ip). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mc_ip"
+msgid "The address of the printer on your network, as in its Web UI link. Empty when that isn't set."
+msgstr "HaghDaq jan Daq. Hutlhchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (machine.pushraker_version, pushraker.version). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mc_pversion"
+msgid "The version of Pushraker that is running."
+msgstr "Pushraker mI'."
+
+#. The notification editor: the ? of a value a template can use (machine.moonraker_version). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mc_mversion"
+msgid "The version of Moonraker, the program Pushraker reads the printer through. Empty when it isn't known."
+msgstr "Moonraker mI'. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (machine.klipper_version). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mc_kversion"
+msgid "The version of Klipper, the printer's firmware. Empty when it isn't known."
+msgstr "Klipper mI'. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (machine.cameras). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mc_cameras"
+msgid "The names of the printer's cameras. Empty when it has none."
+msgstr "jan mIllogh qonwI'mey pongmey. Hutlhchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (machine.camera). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mc_camera"
+msgid "The name of the camera chosen on the General tab. Empty when none is."
+msgstr "mIllogh qonwI' DawIvpu'bogh. wIvlu'be'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (machine.links.web_ui). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mc_ui"
+msgid "The address the Web UI button opens. Empty when there is none."
+msgstr "Web UI Daq. Hutlhchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (machine.links.camera). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mc_live"
+msgid "The address the Live Camera button opens. Empty when there is none."
+msgstr "Live Camera Daq. Hutlhchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (machine.links.errors). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mc_errors"
+msgid "The address of the maker's list of error codes. Empty when there is none."
+msgstr "Qagh ngoqmey tetlh Daq. Hutlhchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (mmu.count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.u_count"
+msgid "How many multi-material units the printer has."
+msgstr "MMU mI'."
+
+#. The notification editor: the ? of a value a template can use (mmu.list). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.u_list"
+msgid "All of the printer's multi-material units. For a loop."
+msgstr "Hoch MMUmey."
+
+#. The notification editor: the ? of a value a template can use (mmu.*.name, mmu.list[].name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.u_name"
+msgid "The unit's name."
+msgstr "MMU pong."
+
+#. The notification editor: the ? of a value a template can use (mmu.*.type, mmu.list[].type). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.u_type"
+msgid "The kind of system the unit belongs to, for example ams or afc."
+msgstr "MMU Segh, ams rur."
+
+#. The notification editor: the ? of a value a template can use (mmu.*.id, mmu.list[].id). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.u_id"
+msgid "The unit's own name or number in its system."
+msgstr "MMU ngu'meH pong."
+
+#. The notification editor: the ? of a value a template can use (mmu.*.model, mmu.list[].model). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.u_model"
+msgid "The unit's model. Empty when it isn't known."
+msgstr "MMU chenmoHlu'bogh Segh. Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (mmu.*.slot_word, mmu.list[].slot_word). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.u_word"
+msgid "What the unit's maker calls a slot: slot, lane, gate or channel."
+msgstr "Daq pong: slot, lane, gate, channel."
+
+#. The notification editor: the ? of a value a template can use (mmu.*.slot_count, mmu.list[].slot_count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.u_slots"
+msgid "How many slots the unit has."
+msgstr "MMU Daq mI'."
+
+#. The notification editor: the ? of a value a template can use (mmu.*.active_slot, mmu.list[].active_slot). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.u_active"
+msgid "The number of the slot in use. Empty when none is."
+msgstr "DaH Daq mI'. pagh lo'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (mmu.*.slots, mmu.list[].slots). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.u_all"
+msgid "The unit's slots, each with its filament. For a loop."
+msgstr "MMU Daqmey."
+
+#. The notification editor: the ? of a value a template can use (mmu.*.auto_refill, mmu.list[].auto_refill). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.u_refill"
+msgid "Yes when AMS auto refill is on in the printer's settings."
+msgstr "AMS auto refill chu'lu'pu'chugh, HIja'."
+
+#. The notification editor: the ? of a value a template can use (mmu.*). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.u_other"
+msgid "A value the multi-material unit reports about itself."
+msgstr "MMU De'."
+
+#. The notification editor: the ? of a value a template can use (mmu.*.slots[].label, mmu.list[].slots[].label). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.us_label"
+msgid "The slot as its unit names it, for example Turtle_1 lane 1."
+msgstr "Daq pong, Turtle_1 lane 1 rur."
+
+#. The notification editor: the ? of a value a template can use (pushraker.enabled). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.n_enabled"
+msgid "Yes when notifications are enabled for this printer."
+msgstr "janvamvaD ghuHmey chu'lu'pu'chugh, HIja'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.started). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.n_started"
+msgid "The time Pushraker was started."
+msgstr "Pushraker taghlu'pu'bogh poH."
+
+#. The notification editor: the ? of a value a template can use (pushraker.started.ago). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.n_started_ago"
+msgid "How many seconds ago Pushraker was started."
+msgstr "Pushraker taghlu'pu'DI' lup mI'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.push, pushraker.push.enabled). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.n_push"
+msgid "Yes when this printer has a push service set up and notifications are enabled."
+msgstr "push Qapchugh, HIja'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.push.service). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.n_push_service"
+msgid "The first push service that is set up, for example ntfy. Empty when there is none."
+msgstr "push Qap, ntfy rur. Hutlhchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (pushraker.push.server). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.n_push_server"
+msgid "The server of the first push service. Empty when it has none."
+msgstr "push De'wI'. Hutlhchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (pushraker.push.topic). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.n_push_topic"
+msgid "The topic of the first push service. Empty when it has none."
+msgstr "push topic. Hutlhchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (pushraker.email, pushraker.email.enabled). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.n_email"
+msgid "Yes when this printer has an email account set up and notifications are enabled."
+msgstr "email Qapchugh, HIja'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.email.to). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.n_email_to"
+msgid "The addresses emails are sent to. Empty when there are none."
+msgstr "email DaqmeywIj. Hutlhchugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (pushraker.do_not_disturb, pushraker.do_not_disturb.active). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.n_dnd"
+msgid "Yes while Do not disturb applies to this printer, for at least one destination."
+msgstr "janvamvaD Do not disturb chu'lu'taHvIS, HIja'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.do_not_disturb.destinations). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.n_dnd_dests"
+msgid "The names of the destinations Do not disturb applies to at this moment. For example: {code}"
+msgstr "DaH Do not disturb DoSmey pongmey. {code}"
+
+#. The notification editor: the ? of a value a template can use (pushraker.last, pushraker.last.name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.n_last"
+msgid "The last notification that was sent. Empty when none has been sent since Pushraker started."
+msgstr "ghuH vorgh. taghpu'DI' Pushraker pagh ngeHlu'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (pushraker.failed). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.n_failed_all"
+msgid "Yes when the last notification couldn't be sent."
+msgstr "ghuH vorgh ngeHlaHbe'lu'pu'chugh, HIja'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.failed.count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.n_failed_count"
+msgid "How many notifications couldn't be sent since Pushraker started."
+msgstr "taghpu'DI' Pushraker ngeHlaHbe'lu'pu'bogh ghuH mI'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.enabled). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_enabled"
+msgid "Yes when this notification goes to at least one push service or email account."
+msgstr "ghuHvam ngeHlu'chugh, HIja'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.push). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_push"
+msgid "Yes when this notification goes to a push service."
+msgstr "pushDaq ghuHvam ngeHlu'chugh, HIja'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.email). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_email"
+msgid "Yes when this notification goes to an email account."
+msgstr "emailDaq ghuHvam ngeHlu'chugh, HIja'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.priority). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_priority"
+msgid "The priority set for this notification: min, low, default, high or max."
+msgstr "ghuHvam potlhghach: min, low, default, high, max."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.image). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_image"
+msgid "The picture set for this notification: render, camera, graphic or none."
+msgstr "ghuHvam mIllogh: render, camera, graphic, none."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.camera). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_camera"
+msgid "The camera chosen for this notification. Empty when it uses the printer's default camera."
+msgstr "ghuHvam mIllogh qonwI'. motlh lo'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.fired). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_fired"
+msgid "Yes when this notification has been sent since Pushraker started."
+msgstr "taghpu'DI' Pushraker ghuHvam ngeHlu'pu'chugh, HIja'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.fired.time). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_fired_time"
+msgid "The time this notification was last sent. Empty when it hasn't been sent since Pushraker started."
+msgstr "ghuHvam ngeHlu'pu'bogh poH. taghpu'DI' Pushraker ngeHlu'be'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.fired.ago). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_fired_ago"
+msgid "How many seconds ago this notification was last sent. Empty when it hasn't been sent since Pushraker started."
+msgstr "ghuHvam ngeHlu'pu'DI' lup mI'. ngeHlu'be'pu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_count"
+msgid "How many times this notification has been sent since Pushraker started."
+msgstr "taghpu'DI' Pushraker ghuHvam ngeHlu'pu'bogh mI'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.job_count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_jobs"
+msgid "How many times this notification has been sent during this print."
+msgstr "Qu'vam ghuHvam ngeHlu'pu'bogh mI'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.failed). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_failed"
+msgid "Yes when this notification couldn't be sent the last time."
+msgstr "Qav ghuHvam ngeHlaHbe'lu'pu'chugh, HIja'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.failed.count). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_failed_n"
+msgid "How many times this notification couldn't be sent since Pushraker started."
+msgstr "ghuHvam ngeHlaHbe'lu'pu'bogh mI'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.when). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_when"
+msgid "The custom notification's condition, as it is written."
+msgstr "ghuHvam ghu' ghItlhlu'pu'bogh."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.when.state). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_when_state"
+msgid "Whether the custom notification's condition was true the last time it was checked."
+msgstr "Qav waHlu'DI' teHchugh ghu', HIja'."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*.evaluate). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_evaluate"
+msgid "When the custom notification's condition is checked: poll (every few seconds), layer, tool, object, excluded, progress or console."
+msgstr "ghu' waHlu'bogh: poll, layer, tool, object, excluded, progress, console."
+
+#. The notification editor: the ? of a value a template can use (pushraker.*). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.r_name"
+msgid "A notification of Pushraker's. Yes when it goes anywhere."
+msgstr "Pushraker ghuH."
