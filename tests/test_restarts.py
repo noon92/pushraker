@@ -1,0 +1,547 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""What happened to a print, or to Klipper, while Pushraker was away (it
+restarted, or lost the connection) is told when it is back: once, and
+never what was told before or what Pushraker never followed. Standalone
+as it runs (its host, the Moonraker connector, the component) against
+test_standalone.py's stand-in Moonraker; a restart is the host closed and
+a new one on the same folder. Only the last step of a send is replaced
+(SENT), with a gate to stop Pushraker while a notification is on its way.
+
+  python3 tests/test_restarts.py [test_name ...]     (needs aiohttp)
+"""
+
+import asyncio
+import glob
+import json
+import logging
+import os
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_standalone as ts  # noqa: E402
+import test_review_standalone as rs  # noqa: E402
+
+check, wait_for, job = ts.check, ts.wait_for, rs.job
+
+SENSOR = "filament_switch_sensor filament_sensor"
+ROWS = ("started", "paused", "resumed", "complete", "cancelled", "error",
+        "shutdown", "klipper_restart", "bed_cooled")
+# Every notification "sent": (which, its text); and what a send waits for
+# before it is out (None: nothing)
+SENT = []
+GATE = [None]
+# Seconds between the repeats of Repeat until dealt with, here
+REPEAT = 1.5
+
+
+class Printer(rs.Printer):
+    """...with Klipper's own state (`klippy`, `message`), a runout sensor
+    and a bed."""
+
+    def __init__(self):
+        super().__init__()
+        self.klippy, self.message = "ready", "Printer is ready"
+        self.detected = True
+        self.bed = 60.
+        self.objects = self.objects + [SENSOR]
+
+    async def answer(self, method, params):
+        r = await super().answer(method, params)
+        if method in ("printer.objects.query", "printer.objects.subscribe"):
+            for obj, value in (
+                    ("webhooks", {"state": self.klippy,
+                                  "state_message": self.message}),
+                    (SENSOR, {"filament_detected": self.detected,
+                              "enabled": True}),
+                    ("heater_bed", {"temperature": self.bed, "target": 0.})):
+                if obj in params.get("objects", {}):
+                    r["status"][obj] = value
+        return r
+
+    async def update(self, **ps):
+        """print_stats changes, heard at once by whoever listens."""
+        self.ps = dict(self.ps, **ps)
+        await self.push("notify_status_update", [{"print_stats": ps}, 1.0])
+
+    async def begin(self, i, **ps):
+        self.jobs = [job(i, "in_progress")] + [
+            j for j in self.jobs if j["status"] != "in_progress"]
+        self.jobs[0]["start_time"] = time.time()
+        await self.update(**dict({
+            "state": "printing", "filename": "benchy.gcode",
+            "print_duration": 10, "total_duration": 10,
+            "info": {"current_layer": 1, "total_layer": 50}}, **ps))
+
+    def ended(self, status, ago=0):
+        """The job history's record of the running print's end."""
+        self.jobs[0] = dict(self.jobs[0], status=status,
+                            end_time=time.time() - ago)
+
+    async def shut_down(self, message, heard=True):
+        self.klippy, self.message = "shutdown", message
+        if heard:
+            await self.push("notify_klippy_shutdown", [])
+
+    async def klipper_restarts(self):
+        self.klippy, self.message = "ready", "Printer is ready"
+        self.ps = dict(self.ps, state="standby", filename="")
+        self.ept = 1.
+        await self.push("notify_klippy_disconnected", [])
+        await self.push("notify_klippy_ready", [])
+
+
+class World:
+    """A printer, and Pushraker standalone on a folder of its own."""
+
+    def __init__(self, data):
+        del SENT[:]
+        self.data, self.fake = data, Printer()
+        self.srv = self.host = self.client = self.c = None
+
+    async def start(self):
+        """Pushraker starts (the first time: the printer is added), and
+        has had its first look at the printer."""
+        from pushraker.standalone import host as hostmod
+        from pushraker import extensions as exmod, compat
+        if self.srv is None:
+            self.srv = ts.TestServer(self.fake.app())
+            await self.srv.start_server()
+        exmod.REGISTRY.install_dir = None
+        self.host = hostmod.Host(self.data)
+        new = not self.host.conf["printers"]
+        self.client = ts.TestClient(ts.TestServer(self.host.app()))
+        await self.client.start_server()
+        if new:
+            await ts.add_printer(
+                self.client, address=f"127.0.0.1:{self.srv.port}",
+                name="Alpha")
+        await wait_for(lambda: self.host.printers, 10)
+        self.c = c = next(iter(self.host.printers.values())).component
+        await wait_for(lambda: c._ready_once or
+                       compat.klippy_state(c.server) == "shutdown", 15)
+        # (and what it tells at once is on its way)
+        await asyncio.sleep(.6)
+
+    async def stop(self):
+        await self.client.close()
+        self.host = self.client = self.c = None
+
+    async def restart(self, meanwhile=None):
+        await self.stop()
+        if meanwhile is not None:
+            await meanwhile()
+        del SENT[:]
+        await self.start()
+
+    async def drop(self, meanwhile=None):
+        """The connection is lost, and back."""
+        seen = []
+        self.c.server.register_event_handler(
+            "pushraker:reconnected", lambda *a: seen.append(1))
+        if meanwhile is not None:
+            await meanwhile()
+        del SENT[:]
+        await self.fake.drop()
+        await wait_for(lambda: seen, 15)
+        await asyncio.sleep(.6)
+
+    async def close(self):
+        if self.client is not None:
+            await self.stop()
+        if self.srv is not None:
+            await self.srv.close()
+
+    def kept(self, name="print.json"):
+        """A file Pushraker keeps for the printer, as it is on disk."""
+        found = glob.glob(os.path.join(self.data, "**", name),
+                          recursive=True)
+        with open(found[0]) as f:
+            return found[0], json.load(f)
+
+
+def rids():
+    return [r for r, _ in SENT]
+
+
+async def told(*want, wait=8.):
+    """Exactly these, in this order, and nothing after them."""
+    await wait_for(lambda: len(SENT) >= len(want), wait if want else 0)
+    await asyncio.sleep(.8)
+    return rids() == list(want)
+
+
+def stand_in():
+    """The component with the last step of a send replaced, every
+    notification on, and its waits shortened."""
+    from pushraker import component as comp
+    cls = comp.PushNotifications
+    was = {k: getattr(comp, k) for k in (
+        "PAUSE_SNAPSHOT_DELAY", "REMIND_POLL", "REMIND_RESTART")}
+    comp.PAUSE_SNAPSHOT_DELAY, comp.REMIND_POLL = .2, .2
+    comp.REMIND_RESTART = REPEAT
+    real = (cls._send, cls._apply_options, cls._remind_every)
+
+    async def send(self, rid, title, body, *a, **k):
+        if rid not in self.rows:
+            return False
+        key = k.get("key") or rid
+        if not k.get("again"):
+            self._remind_begin(key, title, body, k.get("filename", ""),
+                               k.get("event"))
+        if k.get("delay"):
+            await asyncio.sleep(k["delay"])
+        if GATE[0] is not None:
+            await GATE[0].wait()
+        text = body() if callable(body) else body
+        SENT.append((rid, "\n".join(x for x in (text, k.get("append"))
+                                    if x)))
+        return True
+
+    def applied(self, *a, **k):
+        r = real[1](self, *a, **k)
+        self.rows = {r: ("none", []) for r in ROWS}
+        self.settle_time = .1
+        return r
+
+    def every(self, key):
+        return REPEAT if key in self.rows and \
+            key in ("paused", "error", "shutdown") else 0.
+    cls._send, cls._apply_options, cls._remind_every = send, applied, every
+
+    def back():
+        cls._send, cls._apply_options, cls._remind_every = real
+        for k, v in was.items():
+            setattr(comp, k, v)
+    return back
+
+
+async def test_print_while_restarting():
+    print("a print pauses, resumes, fails or ends while Pushraker restarts")
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake
+        try:
+            await w.start()
+            await f.begin("0001")
+            check("a print begins", await told("started"), SENT)
+            check("...kept as told", w.kept()[1].get("told") == "printing",
+                  w.kept()[1])
+
+            async def nothing():
+                pass
+
+            async def pauses():
+                f.ps = dict(f.ps, state="paused", total_duration=40)
+            await w.restart(nothing)
+            check("restarted with the print going on: nothing told",
+                  await told(), SENT)
+            await w.restart(pauses)
+            check("paused while Pushraker restarted: Print paused, once",
+                  await told("paused"), SENT)
+            ok = await wait_for(lambda: rids().count("paused") >= 2, 6)
+            check("...and repeated until dealt with",
+                  ok and "Paused for" in SENT[-1][1], SENT)
+            await w.restart(nothing)
+            check("restarted in the pause already told: not told again",
+                  not [t for r, t in SENT if "Paused for" not in t], SENT)
+            ok = await wait_for(lambda: rids().count("paused") >= 1, 6)
+            check("...its repeats go on", ok and "Paused for" in SENT[0][1],
+                  SENT)
+
+            async def resumes():
+                f.ps = dict(f.ps, state="printing", total_duration=90)
+            await w.restart(resumes)
+            check("resumed while Pushraker restarted: Print resumed",
+                  await told("resumed"), SENT)
+
+            async def fails():
+                f.ps = dict(f.ps, state="error",
+                            message="Move out of range")
+                f.ended("error", ago=300)
+            await w.restart(fails)
+            check("failed while Pushraker restarted: Error, with why and "
+                  "how long ago", rids()[:1] == ["error"]
+                  and "Move out of range" in SENT[0][1]
+                  and "Ended 5m ago" in SENT[0][1], SENT)
+            await wait_for(lambda: w.kept()[1].get("told") == "error", 3)
+            await w.restart(nothing)
+            check("...restarted again: not told again",
+                  not [t for r, t in SENT if "Not dealt with" not in t],
+                  SENT)
+
+            # The next print completes in a restart of ten seconds
+            del SENT[:]
+            await f.begin("0002")
+            check("the next print begins", await told("started"), SENT)
+
+            async def completes():
+                f.ps = dict(f.ps, state="complete", print_duration=3600,
+                            total_duration=3700)
+                f.ended("completed", ago=10)
+            await w.restart(completes)
+            check("completed while Pushraker restarted: Print complete, "
+                  "once", await told("complete") and "ago" not in SENT[0][1]
+                  and "Ended while" in SENT[0][1], SENT)
+            await w.restart(nothing)
+            check("...restarted again: not told again", await told(), SENT)
+
+            # Hours later: that print is over, the same file prints again
+            # and waits
+            await f.begin("0003")
+            check("another print begins", await told("started"), SENT)
+
+            async def next_print_waits():
+                f.ended("cancelled", ago=7200)
+                f.jobs.insert(0, dict(job("0004", "in_progress"),
+                                      start_time=time.time() - 600))
+                f.ps = dict(f.ps, state="paused", print_duration=5,
+                            total_duration=5,
+                            info={"current_layer": 0, "total_layer": 50})
+            await w.restart(next_print_waits)
+            ok = await wait_for(lambda: len(SENT) >= 2, 8)
+            check("another print by the time Pushraker is back: the "
+                  "followed one's end, with how long ago; and that the "
+                  "new one waits", ok and sorted(rids()[:2]) ==
+                  ["cancelled", "paused"] and "Ended 2h 00m ago" in
+                  dict(SENT)["cancelled"], SENT)
+        finally:
+            await w.close()
+
+
+async def test_never_followed():
+    print("what Pushraker never followed isn't told")
+    for state, what in (("error", "a print that failed days ago"),
+                        ("paused", "a print that has waited for days"),
+                        ("complete", "a print that ended days ago")):
+        with tempfile.TemporaryDirectory() as data:
+            w = World(data)
+            f = w.fake
+            f.jobs = [dict(job("0001", "error" if state == "error" else
+                               "completed" if state == "complete"
+                               else "in_progress", ago=259200))]
+            f.ps = dict(f.ps, state=state, filename="benchy.gcode",
+                        print_duration=900, total_duration=1000)
+            try:
+                await w.start()
+                check(f"added to a printer with {what}: nothing told",
+                      await told(wait=1.5), SENT)
+                await w.restart()
+                check("...nor at the next start", await told(wait=1.5),
+                      SENT)
+            finally:
+                del SENT[:]
+                await w.close()
+    # A record of a version that didn't keep what was told
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake
+        try:
+            await w.start()
+            await f.begin("0001")
+            await told("started")
+
+            async def upgraded():
+                path, rec = w.kept()
+                rec.pop("told")
+                with open(path, "w") as fh:
+                    json.dump(rec, fh)
+                f.ps = dict(f.ps, state="paused", total_duration=40)
+            await w.restart(upgraded)
+            check("upgraded from a version that kept nothing of it, the "
+                  "print paused meanwhile: nothing told, as before",
+                  await told(wait=1.5), SENT)
+            check("...and from here on it is kept",
+                  w.kept()[1].get("told") == "paused", w.kept()[1])
+            await f.update(state="printing")
+            check("...what happens next is told", await told("resumed"),
+                  SENT)
+        finally:
+            del SENT[:]
+            await w.close()
+
+
+async def test_stopped_while_telling():
+    print("Pushraker stops while a notification is on its way")
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake
+        try:
+            await w.start()
+            await f.begin("0001")
+            await told("started")
+            GATE[0] = asyncio.Event()
+            del SENT[:]
+            await f.update(state="paused", total_duration=40)
+            await asyncio.sleep(1.)
+            check("a pause, its notification not out yet: not kept as "
+                  "told", not SENT and w.kept()[1].get("told") ==
+                  "printing", (SENT, w.kept()[1]))
+            GATE[0] = None
+            await w.restart()
+            check("...Pushraker stopped then: told when it is back",
+                  await told("paused"), SENT)
+            check("...and then kept", w.kept()[1].get("told") == "paused",
+                  w.kept()[1])
+            GATE[0] = asyncio.Event()
+            del SENT[:]
+            f.ended("error")
+            await f.update(state="error", message="Move out of range")
+            await asyncio.sleep(1.)
+            GATE[0] = None
+            await w.restart()
+            check("the same for a print that failed",
+                  rids()[:1] == ["error"], SENT)
+        finally:
+            GATE[0] = None
+            del SENT[:]
+            await w.close()
+
+
+async def test_klipper_shutdown():
+    print("Klipper shuts down while nobody listens")
+    from pushraker import compat
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake
+        try:
+            await w.start()
+            await f.shut_down("MCU 'mcu' shutdown: Timer too close")
+            check("Klipper shuts down: told", await told("shutdown"), SENT)
+            ok = await wait_for(lambda: rids().count("shutdown") >= 2, 6)
+            check("...and repeated", ok and "Shut down for" in SENT[-1][1],
+                  SENT)
+            await w.drop()
+            check("the connection lost and back in the shutdown: Klipper "
+                  "is still known to be shut down",
+                  compat.klippy_state(w.c.server) == "shutdown",
+                  compat.klippy_state(w.c.server))
+            check("...not told again",
+                  not [t for r, t in SENT if "Shut down for" not in t],
+                  SENT)
+            ok = await wait_for(lambda: rids().count("shutdown") >= 1, 6)
+            check("...its repeats go on", ok, SENT)
+            await w.restart()
+            check("Pushraker restarted in the shutdown: not told again",
+                  not [t for r, t in SENT if "Shut down for" not in t],
+                  SENT)
+            ok = await wait_for(lambda: rids().count("shutdown") >= 1, 6)
+            check("...its repeats go on", ok and "Shut down for" in
+                  SENT[0][1], SENT)
+
+            await f.klipper_restarts()
+            await wait_for(lambda: "klipper_restart" in rids() or
+                           compat.klippy_state(w.c.server) == "ready", 5)
+            await asyncio.sleep(.5)
+
+            async def heater():
+                await f.shut_down("Heater extruder not heating at expected "
+                                  "rate", heard=False)
+            await w.drop(heater)
+            check("shut down while the connection was away: told when it "
+                  "is back", await told("shutdown") and "Heater extruder"
+                  in SENT[0][1], SENT)
+            await w.drop()
+            check("...once", not [t for r, t in SENT
+                                  if "Shut down for" not in t], SENT)
+
+            await f.klipper_restarts()
+            await wait_for(lambda: compat.klippy_state(w.c.server)
+                           == "ready", 5)
+            await asyncio.sleep(.5)
+            await f.begin("0001")
+            await wait_for(lambda: "started" in rids(), 5)
+            await w.restart(heater)
+            check("shut down while Pushraker restarted: told when it is "
+                  "back, with the print it stopped",
+                  rids()[:1] == ["shutdown"] and "Heater extruder" in
+                  SENT[0][1] and "benchy" in SENT[0][1], SENT)
+            ok = await wait_for(lambda: rids().count("shutdown") >= 2, 6)
+            check("...and repeated", ok, SENT)
+        finally:
+            del SENT[:]
+            await w.close()
+    for how in ("added", "upgraded"):
+        with tempfile.TemporaryDirectory() as data:
+            w = World(data)
+            f = w.fake
+            try:
+                if how == "upgraded":
+                    await w.start()
+                    await w.stop()
+                    path, low = w.kept(".pushraker.json")
+                    low.pop("klipper")
+                    with open(path, "w") as fh:
+                        json.dump(low, fh)
+                await f.shut_down("Lost communication with MCU 'mcu'",
+                                  heard=False)
+                del SENT[:]
+                await w.start()
+                check("a printer whose Klipper is shut down is added: "
+                      "nothing told" if how == "added" else
+                      "upgraded from a version that kept nothing of it, "
+                      "Klipper shut down: nothing told",
+                      await told(wait=1.5), SENT)
+                await w.restart()
+                check("...nor at the next start", await told(wait=1.5),
+                      SENT)
+            finally:
+                del SENT[:]
+                await w.close()
+
+
+async def test_first_runout():
+    print("the first runout after a start")
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake
+        try:
+            await w.start()
+            await f.begin("0001")
+            await told("started")
+            del SENT[:]
+            # (Moonraker sends what changes: the first thing heard of a
+            # sensor with filament in it is that it's gone)
+            f.detected = False
+            await f.push("notify_status_update",
+                         [{SENSOR: {"filament_detected": False}}, 1.0])
+            await f.update(state="paused")
+            check("Print paused says that the filament ran out",
+                  await told("paused") and "Filament ran out" in SENT[0][1],
+                  SENT)
+        finally:
+            del SENT[:]
+            await w.close()
+
+
+async def main():
+    only = sys.argv[1:]
+    back = stand_in()
+    try:
+        for name, t in list(globals().items()):
+            if name.startswith("test_") and (not only or name in only):
+                try:
+                    await asyncio.wait_for(t(), 120)
+                except BaseException as e:
+                    if os.environ.get("TRACE"):
+                        import traceback
+                        traceback.print_exc()
+                    check(name, False, repr(e))
+    finally:
+        back()
+
+
+if __name__ == "__main__":
+    if ts.web is None:
+        print("aiohttp isn't installed: skipped")
+        sys.exit(0)
+    logging.disable(logging.CRITICAL)
+    asyncio.run(main())
+    print(f"{ts._passes} passed, {ts._failures} failed")
+    sys.exit(1 if ts._failures else 0)

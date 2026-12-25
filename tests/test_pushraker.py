@@ -454,6 +454,12 @@ def reset_world():
     META.update(gcode_start_byte=1000, gcode_end_byte=11000,
                 estimated_time=3600)
     SPOOLS.clear()
+    # (a new world: not the last one's print, which a component that
+    # starts would take for the print it followed before a restart)
+    try:
+        os.remove(os.path.join(WORK, "data", "pushraker", "print.json"))
+    except OSError:
+        pass
 
 
 # ---- component tests -------------------------------------------------------
