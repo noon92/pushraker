@@ -1836,7 +1836,7 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
     lines.append("# _limit (at most one every N minutes: 1, 2, 3, 5, 10, 20, "
                  "30 or 60; 0: no limit), _buttons (what its three "
                  "buttons open: ui, camera, error,")
-    lines.append("# spoolman, mmu, none or custom:<id>, comma-separated; "
+    lines.append("# spoolman, mmu, mute, none or custom:<id>, comma-separated; "
                  "empty: as in buttons above),")
     lines.append("# _remind (paused, error, shutdown: repeated every N "
                  "minutes until dealt with: 5, 10, 15, 30 or 60; 0: not)")
