@@ -485,7 +485,13 @@
     #mr-modal .mr-f { margin-bottom: 14px; }
     #mr-modal .mr-num { display: flex; gap: 8px; align-items: center; font-size: 13px; }
     #mr-modal .mr-num input { width: 100px; }
-    #mr-modal #mr-name { width: 100%; }
+    #mr-modal #mr-name, #mr-modal #mr-job { width: 100%; }
+    /* Other…: a text box, with the drop-down's chevron at its end */
+    .mr-own { position: relative; }
+    #mr-modal .mr-own #mr-name { padding-inline-end: 36px; font-family: inherit; }
+    #mr-to-list { position: absolute; top: 0; bottom: 0; inset-inline-end: 0; width: 34px; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+    #mr-to-list svg { display: block; width: 12px; height: 12px; margin: auto; margin-inline-end: 4px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+    #mr-to-list:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     .nt-hook-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .nt-hook-add .nt-input { width: 170px; }
     .nt-hook-msg { display: block; margin-top: 4px; }
@@ -1030,6 +1036,8 @@
         .bt-fline .bt-chip { font-size: 11px; padding: 0 3px; }
         /* The sample's three buttons: room for "Camera bridge" */
         #bt-chips .bt-chip { padding-inline: 2px; }
+        /* (a long name, "Maintenance guide", on two lines) */
+        #nb-chips .bt-chip { display: flex; align-items: center; justify-content: center; white-space: normal; padding-block: 4px; line-height: 1.2; }
         /* Button/link URLs: a button's name, address and Reset on one line */
         .bu-row { grid-template-columns: 92px minmax(0, 1fr) 32px; gap: 5px; }
         .bu-name { font-size: 11px; padding: 0 3px; }
@@ -1816,7 +1824,7 @@
 <div class="pr-modal" id="mr-modal" role="dialog" aria-labelledby="mr-title">
     <div class="pr-modal-box">
         <h3 id="mr-title"></h3>
-        <div class="mr-f"><label for="mr-name">[[t:gen.maint.name]]</label><input class="nt-input" id="mr-name" autocomplete="off"></div>
+        <div class="mr-f"><label for="mr-job" id="mr-job-lbl">[[t:gen.maint.name]]</label><select class="nt-input" id="mr-job"></select><div class="mr-own" id="mr-own" hidden><input class="nt-input" id="mr-name" autocomplete="off"><button type="button" id="mr-to-list" aria-label="[[t:gen.maint.to_list]]"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></button></div></div>
         <div class="mr-f"><label for="mr-every">[[t:gen.maint.every]]</label><div class="mr-num"><input class="nt-input" id="mr-every" type="number" min="1" inputmode="numeric"><span>[[t:gen.maint.unit.hours]]</span></div></div>
         <div class="mr-f"><label for="mr-used">[[t:gen.maint.used]]</label><div class="mr-num"><input class="nt-input" id="mr-used" type="number" min="0" inputmode="numeric"><span>[[t:gen.maint.unit.hours]]</span></div></div>
         <div class="mr-msg" id="mr-err" hidden></div>
@@ -2787,20 +2795,52 @@ window.Restore = {
         if (asked === window.PUSHRAKER_PRINTER) mrRender();       // (another printer's page may be open by now)
     }
     let mrEditing = null;
+    // The ready names (only a job's name is kept, whichever way it was
+    // given), and last Other…, which makes the drop-down a text box
+    const mrJobs = () => [T('gen.maint.job.rails'), T('gen.maint.job.rods'), T('gen.maint.job.screws'), T('gen.maint.job.belts'),
+        T('gen.maint.job.clean_nozzle'), T('gen.maint.job.new_nozzle'), T('gen.maint.job.gears'), T('gen.maint.job.bed'),
+        T('gen.maint.job.fans'), T('gen.maint.job.filter'), T('gen.maint.job.tighten')];
+    const mrTyping = () => !el('mr-own').hidden;
+    function mrType(on) {
+        el('mr-own').hidden = !on;
+        el('mr-job').hidden = on;
+        el('mr-job-lbl').htmlFor = on ? 'mr-name' : 'mr-job';
+    }
+    const mrJobBox = () => el(mrTyping() ? 'mr-name' : 'mr-job');
+    const mrName = () => mrTyping() ? el('mr-name').value.trim().replace(/\s+/g, ' ') : mrJobs()[el('mr-job').value] || '';
+    el('mr-job').onchange = () => {
+        if (el('mr-job').value !== 'other') return;
+        mrType(true);
+        el('mr-name').focus();
+    };
+    // The chevron: the list again, dropped down where the browser lets a
+    // page do that. What was typed is there again after Other…
+    el('mr-to-list').onclick = () => {
+        const at = mrJobs().indexOf(mrName());
+        mrType(false);
+        el('mr-job').value = at < 0 ? '' : String(at);
+        el('mr-job').focus();
+        try { el('mr-job').showPicker(); } catch (e) { /* it has the focus */ }
+    };
     function mrOpen(x) {
         mrEditing = x || null;
         el('mr-title').textContent = x ? T('gen.maint.edit_title') : T('gen.maint.add_title');
         el('mr-ok').textContent = x ? T('gen.maint.change') : T('gen.maint.add_ok');
         el('mr-name').maxLength = mrLimits().name_max;
-        el('mr-name').value = x ? x.name : '';
+        const jobs = mrJobs(), at = x ? jobs.indexOf(x.name) : -1;
+        el('mr-job').innerHTML = `<option value="" disabled hidden>${TH('gen.maint.choose')}</option>`
+            + jobs.map((j, i) => `<option value="${i}">${esc(j)}</option>`).join('') + `<option value="other">${TH('gen.maint.other')}</option>`;
+        el('mr-job').value = at < 0 ? '' : String(at);
+        el('mr-name').value = x && at < 0 ? x.name : '';
+        mrType(!!x && at < 0);
         el('mr-every').value = x ? x.every : '';
         // (never filled in: the count in the list is the printer's)
         el('mr-used').value = '';
-        ['mr-name', 'mr-every', 'mr-used'].forEach(id => el(id).classList.remove('nt-bad'));
+        ['mr-job', 'mr-name', 'mr-every', 'mr-used'].forEach(id => el(id).classList.remove('nt-bad'));
         mrSay('mr-err', '');
         el('mr-modal').classList.add('open');
         document.addEventListener('keydown', mrKey);
-        el('mr-name').focus();
+        mrJobBox().focus();
     }
     function mrClose() {
         el('mr-modal').classList.remove('open');
@@ -2813,19 +2853,19 @@ window.Restore = {
     };
     function mrOk() {
         const most = mrLimits().every_max;
-        const name = el('mr-name').value.trim().replace(/\s+/g, ' ');
+        const name = mrName();
         const num = (id, least) => { const t = el(id).value.trim(), n = /^\d+$/.test(t) ? Number(t) : NaN; return n >= least && n <= most ? n : NaN; };
         const every = num('mr-every', 1);
         // (left empty: from 0, or the count it has; a number box says
         // empty for what isn't a number too)
         const used = el('mr-used').value.trim() || el('mr-used').validity.badInput ? num('mr-used', 0) : null;
         const usedBad = used !== null && isNaN(used);
-        el('mr-name').classList.toggle('nt-bad', !name);
+        ['mr-job', 'mr-name'].forEach(id => el(id).classList.toggle('nt-bad', !name));
         el('mr-every').classList.toggle('nt-bad', isNaN(every));
         el('mr-used').classList.toggle('nt-bad', usedBad);
         if (!name || isNaN(every) || usedBad) {
-            mrSay('mr-err', !name ? T('gen.maint.need_name') : T('gen.maint.need_number', { least: isNaN(every) ? 1 : 0, most }));
-            el(!name ? 'mr-name' : isNaN(every) ? 'mr-every' : 'mr-used').focus();
+            mrSay('mr-err', !name ? (mrTyping() ? T('gen.maint.need_name') : T('gen.maint.need_choice')) : T('gen.maint.need_number', { least: isNaN(every) ? 1 : 0, most }));
+            (!name ? mrJobBox() : el(isNaN(every) ? 'mr-every' : 'mr-used')).focus();
             return;
         }
         const x = mrEditing;
@@ -5100,7 +5140,9 @@ window.Restore = {
                 if (out[2] && out.includes(null) && !own.some(x => x)) { out.splice(out.indexOf(null), 1); out.push(f); } else out[2] = f;
             }
         }
-        // Maintenance due: the third opens the list (component._maint_button)
+        // Maintenance due: the second opens the maker's page about it, the
+        // third the list (component._maint_button)
+        if (key === 'maintenance' && !own[1] && bt.slots[1] && btEff(bt.slots[1], 1) === 'camera' && state.meta.maintenance_guide) out[1] = state.meta.maintenance_guide;
         if (key === 'maintenance' && !own[2] && state.meta.maintenance_button) out[2] = state.meta.maintenance_button;
         return out;
     }

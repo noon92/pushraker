@@ -55,6 +55,14 @@ class FlsunT1(Printer):
     # FLSUN has no list of the T1's error codes: its page of hardware
     # problems and what to do about each (the fault button)
     error_index_url = "https://wiki.flsun3d.com/en/MachineHardwareProblems"
+    # The maker's page about maintenance (Maintenance due's button)
+    # The T1's own page, which lists its maintenance
+    maintenance_url = "https://wiki.flsun3d.com/en/FlsunT1"
+    maintenance_urls = {
+        "FLSUN T1 Pro":
+            "https://wiki.flsun3d.com/en/"
+            "FLsunT1ProRegularMaintenanceRecommendations",
+    }
 
     @classmethod
     def matches(cls, objects: Sequence[str]) -> bool:

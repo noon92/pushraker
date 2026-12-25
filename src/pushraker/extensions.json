@@ -7,9 +7,9 @@
    "files": {
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "5db762ebff839cee7557068dc5fd9e4cb7b493f32fc5ac0c4f08c288212998b6",
-    "client.py": "c14b27224f03f7eb02525c228fc8ff8e7bac55e7a1efc57ec25d8292e1a26648",
+    "client.py": "201c7426c23c917eb4f646ac5267f015ccd7e77738bb9880347c7110794cd5ce",
     "diagnostics.py": "0986cfc1620f1c80893e3116adf7c2fd9946e39a450904f5ab97159150bcb309",
-    "harness.json": "989c1ae2b4c1e2861cbb855a7b85c640dbebe2f6ed7a34ed482c5735fde8025f",
+    "harness.json": "7aac5d903c19158a12876263ae5af2064ca7306274d3fba7ab5e80440dd61e13",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "locales/tlh.po": "783300ba3ba819fc478ee23e4608cd5b246cb1cba3f1b0bf43fad0e3c5f52a5e",
     "moonraker.py": "b1bc10aea259f84707fc5fb8dfc018002e815b44b36854cbb5651593927a11f0",
@@ -22,7 +22,7 @@
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 273305,
+   "size": 274353,
    "standalone_requires": [
     {
      "import": "paho",
@@ -34,7 +34,7 @@
      "bambu.manifest.description": "Bambu Lab chenmoHwI'mey, De'wI' mIrDaq APIchaj lo'taHvIS (MQTT, FTPS, mIllogh qonwI'): rarwI'vam lulo' Bambu chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.7.12"
+   "version": "1.7.13"
   },
   {
    "connector": "bambu",
@@ -43,8 +43,8 @@
     "Bambu Lab A2L"
    ],
    "files": {
-    "__init__.py": "61f33b3800e29bff2a20dd358fd52325992776dfdb3f667d08d12ad0b8ab6ebc",
-    "harness.json": "10443daa30e2824220f3ccdd2ac8e9be4ab8568162b5e472bde6dff2807ed061",
+    "__init__.py": "21d6346a2658979d6658f10d477c42b18130f26e441a5a8a32f139baac1a29bc",
+    "harness.json": "49d0a97fbe0eec27b65e3b147a667518f6cdce4535184b298f68116107029c8f",
     "locales/tlh.po": "c59f71a749d3ad32a91346212c014373979cf38fd912c03cdd468b2bb9bf507a"
    },
    "id": "bambu_a1",
@@ -67,20 +67,20 @@
     "spool_switch",
     "warning"
    ],
-   "size": 2852,
+   "size": 3283,
    "translations": {
     "tlh": {
      "bambu_a1.manifest.description": "Bambu Lab A1, A1 mini je, AMS Lite ghajchugh pagh ghajbe'chugh: Dotlh, HMS Qaghmey, mIllogh qonwI', Qu' mIllogh mach je. A2L: wej waHlu' (rap chenmoHghachDaj)."
     }
    },
-   "version": "1.0.1"
+   "version": "1.0.2"
   },
   {
    "connector": "bambu",
    "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
-    "__init__.py": "241342cdf778ae707fcf1a35f8a7750868e685e4a26514c9485e0a1da07f6222",
-    "harness.json": "fe7a10d145c1de4631541a5591706fabeba2cddf8230db9dfdf8dd66f7551cf2",
+    "__init__.py": "bc381f3397502bddbad7531a303af4b83ed3da650235d99cd37b3b70ce077731",
+    "harness.json": "b201d9775be89ba30b0ced573ca9125240a1979cec9880c99da3809f6d99792b",
     "locales/tlh.po": "14245d38c70ad58f8c880399024d5b056f5b9b8a587e5b970164a11648b1bcac"
    },
    "hardware": [
@@ -104,20 +104,20 @@
     "spool_switch",
     "warning"
    ],
-   "size": 5184,
+   "size": 5731,
    "translations": {
     "tlh": {
      "bambu_h2.manifest.description": "Bambu Lab H2D, H2D Pro, H2S, H2C je, AMS ghajchugh pagh ghajbe'chugh: Dotlh, HMS Qaghmey, H2D cha' 'ochmey (nIH 'och, poS 'och), pa' Hat, mIllogh qonwI' (FFmpeg chelwI' lo'lu'), Qu' mIllogh mach je."
     }
    },
-   "version": "1.0.5"
+   "version": "1.0.6"
   },
   {
    "connector": "bambu",
    "description": "Bambu Lab P1P and P1S, with or without an AMS: status, HMS errors, the camera, the job's thumbnail.",
    "files": {
-    "__init__.py": "4a5d1f06ddd5b09ace5ec693885dcde73e76065e476eb40979639c86d61e25d5",
-    "harness.json": "8d1d4d872db56212a3245d9bb670d43d0ed976621f3d675260bb3be25e00adf4",
+    "__init__.py": "9e0f4fbadd9b0baaa4622fff5806424b43ed48a8215f2d3d96ed36efd109efb3",
+    "harness.json": "9bc6b22cb03ab9138c3170a45f89f3bab896c1dec92964fe612c93e6b876feda",
     "locales/tlh.po": "85f5e1dd72e8dad7b6a351efb3d874c9b3bc6f32f5160e458c2d86a560050ce2"
    },
    "id": "bambu_p1",
@@ -136,20 +136,20 @@
     "spool_switch",
     "warning"
    ],
-   "size": 2315,
+   "size": 2541,
    "translations": {
     "tlh": {
      "bambu_p1.manifest.description": "Bambu Lab P1P, P1S je, AMS ghajchugh pagh ghajbe'chugh: Dotlh, HMS Qaghmey, mIllogh qonwI', Qu' mIllogh mach je."
     }
    },
-   "version": "1.0.2"
+   "version": "1.0.3"
   },
   {
    "connector": "bambu",
    "description": "Bambu Lab P2S, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
-    "__init__.py": "c18b3ff7412e25f1a0aab3533d8cecfd48da6fef2cb56ed6aa6c3165afe784c9",
-    "harness.json": "5cb447e793dc686b9ff51c7e6ea37de1d2c4e0564d86edf9f30a32a633292892",
+    "__init__.py": "2d12ea7eb30de41360dc867df5e599fc75e6494de05bd1a2642946d199c34bb3",
+    "harness.json": "5981e2edb6e1ed0e2b4ebd63e3d07e16b00d6ddf185a5ad3abdff3a3143d171c",
     "locales/tlh.po": "f218949c6d66e55ef903dbfe73bb2fcca9606af3862c6d1d27693a7cb173f09d"
    },
    "hardware": [
@@ -170,13 +170,13 @@
     "spool_switch",
     "warning"
    ],
-   "size": 2918,
+   "size": 3085,
    "translations": {
     "tlh": {
      "bambu_p2s.manifest.description": "Bambu Lab P2S, AMS ghajchugh pagh ghajbe'chugh: Dotlh, HMS Qaghmey, pa' Hat, mIllogh qonwI' (FFmpeg chelwI' lo'lu'), Qu' mIllogh mach je."
     }
    },
-   "version": "1.0.3"
+   "version": "1.0.4"
   },
   {
    "connector": "bambu",
@@ -187,8 +187,8 @@
     "Bambu Lab X1E"
    ],
    "files": {
-    "__init__.py": "919d5fdadb2f61a5b4f560a7837cbe5228449ed89198569efa933103feba74e8",
-    "harness.json": "63ac257e79ce00ad14f5ae94d976ca9706d6ef2f535a5176cd94cd49142b3ea9",
+    "__init__.py": "1d33ca56979ba7f7973c5a09de3c1a979985d619fd02ae762ed2ceca00f173b3",
+    "harness.json": "22553864cd02f5779fb1b98618e62cd78d4f2ab2951b3dc48e9f05984af00ad1",
     "locales/tlh.po": "78a2a2bf7ef74f8e80fdd27cfa3cc9c1c50e71e92c54dd63ca7627f764ce4f44"
    },
    "hardware": [
@@ -211,20 +211,20 @@
     "spool_switch",
     "warning"
    ],
-   "size": 3355,
+   "size": 3680,
    "translations": {
     "tlh": {
      "bambu_x1.manifest.description": "Bambu Lab X1, X1 Carbon, X1E je, AMS ghajchugh pagh ghajbe'chugh: Dotlh, HMS Qaghmey, pa' Hat, mIllogh qonwI' (FFmpeg chelwI' lo'lu'), Qu' mIllogh mach je. wej waHlu'."
     }
    },
-   "version": "1.0.2"
+   "version": "1.0.3"
   },
   {
    "connector": "bambu",
    "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
-    "__init__.py": "ca11735436f0c32ed4fc371050fbaeec4b1cc2acf49db609c871abc97864992e",
-    "harness.json": "0c60288357267319cb550aae07472427e2f093a51c039051b2673758dd65ab7f",
+    "__init__.py": "82c1a86971d960ae13b6e274ee1df0ddaccb4d51cdbb1e2e7ff05684cd9c2eda",
+    "harness.json": "858e7185cf08dbfe4e4c846d674f1d5aa50b7b6e605b9bac99c20bd11312aac8",
     "locales/tlh.po": "5394a16705d94d05a96b05eac2ba0c991351d7f4050a43f1a5e60e8f9aaf73f0"
    },
    "hardware": [
@@ -245,20 +245,20 @@
     "spool_switch",
     "warning"
    ],
-   "size": 4836,
+   "size": 5005,
    "translations": {
     "tlh": {
      "bambu_x2d.manifest.description": "Bambu Lab X2D, AMS ghajchugh pagh ghajbe'chugh: Dotlh, HMS Qaghmey, cha' 'ochmey (nIH 'och, poS 'och), pa' Hat, mIllogh qonwI' (FFmpeg chelwI' lo'lu'), Qu' mIllogh mach je."
     }
    },
-   "version": "1.0.5"
+   "version": "1.0.6"
   },
   {
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
-    "__init__.py": "3a67744b7acda763e7c50cf10e23e9f5b4073616222e35b5009bd658611adfd2",
-    "harness.json": "d321e2d3e67750406baef16351ea83057b4d6c2f9f010fd9ba89db311d2adfd4",
+    "__init__.py": "5e78e097cc55606490c522794bfb08f845eb64d77d364c0a8249299fc1012a75",
+    "harness.json": "4aa27391367b0912abf49eea5ad083a3b0c846c7beee00414c2215fedb1e81d0",
     "locales/tlh.po": "c9fab2b4a7d43bb0cb8d33289e84fe017c8373662d4e65679375d30f6697231a"
    },
    "id": "creality",
@@ -275,7 +275,7 @@
    ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 43982,
+   "size": 44232,
    "standalone_requires": [
     {
      "import": "aiortc",
@@ -287,7 +287,7 @@
      "creality.manifest.description": "Creality Hi: CFS, RFID gho laDwI', mIllogh qonwI' je."
     }
    },
-   "version": "1.0.15"
+   "version": "1.0.16"
   },
   {
    "connector": "moonraker",
@@ -297,8 +297,8 @@
     "Elegoo Neptune 4 Max"
    ],
    "files": {
-    "__init__.py": "5a620220fac86869dbd499ef91c81a2b53f3cc4fffbc3b9ca492b7d1376d55a6",
-    "harness.json": "64b23f0a976eabe93fadc6f2ca35ec6abb29572006ac6ea88cc12003d1aac85c",
+    "__init__.py": "94b5b4950f753d7391967a2177160a7e9171641ae8972738bc9d6dddb0a07768",
+    "harness.json": "a3daa98d41cd6431bc39f3b9f34b0f0f271fb198ee7af0cdaa33142769ba6da1",
     "locales/tlh.po": "33c5a8cff088a9cd6dab01ff60cfbabad1bb92207d32f4425058a7de87038ab2"
    },
    "id": "elegoo_neptune4",
@@ -334,20 +334,20 @@
    ],
    "name": "Elegoo Neptune 4",
    "rows": [],
-   "size": 3970,
+   "size": 4465,
    "translations": {
     "tlh": {
      "elegoo_neptune4.manifest.description": "Elegoo Neptune 4 Pro, Plus, Max je, Elegoo ngoqDe' pagh OpenNept4une lo'lu'chugh: chenmoHwI' Segh (raS juvlu'), raS Hur mIch (pa' tujmoHwI' 'oHbe'), Fluidd je (Web UI 'oH). Plus, Max je: wej waHlu' (rap circuit raS mIchmey je)."
     }
    },
-   "version": "1.1.2"
+   "version": "1.1.3"
   },
   {
    "connector": "moonraker",
    "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
    "files": {
-    "__init__.py": "a616546c664ae4f5fd8b57e8501929bffed01c9958240ad27cb964706b3cb048",
-    "harness.json": "510a5b78b74841a01255ffd38fb80e08e9cdda58eb1eff85a8ddf3ba2a2bd587",
+    "__init__.py": "a68bc22ce42fce2fec32347f1f25099b6fc4d68e041dd0821a2dacd1d2e24344",
+    "harness.json": "5e5f1257c138a94478a14f5c18c0f148fd88097aa73a777c777ce0a3e4582aa5",
     "locales/tlh.po": "129556fa0dbc0c1824000065f19cb04490ee2da7eccdb867cf0da2500295dcd9"
    },
    "id": "flashforge",
@@ -369,20 +369,20 @@
    ],
    "name": "Flashforge AD5X / Creator 5",
    "rows": [],
-   "size": 7715,
+   "size": 8153,
    "translations": {
     "tlh": {
      "flashforge.manifest.description": "Flashforge AD5X, Creator 5, Adventurer 5M je, Zmod pagh Kiln OS lo'lu'chugh: chenmoHwI' Segh; HatmeyDaq ADC mI'meyDaj lucha'lu'be'."
     }
    },
-   "version": "1.0.3"
+   "version": "1.0.4"
   },
   {
    "connector": "moonraker",
    "description": "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically.",
    "files": {
-    "__init__.py": "146ac85dc2d782473c17b3cdba0b72a2199a51ea4451c65b375828f1b9bdf76e",
-    "harness.json": "32529f07ebcc1bdd26bb7e1b55529f21c69fef31d5c829142104076e2f5d58eb",
+    "__init__.py": "1c7ffeda4d62f3916c9a04a556c411d9544f9bea8b609c10503ec587926e6d6c",
+    "harness.json": "c04f3f9c63fdfc342df6c7dac95c5da1067725971b8366ee23afa2369e617212",
     "locales/tlh.po": "3c2f496df342edeb752c566d412da6a8226aecc4ad33d99e692433dc299e9722"
    },
    "id": "flsun_t1",
@@ -400,13 +400,13 @@
    ],
    "name": "FLSUN T1",
    "rows": [],
-   "size": 4988,
+   "size": 5326,
    "translations": {
     "tlh": {
      "flsun_t1.manifest.description": "FLSUN T1, T1 Pro je (delta): chenmoHwI' Segh; HoS chIlmeH qun, A, B, C QuQ SeHwI'mey je Qorgh mIw motlh."
     }
    },
-   "version": "1.0.4"
+   "version": "1.0.5"
   },
   {
    "connector": "moonraker",
@@ -422,10 +422,10 @@
     "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
     "client.py": "179986f221c45ded1af236e91761b725e8f6b8df347768e6df5bc2bf31c81a8e",
     "diagnostics.py": "50f9110ec5e532ea7d4d2ffa2a7c0c599eab01162b70e0f9f731e690e57be775",
-    "harness.json": "810329559df32c7047607d719b6c35de6c9b64999eeb9e4c5081c1f280e1f0d8",
+    "harness.json": "dd4ee59df16ecb5b98539d08e80471a14fe8c75ec914455cff1957c50b1e133a",
     "locales/tlh.po": "b9d09a19d2139966d969c0cbbb2514d63a632f65ff7e302418383e4696851410",
     "pushraker.cfg": "17bebbf7601f9b4fdd8b12e40fa0cc022020aacf7f618bc63890d3c7316b03f6",
-    "shim.py": "3eafccfd6838412eb497b9b06e54fdafd4bd6beb214b32776b29caa25bbeb205",
+    "shim.py": "44275b291d3699a81dd4cb7f3912c62b129ae48effeccb990aae2c9531825909",
     "tornado_http.py": "79d8fcf9b7bfc95979067ad4011fbd83c717d87e014d32a1ab1cfb62682cfee0",
     "words.py": "1e76ac049d0f9d9c38b9cd19a0bdffec53a27c8918fdcc52c4e4b975808b9423"
    },
@@ -433,7 +433,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 147499,
+   "size": 147335,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -441,7 +441,7 @@
      "moonraker.manifest.description": "Klipper chenmoHwI'mey, Moonraker lo'taHvIS: rarwI'vam lulo' chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.6.29"
+   "version": "1.6.30"
   },
   {
    "connector": "moonraker",
@@ -450,8 +450,8 @@
     "Qidi Q2 (stock firmware)"
    ],
    "files": {
-    "__init__.py": "9ba96830bca6f84155dfc0f53be5cdb43ff3976f43a3165c6152ea1e1a724fab",
-    "harness.json": "310ae19ce0de4074b070f1e4ea4f27d1138794c0400f246b622437fdee571a57",
+    "__init__.py": "4cea82df1e81aff9b3ff051f1064920c7d390ed2941f3fb799cc84c79ecddd71",
+    "harness.json": "8deece2c55bf73fdc0e0494d30762ac032563e8061aae0dc613a97579d623427",
     "locales/tlh.po": "c43ddd8bcdeedc0189403b60772b9d904a19450e7d12f643997db6879d2891e4"
    },
    "id": "qidi",
@@ -468,13 +468,13 @@
    ],
    "name": "Qidi Q2",
    "rows": [],
-   "size": 2537,
+   "size": 2678,
    "translations": {
     "tlh": {
      "qidi.manifest.description": "Qidi Q2: pa' tujmoHwI'Daj, Qidi Box je (Happy Hare). Klipper motlh lo'bogh Q2 waHlu'pu', Box SeHtaHvIS Happy Hare; Qidi ngoqDe' lo'bogh Q2: wej waHlu'."
     }
    },
-   "version": "1.1.3"
+   "version": "1.1.4"
   },
   {
    "connector": "moonraker",
@@ -483,9 +483,9 @@
     "snapmaker:exception_notification"
    ],
    "files": {
-    "__init__.py": "8e8782b59a7b87b1df0cb3182a6f4b9b7d317df886f27e962940b108bca17c25",
+    "__init__.py": "3ff0249a67ade4a5f7e018a5e00944d495f47f17b56b6e886c3fe2cb64fe99d8",
     "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
-    "harness.json": "7bd606fe775f49c234a05f20178890b5e755a8dd9e8ba5845de72f00ac79c14a",
+    "harness.json": "4128d2d6237b5ef936b3cde15d43ce85b574b922914a13bc1912cd0f9745a20d",
     "locales/tlh.po": "b17ba23329c683f8198a0f2273fa127f3767c43654644bd2c170c66aed72ec08"
    },
    "id": "snapmaker_u1",
@@ -509,13 +509,13 @@
     "spool_switch",
     "warning"
    ],
-   "size": 100940,
+   "size": 101147,
    "translations": {
     "tlh": {
      "snapmaker_u1.manifest.description": "Snapmaker U1, extended firmware lo'bogh."
     }
    },
-   "version": "1.0.10"
+   "version": "1.0.11"
   },
   {
    "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",

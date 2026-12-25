@@ -828,6 +828,12 @@ SEND_TOGETHER = 1.
 # pictures, which are in the temp folder, the memory of many printers
 LINE_MOST = 50
 LINE_PICTURES = 5
+# ...and at one that takes them, where a burst only waits its turn
+# (SEND_GAP)
+BURST_PICTURES = 20
+# The cause of a notification that "at most one every" dropped while it
+# waited (_stale): not one that failed
+LIMITED = "at most one every"
 # (power_loss_env_paths: printers.py)
 PL_WAIT_TIME = 60.
 BOOT_WINDOW = 600.
@@ -1204,6 +1210,7 @@ class ChannelGate:
         self._busy: Optional[Tuple[int, int]] = None
         self._cond: Optional[asyncio.Condition] = None
         self.last_sent = -1e9   # monotonic time the last attempt ended
+        self.failing = False    # it failed: the destination may be down
 
     def _condition(self) -> asyncio.Condition:
         if self._cond is None:
@@ -1274,13 +1281,16 @@ class Ticket(NamedTuple):
     gate: ChannelGate
     ticket: Tuple[int, int]
     created: float              # monotonic time the notification happened
-    # "At most one every": the notification's key and the earlier one it
-    # goes behind (_limit_turn)
-    behind: Optional[Tuple[str, float]] = None
+    # "At most one every": the notification's key, its own time and the
+    # limit in seconds (_limit_turn)
+    limit: Optional[Tuple[str, float, float]] = None
     # The destination as its notification's row had it then, and its id
     # in the settings (_dest_now)
     dest: Optional["Destination"] = None
     ident: str = ""
+    # What gives another address of its row the priority, topic and
+    # buttons this notification has (_as_sent)
+    given: Optional[Callable[["Destination"], "Destination"]] = None
 
 
 # Console lines (Fluidd/Mainsail): what was sent, to which services, and
@@ -1829,6 +1839,8 @@ class PushNotifications:
         # Maintenance due held back by a destination's Do not disturb: the
         # jobs each one wasn't told of, by its name
         self._maint_owed: Dict[str, Set[str]] = {}
+        # The model maintenance_url was worked out for, and what by
+        self._maint_model: Tuple[Any, str] = (None, "")
         # Software updates: what the last check reported (notify: changes)
         self._updates_path = os.path.join(data_path, "pushraker",
                                           "updates.json")
@@ -1925,6 +1937,11 @@ class PushNotifications:
             self.server.register_event_handler(event, self._on_exception)
         self.server.register_event_handler(
             "server:klippy_shutdown", self._on_klippy_shutdown)
+        # (Moonraker's own, since October 2021: Klipper has left its
+        # startup. The only thing it says of a Klipper that was shut down
+        # already when Moonraker started)
+        self.server.register_event_handler(
+            "server:klippy_started", self._on_klippy_started)
         self.server.register_event_handler(
             "server:klippy_ready", self._on_klippy_ready)
         # Standalone: the printer answering again after a time unreachable
@@ -2582,8 +2599,6 @@ class PushNotifications:
         self._bad_webcams: Set[str] = set()
         # Each notification's last send, for its "at most one every"
         self._last_sent: Dict[str, float] = {}
-        # ...and the one that is on its way while nobody has it yet
-        self._limit_way: Dict[str, float] = {}
         # Progress as one message that is updated: each print's record, when
         # the next update is due, the places that asked to wait, those a failure was said of
         self._onemsgs: List[Dict[str, Any]] = []
@@ -3550,6 +3565,10 @@ class PushNotifications:
         out["meta"]["maintenance_button"] = {
             "title": i18n.t("srv.set.title.maintenance"), "url": url} \
             if url else None
+        guide = self.maintenance_url
+        out["meta"]["maintenance_guide"] = {
+            "title": i18n.t("srv.set.title.guide"), "url": guide} \
+            if guide else None
         # What is being sent right now: the file's settings, the ones from
         # before a change that can't be applied, or nothing (it couldn't
         # be applied since the start)
@@ -7045,6 +7064,27 @@ class PushNotifications:
     def error_index_url(self, url: str) -> None:
         self._error_index_url = url
 
+    @property
+    def maintenance_url(self) -> str:
+        """The maker's page about looking after this printer, from its
+        harness ("": it names none)."""
+        profile = getattr(self, "printer", None)
+        by_model = getattr(profile, "maintenance_urls", None) or {}
+        url = getattr(profile, "maintenance_url", "")
+        if by_model:
+            # (worked out once for a printer and its names: the model may
+            # be read from a file)
+            key = (id(profile), getattr(self, "_hostname", "") or "",
+                   getattr(profile, "model_name", ""))
+            if self._maint_model[0] != key:
+                try:
+                    self._maint_model = (key, str(profile.model(key[1])))
+                except Exception:
+                    return ""       # (asked again the next time)
+            url = by_model.get(self._maint_model[1], url)
+        url = str(url or "")
+        return url if url.startswith("https://") else ""
+
     def _prep_allowance(self, sample: bool = False) -> float:
         """Seconds the printer's preparation is expected to take: the
         profile's prep_minutes (every print's, measured: as it is), plus
@@ -9336,7 +9376,7 @@ class PushNotifications:
             limit = int(self._template(key).get("limit") or 0)
         except (TypeError, ValueError):
             limit = 0
-        lim: Optional[Tuple[str, float, Optional[float]]] = None
+        lim: Optional[Tuple[str, float, float]] = None
         if key in ("reconnected", "dryer_lost") and \
                 (event or {}).get("kind") in ("restored", "back"):
             # The limit is Connection lost's: the "restored" (or a dryer's
@@ -9522,6 +9562,10 @@ class PushNotifications:
                     # Taken ahead, then the template chose another image
                     self._drop_picture(snapshot)
             # (from here on the tickets are the sending's own)
+            given_to = functools.partial(
+                self._as_sent, rid, sets.get("priority"), topic, swap, btns,
+                mute, event)
+            tickets = [t._replace(given=given_to) for t in tickets]
             going, tickets = self._send_off(rid, event["_at"], [
                 (d, t, [(ctitle, cbody, named)], card)
                 if card and self._takes_card(d) else
@@ -9538,7 +9582,7 @@ class PushNotifications:
                           List[Tuple[str, str, Optional[str]]],
                           Optional[Dict[str, Any]]]],
         hist: Optional[histmod.Entry], drop: Callable[[], None],
-        lim: Optional[Tuple[str, float, Optional[float]]] = None
+        lim: Optional[Tuple[str, float, float]] = None
     ) -> Awaitable[bool]:
         """The sending itself, the same for every notification: to each
         destination (it, its place in its line, its messages, its status
@@ -9550,32 +9594,37 @@ class PushNotifications:
             asyncio.get_running_loop().create_future()
         report: List[Dict[str, Any]] = []
         left = [len(sends)]
-        if lim is not None and lim[2] is not None:
-            sends = [(d, t._replace(behind=(lim[0], lim[2])), msgs, card)
+        limited = [0]       # destinations "at most one every" kept it from
+        if lim is not None:
+            sends = [(d, t._replace(limit=lim), msgs, card)
                      for d, t, msgs, card in sends]
         # A destination with a line already (it is down, or far behind):
         # the text alone, so the pictures of those that wait for it don't
         # pile up. The pictures go once the destinations that get them
         # are done
-        bare = [t.gate.ahead(t.ticket) >= LINE_PICTURES
+        most = [LINE_PICTURES if t.gate.failing else BURST_PICTURES
                 for _d, t, _msgs, _card in sends]
+        bare = [t.gate.ahead(t.ticket) >= n
+                for (_d, t, _msgs, _card), n in zip(sends, most)]
         pictures = [sum(1 for (_d, _t, msgs, _c), b in zip(sends, bare)
                         if not b and any(m[2] for m in msgs))]
 
         async def one(d: Destination, t: Ticket,
                       msgs: List[Tuple[str, str, Optional[str]]],
-                      card: Optional[Dict[str, Any]], bare: bool) -> bool:
+                      card: Optional[Dict[str, Any]], bare: bool,
+                      most: int) -> bool:
             # Its place in this destination's order is given up as soon
             # as this destination is done: one that is still retrying
             # elsewhere never holds it up
             pictured = not bare and any(m[2] for m in msgs)
             note = ""
+            mine: List[Dict[str, Any]] = []
             if bare and any(m[2] for m in msgs):
                 msgs = [(title, body, None) for title, body, _ in msgs]
                 note = "Without its picture: %d or more notifications " \
-                    "waiting for this destination" % LINE_PICTURES
+                    "waiting for this destination" % most
             try:
-                ok = await self._deliver(rid, d, t, msgs, report, card, hist,
+                ok = await self._deliver(rid, d, t, msgs, mine, card, hist,
                                          **({"note": note} if note else {}))
                 if ok and not got.done():
                     # The first destination has it: it counts as sent
@@ -9583,7 +9632,10 @@ class PushNotifications:
                     got.set_result(True)
                     self._limit_done(lim, True)
                     self._mark_sent(rid, at, True)
+                if not ok and any(x.get("cause") == LIMITED for x in mine):
+                    limited[0] += 1
             finally:
+                report.extend(mine)
                 await t.gate.done(t.ticket)
                 pictures[0] -= pictured
                 if not pictures[0]:
@@ -9605,11 +9657,11 @@ class PushNotifications:
                     drop()
                 results = self._outcomes(
                     rid, [x[0] for x in sends], await asyncio.gather(
-                        *(one(*x, b) for x, b in zip(sends, bare)),
+                        *(one(*x, b, n) for x, b, n in zip(sends, bare, most)),
                         return_exceptions=True))
                 if not any(results):
                     self._limit_done(lim, False)
-                if sends and not all(results):
+                if results.count(False) > limited[0]:
                     self._mark_sent(rid, at, False, any(results))
                 self._console_report(report)
                 await self._hist_finish(hist)
@@ -9626,14 +9678,15 @@ class PushNotifications:
         return self._went_out(got, self._spawn(rest()))
 
     def _limit_turn(self, key: str, limit: int
-                    ) -> Optional[Tuple[str, float, Optional[float]]]:
+                    ) -> Optional[Tuple[str, float, float]]:
         """"At most one every": None when one was sent within the limit
         (this one is dropped); else what _limit_done and the sending
         need. The limit counts from when one destination has a
         notification. While one is on its way and nobody has it yet, the
-        next isn't dropped: it goes behind it in each line, and is sent
-        only where the first was given up (_stale), so a destination that
-        is down for a while doesn't lose both."""
+        next ones aren't dropped: they wait behind it in each line, and
+        the first of them all that gets through is the one that is sent
+        (_stale drops the others within the limit), so a destination that
+        is down for a while doesn't lose every one."""
         # (monotonic: a clock set back would hold it for as long)
         now = time.monotonic()
         last = self._last_sent.get(key)
@@ -9642,22 +9695,15 @@ class PushNotifications:
                          "(at most one every %d min)", key, int(now - last),
                          limit)
             return None
-        way = self._limit_way.get(key)
-        if way is None:
-            self._limit_way[key] = now
-        return key, now, way
+        return key, now, limit * 60.
 
-    def _limit_done(self, lim: Optional[Tuple[str, float, Optional[float]]],
+    def _limit_done(self, lim: Optional[Tuple[str, float, float]],
                     sent: bool) -> None:
         """"At most one every": this one reached a destination (it counts),
         or nobody will get it (it doesn't: the next one is sent)."""
-        if lim is None:
-            return
-        key, mine, _behind = lim
-        if sent:
+        if lim is not None and sent:
+            key, mine, _limit = lim
             self._last_sent[key] = max(mine, self._last_sent.get(key, mine))
-        if self._limit_way.get(key) == mine:
-            del self._limit_way[key]
 
     @staticmethod
     async def _went_out(got: "asyncio.Future[bool]",
@@ -10258,8 +10304,8 @@ class PushNotifications:
         changed (corrected, another topic), under a new name too; None
         when the notification no longer goes there (the destination
         removed or disabled, the notification unticked). A new address is
-        the row's own: a priority, topic or button that a template set
-        for this one notification isn't worked out again."""
+        the row's own (Ticket.given gives it what this notification
+        has)."""
         was = t.dest
         if was is None:
             return dest
@@ -10277,6 +10323,33 @@ class PushNotifications:
         if any(d.url == was.url if was.url else d.ap is was.ap for d in now):
             return dest
         return now[0]
+
+    def _as_sent(self, rid: str, prio: Optional[str], topic: str,
+                 swap: Optional[Tuple[str, str]],
+                 buttons: Optional[List[Tuple[str, str, str]]],
+                 mute: Optional[Tuple[str, str]],
+                 event: Dict[str, Any], dest: Destination) -> Destination:
+        """One of the row's destinations as they are now (_dest_now), with
+        what its template set, its own Mute this print link and its Do not
+        disturb, as when the notification was put together."""
+        own = (self.rows.get(rid) or ("", []))[1]
+        at = next((i for i, d in enumerate(own) if d is dest), None)
+        if at is None:
+            return dest
+        base = getattr(self.env, "mute_url", "") if self.env else ""
+        if mute is not None:
+            # (this print's key, at the page's address as it is now)
+            mute = (base, base + mute[1][len(mute[0]):]) if base else None
+        moved = own
+        if prio or topic or swap or mute or buttons is not None:
+            moved = self._at_priority(rid, own, prio, topic, swap, buttons,
+                                      mute)
+        token = MUTE_PAGE.set(mute)
+        try:
+            return self._quieted(rid, own, moved, prio, topic, swap,
+                                 buttons, event)[0][at]
+        finally:
+            MUTE_PAGE.reset(token)
 
     def _prepare(
         self, rid: str, dest: Destination, title: str, body: str,
@@ -10897,10 +10970,13 @@ class PushNotifications:
                     return False
                 if now is not dest:
                     # Its address was changed since (corrected, perhaps):
-                    # to the new one, not the old one for 10 minutes
-                    log.append([time.time(), "The destination's address "
-                                "was changed: sent to the new one"])
-                    dest, ap, t = now, now.ap, t._replace(dest=now)
+                    # to the new one, not the old one for 10 minutes. The
+                    # priority and the buttons are part of an address
+                    log.append([time.time(), "The settings were changed: "
+                                "sent with the new ones"])
+                    t = t._replace(dest=now)
+                    dest = t.given(now) if t.given else now
+                    ap = dest.ap
                     fmt = self._format(dest)
                     if not self._takes_picture(dest.channel, ap):
                         path = None
@@ -10950,6 +11026,7 @@ class PushNotifications:
                 t.gate.last_sent = time.monotonic()
                 await t.gate.release(t.ticket)
             timed, ok = ok is None, bool(ok)
+            t.gate.failing = not ok
             if ok:
                 if services.no_picture(mine):
                     pictured = False
@@ -11048,12 +11125,15 @@ class PushNotifications:
         if about is not None and not await self._remind_wanted(*about):
             return ("dealt with meanwhile", "dealt with meanwhile",
                     "dealt with")
-        if t.behind is not None and \
-                self._last_sent.get(t.behind[0]) == t.behind[1]:
-            # ("at most one every", _limit_turn)
-            return ("at most one every: the one before it was sent late",
-                    "the one before it was sent (at most one every)",
-                    "at most one every")
+        if t.limit is not None:
+            # (one from before it, within the limit, that got through
+            # after this one happened. Not itself, at another destination)
+            key, mine, limit = t.limit
+            last = self._last_sent.get(key)
+            if last is not None and last < mine and mine - last < limit:
+                return ("at most one every: one before it was sent late",
+                        "one before it was sent (at most one every)",
+                        LIMITED)
         if self._expired(rid, t):
             return ("too old", "too old (sent more than %d min after it "
                     "happened)" % (STATUS_EXPIRY // 60), "too old")
@@ -12438,7 +12518,10 @@ class PushNotifications:
             n = self._told_n
         rec = self._print
         if rec is None or n < self._told_done or \
-                pid is not None and rec["id"] != pid:
+                pid is not None and rec["id"] != pid or \
+                getattr(self, "_closed", False):
+            # (stopping: its send was refused, so nobody was told, and
+            # the next start tells it)
             return
         self._told_done = n
         if rec.get("told") != state:
@@ -12494,6 +12577,13 @@ class PushNotifications:
         rec = self._print
         was = None if self._job_active else whichprint.before(rec)
         if rec is None or was is None:
+            return None
+        if not getattr(self.printer, "klipper", True) and \
+                whichprint.settled(rec) and ps["state"] in whichprint.ENDS:
+            # (Bambu Lab: the kept print's end was told, and this one is
+            # over too. Once over, a print can go by another name there, and
+            # there is no job history to say whether it is the same: never
+            # told a second time)
             return None
         self._job_active = True
         self._job_filename = rec["file"]
@@ -14579,9 +14669,23 @@ class PushNotifications:
         self._spawn(self._handle_shutdown(
             bool(getattr(self.server, "shutdown_found", False))))
 
+    async def _on_klippy_started(self, state: Any = None, *_a: Any) -> None:
+        """On a printer, Moonraker found Klipper shut down when it
+        started (or connected to it again): it sends no shutdown event
+        then, so this is where that is seen. `state`: what Klipper was in
+        when it was found ("shutdown" up to 2023, Moonraker's KlippyState
+        since). A shutdown during this very event gets Moonraker's
+        shutdown event, and is told by that."""
+        found = str(getattr(state, "name", state) or "").lower()
+        if found == "shutdown" and self._klippy_shutdown():
+            self._spawn(self._handle_shutdown(True))
+
     def _klipper_keep(self, state: str, message: str = "") -> None:
         """Klipper as it was last told of, kept for a restart (written
         only when it changes)."""
+        if getattr(self, "_closed", False):
+            # (stopping: a send that was refused for it told nobody)
+            return
         self._low_load()
         told = {"state": state, "message": message} if message \
             else {"state": state}
@@ -14713,6 +14817,11 @@ class PushNotifications:
                     < self.settle_time + 10.:
                 self._skip("shutdown", "already reported with its error code")
                 return
+        if found and self._last_fault_send and time.monotonic() \
+                - self._last_fault_send < self.settle_time + 10.:
+            # (a shutdown was heard as it happened a moment ago, and may
+            # be this one, on its way: looked at once that is kept as told)
+            await asyncio.sleep(self.settle_time + 10.)
         state = await self._query({"print_stats": None, "webhooks": None})
         wh = state.get("webhooks") or {}
         if wh.get("state") != "shutdown":
@@ -14846,6 +14955,8 @@ class PushNotifications:
                 await self._reload("klippy ready")
             except Exception as e:
                 logging.error("[pushraker] settings: %s", i18n.in_english(e))
+        if first_ready:
+            self._taken_back_late()
         # (its setting is read by now)
         self._macros_look()
         for obj in list(self.printer.drivers) + self.printer.extruders:
@@ -16600,19 +16711,29 @@ class PushNotifications:
     def _maint_button(self, event: Dict[str, Any], sets: Dict[str, str],
                       items: Optional[List[Tuple[str, str, str]]]
                       ) -> Optional[List[Tuple[str, str, str]]]:
-        """Maintenance due's buttons: the third opens the list, unless the
-        third was chosen (in its editor or by its template)."""
+        """Maintenance due's buttons: the third opens the list, the second
+        the maker's page about maintenance (where the harness has one),
+        each unless that button was chosen (in its editor or by its
+        template; the second on the Buttons/links tab too, where the
+        Live Camera is the default)."""
         s = self.settings or {}
-        url = self._maint_url()
-        if not url or sets.get(SET_BUTTONS[2]) or \
-                cfgmod.note_buttons(s, "maintenance")[2]:
+        own = cfgmod.note_buttons(s, "maintenance")
+        url = "" if sets.get(SET_BUTTONS[2]) or own[2] else self._maint_url()
+        tab = (s.get("buttons") or cfgmod.DEFAULT_BUTTONS).get("slots") or []
+        guide = self.maintenance_url if not sets.get(SET_BUTTONS[1]) \
+            and not own[1] and len(tab) > 1 \
+            and cfgmod.button_kind(tab[1], 1) == "camera" else ""
+        if not url and not guide:
             return items
         slots = cfgmod.button_slots(s, "maintenance", self.env, {
             i: sets[name] for i, name in enumerate(SET_BUTTONS)
             if sets.get(name)})
-        ids = ",".join(event.get("_ids") or [])
-        slots[2] = ("maintenance", i18n.t("srv.set.title.maintenance"),
-                    url + (f"={ids}" if ids else ""))
+        if guide:
+            slots[1] = ("guide", i18n.t("srv.set.title.guide"), guide)
+        if url:
+            ids = ",".join(event.get("_ids") or [])
+            slots[2] = ("maintenance", i18n.t("srv.set.title.maintenance"),
+                        url + (f"={ids}" if ids else ""))
         items = [x for x in slots if x]
         NOTE_BUTTONS.set(("maintenance", items))
         return items
@@ -17193,8 +17314,9 @@ class PushNotifications:
             return
         await asyncio.sleep(selfupdate.AUTO_FIRST)
         # (by now the installer has written why)
-        self.update_taken_back()
-        selfupdate.forget_tried()
+        selfupdate.back_due = True
+        if self.update_taken_back() is not None:
+            selfupdate.back_said()
         while True:
             if selfupdate.auto:
                 try:
@@ -17211,15 +17333,33 @@ class PushNotifications:
                                  i18n.in_english(e))
             await asyncio.sleep(selfupdate.AUTO_EVERY)
 
-    def update_taken_back(self) -> bool:
+    def update_taken_back(self) -> Optional[bool]:
         """An update that didn't work was taken back, and the version
         before runs (selfupdate.taken_back): said once, as a Pushraker
-        error. False: nothing to say, or not by this printer."""
-        what, why = selfupdate.taken_back()
-        if not what or ERROR_ROW not in self.rows:
+        error. False: nothing to say, or not by this printer (it has
+        Pushraker errors off). None: this printer's settings aren't read
+        yet (they are at Klipper's first ready), so it can't tell: it
+        asks again then (_taken_back_late)."""
+        if not selfupdate.back_due:
             return False
+        what, why = selfupdate.taken_back()
+        if not what:
+            selfupdate.back_said()
+            return False
+        if not self._ready_once and not self.rows:
+            return None
+        if ERROR_ROW not in self.rows:
+            return False
+        selfupdate.back_said()
         self._pushraker_error(what, why, key="update")
         return True
+
+    def _taken_back_late(self) -> None:
+        """At this printer's first ready: an update that was taken back
+        and that nobody could say yet (no printer had its settings read
+        when it was time to)."""
+        if self.update_taken_back() is False and self._on_printer:
+            selfupdate.back_said()
 
     async def pushraker_update(self, info: Dict[str, Any]) -> bool:
         """Pushraker updates: a newer release than this one, not notified
@@ -19833,7 +19973,7 @@ class PushNotifications:
         event: Optional[Dict[str, Any]] = None,
         event_fn: Any = None,
         spool_instead: bool = False,
-        lim: Optional[Tuple[str, float, Optional[float]]] = None,
+        lim: Optional[Tuple[str, float, float]] = None,
     ) -> bool:
         """Send one or more messages, each with its own spool picture, to
         each of the row's destinations, in their channels' turn. Either
@@ -19954,6 +20094,8 @@ class PushNotifications:
                                           btns, mute) \
                     if prio or topic or mute or btns is not None else dests
                 at = dests.index(d)
+                tickets[at] = tickets[at]._replace(given=functools.partial(
+                    self._as_sent, rid, prio, topic, None, btns, mute, when))
                 sent_to.append(moved[at] if len(moved) == len(dests) else d)
                 # Its Do not disturb, after what the template set
                 lowered, what = self._quiet_one(rid, dests, at, prio, topic,
