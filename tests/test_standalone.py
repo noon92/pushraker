@@ -2803,6 +2803,50 @@ async def test_diagnostics():
             await msrv.close()
 
 
+UNWRITABLE = """
+import os, sys, threading, time, urllib.request
+sys.path.insert(0, sys.argv[1])
+from pushraker.standalone import host
+
+def full(self):
+    raise OSError(28, "No space left on device")
+host.Host.save = full
+
+def look():
+    for _ in range(100):
+        time.sleep(0.1)
+        try:
+            with urllib.request.urlopen(
+                    f"http://127.0.0.1:{sys.argv[3]}/", timeout=5) as r:
+                print("serving", r.status, flush=True)
+                os._exit(0)
+        except OSError:
+            pass
+    os._exit(1)
+threading.Thread(target=look, daemon=True).start()
+host.run(sys.argv[2], port=int(sys.argv[3]), bind="127.0.0.1")
+"""
+
+
+async def test_unwritable_folder():
+    """Started with its data folder full or read-only."""
+    import socket
+    import subprocess
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    env = {k: v for k, v in os.environ.items()
+           if not k.lower().endswith("_proxy")}
+    with tempfile.TemporaryDirectory() as data:
+        r = await asyncio.get_running_loop().run_in_executor(
+            None, lambda: subprocess.run(
+                [sys.executable, "-c", UNWRITABLE,
+                 os.path.join(HERE, "..", "src"), data, str(port)],
+                capture_output=True, text=True, timeout=60, env=env))
+    check("a data folder that can't be written: Pushraker starts all the "
+          "same", "serving 200" in r.stdout, (r.stdout + r.stderr)[-600:])
+
+
 async def test_odd_names_and_addresses():
     print("A printer's odd name, Pushraker at an IPv6 address, diagnostics "
           "cancelled at the end")
@@ -3878,6 +3922,7 @@ if __name__ == "__main__":
     asyncio.run(test_scan_strangers())
     asyncio.run(test_tailscale())
     asyncio.run(test_universal_rows())
+    asyncio.run(test_unwritable_folder())
     asyncio.run(test_odd_names_and_addresses())
     asyncio.run(test_mmu_panel())
     asyncio.run(test_mmu_typed())
