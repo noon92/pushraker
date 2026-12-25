@@ -326,7 +326,7 @@ async def test_ends():
     print("Cancelled, an error, another print right after")
     for ev, state, words in (
             (tp.JobEvent.CANCELLED, "cancelled", "🚫 U1 print cancelled"),
-            (tp.JobEvent.ERROR, "error", "❌ U1 stopped by an error")):
+            (tp.JobEvent.ERROR, "error", "❌ U1 print stopped by an error")):
         tp.reset_world()
         server, c = printer()
         await tp.start_job(server)
