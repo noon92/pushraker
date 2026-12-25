@@ -5533,6 +5533,339 @@
    "type": "software",
    "url": "https://www.obico.io",
    "version": "1.0.0"
+  },
+  {
+   "builds": {
+    "aarch64": {
+     "file": "ffmpeg-aarch64.gz",
+     "program": "ffmpeg",
+     "sha256": "23e6a28552e685c7a93c214b90e1ddd99cf4c067de09d68a2e0325964c3b84df",
+     "size": 1655156
+    },
+    "armv6": {
+     "file": "ffmpeg-armv6.gz",
+     "program": "ffmpeg",
+     "sha256": "50ce17935138304c29fcd4285fb5a155f4f6139b2b2c24f4b89ad966d1f3d135",
+     "size": 1637206
+    },
+    "armv7": {
+     "file": "ffmpeg-armv7.gz",
+     "program": "ffmpeg",
+     "sha256": "626ccbd631afb5a678f1eacf244c1e77323870777f8d6b03d03d1fb5f13a5aaa",
+     "size": 1635005
+    },
+    "darwin-arm64": {
+     "file": "ffmpeg-darwin-arm64.gz",
+     "program": "ffmpeg",
+     "sha256": "a7015eac21aa30939e72db371adae9fb2a0d1eefdce3f54746ff9d87af4c603c",
+     "size": 1504199
+    },
+    "darwin-x86_64": {
+     "file": "ffmpeg-darwin-x86_64.gz",
+     "program": "ffmpeg",
+     "sha256": "bb26c40a9da37e97e36300741b8d7e8df4180ca39ef480b7a4a5f07f482b86ab",
+     "size": 1565852
+    },
+    "mipsel": {
+     "file": "ffmpeg-mipsel.gz",
+     "program": "ffmpeg",
+     "sha256": "413a978826b17c903cb8713a30bc343e5cd584501d66cf6c3a901b5be019444b",
+     "size": 1860748
+    },
+    "riscv64": {
+     "file": "ffmpeg-riscv64.gz",
+     "program": "ffmpeg",
+     "sha256": "580dc3982a4732eb89fc098eb0418a18cae83e0e68be48e212377dfffacb646b",
+     "size": 1646174
+    },
+    "windows-x86_64": {
+     "file": "ffmpeg-windows-x86_64.gz",
+     "program": "ffmpeg.exe",
+     "sha256": "746b2c06fdecdcfb6d9ceea440ac9028b4ec4ec543a9aebf5289bf489dd5936d",
+     "size": 1585610
+    },
+    "x86_64": {
+     "file": "ffmpeg-x86_64.gz",
+     "program": "ffmpeg",
+     "sha256": "1d4422294625340d3c679fb0bfa5e1dd5f00cc8c76f9b3cf67bb7dd524913d44",
+     "size": 1624805
+    }
+   },
+   "commit": "38b182193bfe80b98309b768afea930e3a00a50f",
+   "description": "Pictures and live video from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
+   "docs": "plugins.md#ffmpeg",
+   "files": {
+    "__init__.py": "9482dd644aa5b2e6e82d1be7c27f939bab8002829b94b8f31230f42fa366dc6b",
+    "locales/tlh.po": "34d8481018c8f03e7217a8c1eb7f0a61b0cb03a0031cd1c835bb4a4d94bdf195",
+    "plugin.json": "71e8e6fe1d9256d1c94f9965867577191f5b0cd0499bfe9137eb68a7244c47b1"
+   },
+   "global": true,
+   "id": "ffmpeg",
+   "kind": "plugin",
+   "made_for": "0.5.0b2",
+   "match": {
+    "objects_any": [
+     "rtsp_camera"
+    ]
+   },
+   "name": "FFmpeg",
+   "release": "ffmpeg-7.1.1-3",
+   "rows": [],
+   "size": 25902,
+   "translations": {
+    "tlh": {
+     "ffmpeg.manifest.description": "RTSP neH nobbogh mIllogh qonwI'meyvo' mIlloghmey, DaH vIHbogh mIlloghmey je (Bambu Lab X1, H2, P2, latlh je). Hoch chenmoHwI'vaD wa' yap."
+    }
+   },
+   "type": "software",
+   "url": "https://ffmpeg.org",
+   "version": "1.2.10"
+  },
+  {
+   "commit": "38b182193bfe80b98309b768afea930e3a00a50f",
+   "description": "Obico watches prints with AI: a notification for a possible print failure, and one when Obico isn't watching. Self-hosted Obico servers only.",
+   "docs": "plugins.md#obico",
+   "experimental": true,
+   "files": {
+    "__init__.py": "89e187dbd8983b7e7634fcfa30b5f6ac53a9b31c2f9d892b7c3a37d8004f6bb5",
+    "locales/tlh.po": "ecf8b53b7771572ab765da066130b7e20f9471a187ece0306dcbd3ec753de4cb",
+    "plugin.json": "2942a0b68ab6b7f23e9c5cfbead3e3dd2061e6b9ba245310765e3ba7320c2aa3"
+   },
+   "global": true,
+   "id": "obico",
+   "installed_note": "Settings: connect it to your Obico server",
+   "kind": "plugin",
+   "made_for": "0.5.0b2",
+   "match": {},
+   "name": "Obico",
+   "options": [
+    {
+     "default": "",
+     "example": "http://192.168.1.20:3334",
+     "id": "server",
+     "info": "Your own Obico server's address, as you open it in a browser. One server and one access token serve all your printers.",
+     "label": "Obico server",
+     "type": "address"
+    },
+    {
+     "default": "",
+     "id": "same",
+     "type": "own"
+    },
+    {
+     "default": "",
+     "id": "token",
+     "info": "Made with a command on the computer that runs Obico. The guide has it.",
+     "label": "Access token",
+     "type": "secret"
+    },
+    {
+     "default": {},
+     "id": "printers",
+     "info": "Which of Obico's printers is each of these.",
+     "label": "Associate printers",
+     "type": "printers"
+    }
+   ],
+   "requires_pushraker": "0.5.0b2",
+   "rows": [],
+   "size": 20918,
+   "translations": {
+    "tlh": {
+     "obico.manifest.description": "AI lo'taHvIS Qu' bej Obico: luj 'e' DuHmoHDI' Qu' ghuHmoH; bejbe'chugh Obico, ghuHmoH. Obico jabwI' DaghajnIS.",
+     "obico.manifest.installed_note": "SeHlaw: Obico jabwI'lIjDaq yIrar",
+     "obico.manifest.options.printers.info": "Obico chenmoHwI'mey, chenmoHwI'meylIj je: tIrar.",
+     "obico.manifest.options.printers.label": "chenmoHwI'mey tIrar",
+     "obico.manifest.options.server.info": "Obico jabwI'lIj Daq, nejwI'Daq Dapoj'bogh. Hoch chenmoHwI'meylIjvaD yap wa' jabwI', wa' 'elmeH ngoq je.",
+     "obico.manifest.options.server.label": "Obico jabwI'",
+     "obico.manifest.options.token.info": "Obico De'wI'Daq ra' lo'lu'taHvIS chenmoHlu'. DevwI' yIlaD.",
+     "obico.manifest.options.token.label": "'elmeH ngoq"
+    }
+   },
+   "type": "software",
+   "url": "https://www.obico.io",
+   "version": "1.1.0"
+  },
+  {
+   "commit": "38b182193bfe80b98309b768afea930e3a00a50f",
+   "connector": "anycubic",
+   "description": "Anycubic Kobra 3, 3 V2 and 3 Max in LAN mode, with or without an ACE: status, why it paused, error codes. Experimental: not yet tested on one.",
+   "experimental": [
+    "Anycubic Kobra 3",
+    "Anycubic Kobra 3 V2",
+    "Anycubic Kobra 3 Max"
+   ],
+   "files": {
+    "__init__.py": "bc85e0e9f1ec68fc0b156df8d8e67ac815d8e1d116ec50d58ae76b251d90aa35",
+    "harness.json": "e77a8b5ce05ab5e6f0f96e0f873d9c2532bc1f8fd03542f531a8104fa0bcb6ec"
+   },
+   "id": "anycubic_kobra3",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Anycubic",
+   "match": {
+    "objects_any": [
+     "anycubic_model kobra3",
+     "anycubic_model kobra3_v2",
+     "anycubic_model kobra3_max"
+    ]
+   },
+   "models": [],
+   "name": "Anycubic Kobra 3 / 3 V2 / 3 Max",
+   "rows": [],
+   "size": 1883,
+   "version": "1.0.0"
+  },
+  {
+   "commit": "38b182193bfe80b98309b768afea930e3a00a50f",
+   "connector": "anycubic",
+   "description": "Anycubic Kobra 4 and Kobra X in LAN mode, with or without an ACE: status, why it paused, error codes, the camera (through the FFmpeg plugin). Experimental: not yet tested on one.",
+   "experimental": [
+    "Anycubic Kobra 4",
+    "Anycubic Kobra X"
+   ],
+   "files": {
+    "__init__.py": "fa7a4f94fd7292cd2e5e8407c92ff8c1dbb5e976ae68a6473396f8e48bcea5c3",
+    "harness.json": "962945f758149f1c72b940620dca1d7a633f67f588f25e99b0c6409f76b0315e"
+   },
+   "hardware": [
+    "rtsp_camera"
+   ],
+   "id": "anycubic_kobra4",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Anycubic",
+   "match": {
+    "objects_any": [
+     "anycubic_model kobra4",
+     "anycubic_model kobra_x"
+    ]
+   },
+   "models": [],
+   "name": "Anycubic Kobra 4 / Kobra X",
+   "rows": [],
+   "size": 2198,
+   "version": "1.0.0"
+  },
+  {
+   "commit": "38b182193bfe80b98309b768afea930e3a00a50f",
+   "connector": "anycubic",
+   "description": "Anycubic Kobra S1 and S1 Max in LAN mode, with or without an ACE: status, why it paused, error codes, the S1 Max's chamber temperature. Experimental: not yet tested on one.",
+   "experimental": [
+    "Anycubic Kobra S1",
+    "Anycubic Kobra S1 Max"
+   ],
+   "files": {
+    "__init__.py": "c71abadeb9dac1d0788df4ca183e46f22cd7c8a6d88829192214999bb01a8e76",
+    "harness.json": "c86fed86c4c3ffafb4d07ea9caa074c41631b566fcb365d8f84b9023cdda8c5c"
+   },
+   "id": "anycubic_kobra_s1",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Anycubic",
+   "match": {
+    "objects_any": [
+     "anycubic_model kobra_s1",
+     "anycubic_model kobra_s1_max"
+    ]
+   },
+   "models": [],
+   "name": "Anycubic Kobra S1 / S1 Max",
+   "rows": [],
+   "size": 2379,
+   "version": "1.0.0"
+  },
+  {
+   "commit": "38b182193bfe80b98309b768afea930e3a00a50f",
+   "connector": "elegoo",
+   "description": "Elegoo Centauri Carbon and Centauri with Elegoo's own firmware: prints, why one paused or failed, temperatures, the camera, the print's picture. Experimental: not yet tested on one.",
+   "experimental": [
+    "Elegoo Centauri Carbon",
+    "Elegoo Centauri"
+   ],
+   "files": {
+    "__init__.py": "4f34ddb543db94646f83a796b643b749f73952571da57198fcf6fe597ee6bfd7",
+    "harness.json": "92d3121f03bbb4af8e94587aaf620e780cf770f1ee9e1021dafe7ae4fb7735dc"
+   },
+   "id": "elegoo_centauri",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Elegoo",
+   "match": {
+    "objects_any": [
+     "elegoo_model centauri_carbon",
+     "elegoo_model centauri"
+    ]
+   },
+   "models": [],
+   "name": "Elegoo Centauri Carbon / Centauri",
+   "rows": [
+    "warning"
+   ],
+   "size": 2211,
+   "version": "1.0.0"
+  },
+  {
+   "commit": "38b182193bfe80b98309b768afea930e3a00a50f",
+   "connector": "elegoo",
+   "description": "Elegoo Centauri Carbon 2 and Centauri 2, with or without a Canvas: prints, why one paused or failed, error codes, temperatures, the camera, the print's picture. Experimental: not yet tested on one.",
+   "experimental": [
+    "Elegoo Centauri Carbon 2",
+    "Elegoo Centauri 2"
+   ],
+   "files": {
+    "__init__.py": "3c3e43d78c6210d43e272ee421b887b077696c7e6898b0688c7675b23154e83d",
+    "harness.json": "e6ececa18753322abb0580e72924138759bb1c42a7a05143762fe4054a86c4f2"
+   },
+   "id": "elegoo_centauri2",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Elegoo",
+   "match": {
+    "objects_any": [
+     "elegoo_model centauri_carbon_2",
+     "elegoo_model centauri_2"
+    ]
+   },
+   "models": [],
+   "name": "Elegoo Centauri Carbon 2 / Centauri 2",
+   "rows": [
+    "warning"
+   ],
+   "size": 2678,
+   "version": "1.0.0"
+  },
+  {
+   "commit": "38b182193bfe80b98309b768afea930e3a00a50f",
+   "connector": "marlin",
+   "description": "Any printer that runs Marlin, through OctoPrint: prints, pauses and why, errors, temperatures, the webcam.",
+   "experimental": [
+    "Marlin (generic)"
+   ],
+   "files": {
+    "__init__.py": "a7d78f59b37131f9f0b03e6368e282a2d1f23a6e49832a460ccf676f000ca308",
+    "harness.json": "409c913f9f5a2ac71a9aad5616787b90ced050ded158745a545deeb810592ea9",
+    "locales/tlh.po": "6d1bbcab08d998ecac16bc5d24d8894859473404767940c9ccef2d082bf84a4d"
+   },
+   "id": "marlin_generic",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Marlin",
+   "match": {
+    "objects_any": [
+     "marlin"
+    ]
+   },
+   "models": [],
+   "name": "Marlin (generic)",
+   "rows": [],
+   "size": 2107,
+   "translations": {
+    "tlh": {
+     "marlin_generic.manifest.description": "Marlin lo'bogh Hoch chenmoHwI', OctoPrint lo'taHvIS: chenmoHghach, yevghach meqmey je, Qaghmey, Hat, mIllogh qonwI'."
+    }
+   },
+   "version": "1.0.0"
   }
  ]
 }
