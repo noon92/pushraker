@@ -789,6 +789,8 @@ class Env:
       bridge_url    pushraker's own live view of the camera (standalone,
                     a Bambu Lab printer), "" when there's none or its
                     address isn't set
+      known         the printer has said what it is since Pushraker started:
+                    False while it's off (time_default is then not its own)
       app_urls      the maker's app as UI link choices: [{"menu": Fill
                     in's entry, "button": the notification button's name,
                     "url"}] (one per phone system)
@@ -808,7 +810,8 @@ class Env:
                  mmu_ui: Optional[List[Dict[str, Any]]] = None,
                  printer_host: str = "", ui_path: str = "",
                  picture_light: bool = False,
-                 mmu: bool = False) -> None:
+                 mmu: bool = False, known: bool = True) -> None:
+        self.known = known
         # An MMU's plugin is in use here (the page says what the light for
         # pictures does during its filament changes)
         self.mmu = mmu
@@ -3100,11 +3103,17 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     check_updates(s)
     if s["time_left"] == "first_layer":       # 0.3.1's name
         s["time_left"] = "slicer_first_layer"
-    if s["time_left"] and env is not None and env.time_methods and \
-            s["time_left"] not in {m["id"] for m in env.time_methods}:
-        raise ConfigError(i18n.t("srv.set.time_left"))
-    if env is not None and s["time_left"] == env.time_default:
-        s["time_left"] = ""          # the printer's default: follow it
+    if env is not None and not env.known and (
+            data.get(AS_STORED) or s["time_left"] == current.get("time_left")):
+        # The printer is off: which methods it has, and which is its
+        # default, isn't known. One chosen before stays as it is
+        pass
+    elif env is not None:
+        if s["time_left"] and env.time_methods and \
+                s["time_left"] not in {m["id"] for m in env.time_methods}:
+            raise ConfigError(i18n.t("srv.set.time_left"))
+        if s["time_left"] == env.time_default:
+            s["time_left"] = ""          # the printer's default: follow it
     marks = [m.strip() for m in s["progress_marks"].split(",") if m.strip()]
     if any(m not in ("25", "50", "75") for m in marks):
         raise ConfigError(i18n.t("srv.set.progress_marks"))
@@ -5153,6 +5162,9 @@ BACKUP_PARTS = ("general", "buttons", "stock", "custom")
 
 # In settings given to validate(): they are whole (whole_buttons)
 WHOLE = "_whole"
+# ...and that a backup's are as they were stored: a setting that was at its
+# default there says so, so none is taken for the default here (validate)
+AS_STORED = "_as_stored"
 
 
 def whole_buttons(data: Dict[str, Any]) -> Dict[str, Any]:

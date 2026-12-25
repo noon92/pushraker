@@ -163,7 +163,7 @@ def test_name_kept():
                 f.write(f"[pushraker]\nname: {line}\n")
             got = st.Store(d, d).load()["name"]
             check(f"typed by hand: {line}", got == want, got)
-    for name in ("", " ", "a\nb", "a\u202eb", "x" * 61):
+    for name in ("", " ", "a\x85b", "a\u202eb", "x" * 61):
         try:
             st.validate({"name": name}, st.defaults("U1"))
             check(f"refused: {name[:8]!r}", False)
@@ -345,7 +345,109 @@ async def test_name_added():
               and w.stored("old")["driver_temp"] == 77, got)
 
 
-TESTS = [test_name_kept, test_name_sent, test_name_added]
+# ---- a printer that's switched off --------------------------------------
+
+def u1(fake):
+    fake.objects = fake.objects + ["print_task_config",
+                                   "machine_state_manager",
+                                   "filament_feed left", "bmcu"]
+
+
+def conf_lines(w, pid):
+    """What the printer's settings file holds, one line for each setting."""
+    with open(w.comp(pid).store.settings_path, encoding="utf-8") as f:
+        return f.read().splitlines()
+
+
+async def test_time_left():
+    print("Time left's method, saved while the printer is off")
+    async with World() as w:
+        u1(w.fakes[0])
+        pid, _e = await w.add("Martha")
+        c = w.comp(pid)
+        check("a U1: its own method is the default",
+              c.printer.time_default == "snapmaker", c.printer.time_default)
+        await w.post(pid, {"time_left": "snapmaker"})
+        check("...chosen, it is the default's", w.stored(pid)["time_left"]
+              == "")
+        await w.off()
+        # (what the page sends: the method shown, whatever it is)
+        v = (await (await w.client.get(
+            f"/p/{pid}/server/pushraker/config")).json())["result"]
+        shown = v["time_left"] or v["meta"]["time_default"]
+        await w.post(pid, {"name": "One", "time_left": shown})
+        check("off, never chosen: a save chooses nothing",
+              w.stored(pid)["time_left"] == "", w.stored(pid)["time_left"])
+    async with World() as w:
+        u1(w.fakes[0])
+        pid, _e = await w.add("Martha")
+        await w.post(pid, {"time_left": "blend"})
+        _st, b = await w.post(pid, {"how": "export", "parts": [
+            "general", "stock"]}, "backup")
+        await w.off()
+        await w.post(pid, {"name": "Two", "time_left": "blend"})
+        check("off, blend chosen before: still chosen after a save",
+              w.stored(pid)["time_left"] == "blend", conf_lines(w, pid))
+        await w.post(pid, {"how": "reset_now", "sections": ["general"]},
+                     "backup")
+        check("...a reset takes it back to the default",
+              w.stored(pid)["time_left"] == "", w.stored(pid)["time_left"])
+        await w.post(pid, {"how": "apply", "printer": b["printer"],
+                           "parts": ["general"]}, "backup")
+        check("...and a restore brings it back",
+              w.stored(pid)["time_left"] == "blend",
+              w.stored(pid)["time_left"])
+
+
+async def test_camera_restored():
+    print("Restore onto a printer that's off: its cameras")
+    async with World() as w:
+        pid, _e = await w.add("Martha")
+        c = w.comp(pid)
+        env = c._env
+
+        async def cams():
+            e = await env()
+            e.cameras = {"case": {"snapshot": "http://127.0.0.1:9/a",
+                                  "stream": ""},
+                         "nozzle": {"snapshot": "http://127.0.0.1:9/b",
+                                    "stream": ""}}
+            return e
+        c._env = cams
+        await w.post(pid, {"camera": "case", "templates": {
+            "complete": {"camera": "nozzle"}}})
+        _st, b = await w.post(pid, {"how": "export", "parts": [
+            "general", "stock"]}, "backup")
+        restore = {"how": "apply", "printer": b["printer"],
+                   "parts": ["general", "stock"]}
+
+        def now():
+            s = w.stored(pid)
+            return s["camera"], (s["templates"].get("complete")
+                                 or {}).get("camera")
+        check("two cameras chosen", now() == ("case", "nozzle"), now())
+        # On, and without them: another printer's backup
+        c._env = env
+        await w.post(pid, {"camera": "", "camera_none": False, "templates": {
+            "complete": {"camera": ""}}})
+        status, r = await w.post(pid, restore, "backup")
+        check("a printer that doesn't have them: the ones here stay, and "
+              "the console names what wasn't restored", status == 200
+              and not any(now()) and any("case, nozzle" in n
+                                         for n in r["notes"]), (now(), r))
+        status, r = await w.post(pid, dict(restore, parts=["general"]),
+                                 "backup")
+        check("...only the parts restored are said", not any(
+            "nozzle" in n for n in r["notes"]) and any(
+                "case" in n for n in r["notes"]), r)
+        await w.off()
+        status, r = await w.post(pid, restore, "backup")
+        check("off: both are restored", now() == ("case", "nozzle")
+              and not r["notes"], (now(), r))
+
+
+TESTS = [test_name_kept, test_name_sent, test_name_added, test_time_left,
+         test_camera_restored]
 
 if __name__ == "__main__":
     if TestClient is None:

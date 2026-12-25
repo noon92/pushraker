@@ -17122,6 +17122,13 @@ msgctxt "srv.cmp.restore.no_dests"
 msgid "The backup has no destinations: each notification goes where it went here."
 msgstr "ghochmey ngaSbe' velqa': naDev ghochDaj motlhDaq ghoS Hoch ghuHmoHwI'."
 
+#. Restore, a line of the console: the backup chose cameras (their names in {names}) that this printer doesn't have; the camera chosen here stays.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.restore.cameras"
+msgid "Not restored, no such camera on this printer: {names}"
+msgstr "chenmoHwI'vamDaq tu'lu'be': {names}; naDev mIllogh qonwI' lo'taH"
+
 #. An error on the settings pages: a line about what was restored.
 # Machine translated.
 #, fuzzy
