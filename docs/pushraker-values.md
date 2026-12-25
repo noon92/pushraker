@@ -101,6 +101,9 @@ lists what each one has.
 | Spool in MMU ran out | `.extruder`, `.slot.label` `.name`, `.next` |
 | Software updates | `.count`, `.updates` (each: `name`, `text`, `version`, `remote`, `url`) |
 
+- `event.repeat`: in a notification sent again by
+  [Repeat until dealt with](notifications.md#repeat-until-dealt-with):
+  `.number`, `.waiting` (how long), `.last` (yes in the last one).
 - `event.mmu`: the MMU it's about, with `.slot`.
 - `event.card`: yes in the text sent with a
   [status card](destinations.md#status-card).

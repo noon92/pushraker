@@ -313,6 +313,7 @@ class Printer:
         hostlog.PRINTER.set(self.display_name())
         try:
             self.client.start()
+            self.component.remind_restore()
         finally:
             hostlog.PRINTER.set("")
 

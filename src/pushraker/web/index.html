@@ -748,7 +748,7 @@
         .pr-data-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; gap: 10px 12px !important; }
         .pr-col-l, .pr-col-r { display: contents; }
         .pr-ed { order: 1; grid-column: 1 / -1; } .pr-prevwrap { order: 2; grid-column: 1 / -1; } .pr-imgwrap { order: 3; grid-column: 1 / -1; }
-        .pr-topicwrap { order: 4; } .pr-priowrap { order: 5; } .pr-cardwrap { order: 6; } .pr-limitwrap { order: 7; }
+        .pr-topicwrap { order: 4; } .pr-priowrap { order: 5; } .pr-cardwrap { order: 6; } .pr-limitwrap { order: 7; } .pr-remindwrap { order: 8; grid-column: 1 / -1; }
         .pr-data-grid .pr-side { display: none; }
         .pr-objbtn { display: inline-block; }
         .pr-data .pr-buttons { gap: 6px; margin-top: 12px; }
@@ -1772,6 +1772,10 @@
                 <div class="pr-lbl"><span>[[t:edit.limit]]</span> <button type="button" class="nt-i pr-info" data-info="[[t:edit.limit.tip]]" aria-label="[[t:edit.limit.about]]">?</button></div>
                 <select class="nt-input" id="pr-limit"><option value="0">[[t:edit.limit.none]]</option><option value="1">[[t:edit.limit.1]]</option><option value="2">[[t:edit.limit.2]]</option><option value="3">[[t:edit.limit.3]]</option><option value="5">[[t:edit.limit.5]]</option><option value="10">[[t:edit.limit.10]]</option><option value="20">[[t:edit.limit.20]]</option><option value="30">[[t:edit.limit.30]]</option><option value="60">[[t:edit.limit.60]]</option></select>
             </div>
+            <div class="pr-remindwrap" id="pr-remindwrap">
+                <div class="pr-lbl"><span>[[t:edit.remind]]</span> <button type="button" class="nt-i pr-info" data-info="[[t:edit.remind.tip]]" aria-label="[[t:edit.remind.about]]">?</button></div>
+                <select class="nt-input" id="pr-remind"><option value="0">[[t:edit.remind.off]]</option><option value="5">[[t:edit.remind.5]]</option><option value="10">[[t:edit.remind.10]]</option><option value="15">[[t:edit.remind.15]]</option><option value="30">[[t:edit.remind.30]]</option><option value="60">[[t:edit.remind.60]]</option></select>
+            </div>
             </div>
         </div>
         <div class="pr-buttons">
@@ -2706,7 +2710,10 @@ window.Restore = {
     };
     let tplEdits = {};
     let savedTpl = '{}';
-    const TPL_FIELDS = ['title', 'contents', 'image', 'camera', 'remaining', 'card', 'topic', 'limit', 'buttons'];
+    const TPL_FIELDS = ['title', 'contents', 'image', 'camera', 'remaining', 'card', 'topic', 'limit', 'buttons', 'remind'];
+    // Repeat until dealt with: the ones that wait for a person
+    // (settings.REMIND_KEYS)
+    const REMIND_KEYS = ['paused', 'error', 'shutdown'];
     // Custom notifications: the page's copy (_id: this page's, _saved: the
     // name as saved, null for a new one)
     let customs = [];
@@ -4730,12 +4737,16 @@ window.Restore = {
     el('pr-limit').onchange = () => { if (editing) { editing.limit = Number(el('pr-limit').value); touched.add('limit'); } };
     wireTips(el('pr-cardwrap'));
     wireTips(document.querySelector('.pr-limitwrap'));
+    el('pr-remind').onchange = () => { if (editing) { editing.remind = Number(el('pr-remind').value); touched.add('remind'); } };
+    wireTips(el('pr-remindwrap'));
 
     function fillEditor() {
         renderPriority();
         renderCard();
         renderTopic();
         el('pr-limit').value = String(editing.limit || 0);
+        el('pr-remind').value = String(editing.remind || 0);
+        el('pr-remindwrap').style.display = REMIND_KEYS.includes(editing.key) ? '' : 'none';
         nbRender();
         const custom = isCustom(editing.key);
         el('pr-custom').style.display = custom ? '' : 'none';
@@ -5003,7 +5014,7 @@ window.Restore = {
     // (after the page's own filling in, CodeMirror's included)
     let edSnap = null;
     const edState = () => {
-        try { return JSON.stringify([nxNow(), el('pr-topic').value, el('pr-limit').value, el('pr-card').checked, el('pr-cname').value, editing.buttons]); }
+        try { return JSON.stringify([nxNow(), el('pr-topic').value, el('pr-limit').value, el('pr-remind').value, el('pr-card').checked, el('pr-cname').value, editing.buttons]); }
         catch (e) { return ''; }
     };
     ['pointerdown', 'keydown'].forEach(ev => el('pr-data').addEventListener(ev, () => {

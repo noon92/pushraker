@@ -5384,6 +5384,69 @@ msgctxt "edit.limit.60"
 msgid "1 hour"
 msgstr "1 rep"
 
+#. The notification editor: label of a list of times: "Repeat until dealt with [every 5 minutes]". For a pause or an error that waits for a person.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.remind"
+msgid "Repeat until dealt with"
+msgstr "Qapchu'pa' yIjatlhqa'"
+
+#. The tooltip of the ? beside "Repeat until dealt with".
+# Machine translated.
+#, fuzzy
+msgctxt "edit.remind.tip"
+msgid "Sends the notification again, with a new picture, until the print resumes or ends or the error is gone. Stops after 12 times."
+msgstr "QIn ngeHqa' 'ej mIllogh chu' tu'; taghqa'DI' Qu', rInDI', pagh loSDI' Qagh, mev. 12logh ngeHDI', mev."
+
+#. Read out by screen readers: the round ? button beside "Repeat until dealt with".
+# Machine translated.
+#, fuzzy
+msgctxt "edit.remind.about"
+msgid "About"
+msgstr "De'"
+
+#. The notification editor, in the list after "Repeat until dealt with": the notification is sent once.
+# Machine translated.
+#, fuzzy
+msgctxt "edit.remind.off"
+msgid "Off"
+msgstr "chu'be'"
+
+#. The notification editor, in the list after "Repeat until dealt with".
+# Machine translated.
+#, fuzzy
+msgctxt "edit.remind.5"
+msgid "every 5 minutes"
+msgstr "Hoch 5 tup"
+
+#. The notification editor, in the list after "Repeat until dealt with".
+# Machine translated.
+#, fuzzy
+msgctxt "edit.remind.10"
+msgid "every 10 minutes"
+msgstr "Hoch 10 tup"
+
+#. The notification editor, in the list after "Repeat until dealt with".
+# Machine translated.
+#, fuzzy
+msgctxt "edit.remind.15"
+msgid "every 15 minutes"
+msgstr "Hoch 15 tup"
+
+#. The notification editor, in the list after "Repeat until dealt with".
+# Machine translated.
+#, fuzzy
+msgctxt "edit.remind.30"
+msgid "every 30 minutes"
+msgstr "Hoch 30 tup"
+
+#. The notification editor, in the list after "Repeat until dealt with".
+# Machine translated.
+#, fuzzy
+msgctxt "edit.remind.60"
+msgid "every hour"
+msgstr "Hoch rep"
+
 #. The notification editor, in red above its buttons, when this notification isn't sent anywhere.
 # Machine translated.
 #, fuzzy
@@ -16485,6 +16548,13 @@ msgctxt "srv.set.tpl.no_limit"
 msgid "{notification}: no such limit"
 msgstr "{notification}: 'aqroSvetlh tu'lu'be'"
 
+#. Shown when settings can't be saved (settings pages): {notification} is the notification's name; the setting is "Repeat until dealt with".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.tpl.no_remind"
+msgid "{notification}: no such time to repeat it after"
+msgstr "{notification}: poHvetlh tu'lu'be'"
+
 #. Shown when settings can't be saved (settings pages): {notification} is the notification's name.
 # Machine translated.
 #, fuzzy
@@ -18962,6 +19032,41 @@ msgstr "turwI' tu'lu'be'"
 msgctxt "srv.cmp.cause.old"
 msgid "too old"
 msgstr "tlhoy ngo'"
+
+#. Why a notification wasn't sent, in a few words (in brackets, or after a colon): it was a repeat about a pause or an error, and somebody took care of that before it could be sent.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.cause.dealt_with"
+msgid "dealt with meanwhile"
+msgstr "rInpu' Qu'vam"
+
+#. The last line of a notification that is repeated until somebody takes care of the printer. {time} is how long it has waited (25m, 1h 05m): the print is paused.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.remind.paused"
+msgid "⏳ Paused for {time}."
+msgstr "⏳ yevtaH: {time}."
+
+#. The last line of a notification that is repeated until somebody takes care of the printer. {time} is how long it has waited (25m, 1h 05m): an error is still there.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.remind.error"
+msgid "⏳ Not dealt with for {time}."
+msgstr "⏳ QaghtaH: {time}."
+
+#. The last line of a notification that is repeated until somebody takes care of the printer. {time} is how long it has waited (25m, 1h 05m): Klipper, the printer's firmware, is stopped.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.remind.shutdown"
+msgid "⏳ Shut down for {time}."
+msgstr "⏳ mevtaH: {time}."
+
+#. Follows "Paused for 1h 00m." (or an error's line) in the last repeat of a notification: it won't be repeated any more.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.remind.last"
+msgid "This is the last reminder."
+msgstr "QInvam 'oH Qav'e'."
 
 #. Why a notification wasn't sent, in a few words (in brackets, or after a colon): by the server.
 # Machine translated.
