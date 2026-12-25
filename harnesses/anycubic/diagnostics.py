@@ -47,8 +47,9 @@ from pushraker.scrub import literals_from, scrub_text
 from . import protocol as ap
 
 RECORD = 60.            # seconds of live messages
-PORTS = ((18910, "says what it is"), (9883, "MQTT"), (18088, "camera"),
-         (7125, "Moonraker (Rinkhals)"), (80, "web page"))
+# (not its MQTT broker's or its camera's: each can take one program at a
+# time. state.json says how the connection went)
+PORTS = ((18910, "says what it is"), (7125, "Moonraker (Rinkhals)"), (80, "web page"))
 
 
 def _ports(host: str) -> str:

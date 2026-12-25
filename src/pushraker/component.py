@@ -15802,8 +15802,9 @@ class PushNotifications:
         try:
             known = [c.get("snapshot", "") for c in
                      (await self._env()).cameras.values()]
-            found = await self.eventloop.run_in_thread(
-                FIND_CAMERAS, known) if self._on_printer else \
+            found = {} if not self.printer.finds_cameras else \
+                await self.eventloop.run_in_thread(
+                    FIND_CAMERAS, known) if self._on_printer else \
                 await self.eventloop.run_in_thread(
                     functools.partial(FIND_CAMERAS, known, host=self._host))
         except Exception as e:
@@ -15841,10 +15842,12 @@ class PushNotifications:
             if m:
                 skip.add(int(m.group(1)))
         try:
+            ports = self.printer.web_ports
+            more = {} if ports is None else {"ports": ports}
+            if not self._on_printer:
+                more["host"] = self._host
             self._web_pages = await self.eventloop.run_in_thread(
-                FIND_WEB_PAGES, sorted(skip)) if self._on_printer else \
-                await self.eventloop.run_in_thread(functools.partial(
-                    FIND_WEB_PAGES, sorted(skip), host=self._host))
+                functools.partial(FIND_WEB_PAGES, sorted(skip), **more))
         except Exception as e:
             logging.warning("[pushraker] web page discovery: %s",
                             i18n.in_english(e))

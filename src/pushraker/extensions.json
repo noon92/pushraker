@@ -5,15 +5,15 @@
    "connector": "anycubic",
    "description": "Anycubic Kobra printers with LAN mode turned on, over their local network API (MQTT, camera): the connector the Anycubic printer harnesses run on. Experimental.",
    "files": {
-    "NOTICE.md": "dd3eb479df49e850ea3aa656a0ca81cd7af6a701d682fd7cea804ea543e0810d",
+    "NOTICE.md": "8829a4ffb8028dbe8a355554847e07e1eaa9b5c188a291e679da588a9466d068",
     "__init__.py": "b0ac1d3c9cb41020076ec17e2534b39f73c090ee4d3e3ef50066b6aeab46cbec",
     "aes.py": "5b8d8b0c0eb4312e66e55bf61928e7b6faa13c376c5d3fec10e35b1994c04672",
     "camera.py": "29e6dbbf43a9af3a2350cadb436925c041d4c81f7667e7f75fc3ed62e633956c",
     "client.py": "8b97548c9659608847053e5dc7120810d584524382adadb6cf163c5c6e8292ee",
-    "diagnostics.py": "d1ff474b882cd58d9272aa6aae3aa362ce5e693bb8eca806fe5f9424b7b3489a",
-    "harness.json": "63e5173619ddaf7ff937357899f85a748d85ce1b0de1cd13478f6014878a2f39",
+    "diagnostics.py": "37947f0311f75a67d020971474acfc5f3bb65b4fadbe797ac426a17e04d04825",
+    "harness.json": "21f127c5721ecc4fee58cd960a2cb7eb1f8bd61386bc3b42931467df12232350",
     "moonraker.py": "35a9eee26cb0326ef34831b6daefa568ee1358f79f638ec38c329c96e9308384",
-    "printer.py": "f640974b363b51077702101badce8f6bef6ccc5269cb05706226f0f8e2d0e714",
+    "printer.py": "756ddffe22e1322fc756098432a89e6b83433e13367bfc58e225682b86aebf5a",
     "protocol.py": "4ea4a35b61b72c379069c2e8cd5b4cedfe10a7fbbf385c8a3122343a5e0ac6c5",
     "words.py": "b1fad2a7402abe9692c8c74da6d9141f1de75d328c2824fdf3b5b45c7ad4a23f"
    },
@@ -21,14 +21,14 @@
    "kind": "harness",
    "name": "Anycubic",
    "rows": [],
-   "size": 112185,
+   "size": 112655,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.0.1"
+   "version": "1.0.2"
   },
   {
    "connector": "anycubic",

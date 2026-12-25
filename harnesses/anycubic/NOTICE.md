@@ -56,4 +56,6 @@ Kobra X the printer turns its camera light on for that (link). The camera
 sends to one program at a time (link, a Kobra 4 and X); which one gets it
 when a second one asks, no source says.
 `video/startCapture`, which the Kobra 3 and S1 need before their camera
-sends anything, isn't sent.
+sends anything, isn't sent. Pushraker's search for camera servers and web
+pages, which it does on other printers, is off. A diagnostics download also
+looks whether ports 18910, 7125 and 80 are open, and sends nothing there.
