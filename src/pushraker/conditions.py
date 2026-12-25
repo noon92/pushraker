@@ -24,7 +24,7 @@ printer, a print or a notification that is really sent goes by.
 import datetime
 import math
 import re
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import jinja2
 from jinja2 import nodes
@@ -57,9 +57,23 @@ SAME = {
     ("job", "extruders"): ("job", "extruders", "names"),
     ("extruders",): ("extruders", "names"),
 }
-# Not the user's to set: Pushraker's own mark that a destination gets the
-# status card (each destination's, when it is sent)
-LEFT_OUT = {("event", "card")}
+# Not listed: Pushraker's own mark that a destination gets the status card
+# (each destination's, when it is sent), and what is the same every time:
+# the notification's name, the printer's (all of machine.* but whether it
+# answers), web addresses, Pushraker's settings
+LEFT_OUT = {("event", "card"), ("event", "name"), ("event", "url"),
+            ("obico", "url"), ("obico", "printer")}
+_SETTINGS = frozenset(("enabled", "push", "email", "priority", "image",
+                       "camera", "version", "evaluate", "when"))
+
+
+def _same_every_time(path: Path) -> bool:
+    if path in LEFT_OUT or path[0] == "machine" and \
+            path[1:2] != ("connected",):
+        return True
+    return path[0] == "pushraker" and (
+        path[1] in _SETTINGS or len(path) > 2 and path[2] in _SETTINGS
+        and path[-1] != "state")
 
 # What a value can be, where only some are possible (else: what the
 # template compares it with, as suggestions)
@@ -371,8 +385,10 @@ class _Reader:
 
 def _own(path: Path) -> Optional[Path]:
     """A path as it is listed; None: it isn't."""
-    if path in LEFT_OUT or len(path) < 2 and path not in SAME:
+    if len(path) < 2 and path not in SAME:
         return None                     # (a whole family: printer, event)
+    if len(path) > 1 and _same_every_time(path):
+        return None
     if path[:2] == ("event", "time"):
         return ("event", "time")
     if path[:2] == ("job", "filaments") and path[2:3] == (ITEM,) and \
@@ -547,11 +563,7 @@ def rows(found: Sequence[Found], context: Dict[str, Any],
                                else [value]) if isinstance(v, (int, float))]
         out.append(Row(path, kind, many, value, options, bool(numbers) and
                        all(isinstance(v, int) for v in numbers)))
-    # The printer's name and Pushraker's own settings: in nearly every
-    # text, and seldom what somebody wants to try
-    last = ("machine", "pushraker")
-    return ([r for r in out if r.path[0] not in last]
-            + [r for r in out if r.path[0] in last])[:MOST]
+    return out[:MOST]
 
 
 # ---- as text, there and back -----------------------------------------------
@@ -929,8 +941,6 @@ def label(path: Path) -> str:
         return i18n.t("srv.conditions.time")
     if path == ("job", "state"):
         return i18n.t("srv.conditions.state")
-    if path[0] == "machine" and path[1:] == ("name",):
-        return i18n.t("srv.conditions.printer")
     words: List[str] = []
     for p in path[1:]:
         if p == ITEM:
@@ -944,6 +954,9 @@ def label(path: Path) -> str:
         words.insert(0, "pushraker")
     if path[1:] == ("time", "eta"):
         del words[0]
+    if path[1:3] in (("pauses", "next"), ("queue", "next")):
+        # (next pause: ETA)
+        words[:2] = ["next", path[1][:5] + ":"]
     if path[:2] == ("extruders", "current"):
         words[0:1] = ["toolhead"]
     said_ = " ".join({"eta": "ETA", "mmu": "MMU", "id": "ID",
@@ -952,11 +965,13 @@ def label(path: Path) -> str:
 
 
 def listed(before: Sequence[Row], what: Values, now: Dict[str, Any],
-           toolheads: Sequence[Tuple[str, str]] = ()
+           toolheads: Sequence[Tuple[str, str]] = (),
+           about: Callable[[str], str] = lambda path: ""
            ) -> List[Dict[str, Any]]:
     """The rows for the page: each value, as it is and as it is in the
     preview. now: the context of the preview's render. toolheads: each
-    one's name in Klipper, and as the printer's owner knows it."""
+    one's name in Klipper, and as the printer's owner knows it. about:
+    what a value is, for its ?."""
     out = []
     for r in before:
         name = r.path[-1]
@@ -964,7 +979,7 @@ def listed(before: Sequence[Row], what: Values, now: Dict[str, Any],
         if name in ("material", "materials"):
             options += [m for m in MATERIALS if m not in options]
         row: Dict[str, Any] = {
-            "id": r.id, "name": label(r.path), "kind": r.kind,
+            "id": r.id, "name": label(r.path), "about": about(r.id), "kind": r.kind,
             "many": r.many, "actual": said(r, r.value),
             "value": said(r, read(now.get(r.path[0]), r.path[1:])),
             "changed": r.path in what.set
@@ -984,6 +999,22 @@ def listed(before: Sequence[Row], what: Values, now: Dict[str, Any],
             row["error"] = what.errors[r.id]
         out.append(row)
     return out
+
+
+def used(given_: Dict[str, Any], texts: Sequence[str]) -> Dict[str, Any]:
+    """The values set that the texts still use (all of them where a text
+    can't be read: nothing is lost by a mistake in it)."""
+    if not given_:
+        return {}
+    for text in texts:
+        try:
+            jj.compile_template(text or "")
+        except jj.TemplateError:
+            return dict(given_)
+    paths = [f.path for f in values(texts)]
+    ids = {text_of(p) for p in paths} | {
+        text_of(p[:-1]) for p in paths if p[-1] == ITEM}
+    return {k: v for k, v in given_.items() if k in ids}
 
 
 def given(value: Any) -> Dict[str, Optional[str]]:
