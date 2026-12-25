@@ -8054,12 +8054,12 @@ msgctxt "backup.js2.go.send"
 msgid "Send"
 msgstr "yIngeH"
 
-#. The Backup window: what a backup never holds.
+#. The Backup window: what a backup never holds, and that the addresses of the user's own buttons are in it exactly as typed (one can hold a password).
 # Machine translated.
 #, fuzzy
 msgctxt "backup.js2.never"
-msgid "Not included: tokens, passwords and webhook URLs."
-msgstr "luchellu'be': ngoqmey, pegh mu'mey, webhook Daqmey je."
+msgid "Not included: tokens, passwords and webhook URLs. Button addresses are included as typed."
+msgstr "luchellu'be': ngoqmey, pegh mu'mey, webhook Daqmey je. leQ Daqmey luchellu', ghItlhlu'pu'bogh Dochmey rur."
 
 #. The Backup window, after that, when Destinations isn't ticked.
 # Machine translated.
@@ -16874,8 +16874,8 @@ msgstr "💾 Pushraker SeHlaw velqa'"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.cmp.backup.body"
-msgid "Pushraker settings backup. Not included: tokens, passwords, webhook URLs."
-msgstr "Pushraker SeHlaw velqa'. luchellu'be': ngoqmey, pegh mu'mey, webhook Daqmey je."
+msgid "Pushraker settings backup. Not included: tokens, passwords, webhook URLs. Button addresses are included as typed."
+msgstr "Pushraker SeHlaw velqa'. luchellu'be': ngoqmey, pegh mu'mey, webhook Daqmey je. leQ Daqmey luchellu', ghItlhlu'pu'bogh Dochmey rur."
 
 #. An error on the settings pages.
 # Machine translated.

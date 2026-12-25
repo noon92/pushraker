@@ -360,12 +360,13 @@ hold:
 Then choose **Download**, **Send by push** or **Send by email**.
 
 Three things are never in a backup: the notification history itself, the
-macros on a printer, and secrets.
+macros on a printer, and the secrets of your destinations.
 
-⚠️ Tokens, passwords and webhook addresses are never written to a
-backup. A topic on the public ntfy.sh server is written to it, and on
-that server the topic is all anyone needs to read your notifications, so
-treat a backup that holds one with care.
+⚠️ A destination's tokens, passwords and webhook address are never
+written to a backup. The addresses of your own buttons are included as
+typed, with any password in them. A topic on the public ntfy.sh server
+is written to it, and on that server the topic is all anyone needs to
+read your notifications. Treat a backup that holds either with care.
 
 If you leave **Destinations** out, the backup holds nothing about
 destinations at all: not which destinations each notification goes to,
