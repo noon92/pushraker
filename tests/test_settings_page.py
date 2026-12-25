@@ -2020,8 +2020,10 @@ def test_mac_findings(p):
         pg.fill("#gd-table input[data-chan-dest]", "alphas")
         save()
         got = lines()
+        # (both printers now: a new destination starts with each one's
+        # default notifications; an empty line sets the printers apart)
         check("an unfinished destination: saved as it is, every line green",
-              got and all(c == "ok" for c, _t in got), got)
+              got and all(c == "ok" for c, t in got if t), got)
         check("...and said above the buttons, with the link to it",
               "check configuration" in pg.inner_text("#pr-dest-bad"),
               pg.inner_text("#pr-dest-bad"))
