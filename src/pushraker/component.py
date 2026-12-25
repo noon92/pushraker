@@ -5942,6 +5942,24 @@ class PushNotifications:
         """A title is one line: a template's line breaks become spaces."""
         return " ".join(t.strip() for t in title.splitlines() if t.strip())
 
+    @staticmethod
+    def _set_zone(tv: Dict[str, Any], cv: Dict[str, Any]
+                  ) -> Optional[datetime.tzinfo]:
+        """{% set timezone = "Europe/Warsaw" %} in a title or contents
+        (what each set): both are rendered again, with the times in that
+        time zone. None: not set, or there is no such one."""
+        zone = str(cv.get("timezone", tv.get("timezone", "")) or "").strip()
+        if not zone:
+            return None
+        if cfgmod.RX_TIMEZONE.fullmatch(zone):
+            try:
+                from zoneinfo import ZoneInfo
+                return ZoneInfo(zone)
+            except Exception:
+                pass
+        logging.info("[pushraker] no such time zone: %r", zone)
+        return None
+
     async def _render_pair(self, title: str, contents: str,
                            ctx: Dict[str, Any]
                            ) -> Tuple[str, str, Dict[str, str]]:
@@ -5950,22 +5968,10 @@ class PushNotifications:
         the row's)."""
         t, tv = await self._render_vars(title, ctx)
         c, cv = await self._render_vars(contents, ctx)
-        # {% set timezone = "Europe/Warsaw" %}: rendered again, with the
-        # ETAs in that time zone
-        zone = str(cv.get("timezone", tv.get("timezone", "")) or "").strip()
-        if zone:
-            tz = None
-            if cfgmod.RX_TIMEZONE.fullmatch(zone):
-                try:
-                    from zoneinfo import ZoneInfo
-                    tz = ZoneInfo(zone)
-                except Exception:
-                    tz = None
-            if tz is None:
-                logging.info("[pushraker] no such time zone: %r", zone)
-            else:
-                t, tv = await self._render_vars(title, ctx, tz)
-                c, cv = await self._render_vars(contents, ctx, tz)
+        tz = self._set_zone(tv, cv)
+        if tz is not None:
+            t, tv = await self._render_vars(title, ctx, tz)
+            c, cv = await self._render_vars(contents, ctx, tz)
         sets: Dict[str, str] = {}
         for name, allowed in (("priority", PRIORITY_NAMES),
                               ("image", tuple(IMAGE_SET))):
@@ -7142,9 +7148,19 @@ class PushNotifications:
         # What the template set its buttons to, for the preview's (""
         # nothing): by name, as the page may have buttons not saved yet
         btns = out["buttons"] = [""] * cfgmod.BUTTON_SLOTS
+        # As it is sent (_render_pair): first what each sets, then again in
+        # the time zone set, if one is
+        zones: Dict[str, Dict[str, Any]] = {"title": {}, "text": {}}
+        for field, text in (("title", title), ("text", contents)):
+            if "timezone" in text:
+                try:
+                    zones[field] = (await self._render_vars(text, ctx))[1]
+                except jj.TemplateError:
+                    pass            # (said below)
+        tz = self._set_zone(zones["title"], zones["text"])
         for field, text in (("title", title), ("text", contents)):
             try:
-                out[field], got = await self._render_vars(text, ctx)
+                out[field], got = await self._render_vars(text, ctx, tz)
                 for i, name in enumerate(SET_BUTTONS):
                     if name in got:
                         btns[i] = str(got[name]).strip()[:64]
