@@ -320,6 +320,9 @@ pushraker's settings, and what each notification sent since pushraker started.
 
 | Value | Kind | Example | About |
 |---|---|---|---|
+| `pushraker.do_not_disturb` |  |  |  |
+| `pushraker.do_not_disturb.active` |  |  | yes / no Do not disturb applies now to this printer, for at least one destination. |
+| `pushraker.do_not_disturb.destinations` |  |  | their names The destinations that Do not disturb applies to now, for this printer's notifications. For example: {% if "Phone" in pushraker.do_not_disturb.destinations %} |
 | `pushraker.email` |  |  |  |
 | `pushraker.email.enabled` |  |  | yes / no |
 | `pushraker.email.to` |  |  | addresses |

@@ -170,6 +170,16 @@ Each notification by its name: `pushraker.complete`,
 And: `pushraker.enabled`, `pushraker.version`, `pushraker.started`,
 `pushraker.push.enabled`, `pushraker.email.enabled`, `pushraker.last`.
 
+[Do not disturb](guide.md#do-not-disturb), at this moment:
+
+| Name | Value |
+|---|---|
+| `pushraker.do_not_disturb.active` | Yes while a set of times applies to this printer, for at least one destination |
+| `pushraker.do_not_disturb.destinations` | The names of the destinations that such times apply to, also when they only lower the priority. A list, to test with `in`: `"Phone" in pushraker.do_not_disturb.destinations` |
+
+In a System notification (such as **Pushraker errors**), both go by the
+times that apply to Pushraker's own notifications.
+
 ⚠️ What was sent is forgotten when Moonraker restarts.
 
 ## machine

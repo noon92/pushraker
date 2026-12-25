@@ -119,6 +119,23 @@ the file:
 | `skip` | Destinations to leave out, by name: `["ntfy 2"]` |
 | `send` | `false` stops the notification from being sent. For example: `{% if "ASA" not in job.filaments.materials %}{% set send = false %}{% endif %}` |
 
+**Another destination while one is quiet.** This example sends the
+notification to a destination named `Phone`, and to one named `Email`
+instead while [Do not disturb](guide.md#do-not-disturb) applies to `Phone`:
+
+```jinja
+{% if "Phone" in pushraker.do_not_disturb.destinations %}
+{% set destinations = ["Email"] %}
+{% else %}
+{% set destinations = ["Phone"] %}
+{% endif %}
+```
+
+Tick both destinations for the notification, in the **Send to** column: a
+template chooses among the ticked destinations, and can't add one that
+isn't ticked. Do not disturb still applies to the destination that the
+template chooses.
+
 **At most one every**, in the editor, limits how often a notification is
 sent. A notification that would be sent again within the time you
 choose is dropped. The time can be from 1 minute to 1 hour. There is no

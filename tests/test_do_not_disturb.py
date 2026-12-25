@@ -15,6 +15,7 @@ Test always goes through. On test_pushraker.py's stand-in Moonraker.
 
 import asyncio
 import datetime
+import json
 import os
 import shutil
 import sys
@@ -571,6 +572,93 @@ async def test_own():
     await c._send("paused", "T", "x")
     check("standalone: by the printer's id, and only its destination",
           sorted(e["channel"] for e in log) == ["B", "Mail"], log)
+
+
+async def test_values():
+    print("Do not disturb: in a template and a condition")
+    tp.reset_world()
+    log = []
+    night, noon = at(2026, 12, 25, 23), at(2026, 12, 25, 12)
+    server, c = quiet_component({}, ("paused", "pushraker_error",
+                                     "custom_hot"), log, night)
+    both = ("{{ pushraker.do_not_disturb.active }}|"
+            "{{ pushraker.do_not_disturb.destinations|join(',') }}|"
+            "{{ 'A' in pushraker.do_not_disturb.destinations }}")
+
+    async def r(text, **event):
+        return pn.jj.render(text, await c._template_context(
+            [text], False, event))
+    check("no times: no, nobody", await r(both) == "no||no", await r(both))
+    c.settings["do_not_disturb"] = [
+        "daily 22:00-07:00 lower to=a on=printer",
+        "daily 22:00-07:00 off to=b+mail on=@pushraker",
+        "daily 11:00-13:00 off to=b on=*"]
+    check("a printer's: its own times, only a lower priority too",
+          await r(both) == "yes|A|yes", await r(both))
+    check("a System notification: Pushraker's", await r(
+        both, _key="pushraker_error") == "yes|B,Mail|no",
+        await r(both, _key="pushraker_error"))
+    c._dnd_at = lambda event: noon
+    check("at noon", await r(both) == "yes|B|no", await r(both))
+    c._dnd_at = lambda event: at(2026, 12, 25, 15)
+    check("in the afternoon: no", await r(both) == "no||no", await r(both))
+    del c._dnd_at
+    # (the moment it is about, in the printer's time zone, as for sending)
+    c.tz = datetime.timezone(datetime.timedelta(hours=9))
+    moment = datetime.datetime(2026, 12, 25, 14, tzinfo=datetime.timezone.utc)
+    check("by the printer's time zone, at the notification's moment",
+          await r(both, _at=moment.timestamp()) == "yes|A|yes")
+    c.settings["custom"] = [dict(
+        st.CUSTOM_DEFAULT, name="hot",
+        when='not pushraker.do_not_disturb.active')]
+    c._dnd_at = lambda event: night
+    text = "{{ (not pushraker.do_not_disturb.active)|string }}"
+    quiet = await r(text)
+    c._dnd_at = lambda event: at(2026, 12, 25, 15)
+    check("in a condition: true once it is over",
+          (quiet, await r(text)) == ("False", "True"), quiet)
+
+    # The editor's preview, and what its Objects list offers
+    c._dnd_at = lambda event: night
+    seen = [(await c._ep_preview(Request("POST", {
+        "key": k, "title": "T", "contents": both})))["text"]
+        for k in ("paused", "pushraker_error")]
+    check("the preview: as it is now, for each notification",
+          seen == ["yes|A|yes", "yes|B,Mail|no"], seen)
+    tree = json.dumps(c._pushraker_tree())
+    check("in the Objects list, both", all(
+        f'"pushraker.do_not_disturb.{x}"' in tree
+        for x in ("active", "destinations")))
+
+    # The documentation's example, word for word
+    with open(os.path.join(HERE, "..", "docs", "templates.md"),
+              encoding="utf-8") as f:
+        example = f.read().split(
+            "**Another destination while one is quiet.**")[1].split(
+                "```jinja\n")[1].split("```")[0]
+    c.settings["templates"]["paused"] = {
+        "title": "T", "contents": example.replace("Phone", "A").replace(
+            "Email", "Mail") + "text"}
+    c.settings["do_not_disturb"] = ["daily 22:00-07:00 lower to=a"]
+
+    async def goes(when, ticked="AB"):
+        row = [d for d in rows if d.name[0] in ticked]
+        c.rows["paused"] = ("none", row)
+        c._dnd_at = lambda event: when
+        log.clear()
+        await c._send("paused", "Paused", "x")
+        return sorted(e["channel"] for e in log), [e["body"] for e in log]
+    rows = c.rows["paused"][1]
+    got = [await goes(w, t) for w in (night, noon) for t in ("AM", "ABM")]
+    check("the example in docs/templates.md: Mail while A is quiet, else A, "
+          "with others ticked or not", [x for x, _ in got]
+          == [["Mail"], ["Mail"], ["A"], ["A"]]
+          and all("text" in b[0] and "{%" not in b[0] for _, b in got),
+          [x for x, _ in got])
+    check("...one that isn't ticked is never sent to",
+          (await goes(night, "A"))[0] == [])
+    c.settings["do_not_disturb"] = ["daily 22:00-07:00 off"]
+    check("...nor one that is quiet itself", (await goes(night))[0] == [])
 
 
 async def test_limit():
