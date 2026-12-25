@@ -163,6 +163,9 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
           {"fault": "{{ event.fault.text }}"},
           "{% if event.after_fault %}After: {% endif %}"
           "{{ event.fault.text }}"),
+         ("[[srv.tpl.complete.used]]", {"grams": "{{ event.filament_grams }}"}),
+         ("[[srv.tpl.complete.used_each]]",
+          {"filament": "{{ f.label }}", "grams": "{{ f.grams|round|int }}"}),
          _ended("srv.tpl.cancelled.ended_ago", "srv.tpl.cancelled.ended")]),
     "chamber_fault": (
         [("[[srv.tpl.chamber_fault.title]]", dict(
@@ -238,6 +241,9 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
          _left("srv.tpl.complete.left_eta", "srv.tpl.complete.left"),
          ("[[srv.tpl.complete.time]]",
           {"time": "{{ job.time.elapsed }}"}),
+         ("[[srv.tpl.complete.used]]", {"grams": "{{ event.filament_grams }}"}),
+         ("[[srv.tpl.complete.used_each]]",
+          {"filament": "{{ f.label }}", "grams": "{{ f.grams|round|int }}"}),
          ("{{ job.objects.excluded|plural([[n:srv.tpl.complete.excluded]])"
           " }}", {},
           '{{ job.objects.excluded|plural("1 object", "objects") }} '
@@ -409,6 +415,15 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
         [_left("srv.tpl.layer_started.left_eta",
                "srv.tpl.layer_started.left")]),
     "macro": ([], []),
+    "mmu_humid": (
+        [("{% if event.humidity %}[[srv.tpl.mmu_humid.title]]"
+          "{% else %}[[srv.tpl.mmu_humid.title_level]]{% endif %}",
+          dict(_NAME, unit="{{ event.unit }}", level="{{ event.level }}",
+               humidity="{{ event.humidity|round|int }}"),
+          "💧 {{ machine.name }} {{ event.unit }} humidity "
+          "{% if event.humidity %}{{ event.humidity|round|int }} %"
+          "{% else %}level {{ event.level }}{% endif %}")],
+        [("[[srv.tpl.mmu_humid.text]]", {})]),
     "mmu_change": (
         [("{% if event.kind == \"started\" %}[[srv.tpl.mmu_change.title]]"
           "{% else %}[[srv.tpl.mmu_change.title_done]]{% endif %}",

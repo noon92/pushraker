@@ -1508,6 +1508,10 @@ class BambuClient:
         chamber = bp.chamber_temp(r)
         if chamber is not None:
             out[bp.CHAMBER_OBJECT] = {"temperature": chamber}
+        # How damp it is in each AMS that measures it
+        damp = ams_spools.humidity(r, self.family.startswith("a"))
+        if damp:
+            out["ams_humidity"] = {"units": damp}
         # The spool on the printer's own holder, with or without an AMS
         vt = r.get("vt_tray")
         if isinstance(vt, dict) and vt:

@@ -80,6 +80,9 @@ def bambu_state(ams):
         "bambu": {"gcode_state": "IDLE", "home_flag": 0x480, "ams": {
             "ams": [{"id": "0", "info": "1001", "tray": [tray]}]
             if ams else [], "tray_now": "255"}},
+        **({"ams_humidity": {"units": [{
+            "id": "0", "percent": None, "level": "B", "drying": False}]}}
+           if ams else {}),
         "print_stats": T.ps("standby")})
 
 

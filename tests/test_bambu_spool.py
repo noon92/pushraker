@@ -413,6 +413,110 @@ async def test_page():
           c.env.spool_notes == {} and not c.env.own_spools)
 
 
+def test_humidity():
+    print("How damp it is in an AMS")
+
+    def of(lite=False, **u):
+        return [(x["percent"], x["level"], x["drying"]) for x in sp.humidity(
+            {"ams": {"ams": [dict({"id": "0"}, **u)]}}, lite)]
+    check("5 is A, the driest; 1 is E, the dampest",
+          [of(info="1001", humidity=str(n))[0][1] for n in range(1, 6)]
+          == ["E", "D", "C", "B", "A"])
+    check("the percentage where it says one",
+          of(info="1003", humidity="4", humidity_raw="30") ==
+          [(30, "B", False)])
+    check("...0 is no reading, and neither is a level of 0",
+          of(info="1001", humidity="2", humidity_raw="0") ==
+          [(None, "D", False)] and not of(info="1001", humidity="0"))
+    check("drying", of(info="1003", humidity_raw="60", humidity="2",
+                       dry_time=300)[0][2])
+    check("an AMS Lite measures nothing, whatever it says",
+          not of(info="1002", humidity="5") and not of(True, humidity="1")
+          and of(True, info="1003", humidity_raw="20"))
+    for name in ("cube", "calibration", "calibration-2"):
+        with open(os.path.join(FIX, f"bambu-a1mini-{name}.jsonl")) as f:
+            said = [json.loads(x)["msg"].get("print") or {} for x in f]
+        check(f"...as an A1 mini sent it ({name})", any(
+            (m.get("ams") or {}).get("ams") for m in said) and not any(
+                sp.humidity(m, True) for m in said))
+
+
+def damp_units(*units):
+    """(the AMS, its humidity object) of units (percent, level, drying)."""
+    raw = [dict({"id": str(i), "info": "1003" if p else "1001", "tray": [],
+                 "humidity": str(n), "dry_time": 90 if dry else 0},
+                **({"humidity_raw": str(p)} if p else {}))
+           for i, (p, n, dry) in enumerate(units)]
+    return {"ams": raw, "tray_now": "255"}
+
+
+async def test_humidity_sent():
+    print("AMS humidity high")
+    hold, pn.dryers.HUMID_HOLD = pn.dryers.HUMID_HOLD, .15
+
+    async def run_through(*readings, wait=.35, limit=40.):
+        """What is sent when each of the readings has come."""
+        tp.reset_world()
+        del tp.STATE["print_task_config"]
+        log = []
+
+        def objects(units):
+            a = damp_units(*units)
+            damp = sp.humidity({"ams": a}, False)
+            return {"bambu": state(a), "ams_humidity": {"units": damp}}
+        tp.STATE.update(objects(readings[0]),
+                        **{"bambu_model p1s": {"name": "Bambu Lab P1S"}})
+        server, c = tp.make({}, {"mmu_humid": [
+            ("ntfy", tp.FakeService(log, "ntfy"), False)]})
+        c.mmu_humidity = limit
+        await server.handlers["server:klippy_ready"]()
+        out = []
+        for units in readings[1:]:
+            before = len(log)
+            tp.STATE.update(objects(units))
+            await c._on_status_update(objects(units), 0.)
+            await asyncio.sleep(wait)
+            out.append(sent(log)[before:])
+        available = "mmu_humid" not in c.printer.rows_unavailable
+        await end(c)
+        return out, available
+    text = "Replace the desiccant, or dry it."
+    out, there = await run_through(
+        [(30, 4, 0), (30, 4, 0)], [(45, 3, 0), (30, 4, 0)],
+        [(52, 3, 0), (30, 4, 0)], [(37, 4, 0), (30, 4, 0)],
+        [(41, 3, 0), (30, 4, 0)], [(34, 4, 0), (30, 4, 0)],
+        [(41, 3, 0), (30, 4, 0)])
+    check("once at the limit, with the AMS and the percentage",
+          out[0] == [("💧 U1 AMS 1 humidity 45 %", text)] and not out[1], out)
+    check("...again only after it was well below", not out[2] and not out[3]
+          and out[5] == [("💧 U1 AMS 1 humidity 41 %", text)], out)
+    check("the notification is offered", there)
+    out, _ = await run_through([(0, 4, 0)], [(0, 3, 0)], [(0, 2, 0)],
+                               [(0, 3, 0)], [(0, 1, 0)], [(0, 4, 0)],
+                               [(0, 1, 0)])
+    check("without a percentage: at D, again after B",
+          out == [[], [("💧 U1 AMS humidity level D", text)], [], [], [],
+                  [("💧 U1 AMS humidity level E", text)]], out)
+    out, _ = await run_through([(30, 4, 0)], [(60, 2, 1)], [(60, 2, 0)])
+    check("not while it dries, after it if it's still damp", not out[0]
+          and out[1] == [("💧 U1 AMS humidity 60 %", text)], out)
+    out, _ = await run_through([(60, 2, 0)], [(61, 2, 0)])
+    check("damp already when Pushraker starts: nothing", out == [[]], out)
+    out, _ = await run_through([(30, 4, 0)], [(45, 3, 0)],
+                               limit=50.)
+    check("the limit is the setting's", out == [[]], out)
+    out, _ = await run_through([(30, 4, 0)], [(88, 1, 0)], [(30, 4, 0)],
+                               wait=.03)
+    check("one wrong reading: nothing", out == [[], []], out)
+    pn.dryers.HUMID_HOLD = hold
+    lite = pn.printers.detect(["bambu", "bambu_model a1_mini"])
+    check("an A1 with an AMS Lite isn't offered it",
+          "mmu_humid" in lite.rows_unavailable)
+    for objs in (["print_stats", "extruder"], ["mmu", "extruder"]):
+        check("...nor is a Klipper printer", "mmu_humid" in
+              pn.printers.detect(objs).rows_unavailable)
+
+
 async def test_whole_way():
     """The printer's messages, its file, the real host and component."""
     print("From the printer's messages to the notification")
@@ -475,6 +579,17 @@ async def test_whole_way():
               len(got) == 1 and "filament may be insufficient" in got[0][0]
               and "AMS Lite slot 2 (Bambu Lab PLA Basic)" in got[0][1],
               (got, comp._status.get("bambu", {}).get("job_slots")))
+        comp.rows["complete"] = ("none", [
+            pn.Destination("ntfy", ntfy, False)])
+        got = {}
+        for end in (True, False):
+            got[end] = comp._filament_used(
+                comp._job_filename, comp._status["print_stats"], end)
+        check("...complete: what was sliced, as Bambu Lab's printers don't "
+              "count it; cancelled: nothing", got[False] == {}
+              and got[True].get("filament_grams") == 1
+              and [(f["label"], f["grams"]) for f in got[True]["filaments"]]
+              == [("Generic PLA High Speed", .7)], got)
     finally:
         client.BambuClient._connect, bp.download, bp.snapshot = real
         if p is not None:
@@ -556,7 +671,7 @@ def test_browser():
 async def run():
     pn.FILAMENT_POLL = POLL
     for t in (test_short, test_refill, test_low, test_spoolman_too,
-              test_page, test_whole_way):
+              test_page, test_humidity_sent, test_whole_way):
         await t()
 
 
@@ -564,6 +679,7 @@ def main():
     print("Testing Bambu Lab printers' own filament amounts")
     test_amounts()
     test_slots()
+    test_humidity()
     asyncio.run(run())
     test_browser()
     shutil.rmtree(tp.WORK, ignore_errors=True)

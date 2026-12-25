@@ -874,7 +874,8 @@ fault is still reported: Repeat until dealt with ends when it isn't),
 same print after a restart, `pushraker/whichprint.py`),
 `print_time_known()` (False for a print seen only in part: its print time
 isn't told), `fault_row()` (an AMS spool
-taken over), `own_spools()` (what the AMS says is left, for Not enough
+taken over), `mmu_humidity()` with `humidity_object` (how damp each AMS is, for MMU
+humidity high), `own_spools()` (what the AMS says is left, for Not enough
 filament and Spool running low: `spools.py`, the shape in
 `printers.Printer`) and `spool_notes()` (what the two need, for their rows
 on the page), `cameras()`/`snapshot()` (port 6000), `time_methods`/

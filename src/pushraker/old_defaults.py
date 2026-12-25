@@ -137,7 +137,7 @@ OLD_TEXTS: Dict[str, Dict[str, Tuple[str, ...]]] = {
         "title": (
             "35ffbc61e50b818a",),
         "contents": (
-            "fbcc87d2152bd277",)},
+            "fbcc87d2152bd277", "b3f449b021233886",)},
     "chamber_fault": {
         "title": (
             "fc6b2d071a48b790",),
@@ -147,7 +147,8 @@ OLD_TEXTS: Dict[str, Dict[str, Tuple[str, ...]]] = {
         "title": (
             "55b006a63b1279df",),
         "contents": (
-            "192fe62c2589a744", "0132dbbd6754ee88", "817c5a607e7ebe23",)},
+            "192fe62c2589a744", "0132dbbd6754ee88", "817c5a607e7ebe23",
+            "edf9461af3a30f7b",)},
     "driver_hot": {
         "contents": (
             "8072f703ae3e7adb",)},

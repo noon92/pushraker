@@ -133,6 +133,7 @@ stock notification Print complete, with a title of its own:
 | `filament_low` | Spool running low | `filament_low_percent`: 0 to 90; `filament_low_grams`: 0 to 5000 |
 | `spool_switch` | Switched to backup spool | |
 | `slot_empty` | Spool in MMU ran out | |
+| `mmu_humid` | MMU humidity high (AMS humidity high) | `mmu_humidity`: 10 to 90 % |
 | `chamber_waiting` | Waiting for chamber temperature | |
 | `chamber_reached` | Reached chamber temperature | |
 | `chamber_fault` | Chamber heating faults | |

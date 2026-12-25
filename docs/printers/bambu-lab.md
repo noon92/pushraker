@@ -78,6 +78,9 @@ don't have it.
   spools in an AMS, from the amounts that the AMS reports. **Not enough
   filament** needs an AMS that reports accurate amounts. See
   [Bambu Lab AMS](../notifications.md#bambu-lab-ams).
+- **AMS humidity high,** for an AMS that measures humidity (not the AMS
+  Lite). See
+  [AMS humidity high](../notifications.md#ams-humidity-high).
 - **AMS runout,** and the automatic switch to another spool of the same
   filament. The notification names both slots.
 - **Manual calibrations.** A calibration started from the printer's

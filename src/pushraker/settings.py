@@ -116,6 +116,10 @@ ROWS = [
     # multiACE: the slot feeding a toolhead went empty mid-print
     ("slot_empty", "Spool in MMU ran out", "🧵", True, "default",
      "spool", "refill", False),
+    # An MMU that measures its humidity (a Bambu Lab AMS), at or over
+    # mmu_humidity while it isn't drying. Off by default
+    ("mmu_humid", "MMU humidity high", "💧", False, "default", None,
+     "filament", False),
     # The printer: its firmware ready after the printer was switched on
     # (once per boot), and ready again after a firmware restart (Klipper's
     # RESTART or FIRMWARE_RESTART; off by default). Its id stays
@@ -278,6 +282,8 @@ TEMPLATES = [
      SPOOL_IMAGES),
     ("slot_empty", "slot_empty", "Spool in MMU ran out", "graphic",
      SPOOL_IMAGES),
+    ("mmu_humid", "mmu_humid", "MMU humidity high", "none",
+     ("none", "camera")),
 ]
 TEMPLATE_KEYS = [t[0] for t in TEMPLATES]
 TEMPLATE = {t[0]: t for t in TEMPLATES}
@@ -382,6 +388,7 @@ ROW_LABELS = {
     "filament_low": "srv.row.filament_low",
     "spool_switch": "srv.row.spool_switch",
     "slot_empty": "srv.row.slot_empty",
+    "mmu_humid": "srv.row.mmu_humid",
     "printer_on": "srv.row.printer_on",
     "klipper_restart": "srv.row.klipper_restart",
     "maintenance": "srv.row.maintenance",
@@ -702,6 +709,7 @@ STRING_FIELDS = ("printer_url", "live_camera", "remote_host",
 INT_FIELDS = ("layers_complete", "filament_low_percent",
               "filament_low_grams", "driver_temp", "report_interval",
               "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity",
+              "mmu_humidity",
               "reconnect_minutes", "countdown")
 BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode",
                "picture_light", "macros_update", "progress_update",
@@ -1236,6 +1244,7 @@ def _defaults(name: str) -> Dict[str, Any]:
         "upcoming_pause_layers": 3,
         "report_interval": 30,  # minutes of print time between status reports
         "dryer_humidity": 40,   # %RH in a dryer chamber (row: dryer_humid)
+        "mmu_humidity": 40,     # %RH in an MMU (row: mmu_humid)
         # Software updates: when to check (times, days, in the time zone
         # above), whether to repeat what was already reported (changes:
         # only when something new turns up; always), and the update
@@ -3454,6 +3463,13 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             raise ConfigError(i18n.t("srv.set.humidity_number"), "dryer_humidity")
     if not 10 <= s["dryer_humidity"] <= 90:
         raise ConfigError(i18n.t("srv.set.humidity_range"), "dryer_humidity")
+    if "mmu_humidity" in data:
+        try:
+            s["mmu_humidity"] = int(data["mmu_humidity"])
+        except (TypeError, ValueError, OverflowError):
+            raise ConfigError(i18n.t("srv.set.mmu_humidity"), "mmu_humidity")
+    if not 10 <= s["mmu_humidity"] <= 90:
+        raise ConfigError(i18n.t("srv.set.mmu_humidity"), "mmu_humidity")
     if "upcoming_pause_layers" in data:
         try:
             s["upcoming_pause_layers"] = int(data["upcoming_pause_layers"])
@@ -5713,7 +5729,8 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                "filament_unknown", "progress_marks", "progress_values",
                "progress_update", "driver_temp", "bed_cool_temp", "reconnect_minutes",
                "upcoming_pause_layers",
-               "report_interval", "dryer_humidity", "update_times",
+               "report_interval", "dryer_humidity", "mmu_humidity",
+               "update_times",
                "update_days", "update_notify", "update_ignore"), ()),
     "custom": (("custom", "custom_kept"), ()),
     # The Buttons/links tab (an MMU's panel's address is set there too)
@@ -6586,6 +6603,7 @@ ROW_OPTIONS: Dict[str, Tuple[str, ...]] = {
     "upcoming_pause": ("upcoming_pause_layers",),
     "driver_hot": ("driver_temp",),
     "dryer_humid": ("dryer_humidity",),
+    "mmu_humid": ("mmu_humidity",),
     "filament_low": ("filament_low_percent", "filament_low_grams"),
     "filament_short": ("filament_unknown",),
     "filament_change": ("filament_change_events",),
@@ -7198,6 +7216,8 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         out["report_interval"] = str(s["report_interval"])
     if "dryer_humid" in rows:
         out["dryer_humidity"] = str(s["dryer_humidity"])
+    if "mmu_humid" in rows:
+        out["mmu_humidity"] = str(s["mmu_humidity"])
     if "updates" in rows:
         for key in ROW_OPTIONS["updates"]:
             out[key] = s[key]
