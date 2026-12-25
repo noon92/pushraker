@@ -261,8 +261,8 @@ green.
   "unknown spool loaded".
 - With AFC, the notification names the lane as AFC names it, for example
   "lane2 (T1)".
-- With Happy Hare, it names the slot, for example "QIDI-0 slot 3", and
-  the slot's spool.
+- With Happy Hare, it names the gate (Happy Hare's word for a slot), for
+  example "QIDI-0 gate 3", and the gate's spool.
 
 ### Filament change started / complete
 
@@ -395,7 +395,8 @@ Spoolman isn't needed.
 ## Printer
 
 These notifications are about the printer itself, not a print job. All
-of them are off until you turn them on, and none carries a picture.
+but **Maintenance due** are off until you turn them on, and none carries
+a picture.
 
 | Notification | When it is sent |
 |---|---|
@@ -501,8 +502,8 @@ you change it.
 
 The Snapmaker U1 shows a code, a title and advice for each fault on its
 touchscreen. The notification carries the same code and text, for
-example `0002-0532-0000-0001: detected dirty bed`. An **Error page**
-button opens Snapmaker's list of
+example `0002-0532-0000-0001: Possible Foreign Object Detected on Print
+Bed`. An **Error page** button opens Snapmaker's list of
 [U1 error codes ↗](https://wiki.snapmaker.com/en/snapmaker_u1/troubleshooting/u1_error_codes).
 Bambu Lab printers also send their own fault codes and text.
 

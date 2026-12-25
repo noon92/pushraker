@@ -68,6 +68,31 @@ def test_titles():
         check(f"the queue, {n} waiting", said == "a\n" + want, said)
 
 
+def test_page_texts():
+    print("The page's boxes and ?s say what the program does")
+    t = i18n.t
+    said = [t("gen.js1.macros.remove_text"), t("gen.js1.macros.add_text")]
+    # Without the macros the two still have a picture, a later one
+    check("macros: both boxes are about when the picture is taken",
+          all(x[3] == "camera" for x in st.TEMPLATES
+              if x[0] in ("complete", "cancelled")) and said == [
+              "Pictures of completed and cancelled prints are taken after "
+              "the print head parks.",
+              "For a picture before the print head parks. Printer may "
+              "restart."], said)
+    title = engine.render(defaults.english("complete")[0], engine.prune(
+        {"machine": {"name": "Martha"}, "event": {}})).strip()
+    tip = t("gen.js2.name.tip", name="Martha")
+    check("a printer's name: the example is today's title",
+          f'"{title}"' in tip, tip)
+    tip = t("dest.js2.count.tip")
+    check("nothing about where a new custom notification goes",
+          "custom" not in tip, tip)
+    tip = t("gen.js2.dest.channel.tip")
+    check("channels: the services named are examples",
+          "for example" in tip, tip)
+
+
 def importing(data, here=None):
     kind, ident, n, _ = st.notification_read(json.loads(json.dumps(data)))
     return st.notification_values(here or st.defaults("X"), kind, ident,
@@ -450,6 +475,7 @@ def test_home_page(p):
 def main():
     i18n.set_language("en")
     test_titles()
+    test_page_texts()
     test_files()
     test_upgrade()
     test_macros()

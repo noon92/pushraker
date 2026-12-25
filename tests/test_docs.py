@@ -12,6 +12,7 @@ every link between them leads somewhere. No network, no printer.
 """
 
 import glob
+import json
 import os
 import re
 import sys
@@ -123,8 +124,63 @@ def run_facts_tests():
           and "| A plugin of Zmod, Kiln OS or the FLSUN T1 |" in updates)
 
 
+def english(key):
+    m = re.search(r'msgctxt "' + re.escape(key) + r'"\nmsgid "(.*)"\n',
+                  read("src", "pushraker", "locales", "pushraker.pot"))
+    return m.group(1).replace('\\"', '"') if m else ""
+
+
+def run_page_tests():
+    print("Docs: the settings page's names and defaults")
+    guide = read("docs", "guide.md")
+    menu = guide.split("### The settings page")[1].split("\nSections of")[0]
+    tabs = [english("nav.tab." + k) for k in (
+        "general", "printer", "plugins", "history", "about",
+        "printer_general", "buttons", "stock", "custom")]
+    said = [re.sub(r"\s+", " ", x) for x in re.findall(
+        r"\*\*([^*]+)\*\*", menu)]
+    missing = [x for x in tabs if x not in said]
+    check("the guide's list of the menu has every tab",
+          all(tabs) and not missing, missing or tabs)
+    contents = guide.split("Sections of this guide:")[1].split("\n\n")[0]
+    heads = [h for h in re.findall(r"^## (.+)$", guide, re.M)
+             if h not in ("Setup", "Other pages")]
+    links = set(re.findall(r"\]\(#([\w-]+)\)", contents))
+    missing = [h for h in heads if not anchors("## " + h) & links]
+    check("the guide's contents line has every section after it",
+          not missing, missing)
+    notes = read("docs", "notifications.md")
+    # (Printer: every row but those named in its text is off)
+    part = notes.split("\n## Printer\n")[1].split("\n### ")[0]
+    text = part.split("\n|")[0]
+    on = [r[1] for r in settings.ROWS if r[6] == "printer" and r[3]]
+    off = [r[1] for r in settings.ROWS if r[6] == "printer" and not r[3]]
+    check("Printer: what is on by default isn't said to be off",
+          on and all(f"**{n}**" in text and f"{n} (off)" not in part
+                     for n in on)
+          and all(f"{n} (off)" in part for n in off), text)
+    for page in ("configuration-file.md", "notification-files.md"):
+        line = next((x for x in read("docs", page).splitlines()
+                     if re.match(r"\| `_?buttons` \|", x)), "")
+        missing = [k for k in settings.NOTE_BUTTON_KINDS
+                   if f"`{k}`" not in line]
+        check(f"{page}: everything a notification's button can open",
+              line and not missing, missing)
+    tip = english("edit.js1.set.button")
+    missing = [k for k in settings.NOTE_BUTTON_KINDS
+               if not re.search(rf"\b{k}\b", tip)]
+    check("...and the editor's ?", tip and not missing, missing)
+    code = "0002-0532-0000-0001"
+    titles = json.loads(read("harnesses", "snapmaker_u1",
+                             "exception_en-GB.json"))
+    title = titles[code[5:]].split("_")[0]
+    check("the example of an error code has that code's text",
+          f"`{code}: {title}`" in re.sub(r"\s+", " ", notes))
+
+
 if __name__ == "__main__":
     run_pages_tests()
     run_facts_tests()
+    run_page_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

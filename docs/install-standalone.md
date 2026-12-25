@@ -109,8 +109,9 @@ opens on **Pushraker › Printers**.
      Moonraker requires a login, and enter the API key, or the user name
      and password.
    - **Bambu Lab printers:** enter the printer's **Access code**. See
-     [Bambu Lab](printers/bambu-lab.md) for where to find it. If you
-     typed the IP address, enter the **Serial number** too.
+     [Bambu Lab](printers/bambu-lab.md) for where to find it. The
+     **Serial number** is filled in by itself, by **Scan** or **Test**.
+     If it is empty, enter it too.
 4. Press **Add printer**, then **Save & Apply**. For each new Klipper
    printer, Pushraker asks whether to add the
    [print-end macros](guide.md#print-end-macros), which let Pushraker
