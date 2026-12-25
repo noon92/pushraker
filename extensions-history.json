@@ -5475,7 +5475,7 @@
    "version": "1.0.11"
   },
   {
-   "commit": "12b2a6162616a7bbeb110947747ef5fa01ff3595",
+   "commit": "c4369a22bc33775c5c41aaf38a53b87944b857d0",
    "connector": "anycubic",
    "description": "Anycubic Kobra 3, 3 V2 and 3 Max in LAN mode, with or without an ACE: status, why it paused, error codes. Experimental: not yet tested on one.",
    "experimental": [
@@ -5505,7 +5505,7 @@
    "version": "1.0.0"
   },
   {
-   "commit": "12b2a6162616a7bbeb110947747ef5fa01ff3595",
+   "commit": "c4369a22bc33775c5c41aaf38a53b87944b857d0",
    "connector": "anycubic",
    "description": "Anycubic Kobra 4 and Kobra X in LAN mode, with or without an ACE: status, why it paused, error codes, the camera (through the FFmpeg plugin). Experimental: not yet tested on one.",
    "experimental": [
@@ -5536,7 +5536,7 @@
    "version": "1.0.0"
   },
   {
-   "commit": "12b2a6162616a7bbeb110947747ef5fa01ff3595",
+   "commit": "c4369a22bc33775c5c41aaf38a53b87944b857d0",
    "connector": "anycubic",
    "description": "Anycubic Kobra S1 and S1 Max in LAN mode, with or without an ACE: status, why it paused, error codes, the S1 Max's chamber temperature. Experimental: not yet tested on one.",
    "experimental": [

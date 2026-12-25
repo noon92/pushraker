@@ -16,8 +16,8 @@ Moonraker connector's Shim and the unchanged component run on it.
             "anycubic" (what the printer said, for templates) and
             "anycubic_model <key>" (the harness matches on it)
   prints    begun, paused and ended by "print" reports as they happen, and
-            by "info" for whatever was missed. How a print ended is told
-            only when the printer said so: otherwise it is just over
+            by "info" for whatever was missed. A print whose end the
+            printer says nothing of is an error that says so
   job.json  the print being followed, for a restart of Pushraker
 
 Read only: it only ever asks (ASKED; NOTICE.md has the list)."""
@@ -104,7 +104,8 @@ class Job:
 
     KEPT = ("id", "filename", "asked", "start", "end", "end_seen", "status",
             "state", "printed", "whole", "pct", "layer", "layers", "used",
-            "minutes", "ids", "last", "code", "error", "pause_code")
+            "minutes", "ids", "last", "code", "error", "pause_code",
+            "failed")
 
     def __init__(self, asked: str) -> None:
         self.id = secrets.token_hex(6)
@@ -114,7 +115,7 @@ class Job:
         self.start = time.time()
         self.end: Optional[float] = None
         self.end_seen = True
-        self.status = "in_progress"     # "": over, and how isn't known
+        self.status = "in_progress"
         self.state = "printing"
         self.printing_since: Optional[float] = None
         self.printed = 0.               # seconds, without pauses
@@ -134,6 +135,8 @@ class Job:
         self.code = 0
         self.error = ""
         self.pause_code = 0
+        # The printer said that it failed, and nothing after that
+        self.failed = False
 
     @property
     def running(self) -> bool:
@@ -169,7 +172,8 @@ class Job:
                 "total_duration": max(0., end - self.start),
                 "print_duration": self.duration(end),
                 "print_time_known": self.whole,
-                "filament_used": self.used, "metadata": {}, "exists": True}
+                "filament_used": self.used, "metadata": {}, "exists": True,
+                "message": self.error if self.status == "error" else ""}
 
     def kept(self) -> Dict[str, Any]:
         d = {k: getattr(self, k) for k in self.KEPT}
@@ -184,7 +188,8 @@ class Job:
                                                     str(d["id"])):
                 return None
             for k in cls.KEPT:
-                want, v = getattr(job, k), d[k]
+                want = getattr(job, k)
+                v = d.get(k, want)
                 if k == "last" or k == "end" and v is None:
                     pass
                 elif k in ("end", "start", "printed", "pct", "used",
@@ -855,13 +860,25 @@ class AnycubicClient:
             end = min(end, (self._away_since or end) + (job.left or 0.))
         if status == "error":
             job.code = code
-            job.error = ap.fault_text(code, said)
+            job.error = ap.text(said) if code in ap.OK_CODES \
+                else ap.fault_text(code, said)
         job.over(status, seen, end)
         self._gone = None
         self._file_came.set()
         self._keep(True)
-        log.info("[pushraker] %s: print over: %s", self.host,
-                 status or "not said how")
+        log.info("[pushraker] %s: print over: %s (code %s)", self.host,
+                 status, code)
+
+    def _end_unsaid(self, job: Job, last: Any = None) -> None:
+        """It is over, and "print" didn't say so: as last_project has it,
+        else as the printer's word that it failed, else not known."""
+        how = self._verdict(job, last)
+        if how and how != "error":
+            self._end(job, how, seen=False)
+        elif how or job.failed:
+            self._end(job, "error", job.code, job.error, seen=False)
+        else:
+            self._end(job, "error", 0, ap.not_known(), seen=False)
 
     def _other(self, job: Job, p: Dict[str, Any]) -> bool:
         """Whether that's another print than the one followed."""
@@ -913,7 +930,7 @@ class AnycubicClient:
             if word == "pausing" and code not in ap.OK_CODES:
                 job.code, job.error = code, ap.fault_text(code, said)
             return
-        job.phase = word
+        job.phase, job.failed = word, False
         if word in ap.PAUSED:
             if code not in ap.OK_CODES:
                 job.code, job.error = code, ap.fault_text(code, said)
@@ -942,17 +959,18 @@ class AnycubicClient:
         code, job = ap.whole(body.get("code")), self.job
         if job is not None and data.get("filename") and self._other(
                 job, data):
-            if word == "failed" or word in ap.ENDS:
-                return
-            self._end(job, "", seen=False)
-            job = None
+            # (what "info" says decides, how this one ended too)
+            if word != "failed" and word not in ap.ENDS:
+                self._ask("info")
+            return
         if word == "failed":
             # A print that failed, or a request of the slicer's that was
             # refused: "info" says which (link)
-            if job is not None and data.get("filename") and \
-                    code not in ap.OK_CODES:
-                job.code = code
-                job.error = ap.fault_text(code, body.get("msg"))
+            if job is not None and data.get("filename"):
+                job.failed, job.code = True, code
+                job.error = ap.text(body.get("msg")) \
+                    if code in ap.OK_CODES else \
+                    ap.fault_text(code, body.get("msg"))
             return
         if word in ap.ENDS:
             if job is not None:
@@ -961,7 +979,11 @@ class AnycubicClient:
                 if how == "cancelled" and code not in ap.CANCEL_CODES:
                     how = "error"
                 elif how == "completed" and code not in ap.OK_CODES:
-                    how = ""        # (never seen: not told as complete)
+                    # (never seen: not told as complete)
+                    log.info("[pushraker] %s: finished with code %s",
+                             self.host, code)
+                    self._end(job, "error", 0, ap.not_known())
+                    return
                 self._end(job, how, code, body.get("msg"))
             return
         if job is None:
@@ -989,7 +1011,8 @@ class AnycubicClient:
         # cancelled while paused: local issue 24)
         if name and not free and word not in ap.ENDS:
             if job is not None and self._other(job, p):
-                self._end(job, self._verdict(job, last), seen=False)
+                self._end_unsaid(job, last)
+                self._changed()     # (told before the next one begins)
                 job = None
             if job is None:
                 job = self._begin(p)
@@ -1008,12 +1031,12 @@ class AnycubicClient:
             else:
                 how = self._verdict(job, last) or None
             if how:
-                self._end(job, how, job.code)
+                self._end(job, how, job.code, job.error)
             elif self._gone is None:
                 # Nothing says how it ended yet: "print" may be about to
                 self._gone = time.monotonic()
             elif time.monotonic() - self._gone >= GONE:
-                self._end(job, "", seen=False)
+                self._end_unsaid(job)
         if self._gone is None:
             self._rejoin = False
         self._keep()
@@ -1142,6 +1165,8 @@ class AnycubicClient:
         why = shown.error if shown and fault else ""
         if shown and state == "error" and shown.code == shown.pause_code:
             fault = None    # (told as it paused: that it ended is news)
+        if shown and state == "error" and shown.code in ap.OK_CODES:
+            why = shown.error
         temp = self.temps.get
         pct = round(shown.pct, 4) if shown else 0.
         out: Dict[str, Dict[str, Any]] = {

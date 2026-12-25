@@ -496,9 +496,13 @@ async def test_missed(tmp):
                 k.step("printing", filename="other.gcode", progress=5,
                        curr_layer=3)
             await away(another)
-            check(f"{name}: another print by now: that one is told of, and "
-                  "never Print complete", await w.told("started", after=2.)
-                  and "other" in w.last[0][1], w.last)
+            await w.told("x", "x", after=2.)
+            got = sorted((t.lower(), b) for t, b in w.last)
+            check(f"{name}: another print by now: that one is told of; and "
+                  "of the first that how it ended isn't known", len(got) == 2
+                  and "error" in got[0][0] and "cube" in got[0][1]
+                  and "isn't known" in got[0][1] and "started" in got[1][0]
+                  and "other" in got[1][1], got)
             k.step("stoped", "stop", 10601)
             await w.told("cancel")
 
@@ -514,13 +518,13 @@ async def test_missed(tmp):
                 await k.on()
                 await until(lambda: w.c.connected.is_set(), 15)
             await asyncio.sleep(2.)
-            check(f"{name}: a power cut: neither complete nor cancelled",
-                  await w.told("") is not None and not any(
-                      x in t.lower() for t, _b in w.last
-                      for x in ("complete", "cancel")), w.last)
+            check(f"{name}: a power cut: told once, as an end that isn't "
+                  "known", await w.told("error", after=2.)
+                  and "isn't known" in w.last[0][1], w.last)
             check("...and it isn't printing any more",
                   await until(lambda: w.comp._status["print_stats"][
-                      "state"] == "standby"),
+                      "state"] not in ("printing", "paused")
+                      and not w.comp._job_active),
                   w.comp._status["print_stats"])
             w.got.clear()
 
@@ -559,13 +563,69 @@ async def test_old_last_print(tmp):
                 await until(lambda: w.c.connected.is_set(), 15)
             await asyncio.sleep(2.)
             check(f"{how} away, the same file cancelled: the earlier "
-                  "print's \"finished\" isn't taken for this one",
-                  await w.told(), w.last)
+                  "print's \"finished\" isn't taken for this one; how it "
+                  "ended isn't known, and that is told, once",
+                  await w.told("error", after=2.)
+                  and "isn't known" in w.last[0][1], w.last)
+            if how == "Pushraker":
+                await w.stop()
+                await w.start()
+                check("...nor again after a restart", await w.told(), w.last)
         await w.print_on()
         await w.told("started", "first layer started")
         k.step("finished", progress=100)
         check("...and a print seen to its end: Print complete",
               await w.told("complete"), w.last)
+
+
+async def test_unsaid_ends(tmp):
+    print("a Kobra X that doesn't keep last_project up to date")
+    async with World(tmp, model_id="20030", name="Anycubic Kobra X") as w:
+        k = w.k
+        k.pushed_last = False
+        await w.start()
+        check("Upcoming pause isn't offered: its file can't be read",
+              "upcoming_pause" in w.comp.printer.rows_unavailable)
+
+        async def begin(name="cube.gcode.3mf"):
+            await w.print_on(name)
+            await w.told("started", "first layer started")
+        await begin()
+        k.step("failed", "start", 10122, "Nozzle heating")
+        check("a print that failed: Print error, once, with why",
+              await w.told("error", after=2.5)
+              and "Nozzle heating fault" in w.last[0][1], w.last)
+        await begin()
+        k.send("print", {"filename": "cube.gcode.3mf"}, "start", "failed",
+               10115, "a request")
+        await asyncio.sleep(.3)
+        k.step("printing", progress=40, curr_layer=40)
+        await asyncio.sleep(.3)
+        k.project = None
+        check("a request that failed as it went on isn't why it ended",
+              await w.told("error", after=2.5)
+              and "isn't known" in w.last[0][1], w.last)
+        await begin()
+        k.step("paused", "pause", 11518, "Filament is stuck")
+        await w.told("error")
+        k.project = None
+        check("gone while it was paused by a fault: an end that isn't known, "
+              "not the fault again", await w.told("error", after=2.5)
+              and "isn't known" in w.last[0][1], w.last)
+        await begin()
+        k.step("finished", progress=100, code=777)
+        check("finished with a code nobody has seen: told, not as complete",
+              await w.told("error", after=2.)
+              and "isn't known" in w.last[0][1], w.last)
+        await begin()
+        k.project = None
+        k.step("printing", filename="next.gcode", progress=1, curr_layer=1)
+        await w.told("error", "started", after=2.)
+        check("another file at once: the end of the one before it, then the "
+              "next one's start", ["error" in t.lower() or "started" in
+                                   t.lower() for t, _ in w.last[:2]]
+              == [True, True] and "cube" in w.last[0][1]
+              and "next" in w.last[1][1], w.last)
 
 
 async def test_connection(tmp):
@@ -616,6 +676,7 @@ async def test_connection(tmp):
         await until(c.connected.is_set, 15)
         # One that wants the certificate it gives out
         await k.off()
+        await until(lambda: not c.connected.is_set(), 5)
         k.needs_cert = True
         await k.on()
         check("a printer that wants the certificate it gives out",
@@ -672,8 +733,9 @@ async def test_slicer_first(tmp):
         k.step("stoped", "stop", 10601)
         k.last = None
         await until(c.connected.is_set, 40)
-        check("...and one of which the printer says nothing: nothing",
-              await w.told(after=2.5), w.last)
+        check("...and one of which the printer says nothing: told, as an "
+              "end that isn't known", await w.told("error", after=2.5)
+              and "isn't known" in w.last[0][1], w.last)
         # The network is gone, not taken: back at once
         cm.LEAVE = 30.
         await until(c.connected.is_set, 5)

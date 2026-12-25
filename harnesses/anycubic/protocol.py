@@ -152,6 +152,13 @@ def fault_text(code: int, said: Any = "") -> str:
         "anycubic.fault.unknown", "No description known")
 
 
+def not_known() -> str:
+    """The text of a print that is over, and nothing says how: told as an
+    error (somebody should look), never as complete."""
+    return T("anycubic.unseen", "Whether the print finished isn't known: the "
+             "printer doesn't say")
+
+
 # ---- the login --------------------------------------------------------------
 
 class Refused(Exception):

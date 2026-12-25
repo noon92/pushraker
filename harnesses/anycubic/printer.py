@@ -31,6 +31,8 @@ class AnycubicPrinter(Printer):
     fault_code_pattern = r"1[0-9]{4}"
     rows_unavailable = ("calibration", "filament_change", "spool_switch",
                         "slot_empty", "power_loss", "warning",
+                        # (its G-code can't be had: client.download)
+                        "upcoming_pause",
                         "preprint_done", "filament_short", "filament_low")
     hidden_objects = tuple(sorted(
         "anycubic_model " + k for k, _n in protocol.MODELS.values())) + (

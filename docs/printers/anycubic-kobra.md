@@ -94,9 +94,11 @@ You don't need a password or a code. Next,
   that command.
 - **Live Camera** through Pushraker's own camera page, on any Kobra. An
   address of your own (**Custom URL**) can be used.
-- **How a print ended, when nobody saw it.** If the power goes out during
-  a print, the printer doesn't say what became of the print, so Pushraker
-  doesn't either. Pushraker never guesses that a print is complete.
+- **How a print ended, when the printer doesn't say.** This can happen
+  when the power goes out during a print, or on a Kobra X when the
+  connection is lost as a print ends. Pushraker then sends Print error,
+  which says that whether the print finished isn't known. Pushraker never
+  guesses that a print is complete.
 - **Not enough filament and Spool running low.** The printers don't
   report how much filament is left in a way that can be relied on.
 - **Upcoming pauses, power loss recovery, macros, the Klipper console,
@@ -112,7 +114,7 @@ You don't need a password or a code. Next,
   says so. Pushraker tries again after a minute, and then waits longer
   each time, up to half an hour. Until Pushraker is connected again, no
   notifications arrive. If a print ended meanwhile, Pushraker tells you
-  how it ended once it is connected again, if the printer still says so.
+  once it is connected again.
 - **Some printers may accept only Anycubic's own programs.** The owner of
   a Kobra X with firmware 2.0.2.8 reports this. The printer's page then
   says that the printer asks for a certificate that Pushraker doesn't
