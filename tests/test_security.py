@@ -376,7 +376,7 @@ def workflow_jobs(text):
 def test_workflows():
     print("The workflows: what runs in them, and what it may do")
     folder = os.path.join(HERE, "..", ".github", "workflows")
-    loose, wide, mixed, bare = [], [], [], []
+    loose, wide, mixed, bare, fetched = [], [], [], [], []
     for name in sorted(os.listdir(folder)):
         with open(os.path.join(folder, name), encoding="utf-8") as f:
             text = f.read()
@@ -398,6 +398,9 @@ def test_workflows():
                 mixed.append(f"{name}: {job}")
             if other and "persist-credentials: false" not in body:
                 mixed.append(f"{name}: {job} keeps the token")
+            if re.search(r"\bnpx\b|\bnpm (install|ci|exec)\b", body) and \
+                    "persist-credentials: false" not in body:
+                fetched.append(f"{name}: {job}")
             at = body.find("tools/catalog.py")
             if at >= 0 and "pip install" not in body[:at]:
                 bare.append(f"{name}: {job}")
@@ -406,6 +409,8 @@ def test_workflows():
     check("no workflow may write unless a job says so", not wide, wide)
     check("no job that takes another repository's files may write here, "
           "or keeps this repository's token", not mixed, mixed)
+    check("a job that runs a program it fetches from npm doesn't keep "
+          "this repository's token for it to read", not fetched, fetched)
     check("a job that makes the catalogue installs what its harnesses "
           "need first", not bare, bare)
 
