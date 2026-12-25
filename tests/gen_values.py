@@ -45,6 +45,10 @@ CATEGORIES = (
     ("pushraker", "pushraker (`pushraker.*`)",
      "pushraker's settings, and what each notification sent since "
      "pushraker started."),
+    ("obico", "Obico (`obico.*`)",
+     "What Obico's failure detection says about the printer: only with the "
+     "[Obico plugin](plugins.md#obico) set up. A value that isn't known "
+     "(Obico can't be reached, or isn't watching) is empty, never 0."),
     ("machine", "Machine (`machine.*`)", ""),
     ("thermals", "Temperatures (`printer.*`)",
      "Klipper's own objects: any `printer.<object>.<field>` from Klipper's "
@@ -54,7 +58,7 @@ CATEGORIES = (
 # Examples that change from run to run (clock times, versions) or are the
 # machine's own: not shown
 NO_EXAMPLE = re.compile(r"^(event\.time|pushraker\.(started|version|last)|"
-                        r"machine\.|job\.time\.(eta|started|sliced|end|"
+                        r"machine\.|obico\.|job\.time\.(eta|started|sliced|end|"
                         r"clock))")
 RX_CLOCK = re.compile(r"(^|\s)(\+\d+d )?\d{1,2}:\d{2}($|\s)|\d{4}-\d{2}-\d{2}")
 
@@ -106,6 +110,8 @@ async def tree(h, key: str, objects: List[str], spoolman: bool,
     server, c = h.make({"spoolman_url": "http://spoolman:7912"}
                        if spoolman else {}, {})
     await server.handlers["server:klippy_ready"]()
+    # (the Obico plugin's values: the same on every printer that has it)
+    c._obico.here = lambda: True
     if hostname:
         # (a harness that tells its model by the printer's name)
         c._hostname = hostname

@@ -1,0 +1,166 @@
+msgid ""
+msgstr ""
+"X-Language-Name: tlhIngan Hol\n"
+"X-Language-Name-English: Klingon\n"
+"Project-Id-Version: pushraker\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: tlh\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Text-Direction: ltr\n"
+"X-Plural-Rule: other\n"
+"X-Url-Argument: klingon\n"
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.error.answer"
+msgid "{server} answers, but not as an Obico server does."
+msgstr "jang {server}, 'ach Obico jabwI' rurbe'."
+
+#. The notification "Obico isn't watching this print": the reason.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.why.off"
+msgid "AI failure detection is turned off for this printer in Obico."
+msgstr "Obico-Daq chenmoHwI'vam: AI luj tu'ghach chu'Ha'lu'."
+
+#. The notification "Obico isn't watching this print": the reason.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.why.hours"
+msgid "Your Obico account is out of AI Detection Hours."
+msgstr "Obico mabDaq AI Detection Hours natlhlu'pu'."
+
+#. The notification "Obico isn't watching this print": the reason.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.why.muted"
+msgid "Alerts are muted for this print in Obico."
+msgstr "Obico-Daq Qu'vam ghuHmoHwI'mey tammoHlu'."
+
+#. The notification "Obico isn't watching this print": the reason.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.why.agent"
+msgid "The printer isn't connected to Obico."
+msgstr "Obico-Daq rarbe' chenmoHwI'."
+
+#. The notification "Obico isn't watching this print": the reason.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.why.other"
+msgid "Obico says: {reason}."
+msgstr "jatlh Obico: {reason}."
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.error.address"
+msgid "{address} isn't a server's address. For example: http://192.168.1.20:3334"
+msgstr "{address}: jabwI' Daqbe'. chovnatlh: http://192.168.1.20:3334"
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.error.token_form"
+msgid "An access token has no spaces or special letters."
+msgstr "'elmeH ngoqDaq logh Hutlh, De' le' Hutlh je."
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.error.away"
+msgid "The Obico server {server} doesn't answer."
+msgstr "jangbe' Obico jabwI' {server}."
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.error.token"
+msgid "Obico didn't accept the access token. Make a new one, with the scope read."
+msgstr "'elmeH ngoq lajbe' Obico. ngoq chu' yIchenmoH, scope: read."
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.error.busy"
+msgid "Obico asks for fewer requests. Pushraker is waiting."
+msgstr "tlhob puS neH Obico. loStaH Pushraker."
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.error.server"
+msgid "The Obico server {server} has an error ({code})."
+msgstr "Qagh ghaj Obico jabwI' {server} ({code})."
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.error.certificate"
+msgid "{server}'s security certificate isn't valid."
+msgstr "{server}: teHbe' Hung chaw'."
+
+#. The Obico plugin, on the Plugins page: why it isn't connected. {server} is the server's address.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.error.redirect"
+msgid "{server} sends Pushraker on to another address. Enter the address Obico itself has."
+msgstr "latlh DaqDaq Pushraker ngeH {server}. Obico Daq yI'el."
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.manifest.description"
+msgid "Obico watches prints with AI: a notification for a possible print failure, and one when Obico isn't watching. Self-hosted Obico servers only."
+msgstr "AI lo'taHvIS Qu' bej Obico: luj 'e' DuHmoHDI' Qu' ghuHmoH; bejbe'chugh Obico, ghuHmoH. Obico jabwI' DaghajnIS."
+
+#. Plugins and harnesses, beside the installed Obico plugin: what is left to do. Settings is the button there.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.manifest.installed_note"
+msgid "Settings: connect it to your Obico server"
+msgstr "SeHlaw: Obico jabwI'lIjDaq yIrar"
+
+#. The Obico plugin's Settings.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.manifest.options.server.label"
+msgid "Obico server"
+msgstr "Obico jabwI'"
+
+#. The Obico plugin's Settings.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.manifest.options.server.info"
+msgid "Your own Obico server's address, as you open it in a browser."
+msgstr "Obico jabwI'lIj Daq, nejwI'Daq Dapoj'bogh."
+
+#. The Obico plugin's Settings.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.manifest.options.token.label"
+msgid "Access token"
+msgstr "'elmeH ngoq"
+
+#. The Obico plugin's Settings.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.manifest.options.token.info"
+msgid "Made on your Obico server's admin page. The guide shows how."
+msgstr "Obico jabwI'lIj loHwI' navDaq chenmoHlu'. DevwI' yIlaD."
+
+#. The Obico plugin's Settings.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.manifest.options.printers.label"
+msgid "Printers in Obico"
+msgstr "Obico-Daq chenmoHwI'mey"
+
+#. The Obico plugin's Settings.
+# Machine translated.
+#, fuzzy
+msgctxt "obico.manifest.options.printers.info"
+msgid "Which of Obico's printers is which of yours. Printers with the same name are matched by themselves."
+msgstr "Obico chenmoHwI'mey, chenmoHwI'meylIj je. pong rap: nIteb rarlu'."

@@ -103,6 +103,7 @@ async def make():
     c = T.pn.PushNotifications(T.Config(server, dict(name="U1-martha")))
     await server.handlers["server:klippy_ready"]()
     c._ace_on = True
+    T.pn.obicomod.LINK.attach(c._obico)
     return server, c
 
 

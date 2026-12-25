@@ -23,6 +23,7 @@ Which notifications a printer can send, and which template values have data on i
 | Print cancelled (`cancelled`) | ✅ | ✅ | ✅ |
 | Bed cooled (`bed_cooled`) | ✅ | ✅ | ✅ |
 | Manual calibrations (`calibration`) | ✅ | ❌ | ❌ |
+| Obico isn't watching this print (`obico_unwatched`) | ✅ | ✅ | ✅ |
 | Filament loaded / unloaded (`filament_change`) | ✅ | ❌ | ❌ |
 | Filament change started / complete (`mmu_change`) | ❌ | ❌ | ❌ |
 | Not enough filament (`filament_short`) | ➖ Spoolman | ➖ Spoolman | ➖ Spoolman |
@@ -46,6 +47,7 @@ Which notifications a printer can send, and which template values have data on i
 | Klipper shutdown (`shutdown`) | ✅ | ✅ | ✅ |
 | Power loss recovery (`power_loss`) | ✅ | ❌ | ❌ |
 | Driver running hot (`driver_hot`) | ✅ | ❌ | ❌ |
+| Possible print failure (`print_failure`) | ✅ | ✅ | ✅ |
 | Connection lost / restored (`reconnected`) | ✅ | ✅ | ✅ |
 | Pushraker errors (`pushraker_error`) | ✅ | ✅ | ✅ |
 | Pushraker updates (`pushraker_update`) | ✅ | ✅ | ✅ |
@@ -209,6 +211,12 @@ Which notifications a printer can send, and which template values have data on i
 | `machine.model` | ✅ | ✅ | ✅ |
 | `machine.name` | ✅ | ✅ | ✅ |
 | `machine.pushraker_version` | ✅ | ✅ | ✅ |
+| `obico.alert` | ✅ | ✅ | ✅ |
+| `obico.printer` | ✅ | ✅ | ✅ |
+| `obico.reason` | ✅ | ✅ | ✅ |
+| `obico.score` | ✅ | ✅ | ✅ |
+| `obico.url` | ✅ | ✅ | ✅ |
+| `obico.watching` | ✅ | ✅ | ✅ |
 | `printer.extruder.nozzle_diameter` | ✅ | ✅ | ✅ |
 | `printer.extruder.power` | ✅ | ✅ | ✅ |
 | `printer.extruder.target` | ✅ | ✅ | ✅ |

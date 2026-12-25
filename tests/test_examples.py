@@ -293,6 +293,25 @@ async def test_lasting():
         await p.go(MINUTE)
     check("...a peak of 2 minutes, three times: not sent", not p.log, p.log)
 
+    # The Obico plugin's score (tests/test_obico.py: where it comes from)
+    p = await Print().new("obico")
+    now = {"score": .8}
+    p.c._obico.values = lambda: now
+    await p.start()
+    await p.go(2 * MINUTE)
+    now = {}                    # (Obico away: not known, so not over)
+    await p.go(MINUTE)
+    now = {"score": .8}
+    await p.go(2 * MINUTE)
+    now = {"score": .3}
+    await p.go(5 * MINUTE)
+    check("Obico's score: two peaks of 2 minutes, unknown between them, "
+          "then low: not sent", not p.log, p.log)
+    now = {"score": .72}
+    await p.go(30 * MINUTE)
+    await once("...over 0.6 for 3 minutes", p, "U1 looks like a failing "
+               "print", ("Benchy", "Obico's score: 0.72"))
+
     p = await Print().new("bed_hot")
     await p.start()
     await p.go(60 * MINUTE)
@@ -377,14 +396,15 @@ async def test_asa():
 def test_list():
     print("The list")
     got = examples.examples(CAVITY)
-    check("ten, in the order decided", [e["label"] for e in got] == [
+    check("eleven, in the order decided", [e["label"] for e in got] == [
         "Layer 120 is done", "Every 50 layers", "30 minutes left",
         "The print has been paused for 20 minutes",
         "The chamber has been above 60° for 3 minutes",
         "The bed is still hot 30 minutes after the print",
         "A print with ASA started", "A print longer than 10 hours started",
         "The print finished during the night",
-        "The nozzle is 10° below its target during a print"],
+        "The nozzle is 10° below its target during a print",
+        "Obico's failure score stays high"],
         [e["label"] for e in got])
     for lang in (i18n.ENGLISH, "tlh"):
         with i18n.asked(lang):
@@ -406,7 +426,11 @@ def test_list():
         examples.T = was
     for known, why in ((True, "no chamber sensor"),
                        (False, "the printer isn't connected")):
-        off = {e["id"]: e["off"] for e in examples.examples("", known)}
+        off = {e["id"]: e["off"] for e in examples.examples(
+            "", known, True)}
+        check("no Obico plugin: its own is off, with why", {
+            e["id"]: e["off"] for e in examples.examples(CAVITY, known)
+            if e["off"]} == {"obico": "needs the Obico plugin"})
         check(f"no chamber sensor known (connected: {known}): only that "
               "one is off, with why", off.pop("chamber") == why
               and not any(off.values()), off)
