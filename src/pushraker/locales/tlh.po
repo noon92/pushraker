@@ -19990,6 +19990,13 @@ msgctxt "srv.cmp.cause.dealt_with"
 msgid "dealt with meanwhile"
 msgstr "rInpu' Qu'vam"
 
+#. Why notifications weren't sent, in a few words (after a colon): their destination couldn't be reached for a long time, and more than {most} (a number) waited for it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.cause.waiting"
+msgid "more than {most} waiting"
+msgstr "{most} tlhoy law' loStaH"
+
 #. The last line of a notification that is repeated until somebody takes care of the printer. {time} is how long it has waited (25m, 1h 05m): the print is paused.
 # Machine translated.
 #, fuzzy
@@ -20472,6 +20479,13 @@ msgstr "nIDtaH Pushraker"
 msgctxt "srv.cmp.unsent"
 msgid "Couldn't send {title} to {destination}"
 msgstr "{destination}vaD {title} ngeHlaHbe'"
+
+#. In the notification "Pushraker errors": {destination} is a destination's name; the reason follows after a colon. The destination couldn't be reached for a long time; of the notifications that waited for it, the oldest were given up.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.dropped"
+msgid "Couldn't send the oldest notifications to {destination}"
+msgstr "{destination}vaD QIn ngo' ngeHlaHbe'"
 
 #. A link in the notification "Software updates": what changed in the program {name}.
 # Machine translated.
