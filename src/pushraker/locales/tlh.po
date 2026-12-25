@@ -19012,6 +19012,13 @@ msgctxt "srv.conditions.time"
 msgid "Date and time"
 msgstr "jaj poH je"
 
+#. The Set preview conditions window of the notification editor: the name of a value: whether the print job is printing, paused, complete...
+# Machine translated.
+#, fuzzy
+msgctxt "srv.conditions.state"
+msgid "Print state"
+msgstr "Qap'a' jan"
+
 #. The Set preview conditions window of the notification editor: the name of a value: what the printer is called.
 # Machine translated.
 #, fuzzy

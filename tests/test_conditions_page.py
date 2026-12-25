@@ -242,7 +242,7 @@ def custom(pg, width):
     layout_ = pg.evaluate(BOX, "#pr-wi .pr-modal-box")
     check("the window fits", layout_[0] >= 0 and layout_[2] <= width,
           layout_)
-    put(pg, "State", "paused")
+    put(pg, "Print state", "paused")
     put(pg, "Heater bed temperature", "75")
     put(pg, "Filaments: material", "ASA, PLA")
     put(pg, "Date and time", "2027-01-02T03:04")

@@ -7043,7 +7043,7 @@ class PushNotifications:
                             ["pauses"]):
                 return None
             if base is None:
-                base = self._job_base(sample, what)
+                base = self._job_data(sample, what)
             if path == ["filaments"]:
                 return [dict(f) for f in base.get("filaments") or []
                         if f.get("used", True)]
@@ -7488,20 +7488,23 @@ class PushNotifications:
             not sample and bool(self._job_filename) and
             time.monotonic() - self._job_ended < JOB_KEEP)
 
-    def _job_base(self, sample: bool,
-                  what: Optional[conditions.Values] = None) -> Dict[str, Any]:
-        if what is not None:
-            # (all of it worked out here, by the clock set)
-            with self._clock_set(what.at):
-                base = what.job(self._job_base(sample))
-                left = base.get("time", {}).get("remaining", {}).get(
-                    "default")
-                if what.look("job", ["time", "remaining"])[0] and \
-                        left is not None:
-                    # (when it ends follows from how long it takes)
-                    base["time"]["eta"] = self._eta(
-                        left + (base["time"].get("prep") or 0.), sample)
-            return base
+    def _job_data(self, sample: bool,
+                  what: Optional[conditions.Values]) -> Dict[str, Any]:
+        """_job_base, with what was set in Set preview conditions: all of
+        it worked out here, by the clock set."""
+        if what is None:
+            return self._job_base(sample)
+        with self._clock_set(what.at):
+            base = what.job(self._job_base(sample))
+            left = base.get("time", {}).get("remaining", {}).get("default")
+            if what.look("job", ["time", "remaining"])[0] and \
+                    left is not None:
+                # (when it ends follows from how long it takes)
+                base["time"]["eta"] = self._eta(
+                    left + (base["time"].get("prep") or 0.), sample)
+        return base
+
+    def _job_base(self, sample: bool) -> Dict[str, Any]:
         if self._job_on(sample):
             return self._job_live()
         return self._job_sample() if sample else {}
@@ -7522,7 +7525,7 @@ class PushNotifications:
         job (not Klipper's). `sample`: the preview, with a sample Benchy
         when no print job is running."""
         active = self._job_on(sample)
-        base = self._job_base(sample, what)
+        base = self._job_data(sample, what)
 
         def filament(n: int) -> Optional[Dict[str, Any]]:
             for f in base.get("filaments") or []:
@@ -7787,7 +7790,9 @@ class PushNotifications:
                             "start_time", None)
             if start:
                 # (another date and time set: as long before it)
-                return float(start) + self._wall() - time.time()
+                at = getattr(self._tz_here, "now", None)
+                return float(start) if at is None else \
+                    float(start) + at - time.time()
         except Exception:
             pass
         total = self._status["print_stats"].get("total_duration")
