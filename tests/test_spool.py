@@ -516,10 +516,65 @@ async def test_u1_unchanged():
     await end(server, c)
 
 
+async def u1_offline(used, weights=(50.0, 20.0)):
+    """A U1 whose Spoolman is offline when the print starts and back
+    after `used` of the print's filament."""
+    tp.reset_world()
+    log = []
+    ntfy = tp.FakeService(log, "ntfy")
+    server, c = tp.make({"spoolman_url": "http://spoolman:7912",
+                         "filament_low_percent": "10",
+                         "filament_low_grams": "50"},
+                        {"filament_short": [("ntfy", ntfy, False)],
+                         "filament_low": [("ntfy", ntfy, False)]})
+    tp.META["filament_weight"] = list(weights)
+    tp.META["filament_total"] = 1000.
+    tp.STATE["print_task_config"] = {
+        "extruder_map_table": [0, 1], "filament_spool_id": [10, 20],
+        "extruders_used": [True, True], "filament_exist": [True, True],
+        "filament_vendor": ["X", "X"], "filament_type": ["PLA", "PLA"],
+        "filament_sub_type": ["", ""], "filament_color_rgba": ["FF0000FF"] * 2}
+    await start(server)
+    offline = sent(log)
+    c._status["print_stats"]["filament_used"] = 1000. * used
+    spool(10, 5.0)
+    spool(20, 120.0)
+    await asyncio.sleep(POLL * 2.5)
+    return server, c, log, offline
+
+
+async def test_u1_offline():
+    print("The Snapmaker U1: Spoolman offline when the print starts")
+    server, c, log, offline = await u1_offline(.1)
+    check("nothing, and no error", offline == [], offline)
+    check("back a moment later: said as at the start, for what is still "
+          "needed", sent(log) == [
+              ("🧵 U1 not enough filament",
+               "Benchy\nToolhead 1 (X PLA, spool #10): not enough "
+               "filament. Needs ~43 g, 5 g left.")],
+          sent(log))
+    n = len(log)
+    await asyncio.sleep(POLL * 2.5)
+    check("...once", len(log) == n, sent(log))
+    # (watched from then on)
+    spool(20, 95.0)
+    await asyncio.sleep(POLL * 2.5)
+    check("...and watched from then on",
+          [t for t, _b in sent(log)[n:]] == ["🧵 U1 spool running low"],
+          sent(log))
+    await end(server, c)
+    server, c, log, _ = await u1_offline(.8)
+    check("back late in the print: no false Not enough filament",
+          [t for t, _b in sent(log)] == ["🧵 U1 spool running low"],
+          sent(log))
+    await end(server, c)
+
+
 async def run():
     pn.FILAMENT_POLL = POLL
     for t in (test_active_spool, test_changes_mid_print, test_not_known,
-              test_standalone, test_afc, test_happy_hare, test_u1_unchanged):
+              test_standalone, test_afc, test_happy_hare, test_u1_unchanged,
+              test_u1_offline):
         await t()
 
 

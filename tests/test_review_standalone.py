@@ -154,10 +154,11 @@ async def test_gap():
                            info={"current_layer": 0, "total_layer": 50})
             await fake.drop()
             ok = await wait_for(lambda: ready and c._job_number == n + 1
-                                and sent, 15)
+                                and len(sent) > 1, 15)
             check("the same file printed again meanwhile: the first "
-                  "print's end told, the next a job of its own",
-                  ok and [r for r, _ in sent] == ["complete"]
+                  "print's end told, then the start of the next, a job of "
+                  "its own", ok and [r for r, _ in sent] ==
+                  ["complete", "started"]
                   and "5m ago" in sent[0][1] and c._job_hist == "0002"
                   and not c._milestones_sent, (sent, c._job_number, n))
         finally:

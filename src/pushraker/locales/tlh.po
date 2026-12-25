@@ -1100,8 +1100,8 @@ msgstr "pa' Hat DoS loSDI' Qu'"
 # Machine translated.
 #, fuzzy
 msgctxt "stock.js1.sub.chamber_fault"
-msgid "Timed out, not heating, chamber heater faults"
-msgstr "poH natlhta', tujchoHbe', pa' tujmoHwI' Duy'mey"
+msgid "Timed out, turned off, not heating, chamber heater faults"
+msgstr "poH natlhta', chu'Ha'lu'pu', tujchoHbe', pa' tujmoHwI' Duy'mey"
 
 #. Stock notifications: a line under the notification for a switch to another spool. multiACE and Quad Replenish are product names: don't translate.
 # Machine translated.
@@ -14084,6 +14084,13 @@ msgstr "tlhoy nI'pu' pa' Hat loSmeH poH, 'ach chenmoHchoH"
 #. Default text of the notification "Chamber heating faults": in the title, after the printer's name.
 # Machine translated.
 #, fuzzy
+msgctxt "srv.tpl.chamber_fault.title_off"
+msgid "chamber heating turned off"
+msgstr "pa' tujmoHwI' chu'Ha'lu'pu'"
+
+#. Default text of the notification "Chamber heating faults": in the title, after the printer's name.
+# Machine translated.
+#, fuzzy
 msgctxt "srv.tpl.chamber_fault.title_stalled"
 msgid "chamber not heating"
 msgstr "tujchoHbe' pa'"
@@ -14108,6 +14115,13 @@ msgstr "pa' tujmoHwI' Duy'"
 msgctxt "srv.tpl.chamber_fault.now"
 msgid "Chamber {temperature} °C, target {target} °C."
 msgstr "pa' Hat {temperature} °C, DoS {target} °C."
+
+#. Default text of the notification "Chamber heating faults": the chamber's temperature now and the one it was to reach, before its heating was turned off.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.chamber_fault.was"
+msgid "Chamber {temperature} °C, target was {target} °C."
+msgstr "pa' Hat {temperature} °C, DoS {target} °C 'oHpu'."
 
 #. Default text of the notification "Chamber heating faults": the printer went on without waiting longer.
 # Machine translated.
@@ -14602,6 +14616,13 @@ msgctxt "srv.tpl.filament_low.quad_match"
 msgid "Quad Replenish is on: {spool} is an exact match."
 msgstr "Quad Replenish chu'lu': rapchu' {spool}."
 
+#. Default text of the notification "Spool running low": the spool after that one.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.filament_low.quad_then"
+msgid "Then: {spool}, an exact match."
+msgstr "ghIq: {spool}, rapchu'."
+
 #. Default text of the notification "Spool running low": Refill: the printer goes on with another spool, {spool}. {match} is one of the texts "an exact match" and "an inexact match…".
 # Machine translated.
 #, fuzzy
@@ -14615,6 +14636,20 @@ msgstr "tebqa'meH mIw chu'lu'. veb: {spool}, chuv {grams} g, {match}."
 msgctxt "srv.tpl.filament_low.refill_unknown"
 msgid "Refill is on. Next: {spool}, amount left unknown, {match}."
 msgstr "tebqa'meH mIw chu'lu'. veb: {spool}, SIrgh chuvbogh Sovlu'be', {match}."
+
+#. Default text of the notification "Spool running low": the spool after the next one, in a line under it. {match} says how well it matches.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.filament_low.then_left"
+msgid "Then: {spool}, {grams} g left, {match}."
+msgstr "ghIq: {spool}, chuv {grams} g, {match}."
+
+#. Default text of the notification "Spool running low": the same when it isn't known how much is left on it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.filament_low.then_unknown"
+msgid "Then: {spool}, amount left unknown, {match}."
+msgstr "ghIq: {spool}, SIrgh chuvbogh Sovlu'be', {match}."
 
 #. Default text of the notification "Spool running low": {match} in "Refill is on: …".
 # Machine translated.
@@ -14785,6 +14820,13 @@ msgctxt "srv.tpl.filament_short.quad_match"
 msgid "Quad Replenish is on: {spool} is an exact match."
 msgstr "Quad Replenish chu'lu': rapchu' {spool}."
 
+#. Default text of the notification "Not enough filament": the spool after that one.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.filament_short.quad_then"
+msgid "Then: {spool}, an exact match."
+msgstr "ghIq: {spool}, rapchu'."
+
 #. Default text of the notification "Not enough filament": Refill: the printer goes on with another spool, {spool}. {match} is one of the texts "an exact match" and "an inexact match…".
 # Machine translated.
 #, fuzzy
@@ -14798,6 +14840,20 @@ msgstr "tebqa'meH mIw chu'lu'. veb: {spool}, chuv {grams} g, {match}."
 msgctxt "srv.tpl.filament_short.refill_unknown"
 msgid "Refill is on. Next: {spool}, amount left unknown, {match}."
 msgstr "tebqa'meH mIw chu'lu'. veb: {spool}, SIrgh chuvbogh Sovlu'be', {match}."
+
+#. Default text of the notification "Not enough filament": the spool after the next one, in a line under it. {match} says how well it matches.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.filament_short.then_left"
+msgid "Then: {spool}, {grams} g left, {match}."
+msgstr "ghIq: {spool}, chuv {grams} g, {match}."
+
+#. Default text of the notification "Not enough filament": the same when it isn't known how much is left on it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.filament_short.then_unknown"
+msgid "Then: {spool}, amount left unknown, {match}."
+msgstr "ghIq: {spool}, SIrgh chuvbogh Sovlu'be', {match}."
 
 #. Default text of the notification "Not enough filament": {match} in "Refill is on: …".
 # Machine translated.
@@ -15304,6 +15360,13 @@ msgctxt "srv.tpl.slot_empty.next"
 msgid "Next: {slot}, an exact match."
 msgstr "veb: {slot}, rapchu'."
 
+#. Default text of the notification "Spool in MMU ran out" (a multi-spool unit): the slot the unit loads after the next one.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.slot_empty.then"
+msgid "Then: {slot}, an exact match."
+msgstr "ghIq: {slot}, rapchu'."
+
 #. Default text of the notification "Spool in MMU ran out" (a multi-spool unit): Quad Replenish is a feature's name: it goes on with another slot.
 # Machine translated.
 #, fuzzy
@@ -15366,6 +15429,13 @@ msgstr "{slot}Daq."
 msgctxt "srv.tpl.spool_switch.next"
 msgid "Next: {slot}, an exact match."
 msgstr "veb: {slot}, rapchu'."
+
+#. Default text of the notification "Switched to backup spool": the slot the unit loads after the next one.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.spool_switch.then"
+msgid "Then: {slot}, an exact match."
+msgstr "ghIq: {slot}, rapchu'."
 
 #. Default text of the notification "Switched to backup spool": Quad Replenish is a feature's name: it goes on with another slot.
 # Machine translated.
@@ -15481,6 +15551,20 @@ msgstr "wa'DIch yev nab: ~{time}"
 msgctxt "srv.tpl.started.preprint"
 msgid "📐 Pre-print calibrations selected: {calibrations}."
 msgstr "📐 chenmoHpa' lISmeH mIwmey luwIvlu'bogh: {calibrations}."
+
+#. Default text of the notification "Print started": {time} is a length of time (12m).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.started.started_ago"
+msgid "Started {time} ago, while Pushraker couldn't reach the printer."
+msgstr "{time} ret taghpu'; chenmoHwI' SIchlaHbe'taH Pushraker."
+
+#. Default text of the notification "Print started": the same when it isn't known how long ago.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.started.unseen"
+msgid "Started while Pushraker couldn't reach the printer."
+msgstr "taghpu'; chenmoHwI' SIchlaHbe'taH Pushraker."
 
 #. Default text of the notification "Status report": its title. {name} is the printer's name.
 # Machine translated.
@@ -20352,6 +20436,20 @@ msgctxt "srv.cmp.pause.runout"
 msgid "Filament ran out"
 msgstr "Dorpu' SIrgh"
 
+#. Why a print paused, in the notification "Print paused": after "Why: ". The printer continues by itself.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.pause.refilling"
+msgid "Filament ran out, refilling from the backup spool"
+msgstr "Dorpu' SIrgh, vaj SIrgh DIr choSwI' lo'taH"
+
+#. Why a print paused, in the notification "Print paused": after "Why: ".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.pause.not_refilled"
+msgid "Filament ran out, couldn't refill from the backup spool"
+msgstr "Dorpu' SIrgh; SIrgh DIr choSwI' lo'laHbe'"
+
 #. What was updated, or can be, in the notification "Pushraker updates": Pushraker's macros on a printer. A version follows: "Voron macros v2".
 # Machine translated.
 #, fuzzy
@@ -20597,6 +20695,27 @@ msgctxt "srv.cmp.unsent"
 msgid "Couldn't send {title} to {destination}"
 msgstr "{destination}vaD {title} ngeHlaHbe'"
 
+#. In the notification "Pushraker errors": {title} is a notification's title, in quotes; the reason follows after a colon. Pushraker is still trying to send it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.not_yet"
+msgid "{title} hasn't reached {destination} yet"
+msgstr "{destination} SIchbe'taH {title}"
+
+#. In the notification "Pushraker errors", after the reason that a notification hasn't been delivered yet. {time} is a clock time (14:35).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.trying"
+msgid "Still trying until {time}"
+msgstr "nIDtaH {time} rep"
+
+#. In the notification "Pushraker errors", the same when no time zone is set. {time} is a length of time (9m).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.trying_for"
+msgid "Still trying for {time}"
+msgstr "nIDtaH {time} poH"
+
 #. In the notification "Pushraker errors": {destination} is a destination's name; the reason follows after a colon. The destination couldn't be reached for a long time; of the notifications that waited for it, the oldest were given up.
 # Machine translated.
 #, fuzzy
@@ -20666,6 +20785,13 @@ msgstr "ghuHmoHwI' Qav ngeHlu'pu'DI', pagh chu' tu'lu'"
 msgctxt "srv.cmp.updates.unsent"
 msgid "not sent (see the Klipper console)"
 msgstr "ngeHlu'be' (Klipper QIn jIH yIlaD)"
+
+#. Software updates, Check now: why no notification went out: every destination's Do not disturb held it back.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.updates.quiet"
+msgid "not sent: Do not disturb"
+msgstr "ngeHlu'be': yInISQo'"
 
 #. A web page found on the printer whose title isn't known.
 # Machine translated.

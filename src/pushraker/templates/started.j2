@@ -27,3 +27,7 @@ First planned pause: ~{{ job.pauses.next.eta }}
 {% endif %}
 📐 Pre-print calibrations selected: {{ job.preprint }}.
 {% endif %}
+{# Started while Pushraker couldn't reach the printer, or was restarting: when #}
+{% if event.unseen %}
+Started {% if event.started_ago %}{{ event.started_ago }} ago, {% endif %}while Pushraker couldn't reach the printer.
+{% endif %}

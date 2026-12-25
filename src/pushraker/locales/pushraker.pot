@@ -784,7 +784,7 @@ msgstr ""
 
 #. Stock notifications: a line under the chamber heater's notification: what it is sent for.
 msgctxt "stock.js1.sub.chamber_fault"
-msgid "Timed out, not heating, chamber heater faults"
+msgid "Timed out, turned off, not heating, chamber heater faults"
 msgstr ""
 
 #. Stock notifications: a line under the notification for a switch to another spool. multiACE and Quad Replenish are product names: don't translate.
@@ -10115,6 +10115,11 @@ msgid "timed out waiting for chamber temperature, printing anyway"
 msgstr ""
 
 #. Default text of the notification "Chamber heating faults": in the title, after the printer's name.
+msgctxt "srv.tpl.chamber_fault.title_off"
+msgid "chamber heating turned off"
+msgstr ""
+
+#. Default text of the notification "Chamber heating faults": in the title, after the printer's name.
 msgctxt "srv.tpl.chamber_fault.title_stalled"
 msgid "chamber not heating"
 msgstr ""
@@ -10132,6 +10137,11 @@ msgstr ""
 #. Default text of the notification "Chamber heating faults": the chamber's temperature now and the one it should reach.
 msgctxt "srv.tpl.chamber_fault.now"
 msgid "Chamber {temperature} °C, target {target} °C."
+msgstr ""
+
+#. Default text of the notification "Chamber heating faults": the chamber's temperature now and the one it was to reach, before its heating was turned off.
+msgctxt "srv.tpl.chamber_fault.was"
+msgid "Chamber {temperature} °C, target was {target} °C."
 msgstr ""
 
 #. Default text of the notification "Chamber heating faults": the printer went on without waiting longer.
@@ -10490,6 +10500,11 @@ msgctxt "srv.tpl.filament_low.quad_match"
 msgid "Quad Replenish is on: {spool} is an exact match."
 msgstr ""
 
+#. Default text of the notification "Spool running low": the spool after that one.
+msgctxt "srv.tpl.filament_low.quad_then"
+msgid "Then: {spool}, an exact match."
+msgstr ""
+
 #. Default text of the notification "Spool running low": Refill: the printer goes on with another spool, {spool}. {match} is one of the texts "an exact match" and "an inexact match…".
 msgctxt "srv.tpl.filament_low.refill_left"
 msgid "Refill is on. Next: {spool}, {grams} g left, {match}."
@@ -10498,6 +10513,16 @@ msgstr ""
 #. Default text of the notification "Spool running low": the same when it isn't known how much is left on that spool.
 msgctxt "srv.tpl.filament_low.refill_unknown"
 msgid "Refill is on. Next: {spool}, amount left unknown, {match}."
+msgstr ""
+
+#. Default text of the notification "Spool running low": the spool after the next one, in a line under it. {match} says how well it matches.
+msgctxt "srv.tpl.filament_low.then_left"
+msgid "Then: {spool}, {grams} g left, {match}."
+msgstr ""
+
+#. Default text of the notification "Spool running low": the same when it isn't known how much is left on it.
+msgctxt "srv.tpl.filament_low.then_unknown"
+msgid "Then: {spool}, amount left unknown, {match}."
 msgstr ""
 
 #. Default text of the notification "Spool running low": {match} in "Refill is on: …".
@@ -10622,6 +10647,11 @@ msgctxt "srv.tpl.filament_short.quad_match"
 msgid "Quad Replenish is on: {spool} is an exact match."
 msgstr ""
 
+#. Default text of the notification "Not enough filament": the spool after that one.
+msgctxt "srv.tpl.filament_short.quad_then"
+msgid "Then: {spool}, an exact match."
+msgstr ""
+
 #. Default text of the notification "Not enough filament": Refill: the printer goes on with another spool, {spool}. {match} is one of the texts "an exact match" and "an inexact match…".
 msgctxt "srv.tpl.filament_short.refill_left"
 msgid "Refill is on. Next: {spool}, {grams} g left, {match}."
@@ -10630,6 +10660,16 @@ msgstr ""
 #. Default text of the notification "Not enough filament": the same when it isn't known how much is left on that spool.
 msgctxt "srv.tpl.filament_short.refill_unknown"
 msgid "Refill is on. Next: {spool}, amount left unknown, {match}."
+msgstr ""
+
+#. Default text of the notification "Not enough filament": the spool after the next one, in a line under it. {match} says how well it matches.
+msgctxt "srv.tpl.filament_short.then_left"
+msgid "Then: {spool}, {grams} g left, {match}."
+msgstr ""
+
+#. Default text of the notification "Not enough filament": the same when it isn't known how much is left on it.
+msgctxt "srv.tpl.filament_short.then_unknown"
+msgid "Then: {spool}, amount left unknown, {match}."
 msgstr ""
 
 #. Default text of the notification "Not enough filament": {match} in "Refill is on: …".
@@ -10994,6 +11034,11 @@ msgctxt "srv.tpl.slot_empty.next"
 msgid "Next: {slot}, an exact match."
 msgstr ""
 
+#. Default text of the notification "Spool in MMU ran out" (a multi-spool unit): the slot the unit loads after the next one.
+msgctxt "srv.tpl.slot_empty.then"
+msgid "Then: {slot}, an exact match."
+msgstr ""
+
 #. Default text of the notification "Spool in MMU ran out" (a multi-spool unit): Quad Replenish is a feature's name: it goes on with another slot.
 msgctxt "srv.tpl.slot_empty.quad_on"
 msgid "Quad Replenish is on."
@@ -11037,6 +11082,11 @@ msgstr ""
 #. Default text of the notification "Switched to backup spool": the slot the unit loads next.
 msgctxt "srv.tpl.spool_switch.next"
 msgid "Next: {slot}, an exact match."
+msgstr ""
+
+#. Default text of the notification "Switched to backup spool": the slot the unit loads after the next one.
+msgctxt "srv.tpl.spool_switch.then"
+msgid "Then: {slot}, an exact match."
 msgstr ""
 
 #. Default text of the notification "Switched to backup spool": Quad Replenish is a feature's name: it goes on with another slot.
@@ -11123,6 +11173,16 @@ msgstr ""
 #. Default text of the notification "Print started": {calibrations} is a list of names (Bed levelling, Flow calibration).
 msgctxt "srv.tpl.started.preprint"
 msgid "📐 Pre-print calibrations selected: {calibrations}."
+msgstr ""
+
+#. Default text of the notification "Print started": {time} is a length of time (12m).
+msgctxt "srv.tpl.started.started_ago"
+msgid "Started {time} ago, while Pushraker couldn't reach the printer."
+msgstr ""
+
+#. Default text of the notification "Print started": the same when it isn't known how long ago.
+msgctxt "srv.tpl.started.unseen"
+msgid "Started while Pushraker couldn't reach the printer."
 msgstr ""
 
 #. Default text of the notification "Status report": its title. {name} is the printer's name.
@@ -14612,6 +14672,16 @@ msgctxt "srv.cmp.pause.runout"
 msgid "Filament ran out"
 msgstr ""
 
+#. Why a print paused, in the notification "Print paused": after "Why: ". The printer continues by itself.
+msgctxt "srv.cmp.pause.refilling"
+msgid "Filament ran out, refilling from the backup spool"
+msgstr ""
+
+#. Why a print paused, in the notification "Print paused": after "Why: ".
+msgctxt "srv.cmp.pause.not_refilled"
+msgid "Filament ran out, couldn't refill from the backup spool"
+msgstr ""
+
 #. What was updated, or can be, in the notification "Pushraker updates": Pushraker's macros on a printer. A version follows: "Voron macros v2".
 msgctxt "srv.cmp.macros.what"
 msgid "{printer} macros"
@@ -14787,6 +14857,21 @@ msgctxt "srv.cmp.unsent"
 msgid "Couldn't send {title} to {destination}"
 msgstr ""
 
+#. In the notification "Pushraker errors": {title} is a notification's title, in quotes; the reason follows after a colon. Pushraker is still trying to send it.
+msgctxt "srv.cmp.not_yet"
+msgid "{title} hasn't reached {destination} yet"
+msgstr ""
+
+#. In the notification "Pushraker errors", after the reason that a notification hasn't been delivered yet. {time} is a clock time (14:35).
+msgctxt "srv.cmp.trying"
+msgid "Still trying until {time}"
+msgstr ""
+
+#. In the notification "Pushraker errors", the same when no time zone is set. {time} is a length of time (9m).
+msgctxt "srv.cmp.trying_for"
+msgid "Still trying for {time}"
+msgstr ""
+
 #. In the notification "Pushraker errors": {destination} is a destination's name; the reason follows after a colon. The destination couldn't be reached for a long time; of the notifications that waited for it, the oldest were given up.
 msgctxt "srv.cmp.dropped"
 msgid "Couldn't send the oldest notifications to {destination}"
@@ -14835,6 +14920,11 @@ msgstr ""
 #. The answer to Check now, of the notification "Software updates".
 msgctxt "srv.cmp.updates.unsent"
 msgid "not sent (see the Klipper console)"
+msgstr ""
+
+#. Software updates, Check now: why no notification went out: every destination's Do not disturb held it back.
+msgctxt "srv.cmp.updates.quiet"
+msgid "not sent: Do not disturb"
 msgstr ""
 
 #. A web page found on the printer whose title isn't known.

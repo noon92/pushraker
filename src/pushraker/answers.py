@@ -18,12 +18,15 @@ its answers as always."""
 
 from __future__ import annotations
 
+import email.utils
 import functools
 import http.client
+import logging
+import re
 import threading
 import time
 from contextlib import contextmanager
-from typing import Any, Iterator
+from typing import Any, Iterator, Sequence
 
 from requests.adapters import HTTPAdapter
 from requests.exceptions import ConnectionError as AnswerError
@@ -35,8 +38,34 @@ PIECE = 4096
 # would keep its sending thread for ever. Every destination shares a few
 # of those threads
 WITHIN = 30.
+# What a server that can't take it now may say with one of these: how long
+# to wait. Apprise doesn't pass it on, so it goes where its messages go
+# (component.AppriseLog), and wait_of() reads it there
+WAIT_CODES = (408, 425, 429, 500, 502, 503, 504)
+WAIT_SAID = "Retry-After: "
 _here = threading.local()
 _lock = threading.Lock()
+
+
+def _say_wait(answer: Any) -> None:
+    """The answer's Retry-After (seconds, or a date), as seconds."""
+    said = str(answer.headers.get("Retry-After") or "").strip()
+    if answer.status_code not in WAIT_CODES or not said:
+        return
+    if not said.isdigit():
+        try:
+            at = email.utils.parsedate_to_datetime(said).timestamp()
+        except (TypeError, ValueError, OverflowError):
+            return
+        said = str(max(0, round(at - time.time())))
+    logging.getLogger("apprise").debug("%s%s", WAIT_SAID, said[:9])
+
+
+def wait_of(messages: Sequence[str]) -> float:
+    """The seconds a failed send's server asked to wait; 0: it didn't."""
+    return max((float(m.group(1)) for m in (
+        re.fullmatch(re.escape(WAIT_SAID) + r"(\d+)", x) for x in messages)
+        if m), default=0.)
 
 
 @contextmanager
@@ -80,6 +109,7 @@ def _wrap() -> None:
             # Not packed: a small answer could unpack into a huge one
             request.headers["Accept-Encoding"] = "identity"
             answer = real(self, request, *args, **kwargs)
+            _say_wait(answer)
             _cut(answer)
             return answer
         send.pushraker = True       # type: ignore[attr-defined]

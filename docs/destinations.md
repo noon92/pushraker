@@ -648,6 +648,11 @@ address, as an HTTP POST request with JSON data. For example:
   `complete`, `error` and so on. A notification sent with **Send Test**
   has `test`.
 - `attachments` holds the notification's picture, encoded as base64.
+- Your software should answer with a status from 200 to 299. After an
+  answer that may pass (408, 425, 429, or one that begins with 5),
+  Pushraker [tries again](notifications.md#sending-and-retries)
+  for up to 10 minutes. After any other error, such as 401 or 404,
+  it doesn't, and **Pushraker errors** reports it.
 
 To send notifications in the other direction, from your software
 through Pushraker, see [Incoming notifications](incoming.md).
@@ -750,7 +755,10 @@ that lowers the priority every night and one that disables the
 destination on Saturdays. Where two sets overlap, both apply.
 
 - A notification that isn't sent because of Do not disturb is never
-  sent later. [Notification history](guide.md#notification-history)
+  sent later, with a few exceptions: one repeat of
+  [Repeat until dealt with](notifications.md#repeat-until-dealt-with),
+  **Maintenance due**, and notifications about updates, which are sent at
+  the next check for updates. [Notification history](guide.md#notification-history)
   shows it with **Not sent: Do not disturb** beside the destination.
 - The times are in the printer's time zone, which is **Time zone** on
   the printer's **General** tab, and follow the clock when it changes

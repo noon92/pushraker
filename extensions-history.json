@@ -5005,7 +5005,7 @@
    "version": "1.2.4"
   },
   {
-   "commit": "a4f45d0b673d063cbf2afed36a4f8e41327ce473",
+   "commit": "917bb34b29ae9563d34c583b3d09815ee34a2179",
    "connector": "bambu",
    "description": "Bambu Lab A1 and A1 mini, with or without the AMS Lite: status, HMS errors, the camera, the job's thumbnail. Experimental on the A2L (the same build, not yet tested).",
    "experimental": [
@@ -5046,7 +5046,7 @@
    "version": "1.0.2"
   },
   {
-   "commit": "a4f45d0b673d063cbf2afed36a4f8e41327ce473",
+   "commit": "917bb34b29ae9563d34c583b3d09815ee34a2179",
    "connector": "bambu",
    "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
@@ -5085,7 +5085,7 @@
    "version": "1.0.6"
   },
   {
-   "commit": "a4f45d0b673d063cbf2afed36a4f8e41327ce473",
+   "commit": "917bb34b29ae9563d34c583b3d09815ee34a2179",
    "connector": "bambu",
    "description": "Bambu Lab P1P and P1S, with or without an AMS: status, HMS errors, the camera, the job's thumbnail.",
    "files": {
@@ -5119,7 +5119,7 @@
    "version": "1.0.3"
   },
   {
-   "commit": "a4f45d0b673d063cbf2afed36a4f8e41327ce473",
+   "commit": "917bb34b29ae9563d34c583b3d09815ee34a2179",
    "connector": "bambu",
    "description": "Bambu Lab P2S, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
@@ -5155,7 +5155,7 @@
    "version": "1.0.4"
   },
   {
-   "commit": "a4f45d0b673d063cbf2afed36a4f8e41327ce473",
+   "commit": "917bb34b29ae9563d34c583b3d09815ee34a2179",
    "connector": "bambu",
    "description": "Bambu Lab X1, X1 Carbon and X1E, with or without an AMS: status, HMS errors, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail. Experimental: not yet tested on one.",
    "experimental": [
@@ -5198,7 +5198,7 @@
    "version": "1.0.3"
   },
   {
-   "commit": "a4f45d0b673d063cbf2afed36a4f8e41327ce473",
+   "commit": "917bb34b29ae9563d34c583b3d09815ee34a2179",
    "connector": "bambu",
    "description": "Bambu Lab X2D, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle), the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
@@ -5234,7 +5234,7 @@
    "version": "1.0.6"
   },
   {
-   "commit": "a4f45d0b673d063cbf2afed36a4f8e41327ce473",
+   "commit": "917bb34b29ae9563d34c583b3d09815ee34a2179",
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
@@ -5272,7 +5272,7 @@
    "version": "1.0.16"
   },
   {
-   "commit": "a4f45d0b673d063cbf2afed36a4f8e41327ce473",
+   "commit": "917bb34b29ae9563d34c583b3d09815ee34a2179",
    "connector": "moonraker",
    "description": "Elegoo Neptune 4 Pro, Plus and Max, with Elegoo's image or OpenNept4une: the model (by bed size), the bed's outer zone (not a chamber heater) and Fluidd as the Web UI. Experimental on the Plus and Max (the same board and bed zones, not yet tested).",
    "experimental": [
@@ -5327,7 +5327,7 @@
    "version": "1.1.3"
   },
   {
-   "commit": "a4f45d0b673d063cbf2afed36a4f8e41327ce473",
+   "commit": "917bb34b29ae9563d34c583b3d09815ee34a2179",
    "connector": "moonraker",
    "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
    "files": {
@@ -5364,7 +5364,7 @@
    "version": "1.0.4"
   },
   {
-   "commit": "a4f45d0b673d063cbf2afed36a4f8e41327ce473",
+   "commit": "917bb34b29ae9563d34c583b3d09815ee34a2179",
    "connector": "moonraker",
    "description": "FLSUN T1 and T1 Pro (delta): the model; its power-loss record and A, B and C drivers are handled generically.",
    "files": {
@@ -5397,7 +5397,7 @@
    "version": "1.0.5"
   },
   {
-   "commit": "a4f45d0b673d063cbf2afed36a4f8e41327ce473",
+   "commit": "917bb34b29ae9563d34c583b3d09815ee34a2179",
    "connector": "moonraker",
    "description": "Qidi Q2: its chamber heater and the Qidi Box (Happy Hare). Tested on a Q2 running mainline Klipper with Happy Hare driving the Box; a Q2 on Qidi's own firmware is experimental.",
    "experimental": [
@@ -5432,7 +5432,7 @@
    "version": "1.1.4"
   },
   {
-   "commit": "a4f45d0b673d063cbf2afed36a4f8e41327ce473",
+   "commit": "917bb34b29ae9563d34c583b3d09815ee34a2179",
    "connector": "moonraker",
    "description": "Snapmaker U1 with the extended firmware.",
    "events": [
