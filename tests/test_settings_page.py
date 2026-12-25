@@ -12,7 +12,12 @@ address on every printer, 21 Dec).
 
 Needs Playwright (pip install playwright) and a Chrome or Chromium
 (playwright install chromium, or one already installed); skipped, and
-said so, without them."""
+said so, without them.
+
+    python3 tests/test_settings_page.py [test_two_pages ...]
+
+All of it takes several minutes (most of it waiting, as a user would);
+with names, only those parts."""
 
 import json
 import os
@@ -3137,17 +3142,19 @@ def main():
                 print(f"skipped: no Chrome or Chromium ({e})")
                 must_run()
                 return
-            test_page(url, p)
-            test_picture_light(url, p)
-            test_odd_name(url, p)
-            test_live_page(p)
-            test_two_printers(p)
-            test_mac_findings(p)
-            test_mac_cycle3(p)
-            test_two_pages(p)
-            test_mac_cycle4(p)
-            test_added_on_page(p)
-            test_language_texts(p)
+            want = [a for a in sys.argv[1:] if not a.startswith("-")]
+            for part, args in (
+                    (test_page, (url, p)), (test_picture_light, (url, p)),
+                    (test_odd_name, (url, p)), (test_live_page, (p,)),
+                    (test_two_printers, (p,)), (test_mac_findings, (p,)),
+                    (test_mac_cycle3, (p,)), (test_two_pages, (p,)),
+                    (test_mac_cycle4, (p,)), (test_added_on_page, (p,)),
+                    (test_language_texts, (p,))):
+                if want and part.__name__ not in want:
+                    continue
+                began = time.time()
+                part(*args)
+                print(f"  ({part.__name__}: {time.time() - began:.0f} s)")
     finally:
         srv.terminate()
         srv.wait(10)
@@ -3156,6 +3163,9 @@ def main():
 if __name__ == "__main__":
     if "--standalone" in sys.argv:
         serve_standalone()
+    # (each line as it comes, into a file or a pipe too: it runs for
+    # minutes, and one that was stopped showed nothing at all)
+    sys.stdout.reconfigure(line_buffering=True)
     main()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
