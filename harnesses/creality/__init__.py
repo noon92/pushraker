@@ -767,22 +767,25 @@ def answer_words(sdp: str) -> str:
     return ", ".join(said) or "no video"
 
 
-def with_outside(sdp: str) -> str:
-    """The offer with one address "as seen from the internet" (srflx) in it.
+def outside_only(sdp: str) -> str:
+    """The offer with one address in place of its own: one "as seen from
+    the internet" (srflx).
 
-    The Hi's live page answers an offer without one, and its connection
-    opens, but it never answers the encrypted handshake (tried in turn on a
-    Hi, 26 Dec 2026: never without, within a second with). Its own page asks
-    a server of Google's for it. Any address will do: this one belongs to
-    nobody (RFC 5737), and nobody is asked."""
-    if " typ srflx" in sdp:
+    With any address of a home network in the offer, the Hi's live page
+    answers and its connection opens, but it never answers the encrypted
+    handshake; with none at all neither (each tried in turn on a Hi, 26 Dec
+    2026; a browser hides its own, and has asked a server of Google's for
+    this one). It needn't be the right one, the Hi answers to where the
+    packets come from: this belongs to nobody (RFC 5737), and nobody is
+    asked."""
+    rx = re.compile(r"^a=candidate:[^\n]*\n", re.M)
+    first = rx.search(sdp)
+    if first is None:
         return sdp
-    port = re.search(r"^a=candidate:\S+ 1 udp \d+ \S+ (\d+) ", sdp, re.M)
-    line = f"a=candidate:1 1 udp 1677729535 192.0.2.1 " \
-        f"{port.group(1) if port else 9} typ srflx raddr 0.0.0.0 rport 0\r\n"
-    # (after the last of the others)
-    at = [m.end() for m in re.finditer(r"^a=candidate:[^\n]*\n", sdp, re.M)]
-    return sdp[:at[-1]] + line + sdp[at[-1]:] if at else sdp + line
+    words = first.group(0).split()
+    line = "a=candidate:1 1 udp 1677729535 192.0.2.1 " \
+        f"{words[5]} typ srflx raddr 0.0.0.0 rport 0\r\n"
+    return sdp[:first.start()] + line + rx.sub("", sdp[first.start():])
 
 
 def plain_handshake(pc: Any) -> bool:
@@ -838,7 +841,7 @@ async def webrtc_frame(host: str, port: Optional[int] = None,
         pc.addTransceiver("video", direction="sendrecv")
         await pc.setLocalDescription(await pc.createOffer())
         body = base64.b64encode(json.dumps({
-            "type": "offer", "sdp": with_outside(
+            "type": "offer", "sdp": outside_only(
                 pc.localDescription.sdp)}).encode())
         url = f"http://{discover.netloc(host)}:{port or WEBRTC_PORT}" \
             f"{WEBRTC_PATH}"

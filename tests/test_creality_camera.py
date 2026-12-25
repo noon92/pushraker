@@ -701,14 +701,13 @@ time.sleep(3)
     offer = ("v=0\r\nm=video 5 X 97\r\na=candidate:7 1 udp 21 192.0.2.7 5005 "
              "typ host\r\na=candidate:8 1 udp 20 192.0.2.8 5006 typ host\r\n"
              "a=end-of-candidates\r\na=setup:actpass\r\n")
-    with_ = creality.with_outside(offer)
-    lines = with_.split("\r\n")
-    check("the offer has an address as seen from the internet, after the "
-          "others: without one a Hi never answers the handshake",
-          [x.split(" typ ")[-1].split()[0] for x in lines if " typ " in x]
-          == ["host", "host", "srflx"] and lines[5] == "a=end-of-candidates"
-          and " 5005 typ srflx" in lines[4]
-          and creality.with_outside(with_) == with_, with_)
+    out = creality.outside_only(offer).split("\r\n")
+    check("the offer has one address as seen from the internet and none of "
+          "the network's: with one of those a Hi never answers the handshake",
+          out == ["v=0", "m=video 5 X 97",
+                  "a=candidate:1 1 udp 1677729535 192.0.2.1 5005 typ srflx "
+                  "raddr 0.0.0.0 rport 0", "a=end-of-candidates",
+                  "a=setup:actpass", ""], out)
     check("the live page's H264 answer: its profile set to the one offered, "
           "the rest as it was", "profile-level-id=42e01f" in fixed
           and fixed.replace("42e01f", "640c1f") == ans, fixed)
