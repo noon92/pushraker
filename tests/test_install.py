@@ -13,6 +13,7 @@ network.
 import ast
 import contextlib
 import io
+import json
 import os
 import subprocess
 import sys
@@ -211,6 +212,32 @@ def run_install_tests():
           and m["data_path"] == "/home/pi/printer_2_data"
           and m["conf"] == "/home/pi/printer_2_data/config/moonraker.conf",
           m)
+
+    # The Update button of 0.5.0b1 and b2: install.py in the folder
+    # Pushraker is in, which it doesn't name
+    chosen = os.path.join(work, "chosen")
+    os.makedirs(chosen)
+    saved = inst.components_dir, inst.restart_method, os.getcwd()
+    inst.components_dir = lambda m: "/c"
+    inst.restart_method = lambda m, proc: ("api", "")
+    a = inst.parse(["--version", "0.5.0", "--pid", "900"])
+    usual = "/home/pi/pushraker-install"
+    try:
+        os.chdir(chosen)
+        got = [inst.find(a, proc2)["install_dir"]]
+        for conf in ("/home/pi/printer_2_data/config/moonraker.conf",
+                     "/home/pi/printer_data/config/moonraker.conf"):
+            with open(os.path.join(chosen, inst.MARKER), "w") as f:
+                json.dump(dict({k: "" for k in inst.RECORDED}, conf=conf), f)
+            got.append(inst.find(a, proc2)["install_dir"])
+        a.install_dir = "/named"
+        got.append(inst.find(a, proc2)["install_dir"])
+    finally:
+        inst.components_dir, inst.restart_method = saved[:2]
+        os.chdir(saved[2])
+    check("an update started in this Moonraker's own install folder stays "
+          "there; not in another's, nor over --install-dir",
+          got == [usual, usual, os.path.realpath(chosen), "/named"], got)
 
     class A:
         pid = 0
