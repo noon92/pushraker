@@ -24742,7 +24742,7 @@ msgstr "Qu' Hapmey, PLA PETG je rur. Hoch SIrgh wa'."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.fil_colors"
-msgid "The colors of the filaments this print uses, as color codes, for example #FFFFFF for white."
+msgid "The colours of the filaments this print uses, as colour codes, for example #FFFFFF for white."
 msgstr "Qu' SIrgh nguvmey, ngoqmey: #FFFFFF chIS."
 
 #. The notification editor: the ? of a value a template can use (job.filaments[].vendor). Words of the template language and values in quotes or after a colon stay in English.
@@ -24791,7 +24791,7 @@ msgstr "SIrgh Hap, PLA rur. #: SIrgh mI'."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.one_color"
-msgid "The filament's color, as a color code, for example #FFFFFF for white."
+msgid "The filament's colour, as a colour code, for example #FFFFFF for white."
 msgstr "SIrgh nguv ngoq: #FFFFFF chIS."
 
 #. The notification editor: the ? of a value a template can use (job.filament#.vendor). Words of the template language and values in quotes or after a colon stay in English.
@@ -25015,7 +25015,7 @@ msgstr "DaH chenmoHlu'bogh Doch. pongmey nobbe'chugh SIjwI', chIm. cha' Doch joj
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.objects_excluded"
-msgid "How many objects were canceled during this print while the rest went on. Empty when none were."
+msgid "How many objects were cancelled during this print while the rest went on. Empty when none were."
 msgstr "Qu'vamDaq Dochmey qIllu'pu'bogh mI'. pagh qIllu'pu'chugh, chIm."
 
 #. The notification editor: the ? of a value a template can use (job.objects.by_object). Words of the template language and values in quotes or after a colon stay in English.
@@ -25316,7 +25316,7 @@ msgstr "taghpu'DI' Qu' poH. jan SIchlaHbe'taHvIS Pushraker taghpu'chugh neH. tup
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.after_fault"
-msgid "Yes when the print was canceled after a fault that you were already notified about. Empty otherwise."
+msgid "Yes when the print was cancelled after a fault that you were already notified about. Empty otherwise."
 msgstr "Qagh ja'lu'pu'DI' Qu' qIllu'pu'chugh, HIja'. latlh: chIm."
 
 #. The notification editor: the ? of a value a template can use (event.bed_cold). Words of the template language and values in quotes or after a colon stay in English.
@@ -25582,7 +25582,7 @@ msgstr "yevghach QIn. QIn Hutlhchugh, chIm. nablu'be'pu'chugh, chIm."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.p_skipped"
-msgid "Yes when the printer passed a planned pause without pausing, because it was printing an object you canceled. Empty otherwise."
+msgid "Yes when the printer passed a planned pause without pausing, because it was printing an object you cancelled. Empty otherwise."
 msgstr "nablu'pu'bogh yevghach juSchugh jan, HIja'. latlh: chIm."
 
 #. The notification editor: the ? of a value a template can use (event.layers_left). Words of the template language and values in quotes or after a colon stay in English.
@@ -25647,6 +25647,27 @@ msgstr "ghuHvam qaSqa'moHlu'pu'bogh mI'. wa'DIch: chIm."
 msgctxt "srv.about.r_waiting"
 msgid "How long the printer has been waiting for somebody. Empty the first time the notification is sent."
 msgstr "loStaHbogh jan poH. wa'DIch ghuH: chIm."
+
+#. The notification editor: the ? of a value a template can use (event.repeat.waiting, of Maintenance due). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mt_waiting"
+msgid "How long ago the first notification about it was sent. Empty the first time."
+msgstr "wa'DIch ghuH ngeHlu'pu'bogh poH. wa'DIch: chIm."
+
+#. The notification editor: the ? of a value a template can use (event.tasks[].repeats). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mt_repeats"
+msgid "How many times you were reminded of each one again. 0 the first time."
+msgstr "ghuHqa'moHlu'pu'bogh mI'. wa'DIch: 0."
+
+#. The notification editor: the ? of a value a template can use (event.tasks[].waiting). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.mt_since"
+msgid "How long ago you were first notified of each one."
+msgstr "wa'DIch ghuHmoHlu'pu'bogh poH."
 
 #. The notification editor: the ? of a value a template can use (event.repeat.last). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
@@ -26688,7 +26709,7 @@ msgstr "Hoch nach Hap, PLA rur."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.x_colors"
-msgid "The color of the filament loaded in each toolhead, as a color code."
+msgid "The colour of the filament loaded in each toolhead, as a colour code."
 msgstr "Hoch nach SIrgh nguv ngoq."
 
 #. The notification editor: the ? of a value a template can use (extruders.vendors). Words of the template language and values in quotes or after a colon stay in English.
@@ -26744,7 +26765,7 @@ msgstr "nachvam Hap, PLA rur. pagh lanlu'pu'chugh, chIm."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.xo_color"
-msgid "The color of the filament loaded in this toolhead, as a color code. Empty when nothing is loaded."
+msgid "The colour of the filament loaded in this toolhead, as a colour code. Empty when nothing is loaded."
 msgstr "nachvam SIrgh nguv ngoq. pagh lanlu'pu'chugh, chIm."
 
 #. The notification editor: the ? of a value a template can use (extruders.*.filament.vendor, extruders[].filament.vendor). Words of the template language and values in quotes or after a colon stay in English.

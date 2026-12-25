@@ -17747,7 +17747,7 @@ msgstr ""
 
 #. The notification editor: the ? of a value a template can use (job.filaments.colors, job.filaments[].color). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.fil_colors"
-msgid "The colors of the filaments this print uses, as color codes, for example #FFFFFF for white."
+msgid "The colours of the filaments this print uses, as colour codes, for example #FFFFFF for white."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (job.filaments[].vendor). Words of the template language and values in quotes or after a colon stay in English.
@@ -17782,7 +17782,7 @@ msgstr ""
 
 #. The notification editor: the ? of a value a template can use (job.filament#.color). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.one_color"
-msgid "The filament's color, as a color code, for example #FFFFFF for white."
+msgid "The filament's colour, as a colour code, for example #FFFFFF for white."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (job.filament#.vendor). Words of the template language and values in quotes or after a colon stay in English.
@@ -17942,7 +17942,7 @@ msgstr ""
 
 #. The notification editor: the ? of a value a template can use (job.objects.excluded). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.objects_excluded"
-msgid "How many objects were canceled during this print while the rest went on. Empty when none were."
+msgid "How many objects were cancelled during this print while the rest went on. Empty when none were."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (job.objects.by_object). Words of the template language and values in quotes or after a colon stay in English.
@@ -18157,7 +18157,7 @@ msgstr ""
 
 #. The notification editor: the ? of a value a template can use (event.after_fault). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.after_fault"
-msgid "Yes when the print was canceled after a fault that you were already notified about. Empty otherwise."
+msgid "Yes when the print was cancelled after a fault that you were already notified about. Empty otherwise."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (event.bed_cold). Words of the template language and values in quotes or after a colon stay in English.
@@ -18347,7 +18347,7 @@ msgstr ""
 
 #. The notification editor: the ? of a value a template can use (event.pause.skipped). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.p_skipped"
-msgid "Yes when the printer passed a planned pause without pausing, because it was printing an object you canceled. Empty otherwise."
+msgid "Yes when the printer passed a planned pause without pausing, because it was printing an object you cancelled. Empty otherwise."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (event.layers_left). Words of the template language and values in quotes or after a colon stay in English.
@@ -18393,6 +18393,21 @@ msgstr ""
 #. The notification editor: the ? of a value a template can use (event.repeat.waiting). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.r_waiting"
 msgid "How long the printer has been waiting for somebody. Empty the first time the notification is sent."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.repeat.waiting, of Maintenance due). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.mt_waiting"
+msgid "How long ago the first notification about it was sent. Empty the first time."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.tasks[].repeats). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.mt_repeats"
+msgid "How many times you were reminded of each one again. 0 the first time."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.tasks[].waiting). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.mt_since"
+msgid "How long ago you were first notified of each one."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (event.repeat.last). Words of the template language and values in quotes or after a colon stay in English.
@@ -19137,7 +19152,7 @@ msgstr ""
 
 #. The notification editor: the ? of a value a template can use (extruders.colors). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.x_colors"
-msgid "The color of the filament loaded in each toolhead, as a color code."
+msgid "The colour of the filament loaded in each toolhead, as a colour code."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (extruders.vendors). Words of the template language and values in quotes or after a colon stay in English.
@@ -19177,7 +19192,7 @@ msgstr ""
 
 #. The notification editor: the ? of a value a template can use (extruders.*.filament.color, extruders[].filament.color). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.xo_color"
-msgid "The color of the filament loaded in this toolhead, as a color code. Empty when nothing is loaded."
+msgid "The colour of the filament loaded in this toolhead, as a colour code. Empty when nothing is loaded."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (extruders.*.filament.vendor, extruders[].filament.vendor). Words of the template language and values in quotes or after a colon stay in English.
