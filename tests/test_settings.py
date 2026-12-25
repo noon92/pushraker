@@ -2444,7 +2444,7 @@ NO_PART = {
 GENERAL = {"format", "enabled", "remote_host", "camera", "camera_none",
            "name", "timezone", "browser_timezone", "console",
            "external_gcode", "history_enabled", "mainsail_link", "countdown",
-            "picture_light", "macros_update", "mute_codes", "reminders",
+           "picture_light", "macros_update", "mute_codes", "reminders",
            "time_left", "dest_channels", "system_channels"}
 NO_RESET = {k: "stays with the destinations it is for"
             for k in st.ASSIGNMENT_KEYS}

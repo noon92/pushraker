@@ -1769,7 +1769,7 @@
         </div>
     </div>
 </div>
-<div class="pr-modal" id="mr-modal" data-esc="mr-cancel" role="dialog" aria-labelledby="mr-title">
+<div class="pr-modal" id="mr-modal" role="dialog" aria-labelledby="mr-title">
     <div class="pr-modal-box">
         <h3 id="mr-title"></h3>
         <div class="mr-f"><label for="mr-name">[[t:gen.maint.name]]</label><input class="nt-input" id="mr-name" autocomplete="off"></div>
@@ -10088,7 +10088,14 @@ window.Restore = {
                 if (!state) { setTimeout(go, 300); return; }
                 let rd;
                 try { rd = await bkApi(bkMe(), { how: 'read', backup: held.data }); }
-                catch (e) { bkSay(T('backup.js2.cant.restore', { file: held.name || T('backup.js2.cant.file'), error: e.message }), true); return; }
+                catch (e) {
+                    // (said in the console, which is open: its Close was
+                    // greyed for good)
+                    const why = T('backup.js2.cant.restore', { file: held.name || T('backup.js2.cant.file'), error: e.message });
+                    bkSay(why, true);
+                    runEnd(esc(why), false);
+                    return;
+                }
                 const here = [];
                 for (const p of bkPrinters()) {
                     let who = { name: p.name, model: '' };
@@ -10146,7 +10153,11 @@ window.Restore = {
     let bkBusy = false;
     async function bkRun(rd, here, ch, pre) {
         // (a restore reloads the page: what's unsaved would go with it, unasked)
-        if (dirtyPrinters().length) { bkSay(T('backup.js2.unsaved'), true); return; }
+        if (dirtyPrinters().length) {
+            bkSay(T('backup.js2.unsaved'), true);
+            if (pre) runEnd(TH('backup.js2.unsaved'), false);     // (the console is open)
+            return;
+        }
         if (bkBusy) return;
         bkBusy = true;
         const lines = (pre || []).slice();
