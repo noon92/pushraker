@@ -1931,7 +1931,7 @@
             <button type="button" class="btn btn-save" id="pr-data-ok">[[t:edit.save]]</button>
             <span class="pr-gap"></span>
             <button type="button" class="btn btn-secondary" id="pr-data-cancel">[[t:edit.close]]</button>
-            <button type="button" class="btn btn-remove" id="pr-data-delete" style="display:none">[[t:edit.delete]]</button>
+            <button type="button" class="btn btn-secondary" id="pr-data-delete" style="display:none">[[t:edit.delete]]</button>
             <button type="button" class="btn btn-secondary" id="pr-data-reset">[[t:edit.reset]]</button>
             <button type="button" class="btn btn-secondary" id="nx-send">[[t:edit.export]]</button>
         </div>
@@ -3360,7 +3360,7 @@ window.Restore = {
             .concat(off.map(m => slots(TH('plug.js1.banner.not_added', { n: m.printers.length }), { printers: shown(m.printers), plugin: esc(m.name) })))
             .concat(screen.length ? [slots(TH('plug.js1.banner.screen', { n: screen.length }), { printers: shown(screen) })] : [])
             .concat(ups.map(u => slots(TH('plug.js1.banner.update'), { name: esc(u.name), version: esc(u.latest) })))
-            .concat(macs.map((m, i) => slots(TH('plug.js1.banner.update'), { name: esc(T('plug.js1.banner.macros', { printer: m.name })), version: 'v' + esc(m.latest) })
+            .concat(macs.map((m, i) => slots(TH('plug.js1.banner.macros'), { printer: esc(m.name), version: 'v' + esc(m.latest) })
                 + ` <a href="#" data-mac="${i}">${TH('plug.js1.banner.go_macros')}</a>`)).join('<br>')
             + (!kinds ? '' : ` <a href="#" id="px-banner-go">${kinds > 1 ? TH('plug.js1.banner.go_tab') : miss.length ? TH('plug.js1.banner.go_install') : (off.length || screen.length) ? TH('plug.js1.banner.go_add') : TH('plug.js1.banner.go_update')}</a>`);
         el('px-banner-text').querySelectorAll('[data-mac]').forEach(a => {
