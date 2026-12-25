@@ -880,6 +880,82 @@ async def test_harness_chosen_quietly():
           (titles(log), job.get("error")))
 
 
+def test_registry_lock():
+    print("A harness download that can't get through")
+    import threading
+    from pushraker import extensions as ex
+    folder = tempfile.mkdtemp(prefix="reg_", dir=tp.WORK)
+    calls = []
+
+    def opener(url, timeout=0):
+        calls.append(url)
+        time.sleep(.6)
+        raise OSError("timed out")
+    reg = ex.Registry(folder, dev=False, opener=opener)
+    some = next(i for i, e in reg.catalog.items()
+                if e.get("kind") == "harness" and e.get("files")
+                and not ex.is_connector(i))
+    threads = [threading.Thread(target=reg.ensure, args=([], True, None,
+                                                         [some]))
+               for _ in range(4)]
+    t0 = time.monotonic()
+    for t in threads:
+        t.start()
+    time.sleep(.15)
+    t1 = time.monotonic()
+    reg.hardware_new("printer-1", ["afc"])
+    reg.configure(folder)
+    waited = time.monotonic() - t1
+    check("meanwhile nothing else of the registry waits for it",
+          waited < .3, waited)
+    for t in threads:
+        t.join(20)
+    took = time.monotonic() - t0
+    one = len(calls)
+    check("four printers wanting it: asked for once, not one after another",
+          not any(t.is_alive() for t in threads) and took < one * .6 + 1.,
+          (took, one))
+    # ...and a download that works is used by all of them
+    good = {}
+
+    class Body:
+        def __init__(self, data):
+            self.data = data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, n=-1):
+            return self.data
+
+    src = os.path.join(os.path.dirname(HERE), "harnesses", some)
+
+    def serve(url, timeout=0):
+        calls.append(url)
+        time.sleep(.05)
+        with open(os.path.join(src, url.split(f"/{some}/", 1)[1]),
+                  "rb") as f:
+            return Body(f.read())
+    reg.opener = serve
+    reg._dl_failed.clear()
+    del calls[:]
+    threads = [threading.Thread(target=lambda: good.setdefault(
+        threading.get_ident(), reg.ensure([], True, None, [some])))
+        for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(20)
+    files = len(reg.catalog[some]["files"])
+    check("downloaded once for three printers, and installed",
+          reg.installed(some) and len(calls) == files
+          and sorted(map(len, good.values())) == [0, 0, 1],
+          (len(calls), files, list(good.values())))
+
+
 async def main():
     only = sys.argv[1:]
     for t in [v for k, v in globals().items() if k.startswith("test_")
