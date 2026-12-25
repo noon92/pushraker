@@ -206,14 +206,18 @@ def run_packaging_tests():
             t = jinja2.Environment("{%", "%}", "{", "}").from_string(
                 zc["gcode_macro " + name]["gcode"])
             hooks[name] = [t.render(params=call, printer=dict.fromkeys(
-                have)).split() for have in (
-                    ["gcode_macro _PRINT_END_NTFY",
-                     "gcode_macro _CANCEL_PRINT_NTFY"], [])]
+                "gcode_macro " + m for m in have)).split() for have in (
+                    ["_PUSHRAKER_PRINT_END", "_PUSHRAKER_CANCEL_PRINT",
+                     "_PRINT_END_NTFY", "_CANCEL_PRINT_NTFY"],
+                    ["_PRINT_END_NTFY", "_CANCEL_PRINT_NTFY"], [])]
         check("Zmod: print end through _NOTIFY TYPE=end, cancel through "
-              "_BEFORE_CANCEL_PRINT; nothing called that isn't there",
-              hooks == {"_NOTIFY": [["_PRINT_END_NTFY"], []],
+              "_BEFORE_CANCEL_PRINT, by the older names with older macros; "
+              "nothing called that isn't there",
+              hooks == {"_NOTIFY": [["_PUSHRAKER_PRINT_END"],
+                                    ["_PRINT_END_NTFY"], []],
                         "_BEFORE_CANCEL_PRINT":
-                        [["_CANCEL_PRINT_NTFY"], []]}, hooks)
+                        [["_PUSHRAKER_CANCEL_PRINT"],
+                         ["_CANCEL_PRINT_NTFY"], []]}, hooks)
         zi = read(out, "platform", "zmod", "install.sh")
         check("Zmod: install.sh links the component, includes the "
               "Moonraker part, refuses diehard's link",

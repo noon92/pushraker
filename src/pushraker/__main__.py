@@ -458,6 +458,11 @@ def cmd_install(a: argparse.Namespace) -> int:
         print(f"Updated: {path}")
     if not changed:
         print("Already installed; nothing changed.")
+    if p["klipper_include"] in changed:
+        print("For pictures before the print head parks: add "
+              "_PUSHRAKER_PRINT_END as the first line of your PRINT_END "
+              "macro, and _PUSHRAKER_CANCEL_PRINT as the first line of "
+              "your CANCEL_PRINT macro.")
     # install.py restarts Moonraker itself and says what to open
     if not os.environ.get("PUSHRAKER_INSTALLER"):
         print(f"Pushraker {__version__} is set up. Restart Moonraker"
@@ -480,8 +485,11 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
         write(p["klipper_include"], _macros.STUB, owner=a.owner)
         stubbed = True
         print(f"Left do-nothing stand-ins in {p['klipper_include']}: "
-              "take the _PRINT_END_NTFY and _CANCEL_PRINT_NTFY lines out of "
-              "your macros, then delete it and its [include].")
+              "take the _PUSHRAKER_PRINT_END, _PUSHRAKER_CANCEL_PRINT and "
+              "_PUSHRAKER_PAUSE_REASON lines (_PRINT_END_NTFY, "
+              "_CANCEL_PRINT_NTFY and _NTFY_PAUSE_REASON in older "
+              "versions) out of your macros, then delete it and its "
+              "[include].")
     if not p["moonraker_include"]:
         for section in (SECTION, OLD_SECTION):
             if any(is_header(ln, section)
