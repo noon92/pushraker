@@ -124,9 +124,11 @@ def _place(url: str) -> Tuple[str, str, int]:
 
 def _follows(old: str, new: str) -> bool:
     """Whether a redirect stays with the server: the same one, or the same
-    host from http to https. The token goes nowhere else."""
+    host from http to https on the same port or https's own. The token goes
+    nowhere else (another port can be another program's)."""
     a, b = _place(old), _place(new)
-    return a == b or (a[1] == b[1] and (a[0], b[0]) == ("http", "https"))
+    return a == b or (a[1] == b[1] and (a[0], b[0]) == ("http", "https")
+                      and b[2] in (a[2], 443))
 
 
 def _get(url: str, headers: Dict[str, str], timeout: float,
@@ -170,8 +172,8 @@ def _get(url: str, headers: Dict[str, str], timeout: float,
             if code in (401, 403):
                 raise Trouble("token", T(
                     "obico.error.token",
-                    "Obico didn't accept the access token. Make a new one, "
-                    "with the scope read."))
+                    "Obico didn't accept the access token. Make a new one: "
+                    "the guide shows how."))
             if code == 429:
                 wait = float(again) if again.isdigit() and len(again) < 9 \
                     else HOLD[0]
@@ -194,10 +196,13 @@ def _get(url: str, headers: Dict[str, str], timeout: float,
                     "obico.error.certificate",
                     "{server}'s security certificate isn't valid.",
                     server=host))
-            raise Trouble("away", T(
-                "obico.error.away", "The Obico server {server} doesn't "
-                "answer.", server=host))
+            raise Trouble("away", silent(host))
     raise Trouble("redirect", _odd(host))
+
+
+def silent(host: str) -> str:
+    return T("obico.error.away", "The Obico server {server} doesn't "
+             "answer.", server=host)
 
 
 def _odd(host: str) -> str:

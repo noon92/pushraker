@@ -1,0 +1,19 @@
+msgid ""
+msgstr ""
+"X-Language-Name: tlhIngan Hol\n"
+"X-Language-Name-English: Klingon\n"
+"Project-Id-Version: pushraker\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: tlh\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Text-Direction: ltr\n"
+"X-Plural-Rule: other\n"
+"X-Url-Argument: klingon\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+# Machine translated.
+#, fuzzy
+msgctxt "marlin_generic.manifest.description"
+msgid "Any printer that runs Marlin, through OctoPrint: prints, pauses and why, errors, temperatures, the webcam."
+msgstr "Marlin lo'bogh Hoch chenmoHwI', OctoPrint lo'taHvIS: chenmoHghach, yevghach meqmey je, Qaghmey, Hat, mIllogh qonwI'."

@@ -1,0 +1,19 @@
+{
+  "id": "anycubic_kobra_s1",
+  "name": "Anycubic Kobra S1 / S1 Max",
+  "version": "1.0.0",
+  "maker": "Anycubic",
+  "models": [],
+  "description": "Anycubic Kobra S1 and S1 Max in LAN mode, with or without an ACE: status, why it paused, error codes, the S1 Max's chamber temperature. Experimental: not yet tested on one.",
+  "match": {
+    "objects_any": [
+      "anycubic_model kobra_s1",
+      "anycubic_model kobra_s1_max"
+    ]
+  },
+  "connector": "anycubic",
+  "experimental": [
+    "Anycubic Kobra S1",
+    "Anycubic Kobra S1 Max"
+  ]
+}

@@ -2,16 +2,16 @@
 
 # Porting Pushraker to a new printer
 
-**Scope: printers that run Klipper with Moonraker (§1–§10), and Bambu Lab
-printers (§11).** Other firmware (Prusa, Marlin, RepRapFirmware) can't be
-ported with this guide.
+**Scope: printers that run Klipper with Moonraker (§1–§10), Bambu Lab
+printers (§11) and printers that run Marlin (§13).** Other firmware (Prusa,
+RepRapFirmware) can't be ported with this guide.
 
 Other firmware needs a new **connector** first: the part of Pushraker that
-talks to a printer. Pushraker has two, Moonraker's API (Klipper) and Bambu
-Lab's MQTT. A new one would speak the printer's own interface (PrusaLink,
-OctoPrint for Marlin, RepRapFirmware's HTTP API) and translate its state
-and events into what Pushraker reads, as `harnesses/bambu/` does for Bambu
-Lab. That is a larger job than a harness, and Pushraker's diagnostics
+talks to a printer. Pushraker has three: Moonraker's API (Klipper), Bambu
+Lab's MQTT, and Marlin's (through OctoPrint). A new one would
+speak the printer's own interface (PrusaLink, RepRapFirmware's HTTP API) and
+translate its state and events into what Pushraker reads, as
+`harnesses/bambu/` does for Bambu Lab. That is a larger job than a harness, and Pushraker's diagnostics
 can't be gathered from such a printer until it exists. To ask for one,
 [create an issue](https://github.com/noon92/pushraker/issues/new) with the
 printer, its firmware and how it's reached on the network (its web
@@ -60,6 +60,7 @@ Tell me what you found and what you propose before writing anything, and never c
 10. [Worked example: the Creality Hi](#10-worked-example-the-creality-hi)
 11. [Bambu Lab](#11-bambu-lab)
 12. [Adding your harness to Pushraker](#12-adding-your-harness-to-pushraker)
+13. [Marlin](#13-marlin)
 
 ## 1. What a port is
 
@@ -674,6 +675,7 @@ pre-print calibration there.
 | `find_model()` | the model, read from Klipper's settings at connect, where the manifest has `model_by` |
 | `app_urls` | the maker's phone app as a choice for the first button (Bambu Handy) |
 | `own_addresses()` | on the printer: network addresses that Moonraker leaves out of its list (Tailscale) |
+| `finds_cameras`, `web_ports` | whether camera servers Moonraker does not list are looked for on the printer, and on which ports its web pages are. For a printer with a program of its own on those ports: `finds_cameras = False` leaves its camera alone |
 | `preprint_ids` | each pre-print calibration's id in templates (`job.preprint.<id>`) |
 | `msm_other` | states of the printer that aren't calibrations; every other state is then reported as one |
 | `remote_host` | standalone: the printer's address, set by Pushraker; None on the printer itself |
@@ -829,8 +831,10 @@ Everything above assumes Moonraker. Bambu Lab printers have no Moonraker
 and nothing can be installed on them, so they get two layers instead of
 one: the **Bambu connector** (`harnesses/bambu/`: how Pushraker talks to
 any Bambu printer) and a **harness** per model group, as for Klipper
-printers. Ports are only to Klipper printers and Bambu Lab printers for
-now.
+printers. The Elegoo Centauri printers are done the same way
+(`harnesses/elegoo/`; its `NOTICE.md` says where each fact is from and
+what isn't known; `tests/fake_elegoo.py` plays the printers).
+Printers that run Marlin too (§13).
 
 ### 11.1 The design: make it look like Moonraker
 
@@ -930,6 +934,19 @@ is (the connector's `FALLBACK`, `printers.detect`). A harness
 3. `tests/test_bambu.py` replays a recording against a stand-in printer:
    record one of the new model and add it as a fixture.
 
+<a id="anycubic"></a>
+### 11.4 Anycubic Kobra (experimental)
+
+The **Anycubic connector** (`harnesses/anycubic/`) is built the same way
+as the Bambu one: `AnycubicClient` looks like Moonraker to the component,
+and a harness per model group (`anycubic_kobra3`, `anycubic_kobra_s1`,
+`anycubic_kobra4`) runs on it. Nobody has tried it on a printer:
+`harnesses/anycubic/NOTICE.md` says which public source each fact is
+from, where the sources differ, and every request that is sent.
+`tests/anycubic_printer.py` is a stand-in printer that speaks the
+protocol by those sources. A Kobra with Rinkhals has Moonraker and doesn't
+use this connector.
+
 ## 12. Adding your harness to Pushraker
 
 A harness is a folder: `harness.json` and its Python (§5). Three ways to
@@ -947,3 +964,48 @@ use it:
 
 The first two are at your own risk: Pushraker can't check a harness it
 didn't ship, and says so before adding it.
+
+## 13. Marlin
+
+`harnesses/marlin/` is the connector, `harnesses/marlin_generic/` the one
+harness: any printer that runs Marlin. As with Bambu Lab (§11.1), the client
+has `MoonrakerClient`'s interface, so the Shim and the component run on it
+unchanged; `octoprint.py` asks and listens, `base.py` has the print job and
+the Klipper-style status, `lines.py` what Marlin writes on its serial port.
+
+### 13.1 How the printer is reached
+
+Marlin has no network of its own, only a serial port, and one program can
+use it at a time. OctoPrint holds it. Its push socket (`/sockjs/websocket`)
+gives the state, the job, temperatures, the terminal's lines and OctoPrint's
+events; REST gives the file, the record of its last print and the webcam. A
+read-only key is enough (`STATUS`, `MONITOR_TERMINAL`, `FILES_LIST`,
+`FILES_DOWNLOAD`, `SETTINGS_READ`). How a print ended comes from OctoPrint's
+event, or, when nobody watched, from the file's record; a print with neither
+is told as an error, never as complete. No redirect is followed with the key
+or the login.
+
+The serial port itself isn't used (decided 25 Dec), neither over USB nor over
+a Wi-Fi module (ESP3D, ESP-Link): opening a USB port restarts many boards, and
+questions to a printer that waits for somebody fill its receive buffer.
+Pushraker never sends anything to ports 23 and 2323, where such a module has
+the printer's serial port, for any kind of printer (`scan.SERIAL_PORTS`).
+
+### 13.2 What differs between Marlins
+
+- Host actions (`//action:paused`, `prompt_begin`) are off by default in
+  many vendors' builds; `Cap:HOST_ACTION_COMMANDS` in M115 says which it is.
+- M115's `Cap:` lines and the automatic reports each
+  depend on the build: nothing may rely on one.
+- A filament change (M600, a runout) says `echo:busy: paused for user` every
+  two seconds while it waits. OctoPrint doesn't know it is paused then unless
+  the firmware has host actions; the connector does.
+
+### 13.3 A harness for one model
+
+Get the diagnostics file (`docs/printers/marlin.md` says how):
+`firmware.json` has `MACHINE_TYPE` and the capabilities, `recent.jsonl` and
+`recording.jsonl` the lines. Subclass `MarlinPrinter` for what the model
+adds (its name, `maintenance_url`, `prep_minutes`); model-specific things
+never go into the connector. `tests/test_marlin.py` replays recordings of
+OctoPrint 1.11.8 and 2.0.3 on a real Marlin: add one of the new model.

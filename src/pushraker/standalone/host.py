@@ -76,6 +76,11 @@ TAKEN_BACK_AFTER = 15.
 PLUGIN_LOOKS = ("", "banner", "ready", "check", "versions", "auto", "link",
                 "option")
 CONNECTOR = "moonraker"
+# The other connectors, by their id (a printer's "kind" as the page sends
+# it), and their makers' names. Each runs on the Moonraker one, which is
+# kept while any of them has a printer
+OTHER_CONNECTORS = {"bambu": "Bambu Lab", "elegoo": "Elegoo",
+                    "anycubic": "Anycubic", "marlin": "Marlin"}
 
 
 def connector(name: str = CONNECTOR) -> Any:
@@ -405,7 +410,18 @@ class Printer:
                 "offline_since": getattr(self.shim, "_lost_at", None),
                 "harness": self.harness(), "model": self.model(),
                 "harness_name": self.harness_name(),
-                "connector": self.connector_name()}
+                "connector": self.connector_name(),
+                # (the connector's id: which kind of printer it is)
+                "kind": str(self.conf.get("connector") or CONNECTOR)}
+
+    def way(self) -> str:
+        """How this printer is reached, where its kind has more than one
+        way. Elegoo: "cc2" (a Centauri Carbon 2, with an access code) or
+        "sdcp". "" for any other printer."""
+        kind, url = self.conf.get("connector"), str(self.conf["url"])
+        if kind == "elegoo":
+            return "cc2" if url.startswith("elegoo2:") else "sdcp"
+        return ""
 
     def harness_name(self) -> str:
         key = self.harness()
@@ -727,7 +743,7 @@ class Host:
         reg = extensions.REGISTRY
         if not reg.installed(name) and say:
             say(i18n.t("srv.host.add.connector",
-                       name="Bambu Lab" if name == "bambu" else "Moonraker",
+                       name=OTHER_CONNECTORS.get(name, "Moonraker"),
                        size=download_size(name)))
         await asyncio.get_event_loop().run_in_executor(
             lowprio.POOL, connector, name)
@@ -751,7 +767,8 @@ class Host:
         # (the same IP and port: Klipper instances on one machine differ
         # by port)
         def where(u: str) -> str:
-            return urllib.parse.urlsplit(u).netloc.lower()
+            p = urllib.parse.urlsplit(u)
+            return p.netloc.lower()
         # (the saved ones: one that couldn't start yet is saved, not
         # running, and is started later)
         same = next((c for c in self.conf["printers"]
@@ -768,8 +785,10 @@ class Host:
                           kind: str = "") -> Printer:
         name = cfgmod.clean_name(name)
         url = url.strip().rstrip("/")
-        if kind == "bambu":
-            url = "bambu://" + re.sub(r"^\w+://", "", url)
+        if kind in ("bambu", "anycubic"):
+            url = kind + "://" + re.sub(r"^\w+://", "", url)
+        elif kind == "elegoo" and re.match(r"^elegoo2?://[^\s/]+$", url):
+            pass
         elif not re.match(r"^https?://[^\s/]+", url):
             url = "http://" + url
         if not name:
@@ -795,9 +814,11 @@ class Host:
             conf.update(username=username.strip(), password=password)
         if harness:
             conf["harness"] = harness
-        if kind == "bambu":
-            # The serial number and LAN access code, as the login
-            conf["connector"] = "bambu"
+        if kind in OTHER_CONNECTORS:
+            # (Bambu Lab, Elegoo: the serial number and the access code, as
+            # the login; Anycubic: the serial number; Marlin: OctoPrint's
+            # API key)
+            conf["connector"] = kind
         self.conf["printers"].append(conf)
         # A plugin installed before this printer was added isn't added to
         # it: it's offered for it (its hardware seen), or put on it from
@@ -932,13 +953,13 @@ class Host:
                     lowprio.POOL, reg.remove, key)
                 gone = key
         # A connector goes with the last printer that uses it (the
-        # Moonraker one also carries the Bambu one: kept while either has
+        # Moonraker one also carries the others: kept while any has
         # printers)
         used = {str(x.conf.get("connector") or CONNECTOR)
                 for x in self.printers.values()}
-        if "bambu" in used:
+        if used & set(OTHER_CONNECTORS):
             used.add(CONNECTOR)
-        for cid in ("bambu", CONNECTOR):
+        for cid in (*OTHER_CONNECTORS, CONNECTOR):
             if cid in used or not reg.installed(cid):
                 continue
             loc = reg.location(cid) or ""
@@ -1112,6 +1133,8 @@ class Host:
     async def _startup(self, _app: web.Application) -> None:
         import aiohttp
         self.session = aiohttp.ClientSession()
+        # (its own computer, as the printers' pages and a phone reach it)
+        obicomod.LINK.own = lambda: str(self.conf.get("address") or "")
         # (debug logging: the memory in use every 30 s)
         debuglog.start_memory_log("standalone")
         # A diagnostics download from before a restart: kept for the rest
@@ -1530,25 +1553,31 @@ class Host:
         must answer there; then reconnected, its settings unchanged."""
         p = self._printer(request)
         body = await request.json()
-        address = str(body.get("address") or "").strip()
+        address = scan.bare(body.get("address"))
         if not scan.is_ip_address(address):
             return web.json_response({"error": {"message": i18n.t(
                 "srv.host.printer.address.bad")}}, status=400)
+        why = scan.no_web_address(address)
+        if why:
+            return web.json_response({"error": {"message": why}}, status=400)
         key = p.conf.get("api_key") or ""
         r = await scan.probe(self.session, address,
-                             {"X-Api-Key": key} if key else {})
+                             {"X-Api-Key": key} if key else {},
+                             str(p.conf.get("connector") or ""))
         if not r.get("found") or not r.get("url"):
             return web.json_response({"error": {"message": r.get("error") or
                                       i18n.t("srv.host.printer.address.none",
                                              address=address)}},
                                      status=400)
-        # A printer of another kind there, or another Bambu Lab printer than
-        # this one (its serial number): this one's settings, plugins and
-        # way of connecting aren't that one's
-        bambu = (p.conf.get("connector") or CONNECTOR) == "bambu"
+        # A printer of another kind there, or another Bambu Lab, Elegoo or
+        # Anycubic printer than this one (its serial number): this one's
+        # settings, plugins and way of connecting aren't that one's
+        kind = str(p.conf.get("connector") or CONNECTOR)
         serial = str(p.conf.get("username") or "").upper()
-        if bambu != (r.get("kind") == "bambu") or (
-                bambu and serial and r.get("serial")
+        if kind != str(r.get("kind") or CONNECTOR) or (
+                kind == "elegoo" and p.way() != str(r.get("way") or "")) or (
+                kind in ("bambu", "elegoo", "anycubic") and serial
+                and r.get("serial")
                 and str(r["serial"]).upper() != serial):
             return web.json_response({"error": {"message": i18n.t(
                 "srv.host.printer.address.other", address=address)}},
@@ -1568,12 +1597,24 @@ class Host:
                 raise web.HTTPNotFound(text=i18n.t("srv.host.no_printer"))
             p = self.printers[p.id]
             if r["url"] != p.conf["url"]:
-                p.conf["url"] = r["url"]
-                Identity.forget(p.conf)
-                self.save()
+                conf, was = p.conf, dict(p.conf)
+                conf["url"] = r["url"]
+                Identity.forget(conf)
                 await p.close()
                 self.printers.pop(p.id, None)
-                self._add(p.conf)
+                try:
+                    self._add(conf)
+                except Exception as e:
+                    # (never left out: as it was, at its old address)
+                    logging.exception("[pushraker] %s", r["url"])
+                    self.printers.pop(p.id, None)
+                    conf.clear()
+                    conf.update(was)
+                    self._add(conf)
+                    return web.json_response(
+                        {"error": {"message": str(e) or type(e).__name__}},
+                        status=500)
+                self.save()
         return web.json_response({"address": scan.host_of(r["url"]),
                                   "url": r["url"]})
 
@@ -1734,6 +1775,13 @@ class Host:
             self.save()
         return web.json_response({"agreed": bool(self.conf.get("agreed"))})
 
+    async def _network(self, request: web.Request) -> str:
+        """The network Scan looks through."""
+        await scan.learn_name(request.host or "")
+        return scan.network_guess(
+            request.host or "", str(self.conf.get("address") or ""),
+            in_docker())
+
     async def h_printers(self, request: web.Request) -> web.Response:
         if not self.conf.get("address"):
             # The pushraker address, by default: the one this browser used
@@ -1757,7 +1805,7 @@ class Host:
             "docker": in_docker(),
             "port_fixed": self.port_fixed,
             "harnesses": self.harnesses(),
-            "network": scan.network_guess(request.host or ""),
+            "network": await self._network(request),
             # Where every printer's notifications go (edited on a printer's
             # page): names and whether each is set up and on (green
             # dot) or set up and off (red dot)
@@ -2436,7 +2484,7 @@ class Host:
         """A connection test's login: an API key, or a user's token."""
         key = str(body.get("api_key") or "").strip()
         user = str(body.get("username") or "").strip()
-        if user:
+        if user and body.get("kind") != "marlin":
             urls = scan.base_urls(str(body.get("address") or ""))
             mr = await asyncio.get_event_loop().run_in_executor(
                 lowprio.POOL, connector)
@@ -2479,17 +2527,34 @@ class Host:
                 "plugins": self.bambu_plugins(
                     str(body.get("serial") or ""),
                     str(body.get("harness") or ""))})
-        address = str(body.get("address") or "").strip()
+        address = scan.bare(body.get("address"))
         if not scan.is_ip_address(address):
             return web.json_response({"found": False, "error_kind": "not_ip",
                                       "error": i18n.t("srv.host.add.ip")})
+        why = scan.no_web_address(address)
+        if why:
+            return web.json_response({"found": False, "error_kind": "serial",
+                                      "error": why})
         try:
             headers = await self._auth_headers(body)
         except ValueError as e:
             return web.json_response({"found": True, "login": True,
                                       "error_kind": "login",
                                       "error": str(e)})
-        r = await scan.probe(self.session, address, headers)
+        r = await scan.probe(self.session, address, headers,
+                             str(body.get("kind") or ""))
+        if not r.get("found") and in_docker() and scan.loopback(address):
+            # (its own 127.0.0.1 is the container)
+            r["error"] = i18n.t("srv.host.probe.docker")
+        elif not r.get("found") and body.get("kind") == "marlin":
+            r["error"] = i18n.t("srv.host.add.octoprint.none")
+        if r.get("kind") == "marlin":
+            # OctoPrint: whether the API key typed is right
+            if r.get("key_ok") is False:
+                r["error"] = i18n.t("srv.host.add.octoprint.key")
+            return web.json_response(r)
+        if body.get("kind") == "marlin":
+            headers = {}        # (OctoPrint's key: not for what is there)
         if r.get("login") and headers:
             r["error"] = i18n.t("srv.host.add.key.wrong")
         if r.get("found") and not r.get("login") and r.get("url"):
@@ -2510,7 +2575,7 @@ class Host:
     async def h_scan(self, request: web.Request) -> web.Response:
         body = await request.json()
         network = str(body.get("network") or "").strip() or \
-            scan.network_guess(request.host or "")
+            await self._network(request)
         if not network:
             return web.json_response({"error": {"message": i18n.t(
                 "srv.host.scan.no_network")}}, status=400)
@@ -2519,14 +2584,13 @@ class Host:
         except ValueError as e:
             return web.json_response({"error": {"message": str(e)}},
                                      status=400)
-        known = {scan.host_of(p.conf["url"]) for p in self.printers.values()}
-
         prog: Dict[str, int] = {"done": 0, "total": 0}
 
         async def run(_say: Any) -> Any:
             found = await scan.scan(self.session, network, progress=prog)
             for f in found:
-                f["added"] = f["address"] in known
+                f["added"] = any(scan.same_printer(f, p.conf)
+                                 for p in self.printers.values())
             return found
         jid = self._job(run)
         # Read by the page while the scan runs: its progress bar
@@ -2535,9 +2599,12 @@ class Host:
 
     def _check_new(self, body: Dict[str, Any]) -> Optional[str]:
         name = cfgmod.clean_name(body.get("name"))
-        address = str(body.get("address") or body.get("url") or "").strip()
+        address = scan.bare(body.get("address") or body.get("url"))
         if not name or not scan.is_ip_address(address):
             return i18n.t("srv.host.add.need")
+        why = scan.no_web_address(address)
+        if why:
+            return why
         if body.get("kind") == "bambu":
             serial = str(body.get("serial") or "").strip()
             code = str(body.get("access_code") or "").strip()
@@ -2545,7 +2612,104 @@ class Host:
                 return i18n.t("srv.host.add.serial")
             if not re.fullmatch(r"\S{4,16}", code):
                 return i18n.t("srv.host.add.code")
+        if body.get("kind") == "elegoo" and (
+                body.get("way") == "cc2" or body.get("access_code")) and \
+                not re.fullmatch(r"\S{4,64}", str(
+                    body.get("access_code") or "").strip()):
+            return i18n.t("srv.host.add.code")
+        if body.get("kind") == "marlin":
+            if body.get("way") not in (None, "", "octoprint"):
+                # (a backup of a test version's printer)
+                return i18n.t("srv.host.add.octoprint.only")
+            if not re.fullmatch(r"[\x21-\x7e]{8,200}", str(
+                    body.get("api_key") or "").strip()):
+                return i18n.t("srv.host.add.octoprint.need")
         return None
+
+    async def _add_elegoo(self, body: Dict[str, Any], say: Any) -> Printer:
+        """An Elegoo Centauri printer: what answers at its address says
+        which of the two protocols it talks, its model and its serial
+        number. One that doesn't answer now (switched off): as the harness
+        chosen for it says, or by whether it has an access code."""
+        address = str(body.get("address") or "").strip()
+        code = str(body.get("access_code") or "").strip()
+        chosen = str(body.get("harness") or "")
+        say(i18n.t("srv.host.add.looking", address=address))
+        r = await scan.probe_elegoo(self.session, address)
+        way = str(r.get("way") or body.get("way") or (
+            "cc2" if code or chosen == "elegoo_centauri2" else "sdcp"))
+        if way == "cc2" and not code:
+            raise RuntimeError(i18n.t("srv.host.add.code"))
+        if r.get("found"):
+            say(i18n.t("srv.host.add.found", model=r["model"],
+                       address=address))
+        await self.ensure_connector(say, "elegoo")
+        await self.ensure_connector(say)
+        reg = extensions.REGISTRY
+        harness = chosen or str(r.get("harness") or "") or str(
+            body.get("found_harness") or "")
+        if harness and harness in reg.catalog and \
+                not reg.installed(harness):
+            say(i18n.t("srv.host.add.harness", name=harness,
+                       size=download_size(harness)))
+            lines: List[str] = []
+            await asyncio.get_event_loop().run_in_executor(
+                lowprio.POOL, reg.install, harness, lines)
+        say(harness_line(harness, "elegoo"))
+        host = (scan.split_address(address) or (address, None))[0]
+        p = await self.add_printer(
+            str(body.get("name") or ""),
+            ("elegoo2://" if way == "cc2" else "elegoo://")
+            + (f"[{host}]" if ":" in host else host), "",
+            str(r.get("serial") or body.get("serial") or ""),
+            code if way == "cc2" else "", harness=chosen, kind="elegoo")
+        say(i18n.t("srv.host.add.added", name=p.conf["name"]))
+        try:
+            await asyncio.wait_for(p.client.connected.wait(), 40)
+            say(i18n.t("srv.host.add.connected"))
+        except asyncio.TimeoutError:
+            say(i18n.t("srv.host.add.waiting", error=p.client.last_error
+                       or i18n.t("srv.host.add.trying")))
+        return p
+
+    async def _add_marlin(self, body: Dict[str, Any], say: Any) -> Printer:
+        """A Marlin printer: OctoPrint's address and an API key, both tried
+        first."""
+        address = scan.bare(body.get("address"))
+        key = str(body.get("api_key") or "").strip()
+        say(i18n.t("srv.host.add.looking", address=address))
+        r = await scan.probe_octoprint(self.session, address,
+                                       {"X-Api-Key": key})
+        if not r.get("found"):
+            raise RuntimeError(i18n.t(
+                "srv.host.probe.docker" if in_docker() and
+                scan.loopback(address) else
+                "srv.host.add.octoprint.none"))
+        if r.get("key_ok") is False:
+            raise RuntimeError(i18n.t("srv.host.add.octoprint.key"))
+        await self.ensure_connector(say)
+        await self.ensure_connector(say, "marlin")
+        reg = extensions.REGISTRY
+        chosen = str(body.get("harness") or "")
+        harness = chosen or scan.MARLIN_HARNESS
+        if harness in reg.catalog and not reg.installed(harness):
+            say(i18n.t("srv.host.add.harness", name=harness,
+                       size=download_size(harness)))
+            lines: List[str] = []
+            await asyncio.get_event_loop().run_in_executor(
+                lowprio.POOL, reg.install, harness, lines)
+        say(harness_line(harness, "marlin"))
+        p = await self.add_printer(
+            str(body.get("name") or ""), r["url"], key, kind="marlin",
+            harness=chosen if chosen != scan.MARLIN_HARNESS else "")
+        say(i18n.t("srv.host.add.added", name=p.conf["name"]))
+        try:
+            await asyncio.wait_for(p.client.connected.wait(), 30)
+            say(i18n.t("srv.host.add.connected"))
+        except asyncio.TimeoutError:
+            say(i18n.t("srv.host.add.waiting", error=p.client.last_error
+                       or i18n.t("srv.host.add.trying")))
+        return p
 
     async def _add_bambu(self, body: Dict[str, Any], say: Any) -> Printer:
         """A Bambu Lab printer: its address, serial number and access code
@@ -2589,11 +2753,52 @@ class Host:
                        or i18n.t("srv.host.add.trying")))
         return p
 
+    async def _add_anycubic(self, body: Dict[str, Any], say: Any) -> Printer:
+        """An Anycubic printer: its address is all there is to give. Which
+        printer it is, and that its LAN mode is on, it says without a
+        login."""
+        address = str(body.get("address") or "").strip()
+        say(i18n.t("srv.host.add.looking", address=address))
+        r = await scan.probe_anycubic(self.session, address)
+        if not r.get("found") or not r.get("lan"):
+            raise RuntimeError(r.get("error")
+                               or i18n.t("srv.host.add.nothing"))
+        await self.ensure_connector(say, "anycubic")
+        await self.ensure_connector(say)
+        reg = extensions.REGISTRY
+        chosen, found = str(body.get("harness") or ""), r.get("harness") or ""
+        harness = chosen or found
+        if harness in reg.catalog and not reg.installed(harness):
+            say(i18n.t("srv.host.add.harness", name=harness,
+                       size=download_size(harness)))
+            lines: List[str] = []
+            await asyncio.get_event_loop().run_in_executor(
+                lowprio.POOL, reg.install, harness, lines)
+        say(harness_line(harness, "anycubic"))
+        p = await self.add_printer(
+            str(body.get("name") or ""), scan.host_of(r["url"]), "",
+            r.get("serial") or "", "",
+            harness=chosen if chosen != found else "", kind="anycubic")
+        say(i18n.t("srv.host.add.added", name=p.conf["name"]))
+        try:
+            await asyncio.wait_for(p.client.connected.wait(), 30)
+            say(i18n.t("srv.host.add.connected"))
+        except asyncio.TimeoutError:
+            say(i18n.t("srv.host.add.waiting", error=p.client.last_error
+                       or i18n.t("srv.host.add.trying")))
+        return p
+
     async def _add_one(self, body: Dict[str, Any], say: Any) -> Printer:
         """One printer: what's there, its harness (and what that needs off
         the printer, the Hi's WebRTC library) downloaded, then added."""
         if body.get("kind") == "bambu":
             return await self._add_bambu(body, say)
+        if body.get("kind") == "elegoo":
+            return await self._add_elegoo(body, say)
+        if body.get("kind") == "anycubic":
+            return await self._add_anycubic(body, say)
+        if body.get("kind") == "marlin":
+            return await self._add_marlin(body, say)
         name = str(body.get("name") or "").strip()
         address = str(body.get("address") or body.get("url") or "").strip()
         chosen = str(body.get("harness") or "")
@@ -2657,7 +2862,7 @@ class Host:
         if err:
             return web.json_response({"error": {"message": err}}, status=400)
         try:
-            if body.get("kind") != "bambu":
+            if body.get("kind") not in OTHER_CONNECTORS:
                 await self._auth_headers(body)
         except ValueError as e:
             return web.json_response({"error": {"message": str(e)}},
@@ -3069,6 +3274,18 @@ class Host:
                 continue
             await p.component.screen_follow(why, lines)
 
+    def _changed_notes(self, ext_id: str) -> List[Dict[str, str]]:
+        """A plugin's own notifications that the user changed, by name, and
+        on which printers ("at": "" with only one printer): uninstalling
+        the plugin asks about them."""
+        at: Dict[str, List[str]] = {}
+        for p in self.printers.values():
+            for name in p.component.changed_plugin_rows(ext_id):
+                at.setdefault(name, []).append(p.display_name())
+        return [{"name": name, "at": ", ".join(sorted(ps, key=str.lower))
+                 if len(self.printers) > 1 else ""}
+                for name, ps in at.items()]
+
     async def _forget_plugin(self, ext_id: str, pids: List[str]) -> None:
         """A plugin uninstalled, or taken off these printers: its data on
         each goes (the Web UI link typed in its Settings)."""
@@ -3164,6 +3381,8 @@ class Host:
                         "options": x.get("options") or [],
                         # (Obico: how the connection to its server stands)
                         "status": x.get("status"),
+                        "enabled": x.get("enabled"),
+                        "changed_notes": self._changed_notes(x["id"]),
                         "build": extensions.build_name(
                             extensions.build_key())
                         if man.get("builds") is not None else "",
@@ -3189,6 +3408,7 @@ class Host:
         error, done = "", ""
         replaces: Optional[Dict[str, str]] = None
         # What it did, for the console (an install: each download)
+        connected: Optional[Dict[str, Any]] = None
         lines: List[str] = []
         if request.method == "POST":
             body = await request.json()
@@ -3247,6 +3467,16 @@ class Host:
                     # Its data goes with it: each printer's typed Web UI
                     # link and its on/off choices
                     await self._forget_plugin(ext_id, list(self.printers))
+                    # (what was changed in its own notifications stays,
+                    # unless the user said to delete that too)
+                    for p in list(self.printers.values()) \
+                            if body.get("delete_notes") is True else ():
+                        try:
+                            await p.component.forget_plugin_rows(ext_id)
+                        except Exception:
+                            logging.exception("[pushraker] %s: %s's "
+                                              "notifications not cleared",
+                                              p.id, ext_id)
                     off = dict(self.conf.get("plugins_off") or {})
                     for pid in list(off):
                         ids = [i for i in off[pid] or [] if i != ext_id]
@@ -3292,7 +3522,18 @@ class Host:
                     done = i18n.t("srv.host.px.option", name=str(
                         (reg.manifest(ext_id) or {}).get("name") or ext_id))
                     if ext_id == obicomod.ID:
-                        lines = [done] + await obicomod.saved()
+                        await obicomod.LINK.changed()
+                elif action == "connect" and ext_id == obicomod.ID:
+                    # Settings › Connect: at once, not at Save & Apply
+                    connected = await obicomod.connect(body)
+                elif action == "enable":
+                    self._not_printing(ext_id)
+                    on = bool(body.get("on"))
+                    await loop.run_in_executor(lowprio.POOL, reg.set_enabled,
+                                               ext_id, on)
+                    done = i18n.t("srv.cmp.ext.enabled" if on
+                                  else "srv.cmp.ext.disabled", plugin=str(
+                        (reg.manifest(ext_id) or {}).get("name") or ext_id))
                 elif action == "auto":
                     await loop.run_in_executor(
                         lowprio.POOL, reg.set_auto, ext_id,
@@ -3450,7 +3691,8 @@ class Host:
                     return web.json_response({"versions": [],
                                               "error": str(e)})
                 error = str(e) or type(e).__name__
-            if not error and action not in ("check", "auto", "link", "option"):
+            if not error and action not in ("check", "auto", "link", "option",
+                                            "connect"):
                 # At once, on every printer that's connected
                 for p in list(self.printers.values()):
                     try:
@@ -3479,6 +3721,7 @@ class Host:
                                       if getattr(p.component, "macros_old",
                                                  None)],
                                   "lines": lines or ([done] if done else []),
+                                  "connected": connected,
                                   "error": error})
 
     async def h_restart(self, request: web.Request) -> web.Response:
@@ -3919,11 +4162,13 @@ class Host:
                         # The harness chosen when added ("": detected)
                         "harness": x.conf.get("harness") or "",
                         "connector": x.conf.get("connector") or CONNECTOR,
-                        # A Bambu Lab printer's serial number (a backup
-                        # holds it; never its access code)
+                        # A Bambu Lab or Elegoo printer's serial number (a
+                        # backup holds it; never its access code)
                         "serial": str(x.conf.get("username") or "")
-                        if (x.conf.get("connector") or CONNECTOR) == "bambu"
+                        if x.conf.get("connector") in OTHER_CONNECTORS
                         else "",
+                        # How it is reached (Elegoo, Marlin)
+                        "way": x.way(),
                         # Not connected: the harness it will run with,
                         # and why it isn't connected (the General tab)
                         "connected": x.client.connected.is_set(),

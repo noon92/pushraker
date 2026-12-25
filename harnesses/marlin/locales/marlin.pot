@@ -1,0 +1,219 @@
+msgid ""
+msgstr ""
+"X-Language-Name: English\n"
+"X-Language-Name-English: English\n"
+"Project-Id-Version: pushraker marlin\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+msgctxt "marlin.manifest.description"
+msgid "Printers that run Marlin, through OctoPrint: the connector the Marlin printer harnesses run on."
+msgstr ""
+
+#. What went wrong, in the Print error notification: the print ended while nobody watched.
+msgctxt "marlin.unseen"
+msgid "Whether the print finished isn't known: the printer doesn't say"
+msgstr ""
+
+#. In place of the name of the file that is printed, where the printer doesn't say it.
+msgctxt "marlin.unnamed"
+msgid "Unnamed file"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "marlin.why.lost"
+msgid "Connection lost"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "marlin.why.timeout"
+msgid "No answer: timed out"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "marlin.why.refused"
+msgid "Nothing answered at this address"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "marlin.why.tls"
+msgid "Its https certificate isn't valid: use OctoPrint's http address"
+msgstr ""
+
+#. Fills {heater} in the texts of the printer's temperature errors.
+msgctxt "marlin.heater.nozzle"
+msgid "the nozzle"
+msgstr ""
+
+#. Fills {heater} in the texts of the printer's temperature errors.
+msgctxt "marlin.heater.bed"
+msgid "the bed"
+msgstr ""
+
+#. Fills {heater} in the texts of the printer's temperature errors.
+msgctxt "marlin.heater.chamber"
+msgid "the chamber"
+msgstr ""
+
+#. Fills {heater} in the texts of the printer's temperature errors.
+msgctxt "marlin.heater.probe"
+msgid "the probe"
+msgstr ""
+
+#. Fills {heater} in the texts of the printer's temperature errors.
+msgctxt "marlin.heater.nozzle_n"
+msgid "nozzle {n}"
+msgstr ""
+
+#. What went wrong, in the Print error notification. {heater} is the nozzle, the bed or the chamber. MAXTEMP and MINTEMP are the words the printer itself shows.
+msgctxt "marlin.err.runaway"
+msgid "Thermal runaway at {heater}: its temperature didn't follow its heater. The printer switched its heaters off and stopped."
+msgstr ""
+
+#. What went wrong, in the Print error notification. {heater} is the nozzle, the bed or the chamber. MAXTEMP and MINTEMP are the words the printer itself shows.
+msgctxt "marlin.err.heating"
+msgid "Heating failed at {heater}: it didn't warm up. The printer switched its heaters off and stopped."
+msgstr ""
+
+#. What went wrong, in the Print error notification. {heater} is the nozzle, the bed or the chamber. MAXTEMP and MINTEMP are the words the printer itself shows.
+msgctxt "marlin.err.maxtemp"
+msgid "{heater} got too hot (MAXTEMP), or its temperature sensor failed. The printer switched its heaters off and stopped."
+msgstr ""
+
+#. What went wrong, in the Print error notification. {heater} is the nozzle, the bed or the chamber. MAXTEMP and MINTEMP are the words the printer itself shows.
+msgctxt "marlin.err.mintemp"
+msgid "The temperature sensor of {heater} reads far too low (MINTEMP): its cable or the sensor. The printer switched its heaters off and stopped."
+msgstr ""
+
+#. What went wrong, in the Print error notification. {heater} is the nozzle, the bed or the chamber. MAXTEMP and MINTEMP are the words the printer itself shows.
+msgctxt "marlin.err.malfunction"
+msgid "The temperature sensor of {heater} isn't changing (thermal malfunction). The printer switched its heaters off and stopped."
+msgstr ""
+
+#. What went wrong, in the Print error notification. {heater} is the nozzle, the bed or the chamber. MAXTEMP and MINTEMP are the words the printer itself shows.
+msgctxt "marlin.err.stuck"
+msgid "The heater of {heater} doesn't switch off. Switch the printer off."
+msgstr ""
+
+#. What went wrong, in the Print error notification. {heater} is the nozzle, the bed or the chamber. MAXTEMP and MINTEMP are the words the printer itself shows.
+msgctxt "marlin.err.redundant"
+msgid "The two temperature sensors of the nozzle disagree. The printer switched its heaters off."
+msgstr ""
+
+#. What went wrong, in the Print error notification. {heater} is the nozzle, the bed or the chamber. MAXTEMP and MINTEMP are the words the printer itself shows.
+msgctxt "marlin.err.probing"
+msgid "Bed probing failed."
+msgstr ""
+
+#. What went wrong, in the Print error notification. {heater} is the nozzle, the bed or the chamber. MAXTEMP and MINTEMP are the words the printer itself shows.
+msgctxt "marlin.err.homing"
+msgid "Homing failed."
+msgstr ""
+
+#. What went wrong, in the Print error notification. {heater} is the nozzle, the bed or the chamber. MAXTEMP and MINTEMP are the words the printer itself shows.
+msgctxt "marlin.err.watchdog"
+msgid "The printer's firmware stopped responding (watchdog). The printer has to be switched off and on."
+msgstr ""
+
+#. What went wrong, in the Print error notification. {heater} is the nozzle, the bed or the chamber. MAXTEMP and MINTEMP are the words the printer itself shows.
+msgctxt "marlin.err.halted"
+msgid "The printer stopped itself (Printer halted). It has to be reset, or switched off and on."
+msgstr ""
+
+#. What went wrong, in the Print error notification. {heater} is the nozzle, the bed or the chamber. MAXTEMP and MINTEMP are the words the printer itself shows.
+msgctxt "marlin.err.stopped"
+msgid "The printer stopped because of an error."
+msgstr ""
+
+#. What went wrong, in the Print error notification. {heater} is the nozzle, the bed or the chamber. MAXTEMP and MINTEMP are the words the printer itself shows.
+msgctxt "marlin.err.sd"
+msgid "The printer couldn't read its SD card."
+msgstr ""
+
+#. What went wrong, in the Print error notification. {heater} is the nozzle, the bed or the chamber. MAXTEMP and MINTEMP are the words the printer itself shows.
+msgctxt "marlin.err.sd_gone"
+msgid "The SD card was removed."
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "marlin.pause.runout"
+msgid "Filament ran out"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "marlin.pause.filament"
+msgid "Filament change"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "marlin.pause.octoprint"
+msgid "Paused in OctoPrint"
+msgstr ""
+
+#. Why a print is paused, in the Print paused notification.
+msgctxt "marlin.pause.screen"
+msgid "Paused on the printer"
+msgstr ""
+
+#. An error message when a printer is added. A connector is the part of Pushraker that talks to a kind of printer.
+msgctxt "marlin.needs_moonraker"
+msgid "The Marlin connector needs the Moonraker connector, which didn't load"
+msgstr ""
+
+#. What went wrong, in the Print error notification.
+msgctxt "marlin.octo.serial"
+msgid "OctoPrint lost its connection to the printer (the USB cable, or the printer switched off)."
+msgstr ""
+
+#. What went wrong, in the Print error notification.
+msgctxt "marlin.octo.timeout"
+msgid "The printer stopped answering OctoPrint."
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "marlin.octo.no_key"
+msgid "OctoPrint's API key is needed"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "marlin.octo.key"
+msgid "OctoPrint doesn't accept the API key"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "marlin.octo.starting"
+msgid "OctoPrint is starting"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "marlin.octo.other"
+msgid "What answers at this address isn't OctoPrint"
+msgstr ""
+
+#. Why the printer isn't connected, on its page.
+msgctxt "marlin.octo.only"
+msgid "Printers that run Marlin are only reached through OctoPrint: remove this printer and add OctoPrint"
+msgstr ""
+
+#. What went wrong, in the Print error notification.
+msgctxt "marlin.octo.failed"
+msgid "The print failed. OctoPrint's log says why."
+msgstr ""
+
+#. What went wrong, in the Print error notification.
+msgctxt "marlin.octo.restarted"
+msgid "OctoPrint was restarted or switched off during the print."
+msgstr ""
+
+#. Pushraker's choices for the time left: OctoPrint's own figure.
+msgctxt "marlin.time"
+msgid "OctoPrint's estimate"
+msgstr ""
+
+#. The ? of that choice.
+msgctxt "marlin.time.tip"
+msgid "The time left OctoPrint itself shows. While OctoPrint has none, the slicer's estimate for the whole print, less the time so far. For a print from the printer's own SD card, by how far the print is."
+msgstr ""

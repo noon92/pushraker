@@ -392,7 +392,8 @@ address, as an HTTP POST request with JSON data. For example:
 - `type` is `info`, `success`, `warning` or `failure`.
 - `event` says which notification was sent: `started`, `paused`,
   `complete`, `error` and so on. A notification sent with **Send Test**
-  has `test`.
+  has `test`. One sent with **Test** in its editor has its own name,
+  as the notification it is a test of.
 - `attachments` holds the notification's picture, encoded as base64.
 - Your software should answer with a status from 200 to 299. After an
   answer that may pass (408, 425, 429, or one that begins with 5),

@@ -242,7 +242,11 @@ def shown(entry: Dict[str, Any]) -> Dict[str, Any]:
         if r in settings.ROW_LABELS), "")
     out = dict(entry)
     if rid == "test":
-        out["label"] = i18n.t("srv.hist.test")
+        # (the editor's Test: of which notification)
+        of = key[len("custom_"):] if key.startswith("custom_") else \
+            settings.row_label(settings.TEMPLATE[key][1]) \
+            if key in settings.TEMPLATE else ""
+        out["label"] = i18n.t("srv.hist.test") + (f": {of}" if of else "")
     elif row and not rid.startswith("custom_"):
         out["label"] = settings.row_label(row)
     return out

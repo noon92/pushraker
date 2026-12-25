@@ -1,0 +1,116 @@
+[Pushraker](../../README.md) › [Installation](../installation.md) › Elegoo Centauri
+
+# Elegoo Centauri printers
+
+This page explains how to add an Elegoo Centauri Carbon, Centauri,
+Centauri Carbon 2 or Centauri 2 to Pushraker, and what works on it.
+
+**Support for these printers is experimental.** It was written from
+public descriptions of how the printers talk on a network, and hasn't
+been tested on a real printer yet. If you have one, a
+[diagnostics file](#send-us-a-diagnostics-file) from it helps a lot.
+
+Pushraker reads the printer over your own network, without Elegoo's
+cloud. It only reads: it never sends the printer a command that changes
+anything.
+
+This page is for printers with Elegoo's own firmware. These two go
+another way:
+
+- **A Centauri Carbon with COSMOS,** OpenCentauri's firmware, runs
+  Klipper and Moonraker. Follow
+  [Other Klipper printers](other-klipper.md).
+- **The Neptune 4** runs Klipper too, and has
+  [a page of its own](elegoo-neptune-4.md).
+
+Elegoo's resin printers (Mars, Saturn, Jupiter) aren't supported.
+
+## Install
+
+Nothing is installed on the printer. Pushraker runs standalone, on
+another computer on the same network as the printer. First
+[install Pushraker standalone](../install-standalone.md), with Docker
+or pip.
+
+**Centauri Carbon 2 and Centauri 2 only:** on the printer's screen, open
+the network settings and turn on **LAN Only** mode. The printer doesn't
+let other programs read it without that mode. While LAN Only mode is on,
+the printer doesn't use Elegoo's cloud. Write down the **access code**
+shown there. If the printer has no access code, set one.
+
+Then add the printer, under **Add a printer** on Pushraker's
+**Printers** tab:
+
+1. Press **Scan** and choose the printer under **Found printers…**. If
+   it isn't found, choose **Manually enter IP address**, type the
+   printer's IP address and press **Test**.
+2. On a Centauri Carbon 2 or Centauri 2, enter the **Access code**. The
+   other two have none.
+3. Press **Add printer**, then **Save & Apply**.
+
+Next, [set up Pushraker](../guide.md).
+
+## What works
+
+- **The print job:** started, paused, resumed, complete, cancelled and
+  failed; progress, layers, and the time left, which is the printer's
+  own estimate.
+- **Why a print paused or failed,** when the printer says why: filament
+  ran out, a clog, a temperature problem and so on. On the Centauri
+  Carbon 2 and Centauri 2, errors come with the code that Elegoo's wiki
+  uses, also while the print goes on.
+- **Bed cooled.**
+- **Camera pictures,** and the camera live on a page of Pushraker's own
+  (the [camera bridge](bambu-lab.md#camera-bridge)).
+- **The picture of the model.**
+- **The Canvas** on the Centauri Carbon 2 and Centauri 2 (Elegoo's unit
+  that feeds four filaments): templates can show its slots as
+  `mmu.canvas`.
+
+## What doesn't work
+
+- **Upcoming pause.** The printer doesn't give out the print's file
+  while it prints, so Pushraker can't look for pauses in it.
+- **Manual calibrations, Filament loaded and Power loss recovery.** What
+  the printers report then isn't known yet.
+- **The Canvas on a Centauri Carbon.** It isn't known whether asking for
+  it is safe on older firmware, so Pushraker doesn't ask.
+- Everything that depends on Klipper: macros, the Klipper console,
+  notifications from G-code (use an
+  [incoming webhook](../incoming.md#incoming-webhooks) instead), and
+  HelixScreen.
+
+## Good to know
+
+- Pushraker sends the access code of a Centauri Carbon 2 or Centauri 2
+  only after the printer has said which one it is. It asks over UDP, port
+  52700. If the printer is on another network than Pushraker, let that
+  port through as well as 1883 and 8080. If Pushraker says that the
+  printer didn't say which one it is, that port is blocked.
+- After a power cut, the printer may not say how the interrupted print
+  ended. Pushraker then sends nothing about its end, rather than
+  something that may be wrong.
+- The printer accepts only a few programs at a time: about five on the
+  Centauri Carbon, about four on the Centauri Carbon 2. Pushraker uses
+  one place. "Too many programs are connected to the printer" means that
+  none is left: close a slicer's device page or a browser page.
+- The camera has even fewer places. If a picture is missing, close other
+  programs that show the camera.
+
+## Send us a diagnostics file
+
+1. In Pushraker, go to **Pushraker › About** and turn on **Debug
+   logging**.
+2. Print something small. During the print, pause it from the printer's
+   screen, wait a minute, and resume it. Let it finish.
+3. Start the same print again, and cancel it after the first layer.
+4. If you can, let the filament run out during a print.
+5. Don't restart Pushraker before the next step: what it kept of the
+   prints would be lost.
+6. In **Pushraker › About**, press **Download diagnostics**, and send the
+   file as described in
+   [Adding support for your printer](../adding-support.md#next-steps).
+
+The access code, the serial number and network addresses are taken out
+of the file. **It may still contain identifying information.** Use
+caution when sharing.

@@ -136,6 +136,9 @@
     .sw-list { overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.45; margin-bottom: 20px; }
     .sw-title { color: #fff; font-weight: 600; }
     .sw-note { color: var(--muted); font-size: 13px; }
+    .sw-tick { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; cursor: pointer; }
+    .sw-tick input { margin: 3px 0 0; flex: none; }
+    .sw-tick small { display: block; color: var(--muted); }
     .sw-end { color: #ef9a9a; margin-top: 4px; }
     .pr-discard h3 { font-size: 18px; }
     .pr-discard p { font-size: 15px; }
@@ -237,13 +240,22 @@
     .px-tag.up { background: #4a3a1c; color: var(--warning); }
     .px-note.warn { color: var(--warning); }
     .px-opt { position: relative; }
-    .px-opt + .px-opt { margin-top: 12px; }
+    .px-opt + .px-opt, .px-pairs { margin-top: 12px; }
     .px-opt > .nt-input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; }
+    .px-opt > .nt-input:disabled { opacity: .6; }
+    .px-opt.px-con-same { margin-top: 6px; font-size: 14px; }
+    .px-con-go { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+    .px-con-go .btn { flex: none; }
+    .px-con-go .px-st { text-align: start; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
     .px-opt-pr { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; }
     .px-opt-pr > span { min-width: 0; overflow-wrap: anywhere; }
     .px-opt-pr > select { flex: 0 1 55%; min-width: 0; }
-    .px-opt-status { margin-bottom: 12px; text-align: start; }
-    .px-opt-status.bad, .px-note.bad { color: var(--error, #ff6b6b); }
+    .px-pairs-none { margin-top: 8px; color: var(--muted); font-size: 13px; }
+    .px-st.bad, .px-note.bad { color: var(--error); }
+    .px-en { position: relative; display: flex; align-items: center; gap: 6px; padding: 4px 0 12px; }
+    .px-en .dn-sw { margin-inline-start: auto; }
+    .px-en + .px-gear-auto { margin-top: 0; padding-top: 0; border-top: 0; }
+    .px-off { flex: none; color: var(--muted); font-size: 13px; }
     .px-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .px-checked { text-align: end; margin: -4px 0 10px; }
     /* Plugins / Harnesses: subheadings under the page's heading */
@@ -755,8 +767,10 @@
     .pr-col-l { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
     .pr-col-r { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 16px; min-width: 0; align-items: start; }
     .pr-col-r > .pr-side, .pr-col-r > .pr-imgwrap { grid-column: 1 / -1; }
-    .pr-lbltools { display: flex; align-items: center; gap: 10px; }
-    .pr-objbtn { display: none; white-space: nowrap; background: #2a2a2a; color: var(--accent); border: 1px solid #555; border-radius: 5px; font: 12px monospace; padding: 3px 8px; cursor: pointer; }
+    .pr-lbltools { display: flex; align-items: baseline; gap: 12px; }
+    /* (every link above a box looks the same: one quiet line on a phone) */
+    .pr-lblrow .pr-link { white-space: nowrap; }
+    .pr-objbtn { display: none; }
     .pr-objpop .pr-modal-box { max-width: 520px; }
     .pr-objtop { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
     .pr-objtop h3 { margin: 0; }
@@ -912,6 +926,33 @@
     .pr-fmt button.pr-f small { font-family: -apple-system, sans-serif; color: #ccc; margin-inline-start: 4px; }
     .pr-any { padding: 8px 10px; border-top: 1px solid #333; color: var(--muted); font-size: 12px; }
     .pr-any code { color: var(--text); }
+    /* Set preview conditions: the window with the values a notification uses. It leaves the
+       preview in view: at the right on a computer, over the lower half on a
+       phone, and what is behind it can still be scrolled */
+    .pr-wi { background: none; pointer-events: none; align-items: flex-start; justify-content: flex-end; padding: max(20px, 5vh) 3vw; }
+    .pr-wi .pr-modal-box { pointer-events: auto; max-width: min(460px, 34vw); max-height: 88vh; max-height: 88dvh; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #555; border-radius: 12px; padding: 16px 0 0; box-shadow: 0 8px 32px rgba(0,0,0,.6); }
+    .pr-wi .pr-objtop { padding: 0 16px; }
+    .wi-rows { overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid #444; }
+    .wi-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 16px; border-bottom: 1px solid #3a3a3a; border-inline-start: 3px solid transparent; }
+    .wi-row.on { border-inline-start-color: var(--warning); background: rgba(255,152,0,.08); }
+    .wi-name { flex: 1 1 130px; min-width: 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+    .pr-wi .pr-now { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 0 16px; } .pr-wi .pr-now:empty { display: none; }
+    .wi-val { flex: 1 1 170px; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+    .wi-val .nt-input { flex: 1 1 auto; width: 100%; min-width: 0; height: 34px; font-size: 13px; padding: 4px 8px; }
+    .wi-val input[type=datetime-local] { color-scheme: dark; }
+    .wi-val textarea.nt-input { height: 52px; resize: vertical; }
+    .wi-was { flex: 1 1 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 12px; color: var(--muted); }
+    .wi-was span { min-width: 0; overflow-wrap: anywhere; }
+    .wi-was .pr-link { flex: none; }
+    .wi-err { flex: 1 1 100%; font-size: 12px; color: var(--error); }
+    .pr-wi .pr-buttons { margin: 0; padding: 12px 16px; justify-content: flex-start; gap: 10px; }
+    .pr-wi .pr-buttons .btn { margin: 0; }
+    .wi-none { padding: 14px 16px; font-size: 13px; color: var(--muted); }
+    .wi-mark { color: var(--warning); font-weight: 600; }
+    .pr-prev.wi-on { outline: 2px solid var(--warning); outline-offset: -1px; }
+    /* Test: what became of it, above the buttons */
+    .pr-said { flex: 0 0 100%; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+    .pr-said.ok { color: var(--success); } .pr-said.err { color: var(--error); } .pr-said:empty { display: none; }
     .pr-prev { background: #111; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; min-height: 60px; }
     .pr-prev .pr-pt { font-weight: 700; color: #fff; }
     .pr-prev .pr-px { color: var(--accent); }
@@ -927,11 +968,11 @@
     .pr-note { font-size: 11px; color: var(--muted); margin-top: 3px; }
     .pr-data .pr-buttons { margin-top: 16px; justify-content: flex-start; gap: 10px; flex-wrap: wrap; }
     .pr-data .pr-buttons .btn { font-size: 14px; min-height: 38px; }
-    .pr-data .pr-buttons .pr-gap { width: 30px; }
+    .pr-data .pr-buttons .pr-gap { width: 14px; }
     .pr-data .pr-buttons .btn-save { margin-inline-start: 0; }
     @media (max-width: 600px) {
         /* A phone: contents, preview, image, then the pairs; the objects
-           in a pop-up (the { } Objects button on the Contents line) */
+           in a pop-up (the Objects link on the Contents line) */
         .pr-data-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; gap: 10px 12px !important; }
         .pr-col-l, .pr-col-r { display: contents; }
         .pr-ed { order: 1; grid-column: 1 / -1; } .pr-prevwrap { order: 2; grid-column: 1 / -1; } .pr-imgwrap { order: 3; grid-column: 1 / -1; }
@@ -940,8 +981,14 @@
         .pr-objbtn { display: inline-block; }
         .pr-data .pr-buttons { gap: 6px; margin-top: 12px; }
         .pr-rec { display: none; }
-        .pr-data .pr-buttons .pr-gap { width: 8px; }
-        .pr-data .pr-buttons .btn { padding: 8px 11px; }
+        .pr-data .pr-buttons .pr-gap { width: 6px; }
+        .pr-data .pr-buttons .btn { padding: 8px 9px; }
+        .pr-wi { align-items: flex-end; padding: 0; }
+        .pr-wi .pr-modal-box { max-width: 100%; max-height: 52vh; max-height: 52dvh; border-radius: 12px 12px 0 0; padding-top: 10px; }
+        .pr-wi .pr-objtop { margin-bottom: 6px; }
+        .pr-wi .pr-buttons { padding: 8px 16px; }
+        /* (room to scroll the preview clear of the window) */
+        #pr-data.wi-open .pr-modal-box { padding-bottom: 54vh; }
         .pr-pick { max-height: 260px; }
         .pr-data .pr-modal-box { padding: 12px 10px; max-width: 100%; }
         .pr-modal { padding: 6px; }
@@ -999,6 +1046,9 @@
     }
     /* The smallest phones: the destinations' tables within the screen */
     @media (max-width: 380px) {
+        .pr-data .pr-buttons { gap: 4px; }
+        .pr-data .pr-buttons .pr-gap { width: 3px; }
+        .pr-data .pr-buttons .btn { padding: 8px 6px; font-size: 13px; }
         .dt { table-layout: fixed; }
         .dt th { font-size: 10px; letter-spacing: 0; padding-inline: 3px; }
         .dt th.c, .dt td.c { width: 88px; }
@@ -1715,6 +1765,17 @@
                 <tbody id="nt-crows"></tbody>
             </table>
         </div>
+        <div id="nt-plnotes" style="display:none">
+            <div class="nt-section">[[t:custom.plugins]]</div>
+            <div class="nt-table-wrap">
+                <table class="nt-table">
+                    <thead>
+                        <tr><th>[[t:custom.col.notification]]</th><th class="nt-data"></th><th class="nt-c nt-col-push nt-st-h">[[t:custom.col.send_to]]</th></tr>
+                    </thead>
+                    <tbody id="nt-plrows"></tbody>
+                </table>
+            </div>
+        </div>
     </div>
     <div class="tb-panel" data-panel="dnd" role="tabpanel">
         <div class="nt-section">[[t:dnd.title]]<button type="button" class="nt-i pr-info" data-info="[[t:dnd.tip]]" aria-label="[[t:dnd.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#do-not-disturb" target="_blank" rel="noopener">[[t:dnd.guide]]</a></div>
@@ -1973,13 +2034,13 @@
                 </div>
                 <div class="pr-lbl" id="pr-title-lbl">[[t:edit.title]]</div>
                 <textarea class="nt-input pr-code" id="pr-t-title" aria-labelledby="pr-title-lbl" rows="1" spellcheck="false" autocomplete="off"></textarea>
-                <div class="pr-lblrow"><div class="pr-lbl" id="pr-contents-lbl">[[t:edit.contents]]</div><span class="pr-lbltools"><button type="button" class="pr-objbtn" id="pr-obj-open">[[t:edit.objects.open]]</button><span><span class="pr-rec" id="pr-cm-rec">[[t:edit.cm.recommended]] </span><button type="button" class="pr-link" id="pr-cm-link">[[t:edit.cm.install]]</button></span></span></div>
+                <div class="pr-lblrow"><div class="pr-lbl" id="pr-contents-lbl">[[t:edit.contents]]</div><span class="pr-lbltools"><button type="button" class="pr-link pr-objbtn" id="pr-obj-open">[[t:edit.objects.open]]</button><span><span class="pr-rec" id="pr-cm-rec">[[t:edit.cm.recommended]] </span><button type="button" class="pr-link" id="pr-cm-link">[[t:edit.cm.install]]</button></span></span></div>
                 <textarea class="nt-input" id="pr-data-text" aria-labelledby="pr-contents-lbl" spellcheck="false" autocomplete="off"></textarea>
                 <div id="pr-cm-host"></div>
                 <div class="pr-data-err" id="pr-data-err" style="display:none"></div>
             </div>
             <div class="pr-prevwrap">
-                <div class="pr-lbl">[[t:edit.preview]]</div>
+                <div class="pr-lblrow"><div class="pr-lbl" id="wi-lbl">[[t:edit.preview]]</div><span class="pr-lbltools"><button type="button" class="pr-link" id="wi-undo" style="display:none">[[t:edit.conditions.undo]]</button><button type="button" class="pr-link" id="wi-open">[[t:edit.conditions]]</button></span></div>
                 <div class="pr-prev" id="pr-prev"><div id="pr-prev-in" dir="auto"></div><div class="nb-chips" id="nb-chips"></div></div>
                 <div class="nb-under" id="nb-under">
                     <div class="nb-line"><div class="pr-lbl">[[t:edit.buttons]] <button type="button" class="nt-i pr-info" data-info="[[t:edit.buttons.tip]]" aria-label="[[t:edit.buttons.about]]">?</button></div><svg width="11" height="7" viewBox="0 0 11 7" aria-hidden="true"><path d="M0 0h11L5.5 7z" fill="currentColor"/></svg></div>
@@ -2031,13 +2092,25 @@
             <div class="pr-block-pop" id="pr-block-pop" role="alert" style="display:none"></div>
             <div class="pr-off-note" id="pr-off-note" style="display:none">[[t:edit.off_note]]</div>
             <div class="pr-ro-note" id="pr-ro-note" style="display:none">[[t:edit.readonly]]</div>
+            <div class="pr-said" id="pr-said" role="status"></div>
             <button type="button" class="btn btn-save" id="pr-data-ok">[[t:edit.save]]</button>
+            <span class="pr-gap"></span>
+            <button type="button" class="btn btn-primary" id="pr-data-test">[[t:edit.test]]</button>
             <span class="pr-gap"></span>
             <button type="button" class="btn btn-secondary" id="pr-data-cancel">[[t:edit.close]]</button>
             <button type="button" class="btn btn-secondary" id="pr-data-delete" style="display:none">[[t:edit.delete]]</button>
             <button type="button" class="btn btn-secondary" id="pr-data-reset">[[t:edit.reset]]</button>
             <button type="button" class="btn btn-secondary" id="nx-send">[[t:edit.export]]</button>
         </div>
+    </div>
+</div>
+
+<div class="pr-modal pr-wi" id="pr-wi" data-esc="wi-x" role="dialog" aria-labelledby="wi-title">
+    <div class="pr-modal-box">
+        <div class="pr-objtop"><h3 id="wi-title">[[t:edit.conditions.title]] <button type="button" class="nt-i pr-info" data-info="[[t:edit.conditions.tip]]" data-guide="preview-conditions" aria-label="[[t:edit.conditions.about]]">?</button></h3><button type="button" class="pr-objx" id="wi-x" aria-label="[[t:edit.conditions.close]]">✕</button></div>
+        <div class="pr-now" id="wi-now"></div>
+        <div class="wi-rows" id="wi-rows"></div>
+        <div class="pr-buttons"><button type="button" class="btn btn-secondary" id="wi-reset" disabled>[[t:edit.conditions.reset]]</button></div>
     </div>
 </div>
 
@@ -2194,6 +2267,8 @@ window.Onboard = {
     // Standalone: what's at a printer's address, for the questions (a
     // printer that can't be reached yet: only the macros are asked)
     async look(body) {
+        // (Elegoo, Marlin: no macros, and nothing of its hardware to ask about)
+        if (body.kind === 'elegoo' || body.kind === 'marlin') return { macros: false };
         if (body.kind === 'bambu') {
             // (not read before it's added: the plugins for what its
             // model always has, its RTSP camera's FFmpeg)
@@ -2202,6 +2277,8 @@ window.Onboard = {
                 return { macros: false, plugins: r.plugins || [] };
             } catch (e) { return { macros: false }; }
         }
+        // (Anycubic: no macros, and its plugins are offered once it's there)
+        if (body.kind === 'anycubic') return { macros: false };
         try {
             const r = await this.post('/api/probe', { address: body.address });
             // (macros already on the printer: not asked)
@@ -2246,68 +2323,128 @@ window.PluginLink = function (link, go) {
     if (a) { a.onclick = go; a.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; }
     return { el: row, value: () => undefined };
 };
+// Enable plugin: the switch at the top of a plugin's Settings (none for
+// HelixScreen: x.enabled is null then). parts(): what it greys. on(): as it
+// stands in the window
+window.PluginSwitch = function (x, pending, parts) {
+    const E = Onboard.esc;
+    const el = document.createElement('div');
+    el.className = 'px-en';
+    if (typeof x.enabled !== 'boolean') return { el: null, on: () => true, changed: () => false, draw() {} };
+    let on = pending ? !!pending.on : x.enabled;
+    el.innerHTML = `<span id="px-en-lbl">${TH('plug.enable')}</span> <button type="button" class="nt-i" aria-label="${TH('plug.js1.gear.about')}">?</button><div class="nt-tip">${x.id === 'ffmpeg' ? TH('plug.enable.tip_ffmpeg') : TH('plug.enable.tip')}</div><button type="button" class="dn-sw" role="switch" aria-labelledby="px-en-lbl"><i></i></button>`;
+    const sw = el.querySelector('.dn-sw');
+    el.querySelector('.nt-i').onclick = () => el.querySelector('.nt-tip').classList.toggle('open');
+    const draw = () => {
+        sw.setAttribute('aria-checked', String(on));
+        parts().forEach(p => { p.classList.toggle('px-dim', !on); p.inert = !on; });
+    };
+    sw.onclick = () => { on = !on; draw(); };
+    return { el, on: () => on, changed: () => on !== x.enabled, draw };
+};
 // A plugin's own settings, in its Settings (x.options, from its manifest;
-// pending: the changes that wait for Save & Apply, {key, value}). By type:
-// a tick box (bool), a server's address, a secret (never sent back to the
-// page: only whether one is stored), and which of the server's printers
-// each printer is. read(): what differs from what is stored
-window.PluginOptions = function (x, pending) {
+// pending: the changes that wait for Save & Apply, {key, value}): a tick
+// box each. A plugin with a server (an "address"): the server, its secret
+// and Connect, which connects and keeps them at once (connect(what) sends
+// it, and gives {connected, plugin: x as it is then}); then which of the
+// server's printers each printer is, which waits for Save & Apply.
+// read(): what differs from what is stored
+window.PluginOptions = function (x, pending, connect) {
     const E = Onboard.esc;
     const box = document.createElement('div');
     box.className = 'px-gear-auto';
-    const list = x.options || [];
     const was = o => { const q = pending.find(q => q.key === o.id); return q ? q.value : o.value; };
     const tip = o => o.info ? `<button type="button" class="nt-i" aria-label="${TH('plug.js1.gear.about')}">?</button><div class="nt-tip">${E(o.info)}</div>` : '';
-    if (x.status && x.status.text) {
-        const s = document.createElement('div');
-        s.className = 'px-opt-status px-st ' + (x.status.ok ? 'ok' : 'bad');
-        s.textContent = x.status.text;
-        box.append(s);
-    }
-    const inputs = {};
-    for (const o of list) {
+    const wire = row => row.querySelectorAll('.nt-i').forEach(b => { b.onclick = () => b.nextElementSibling.classList.toggle('open'); });
+    const of = type => (x.options || []).find(o => o.type === type);
+    const ticks = {};
+    for (const o of (x.options || []).filter(o => !o.type || o.type === 'bool')) {
         const row = document.createElement('div');
         row.className = 'px-opt';
-        const v = was(o);
-        if (o.type === 'address' || o.type === 'secret') {
-            row.innerHTML = `<label for="px-opt-${E(o.id)}">${E(o.label || o.id)}</label> ${tip(o)}`
-                + `<input class="nt-input" id="px-opt-${E(o.id)}" data-key="${E(o.id)}" autocomplete="off" spellcheck="false" autocapitalize="off" type="${o.type === 'secret' ? 'password' : 'text'}" inputmode="${o.type === 'secret' ? 'text' : 'url'}" placeholder="${o.type === 'secret' ? (o.has ? TH('plug.option.stored') : '') : E(o.example || '')}">`;
-            const i = row.querySelector('input');
-            i.value = v || '';
-            inputs[o.id] = () => i.value.trim();
-        } else if (o.type === 'printers') {
-            // (nothing to choose from until the server has answered)
-            if (!(o.choices || []).length || !(o.printers || []).length) { inputs[o.id] = () => ({}); continue; }
-            row.innerHTML = `<b>${E(o.label || o.id)}</b> ${tip(o)}` + o.printers.map(p => {
-                const cur = String(((v || {})[p.id] !== undefined ? v[p.id] : p.said) || p.now || '');
-                const all = [...o.choices.map(c => [String(c.id), c.name]), ['none', T('plug.option.none')]];
-                if (!all.some(([k]) => k === cur)) all.unshift(['', T('plug.option.choose')]);
-                return `<label class="px-opt-pr"><span>${E(p.name)}</span><select class="nt-input" data-pr="${E(p.id)}" data-was="${E(cur)}">`
-                    + all.map(([k, n]) => `<option value="${E(k)}"${k === cur ? ' selected' : ''}>${E(n)}</option>`).join('') + '</select></label>';
-            }).join('');
-            inputs[o.id] = () => {
-                const out = Object.assign({}, pending.some(q => q.key === o.id) ? v : {});
-                row.querySelectorAll('select').forEach(s => { if (s.value !== s.dataset.was) out[s.dataset.pr] = s.value === 'none' || !s.value ? s.value : Number(s.value); });
-                return out;
-            };
-        } else {
-            row.innerHTML = `<label><input type="checkbox" data-key="${E(o.id)}"${v ? ' checked' : ''}> ${E(o.label || o.id)}</label>${tip(o)}`;
-            const i = row.querySelector('input');
-            inputs[o.id] = () => i.checked;
-        }
-        row.querySelectorAll('.nt-i').forEach(b => { b.onclick = () => row.querySelector('.nt-tip').classList.toggle('open'); });
+        row.innerHTML = `<label><input type="checkbox" data-key="${E(o.id)}"${was(o) ? ' checked' : ''}> ${E(o.label || o.id)}</label>${tip(o)}`;
+        ticks[o.id] = row.querySelector('input');
+        wire(row);
         box.append(row);
+    }
+    const server = of('address'), secret = of('secret');
+    let picked = Object.assign({}, (pending.find(q => q.key === (of('printers') || {}).id) || {}).value);
+    if (server && secret) {
+        const at = document.createElement('div');
+        at.className = 'px-con';
+        const own = typeof server.own === 'string';
+        at.innerHTML = `<div class="px-opt"><label for="px-con-server">${E(server.label)}</label> ${tip(server)}<input class="nt-input" id="px-con-server" type="text" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="${E(server.example || '')}"></div>`
+            + (own ? `<div class="px-opt px-con-same"><label><input type="checkbox" id="px-con-same"> ${TH('plug.connect.same')}</label></div>` : '')
+            + `<div class="px-opt"><label for="px-con-secret">${E(secret.label)}</label> ${tip(secret)}<input class="nt-input" id="px-con-secret" type="password" autocomplete="off"></div>`
+            + '<div class="px-con-go"><button type="button" class="btn btn-primary" id="px-con-go"></button><span class="px-st" id="px-con-said" role="status"></span></div>';
+        wire(at);
+        const q = s => at.querySelector(s);
+        const url = q('#px-con-server'), same = q('#px-con-same'), key = q('#px-con-secret'), go = q('#px-con-go'), said = q('#px-con-said');
+        const pairs = document.createElement('div');
+        pairs.className = 'px-pairs';
+        let typed = server.value || '';
+        // (as this page was opened, where that is an address others reach)
+        const mine = () => (server.same && server.value) || (/^(localhost|127\.|\[?::1)/.test(location.hostname) ? server.own : `http://${location.hostname}:3334`) || '';
+        const sameDraw = () => {
+            url.disabled = !!(same && same.checked);
+            url.value = url.disabled ? mine() : typed;
+        };
+        if (same) { same.checked = !!server.same; same.onchange = sameDraw; }
+        url.oninput = () => { typed = url.value; };
+        sameDraw();
+        const status = (cls, text) => { said.className = 'px-st ' + cls; said.textContent = text; };
+        const draw = () => {
+            const st = x.status || {}, ok = st.ok === true;
+            key.placeholder = secret.has ? T('plug.option.stored') : '';
+            go.textContent = ok ? T('plug.connect.again') : T('plug.connect.go');
+            const o = of('printers');
+            pairs.innerHTML = '';
+            if (!ok || !o) return;
+            const rows = o.printers || [], choices = o.choices || [];
+            const cur = p => String(picked[p.id] !== undefined ? picked[p.id] : p.said || '').replace(/^none$/, '');
+            const none = () => { pairs.querySelector('.px-pairs-none').hidden = rows.some(p => cur(p)); };
+            pairs.innerHTML = `<div class="px-opt"><b>${E(o.label)}</b> ${tip(o)}` + rows.map(p => {
+                const all = [['', T('plug.option.none')], ...choices.map(c => [String(c.id), c.name])];
+                return `<label class="px-opt-pr"><span>${E(p.name)}</span><select class="nt-input" data-pr="${E(p.id)}">`
+                    + all.map(([k, n]) => `<option value="${E(k)}"${k === cur(p) ? ' selected' : ''}>${E(n)}</option>`).join('') + '</select></label>';
+            }).join('') + `<div class="px-pairs-none">${choices.length ? TH('plug.connect.none') : TH('plug.connect.no_printers')}</div></div>`;
+            wire(pairs);
+            pairs.querySelectorAll('select').forEach(s => { s.onchange = () => { picked[s.dataset.pr] = s.value ? Number(s.value) : ''; none(); }; });
+            none();
+        };
+        const first = x.status || {};
+        status(first.ok ? 'ok' : 'bad', first.text || '');
+        draw();
+        go.onclick = async () => {
+            go.disabled = true;
+            status('', T('plug.connect.busy'));
+            let r;
+            try {
+                r = await connect({ server: url.value, token: key.value, same: !!(same && same.checked), page_host: location.hostname });
+            } catch (e) { r = { connected: { ok: false, text: e.message } }; }
+            go.disabled = false;
+            if (r.plugin) {
+                // (its row in the list follows, once the window closes)
+                Object.assign(x, r.plugin);
+                Object.assign(server, of('address'));
+                Object.assign(secret, of('secret'));
+            }
+            const c = r.connected || { ok: false, text: '' };
+            if (c.ok) { key.value = ''; if (!url.disabled) typed = server.value || ''; sameDraw(); }
+            draw();
+            status(c.ok ? 'ok' : 'bad', c.text);
+        };
+        at.append(pairs);
+        box.append(at);
     }
     const read = () => {
         const out = [];
-        let moved = false;
-        for (const o of list) {
-            const value = inputs[o.id]();
-            if (o.type === 'address') { if (value !== (o.value || '')) { moved = true; out.push({ key: o.id, value }); } }
-            else if (o.type === 'secret') { if (value) out.push({ key: o.id, value }); }
-            // (another server has other printers)
-            else if (o.type === 'printers') { if (!moved && Object.keys(value).length) out.push({ key: o.id, value }); }
-            else if (value !== !!o.value) out.push({ key: o.id, value });
+        for (const o of x.options || []) {
+            if (ticks[o.id]) { if (ticks[o.id].checked !== !!o.value) out.push({ key: o.id, value: ticks[o.id].checked }); }
+            else if (o.type === 'printers') {
+                const said = Object.fromEntries((o.printers || []).map(p => [p.id, p.said || '']));
+                const value = Object.fromEntries(Object.entries(picked).filter(([k, v]) => String(v) !== String(said[k] || '').replace(/^none$/, '')));
+                if (Object.keys(value).length) out.push({ key: o.id, value });
+            }
         }
         return out;
     };
@@ -2349,7 +2486,30 @@ window.SaveWarn = {
         wrap.append(end);
         return wrap;
     },
-    plural: (xs, one, many) => xs.length > 1 ? many : one
+    plural: (xs, one, many) => xs.length > 1 ? many : one,
+    // Plugins uninstalled (gone: {id, name}) whose own notifications the
+    // user changed (list: the plugins as they are now, changed_notes)
+    changed(gone, list) {
+        return gone.map(q => [q, ((list.find(x => x.id === q.id) || {}).changed_notes) || []]).filter(([, ns]) => ns.length);
+    },
+    // ...a tick box for each, never ticked by itself: only ticked are they
+    // deleted with the plugin (decided 25 Dec)
+    notes(found) {
+        const box = document.createElement('div');
+        for (const [q, ns] of found) {
+            q.delete_notes = false;
+            const d = document.createElement('label'), i = document.createElement('input'), t = document.createElement('span'), s = document.createElement('small');
+            d.className = 'sw-tick';
+            i.type = 'checkbox';
+            i.onchange = () => { q.delete_notes = i.checked; };
+            t.textContent = T('save.warn.notes.delete', { plugin: q.name, names: ns.map(n => n.at ? T('save.js2.warn.at', { name: n.name, printer: n.at }) : n.name).map(T.apart).join(', ') });
+            s.textContent = T('save.warn.notes.kept', { plugin: q.name });
+            t.append(s);
+            d.append(i, t);
+            box.append(d);
+        }
+        return found.length ? box : null;
+    }
 };
 window.Restore = {
     PARTS: { general: T('backup.part.general'), buttons: T('backup.part.buttons'), stock: T('backup.part.stock'), custom: T('backup.part.custom') },
@@ -2436,11 +2596,15 @@ window.Restore = {
                 // backup never holds it)
                 (makeable(p) ? `<option value="+"${t === '+' ? ' selected' : ''}>${TH('backup.in.onto.new')}</option>` : '') +
                 `</select>` +
-                (p.connector === 'bambu' ? `<div class="bk-code" data-mc="${i}" hidden><label>${TH('backup.in.code')} <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${TH('backup.in.code.box', { printer: p.name })}"></label><small>${TH('backup.in.code.note')}</small></div>` : '') +
+                (p.connector === 'bambu' || p.connector === 'elegoo' && p.way === 'cc2' ? `<div class="bk-code" data-mc="${i}" hidden><label>${TH('backup.in.code')} <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${TH('backup.in.code.box', { printer: p.name })}"></label><small>${TH('backup.in.code.note')}</small></div>` : '') +
+                // (through OctoPrint: its API key)
+                (p.connector === 'marlin' ? `<div class="bk-code" data-mc="${i}" data-okey hidden><label>${TH('backup.in.okey')} <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${TH('backup.in.okey.box', { printer: p.name })}"></label><small>${TH('backup.in.okey.note')}</small></div>` : '') +
                 `<p class="bk-red" data-mw="${i}"></p>` +
                 `<div class="rs-list bk-parts">${p.parts.map(k => `<label><input type="checkbox" data-mp="${i}" data-part="${esc(k)}" checked> <span><b>${esc(ctx.part(k))}</b></span></label>`).join('')}</div></div>`;
         }).join('');
         map.innerHTML = h;
+        // What a printer that is added again needs, by its box
+        const need = box => (box.hasAttribute('data-okey') ? /^\S{8,200}$/ : rd.printers[+box.dataset.mc].connector === 'elegoo' ? /^\S{4,64}$/ : /^\S{4,16}$/).test(box.querySelector('input').value.trim());
         el('bk-in-red').textContent = '⚠️ ' + T('backup.in.warning');
         const on = id => !!(el(id) && el(id).checked);
         const boxes = () => [...map.querySelectorAll('input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv):not(#bk-plug3):not([data-apart])')];
@@ -2448,6 +2612,7 @@ window.Restore = {
         // printer not restored has its parts greyed out; another model
         // gets a warning
         let left = ctx.countdown, timer = null;
+        // (as long as Add a printer takes it)
         const show = () => {
             let any = ['bk-dest', 'bk-own', 'bk-addr', 'bk-ts', 'bk-plug', 'bk-plug3'].some(on), noCode = false;
             // (advertising goes with Tailscale)
@@ -2461,7 +2626,7 @@ window.Restore = {
                 const code = map.querySelector(`[data-mc="${i}"]`);
                 if (code) {
                     code.hidden = !make;
-                    if (make && !/^\S{4,16}$/.test(code.querySelector('input').value.trim())) noCode = true;
+                    if (make && !need(code)) noCode = true;
                 }
                 map.querySelectorAll(`[data-mp="${i}"]`).forEach(b => {
                     b.disabled = !t;
@@ -2481,8 +2646,8 @@ window.Restore = {
             el('bk-yes').disabled = left > 0 || !any || noCode;
             el('bk-yes').textContent = left > 0 ? T('backup.in.yes_wait', { seconds: left }) : T('backup.in.yes');
             map.querySelectorAll('[data-code]').forEach(inp => {
-                const shown = !inp.closest('.bk-code').hidden;
-                inp.classList.toggle('nt-live-bad', shown && !/^\S{4,16}$/.test(inp.value.trim()));
+                const box = inp.closest('.bk-code');
+                inp.classList.toggle('nt-live-bad', !box.hidden && !need(box));
             });
         };
         map.oninput = e => { if (e.target.dataset && 'code' in e.target.dataset) show(); };
@@ -2827,7 +2992,7 @@ window.Restore = {
                 }
                 else if (q.kind === 'plugin') {
                     // Refused (a print is running) before anything is said to download
-                    if (!['remove', 'auto', 'link', 'option'].includes(q.action)) {
+                    if (!['remove', 'auto', 'link', 'option', 'enable'].includes(q.action)) {
                         const rd = await call('/server/pushraker/extensions', { action: 'ready' });
                         if (rd && rd.error) throw new Error(rd.error);
                     }
@@ -2837,8 +3002,10 @@ window.Restore = {
                         : q.action === 'upload' ? { action: 'upload', name: q.name, data: q.data }
                         : q.action === 'version' ? { action: 'version', id: q.id, version: q.version }
                         : q.action === 'auto' ? { action: 'auto', id: q.id, on: !!q.on }
+                        : q.action === 'enable' ? { action: 'enable', id: q.id, on: !!q.on }
                         : q.action === 'option' ? { action: 'option', id: q.id, key: q.key, value: q.value }
-                        : q.action === 'link' ? { action: 'link', id: q.id, url: q.url || '' } : { action: q.action, id: q.id };
+                        : q.action === 'link' ? { action: 'link', id: q.id, url: q.url || '' }
+                        : q.action === 'remove' ? { action: 'remove', id: q.id, delete_notes: q.delete_notes === true } : { action: q.action, id: q.id };
                     if (q.action === 'version') say(T('save.js1.run.version', { name: q.name, version: q.version }));
                     if (q.action === 'release') say(T('save.js1.run.newest', { name: q.name }));
                     let d = await call('/server/pushraker/extensions', body);
@@ -3208,10 +3375,22 @@ window.Restore = {
         };
         // Pushraker's own notifications: in Pushraker › General (the same
         // for every printer), the rest here
-        el('nt-rows').innerHTML = state.meta.rows.filter(m => !UNIVERSAL_ROWS.includes(m.id)).map(rowHtml).join('');
+        el('nt-rows').innerHTML = state.meta.rows.filter(m => !UNIVERSAL_ROWS.includes(m.id) && !m.plugin).map(rowHtml).join('');
         group = 'pushraker';
         el('nt-prows').innerHTML = state.meta.rows.filter(m => UNIVERSAL_ROWS.includes(m.id)).map(rowHtml).join('');
         el('nt-pnotes').style.display = el('nt-prows').children.length ? '' : 'none';
+        // A plugin's own notifications: on the Custom notifications tab,
+        // under its name, while the plugin is there
+        const byPlugin = [...new Set(state.meta.rows.map(m => m.plugin).filter(Boolean))];
+        el('nt-plrows').innerHTML = byPlugin.map(id => {
+            const own = state.meta.rows.filter(m => m.plugin === id).sort((a, b) => a.plugin_at - b.plugin_at);
+            group = own[0].group;
+            const rows = own.map(m => rowHtml(Object.assign({}, m, { group }))).join('');
+            return rows ? `<tr class="nt-group"><td colspan="4">${esc((state.meta.plugin_names || {})[id] || id)}</td></tr>` + rows : '';
+        }).join('');
+        el('nt-plnotes').style.display = el('nt-plrows').children.length ? '' : 'none';
+        stFill(el('nt-plrows'));
+        wireTips(el('nt-plrows'));
         stFill(el('nt-prows'));
         wireTips(el('nt-prows'));
         stFill(el('nt-rows'));
@@ -3234,6 +3413,7 @@ window.Restore = {
         wireTips(el('nt-rows'));
         nameRows(el('nt-rows'));
         nameRows(el('nt-prows'));
+        nameRows(el('nt-plrows'));
         updateRowDimming();
     }
 
@@ -3464,8 +3644,9 @@ window.Restore = {
     }
     let savedUni = null;
     const uniChanged = () => SA && savedUni !== null && JSON.stringify(uniPayload()) !== savedUni;
-    const rowQ = sel => [...el('nt-rows').querySelectorAll(sel), ...el('nt-prows').querySelectorAll(sel)];
-    const rowTr = id => el('nt-rows').querySelector(`tr[data-row="${id}"]`) || el('nt-prows').querySelector(`tr[data-row="${id}"]`);
+    const ROW_LISTS = ['nt-rows', 'nt-prows', 'nt-plrows'];
+    const rowQ = sel => ROW_LISTS.flatMap(x => [...el(x).querySelectorAll(sel)]);
+    const rowTr = id => rowQ(`tr[data-row="${id}"]`)[0] || null;
     function wireEditButtons() {
         rowQ('[data-tpl]').forEach(b => {
             b.onclick = e => { e.preventDefault(); openEditor(b.dataset.tpl); };
@@ -3535,7 +3716,7 @@ window.Restore = {
                 const d = await (await fetch('/api/plugins', { credentials: 'same-origin' })).json();
                 miss = (d.plugins || []).filter(x => !x.installed && !x.third_party && (x.in_use || []).length)
                     .map(x => ({ id: x.id, name: x.name, printers: x.in_use }));
-                off = (d.plugins || []).filter(x => x.installed && x.kind === 'plugin' && x.id !== 'helixscreen')
+                off = (d.plugins || []).filter(x => x.installed && x.enabled !== false && x.kind === 'plugin' && x.id !== 'helixscreen')
                     .map(x => ({ id: x.id, name: x.name, printers: (x.printers || []).filter(p => p.fits && !p.on).map(p => p.name) }))
                     .filter(x => x.printers.length);
                 const hx = (d.plugins || []).find(x => x.id === 'helixscreen');
@@ -3754,7 +3935,8 @@ window.Restore = {
         document.title = n ? `${n} · Pushraker` : 'Pushraker';
     }
     function goToRow(rid) {
-        goToSetting('stock', `.tb-panel[data-panel="stock"] tr[data-row="${rid}"] td`);
+        const tab = (state.meta.rows.find(m => m.id === rid) || {}).plugin ? 'custom' : 'stock';
+        goToSetting(tab, `.tb-panel[data-panel="${tab}"] tr[data-row="${rid}"] td`);
     }
     function showTab(k) {
         if (k === 'general') enableNudge();
@@ -4118,7 +4300,7 @@ window.Restore = {
             if (wVer) tag(T('plug.js1.tag.version_wait'));
             if (wUp) tag(T('plug.js1.tag.update_wait'));
             // Settings changed (update check, Web UI link), as standalone's
-            if (queued.some(q => q.kind === 'plugin' && q.id === x.id && ['auto', 'link', 'option'].includes(q.action))) tag(T('plug.js1.tag.changed_wait'));
+            if (queued.some(q => q.kind === 'plugin' && q.id === x.id && ['auto', 'link', 'option', 'enable'].includes(q.action))) tag(T('plug.js1.tag.changed_wait'));
             if (x.replaces) { const r = document.createElement('span'); r.className = 'px-hx-models'; r.textContent = T('plug.js1.in_place_of', { name: x.replaces }); info.append(r); }
             // Its hardware isn't seen on this printer: said, never blocked
             // (it may be on its way, or not show itself to Klipper)
@@ -4209,7 +4391,18 @@ window.Restore = {
                 // A plugin that has no way to say whether it's active here
                 // gets no dot
                 // (nor one that serves every printer: FFmpeg)
-                if (x.global) { /* no dot */ } else if (x.id === 'helixscreen') {
+                // (one with a server: whether it is connected to it)
+                if (x.enabled === false) {
+                    const off = document.createElement('span');
+                    off.className = 'px-off';
+                    off.textContent = T('plug.disabled');
+                    pair.append(off);
+                } else if (x.status) {
+                    lit(x.status.ok === true);
+                    dot.title = x.status.ok === true ? T('plug.dot.connected') : T('plug.dot.not_connected');
+                    dot.setAttribute('aria-label', dot.title);
+                    pair.append(dot);
+                } else if (x.global) { /* no dot */ } else if (x.id === 'helixscreen') {
                     lit(false);
                     api('/server/pushraker/screen').then(st => lit(!!(st && st.added))).catch(() => { /* stays red */ });
                     pair.append(dot);
@@ -4388,8 +4581,19 @@ window.Restore = {
         if (tipBtn) tipBtn.onclick = () => auto.querySelector('.nt-tip').classList.toggle('open');
         // The plugin's own settings (its manifest's options)
         const qo = queued.filter(q => q.kind === 'plugin' && q.id === x.id && q.action === 'option');
-        const opts = PluginOptions(x, qo);
-        box.append(list);
+        const opts = PluginOptions(x, qo, async what => {
+            const d = await api('/server/pushraker/extensions', 'POST', Object.assign({ action: 'connect', id: x.id }, what));
+            if (d.error) throw new Error(d.error);
+            pxLast = d;
+            return { connected: d.connected, plugin: d.extensions.find(y => y.id === x.id) };
+        });
+        // Enable plugin
+        const qe = queued.find(q => q.kind === 'plugin' && q.id === x.id && q.action === 'enable');
+        const sw = PluginSwitch(x, qe, () => [list, opts.el]);
+        if (sw.el) box.append(sw.el);
+        sw.draw();
+        // (associated in its own list, below)
+        if (!(x.options || []).some(o => o.type === 'printers')) box.append(list);
         if ((x.options || []).length) box.append(opts.el);
         if (!x.third_party) box.append(auto);
         box.append(rm);
@@ -4409,12 +4613,14 @@ window.Restore = {
             await pxVersionsP(x, false);
             return pxGearP(x);
         }
-        if (!ok) return;
+        if (!ok) { pxRender(pxLast); return; }
         if (gone) { queue({ needed: !!x.needed, kind: 'plugin', action: 'remove', id: x.id, name: x.name }); pxRender(pxLast); return; }
         if (was) unqueue(was);
         if (act) queue({ kind: 'screen', action: act, name: 'HelixScreen', id: 'helixscreen@screen' });
         if (qa) unqueue(qa);
         qo.forEach(unqueue);
+        if (qe) unqueue(qe);
+        if (sw.changed()) queue({ kind: 'plugin', action: 'enable', id: x.id, name: x.name, on: sw.on() });
         for (const { key, value } of opts.read()) queue({ kind: 'plugin', action: 'option', id: x.id, name: x.name, key, value });
         const now = auto.querySelector('input').checked;
         const saved = !(pxLast && pxLast.auto && pxLast.auto[x.id] === false);
@@ -5206,6 +5412,8 @@ window.Restore = {
                 + (r && r.holds || []).map(h => '<span>⏱️ ' + slots(h.done ? TH('edit.js1.hold.done') : !h.now ? TH('edit.js1.hold.no')
                     : h.so_far ? TH('edit.js1.hold.so_far') : TH('edit.js1.hold.new'), { time: esc(h.time), so_far: esc(h.so_far) }) + '</span>').join('');
         }
+        // (the condition is out of sight behind the window)
+        el('wi-now').innerHTML = editing && isCustom(editing.key) ? el('pr-now').innerHTML : '';
         previewError = msgs.length ? msgs.join(' ') : null;
         previewMsgs = msgs;
         // Shown: a field with something in it, or typed in, or after Save
@@ -5216,24 +5424,26 @@ window.Restore = {
         err.style.display = visible.length ? '' : 'none';
     }
     // What a preview is of, and the last one whose mistakes were read
-    const previewKey = () => JSON.stringify([editing.key, editing.name, editing.title, editing.contents, editing.when, editing.topic, editing.repeat, editing.repeat_minutes]);
+    const previewKey = () => JSON.stringify([wiSet, editing.key, editing.name, editing.title, editing.contents, editing.when, editing.topic, editing.repeat, editing.repeat_minutes]);
     let previewOf = '';
     async function preview() {
         const r = await previewCheck();
         if (!r) return;
-        const seq = previewSeq, size = imageSize(editing);
+        // The picture the template chose, in place of the editor's
+        const shows = Object.assign({}, editing, r.image ? { image: r.image } : {}, r.camera ? { camera: r.camera } : {});
+        const seq = previewSeq, size = imageSize(shows);
         const draw = pic => { el('pr-prev-in').innerHTML = `<div class="pr-pt">${esc(r.title || '')}</div>${esc(r.text || '')}${pic}`; };
         // The room for the picture, as wide and high as it will be, until it
         // is here: nothing around it moves
         const room = size ? `class="pr-room" style="aspect-ratio:${size[0]}/${size[1]};width:min(100%,${Math.min(size[0], Math.round(340 * size[0] / size[1]))}px)"` : '';
         let here = false;
-        const coming = imageFor(editing);
+        const coming = imageFor(shows);
         coming.then(() => { here = true; });
         await Promise.resolve();
         if (!here && size) draw(`<div ${room}><span class="mini-spin" role="img" aria-label="${TH('edit.js1.prev.waiting')}"></span></div>`);
         const img = await coming;
         if (seq !== previewSeq || !editing) return;
-        const why = !img && editing.image === 'camera' && camWhy(editing) ? `<div class="pr-now">${slots(TH('edit.js1.prev.no_camera'), { why: esc(camWhy(editing)) })}</div>` : '';
+        const why = !img && shows.image === 'camera' && camWhy(shows) ? `<div class="pr-now">${slots(TH('edit.js1.prev.no_camera'), { why: esc(camWhy(shows)) })}</div>` : '';
         draw(img ? `<img src="${img}" alt="" ${room}>` : why);
     }
     // The preview's text and what's wrong with it (null: another one began
@@ -5245,8 +5455,9 @@ window.Restore = {
         try {
             const custom = isCustom(editing.key);
             r = await api('/server/pushraker/preview', 'POST', {
-                key: custom ? 'custom_' + (editing.name || 'my_notification') + catKey(editing.key).slice(6) : editing.key,
-                title: editing.title, contents: editing.contents, when: custom ? editing.when : ''
+                key: noteKey(),
+                title: editing.title, contents: editing.contents, when: custom ? editing.when : '',
+                ...(wiOpen() ? { values: true } : {}), ...(wiOn() ? { conditions: wiSet } : {})
             });
         } catch (e) {
             if (seq === previewSeq && editing) el('pr-prev-in').textContent = T('edit.js1.prev.failed', { error: e.message });
@@ -5257,8 +5468,182 @@ window.Restore = {
         showErrors(r);
         nbSet = r.buttons || [];
         nbChips();
+        wiDraw(r.values);
         return r;
     }
+    const noteKey = () => isCustom(editing.key) ? 'custom_' + (editing.name || 'my_notification') + catKey(editing.key).slice(6) : editing.key;
+    // ---- Set preview conditions ----
+    // The values this notification uses (the server finds them), and what
+    // the user set: for this preview and Test only, never saved, forgotten
+    // when the editor closes. {id: as typed}
+    let wiSet = {}, wiRows = [];
+    const wiOn = () => Object.keys(wiSet).length > 0;
+    const wiOpen = () => el('pr-wi').classList.contains('open');
+    function wiMark() {
+        const n = Object.keys(wiSet).length;
+        el('wi-lbl').innerHTML = n ? `${TH('edit.preview')} · <span class="wi-mark">${TH('edit.conditions.on', { n })}</span>` : TH('edit.preview');
+        el('wi-undo').style.display = n ? '' : 'none';
+        el('wi-reset').disabled = !n;
+        el('pr-prev').classList.toggle('wi-on', n > 0);
+    }
+    function wiClear() {
+        wiSet = {};
+        wiMark();
+    }
+    function wiShut() {
+        el('pr-wi').classList.remove('open');
+        el('pr-data').classList.remove('wi-open');
+        hideTip();
+    }
+    // What the Objects list says about a value: by its name there
+    // (job.filament2.name is job.filament#.name's)
+    function wiAbout(id) {
+        const cats = catalogues[catKey(editing.key)] || [], of = x => String(x).replace(/'/g, '"');
+        const names = [id, id.replace(/\[\]\.(name|material|color|vendor)$/, '.$1s'), id.replace(/\[\]\..*$/, ''), id.replace(/(filament|pause|job)\d+/, '$1#'), id + '.default'];
+        let best = null, at = names.length;
+        const walk = n => {
+            const i = n.expr ? names.indexOf(of(n.expr)) : -1;
+            if (i >= 0 && i < at) { best = n; at = i; }
+            (n.children || []).forEach(walk);
+        };
+        cats.forEach(c => (c.children || []).forEach(walk));
+        // (what is said beside its name there: of that very value only)
+        return best ? { info: best.info, hint: at ? '' : best.hint } : {};
+    }
+    function wiControl(v, i) {
+        const has = `class="nt-input" data-wi="${i}" aria-label="${esc(v.name)}"`, gone = v.actual === '' || v.value === '';
+        const pick = v.choices ? v.choices.map(c => Array.isArray(c) ? c : [c, c])
+            : v.kind === 'yes_no' || v.kind === 'there' ? [['yes', T('edit.conditions.yes')], ['no', T('edit.conditions.no')]] : null;
+        if (pick && !v.many) {
+            const all = (gone && v.kind !== 'there' ? [['', T('edit.conditions.none')]] : []).concat(pick);
+            if (v.actual && !all.some(c => c[0] === v.actual)) all.push([v.actual, v.actual]);
+            return `<select ${has}>${all.map(([x, l]) => `<option value="${esc(x)}">${esc(l)}</option>`).join('')}</select>`;
+        }
+        if (v.kind === 'clock' && !v.many) return `<input type="datetime-local" ${has}>`;
+        if (/\n/.test(v.actual) && !v.many) return `<textarea ${has} maxlength="500"></textarea>`;
+        const opts = v.options || (v.many && pick ? pick.map(c => c[0]) : null);
+        return `<input type="text" ${has} maxlength="500" autocomplete="off" spellcheck="false" placeholder="${TH('edit.conditions.none')}"${v.kind === 'number' && !v.many ? ' inputmode="decimal"' : ''}${opts ? ` list="wi-list-${i}"` : ''}>`
+            + (opts ? `<datalist id="wi-list-${i}">${opts.map(o => `<option value="${esc(o)}">`).join('')}</datalist>` : '');
+    }
+    // Drawn again only when other values are used: a box being typed in
+    // stays as it is
+    function wiDraw(rows) {
+        if (!rows) return;
+        const ids = JSON.stringify(rows.map(v => [v.id, v.kind, v.many])), box = el('wi-rows');
+        Object.keys(wiSet).forEach(id => { if (!rows.some(v => v.id === id)) delete wiSet[id]; });
+        if (box.dataset.ids !== ids) {
+            box.dataset.ids = ids;
+            box.innerHTML = rows.length ? rows.map((v, i) => {
+                const about = wiAbout(v.id), info = [about.hint, about.info, v.many ? T('edit.conditions.many') : '', v.id].filter(Boolean).join(' · ');
+                return `<div class="wi-row"><div class="wi-name">${esc(v.name)} <button type="button" class="nt-i pr-info" data-info="${esc(info)}" aria-label="${TH('gen.js1.about')}">?</button></div><div class="wi-val">${wiControl(v, i)}${v.unit ? `<span>${esc(v.unit)}</span>` : ''}</div></div>`;
+            }).join('') : `<div class="wi-none">${TH('edit.conditions.empty')}</div>`;
+            wireTips(box);
+        }
+        wiRows = rows;
+        [...box.querySelectorAll('.wi-row')].forEach((row, i) => {
+            const v = rows[i], input = row.querySelector('[data-wi]'), on = v.id in wiSet;
+            if (on ? input.value !== wiSet[v.id] && document.activeElement !== input : input.value !== v.value) input.value = on ? wiSet[v.id] : v.value;
+            wiRow(row, v, on);
+        });
+        wiMark();
+    }
+    function wiRow(row, v, on) {
+        row.classList.toggle('on', on);
+        row.querySelector('[data-wi]').classList.toggle('nt-live-bad', !!(on && v.error));
+        row.querySelectorAll('.wi-was, .wi-err').forEach(x => x.remove());
+        if (!on) return;
+        const was = v.kind === 'yes_no' || v.kind === 'there' ? { yes: T('edit.conditions.yes'), no: T('edit.conditions.no') }[v.actual] || v.actual : v.kind === 'clock' && !v.many ? v.actual.replace('T', ' ') : v.actual;
+        row.insertAdjacentHTML('beforeend', (v.error ? `<div class="wi-err">${esc(v.error)}</div>` : '')
+            + `<div class="wi-was"><span>${slots(TH('edit.conditions.actual'), { value: was ? esc(was + (v.unit ? ' ' + v.unit : '')) : TH('edit.conditions.none') })}</span><button type="button" class="pr-link">${TH('edit.conditions.back')}</button></div>`);
+        row.querySelector('.wi-was button').onclick = () => {
+            delete wiSet[v.id];
+            row.querySelector('[data-wi]').focus();
+            wiAsk();
+        };
+    }
+    function wiAsk() {
+        wiMark();
+        clearTimeout(previewTimer);
+        previewTimer = setTimeout(preview, 400);
+    }
+    el('wi-rows').addEventListener('input', e => {
+        const i = e.target.dataset && e.target.dataset.wi;
+        if (i === undefined || !editing) return;
+        const v = wiRows[i], text = e.target.value;
+        // (typed back to what it is: nothing is set)
+        if (text === v.actual) delete wiSet[v.id]; else wiSet[v.id] = text;
+        wiRow(e.target.closest('.wi-row'), Object.assign({}, v, { error: '' }), v.id in wiSet);
+        wiAsk();
+    });
+    el('wi-open').onclick = () => {
+        if (!editing) return;
+        delete el('wi-rows').dataset.ids;
+        el('wi-rows').innerHTML = `<div class="wi-none"><span class="mini-spin" role="img" aria-label="${TH('edit.loading')}"></span></div>`;
+        el('pr-wi').classList.add('open');
+        el('pr-data').classList.add('wi-open');
+        // The preview at the top, above the window (a phone)
+        const box = el('pr-data').querySelector('.pr-modal-box');
+        box.scrollTop += el('wi-lbl').getBoundingClientRect().top - box.getBoundingClientRect().top - 10;
+        preview();
+    };
+    el('wi-x').onclick = wiShut;
+    el('wi-undo').onclick = el('wi-reset').onclick = () => { wiClear(); preview(); };
+    // ---- Test: this notification, sent now as the preview shows it ----
+    let testing = false;
+    function testSaid(text, ok) {
+        el('pr-said').textContent = text;
+        el('pr-said').className = 'pr-said ' + (ok ? 'ok' : 'err');
+        // (the line pushes the buttons down: they stay in view)
+        if (text) el('pr-data-test').scrollIntoView({ block: 'nearest' });
+    }
+    // What the server needs of the page: the destinations and what goes
+    // into a notification, and this one as it is in the editor
+    function testPayload() {
+        const all = collect(false), out = {}, key = editing.key;
+        ['enabled', 'destinations', 'dest_channels', 'name', 'camera', 'printer_url', 'live_camera', 'remote_host', 'buttons', 'plugin_links',
+            'timezone', 'browser_timezone', 'picture_light', 'texts_language'].forEach(k => { if (k in all) out[k] = all[k]; });
+        out.system_channels = Object.assign({}, state.system_channels || {});
+        if (isCustom(key)) {
+            const c = customById(Number(key.slice(7)));
+            out.custom = [Object.assign(pickCustom(editing), { to: toOf('c:' + key.slice(7)) })];
+            if (c && !out.custom[0].email) out.custom[0].email = false;
+        } else {
+            const row = tplMeta(key).row, t = {}, none = {};
+            TPL_FIELDS.forEach(f => { t[f] = editing[f]; none[f] = null; });
+            const diff = diffFromDefault(key, t);
+            if (isLocked(key)) { delete diff.title; delete diff.contents; }
+            out.templates = { [key]: Object.keys(diff).length ? Object.assign(none, diff) : null };
+            const to = toOf(row).filter(id => all.destinations.some(d => d.id === id));
+            out.rows = { [row]: { enabled: to.length > 0, priority: editing.priority, email: to.some(id => destKind((all.destinations.find(d => d.id === id) || {}).type) === 'email'), to } };
+        }
+        out.note = { key: noteKey(), ...(wiOn() ? { conditions: wiSet } : {}) };
+        return out;
+    }
+    el('pr-data-test').onclick = async () => {
+        if (!editing || testing) return;
+        const ed = editing, btn = el('pr-data-test');
+        testing = btn.disabled = true;
+        testSaid(T('edit.test.sending'), true);
+        try {
+            // (the last words typed are in it, and their mistakes found)
+            editorChanged();
+            clearTimeout(previewTimer);
+            await preview();
+            if (editing !== ed) return;
+            if (previewError) {
+                FIELDS.forEach(f => touched.add(f));
+                testSaid(' ', false);
+                el('pr-said').innerHTML = previewMsgs.join('<br>');
+                return;
+            }
+            const r = await api('/server/pushraker/test_notification', 'POST', testPayload());
+            if (editing !== ed) return;
+            if (r.ok) testSaid(T('edit.test.sent', { destinations: r.sent.join(', ') }), true);
+            else testSaid([r.error, ...(r.failed || []), ...((r.sent || []).length ? [T('edit.test.sent', { destinations: r.sent.join(', ') })] : [])].filter(Boolean).join(' '), false);
+        } catch (e) {
+            if (editing === ed) testSaid(e.message, false);
+        } finally { testing = btn.disabled = false; }
+    };
     // ---- the notification's own buttons ----
     // Kept as "first,second,third" (settings.NOTE_BUTTON_KINDS): each
     // empty, the Buttons/links tab's, or what that button opens (ui, mmu,
@@ -5588,6 +5973,9 @@ window.Restore = {
         el('pr-data').classList.add('open', 'pr-ed-loading');
         document.body.classList.add('pr-locked');
         previewError = null;    // (the notification edited before this one's)
+        wiClear();
+        wiShut();
+        testSaid('', true);
         previewOf = '';
         try {
             await mountEditor();
@@ -5601,13 +5989,20 @@ window.Restore = {
         el('pr-data').querySelector('.pr-modal-box').scrollTop = 0;
         if (isCustom(key) && !editing.name) el('pr-cname').focus({ preventScroll: true });
     }
+    // Closed however it is (Save, Close, Delete): the conditions set go with it
+    new MutationObserver(() => {
+        if (!el('pr-data').classList.contains('open') && (wiOpen() || wiOn())) { wiClear(); wiShut(); }
+    }).observe(el('pr-data'), { attributes: true, attributeFilter: ['class'] });
     let checkingClose = false;      // (Save pressed: its check is on its way)
     async function closeEditor(keep) {
         // Pressed again meanwhile: that check was taken for no answer, and
         // the mistake it was finding was saved
         if (keep && checkingClose) return;
+        // (what is saved is checked with the actual values)
+        const tried = wiSet;
         if (keep) {
             checkingClose = true;
+            wiClear();
             // The last words typed are checked first: their preview comes
             // a moment after typing stops
             editorChanged();
@@ -5625,6 +6020,8 @@ window.Restore = {
         if (keep && previewError) {
             // Next to Save: why it can't close (the fields are outlined)
             FIELDS.forEach(f => touched.add(f));
+            wiSet = tried;
+            wiMark();
             preview();
             const pop = el('pr-block-pop');
             pop.innerHTML = '⚠️ ' + previewMsgs.join('<br>⚠️ ');
@@ -5633,7 +6030,11 @@ window.Restore = {
             return;
         }
         if (editing && isCustom(editing.key)) {
-            if (keep && !(await keepCustom())) return;
+            if (keep && !(await keepCustom())) {
+                wiSet = tried;
+                wiMark();
+                return;
+            }
             el('pr-data').classList.remove('open');
             document.body.classList.remove('pr-locked');
             clearTimeout(previewTimer);
@@ -5979,7 +6380,7 @@ window.Restore = {
         // One destination or several: the Send to cells change shape
         if (liveDests().length !== stCount && el('nt-rows').querySelector('td[data-st]')) {
             stCount = liveDests().length;
-            stClose(); stFill(el('nt-rows')); stFill(el('nt-prows')); stFill(el('nt-crows'));
+            stClose(); ROW_LISTS.concat('nt-crows').forEach(x => stFill(el(x)));
         }
         const kinds = {};
         dests.forEach(d => { if (!d._removed) kinds[d.id] = destKind(d.type); });
@@ -6119,7 +6520,7 @@ window.Restore = {
         anchor.append(m);
         stOpen = m;
     }
-    function stRefresh() { stClose(); stFill(el('nt-rows')); stFill(el('nt-prows')); stFill(el('nt-crows')); updateRowDimming(); }
+    function stRefresh() { stClose(); ROW_LISTS.concat('nt-crows').forEach(x => stFill(el(x))); updateRowDimming(); }
 
     // ---- Destinations by printer, printers by destination --------------------
     // A printer's notifications and channels, as a page-like object: this
@@ -6427,7 +6828,7 @@ window.Restore = {
     const GUIDE = DOCS + 'guide.md';
     // Where each guide section lives (the docs are several pages); any
     // other name is a section of guide.md
-    const GUIDE_AT = {
+    const GUIDE_AT = { 'preview-conditions': 'templates.md#set-preview-conditions',
         templates: 'templates.md', images: 'templates.md#priority-topic-image',
         'custom-notifications': 'templates.md#custom-notifications',
         'pushraker-values': 'pushraker-values.md#pushraker-values',
@@ -8339,7 +8740,7 @@ window.Restore = {
             // (off when these settings were read, connected since: they
             // don't know its harness yet)
             : hn.generic && meP && meP.wasOff && meP.harness_name && meP.harness !== (meP.connector || 'moonraker') ? meP.harness_name
-            : hn.generic ? T('gen.js2.harness.connector', { connector: hn.id === 'bambu' ? 'Bambu Lab' : 'Moonraker' })
+            : hn.generic ? T('gen.js2.harness.connector', { connector: { bambu: 'Bambu Lab', elegoo: 'Elegoo', anycubic: 'Anycubic', marlin: 'Marlin' }[hn.id] || 'Moonraker' })
             : hn.name ? hn.name + (hn.version ? ' ' + hn.version : '') : '';
     }
     let savedState = null;
@@ -8384,7 +8785,7 @@ window.Restore = {
             const hs = (window.PUSHRAKER_HARNESSES || []).filter(h => (h.connector || 'moonraker') === conn);
             el('nt-hn').innerHTML = opt('', T('gen.js2.harness.detect')) +
                 hs.map(h => opt(h.id, harnessLabel(h.name, (h.experimental || []).length && !(h.models || []).length, h.third_party))).join('') +
-                opt(conn, conn === 'bambu' ? T('gen.js2.harness.none.bambu') : T('gen.js2.harness.none.klipper'));
+                opt(conn, conn === 'bambu' ? T('gen.js2.harness.none.bambu') : conn === 'elegoo' ? T('gen.js2.harness.none.elegoo') : conn === 'anycubic' ? T('gen.js2.harness.none.anycubic') : conn === 'marlin' ? T('gen.js2.harness.none.marlin') : T('gen.js2.harness.none.klipper'));
             el('nt-hn').value = data._harness !== undefined ? data._harness : (me.harness || '');
         }
         dests = (data.destinations || []).map(d => Object.assign({}, d, { _orig: d._orig || Object.assign({}, d) }));
@@ -8639,7 +9040,7 @@ window.Restore = {
         el('nt-root').querySelectorAll('.nt-chg').forEach(e => e.classList.remove('nt-chg'));
         for (const [c, v] of fieldSnap) {
             if (!c.isConnected || ctlValue(c) === v) continue;
-            const box = ((el('nt-rows').contains(c) || el('nt-prows').contains(c)) && c.closest('tr')) ||
+            const box = (ROW_LISTS.some(x => el(x).contains(c)) && c.closest('tr')) ||
                 c.closest('label.nt-enable') || c.closest('.nt-field') || c.closest('.nt-eta');
             if (box) box.classList.add('nt-chg');
         }
@@ -8968,7 +9369,7 @@ window.Restore = {
         return false;
     }
     // For the Pushraker panels (standalone/home.html, embedded)
-    window.PushrakerPage = { addressTyped: () => { if (typeof btRender === 'function' && state) { btRender(); buRender(); } }, goToSetting: (...a) => goToSetting(...a), pulse: t => pulse(t), hxLoad: () => hxLoad(), confirmDanger: (...a) => confirmDanger(...a), afterClose: f => afterClose.push(f), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
+    window.PushrakerPage = { addressTyped: () => { if (typeof btRender === 'function' && state) { btRender(); buRender(); } }, goToSetting: (...a) => goToSetting(...a), pulse: t => pulse(t), glow: sels => pxGlowWhenShown(sels), hxLoad: () => hxLoad(), confirmDanger: (...a) => confirmDanger(...a), afterClose: f => afterClose.push(f), markDirty: () => markDirty(), switchPrinter: (...a) => switchPrinter(...a) };
     // First launch: pushraker comes with no warranty; Agree (kept by the
     // server) or Exit (closes the tab). Self-contained: it runs on the
     // printer's page and on standalone's own.
@@ -9366,6 +9767,7 @@ window.Restore = {
         // Save & Apply behind the countdown, Go back saves nothing
         // (decided 21 Dec: confirmed here, never when queued)
         if (!await saveWarnings(home ? H : null)) return;
+        const plugged = queued.some(q => q.kind === 'plugin') || !!(home && H.pluginsWait && H.pluginsWait());
         try { payload = collect(meDirty); } catch (e) { showError(e.message); return; }
         // A destination added or changed: after the save, notifications
         // off on every printer are offered on (enableAsk)
@@ -9602,6 +10004,10 @@ window.Restore = {
         const homeWaits = home && gone.has(me) && destTouched && !destsStored;
         if (home && gone.has(me) && !homeWaits) await runHome();
         showConsole(lines);
+        // A plugin came, went or was switched: its own notifications are
+        // on the page, or gone from it, at once (everything is saved: an
+        // edit that isn't stays as typed until the next load)
+        if (plugged && ok && !gone.has(me)) try { render(await api('/server/pushraker/config')); } catch (e) { /* the next load shows them */ }
         if (H && !after && !homeWaits) H.reload();
         // The banner as things are now (a plugin just added, say)
         if (!after) try { pxBanner(); } catch (e) { /* the next load */ }
@@ -9722,11 +10128,14 @@ window.Restore = {
             .filter(([id]) => !gone.has(id)).flatMap(([id, xs]) => xs.filter(x => x._gone).map(x => ({ name: x.name, at: at(id) })));
         if (goneMr.length) groups.push({ title: T('save.js2.warn.maint', { n: goneMr.length }), names: named(goneMr) });
         const pxGone = pick(q => q.kind === 'plugin' && q.action === 'remove');
+        const goneQ = queued.filter(q => q.kind === 'plugin' && q.action === 'remove');
+        let changed = [];
+        if (goneQ.length) try { changed = window.SaveWarn.changed(goneQ, (await api('/server/pushraker/extensions')).extensions || []); } catch (e) {}
         // (FFmpeg and HelixScreen have no notifications of their own)
         const pxNotes = pxGone.filter(q => q.needed && !['ffmpeg', 'helixscreen'].includes(q.id));
         if (pxGone.length) groups.push({ title: T('save.js2.warn.plugin', { n: pxGone.length }), names: named(pxGone),
             note: T('save.js2.warn.plugin.data', { n: pxGone.length }) + (pxGone.some(q => q.id === 'helixscreen') ? ' ' + T('save.js2.warn.plugin.helix') : '')
-                + (pxNotes.length ? ' ' + T('save.js2.warn.plugin.stop', { n: pxNotes.length }) : '') });
+                + (pxNotes.length ? ' ' + T('save.js2.warn.plugin.stop', { n: pxNotes.length }) : ''), extra: window.SaveWarn.notes(changed) });
         // Pushraker taken off this printer's HelixScreen (its Settings)
         const scrGone = pick(q => q.kind === 'screen' && q.action === 'remove');
         if (scrGone.length) groups.push({ title: T('save.js2.warn.screen'), names: scrGone.map(x => x.at || printerName(me) || T('save.js2.warn.this')) });
@@ -9959,7 +10368,7 @@ window.Restore = {
         return {
             plugins: list.filter(x => x.installed).map(x => ({ id: x.id, name: x.name, kind: x.kind, version: x.version || '', held: !!x.held, build: x.build || '',
                 third_party: !!x.third_party, source: x.third_party ? (x.source || x.url || '') : '', uploaded: bkUploaded(x),
-                auto: x.auto === undefined ? null : !!x.auto,
+                auto: x.auto === undefined ? null : !!x.auto, enabled: x.enabled !== false,
                 // its own settings
                 // (never a secret one; which printer is which, by their names)
                 options: Object.fromEntries((x.options || []).filter(o => o.type !== 'secret').map(o => [o.id, o.type === 'printers'
@@ -10083,7 +10492,7 @@ window.Restore = {
             // Where each printer is, for a restore to add it back
             printers.forEach((pr, n) => {
                 const id = w.ids[n], x = (window.PUSHRAKER_PRINTERS || []).find(y => y.id === id);
-                if (x) Object.assign(pr, { address: x.address || '', harness: x.harness || '', connector: x.connector || '' }, x.serial ? { serial: x.serial } : {});
+                if (x) Object.assign(pr, { address: x.address || '', harness: x.harness || '', connector: x.connector || '' }, x.serial ? { serial: x.serial } : {}, x.way ? { way: x.way } : {});
                 else if (state && state.meta && state.meta.own_ip) pr.address = state.meta.own_ip;
             });
             const data = await bkApi(bkMe(), { how: 'bundle', printers, destinations: withDests ? dests : null, pushraker: own,
@@ -10858,7 +11267,9 @@ window.Restore = {
                 c.name = name;
                 return p.connector === 'bambu'
                     ? { kind: 'bambu', name, model: p.model || '', address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || '' }
-                    : { name, model: p.model || '', address: p.address, harness: p.harness || '' };
+                    : p.connector === 'elegoo' ? { kind: 'elegoo', way: p.way || '', name, model: p.model || '', address: p.address, serial: p.serial || '', access_code: c.code || '', harness: p.harness || '' }
+                    : p.connector === 'marlin' ? { kind: 'marlin', way: p.way || '', name, model: p.model || '', address: p.address, api_key: c.code, harness: p.harness || '' }
+                    : Object.assign(p.connector === 'anycubic' ? { kind: 'anycubic' } : {}, { name, model: p.model || '', address: p.address, harness: p.harness || '' });
             });
             let got = [];
             try { got = await Onboard.add(bodies, pfAsk, l => showConsole(lines.concat(l))); }
@@ -10993,6 +11404,12 @@ window.Restore = {
                 }
                 const bad = said(await bkPlugPost({ action: 'option', id: x.id, key, value }));
                 if (bad) lines.push('⚠️ ' + T('backup.js2.plug.option', { name: x.name, setting: key, error: bad }));
+            }
+            // (Enable plugin, as it was)
+            const now1 = cur && typeof cur.enabled === 'boolean' ? cur.enabled : true;
+            if (typeof x.enabled === 'boolean' && x.enabled !== now1 && x.id !== 'helixscreen') {
+                const bad = said(await bkPlugPost({ action: 'enable', id: x.id, on: x.enabled }));
+                if (bad) lines.push('⚠️ ' + T('backup.js2.plug.option', { name: x.name, setting: T('plug.enable'), error: bad }));
             }
             // Standalone: on the printers it was on, by name
             if (BK_SA && Array.isArray(x.on) && x.kind === 'plugin') {

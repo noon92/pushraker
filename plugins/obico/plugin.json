@@ -2,7 +2,7 @@
   "id": "obico",
   "name": "Obico",
   "type": "software",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "experimental": true,
   "description": "Obico watches prints with AI: a notification for a possible print failure, and one when Obico isn't watching. Self-hosted Obico servers only.",
   "global": true,
@@ -15,21 +15,26 @@
       "default": "",
       "label": "Obico server",
       "example": "http://192.168.1.20:3334",
-      "info": "Your own Obico server's address, as you open it in a browser."
+      "info": "Your own Obico server's address, as you open it in a browser. One server and one access token serve all your printers."
+    },
+    {
+      "id": "same",
+      "type": "own",
+      "default": ""
     },
     {
       "id": "token",
       "type": "secret",
       "default": "",
       "label": "Access token",
-      "info": "Made on your Obico server's admin page. The guide shows how."
+      "info": "Made with a command on the computer that runs Obico. The guide has it."
     },
     {
       "id": "printers",
       "type": "printers",
       "default": {},
-      "label": "Printers in Obico",
-      "info": "Which of Obico's printers is which of yours. Printers with the same name are matched by themselves."
+      "label": "Associate printers",
+      "info": "Which of Obico's printers is each of these."
     }
   ],
   "installed_note": "Settings: connect it to your Obico server",

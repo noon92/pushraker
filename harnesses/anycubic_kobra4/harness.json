@@ -1,0 +1,22 @@
+{
+  "id": "anycubic_kobra4",
+  "name": "Anycubic Kobra 4 / Kobra X",
+  "version": "1.0.0",
+  "maker": "Anycubic",
+  "models": [],
+  "description": "Anycubic Kobra 4 and Kobra X in LAN mode, with or without an ACE: status, why it paused, error codes, the camera (through the FFmpeg plugin). Experimental: not yet tested on one.",
+  "match": {
+    "objects_any": [
+      "anycubic_model kobra4",
+      "anycubic_model kobra_x"
+    ]
+  },
+  "connector": "anycubic",
+  "hardware": [
+    "rtsp_camera"
+  ],
+  "experimental": [
+    "Anycubic Kobra 4",
+    "Anycubic Kobra X"
+  ]
+}

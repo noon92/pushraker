@@ -1,0 +1,8 @@
+{
+  "id": "marlin",
+  "name": "Marlin",
+  "version": "1.0.0",
+  "description": "Printers that run Marlin, through OctoPrint: the connector the Marlin printer harnesses run on.",
+  "connector": "marlin",
+  "rows": []
+}

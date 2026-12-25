@@ -555,6 +555,265 @@ async def test_first_runout():
             await w.close()
 
 
+async def test_only_what_is_there():
+    """Anycubic's own Klipper (GoKlipper) can stop working when it is asked
+    for an object it hasn't (Rinkhals' account of it)."""
+    print("a printer is only asked for what it lists")
+    with tempfile.TemporaryDirectory() as tmp:
+        w = World(os.path.join(tmp, "data"))
+        asked, answer = set(), w.fake.answer
+
+        async def listen(method, params):
+            if method.startswith("printer.objects."):
+                asked.update((params or {}).get("objects") or {})
+            return await answer(method, params)
+        w.fake.answer = listen
+        await w.start()
+        await w.fake.begin(1)
+        await told("started")
+        await asyncio.sleep(1.)
+        other = asked - set(w.fake.objects)
+        check("through a print's start, nothing else is asked for",
+              asked and not other, other)
+        await w.close()
+
+
+def used(f, pct):
+    """The running print's record has used this much of its filament."""
+    f.jobs[0].update(filament_used=10. * pct,
+                     metadata={"filament_total": 1000.})
+
+
+async def test_gone_without_an_end():
+    print("a print that goes straight to standby: told as the job history "
+          "has it")
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake
+        n = [0]
+
+        async def begins(state="printing"):
+            """The next print, followed."""
+            del SENT[:]
+            n[0] += 1
+            await f.begin(f"{n[0]:04d}")
+            assert await told("started"), SENT
+            if state == "paused":
+                await f.update(state="paused", total_duration=20)
+                assert await told("started", "paused"), SENT
+            del SENT[:]
+
+        async def cleared(status, **more):
+            if status:
+                f.ended(status)
+            await f.update(state="standby", filename="", print_duration=0,
+                           total_duration=0, **more)
+
+        async def at(pct):
+            await f.push("notify_status_update", [{"virtual_sdcard": {
+                "progress": pct / 100., "file_position": pct}}, 1.0])
+
+        async def nothing():
+            pass
+        try:
+            await w.start()
+            for state in ("printing", "paused"):
+                await begins(state)
+                await at(40)
+                await cleared("cancelled")
+                check(f"{state}, then standby, cancelled by the history "
+                      "(Rinkhals): Print cancelled, once, with the file",
+                      await told("cancelled") and "benchy" in SENT[0][1]
+                      and "couldn't" not in SENT[0][1], SENT)
+            await wait_for(lambda: w.kept()[1].get("told") == "cancelled", 3)
+            await w.drop()
+            check("...the connection lost after it: not told again",
+                  await told(), SENT)
+            await w.restart(nothing)
+            check("...Pushraker restarted: not told again", await told(),
+                  SENT)
+
+            await begins()
+            f.ended("cancelled")
+            await f.update(state="cancelled")
+            await f.update(state="standby", filename="")
+            check("an ordinary cancel, then the file cleared: Print "
+                  "cancelled, once", await told("cancelled"), SENT)
+
+            for first in ("the macro", "the printer"):
+                await begins()
+                await at(40)
+                if first == "the macro":
+                    await w.c._on_remote(event="cancelled")
+                await cleared("cancelled")
+                if first == "the printer":
+                    await asyncio.sleep(.3)
+                    await w.c._on_remote(event="cancelled")
+                check(f"a CANCEL_PRINT that only clears the file, {first} "
+                      "reports it first: Print cancelled, once",
+                      await told("cancelled"), SENT)
+                await wait_for(
+                    lambda: w.kept()[1].get("told") == "cancelled", 3)
+                await w.restart(nothing)
+                check("...Pushraker restarted: not told again",
+                      await told(), SENT)
+
+            await begins()
+            await at(100)
+            f.ended("completed")
+            await f.update(state="complete")
+            await f.update(state="standby", filename="")
+            check("complete, then the file cleared: only Print complete",
+                  await told("complete"), SENT)
+            await w.restart(nothing)
+            check("...Pushraker restarted: nothing more", await told(), SENT)
+
+            await begins()
+            await at(100)
+            await cleared("cancelled")
+            check("the file cleared by the print's own end G-code (the "
+                  "history calls that cancelled): nothing told",
+                  await told(), SENT)
+            await w.drop()
+            check("...nor after a lost connection", await told(), SENT)
+            await w.restart(nothing)
+            check("...nor after a restart", await told(), SENT)
+
+            for status, want in (("completed", "complete"),
+                                 ("error", "error")):
+                await begins()
+                await cleared(status)
+                check(f"straight to standby, {status} by the history: "
+                      f"{want}", await told(want), SENT)
+            ends, end = [], w.c._onemsg_end
+            w.c._onemsg_end = lambda s, *a: (ends.append(s), end(s, *a))
+            for status in ("klippy_shutdown", "klippy_disconnect", None):
+                await begins()
+                await cleared(status)
+                await asyncio.sleep(5.)
+                check(f"...the history says {status}: nothing told",
+                      await told(), SENT)
+
+                check("...and what goes on during a print is over",
+                      not w.c._job_active and w.c._print["told"] == "gone"
+                      and ends[-1:] == ["ended"], (
+                          w.c._job_active, w.c._print, ends))
+
+            await begins()
+            await at(40)
+            used(f, 110)
+            await cleared("cancelled")
+            check("cancelled at 40 %, with more filament purged than the "
+                  "slicer planned: Print cancelled", await told("cancelled"),
+                  SENT)
+
+            await begins()
+            await at(100)
+            f.ended("completed")
+            await f.update(state="complete")
+            assert await told("complete"), SENT
+            await begins()      # (progress still 100 %, nothing new said)
+            await f.push("notify_status_update", [{"heater_bed": {
+                "temperature": 50.}}, 1.0])
+            await cleared("cancelled")
+            check("cancelled before the printer said a new progress after a "
+                  "complete print: Print cancelled", await told("cancelled"),
+                  SENT)
+
+            await begins()
+            await cleared(None)
+            await asyncio.sleep(.3)
+            f.ended("cancelled")
+            check("the history says so a moment later: Print cancelled",
+                  await told("cancelled"), SENT)
+        finally:
+            await w.close()
+
+
+async def test_gone_while_away():
+    print("a print gone from the printer while Pushraker was away")
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake
+
+        def gone(status, pct=None):
+            async def meanwhile():
+                f.ended(status, ago=300)
+                if pct is not None:
+                    used(f, pct)
+                f.ps = dict(f.ps, state="standby", filename="",
+                            print_duration=0, total_duration=0)
+            return meanwhile
+
+        async def nothing():
+            pass
+        try:
+            await w.start()
+            n = 0
+            for name, away in (("Pushraker restarted", w.restart),
+                               ("the connection was lost", w.drop)):
+                for status, pct, want in (
+                        ("cancelled", 40, "cancelled"),
+                        ("completed", 100, "complete"),
+                        ("cancelled", 100, None),
+                        ("cancelled", None, None),
+                        ("klippy_disconnect", 40, None)):
+                    n += 1
+                    await f.begin(f"{n:04d}")
+                    assert await told("started"), SENT
+                    await away(gone(status, pct))
+                    ok = await told(*([want] if want else []))
+                    check(f"{name}, the history says {status} at {pct} %: "
+                          f"{want or 'nothing told'}", ok and (
+                              not want or "Ended 5m ago" in SENT[0][1]),
+                          SENT)
+                    if want:
+                        await wait_for(
+                            lambda: w.kept()[1].get("told") == want, 3)
+                    await w.restart(nothing)
+                    check("...and nothing after another restart",
+                          await told(), SENT)
+                    del SENT[:]
+
+            # An end from before the upgrade: the version before this one
+            # left it as "printing"
+            await f.begin("0098")
+            assert await told("started"), SENT
+            await w.stop()
+            await gone("cancelled", 40)()
+            path, rec = w.kept()
+            rec.pop("standby")
+            with open(path, "w") as out:
+                json.dump(rec, out)
+            del SENT[:]
+            await w.start()
+            check("cancelled before the upgrade: not told", await told(),
+                  SENT)
+            await w.restart(nothing)
+            check("...nor at the next start", await told(), SENT)
+
+            # Stopped while it was being told
+            await f.begin("0099")
+            assert await told("started"), SENT
+            GATE[0] = asyncio.Event()
+            f.ended("cancelled", ago=300)
+            used(f, 40)
+            await f.update(state="standby", filename="")
+            await asyncio.sleep(1.)
+            await w.stop()
+            GATE[0] = None
+            del SENT[:]
+            await w.start()
+            check("Pushraker stopped before Print cancelled was out: told "
+                  "when it is back, once", await told("cancelled"), SENT)
+            await wait_for(lambda: w.kept()[1].get("told") == "cancelled", 3)
+            await w.restart(nothing)
+            check("...and never again", await told(), SENT)
+        finally:
+            GATE[0] = None
+            await w.close()
+
+
 async def test_cold_bed():
     print("Print complete on a bed that is cool already")
     with tempfile.TemporaryDirectory() as data:

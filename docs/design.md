@@ -385,7 +385,7 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   printers, Pushraker taken off HelixScreen, destinations removed,
   incoming webhooks deleted) under its own heading, names
   comma-separated, a short line on what goes with it (an uninstalled
-  plugin: all its data, settings and links); then "This cannot be
+  plugin: its settings, tokens and links); then "This cannot be
   undone."; red **Save & Apply** behind the countdown and **Go back**,
   which saves nothing. Anything that happens as soon as it's clicked
   (Remove macros) keeps its own box.
@@ -400,10 +400,20 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   with changes it asks "Discard all changes to this notification?" (the
   destructive box above). **Export** downloads at once. Order: contents,
   preview, image, Topic beside Priority, Status card beside At most one
-  every, with one even gap between them. Save, Close, Reset and Export
-  sit together on one line down to an iPhone SE. On a phone the objects
+  every, with one even gap between them. Save, Test, Close, Reset and Export
+  sit together on one line down to an iPhone SE; Test is blue, between Save
+  and Close with a bit more room on either side. On a phone the objects
   (and if / elif / else / for each / set) open in a pop-up from
-  **{ } Objects** on the Contents line.
+  **Objects** on the Contents line. The links above the boxes (Objects,
+  CodeMirror, Preview conditions) all look the same: no buttons there.
+- **Set preview conditions and Test** (decided 25 Dec): **Preview conditions**, on
+  the Preview's line, opens a window with every value the notification
+  uses, and only those; the preview follows what is set there, and says in
+  plain words that it does. The window never covers the preview. What is
+  set is never saved and never reaches the printer or a real notification.
+  **Test** sends what the preview shows, at one press, to the
+  notification's own destinations, as it is in the editor; no window, no
+  countdown, nothing to choose, and no "test" in its text.
 - **What a button says appears where the button is** (decided 25 Dec),
   never on a tab the user doesn't see. A notification can be imported
   with unsaved changes on the page; restoring a backup needs them saved
@@ -489,7 +499,7 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   printer using it is removed (after telling the user).
 - **Model support lives in a harness, never in a connector** (decided 21
   Dec). A connector talks to a kind of printer in general (Moonraker,
-  Bambu Lab's local API); its fallback printer is only the bare minimum
+  Bambu Lab's local API, Marlin); its fallback printer is only the bare minimum
   for a printer that has no harness. What's specific to models (their
   names, nozzles, chamber sensor, camera) goes in a harness for those
   models, even when only one printer has been seen.
@@ -507,6 +517,27 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   under its button, nothing more. Installing or removing one takes
   effect at once, without restarting Klipper. A plugin's tag is
   **Installed**, never "In use".
+- **Enable plugin** (decided 25 Dec): a switch at the top of every plugin's
+  Settings, on by default; not HelixScreen's, which only installs
+  something. Off, the plugin isn't loaded or run anywhere, and is as if it
+  weren't installed; nothing it had is lost; the list says **Disabled** in
+  grey in place of its dot. Saved with Save & Apply, refused during a
+  print, in a backup.
+- **A plugin's own notifications** (decided 25 Dec) are on the Custom
+  notifications tab, below the user's own: **Created by plugins**, then the
+  plugin's name, then its rows (`settings.PLUGIN_ROWS`). Gone while it is
+  off or uninstalled, but **what the user changed in them is never deleted
+  with the plugin**: it is somebody's work. Save & Apply's box has a
+  tick box that names them, **never ticked by itself**: only ticked are they
+  deleted. Kept, they are back when the plugin is installed again. A stock notification that a plugin
+  only feeds (a dryer's, an MMU's) stays where it is.
+- **A plugin with a server of its own (Obico) connects in its Settings, in
+  one round** (decided 25 Dec): address and token once for all printers,
+  **Connect** at once with its result beside it (then **Reconnect**), then
+  **Associate printers**, each **Not in Obico** until somebody chooses.
+  Never guessed by name. **Same computer as Pushraker** (standalone) shows
+  the address that is really used, never "localhost". The dot is green
+  when it is connected.
 - **Every plugin words its device's errors for people** (decided 18
   Dec). Making a plugin includes gathering every error the device or its
   software can report (its code, its docs, real logs). Where the device

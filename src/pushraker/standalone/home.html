@@ -155,6 +155,13 @@
                 <div class="nt-field"><label for="hm-serial">[[t:home.add.serial]] <button type="button" class="nt-i pr-info" data-info="[[t:home.add.serial.tip]]" aria-label="[[t:home.info]]">?</button></label><input class="nt-input" id="hm-serial" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
                 <div class="nt-field"><label for="hm-code">[[t:home.add.code]] <button type="button" class="nt-i pr-info" data-info="[[t:home.add.code.tip]]" aria-label="[[t:home.info]]">?</button></label><input class="nt-input" id="hm-code" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
             </div>
+            <div class="nt-grid" id="hm-elegoo" style="margin:12px 0 0;display:none">
+                <div class="nt-field"><label for="hm-ecode">[[t:home.add.code]] <button type="button" class="nt-i pr-info" data-info="[[t:home.add.elegoo.code.tip]]" aria-label="[[t:home.info]]">?</button></label><input class="nt-input" id="hm-ecode" autocomplete="off" spellcheck="false" style="font-family:inherit"></div>
+            </div>
+            <div class="hm-err hm-lan" id="hm-anycubic" hidden>⚠️ [[t:home.add.lan]] <a href="https://github.com/noon92/pushraker/blob/main/docs/printers/anycubic-kobra.md#lan-mode" target="_blank" rel="noopener">[[t:home.add.lan.link]]</a></div>
+            <div class="nt-grid" id="hm-marlin" style="margin:12px 0 0;display:none">
+                <div class="nt-field"><label for="hm-okey">[[t:home.add.octoprint.key]] <button type="button" class="nt-i pr-info" data-info="[[t:home.add.octoprint.key.tip]]" aria-label="[[t:home.info]]">?</button></label><input class="nt-input" id="hm-okey" type="password" autocomplete="off" spellcheck="false"></div>
+            </div>
             <details class="hm-auth" id="hm-auth"><summary>[[t:home.add.auth]]</summary>
                 <div class="nt-grid" style="margin:10px 0 0">
                     <div class="nt-field"><label for="hm-key">[[t:home.add.key]] <button type="button" class="nt-i pr-info" data-info="[[t:home.add.key.tip]]" aria-label="[[t:home.info]]">?</button></label><input class="nt-input" id="hm-key" autocomplete="off"></div>
@@ -924,7 +931,9 @@ if (el('hm-rs-go')) {
             at.push(c.i);
             todo.push(p.connector === 'bambu'
                 ? {kind: 'bambu', name, model: p.model || '', address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || ''}
-                : {name, model: p.model || '', address: p.address, harness: p.harness || ''});
+                : p.connector === 'elegoo' ? {kind: 'elegoo', way: p.way || '', name, model: p.model || '', address: p.address, serial: p.serial || '', access_code: c.code || '', harness: p.harness || ''}
+                : p.connector === 'marlin' ? {kind: 'marlin', way: p.way || '', name, model: p.model || '', address: p.address, api_key: c.code, harness: p.harness || ''}
+                : Object.assign(p.connector === 'anycubic' ? {kind: 'anycubic'} : {}, {name, model: p.model || '', address: p.address, harness: p.harness || ''}));
         }
         if (!todo.length) { say(T('home.restore.none')); return; }
         const run = el('run'), con = el('con');
@@ -1036,7 +1045,9 @@ function pwField() {
     el('hm-pw').placeholder = !on ? T('home.general.password.none') : (state.password ? T('home.general.password.same') : T('home.general.password.new'));
 }
 const harnessOf = p => p.harness && p.harness !== 'generic' ? p.harness : '';
-const shortUrl = u => (u || '').replace(/^(https?|bambu):\/\//, '').replace(/\/$/, '');
+const shortUrl = u => (u || '').replace(/^(https?|bambu|elegoo2?|anycubic):\/\//, '').replace(/\/$/, '');
+// The other kinds of printer, by what the host calls them
+const KINDS = {bambu: 'Bambu Lab', elegoo: 'Elegoo', anycubic: 'Anycubic', marlin: 'Marlin'};
 function render() {
     const list = el('hm-list');
     // First time (no printers yet): the big guide link; after, the small one
@@ -1054,7 +1065,7 @@ function render() {
         const st = `<span class="hm-dot ${!p.connected ? 'off' : mute ? 'mute' : 'on'}" title="${!p.connected ? TH('home.printers.dot.off') : mute ? TH('home.printers.dot.mute') : TH('home.printers.dot.on')}"></span>`;
         row.innerHTML = `<div>${st}<b>${esc(p.name)}</b>${!p.connected && p.error ? `<span class="hm-perr">${esc(p.error)}</span>` : ''}${gone ? `<span class="px-tag">${TH('home.printers.removed')}</span>` : ''}</div>
 <div class="hm-row"><a class="btn btn-secondary" data-go data-pid="${esc(p.id)}" href="/p/${encodeURIComponent(p.id)}/">${TH('home.printers.settings')}</a><button type="button" class="btn ${gone ? 'btn-undo' : 'btn-secondary'}" data-rm>${gone ? TH('home.printers.undo') : TH('home.printers.remove')}</button></div>
-<small>${esc(p.model || (/^bambu:/.test(p.url || '') ? T('home.printers.bambu') : T('home.printers.klipper')))}${p.connector ? ' · ' + esc(p.connector) : ''} · ${esc(shortUrl(p.url))}</small>`;
+<small>${esc(p.model || (p.kind === 'bambu' ? T('home.printers.bambu') : p.kind === 'elegoo' ? T('home.printers.elegoo') : p.kind === 'anycubic' ? T('home.printers.anycubic') : p.kind === 'marlin' ? T('home.printers.marlin') : T('home.printers.klipper')))}${p.connector ? ' · ' + esc(p.connector) : ''} · ${esc(shortUrl(p.url))}</small>`;
         if (EMBED) row.querySelector('[data-pid]').onclick = e => { e.preventDefault(); P.switchPrinter(p.id, 'general'); };
         row.querySelector('[data-rm]').onclick = async () => {
             if (gone) { removing.delete(p.id); render(); dirty(); return; }
@@ -1066,7 +1077,7 @@ function render() {
     pending.forEach((q, i) => {
         const row = document.createElement('div');
         row.className = 'px-row hm-prow hm-pending';
-        const conn = q.kind === 'bambu' ? 'Bambu Lab' : 'Moonraker';
+        const conn = KINDS[q.kind] || 'Moonraker';
         row.innerHTML = `<div><b>${esc(q.name)}</b><span class="px-tag">${TH('home.printers.new')}</span></div>
 <div class="hm-row"><button type="button" class="btn btn-secondary" disabled>${TH('home.printers.new.settings')}</button><button type="button" class="btn btn-undo" data-rm>${TH('home.printers.new.undo')}</button></div>
 <small>${esc(q.model || T('home.printers.new.klipper'))} · ${conn} · ${esc(q.address)}${q.error ? ' · <span style="color:var(--error)">' + esc(q.error) + '</span>' : ''}</small>`;
@@ -1077,7 +1088,7 @@ function render() {
 // Save & Apply's one confirmation, standalone's part: printers removed
 // (a backup button for each; the harnesses that go with the last printer
 // using them) and plugins uninstalled. [] when there are none
-function warnings() {
+async function warnings() {
     const groups = [];
     const ps = state.printers.filter(p => removing.has(p.id));
     if (ps.length) {
@@ -1115,15 +1126,17 @@ function warnings() {
         groups.push({title: T('home.warn.remove.title', {n: ps.length}), names: ps.map(p => p.name), extra,
             // (only what Pushraker added: a U1's firmware macros stay; a
             // Bambu Lab printer has no macros or Mainsail link)
-            note: (ps.some(p => !/^bambu:/.test(p.url || '')) ? T('home.warn.remove.all', {n: ps.length}) : T('home.warn.remove.settings', {n: ps.length}))
+            note: (ps.some(p => !KINDS[p.kind]) ? T('home.warn.remove.all', {n: ps.length}) : T('home.warn.remove.settings', {n: ps.length}))
                 + (hs.length ? ' ' + T('home.warn.remove.harness', {n: hs.length, names: hs.join(', ')}) : '')});
     }
     const gone = pxPending.filter(a => a.action === 'remove');
+    let notesChanged = [];      // (of those, the ones whose notifications were changed)
+    if (gone.length) try { notesChanged = window.SaveWarn.changed(gone, (await api('/api/plugins')).plugins || []); } catch (e) {}
     // (FFmpeg and HelixScreen have no notifications of their own)
     const stops = gone.filter(a => (a.in_use || []).length && !['ffmpeg', 'helixscreen'].includes(a.id));
     if (gone.length) groups.push({title: T('home.warn.uninstall.title', {n: gone.length}), names: gone.map(a => a.name),
         note: T('home.warn.uninstall.data', {n: gone.length}) + (gone.some(a => a.id === 'helixscreen') ? ' ' + T('home.warn.uninstall.helixscreen') : '')
-            + (stops.length ? ' ' + T('home.warn.uninstall.stop', {n: stops.length}) : '')});
+            + (stops.length ? ' ' + T('home.warn.uninstall.stop', {n: stops.length}) : ''), extra: window.SaveWarn.notes(notesChanged)});
     // Taken off some printers (kept on the others), and Pushraker taken
     // off printers' HelixScreen: listed too
     const pname = id => (state.printers.find(p => p.id === id) || {}).name || id;
@@ -1145,7 +1158,10 @@ function ipOk(a) {
     if (m) return m[1].includes(':') && portOk(m[2]);
     return /^[0-9a-fA-F:]+$/.test(a) && a.split(':').length > 2;
 }
-const auth = () => ({address: el('hm-addr').value.trim(), api_key: el('hm-key').value.trim(), username: el('hm-user').value.trim(), password: el('hm-pass').value});
+// The address typed: also one copied from the browser (http://.../), and
+// localhost, this computer
+const typedAddr = () => el('hm-addr').value.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').replace(/^localhost(?=$|:)/i, '127.0.0.1');
+const auth = () => ({kind: el('hm-kind').value === 'marlin' ? 'marlin' : '', address: typedAddr(), api_key: (el('hm-kind').value === 'marlin' ? el('hm-okey') : el('hm-key')).value.trim(), username: el('hm-user').value.trim(), password: el('hm-pass').value});
 function addMsg(html, cls) { el('hm-addout').innerHTML = html ? `<div class="hm-msg ${cls === undefined ? 'err' : cls}">${html}</div>` : ''; }
 // Bambu Lab: address, serial number and access code (no probe: the
 // connection is the test, on Save & Apply)
@@ -1158,9 +1174,76 @@ function bambuBySerial(serial) {
 }
 function setKind(kind) {
     el('hm-kind').value = kind;
-    const b = kind === 'bambu';
+    const b = kind === 'bambu', a = kind === 'anycubic';
     el('hm-bambu').style.display = b ? '' : 'none';
-    el('hm-auth').style.display = b ? 'none' : '';
+    el('hm-auth').style.display = KINDS[kind] ? 'none' : '';
+    el('hm-elegoo').style.display = kind === 'elegoo' && elegooWay() !== 'sdcp' ? '' : 'none';
+    // What turning LAN mode on does, before anybody does it: gone once a
+    // printer answers that has it on
+    el('hm-anycubic').hidden = !a || !!(detected && detected.kind === 'anycubic' && detected.lan);
+    el('hm-marlin').style.display = kind === 'marlin' ? '' : 'none';
+    el('hm-addr').placeholder = kind === 'marlin' ? '192.168.1.50:5000' : '192.168.1.50';
+}
+// Elegoo: which of the two protocols, by what answered, else by the harness
+// chosen ("": not known). The Centauri Carbon 2's ("cc2") has an access code
+const elegooWay = () => (detected && detected.kind === 'elegoo' && detected.way)
+    || ({elegoo_centauri: 'sdcp', elegoo_centauri2: 'cc2'})[chosenHarness()] || '';
+async function addElegoo(address, typed) {
+    // (what is there, when it wasn't looked at yet)
+    if (!(detected && detected.kind === 'elegoo')) {
+        try {
+            const r = await api('/api/probe', 'POST', {address});
+            if (r.kind === 'elegoo') showDetected(r);
+        } catch (e) {}
+        setKind('elegoo');
+    }
+    const found = detected && detected.kind === 'elegoo' ? detected : null, way = elegooWay();
+    if (found && found.lan_off) return addMsg(TH('home.add.elegoo.lan'));
+    const code = way === 'sdcp' ? '' : el('hm-ecode').value.trim();
+    if (way === 'cc2' && !/^\S{4,64}$/.test(code)) { el('hm-ecode').focus(); return addMsg(TH('home.add.need.code')); }
+    const model = (found && found.model) || (harnessPicked && el('hm-harness').selectedOptions[0].dataset.model) || 'Elegoo', name = typed || model;
+    if (state.printers.some(p => p.name.toLowerCase() === name.toLowerCase()) || pending.some(q => q.name.toLowerCase() === name.toLowerCase()))
+        return addMsg(TH('home.add.taken', {name}));
+    pending.push({kind: 'elegoo', way, address, serial: (found && found.serial) || '', access_code: code, name, model, harness: chosenHarness(), found_harness: (found && found.harness) || '', macros: false});
+    addMsg('');
+    showDetected(null);
+    harnessPicked = false;
+    for (const id of ['hm-addr', 'hm-name', 'hm-ecode']) el(id).value = '';
+    setKind('');
+    fillPick();
+    render(); dirty();
+}
+function addAnycubic(r, address, typed) {
+    if (!r.lan) { setKind('anycubic'); showDetected(r); return addMsg(esc(r.error || '')); }
+    const name = typed || r.model;
+    if (state.printers.some(p => p.name.toLowerCase() === name.toLowerCase()) || pending.some(q => q.name.toLowerCase() === name.toLowerCase()))
+        return addMsg(TH('home.add.taken', {name}));
+    pending.push({kind: 'anycubic', address, name, model: r.model, harness: chosenHarness(), macros: false,
+        found: {macros: false, plugins: r.plugins || []}});
+    showDetected(null);
+    harnessPicked = false;
+    setKind('');
+    for (const id of ['hm-addr', 'hm-name']) el(id).value = '';
+    fillPick();
+    render(); dirty();
+}
+// Marlin: OctoPrint's address and API key
+function addMarlin(address, typed) {
+    const key = el('hm-okey').value.trim();
+    if (!ipOk(address)) return addMsg(TH('home.add.need.ip'));
+    if (!key) { el('hm-okey').focus(); return addMsg(TH('home.add.need.octoprint.key')); }
+    const q = {kind: 'marlin', address, api_key: key, model: 'Marlin', harness: chosenHarness(), macros: false};
+    q.name = typed || 'Marlin';
+    if (state.printers.some(p => p.name.toLowerCase() === q.name.toLowerCase()) || pending.some(x => x.name.toLowerCase() === q.name.toLowerCase()))
+        return addMsg(TH('home.add.taken', {name: q.name}));
+    pending.push(q);
+    addMsg('');
+    showDetected(null);
+    harnessPicked = false;
+    for (const id of ['hm-addr', 'hm-name', 'hm-okey']) el(id).value = '';
+    setKind('');
+    fillPick();
+    render(); dirty();
 }
 function addBambu(address, typed) {
     const serial = el('hm-serial').value.trim().toUpperCase(), code = el('hm-code').value.trim();
@@ -1215,7 +1298,10 @@ function harnessOptions() {
     }).join('') +
         '<option disabled></option>' +
         `<option value="moonraker" data-conn="moonraker">${TH('home.add.harness.none.moonraker')}</option>` +
-        `<option value="bambu" data-conn="bambu">${TH('home.add.harness.none.bambu')}</option>`;
+        `<option value="bambu" data-conn="bambu">${TH('home.add.harness.none.bambu')}</option>` +
+        `<option value="elegoo" data-conn="elegoo">${TH('home.add.harness.none.elegoo')}</option>` +
+        `<option value="anycubic" data-conn="anycubic">${TH('home.add.harness.none.anycubic')}</option>` +
+        `<option value="marlin" data-conn="marlin">${TH('home.add.harness.none.marlin')}</option>`;
 }
 function fillHarness() {
     const sel = el('hm-harness'), keep = sel.value;
@@ -1237,14 +1323,14 @@ function showDetected(r) {
     const exp = found && (found.experimental || []).some(m => m === r.model);
     el('hm-found').innerHTML = r.model
         ? TH('home.add.detected', {model: r.model}) + (exp ? ` <span class="hm-exp">${TH('home.add.detected.experimental')}</span>` : '')
-        : bambu ? TH('home.add.detected.bambu') : TH('home.add.detected.klipper');
+        : bambu ? TH('home.add.detected.bambu') : r.kind === 'anycubic' ? TH('home.add.detected.anycubic') : TH('home.add.detected.klipper');
     const sel = el('hm-harness');
     sel.innerHTML = harnessOptions();
     // The detected model's line, else its harness's, else none
     const opts = [...sel.options];
     const pick = opts.find(o => found && o.value === found.id && o.dataset.model === r.model)
         || opts.find(o => found && o.value === found.id)
-        || opts.find(o => o.value === (bambu ? 'bambu' : 'moonraker'));
+        || opts.find(o => o.value === (r.kind || 'moonraker'));
     sel.value = pick.value;
     pick.selected = true;
     box.style.display = '';
@@ -1255,7 +1341,7 @@ el('hm-harness').onchange = () => {
     const conn = o ? o.dataset.conn : '';
     harnessPicked = !!conn;
     // Detect automatically: what the printer turned out to be
-    setKind(conn ? (conn === 'bambu' ? 'bambu' : '') : (detected && detected.kind === 'bambu' ? 'bambu' : ''));
+    setKind(conn ? (KINDS[conn] ? conn : '') : (detected && KINDS[detected.kind] ? detected.kind : ''));
 };
 const chosenHarness = () => el('hm-harness').value;
 let lastValid = '';
@@ -1293,14 +1379,15 @@ function addrMoved() {
 }
 el('hm-addr').addEventListener('input', () => {
     addrMoved();
-    const a = el('hm-addr').value.trim();
+    const a = typedAddr();
     if (detected) showDetected(null);
+    if (!harnessPicked && el('hm-kind').value === 'anycubic') setKind('');
     // A typed address that has just become valid: Test connection glows
     if (ipOk(a) && a !== lastValid && el('hm-pick').value === 'manual') pulse(el('hm-test'));
     lastValid = ipOk(a) ? a : '';
 });
 el('hm-test').onclick = async () => {
-    const a = el('hm-addr').value.trim();
+    const a = typedAddr();
     if (!ipOk(a)) return addMsg(TH('home.add.need.ip'));
     let r;
     try { r = await look(TH('home.add.testing'), () => api('/api/probe', 'POST', auth())); }
@@ -1308,22 +1395,38 @@ el('hm-test').onclick = async () => {
     if (!r.found) { showDetected(null); return addMsg('' + esc(r.error || T('home.add.nothing'))); }
     addMsg('');
     if (r.kind === 'bambu') { setKind('bambu'); el('hm-serial').value = r.serial || ''; }
-    else setKind('');
+    else setKind(r.kind === 'marlin' ? 'marlin' : '');
+    if (r.kind === 'marlin') {
+        // OctoPrint: the printer behind it has no name here
+        showDetected(r);
+        return r.key_ok === false ? addMsg(esc(r.error || '')) : r.key_ok ? addMsg(TH('home.add.octoprint.ok'), '') : el('hm-okey').focus();
+    }
     if (!el('hm-name').value.trim()) el('hm-name').value = r.model || '';
     if (r.login) { el('hm-auth').open = true; addMsg(TH('home.add.need.login'), 'warn'); }
     showDetected(r);
+    if (r.kind === 'elegoo') elegooFound(r);
+    if (r.kind === 'anycubic') setKind('anycubic');
 };
+// An Elegoo printer: its access code where it has one, LAN Only mode on
+function elegooFound(r) {
+    setKind('elegoo');
+    if (r.lan_off) addMsg(TH('home.add.elegoo.lan'), 'warn');
+    if (r.way === 'cc2') el('hm-ecode').focus();
+}
 // Add printer: checks it answers, then lists it to be added on Save & Apply
 el('hm-add').onclick = async () => {
-    const address = el('hm-addr').value.trim(), typed = el('hm-name').value.trim();
+    const address = typedAddr(), typed = el('hm-name').value.trim();
     // One printer, once: not at an address already added or waiting to be
     // (the same IP and port: Klipper instances on one machine differ by port)
-    // (a typed address without a port matches any port on that machine)
+    // (a typed address without a port matches any port on that machine;
+    // OctoPrint beside a Klipper printer's Moonraker is another printer)
     const where = u => (u || '').replace(/^\w+:\/\//, '').replace(/\/.*$/, '').toLowerCase().split(':');
     const [h0, p0] = where(address);
-    const dup = [...state.printers.map(p => [p.name, where(p.url)]), ...pending.map(q => [q.name, where(q.address || q.url)])]
-        .find(([, [h, p]]) => h && h === h0 && (!p || !p0 || p === p0));
+    const kind = el('hm-kind').value || 'moonraker';
+    const dup = [...state.printers.map(p => [p.name, where(p.url), thing(p)]), ...pending.map(q => [q.name, where(q.address || q.url), thing(q)])]
+        .find(([, [h, p], k]) => k === kind && h && h === h0 && (!p || !p0 || p === p0));
     if (dup) return addMsg(TH('home.add.already', {name: dup[0]}));
+    if (el('hm-kind').value === 'marlin') return addMarlin(address, typed);
     if (el('hm-kind').value === 'bambu') {
         if (!/^(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(address)) return addMsg(TH('home.add.need.ip.bambu'));
         if (!el('hm-serial').value.trim()) {
@@ -1337,6 +1440,7 @@ el('hm-add').onclick = async () => {
         return addBambu(address, typed);
     }
     if (!ipOk(address)) return addMsg(TH('home.add.need.ip'));
+    if (el('hm-kind').value === 'elegoo') return addElegoo(address, typed);
     let r;
     try { r = await look(TH('home.add.checking'), () => api('/api/probe', 'POST', auth())); }
     catch (e) { if (!e.message) return; return addMsg('' + esc(e.message)); }
@@ -1348,6 +1452,19 @@ el('hm-add').onclick = async () => {
         if (!el('hm-name').value.trim()) el('hm-name').value = r.model || '';
         el('hm-code').focus();
         return addMsg(r.model ? TH('home.add.is.model', {model: r.model}) : TH('home.add.is.bambu'), 'warn');
+    }
+    if (r.kind === 'elegoo') {
+        showDetected(r);
+        setKind('elegoo');
+        return addElegoo(address, typed);
+    }
+    if (r.kind === 'anycubic') return addAnycubic(r, address, typed);
+    if (r.kind === 'marlin' && !harnessPicked) {
+        // OctoPrint after all: its API key is needed
+        setKind('marlin');
+        showDetected(r);
+        el('hm-okey').focus();
+        return addMsg(TH('home.add.need.octoprint.key'), 'warn');
     }
     if (r.login) { el('hm-auth').open = true; return addMsg(TH('home.add.need.login')); }
     const name = typed || r.model || r.hostname || address;
@@ -1378,14 +1495,25 @@ const SCAN_MAX_PREFIX = 22;    // as scan.SCAN_MAX_PREFIX (at most 1022 addresse
 let scanned = [];
 let scanRange = '';
 let pickBefore = 'manual';
-const bareHost = u => (u || '').replace(/^(https?|bambu):\/\//, '').replace(/\/.*$/, '').replace(/:\d+$/, '');
-const taken = f => pending.some(q => bareHost(q.address) === f.address) || state.printers.some(p => bareHost(p.url) === f.address);
+// What kind of thing answers for a printer: one computer can have several
+const thing = p => p.kind || 'moonraker';
+// Whether a printer that was found is one of these: the same kind, at the
+// same address and port (a web server passes both on: 80, 4408, 4409)
+const THROUGH = ['', '80', '443', '4408', '4409'];
+function isAt(f, p) {
+    const at = u => { const m = /^(?:\w+:\/\/)?(\[[^\]]*\]|[^:/]*)(?::(\d+))?/.exec(u || ''); return [m[1].toLowerCase(), m[2] || '']; };
+    const [h, n] = at(f.url), [h2, n2] = at(p.address || p.url);
+    // (this computer, by its own address or by 127.0.0.1)
+    const home = x => f.own && /^(127\.|localhost$|\[::1\]$)/.test(x) ? h : x;
+    return thing(f) === thing(p) && home(h2) === h && (n === n2 || THROUGH.includes(n) || THROUGH.includes(n2));
+}
+const taken = f => pending.some(q => isAt(f, q)) || state.printers.some(p => isAt(f, p));
 function fillPick() {
     const live = scanned.map((f, i) => [f, i]).filter(([f]) => !taken(f));
     el('hm-pick').innerHTML = live.length
         ? `<option value="" disabled selected hidden>${TH('home.add.pick.found')}</option>` +
           // Every one alike: the model (or what's known), then its address
-          live.map(([f, i]) => `<option value="${i}">${TH('home.add.pick.entry', {printer: f.model || (f.login ? T('home.add.pick.login', {name: f.hostname || T('home.add.pick.printer')}) : f.objects ? T('home.add.pick.unknown', {name: f.hostname || T('home.add.pick.klipper')}) : T('home.add.pick.stopped', {name: f.hostname || T('home.add.pick.printer')})), address: f.address})}</option>`).join('') +
+          live.map(([f, i]) => `<option value="${i}">${TH('home.add.pick.entry', {printer: f.model || (f.login ? T('home.add.pick.login', {name: f.hostname || T('home.add.pick.printer')}) : f.objects ? T('home.add.pick.unknown', {name: f.hostname || T('home.add.pick.klipper')}) : T('home.add.pick.stopped', {name: f.hostname || T('home.add.pick.printer')})), address: f.kind === 'marlin' ? shortUrl(f.url) : f.address})}</option>`).join('') +
           `<option value="manual">${TH('home.add.pick.manual')}</option>`
         : `<option value="manual">${TH('home.add.pick.manual')}</option>`;
     el('hm-pick').insertAdjacentHTML('beforeend', `<option value="range">${scanRange ? TH('home.add.pick.range', {range: scanRange}) : TH('home.add.pick.range.none')}</option>`);
@@ -1398,21 +1526,23 @@ function pickChanged(user) {
     if (user) addrMoved();
     if (v === '' || v === 'manual') {
         addr.readOnly = false;
-        if (user && v === 'manual') { addr.value = ''; el('hm-name').value = ''; showDetected(null); el('hm-test').disabled = true; addr.focus(); }
+        if (user && v === 'manual') { addr.value = ''; el('hm-name').value = ''; showDetected(null); if (el('hm-kind').value === 'anycubic') setKind(''); el('hm-test').disabled = true; addr.focus(); }
         return;
     }
     const f = scanned[Number(v)];
-    addr.value = f.address;
+    addr.value = f.kind === 'marlin' ? shortUrl(f.url) : f.address;
     addr.readOnly = true;
     el('hm-test').disabled = false;
     // Found by the scan: what it is, and the harness to use
     showDetected(f);
-    el('hm-name').value = f.model || f.hostname || '';
-    setKind(f.kind === 'bambu' ? 'bambu' : '');
+    el('hm-name').value = f.kind === 'marlin' ? '' : f.model || f.hostname || '';
+    setKind(KINDS[f.kind] ? f.kind : '');
+    if (f.kind === 'elegoo') elegooFound(f);
+    if (f.kind === 'marlin') el('hm-okey').focus();
     if (f.kind === 'bambu') { el('hm-serial').value = f.serial || ''; el('hm-code').focus(); }
     if (f.login) el('hm-auth').open = true;
-    // Ready to add: the button glows
-    if (user) pulse(el('hm-add'));
+    // Ready to add: the button glows (not while its LAN mode is off)
+    if (user && !(f.kind === 'anycubic' && !f.lan)) pulse(el('hm-add'));
 }
 el('hm-pick').onchange = () => {
     if (el('hm-pick').value === 'range') {
@@ -1591,6 +1721,8 @@ async function loadPlugins() {
 function pxGlow() {
     const ids = pxOpenAfter;
     pxOpenAfter = [];
+    // (scrolled to: in a long list it glowed where nobody saw it)
+    if (ids.length && P && P.glow) { P.glow(ids.map(id => `.px-gear[data-id="${CSS.escape(id)}"]`)); return; }
     for (const id of ids) {
         const g = document.querySelector(`.px-gear[data-id="${CSS.escape(id)}"]`);
         if (g) pulse(g);
@@ -1617,7 +1749,7 @@ function renderPlugins() {
         const w = x.repo ? pxPending.find(a => (a.action === 'repo' && a.url === x.id) || (a.action === 'upload' && a.name === x.id)) : pxPending.find(a => a.id === x.id && ['install', 'remove'].includes(a.action));
         // Also waiting for Save & Apply: its update, its printers
         const wUp = pxPending.find(a => a.id === x.id && a.action === 'update');
-        const wPr = pxPending.find(a => a.id === x.id && ['printers', 'auto', 'link', 'option'].includes(a.action));
+        const wPr = pxPending.find(a => a.id === x.id && ['printers', 'auto', 'link', 'option', 'enable'].includes(a.action));
         const row = document.createElement('div');
         row.className = 'px-row' + (w ? ' hm-pending' : '') + (w && w.action === 'remove' ? ' hm-gone' : '');
         const tags = (x.type ? `<span class="px-tag">${x.type === 'software' ? TH('home.px.software') : TH('home.px.hardware')}</span>` : '') +
@@ -1665,9 +1797,9 @@ function renderPlugins() {
             pair.className = 'px-pair';
             // Green: installed on a printer; red: on none
             const dot = document.createElement('span');
-            const lit = x.global || (x.printers || []).some(p => p.on && p.fits);
+            const lit = x.status ? x.status.ok === true : x.global || (x.printers || []).some(p => p.on && p.fits);
             dot.className = 'px-dot' + (lit ? ' on' : '');
-            dot.title = x.global ? T('home.px.dot.global') : lit ? T('home.px.dot.on') : T('home.px.dot.off');
+            dot.title = x.status ? (lit ? T('plug.dot.connected') : T('plug.dot.not_connected')) : x.global ? T('home.px.dot.global') : lit ? T('home.px.dot.on') : T('home.px.dot.off');
             dot.setAttribute('role', 'img');
             dot.setAttribute('aria-label', dot.title);
             // Update: the newer plugin downloaded at Save & Apply (never
@@ -1694,9 +1826,12 @@ function renderPlugins() {
                 pair.append(u);
             }
             // Remove is in Settings; a removal waiting shows its Undo here
+            const off = document.createElement('span');
+            off.className = 'px-off';
+            off.textContent = T('plug.disabled');
             // (no dot for a plugin that has no way to say whether it's
             // active on a printer)
-            pair.append(...(w ? [b] : (x.matchable || x.id === 'helixscreen' ? [dot, g] : [g])));
+            pair.append(...(w ? [b] : x.enabled === false ? [off, g] : (x.matchable || x.status || x.id === 'helixscreen' ? [dot, g] : [g])));
             row.append(pair);
             list.append(row);
             continue;
@@ -1794,7 +1929,17 @@ async function pxGear(x) {
     rmDraw();
     // The plugin's own settings (its manifest's options)
     const qo = pxPending.filter(a => a.action === 'option' && a.id === x.id);
-    const opts = PluginOptions(x, qo);
+    const opts = PluginOptions(x, qo, async what => {
+        const d = await api('/api/plugins', 'POST', Object.assign({action: 'connect', id: x.id}, what));
+        if (d.error) throw new Error(d.error);
+        plugins = d.plugins;
+        return {connected: d.connected, plugin: d.plugins.find(y => y.id === x.id)};
+    });
+    // Enable plugin
+    const qe = pxPending.find(a => a.action === 'enable' && a.id === x.id);
+    const sw = PluginSwitch(x, qe, () => [list, opts.el]);
+    if (sw.el) box.append(sw.el);
+    sw.draw();
     if ((x.printers || []).length) box.append(list);
     if ((x.options || []).length) box.append(opts.el);
     if (!x.third_party) box.append(auto);
@@ -1814,14 +1959,15 @@ async function pxGear(x) {
         await pxVersions(x, 'plugin');
         return pxGear(x);
     }
-    if (!ok) return;
+    if (!ok) { renderPlugins(); return; }
     if (gone) {
         pxPending = pxPending.filter(a => a.id !== x.id);
         pxPending.push({action: 'remove', id: x.id, name: x.name, in_use: x.in_use});
         renderPlugins(); dirty();
         return;
     }
-    pxPending = pxPending.filter(a => a !== qp && a !== qa && !ql.includes(a) && !qo.includes(a));
+    pxPending = pxPending.filter(a => a !== qp && a !== qa && a !== qe && !ql.includes(a) && !qo.includes(a));
+    if (sw.changed()) pxPending.push({action: 'enable', id: x.id, name: x.name, on: sw.on()});
     for (const {key, value} of opts.read()) pxPending.push({action: 'option', id: x.id, name: x.name, key, value});
     for (const [pid, lk] of Object.entries(links)) {
         const url = lk.value();
@@ -2159,7 +2305,7 @@ async function ready(why, warned) {
     // Apply behind the countdown, Go back saves nothing (decided 21 Dec:
     // confirmed here, never when queued). warned: a printer's page
     // asked already, with its own changes
-    const groups = warned ? [] : warnings();
+    const groups = warned ? [] : await warnings();
     if (groups.length && !await confirmBox(T('home.warn.title'), '', T('home.warn.go'), window.SaveWarn.box(groups), false, null, T('home.warn.back'))) { why(T('home.ready.stopped')); return false; }
     // Each printer being added: onboarding's questions, before anything
     // runs (the answers go with it to /api/apply)
@@ -2169,14 +2315,14 @@ async function ready(why, warned) {
     // next printer)
     const said = new Set();
     for (const q of pending) {
-        const found = q.kind === 'bambu' ? await Onboard.look(q) : (q.found || {});
+        const found = KINDS[q.kind] ? await Onboard.look(q) : (q.found || {});
         const a = await Onboard.ask(Onboard.unsaid(Object.assign({name: q.name, model: q.model}, found), said), ask);
         a.plugins.forEach(id => said.add(id));
         Object.assign(q, a);
     }
     return true;
 }
-window.PushrakerHome = {anyChange, apply, fieldsOk, ready, warnings, discard, loadPlugins, unhookSteps,
+window.PushrakerHome = {anyChange, apply, fieldsOk, ready, warnings, pluginsWait: () => pxPending.length > 0, discard, loadPlugins, unhookSteps,
     removing: () => new Set(removing), printers: () => state.printers,
     // The address as typed ("" none), null while it isn't one (or not read)
     ownAddress: () => !state || !('address' in state) || addrError(el('hm-own-addr').value) ? null : el('hm-own-addr').value.trim(),

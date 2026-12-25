@@ -7,7 +7,8 @@ when something goes wrong, when filament runs low, and
 
 It works with printers that run Klipper (the open-source printer firmware)
 together with Moonraker (the program that lets other software talk to
-Klipper), and with Bambu Lab printers.
+Klipper), with Bambu Lab printers, and (experimental) with Elegoo's
+Centauri, Anycubic's Kobra and printers that run Marlin.
 
 - **Pictures.** A notification can carry a picture from the printer's
   camera, or the preview picture of the model being printed.
@@ -70,8 +71,16 @@ Pushraker.
   Bambu Lab A1 mini, P1S, H2D, X2D and P2S.
 - **Other Klipper printers:** any printer that runs Klipper and
   Moonraker.
+- **Elegoo Centauri printers** (Centauri Carbon, Centauri, Centauri
+  Carbon 2, Centauri 2): experimental, not yet tested on one. See
+  [Elegoo Centauri](docs/printers/elegoo-centauri.md).
 - **Other Bambu Lab printers:** the X1, X1 Carbon and X1E are supported
   but haven't been tested yet.
+- **Anycubic Kobra 3, S1, 4 and X:** experimental, not tested on a real
+  printer yet. Their LAN mode has to be on, which
+  [removes the printer from your Anycubic account](docs/printers/anycubic-kobra.md#lan-mode).
+- **Printers that run Marlin**, through OctoPrint: experimental, not tested
+  on a real printer yet. See [Marlin](docs/printers/marlin.md).
 
 [Features by printer](docs/printers.md) shows what works on each printer.
 If your printer is missing, or some notifications don't work on it, see

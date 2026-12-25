@@ -1,0 +1,19 @@
+{
+  "id": "elegoo_centauri2",
+  "name": "Elegoo Centauri Carbon 2 / Centauri 2",
+  "version": "1.0.0",
+  "maker": "Elegoo",
+  "models": [],
+  "description": "Elegoo Centauri Carbon 2 and Centauri 2, with or without a Canvas: prints, why one paused or failed, error codes, temperatures, the camera, the print's picture. Experimental: not yet tested on one.",
+  "match": {
+    "objects_any": [
+      "elegoo_model centauri_carbon_2",
+      "elegoo_model centauri_2"
+    ]
+  },
+  "connector": "elegoo",
+  "experimental": [
+    "Elegoo Centauri Carbon 2",
+    "Elegoo Centauri 2"
+  ]
+}

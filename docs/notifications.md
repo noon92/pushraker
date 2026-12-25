@@ -28,6 +28,7 @@ text that you can [edit](templates.md).
 [Print job](#print-job) · [Filament](#filament) ·
 [Printer](#printer) · [Dryer](#dryer) · [Chamber](#chamber) ·
 [Faults](#faults) · [Pushraker](#pushraker) ·
+[Created by plugins](#created-by-plugins) ·
 [In every notification](#in-every-notification) ·
 [Sending and retries](#sending-and-retries)
 
@@ -53,7 +54,6 @@ model that the slicer saves in the file).
 | 🚫 Print cancelled | When the print job is cancelled | Camera |
 | 🛏️ Bed cooled | When the bed is cool enough to take the print off | Model preview |
 | 📐 Manual calibrations | When a calibration started from the printer's touchscreen finishes, fails or needs you | Camera |
-| 👁️ Obico isn't watching this print | With the [Obico plugin](plugins.md#obico): once for a print that Obico doesn't watch, or stops watching | None |
 
 ### Print started
 
@@ -541,7 +541,7 @@ it is continuing, or it isn't printing.
 ## Faults
 
 These notifications tell you that something went wrong. All but
-**Possible print failure** (high) and **Connection lost / restored** are sent at the highest priority unless
+**Connection lost / restored** are sent at the highest priority unless
 you change it.
 
 | Notification | When it is sent | Picture |
@@ -551,7 +551,6 @@ you change it.
 | 🛑 Klipper shutdown | When Klipper shuts down: heater, temperature sensor and controller board faults, and the emergency stop | Camera |
 | 🔌 Power loss recovery | After the printer starts, when a print that was interrupted by a power loss can be resumed | Camera |
 | 🌡️ Driver running hot | When a stepper motor driver reaches the temperature limit (105 °C unless you change it) | Camera |
-| ⚠️ Possible print failure | With the [Obico plugin](plugins.md#obico): when Obico's AI sees what looks like a failing print | Obico's picture, or the camera |
 | 🔗 Connection lost / restored (off) | Standalone only: when Pushraker hasn't been able to reach the printer for the time you set (10 minutes unless you change it), and when the printer answers again after that | None |
 
 <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="screenshots/ntfy-error-foreign-object.png" /><br>
@@ -743,6 +742,21 @@ other error Pushraker writes to its log.
 ### Incoming (external) notifications
 
 See [Incoming notifications](incoming.md).
+
+## Created by plugins
+
+Some [plugins](plugins.md) have notifications of their own. They are on
+the **Custom notifications** tab, under **Created by plugins**, while the
+plugin is installed and turned on.
+
+| Notification | When it is sent | Picture |
+|---|---|---|
+| 🕵️ Possible print failure | [Obico](plugins.md#obico): when Obico's AI sees what looks like a failing print | Obico's picture, or the camera |
+| 🕵️ Obico isn't watching this print | [Obico](plugins.md#obico): once for a print that Obico doesn't watch, or stops watching | None |
+
+**Possible print failure** counts as a fault: it is sent with high priority
+unless you change it, also for a print that you muted, and also when **Do
+not disturb** lets only faults and errors through.
 
 ## In every notification
 

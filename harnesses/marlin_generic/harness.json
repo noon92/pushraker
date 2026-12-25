@@ -1,0 +1,17 @@
+{
+  "id": "marlin_generic",
+  "name": "Marlin (generic)",
+  "version": "1.0.0",
+  "maker": "Marlin",
+  "models": [],
+  "experimental": [
+    "Marlin (generic)"
+  ],
+  "description": "Any printer that runs Marlin, through OctoPrint: prints, pauses and why, errors, temperatures, the webcam.",
+  "match": {
+    "objects_any": [
+      "marlin"
+    ]
+  },
+  "connector": "marlin"
+}

@@ -21,20 +21,27 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import functools
+import ipaddress
 import json
 import logging
 import os
+import re
+import socket
+import struct
 import tempfile
 import time
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import extensions, i18n, lowprio
+from .discover import netloc
 
 ID = "obico"
 # What the plugin page does that can bring the plugin, or take it away
 CHANGES = ("install", "remove", "update", "version", "release", "revert",
-           "repo", "upload")
+           "repo", "upload", "enable")
 FAILURE, UNWATCHED = ROWS = ("print_failure", "obico_unwatched")
 PRINTING, IDLE = 5., 60.
 # No answer: less and less often, up to this
@@ -73,7 +80,7 @@ def private() -> List[str]:
         server = str((reg.options(ID) or {}).get("server") or "")
         host = server.partition("://")[2].rsplit(":", 1)[0].strip("[]")
         return [x for x in (reg.secret(ID, "token"), host)
-                if len(x) >= 6 and x not in ("localhost", "127.0.0.1")]
+                if len(x) >= 6 and x not in ("localhost", "127.0.0.1", DOCKER_HOST)]
     except Exception:
         return []
 
@@ -83,12 +90,15 @@ class Link:
 
     def __init__(self) -> None:
         self.watches: List["Watch"] = []
-        self.server = self.token = ""
+        self.server = self.token = self.same = ""
         self.choices: Dict[str, Any] = {}
         self._forget()
         self._task: Optional["asyncio.Task[None]"] = None
         self._wake: Optional[asyncio.Event] = None
         self._asked = 0         # requests, by when they were made
+        # Standalone: Pushraker's own address on the network, as set in
+        # Pushraker › General ("": not set). None: on a printer
+        self.own: Optional[Callable[[], str]] = None
 
     def _forget(self) -> None:
         self.rows: List[Dict[str, Any]] = []
@@ -173,16 +183,18 @@ class Link:
 
     async def refresh(self) -> None:
         """The plugin's settings as they are now (it can be gone)."""
-        def read() -> Tuple[str, str, Dict[str, Any]]:
+        def read() -> Tuple[str, str, Dict[str, Any], str]:
             if plugin() is None:
-                return "", "", {}
+                return "", "", {}, ""
             reg = extensions.REGISTRY
             o = reg.options(ID)
             said = o.get("printers")
             return (str(o.get("server") or ""), reg.secret(ID, "token"),
-                    dict(said) if isinstance(said, dict) else {})
-        server, token, choices = await asyncio.get_running_loop() \
-            .run_in_executor(POOL, read)
+                    dict(said) if isinstance(said, dict) else {},
+                    str(o.get("same") or ""))
+        # (not on POOL: a server that holds its threads up would hold up
+        # the save that changes it)
+        server, token, choices, self.same = await lowprio.run(read)
         if (server, token) != (self.server, self.token):
             self.server, self.token = server, token
             self._forget()
@@ -211,10 +223,16 @@ class Link:
         mine, server = self._asked, self.server
         rows, trouble = [], None
         try:
-            rows = await asyncio.get_running_loop().run_in_executor(
-                POOL, mod.look, server, self.token, timeout)
+            # (the plugin's own limit can't see a server that sends its
+            # headers a letter at a time)
+            rows = await asyncio.wait_for(
+                asyncio.get_running_loop().run_in_executor(
+                    POOL, mod.look, server, self.token, timeout), timeout + 1)
         except mod.Trouble as e:
             trouble = e
+        except asyncio.TimeoutError:
+            trouble = mod.Trouble("away", getattr(mod, "silent", mod._odd)(
+                server.partition("://")[2]))
         except Exception as e:
             logging.warning("[pushraker] Obico: %s", type(e).__name__)
             trouble = mod.Trouble("answer", mod._odd(server))
@@ -234,6 +252,11 @@ class Link:
             return False
         if self.trouble is not None:
             logging.info("[pushraker] Obico: answering again")
+        for r in rows:
+            r["url"] = self.outside(r["url"])
+        await self._adopt(rows)
+        if server != self.server:
+            return False
         self.rows, self.trouble, self.fails = rows, None, 0
         self.at = time.monotonic()
         for w in list(self.watches):
@@ -254,22 +277,29 @@ class Link:
     # -- which of Obico's printers is which --
 
     def row_of(self, w: "Watch") -> Optional[Dict[str, Any]]:
-        """The one chosen; without a choice, the only one with the same
-        name, else the only one there is, for the only printer here."""
+        """The one chosen for this printer in the plugin's Settings, or
+        None (Not in Obico, as every printer starts)."""
         said = self.choices.get(w.key())
-        if said == "none":
-            return None
-        if said:
-            return next((r for r in self.rows if r["id"] == said), None)
-        taken = {self.choices.get(o.key()) for o in self.watches}
-        free = [r for r in self.rows if r["id"] not in taken]
-        same = [r for r in free if _same(r["name"], w.name())]
-        if same:
-            alone = sum(1 for o in self.watches if not self.choices.get(
-                o.key()) and _same(o.name(), w.name())) == 1
-            return same[0] if len(same) == 1 and alone else None
-        return self.rows[0] if len(self.rows) == len(self.watches) == 1 \
-            else None
+        return next((r for r in self.rows if r["id"] == said), None)
+
+    async def _adopt(self, rows: List[Dict[str, Any]]) -> None:
+        """Version 1.0 matched printers by itself: what it matched is that
+        printer's choice from now on. Once for each printer."""
+        moved = {}
+        for w in self.watches:
+            kept = w.kept()
+            if kept and not kept.get("asked"):
+                got = next((r["id"] for r in rows if kept.get("of")
+                            == f"{self.server} {r['id']}"), None)
+                if got and w.key() not in self.choices:
+                    moved[w.key()] = got
+                w.keep(asked=True)
+        if moved:
+            await lowprio.run(extensions.REGISTRY.set_option, ID, "printers",
+                              moved)
+            self.choices.update(moved)
+            for w in self.watches:
+                w.linked()
 
     # -- the plugin's Settings --
 
@@ -284,43 +314,184 @@ class Link:
             return {"ok": False, "text": str(self.trouble)}
         if self.at is None:
             return {"ok": None, "text": ""}
-        lost = [w.name() for w in self.watches
-                if self.row_of(w) is None
-                and self.choices.get(w.key()) != "none"]
-        if not self.rows:
-            return {"ok": False, "text": i18n.t("srv.obico.no_printers")}
-        if lost:
-            return {"ok": False, "text": i18n.t(
-                "srv.obico.choose", printers=", ".join(lost))}
         return {"ok": True, "text": i18n.t("srv.obico.connected")}
 
     def describe(self, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """The plugin list (Registry.overview) with, for Obico, how the
-        connection stands and the printers to choose from."""
+        connection stands and the printers to associate."""
         for x in rows:
-            if x.get("id") != ID or not x.get("installed"):
+            if x.get("id") != ID or not x.get("installed") or \
+                    x.get("enabled") is False:
                 continue
             x["status"] = self.status()
             for o in x.get("options") or []:
-                if o.get("type") != "printers":
-                    continue
-                o["choices"] = [{"id": r["id"], "name": r["name"]}
-                                for r in self.rows]
-                o["printers"] = sorted((
-                    {"id": w.key(), "name": w.name(),
-                     "said": self.choices.get(w.key()) or "",
-                     "now": (self.row_of(w) or {}).get("id") or ""}
-                    for w in self.watches), key=lambda p: p["name"].lower())
+                if o.get("id") == "server" and self.own is not None:
+                    # "Same computer as Pushraker": its address, when the
+                    # page was opened by one that only works here
+                    o["own"] = _address(self.own())
+                    o["same"] = bool(self.same)
+                if o.get("type") == "printers":
+                    o["choices"] = [{"id": r["id"], "name": r["name"]}
+                                    for r in self.rows]
+                    o["printers"] = sorted((
+                        {"id": w.key(), "name": w.name(),
+                         "said": self.choices.get(w.key()) or ""}
+                        for w in self.watches),
+                        key=lambda p: p["name"].lower())
         return rows
 
+    def outside(self, url: str) -> str:
+        """A page of Obico's as a phone opens it. Where Pushraker reaches
+        Obico by a name that only its own computer (or Docker) knows: by
+        that computer's address on the network; "" while it isn't known."""
+        at = urllib.parse.urlsplit(url)
+        if not only_here(at.hostname or ""):
+            return url
+        for host in (self.same, self.own() if self.own else ""):
+            if host and not only_here(host):
+                return urllib.parse.urlunsplit(at._replace(
+                    netloc=netloc(host) + (f":{at.port}" if at.port else "")))
+        return ""
 
-async def saved() -> List[str]:
-    """One of the plugin's settings saved: how the connection stands now,
-    for the console."""
-    await LINK.changed()
-    s = LINK.status() if LINK.on else {"text": ""}
-    return [("" if s["ok"] else "⚠️ ") + f"Obico: {s['text']}"] \
-        if s["text"] else []
+
+# ---- Settings › Connect ----------------------------------------------------
+
+PORT = 3334
+DOCKER_HOST = "host.docker.internal"
+CONNECT_TIMEOUT = 6.
+
+
+def _address(host: str) -> str:
+    return f"http://{netloc(host)}:{PORT}" if host and not only_here(host) \
+        else ""
+
+
+def only_here(host: str) -> bool:
+    """A name or address that means something only on this computer, or in
+    its Docker."""
+    host = host.strip("[]").lower()
+    if host in ("", "localhost", DOCKER_HOST) or host == gateway():
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        return ip.is_loopback or ip.is_unspecified
+    except ValueError:
+        return False
+
+
+def in_docker() -> bool:
+    return os.path.exists("/.dockerenv") or \
+        os.path.exists("/run/.containerenv")
+
+
+@functools.lru_cache(maxsize=None)
+def gateway() -> str:
+    """In Docker: the computer that the container runs on, as the
+    container's network has it. Never elsewhere (it is the router)."""
+    if not in_docker():
+        return ""
+    try:
+        with open("/proc/net/route", encoding="ascii") as f:
+            for line in f.readlines()[1:]:
+                p = line.split()
+                if p[1] == "00000000" and int(p[3], 16) & 2:
+                    return socket.inet_ntoa(struct.pack("<L", int(p[2], 16)))
+    except (OSError, ValueError, IndexError):
+        pass
+    return ""
+
+
+def on_network(host: str) -> bool:
+    """An address of the local network (or Tailscale's), or a name for one:
+    the token goes to nothing further away by itself. Blocking."""
+    host = host.strip("[]")
+    try:
+        found = [host] if re.fullmatch(r"[0-9.]+|[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*",
+                                       host) else [
+            str(x[4][0]) for x in socket.getaddrinfo(host, PORT)]
+        ips = [ipaddress.ip_address(x.split("%")[0]) for x in found]
+    except (OSError, ValueError, UnicodeError):
+        return False
+    shared = ipaddress.ip_network("100.64.0.0/10")
+    return bool(ips) and all(ip.is_private or ip.is_link_local or (
+        ip.version == 4 and ip in shared) for ip in ips)
+
+
+def own_addresses(page_host: str, own: str) -> List[str]:
+    """Where an Obico on this computer can be, in the order it is tried:
+    the address that the page was opened by, the one Pushraker is set to,
+    then the ways that work only from here. Blocking."""
+    out = [h for h in (page_host, own)
+           if h and not only_here(h) and on_network(h)]
+    if in_docker():
+        out += [DOCKER_HOST, gateway()]
+    out.append("localhost")
+    return [f"http://{netloc(h)}:{PORT}" for h in dict.fromkeys(out) if h]
+
+
+async def connect(args: Dict[str, Any]) -> Dict[str, Any]:
+    """Connect (and Reconnect): what is typed tried at once, and kept when
+    it works. {"ok", "text"}: said beside the button."""
+    reg, mod = extensions.REGISTRY, plugin()
+    if mod is None:
+        return {"ok": False, "text": i18n.t("srv.obico.off")}
+    same = bool(args.get("same")) and LINK.own is not None
+    page_host = str(args.get("page_host") or "")[:253].strip("[]")
+    try:
+        token = mod.clean_token(args.get("token"))
+        if same:
+            assert LINK.own is not None
+            tries = await lowprio.run(own_addresses, page_host, LINK.own())
+        else:
+            tries = [mod.origin(args.get("server"))]
+    except mod.Trouble as e:
+        return {"ok": False, "text": str(e)}
+    if not token:
+        # The one that is stored: only for the server it was entered for
+        token = await lowprio.run(reg.secret, ID, "token")
+        tries = [t for t in tries if t == LINK.server]
+        if not token or not tries:
+            return {"ok": False, "text": i18n.t("srv.obico.type_token")}
+    first: Any = None
+    for server in tries:
+        try:
+            rows = await asyncio.wait_for(
+                asyncio.get_running_loop().run_in_executor(
+                    POOL, mod.look, server, token, CONNECT_TIMEOUT),
+                CONNECT_TIMEOUT + 1)
+        except mod.Trouble as e:
+            first = first or str(e)
+            if e.kind in ("token", "busy"):
+                first = str(e)      # (this is Obico: no need to look on)
+                break
+            continue
+        except asyncio.TimeoutError:
+            first = first or getattr(mod, "silent", mod._odd)(
+                server.partition("://")[2])
+            continue
+        await lowprio.run(_store, server, token,
+                          page_host if same and page_host else same, rows)
+        await LINK.changed()
+        return LINK.status()
+    return {"ok": False, "text": str(first)}
+
+
+def _store(server: str, token: str, same: Any,
+           rows: List[Dict[str, Any]]) -> None:
+    """A connection that works. The same Obico by another address keeps
+    which printer is which."""
+    reg = extensions.REGISTRY
+    names = {r["id"]: r["name"] for r in rows}
+    moved = server != LINK.server and LINK.rows and all(
+        names.get(r["id"]) == r["name"] for r in LINK.rows)
+    said = dict(LINK.choices)
+    reg.set_option(ID, "server", server)
+    reg.set_option(ID, "token", token)
+    if "same" in reg.options(ID):       # (not in version 1.0)
+        reg.set_option(ID, "same", str(same if isinstance(same, str)
+                                       else "yes" if same else ""))
+    if moved and said:
+        reg.set_option(ID, "printers", said)
 
 
 async def gone(pid: str) -> None:
@@ -333,11 +504,6 @@ async def gone(pid: str) -> None:
             await LINK.refresh()
         except Exception as e:
             logging.warning("[pushraker] Obico: %s", i18n.in_english(e))
-
-
-def _same(a: str, b: str) -> bool:
-    return bool(a) and " ".join(a.split()).casefold() == \
-        " ".join(b.split()).casefold()
 
 
 LINK = Link()
@@ -373,8 +539,10 @@ class Watch:
         return self.c._ps_state() in ("printing", "paused")
 
     def here(self) -> bool:
-        """This printer is one of Obico's (its notifications are shown)."""
-        return LINK.on and LINK.choices.get(self.key()) != "none"
+        """This printer is associated with one of Obico's (its
+        notifications are shown)."""
+        return LINK.on and LINK.choices.get(self.key()) not in (
+            None, "", "none")
 
     def linked(self) -> None:
         env = getattr(self.c, "env", None)
@@ -397,7 +565,7 @@ class Watch:
             return {}
         out = {"score": r["score"], "alert": r["alert"],
                "watching": r["watching"], "printer": r["name"],
-               "url": r["url"]}
+               "url": r["url"] or None}
         said = self.why(r)
         if said:
             out["reason"] = said
@@ -445,7 +613,7 @@ class Watch:
         kept = self.kept()
         if kept.get("of") != of:
             # The first look at this printer: what is there already is old
-            self.keep(of=of, print=r["print"], alert=r["alerted"],
+            self.keep(of=of, asked=True, print=r["print"], alert=r["alerted"],
                       pause=r["paused"])
         elif r["alerted"] and not self._waits and self._newer(r, "alert"):
             self._alert(r)
@@ -478,20 +646,15 @@ class Watch:
 
     async def _paused_by(self, r: Dict[str, Any]) -> None:
         """Obico alerted and paused the print: Print paused tells of it
-        (paused, below), or went out already; else Possible print
-        failure."""
+        (paused, below), else Possible print failure."""
         try:
+            # Until the printer's own pause was dealt with: it says so
+            # itself when it knew that this was Obico's. One that went out
+            # without that (Obico was too slow, or away) didn't say that
+            # it is a failure: told then, after it
             end = time.monotonic() + PAUSE_WAIT
-            while time.monotonic() < end and "paused" in self.c.rows:
-                if not self._newer(r, "pause"):
-                    self._done(r)
-                    return
-                sent = (self.c._pause_rec or {}).get("sent")
-                if sent is not None:
-                    if sent:
-                        self._done(r)
-                        return
-                    break
+            while time.monotonic() < end and self._newer(r, "pause") and \
+                    (self.c._pause_rec or {}).get("sent") is None:
                 await asyncio.sleep(.25)
             if not self._newer(r, "pause"):
                 self._done(r)
@@ -507,11 +670,10 @@ class Watch:
         if not self.here() or LINK.at is None or LINK.row_of(self) is None:
             return None
         try:
-            if not await asyncio.wait_for(LINK.look(PAUSE_TIMEOUT),
-                                          PAUSE_TIMEOUT):
-                return None
+            await asyncio.wait_for(LINK.look(PAUSE_TIMEOUT), PAUSE_TIMEOUT)
         except asyncio.TimeoutError:
-            return None
+            pass
+        # (no answer now: the one before can have the pause already)
         r = LINK.row_of(self)
         if r is None or not r["paused"] or not self._newer(r, "pause"):
             return None
@@ -522,7 +684,7 @@ class Watch:
         """Possible print failure."""
         if FAILURE not in self.c.rows:
             return False
-        path = await self._picture(r)
+        path = await self._picture(r, FAILURE)
         file = str(self.c._status["print_stats"].get("filename") or "") \
             if self.busy() else ""
         return await self.c._send(
@@ -530,13 +692,26 @@ class Watch:
             snapshot=path, snapshot_ready=bool(path),
             event={"score": r["score"], "paused": paused, "url": r["url"]})
 
-    async def _picture(self, r: Dict[str, Any]) -> Optional[str]:
+    async def picture_in(self, r: Dict[str, Any], rid: str,
+                         seconds: float) -> Optional[str]:
+        """Obico's picture for a notification that waits no longer than
+        this for it; None: the camera's."""
+        task = asyncio.ensure_future(self._picture(r, rid))
+        done, _ = await asyncio.wait({task}, timeout=max(0., seconds))
+        if done:
+            return task.result()
+        # (too late: its file isn't left behind)
+        task.add_done_callback(lambda t: None if t.cancelled()
+                               else self.c._drop_picture(t.result()))
+        return None
+
+    async def _picture(self, r: Dict[str, Any], rid: str) -> Optional[str]:
         """Obico's own picture (what it saw, marked) in a file, or None:
         the printer's camera then. Not where another camera was chosen for
         this notification."""
         mod = plugin()
         if mod is None or not r["picture"] or \
-                self.c.snapshot_urls.get(FAILURE):
+                self.c.snapshot_urls.get(rid):
             return None
 
         def fetch() -> Optional[str]:

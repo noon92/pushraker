@@ -1,0 +1,14 @@
+{
+  "id": "anycubic",
+  "name": "Anycubic",
+  "version": "1.0.2",
+  "description": "Anycubic Kobra printers with LAN mode turned on, over their local network API (MQTT, camera): the connector the Anycubic printer harnesses run on. Experimental.",
+  "connector": "anycubic",
+  "standalone_requires": [
+    {
+      "pip": "paho-mqtt>=1.6",
+      "import": "paho"
+    }
+  ],
+  "rows": []
+}
