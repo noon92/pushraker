@@ -8,8 +8,8 @@ import tempfile
 import urllib.request
 
 RAW = "https://raw.githubusercontent.com/noon92/pushraker/"
-WHEEL = "pushraker-0.5.0b3.dev2-py3-none-any.whl"
-SHA256 = "5b9c6c548427188d48eebb5e1f2928eb27c7a57851c388ea6b8649ef29d3559d"
+WHEEL = "pushraker-0.5.0b3.dev3-py3-none-any.whl"
+SHA256 = "e83520c7d956f093889d1e15d0374f70b729671a361d38fc11c33d0291060350"
 
 
 def get(path):
