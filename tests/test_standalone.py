@@ -3640,7 +3640,8 @@ OWN_LEFT_OUT = {
     "connection": "not kept", "printers": "each has its own entry",
 }
 # The same for the plugins' _updates.json
-PLUGIN_STATE = {"auto_off": "auto", "options": "options", "held": "held"}
+PLUGIN_STATE = {"auto_off": "auto", "options": "options", "held": "held",
+                "disabled": "enabled"}
 PLUGIN_STATE_LEFT_OUT = {
     "latest": "read again", "checked": "read again",
     "notified": "what was told", "adopted": "the newest is installed"}
@@ -3681,7 +3682,8 @@ def test_own_settings_placed():
                "id": "afc", "name": "AFC", "kind": "plugin",
                "version": "1.0", "source": "", "build": "",
                "third_party": False, "uploaded": False, "custom": False,
-               "held": True, "auto": False, "options": {"x": 1},
+               "held": True, "auto": False, "enabled": False,
+               "options": {"x": 1, "printers": {"Alpha": 2}},
                "on": ["Alpha"], "known": ["Alpha", "Beta"]}],
                "harnesses": []}}
     got = st.backup_read(st.backup_file([], None, "1", "", own))["pushraker"]

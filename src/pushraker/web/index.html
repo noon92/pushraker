@@ -3624,7 +3624,7 @@ window.Restore = {
                 const d = await (await fetch('/api/plugins', { credentials: 'same-origin' })).json();
                 miss = (d.plugins || []).filter(x => !x.installed && !x.third_party && (x.in_use || []).length)
                     .map(x => ({ id: x.id, name: x.name, printers: x.in_use }));
-                off = (d.plugins || []).filter(x => x.installed && x.kind === 'plugin' && x.id !== 'helixscreen')
+                off = (d.plugins || []).filter(x => x.installed && x.enabled !== false && x.kind === 'plugin' && x.id !== 'helixscreen')
                     .map(x => ({ id: x.id, name: x.name, printers: (x.printers || []).filter(p => p.fits && !p.on).map(p => p.name) }))
                     .filter(x => x.printers.length);
                 const hx = (d.plugins || []).find(x => x.id === 'helixscreen');

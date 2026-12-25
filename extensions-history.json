@@ -5651,7 +5651,7 @@
      "size": 1624805
     }
    },
-   "commit": "0fcc15e52e44486280e848f01140258a3e650462",
+   "commit": "45e4676927657e4d6daf63d7490a87383c9031da",
    "description": "Pictures and live video from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
@@ -5682,7 +5682,7 @@
    "version": "1.2.10"
   },
   {
-   "commit": "0fcc15e52e44486280e848f01140258a3e650462",
+   "commit": "45e4676927657e4d6daf63d7490a87383c9031da",
    "description": "Obico watches prints with AI: a notification for a possible print failure, and one when Obico isn't watching. Self-hosted Obico servers only.",
    "docs": "plugins.md#obico",
    "experimental": true,

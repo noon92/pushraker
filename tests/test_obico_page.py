@@ -258,6 +258,33 @@ def test_others(url, p):
     b.close()
 
 
+def banner(pg):
+    """The banner about a plugin that a printer lacks: not for one that is
+    turned off."""
+    on = [True]
+
+    def lists(route):
+        got = route.fetch()
+        data = got.json()
+        for x in data.get("plugins") or []:
+            if x["id"] == "afc":
+                x["enabled"] = on[0]
+                x["printers"] = [{"id": "beta", "name": "Beta",
+                                  "fits": True, "on": False}]
+        route.fulfill(response=got, json=data)
+    pg.route("**/api/plugins", lists)
+    said = []
+    for on[0] in (True, False):
+        pg.reload()
+        pg.wait_for_timeout(3000)
+        said.append("Automated Filament" in pg.evaluate("""() => {
+            const b = document.getElementById('px-banner');
+            return b && !b.hidden ? b.textContent : ''; }"""))
+    check("the banner offers a plugin for a printer, not a disabled one",
+          said == [True, False], said)
+    pg.unroute("**/api/plugins")
+
+
 def pulses(pg):
     """Just installed: its Settings pulses, scrolled to. (Every plugin of a
     checkout counts as installed: the list is changed on its way here.)"""
@@ -406,6 +433,7 @@ def test_standalone(p):
         pg.goto(url + "p/alpha/")
         pg.wait_for_timeout(2500)
         check("...the other doesn't", by_plugins(pg) == [], by_plugins(pg))
+        banner(pg)
         pulses(pg)
         backup(pg, s)
         check("no errors on the page", pg.errors == [], pg.errors)

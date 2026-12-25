@@ -70,9 +70,8 @@ async def test_switch():
     check("a template that reads it: nothing there, no error",
           after[0] == "0", after)
     check("no one is asked to install it", "happy_hare" not in [
-        x["id"] for x in REG.suggested(["mmu"])] and not any(
-            x["id"] == "happy_hare" and not x["installed"]
-            for x in REG.suggestions(["mmu"])))
+        x["id"] for x in REG.suggested(["mmu", "mmu_machine"])
+        + REG.suggestions(["mmu", "mmu_machine"])])
     with open(os.path.join(REG.install_dir, "_updates.json")) as f:
         check("kept on disk", json.load(f)["disabled"] == ["happy_hare"])
     fresh = pn.extensions.Registry(REG.install_dir)
@@ -84,6 +83,8 @@ async def test_switch():
           got["error"])
     c._status["print_stats"]["state"] = "standby"
     got = await post(c, action="enable", id="happy_hare", on=True)
+    check("...offered again", "happy_hare" in [
+        x["id"] for x in REG.suggestions(["mmu", "mmu_machine"])])
     check("on again: as before", mods() == ["happy_hare"]
           and await c._render_template(text) == before
           and got["log"] == ["Happy Hare: enabled"], (mods(), got["log"]))
