@@ -14967,6 +14967,10 @@ class PushNotifications:
         # Whether Pushraker has seen this printer before (a print that
         # began meanwhile is news then)
         met = self._klipper_told is not None
+        # ...and told of its shutdown, before it was restarted itself: that
+        # Klipper is back is news as well
+        was_shut = first_ready and (self._klipper_told or {}).get(
+            "state") == "shutdown"
         self._klipper_keep("ready")
         # Klipper restarted: its macro variables are back at their defaults,
         # and macros Pushraker removed are gone from it
@@ -15305,6 +15309,11 @@ class PushNotifications:
                 self._spawn(self._check_interrupted())
         if first_ready:
             self._spawn(self._check_printer_on())
+            if was_shut and "klipper_restart" in self.rows and \
+                    not self._booted_recently():
+                self._spawn(self._send(
+                    "klipper_restart", self._title("klipper_restart"),
+                    "The printer is ready again."))
         elif getattr(self.server, "same_klipper", False) or \
                 self._quiet_ready:
             # Standalone, back after losing the connection: Klipper itself

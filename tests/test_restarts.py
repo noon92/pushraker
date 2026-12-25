@@ -478,6 +478,18 @@ async def test_klipper_shutdown():
                   SENT[0][1] and "benchy" in SENT[0][1], SENT)
             ok = await wait_for(lambda: rids().count("shutdown") >= 2, 6)
             check("...and repeated", ok, SENT)
+            f.uptime = 5000.    # (not just switched on)
+            await w.restart()
+            del SENT[:]
+            await f.klipper_restarts()
+            await wait_for(lambda: "klipper_restart" in rids(), 6)
+            await asyncio.sleep(.5)
+            check("Klipper restarted after a shutdown that Pushraker had "
+                  "told of before it restarted itself: told once",
+                  rids().count("klipper_restart") == 1, SENT)
+            await w.restart()
+            check("...and not at the next start of Pushraker",
+                  "klipper_restart" not in rids(), SENT)
         finally:
             del SENT[:]
             await w.close()
