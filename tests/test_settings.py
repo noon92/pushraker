@@ -457,7 +457,7 @@ def run_settings_tests():
     check("pushraker.conf holds no secret; the secrets file does, mode 0600",
           "tk_secret123" not in cfg_text and "tk_secret123" in sec_text
           and oct(os.stat(store.secrets_path).st_mode & 0o777) == "0o600"
-          and cfg_text.startswith("[pushraker]\n")
+          and "\n[pushraker]\n" in cfg_text
           and "\nstarted: on, default, no_email, unchanged=on+default+no_email\n"
           in cfg_text,
           cfg_text[:300])
@@ -3043,6 +3043,7 @@ def run_damaged_secrets_tests():
         cut = _get(store.secrets_path)
         cut = cut[:cut.index(b"k" * 40) + 10]
         _put(store.secrets_path, cut)
+        store = st.Store(d, d, "U1")
         s = store.load()
         check("cut mid-line: what is before the cut", secrets_of(s)
               == (whole[0], 0), secrets_of(s))
@@ -3692,6 +3693,324 @@ def run_many_damaged_files_tests():
               not bad, bad[:5])
 
 
+def run_damaged_file_tests():
+    print("A settings file a power cut left empty or cut short")
+    logging = __import__("logging")
+    logging.disable(logging.CRITICAL)
+
+    def looks(store):
+        store.keep_last()
+        store.keep_last()
+
+    def secrets_of(s):
+        return ({x["id"]: x["secret"] or x["webhook_url"]
+                 for x in s["destinations"]}, len(s["hooks"]))
+
+    def whole(s):
+        return (secrets_of(s), s["name"], s["rows"]["complete"]["priority"],
+                len(s["custom"]))
+    with tempfile.TemporaryDirectory() as d:
+        store = _full(d)
+        s = store.load()
+        s["custom"] = st.clean_custom([dict(st.CUSTOM_DEFAULT, name="one",
+                                            when="1", contents="a\nb")])
+        s["rows"]["complete"]["priority"] = "max"
+        store.save(s)
+        want = whole(store.load())
+        store.keep_last()
+        check("the copy of the last settings that worked isn't made at the "
+              "first look after a save",
+              not os.path.exists(store.settings_path + st.LAST))
+        store.keep_last()
+        paths = (store.settings_path, store.secrets_path)
+        good = {p: _get(p) for p in paths}
+        check("...but at the second, the secrets' as private as they are",
+              all(_get(p + st.LAST) == good[p] for p in paths) and oct(
+                  os.stat(paths[1] + st.LAST).st_mode & 0o777) == "0o600")
+
+        def tried(path, raw, keep, running):
+            """What is loaded, then saved, from a damaged file."""
+            for p in paths:
+                _put(p, good[p])
+                if keep:
+                    _put(p + st.LAST, good[p])
+                elif os.path.exists(p + st.LAST):
+                    os.remove(p + st.LAST)
+            for f in store.copies():
+                if st.UNREAD in f:
+                    os.remove(f)
+            one = st.Store(d, d, "U1")
+            if running:
+                one.load()
+            _put(path, raw)
+            got = one.load()
+            said = dict(one.damaged)
+            looks(one)          # (never copies a damaged one)
+            one.save(got)
+            after = st.Store(d, d, "U1")
+            left = b"".join(_get(f) for f in store.copies() + list(paths)
+                            if os.path.exists(f))
+            return (whole(got), said, whole(after.load()), after.damaged,
+                    all(t in left for t in (b"tk_one1",)))
+        bad, lost, n = [], [], 0
+        for path in paths:
+            raw, name = good[path], os.path.basename(path)
+            cuts = [b"", b"\0" * len(raw), raw[:9], raw[:len(raw) // 2]
+                    + b"\0" * 64] + [
+                raw[:i + 1] for i, c in enumerate(raw)
+                if c == 10 and raw[i + 1:].strip()]
+            for x in cuts:
+                for keep, running in ((True, False), (False, True)):
+                    n += 1
+                    got = tried(path, x, keep, running)
+                    if got != (want, {name: True}, want, {}, True):
+                        bad.append((name, len(x), keep, running, got))
+                got = tried(path, x, False, False)
+                if list(got[1]) != [name] or got[1][name] or got[3] or (
+                        not got[4] and path == paths[0]):
+                    lost.append((name, len(x), got))
+        check(f"empty, NUL bytes, cut at every line end ({n} tries): the "
+              "last settings that worked, after a restart or not, said, "
+              "and whole again after a save", not bad and n > 100, bad[:2])
+        check("...with no copy yet: said, and the tokens still there after "
+              "a save", not lost, lost[:2])
+
+        # Not damage
+        for p in paths:
+            _put(p, good[p])
+        store = st.Store(d, d, "U1")
+        store.load()
+        looks(store)
+        text = good[paths[0]].decode()
+        _put(paths[0], (text.replace("name: ", "name: X").replace(
+            "[pushraker custom one]", "[pushraker custom two]")
+            + "\n[pushraker custom three]\nnotification: on\nwhen: 1\n")
+            .encode())
+        s = store.load()
+        check("edited by hand, more after its last line too: as edited",
+              not store.damaged and s["name"].startswith("X")
+              and [c["name"] for c in s["custom"]] == ["two", "three"],
+              (store.damaged, s["name"]))
+        old = text.split("\n", 2)[2].replace(st.FILE_END + "\n", "")
+        _put(paths[0], old.encode())
+        s = store.load()
+        check("one from an older version, without those lines: as it is",
+              not store.damaged and whole(s) == want, store.damaged)
+        os.remove(paths[0])
+        s = store.load()
+        check("deleted: a new install", not store.damaged
+              and not s["enabled"] and not s["custom"], store.damaged)
+        for p in paths:
+            os.remove(p) if os.path.exists(p) else None
+        store = st.Store(os.path.join(d, "none"), d, "U1")
+        os.makedirs(os.path.join(d, "none"))
+        _put(store.settings_path, b"")
+        store.load()
+        check("an empty file with nothing beside it: a new install",
+              not store.damaged, store.damaged)
+
+    with tempfile.TemporaryDirectory() as d:
+        shared = st.DestinationStore(os.path.join(d, "all"))
+        store = st.Store(d, d, "U1", shared)
+        s = store.load()
+        s["destinations"] = _full(tempfile.mkdtemp(dir=d)).load()[
+            "destinations"]
+        store.save(s)
+        want = secrets_of(dict(store.load(), hooks=[1]))
+        looks(store)
+        _put(shared.settings_path, b"")
+        store = st.Store(d, d, "U1", st.DestinationStore(
+            os.path.join(d, "all")))
+        s = store.load()
+        check("standalone's shared destinations too", secrets_of(
+            dict(s, hooks=[1])) == want and store.damage() == {
+                "destinations.conf": True}, store.damage())
+        shared = st.DestinationStore(os.path.join(d, "none"))
+        shared.save([])
+        shared.load()
+        check("...none at all isn't damage", not shared.damaged)
+
+    import errno
+    with tempfile.TemporaryDirectory() as d:
+        store = _full(d)
+        was = _get(store.settings_path), _get(store.secrets_path)
+        s = dict(store.load(), name="New")
+        real = os.fsync
+        for code, saved in ((errno.ENOSPC, False), (errno.EIO, False),
+                            (errno.EINVAL, True)):
+            def fsync(fd):
+                raise OSError(code, os.strerror(code))
+            os.fsync = fsync
+            try:
+                store.save(s)
+                said = ""
+            except OSError as e:
+                said = str(e)
+            finally:
+                os.fsync = real
+            now = _get(store.settings_path), _get(store.secrets_path)
+            check(f"the disk answers {errno.errorcode[code]}: " + (
+                "saved" if saved else "said, and the files stay"),
+                (not said and b"name: New" in now[0]) if saved else (
+                    said and now == was), (said, now[0][:80]))
+        check("...nothing half written left behind", not [
+            f for f in os.listdir(d) if f.endswith(".tmp")], os.listdir(d))
+    logging.disable(logging.NOTSET)
+
+
+def run_deep_review_tests():
+    print("Custom notifications alone, # in quoted text, an ntfy port")
+    s = st.validate({"enabled": True, "destinations": [
+        {"id": "a1", "type": "ntfy", "name": "Phone",
+         "server": "https://ntfy.example.com"},
+        {"id": "w1", "type": "webhook", "name": "Hook",
+         "webhook_url": "https://hook.example.com/x"}],
+        "dest_channels": {"a1": "u1"},
+        "rows": {r: {"to": []} for r in st.ROW_IDS},
+        "custom": [{"name": "hot", "when": "true", "to": ["a1"]}]},
+        fresh(), ENV)
+    out = st.render_options(s, ENV)
+    check("every stock notification sent nowhere: a custom one still is",
+          "ntfy.example.com" in out.get("custom_hot", ""), out)
+    s["custom"][0]["to"] = ["w1"]
+    check("...to a webhook too",
+          st.render_options(s, ENV).get("custom_hot_webhook"))
+    s["custom"][0]["to"] = []
+    check("...and with it nowhere either, nothing",
+          st.render_options(s, ENV) == {})
+
+    def said(**c):
+        return problem_of(lambda: {"custom": st.clean_custom([dict(
+            {"name": "abc", "when": "true", "title": "t"}, **c)], True)})
+    bad = [x for x in (
+        said(when='"fault on tool#2" in event.message'),
+        said(title='{% set page = "https://wiki.example/faults#clog" %}'
+                   '{{ page }}'),
+        said(contents="{{ 'Print job#' ~ job.number }}")) if x]
+    check("a # in quoted text is the user's own", not bad, bad)
+    check("...a number still to be typed in is asked for",
+          said(when="job.filament#.name == 'a#b'")
+          and said(title="{{ job.filament#.name }}"))
+    for port, ok in (("99999", False), ("0", False), ("8443", True)):
+        d = st.validate({"destinations": [dict(
+            s["destinations"][0], server="https://ntfy.example.com:" + port)
+            ]}, s, ENV)["destinations"][0]
+        check(f"an ntfy server's port {port}: " + (
+            "fine" if ok else "marked"), (d.get("problem_field") == "server")
+              != ok, d)
+    odd = float("inf")
+    bad = [k for k in ("layers_complete", "driver_temp", "countdown",
+                       "report_interval", "filament_low_grams")
+           if not problem_of(lambda: st.validate({k: odd}, s, ENV))]
+    check("a number too large to be one is refused as any other",
+          not bad and said(repeat="minutes", repeat_minutes=odd)
+          and said(limit=odd), bad)
+
+
+def run_review_25dec_tests():
+    print("What is typed by hand, and what the settings file can't hold")
+    mail = {"id": "e1", "type": "email", "name": "Mail",
+            "email_host": "smtp.example.com", "email_from": "u@example.com",
+            "email_username": "u@example.com", "email_password": "pw"}
+    push = {"id": "a1", "type": "ntfy", "name": "Phone",
+            "server": "https://ntfy.example.com"}
+    hook = {"id": "w1", "type": "webhook", "name": "Hook",
+            "webhook_url": "https://hook.example.com/x"}
+    base = {"enabled": True, "destinations": [push, mail, hook],
+            "dest_channels": {"a1": "u1", "e1": "a@example.com"},
+            "custom": [{"name": "Hot", "when": "0", "to": []}]}
+    with tempfile.TemporaryDirectory() as d:
+        store = st.Store(d, d, "U1")
+
+        def saved(data):
+            store.save(st.validate(data, store.load(), ENV))
+            return store.load()
+
+        def refused(data):
+            try:
+                st.validate(data, store.load(), ENV)
+                return ()
+            except st.ConfigError as e:
+                return e.dest, e.field
+        s = saved(base)
+        s = saved({"rows": {r: {"to": [] if r == "layer_started" else
+                                st.row_to(s, s["rows"][r], r)}
+                            for r in st.ROW_IDS}})
+        with open(store.settings_path) as f:
+            text = f.read()
+        line = next(x for x in text.splitlines()
+                    if x.startswith("layer_started:"))
+        check("a notification that is off, its list empty",
+              line.startswith("layer_started: off") and "to=," in line, line)
+        text = text.replace("layer_started: off", "layer_started: on") \
+            .replace("notification: off", "notification: on")
+        with open(store.settings_path, "w") as f:
+            f.write(text)
+        s = st.usable(store.load(), ENV)[0]
+        check("...set to on by hand: sent", st.row_to(
+            s, s["rows"]["layer_started"], "layer_started") == ["a1", "w1"]
+            and "layer_started" in st.push_rows(s, ENV),
+            s["rows"]["layer_started"])
+        check("...a custom one too", st.row_to(s, s["custom"][0])
+              == ["a1", "w1"], s["custom"][0])
+        s = saved({})
+        check("...and after the next save", st.row_to(
+            s, s["rows"]["layer_started"], "layer_started") == ["a1", "w1"],
+            s["rows"]["layer_started"])
+        s["rows"]["started"].update(enabled=True, to=[])
+        check("Pushraker itself writes one that goes nowhere as off",
+              any(x.startswith("started: off") for x in st.section_lines(s)))
+
+        bad = []
+        for key in st.DEST_STRING_FIELDS:
+            kind = mail if key.startswith("email_") else push
+            for text in ("a\n[pushraker]\nenabled: false", "a # b"):
+                got = refused({"destinations": [dict(
+                    x, **({key: text} if x is kind else {}))
+                    for x in (push, mail, hook)]})
+                if got != (kind["id"], key):
+                    bad.append((key, text, got))
+        check("a line break, or a # after a space, is refused in every "
+              "field of a destination, naming it", not bad, bad)
+
+        s = saved({"destinations": [dict(push, auth="token",
+                                         secret=" tk_abc "),
+                                    dict(mail, email_password="p w "),
+                                    dict(hook, webhook_url=hook[
+                                        "webhook_url"] + "\n")]})
+        mem = st.validate({"destinations": [
+            dict(push, auth="basic", username="bob", secret="pa ss "),
+            mail, hook]}, s, ENV)
+        store.save(mem)
+        got = store.load()
+        check("a token or password with a space pasted after it: the same "
+              "before and after a restart",
+              s["destinations"][0]["secret"] == "tk_abc"
+              and s["destinations"][1]["email_password"] == "p w"
+              and s["destinations"][2]["webhook_url"] == hook["webhook_url"]
+              and mem["destinations"][0]["secret"] == "pa ss"
+              == got["destinations"][0]["secret"]
+              and not mem["destinations"][0].get("problem"),
+              (s["destinations"], mem["destinations"][0]))
+        s = st.validate({"destinations": [dict(push, secret="  "), mail,
+                                          hook]}, got, ENV)
+        check("...only spaces: the one stored stays",
+              s["destinations"][0]["secret"] == "pa ss",
+              s["destinations"][0])
+
+        check("a new password beside a mail server that can't be kept: "
+              "refused, so neither is lost", refused({"destinations": [
+                  push, dict(mail, email_host="smtp.example.com #b",
+                             email_password="p2"), hook]})
+              == ("e1", "email_host"))
+        s = saved({"destinations": [push, dict(
+            mail, email_host="smtp_x", email_password="p2"), hook]})
+        check("...one only wrong: kept, and its password",
+              s["destinations"][1]["email_host"] == "smtp_x"
+              and s["destinations"][1]["email_password"] == "p2",
+              s["destinations"][1])
+
+
 if __name__ == "__main__":
     run_damaged_secrets_tests()
     run_read_error_tests()
@@ -3737,5 +4056,8 @@ if __name__ == "__main__":
     run_custom_kept_tests()
     run_address_login_tests()
     run_review_23dec_tests()
+    run_review_25dec_tests()
+    run_deep_review_tests()
+    run_damaged_file_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

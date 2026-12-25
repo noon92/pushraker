@@ -1,0 +1,20 @@
+{
+ "pushraker_notification": 1,
+ "from": {
+  "pushraker": "0.4.1",
+  "printer": "Snapmaker U1"
+ },
+ "kind": "stock",
+ "id": "progress",
+ "notification": {
+  "enabled": true,
+  "priority": "min",
+  "email": false,
+  "title": "⏳ {{ machine.name }} {{ event.progress }}%",
+  "contents": "{{ job.file }}\n{# Time left by the estimation method chosen in settings; the ETA needs the time zone #}\n{% if job.time.remaining %}\n~{{ job.time.remaining }} left{% if job.time.eta %}, ETA {{ job.time.eta }}{% endif %}\n{% endif %}",
+  "image": "camera",
+  "camera": "",
+  "remaining": true,
+  "progress_marks": "25,75"
+ }
+}

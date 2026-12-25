@@ -15,12 +15,14 @@ file manager never serves it), as Moonraker does with its own secrets.
 
 from __future__ import annotations
 import configparser
+import errno
 import io
 import ipaddress
 import json
 import logging
 import os
 import re
+import threading
 import urllib.error
 import urllib.request
 from typing import (Any, Callable, Dict, List, Optional, Sequence, Set,
@@ -285,7 +287,7 @@ def clean_limit(v: Any) -> Optional[int]:
     """A notification's limit as one of LIMITS, or None."""
     try:
         n = int(v or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return n if n in LIMITS else None
 # Template fields that are yes/no (true|false in pushraker.conf)
@@ -1255,7 +1257,7 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
             c["repeat"] = repeat
             try:
                 minutes = int(raw.get("repeat_minutes", c["repeat_minutes"]))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 minutes = 0
             if not 1 <= minutes <= 1440:
                 raise ConfigError(i18n.t("srv.set.custom.repeat_range",
@@ -1271,11 +1273,9 @@ def clean_custom(items: Any, strict: bool = False) -> List[Dict[str, Any]]:
                                 ("contents", c["contents"])):
                 # (a When is all expression; a title or a message only
                 # inside its {{ }} and {% %})
-                m = engine.RX_PLACEHOLDER.search(c["when"]) \
-                    if field == "When" else None
-                left = m.group(0) if m else next(iter(
-                    engine.placeholders(text) if field != "When" else []),
-                    None)
+                left = next(iter(
+                    engine.unfilled(c["when"]) if field == "When"
+                    else engine.placeholders(text)), None)
                 if left:
                     raise ConfigError(i18n.t("srv.set.custom.number",
                                              name=name,
@@ -1309,7 +1309,9 @@ def _setting(key: str, text: Any, default: bool) -> str:
 def _row_line(r: Dict[str, Any], base: Dict[str, Any],
               s: Dict[str, Any], rid: str = "") -> str:
     same = unchanged(r, base, s, rid)
-    return f"{'on' if r['enabled'] else 'off'}, {r['priority']}, " \
+    # (with an empty list it is off: "on" with one is typed by hand)
+    on = r["enabled"] and r.get("to") != []
+    return f"{'on' if on else 'off'}, {r['priority']}, " \
         f"{'email' if r['email'] else 'no_email'}" + _to_part(r) + (
             ", unchanged=" + "+".join(same) if same else "")
 
@@ -1769,7 +1771,120 @@ def _check_scopes(d: Dict[str, Any]) -> None:
         d["email_password"] = d["email_password_for"] = ""
 
 
-class DestinationStore:
+# A settings file and its secrets end with this line, and say so at their
+# top: one that says it and has no such line was cut short (a power cut, a
+# full disk). A file from an older version, or typed by hand, doesn't say
+# it; to an older version both are comments
+FILE_END = "# end"
+FILE_TOP = ('# The last line of this file is "# end". Without it, the file '
+            "counts as cut",
+            "# short, and Pushraker uses the last settings that worked.")
+# The copy of the last settings that worked, beside each file
+LAST = ".last"
+_last_lock = threading.Lock()
+
+
+class _Files:
+    """A settings file and its secrets as they are read: one that comes
+    back empty, cut short or with NUL bytes in it (what a power cut can
+    leave) is the last one that worked, never a new install's."""
+    settings_path: str
+    secrets_path: str
+    # The damaged files at the last load: name -> whether the last one that
+    # worked was there to use in its place
+    damaged: Dict[str, bool] = {}
+    # (path -> its bytes when it last was as it should be)
+    _worked: Dict[str, bytes] = {}
+    _seen: Any = None
+    _kept: Any = None
+
+    @staticmethod
+    def _bytes(path: str) -> Optional[bytes]:
+        """_read_bytes, None when there is no such file."""
+        raw = _read_bytes(path)
+        return raw if raw or os.path.exists(path) else None
+
+    def _is_damaged(self, path: str, raw: Optional[bytes]) -> bool:
+        if raw is None:
+            return False        # (none, or deleted: a new install)
+        if b"\0" in raw and raw[:2] not in (b"\xff\xfe", b"\xfe\xff"):
+            return True
+        text = _decode(raw, "replace").strip()
+        if not text:
+            # Empty: Pushraker never writes that. With nothing beside it
+            # there is nothing to lose: a new install
+            return bool(self._worked.get(path) or self._bytes(path + LAST)
+                        or self._bytes(self.secrets_path
+                                       if path == self.settings_path
+                                       else self.settings_path))
+        if FILE_TOP[0].startswith(text):
+            return True         # (cut within its first line)
+        return text.startswith(FILE_TOP[0]) and not any(
+            ln.strip() == FILE_END for ln in text.split("\n"))
+
+    def _read(self) -> Tuple[bytes, bytes, bytes, bytes]:
+        """The settings and the secrets as they are used, then as they are
+        in the files. OSError: _read_bytes."""
+        used, there = [], []
+        damaged: Dict[str, bool] = {}
+        for path in (self.settings_path, self.secrets_path):
+            raw = self._bytes(path)
+            there.append(raw or b"")
+            if self._is_damaged(path, raw):
+                last = self._worked.get(path) or self._bytes(path + LAST)
+                if last and self._is_damaged(path, last):
+                    last = None
+                damaged[os.path.basename(path)] = bool(last)
+                raw = last or raw
+            used.append(raw or b"")
+        if damaged != self.damaged:
+            for name, last in damaged.items():
+                # (told of by the component, once it can send)
+                logging.warning("[pushraker] %s is damaged: %s", name,
+                                "the last one that worked is used" if last
+                                else "read as far as it can be")
+        self.damaged = damaged
+        if not damaged:
+            self._worked = {self.settings_path: used[0],
+                            self.secrets_path: used[1]}
+        return used[0], used[1], there[0], there[1]
+
+    def damage(self) -> Dict[str, bool]:
+        """damaged, standalone the shared destinations' files too."""
+        shared = getattr(self, "shared", None)
+        return dict(shared.damaged if shared else {}, **self.damaged)
+
+    def keep_last(self) -> None:
+        """The files copied as the last ones that worked, once they have
+        been the same for two looks: a power cut just after a save can
+        damage what was written then, and leaves the copy from before.
+        For a thread; nothing is done when nothing changed."""
+        if getattr(self, "shared", None) is not None:
+            self.shared.keep_last()     # type: ignore[attr-defined]
+        paths = (self.settings_path, self.secrets_path)
+        stamp = Store._stamp_of(paths)
+        if stamp == self._kept or stamp[0] is None:
+            return
+        if stamp != self._seen:
+            self._seen = stamp
+            return
+        self._kept = stamp
+        with _last_lock:
+            raws = [self._bytes(p) for p in paths]
+            if any(self._is_damaged(p, r) for p, r in zip(paths, raws)):
+                return
+            for path, raw, mode in ((paths[1], raws[1], 0o600),
+                                    (paths[0], raws[0], 0)):
+                if raw is None:
+                    try:
+                        os.remove(path + LAST)
+                    except FileNotFoundError:
+                        pass
+                elif self._bytes(path + LAST) != raw:
+                    _keep_copy(path, path + LAST, mode)
+
+
+class DestinationStore(_Files):
     """Standalone: the destinations every printer sends to, in their own
     files (destinations.conf, destinations.secrets) beside the printers'."""
 
@@ -1782,9 +1897,10 @@ class DestinationStore:
 
     def load(self) -> List[Dict[str, Any]]:
         """OSError: a file is there and can't be read (Store.load)."""
-        dests = parse_destinations(read_ini(self.settings_path))
-        fill_secrets(dests, _read_ini_or_json_section(
-            self.secrets_path, SECRETS_SECTION))
+        raw, raw_secrets = self._read()[:2]
+        dests = parse_destinations(_parse_ini(_decode(raw, "replace"))[0])
+        fill_secrets(dests, _parse_secrets(_decode(
+            raw_secrets, "surrogateescape"), SECRETS_SECTION)[0])
         return dests
 
     def save(self, dests: List[Dict[str, Any]],
@@ -1798,7 +1914,7 @@ class DestinationStore:
         lines = ["# pushraker: where every printer's notifications go "
                  "(the tokens and", "# passwords are in "
                  "destinations.secrets)"] + destination_lines(dests)
-        _save_files(self.settings_path, self.secrets_path,
+        _save_files(self,
                     [ln + "\n" for ln in lines], secrets,
                     {d["id"] for d in dests}, forget)
 
@@ -1826,8 +1942,22 @@ def _copies_of(paths: Sequence[str]) -> List[str]:
         except OSError:
             continue
         out += [os.path.join(folder, n) for n in sorted(names)
-                if n.startswith((base + BEFORE_UPGRADE, base + UNREAD))]
+                if n.startswith((base + BEFORE_UPGRADE, base + UNREAD,
+                                 base + LAST))]
     return out
+
+
+def _to_disk(f: Any) -> None:
+    """What was written, on the disk itself. OSError: the disk is full or
+    failing, so it isn't; a file system that can't do this is passed
+    over."""
+    f.flush()
+    try:
+        os.fsync(f.fileno())
+    except OSError as e:
+        if e.errno in (errno.ENOSPC, errno.EIO,
+                       getattr(errno, "EDQUOT", errno.ENOSPC)):
+            raise
 
 
 def _keep_copy(path: str, to: str, mode: int = 0) -> None:
@@ -1840,11 +1970,7 @@ def _keep_copy(path: str, to: str, mode: int = 0) -> None:
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "wb") as out:
         out.write(data)
-        out.flush()
-        try:
-            os.fsync(out.fileno())
-        except OSError:
-            pass
+        _to_disk(out)
     os.chmod(tmp, mode or st.st_mode & 0o777)
     try:
         os.chown(tmp, st.st_uid, st.st_gid)
@@ -1867,7 +1993,7 @@ def _keep_unread(path: str, raw: bytes, mode: int = 0) -> None:
     _keep_copy(path, to, mode)
 
 
-def _save_files(settings_path: str, secrets_path: str, lines: List[str],
+def _save_files(files: _Files, lines: List[str],
                 secrets: Dict[str, str], ids: Set[str],
                 forget: bool = False) -> None:
     """A settings file and its secrets written, both or neither. What the
@@ -1875,9 +2001,10 @@ def _save_files(settings_path: str, secrets_path: str, lines: List[str],
     section of a newer Pushraker) goes back in, with its secrets; ids: the
     destinations being saved. OSError: a file there now can't be read, so
     nothing is written over it."""
-    raw, raw_secrets = _read_bytes(settings_path), _read_bytes(secrets_path)
-    cfg, whole = _parse_ini(_decode(raw, "replace"))
-    old_secrets = _decode(raw_secrets, "surrogateescape")
+    settings_path, secrets_path = files.settings_path, files.secrets_path
+    used, used_secrets, raw, raw_secrets = files._read()
+    cfg, whole = _parse_ini(_decode(used, "replace"))
+    old_secrets = _decode(used_secrets, "surrogateescape")
     stored, secrets_whole = _parse_secrets(old_secrets, SECRETS_SECTION)
     lines, secrets = list(lines), dict(secrets)
     known = _dest_sections(cfg)
@@ -1909,6 +2036,7 @@ def _save_files(settings_path: str, secrets_path: str, lines: List[str],
             items = cfg[name]
         odd = True
         lines += [ln + "\n" for ln in _kept_lines(name, dict(items))]
+    lines = [ln + "\n" for ln in FILE_TOP] + lines + [FILE_END + "\n"]
     text = "".join(lines)
     if odd and not forget:
         # (the tokens of what couldn't be read, by its id)
@@ -1921,7 +2049,7 @@ def _save_files(settings_path: str, secrets_path: str, lines: List[str],
     except UnicodeEncodeError as e:
         # (before anything is written: both or neither)
         raise OSError(f"a character that can't be stored: {e}") from e
-    if not whole or not secrets_whole:
+    if not whole or not secrets_whole or files.damaged:
         # (both: the tokens of what one lost are in the other, and the
         # next save, of a whole file again, would drop them)
         _keep_unread(settings_path, raw)
@@ -1944,6 +2072,7 @@ def _save_files(settings_path: str, secrets_path: str, lines: List[str],
                 "Settings save failed and the previous secrets "
                 f"could not be restored: {restore_error}") from save_error
         raise
+    files._read()       # (what is there now is what worked last)
 
 
 def _format_of(sec: Any) -> int:
@@ -1968,7 +2097,7 @@ def _secrets_text(secrets: Dict[str, str]) -> str:
         cfg.set(SECRETS_SECTION, k, v)
     buf = io.StringIO()
     cfg.write(buf)
-    return buf.getvalue()
+    return "\n".join(FILE_TOP) + "\n" + buf.getvalue() + FILE_END + "\n"
 
 
 def _mark_ui(s: Dict[str, Any], sec: Any) -> None:
@@ -2139,6 +2268,10 @@ def _parse_row(row: Dict[str, Any], raw: str
             row["to"] = [x for x in p[3:].split("+") if RX_DEST_ID.fullmatch(x)]
         elif p.startswith("unchanged="):
             words = p[10:].split("+")
+    # "on" (typed by hand over "off", whose list is empty): by on and
+    # email, as a line without a list
+    if row["enabled"] and row.get("to") == []:
+        row["to"] = None
     # "off" (typed by hand over "on"): off, whatever its list says
     if not row["enabled"] and row.get("to"):
         row["to"] = []
@@ -2195,7 +2328,7 @@ def read_ini(path: str) -> configparser.RawConfigParser:
     return _parse_ini(_decode(_read_bytes(path), "replace"))[0]
 
 
-class Store:
+class Store(_Files):
     """pushraker.conf (everything but the secrets) and pushraker.secrets
     (0600)."""
 
@@ -2276,14 +2409,16 @@ class Store:
     def _load(self) -> Dict[str, Any]:
         self._made_shared = False
         s = defaults(self.default_name, self.unavailable)
-        cfg = read_ini(self.settings_path)
+        raw, raw_secrets = self._read()[:2]
+        cfg = _parse_ini(_decode(raw, "replace"))[0]
         legacy: Dict[str, Any] = {}
         if cfg.has_section(SECTION):
             parse_section(cfg[SECTION], s)
             legacy = parse_legacy(cfg[SECTION])
             _mark_ui(s, cfg[SECTION])
         s["custom"], s["custom_kept"] = read_custom(cfg)
-        secrets = _read_ini_or_json_section(self.secrets_path, SECRETS_SECTION)
+        secrets = _parse_secrets(_decode(
+            raw_secrets, "surrogateescape"), SECRETS_SECTION)[0]
         if self.shared is not None and not os.path.exists(
                 self.shared.settings_path) and (cfg.sections() or legacy):
             # The first printer here with settings of its own (from before
@@ -2342,7 +2477,7 @@ class Store:
                 ids.add(d["id"])
         if s.get("hooks"):
             secrets[HOOKS_KEY] = json.dumps(s["hooks"])
-        _save_files(self.settings_path, self.secrets_path, section_lines(s),
+        _save_files(self, section_lines(s),
                     secrets, ids, forget)
         self._stamp = self.stamp()
 
@@ -2373,18 +2508,22 @@ class Store:
                 pass
             return
         tmp = path + ".tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
-        # (bytes that weren't UTF-8 when read go back as they were)
-        with os.fdopen(fd, "w", encoding="utf-8",
-                       errors="surrogateescape") as f:
-            f.write(text)
-            # (on the disk before it replaces the old file: a power cut
-            # otherwise could leave an empty settings file)
-            f.flush()
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+            # (bytes that weren't UTF-8 when read go back as they were)
+            with os.fdopen(fd, "w", encoding="utf-8",
+                           errors="surrogateescape") as f:
+                f.write(text)
+                # (on the disk before it replaces the old file: a power cut
+                # otherwise could leave an empty settings file)
+                _to_disk(f)
+        except OSError:
+            # (the good file stays; a full disk gets its room back)
             try:
-                os.fsync(f.fileno())
+                os.remove(tmp)
             except OSError:
                 pass
+            raise
         os.chmod(tmp, mode)
         try:
             st = os.stat(path)
@@ -2891,33 +3030,33 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         if key in data:
             try:
                 s[key] = int(data[key] or 0)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 raise ConfigError(i18n.t("srv.set.filament_numbers"), "filament_low_percent")
         if not lo <= s[key] <= hi:
             raise ConfigError(i18n.t("srv.set.filament_range"), "filament_low_percent")
     if "layers_complete" in data:
         try:
             s["layers_complete"] = int(data["layers_complete"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.layer"), "layers_complete")
     if "driver_temp" in data:
         try:
             s["driver_temp"] = int(data["driver_temp"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.driver_number"), "driver_temp")
     if not 40 <= s["driver_temp"] <= 150:
         raise ConfigError(i18n.t("srv.set.driver_range"), "driver_temp")
     if "bed_cool_temp" in data:
         try:
             s["bed_cool_temp"] = int(data["bed_cool_temp"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.bed_number"), "bed_cool_temp")
     if not 20 <= s["bed_cool_temp"] <= 100:
         raise ConfigError(i18n.t("srv.set.bed_range"), "bed_cool_temp")
     if "reconnect_minutes" in data:
         try:
             s["reconnect_minutes"] = int(data["reconnect_minutes"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.reconnect_number"), "reconnect_minutes")
     if not 1 <= s["reconnect_minutes"] <= 1440:
         raise ConfigError(i18n.t("srv.set.reconnect_range"),
@@ -2925,21 +3064,21 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if "countdown" in data:
         try:
             s["countdown"] = int(data["countdown"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.countdown_number"), "countdown")
     if not 0 <= s["countdown"] <= 60:
         raise ConfigError(i18n.t("srv.set.countdown_range"), "countdown")
     if "dryer_humidity" in data:
         try:
             s["dryer_humidity"] = int(data["dryer_humidity"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.humidity_number"), "dryer_humidity")
     if not 10 <= s["dryer_humidity"] <= 90:
         raise ConfigError(i18n.t("srv.set.humidity_range"), "dryer_humidity")
     if "upcoming_pause_layers" in data:
         try:
             s["upcoming_pause_layers"] = int(data["upcoming_pause_layers"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.pause_number"),
                               "upcoming_pause_layers")
     if not 1 <= s["upcoming_pause_layers"] <= 10:
@@ -2948,7 +3087,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if "report_interval" in data:
         try:
             s["report_interval"] = int(data["report_interval"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ConfigError(i18n.t("srv.set.report_number"), "report_interval")
     if not 5 <= s["report_interval"] <= 720:
         raise ConfigError(i18n.t("srv.set.report_range"), "report_interval")
@@ -3549,10 +3688,18 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
         for key in DEST_STRING_FIELDS:
             if key in item:
                 d[key] = str(item[key] or "").strip()
+                # What the settings file can't hold: a line break would be
+                # settings of its own there, a # after a space a comment
+                # (the value cut off at it, its password then dropped)
+                if RX_CONTROL.search(d[key]):
+                    raise _dest_error(d, i18n.t("srv.set.dest.control",
+                                                setting=key), key)
+                if plain(d[key], key) != d[key]:
+                    raise _dest_error(d, i18n.t("srv.set.dest.hash"), key)
         if "email_port" in item:
             try:
                 d["email_port"] = int(item["email_port"])
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 raise _dest_error(d, i18n.t("srv.set.dest.port_number"),
                                   "email_port")
         # A reset: the stored token, password or webhook URL dropped (one
@@ -3561,8 +3708,11 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
             if key in SECRET_FIELDS:
                 d[key] = ""
         for key in SECRET_FIELDS:
-            if item.get(key):
-                d[key] = str(item[key])
+            # (a space pasted with it goes: the secrets file drops it, so
+            # it would be another one after a restart)
+            typed = str(item.get(key) or "").strip()
+            if typed:
+                d[key] = typed
                 if key == "secret":
                     d["secret_for"] = ""    # set once the service is known
                 if key == "email_password":
@@ -3794,6 +3944,8 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
             if not RX_SERVER.fullmatch(v["server"]):
                 raise ConfigError(
                     i18n.t("srv.set.dest.ntfy_server"), "server")
+            if not _port_ok(v["server"]):
+                raise ConfigError(i18n.t("srv.set.dest.ntfy_port"), "server")
             if not RX_TOPIC.fullmatch(v["topic"]):
                 raise ConfigError(i18n.t("srv.set.dest.ntfy_topic"), "topic")
             if is_public(v["server"]) and len(v["topic"]) < 16:
@@ -4379,10 +4531,14 @@ def dest_ready(s: Dict[str, Any], d: Dict[str, Any]) -> bool:
         email_configured(v) if kind == "email" else webhook_configured(v)
 
 
-def migrate_destinations(legacy: Dict[str, Any]) -> List[Dict[str, Any]]:
+def migrate_destinations(legacy: Dict[str, Any], backup: bool = False
+                         ) -> List[Dict[str, Any]]:
     """The settings from before destinations (one push service, one email
     account, one webhook, in [pushraker] and pushraker.secrets) as
-    destinations: those that were filled in, on or off as they were."""
+    destinations: those that were filled in, on or off as they were.
+    backup: from a backup, which leaves the secrets out. One that is
+    nothing but its secret is known by being chosen, and one that only
+    lacks its secret stays on (marked on the page, as any restored one)."""
     out: List[Dict[str, Any]] = []
     provider = str(legacy.get("provider") or "ntfy")
     if provider == "none":
@@ -4392,7 +4548,8 @@ def migrate_destinations(legacy: Dict[str, Any]) -> List[Dict[str, Any]]:
     push = any(legacy.get(k) for k in (
         "server", "pushover_user", "gotify_server", "telegram_chat",
         "discord_user", "secret"))
-    if push:
+    if push or (backup and provider in ("telegram", "discord",
+                                        "discord_dm")):
         d = new_destination(provider, "push")
         d["topic"] = OLD_TOPIC
         for key in DEST_PUSH_FIELDS + ("secret", "secret_for"):
@@ -4408,15 +4565,17 @@ def migrate_destinations(legacy: Dict[str, Any]) -> List[Dict[str, Any]]:
                 d[key] = legacy[key]
         d["enabled"] = bool(legacy.get("email_enabled", False))
         out.append(d)
-    if legacy.get("webhook_url"):
+    if legacy.get("webhook_url") or (backup
+                                     and legacy.get("webhook_enabled")):
         d = new_destination("webhook", "webhook")
-        d["webhook_url"] = legacy["webhook_url"]
+        d["webhook_url"] = legacy.get("webhook_url") or ""
         d["enabled"] = bool(legacy.get("webhook_enabled", False))
         out.append(d)
     # One left half filled in (notifications were off, so it was never
     # checked) starts off, not as a problem to fix
+    left_out = {k: "x" for k in SECRET_FIELDS} if backup else {}
     for d in out:
-        if d["enabled"] and not dest_ready({}, d):
+        if d["enabled"] and not dest_ready({}, dict(d, **left_out)):
             d["enabled"] = False
     return out
 
@@ -4751,7 +4910,7 @@ def mmu_place(s: Dict[str, Any], env: Optional[Env]) -> Tuple[str, str]:
             or str(getattr(env, "printer_host", "") or "")
         try:
             port = int(ui.get("port") or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             port = 0
         if host and 0 < port < 65536:
             return (f"http://{_host_in_url(host)}:{port}{path}", name)
@@ -5540,7 +5699,7 @@ def _backup_read(data: Any) -> Dict[str, Any]:
         raise ConfigError(i18n.t("srv.set.backup.not_one"))
     try:
         fmt = int(data["pushraker_backup"])
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ConfigError(i18n.t("srv.set.backup.not_one"))
     if fmt > BACKUP_FORMAT:
         raise ConfigError(i18n.t("srv.set.backup.newer"))
@@ -5940,6 +6099,7 @@ IMPORT_NOTES = {
     "unused": "srv.set.import.unused",
     "buttons": "srv.set.import.buttons",
     "left_out": "srv.set.import.left_out",
+    "marks": "srv.set.import.marks",
 }
 
 
@@ -5961,7 +6121,7 @@ def notification_read(data: Any) -> Tuple[str, str, Dict[str, Any],
         raise ConfigError(i18n.t("srv.set.file.not_one"))
     try:
         fmt = int(data["pushraker_notification"])
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ConfigError(i18n.t("srv.set.file.not_one"))
     if fmt > NOTIFICATION_FORMAT:
         raise ConfigError(i18n.t("srv.set.file.newer"))
@@ -5984,7 +6144,20 @@ def notification_read(data: Any) -> Tuple[str, str, Dict[str, Any],
     else:
         raise ConfigError(i18n.t("srv.set.file.kind"))
     unused = sorted(k for k in n if k not in allowed)
-    return kind, ident, {k: v for k, v in n.items() if k in allowed}, unused
+    n = {k: v for k, v in n.items() if k in allowed}
+    if marks_left_out(data):
+        n["progress_values"] = None     # (the ones here: notification_values)
+    return kind, ident, n, unused
+
+
+def marks_left_out(data: Any) -> bool:
+    """A Progress file from 0.5's betas, where its three percentages could
+    be changed but weren't put in the file: not known, so not the default
+    (before them there were only 25, 50 and 75, which are)."""
+    frm, n = data.get("from"), data.get("notification")
+    return data.get("id") == "progress" and isinstance(n, dict) \
+        and "progress_values" not in n and isinstance(frm, dict) \
+        and bool(re.match(r"0\.5\.0b\d", str(frm.get("pushraker") or "")))
 
 
 # What a template sets for its own notification that a file from somebody
@@ -6078,6 +6251,8 @@ def notification_values(s: Dict[str, Any], kind: str, ident: str,
     data: Dict[str, Any] = {"rows": {rid: row}, "templates": {rid: tpl}}
     for opt in ROW_OPTIONS.get(rid, ()):
         data[opt] = n.get(opt, fresh[opt])
+    if "progress_values" in n and n["progress_values"] is None:
+        data["progress_values"] = s["progress_values"]  # (marks_left_out)
     base = json.loads(json.dumps(s))
     base.setdefault("templates", {}).pop(rid, None)
     checked = validate(data, base, env)
@@ -6138,6 +6313,8 @@ def import_notes(data: Any, version: str, model: str) -> List[str]:
     other = str(frm.get("printer") or "").strip()
     if other and model and other.lower() != model.lower():
         out.append(i18n.t(IMPORT_NOTES["model" + _an(other)], model=other))
+    if marks_left_out(data):
+        out.append(i18n.t(IMPORT_NOTES["marks"]))
     return out
 
 
@@ -6209,7 +6386,7 @@ def backup_settings(data: Any) -> Dict[str, Any]:
         raise ConfigError(i18n.t("srv.set.backup.empty"))
     try:
         fmt = int(data["pushraker_backup"])
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ConfigError(i18n.t("srv.set.backup.not_one"))
     if fmt > 1:
         raise ConfigError(i18n.t("srv.set.backup.newer"))
@@ -6220,8 +6397,41 @@ def backup_settings(data: Any) -> Dict[str, Any]:
         legacy = {k: out.pop(k) for k in list(out) if k in (
             LEGACY_STRING_FIELDS + LEGACY_BOOL_FIELDS + SECRET_FIELDS
             + SECRET_SCOPES + ("email_port",))}
-        out["destinations"] = migrate_destinations(legacy)
+        out["destinations"] = migrate_destinations(legacy, backup=True)
+        # Its notifications went by push and email being on: said, or the
+        # lists here would stay. Its topic and recipients were the
+        # printer's: said too, or the ones here would be used
+        for r in list((out.get("rows") or {}).values()) + list(
+                out.get("custom") or []):
+            if isinstance(r, dict):
+                r.setdefault("to", None)
+        out["dest_channels"] = {
+            d["id"]: d[CHANNEL_FIELD[d["type"]]] for d in out["destinations"]
+            if d["type"] in CHANNEL_FIELD and d[CHANNEL_FIELD[d["type"]]]}
     return out
+
+
+def old_links(src: Dict[str, Any], here: Dict[str, Any]) -> None:
+    """A backup from before the remote access IP or hostname, which had
+    whole addresses for the Web UI and the Live Camera: them as they are
+    kept now, the buttons here otherwise as they are. Without it the page
+    put this printer's name before the backup's port and path."""
+    pu = str(src.get("printer_url") or "")
+    if "remote_host" in src or "buttons" in src or is_app_url(pu) \
+            or not _hostname(pu):
+        return
+    bt = json.loads(json.dumps(here.get("buttons") or DEFAULT_BUTTONS))
+    urls = {k: v for k, v in (bt.get("urls") or {}).items() if k != "ui"
+            and not (k == "camera" and src.get("live_camera"))}
+    bt["urls"] = urls
+    for slot, b in _slots(bt):
+        if isinstance(b, dict) and (button_kind(b, slot) == "ui" or (
+                button_kind(b, slot) == "camera" and src.get("live_camera"))):
+            b.pop("path", None)
+    old = {"printer_url": pu, "live_camera": src.get("live_camera") or "",
+           "buttons": bt}
+    migrate_remote(old)
+    src.update(old)
 
 
 def available_rows(env: Env) -> List[str]:
@@ -6357,7 +6567,9 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
     if not configured(s):
         return {}
     rows = enabled_rows(s, env)
-    if not rows:
+    if not rows and not any(
+            _views_to(dest_views(s), row_to(s, c))
+            for c in s.get("custom") or []):
         return {}
     cam = camera(s, env)
     out: Dict[str, str] = {"name": s["name"]}
