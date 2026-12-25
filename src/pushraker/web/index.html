@@ -4862,9 +4862,12 @@ window.Restore = {
     const imgWhy = {};          // why a picture is missing, by the same id
     const camWhy = t => imgWhy['camera:' + (t.camera || el('nt-camera').value)];
     function growTitle() {
-        const t = el('pr-t-title');
+        // (measured at its least height: the editor is shorter for that
+        // moment, and would jump up from under a press on its buttons)
+        const t = el('pr-t-title'), box = t.closest('.pr-modal-box'), at = box.scrollTop;
         t.style.height = 'auto';
         t.style.height = (t.scrollHeight + 2) + 'px';
+        box.scrollTop = at;
     }
     function editorChanged() {
         if (!editing || filling) return;
