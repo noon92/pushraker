@@ -2,8 +2,7 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""Sends to Slack, Matrix, Signal, Mattermost, Rocket.Chat, Home
-Assistant, Bark and Pushbullet, as each one's own documentation says: one
+"""Sends to Slack, Matrix, Signal, Home Assistant and Bark, as each one's own documentation says: one
 Apprise sender, psvc:// (services.py has the address, and why these aren't
 sent by Apprise's own services).
 
@@ -24,14 +23,13 @@ import os
 import re
 import uuid
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
-from urllib.parse import quote, unquote
+from urllib.parse import quote
 
 import requests
 
 from . import answers, compat, i18n
-from .services import (CAUSES, LABELS, NO_PICTURE, RX_MM_LINK,
-                       RX_ROCKET_LINK, SCHEMA, _md_escape, _slack_escape,
-                       matrix_room, people, slack_channel)
+from .services import (CAUSES, LABELS, NO_PICTURE, SCHEMA,
+                       _slack_escape, matrix_room, people, slack_channel)
 
 TIMEOUT = (10., 60.)      # connect, read: same as the component
 log = logging.getLogger("apprise")
@@ -314,124 +312,6 @@ def _signal(job: Job) -> None:
     raise Fail(code=r.status_code, said=said)
 
 
-def _mattermost(job: Job) -> None:
-    """https://docs.mattermost.com/api: POST /files, then /posts."""
-    def ask(method: str, path: str, **kw: Any) -> Dict[str, Any]:
-        r = _call(method, f"{job.at}/api/v4/{path}", _bearer(job), **kw)
-        if r.status_code in (200, 201):
-            return _answer(r)
-        got = _data(r)
-        cause = {401: "token", 403: "join", 404: "channel"}.get(
-            r.status_code, "")
-        if not got and r.status_code < 500:
-            cause = "odd"       # (not Mattermost's answer)
-        raise Fail(cause, r.status_code, str(got.get("message") or ""),
-                   again=False if cause == "odd" else None)
-    channel, root = job.to, ""
-    m = RX_MM_LINK.fullmatch(job.to)
-    if m:
-        first = ask("GET", f"posts/{m.group(1)}")
-        channel = str(first.get("channel_id") or "")
-        root = str(first.get("root_id") or "") or m.group(1)
-    post: Dict[str, Any] = {"channel_id": channel,
-                            "message": _headed(job._replace(
-                                title=_md_escape(job.title)), "**")}
-    if root:
-        post["root_id"] = root
-    if job.picture:
-        with open(job.picture, "rb") as f:
-            got = ask("POST", "files", data={"channel_id": channel}, files={
-                "files": (os.path.basename(job.picture), f,
-                          _mime(job.picture))})
-        post["file_ids"] = [str(x["id"]) for x in got.get("file_infos") or []
-                            if isinstance(x, dict) and x.get("id")]
-    mark = {"high": "important", "max": "urgent"}.get(job.prio)
-    if mark and not root:
-        # Its own mark for a message (not on an answer in a thread, and
-        # not on every server)
-        try:
-            ask("POST", "posts", json=dict(post, metadata={
-                "priority": {"priority": mark}}))
-            return
-        except Fail as e:
-            if e.code not in (400, 403, 501):
-                raise
-    ask("POST", "posts", json=post)
-
-
-def _rocketchat(job: Job) -> None:
-    """https://docs.rocket.chat/apidocs: chat.postMessage; a picture by
-    rooms.media and rooms.mediaConfirm, on an older server rooms.upload."""
-    headers = {"X-Auth-Token": job.key, "X-User-Id": job.who}
-
-    def ask(method: str, path: str, **kw: Any) -> Dict[str, Any]:
-        r = _call(method, f"{job.at}/api/v1/{path}", headers, **kw)
-        got = _data(r)
-        if r.status_code == 200 and got.get("success"):
-            return got
-        said = str(got.get("errorType") or got.get("error") or "")
-        low = said.lower()
-        cause = "token" if r.status_code == 401 else \
-            "channel" if "room-not-found" in low or "invalid-channel" in low \
-            or "invalid-room" in low or "invalid-user" in low else \
-            "join" if "not-allowed" in low or "not-in-room" in low \
-            or r.status_code == 403 else \
-            "large" if "too-large" in low else \
-            "odd" if not got and r.status_code not in (404, 405) \
-            and r.status_code < 500 else ""
-        raise Fail(cause, r.status_code, str(got.get("error") or said),
-                   again=False if cause == "odd" else None)
-    to, thread = job.to, ""
-    m = RX_ROCKET_LINK.fullmatch(to)
-    if m:
-        to, thread = "#" + unquote(m.group(1)), m.group(2)
-    known = (job.at, job.key, to)
-    room = _rooms.get(known, "")
-    if not room:
-        got = ask("POST", "im.create", json={"username": to[1:]}) \
-            if to.startswith("@") else ask(
-                "GET", "rooms.info", params={"roomName": to[1:]}
-                if to.startswith("#") else {"roomId": to})
-        room = str((got.get("room") or {}).get("_id") or "")
-        if not room:
-            raise Fail("channel", 400)
-        _rooms[known] = room
-    try:
-        _rocket_post(job, ask, room, thread)
-    except Fail:
-        # (deleted, and perhaps made again under its name: asked for anew
-        # next time)
-        _rooms.pop(known, None)
-        raise
-
-
-def _rocket_post(job: Job, ask: Callable[..., Dict[str, Any]], room: str,
-                 thread: str) -> None:
-    msg = {"tmid": thread} if thread else {}
-    text = _headed(job, "*")
-    if not job.picture:
-        ask("POST", "chat.postMessage", json=dict(msg, roomId=room,
-                                                  text=text))
-        return
-    name = os.path.basename(job.picture)
-    try:
-        with open(job.picture, "rb") as f:
-            got = ask("POST", f"rooms.media/{room}",
-                      files={"file": (name, f, _mime(job.picture))})
-    except Fail as e:
-        if e.code not in (404, 405):
-            raise
-        with open(job.picture, "rb") as f:
-            ask("POST", f"rooms.upload/{room}", data=dict(msg, msg=text),
-                files={"file": (name, f, _mime(job.picture))})
-        return
-    ident = str((got.get("file") or {}).get("_id") or "")
-    if not ident:
-        raise Fail("odd")
-    ask("POST", f"rooms.mediaConfirm/{room}/{ident}", json=dict(msg,
-                                                                msg=text))
-
-
 # Home Assistant keeps what is uploaded: a few names, used in turn
 HA_PICTURES = 10
 _ha_turn = itertools.count()
@@ -504,42 +384,9 @@ def _bark(job: Job) -> None:
     raise Fail(code=int(got.get("code") or r.status_code), said=said)
 
 
-def _pushbullet(job: Job) -> None:
-    """https://docs.pushbullet.com: a note; with a picture, a file whose
-    text holds the title too (a file has none)."""
-    def ask(path: str, msg: Dict[str, Any]) -> Dict[str, Any]:
-        r = _call("POST", f"{job.at}/v2/{path}",
-                  {"Access-Token": job.key}, json=msg)
-        if r.status_code == 200:
-            return _answer(r)
-        error = _data(r).get("error")
-        error = error if isinstance(error, dict) else {}
-        said = str(error.get("message") or "")
-        raise Fail("quota" if "pro" in str(error.get("code") or "").split("_")
-                   else "token" if r.status_code in (401, 403) else "",
-                   r.status_code, said)
-    if not job.picture:
-        ask("pushes", {"type": "note", "title": job.title, "body": job.body})
-        return
-    name = os.path.basename(job.picture)
-    slot = ask("upload-request", {"file_name": name,
-                                  "file_type": _mime(job.picture)})
-    with open(job.picture, "rb") as f:
-        r = _call("POST", str(slot.get("upload_url") or ""), files={
-            "file": (name, f, _mime(job.picture))})
-    if r.status_code not in (200, 201, 204):
-        raise Fail(code=r.status_code)
-    ask("pushes", {"type": "file", "file_name": slot.get("file_name") or name,
-                   "file_type": slot.get("file_type") or _mime(job.picture),
-                   "file_url": slot.get("file_url"),
-                   "body": "\n".join(x for x in (job.title, job.body) if x)})
-
-
 SENDERS: Dict[str, Callable[[Job], None]] = {
     "slack": _slack, "matrix": _matrix, "signal": _signal,
-    "mattermost": _mattermost, "rocketchat": _rocketchat,
-    "homeassistant": _homeassistant, "bark": _bark,
-    "pushbullet": _pushbullet}
+    "homeassistant": _homeassistant, "bark": _bark}
 
 
 def _picture(attach: Any) -> Optional[str]:

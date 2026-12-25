@@ -5305,7 +5305,7 @@ window.Restore = {
             discord: T('edit.js1.prio.discord'),
             discord_dm: T('edit.js1.prio.discord_dm'),
             pushover: T('edit.js1.prio.pushover')
-        }[t])).concat([['matrix', 'homeassistant', 'bark'], ['slack', 'mattermost', 'rocketchat'], ['signal', 'pushbullet', 'apprise']].map((g, i) => {
+        }[t])).concat([['matrix', 'homeassistant', 'bark'], ['slack'], ['signal', 'apprise']].map((g, i) => {
             const names = g.filter(t => types.has(t)).map(t => svcOf(t).label).join(', ');
             return !names ? '' : i === 0 ? T('edit.js1.prio.quiet', { names }) : i === 1 ? T('edit.js1.prio.mention', { names }) : T('edit.js1.prio.none', { names });
         })).filter((x, i, a) => x && a.indexOf(x) === i).join(' ');
@@ -6272,9 +6272,8 @@ window.Restore = {
         telegram: 'destinations.md#telegram', discord: 'destinations.md#discord',
         email: 'destinations.md#email', webhook: 'destinations.md#webhook',
         slack: 'destinations.md#slack', matrix: 'destinations.md#matrix', signal: 'destinations.md#signal',
-        mattermost: 'destinations.md#mattermost', rocketchat: 'destinations.md#rocketchat',
         homeassistant: 'destinations.md#home-assistant', bark: 'destinations.md#bark',
-        pushbullet: 'destinations.md#pushbullet', apprise: 'destinations.md#other-apprise-address'
+        apprise: 'destinations.md#other-apprise-address'
     };
     const guideHref = a => DOCS + (GUIDE_AT[a] || 'guide.md#' + a);
     const guideLink = (anchor, text) =>
@@ -6860,7 +6859,7 @@ window.Restore = {
         // As the destinations that are on show them: buttons (ntfy), links
         // in the text, or Pushover's one link
         const types = onTypes(), has = t => types.has(t);
-        el('nt-printer-url-i').dataset.info = !has('ntfy') && ['gotify', 'telegram', 'discord', 'discord_dm', 'email', 'slack', 'matrix', 'signal', 'mattermost', 'rocketchat', 'pushbullet', 'apprise'].some(has)
+        el('nt-printer-url-i').dataset.info = !has('ntfy') && ['gotify', 'telegram', 'discord', 'discord_dm', 'email', 'slack', 'matrix', 'signal', 'apprise'].some(has)
             ? T('gen.js2.links.text')
             : !has('ntfy') && (has('pushover') || has('bark'))
                 ? T('gen.js2.links.pushover')
@@ -10914,7 +10913,7 @@ window.Restore = {
     let hiData = null, hiPage = 0, hiOpen = null;
     const hiPics = {};
     // The most complete first: the one a notification opens as
-    const HI_ORDER = ['email', 'discord', 'discord_dm', 'ntfy', 'telegram', 'slack', 'matrix', 'mattermost', 'rocketchat', 'signal', 'pushbullet', 'homeassistant', 'pushover', 'gotify', 'bark', 'apprise', 'webhook'];
+    const HI_ORDER = ['email', 'discord', 'discord_dm', 'ntfy', 'telegram', 'slack', 'matrix', 'signal', 'homeassistant', 'pushover', 'gotify', 'bark', 'apprise', 'webhook'];
     const HI_TYPE = { email: 'Email', discord: 'Discord', discord_dm: 'Discord', ntfy: 'ntfy', telegram: 'Telegram', pushover: 'Pushover', gotify: 'Gotify', webhook: 'Webhook' };
     // Its name on the page (HI_TYPE is what a saved entry is compared with)
     const hiKind = t => HI_TYPE[t] || svcOf(t).label;
@@ -11103,7 +11102,7 @@ window.Restore = {
             // <address|name>, and &amp; &lt; &gt; as they were
             h = h.replace(/&lt;(https?:\/\/[^|\s]+?)\|(.+?)&gt;/g, (m, url, name) => link(name, url.replace(/&amp;amp;/g, '&amp;')))
                 .replace(/&amp;(amp|lt|gt);/g, '&$1;');
-        } else if (/discord|gotify|mattermost|rocketchat/.test(type || '')) {
+        } else if (/discord|gotify/.test(type || '')) {
             h = h.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, name, url) => link(name, url))
                 .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
                 .replace(/\\([\\_*~`|>#\-\[\]().!+])/g, '$1');

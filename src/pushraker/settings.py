@@ -1081,15 +1081,13 @@ def _dnd_level(service: str, priority: str) -> Any:
         return priority in TELEGRAM_SILENT
     if service in ("discord", "discord_dm"):
         return (priority in TELEGRAM_SILENT, priority in DISCORD_PING)
-    if service in ("slack", "rocketchat"):      # a mention, or none
+    if service == "slack":          # a mention, or none
         return priority in ("high", "max")
-    if service == "mattermost":     # urgent, important, or neither
-        return priority if priority in ("high", "max") else ""
     if service == "matrix":
         return priority in ("min", "low")
     if service == "bark":
         return {"min": 0, "low": 0, "default": 1}.get(priority, 2)
-    if service in ("signal", "pushbullet", services.OTHER):
+    if service in ("signal", services.OTHER):
         return ""
     return priority
 

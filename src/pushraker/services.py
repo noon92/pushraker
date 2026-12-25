@@ -2,14 +2,14 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""Slack, Matrix, Signal, Mattermost, Rocket.Chat, Home Assistant, Bark
-and Pushbullet, and any other service by its Apprise address.
+"""Slack, Matrix, Signal, Home Assistant and Bark, and any other service
+by its Apprise address.
 
 This file has their settings, addresses and texts; servicesend.py sends.
 (It is imported with settings.py, before Apprise is: nothing here may load
 Apprise at import.)
 
-The eight are sent by Pushraker, not by Apprise's own services of those
+The five are sent by Pushraker, not by Apprise's own services of those
 names: Apprise 1.2.0 (the Creality Hi's) sends Slack pictures in a way
 Slack has switched off, has neither threads nor links for most of them,
 and says little about why a send failed. They are one Apprise sender (as
@@ -50,23 +50,18 @@ OTHER = "apprise"
 log = logging.getLogger("apprise")
 
 # In the order of the page's list
-TYPES = ("slack", "matrix", "signal", "mattermost", "rocketchat",
-         "homeassistant", "bark", "pushbullet")
+TYPES = ("slack", "matrix", "signal", "homeassistant", "bark")
 LABELS = {"slack": "Slack", "matrix": "Matrix", "signal": "Signal",
-          "mattermost": "Mattermost", "rocketchat": "Rocket.Chat",
           "homeassistant": "Home Assistant", "bark": "Bark",
-          "pushbullet": "Pushbullet", OTHER: "Apprise"}
+          OTHER: "Apprise"}
 # Those with a server of the user's own, and the ones that have a public
 # one (used when the field is left empty)
-SERVERS = ("matrix", "signal", "mattermost", "rocketchat", "homeassistant",
-           "bark")
-PUBLIC = {"bark": "https://api.day.app", "slack": "https://slack.com",
-          "pushbullet": "https://api.pushbullet.com"}
+SERVERS = ("matrix", "signal", "homeassistant", "bark")
+PUBLIC = {"bark": "https://api.day.app", "slack": "https://slack.com"}
 # Each printer's own channel, always needed
-CHANNELS = ("slack", "matrix", "signal", "mattermost", "rocketchat",
-            "homeassistant")
-USERS = ("signal", "rocketchat")            # an account beside the secret
-MENTIONS = ("slack", "mattermost", "rocketchat")
+CHANNELS = ("slack", "matrix", "signal", "homeassistant")
+USERS = ("signal",)             # an account beside the secret
+MENTIONS = ("slack",)
 SECRETS = tuple(t for t in TYPES if t != "signal") + (OTHER,)
 # The links go in the text; the others have buttons (Home Assistant), or
 # one address to open (Bark)
@@ -77,23 +72,16 @@ LIMITS = {
     "slack": (True, 3500),          # Slack advises 4000
     "matrix": (True, 12000),        # an event is 64 KB, the text in it twice
     "signal": (False, 2000),        # one message
-    "mattermost": (True, 15000),    # 16383
-    "rocketchat": (True, 4500),     # 5000 unless the server's was changed
     "homeassistant": (False, 2500),  # Apple's 4 KB for all of it
-    "bark": (False, 2500),
-    "pushbullet": (True, 4000)}
+    "bark": (False, 2500)}
 
 RX_SECRET = {
     "slack": re.compile(r"xox[bp]-[A-Za-z0-9-]{10,250}"),
     "matrix": re.compile(r"[\x21-\x7e]{8,2000}"),
-    "mattermost": re.compile(r"[a-z0-9]{26}"),
-    "rocketchat": re.compile(r"[A-Za-z0-9_-]{20,128}"),
     "homeassistant": re.compile(r"[A-Za-z0-9_.-]{20,1000}"),
-    "bark": re.compile(r"[A-Za-z0-9_-]{4,64}"),
-    "pushbullet": re.compile(r"[A-Za-z0-9_.-]{16,128}")}
+    "bark": re.compile(r"[A-Za-z0-9_-]{4,64}")}
 RX_PHONE = re.compile(r"\+\d{6,15}")
-RX_USER = {"signal": RX_PHONE,
-           "rocketchat": re.compile(r"[A-Za-z0-9]{10,64}")}
+RX_USER = {"signal": RX_PHONE}
 RX_SLACK_ID = re.compile(r"[CGD][A-Z0-9]{6,20}")
 RX_SLACK_LINK = re.compile(
     r"https://[a-z0-9.-]+\.slack\.com/archives/([CGD][A-Z0-9]{6,20})/"
@@ -102,20 +90,13 @@ _ROOM = r"[!#][^\s/?]+"
 RX_ROOM = re.compile(_ROOM)
 RX_ROOM_LINK = re.compile(r"https://matrix\.to/#/(" + _ROOM
                           + r")(?:/(\$[^\s/?]+))?/?(?:\?\S*)?")
-RX_MM_ID = re.compile(r"[a-z0-9]{26}")
-RX_MM_LINK = re.compile(r"https?://\S+/pl/([a-z0-9]{26})/?")
-RX_ROCKET = re.compile(r"[#@]?[\w.\-]{1,120}")
-RX_ROCKET_LINK = re.compile(r"https?://[^\s?]+/(?:channel|group)/"
-                            r"([^\s/?]+)\?(?:\S*&)?msg=([A-Za-z0-9]+)\S*")
 RX_SIGNAL_TO = re.compile(r"\+\d{6,15}|group\.[A-Za-z0-9+/=_-]{8,200}|"
                           r"[A-Za-z_]\w{2,31}\.\d{2,9}")
 RX_ACTION = re.compile(r"(?:notify\.)?[a-z0-9_]{1,120}")
 MAX_TO = 5
 RX_MENTION = {
     "slack": re.compile(r"|[UW][A-Z0-9]{6,20}|S[A-Z0-9]{6,20}|here|channel|"
-                        r"everyone"),
-    "mattermost": re.compile(r"|[\w.\-]{1,64}"),
-    "rocketchat": re.compile(r"|[\w.\-]{1,64}")}
+                        r"everyone")}
 
 
 # ---- why a send failed ----------------------------------------------------
@@ -132,14 +113,13 @@ CAUSES = {
     "recipient": "srv.svc.why.recipient",
     "action": "srv.svc.why.action",
     "device": "srv.svc.why.device",
-    "quota": "srv.svc.why.quota",
     "busy": "srv.svc.why.busy",
     "large": "srv.svc.why.large",
     "moved": "srv.svc.why.moved",
     "odd": "srv.svc.why.odd"}
 # Those that waiting doesn't put right: not tried again
 FINAL = frozenset(("token", "scope", "channel", "join", "invite", "number",
-                   "recipient", "action", "device", "quota", "moved"))
+                   "recipient", "action", "device", "moved"))
 NO_PICTURE = "sent without the picture"
 
 
@@ -245,17 +225,13 @@ def _slack_escape(text: str) -> str:
         ">", "&gt;")
 
 
-def _md_escape(text: str) -> str:
-    return re.sub(r"([\\`*_\[\]<>#|~])", r"\\\1", text)
-
-
 def _same(text: str) -> str:
     return text
 
 
 def escape_for(kind: str) -> Callable[[str], str]:
     """A text as the service shows it as typed (file and spool names)."""
-    return {"slack": _slack_escape, "mattermost": _md_escape,
+    return {"slack": _slack_escape,
             "matrix": lambda t: html.escape(t, quote=False)}.get(kind, _same)
 
 
@@ -267,9 +243,6 @@ def link_for(kind: str) -> Callable[[str, str], str]:
             esc(u).replace("|", "%7C"), esc(t).replace("|", "¦"))
     if kind == "matrix":
         return lambda t, u: f'<a href="{html.escape(u)}">{esc(t)}</a>'
-    if kind in ("mattermost", "rocketchat"):
-        return lambda t, u: "[%s](%s)" % (
-            esc(t), u.replace(")", "%29").replace(" ", "%20"))
     return lambda t, u: f"{t}: {u}"
 
 
@@ -280,8 +253,7 @@ def with_links(kind: str, text: str, links: Sequence[Tuple[str, str]]
     if not links or kind not in TEXT_LINKS:
         return text
     link = link_for(kind)
-    mark = " · " if kind in ("slack", "matrix", "mattermost", "rocketchat") \
-        else "\n"
+    mark = " · " if kind in ("slack", "matrix") else "\n"
     return text + "\n\n" + mark.join(link(t, u) for t, u in links)
 
 
@@ -315,10 +287,6 @@ def channel_ok(kind: str, to: str) -> bool:
     if kind == "matrix":
         return bool(RX_ROOM.fullmatch(to)
                     or RX_ROOM_LINK.fullmatch(unquote(to)))
-    if kind == "mattermost":
-        return bool(RX_MM_ID.fullmatch(to) or RX_MM_LINK.fullmatch(to))
-    if kind == "rocketchat":
-        return bool(RX_ROCKET.fullmatch(to) or RX_ROCKET_LINK.fullmatch(to))
     if kind == "signal":
         all_ = people(to)
         return 0 < len(all_) <= MAX_TO and all(
@@ -427,10 +395,6 @@ def channel_problem(t: str) -> str:
         return i18n.t("srv.svc.bad.channel.slack")
     if t == "matrix":
         return i18n.t("srv.svc.bad.channel.matrix")
-    if t == "mattermost":
-        return i18n.t("srv.svc.bad.channel.mattermost")
-    if t == "rocketchat":
-        return i18n.t("srv.svc.bad.channel.rocketchat")
     if t == "signal":
         return i18n.t("srv.svc.bad.channel.signal", max=MAX_TO)
     return i18n.t("srv.svc.bad.channel.homeassistant")
@@ -440,8 +404,6 @@ def channel_problem(t: str) -> str:
 
 EXAMPLES = {"matrix": "https://matrix.example.com",
             "signal": "http://192.168.1.10:8080",
-            "mattermost": "https://mattermost.example.com",
-            "rocketchat": "https://chat.example.com",
             "homeassistant": "http://homeassistant.local:8123",
             "bark": "https://api.day.app"}
 
@@ -451,8 +413,6 @@ def channel_labels() -> Dict[str, str]:
     return {"slack": i18n.t("srv.svc.chan.slack"),
             "matrix": i18n.t("srv.svc.chan.matrix"),
             "signal": i18n.t("srv.svc.chan.signal"),
-            "mattermost": i18n.t("srv.svc.chan.mattermost"),
-            "rocketchat": i18n.t("srv.svc.chan.rocketchat"),
             "homeassistant": i18n.t("srv.svc.chan.homeassistant")}
 
 
@@ -462,46 +422,30 @@ def describe() -> Dict[str, Dict[str, Any]]:
     tips = {"slack": i18n.t("srv.svc.tip.slack"),
             "matrix": i18n.t("srv.svc.tip.matrix"),
             "signal": i18n.t("srv.svc.tip.signal"),
-            "mattermost": i18n.t("srv.svc.tip.mattermost"),
-            "rocketchat": i18n.t("srv.svc.tip.rocketchat"),
             "homeassistant": i18n.t("srv.svc.tip.homeassistant"),
             "bark": i18n.t("srv.svc.tip.bark"),
-            "pushbullet": i18n.t("srv.svc.tip.pushbullet"),
             OTHER: i18n.t("srv.svc.tip.other")}
     secrets = {
         "slack": (i18n.t("srv.svc.secret.slack"),
                   i18n.t("srv.svc.secret.slack.tip"), "xoxb-..."),
         "matrix": (i18n.t("srv.svc.secret.matrix"),
                    i18n.t("srv.svc.secret.matrix.tip"), ""),
-        "mattermost": (i18n.t("srv.svc.secret.mattermost"),
-                       i18n.t("srv.svc.secret.mattermost.tip"), ""),
-        "rocketchat": (i18n.t("srv.svc.secret.rocketchat"),
-                       i18n.t("srv.svc.secret.rocketchat.tip"), ""),
         "homeassistant": (i18n.t("srv.svc.secret.homeassistant"),
                           i18n.t("srv.svc.secret.homeassistant.tip"), ""),
         "bark": (i18n.t("srv.svc.secret.bark"),
                  i18n.t("srv.svc.secret.bark.tip"), ""),
-        "pushbullet": (i18n.t("srv.svc.secret.pushbullet"),
-                       i18n.t("srv.svc.secret.pushbullet.tip"), ""),
         OTHER: (i18n.t("srv.svc.secret.other"),
                 i18n.t("srv.svc.secret.other.tip"), "service://...")}
     users = {"signal": (i18n.t("srv.svc.user.signal"),
-                        i18n.t("srv.svc.user.signal.tip"), "+15551234567"),
-             "rocketchat": (i18n.t("srv.svc.user.rocketchat"),
-                            i18n.t("srv.svc.user.rocketchat.tip"), "")}
-    mentions = {"slack": i18n.t("srv.svc.mention.slack.tip"),
-                "mattermost": i18n.t("srv.svc.mention.mattermost.tip"),
-                "rocketchat": i18n.t("srv.svc.mention.rocketchat.tip")}
+                        i18n.t("srv.svc.user.signal.tip"), "+15551234567")}
+    mentions = {"slack": i18n.t("srv.svc.mention.slack.tip")}
     channels = {"slack": i18n.t("srv.svc.chan.slack.tip"),
                 "matrix": i18n.t("srv.svc.chan.matrix.tip"),
                 "signal": i18n.t("srv.svc.chan.signal.tip"),
-                "mattermost": i18n.t("srv.svc.chan.mattermost.tip"),
-                "rocketchat": i18n.t("srv.svc.chan.rocketchat.tip"),
                 "homeassistant": i18n.t("srv.svc.chan.homeassistant.tip")}
     warnings = {OTHER: i18n.t("srv.svc.warn.other"),
                 "bark": i18n.t("srv.svc.warn.bark"),
-                "matrix": i18n.t("srv.svc.warn.matrix"),
-                "pushbullet": i18n.t("srv.svc.warn.pushbullet")}
+                "matrix": i18n.t("srv.svc.warn.matrix")}
     out: Dict[str, Dict[str, Any]] = {}
     for t in TYPES + (OTHER,):
         fields: List[Dict[str, Any]] = []
