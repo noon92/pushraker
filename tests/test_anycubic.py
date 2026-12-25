@@ -89,8 +89,9 @@ class World:
     """A stand-in printer, Pushraker standalone on a folder of its own,
     and an ntfy server that writes down what arrives."""
 
-    def __init__(self, tmp, **kobra):
-        self.tmp = tmp
+    def __init__(self, tmp, address="127.0.0.1", **kobra):
+        self.tmp, self.address = tmp, address
+        fake.HOST = address
         self.k = fake.Kobra(tmp, **kobra)
         self.data = os.path.join(tmp, "data")
         self.got = []
@@ -158,7 +159,7 @@ class World:
             await asyncio.sleep(.5)
             return {}
         r = await self.http.post("/api/printers", json={
-            "kind": "anycubic", "name": "Kobra", "address": "127.0.0.1"})
+            "kind": "anycubic", "name": "Kobra", "address": self.address})
         j = await self.job(await r.json())
         if self.host.printers:
             await until(lambda: self.comp._ready_once, 10)
@@ -797,6 +798,41 @@ async def test_certificate(tmp):
         k.limit = None
         check("a place again: connected", await until(
             c.connected.is_set, 15), c.last_error)
+
+
+async def test_left_alone(tmp):
+    print("nothing else on the printer is tried")
+    from pushraker import discover
+    here, came = "127.0.8.9", []
+    ports = {int(p) for _n, u, _s in discover.CANDIDATES
+             for p in [u.split("/")[2].partition(":")[2] or 80]} | set(
+                 discover.WEB_PORTS) | {7125, 9883, 18088}
+    doors = []
+    for port in sorted(ports):
+        async def visit(r, w, port=port):
+            came.append(port)
+            w.close()
+        doors.append(await asyncio.start_server(visit, here, port))
+    async with World(tmp, address=here, model_id="20028",
+                     name="Anycubic Kobra 4") as w:
+        await w.start()
+        ok = await until(lambda: w.comp._cams_checked, 10)
+        w.k.drop()              # (each connection looks again)
+        await until(lambda: not w.c.connected.is_set(), 5)
+        await until(w.c.connected.is_set, 15)
+        await asyncio.sleep(2.)
+        check("no search for camera servers and web pages",
+              ok and not came, came)
+        check("only the requests in NOTICE.md", set(w.k.asked) <= ALLOWED,
+              set(w.k.asked) - ALLOWED)
+        diag.RECORD = .1
+        from pushraker import lowprio
+        await diag.collect(w.c, {}, "0", "Kobra", lowprio.run,
+                           lambda *a: None)
+        check("the diagnostics leave its camera and its one connection "
+              "alone", not {9883, 18088} & set(came), came)
+    for d in doors:
+        d.close()
 
 
 async def test_untrusted(tmp):

@@ -25,6 +25,10 @@ class AnycubicPrinter(Printer):
     name = "Anycubic printer"
     model_name = "Anycubic printer"
     klipper = False
+    # (its camera is known, and sends to one program at a time; no source
+    # says that it has a web page. Nothing is asked that isn't in NOTICE.md)
+    finds_cameras = False
+    web_ports = ()
     error_index_url = "https://wiki.anycubic.com/en/error-codes"
     # Mute error codes: 11518
     fault_code_example = "11518"
