@@ -20501,6 +20501,27 @@ msgctxt "srv.cmp.unsent"
 msgid "Couldn't send {title} to {destination}"
 msgstr "{destination}vaD {title} ngeHlaHbe'"
 
+#. In the notification "Pushraker errors": {title} is a notification's title, in quotes; the reason follows after a colon. Pushraker is still trying to send it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.not_yet"
+msgid "{title} hasn't reached {destination} yet"
+msgstr "{destination} SIchbe'taH {title}"
+
+#. In the notification "Pushraker errors", after the reason that a notification hasn't been delivered yet. {time} is a clock time (14:35).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.trying"
+msgid "Still trying until {time}"
+msgstr "nIDtaH {time} rep"
+
+#. In the notification "Pushraker errors", the same when no time zone is set. {time} is a length of time (9m).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.trying_for"
+msgid "Still trying for {time}"
+msgstr "nIDtaH {time} poH"
+
 #. In the notification "Pushraker errors": {destination} is a destination's name; the reason follows after a colon. The destination couldn't be reached for a long time; of the notifications that waited for it, the oldest were given up.
 # Machine translated.
 #, fuzzy

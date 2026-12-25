@@ -648,6 +648,11 @@ address, as an HTTP POST request with JSON data. For example:
   `complete`, `error` and so on. A notification sent with **Send Test**
   has `test`.
 - `attachments` holds the notification's picture, encoded as base64.
+- Your software should answer with a status from 200 to 299. After an
+  answer that may pass (408, 425, 429, or one that begins with 5),
+  Pushraker [tries again](notifications.md#sending-and-retries)
+  for up to 10 minutes. After any other error, such as 401 or 404,
+  it doesn't, and **Pushraker errors** reports it.
 
 To send notifications in the other direction, from your software
 through Pushraker, see [Incoming notifications](incoming.md).

@@ -654,15 +654,25 @@ async def test_destination_down_for_minutes():
               ok and len(titles(log)) == 1 and len(log) == 8, (ok, len(log)))
         check("meanwhile Pushraker errors said so through the others",
               said == 1, elog)
+        check("...as one that Pushraker is still trying, and until when, "
+              "not as failed", elog and
+              "print complete' hasn't reached ntfy yet: "
+              in elog[0]["body"] and "Still trying " in elog[0]["body"]
+              and "Couldn't" not in elog[0]["body"], elog)
         log.clear()
         svc.fail = 99
         ok = await asyncio.wait_for(c._send("first_layer", "Layer", "x"), 20)
         check("a notification that expires isn't tried for minutes",
               not ok and len(log) == 5, (ok, len(log)))
         log.clear()
+        elog.clear()
+        pn._ERRORS_SEEN.clear()
         t0 = time.monotonic()
         ok = await asyncio.wait_for(c._send("complete", "Complete", "x"), 20)
         took = time.monotonic() - t0
+        await asyncio.sleep(.2)
+        check("...and then said to have failed", len(elog) == 2 and
+              "print complete' to ntfy" in elog[1]["body"], elog)
         check("given up when the time is over", not ok and 2. < took < 6.,
               (ok, took))
     finally:
