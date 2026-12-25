@@ -312,7 +312,7 @@ def clean_remind(v: Any) -> Optional[int]:
     """How often a notification is repeated as one of REMINDS, or None."""
     try:
         n = int(v or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return n if n in REMINDS else None
 
