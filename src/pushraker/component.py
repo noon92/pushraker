@@ -669,6 +669,9 @@ SEND_RETRY_DELAYS = (6, 10, 14, 30)
 HIST_LABELS = {r[0]: r[1] for r in cfgmod.ROWS}
 # Failures a retry can't fix: a wrong password or token
 AUTH_CAUSES = ("401", "403", "530", "534", "535")
+# ...and by service: Pushover answers 400 to a wrong token or user key,
+# Discord 404 to a webhook that was removed
+REFUSED_CAUSES = {"pushover": ("400",), "discord": ("404",)}
 # Failures that may only mean there's no internet: the attempt is taken
 # again once the internet is back, not counted (INTERNET_WAIT at most)
 UNREACHABLE_CAUSES = ("timed out", "server not found", "connection refused",
@@ -9362,7 +9365,10 @@ class PushNotifications:
             log.append([time.time(), f"Attempt {attempt + 1}: "
                         f"{cause or 'failed'}"])
             result.update(cause=cause, attempts=attempts)
-            if cause.startswith(AUTH_CAUSES):
+            if cause.startswith(AUTH_CAUSES) or (
+                    cause[:3] in REFUSED_CAUSES.get(dest.channel, ())
+                    # (400 may be about the picture)
+                    and not (pictured and cause.startswith("400"))):
                 # A wrong password or token: retrying can't fix it
                 auth = True
                 result.update(attempts=attempt + 1)
