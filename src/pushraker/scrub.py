@@ -213,8 +213,8 @@ def _kind(name: str) -> str:
     name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name.strip("_.-"))
     parts = [p.rstrip("0123456789") or p
              for p in re.split(r"[_.-]", name.lower())]
-    if not all(parts):
-        return ""
+    if not all(parts) or parts[-1] == "pin":
+        return ""               # ("key_pin": a board's)
     # Whole parts, or a run of them joined by "_" ("chat_id", "api_key")
     runs = {"_".join(parts[i:j]) for i in range(len(parts))
             for j in range(i + 1, min(len(parts), i + 3) + 1)}
