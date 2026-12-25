@@ -541,6 +541,36 @@ def extract(path: str, part: str, dest: str, limit: int) -> bool:
             pass
 
 
+def plate_in(name: str) -> int:
+    """The plate in a job's gcode_file when that is the plate's G-code
+    itself (/data/Metadata/plate_2.gcode: 2), else 0."""
+    m = re.search(r"(?i)(?:^|/)metadata/plate_(\d+)\.gcode$", name)
+    return int(m.group(1)) if m else 0
+
+
+def on_disk(project: str) -> str:
+    """A project's name as the printer spells it in a file's name (what a
+    file name can't have as hex: ha-bambulab)."""
+    return "".join(format(ord(c), "02x") if c in '/\\:*?"<>|' else c
+                   for c in project)
+
+
+def plates(path: str) -> Dict[int, int]:
+    """The plates a sliced 3MF has G-code for, each with its number of
+    layers (0: it doesn't say)."""
+    out: Dict[int, int] = {}
+    with zipfile.ZipFile(path) as z:
+        for n in z.namelist():
+            m = re.fullmatch(r"Metadata/plate_(\d+)\.gcode", n)
+            if not m:
+                continue
+            with z.open(n) as start:
+                head = start.read(4096).decode("utf-8", "replace")
+            layers = re.search(r"total layer number: (\d+)", head)
+            out[int(m.group(1))] = int(layers.group(1)) if layers else 0
+    return out
+
+
 def read_3mf(path: str, plate: int = 0) -> Dict[str, Any]:
     """What pushraker needs from a sliced 3MF: its plate's thumbnail (PNG
     bytes), Moonraker-style metadata and object names, and which part of
