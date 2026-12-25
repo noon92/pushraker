@@ -3305,7 +3305,7 @@ class PushNotifications:
                 # its destination (the page outlines the field)
                 return {"problem": getattr(self, "_save_problem", None)}
             return await self._view()
-        data = web_request.get_args()
+        data = self._camera_as_was(dict(web_request.get_args()))
         # (cleared first: a save that fails another way names no field)
         self._save_problem = None
         try:
@@ -3320,6 +3320,22 @@ class PushNotifications:
             view = await self._view()
         view["notes"] = notes
         return view
+
+    def _camera_as_was(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """A page whose camera list stood at "None" when it opened and
+        still does: nobody chose None on it (no camera answered yet, so
+        the list had nothing else), and saving anything else must not
+        write "camera: none", which keeps a camera from ever being picked
+        once one answers. Whether None is chosen stays as stored."""
+        page = data.get("page")
+        was = page.get("was") if isinstance(page, dict) else None
+        if data.get("camera") == "" and "camera_none" not in data and \
+                isinstance(was, dict) and was.get("camera") == "":
+            try:
+                data["camera_none"] = bool(self._now().get("camera_none"))
+            except Exception:
+                pass
+        return data
 
     # Every write goes this way: the settings as the files have them at
     # that moment (_now), only what the caller changes laid over them, and
@@ -12571,7 +12587,14 @@ class PushNotifications:
                                    for n, c in found.items()))
         self._cams_checked = True
         if self.settings is not None:
+            was = self.settings.get("camera")
             self.settings = self._in_use(self.settings)
+            if found or self.settings.get("camera") != was:
+                # The settings were applied while the cameras were still
+                # looked for (Klipper's ready), without these: a found
+                # camera somebody chose, or the default one, gave no
+                # pictures until the next save
+                await self._reload("cameras found")
         await self._discover_web_pages()
 
     async def _discover_web_pages(self) -> None:

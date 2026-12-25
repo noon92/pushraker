@@ -658,6 +658,138 @@ async def test_destination_down_for_minutes():
          pn.STATUS_EXPIRY) = was
 
 
+class YieldingLoop(tp.Loop):
+    """As the real one: work in a thread is really waited for."""
+
+    async def run_in_thread(self, fn, *a):
+        await asyncio.sleep(.005)
+        return fn(*a)
+
+
+class SlowWebcams(tp.Webcams):
+    def get_webcams(self):
+        async def cams():
+            await asyncio.sleep(.005)
+            return {c.name: c for c in self.cams}
+        return cams()
+
+
+async def camera_after_restart(cams, found, choose):
+    """(in use after Save & Apply, after Klipper restarted, after Pushraker
+    restarted): each the camera address in use and Print paused's image."""
+    tp.reset_world()
+    tp.STATE.pop("print_task_config", None)
+    for n in ("config/pushraker.conf", "pushraker.secrets"):
+        try:
+            os.remove(os.path.join(tp.WORK, "data", n))
+        except OSError:
+            pass
+    tp.DISCOVERED.clear()
+    tp.DISCOVERED.update(found)
+    tp.STATE["print_stats"] = tp.ps("standby")
+
+    def start():
+        s = tp.Server()
+        s.get_event_loop = lambda: YieldingLoop()
+        s.extra_components = {"webcam": SlowWebcams(cams)}
+        return s, pn.PushNotifications(tp.Config(s, dict(name="P")))
+
+    def used(c):
+        return c.snapshot_url, (c.rows.get("paused") or [None])[0]
+    out = []
+    try:
+        s, c = start()
+        await s.handlers["server:klippy_ready"]()
+        await asyncio.sleep(.4)
+        config = s.endpoints["/server/pushraker/config"]
+        body = dict(await config(tp.WebRequest("GET")))
+        body.pop("meta", None)
+        body.update(enabled=True, destinations=[dict(
+            id="a", name="A", type="ntfy", enabled=True,
+            server="https://ntfy.example.com")], dest_channels={"a": "u1"},
+            printer_url="http://p", rows={"paused": {
+                "enabled": True, "priority": "high", "to": ["a"]}})
+        if choose:
+            body["camera"] = choose
+        await config(tp.WebRequest("POST", body))
+        out.append(used(c))
+        await s.handlers["server:klippy_ready"]()
+        await asyncio.sleep(.6)
+        out.append(used(c))
+        for t in list(c._tasks):
+            t.cancel()
+        s, c = start()
+        await s.handlers["server:klippy_ready"]()
+        await asyncio.sleep(.6)
+        out.append(used(c))
+        for t in list(c._tasks):
+            t.cancel()
+    finally:
+        tp.DISCOVERED.clear()
+    return out
+
+
+async def test_camera_kept_over_a_restart():
+    print("The camera in use after Klipper or Pushraker restarts")
+    port = {"Camera (port 8080)": {
+        "snapshot": "http://127.0.0.1:8080/?action=snapshot",
+        "stream": ":8080/?action=stream"}}
+    got = await camera_after_restart([], port, "Camera (port 8080)")
+    check("a camera Pushraker found itself, chosen: still used",
+          all(u and "8080" in u and image == "snapshot" for u, image in got),
+          got)
+    case = [tp.Webcam("case", "/webcam/snapshot.jpg", "/webcam/stream")]
+    got = await camera_after_restart(case, {}, None)
+    check("the default camera, nobody chose one: still used",
+          all(u and "webcam" in u and image == "snapshot"
+              for u, image in got), got)
+
+
+async def test_camera_none_not_chosen():
+    print("A save from a page that had no camera to offer")
+    tp.reset_world()
+    d = tempfile.mkdtemp(prefix="nocam_", dir=tp.WORK)
+    c = pn.PushNotifications(tp.Config(tp.Server(), dict(
+        name="A", config_dir=d, data_dir=d)))
+    Request = tp.WebRequest
+    view = dict(await c._ep_config(Request("GET")))
+    view.pop("meta", None)
+    check("(no camera answers yet: the list stands at None)",
+          view["camera"] == "", view["camera"])
+    sent = dict(view, name="Renamed")
+    await c._ep_config(Request("POST", dict(
+        sent, page={"was": dict(view), "loaded": {}, "added": []})))
+    s = c.store.load()
+    check("saving something else doesn't write camera: none",
+          s["name"] == "Renamed" and not s["camera_none"],
+          (s["name"], s["camera_none"]))
+    c.printer.cameras = lambda: ["case"]
+    c.env.cameras = {"case": {"snapshot": "http://127.0.0.1/snap"}}
+
+    async def as_it_is():
+        pass
+    c._refresh = as_it_is
+    check("...so the camera is used once it answers",
+          c._in_use(c.store.load())["camera"] == "case")
+    c._put(c._now())
+    # None chosen on purpose, on a page that offered a camera
+    view = dict(await c._ep_config(Request("GET")))
+    view.pop("meta", None)
+    await c._ep_config(Request("POST", dict(
+        view, camera="", page={"was": dict(view), "loaded": {},
+                               "added": []})))
+    check("None chosen from a list that had a camera: none",
+          view["camera"] == "case" and c.store.load()["camera_none"],
+          (view["camera"], c.store.load()["camera"]))
+    view = dict(await c._ep_config(Request("GET")))
+    view.pop("meta", None)
+    await c._ep_config(Request("POST", dict(
+        view, name="Again", page={"was": dict(view), "loaded": {},
+                                  "added": []})))
+    check("...and it stays none at the next save",
+          c.store.load()["camera_none"])
+
+
 async def main():
     only = sys.argv[1:]
     for t in [v for k, v in globals().items() if k.startswith("test_")
