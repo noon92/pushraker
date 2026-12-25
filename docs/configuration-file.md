@@ -30,6 +30,13 @@ aren't on the settings page.
 - If something in a settings file can't be read at all, the next save keeps
   a copy of the file as it was, in the same folder. The copy's name ends in
   `.unread`.
+- Pushraker keeps a copy of the last settings that worked in the same
+  folder. The copy's name ends in `.last`. If a settings file is damaged,
+  for example by a power cut, Pushraker uses the copy, sends a **Pushraker
+  errors** notification, and says so on the settings page. Press **Save &
+  Apply** to repair the file.
+- The last line of each settings file is `# end`. Keep that line when you
+  edit a file by hand: without it, Pushraker takes the file as damaged.
 
 When Pushraker runs standalone, the files are in Pushraker's data
 folder (written `<data>` below):

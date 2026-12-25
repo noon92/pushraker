@@ -74,6 +74,57 @@ def printer(name, shared):
     return c
 
 
+async def test_damaged_settings():
+    print("A settings file that comes back empty after a power cut")
+    tp.reset_world()
+
+    async def started(d, **change):
+        c = pn.PushNotifications(tp.Config(tp.Server(), dict(
+            name="U1", config_dir=d, data_dir=d)))
+        c.said = []
+        c._pushraker_error = lambda what, cause, **kw: c.said.append(
+            f"{what}: {cause}")
+        await c._reload("start")
+        if change:
+            await c._save(change)
+        return c
+    d = tempfile.mkdtemp(prefix="cut_", dir=tp.WORK)
+    c = await started(d, enabled=True, provider="ntfy", topic="t",
+                      server="https://ntfy.example.com", auth="token",
+                      secret="tk_one")
+    path = c.store.settings_path
+    for _ in range(2):
+        c.store.keep_last()
+    open(path, "w").close()
+    await c._reload("file changed")
+    await c._reload("file changed")
+    view = await c._view()
+    check("running: goes on with the last settings, told once, and on the "
+          "page", "started" in c.rows and len(c.said) == 1
+          and "last settings that worked" in c.said[0]
+          and "pushraker.conf was damaged" in view["meta"]["stored_error"]
+          and view["enabled"], (c.said, view["meta"]["stored_error"]))
+    c = await started(d)
+    check("started again: the same", "started" in c.rows
+          and len(c.said) == 1 and (await c._view())["enabled"], c.said)
+    await c._save({"name": "Again"})
+    view = await c._view()
+    c = await started(d)
+    check("Save & Apply repairs it, token and all",
+          not view["meta"]["stored_error"] and not c.said
+          and c.settings["name"] == "Again"
+          and c.settings["destinations"][0]["secret"] == "tk_one",
+          (view["meta"]["stored_error"], c.said))
+    for f in c.store.copies():
+        os.remove(f)
+    with open(path, "w") as f:
+        f.write(st.FILE_TOP[0])
+    c = await started(d)
+    check("with no copy to go by: says that settings are lost",
+          "some settings are lost"
+          in (await c._view())["meta"]["stored_error"], c.said)
+
+
 async def test_plugin_link():
     print("A plugin's link, on a printer whose settings were read earlier")
     tp.reset_world()
