@@ -4131,13 +4131,22 @@ class PushNotifications:
             "/server/files/config/" + macros.MACRO_FILE)
         if not old:
             raise RuntimeError("Couldn't read the macros")
-        await self._macros_note(kept={"now": now, "old": old,
-                                      "new": st["macros"]})
+        kept = {"now": now, "old": old, "new": st["macros"]}
+        await self._macros_note(kept=kept)
+        if await self._macros_noted("kept") != kept:
+            # (a full disk: with no way back, nothing is changed)
+            raise RuntimeError("Couldn't keep a copy of the older macros")
         try:
             await macros.install(client, list(self.printer.objects),
                                  own_only=self._on_printer)
         except Exception:
-            await self._macros_note(kept=None)
+            # The connection can go right after they were written: the
+            # older ones are kept unless they're seen to be there still
+            if await client.fetch_text(
+                    "/server/files/config/" + macros.MACRO_FILE) == old:
+                await self._macros_note(kept=None)
+            else:
+                self._spawn(self._macros_watch())
             raise
         logging.info("[pushraker] %s: macros updated from version %s to %s",
                      self.name, was, now)
@@ -4269,6 +4278,9 @@ class PushNotifications:
         try:
             if how == "installer":
                 await selfupdate.start_installer(new)
+                # (it runs beside this, and restarts Moonraker. When it
+                # stops before that, another can be started)
+                PushNotifications._updating = False
                 return {"version": new, "restarting": True}
             await selfupdate.pip_install(new)
         except BaseException:
@@ -4278,9 +4290,6 @@ class PushNotifications:
         client = getattr(self.server, "client", None)
         if client is None:
             PushNotifications._updating = False
-                # (it runs beside this, and restarts Moonraker. When it
-                # stops before that, another can be started)
-                PushNotifications._updating = False
             return {"version": new, "restarting": False}
         # Answered first: Moonraker restarts right after
         asyncio.get_event_loop().call_later(
@@ -4307,6 +4316,8 @@ class PushNotifications:
         except Exception as e:
             logging.info("[pushraker] restarting Moonraker: %s",
                          i18n.in_english(e))
+            # (Update can be pressed again)
+            PushNotifications._updating = False
 
     async def _ep_resources(self, web_request: Any) -> Dict[str, Any]:
         """About: the storage Pushraker's own files take (on a printer:
@@ -4316,8 +4327,6 @@ class PushNotifications:
         data = self._data_path
         if self._on_printer:
             logs = self._logs_dir
-            # (Update can be pressed again)
-            PushNotifications._updating = False
             paths = [os.path.join(data, "pushraker")] + [
                 os.path.join(logs, n) for n in (
                     os.listdir(logs) if os.path.isdir(logs) else [])
