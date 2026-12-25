@@ -1056,6 +1056,10 @@ async def test_limit_while_failing():
           "says why", (await first, await second, got(log))
           == (True, False, ["A"]) and "at most one every"
           in str(e.get("sends")), (got(log), e.get("sends")))
+    sent = c._sent.get("paused") or {}
+    check("...and it counts neither as sent nor as failed",
+          (sent.get("count"), sent.get("failed_count"), sent.get("failed"))
+          == (1, 0, False), sent)
     # More than one behind the first: one of them is sent, no more
     scaled(k)
     log, down = [], [True]
