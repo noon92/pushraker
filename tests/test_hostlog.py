@@ -80,7 +80,7 @@ def run_hostlog_tests():
                   '10.6.9.107 aa:bb:cc:dd:ee:ff http://u:pw@h/ '
                   '{"access_code": "73404123"} Bearer tk_secret') ==
               'GET /p/x/server/pushraker/hook?key=<removed> from '
-              '<ip> <mac> http://<removed>@h/ '
+              '<ip> <mac> http://<removed>@<host>/ '
               '{"access_code": "<removed>"} Bearer <removed>')
 
         # The recording (debug logging): a printer's changes, throttled
