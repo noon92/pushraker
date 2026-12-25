@@ -16,7 +16,10 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import json
+import re
 import socket
+import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -453,8 +456,142 @@ async def listen_bambu(heard: Dict[str, Dict[str, str]]) -> List[Any]:
     return out
 
 
+# Elegoo's Centauri printers (harnesses/elegoo/). Each of their two
+# protocols has a question that every such printer answers over UDP without
+# a login: (port, what is asked). A Centauri Carbon with newer firmware may
+# not answer it: its WebSocket does
+ELEGOO_ASK = ((3000, b"M99999"), (52700, b'{"id": 0, "method": 7000}'))
+ELEGOO_PORT = 3030
+# What they call themselves -> the connector's model key (elegoo_model
+# <key>, which the harnesses match) and name (harnesses/elegoo/base.py)
+ELEGOO_MODELS = {
+    "centauri carbon 2": ("centauri_carbon_2", "Elegoo Centauri Carbon 2"),
+    "centauri 2": ("centauri_2", "Elegoo Centauri 2"),
+    "centauri carbon": ("centauri_carbon", "Elegoo Centauri Carbon"),
+    "centauri": ("centauri", "Elegoo Centauri")}
+
+
+def elegoo_entry(ip: str, d: Any) -> Dict[str, Any]:
+    """The scan's fields for what an Elegoo printer said of itself (an
+    answer to ELEGOO_ASK, or its attributes); {} for anything else, and for
+    a model Pushraker has no support for (their resin printers)."""
+    if not isinstance(d, dict):
+        return {}
+    r, cc2 = d.get("result"), True
+    if not isinstance(r, dict):
+        r, cc2 = d.get("Attributes") or d.get("Data"), False
+    if not isinstance(r, dict):
+        return {}
+
+    def said(name: str) -> str:
+        v = str(r.get(name) or "").strip()[:64]
+        return v if v.isprintable() else ""
+    model = re.sub(r"^elegoo ", "", said(
+        "machine_model" if cc2 else "MachineName").lower())
+    name = next((m for m in sorted(ELEGOO_MODELS, key=len, reverse=True)
+                 if model == m or model.startswith(m + " ")), "")
+    if not name:
+        return {}
+    key, label = ELEGOO_MODELS[name]
+    serial = said("sn" if cc2 else "MainboardID")
+    out = identify(["elegoo_model " + key])
+    out.pop("objects", None)
+    out.update(found=True, protocol="elegoo", kind="elegoo", address=ip,
+               way="cc2" if cc2 else "sdcp", model=label,
+               serial=serial if re.fullmatch(r"[0-9A-Za-z_-]{6,64}", serial)
+               else "", url=("elegoo2://" if cc2 else "elegoo://")
+               + discover.netloc(ip),
+               hostname=said("host_name" if cc2 else "Name"),
+               firmware=said("FirmwareVersion"))
+    if cc2 and "lan_status" in r:
+        # Its LAN Only mode off: it lets nobody in on this network
+        out["lan_off"] = str(r["lan_status"]).lower() in ("0", "false")
+    return out
+
+
+class _ElegooAnswers(asyncio.DatagramProtocol):
+    def __init__(self, heard: Dict[str, Dict[str, Any]]) -> None:
+        self.heard = heard
+
+    def datagram_received(self, data: bytes, addr: Any) -> None:
+        try:
+            entry = elegoo_entry(str(addr[0]), json.loads(data[:8192]))
+        except (ValueError, RecursionError):
+            return
+        if entry:
+            self.heard[entry["address"]] = entry
+
+
+async def ask_elegoo(hosts: List[str], heard: Dict[str, Dict[str, Any]],
+                     wait: float, times: int = 2) -> None:
+    """Every address asked, the answers into heard (ip -> entry)."""
+    loop = asyncio.get_running_loop()
+    try:
+        t, _ = await loop.create_datagram_endpoint(
+            lambda: _ElegooAnswers(heard),
+            local_addr=("::" if ":" in hosts[0] else "0.0.0.0", 0))
+    except OSError:
+        return
+    try:
+        for _n in range(times):
+            for i, ip in enumerate(hosts):
+                for port, what in ELEGOO_ASK:
+                    t.sendto(what, (ip, port))
+                if i % 32 == 31:
+                    await asyncio.sleep(.02)
+            await asyncio.sleep(wait / times)
+            if len(hosts) == 1 and heard:
+                return
+    finally:
+        t.close()
+
+
+async def probe_elegoo(session: aiohttp.ClientSession, address: str,
+                       headers: Optional[Dict[str, str]] = None,
+                       timeout: float = PROBE_TIMEOUT) -> Dict[str, Any]:
+    """An Elegoo Centauri printer at an IP address, by what it says of
+    itself without a login. (Asked over UDP by Test only: a scan asks every
+    address at once.)"""
+    split = split_address(address.split("://", 1)[-1])
+    if split is None or split[1] not in (None, ELEGOO_PORT, 1883):
+        return {"found": False}
+    ip = split[0]
+    heard: Dict[str, Dict[str, Any]] = {}
+    if timeout >= PROBE_TIMEOUT:
+        await ask_elegoo([ip], heard, 1.6)
+        if heard:
+            return next(iter(heard.values()))
+
+    async def ask() -> Dict[str, Any]:
+        async with session.ws_connect(
+                f"ws://{discover.netloc(ip)}:{ELEGOO_PORT}/websocket",
+                max_msg_size=1 << 20) as ws:
+            # What it is (Cmd 1), as Elegoo's own programs ask it
+            await ws.send_str(json.dumps({
+                "Id": "", "Topic": "sdcp/request/", "Data": {
+                    "Cmd": 1, "Data": {}, "RequestID": "pushraker",
+                    "MainboardID": "", "TimeStamp": int(time.time()),
+                    "From": 0}}))
+            async for msg in ws:
+                if msg.type != aiohttp.WSMsgType.TEXT:
+                    break
+                try:
+                    d = json.loads(re.sub(r"^\d+(?=\{)", "", msg.data))
+                except (ValueError, RecursionError):
+                    continue
+                if isinstance(d, dict) and "Attributes" in d:
+                    return elegoo_entry(ip, d)
+        return {}
+    try:
+        got = await asyncio.wait_for(ask(), timeout)
+    except Exception:
+        got = {}
+    return got or {"found": False}
+
+
 PROBERS: List[Any] = [("moonraker", probe_moonraker),
-                      ("bambu", probe_bambu)]
+                      ("bambu", probe_bambu),
+                      ("elegoo", probe_elegoo)]
 
 
 async def probe(session: aiohttp.ClientSession, address: str,
@@ -526,6 +663,8 @@ async def scan(session: aiohttp.ClientSession, network: str,
     found: List[Dict[str, Any]] = []
     heard: Dict[str, Dict[str, str]] = {}
     listening = await listen_bambu(heard)
+    elegoos: Dict[str, Dict[str, Any]] = {}
+    asking = asyncio.ensure_future(ask_elegoo(hosts, elegoos, 4.))
 
     async def one(ip: str) -> None:
         try:
@@ -564,6 +703,11 @@ async def scan(session: aiohttp.ClientSession, network: str,
                 if entry[k]:
                     by_ip[ip][k] = entry[k]
         elif ip not in by_ip and entry["serial"]:
+            found.append(entry)
+    # The Elegoo printers that answered
+    await asyncio.wait([asking])
+    for ip, entry in elegoos.items():
+        if ip not in by_ip:
             found.append(entry)
     def order(r: Dict[str, Any]) -> Tuple[int, int]:
         # (an IPv6 address among IPv4 ones can't be compared: by kind,

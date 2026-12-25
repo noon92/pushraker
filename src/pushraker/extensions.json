@@ -290,6 +290,92 @@
    "version": "1.0.16"
   },
   {
+   "connector": "elegoo",
+   "description": "Elegoo's Centauri printers, over their own local network API: the connector the Elegoo Centauri harnesses run on.",
+   "files": {
+    "NOTICE.md": "71bd25b8a6594dfda3f764e0408865bdd4552573da0450e284a964f794700abd",
+    "__init__.py": "028a011f5289b8a2234fdac3a6dfc4a93233d0e1285f595cc99ce628c966ecbe",
+    "base.py": "c874e17cbe5b2e6a7c64114634444eb8067d61ea020e04cba676db0653a596a9",
+    "camera.py": "ed295a1481bc07a9f9538a9701a7b329faed14d205114cb9f0e95db7eb750050",
+    "cc2.py": "e1905455fa8e627352d95a0d409585d35c49a527bccff030dd647bf205c1808e",
+    "codes.py": "e806ec7e980d9835a6cff7bed69ddfe337802853d12899f21cab01f28a48d8be",
+    "diagnostics.py": "3441f37dda216648456183935b53c7a0909835360889a5d1e0047074970bdb76",
+    "harness.json": "4c88a6a80ab1f2e482573f8fc7b0edb8da4be7067416e5fcdbfc852669e2c7ec",
+    "moonraker.py": "0cfb49e49eccc0a0037831ace9cda6dca918a73997f9b708598aa59abcf7cc79",
+    "printer.py": "eb1e3aaced4a6887910da6805a2813e5242067ec17762030bc867512d94ca145",
+    "sdcp.py": "fbdaaf704a5f1d6957cf8f5246dc85cdc9d81882063fd43f4a5be77cf898302d",
+    "words.py": "536585aac19a1a461b7ce5dd083ae5f0a603e709c71b50af3ccb2397f66d0344"
+   },
+   "id": "elegoo",
+   "kind": "harness",
+   "name": "Elegoo",
+   "rows": [],
+   "size": 124263,
+   "standalone_requires": [
+    {
+     "import": "paho",
+     "pip": "paho-mqtt>=1.6"
+    }
+   ],
+   "version": "1.0.0"
+  },
+  {
+   "connector": "elegoo",
+   "description": "Elegoo Centauri Carbon and Centauri with Elegoo's own firmware: prints, why one paused or failed, temperatures, the camera, the print's picture. Experimental: not yet tested on one.",
+   "experimental": [
+    "Elegoo Centauri Carbon",
+    "Elegoo Centauri"
+   ],
+   "files": {
+    "__init__.py": "4f34ddb543db94646f83a796b643b749f73952571da57198fcf6fe597ee6bfd7",
+    "harness.json": "92d3121f03bbb4af8e94587aaf620e780cf770f1ee9e1021dafe7ae4fb7735dc"
+   },
+   "id": "elegoo_centauri",
+   "kind": "harness",
+   "maker": "Elegoo",
+   "match": {
+    "objects_any": [
+     "elegoo_model centauri_carbon",
+     "elegoo_model centauri"
+    ]
+   },
+   "models": [],
+   "name": "Elegoo Centauri Carbon / Centauri",
+   "rows": [
+    "warning"
+   ],
+   "size": 2211,
+   "version": "1.0.0"
+  },
+  {
+   "connector": "elegoo",
+   "description": "Elegoo Centauri Carbon 2 and Centauri 2, with or without a Canvas: prints, why one paused or failed, error codes, temperatures, the camera, the print's picture. Experimental: not yet tested on one.",
+   "experimental": [
+    "Elegoo Centauri Carbon 2",
+    "Elegoo Centauri 2"
+   ],
+   "files": {
+    "__init__.py": "3c3e43d78c6210d43e272ee421b887b077696c7e6898b0688c7675b23154e83d",
+    "harness.json": "e6ececa18753322abb0580e72924138759bb1c42a7a05143762fe4054a86c4f2"
+   },
+   "id": "elegoo_centauri2",
+   "kind": "harness",
+   "maker": "Elegoo",
+   "match": {
+    "objects_any": [
+     "elegoo_model centauri_carbon_2",
+     "elegoo_model centauri_2"
+    ]
+   },
+   "models": [],
+   "name": "Elegoo Centauri Carbon 2 / Centauri 2",
+   "rows": [
+    "warning"
+   ],
+   "size": 2678,
+   "version": "1.0.0"
+  },
+  {
    "connector": "moonraker",
    "description": "Elegoo Neptune 4 Pro, Plus and Max, with Elegoo's image or OpenNept4une: the model (by bed size), the bed's outer zone (not a chamber heater) and Fluidd as the Web UI. Experimental on the Plus and Max (the same board and bed zones, not yet tested).",
    "experimental": [

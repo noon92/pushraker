@@ -2141,6 +2141,8 @@ window.Onboard = {
     // Standalone: what's at a printer's address, for the questions (a
     // printer that can't be reached yet: only the macros are asked)
     async look(body) {
+        // (Elegoo: no macros, and nothing of its hardware to ask about)
+        if (body.kind === 'elegoo') return { macros: false };
         if (body.kind === 'bambu') {
             // (not read before it's added: the plugins for what its
             // model always has, its RTSP camera's FFmpeg)
@@ -2316,7 +2318,7 @@ window.Restore = {
                 // backup never holds it)
                 (makeable(p) ? `<option value="+"${t === '+' ? ' selected' : ''}>${TH('backup.in.onto.new')}</option>` : '') +
                 `</select>` +
-                (p.connector === 'bambu' ? `<div class="bk-code" data-mc="${i}" hidden><label>${TH('backup.in.code')} <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${TH('backup.in.code.box', { printer: p.name })}"></label><small>${TH('backup.in.code.note')}</small></div>` : '') +
+                (p.connector === 'bambu' || p.connector === 'elegoo' && p.way === 'cc2' ? `<div class="bk-code" data-mc="${i}" hidden><label>${TH('backup.in.code')} <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${TH('backup.in.code.box', { printer: p.name })}"></label><small>${TH('backup.in.code.note')}</small></div>` : '') +
                 `<p class="bk-red" data-mw="${i}"></p>` +
                 `<div class="rs-list bk-parts">${p.parts.map(k => `<label><input type="checkbox" data-mp="${i}" data-part="${esc(k)}" checked> <span><b>${esc(ctx.part(k))}</b></span></label>`).join('')}</div></div>`;
         }).join('');
@@ -8092,7 +8094,7 @@ window.Restore = {
             // (off when these settings were read, connected since: they
             // don't know its harness yet)
             : hn.generic && meP && meP.wasOff && meP.harness_name && meP.harness !== (meP.connector || 'moonraker') ? meP.harness_name
-            : hn.generic ? T('gen.js2.harness.connector', { connector: hn.id === 'bambu' ? 'Bambu Lab' : 'Moonraker' })
+            : hn.generic ? T('gen.js2.harness.connector', { connector: { bambu: 'Bambu Lab', elegoo: 'Elegoo' }[hn.id] || 'Moonraker' })
             : hn.name ? hn.name + (hn.version ? ' ' + hn.version : '') : '';
     }
     let savedState = null;
@@ -8137,7 +8139,7 @@ window.Restore = {
             const hs = (window.PUSHRAKER_HARNESSES || []).filter(h => (h.connector || 'moonraker') === conn);
             el('nt-hn').innerHTML = opt('', T('gen.js2.harness.detect')) +
                 hs.map(h => opt(h.id, harnessLabel(h.name, (h.experimental || []).length && !(h.models || []).length, h.third_party))).join('') +
-                opt(conn, conn === 'bambu' ? T('gen.js2.harness.none.bambu') : T('gen.js2.harness.none.klipper'));
+                opt(conn, conn === 'bambu' ? T('gen.js2.harness.none.bambu') : conn === 'elegoo' ? T('gen.js2.harness.none.elegoo') : T('gen.js2.harness.none.klipper'));
             el('nt-hn').value = data._harness !== undefined ? data._harness : (me.harness || '');
         }
         dests = (data.destinations || []).map(d => Object.assign({}, d, { _orig: d._orig || Object.assign({}, d) }));
@@ -9834,7 +9836,7 @@ window.Restore = {
             // Where each printer is, for a restore to add it back
             printers.forEach((pr, n) => {
                 const id = w.ids[n], x = (window.PUSHRAKER_PRINTERS || []).find(y => y.id === id);
-                if (x) Object.assign(pr, { address: x.address || '', harness: x.harness || '', connector: x.connector || '' }, x.serial ? { serial: x.serial } : {});
+                if (x) Object.assign(pr, { address: x.address || '', harness: x.harness || '', connector: x.connector || '' }, x.serial ? { serial: x.serial } : {}, x.way ? { way: x.way } : {});
                 else if (state && state.meta && state.meta.own_ip) pr.address = state.meta.own_ip;
             });
             const data = await bkApi(bkMe(), { how: 'bundle', printers, destinations: withDests ? dests : null, pushraker: own,
@@ -10609,6 +10611,7 @@ window.Restore = {
                 c.name = name;
                 return p.connector === 'bambu'
                     ? { kind: 'bambu', name, model: p.model || '', address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || '' }
+                    : p.connector === 'elegoo' ? { kind: 'elegoo', way: p.way || '', name, model: p.model || '', address: p.address, serial: p.serial || '', access_code: c.code || '', harness: p.harness || '' }
                     : { name, model: p.model || '', address: p.address, harness: p.harness || '' };
             });
             let got = [];

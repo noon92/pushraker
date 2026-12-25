@@ -5473,6 +5473,66 @@
     }
    },
    "version": "1.0.11"
+  },
+  {
+   "commit": "12b2a6162616a7bbeb110947747ef5fa01ff3595",
+   "connector": "elegoo",
+   "description": "Elegoo Centauri Carbon and Centauri with Elegoo's own firmware: prints, why one paused or failed, temperatures, the camera, the print's picture. Experimental: not yet tested on one.",
+   "experimental": [
+    "Elegoo Centauri Carbon",
+    "Elegoo Centauri"
+   ],
+   "files": {
+    "__init__.py": "4f34ddb543db94646f83a796b643b749f73952571da57198fcf6fe597ee6bfd7",
+    "harness.json": "92d3121f03bbb4af8e94587aaf620e780cf770f1ee9e1021dafe7ae4fb7735dc"
+   },
+   "id": "elegoo_centauri",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Elegoo",
+   "match": {
+    "objects_any": [
+     "elegoo_model centauri_carbon",
+     "elegoo_model centauri"
+    ]
+   },
+   "models": [],
+   "name": "Elegoo Centauri Carbon / Centauri",
+   "rows": [
+    "warning"
+   ],
+   "size": 2211,
+   "version": "1.0.0"
+  },
+  {
+   "commit": "12b2a6162616a7bbeb110947747ef5fa01ff3595",
+   "connector": "elegoo",
+   "description": "Elegoo Centauri Carbon 2 and Centauri 2, with or without a Canvas: prints, why one paused or failed, error codes, temperatures, the camera, the print's picture. Experimental: not yet tested on one.",
+   "experimental": [
+    "Elegoo Centauri Carbon 2",
+    "Elegoo Centauri 2"
+   ],
+   "files": {
+    "__init__.py": "3c3e43d78c6210d43e272ee421b887b077696c7e6898b0688c7675b23154e83d",
+    "harness.json": "e6ececa18753322abb0580e72924138759bb1c42a7a05143762fe4054a86c4f2"
+   },
+   "id": "elegoo_centauri2",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Elegoo",
+   "match": {
+    "objects_any": [
+     "elegoo_model centauri_carbon_2",
+     "elegoo_model centauri_2"
+    ]
+   },
+   "models": [],
+   "name": "Elegoo Centauri Carbon 2 / Centauri 2",
+   "rows": [
+    "warning"
+   ],
+   "size": 2678,
+   "version": "1.0.0"
   }
  ]
 }

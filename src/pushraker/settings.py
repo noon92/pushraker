@@ -6503,7 +6503,7 @@ def _backup_read(data: Any) -> Dict[str, Any]:
                if isinstance(p.get("button_names"), dict) else {}),
             # Where the printer is (standalone adds it again from this)
             **{k: str(p[k])[:200] for k in ("address", "harness",
-                                           "connector", "serial")
+                                           "connector", "serial", "way")
                if isinstance(p.get(k), str) and p[k]}})
     dests = data.get("destinations")
     out["printers"] = printers
