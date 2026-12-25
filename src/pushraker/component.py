@@ -14778,6 +14778,8 @@ class PushNotifications:
                 await self._reload("klippy ready")
             except Exception as e:
                 logging.error("[pushraker] settings: %s", i18n.in_english(e))
+        if first_ready:
+            self._taken_back_late()
         # (its setting is read by now)
         self._macros_look()
         for obj in list(self.printer.drivers) + self.printer.extruders:
@@ -17125,8 +17127,9 @@ class PushNotifications:
             return
         await asyncio.sleep(selfupdate.AUTO_FIRST)
         # (by now the installer has written why)
-        self.update_taken_back()
-        selfupdate.forget_tried()
+        selfupdate.back_due = True
+        if self.update_taken_back() is not None:
+            selfupdate.back_said()
         while True:
             if selfupdate.auto:
                 try:
@@ -17143,15 +17146,33 @@ class PushNotifications:
                                  i18n.in_english(e))
             await asyncio.sleep(selfupdate.AUTO_EVERY)
 
-    def update_taken_back(self) -> bool:
+    def update_taken_back(self) -> Optional[bool]:
         """An update that didn't work was taken back, and the version
         before runs (selfupdate.taken_back): said once, as a Pushraker
-        error. False: nothing to say, or not by this printer."""
-        what, why = selfupdate.taken_back()
-        if not what or ERROR_ROW not in self.rows:
+        error. False: nothing to say, or not by this printer (it has
+        Pushraker errors off). None: this printer's settings aren't read
+        yet (they are at Klipper's first ready), so it can't tell: it
+        asks again then (_taken_back_late)."""
+        if not selfupdate.back_due:
             return False
+        what, why = selfupdate.taken_back()
+        if not what:
+            selfupdate.back_said()
+            return False
+        if not self._ready_once and not self.rows:
+            return None
+        if ERROR_ROW not in self.rows:
+            return False
+        selfupdate.back_said()
         self._pushraker_error(what, why, key="update")
         return True
+
+    def _taken_back_late(self) -> None:
+        """At this printer's first ready: an update that was taken back
+        and that nobody could say yet (no printer had its settings read
+        when it was time to)."""
+        if self.update_taken_back() is False and self._on_printer:
+            selfupdate.back_said()
 
     async def pushraker_update(self, info: Dict[str, Any]) -> bool:
         """Pushraker updates: a newer release than this one, not notified

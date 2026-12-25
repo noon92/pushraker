@@ -1153,13 +1153,22 @@ class Host:
         are checked even where Pushraker doesn't update itself."""
         # An update that was taken back: said soon after the start, once,
         # by the first printer (by name) that has Pushraker errors on
+        # (one whose settings aren't read yet, because it hasn't been
+        # reached, can't tell: it asks at its first ready, as long as
+        # nobody has said it)
         await asyncio.sleep(TAKEN_BACK_AFTER)
+        selfupdate.back_due = True
+        waits = False
         for p in sorted(self.printers.values(),
                         key=lambda x: x.display_name().lower()):
             comp = getattr(p, "component", None)
-            if comp is not None and comp.update_taken_back():
+            said = comp.update_taken_back() if comp is not None else False
+            if said:
                 break
-        selfupdate.forget_tried()
+            waits = waits or said is None
+        else:
+            if not waits:
+                selfupdate.back_said()
         await asyncio.sleep(selfupdate.AUTO_FIRST)
         while True:
             if selfupdate.auto:

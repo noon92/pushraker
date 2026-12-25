@@ -8,7 +8,8 @@ restarted. Moonraker sends no shutdown event for a Klipper that was shut
 down already when it started, only "server:klippy_started" with the state
 it found (its klippy_connection.py, the same from October 2021 on: a text
 then, its KlippyState since 2023). And what is kept as told is only what
-was sent: nothing that happens while Pushraker stops.
+was sent: nothing that happens while Pushraker stops, and an update that
+was taken back is said by a printer whose settings are read only later.
 On test_pushraker.py's stand-in Moonraker.
 
   python3 tests/test_shutdown_found.py [test_name ...]
@@ -146,6 +147,45 @@ async def test_end_while_stopping():
     c._low_load()
     check("...nor a shutdown", (c._klipper_told or {}).get("state")
           != "shutdown", c._klipper_told)
+
+
+async def test_taken_back_late():
+    print("An update was taken back; no printer's settings are read yet")
+    su = pn.selfupdate
+    was = (su.failed, su.back_due, su._back_said, su._installer)
+    try:
+        tp.reset_world()
+        log = []
+        server, c = printer(log, "ready", (pn.ERROR_ROW,))
+        rows, c.rows = c.rows, {}
+        su.failed, su._installer = ("9.9.0", "it didn't start"), None
+        su.back_due, su._back_said = False, False
+        check("before it is time: nothing", c.update_taken_back() is False
+              and su.taken_back()[0])
+        su.back_due = True
+        check("a printer whose settings aren't read yet can't say it, and "
+              "it isn't forgotten", c.update_taken_back() is None
+              and su.taken_back()[0] and not log, (su.taken_back(), log))
+        c.rows = rows
+        c._ready_once = True
+        c._taken_back_late()
+        await tp.came(lambda: log, 5)
+        check("...it is said at that printer's first ready",
+              len(log) == 1 and "9.9.0" in texts(log)[0]
+              and "it didn't start" in texts(log)[0], log)
+        c._taken_back_late()
+        await asyncio.sleep(.3)
+        check("...once", len(log) == 1 and not su.taken_back()[0], log)
+        # Pushraker errors turned off on the printer: not said, done with
+        su._back_said, log2 = False, []
+        server, c = printer(log2, "ready", ("complete",))
+        c._ready_once = True
+        c._taken_back_late()
+        await asyncio.sleep(.3)
+        check("a printer with Pushraker errors off: not said, and done "
+              "with", not log2 and not su.taken_back()[0], log2)
+    finally:
+        su.failed, su.back_due, su._back_said, su._installer = was
 
 
 async def main():
