@@ -123,6 +123,8 @@ _body = macros._body
 # key) and the login page
 OPEN = re.compile(r"^/(login|p/[^/]+/server/pushraker/hook)$")
 HOOK = re.compile(r"^/p/[^/]+/server/pushraker/hook$")
+# The camera bridge's page and what it shows
+LIVE = re.compile(r"^/p/[^/]+/live(\.[a-z0-9]+)?$")
 # Where to go after logging in: this host's own pages only
 # (and the Diagnostics ready link's file, opened from a phone)
 NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+(/|/live)?|"
@@ -938,7 +940,7 @@ class Host:
     # -- the web server --
 
     def app(self) -> web.Application:
-        app = web.Application(middlewares=[self._auth],
+        app = web.Application(middlewares=[self._framing, self._auth],
                               client_max_size=20 * 1024 * 1024)
         r = app.router
         r.add_get("/", self.h_index)
@@ -1112,6 +1114,32 @@ class Host:
             await p.close()
         if self.session is not None:
             await self.session.close()
+
+    @web.middleware
+    async def _framing(self, request: web.Request, handler: Any) -> Any:
+        """Every answer says that only Pushraker's own pages may show it
+        in a frame (another site's page with the settings in a frame,
+        unseen, has the user's clicks land on them), and that it is of
+        the kind it says it is. Not the camera bridge's page and video:
+        nothing to press on them, and a dashboard may show them."""
+        try:
+            resp = await handler(request)
+        except web.HTTPException as e:
+            self._framed(request, e)
+            raise
+        self._framed(request, resp)
+        return resp
+
+    @staticmethod
+    def _framed(request: web.Request, resp: Any) -> None:
+        # (a video already being sent has its headers out)
+        if getattr(resp, "prepared", False):
+            return
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        if not LIVE.match(request.path):
+            resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+            resp.headers.setdefault("Content-Security-Policy",
+                                    "frame-ancestors 'self'")
 
     @web.middleware
     async def _auth(self, request: web.Request, handler: Any) -> Any:
