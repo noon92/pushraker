@@ -22,6 +22,7 @@ import os
 import re
 import sys
 import tempfile
+import traceback
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -246,7 +247,8 @@ async def test_name_sent():
         with hostmod_patched():
             status, r = await w.post(pid, {
                 "enabled": True, "destinations": dests, "dest_channels": {
-                    "n": "a_topic", "e": "b@example.com", "t": "123456"}})
+                    "n": "a_topic", "e": "b@example.com", "t": "123456"},
+                "rows": {"complete": {"to": [d["id"] for d in dests]}}})
         check("seven destinations saved", status == 200, r)
         for name in NAMES:
             status, r = await w.post(pid, {"name": name})
@@ -255,7 +257,7 @@ async def test_name_sent():
                 continue
             sent = []
             with outbox(sent):
-                await c._send_unchecked("complete", f"✅ {name} complete",
+                await c._send("complete", f"✅ {name} complete",
                                         "Benchy")
                 for _ in range(40):
                     if len(sent) >= 7:
@@ -446,8 +448,563 @@ async def test_camera_restored():
               and not r["notes"], (now(), r))
 
 
+# ---- adding, addresses, names, plugins, destinations ---------------------
+
+async def test_added_once():
+    print("One printer, once; one name, once")
+    async with World(3) as w:
+        got = await asyncio.gather(w.add("Alpha", ready=False),
+                                   w.add("Beta", ready=False))
+        check("added in two tabs at once: one printer, the other refused",
+              len(w.host.conf["printers"]) == 1
+              and sorted(bool(e) for _p, e in got) == [False, True], got)
+        pid = next(p for p, _e in got if p)
+        name = w.host.printers[pid].display_name()
+        pid2, err = await w.add(name.upper(), 1, ready=False)
+        check("a name that's taken: refused, naming it",
+              pid2 is None and name.upper() in str(err), err)
+        pid2, err = await w.add("Gamma", 1, ready=False)
+        await w.post(pid, {"name": "Kitchen"})
+        status, r = await w.post(pid2, {"name": "kitchen"})
+        check("renamed to another's name: refused, the field named",
+              status == 400 and "kitchen" in r and (await (
+                  await w.client.get(f"/p/{pid2}/server/pushraker/config"
+                                     "?problem=1")).json())["result"][
+                      "problem"]["field"] == "name", r)
+        _p, err = await w.add("Delta", 0, ready=False)
+        check("added again: said under the name it has now",
+              "Kitchen" in str(err), err)
+        status, _r = await w.post(pid, {"name": "KITCHEN"})
+        check("its own name written another way: saved", status == 200, _r)
+        _s, b = await w.post(pid, {"how": "export", "parts": ["general"]},
+                             "backup")
+        b["printer"]["settings"]["countdown"] = 7
+        status, r = await w.post(pid2, {"how": "apply", "parts": ["general"],
+                                        "printer": b["printer"]}, "backup")
+        check("its backup restored onto another printer: that one keeps its "
+              "name", status == 200 and w.stored(pid2)["name"] == "Gamma"
+              and w.stored(pid2)["countdown"] == 7, r)
+        # Two of one name from before
+        path = w.comp(pid2).store.settings_path
+        with open(path, encoding="utf-8") as f:
+            text = f.read().replace("name: Gamma", "name: KITCHEN")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        await w.client.get(f"/p/{pid2}/server/pushraker/config")
+        status, r = await w.post(pid2, {"name": "KITCHEN", "driver_temp": 90})
+        check("two that share a name already: saved as they are",
+              status == 200 and w.stored(pid2)["driver_temp"] == 90, r)
+        status, r = await w.post(pid2, {"name": "Gamma"})
+        check("...and can be renamed", status == 200, r)
+        page = {"was": {"name": "Gamma"}, "loaded": {"name": "Gamma"}}
+        await w.post(pid2, {"name": "Shed"})
+        await w.post(pid, {"name": "Gamma"})
+        status, r = await w.post(pid2, {"name": "Gamma", "driver_temp": 91,
+                                        "page": page})
+        check("a page opened before both were renamed: its save isn't "
+              "refused for a name it didn't change", status == 200
+              and w.stored(pid2)["name"] == "Shed", r)
+        await w.off(1)
+        names = {p["id"]: p["name"] for p in (await (await w.client.get(
+            "/api/printers")).json())["printers"]}
+        check("renamed, then off when Pushraker starts: listed under its "
+              "new name", names.get(pid2) == "Shed", names)
+
+
+async def test_address_kind():
+    print("A printer's new address: another kind of printer there")
+    async with World() as w:
+        pid, _e = await w.add("Alpha", ready=False)
+        bambu = {"found": True, "protocol": "bambu", "kind": "bambu",
+                 "serial": "01P00A000000001", "url": "bambu://127.0.0.9"}
+
+        async def probe(session, address, headers=None, timeout=0):
+            return dict(bambu)
+        was = w.host.conf["printers"][0]["url"]
+
+        async def move(address="127.0.0.9"):
+            r = await w.client.post(f"/api/printers/{pid}/address",
+                                    json={"address": address})
+            return r.status, await r.json()
+        old, scan.PROBERS = scan.PROBERS, [("bambu", probe)]
+        try:
+            got = await move()
+            check("a Bambu Lab printer's, for a Klipper printer: refused, "
+                  "nothing changed", got[0] == 400 and "127.0.0.9" in
+                  got[1]["error"]["message"]
+                  and w.host.conf["printers"][0]["url"] == was, got)
+            conf = w.host.printers[pid].conf
+            conf.update(connector="bambu", username="01P00A000000002")
+            got = await move()
+            check("another Bambu Lab printer's (its serial number): refused",
+                  got[0] == 400, got)
+            real, w.host._add = w.host._add, lambda c: None
+            conf["username"] = "01p00a000000001"
+            got = await move()
+            check("its own: taken", got[0] == 200
+                  and conf["url"] == "bambu://127.0.0.9", got)
+            w.host._add = real
+        finally:
+            scan.PROBERS = old
+    async with World() as w:
+        pid, _e = await w.add("Alpha", ready=False)
+        conf = w.host.printers[pid].conf
+        conf.update(connector="bambu", username="01P00A000000002")
+        r = await w.client.post(f"/api/printers/{pid}/address",
+                                json={"address": w.address()})
+        check("a Klipper printer's, for a Bambu Lab printer: refused",
+              r.status == 400, r.status)
+
+
+def zipped(version, ext_id="mine_t"):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr(f"{ext_id}/plugin.json", json.dumps({
+            "id": ext_id, "kind": "plugin", "name": "Mine",
+            "version": version, "match": {"objects_all": ["mything"]}}))
+        z.writestr(f"{ext_id}/__init__.py", "OBJECT = 'mything'\n")
+    return base64.b64encode(b.getvalue()).decode()
+
+
+async def test_third_party_again():
+    print("A third-party plugin's next version")
+    async with World(2) as w:
+        for f in w.fakes:
+            f.objects = f.objects + ["mything"]
+        a, _e = await w.add("Alpha", 0)
+        b, _e = await w.add("Beta", 1)
+
+        def on(d):
+            x = next(x for x in d["plugins"] if x["id"] == "mine_t")
+            return x["version"], {p["id"]: p["on"] for p in x["printers"]}
+        d = await w.plugins(action="upload", name="m.zip", data=zipped("1.0"))
+        check("new: on no printer yet", on(d) == (
+            "1.0", {a: False, b: False}), (d["error"], on(d)))
+        await w.plugins(action="printers", id="mine_t", install=[a])
+        d = await w.plugins(action="upload", name="m.zip", data=zipped("1.1"))
+        check("its next version: on the printers it was on, no other",
+              on(d) == ("1.1", {a: True, b: False}), (d["error"], on(d)))
+        reg = ex.REGISTRY
+        real = reg.install_repo
+        blob = base64.b64decode(zipped("1.2"))
+        reg.install_repo = lambda url, *_a: reg.install_upload(
+            blob, "m.zip", False)
+        try:
+            d = await w.plugins(action="repo", url="https://example.com/m")
+        finally:
+            del reg.install_repo
+        assert real == reg.install_repo
+        check("...from its address the same",
+              on(d) == ("1.2", {a: True, b: False}), (d["error"], on(d)))
+        await w.plugins(action="remove", id="mine_t")
+
+
+async def test_last_destination():
+    print("The last destination removed on one printer's page")
+    async with World(3) as w:
+        a, _e = await w.add("Alpha", 0)
+        b, _e = await w.add("Beta", 1)
+        c, _e = await w.add("Gamma", 2)
+        two = [hook(), hook(id="d2", name="Two")]
+        await w.post(a, {"destinations": two, "enabled": False})
+        for p in (b, c):
+            check("(on)", (await w.post(p, {"enabled": p == b}))[0] == 200)
+        status, r = await w.post(a, {"destinations": two[:1]})
+        check("one of two: the others' notifications stay on",
+              w.stored(b)["enabled"] and not r["notes"], r["notes"])
+        status, r = await w.post(a, {"destinations": []})
+        check("the last: off where they were on, said in the console, by "
+              "name", status == 200 and not w.stored(b)["enabled"]
+              and [n for n in r["notes"] if "Beta" in n
+                   and "Gamma" not in n], r["notes"])
+        status, r = await w.post(b, {"driver_temp": 77})
+        check("...and the other printer's settings can be saved",
+              status == 200, r)
+
+
+# ---- every action, with the printer off ----------------------------------
+
+def files(w):
+    """Every settings file there is: {file: lines}, the secrets too."""
+    out = {}
+    for folder, _d, names in os.walk(w.data.name):
+        for n in names:
+            path = os.path.join(folder, n)
+            rel = os.path.relpath(path, w.data.name)
+            if n == "standalone.json":
+                with open(path, encoding="utf-8") as f:
+                    out[rel] = [f"{k}: {json.dumps(v, sort_keys=True)}"
+                                for k, v in json.load(f).items()]
+            elif n.endswith((".conf", ".secrets")):
+                with open(path, encoding="utf-8") as f:
+                    out[rel] = f.read().splitlines()
+    return out
+
+
+def changed(was, now):
+    """The settings that differ, by name, those at their default ("# x:")
+    as the ones written."""
+    out = set()
+    for rel in set(was) | set(now):
+        a, b = was.get(rel, []), now.get(rel, [])
+        for line in [x for x in a if x not in b] + [
+                x for x in b if x not in a]:
+            out.add(re.split(r"[:=]", line.lstrip("# "))[0].strip()
+                    or "(blank)")
+    return out
+
+
+async def test_everything_while_off():
+    """Every settings action there is run once with the printer off since
+    Pushraker started: only what it is about may change in the files."""
+    print("Every settings action, the printer off: nothing else changes")
+    from test_settings import everything_set
+    async with World() as w:
+        u1(w.fakes[0])
+        pid, _e = await w.add("Martha")
+        w.host.conf["plugins_off"] = {}
+        c = w.comp(pid)
+        env = c._env
+
+        async def cams():
+            e = await env()
+            e.cameras = {"case": {"snapshot": "http://127.0.0.1:9/a",
+                                  "stream": ""}}
+            return e
+        c._env = cams
+        want = everything_set()
+        for k in ("hooks", "custom_kept", "system_channels"):
+            want.pop(k)
+        with hostmod_patched():
+            status, r = await w.post(pid, dict(want, name="Martha",
+                                               time_left="blend"))
+        check("every setting set", status == 200, r)
+        await w.post(pid, {"add": "Octo"}, "hooks")
+        await w.client.get("/api/printers")
+        await w.client.get(f"/p/{pid}/")
+        parts = list(st.BACKUP_PARTS)
+        _s, whole = await w.post(pid, {"how": "export", "parts": parts},
+                                 "backup")
+        _s, dests = await w.post(pid, {"how": "export",
+                                       "destinations": True}, "backup")
+        await w.off()
+        await w.client.get("/api/printers")
+        r = await w.client.get(f"/p/{pid}/server/pushraker/config")
+        view = (await r.json())["result"]
+        check("(off, and not known)", not w.comp(pid).env.known
+              and w.comp(pid).printer.time_default == "blend")
+
+        async def run(name, may, act, back=False):
+            """act() changes no setting but `may`. back: and then all is as
+            it was before the last reset."""
+            was = files(w)
+            got = await act()
+            now = files(w)
+            hit = changed(was, now)
+            check(f"{name}: " + (", ".join(sorted(may)) or "nothing")
+                  + " changed, no more", hit <= set(may)
+                  and (not may or hit), (sorted(hit), got))
+            return got
+
+        def post(body, where="config"):
+            return lambda: w.post(pid, body, where)
+
+        def host(path, body, method="post"):
+            async def go():
+                r = await getattr(w.client, method)(path, json=body)
+                return r.status, (await r.json()).get("error")
+            return go
+        # What a page sends when nothing on it was touched
+        same = {k: v for k, v in view.items() if k != "meta"
+                and not k.startswith(("has_", "_"))}
+        same["destinations"] = [
+            {k: v for k, v in d.items() if "problem" not in k
+             and not k.startswith("has_")} for d in view["destinations"]]
+        same["time_left"] = view["time_left"] or view["meta"]["time_default"]
+        keep = dict(same)
+        await run("Save with nothing changed", [], post(keep))
+        await run("a rename", ["name", "printers"],
+                  post(dict(keep, name="Martha 2")))
+        await run("...and back", ["name", "printers"], post(keep))
+        await run("a number", ["driver_temp"], post({"driver_temp": 71}))
+        await run("...and back", ["driver_temp"],
+                  post({"driver_temp": want["driver_temp"]}))
+        await run("a topic", ["dest_channels", "topics", "topic"],
+                  post({"dest_channels": dict(
+                      view["dest_channels"], d1="other")}))
+        await run("...and back", ["dest_channels", "topics", "topic"],
+                  post({"dest_channels": view["dest_channels"]}))
+        await run("notifications off", ["enabled"], post({"enabled": False}))
+        await run("...and on", ["enabled"], post({"enabled": True}))
+        await run("an incoming webhook added", ["incoming_webhooks"],
+                  post({"add": "Two"}, "hooks"))
+        await run("...and deleted", ["incoming_webhooks"],
+                  post({"delete": "Two"}, "hooks"))
+        await run("Send Test", [], post({}, "test"))
+        await run("Export", [], post({"how": "export", "parts": parts},
+                                     "backup"))
+        await run("Restore of everything as it was", [], post(
+            {"how": "apply", "printer": whole["printer"], "parts": parts,
+             "known": dests["destinations"]}, "backup"))
+        for part in parts:
+            was = files(w)
+            await w.post(pid, {"how": "reset_now", "sections": [part]},
+                         "backup")
+            cut = changed(was, files(w))
+            # (all of it: a notification's buttons are named in another part)
+            await w.post(pid, {"how": "apply", "printer": whole["printer"],
+                               "parts": parts,
+                               "known": dests["destinations"]}, "backup")
+            # (an incoming webhook restored has a new key)
+            left = changed(was, files(w)) - {"incoming_webhooks"}
+            check(f"Reset, then Restore of {part}: back as it was",
+                  cut and not left, (sorted(cut)[:9], sorted(left)))
+        off = ["plugins_off", "plugin_links"]
+        await run("a plugin taken off", off, host("/api/plugins", {
+            "action": "printers", "id": "bmcu", "uninstall": [pid]}))
+        got = await run("...added again: refused, its hardware isn't seen",
+                        [], host("/api/plugins", {
+                            "action": "printers", "id": "bmcu",
+                            "install": [pid]}))
+        check("...and said", "not detected" in str(got[1]), got)
+        await run("a plugin's own setting", [], host("/api/plugins", {
+            "action": "auto", "id": "bmcu", "on": True}))
+        await run("a new address where nothing answers", [], host(
+            f"/api/printers/{pid}/address", {"address": "127.0.0.1:9"}))
+        for how in ("add", "remove"):
+            await run(f"macros: {how}", [], host(
+                f"/api/printers/{pid}/macros", {}, "post"
+                if how == "add" else "delete"))
+            await run(f"HelixScreen: {how}", [],
+                      post({"action": how}, "screen"))
+        await run("the language", ["language"], host(
+            "/api/language", {"language": "en"}))
+        # (another harness reconnects it: the same settings, read again)
+        await run("the harness chosen by hand", ["printers"], host(
+            f"/api/printers/{pid}/harness", {"harness": "snapmaker_u1"}))
+        await run("...Save with nothing changed", [], post(keep))
+        await run("...detected again", ["printers"], host(
+            f"/api/printers/{pid}/harness", {"harness": ""}))
+        await run("...Save with nothing changed", [], post(keep))
+        was = files(w)
+        await w.post(pid, {"destinations": [
+            d for d in same["destinations"] if d["id"] != "d2"]})
+        gone = {x for f in files(w).values() for x in f}
+        d1 = [x for f in was.values() for x in f if x.startswith("d1.")]
+        now = w.stored(pid)
+        check("a destination removed: the other one, its token and its "
+              "topic stay", len(d1) and set(d1) <= gone and [
+                  d["id"] for d in now["destinations"]] == ["d1"]
+              and now["dest_channels"] == {"d1": "mine"}
+              and now["time_left"] == "blend" and now["camera"] == "case",
+              (d1, now["dest_channels"]))
+
+
+# ---- on the pages, in a browser -------------------------------------------
+
+@contextlib.asynccontextmanager
+async def browser():
+    import shutil
+    from playwright.async_api import async_playwright
+    async with async_playwright() as p:
+        try:
+            b = await p.chromium.launch(args=["--no-sandbox"])
+        except Exception:
+            path = next(filter(None, map(shutil.which, (
+                "google-chrome", "chromium", "chromium-browser"))))
+            b = await p.chromium.launch(executable_path=path,
+                                        args=["--no-sandbox"])
+        try:
+            yield b
+        finally:
+            await b.close()
+
+
+async def opened(b):
+    """A new page; pg.seen: its script errors, and what it got no answer to."""
+    pg = await b.new_page(viewport={"width": 1280, "height": 900})
+    pg.seen = []
+    pg.on("pageerror", lambda e: pg.seen.append(str(e)))
+    pg.on("request", lambda r: pg.seen.append(r.url))
+    pg.on("requestfinished", lambda r: pg.seen.remove(r.url)
+          if r.url in pg.seen else None)
+    return pg
+
+
+async def settled(pg):
+    """The page has its settings."""
+    try:
+        await pg.wait_for_function("(document.getElementById('nt-name') || "
+                                   "{}).value", timeout=20000)
+    except Exception:
+        raise AssertionError((pg.url, pg.seen[-12:],
+                              (await pg.inner_text("body"))[:300]))
+    await pg.wait_for_timeout(1500)
+
+
+async def restore_on_page(w, pg, bundle):
+    """Restore… with this file, everything ticked; the console's text."""
+    path = os.path.join(w.data.name, "backup.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(bundle, f)
+    await pg.set_input_files("#bk-file, #hm-rs-file", path)
+    await pg.wait_for_selector("#bk-modal.open", timeout=20000)
+    await pg.wait_for_function(
+        "!document.getElementById('bk-yes').disabled", timeout=10000)
+    await pg.click("#bk-yes")
+
+
+async def console(pg):
+    await pg.wait_for_function(
+        "(() => { const c = document.getElementById('pr-run-close');"
+        " return c && document.getElementById('pr-run').classList"
+        ".contains('open') && !c.disabled; })()", timeout=60000)
+    return await pg.inner_text("#pr-console")
+
+
+async def test_on_the_page():
+    print("On the pages, in a browser")
+    try:
+        import playwright  # noqa: F401
+    except ImportError:
+        print("Playwright isn't installed: skipped")
+        return
+    async with browser() as b, World(2) as w:
+        for f in w.fakes:
+            u1(f)
+        a, _e = await w.add("Martha #1", 0)
+        z, _e = await w.add("R&D's <b>", 1)
+        w.host.conf["plugins_off"] = {}
+        w.host.conf["agreed"] = "2026-12-25 00:00:00"
+        w.host.save()
+        await w.post(a, {"time_left": "blend", "driver_temp": 77})
+        await w.plugins(action="link", id="bmcu", printer=a,
+                        url="http://10.0.0.4/bmcu")
+        each = [(await w.post(p, {"how": "export", "parts": list(
+            st.BACKUP_PARTS)}, "backup"))[1]["printer"] for p in (a, z)]
+        _s, r = await w.post(a, {
+            "how": "bundle", "printers": each, "destinations": [],
+            "pushraker": {"plugins": {"harnesses": [], "plugins": [{
+                "id": "bmcu", "name": "BMCU-Klipper", "kind": "plugin",
+                "third_party": False, "uploaded": False, "held": False,
+                "version": "", "source": "", "build": "", "auto": None,
+                "options": {}, "on": ["Martha #1", "R&D's <b>"],
+                "known": ["Martha #1", "R&D's <b>"]}]}}}, "backup")
+        bundle = r["backup"]
+        pg = await opened(b)
+
+        def url(path):
+            return str(w.client.make_url(path))
+
+        async def rename(name):
+            """Typed on the page, and Save & Apply; the console's text."""
+            await pg.evaluate("""name => {
+                const n = document.getElementById('nt-name');
+                n.value = name;
+                n.dispatchEvent(new Event('input', {bubbles: true})); }""",
+                              name)
+            bad = await pg.evaluate("document.getElementById('nt-name')"
+                                    ".classList.contains('nt-live-bad')")
+            await pg.evaluate("document.getElementById('pr-save').click()")
+            return bad, await console(pg)
+        # (once while it's on: a page's first save writes where each
+        # notification goes, and this browser's address)
+        await pg.goto(url(f"/p/{a}/"))
+        await settled(pg)
+        await rename("Martha 1")
+        await w.off(0)
+        await pg.goto(url(f"/p/{a}/"))
+        await settled(pg)
+        text = await pg.inner_text("body")
+        check("names as they were typed, on the page", "Martha 1" in text
+              and "R&D's <b>" in text, text[:300])
+        # Save & Apply on the page of a printer that's off
+        was = files(w)
+        bad, said = await rename("Martha's / #1")
+        hit = changed(was, files(w))
+        check("off, renamed on its page: only its name changes in the files",
+              not bad and w.stored(a)["name"] == "Martha's / #1"
+              and hit <= {"name", "printers", "browser_timezone",
+                          "public_port", "address",
+                          # (rows not shown for a U1, shown while it isn't
+                          # known: written for the first time)
+                          "chamber_fault", "chamber_reached",
+                          "chamber_waiting", "driver_hot"}, (sorted(hit), [
+                              x for f, v in files(w).items() for x in v
+                              if x not in was.get(f, [])][:12], said))
+        await w.post(a, {"name": "Martha #1"})
+        await pg.goto(url("/"))
+        await pg.goto(url(f"/p/{a}/#backup"))
+        await settled(pg)
+        await restore_on_page(w, pg, bundle)
+        said = await console(pg)
+        check("Restore, one printer off: its plugin and the plugin's "
+              "address stay", "bmcu" not in (w.host.conf.get(
+                  "plugins_off") or {}).get(a, []) and w.stored(a)[
+                      "plugin_links"] == {"bmcu": "http://10.0.0.4/bmcu"},
+              (w.host.conf.get("plugins_off"), said))
+        # On neither here, both on in the backup
+        w.host.conf["plugins_off"] = {a: ["bmcu"], z: ["bmcu"]}
+        await pg.goto(url("/"))
+        await pg.goto(url(f"/p/{a}/#backup"))
+        await settled(pg)
+        await restore_on_page(w, pg, bundle)
+        said = await console(pg)
+        check("...added to the one that's on; the console names the one it "
+              "couldn't be added to", w.host.conf["plugins_off"]
+              == {a: ["bmcu"]} and "not added to Martha #1," in said,
+              (w.host.conf["plugins_off"], said))
+        errors = [x for x in pg.seen if not x.startswith("http")]
+        check("no script error", not errors, errors)
+        await pg.close()
+
+    # Two of one name in the backup, restored before the first printer
+    async with browser() as b, World(2) as w:
+        a, _e = await w.add("Alpha", 0)
+        z, _e = await w.add("Beta", 1)
+        await w.post(a, {"driver_temp": 71})
+        await w.post(z, {"driver_temp": 72})
+        each = [(await w.post(p, {"how": "export", "parts": list(
+            st.BACKUP_PARTS)}, "backup"))[1]["printer"] for p in (a, z)]
+        for x, n in zip(each, (0, 1)):
+            x["name"] = x["settings"]["name"] = "Twin"
+            x["address"] = w.address(n)
+        _s, r = await w.post(a, {"how": "bundle", "printers": each,
+                                 "destinations": [], "pushraker": {}},
+                             "backup")
+        bundle = r["backup"]
+        for p in (a, z):
+            await w.client.delete(f"/api/printers/{p}")
+        w.host.conf["agreed"] = "2026-12-25 00:00:00"
+        pg = await opened(b)
+        await pg.goto(str(w.client.make_url("/")))
+        await pg.wait_for_timeout(1500)
+        await restore_on_page(w, pg, bundle)
+        for _ in range(60):
+            # (onboarding's questions: No to each)
+            await pg.wait_for_timeout(500)
+            await pg.evaluate("""() => document.querySelectorAll(
+                '.pr-modal.open button, .hm-modal.open button').forEach(b => {
+                if (/skip/i.test(b.textContent) && !b.disabled) b.click(); })
+            """)
+            if "/p/" in pg.url and await pg.evaluate(
+                    "(() => { const c = document.getElementById("
+                    "'pr-run-close'); return !!c && !c.disabled &&"
+                    " document.getElementById('pr-run').classList"
+                    ".contains('open'); })()"):
+                break
+        got = {w.stored(p)["name"]: w.stored(p)["driver_temp"]
+               for p in w.host.printers}
+        check("two of one name in the backup: both added, each with its own "
+              "settings", got == {"Twin": 71, "Twin 2": 72},
+              (got, pg.url, await pg.inner_text("body")))
+        await pg.close()
+
+
 TESTS = [test_name_kept, test_name_sent, test_name_added, test_time_left,
-         test_camera_restored]
+         test_camera_restored, test_added_once, test_address_kind,
+         test_third_party_again, test_last_destination,
+         test_everything_while_off, test_on_the_page]
 
 if __name__ == "__main__":
     if TestClient is None:
@@ -457,8 +1014,12 @@ if __name__ == "__main__":
     for t in TESTS:
         if only and not any(x in t.__name__ for x in only):
             continue
-        r = t()
-        if asyncio.iscoroutine(r):
-            asyncio.run(r)
+        try:
+            r = t()
+            if asyncio.iscoroutine(r):
+                asyncio.run(r)
+        except Exception as e:
+            traceback.print_exc()
+            check(f"{t.__name__} runs to its end", False, repr(e))
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

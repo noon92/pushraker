@@ -11412,6 +11412,11 @@ msgctxt "srv.host.ts.no_answer"
 msgid "no answer"
 msgstr ""
 
+#. Standalone, a line of Save & Apply's console: the last destination was removed, so notifications were turned off on the other printers. {printers} is their names.
+msgctxt "srv.host.dests.none_left"
+msgid "{printers}: notifications disabled, no destinations left"
+msgstr ""
+
 #. Standalone, a printer's General tab, red text: at its new address is a different printer (another make, or another serial number). {address} is an IP address. Printers is the page's tab.
 msgctxt "srv.host.printer.address.other"
 msgid "Another printer is at {address}: add it under Printers"
