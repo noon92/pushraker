@@ -186,6 +186,9 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.reason_detail` |  | `filament_sensor` | In: `paused`. |
 | `event.reason_source` |  | `runout_sensor` | In: `paused`. |
 | `event.recovered` |  | `no` | In: `resumed`. |
+| `event.repeat.last` |  |  | In: `error`, `paused`, `shutdown`. |
+| `event.repeat.number` |  |  | In: `error`, `paused`, `shutdown`. |
+| `event.repeat.waiting` | duration |  | In: `error`, `paused`, `shutdown`. |
 | `event.seconds` |  | `30` | In: `dryer_lost`, `mmu_change`. |
 | `event.security` |  | `no` | In: `pushraker_update`. |
 | `event.size_mb` | number | `48` | In: `pushraker_diagnostics`. |

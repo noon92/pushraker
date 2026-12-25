@@ -430,6 +430,34 @@ Some of them, the TMC2240 and the TMC5160, report their temperature.
   under **At most one every** in the notification's editor. "Restored"
   is sent only after a "lost" that was sent.
 
+### Repeat until dealt with
+
+**Print paused**, **Error** and **Klipper shutdown** are about a printer
+that waits for somebody. In the editor of each of them, **Repeat until
+dealt with** sends the notification again every 5, 10, 15 or 30 minutes or
+every hour. It is off unless you turn it on.
+
+- Each repeat has a new picture and says how long the printer has waited,
+  for example "⏳ Paused for 25m."
+- The repeats of **Print paused**, and of an **Error** that paused the
+  print, end when the print resumes, ends or is cancelled. An **Error**
+  that ended the print is repeated until the printer no longer shows it,
+  for example because the next print starts. **Klipper shutdown** is
+  repeated until Klipper runs again.
+- An error that neither paused nor ended a print is repeated only if the
+  printer says when the error is over. Bambu Lab printers and MMUs
+  (multi-material units) with their plugin installed do.
+- After 12 repeats Pushraker stops, and the last one says that it is the
+  last.
+- A pause and the error behind it are repeated as one.
+- If **At most one every** is a longer time, the repeats keep to that
+  time. A repeat never keeps a new pause or error from being sent.
+- If Pushraker restarts while the printer waits, the repeats go on with
+  the time and the count they had. Repeats that were missed aren't sent
+  later.
+- A template can use `event.repeat.number`, `event.repeat.waiting` and
+  `event.repeat.last`. If it does, the line about the time isn't added.
+
 ## Pushraker
 
 These notifications are about Pushraker itself. The first four are

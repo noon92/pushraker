@@ -4,7 +4,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
 """Pauses: the clock time of the ones written into the file ("First planned
-pause: ~14:45").
+pause: ~14:45"), and Print paused, Error and Klipper shutdown repeated until
+dealt with.
 
   python3 tests/test_pauses.py
 """
@@ -332,7 +333,383 @@ async def test_bambu():
     await c.close()
 
 
+# ---- repeated until dealt with --------------------------------------------
+
+SHORT = 1000.       # 5 minutes: 0.3 s
+
+
+def quick(c, **templates):
+    c.settings = dict(c.settings or pn.cfgmod.defaults("U1"))
+    c.settings["templates"] = templates
+    c._remind_every = lambda key: pn.PushNotifications._remind_every(
+        c, key) / SHORT
+    return c
+
+
+def service(rows=("paused", "error", "resumed", "shutdown"), values=None):
+    tp.reset_world()
+    log = []
+    ntfy = tp.FakeService(log, "ntfy")
+    server, c = tp.make(values or {}, {
+        r: [("ntfy", ntfy, False)] for r in rows})
+    return server, c, log, ntfy
+
+
+async def printing(server, name="Repeat.gcode"):
+    with open(os.path.join(tp.GCODES, name), "w") as f:
+        f.write("G1 X1\n" * 100)
+    await tp.start_job(server, name)
+
+
+async def pause(server, name="Repeat.gcode", **kw):
+    await event(server, JobEvent.PAUSED, "paused", name, **kw)
+
+
+async def test_repeat():
+    print("Print paused, repeated until dealt with")
+    server, c, log, _n = service()
+    quick(c)
+    await printing(server)
+    await pause(server)
+    await asyncio.sleep(1.)
+    check("off unless chosen: once", len(log) == 1, len(log))
+    # Turned on while it waits: from then on
+    quick(c, paused={"remind": 5})
+    n = [0]
+    real = c._fetch_snapshot
+
+    async def snap(*a, **k):
+        n[0] += 1
+        return await real(*a, **k)
+    c._fetch_snapshot = snap
+    await asyncio.sleep(1.1)
+    more = log[1:]
+    check("turned on while it waits: from then on, every 5 minutes",
+          2 <= len(more) <= 4 and all(e["title"] == log[0]["title"]
+                                      for e in more), len(more))
+    check("...with how long it has waited", all(re.search(
+        r"\n⏳ Paused for \d+m\.$", e["body"]) for e in more), more)
+    check("...and a new picture each", n[0] == len(more)
+          and all(e["attach"] for e in more), (n[0], len(more)))
+    await event(server, JobEvent.RESUMED, "printing", "Repeat.gcode")
+    await asyncio.sleep(.1)
+    had = len(log)
+    await asyncio.sleep(.8)
+    check("resumed: no more", len(log) == had and "resumed" in
+          log[-1]["title"] and c._remind is None, log[had - 1:])
+    await pause(server)
+    await asyncio.sleep(.5)
+    await event(server, JobEvent.CANCELLED, "cancelled", "Repeat.gcode")
+    had = len(log)
+    await asyncio.sleep(.8)
+    check("cancelled: no more", len(log) == had, log[had:])
+    await c.close()
+
+
+async def test_missed_end():
+    print("It ended without a word (a restart of Klipper, a lost connection)")
+    server, c, log, _n = service()
+    quick(c, paused={"remind": 5})
+    await printing(server)
+    await pause(server)
+    await asyncio.sleep(.2)
+    tp.STATE["print_stats"] = {"state": "standby", "filename": ""}
+    await asyncio.sleep(.8)
+    check("asked before each: not paused, not sent", len(log) == 1
+          and c._remind is None, log[1:])
+    await printing(server)
+    await pause(server)
+    await asyncio.sleep(.2)
+    server.klippy_state = "disconnected"
+    real, pn.compat.klippy_state = pn.compat.klippy_state, \
+        lambda s: "disconnected"
+    try:
+        had = len(log)
+        await asyncio.sleep(.8)
+        check("the printer can't be reached: waits", len(log) == had
+              and c._remind is not None, log[had:])
+    finally:
+        pn.compat.klippy_state = real
+    await asyncio.sleep(.4)
+    check("...and goes on when it can, one at a time", len(log) in (
+        had + 1, had + 2), len(log) - had)
+    await c.close()
+
+
+async def test_most():
+    print("The last one")
+    was, pn.REMIND_MOST = pn.REMIND_MOST, 3
+    try:
+        server, c, log, _n = service()
+        quick(c, paused={"remind": 5})
+        await printing(server)
+        await pause(server)
+        await asyncio.sleep(2.2)
+        check("stops, and says so", len(log) == 4 and log[-1]["body"]
+              .endswith("This is the last reminder.")
+              and "last reminder" not in log[-2]["body"], [
+                  e["body"][-40:] for e in log])
+        await c.close()
+    finally:
+        pn.REMIND_MOST = was
+
+
+async def test_one_series():
+    print("Never two for one pause")
+    server, c, log, _n = service()
+    quick(c, paused={"remind": 5}, error={"remind": 5})
+    await printing(server)
+    await pause(server)
+    await asyncio.sleep(.1)
+    since = c._remind["since"]
+    await c._send("error", "⚠️ U1 Error: AFC", "Lane 1", event={
+        "kind": "AFC", "mmu": "afc", "message": "Lane 1"})
+    check("its error comes later: that one goes on", c._remind["key"]
+          == "error" and c._remind["since"] == since, c._remind)
+    del log[:]
+    await asyncio.sleep(1.)
+    check("...alone", 1 <= len(log) <= 3 and all(
+        "Error" in e["title"] for e in log), log)
+    await c.close()
+    server, c, log, _n = service()
+    quick(c, paused={"remind": 5})
+    await printing(server)
+    await pause(server)
+    await asyncio.sleep(.1)
+    await c._send("error", "⚠️ U1 Error: AFC", "Lane 1", event={
+        "kind": "AFC", "mmu": "afc", "message": "Lane 1"})
+    check("only Print paused is repeated: it still is",
+          c._remind["key"] == "paused", c._remind)
+    await c.close()
+    # The fault first, then the pause it causes
+    server, c, log, _n = service()
+    quick(c, error={"remind": 5})
+    await printing(server)
+    c.printer.fault_there = lambda fault, status: True
+    await c._send("error", "⚠️ U1 Error: fault", "HMS", event={
+        "kind": "fault", "fault": {"code": "HMS_1"}})
+    await pause(server)
+    await asyncio.sleep(.1)
+    check("only Error is, and the pause comes after it: it still is",
+          c._remind["key"] == "error", c._remind)
+    await c.close()
+
+
+async def test_limit():
+    print("With At most one every")
+    server, c, log, _n = service()
+    quick(c, paused={"remind": 5, "limit": 10})
+    await printing(server)
+    await pause(server)
+    await asyncio.sleep(1.5)
+    check("no closer together than that", 2 <= len(log) <= 3 and all(
+        b["t"] - a["t"] > .5 for a, b in zip(log, log[1:])),
+        [e["t"] for e in log])
+    c._last_sent["paused"] -= 601
+    had = len(log)
+    await event(server, JobEvent.RESUMED, "printing", "Repeat.gcode")
+    await pause(server)
+    await asyncio.sleep(.2)
+    check("a repeat never uses it up: the next pause is told",
+          [e["title"] for e in log[had:]].count(log[0]["title"]) == 1,
+          log[had:])
+    await c.close()
+
+
+async def test_template():
+    print("Its template")
+    server, c, log, _n = service()
+    quick(c, paused={"remind": 5, "title": "x", "contents":
+                     "{% if event.repeat %}{{ event.repeat.number }}, "
+                     "{{ event.repeat.waiting }}{% else %}first{% endif %}"})
+    await printing(server)
+    await pause(server)
+    await asyncio.sleep(.8)
+    check("event.repeat: as it says, nothing added", log[0]["body"]
+          == "first" and log[1]["body"] == "1, 0m", [
+              e["body"] for e in log])
+    await c.close()
+    server, c, log, _n = service()
+    quick(c, paused={"remind": 5, "contents": "{% set send = false %}"})
+    await printing(server)
+    await pause(server)
+    await asyncio.sleep(.8)
+    check("send = false: never", not log and c._remind is None, log)
+    await c.close()
+
+
+async def test_errors():
+    print("Error and Klipper shutdown")
+    server, c, log, _n = service()
+    quick(c, error={"remind": 5}, shutdown={"remind": 5})
+    await printing(server)
+    ex = {"id": 1, "index": 0, "code": 2, "level": 2, "message": "clog"}
+    await pause(server, exception=ex)
+    await asyncio.sleep(.8)
+    check("one that paused the print: as a pause", len(log) >= 2 and all(
+        "Error" in e["title"] for e in log) and "⏳ Paused for" in
+        log[-1]["body"], log)
+    await event(server, JobEvent.RESUMED, "printing", "Repeat.gcode")
+    await asyncio.sleep(.1)
+    del log[:]
+    await event(server, JobEvent.ERROR, "error", "Repeat.gcode",
+                message="Move out of range", exception=None)
+    await asyncio.sleep(.8)
+    check("one that ended it: while the printer shows it", len(log) >= 2
+          and "⏳ Not dealt with for" in log[-1]["body"], log)
+    tp.STATE["print_stats"]["state"] = "standby"
+    await asyncio.sleep(.4)
+    had = len(log)
+    await asyncio.sleep(.6)
+    check("...cleared: no more", len(log) == had and c._remind is None)
+    # A fault while nothing waits: as long as the printer reports it
+    there = [True]
+    c.printer.fault_there = lambda fault, status: there[0]
+    await c._send("error", "⚠️ U1 Error: fault", "HMS", event={
+        "kind": "fault", "fault": {"code": "HMS_1"}})
+    await asyncio.sleep(.8)
+    more = len(log) - had
+    there[0] = False
+    await asyncio.sleep(.4)
+    had = len(log)
+    await asyncio.sleep(.6)
+    check("a fault: until the printer no longer reports it", more >= 2
+          and len(log) == had, (more, len(log) - had))
+    await c._send("error", "⚠️ U1 Error: fault", "HMS", event={
+        "kind": "fault", "fault": {"code": "HMS_1"}})
+    check("...one it doesn't tell about: once", c._remind is None)
+    real = pn.compat.klippy_state
+    pn.compat.klippy_state = lambda s: "shutdown"
+    try:
+        await c._send("shutdown", "🛑", "Lost communication", event={
+            "kind": "shutdown"})
+        had = len(log)
+        await asyncio.sleep(.8)
+        check("Klipper shutdown", len(log) > had and "⏳ Shut down for" in
+              log[-1]["body"], log[had:])
+        pn.compat.klippy_state = lambda s: "ready"
+        await asyncio.sleep(.2)
+    finally:
+        pn.compat.klippy_state = real
+    check("...until it runs again", c._remind is None)
+    await c.close()
+
+
+def test_bambu_fault():
+    print("Bambu Lab: whether a fault is still there")
+    from pushraker import extensions
+    bambu = extensions.REGISTRY.module("bambu")
+    bp = sys.modules[bambu.__name__ + ".protocol"]
+    p = sys.modules[bambu.__name__ + ".printer"].BambuPrinter([])
+    status = {"bambu": {"hms": [{"attr": 0x03000100, "code": 0x00010007}],
+                        "print_error": 0x0300400C}}
+    codes = bp.hms_code(0x03000100, 0x00010007), bp.error_code(0x0300400C)
+    check("an HMS code, a print error: while the printer lists them", [
+        p.fault_there({"code": x}, s) for s in (status, {"bambu": {}})
+        for x in codes] == [True, True, False, False])
+
+
+async def test_restart():
+    print("Pushraker restarted meanwhile")
+    server, c, log, ntfy = service()
+    quick(c, paused={"remind": 5})
+    await printing(server)
+    tp.STATE["virtual_sdcard"] = {"file_position": 4000}
+    await pause(server)
+    await asyncio.sleep(.5)
+    path, n = c._low_path, len(log)
+    await c.close()
+    with open(path) as f:
+        kept = json.load(f)
+
+    async def again(change=None, wait=1.):
+        kept2 = json.loads(json.dumps(kept))
+        # (it was down for an hour)
+        for k in ("since", "last"):
+            kept2["remind"][k] -= 3600
+        server, c = tp.make({}, {"paused": [("ntfy", ntfy, False)]})
+        with open(path, "w") as f:
+            json.dump(kept2, f)
+        quick(c, paused={"remind": 5})
+        c.remind_restore()
+        del log[:]
+        tp.STATE["print_stats"] = dict(tp.STATE["print_stats"],
+                                       state="paused")
+        tp.STATE["virtual_sdcard"] = {"file_position": 4000}
+        if change:
+            change()
+        await asyncio.sleep(.2)
+        early = len(log)
+        await server.handlers["server:klippy_ready"]()
+        await asyncio.sleep(wait)
+        out = early, list(log), c._remind
+        await c.close()
+        return out
+    early, got, chain = await again()
+    check("waits until the printer is known", early == 0)
+    check("goes on, one at a time", 1 <= len(got) <= 4 and all(
+        b["t"] - a["t"] > .2 for a, b in zip(got, got[1:])),
+        [e["t"] for e in got])
+    check("...with the whole time it has waited, and its count",
+          "Paused for 1h 00m." in got[0]["body"] and chain["n"] > n - 1,
+          got[0]["body"])
+
+    def elsewhere():
+        tp.STATE["virtual_sdcard"] = {"file_position": 9000}
+    _e, got, chain = await again(elsewhere)
+    check("another pause since: not this one's", not got and chain is None,
+          got)
+
+    def resumed():
+        tp.STATE["print_stats"]["state"] = "printing"
+    _e, got, chain = await again(resumed)
+    check("resumed since: nothing", not got and chain is None, got)
+    with open(path) as f:
+        check("...and forgotten", "remind" not in json.load(f))
+
+
+async def test_late():
+    print("Dealt with while it was being sent")
+    server, c, log, ntfy = service()
+    quick(c, paused={"remind": 5})
+    await printing(server)
+    await pause(server)
+    await asyncio.sleep(.15)
+    was, pn.SEND_RETRY_DELAYS = pn.SEND_RETRY_DELAYS, (.4, .4)
+    try:
+        ntfy.fail = 1
+        await asyncio.sleep(.35)
+        failed = [e for e in log if not e["ok"]]
+        await event(server, JobEvent.RESUMED, "printing", "Repeat.gcode")
+        await asyncio.sleep(.8)
+        check("a retry: not sent after Print resumed", len(failed) == 1
+              and [e["title"] for e in log if e["ok"]][1:]
+              == ["▶️ U1 resumed"], [(e["title"], e["ok"]) for e in log])
+    finally:
+        pn.SEND_RETRY_DELAYS = was
+    await c.close()
+
+
+def test_settings():
+    print("Its setting")
+    st = pn.cfgmod
+    s = st.defaults("U1")
+    v = st.validate({"templates": {"paused": {"remind": 15},
+                                   "complete": {"remind": 15}}}, s, None)
+    lines = st.section_lines(v)
+    check("kept for the ones it is for only", v["templates"] == {
+        "paused": {"remind": 15}}, v["templates"])
+    check("in pushraker.conf", "paused_remind: 15\n" in lines)
+    check("off by default", st.template_default("error")["remind"] == 0)
+    try:
+        st.validate({"templates": {"paused": {"remind": 7}}}, s, None)
+        check("a time that isn't a choice is refused", False)
+    except st.ConfigError:
+        check("a time that isn't a choice is refused", True)
+
+
 async def main():
+    pn.REMIND_POLL, pn.REMIND_RESTART = .03, .2
     pn.PAUSE_SNAPSHOT_DELAY = pn.PAUSE_CONSOLE_WAIT = 0.
     only = sys.argv[1:]
     for name, t in [(k, v) for k, v in globals().items()

@@ -531,6 +531,13 @@ class Printer:
         sensors, the console)."""
         return None
 
+    def fault_there(self, fault: Dict[str, Any],
+                    status: Dict[str, Dict[str, Any]]) -> bool:
+        """Whether the printer still reports this fault (event.fault: its
+        code, message...): it is repeated until it doesn't, where the user
+        chose that. False where the printer doesn't say."""
+        return False
+
     def left_seconds(self, method: str, ctx: Dict[str, Any]) -> Optional[float]:
         """Seconds left by one of this printer's own time_methods. `ctx`:
         estimated (the slicer's seconds), print_duration, progress (file

@@ -357,6 +357,17 @@ ERROR_PAGE: "contextvars.ContextVar[Optional[Tuple[str, str]]]" = \
 # buttons) where its template set one ({% set button3 = "mmu" %})
 NOTE_BUTTONS: "contextvars.ContextVar[Optional[Tuple[str, List[Any]]]]" = \
     contextvars.ContextVar("pushraker_note_buttons", default=None)
+# While a notification is repeated (_remind_run): what it is about; one that
+# was dealt with before it could be sent isn't sent any more
+REMINDER: "contextvars.ContextVar[Optional[Dict[str, Any]]]" = \
+    contextvars.ContextVar("pushraker_reminder", default=None)
+# ...how often that is looked at, and how many times it is repeated at most
+REMIND_POLL = 5.
+REMIND_MOST = 12
+# After a restart of Pushraker, the next one not sooner than this
+REMIND_RESTART = 60.
+# ...and forgotten when the printer couldn't be asked for this long
+REMIND_LOST = 24 * 3600.
 # Chamber temperature, whatever heats the chamber: a print job "waits" when,
 # before its first layer, there is a chamber target and the chamber is below
 # it. Targets come from any heater_generic (DragonBreath, Panda Breath,
@@ -1017,8 +1028,12 @@ CUSTOM_SAMPLES: Dict[str, Dict[str, Any]] = {
 # job.pause in the preview: a pause planned in the file
 SAMPLE_PAUSE = {"planned": True, "number": 1, "layer": 42,
                 "kind": "filament change", "message": "Change to red"}
+SAMPLE_PAUSE_LEFT = 2 * 3600.     # ...and until the one in job.pauses.next
+# ...and event.repeat, in one repeated until dealt with
+SAMPLE_REPEAT = {"number": 2, "waiting": tp.Duration(20 * 60), "last": False}
 SAMPLE_EXTRA: Dict[str, Dict[str, Any]] = {
-    "paused": {"planned": True, "pause": {
+    "error": {"repeat": SAMPLE_REPEAT}, "shutdown": {"repeat": SAMPLE_REPEAT},
+    "paused": {"repeat": SAMPLE_REPEAT, "planned": True, "pause": {
         "number": 1, "layer": 42, "kind": "filament change",
         "message": "Insert the magnets"}},
     "complete": {"object": {"name": "3DBenchy #3", "number": 3,
@@ -1173,6 +1188,7 @@ CAUSE_KEYS = {
     "connection refused": "srv.cmp.cause.refused",
     "could not connect": "srv.cmp.cause.unreachable",
     "failed": "srv.cmp.cause.failed", "too old": "srv.cmp.cause.old",
+    "dealt with": "srv.cmp.cause.dealt_with",
     "see the log": "srv.cmp.cause.log"}
 
 
@@ -1895,6 +1911,7 @@ class PushNotifications:
             # A diagnostics download from before a restart: kept for the
             # rest of its 24 hours (older ones deleted)
             self._diag_find()
+        self.remind_restore()
         if self._guard is not None:
             self._spawn(self._steady())
         if self._on_printer:
@@ -2157,6 +2174,10 @@ class PushNotifications:
         self._custom_state: Dict[str, bool] = {}
         # job.pause: the pause now (planned in the file or not)
         self._pause_now: Optional[Dict[str, Any]] = None
+        # What waits for a person and is repeated until dealt with
+        # (_remind_begin), and as kept for a restart of Pushraker
+        self._remind: Optional[Dict[str, Any]] = None
+        self._remind_kept: Optional[Dict[str, Any]] = None
         self._pause_at: Any = None      # the file position it paused at
         # The last of the file's pauses it came to, by index (-1: none yet)
         self._pause_last = -1
@@ -8451,6 +8472,7 @@ class PushNotifications:
         sets: Optional[Dict[str, str]] = None,
         append: str = "",
         skip: Optional["Destination"] = None,
+        again: bool = False,
     ) -> bool:
         """Send one notification to each of its destinations; images are
         optional and never block it.
@@ -8461,6 +8483,8 @@ class PushNotifications:
         the order they happened, so one that is retrying or delayed is not
         overtaken (e.g. resumed arriving before paused). `camera_wait`
         gives the camera that long to come up (e.g. right after boot).
+        `again`: repeated until dealt with (_remind_run), which keeps to "at
+        most one every" itself and never uses it up for the next one.
         """
         if getattr(self, "_closed", False):
             # (a printer removed, or Pushraker stopping: nothing more)
@@ -8475,6 +8499,8 @@ class PushNotifications:
         if row is None:
             return False
         key = key or rid
+        if not again:
+            self._remind_begin(key, title, body, filename, event)
         # "At most one every N minutes" (the notification's limit): one
         # within it is dropped, not delayed
         try:
@@ -8482,7 +8508,7 @@ class PushNotifications:
         except (TypeError, ValueError):
             limit = 0
         rate_before: Optional[Tuple[str, Optional[float]]] = None
-        if limit:
+        if limit and not again:
             last = self._last_sent.get(key)
             if last is not None and time.time() - last < limit * 60:
                 logging.info("[pushraker] %s: not sent, sent %d s ago "
@@ -8555,6 +8581,8 @@ class PushNotifications:
                             self._last_sent.pop(rate_before[0], None)
                         else:
                             self._last_sent[rate_before[0]] = rate_before[1]
+                    if not again:
+                        self._remind_unwanted(key)
                     self._drop_picture(snapshot if snapshot_ready else None)
                     return False
             # The image a template set (a spool picture only where the
@@ -8635,6 +8663,223 @@ class PushNotifications:
             for t in tickets:
                 await t.gate.done(t.ticket)
         return all(results)
+
+    # ---- repeated until dealt with ---------------------------------------
+    # One at a time for a printer: a pause and the fault behind it, or two
+    # notifications about one pause, are never two series.
+
+    def _remind_every(self, key: str) -> float:
+        """Seconds between the notification's repeats, 0: not repeated.
+        "At most one every" holds for them too."""
+        if key not in self.rows:
+            return 0.
+        t = self._template(key)
+        every = cfgmod.clean_remind(t.get("remind")) or 0
+        return 60. * max(every, cfgmod.clean_limit(t.get("limit")) or 0) \
+            if every else 0.
+
+    def _remind_begin(self, key: str, title: str, body: Text, filename: str,
+                      event: Optional[Dict[str, Any]]) -> None:
+        """A notification about something that waits for a person: repeated
+        from now on, if it is set to (it can be turned on meanwhile)."""
+        if key not in cfgmod.REMIND_KEYS:
+            return
+        event = dict(event or {})
+        about = self._remind_about(key, event)
+        if not about:
+            return
+        now = time.monotonic()
+        since, n, was = now, 0, self._remind
+        ago = event.get("ended_ago")
+        if isinstance(ago, (int, float)):
+            since -= float(ago)
+        if was is not None:
+            # One that isn't repeated never ends one that is (an error, then
+            # the pause it causes): that ends by itself
+            if self._remind_every(was["key"]) and not self._remind_every(key):
+                return
+            if was["about"] == about == "pause":
+                since, n = was["since"], was["n"]   # told of twice
+        self._remind_go({
+            "key": key, "about": about, "since": since, "last": now, "n": n,
+            "title": title, "body": built(body), "filename": filename,
+            "event": event, "every": self._remind_every(key),
+            "file": str(self._status["print_stats"].get("filename") or ""),
+            "place": None, "seen": now})
+
+    def _remind_go(self, c: Dict[str, Any]) -> None:
+        c.setdefault("due", c["last"] + c["every"])
+        self._remind = c
+        self._remind_keep()
+        self._spawn(self._remind_run(c))
+
+    def _remind_about(self, key: str, event: Dict[str, Any]) -> str:
+        """What has to be over before the notification is dealt with:
+        "pause", "error" (the print failed), "shutdown", "fault" (one the
+        printer still reports); "" when that couldn't be told."""
+        if key == "shutdown":
+            return "shutdown"
+        kind = event.get("kind")
+        if key == "paused" or kind == "paused":
+            return "pause"
+        if kind == "error" and not event.get("mmu"):
+            return "error"
+        state = self._ps_state()
+        if state == "paused" or self._remind is not None and \
+                self._remind["about"] == "pause":
+            return "pause"
+        if state == "error":
+            return "error"
+        return "fault" if self._fault_there(event) else ""
+
+    def _fault_there(self, event: Dict[str, Any]) -> bool:
+        """The printer (or its MMU) still reports this fault."""
+        if event.get("mmu"):
+            return any(name == event["mmu"] and str(err.get("message") or "")
+                       == event.get("message")
+                       for name, err in self._mmu_errors())
+        try:
+            return bool(self.printer.fault_there(
+                event.get("fault") or {}, self._status))
+        except Exception:
+            return False
+
+    def _remind_on(self, c: Dict[str, Any], got: Dict[str, Any],
+                   asked: bool = True) -> Optional[bool]:
+        """Whether it still waits, by the printer's status; None when that
+        can't be told now (it can't be reached, or was only just)."""
+        ps = got.get("print_stats") or {}
+        place = [(got.get("virtual_sdcard") or {}).get("file_position"),
+                 (ps.get("info") or {}).get("current_layer")]
+        state = compat.klippy_state(self.server)
+        if state not in ("ready", "shutdown", ""):
+            return None
+        if c["about"] == "shutdown":
+            return state == "shutdown" if state else None
+        if state == "shutdown":
+            return False                    # (which has its own)
+        if not ps.get("state") or not self.printer.objects:
+            return None
+        if c["about"] == "fault":
+            return self._fault_there(c["event"])
+        # (the same pause: the print is where it was)
+        if c["place"] is None and asked:
+            c["place"] = place
+            self._remind_keep()
+        return ps["state"] == {"pause": "paused"}.get(
+            c["about"], c["about"]) and c["place"] in (None, place) and \
+            str(ps.get("filename") or "") == c["file"]
+
+    async def _remind_run(self, c: Dict[str, Any]) -> None:
+        while self._remind is c:
+            await asyncio.sleep(REMIND_POLL)
+            if self._remind is not c:
+                return
+            now = time.monotonic()
+            on = self._remind_on(c, self._status, False)
+            if on is False or on and (c["place"] is None or
+                                      c["every"] and now >= c["due"]):
+                # (asked, before anything is sent or given up)
+                on = self._remind_on(c, await self._query({
+                    "print_stats": ["state", "filename", "info"],
+                    "virtual_sdcard": ["file_position"]}))
+                if self._remind is not c:
+                    return
+            if on is None and now - c["seen"] < REMIND_LOST:
+                continue
+            if not on:
+                self._remind_over()
+                return
+            c["seen"] = now
+            every = self._remind_every(c["key"])
+            if every != c["every"]:
+                # Set (or turned on) meanwhile: from now on
+                c["due"] = now + every if not c["every"] else max(
+                    c["last"] + every, now + REMIND_RESTART)
+                c["every"] = every
+                self._remind_keep()
+            if not every or now < c["due"]:
+                continue
+            c["n"] += 1
+            c["last"], c["due"] = now, now + every
+            # (kept first: a restart while it is sent doesn't send it twice)
+            self._remind_keep()
+            REMINDER.set(c)
+            event = dict(c["event"], repeat={
+                "number": c["n"], "last": c["n"] >= REMIND_MOST,
+                "waiting": tp.Duration(now - c["since"])})
+            await self._send(
+                c["key"], c["title"], c["body"], filename=c["filename"],
+                event=event, append=self._remind_line(c, event), again=True)
+            if self._remind is c and c["n"] >= REMIND_MOST:
+                self._remind_over()
+            elif time.monotonic() > c["due"]:
+                # (it took that long: no internet)
+                c["due"] = time.monotonic() + every
+
+    def _remind_line(self, c: Dict[str, Any], event: Dict[str, Any]) -> str:
+        """How long it has waited, under the text (unless that says it, by
+        event.repeat), and that this was the last one."""
+        t = self._template(c["key"])
+        if any(root == "event" and path[:1] == ["repeat"]
+               for f in ("title", "contents")
+               for root, path in jj.chains(str(t.get(f) or ""))):
+            return ""
+        line = i18n.t({"pause": "srv.cmp.remind.paused",
+                       "shutdown": "srv.cmp.remind.shutdown"}.get(
+                           c["about"], "srv.cmp.remind.error"),
+                      time=format_duration(event["repeat"]["waiting"]))
+        return line + (" " + i18n.t("srv.cmp.remind.last")
+                       if event["repeat"]["last"] else "")
+
+    def _remind_unwanted(self, key: str) -> None:
+        """Its template didn't want it sent: nothing to repeat."""
+        if self._remind is not None and self._remind["key"] == key and \
+                not self._remind["n"]:
+            self._remind_over()
+
+    def _remind_over(self) -> None:
+        self._remind = None
+        self._remind_keep()
+
+    def _remind_keep(self) -> None:
+        """For a restart of Pushraker, only while it is repeated."""
+        c, kept = self._remind, None
+        if c is not None and c["every"]:
+            wall = time.time() - time.monotonic()
+            kept = dict(c, since=c["since"] + wall, last=c["last"] + wall)
+            try:
+                kept = json.loads(json.dumps(kept))
+            except (TypeError, ValueError):
+                kept = None
+        if kept or self._remind_kept:
+            self._low_load()
+            self._remind_kept = kept
+            self._low_save()
+
+    def remind_restore(self) -> None:
+        """What was repeated when Pushraker stopped: carried on with, if it
+        still waits, and never several at once."""
+        self._low_load()
+        kept, wall = self._remind_kept, time.time() - time.monotonic()
+        if kept is None or self._remind is not None:
+            return
+        try:
+            now = time.monotonic()
+            c = {k: kept[k] for k in (
+                "key", "about", "n", "title", "body", "filename", "event",
+                "every", "file", "place")}
+            c.update(since=min(now, float(kept["since"]) - wall),
+                     last=min(now, float(kept["last"]) - wall), seen=now)
+            c["due"] = max(c["last"] + float(c["every"]),
+                           now + REMIND_RESTART)
+            if c["key"] not in cfgmod.REMIND_KEYS or \
+                    now - c["last"] > REMIND_LOST:
+                raise ValueError("too old")
+        except (KeyError, TypeError, ValueError):
+            self._remind_over()
+            return
+        self._remind_go(c)
 
     @staticmethod
     def _picked(dests: List[Destination],
@@ -9344,6 +9589,13 @@ class PushNotifications:
                 await asyncio.sleep(SEND_RETRY_DELAYS[attempt - 1])
             await t.gate.acquire(t.ticket)
             try:
+                about = REMINDER.get()
+                if about is not None and about is not self._remind:
+                    self._skip(what, "dealt with meanwhile")
+                    log.append([time.time(), "Not sent: dealt with "
+                                "meanwhile"])
+                    result.update(cause="dealt with")
+                    return False
                 if self._expired(rid, t):
                     self._skip(what, "too old (sent more than %d min after "
                                "it happened)" % (STATUS_EXPIRY // 60))
@@ -9733,6 +9985,9 @@ class PushNotifications:
         ps = new_stats
         filename = ps.get("filename") or ""
         ex = self._live_fault(ps)
+        if job_event in (JobEvent.STARTED, JobEvent.RESUMED) or \
+                job_event.finished:
+            self._remind_over()
         if job_event == JobEvent.STARTED:
             self._stale_fault = None
             self._job_gen += 1
@@ -14295,6 +14550,8 @@ class PushNotifications:
                 self._low_sent = {str(k): float(v) for k, v in
                                   (data.get("low_sent") or {}).items()}
                 self._boot_seen = str(data.get("boot") or "")
+                if isinstance(data.get("remind"), dict):
+                    self._remind_kept = data["remind"]
                 th = data.get("thread")
                 if self._thread is None and isinstance(th, dict) and \
                         th.get("id") and "file" in th:
@@ -14312,6 +14569,8 @@ class PushNotifications:
                 state["thread"] = self._thread
             if self._boot_seen:
                 state["boot"] = self._boot_seen
+            if self._remind_kept:
+                state["remind"] = self._remind_kept
             with open(tmp, "w") as f:
                 json.dump(state, f)
             os.replace(tmp, self._low_path)
@@ -15614,6 +15873,9 @@ class PushNotifications:
         except (TypeError, ValueError):
             limit = 0
         last = self._last_sent.get(rid)
+        if rid in self.rows and args and args[0]:
+            title, body = args[0][0][:2]
+            self._remind_begin(rid, title, body, "", kw.get("event"))
         if limit:
             if last is not None and time.time() - last < limit * 60:
                 logging.info("[pushraker] %s: not sent, sent %d s ago "
@@ -15628,6 +15890,8 @@ class PushNotifications:
         finally:
             # (given back only when nothing was to be sent; one
             # destination of two failing still counts as sent)
+            if self._parts_none:
+                self._remind_unwanted(rid)
             if limit and not sent and self._parts_none:
                 if last is None:
                     self._last_sent.pop(rid, None)
