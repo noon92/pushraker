@@ -84,16 +84,17 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
             progress(int(pct), stage)  # type: ignore[call-arg]
     say(2)
     before = list(client.recent)
-    msgs: List[Dict[str, Any]] = []
+    msgs = type(client.recent)(5000)
     original = client._message
 
-    def listen(topic: str, body: Any) -> None:
-        if len(msgs) < 5000:
+    def listen(topic: str, body: Any, size: int = 0) -> None:
+        if isinstance(body, dict):
+            clean, much = msgs.short(ap.secrets_out(body), size)
             # (the topic's end only: before it is the device's number)
             msgs.append({"t": round(time.time(), 3),
-                         "report": "/".join(topic.split("/")[7:]),
-                         "msg": ap.secrets_out(body)})
-        original(topic, body)
+                         "report": "/".join(topic.split("/")[7:])[:100],
+                         "msg": clean}, much)
+        original(topic, body, size)
     client._message = listen
     try:
         for kind in ("info", "multiColorBox", "peripherie"):
@@ -144,7 +145,7 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
     data: Dict[str, Any] = {
         "pushraker.json": extra, "state.json": state,
         "info.json": ap.secrets_out(about)}
-    lines = {"recent.jsonl": before, "mqtt.jsonl": msgs}
+    lines = {"recent.jsonl": before, "mqtt.jsonl": list(msgs)}
     texts = {
         "README.txt": __doc__.split("\n", 2)[2].strip() + "\n\n"
         + (("Notes:\n" + "\n".join(notes) + "\n") if notes else "")

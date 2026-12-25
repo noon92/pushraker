@@ -81,7 +81,10 @@ You don't need a password or a code. Next,
 - **The model preview,** as the printer's picture of the file.
 - **Camera pictures on the Kobra 4 and Kobra X,** with the
   [FFmpeg plugin](../plugins.md#ffmpeg). The Kobra X turns its camera
-  light on when a program opens the camera.
+  light on when a program opens the camera. The camera shows its picture
+  to one program at a time. While you watch it in Anycubic Slicer Next, a
+  notification can arrive without a picture, or your view in the slicer
+  can stop.
 
 ## What doesn't work
 

@@ -21,14 +21,15 @@ import secrets
 import socket
 import struct
 import threading
-import time
 import urllib.parse
 from typing import Any, Iterator, List, Optional, Tuple
 
 from .protocol import CAMERA_PORT
 from .words import T, words
 
+# For the whole of each step, whatever the other side sends meanwhile
 TIMEOUT = 15.
+HEAD_MAX = 64               # an FLV file's first bytes: 9
 TAG_MAX = 4 * 1024 * 1024
 RTP = 1200                  # the most video in one packet
 
@@ -40,6 +41,11 @@ class CameraOff(RuntimeError):
 def off() -> str:
     return T("anycubic.camera.off", "the camera is off: it runs while "
              "Anycubic's slicer shows it")
+
+
+def taken() -> str:
+    return T("anycubic.camera.taken", "no picture from the camera: another "
+             "program, such as Anycubic's slicer, may be showing it")
 
 
 def no_ffmpeg() -> str:
@@ -62,7 +68,10 @@ def _tags(r: Any) -> Iterator[Tuple[int, bytes]]:
     head = _exactly(r, 9)
     if head[:3] != b"FLV":
         raise ValueError("not FLV")
-    _exactly(r, max(0, int.from_bytes(head[5:9], "big") - 9) + 4)
+    size = int.from_bytes(head[5:9], "big")
+    if size > HEAD_MAX:
+        raise ValueError("not FLV")
+    _exactly(r, max(0, size - 9) + 4)
     while True:
         t = _exactly(r, 11)
         size = int.from_bytes(t[1:4], "big")
@@ -103,8 +112,9 @@ class _Rtsp:
     read by `tags` once the visitor asks for it."""
 
     def __init__(self, tags: Iterator[Tuple[int, bytes]],
-                 size: int, sets: List[bytes]) -> None:
+                 size: int, sets: List[bytes], none: str) -> None:
         self.tags, self.size, self.sets = tags, size, sets
+        self.none = none        # (why there is no picture)
         self.failed: Optional[Exception] = None
         self.path = "/" + secrets.token_hex(12)
         self.door = socket.create_server(("127.0.0.1", 0), backlog=1)
@@ -127,7 +137,7 @@ class _Rtsp:
                     if self._visit(s):
                         return
         except EOFError:
-            self.failed = CameraOff(off())
+            self.failed = CameraOff(self.none)
         except (OSError, ValueError, IndexError, struct.error,
                 http.client.HTTPException) as e:
             self.failed = self.failed or e
@@ -213,6 +223,14 @@ class _Rtsp:
         s.sendall(out)
 
 
+def _hang_up(line: socket.socket) -> None:
+    """Ends a connection that another thread may be reading from."""
+    try:
+        line.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+
+
 def snapshot(host: str, reported: str) -> bytes:
     """A JPEG (blocking). `reported`: the stream's address as the printer
     gives it; only its port and path are used, at the printer's own
@@ -227,16 +245,24 @@ def snapshot(host: str, reported: str) -> bytes:
         port, path = at.port or CAMERA_PORT, at.path or "/flv"
     except ValueError:
         port, path = CAMERA_PORT, "/flv"
+    # (one that sends to whoever asks: to one at a time, link)
+    none = taken() if "/live/" in path else off()
     c = http.client.HTTPConnection(host, port, timeout=TIMEOUT)
     door: Optional[_Rtsp] = None
+    line: Optional[socket.socket] = None
+    late: Optional[threading.Timer] = None
     try:
         try:
+            c.connect()
+            line = c.sock       # (http.client lets go of it on its own)
+            late = threading.Timer(TIMEOUT, _hang_up, (line,))
+            late.daemon = True
+            late.start()
             c.request("GET", urllib.parse.quote(path))
             r = c.getresponse()
             if r.status != 200:
-                raise CameraOff(off())
+                raise CameraOff(none)
             tags = _tags(r)
-            until = time.monotonic() + TIMEOUT
             for _ms, body in tags:
                 if body[0] & 0xF != 7:
                     raise RuntimeError(T(
@@ -245,17 +271,19 @@ def snapshot(host: str, reported: str) -> bytes:
                 if body[1] == 0:
                     size, sets = _config(body[5:])
                     break
-                if time.monotonic() > until:
-                    raise CameraOff(off())
             else:
-                raise CameraOff(off())
-        except (EOFError, socket.timeout, ConnectionError):
-            raise CameraOff(off()) from None
+                raise CameraOff(none)
+        except (EOFError, OSError, http.client.IncompleteRead,
+                http.client.RemoteDisconnected):
+            raise CameraOff(none) from None
         except (ValueError, IndexError, http.client.HTTPException):
             raise RuntimeError(T("anycubic.camera.strange",
                                  "the camera's answer couldn't be read")
                                ) from None
-        door = _Rtsp(tags, size, sets)
+        finally:
+            if late is not None:
+                late.cancel()
+        door = _Rtsp(tags, size, sets, none)
         try:
             return ff.snapshot(door.url, TIMEOUT)
         except Exception as e:
@@ -265,4 +293,6 @@ def snapshot(host: str, reported: str) -> bytes:
     finally:
         if door is not None:
             door.close()
+        if line is not None:
+            _hang_up(line)      # (what still reads from it ends)
         c.close()

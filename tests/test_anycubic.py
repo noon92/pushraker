@@ -730,8 +730,8 @@ async def test_camera(tmp):
                 return
             ff.PROGRAM = shutil.which("ffmpeg")
             pic, why = await loop.run_in_executor(None, shot)
-            check("a camera that isn't running: said", pic is None
-                  and "camera is off" in why, why)
+            check("no picture from a camera that sends to one program: "
+                  "said", pic is None and "another program" in why, why)
             w.k.camera = video
             pic, why = await loop.run_in_executor(None, shot)
             from PIL import Image
@@ -751,6 +751,111 @@ async def test_camera(tmp):
     s1 = printers.detect(["anycubic", "anycubic_model kobra_s1"], False)
     check("a Kobra S1's camera, which has to be started first: not offered",
           not s1.cameras())
+
+
+async def test_endless_camera(tmp):
+    print("a camera that never ends, or lies about its size")
+    import socket
+    import threading
+    from pushraker import extensions as ex
+    ff, video = ex.REGISTRY.module("ffmpeg"), flv(tmp)
+    was = ff.PROGRAM, ff.program, camera.TIMEOUT
+    head = b"FLV\1\1\0\0\0\x09\0\0\0\0"
+    script = b"\x12\0\0\5" + b"\0" * 7 + b"hello" + b"\0\0\0\x10"
+    sent = [0]
+
+    def serve(first, again, pause):
+        """(port, stop): sends `first`, then `again` for ever."""
+        door = socket.create_server(("127.0.0.1", 0))
+        over = threading.Event()
+
+        def run():
+            s, _ = door.accept()
+            with s:
+                s.recv(4000)
+                try:
+                    s.sendall(b"HTTP/1.1 200 OK\r\n\r\n" + first)
+                    while not over.is_set():
+                        s.sendall(again)
+                        sent[0] += len(again)
+                        time.sleep(pause)
+                except OSError:
+                    pass
+        threading.Thread(target=run, daemon=True).start()
+        return door.getsockname()[1], lambda: (over.set(), door.close())
+    names = "pushraker-anycubic-camera"
+    try:
+        camera.TIMEOUT = 1.5
+        ff.program = lambda: "/bin/true"
+        cases = [("a first part of 1 GB", b"FLV\1\1" + (2 ** 30).to_bytes(
+                      4, "big"), b"x" * 65536, 0.),
+                 ("no video among what it sends", head, script, .01),
+                 ("a byte now and then", b"", b"F", .3)]
+        for name, first, again, pause in cases:
+            port, stop = serve(first, again, pause)
+            sent[0], began = 0, time.monotonic()
+            why = ""
+            loop = asyncio.get_event_loop()
+            try:
+                await asyncio.wait_for(loop.run_in_executor(
+                    None, camera.snapshot, "127.0.0.1",
+                    f"http://x:{port}/flv"), 6)
+            except asyncio.TimeoutError:
+                why = ""
+            except RuntimeError as e:
+                why = str(e)
+            took = time.monotonic() - began
+            stop()
+            check(f"{name}: given up in time, with a reason",
+                  why and took < 3 and sent[0] < 30e6, (why, took, sent))
+        if video:
+            # Its settings come, and then nothing but script
+            ff.program, ff.PROGRAM = was[1], shutil.which("ffmpeg")
+            size = int.from_bytes(video[14:17], "big")
+            at = 13 + 11 + size + 4         # (past the first script tag)
+            size = int.from_bytes(video[at + 1:at + 4], "big")
+            port, stop = serve(video[:at + 11 + size + 4], script, .01)
+            loop = asyncio.get_event_loop()
+            try:
+                await loop.run_in_executor(
+                    None, camera.snapshot, "127.0.0.1",
+                    f"http://x:{port}/flv")
+                why = ""
+            except RuntimeError as e:
+                why = str(e)
+            gone = await until(lambda: not any(
+                t.name == names for t in threading.enumerate()), 4)
+            stop()
+            check("no picture after its settings: a reason, and nothing "
+                  "goes on reading", why and gone, (why, gone))
+    finally:
+        ff.PROGRAM, ff.program, camera.TIMEOUT = was
+
+
+async def test_memory(tmp):
+    print("a flood from the printer's address")
+    import tracemalloc
+    c = cm.AnycubicClient("127.0.0.1")
+    topic = "a/b/v1/printer/public/20025/x/info/report"
+
+    def one(i, n):
+        d = {"type": "info", "action": "report", "state": "done", "data": {
+            "state": "free", "version": "1", "more": list(range(n)),
+            "temp": {f"curr_a{i}x{j}_temp": 1 for j in range(200)}}}
+        c._message(topic, d, len(json.dumps(d)))
+    tracemalloc.start()
+    for i in range(60):
+        one(i, 130000)          # (0.9 MB each)
+    for i in range(600):
+        one(i, 7000)            # (just short enough to be kept)
+    held = tracemalloc.get_traced_memory()[0]
+    tracemalloc.stop()
+    check("600 long messages: little of them is held", held < 30e6, held)
+    check("...no more temperatures than a printer can have",
+          len(c.temps) <= 40, len(c.temps))
+    c._message(topic, {"type": "print", "state": "x", "data": {}}, 60)
+    check("...and the last message is there",
+          list(c.recent)[-1]["msg"]["type"] == "print")
 
 
 async def test_diagnostics(tmp):
