@@ -144,7 +144,8 @@ def run_page_tests():
           all(tabs) and not missing, missing or tabs)
     contents = guide.split("\n## In this guide\n\n")[1].split("\n\n")[0]
     heads = [h for h in re.findall(r"^## (.+)$", guide, re.M)
-             if h not in ("Setup", "Other pages")]
+             if h not in ("In this guide", "Standalone (off the printer)",
+                          "Sections on other pages")]
     links = set(re.findall(r"\]\(#([\w-]+)\)", contents))
     missing = [h for h in heads if not anchors("## " + h) & links]
     check("the guide's contents line has every section after it",

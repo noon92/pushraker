@@ -203,9 +203,8 @@ If the printer has nothing for the value (`mmu` on a printer without an
 MMU, for example), or no custom button has that name, the line changes
 nothing.
 
-Telegram, Discord, Gotify, Slack, Matrix, Signal, Mattermost,
-Rocket.Chat and Pushbullet show the buttons as links in the text, and
-Pushover shows only the first one. A webhook's fields follow the
+Telegram, Discord, Gotify, Slack, Matrix and Signal show the buttons as
+links in the text, and Pushover shows only the first one. A webhook's fields follow the
 drop-downs, but not a button set by a template.
 
 ## Filters
@@ -318,6 +317,29 @@ job.layer % 5 == 0
 extruders.current.filament.material == "TPU"
 "Probe" in event.message
 ```
+
+### Examples to load
+
+**Load example**, beside **➕ Add custom notification**, opens the editor
+with a ready-made notification. Nothing is saved until you press **Save**
+in the editor and then **Save & Apply**. The first line of its
+**Contents** is a comment that says what to change. An example that needs
+a sensor the printer doesn't have is greyed out.
+
+Each example also shows one way to write a condition:
+
+| Example | What it shows |
+|---|---|
+| Layer 120 is done | A condition checked at each layer change. `event.previous_layer <= 120 and event.layer > 120` is true at the change from layer 120 to the next one |
+| Every 50 layers | `%` gives what is left after a division. `event.layer % 50 == 0` is true at layers 50, 100, 150 and so on. **Send** is each time |
+| 30 minutes left | Times are in seconds, so `30 * 60` is 30 minutes. `not job.time.estimated < 30 * 60` leaves out prints shorter than that. **Send** is once per print job, because the time left can go up again |
+| The print has been paused for 20 minutes | `for 20 minutes` waits until the condition has been true for that long: [Something that lasts](#something-that-lasts-for-3-minutes) |
+| The chamber has been above 60° for 3 minutes | A value of the printer's own, `printer["…"].temperature`. The example has the name of your printer's chamber sensor in it |
+| The bed is still hot 30 minutes after the print | Brackets make `for 30 minutes` count for two conditions together. In **Contents**, an `if` adds a line only when the bed's heater is on |
+| A print with ASA started | `"ASA" in job.filaments.materials` looks for a word in a list: the materials that the print uses |
+| A print longer than 10 hours started | `job.time.estimated` is the slicer's estimate, in seconds. If the file has no estimate, nothing is sent |
+| The print finished during the night | **When** is true at the end of every print, and the template decides: `{% set send = false %}` stops the notification between 7:00 and 23:00 |
+| The nozzle is 10° below its target during a print | Two values compared with each other. `job.layer >= 1` leaves out the heating before the print, and `for 1 minute` leaves out a toolhead that is still heating after a tool change |
 
 ### Sending a custom notification from G-code
 

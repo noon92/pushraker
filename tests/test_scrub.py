@@ -187,9 +187,6 @@ def run_names_tests():
           out.count("<") == 0, out)
     # A channel as the service names it
     for kind, typed, line, private in (
-            ("rocketchat", "#levi-printers",
-             "Rocket.Chat answered: error-not-allowed in levi-printers",
-             "levi-printers"),
             ("homeassistant", "notify.mobile_app_danas_iphone",
              "Home Assistant: no service mobile_app_danas_iphone",
              "danas_iphone"),

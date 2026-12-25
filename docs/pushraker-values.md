@@ -30,7 +30,7 @@ templates written with them, but aren't offered any more.
 | `job.file` | File name, no folder or extension |
 | `job.progress` | 0–100 |
 | `job.layer` `job.layers` | Current layer, total layers |
-| `job.state` | `standby`, `printing`, `paused`, `complete`, `cancelled`, `error` |
+| `job.state` | `standby`, `printing`, `paused`, `complete`, `cancelled`, `error`: always there, so `complete` until the next print or a restart |
 | `job.plate` | Plate type it was sliced for |
 | `job.time.remaining` | Time left, by the [selected method](guide.md#time-left-and-eta) |
 | `job.time.remaining.blend` … | Time left by one method |

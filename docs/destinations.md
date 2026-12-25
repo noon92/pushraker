@@ -12,9 +12,8 @@ page explains how destinations work and how to set up each type.
 [Discord](#discord) · [Email](#email) ·
 [Home Assistant](#home-assistant) · [ntfy](#ntfy) ·
 [Telegram](#telegram) · [Webhook](#webhook) · [Bark](#bark) ·
-[Gotify](#gotify) · [Matrix](#matrix) · [Mattermost](#mattermost) ·
-[Pushbullet](#pushbullet) · [Pushover](#pushover) ·
-[Rocket.Chat](#rocketchat) · [Signal](#signal) · [Slack](#slack) ·
+[Gotify](#gotify) · [Matrix](#matrix) · [Pushover](#pushover) ·
+[Signal](#signal) · [Slack](#slack) ·
 [Other](#other-apprise-address) ·
 [Priority](#priority) · [Do not disturb](#do-not-disturb) ·
 [Status card](#status-card) · [Keeping it safe](#keeping-it-safe)
@@ -71,9 +70,8 @@ errors everywhere and progress reports to one quiet place.
 - **Channel** is where one printer's notifications arrive on a
   destination, so that each printer can have its own. For ntfy it is the
   topic, and for email it is the recipients; both are required. Slack,
-  Matrix, Signal, Mattermost, Rocket.Chat and Home Assistant need one too;
-  each one's section below says what to enter. For
-  Telegram it is another chat, and for Discord direct messages another
+  Matrix, Signal and Home Assistant need one too; each one's section
+  below says what to enter. For Telegram it is another chat, and for Discord direct messages another
   user; both are optional. The channel is set in the same two tables.
 - **System notifications** are Pushraker's own: its errors, its updates and
   newly detected hardware. They belong to no printer, and have a line of
@@ -99,10 +97,7 @@ errors everywhere and progress reports to one quiet place.
 | [Bark](#bark) | An iPhone with the Bark app. Bark shows text only, no pictures from a printer | You |
 | [Gotify](#gotify) | A Gotify server of your own. Gotify shows text only, no pictures | Only you |
 | [Matrix](#matrix) | A Matrix account for Pushraker, on a public or a self-hosted server | Everyone in the room, and whoever runs the server |
-| [Mattermost](#mattermost) | A Mattermost server, and a bot account on it | Everyone in the channel |
-| [Pushbullet](#pushbullet) | A Pushbullet account. A free one sends up to 500 notifications a month | You |
 | [Pushover](#pushover) | A Pushover account and its app (a one-time purchase after a 30-day trial) | Only you |
-| [Rocket.Chat](#rocketchat) | A Rocket.Chat server, and an account on it | Everyone in the channel, or one person |
 | [Signal](#signal) | A small self-hosted server, signal-cli-rest-api, linked to a Signal account | The recipients you enter |
 | [Slack](#slack) | A Slack workspace (the free plan is enough) and an app that you create in it | Everyone in the channel |
 
@@ -498,44 +493,6 @@ apps don't alert you about by default.
 message in the room, copy its link (it starts with `https://matrix.to/`)
 and enter the link in **Room**.
 
-## Mattermost
-
-[Mattermost ↗](https://mattermost.com) is a messaging server for groups,
-similar to Slack. Its Team Edition is free and self-hosted. Pushraker
-posts through a bot account, which an administrator of the server creates.
-
-1. In Mattermost, open **System Console > Integrations > Bot Accounts** and
-   set **Enable Bot Account Creation** to **true**.
-2. In the main menu, open **Integrations > Bot Accounts** and press **Add
-   Bot Account**. Mattermost shows the bot's token once.
-3. Add the bot to your team, and then to the channel.
-4. In Pushraker, add a destination, set its **Type** to **Mattermost**,
-   and fill in **Server URL** and **Bot token**.
-5. In Mattermost, click the channel's name and choose **View Info**. Enter
-   the ID shown there in the printer's **Channel ID** in the
-   **Destinations** table. Press **Send Test**.
-
-Notifications with high priority are marked Important, and those with max
-priority Urgent, on servers that have message priority. **Mention
-(optional)** adds a username, `here`, `channel` or `all` to both.
-
-**To keep a printer's notifications in one thread,** choose **Copy Link**
-in a message's menu and enter the link in **Channel ID**.
-
-## Pushbullet
-
-[Pushbullet ↗](https://www.pushbullet.com) shows notifications on a phone
-and in a web browser. A free account can send 500 notifications a month;
-after that, Pushbullet refuses them until the next month. Several printers
-with progress notifications can reach that limit.
-
-1. On Pushbullet's website, open **Settings > Account** and press **Create
-   Access Token**.
-2. In Pushraker, add a destination, set its **Type** to **Pushbullet** and
-   paste the token into **Access token**. Press **Send Test**.
-
-Pushbullet has no priorities.
-
 ## Pushover
 
 [Pushover ↗](https://pushover.net) is a commercial push notification
@@ -547,30 +504,6 @@ Enter your **User key**, which is shown on your Pushover dashboard, and
 an **Application API token**, which you get by creating an application
 on pushover.net. To send to one device only, enter its name in
 **Device (optional)**.
-
-## Rocket.Chat
-
-[Rocket.Chat ↗](https://rocket.chat) is a messaging server for groups,
-similar to Slack. It is free when self-hosted, within limits that a home
-doesn't reach.
-
-1. In Rocket.Chat, sign in as the account that will send the
-   notifications. Use a second account for this, because Rocket.Chat
-   doesn't alert you about your own messages.
-2. Open the account's profile and choose **Personal Access Tokens**. Tick
-   **Ignore Two Factor Authentication**, enter a name and press **Add**.
-   Rocket.Chat shows the token and the user ID once.
-3. In Pushraker, add a destination, set its **Type** to **Rocket.Chat**,
-   and fill in **Server URL**, **User ID** and **Personal access token**.
-4. Enter the printer's **Channel** in the **Destinations** table:
-   `#printer` for a channel (the account must be a member of it), or
-   `@name` for a direct message. Press **Send Test**.
-
-**Mention (optional)** adds a username, `here` or `all` to notifications
-with high or max priority.
-
-**To keep a printer's notifications in one thread,** copy the link of a
-message in the channel and enter the link in **Channel**.
 
 ## Signal
 
@@ -662,8 +595,9 @@ Slack only alerts you about replies in threads that you follow.
 
 [Apprise ↗](https://github.com/caronc/apprise) is the open-source software
 Pushraker sends notifications with. Apprise can reach well over 100
-services, among them Microsoft Teams, Google Chat, Zulip and WhatsApp. With
-the type **Other (Apprise address)**, Pushraker can send to any of them.
+services, among them Google Chat, Mattermost, Microsoft Teams,
+Rocket.Chat, WhatsApp and Zulip. With the type **Other (Apprise
+address)**, Pushraker can send to any of them.
 Some of these services cost money or need a company's account.
 
 1. Find your service in
@@ -710,9 +644,9 @@ alerts you. Each destination treats priorities in its own way:
 - **Matrix, Home Assistant and Bark** deliver Min and Low silently too.
   Home Assistant and Bark on an iPhone deliver High and Max as
   time-sensitive notifications.
-- **Slack, Mattermost and Rocket.Chat** mention whoever is set in
-  **Mention (optional)** with High and Max.
-- **Signal and Pushbullet** have no priorities.
+- **Slack** mentions whoever is set in **Mention (optional)** with High
+  and Max.
+- **Signal** has no priorities.
 
 ## Do not disturb
 

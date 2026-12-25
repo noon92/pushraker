@@ -2943,6 +2943,11 @@ msgctxt "custom.js1.add"
 msgid "➕ Add custom notification"
 msgstr ""
 
+#. Custom notifications: a drop-down beside ➕ Add custom notification: opens the editor with a ready-made notification to change.
+msgctxt "custom.js1.example"
+msgid "Load example"
+msgstr ""
+
 #. Custom notifications: button under the list: adds notifications from a file.
 msgctxt "custom.js1.import"
 msgid "Import…"
@@ -16707,11 +16712,6 @@ msgctxt "srv.svc.why.device"
 msgid "device key not known"
 msgstr ""
 
-#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Pushbullet's free accounts have a monthly limit.
-msgctxt "srv.svc.why.quota"
-msgid "the month's limit is used up"
-msgstr ""
-
 #. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
 msgctxt "srv.svc.why.busy"
 msgid "the service asked to wait"
@@ -16803,16 +16803,6 @@ msgid "Matrix room must look like #printer:example.com or !id:example.com, or be
 msgstr ""
 
 #. In red, when a destination's setting is wrong.
-msgctxt "srv.svc.bad.channel.mattermost"
-msgid "Mattermost channel ID is 26 letters and digits, or a link to a message"
-msgstr ""
-
-#. In red, when a destination's setting is wrong.
-msgctxt "srv.svc.bad.channel.rocketchat"
-msgid "Rocket.Chat channel must look like #printer or @name, or be a link to a message"
-msgstr ""
-
-#. In red, when a destination's setting is wrong.
 msgctxt "srv.svc.bad.channel.signal"
 msgid "Signal recipients must be numbers such as +15551234567, usernames or group IDs, {max} at most, separated by commas"
 msgstr ""
@@ -16847,16 +16837,6 @@ msgctxt "srv.svc.chan.signal"
 msgid "Recipients"
 msgstr ""
 
-#. The Channel column of the Destinations table: what goes in the box.
-msgctxt "srv.svc.chan.mattermost"
-msgid "Channel ID"
-msgstr ""
-
-#. The Channel column of the Destinations table: what goes in the box.
-msgctxt "srv.svc.chan.rocketchat"
-msgid "Channel"
-msgstr ""
-
 #. The Channel column of the Destinations table: what goes in the box. Home Assistant's own term.
 msgctxt "srv.svc.chan.homeassistant"
 msgid "Notify action"
@@ -16875,16 +16855,6 @@ msgstr ""
 #. The ? in the Channel column of the Destinations table.
 msgctxt "srv.svc.chan.signal.tip"
 msgid "Numbers with the country code, usernames or group IDs, separated by commas."
-msgstr ""
-
-#. The ? in the Channel column of the Destinations table. The words are Mattermost's.
-msgctxt "srv.svc.chan.mattermost.tip"
-msgid "The ID in the channel's View Info. Or a link to a message: notifications go in its thread."
-msgstr ""
-
-#. The ? in the Channel column of the Destinations table.
-msgctxt "srv.svc.chan.rocketchat.tip"
-msgid "#channel, or @name for a direct message. Or a link to a message: notifications go in its thread."
 msgstr ""
 
 #. The ? in the Channel column of the Destinations table. The name of an action in Home Assistant.
@@ -16908,16 +16878,6 @@ msgid "Signal: free. Needs signal-cli-rest-api, a small self-hosted server linke
 msgstr ""
 
 #. The ? beside a destination's Type: what the service is and what it costs.
-msgctxt "srv.svc.tip.mattermost"
-msgid "Mattermost: free when self-hosted. Notifications come from a bot account."
-msgstr ""
-
-#. The ? beside a destination's Type: what the service is and what it costs.
-msgctxt "srv.svc.tip.rocketchat"
-msgid "Rocket.Chat: free when self-hosted."
-msgstr ""
-
-#. The ? beside a destination's Type: what the service is and what it costs.
 msgctxt "srv.svc.tip.homeassistant"
 msgid "Home Assistant: free and open source, self-hosted. Notifications arrive in its phone app."
 msgstr ""
@@ -16925,11 +16885,6 @@ msgstr ""
 #. The ? beside a destination's Type: what the service is and what it costs.
 msgctxt "srv.svc.tip.bark"
 msgid "Bark: free and open source, for iPhone. Use the public server or a self-hosted one."
-msgstr ""
-
-#. The ? beside a destination's Type: what the service is and what it costs.
-msgctxt "srv.svc.tip.pushbullet"
-msgid "Pushbullet: free for up to 500 notifications a month."
 msgstr ""
 
 #. The ? beside a destination's Type: what the service is and what it costs. Apprise is the program Pushraker sends with.
@@ -16957,16 +16912,6 @@ msgctxt "srv.svc.user.signal.tip"
 msgid "The number of the Signal account linked to the server, with the country code."
 msgstr ""
 
-#. A destination's tab: label of a box. Rocket.Chat.
-msgctxt "srv.svc.user.rocketchat"
-msgid "User ID"
-msgstr ""
-
-#. A destination's tab: the ? beside a box. Rocket.Chat.
-msgctxt "srv.svc.user.rocketchat.tip"
-msgid "Shown once, together with the personal access token."
-msgstr ""
-
 #. A destination's tab: label of a box. The words are Slack's.
 msgctxt "srv.svc.secret.slack"
 msgid "Bot User OAuth Token"
@@ -16985,26 +16930,6 @@ msgstr ""
 #. A destination's tab: the ? beside a box. Element is an app for Matrix; the words after it are its menus.
 msgctxt "srv.svc.secret.matrix.tip"
 msgid "In Element, signed in as the account that sends: Settings > Help & About > Access Token."
-msgstr ""
-
-#. A destination's tab: label of a box.
-msgctxt "srv.svc.secret.mattermost"
-msgid "Bot token"
-msgstr ""
-
-#. A destination's tab: the ? beside a box. The words are Mattermost's menus.
-msgctxt "srv.svc.secret.mattermost.tip"
-msgid "In Mattermost: Integrations > Bot Accounts > Add Bot Account."
-msgstr ""
-
-#. A destination's tab: label of a box.
-msgctxt "srv.svc.secret.rocketchat"
-msgid "Personal access token"
-msgstr ""
-
-#. A destination's tab: the ? beside a box. The words are Rocket.Chat's menus.
-msgctxt "srv.svc.secret.rocketchat.tip"
-msgid "In Rocket.Chat: your profile > Personal Access Tokens, with Ignore Two Factor Authentication ticked."
 msgstr ""
 
 #. A destination's tab: label of a box. Home Assistant's own term.
@@ -17028,16 +16953,6 @@ msgid "In the Bark app: the part of your address after the server's name."
 msgstr ""
 
 #. A destination's tab: label of a box.
-msgctxt "srv.svc.secret.pushbullet"
-msgid "Access token"
-msgstr ""
-
-#. A destination's tab: the ? beside a box. The words are Pushbullet's menus.
-msgctxt "srv.svc.secret.pushbullet.tip"
-msgid "At pushbullet.com: Settings > Account > Create Access Token."
-msgstr ""
-
-#. A destination's tab: label of a box.
 msgctxt "srv.svc.secret.other"
 msgid "Apprise address"
 msgstr ""
@@ -17057,16 +16972,6 @@ msgctxt "srv.svc.mention.slack.tip"
 msgid "High and max priority mention whoever is entered here: a member ID, or the word here, channel or everyone. Slack alerts phones for mentions only, unless told otherwise."
 msgstr ""
 
-#. A destination's tab: the ? beside a box. The words here, channel and all are typed as they are.
-msgctxt "srv.svc.mention.mattermost.tip"
-msgid "High and max priority mention whoever is entered here: a username, or the word here, channel or all."
-msgstr ""
-
-#. A destination's tab: the ? beside a box. The words here and all are typed as they are.
-msgctxt "srv.svc.mention.rocketchat.tip"
-msgid "High and max priority mention whoever is entered here: a username, or the word here or all."
-msgstr ""
-
 #. A destination's tab, in red under its type: a limit of the service.
 msgctxt "srv.svc.warn.other"
 msgid "Only the text is sure to arrive, and perhaps the picture. Buttons, priority and channels don't apply."
@@ -17082,9 +16987,199 @@ msgctxt "srv.svc.warn.matrix"
 msgid "Use a room without encryption: Pushraker can't encrypt."
 msgstr ""
 
-#. A destination's tab, in red under its type: a limit of the service.
-msgctxt "srv.svc.warn.pushbullet"
-msgid "Free accounts: up to 500 notifications per month."
+#. Custom notifications, Load example: why a line can't be chosen, after it in brackets: the printer has none.
+msgctxt "srv.example.no_chamber"
+msgid "no chamber sensor"
+msgstr ""
+
+#. Custom notifications, Load example: why a line can't be chosen, after it in brackets.
+msgctxt "srv.example.unknown"
+msgid "the printer isn't connected"
+msgstr ""
+
+#. Load example: a line of the new notification's text. {time} is a time such as 2h 05m, {eta} a clock time.
+msgctxt "srv.example.left"
+msgid "{time} left, ETA {eta}"
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.layer_done"
+msgid "Layer 120 is done"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name, {layer} a number.
+msgctxt "srv.example.layer_done.title"
+msgid "🔔 {printer} layer {layer} done"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+msgctxt "srv.example.layer_done.note"
+msgid "At each layer change, When compares the layer before with the new one. For another layer, change both 120s in When."
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.every_50"
+msgid "Every 50 layers"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name, {layer} and {layers} are numbers.
+msgctxt "srv.example.every_50.title"
+msgid "🔔 {printer} layer {layer} of {layers}"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+msgctxt "srv.example.every_50.note"
+msgid "% gives what is left after dividing: 0 at layers 50, 100, 150 and so on. For another number of layers, change 50 in When."
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.time_left"
+msgid "30 minutes left"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name, {time} a time such as 30m.
+msgctxt "srv.example.time_left.title"
+msgid "🔔 {printer} {time} left"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+msgctxt "srv.example.time_left.note"
+msgid "Times are in seconds: 30 * 60 is 30 minutes. For another time, change both in When. The last part leaves out prints shorter than that."
+msgstr ""
+
+#. Load example: a line of the new notification's text. {eta} is a clock time.
+msgctxt "srv.example.time_left.text"
+msgid "ETA {eta}"
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.paused"
+msgid "The print has been paused for 20 minutes"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name.
+msgctxt "srv.example.paused.title"
+msgid "🔔 {printer} print still paused"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields. seconds, minutes and hours are typed as they are (not translated).
+msgctxt "srv.example.paused.note"
+msgid "Nothing is sent for a pause shorter than 20 minutes. For another time, change 20 in When: seconds, minutes and hours work."
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.chamber"
+msgid "The chamber has been above 60° for 3 minutes"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name, {temperature} a number.
+msgctxt "srv.example.chamber.title"
+msgid "🔔 {printer} chamber {temperature}°C"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+msgctxt "srv.example.chamber.note"
+msgid "The 3 minutes leave out a short peak. For another temperature, change 60 in When."
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.bed_hot"
+msgid "The bed is still hot 30 minutes after the print"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name, {temperature} a number.
+msgctxt "srv.example.bed_hot.title"
+msgid "🔔 {printer} bed still {temperature}°C"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+msgctxt "srv.example.bed_hot.note"
+msgid "The brackets make the 30 minutes count for both conditions together. For another temperature, change 50 in When. The line below is only sent when the bed's heater is on."
+msgstr ""
+
+#. Load example: a line of the new notification's text. {target} is a number.
+msgctxt "srv.example.bed_hot.text"
+msgid "The bed's heater is still set to {target}°C"
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down. ASA is a kind of plastic.
+msgctxt "srv.example.asa"
+msgid "A print with ASA started"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name. ASA is a kind of plastic.
+msgctxt "srv.example.asa.title"
+msgid "🔔 {printer} print with ASA started"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+msgctxt "srv.example.asa.note"
+msgid "For another material, change ASA in When and in Title. The line below is a reminder to yourself: write your own."
+msgstr ""
+
+#. Load example: a line of the new notification's text: a reminder, as ASA gives off fumes.
+msgctxt "srv.example.asa.text"
+msgid "Is the room ventilated?"
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.long"
+msgid "A print longer than 10 hours started"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name.
+msgctxt "srv.example.long.title"
+msgid "🔔 {printer} long print started"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+msgctxt "srv.example.long.note"
+msgid "Times are in seconds: 10 * 60 * 60 is 10 hours. For another time, change the first 10 in When."
+msgstr ""
+
+#. Load example: a line of the new notification's text. {time} is a time such as 12h 05m, {eta} a clock time.
+msgctxt "srv.example.long.text"
+msgid "Estimated {time}, ETA {eta}"
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.night"
+msgid "The print finished during the night"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name.
+msgctxt "srv.example.night.title"
+msgid "🔔 {printer} finished during the night"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields. send = false is code (not translated).
+msgctxt "srv.example.night.note"
+msgid "When is true at the end of every print. From 7:00 to 23:00, send = false stops the notification. For another time, change 7 and 23."
+msgstr ""
+
+#. Load example: a line of the new notification's text. {time} is a time such as 9h 41m.
+msgctxt "srv.example.night.text"
+msgid "Print time: {time}"
+msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.nozzle"
+msgid "The nozzle is 10° below its target during a print"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name.
+msgctxt "srv.example.nozzle.title"
+msgid "🔔 {printer} nozzle too cold"
+msgstr ""
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields. job.layer >= 1 is code (not translated).
+msgctxt "srv.example.nozzle.note"
+msgid "job.layer >= 1 leaves out the heating before the print. The 1 minute leaves out a toolhead still heating after a tool change. For another difference, change 10 in When."
+msgstr ""
+
+#. Load example: a line of the new notification's text. {temperature} and {target} are numbers.
+msgctxt "srv.example.nozzle.text"
+msgid "{temperature}°C, target {target}°C"
 msgstr ""
 
 #. For screen readers: the name of the ? beside a box of a destination's tab.

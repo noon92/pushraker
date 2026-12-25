@@ -3,9 +3,8 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""Slack, Matrix, Signal, Mattermost, Rocket.Chat, Home Assistant, Bark,
-Pushbullet and "Other (Apprise address)" (services.py, servicesend.py),
-against stand-ins on this computer that answer as each one's docs say.
+"""Slack, Matrix, Signal, Home Assistant, Bark and "Other (Apprise
+address)" (services.py, servicesend.py), against stand-ins on this computer that answer as each one's docs say.
 
   python3 tests/test_services.py
 """
@@ -46,11 +45,8 @@ def check(name, ok, detail=""):
 # Obviously made up, in the shape each service gives them
 KEYS = {"slack": "xoxb-0000000000-FAKEFAKEFAKE",
         "matrix": "syt_ZmFrZQ_FAKEFAKEFAKEFAKEFAKE_000000",
-        "mattermost": "fakefakefakefakefakefake00",
-        "rocketchat": "FAKEfakeFAKEfakeFAKEfakeFAKEfakeFAKEfake000",
         "homeassistant": "FAKE.fakeFAKEfakeFAKEfake.FAKEfake",
-        "bark": "FAKEfakeFAKEfakeFAKE00", "pushbullet":
-        "o.FAKEfakeFAKEfakeFAKEfake000000"}
+        "bark": "FAKEfakeFAKEfakeFAKE00"}
 GOT = []
 # {(method, path's start): (status, answer)}: one answer changed
 ODD = {}
@@ -136,33 +132,6 @@ class Fake(BaseHTTPRequestHandler):
             if g["json"].get("number") != "+15550000001":
                 return 400, {"error": "User +15550000009 is not registered.\n"}
             return 201, {"timestamp": "1700000000000"}
-        # Mattermost
-        if p.startswith("/api/v4/"):
-            if bearer != KEYS["mattermost"]:
-                return 401, {"id": "x", "message": "Invalid token",
-                             "status_code": 401}
-            if g["method"] == "GET":
-                return 200, {"id": p[-26:], "root_id": "",
-                             "channel_id": "c" * 26}
-            if p.endswith("/files"):
-                return 201, {"file_infos": [{"id": "file1"}]}
-            return 201, {"id": "post1"}
-        # Rocket.Chat
-        if p.startswith("/api/v1/"):
-            if h.get("x-auth-token") != KEYS["rocketchat"] or \
-                    h.get("x-user-id") != "FAKEUSER0000FAKE0":
-                return 401, {"status": "error", "message":
-                             "You must be logged in to do this."}
-            if p.endswith("rooms.info"):
-                if g["q"].get("roomName") == "gone":
-                    return 400, {"success": False, "errorType":
-                                 "error-room-not-found", "error": "no"}
-                return 200, {"success": True, "room": {"_id": "RID1"}}
-            if p.endswith("im.create"):
-                return 200, {"success": True, "room": {"_id": "DM1"}}
-            if "/rooms.media/" in p:
-                return 200, {"success": True, "file": {"_id": "FID1"}}
-            return 200, {"success": True, "message": {"_id": "M1"}}
         # Home Assistant
         if p.startswith("/api/services/") or "/media_source/" in p:
             if bearer != KEYS["homeassistant"]:
@@ -178,27 +147,14 @@ class Fake(BaseHTTPRequestHandler):
                 return 400, {"code": 400, "message": "failed to get device "
                              "token: not found", "timestamp": 1}
             return 200, {"code": 200, "message": "success", "timestamp": 1}
-        # Pushbullet
-        if p.startswith("/v2/"):
-            if h.get("access-token") != KEYS["pushbullet"]:
-                return 401, {"error": {"code": "invalid_access_token",
-                                       "message": "no"}}
-            if p.endswith("upload-request"):
-                return 200, {"upload_url": BASE + "/pb-upload", "file_name":
-                             g["json"]["file_name"], "file_type":
-                             g["json"]["file_type"],
-                             "file_url": "https://dl.example.com/x.jpg"}
-            return 200, {"iden": "x"}
-        if p == "/pb-upload":
-            return 204, b""
         return 404, b"<html>nothing</html>"
 
 
 SRV = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
 threading.Thread(target=SRV.serve_forever, daemon=True).start()
 BASE = f"http://127.0.0.1:{SRV.server_address[1]}"
-# The two without a server of one's own: at the stand-in
-services.PUBLIC = dict(services.PUBLIC, slack=BASE, pushbullet=BASE)
+# The one without a server of one's own: at the stand-in
+services.PUBLIC = dict(services.PUBLIC, slack=BASE)
 PIC = os.path.join(tempfile.mkdtemp(), "U1_50pct_Benchy.jpg")
 with open(PIC, "wb") as f:
     f.write(b"\xff\xd8\xff\xe0" + b"\0" * 500 + b"\xff\xd9")
@@ -218,12 +174,9 @@ GOOD = {
     "matrix": dict(service_server=BASE, service_channel="#p:example.com"),
     "signal": dict(service_server=BASE, service_user="+15550000001",
                    service_channel="+15550000002, group.ZmFrZWZha2U="),
-    "mattermost": dict(service_server=BASE, service_channel="c" * 26),
-    "rocketchat": dict(service_server=BASE, service_user="FAKEUSER0000FAKE0",
-                       service_channel="#printer"),
     "homeassistant": dict(service_server=BASE,
                           service_channel="notify.mobile_app_phone"),
-    "bark": dict(service_server=BASE), "pushbullet": {}}
+    "bark": dict(service_server=BASE)}
 ENV = st.Env()
 
 
@@ -333,52 +286,6 @@ def t_send():
           and base64.b64decode(m["base64_attachments"][0]) == DATA
           and m["message"].endswith(f"line 2\n\nWeb UI: {WEB}"), m)
 
-    go("mattermost", prio="max", pic=PIC, service_mention="here")
-    m = GOT[-1]["json"]
-    check("Mattermost: Markdown escaped, link, mention, urgent, the file",
-          m["message"].startswith("@here **U1 \\<50%\\>**\na\\_b\\*c")
-          and f"[Web UI]({WEB})" in m["message"]
-          and m["metadata"]["priority"]["priority"] == "urgent"
-          and m["file_ids"] == ["file1"]
-          and GOT[0]["file"][2] == DATA, m)
-    go("mattermost", prio="max", service_channel="https://m.example.com/t/pl/"
-       + "p" * 26)
-    m = GOT[-1]["json"]
-    check("...a link to a message: in its thread, no mark (refused there)",
-          m["root_id"] == "p" * 26 and m["channel_id"] == "c" * 26
-          and "metadata" not in m, m)
-
-    go("rocketchat", pic=PIC, prio="high", service_mention="all")
-    check("Rocket.Chat: the room by name, the picture, then the text with it",
-          [g["path"].split("/v1/")[1] for g in GOT] == [
-              "rooms.info", "rooms.media/RID1", "rooms.mediaConfirm/RID1/FID1"]
-          and GOT[-1]["json"]["msg"].startswith("@all *U1"), GOT[-1])
-    ODD[("POST", "/api/v1/rooms.media/")] = (404, b"")
-    ok, why = go("rocketchat", pic=PIC)
-    ODD.clear()
-    check("...an older server: rooms.upload", ok and GOT[-1]["path"].endswith(
-        "rooms.upload/RID1") and GOT[-1]["file"][2] == DATA
-        and "line 2" in GOT[-1]["form"]["msg"], GOT[-1])
-    go("rocketchat")
-    ODD[("POST", "/api/v1/chat.postMessage")] = (400, {
-        "success": False, "error": "[invalid-channel]",
-        "errorType": "invalid-channel"})
-    ok, why = go("rocketchat", keep=True)
-    ODD.clear()
-    asked = [g["path"] for g in GOT if "rooms.info" in g["path"]]
-    check("...a channel deleted and made again: its old room is refused",
-          not ok and not asked, (why, asked))
-    ok, why = go("rocketchat", keep=True)
-    check("...then its new room is asked for", ok and any(
-        "rooms.info" in g["path"] for g in GOT), why)
-    go("rocketchat", service_channel="@robin")
-    check("...a direct message", GOT[-1]["json"]["roomId"] == "DM1")
-    go("rocketchat", service_channel="https://r.example.com/channel/printer"
-       "?msg=AbC123")
-    check("...a link to a message: in its thread",
-          GOT[-1]["json"]["tmid"] == "AbC123"
-          and GOT[0]["q"] == {"roomName": "printer"}, GOT[-1])
-
     go("homeassistant", prio="max", pic=PIC)
     m = GOT[-1]["json"]
     check("Home Assistant: picture in its media folder, buttons, priority",
@@ -402,11 +309,6 @@ def t_send():
     check("Bark: level, group, one address to open, no picture",
           m["level"] == "timeSensitive" and m["group"] == "U1"
           and m["url"] == WEB and len(GOT) == 1, m)
-    go("pushbullet", pic=PIC)
-    check("Pushbullet: a file with the title in its text",
-          GOT[1]["file"][2] == DATA and GOT[1]["h"].get("access-token")
-          is None and GOT[2]["json"]["type"] == "file"
-          and GOT[2]["json"]["body"].startswith("U1 <50%>\na_b"), GOT[2])
 
 
 def services_pictures():
@@ -428,7 +330,6 @@ def t_failures():
             ("matrix", dict(service_channel="#gone:example.com"), "channel"),
             ("matrix", dict(service_channel="!private:example.com"),
              "invite"),
-            ("rocketchat", dict(service_channel="#gone"), "channel"),
             ("homeassistant", dict(service_channel="mobile_app_other"),
              "action"),
             ("bark", dict(secret="FAKEother0000"), "device")):
@@ -457,17 +358,10 @@ def t_failures():
     check("...but a server that is down for a moment: tried again, with "
           "the picture", ok is False and len(GOT) == 1
           and why.startswith("503"), (why, len(GOT)))
-    ODD[("POST", "/api/v4/posts")] = (403, {"message": "no", "id": "x"})
-    ok, why = go("mattermost", prio="high")
-    ODD.clear()
-    check("Mattermost that refuses the priority: once more without it",
-          len(GOT) == 2 and "metadata" in GOT[0]["json"]
-          and "metadata" not in GOT[1]["json"] and why == en["join"], why)
     for kind, where in (
             ("slack", "/api/chat"), ("matrix", "/_matrix/client"),
-            ("signal", "/v2/send"), ("mattermost", "/api/v4/posts"),
-            ("rocketchat", "/api/v1/chat"), ("bark", "/push"),
-            ("homeassistant", "/api/services"), ("pushbullet", "/v2/")):
+            ("signal", "/v2/send"), ("bark", "/push"),
+            ("homeassistant", "/api/services")):
         ok, why = with_odd(("POST", where), (302, b""), kind)
         sent_on = [g for g in GOT if "elsewhere" in g["path"]]
         check(f"{kind}: a server that sends elsewhere never gets the token "
@@ -562,7 +456,6 @@ def t_component():
     c._links = lambda rid, changes=True: [("Web UI", WEB)]
     c._update_links = []
     for kind, end in (("slack", f"<{WEB}|Web UI>"), ("signal", WEB),
-                      ("mattermost", f"[Web UI]({WEB})"),
                       ("homeassistant", "<b>"), ("apprise", WEB)):
         _, body, _ = c._prepare("complete", pn.Destination(kind, None, False),
                                 "T", "a <b>", None)
@@ -579,7 +472,7 @@ def t_component():
 def t_settings():
     print("Settings")
     s = st.validate(dict(enabled=True, destinations=[
-        dest("mattermost", service_mention="@here")]), st.defaults("U1"), ENV)
+        dest("slack", service_mention="@here")]), st.defaults("U1"), ENV)
     check("a mention typed with its @: kept without",
           s["destinations"][0]["service_mention"] == "here")
     for kind in services.TYPES + (services.OTHER,):
@@ -646,6 +539,29 @@ def t_settings():
         a[k] == b[k] for a, b in zip(all_, back)
         for k in ("type", "name") + st.DEST_SERVICE_FIELDS)
         and len(back) == len(all_))
+    # Three types that only a test version had: such a destination isn't
+    # loaded, and the settings and the other destinations are
+    with tempfile.TemporaryDirectory() as d:
+        store = st.Store(d, d, "U1")
+        store.save(dict(store.load(), enabled=True, destinations=all_,
+                        dest_channels={"d0": "C0123456789", "d1": "#r:x.org",
+                                       "d2": "+15550000002"}))
+        with open(store.settings_path) as f:
+            text = f.read()
+        with open(store.settings_path, "w") as f:
+            f.write(text.replace("type: slack", "type: rocketchat").replace(
+                "type: signal", "type: mattermost").replace(
+                "type: bark", "type: pushbullet"))
+        got = store.load()
+        check("a destination of a type that was removed: the rest loads",
+              got["enabled"] and [x["type"] for x in got["destinations"]]
+              == ["matrix", "homeassistant"]
+              and [v["provider"] for v in st.push_views(got)]
+              == ["matrix", "homeassistant"]
+              and got["dest_channels"]["d1"] == "#r:x.org", got)
+        store.save(st.validate({"title_name": "X"}, got, ENV))
+        check("...and is saved", [x["type"] for x in store.load()[
+            "destinations"]] == ["matrix", "homeassistant"])
     lines = "\n".join(st.destination_lines([st.new_destination("ntfy", "n")]))
     check("an ntfy destination's section is as it was",
           "service_" not in lines, lines)
@@ -655,10 +571,9 @@ def t_settings():
           [t["type"] for t in meta["dest_types"]] == [
               "discord_dm", "discord", "email", "homeassistant", "ntfy",
               "telegram", "webhook", "bark", "gotify", "matrix",
-              "mattermost", "pushbullet", "pushover", "rocketchat",
-              "signal", "slack", "apprise"]
+              "pushover", "signal", "slack", "apprise"]
           and [t["popular"] for t in meta["dest_types"]]
-          == [True] * 7 + [False] * 10
+          == [True] * 7 + [False] * 7
           and {t["type"] for t in meta["dest_types"]} == set(st.DEST_TYPES),
           meta["dest_types"])
     check("the page has a form for each",

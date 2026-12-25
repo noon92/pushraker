@@ -4098,6 +4098,13 @@ msgctxt "custom.js1.add"
 msgid "➕ Add custom notification"
 msgstr "➕ ghuHmoHwI' le' yIchel"
 
+#. Custom notifications: a drop-down beside ➕ Add custom notification: opens the editor with a ready-made notification to change.
+# Machine translated.
+#, fuzzy
+msgctxt "custom.js1.example"
+msgid "Load example"
+msgstr "chovnatlh yIlaD"
+
 #. Custom notifications: button under the list: adds notifications from a file.
 # Machine translated.
 #, fuzzy
@@ -23292,13 +23299,6 @@ msgctxt "srv.svc.why.device"
 msgid "device key not known"
 msgstr "jan ngoq Sovlu'be'"
 
-#. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets. Pushbullet's free accounts have a monthly limit.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.why.quota"
-msgid "the month's limit is used up"
-msgstr "jar vuS SIchlu'pu'"
-
 #. Why a notification couldn't be sent (Send Test, a Pushraker error, the history); follows the service's name and a colon, or is in brackets.
 # Machine translated.
 #, fuzzy
@@ -23428,20 +23428,6 @@ msgstr "#printer:example.com pagh !id:example.com rurnIS Matrix pa', pagh QIn Da
 #. In red, when a destination's setting is wrong.
 # Machine translated.
 #, fuzzy
-msgctxt "srv.svc.bad.channel.mattermost"
-msgid "Mattermost channel ID is 26 letters and digits, or a link to a message"
-msgstr "26 mu'tlheghmey, mI'mey je 'oH Mattermost He mI''e', pagh QIn Daq"
-
-#. In red, when a destination's setting is wrong.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.bad.channel.rocketchat"
-msgid "Rocket.Chat channel must look like #printer or @name, or be a link to a message"
-msgstr "#printer pagh @pong rurnIS Rocket.Chat He, pagh QIn Daq 'oHnIS"
-
-#. In red, when a destination's setting is wrong.
-# Machine translated.
-#, fuzzy
 msgctxt "srv.svc.bad.channel.signal"
 msgid "Signal recipients must be numbers such as +15551234567, usernames or group IDs, {max} at most, separated by commas"
 msgstr "Signal HevwI'pu': mI'mey (+15551234567 rur), lo'wI' pongmey, ghom mI'mey ghap; 'aqroS {max}; chevmeH ',' yIlo'"
@@ -23488,20 +23474,6 @@ msgctxt "srv.svc.chan.signal"
 msgid "Recipients"
 msgstr "HevwI'pu'"
 
-#. The Channel column of the Destinations table: what goes in the box.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.chan.mattermost"
-msgid "Channel ID"
-msgstr "He mI'"
-
-#. The Channel column of the Destinations table: what goes in the box.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.chan.rocketchat"
-msgid "Channel"
-msgstr "He"
-
 #. The Channel column of the Destinations table: what goes in the box. Home Assistant's own term.
 # Machine translated.
 #, fuzzy
@@ -23529,20 +23501,6 @@ msgstr "pa' Daq (#printer:example.com) pagh mI'Daj. pagh QIn Daq yIghItlh: mawDa
 msgctxt "srv.svc.chan.signal.tip"
 msgid "Numbers with the country code, usernames or group IDs, separated by commas."
 msgstr "mI'mey (Sep mI' yIghItlh), lo'wI' pongmey, ghom mI'mey ghap; chevmeH ',' yIlo'."
-
-#. The ? in the Channel column of the Destinations table. The words are Mattermost's.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.chan.mattermost.tip"
-msgid "The ID in the channel's View Info. Or a link to a message: notifications go in its thread."
-msgstr "He View Info mI'. pagh QIn Daq yIghItlh: mawDaj luchel ghuHmoHwI'mey."
-
-#. The ? in the Channel column of the Destinations table.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.chan.rocketchat.tip"
-msgid "#channel, or @name for a direct message. Or a link to a message: notifications go in its thread."
-msgstr "#He, pagh @pong peghmeH QIn. pagh QIn Daq yIghItlh: mawDaj luchel ghuHmoHwI'mey."
 
 #. The ? in the Channel column of the Destinations table. The name of an action in Home Assistant.
 # Machine translated.
@@ -23575,20 +23533,6 @@ msgstr "Signal: Huch poQbe'. signal-cli-rest-api poQ: turwI' mach DaSeHbogh, Sig
 #. The ? beside a destination's Type: what the service is and what it costs.
 # Machine translated.
 #, fuzzy
-msgctxt "srv.svc.tip.mattermost"
-msgid "Mattermost: free when self-hosted. Notifications come from a bot account."
-msgstr "Mattermost: turwI' DaSeHchugh, Huch poQbe'. ghuHmoHwI'mey ngeH qoq."
-
-#. The ? beside a destination's Type: what the service is and what it costs.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.tip.rocketchat"
-msgid "Rocket.Chat: free when self-hosted."
-msgstr "Rocket.Chat: turwI' DaSeHchugh, Huch poQbe'."
-
-#. The ? beside a destination's Type: what the service is and what it costs.
-# Machine translated.
-#, fuzzy
 msgctxt "srv.svc.tip.homeassistant"
 msgid "Home Assistant: free and open source, self-hosted. Notifications arrive in its phone app."
 msgstr "Home Assistant: Huch poQbe', Hal poS ghaj, turwI' DaSeHbogh lo'. ghogh HablI' ngoqDe'DajDaq paw ghuHmoHwI'mey."
@@ -23599,13 +23543,6 @@ msgstr "Home Assistant: Huch poQbe', Hal poS ghaj, turwI' DaSeHbogh lo'. ghogh H
 msgctxt "srv.svc.tip.bark"
 msgid "Bark: free and open source, for iPhone. Use the public server or a self-hosted one."
 msgstr "Bark: Huch poQbe', Hal poS ghaj, iPhonevaD. turwI' poS pagh turwI' DaSeHbogh yIlo'."
-
-#. The ? beside a destination's Type: what the service is and what it costs.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.tip.pushbullet"
-msgid "Pushbullet: free for up to 500 notifications a month."
-msgstr "Pushbullet: wa' jar 500 ghuHmoHwI'mey 'aqroS, Huch poQbe'."
 
 #. The ? beside a destination's Type: what the service is and what it costs. Apprise is the program Pushraker sends with.
 # Machine translated.
@@ -23642,20 +23579,6 @@ msgctxt "srv.svc.user.signal.tip"
 msgid "The number of the Signal account linked to the server, with the country code."
 msgstr "turwI'vaD rarlu'bogh Signal lo'wI' mI'; Sep mI' yIghItlh."
 
-#. A destination's tab: label of a box. Rocket.Chat.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.user.rocketchat"
-msgid "User ID"
-msgstr "lo'wI' mI'"
-
-#. A destination's tab: the ? beside a box. Rocket.Chat.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.user.rocketchat.tip"
-msgid "Shown once, together with the personal access token."
-msgstr "wa'logh 'anglu', 'elmeH ngoq tlhej."
-
 #. A destination's tab: label of a box. The words are Slack's.
 # Machine translated.
 #, fuzzy
@@ -23683,34 +23606,6 @@ msgstr "'elmeH ngoq"
 msgctxt "srv.svc.secret.matrix.tip"
 msgid "In Element, signed in as the account that sends: Settings > Help & About > Access Token."
 msgstr "ElementDaq, ngeHbogh lo'wI' Dalo'taHvIS: Settings > Help & About > Access Token."
-
-#. A destination's tab: label of a box.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.secret.mattermost"
-msgid "Bot token"
-msgstr "qoq ngoq"
-
-#. A destination's tab: the ? beside a box. The words are Mattermost's menus.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.secret.mattermost.tip"
-msgid "In Mattermost: Integrations > Bot Accounts > Add Bot Account."
-msgstr "MattermostDaq: Integrations > Bot Accounts > Add Bot Account."
-
-#. A destination's tab: label of a box.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.secret.rocketchat"
-msgid "Personal access token"
-msgstr "'elmeH ngoq pegh"
-
-#. A destination's tab: the ? beside a box. The words are Rocket.Chat's menus.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.secret.rocketchat.tip"
-msgid "In Rocket.Chat: your profile > Personal Access Tokens, with Ignore Two Factor Authentication ticked."
-msgstr "Rocket.ChatDaq: De'lIj > Personal Access Tokens; Ignore Two Factor Authentication yIwIv."
 
 #. A destination's tab: label of a box. Home Assistant's own term.
 # Machine translated.
@@ -23743,20 +23638,6 @@ msgstr "Bark ngoqDe'Daq: DaqlIj 'ay', turwI' pong tlha'bogh."
 #. A destination's tab: label of a box.
 # Machine translated.
 #, fuzzy
-msgctxt "srv.svc.secret.pushbullet"
-msgid "Access token"
-msgstr "'elmeH ngoq"
-
-#. A destination's tab: the ? beside a box. The words are Pushbullet's menus.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.secret.pushbullet.tip"
-msgid "At pushbullet.com: Settings > Account > Create Access Token."
-msgstr "pushbullet.comDaq: Settings > Account > Create Access Token."
-
-#. A destination's tab: label of a box.
-# Machine translated.
-#, fuzzy
 msgctxt "srv.svc.secret.other"
 msgid "Apprise address"
 msgstr "Apprise Daq"
@@ -23782,20 +23663,6 @@ msgctxt "srv.svc.mention.slack.tip"
 msgid "High and max priority mention whoever is entered here: a member ID, or the word here, channel or everyone. Slack alerts phones for mentions only, unless told otherwise."
 msgstr "jenchugh pagh jenqu'chugh potlh patlh, ghotvam mI', here, channel, everyone ghap qImmoH. qImmoHlu'chugh neH ghum Slack ghogh HablI', latlh Dara'be'chugh."
 
-#. A destination's tab: the ? beside a box. The words here, channel and all are typed as they are.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.mention.mattermost.tip"
-msgid "High and max priority mention whoever is entered here: a username, or the word here, channel or all."
-msgstr "jenchugh pagh jenqu'chugh potlh patlh, lo'wI' pongvam, here, channel, all ghap qImmoH."
-
-#. A destination's tab: the ? beside a box. The words here and all are typed as they are.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.svc.mention.rocketchat.tip"
-msgid "High and max priority mention whoever is entered here: a username, or the word here or all."
-msgstr "jenchugh pagh jenqu'chugh potlh patlh, lo'wI' pongvam, here, all ghap qImmoH."
-
 #. A destination's tab, in red under its type: a limit of the service.
 # Machine translated.
 #, fuzzy
@@ -23817,12 +23684,278 @@ msgctxt "srv.svc.warn.matrix"
 msgid "Use a room without encryption: Pushraker can't encrypt."
 msgstr "pa' So'be'lu'bogh yIlo': So'laHbe' Pushraker."
 
-#. A destination's tab, in red under its type: a limit of the service.
+#. Custom notifications, Load example: why a line can't be chosen, after it in brackets: the printer has none.
 # Machine translated.
 #, fuzzy
-msgctxt "srv.svc.warn.pushbullet"
-msgid "Free accounts: up to 500 notifications per month."
-msgstr "Huch poQbe'bogh mab: wa' jar 500 ghuHmoHwI'mey, latlh ngeHlaHbe'."
+msgctxt "srv.example.no_chamber"
+msgid "no chamber sensor"
+msgstr "pa' Hoqra' Hutlh"
+
+#. Custom notifications, Load example: why a line can't be chosen, after it in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.unknown"
+msgid "the printer isn't connected"
+msgstr "rarbe' ghItlhwI'"
+
+#. Load example: a line of the new notification's text. {time} is a time such as 2h 05m, {eta} a clock time.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.left"
+msgid "{time} left, ETA {eta}"
+msgstr "{time} ratlh, ETA {eta}"
+
+#. Custom notifications, Load example: a line of the drop-down.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.layer_done"
+msgid "Layer 120 is done"
+msgstr "rIn rav 120"
+
+#. Load example: the new notification's title. {printer} is the printer's name, {layer} a number.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.layer_done.title"
+msgid "🔔 {printer} layer {layer} done"
+msgstr "🔔 {printer}: rIn rav {layer}"
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.layer_done.note"
+msgid "At each layer change, When compares the layer before with the new one. For another layer, change both 120s in When."
+msgstr "ravmey faSbogh 'ej choHbogh When. rav latlh DaneHchugh When 120 cha' yIchoH."
+
+#. Custom notifications, Load example: a line of the drop-down.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.every_50"
+msgid "Every 50 layers"
+msgstr "Hoch 50 ravmey"
+
+#. Load example: the new notification's title. {printer} is the printer's name, {layer} and {layers} are numbers.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.every_50.title"
+msgid "🔔 {printer} layer {layer} of {layers}"
+msgstr "🔔 {printer}: rav {layer} / {layers}"
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.every_50.note"
+msgid "% gives what is left after dividing: 0 at layers 50, 100, 150 and so on. For another number of layers, change 50 in When."
+msgstr "% : wavlu'DI' ratlhbogh mI': rav 50, 100, 150: 0. mI' latlh DaneHchugh When 50 yIchoH."
+
+#. Custom notifications, Load example: a line of the drop-down.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.time_left"
+msgid "30 minutes left"
+msgstr "30 tupmey ratlh"
+
+#. Load example: the new notification's title. {printer} is the printer's name, {time} a time such as 30m.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.time_left.title"
+msgid "🔔 {printer} {time} left"
+msgstr "🔔 {printer}: {time} ratlh"
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.time_left.note"
+msgid "Times are in seconds: 30 * 60 is 30 minutes. For another time, change both in When. The last part leaves out prints shorter than that."
+msgstr "lup lo' poHmey: 30 * 60 'oH 30 tupmey'e'. poH latlh DaneHchugh When cha' yIchoH. ghItlhmey run lajQo' 'ay' Qav."
+
+#. Load example: a line of the new notification's text. {eta} is a clock time.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.time_left.text"
+msgid "ETA {eta}"
+msgstr "ETA {eta}"
+
+#. Custom notifications, Load example: a line of the drop-down.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.paused"
+msgid "The print has been paused for 20 minutes"
+msgstr "20 tupmey yevpu' ghItlh"
+
+#. Load example: the new notification's title. {printer} is the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.paused.title"
+msgid "🔔 {printer} print still paused"
+msgstr "🔔 {printer}: yevtaH ghItlh"
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields. seconds, minutes and hours are typed as they are (not translated).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.paused.note"
+msgid "Nothing is sent for a pause shorter than 20 minutes. For another time, change 20 in When: seconds, minutes and hours work."
+msgstr "20 tupmey puS yevchugh ngeHbe'. poH latlh DaneHchugh When 20 yIchoH: seconds, minutes, hours."
+
+#. Custom notifications, Load example: a line of the drop-down.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.chamber"
+msgid "The chamber has been above 60° for 3 minutes"
+msgstr "3 tupmey 60° 'eS law' pa' tuj"
+
+#. Load example: the new notification's title. {printer} is the printer's name, {temperature} a number.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.chamber.title"
+msgid "🔔 {printer} chamber {temperature}°C"
+msgstr "🔔 {printer}: pa' {temperature}°C"
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.chamber.note"
+msgid "The 3 minutes leave out a short peak. For another temperature, change 60 in When."
+msgstr "tujchoHchugh loQ, ngeHbe' 3 tupmey. Hat latlh DaneHchugh When 60 yIchoH."
+
+#. Custom notifications, Load example: a line of the drop-down.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.bed_hot"
+msgid "The bed is still hot 30 minutes after the print"
+msgstr "30 tupmey rInpu' ghItlh 'ach tujtaH QongDaq"
+
+#. Load example: the new notification's title. {printer} is the printer's name, {temperature} a number.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.bed_hot.title"
+msgid "🔔 {printer} bed still {temperature}°C"
+msgstr "🔔 {printer}: QongDaq {temperature}°C taH"
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.bed_hot.note"
+msgid "The brackets make the 30 minutes count for both conditions together. For another temperature, change 50 in When. The line below is only sent when the bed's heater is on."
+msgstr "cha' wuqwI' tay' 30 tupmey bracketmey. Hat latlh DaneHchugh When 50 yIchoH. QongDaq tujmoHwI' chu'lu'chugh neH ngeHlu' mu'tlheghvam."
+
+#. Load example: a line of the new notification's text. {target} is a number.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.bed_hot.text"
+msgid "The bed's heater is still set to {target}°C"
+msgstr "{target}°C DoS QongDaq tujmoHwI'"
+
+#. Custom notifications, Load example: a line of the drop-down. ASA is a kind of plastic.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.asa"
+msgid "A print with ASA started"
+msgstr "ASA ghItlh taghlu'"
+
+#. Load example: the new notification's title. {printer} is the printer's name. ASA is a kind of plastic.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.asa.title"
+msgid "🔔 {printer} print with ASA started"
+msgstr "🔔 {printer}: ASA ghItlh taghlu'"
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.asa.note"
+msgid "For another material, change ASA in When and in Title. The line below is a reminder to yourself: write your own."
+msgstr "Hap latlh DaneHchugh When Title je ASA yIchoH. qawmoH mu'tlheghvam: yIqon SoH."
+
+#. Load example: a line of the new notification's text: a reminder, as ASA gives off fumes.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.asa.text"
+msgid "Is the room ventilated?"
+msgstr "pa'Daq muD chu' tu'lu''a'?"
+
+#. Custom notifications, Load example: a line of the drop-down.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.long"
+msgid "A print longer than 10 hours started"
+msgstr "10 repmey law' ghItlh taghlu'"
+
+#. Load example: the new notification's title. {printer} is the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.long.title"
+msgid "🔔 {printer} long print started"
+msgstr "🔔 {printer}: ghItlh nI' taghlu'"
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.long.note"
+msgid "Times are in seconds: 10 * 60 * 60 is 10 hours. For another time, change the first 10 in When."
+msgstr "lup lo' poHmey: 10 * 60 * 60 'oH 10 repmey'e'. poH latlh DaneHchugh When 10 wa'DIch yIchoH."
+
+#. Load example: a line of the new notification's text. {time} is a time such as 12h 05m, {eta} a clock time.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.long.text"
+msgid "Estimated {time}, ETA {eta}"
+msgstr "{time} noHlu', ETA {eta}"
+
+#. Custom notifications, Load example: a line of the drop-down.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.night"
+msgid "The print finished during the night"
+msgstr "ramDaq rIn ghItlh"
+
+#. Load example: the new notification's title. {printer} is the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.night.title"
+msgid "🔔 {printer} finished during the night"
+msgstr "🔔 {printer}: ramDaq rIn"
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields. send = false is code (not translated).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.night.note"
+msgid "When is true at the end of every print. From 7:00 to 23:00, send = false stops the notification. For another time, change 7 and 23."
+msgstr "rInDI' Hoch ghItlh, vIt When. 7:00 - 23:00: ngeHbe'moH send = false. poH latlh DaneHchugh 7 23 je yIchoH."
+
+#. Load example: a line of the new notification's text. {time} is a time such as 9h 41m.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.night.text"
+msgid "Print time: {time}"
+msgstr "ghItlh poH: {time}"
+
+#. Custom notifications, Load example: a line of the drop-down.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.nozzle"
+msgid "The nozzle is 10° below its target during a print"
+msgstr "ghItlhtaHvIS DoS 10° 'eS nozzle"
+
+#. Load example: the new notification's title. {printer} is the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.nozzle.title"
+msgid "🔔 {printer} nozzle too cold"
+msgstr "🔔 {printer}: bIrqu' nozzle"
+
+#. Load example: a comment in the new notification's text, seen in the editor and never sent. When and Title are the names of the editor's fields. job.layer >= 1 is code (not translated).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.nozzle.note"
+msgid "job.layer >= 1 leaves out the heating before the print. The 1 minute leaves out a toolhead still heating after a tool change. For another difference, change 10 in When."
+msgstr "ghItlh nung tujmoHghach lajQo' job.layer >= 1. toolhead choHlu'DI' tujmoHghach lajQo' 1 tup. choHghach latlh DaneHchugh When 10 yIchoH."
+
+#. Load example: a line of the new notification's text. {temperature} and {target} are numbers.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.example.nozzle.text"
+msgid "{temperature}°C, target {target}°C"
+msgstr "{temperature}°C, DoS {target}°C"
 
 #. For screen readers: the name of the ? beside a box of a destination's tab.
 # Machine translated.

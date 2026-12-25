@@ -14,8 +14,7 @@ Klipper), and with Bambu Lab printers.
 - **Destinations.** Notifications can go to Discord, email, Home
   Assistant, ntfy, Telegram or a webhook (an address of your own that
   receives each notification as data), to Bark, Gotify, Matrix,
-  Mattermost, Pushbullet, Pushover, Rocket.Chat, Signal or Slack, and to
-  many other services by an address. See
+  Pushover, Signal or Slack, and to many other services by an address. See
   [Destinations](docs/destinations.md).
 - **Where Pushraker runs.** Pushraker can be installed on a Klipper
   printer itself. It can also run standalone, which means on another
