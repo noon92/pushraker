@@ -540,7 +540,7 @@
     .nt-offline { color: #e5484d; font-weight: 600; margin: 0 0 8px; }
     .nt-other { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
     .nt-other[hidden] { display: none; }
-    #ds-form.ds-untyped .nt-section, #ds-form.ds-untyped #dp-table, #ds-form.ds-untyped #ds-test, #ds-form.ds-untyped #dn-wrap { display: none; }
+    #ds-form.ds-untyped #ds-type-warn, #ds-form.ds-untyped .nt-section, #ds-form.ds-untyped #dp-table, #ds-form.ds-untyped #ds-test, #ds-form.ds-untyped #dn-wrap { display: none; }
     /* Do not disturb: a destination's own times */
     #dn-wrap { margin-top: 22px; }
     #dn-wrap .nt-section .nt-i { top: 0; vertical-align: middle; margin-inline-start: 4px; }
@@ -1331,6 +1331,7 @@
             <div class="nt-field">
                 <label for="ds-type">[[t:dest.type]] <button type="button" class="nt-i pr-info" id="ds-type-info" data-info="" aria-label="[[t:dest.type.about]]" hidden>?</button></label>
                 <select class="nt-input" id="ds-type"></select>
+                <div id="ds-type-warn"><div class="nt-hint" id="nt-provider-hint"></div><div class="nt-warn" id="nt-topic-warn" style="display:none"></div></div>
             </div>
             <div class="nt-field">
                 <label for="ds-name">[[t:dest.name]] <button type="button" class="nt-i pr-info" data-info="[[t:dest.name.tip]]" aria-label="[[t:dest.name.about]]">?</button></label>
@@ -1352,10 +1353,6 @@
                     <option value="pushover">Pushover</option>
                     <option value="telegram">Telegram</option>
                 </select>
-                <div class="nt-hint" id="nt-provider-hint"></div>
-                <div class="nt-warn" id="nt-topic-warn" style="display:none"></div>
-            </div>
-        </div>
         <div class="nt-grid" id="nt-gotify">
             <div class="nt-field">
                 <label for="nt-gt-server">[[t:dest.gotify.server]]</label>
@@ -7321,7 +7318,8 @@ window.Restore = {
         el('ds-name').value = d.name || '';
         // On wherever a notification sends to it (each printer's own)
         el('ds-enabled').checked = true;
-        el('ds-push').hidden = k !== 'push';
+        // (a push service's limits: email and a webhook have none)
+        el('ds-push').hidden = el('ds-type-warn').hidden = k !== 'push';
         el('ds-email').hidden = k !== 'email';
         el('ds-webhook').hidden = k !== 'webhook';
         el('nt-push-enabled').checked = k === 'push';
@@ -7899,7 +7897,10 @@ window.Restore = {
         dests = (data.destinations || []).map(d => Object.assign({}, d, { _orig: d._orig || Object.assign({}, d) }));
         if (!dests.some(d => d.id === curId)) curId = dests.length ? dests[0].id : '';
         el('ds-type').innerHTML = '<option value="" disabled>' + TH('dest.js2.type.choose') + '</option>'
-            + (data.meta.dest_types || []).map(t => `<option value="${esc(t.type)}">${esc(t.label)}</option>`).join('');
+            // (in the server's order: the popular ones, the rest)
+            + [[true, TH('dest.js2.type.popular')], [false, TH('dest.js2.type.more')]].map(([popular, label]) => `<optgroup label="${label}">`
+                + (data.meta.dest_types || []).filter(t => !!t.popular === popular).map(t => `<option value="${esc(t.type)}">${esc(t.label)}</option>`).join('') + '</optgroup>').join('');
+        dnMax = data.meta.dnd_max || dnMax;
         // (the form goes by this one, never seen)
         Object.keys(data.meta.services || {}).forEach(t => { if (![...el('nt-provider').options].some(o => o.value === t)) el('nt-provider').add(new Option(t, t)); });
         el('nt-name').value = data.name;

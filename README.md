@@ -11,11 +11,11 @@ Klipper), and with Bambu Lab printers.
 
 - **Pictures.** A notification can carry a picture from the printer's
   camera, or the preview picture of the model being printed.
-- **Destinations.** Notifications can go to ntfy, Pushover, Gotify,
-  Telegram, Discord, Slack, Matrix, Signal, Mattermost, Rocket.Chat, Home
-  Assistant, Bark, Pushbullet, email, or a webhook (an address of your own
-  that receives each notification as data), and to many other services by
-  an address. See
+- **Destinations.** Notifications can go to Discord, email, Home
+  Assistant, ntfy, Telegram or a webhook (an address of your own that
+  receives each notification as data), to Bark, Gotify, Matrix,
+  Mattermost, Pushbullet, Pushover, Rocket.Chat, Signal or Slack, and to
+  many other services by an address. See
   [Destinations](docs/destinations.md).
 - **Where Pushraker runs.** Pushraker can be installed on a Klipper
   printer itself. It can also run standalone, which means on another

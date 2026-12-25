@@ -2683,6 +2683,16 @@ msgctxt "dest.js2.type.choose"
 msgid "Choose a type…"
 msgstr ""
 
+#. A destination's Type list: heading of the group with the types most people use.
+msgctxt "dest.js2.type.popular"
+msgid "Popular"
+msgstr ""
+
+#. A destination's Type list: heading of the group with every type that isn't under Popular.
+msgctxt "dest.js2.type.more"
+msgid "More"
+msgstr ""
+
 #. An error at Send Test: what {destination} still needs. {why} is one of the texts dest.js2.missing.
 msgctxt "dest.js2.test.needs"
 msgid "{destination}: {why}"
@@ -16709,7 +16719,7 @@ msgstr ""
 
 #. A destination's tab, in red under its type: a limit of the service.
 msgctxt "srv.svc.warn.pushbullet"
-msgid "A free account stops at 500 notifications a month."
+msgid "Free accounts: up to 500 notifications per month."
 msgstr ""
 
 #. For screen readers: the name of the ? beside a box of a destination's tab.
