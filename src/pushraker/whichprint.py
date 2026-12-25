@@ -36,6 +36,10 @@ from typing import Any, Dict, Optional
 # it is worked out from the clock and the print's time)
 START_SLACK = 180.
 KEYS = ("id", "file", "ids", "start", "total", "pct", "over", "told")
+# In every record this version writes. One without it is of a version that
+# never told of a print that went straight to standby (component._gone_job),
+# and left it as "printing", whenever that was
+LOOKS = "standby"
 ENDS = ("complete", "cancelled", "error")
 TOLD = ("printing", "paused", "gone") + ENDS
 
@@ -70,7 +74,7 @@ def same(kept: Optional[Dict[str, Any]],
 def new(now: Dict[str, Any], told: str = "printing") -> Dict[str, Any]:
     """The record of a print that begins (`told`: as it is found)."""
     return dict({k: now.get(k) for k in KEYS}, id=secrets.token_hex(8),
-                over=False, told=told if told in TOLD else "printing")
+                over=False, **{LOOKS: True}, told=told if told in TOLD else "printing")
 
 
 def settled(kept: Dict[str, Any]) -> bool:
@@ -102,6 +106,7 @@ def load(path: str) -> Optional[Dict[str, Any]]:
         return dict(num, id=data["id"], file=str(data["file"]),
                     ids={str(k): str(v) for k, v in data["ids"].items()},
                     over=data.get("over") is True,
+                    **({LOOKS: True} if data.get(LOOKS) is True else {}),
                     told=data["told"] if data.get("told") in TOLD else None)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return None
@@ -119,7 +124,8 @@ def save(path: str, rec: Optional[Dict[str, Any]]) -> None:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(dict({k: rec.get(k) for k in KEYS}, ids={
                 k: v for k, v in rec["ids"].items()
-                if not k.startswith("_")}), f)
+                if not k.startswith("_")}, **(
+                    {LOOKS: True} if rec.get(LOOKS) else {})), f)
         os.replace(tmp, path)
     except OSError:
         pass
