@@ -1272,7 +1272,7 @@ async def run_tests():
             reg.requirements_for = lambda i, lines, force=False: \
                 lines.append(f"Installed aiortc>=1.6 for {i}")
             try:
-                st, j = await add_printer(client, name="U1 Martha",
+                st, j = await add_printer(client, name="U1-Martha",
                                           address=maddr3, harness="creality")
             finally:
                 reg.installed, reg.install, reg.requirements_for = real
@@ -1283,7 +1283,7 @@ async def run_tests():
                   and any("Checksums OK" in x for x in j["lines"])
                   and any("aiortc" in x for x in j["lines"]), j["lines"])
             d = {"printer": j.get("result") or {}}
-            check("two printers of the same name get their own ids",
+            check("two names that make one id get an id each",
                   d["printer"].get("id") == "u1-martha-2", j)
             check("a harness chosen by hand is kept for it",
                   host.conf["printers"][-1].get("harness") == "creality"
@@ -1291,7 +1291,7 @@ async def run_tests():
                       "pushraker_harness"] == "creality")
             st, j = await add_printer(client, name="Again", address=maddr3)
             check("the same address again: refused, naming the printer "
-                  "already there", "Already added, as U1 Martha" in
+                  "already there", "Already added, as U1-Martha" in
                   json.dumps(j), j)
             r = await client.post("/api/printers/u1-martha-2/harness",
                                   json={"harness": ""})

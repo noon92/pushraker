@@ -666,6 +666,36 @@ class Host:
         await asyncio.get_event_loop().run_in_executor(
             lowprio.POOL, connector, name)
 
+    def _name_of(self, conf: Dict[str, Any]) -> str:
+        """A saved printer's name, as renamed since it was added. One that
+        couldn't start yet: the name it was added with."""
+        p = self.printers.get(str(conf.get("id")))
+        return p.display_name() if p is not None else \
+            str(conf.get("name") or conf.get("id"))
+
+    def name_taken(self, name: str, but: str = "") -> bool:
+        """Whether a printer other than `but` (an id) has this name."""
+        return any(self._name_of(c).casefold() == name.casefold()
+                   for c in self.conf["printers"] if c.get("id") != but)
+
+    def _check_free(self, name: str, url: str) -> None:
+        """ValueError when a printer was added at this address, or has this
+        name (what names a printer, a backup say, would mean either)."""
+        # One printer, once: not again at an address already added
+        # (the same IP and port: Klipper instances on one machine differ
+        # by port)
+        def where(u: str) -> str:
+            return urllib.parse.urlsplit(u).netloc.lower()
+        # (the saved ones: one that couldn't start yet is saved, not
+        # running, and is started later)
+        same = next((c for c in self.conf["printers"]
+                     if where(str(c.get("url") or "")) == where(url)), None)
+        if same is not None:
+            raise ValueError(i18n.t("srv.host.add.already",
+                                    name=self._name_of(same)))
+        if self.name_taken(name):
+            raise ValueError(i18n.t("srv.host.name_taken", name=name))
+
     async def add_printer(self, name: str, url: str,
                           api_key: str = "", username: str = "",
                           password: str = "", harness: str = "",
@@ -678,23 +708,14 @@ class Host:
             url = "http://" + url
         if not name:
             raise ValueError(i18n.t("srv.host.add.name"))
-        # One printer, once: not again at an address already added
-        # (the same IP and port: Klipper instances on one machine differ
-        # by port)
-        def where(u: str) -> str:
-            return urllib.parse.urlsplit(u).netloc.lower()
-        # (the saved ones: one that couldn't start yet is saved, not
-        # running, and is started later)
-        same = next((c for c in self.conf["printers"]
-                     if where(str(c.get("url") or "")) == where(url)), None)
-        if same is not None:
-            raise ValueError(i18n.t(
-                "srv.host.add.already",
-                name=same.get("name") or same.get("id")))
+        self._check_free(name, url)
         if harness and not extensions.REGISTRY.manifest(harness):
             raise ValueError(i18n.t("srv.host.add.no_harness",
                                     name=repr(harness)))
         await self.ensure_connector(name=kind or CONNECTOR)
+        # (again: another tab may have added it meanwhile. From here on
+        # nothing is waited for until it's stored)
+        self._check_free(name, url)
         base = slug(name)
         pid, n = base, 2
         taken = set(self.printers) | {c.get("id")
@@ -1404,8 +1425,7 @@ class Host:
         if other is not None:
             return web.json_response({"error": {"message": i18n.t(
                 "srv.host.printer.address.taken",
-                name=other.conf.get("name") or other.id,
-                address=address)}}, status=400)
+                name=other.display_name(), address=address)}}, status=400)
         async with self._printer_lock(p.id):
             if self.printers.get(p.id) is None:
                 # (removed)
@@ -3718,6 +3738,36 @@ class Host:
             return size is not None and size <= HOOK_KEYLESS_BODY
         return p.component._hook_for(str(key)) is not None
 
+    def _name_checked(self, p: Printer, path: str,
+                      args: Dict[str, Any]) -> str:
+        """A save or a restore that would give a printer another one's
+        name. A save: why it's refused ("" when it isn't); a restore keeps
+        the name the printer has. Printers that share a name since before
+        this can be saved as they are."""
+        def taken(name: Any) -> bool:
+            name = str(name or "").strip()
+            return name.casefold() != p.display_name().casefold() and \
+                self.name_taken(name, p.id)
+        page = args.get("page")
+        was = page.get("was") if isinstance(page, dict) else None
+        if path.endswith("/config") and taken(args.get("name")) and not (
+                # (sent as it was when the page was opened: not renamed)
+                isinstance(was, dict) and was.get("name") == args["name"]):
+            why = i18n.t("srv.host.name_taken",
+                         name=str(args["name"]).strip())
+            # (what the page asks for next, to outline the field)
+            p.component._save_problem = {"message": why, "field": "name",
+                                         "dest": ""}
+            return why
+        printer = args.get("printer")
+        if path.endswith("/backup") and args.get("how") == "apply" and \
+                isinstance(printer, dict) and \
+                isinstance(printer.get("settings"), dict) and \
+                taken(printer["settings"].get("name")):
+            args["printer"] = dict(printer, settings={
+                k: v for k, v in printer["settings"].items() if k != "name"})
+        return ""
+
     async def h_api(self, request: web.Request) -> web.Response:
         p = self._printer(request)
         path = "/server/pushraker/" + request.match_info["name"]
@@ -3752,6 +3802,11 @@ class Host:
             except RuntimeError as e:
                 return web.json_response({"error": {"message": str(e)}},
                                          status=409)
+        if request.method == "POST":
+            refused = self._name_checked(p, path, args)
+            if refused:
+                return web.json_response({"error": {"message": refused}},
+                                         status=400)
         shared = cfgmod.DestinationStore(self.data_dir)
         had: Set[str] = set()
         try:
