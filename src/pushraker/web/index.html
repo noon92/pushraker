@@ -1019,6 +1019,12 @@
        lines: the shorter label grows, so the fields start together */
     #nt-filament > .nt-field:not(.nt-wide) { display: flex; flex-direction: column; }
     #nt-filament > .nt-field:not(.nt-wide) > label[for] { flex: 1 0 auto; }
+    /* An iPhone zooms in on a box whose text is under 16 px (only Safari
+       there has -webkit-touch-callout: nothing changes anywhere else) */
+    @supports (-webkit-touch-callout: none) {
+        input:not([type=checkbox]):not([type=radio]), select, textarea, .cm-editor { font-size: 16px !important; }
+        .nt-sub select.nt-input.nt-layer { max-width: 100%; }
+    }
     /* ---- Languages with longer words than English ----
        What stands on one line in English goes on the next one when it has
        to: nothing is squeezed or pushed off a phone's screen. English
