@@ -155,7 +155,7 @@ msgstr ""
 
 #. The ? beside the limit of the notification "AMS humidity high", in the settings.
 msgctxt "bambu.humid.tip"
-msgid "An AMS that shows a letter and no percentage: at level D or E (A is dry, E is damp). The AMS Lite doesn't measure humidity."
+msgid "An AMS that shows a letter and no percentage: from level C (A is dry, E is damp). The AMS Lite doesn't measure humidity."
 msgstr ""
 
 #. Why a print is paused, in the Print paused notification.

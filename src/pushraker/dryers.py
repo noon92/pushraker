@@ -17,6 +17,7 @@ The adapters come from plugins (find): the Flashforge VDS through ff-vds
 (plugins/happy_hare).
 """
 
+import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 # The notifications (settings rows); the page shows them only on a printer
@@ -36,6 +37,10 @@ HUMID_HYSTERESIS = 5
 # An AMS sends a single wrong reading now and then (ha-bambulab #2134): an
 # MMU's humidity is sent when it is still high after this long
 HUMID_HOLD = 60.
+# A level (no percentage) has no points to fall below the limit: it can be
+# sent again after it stayed well below this long, so that one going back
+# and forth between two levels isn't sent each time
+LEVEL_DRY = 3600.
 
 
 def _num(v: Any) -> Optional[float]:
@@ -105,6 +110,7 @@ class HumidityWatch:
 
     def __init__(self) -> None:
         self.sent: Dict[str, bool] = {}
+        self.dry_since: Dict[str, float] = {}   # by its level
 
     @staticmethod
     def damp(unit: Dict[str, Any], limit: float) -> Optional[bool]:
@@ -120,7 +126,17 @@ class HumidityWatch:
             if u["id"] not in self.sent:
                 # (its first reading: what is there already isn't news)
                 self.sent[u["id"]] = bool(damp)
-            elif _rose(self.sent, u["id"], damp, u["drying"]):
+                continue
+            if u.get("humidity") is None:
+                if damp is False:
+                    self.dry_since.setdefault(u["id"], time.monotonic())
+                    damp = None
+                elif damp:
+                    since = self.dry_since.pop(u["id"], None)
+                    if since is not None and \
+                            time.monotonic() - since >= LEVEL_DRY:
+                        self.sent[u["id"]] = False
+            if _rose(self.sent, u["id"], damp, u["drying"]):
                 out.append(u)
         return out
 

@@ -203,13 +203,13 @@ class BambuPrinter(Printer):
 
     def mmu_humidity(self, status: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Each AMS that measures it (spools.humidity). Without a
-        percentage it is the level's letter: D and E are damp, and it
-        counts as dry again at B."""
+        percentage it is the level's letter: C and up is damp (Bambu Lab's
+        wiki: "relatively humid"), as 40 % is for Bambu Studio."""
         names = {u["id"]: u["name"] for u in self.mmu_units(status)}
         return [{"id": u["id"], "name": names.get(u["id"], self.ams_name),
                  "humidity": u["percent"], "level": u["level"],
-                 "damp": {"D": True, "E": True, "A": False,
-                          "B": False}.get(u["level"]),
+                 "damp": u["level"] in ("C", "D", "E")
+                 if u["level"] else None,
                  "drying": u["drying"]}
                 for u in (status.get("ams_humidity") or {}).get("units")
                 or []]
@@ -232,9 +232,9 @@ class BambuPrinter(Printer):
         return {
             "mmu_humid.tip": T(
                 "bambu.humid.tip",
-                "An AMS that shows a letter and no percentage: at level D "
-                "or E (A is dry, E is damp). The AMS Lite doesn't measure "
-                "humidity."),
+                "An AMS that shows a letter and no percentage: from "
+                "level C (A is dry, E is damp). The AMS Lite doesn't "
+                "measure humidity."),
             "filament_short": T("bambu.spool.short",
                                 "Bambu Lab spools, in an AMS that measures "
                                 "accurately"),

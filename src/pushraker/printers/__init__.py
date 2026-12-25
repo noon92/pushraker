@@ -357,7 +357,7 @@ class Printer:
     # How damp it is in an MMU's units, for MMU humidity high: the object
     # that is there when one measures it, and mmu_humidity(status) ->
     # [{"id", "name" ("AMS 1"), "humidity" (%, or None), "level" (what its
-    # screen shows without a percentage: "D"), "damp" (by the level: True;
+    # screen shows without a percentage: "C"), "damp" (by the level: True;
     # False: well below; None: between), "drying"}]
     humidity_object = ""
 
