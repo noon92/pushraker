@@ -53,6 +53,9 @@ def run(todo):
     selfupdate.load_auto(os.environ["DATA"])
     print("RUNS", __version__, todo, "|", selfupdate.status()["failed"],
           "|", sys.path[0], flush=True)
+    print("SAYS", *selfupdate.taken_back(), flush=True)
+    selfupdate.last.update(latest=todo[0] if todo else "",
+                           security="SECURITY" in os.environ)
     @START@
     done = os.path.join(os.environ["DATA"], "done")
     if todo and not os.path.exists(done):
@@ -171,6 +174,16 @@ class Computer:
 def main():
     c = Computer()
     try:
+        r = subprocess.run(
+            [c.python, "-m", "pushraker.putback", "1.0", "standalone"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            cwd=c.data, env=c.env, timeout=60)
+        check("putback.py by itself, not an update's copy: ends at once, "
+              "and Python's packages are still there",
+              r.returncode == 1 and "RUNS" not in r.stdout
+              and os.path.isdir(c.site)
+              and os.path.isdir(os.path.join(c.site, "pip"))
+              and c.there() == ("1.0", True, []), r.stdout)
         ran, said, code = c.update("1.1")
         check("an update that works: running, with its arguments, nothing "
               "left over", ran == ["1.0", "1.1"] and code == 0
@@ -194,6 +207,17 @@ def main():
                   "running, and says why", ran == ["1.1", v, "1.1"]
                   and code == 0 and f"| Not updated to {v}: {why} |" in said
                   and c.there() == ("1.1", True, []), (said, c.there()))
+            check("...in a Pushraker error, once: not the version tried, "
+                  "nor the start before", [
+                      ln for ln in said.splitlines()
+                      if ln.startswith("SAYS")] == ["SAYS  ", "SAYS  ",
+                      f"SAYS The update to {v} didn't work, so 1.1 is back "
+                      + why], said)
+        ran, said, code = c.update("3.9", "raises when it starts",
+                                   SECURITY="1")
+        check("...a security update: it says that it was one",
+              "SAYS The security update to 3.9 didn't work, so 1.1 is back "
+              "ValueError: no such setting" in said, said)
         wheel(c.wheels, "newly_needed", "1.0", {"newly_needed.py": ""})
         ran, said, code = c.update("4.0", "needs another package")
         check("a version that needs another package: it comes too",

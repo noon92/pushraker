@@ -605,6 +605,9 @@ other error Pushraker writes to its log.
   Pushraker's settings page within 3 minutes. That warning is sent at
   most 3 times an hour and says how many wrong passwords there were in
   the past hour.
+- It is also sent when an update of Pushraker didn't work and the version
+  before was put back. It says whether that was a security update, and
+  why the update didn't work.
 - The notification's text can't be edited: **Edit** shows it without
   letting you change it. You can change its priority and destinations,
   and you can turn it off.

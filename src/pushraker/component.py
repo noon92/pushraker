@@ -270,7 +270,7 @@ RX_EXTRUDER = re.compile(r"extruder(\d*)")
 EXTRUDER_ADDED = ("filament", "slot", "label")
 # A camera that's RTSP only, with no FFmpeg plugin to read it
 NO_FFMPEG = "srv.cmp.cam.ffmpeg"
-class _Request:
+class _Request(door.Inside):
     """A request to one of this component's own endpoints, made by
     Pushraker itself (Moonraker's WebRequest: its action and args)."""
 
@@ -16600,6 +16600,9 @@ class PushNotifications:
         if not self._on_printer:
             return
         await asyncio.sleep(selfupdate.AUTO_FIRST)
+        # (by now the installer has written why)
+        self.update_taken_back()
+        selfupdate.forget_tried()
         while True:
             if selfupdate.auto:
                 try:
@@ -16615,6 +16618,16 @@ class PushNotifications:
                     logging.info("[pushraker] plugin update check: %s",
                                  i18n.in_english(e))
             await asyncio.sleep(selfupdate.AUTO_EVERY)
+
+    def update_taken_back(self) -> bool:
+        """An update that didn't work was taken back, and the version
+        before runs (selfupdate.taken_back): said once, as a Pushraker
+        error. False: nothing to say, or not by this printer."""
+        what, why = selfupdate.taken_back()
+        if not what or ERROR_ROW not in self.rows:
+            return False
+        self._pushraker_error(what, why, key="update")
+        return True
 
     async def pushraker_update(self, info: Dict[str, Any]) -> bool:
         """Pushraker updates: a newer release than this one, not notified
@@ -16976,7 +16989,12 @@ class PushNotifications:
                 with i18n.asked(lang, web_request.get_action() == "GET"):
                     # Another site's page, in a browser that reaches this
                     # printer, changes nothing here (door.py)
-                    if not door.allowed(web_request):
+                    # Standalone, host.py has looked at whoever asks
+                    # over the web already, and the rest is the
+                    # connector's (HelixScreen through the printer's
+                    # Moonraker), whatever its version calls a request
+                    ours = door.allowed(web_request)    # (takes the key out)
+                    if self._on_printer and not ours:
                         raise self.server.error(
                             i18n.t("srv.host.door.site"), door.REFUSED)
                     return await handler(web_request)

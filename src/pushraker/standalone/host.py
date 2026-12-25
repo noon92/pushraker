@@ -67,6 +67,8 @@ UNHOOK_TIMEOUT = 15.
 STEP_TIMEOUT = 20.
 # After an update: how often to look whether a printer still prints
 RESTART_POLL = 5.
+# After start: when an update that was taken back is said
+TAKEN_BACK_AFTER = 15.
 # A printer's own plugin endpoint (/p/<id>/server/pushraker/extensions):
 # what only looks, or sets what waits for no print. Everything else there
 # is a plugin change, refused while any printer prints
@@ -213,7 +215,7 @@ class _Stopped(Exception):
     """A download cancelled while its log was being written."""
 
 
-class Request:
+class Request(door.Inside):
     """Moonraker's WebRequest, for the component's endpoints."""
 
     def __init__(self, action: str, args: Dict[str, Any]) -> None:
@@ -1149,6 +1151,15 @@ class Host:
         a day. Pushraker updates goes out once, from the first printer (by
         name) that has it on (it names no printer). Plugins and harnesses
         are checked even where Pushraker doesn't update itself."""
+        # An update that was taken back: said soon after the start, once,
+        # by the first printer (by name) that has Pushraker errors on
+        await asyncio.sleep(TAKEN_BACK_AFTER)
+        for p in sorted(self.printers.values(),
+                        key=lambda x: x.display_name().lower()):
+            comp = getattr(p, "component", None)
+            if comp is not None and comp.update_taken_back():
+                break
+        selfupdate.forget_tried()
         await asyncio.sleep(selfupdate.AUTO_FIRST)
         while True:
             if selfupdate.auto:

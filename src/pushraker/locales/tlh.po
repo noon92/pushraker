@@ -19605,6 +19605,20 @@ msgctxt "srv.upd.failed"
 msgid "Not updated to {version}: {why}"
 msgstr "{version} jomlu'be': {why}"
 
+#. The start of a Pushraker error, after an update of Pushraker that didn't work; ": " and the reason follow. {current} is the version before, which runs again.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.upd.back"
+msgid "The update to {version} didn't work, so {current} is back"
+msgstr "Qapbe' {version} chu'moHghach, vaj cheghpu' {current}"
+
+#. As srv.upd.back, when the update was a security update.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.upd.back.security"
+msgid "The security update to {version} didn't work, so {current} is back"
+msgstr "Qapbe' {version} Hung chu'moHghach, vaj cheghpu' {current}"
+
 #. An error while Pushraker checks for or installs its own update: pip is the program that installs it.
 # Machine translated.
 #, fuzzy
