@@ -15210,6 +15210,11 @@ msgctxt "reset.js2.unsaved"
 msgid "⚠️ Save or discard your changes first"
 msgstr ""
 
+#. Beside Reset…, pressed when Pushraker's own settings couldn't be read. {error} is why.
+msgctxt "reset.js2.unread"
+msgid "⚠️ Couldn't read the settings: {error}"
+msgstr ""
+
 #. The report after Reset: the printer Pushraker runs on.
 msgctxt "reset.js2.this"
 msgid "This printer"
