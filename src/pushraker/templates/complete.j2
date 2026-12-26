@@ -15,6 +15,11 @@ Filament used: {{ event.filament_grams }} g
 {{ f.label }}: {{ f.grams|round|int }} g
 {% endfor %}
 {% endif %}
+{# Print cost, turned on in the printer's General tab #}
+{% if event.cost_shown %}
+Cost: {{ event.cost_text }}{% if event.cost_electricity_text %} (including {{ event.cost_electricity_text }} electricity){% endif %}
+
+{% endif %}
 {% endif %}
 {# Objects excluded during the print job #}
 {% if job.objects.excluded %}

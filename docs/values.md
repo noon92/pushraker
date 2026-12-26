@@ -119,6 +119,11 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.chamber.temperature` | number | `38` | The chamber's temperature, in °C. In: `chamber_fault`, `chamber_reached`, `chamber_waiting`. |
 | `event.chamber.waiting` |  | `yes` | Yes while the print is waiting for the chamber to get warm. In: `chamber_fault`. |
 | `event.cooled_in` |  | `14m` | How long the bed took to cool down after the print ended. In: `bed_cooled`. |
+| `event.cost` | number | `1.28` | What the print cost: its filament, and electricity when that is set in Print cost. A number. Empty when the price of a filament isn't known. In: `cancelled`, `complete`. |
+| `event.cost_currency` |  | `€` | The currency set in Print cost, else the one chosen in Spoolman. Empty when neither is set. In: `cancelled`, `complete`. |
+| `event.cost_filament` | number | `1.28` | What the filament of the print cost, without electricity. Empty when the price of a filament isn't known. In: `cancelled`, `complete`. |
+| `event.cost_shown` |  | `no` | Yes when Print cost is on in the printer's General tab and the cost is known. Empty otherwise. In: `cancelled`, `complete`. |
+| `event.cost_text` |  | `1.28 €` | What the print cost, with the currency. Empty when the price of a filament isn't known. In: `cancelled`, `complete`. |
 | `event.count` |  | `1` | In `filament_low`, `filament_short`: How many spools this notification is about. <br>In `maintenance`: How many maintenance reminders are due. <br>In `pushraker_error`: How many times it has happened since the last time you were notified of it. <br>In `updates`: How many updates are available. |
 | `event.current` |  | `0.5.0` | The version that is installed, or was before the update. In: `pushraker_update`. |
 | `event.date` |  |  | The date the new version came out. Empty when that isn't known. In: `pushraker_update`. |
@@ -142,7 +147,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.filament.name` |  | `Bambu PLA Basic White` | The name of the filament. Empty when the printer doesn't know it. In: `filament_change`. |
 | `event.filament.spool_id` |  | `7` | The spool's number in Spoolman. Empty when it isn't in Spoolman. In: `filament_change`. |
 | `event.filament_grams` |  | `58` | How many grams of filament the print used. Empty when that isn't known. In: `cancelled`, `complete`. |
-| `event.filaments` | list |  | The filaments the print used, each with its label and grams. For a loop. Empty when that isn't known. Each item has: `name`, `grams`, `label`. In: `cancelled`, `complete`. |
+| `event.filaments` | list |  | The filaments the print used, each with its label and grams. For a loop. Empty when that isn't known. Each item has: `name`, `grams`, `label`, `cost`. In: `cancelled`, `complete`. |
 | `event.file` |  | `3DBenchy_x40_4colour` | In `bed_cooled`, `cancelled`, `chamber_fault`, `chamber_reached`, `chamber_waiting`, `error`, `filament_short`, `power_loss`, `shutdown`, `slot_empty`, `spool_switch`, `warning`: The name of the print file, without its folder and extension. Empty when nothing has been printed yet. <br>In `pushraker_diagnostics`: The name of the diagnostics file. |
 | `event.from.extruder` |  | `extruder1` | The toolhead that was in use before. Empty when that isn't known. In: `spool_switch`. |
 | `event.from.label` |  | `QIDI-0 gate 3` | Where the filament that was in use before comes from: its toolhead or its slot. Empty when that isn't known. In: `mmu_change`, `spool_switch`. |

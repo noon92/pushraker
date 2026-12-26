@@ -14,6 +14,7 @@ settings page.
 - **A printer's settings:** [Camera](#camera) ·
   [Time left and ETA](#time-left-and-eta) · [Muting](#muting) ·
   [Maintenance reminders](#maintenance-reminders) ·
+  [Print cost](#print-cost) ·
   [Mainsail sidebar link](#mainsail-sidebar-link) ·
   [Print-end macros](#print-end-macros)
 - **Standalone:** [Adding printers](#adding-printers) ·
@@ -312,6 +313,48 @@ installation of Pushraker, the counts go on from the ones in the backup. On
 another model of printer, or on a printer of another name that already has
 counts of its own, they start from 0. If the backup is from a printer of
 another name or model, the restore says which it did.
+
+## Print cost
+
+Pushraker can say what a print cost in **Print complete** and **Print
+cancelled**, for example "Cost: 4.20 €". On a printer's **General** tab,
+under **Print cost**, tick **Show in Print complete and Print cancelled**,
+then press **Save & Apply**.
+
+The cost is that of the filament the print really used, so a cancelled
+print costs only what was printed. With several filaments, each is counted
+at its own price. The price of a filament is the first of these that is
+known:
+
+1. The price of its spool in Spoolman (a program that keeps track of
+   filament spools), or of the spool's filament there. Pushraker has to
+   know which spool is in use, as for
+   [Spool running low](notifications.md#spoolman).
+2. The price in the printed file. OrcaSlicer, PrusaSlicer, Bambu Studio and
+   Creality Print write the price per kilogram from their filament settings
+   into every file. Many of the filament profiles that come with these
+   slicers have a price already: check that it is what you pay. Cura
+   writes the cost only when its start G-code has the line
+   `; filament cost = {filament_cost}`.
+3. The price you enter under **Filament price per kg**. Write the material
+   as your slicer does: a price for PLA isn't used for PLA-CF. **Any
+   other** is the price of every material that isn't in the list.
+
+If the price of one of the filaments isn't known, the notification has no
+cost.
+
+**Currency** is written with the cost. Enter the currency that your prices
+in Spoolman and in your slicer are in: Pushraker doesn't convert them. If
+you leave it empty, the currency chosen in Spoolman is used.
+
+To count electricity too, enter the printer's **Average power** in watts,
+which a plug with a power meter shows, and the **Electricity price per
+kWh**. The notification then reads "Cost: 4.20 € (including 0.35 €
+electricity)". Electricity is counted for the print time that the
+notification gives, without the time for heating up and for pauses.
+
+The cost can also be used in the text of these two notifications, when the
+line itself is off: see `event.cost` in [All values](values.md).
 
 ## Mainsail sidebar link
 
