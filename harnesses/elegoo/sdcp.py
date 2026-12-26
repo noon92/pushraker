@@ -10,8 +10,9 @@ it doesn't know can crash it. So only the three commands in READS are ever
 sent, each in the form the protocol's maker describes, with the printer's
 own board id: they ask for the status, for what the printer is, and for the
 record of one print. And, where somebody chose Turn on light for pictures,
-the one in CHANGES. Until the board id is known, nothing is sent. The
-printer takes at most five connections; Pushraker has one, closed properly.
+the one in CHANGES. Until the board id is known, only what the printer
+is is asked for, with an empty id as its own web page does, and only when
+nothing else said it. The printer takes at most five connections; Pushraker has one, closed properly.
 
 What the printer says of a print once it is over is little: its name and
 id are gone at once, and the state "complete" can be gone by the next look.
@@ -41,6 +42,7 @@ PORT = 3030
 FIND_PORT, FIND = 3000, b"M99999"
 # How long the printer has to say its board id by itself, once connected
 WHO_WAIT = 2.
+WHO_ANSWER = 4.             # ...and to answer who it is
 STATUS, ATTRIBUTES, PRINT_RECORD = 0, 1, 321
 # The light: this command changes whatever is named in it (NOTICE.md)
 CHANGE = 403
@@ -206,8 +208,10 @@ class SdcpClient(ElegooBase):
     async def _learn_board(self) -> None:
         """The board id, before anything is sent. A printer that is idle or
         prints says it by itself as one connects. One that is paused or
-        stopped by an error doesn't: asked over UDP, else it is the one this
-        printer had. Another printer's is refused."""
+        stopped by an error doesn't, nor may an idle one with firmware
+        1.4.49: asked over UDP, else it is the one this printer had, else the
+        printer is asked as its own web page asks. Another printer's is
+        refused."""
         try:
             await asyncio.wait_for(self._board_known.wait(), WHO_WAIT)
         except asyncio.TimeoutError:
@@ -217,6 +221,13 @@ class SdcpClient(ElegooBase):
                 None, ask_board, self.host)
             self._board = self._board or said
         self._check_serial(self._board)
+        if not (self._board or self.serial):
+            await self._send(ATTRIBUTES)
+            try:
+                await asyncio.wait_for(self._who.wait(), WHO_ANSWER)
+            except asyncio.TimeoutError:
+                pass
+            self._check_serial(self._board)
         if not (self._board or self.serial):
             raise RpcError(T("elegoo.connect.no_serial", "the printer "
                              "didn't say its serial number"))
@@ -347,8 +358,8 @@ class SdcpClient(ElegooBase):
         if cmd not in (STATUS, ATTRIBUTES, PRINT_RECORD, CHANGE):
             raise ValueError(f"Cmd {cmd} is never sent")
         rid, board = uuid.uuid4().hex, self._board or self.serial
-        if not board:
-            raise RpcError(no_answer())     # (never with an empty id)
+        if not board and cmd != ATTRIBUTES:
+            raise RpcError(no_answer())     # (_learn_board)
         await self._say(json.dumps({
             "Id": uuid.uuid4().hex, "Topic": f"sdcp/request/{board}",
             "Data": {"Cmd": cmd, "Data": data or {}, "RequestID": rid,

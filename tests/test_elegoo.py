@@ -81,7 +81,7 @@ def quicker(m):
     m["base"].RECONNECT_MAX = 1.
     m["base"].LATE = 1.
     m["sdcp"].POLL = m["sdcp"].POLL_IDLE = .6
-    m["sdcp"].WHO_WAIT = .5
+    m["sdcp"].WHO_WAIT = m["sdcp"].WHO_ANSWER = .5
     m["cc2"].SPACING = .1
     m["cc2"].RUNOUT_ALONE = 1.
     m["cc2"].WHOLE_EVERY = 5.
@@ -840,15 +840,23 @@ async def test_cc_board(w):
     check("paused, it doesn't say who it is: asked by the id it had",
           cl.connected.is_set() and not f.crashed and 1 in f.asked, f.asked)
     # -- its id isn't known, and it doesn't say it --
-    f.silent, had = True, cl.serial
+    f.silent = f.mute = True
+    had = cl.serial
     cl.serial = ""
     await f.drop()
     ok = await wait_for(lambda: "serial number" in cl.last_error, 10)
     n = len(f.asked)
     await asyncio.sleep(2.)
-    check("...not known at all: said in words, and nothing sent",
-          ok and len(f.asked) == n and not cl.connected.is_set(),
-          (cl.last_error, f.asked[n:]))
+    check("...not known at all: said in words, and only what it is was asked",
+          ok and set(f.asked[n:]) == {1} and not cl.connected.is_set()
+          and not f.crashed, (cl.last_error, f.asked[n:]))
+    f.mute = False
+    check("...asked as its own web page asks, with an empty id: connected",
+          await wait_for(cl.connected.is_set, 15) and cl.serial == had
+          and not f.crashed, cl.last_error)
+    f.mute, cl.serial = True, ""
+    await f.drop()
+    await wait_for(lambda: "serial number" in cl.last_error, 10)
     await f.answer_udp()
     w.m["sdcp"].FIND_PORT = f.udp_port
     check("...asked over UDP, connected", await wait_for(
@@ -876,17 +884,20 @@ async def test_cc_board(w):
 
 
 async def test_scan_asks_nothing():
-    """A scan and Test send a Centauri Carbon nothing over its WebSocket"""
+    """A scan and Test ask a Centauri Carbon only what it is, and only one
+    that doesn't say so by itself"""
     print((test_scan_asks_nothing.__doc__ or "").strip())
     import aiohttp
     from pushraker.standalone import scan
+    wait = scan.ELEGOO_ANSWER
     old = scan.ELEGOO_PORT, scan.ELEGOO_ASK, scan.ELEGOO_LISTEN, \
         scan.ANNOUNCE_WAIT, scan.PROBERS
     f = fe.CentauriCarbon()
     f.address = "127.0.9.1"
     await f.start()
     try:
-        scan.ELEGOO_PORT, scan.ELEGOO_LISTEN = f.port, 1.
+        scan.ELEGOO_PORT, scan.ELEGOO_LISTEN = f.port, .6
+        scan.ELEGOO_ANSWER = .6
         scan.ELEGOO_ASK = ((9, b"M99999"),)
         scan.ANNOUNCE_WAIT = 0.
         scan.PROBERS = [("elegoo", scan.probe_elegoo)]
@@ -899,8 +910,17 @@ async def test_scan_asks_nothing():
                   and f.asked == [], (got, f.asked))
             f.silent = True
             r = await scan.probe_elegoo(s, "127.0.9.1")
-            check("one that says nothing isn't asked", not r.get("found")
-                  and f.asked == [] and not f.crashed, (r, f.asked))
+            check("one that says nothing (1.4.49, idle) is asked what it "
+                  "is: found", r.get("found") and r["serial"] == fe.BOARD
+                  and f.asked == [1] and not f.crashed, (r, f.asked))
+            got = await scan.scan(s, "127.0.9.0/30")
+            check("a scan too, by the same question",
+                  [x["address"] for x in got] == ["127.0.9.1"]
+                  and f.asked == [1, 1] and not f.crashed, (got, f.asked))
+            f.mute = True
+            r = await scan.probe_elegoo(s, "127.0.9.1")
+            check("no answer: not found, nothing else asked",
+                  not r.get("found") and f.asked == [1, 1, 1], (r, f.asked))
             f.silent, f.model = False, "Saturn 4 Ultra"
             await f.answer_udp()
             scan.ELEGOO_ASK = ((f.udp_port, b"M99999"),)
@@ -916,6 +936,7 @@ async def test_scan_asks_nothing():
     finally:
         scan.ELEGOO_PORT, scan.ELEGOO_ASK, scan.ELEGOO_LISTEN, \
             scan.ANNOUNCE_WAIT, scan.PROBERS = old
+        scan.ELEGOO_ANSWER = wait
         await f.close()
 
 

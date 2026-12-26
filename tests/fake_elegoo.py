@@ -8,7 +8,8 @@
                    when something changes, or asked for), a print's record,
                    the picture, five connections at most, and a "crash" on
                    any command the real one isn't known to take, or one that
-                   doesn't name its own board id
+                   doesn't name its own board id (but Cmd 1, which may
+                   have an empty one: its own web page asks like that)
   Centauri2        an MQTT broker of its own (Broker): login, registration,
                    PING, requests by method, what changed pushed
   Broker           MQTT 3.1.1, as much as that needs (QoS 0)
@@ -93,6 +94,7 @@ class CentauriCarbon:
         self.udp_port, self.udp_asked = 0, 0
         self.light_ack = 0          # Cmd 403's answer; None: none
         self.light_asked = []       # what came with it
+        self.mute = False           # doesn't answer Cmd 1 without its id
         self.silent = False         # never says by itself what it is
         self.no_records = False     # doesn't answer Cmd 321
         self.opened = 0             # WebSockets, ever
@@ -191,9 +193,12 @@ class CentauriCarbon:
     async def _asked(self, ws, d):
         cmd, data = d["Data"]["Cmd"], d["Data"]["Data"]
         self.asked.append(cmd)
+        board = d["Data"]["MainboardID"]
+        if not board and cmd == 1 and self.mute:
+            return
         if cmd not in self.KNOWN or \
-                d["Data"]["MainboardID"] != self.board or \
-                d["Topic"] != "sdcp/request/" + self.board:
+                board != self.board and (board or cmd != 1) or \
+                d["Topic"] != "sdcp/request/" + board:
             self.crashed = True
             await self.drop()
             return

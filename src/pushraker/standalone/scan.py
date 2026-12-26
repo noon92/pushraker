@@ -19,7 +19,9 @@ import ipaddress
 import json
 import re
 import socket
+import time
 import urllib.parse
+import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
 import aiohttp
@@ -496,6 +498,7 @@ async def listen_bambu(heard: Dict[str, Dict[str, str]]) -> List[Any]:
 ELEGOO_ASK = ((3000, b"M99999"), (52700, b'{"id": 0, "method": 7000}'))
 ELEGOO_PORT = 3030
 ELEGOO_LISTEN = 2.5         # seconds it has to say so
+ELEGOO_ANSWER = 2.          # ...and to answer who it is
 # What they call themselves -> the connector's model key (elegoo_model
 # <key>, which the harnesses match) and name (harnesses/elegoo/base.py)
 ELEGOO_MODELS = {
@@ -589,9 +592,10 @@ async def probe_elegoo(session: aiohttp.ClientSession, address: str,
                        timeout: float = PROBE_TIMEOUT) -> Dict[str, Any]:
     """An Elegoo Centauri printer at an IP address, by what it says of
     itself without a login. (Asked over UDP by Test only: a scan asks every
-    address at once.) Over the WebSocket nothing is sent: a request has to
-    name the printer's board, which isn't known yet, and what it doesn't
-    expect can crash the printer's program and the print."""
+    address at once.) One that says nothing by itself, as firmware 1.4.49 may
+    while idle, is asked over the WebSocket what it is, as its own web page
+    asks (Cmd 1, with an empty board id): nothing else is sent, as what it
+    doesn't expect can crash the printer's program and the print."""
     split = split_address(address.split("://", 1)[-1])
     if split is None or split[1] not in (None, ELEGOO_PORT, 1883):
         return {"found": False}
@@ -613,15 +617,24 @@ async def probe_elegoo(session: aiohttp.ClientSession, address: str,
             if isinstance(d, dict) and "Attributes" in d:
                 return elegoo_entry(ip, d)
         return {}
-    ws = None
+    ws = says = None
     try:
         ws = await asyncio.wait_for(session.ws_connect(
             f"ws://{discover.netloc(ip)}:{ELEGOO_PORT}/websocket",
             max_msg_size=1 << 20), min(timeout, ELEGOO_LISTEN))
-        got = await asyncio.wait_for(listen(ws), ELEGOO_LISTEN)
+        says = asyncio.ensure_future(listen(ws))
+        if not (await asyncio.wait({says}, timeout=ELEGOO_LISTEN))[0]:
+            await ws.send_str(json.dumps({
+                "Id": uuid.uuid4().hex, "Topic": "sdcp/request/",
+                "Data": {"Cmd": 1, "Data": {}, "RequestID": uuid.uuid4().hex,
+                         "MainboardID": "", "TimeStamp": int(time.time()),
+                         "From": 0}}))
+        got = await asyncio.wait_for(says, ELEGOO_ANSWER)
     except Exception:
         got = {}
     finally:
+        if says is not None:
+            says.cancel()
         if ws is not None:
             await ws.close()
     return got or {"found": False}
