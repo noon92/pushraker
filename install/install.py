@@ -102,7 +102,8 @@ PAGE_SHORT = "/pushraker"     # the same page, where Moonraker serves it
 # Pushraker from loading.
 LOADER = '''# Pushraker: Moonraker loads components from this folder; this file hands
 # over to Pushraker's own folder. Written by Pushraker's install.py.
-# To remove Pushraker: the [pushraker] section of moonraker.conf says how.
+# To remove Pushraker:
+# https://github.com/noon92/pushraker/blob/main/docs/guide.md#removing-by-hand
 import asyncio
 import logging
 import os

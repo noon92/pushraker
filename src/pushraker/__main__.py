@@ -64,7 +64,8 @@ KLIPPER_INCLUDE_OLD = (KLIPPER_INCLUDE, "pushraker.cf[g]")
 KLIPPER_PLAIN_SIGNS = ("include box.cfg", "box", "filament_rack")
 SHIM = '''# pushraker: Moonraker loads components from this folder; this file hands
 # over to the installed package. Written by `python -m pushraker install`.
-# To remove Pushraker: the [pushraker] section of moonraker.conf says how.
+# To remove Pushraker:
+# {guide}
 # While an update is being tried, the version before is in BEFORE, and is
 # put back when the new one doesn't work (pushraker/putback.py).
 import logging
@@ -103,7 +104,9 @@ def load_component(config):
 
 def shim_text(paths: List[str]) -> str:
     """Moonraker's file for this package."""
-    return SHIM.format(paths=list(paths), before=os.path.join(
+    from .extensions import DOCS_MAIN
+    return SHIM.format(guide=DOCS_MAIN + "docs/guide.md#removing-by-hand",
+                       paths=list(paths), before=os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
         putback.FOLDER))
 
@@ -463,22 +466,25 @@ BY_HAND = """\
 #
 # To remove Pushraker from this printer: run the command that installed it
 # again with --uninstall --purge after it (installed with pip: python -m
-# pushraker uninstall --purge). By hand, while nothing is printing:
+# pushraker uninstall --purge). By hand, while nothing is printing (while
+# another printer of this computer has Pushraker too, without 3 and 7):
 #   1. The macros, if there is a pushraker.cfg beside printer.cfg: the top
 #      of that file says how, with Mainsail's link and HelixScreen's page.
 #   2. Delete this section, up to the next line in square brackets.
 #   3. Delete pushraker.py in Moonraker's folder components (moonraker/
 #      moonraker/components or moonraker/components).
-#   4. Beside this file, delete every file whose name begins with pushraker
-#      or ends in .bak-pushraker.
-#   5. One folder up (printer_data), delete everything whose name begins with
-#      pushraker, and the same in the folder logs there.
-#   6. Delete the folder pushraker-install. Installed with pip: run pip
+#   4. Restart Moonraker. (Before the next steps: as it stops, Pushraker
+#      still writes a file.)
+#   5. Beside this file, and in the folder config of printer_data, delete
+#      every file whose name begins with pushraker or ends in
+#      .bak-pushraker.
+#   6. In the folder printer_data, and in its folder logs, delete everything
+#      whose name begins with pushraker.
+#   7. Delete the folder pushraker-install. Installed with pip: run pip
 #      uninstall pushraker, with the pip of Moonraker's Python, and delete
 #      the folder pushraker.before in its site-packages, if there is one.
-#   7. If there is a pushraker-page.conf in /etc/nginx: delete it, and
+#   8. If there is a pushraker-page.conf in /etc/nginx: delete it, and
 #      restart nginx.
-#   8. Restart Moonraker.
 # More: %s
 #"""
 

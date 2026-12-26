@@ -38,12 +38,14 @@ import socket
 import subprocess
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
+from .extensions import DOCS_MAIN
+
 MARKER = ("# pushraker: its settings page. Written by `python -m pushraker "
           "install`, removed by uninstall: do not edit")
 # (after MARKER, which stays the first line as it is)
 BY_HAND = ("# To remove it by hand: delete this file and restart nginx. To "
            "remove Pushraker:\n"
-           "# the [pushraker] section of moonraker.conf says how.\n")
+           f"# {DOCS_MAIN}docs/guide.md#removing-by-hand\n")
 PATH = "/notifications/"
 SERVER_FILE = "pushraker-page.conf"
 SNIPPET_FILE = "pushraker-page.conf"
