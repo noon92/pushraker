@@ -1512,6 +1512,31 @@ async def test_dryer_back_limited():
         pn.dryers.LOST_WAIT, pn.dryers.reading = was
 
 
+async def test_bed_first_look():
+    print("Bed cooled, the first look unanswered")
+    was, pn.BED_COOL_POLL = pn.BED_COOL_POLL, .02
+    try:
+        for bed in (True, False):
+            log, n = [], [0]
+            server, c = mk(["bed_cooled"], {"Phone": Svc(log, "ntfy")})
+            c.printer.objects = {"heater_bed": {}} if bed else {"fan": {}}
+
+            async def query(objects):
+                n[0] += 1
+                if n[0] == 1 or not bed:
+                    return {}
+                return {"heater_bed": {
+                    "temperature": 60. if n[0] < 5 else 30.}}
+            c._query = query
+            await asyncio.wait_for(c._watch_bed("complete", "a.gcode"), 5)
+            check("told once it has cooled" if bed else
+                  "a printer without a heated bed: looked once",
+                  (len(log), n[0]) == ((1, 5) if bed else (0, 1)),
+                  (len(log), n))
+    finally:
+        pn.BED_COOL_POLL = was
+
+
 async def main():
     only = sys.argv[1:]
     for t in [v for name, v in globals().items() if name.startswith("test_")
