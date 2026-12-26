@@ -99,7 +99,7 @@ def referenced(texts: Iterable[str]) -> List[str]:
             continue
         try:
             tree = _ENV.parse(text)
-        except jinja2.TemplateSyntaxError:
+        except (jinja2.TemplateSyntaxError, RecursionError):
             continue
         local = _stored(tree)
         # The outermost node of each chain: one that isn't the inside of
