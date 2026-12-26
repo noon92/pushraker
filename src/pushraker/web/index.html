@@ -2361,7 +2361,7 @@ window.PluginOptions = function (x, pending, connect) {
         wire(row);
         box.append(row);
     }
-    const server = of('address'), secret = of('secret');
+    const server = of('address'), login = of('login'), secret = of('secret');
     let picked = Object.assign({}, (pending.find(q => q.key === (of('printers') || {}).id) || {}).value);
     if (server && secret) {
         const at = document.createElement('div');
@@ -2369,11 +2369,15 @@ window.PluginOptions = function (x, pending, connect) {
         const own = typeof server.own === 'string';
         at.innerHTML = `<div class="px-opt"><label for="px-con-server">${E(server.label)}</label> ${tip(server)}<input class="nt-input" id="px-con-server" type="text" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="${E(server.example || '')}"></div>`
             + (own ? `<div class="px-opt px-con-same"><label><input type="checkbox" id="px-con-same"> ${TH('plug.connect.same')}</label></div>` : '')
+            + (login ? `<div class="px-opt"><label for="px-con-login">${E(login.label)}</label> ${tip(login)}<input class="nt-input" id="px-con-login" type="text" autocomplete="off" spellcheck="false" autocapitalize="off"></div>` : '')
             + `<div class="px-opt"><label for="px-con-secret">${E(secret.label)}</label> ${tip(secret)}<input class="nt-input" id="px-con-secret" type="password" autocomplete="off"></div>`
+            + `<div class="px-opt px-con-same" id="px-con-trust" hidden><label><input type="checkbox"> ${TH('plug.connect.trust')}</label></div>`
             + '<div class="px-con-go"><button type="button" class="btn btn-primary" id="px-con-go"></button><span class="px-st" id="px-con-said" role="status"></span></div>';
         wire(at);
         const q = s => at.querySelector(s);
-        const url = q('#px-con-server'), same = q('#px-con-same'), key = q('#px-con-secret'), go = q('#px-con-go'), said = q('#px-con-said');
+        const url = q('#px-con-server'), same = q('#px-con-same'), key = q('#px-con-secret'), go = q('#px-con-go'), said = q('#px-con-said'), user = q('#px-con-login'), trust = q('#px-con-trust');
+        if (user) user.value = login.value || '';
+        let cert = '';      // (a certificate that has to be trusted first)
         const pairs = document.createElement('div');
         pairs.className = 'px-pairs';
         let typed = server.value || '';
@@ -2414,7 +2418,8 @@ window.PluginOptions = function (x, pending, connect) {
             status('', T('plug.connect.busy'));
             let r;
             try {
-                r = await connect({ server: url.value, token: key.value, same: !!(same && same.checked), page_host: location.hostname });
+                r = await connect({ server: url.value, token: key.value, same: !!(same && same.checked), page_host: location.hostname, user: user ? user.value : '',
+                    trust: cert && trust.querySelector('input').checked ? cert : '' });
             } catch (e) { r = { connected: { ok: false, text: e.message } }; }
             go.disabled = false;
             if (r.plugin) {
@@ -2424,6 +2429,9 @@ window.PluginOptions = function (x, pending, connect) {
                 Object.assign(secret, of('secret'));
             }
             const c = r.connected || { ok: false, text: '' };
+            cert = c.cert || '';
+            trust.hidden = !cert;
+            trust.querySelector('input').checked = false;
             if (c.ok) { key.value = ''; if (!url.disabled) typed = server.value || ''; sameDraw(); }
             draw();
             status(c.ok ? 'ok' : 'bad', c.text);

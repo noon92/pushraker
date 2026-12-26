@@ -114,6 +114,7 @@ async def make():
     await server.handlers["server:klippy_ready"]()
     c._ace_on = True
     T.pn.obicomod.LINK.attach(c._obico)
+    T.pn.hassmod.LINK.attach(c._hass)
     return server, c
 
 

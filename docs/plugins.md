@@ -39,8 +39,8 @@ Every plugin is listed in the Plugins and harnesses section, each with an
    plugin is installed, its **Settings** button
    pulses to show where to go: press **Settings**, press **Add** next to
    each printer, then **Save & Apply**. A printer where the
-   plugin's hardware wasn't detected can't be chosen. FFmpeg, Obico
-   and CodeMirror have no printers to add: one install serves every
+   plugin's hardware wasn't detected can't be chosen. FFmpeg, Obico,
+   Home Assistant and CodeMirror have no printers to add: one install serves every
    printer.
 
 Pushraker never installs a plugin without your consent. When a printer has
@@ -348,6 +348,114 @@ printer only, press **Settings** next to the plugin, then **Uninstall**
 next to that printer.
 
 First written by [DIEHARDave ↗](https://projects.die-hard.net).
+
+### Home Assistant
+
+**[experimental]**
+
+[Home Assistant ↗](https://www.home-assistant.io) is a self-hosted home
+automation program: it connects lamps, speakers, plugs and other devices,
+and runs automations ("when this happens, do that").
+
+With this plugin, each of your printers is a device in Home Assistant. This
+also works for a printer that Home Assistant has no integration for. The
+plugin is separate from the [Home Assistant
+destination](destinations.md#home-assistant), which sends notifications to
+Home Assistant's phone app. You can use either one, or both.
+
+| In Home Assistant | What it is |
+|---|---|
+| Notification | Every notification that Pushraker sends, as an event that an automation can start from, with its title and text |
+| Needs attention, Attention reason | On while the printer waits for you, and why: for example, "Filament ran out" |
+| Status | `idle`, `printing`, `paused`, `complete`, `cancelled`, `error` or `offline` |
+| Progress, ETA, Layer, Total layers, File | The print that is running |
+| Next planned pause | When the print will stop at the next pause in its file |
+| Not enough filament | On when a spool doesn't have enough for the rest of the print. Pushraker must know how much is on the spool, for example from Spoolman |
+| Maintenance due | On when a maintenance reminder is due, with the names of the jobs |
+| Picture | The camera picture of the last notification that had one |
+
+Pushraker only sends to Home Assistant. Home Assistant can't start, pause or
+stop a print through this plugin.
+
+#### Connect Pushraker to Home Assistant
+
+The plugin needs an MQTT broker. MQTT is a way for devices to pass messages
+to each other, and the broker is the program that passes them on. If your
+Home Assistant already has one, start at step 3. Home Assistant 2024.11 or
+later is needed.
+
+1. In Home Assistant, open **Settings > Apps > Install app**, choose
+   **Mosquitto broker**, install it and start it. (Home Assistant Container
+   has no apps: run a broker such as Mosquitto beside it.)
+2. Open **Settings > Devices & services**. If **MQTT** isn't set up there,
+   press **Add integration** and choose **MQTT**.
+3. Under **Settings > People > Users**, add a user for Pushraker, for
+   example `printers`. The Mosquitto broker app accepts the name and
+   password of any Home Assistant user.
+4. In Pushraker, install the plugin, then press **Settings** next to it.
+5. **MQTT broker**: enter the broker's address. With the Mosquitto broker
+   app, that is Home Assistant's address, for example `192.168.1.30`.
+6. Enter the **User name** and **Password** from step 3, then press
+   **Connect**. Next to the button it says **Connected**, or what is wrong.
+
+Your printers are now in Home Assistant, under **Settings > Devices &
+services > MQTT**.
+
+#### An example automation
+
+This automation turns a lamp red when a print pauses or fails. In Home
+Assistant, open **Settings > Automations & scenes**, create an automation,
+choose **Edit in YAML** in its menu, and paste this. Replace `martha` with
+your printer's name and `light.desk` with your lamp.
+
+```yaml
+alias: Red lamp when a print needs me
+triggers:
+  - trigger: state
+    entity_id: event.martha_notification
+    not_from: unavailable
+conditions:
+  - condition: template
+    value_template: >-
+      {{ state_attr(trigger.entity_id, 'event_type') in ['paused', 'error'] }}
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.desk
+    data:
+      color_name: red
+```
+
+- `event_type` says which notification it is. The names are those in
+  [Notification files](notification-files.md#a-stock-notifications-settings), for example `complete` or
+  `filament_short`. A custom notification is `custom`, and the attribute
+  `notification` has its name.
+- The other attributes are `title`, `message`, and, when there is one,
+  `file`, `reason` and `code` (an error's code). For example,
+  `{{ state_attr('event.martha_notification', 'title') }}` is the title.
+
+#### Good to know
+
+- Home Assistant gets the notifications that go to at least one of your
+  [destinations](destinations.md). One that goes to none is off, for Home
+  Assistant too. The other values, such as **Needs attention**, don't
+  depend on your notifications.
+- Do not disturb applies to destinations, not to Home Assistant. Mute this
+  print applies to both.
+- When the broker can't be reached, Pushraker keeps trying. Your other
+  notifications aren't delayed. A notification that couldn't reach the
+  broker within a minute isn't sent to Home Assistant later.
+- An encrypted broker has an address that starts with `mqtts://`, or the port
+  8883. If its certificate isn't one that your computer can confirm,
+  Pushraker asks whether you trust it.
+- Removing a printer from Pushraker, or uninstalling the plugin, also
+  removes the printer from Home Assistant. If the broker can't be reached
+  while you uninstall the plugin, the printers stay in Home Assistant:
+  delete them there.
+- Turning the plugin off keeps the printers in Home Assistant, as
+  unavailable.
+- The password isn't in a backup. After you restore a backup, enter it
+  again.
 
 ### Obico
 

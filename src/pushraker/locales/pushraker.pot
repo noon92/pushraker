@@ -19824,3 +19824,53 @@ msgstr ""
 msgctxt "srv.file.damaged_copy"
 msgid "{file} was only partly written, and the text from before couldn't be put back. Before you restart the printer, copy the text of {copy} into {file}"
 msgstr ""
+
+#. A tick box in a plugin's Settings, shown when the broker's certificate isn't one that this computer knows.
+msgctxt "plug.connect.trust"
+msgid "Trust this certificate"
+msgstr ""
+
+#. The Home Assistant plugin's Settings, beside Connect: the MQTT broker answers.
+msgctxt "srv.hass.connected"
+msgid "Connected"
+msgstr ""
+
+#. The Home Assistant plugin, on the Plugins page: its password isn't stored (after a restore, or for a new broker).
+msgctxt "srv.hass.no_password"
+msgid "Not connected: enter the password."
+msgstr ""
+
+#. The Home Assistant plugin's Settings, beside Connect: the plugin is turned off.
+msgctxt "srv.hass.off"
+msgid "The plugin is disabled."
+msgstr ""
+
+#. The Home Assistant plugin's Settings, beside Connect: a user name was typed and no password.
+msgctxt "srv.hass.type_password"
+msgid "Enter the password."
+msgstr ""
+
+#. In Home Assistant, why the printer needs attention: Pushraker lost the connection to it during a print.
+msgctxt "srv.hass.lost"
+msgid "Connection lost during a print"
+msgstr ""
+
+#. In Home Assistant, why the printer needs attention: Klipper, the printer's software, stopped.
+msgctxt "srv.hass.shutdown"
+msgid "Klipper shutdown"
+msgstr ""
+
+#. In Home Assistant, why the printer needs attention: the print paused where its file asks for it.
+msgctxt "srv.hass.planned"
+msgid "Planned pause"
+msgstr ""
+
+#. In Home Assistant, why the printer needs attention: the print is paused, the reason isn't known.
+msgctxt "srv.hass.paused"
+msgid "Print paused"
+msgstr ""
+
+#. In Home Assistant, why the printer needs attention: the print failed, the reason isn't known.
+msgctxt "srv.hass.failed"
+msgid "Print failed"
+msgstr ""

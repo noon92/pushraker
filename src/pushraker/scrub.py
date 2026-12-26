@@ -2515,6 +2515,8 @@ def settings_literals(settings: object) -> List[str]:
                 # its parts are too short to go on their own)
                 found.add(whole)
     # (the Obico plugin's, kept with the plugins)
-    from . import obico
+    from . import hass, obico
     found.update(obico.private())
+    # (the Home Assistant plugin's)
+    found.update(hass.private())
     return _matrix_servers(s) + sorted(found, key=len, reverse=True)
