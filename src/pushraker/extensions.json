@@ -9,26 +9,26 @@
     "__init__.py": "b0ac1d3c9cb41020076ec17e2534b39f73c090ee4d3e3ef50066b6aeab46cbec",
     "aes.py": "5b8d8b0c0eb4312e66e55bf61928e7b6faa13c376c5d3fec10e35b1994c04672",
     "camera.py": "29e6dbbf43a9af3a2350cadb436925c041d4c81f7667e7f75fc3ed62e633956c",
-    "client.py": "795da18d6d0a9b974a176dd5e9793a9443c43b81b94e23cf254a6483fc5c4139",
+    "client.py": "d10dbbb7037bb6309e05c05353ca086c0c601f1ec7656878f2060a9100160114",
     "diagnostics.py": "37947f0311f75a67d020971474acfc5f3bb65b4fadbe797ac426a17e04d04825",
-    "harness.json": "c138c447a38f103f2510467d1cef9ededce8c07574e7a6c79b57e5891218fae3",
+    "harness.json": "448f3f20d403d35f11376d7d64958be64e5f330b93b9f00744ae2a686b044283",
     "moonraker.py": "35a9eee26cb0326ef34831b6daefa568ee1358f79f638ec38c329c96e9308384",
     "printer.py": "7f9cbe8ff58a03b9c5a5fd691d67589efd4c6ba695f7f3fd9973d2efa86d5346",
-    "protocol.py": "99f7a3fe8cb542fbc0694144efa88ad5fd309914287bc159f8f1b99e60507695",
+    "protocol.py": "4dbb7f8742ed1d12eb9ce940fe8dc855d40a2cbc9e5bf649a546564b860f9e8c",
     "words.py": "b1fad2a7402abe9692c8c74da6d9141f1de75d328c2824fdf3b5b45c7ad4a23f"
    },
    "id": "anycubic",
    "kind": "harness",
    "name": "Anycubic",
    "rows": [],
-   "size": 119303,
+   "size": 119661,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.1.1"
+   "version": "1.1.2"
   },
   {
    "connector": "anycubic",
