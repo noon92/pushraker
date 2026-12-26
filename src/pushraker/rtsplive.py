@@ -174,6 +174,8 @@ class RtspLive:
             await self._ended(self._task, "frames")
             if self._task is None or self._task.done():
                 self._begin("frames")
+                # (a new run: why the one before stopped isn't its reason)
+                self.live_error = ""
                 self._task = asyncio.ensure_future(self._run(
                     "frames", lambda: self._viewers <= 0))
             task = self._task
@@ -203,6 +205,8 @@ class RtspLive:
                     return
                 self._vstart, self._vparts = None, []
                 self._begin("video")
+                # (a new run: why the one before stopped isn't its reason)
+                self.video_error = ""
                 self._vtask = asyncio.ensure_future(self._run(
                     "video", lambda: self._vviewers <= 0))
             task = self._vtask
