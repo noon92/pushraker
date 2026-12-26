@@ -121,9 +121,28 @@ def test_rule():
                        "Referer": f"https://{mine}/"},
                       {"Sec-Fetch-Site": "same-origin",
                        "Origin": f"https://{mine}"},
-                      {"Origin": f"https://{mine}"},
                       {"Sec-Fetch-Site": "cross-site",
                        "Referer": "https://mail.example.org/"})))
+        check("...by a browser too old to send those: where the proxy "
+              "says https", all(
+                  door.known_name(browser(mine, **dict(h, **{
+                      "X-Forwarded-Proto": "https"}))) for h in (
+                      {"Origin": f"https://{mine}"},
+                      {"Referer": f"https://{mine}/p/a/"})))
+        # A website's https page (which has a certificate) that sends the
+        # browser on to its own name over http, where the name leads to
+        # this network: it says the https page's Referer (the page asks
+        # for it) and Origin
+        check("a website's https page that links to its own name over "
+              "http, or posts a form there: closed",
+              not door.known_name(browser(
+                  EVIL + ":4665", Referer=f"https://{EVIL}/hop"))
+              and not door.known_name(browser(
+                  EVIL, Origin=f"https://{EVIL}",
+                  Referer=f"https://{EVIL}/hop"))
+              and not door.known_name(browser(
+                  EVIL, Referer=f"https://{EVIL}/hop",
+                  X_Forwarded_Proto="http")))
         check("...over http: when it is saved, and only that one",
               not door.known_name(browser(mine))
               and door.known_name(browser(mine), lambda n: n == mine)
