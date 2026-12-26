@@ -223,11 +223,13 @@ the method. The default depends on the printer.
   same tab.
 - A [template](templates.md) can use any method, whichever is chosen:
   for example, `job.time.remaining.blend`.
-- Before printing begins, the ETA allows for the time your printer takes
-  to heat up, home and calibrate. Pushraker measures that time on each
-  print. After three prints that start alike (the same calibrations, and
-  a bed about as warm), it uses your printer's own time. There is nothing
-  to set. A print that is paused or canceled before its first layer isn't
+- **Pushraker learns from your prints.** Before printing begins, the ETA
+  allows for the time your printer takes to heat up, home and calibrate.
+  Pushraker measures that time on each print. After three prints that
+  start alike (the same calibrations, and a bed that has about as far to
+  heat), the ETA of the next one goes by your printer's own time: the
+  middle one of the last five such prints, so that one odd print doesn't
+  change it. There is nothing to set. A print that is paused or canceled before its first layer isn't
   counted, nor is one that waits for a warm chamber.
   Printers without Klipper (Bambu Lab, for example) aren't adjusted like
   this: the time left they report can include the preparation already.
@@ -1055,6 +1057,8 @@ Pushraker is available.
   for updates**. Pushraker doesn't check for its own updates where the
   printer's firmware or **Software Updates** updates it; the table in
   this section shows which those are.
+- If you have a beta version, Pushraker also tells you about newer betas.
+  If you have a finished version, it tells you only about finished ones.
 - When a newer version is found, a banner appears at the top of the
   settings page and the
   [Pushraker updates](notifications.md#pushraker) notification is sent.

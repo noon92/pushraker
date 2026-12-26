@@ -195,10 +195,12 @@ async def test_default(c, s):
     c._print_begin(T.ps("printing"))
     link = f"{c.env.mute_url}?k={c._mute['key']}"
     mute = ("Mute this print", link)
-    for rid, parts in (("started", False), ("filament_low", True)):
-        got = await sent(c, rid, parts=parts)
-        check(f"{rid}: this print's link, in ntfy and in the email",
-              got["ntfy"] == [UI, CAM, mute] == got["email"], got)
+    got = await sent(c, "started")
+    check("started: this print's link, in ntfy and in the email",
+          got["ntfy"] == [UI, CAM, mute] == got["email"], got)
+    got = await sent(c, "filament_low", parts=True)
+    check("filament_low (sent in parts): Spoolman, which the printer has",
+          got["ntfy"] == [UI, CAM, SPOOL] == got["email"], got)
     got = await sent(c, "complete")
     check("the print's end: Spoolman", got["ntfy"] == [UI, CAM, SPOOL]
           == got["email"], got["ntfy"])

@@ -760,8 +760,9 @@ ERROR_ROW = "pushraker_error"
 ERROR_EVERY = 3600.
 # Different errors reported in one ERROR_EVERY, at most: an error whose
 # cause reads differently every time (a number, an address in it) is a
-# new one each time, and would be a notification each time
-ERROR_MOST = 20
+# new one each time, and would be a notification each time (5: decided on
+# 26 Dec 2026)
+ERROR_MOST = 5
 _ERRORS_SEEN: Dict[Tuple[str, str], List[float]] = {}
 # A log record already reported (or about reporting): not again
 REPORTED = {"pushraker_reported": True}

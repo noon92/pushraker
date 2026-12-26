@@ -338,12 +338,17 @@ def test_third():
         return x and x[0]
     during = ("started", "paused", "resumed", "upcoming_pause",
               "layer_started", "first_layer", "progress", "progress_50",
-              "status_report", "preprint_done", "filament_low",
-              "filament_short", "spool_switch", "chamber_waiting",
+              "status_report", "preprint_done", "chamber_waiting",
               "macro_default", "custom_mine")
+    spools = ("filament_low", "filament_short", "spool_switch",
+              "slot_empty")
     check("while a print runs: Mute this print", all(
         third(r) == "mute" for r in during),
         [r for r in during if third(r) != "mute"])
+    check("about how much filament there is: Spoolman, where there is one",
+          all(third(r) == "spoolman" for r in spools)
+          and all(third(r, env=st.Env(mute_url=env.mute_url)) == "mute"
+                  for r in spools), [third(r) for r in spools])
     apart = ("complete", "cancelled", "bed_cooled", "maintenance", "updates",
              "dryer_done", "driver_hot", "chamber_fault", "mmu_humid",
              "printer_on", "filament_change")

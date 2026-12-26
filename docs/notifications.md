@@ -779,7 +779,8 @@ other error Pushraker writes to its log.
 - An error about a destination isn't sent through the destination that
   failed.
 - The same error is sent at most once an hour, with the number of times
-  it happened since the last notification. Standalone, an error is sent
+  it happened since the last notification. At most 5 different errors are
+  sent in an hour. The others are only in Pushraker's log. Standalone, an error is sent
   once, not once for each printer.
 
 ### Pushraker updates

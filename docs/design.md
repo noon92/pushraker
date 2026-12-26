@@ -503,7 +503,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   (decided 25 Dec). On a notification about a running print the third is
   **Mute this print**, in place of Spoolman (decided 26 Dec), and on a
   repeated Print paused **Stop reminding**: that ends the repeats, and the
-  rest of the print is still told. Everywhere else, and where the page
+  rest of the print is still told. On what is about the amount of filament
+  (not enough, running low, a backup spool, a spool that ran out) it stays
+  **Spoolman** when the printer has one (decided 26 Dec). Everywhere else, and where the page
   can't be reached or nothing prints any more, it is Spoolman as before:
   never a button that does nothing. **A template wins over the editor**
   (`{% set button3 = "mmu" %}`), as it does for the priority.
@@ -684,8 +686,9 @@ must make sense to them on its own.
 - **No unexplained examples.** A number or name used as an example says
   so ("for example"); never drop a version number or a printer name into
   a sentence without saying why it's there.
-- **Software doesn't think, learn or speak.** No "teaches Pushraker", no
-  "an update says so": say what the program or the page shows ("the
+- **Software doesn't think, learn or speak.** (One exception, decided 26
+  Dec: "Pushraker learns from your prints", about preparation times.) No
+  "teaches Pushraker", no "an update says so": say what the program or the page shows ("the
   listing says which version").
 - **Don't tell the reader what the screen already shows** (the download
   size is shown; it needn't be described) or what any reader would
