@@ -369,6 +369,12 @@ these things on the printer:
   `[include pushraker_wrap.con?]` as the last line. The lines are
   written this way so that Klipper still starts if a file is ever
   missing.
+- Before it changes `printer.cfg`, it copies the file. The copy is in the
+  same folder, and its name ends in `.pushraker-` and the date and time.
+  Pushraker keeps the three newest copies.
+
+If the printer's disk is almost full, Pushraker changes nothing and says
+so. Delete old print files, timelapses or logs, then try again.
 
 Klipper then restarts so that the macros take effect, unless the printer
 is busy or a calibration is waiting to be saved. In that case the macros
