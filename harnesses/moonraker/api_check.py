@@ -309,9 +309,9 @@ def run(host, port, local, ask):
         if console:
             try:
                 ws.call("printer.gcode.script",
-                        {"script": 'RESPOND MSG="pushraker API check"'})
+                        {"script": "STATUS"})
                 got = [d for d in ws.wait_for("notify_gcode_response", 3)
-                       if "pushraker API check" in json.dumps(d)]
+                       if "Klipper state" in json.dumps(d)]
                 check("printer.gcode.script and notify_gcode_response",
                       bool(got), "arrived" if got else "not seen in 3 s")
             except Exception as e:

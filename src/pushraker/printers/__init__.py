@@ -207,6 +207,11 @@ class Printer:
     # can't home after one: then "printer.firmware_restart"
     restart_call = "printer.restart"
 
+    # printer.cfg includes Pushraker's files by their plain names, not by a
+    # pattern: for a printer whose Klipper can't save its configuration
+    # with a pattern in it (macros.INCLUDE_PLAIN)
+    plain_include = False
+
     def error_words(self, text: str) -> str:
         """The printer's own error text as people should read it, on a
         printer that wraps it in something else (the Hi: JSON)."""
@@ -680,7 +685,9 @@ class Printer:
                      ) -> Optional[Tuple[str, str]]:
         """Why the print just paused, when the printer itself says so
         (status: the component's merged status): (reason in words, source),
-        or None. Checked before the generic ways (macros, MMUs, runout
+        or None. Source "user": somebody paused it; "file": a pause in the
+        file did (on a printer without a file position, only these two can
+        be the planned pause at this layer). Checked before the generic ways (macros, MMUs, runout
         sensors, the console)."""
         return None
 

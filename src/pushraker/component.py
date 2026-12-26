@@ -80,6 +80,7 @@ from typing import (
     Iterator, FrozenSet,
     Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple, Union
 )
+from urllib.parse import parse_qs, urlparse
 
 import apprise
 
@@ -124,6 +125,7 @@ except Exception as e:
     discord = None  # type: ignore
 
 from . import answers
+from . import arrived as arrivedmod
 
 try:
     # Registers psvc://: Slack, Matrix, Signal...
@@ -420,6 +422,11 @@ FAULT_ROWS = ("error", "warning", "shutdown")
 # the Error page button (_links, _at_priority)
 ERROR_PAGE: "contextvars.ContextVar[Optional[Tuple[str, str]]]" = \
     contextvars.ContextVar("pushraker_error_page", default=None)
+# The email thread of the print a notification is about, as it was when that
+# happened ((thread or None,); None: not in a send): its emails can be on
+# their way when the next print has begun
+THREAD: "contextvars.ContextVar[Optional[Tuple[Any]]]" = \
+    contextvars.ContextVar("pushraker_thread", default=None)
 # While a notification is sent: (its row, the (kind, title, url) of its
 # The Mute this print button's page and, with the running print's key,
 # the address a notification sent now carries in place of it
@@ -510,6 +517,9 @@ STARTED_JUST = 5.
 # print's own clock), the layers and progress marks passed meanwhile
 # aren't told
 GAP_PAST = 60.
+# A paused print whose print time is this much further (seconds) was
+# resumed and paused again meanwhile
+PRINTED_ON = 10.
 # multiACE (klipper/extras/ace.py): with Quad Replenish on, a runout on a
 # head fed by an ACE is reloaded from another slot of the ACE (a full load
 # takes ~90 s) and the print job resumes by itself: the error is held
@@ -880,6 +890,8 @@ BURST_PICTURES = 20
 # The cause of a notification that "at most one every" dropped while it
 # waited (_stale): not one that failed
 LIMITED = "at most one every"
+# The longest "at most one every" there is (settings.LIMITS), in seconds
+LIMIT_MOST = 60. * max(cfgmod.LIMITS)
 # (power_loss_env_paths: printers.py)
 PL_WAIT_TIME = 60.
 BOOT_WINDOW = 600.
@@ -1251,6 +1263,10 @@ JOB_BRANCHES = [re.compile(p) for p in (
 # job.* values: while a print job runs or is paused, and this long after it
 # ends, for the notifications sent just after it
 JOB_KEEP = 300.
+# The notifications that offer the print's render; not those whose sender
+# says itself whether there is a print
+RENDER_KEYS = {t[0] for t in cfgmod.TEMPLATES if "render" in t[4]} - {
+    "macro", "bed_cooled", "filament_short", "filament_low", "spool_switch"}
 
 format_duration = tp.format_duration      # 57h 22m: one style everywhere
 
@@ -1639,7 +1655,7 @@ class AppriseLog(logging.Handler):
         def run(*args: Any, **kwargs: Any) -> Any:
             cls.local.msgs = getattr(srv, "_pushraker_msgs", None)
             try:
-                return send(*args, **kwargs)
+                return arrivedmod.sending(srv, send, args, kwargs)
             finally:
                 cls.local.msgs = None
         return run
@@ -1669,6 +1685,7 @@ class AppriseLog(logging.Handler):
         if mine is not None:
             try:
                 mine.append(record.getMessage()[:500])
+                arrivedmod.told(mine[-1])
                 del mine[:-20]
             except Exception:
                 pass
@@ -1697,6 +1714,15 @@ class AppriseLog(logging.Handler):
             rest = list(mine)
             del mine[:]
         return rest
+
+
+def same_boot(a: str, b: str) -> bool:
+    """Whether two boot IDs are one boot's. Off the printer the ID is the
+    second it booted in, worked out from its uptime and this computer's
+    clock: after a restart of Pushraker it can be a little off."""
+    if a.isdigit() and b.isdigit():
+        return abs(int(a) - int(b)) < 60
+    return a == b
 
 
 PRIORITY_NAMES = ("min", "low", "default", "high", "max")
@@ -2140,9 +2166,11 @@ class PushNotifications:
             # opened on a phone that isn't signed in)
             try:
                 compat.register_page(self.server, MUTE_PAGE_ENDPOINT,
-                                     self._own_errors(self._ep_mute_page))
+                                     self._own_errors(self._ep_mute_page,
+                                                      any_name=True))
                 compat.register_open(self.server, MUTE_PRESS_ENDPOINT,
-                                     self._own_errors(self._ep_mute_press))
+                                     self._own_errors(self._ep_mute_press,
+                                                      any_name=True))
             except Exception as e:
                 logging.error("[pushraker] mute this print's page: %s",
                               i18n.in_english(e))
@@ -2165,12 +2193,46 @@ class PushNotifications:
             self._spawn(self._maint_watch())
             self._retire()
 
+    def _own_name(self, name: str) -> bool:
+        """Whether the owner has saved this name for the printer: Remote
+        access IP or hostname, the Web UI's address, or moonraker.conf."""
+        s = self.settings or {}
+        ui = s.get("printer_url") or ""
+        return door.among(name, (
+            s.get("remote_host"), "" if cfgmod.is_app_url(ui) else ui)) or \
+            compat.trusts_name(getattr(self.server, "host", None)
+                               or self.server, name)
+
+    def _unknown_name(self, web_request: Any = None,
+                      page: bool = False) -> str:
+        """On a printer: what to answer a request made under a name that
+        may be a website's (door.known_name), as a page or as a sentence;
+        "" for every other. Standalone, host.py has looked already."""
+        req = door.came_from(web_request) if self._on_printer else None
+        if req is None or door.known_name(req.headers, self._own_name):
+            return ""
+        text = i18n.t("srv.host.door.host.printer",
+                      name=door.shown_name(req.headers))
+        if not page:
+            return text
+        ip = _lan_ip()
+        port = re.search(r":\d+$", str(req.headers.get("Host") or ""))
+        return door.unknown_page(text, "http://%s%s%s" % (
+            ip, port.group() if port else "",
+            getattr(req, "path", "") or PAGE_ENDPOINT) if ip else "")
+
     async def _ep_live_page(self, web_request: Any) -> str:
         """The camera bridge's page, on the printer's own Pushraker."""
+        refused = self._unknown_name(web_request, page=True)
+        if refused:
+            return refused
         return livepage.page(self.name, pictures=False)
 
     async def _ep_live_why(self, web_request: Any) -> str:
         """Why the camera bridge has no video (for its page)."""
+        refused = self._unknown_name(web_request)
+        if refused:
+            return refused
         cam = self.bridge()
         if cam is None:
             return i18n.t("srv.cmp.live.no_rtsp")
@@ -2183,6 +2245,9 @@ class PushNotifications:
     async def _live_video_open(self) -> Any:
         """The camera's video for the bridge's page: its type and its
         pieces as they come. LookupError with the reason when none."""
+        refused = self._unknown_name()
+        if refused:
+            raise LookupError(refused)
         cam = self.bridge()
         if cam is None:
             raise LookupError(i18n.t("srv.cmp.live.none"))
@@ -2208,6 +2273,9 @@ class PushNotifications:
         low-priority thread, never on Moonraker's event loop, and kept:
         made again when the page, its texts or the language changed (a
         package upgrade without a Moonraker restart)."""
+        refused = self._unknown_name(web_request, page=True)
+        if refused:
+            return refused
         try:
             args = dict(web_request.get_args() or {})
         except Exception:
@@ -3124,7 +3192,10 @@ class PushNotifications:
         await self._history_own()
         self._maint_follow()
         logging.info("[pushraker] settings applied (%s)", i18n.in_english(why))
-        await self._push_hooks()
+        # (not waited for: Klipper runs it after the command it is in. At
+        # Klipper's ready, the print was looked at only after its start
+        # macro's minutes of heating, and a pause meanwhile never told)
+        self._spawn(self._push_hooks())
 
     # (said once that the settings can't be read, until they can)
     _unread_said = False
@@ -4474,6 +4545,15 @@ class PushNotifications:
                 f"have {event['current']}.", how),
             event=event)
 
+    def _client_told(self) -> None:
+        """What macros.py has to know of the printer (it only has the
+        connection)."""
+        try:
+            self.server.client.plain_include = bool(
+                getattr(self.printer, "plain_include", False))
+        except AttributeError:
+            pass                # (a stand-in, or none)
+
     def _macros_look(self) -> None:
         """Klipper's first ready since Pushraker started: its macros,
         brought up to date where they are an earlier version."""
@@ -4579,9 +4659,15 @@ class PushNotifications:
             return ""
         if state != "error":
             return None
+        self._client_told()
         command = await macros.heal(client, info)
         if not command:
             return ""
+        if command in (macros.MACRO_FILE, macros.WRAP_FILE):
+            logging.info("[pushraker] %s: Klipper couldn't start without "
+                         "%s: put back", self.name, command)
+            await macros.restart(client, self.printer)
+            return command
         logging.info("[pushraker] %s: Klipper couldn't start without %s: "
                      "its wrapper is out", self.name, command)
         try:
@@ -4591,7 +4677,9 @@ class PushNotifications:
                          self.name, i18n.in_english(e))
         self._pushraker_error(
             i18n.t("srv.cmp.macros.unwrapped", macro=command),
-            macros.blamed_line(info), mine=True)
+            self.printer.error_words(
+                str((info or {}).get("state_message") or "").strip()).split(
+                    "\n")[0].strip(), mine=True)
         return command
 
     async def _macros_keep_up(self) -> None:
@@ -5213,7 +5301,7 @@ class PushNotifications:
                     # (names in the settings that say whose they are)
                     from . import scrub as scrubmod
                     more["literals"] = scrubmod.settings_literals(
-                        self.settings)
+                        self.settings) + await lowprio.run(self._diag_private)
                 if "out_path" in takes:
                     name, _ = await diag.collect(
                         client, extra, __version__, self.name, lowprio.run,
@@ -5495,7 +5583,8 @@ class PushNotifications:
 
             def build() -> None:
                 literals = scrubmod.literals_from(extra) + \
-                    scrubmod.settings_literals(settings)
+                    scrubmod.settings_literals(settings) + \
+                    self._diag_private()
                 with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED,
                                      compresslevel=1) as z:
                     z.writestr("pushraker.json", json.dumps(
@@ -5622,6 +5711,20 @@ class PushNotifications:
             raise bootguard.TooHeavy(
                 i18n.t("srv.cmp.diag.stopped_memory", free=free))
 
+    def _diag_private(self) -> List[str]:
+        """Standalone: what is private in every printer's record (the
+        login it is reached with, codes, serial numbers), to remove from
+        this one's diagnostics too. On a printer there is none."""
+        if self._on_printer:
+            return []
+        from .standalone import hostlog
+        try:
+            return list(hostlog.private())
+        except Exception as e:
+            logging.warning("[pushraker] diagnostics: the printers' records "
+                            "not read: %s", type(e).__name__)
+            return []
+
     def _add_history(self, path: str) -> None:
         """The diagnostics .zip at `path` with this printer's notification
         history added: each notification's record (scrubbed) and its
@@ -5633,7 +5736,8 @@ class PushNotifications:
         folder = self.history.folder
         if not os.path.isdir(folder):
             return
-        literals = scrubmod.settings_literals(self.settings)
+        literals = scrubmod.settings_literals(self.settings) + \
+            self._diag_private()
         try:
             left = self.DIAG_PHOTOS_MAX if self._on_printer else None
             with zipfile.ZipFile(path, "a", zipfile.ZIP_DEFLATED,
@@ -6660,9 +6764,12 @@ class PushNotifications:
         attempts, why not.) log: each attempt, for Notification history."""
         sends = path if self._takes_picture(channel, ap) else None
         pictured, tries, why = bool(sends), 1, ""
+        # (who has it at the first attempt doesn't get it again)
+        got = arrivedmod.Record()
+        got.attempt(ap, pictured)
         ok = await self._notify(ap, title=title, body=text, attach=sends,
                                 **more)
-        if not ok and sends:
+        if not ok and sends and not got.over:
             why = "timed out" if ok is None else short_cause(
                 self.apprise_log.take(channel, mine))
             log.append([time.time(), "Attempt 1: " + (why or "failed")])
@@ -6670,6 +6777,7 @@ class PushNotifications:
             retry = email_html.without_image(text) \
                 if email_html and text.startswith("<!doctype html>") \
                 else text + "\n" + i18n.t("srv.cmp.no_image")
+            got.attempt(ap, False)
             ok = await self._notify(ap, title=title, body=retry, **more)
             tries, pictured = 2, False
         if ok:
@@ -6678,6 +6786,11 @@ class PushNotifications:
         else:
             why = "timed out" if ok is None else short_cause(
                 self.apprise_log.take(channel, mine)) or why
+        if got.arrived and got.missed:
+            # Which of its recipients didn't get it
+            ok, why = False, ", ".join(
+                f"{x[:3]}: {who}" if channel == "email" else f"{who}: {x}"
+                for who, x in got.missed.items())
         log.append([time.time(), f"Attempt {tries}: "
                     + ("sent" if ok else why or "failed")])
         return bool(ok), pictured, tries, why
@@ -7201,7 +7314,6 @@ class PushNotifications:
 
     def _machine(self) -> Dict[str, Any]:
         import socket
-        from urllib.parse import urlparse
         host = ""
         try:
             host = urlparse(self.web_ui_url).hostname or ""
@@ -7825,8 +7937,11 @@ class PushNotifications:
         tz = self._zone()
         if left is None or (tz is None and not sample):
             return None
-        now = datetime.datetime.fromtimestamp(self._wall(), tz)
-        at = now + datetime.timedelta(seconds=max(0., left))
+        # (not now + left: on a zone's own times that is by the clock on the
+        # wall, an hour off over a night the clock changes)
+        wall = self._wall()
+        now = datetime.datetime.fromtimestamp(wall, tz)
+        at = datetime.datetime.fromtimestamp(wall + max(0., left), tz)
         return tp.Clock(at, (at.date() - now.date()).days)
 
     def _clock_at(self, at: Optional[Any],
@@ -8021,8 +8136,12 @@ class PushNotifications:
                                           .values())] if jq else []
         except Exception:
             return []
-        # The queue starts its next job before taking it off the list
-        if files and files[0] == filename:
+        # The queue starts its next job before taking it off the list. Only
+        # then: the same file can be queued several times, and at a
+        # print's end the first of them is the next print
+        if files and files[0] == filename and self._job_active and \
+                getattr(jq, "queue_state", "starting") in (
+                    "loading", "starting"):
             files = files[1:]
         return files
 
@@ -10151,6 +10270,8 @@ class PushNotifications:
         skip: Optional["Destination"] = None,
         plain: bool = False,
         again: bool = False,
+        picture: Optional[Callable[[], Awaitable[Optional[str]]]] = None,
+        of_job: Optional[int] = None,
     ) -> bool:
         """Send one notification to each of its destinations; images are
         optional and never block it. `plain`: the title and text as given,
@@ -10165,10 +10286,17 @@ class PushNotifications:
         gives the camera that long to come up (e.g. right after boot).
         `again`: repeated until dealt with (_remind_run), which keeps to "at
         most one every" itself and never uses it up for the next one.
+        `picture`: takes the snapshot, begun at once when it is to be sent,
+        while its place in the order is kept and its text is made.
+        `of_job`: the print job (_job_number) it is about: once the next
+        one has begun, the text is as given and there is no status card
+        (the job values are the next one's).
         """
         if getattr(self, "_closed", False):
             # (a printer removed, or Pushraker stopping: nothing more)
             return False
+        if of_job is None:
+            THREAD.set((self._thread_for(rid),))
         # A Telegram chat or Discord user not found when saved: looked up
         # again (in the background) each time, until it's found
         if any(d.get("lookup_failed") and d.get("enabled") for d in
@@ -10199,7 +10327,11 @@ class PushNotifications:
             # "answers again") of one that was sent always follows it
             limit = 0
         if limit and not again:
-            lim = self._limit_turn(key, limit)
+            # (an object's completion has a limit of its own: the print's
+            # is never dropped for it)
+            lim = self._limit_turn(
+                key + ":object" if key == "complete" and
+                (event or {}).get("object") else key, limit)
             if lim is None:
                 self._drop_picture(snapshot if snapshot_ready else None)
                 return False
@@ -10217,6 +10349,9 @@ class PushNotifications:
         # Take a place in each channel's queue now, before any waiting
         tickets = [self._reserve(f"{d.channel}:{d.name}", rid, d)
                    for d in dests]
+        taking = None if picture is None else \
+            self._spawn(picture())
+        past = lambda: of_job is not None and of_job != self._job_number
         try:
             if delay:
                 await asyncio.sleep(delay)
@@ -10227,6 +10362,9 @@ class PushNotifications:
             else:
                 title, body, sets = await self._compose(key, title, body,
                                                         event)
+                if past():
+                    plain = True
+                    title, body = built_title, built(built_body)
             # What the G-code itself added: at the end; what it set wins
             # over the template's
             if append:
@@ -10244,9 +10382,19 @@ class PushNotifications:
                 if append:
                     cbody = self._lines(cbody, append)
                 if self._card_on(key, dict(csets, **given)):
-                    card = await self._status_card(rid)
-                if card is None:
-                    ctitle, cbody = title, body
+                    card = await self._status_card(
+                        rid, bool(event.get("object")))
+                if card is None or past():
+                    card, ctitle, cbody = None, title, body
+            if taking is not None:
+                taken, taking = taking, None
+                snapshot_ready = True
+                try:
+                    snapshot = await taken
+                except Exception as e:
+                    # Pictures never block a notification
+                    logging.warning("[pushraker] %s: sent without its "
+                                    "picture: %s", key, i18n.in_english(e))
             own = dests
             topic, swap, mute, btns, dests = self._with_sets(
                 rid, key, sets, event, own)
@@ -10300,6 +10448,7 @@ class PushNotifications:
                           or {}).get("snapshot") or "") \
                 if sets.get("camera") and self.env else ""
             path: Optional[str] = None
+            filename = filename or self._render_of(rid, key)
             try:
                 if chosen and image == "snapshot" and \
                         chosen != (self.snapshot_urls.get(key)
@@ -10375,9 +10524,17 @@ class PushNotifications:
                 (d, t, [(title, body, named)], None)
                 for d, t in zip(dests, tickets)], hist, drop, lim), []
         finally:
+            if taking is not None:
+                # (its text failed: nobody gets the picture)
+                taking.add_done_callback(self._picture_unused)
             for t in tickets:
                 await t.gate.done(t.ticket)
         return await going
+
+    def _picture_unused(self, taken: "asyncio.Future[Optional[str]]"
+                        ) -> None:
+        if not taken.cancelled() and taken.exception() is None:
+            self._drop_picture(taken.result())
 
     def _with_sets(self, rid: str, key: str, sets: Dict[str, str],
                    event: Dict[str, Any], dests: List[Destination]
@@ -10455,15 +10612,19 @@ class PushNotifications:
                 msgs = [(title, body, None) for title, body, _ in msgs]
                 note = "Without its picture: %d or more notifications " \
                     "waiting for this destination" % most
-            try:
-                ok = await self._deliver(rid, d, t, msgs, mine, card, hist,
-                                         **({"note": note} if note else {}))
-                if ok and not got.done():
+
+            def has_it() -> None:
+                if not got.done():
                     # The first destination has it: it counts as sent
                     # from now, not when the slowest one is through
                     got.set_result(True)
                     self._limit_done(lim, True)
                     self._mark_sent(rid, at, True)
+            try:
+                ok = await self._deliver(rid, d, t, msgs, mine, card, hist,
+                                         note, has_it)
+                if ok:
+                    has_it()
                 if not ok and any(x.get("cause") == LIMITED for x in mine):
                     limited[0] += 1
             finally:
@@ -10521,6 +10682,7 @@ class PushNotifications:
         is down for a while doesn't lose every one."""
         # (monotonic: a clock set back would hold it for as long)
         now = time.monotonic()
+        self._low_load()                # (what a restart left)
         last = self._last_sent.get(key)
         if last is not None and now - last < limit * 60:
             logging.info("[pushraker] %s: not sent, sent %d s ago "
@@ -10536,6 +10698,8 @@ class PushNotifications:
         if lim is not None and sent:
             key, mine, _limit = lim
             self._last_sent[key] = max(mine, self._last_sent.get(key, mine))
+            if not getattr(self, "_closed", False):
+                self._low_save()
 
     @staticmethod
     async def _went_out(got: "asyncio.Future[bool]",
@@ -11255,7 +11419,8 @@ class PushNotifications:
         title as subject. Sent as an HTML card (email_html)
         with the image inline. The headers are set right before each attempt
         (the channel sends one at a time)."""
-        thread = self._thread_for(rid)
+        mine = THREAD.get()
+        thread = self._thread_for(rid) if mine is None else mine[0]
         errors = thread is None and rid == "pushraker_error"
         if thread is None:
             # Not about a print: the printer's one general thread.
@@ -11438,6 +11603,16 @@ class PushNotifications:
         if os.path.basename(folder).startswith("pushraker_"):
             shutil.rmtree(folder, ignore_errors=True)
 
+    def _render_of(self, rid: str, key: str) -> str:
+        """The file whose render a notification carries that names none:
+        the print job's, for the notifications that offer Render, during
+        the print (Error and Klipper shutdown: also just after it)."""
+        if key not in RENDER_KEYS:
+            return ""
+        on = self._job_on(False) if key in ("error", "shutdown") else \
+            self._job_active or self._busy()
+        return self._job_filename if on else ""
+
     async def _image(
         self, image: str, filename: str, snapshot: Optional[str],
         snapshot_ready: bool, key: str = ""
@@ -11456,20 +11631,22 @@ class PushNotifications:
         report: Optional[List[Dict[str, Any]]] = None,
         card: Optional[Dict[str, Any]] = None,
         hist: Optional[histmod.Entry] = None,
-        note: str = ""
+        note: str = "", reached: Optional[Callable[[], None]] = None
     ) -> bool:
         """Send one or more messages (title, text, image) to one
         destination, in its channel's turn. Doesn't remove the images
         (shared by destinations). Each outcome goes in `report`, for the
         console, and in `hist` (Notification history). `card`: the status
-        card (Discord, email). `note`: first in its history's log."""
+        card (Discord, email). `note`: first in its history's log.
+        `reached`: called when some of its recipients have it all, while
+        the others are still tried."""
         ok = True
         # Email draws the card into its page; Discord adds it to the embed
         # (carried to discord.py by each attempt)
         email_card = card if dest.email else None
         card = card if not dest.email and dest.channel == "discord" \
             and discord is not None else None
-        for shown_title, body, path in msgs:
+        for n, (shown_title, body, path) in enumerate(msgs, 1):
             said = body     # for Notification history: the text, not email's page
             title, body, headers = self._prepare(rid, dest, shown_title,
                                                  body, path, email_card)
@@ -11479,7 +11656,9 @@ class PushNotifications:
                 result["log"] = [[time.time(), note]]
             try:
                 ok = await self._attempts(rid, dest, t, title, body, headers,
-                                          path, result, card) and ok
+                                          path, result, card,
+                                          reached if ok and n == len(msgs)
+                                          else None) and ok
             except Exception as e:
                 # Reported on the console as a failure too (the caller
                 # logs it with its traceback)
@@ -11587,14 +11766,17 @@ class PushNotifications:
             return sets["card"] == "true"
         return bool(self._template(key).get("card", True))
 
-    async def _status_card(self, rid: str) -> Optional[Dict[str, Any]]:
+    async def _status_card(self, rid: str, going_on: bool = False
+                           ) -> Optional[Dict[str, Any]]:
         """The printer's state for the status card (Discord:
         discord.card_embed; email: email_html); None when it can't be
         read. A notification that means a state Klipper may not show yet
-        (complete, cancelled, paused, an error) sets it."""
+        (complete, cancelled, paused, an error) sets it. going_on: one
+        object of the print is complete, not the print."""
         try:
             ps = self._status["print_stats"]
-            state = CARD_ROW_STATE.get(rid) or str(ps.get("state") or "")
+            state = "" if going_on else CARD_ROW_STATE.get(rid, "")
+            state = state or str(ps.get("state") or "")
             ext = str(self._status["toolhead"].get("extruder")
                       or "extruder")
             got = await self._query({ext: ["temperature", "target"],
@@ -11708,6 +11890,12 @@ class PushNotifications:
                     parts.append(self._services(text))
                 self._console(f"Sent notification \"{title}\" to "
                               + ", and to ".join(parts))
+            for r in sent:
+                if r.get("missed"):
+                    self._console(f"!! Notification \"{title}\" didn't "
+                                  f"reach everyone at "
+                                  f"{self._services([r['channel']])} "
+                                  f"({r['missed']})")
             causes: Dict[Tuple[str, int], List[str]] = {}
             for r in mine:
                 if not r.get("ok") and r.get("attempts"):
@@ -11726,7 +11914,8 @@ class PushNotifications:
         self, rid: str, dest: Destination, t: Ticket, title: str, body: str,
         headers: Dict[str, str], path: Optional[str],
         result: Optional[Dict[str, Any]] = None,
-        card: Optional[Dict[str, Any]] = None
+        card: Optional[Dict[str, Any]] = None,
+        reached: Optional[Callable[[], None]] = None
     ) -> bool:
         """One message with retries: those of the first minute
         (SEND_RETRY_DELAYS), then, for a notification that doesn't expire,
@@ -11734,7 +11923,10 @@ class PushNotifications:
         The channel is busy only during an attempt, but this notification's
         ticket keeps the channel's later (non-fault) notifications waiting
         until it is sent or given up, so they arrive in order; a fault can
-        go ahead between attempts."""
+        go ahead between attempts.
+        What has arrived isn't sent again (arrived.py): with several
+        recipients, only those that don't have it are tried on, and what
+        comes after it no longer waits for them (reached: _deliver)."""
         what = f"{rid} ({dest.channel})"
         ap = dest.ap
         body = body.strip() or title
@@ -11761,6 +11953,9 @@ class PushNotifications:
         refused = at_once = False
         # The seconds it asked to wait (Retry-After)
         asked = 0.
+        got = arrivedmod.Record()
+        # Its place in the line was given up: another for each attempt
+        loose = False
 
         def trying() -> bool:
             # The first minute's attempts failed: whether there are more
@@ -11786,15 +11981,29 @@ class PushNotifications:
 
         def unsent() -> None:
             # Said once, through the other destinations
-            if not final:
+            if got.text_only:
+                return              # (all but its picture is there)
+            if got.arrived:
+                logging.error("[pushraker] %s: not every recipient has it",
+                              what, extra=REPORTED)
+            elif not final:
                 logging.error("[pushraker] %s: send failed after %d "
                               "attempts", what, min(attempt, attempts),
                               extra=REPORTED)
             if rid != ERROR_ROW:
                 self._pushraker_error(
-                    i18n.t("srv.cmp.unsent", title=repr(shown_title),
+                    i18n.t("srv.cmp.unsent_some" if got.arrived else
+                           "srv.cmp.unsent", title=repr(shown_title),
                            destination=dest.name or dest.channel),
+                    missed() if got.arrived else
                     result.get("cause") or "failed", dest, mine=True)
+
+        def missed() -> str:
+            # Why some of its recipients don't have it
+            why = next(iter(got.missed.values()), "")
+            if why and dest.email:
+                why = short_cause([f"({why[:3]}, b'')"])
+            return why or result.get("cause") or "failed"
         while True:
             if attempt and not again and not at_once:
                 pause = SEND_RETRY_DELAYS[attempt - 1] \
@@ -11806,8 +12015,10 @@ class PushNotifications:
             at_once, asked = False, 0.
             if attempt >= attempts and getattr(self, "_closed", False):
                 break
-            await t.gate.acquire(t.ticket)
+            if loose:
+                t = t._replace(ticket=t.gate.ticket(rid in URGENT_ROWS))
             try:
+                await t.gate.acquire(t.ticket)
                 why = await self._stale(rid, t)
                 now = None if why else self._dest_now(rid, t, dest)
                 if not why and now is None:
@@ -11818,6 +12029,13 @@ class PushNotifications:
                     self._skip(what, why[1])
                     log.append([time.time(), "Not sent: " + why[0]])
                     result.update(cause=why[2])
+                    if got.arrived:
+                        # (to those who were left)
+                        result.update(ok=True, picture=pictured and
+                                      not got.text_only)
+                        if not got.text_only:
+                            result["missed"] = why[2]
+                        return True
                     if t.ticket in t.gate.dropped:
                         # (one Pushraker error for all of them: the same
                         # error is said once in ERROR_EVERY)
@@ -11836,6 +12054,7 @@ class PushNotifications:
                     t = t._replace(dest=now)
                     dest = t.given(now) if t.given else now
                     ap = dest.ap
+                    got = got.moved(dest.email)
                     fmt = self._format(dest)
                     if not self._takes_picture(dest.channel, ap):
                         path = None
@@ -11868,24 +12087,32 @@ class PushNotifications:
                 # no attachments allowed).
                 mine = AppriseLog.tag(ap)
                 self.apprise_log.take(dest.channel, mine)
-                if path is None or not (refused or attempt == attempts - 1):
+                # (Telegram: a long text's picture is a message of its
+                # own. With it there, the text is what is left)
+                there = dest.channel == "telegram" and got.picture_there
+                people = self._people(dest)
+                if path is None or there or \
+                        not (refused or attempt == attempts - 1):
                     pictured = path is not None
-                    ok = await self._notify(ap, body=body, title=title,
-                                            attach=path, notify_type=kind,
-                                            **fmt)
+                    got.attempt(ap, pictured)
+                    ok = await self._notify(ap, people=people, body=body,
+                                            title=title, attach=path,
+                                            notify_type=kind, **fmt)
                 else:
                     pictured = False
                     if email_html is not None and email_html.is_page(body):
                         last = email_html.without_image(body)
                     else:
                         last = body + "\n" + i18n.t("srv.cmp.no_image")
-                    ok = await self._notify(ap, body=last, title=title,
-                                            notify_type=kind, **fmt)
+                    got.attempt(ap, False)
+                    ok = await self._notify(ap, people=people, body=last,
+                                            title=title, notify_type=kind,
+                                            **fmt)
             finally:
                 t.gate.last_sent = time.monotonic()
-                await t.gate.release(t.ticket)
+                await (t.gate.done if loose else t.gate.release)(t.ticket)
             timed, ok = ok is None, bool(ok)
-            t.gate.failing = not ok
+            t.gate.failing = not ok and not got.arrived
             if ok:
                 if services.no_picture(mine):
                     pictured = False
@@ -11904,23 +12131,34 @@ class PushNotifications:
                         f"{cause or 'failed'}"])
             result.update(cause=cause, attempts=attempt + 1 if late
                           else max(attempts, attempt + 1))
-            if cause.startswith(AUTH_CAUSES) or (
+            # Whether the picture may be why
+            about = pictured and not (dest.channel == "telegram"
+                                      and got.picture_there)
+            if got.over or got.partly or cause.startswith(AUTH_CAUSES) or (
                     cause[:3] in REFUSED_CAUSES.get(dest.channel, ())
                     # (400 may be about the picture)
-                    and not (pictured and cause.startswith("400"))) \
+                    and not (about and cause.startswith("400"))) \
                     or services.is_final(cause) or (
                     # What a push service refuses as text alone, it
                     # refuses each time: its later notifications don't
                     # wait behind this one. A webhook's the same (not
                     # email, whose 4xx mean "later")
-                    not pictured and not dest.email
+                    not about and not dest.email
                     and RX_REFUSED.match(cause)):
-                # A wrong password or token: retrying can't fix it
+                # A wrong password or token, a mail address its server
+                # refuses: retrying can't fix it
                 final = True
                 result.update(attempts=attempt + 1)
                 logging.error("[pushraker] %s: %s, not retried", what, cause,
                               extra=REPORTED)
                 break
+            if got.arrived and got.apart and reached is not None \
+                    and not loose:
+                # Some of its recipients have it: what comes after it is
+                # theirs too, and doesn't wait for the others
+                reached()
+                loose = True
+                await t.gate.done(t.ticket)
             if not again and cause in UNREACHABLE_CAUSES and \
                     not dest_is_local(dest) and \
                     time.monotonic() < t.created + INTERNET_WAIT and \
@@ -11932,7 +12170,8 @@ class PushNotifications:
                 if again:
                     continue
             again = False
-            if pictured and RX_REFUSED.match(cause):
+            if about and (got.picture_refused if got.failures
+                          else RX_REFUSED.match(cause)):
                 refused = at_once = True
                 log.append([time.time(), "Sent again without the picture"])
                 logging.warning("[pushraker] %s: %s with the image, sent "
@@ -11953,7 +12192,8 @@ class PushNotifications:
                 if trying():
                     # Tried on: a destination that is back in a few
                     # minutes still gets it
-                    not_yet()
+                    if not got.arrived:
+                        not_yet()
                 else:
                     told = True
                     unsent()
@@ -11966,10 +12206,30 @@ class PushNotifications:
         if ok:
             logging.info("[pushraker] %s: sent%s", what, "" if
                          attempt < attempts else ", late")
-        elif not told:
+        if not told and (not ok or got.arrived and got.missed):
             unsent()
+        if got.arrived and not ok and got.text_only:
+            ok, pictured = True, False
+        elif got.arrived and (got.missed or not ok):
+            # Not everybody has it: said, and not a failure of the whole
+            ok = True
+            result["missed"] = missed()
+            log.append([time.time(), "Not everyone has it: " + (", ".join(
+                f"{who} ({why})" for who, why in got.missed.items())
+                or result["missed"])])
         result.update(ok=bool(ok), picture=bool(ok) and pictured)
         return bool(ok)
+
+    @staticmethod
+    def _people(dest: Destination) -> int:
+        """How many a destination's messages go to, one after the other."""
+        if dest.email:
+            return max([1] + [len(getattr(srv, "targets", None) or ())
+                              for srv in dest.ap])
+        if dest.channel == "signal":
+            to = parse_qs(urlparse(dest.url).query).get("to") or [""]
+            return max(1, len(services.people(to[0])))
+        return 1
 
     async def _stale(self, rid: str,
                      t: Ticket) -> Optional[Tuple[str, str, str]]:
@@ -12009,13 +12269,15 @@ class PushNotifications:
             if dest.channel == services.OTHER else {}
 
     @staticmethod
-    async def _notify(ap: Any, **kw: Any) -> Optional[bool]:
+    async def _notify(ap: Any, people: int = 1, **kw: Any
+                      ) -> Optional[bool]:
         """One send through Apprise, SEND_LIMIT at most for each of its
-        servers. None: it never ended (the attempt failed, "timed out")."""
+        servers and recipients. None: it never ended (the attempt failed,
+        "timed out")."""
         try:
             return bool(await asyncio.wait_for(
                 ap.async_notify(**kw),
-                SEND_LIMIT * max(1, sum(1 for _ in ap))))
+                SEND_LIMIT * people * max(1, sum(1 for _ in ap))))
         except asyncio.TimeoutError:
             return None
 
@@ -12945,7 +13207,8 @@ class PushNotifications:
             if shutdown and "shutdown" not in self.rows:
                 shutdown = False
             rid = "shutdown" if shutdown else "error"
-            if self._job_done_sent or \
+            told, self._hook_said = self._end_told("error"), ""
+            if told or \
                     (ex is not None and self._fault_recent(fault_key(ex))):
                 self._skip(rid, "already reported")
                 self._tell("error")
@@ -12991,6 +13254,7 @@ class PushNotifications:
             self._print_over()
             self._mute_end()
             self._pause_now = None
+            self._pp_sent, self._ppw = True, None
             self._onemsg_end("complete" if job_event == JobEvent.COMPLETE
                            else "error" if job_event == JobEvent.ERROR
                            else "cancelled", ps)
@@ -13054,13 +13318,26 @@ class PushNotifications:
         return lambda: self._lines(*before, self._pauses_line(),
                                    self._preprint_line())
 
-    async def _start_job(self, filename: str, query: bool = True) -> float:
+    # What the print hook said of the print's end ("": nothing yet)
+    _hook_said = ""
+
+    def _end_told(self, state: str) -> bool:
+        """Whether the print's end in this state was told. A PRINT_END
+        that fails after its hook said "complete" ends the print in an
+        error, which nobody was told of."""
+        return self._job_done_sent and not (
+            state == "error" and self._hook_said == "complete")
+
+    async def _start_job(self, filename: str, query: bool = True,
+                         said: str = "") -> float:
         """Reset per-job state. Progress already made (power-loss resume,
         Moonraker restart) is treated as already notified. The job is only
         marked active once seeded, so status updates arriving meanwhile
-        can't report old progress."""
+        can't report old progress. `said`: its end was told already, by
+        the print hook (PRINT_END still runs)."""
         self._job_active = False
-        self._job_done_sent = False
+        self._job_done_sent = bool(said)
+        self._hook_said = said
         self._light_ahead_over()
         self._ahead = self._ahead_next = None
         self._ahead_said = ""
@@ -13068,6 +13345,9 @@ class PushNotifications:
         self._marks_back()
         mine = (self._job_number, self._job_gen)
         self._pause_now = None
+        # (the last print's calibrations; a print that starts now has its
+        # own set up after this: _preprint_seed)
+        self._preprint_none()
         if query:
             state = await self._query(self._with_printer_fields(
                 {"print_stats": ["info"], "virtual_sdcard": ["file_position"],
@@ -13159,6 +13439,7 @@ class PushNotifications:
                 self._skip(event, "already reported by the print hook")
                 return
             self._job_done_sent = True
+            self._hook_said = event
             at = self._reading()
             state = await self._query({"print_stats": None})
             ps = state.get("print_stats") or {}
@@ -13216,6 +13497,7 @@ class PushNotifications:
                 if again is not None and again > now \
                         and job == self._job_number:
                     self._job_done_sent = False
+                    self._hook_said = ""
                     self._print_told("printing")
                     logging.warning(
                         "[pushraker] the print hook said %s, but the "
@@ -13483,6 +13765,9 @@ class PushNotifications:
         self._job_filename = rec["file"]
         self._job_hist = str(rec["ids"].get("job") or "")
         self._job_done_sent = whichprint.settled(rec)
+        # (told and not over: by the hook, before Klipper said so)
+        self._hook_said = rec["told"] if not rec.get("over") and \
+            rec["told"] in ("complete", "cancelled") else ""
         return was
 
     def _same_print(self, before: Dict[str, Any],
@@ -13536,6 +13821,7 @@ class PushNotifications:
             return False
         old, old_id, told = self._job_filename, self._job_hist, \
             self._job_done_sent
+        failed = told and not self._end_told("error")
         # (after a restart, without the job history's id: only its record
         # of a print that began when this one did, never an earlier print
         # of the same file)
@@ -13546,7 +13832,7 @@ class PushNotifications:
             # go), as the print it is
             self._job_filename = ps.get("filename") or ""
             self._job_hist = self._history_id(True)
-            self._job_done_sent = False
+            self._job_done_sent, self._hook_said = False, ""
         else:
             self._job_active = False
             self._pause_now = None
@@ -13557,7 +13843,7 @@ class PushNotifications:
             self._print = self._mute = None
             whichprint.save(self._print_path, None)
             mutemod.save(self._mute_path, None)
-        if told:
+        if told and not failed:
             self._onemsg_end("ended")
             return True
         # (over too, the same file and no id: the newest record is the
@@ -13567,7 +13853,9 @@ class PushNotifications:
                                       began)
         self._onemsg_end({"completed": "complete", "cancelled": "cancelled"}
                          .get(str((job or {}).get("status")), "ended"), job)
-        if job is None:
+        if told and (job or {}).get("status") != "error":
+            pass        # (told by the print hook, and it was so)
+        elif job is None:
             logging.info("[pushraker] %s ended while the printer couldn't "
                          "be reached; its job history doesn't say how: "
                          "not told", old)
@@ -13817,12 +14105,37 @@ class PushNotifications:
             gap = 0.
         if gap > GAP_PAST:
             self._mark_past()
+        if self.printer.toolhead_map:
+            # (a refill from a backup spool meanwhile: known from now on,
+            # not at some later change of the toolheads' settings)
+            self._check_spool_switch()
         was, state = before.get("state"), ps.get("state")
+        if was == state == "paused" and self._printed_since(before, ps):
+            # Resumed, and paused again: it waits for someone once more
+            # (that it had resumed is over: not told)
+            self._remind_over()
+            if self._pause_rec is not None:
+                self._pause_rec["over"] = True
+            self._pause_rec = self._pause_now = None
+            self._resumes += 1
+            was = "printing"
         if was == "printing" and state == "paused":
             await self._on_job_event(JobEvent.PAUSED, before, dict(ps),
                                      found=True)
         elif was == "paused" and state == "printing":
             await self._on_job_event(JobEvent.RESUMED, before, dict(ps))
+
+    def _printed_since(self, before: Dict[str, Any],
+                       ps: Dict[str, Any]) -> bool:
+        """Whether the print went on since `before`: its print time, which
+        Klipper stops while it is paused."""
+        if not getattr(self.printer, "klipper", True):
+            return False
+        try:
+            return float(ps["print_duration"]) - \
+                float(before["print_duration"]) > PRINTED_ON
+        except (KeyError, TypeError, ValueError):
+            return False
 
     def _mark_past(self) -> None:
         """The layers, objects and progress marks the print is past count
@@ -13835,6 +14148,21 @@ class PushNotifications:
             self._layer_started_sent = True
             if self._layer1_pd is None:
                 self._layer1_pd = 0.
+            # (the start routine and its calibrations are over)
+            self._pp_sent, self._ppw = True, None
+        ch, pos = self._ch, self._status["virtual_sdcard"].get(
+            "file_position")
+        if ch and (layer >= 1 or (
+                ch["phase"] == "waiting" and ch.get("pos") is not None
+                and (pos or 0) > ch["pos"] and float(
+                    self._status["print_stats"].get("print_duration")
+                    or 0.) > 0.)):
+            # The wait for the chamber is over (a file without layers: it
+            # was read on), and how it ended isn't known
+            ch["phase"] = "done"
+        # What was extruded meanwhile: by which toolhead isn't known
+        self._used_last = self._mm_used(self._status["print_stats"])
+        self._used_key = self._printing_with()
         cur = self._status["exclude_object"].get("current_object")
         if cur and cur != self._obj_cur:
             self._obj_cur = cur
@@ -14061,7 +14389,7 @@ class PushNotifications:
         if state in ("complete", "cancelled"):
             await self._report_end(state, ps, ended_ago=ago)
             return
-        self._job_done_sent = True
+        self._job_done_sent, self._hook_said = True, ""
         if "error" not in self.rows:
             return
         filename = ps.get("filename") or ""
@@ -14111,6 +14439,9 @@ class PushNotifications:
                               ended_ago: Any) -> None:
         self._job_done_sent = True
         filename = ps.get("filename") or ""
+        # (the queue can start its next print before this one is sent)
+        job = self._job_number
+        THREAD.set((self._thread_for("complete"),))
         ex = self._live_fault(ps)
         # The print time as the hook saw it (job.time.elapsed)
         self._status["print_stats"].update(
@@ -14164,21 +14495,27 @@ class PushNotifications:
         if ended_ago is not False:
             body = self._lines(body, self._ended_line(ended_ago))
             event = dict(event, **self._ended_event(ended_ago))
-        # Grab the snapshot right away: the hook reports once the toolhead
-        # has lifted, and the stock macro keeps raising it from there
-        snapshot = None
         if self._muted(rid, event):
             # Asked before the picture: while that is taken, the next
             # print of a queue can start, and its mute is another
             self._light_ahead_over()
             await self._mute_skipped(rid, rid, title, body)
             return
-        if row[0] == "snapshot":
-            snapshot = await (self._fetch_snapshot(key=rid, rush=True)
-                              if from_hook else self._fetch_snapshot(key=rid))
-        self._light_ahead_over()
-        await self._send(rid, title, body, snapshot=snapshot,
-                         snapshot_ready=True, event=event)
+
+        async def picture() -> Optional[str]:
+            # Taken right away: the hook reports once the toolhead has
+            # lifted, and the stock macro keeps raising it from there
+            try:
+                return await (
+                    self._fetch_snapshot(key=rid, rush=True)
+                    if from_hook else self._fetch_snapshot(key=rid))
+            finally:
+                self._light_ahead_over()
+        if row[0] != "snapshot":
+            self._light_ahead_over()
+        await self._send(rid, title, body, filename=filename,
+                         picture=picture if row[0] == "snapshot" else None,
+                         event=event, of_job=job)
 
     async def _bed_cold(self) -> bool:
         """Whether Bed cooled won't come because the bed is below its
@@ -14273,7 +14610,8 @@ class PushNotifications:
                 logging.info("[pushraker] bed_cooled: %s", i18n.in_english(e))
                 state = {}
             bed = state.get("heater_bed")
-            if first and not bed:
+            if first and not bed and \
+                    "heater_bed" not in self.printer.objects:
                 self._skip("bed_cooled", "no heated bed")
                 return
             temp = (bed or {}).get("temperature")
@@ -14297,7 +14635,8 @@ class PushNotifications:
                            "limit": limit, "temperature": float(temp),
                            "cooled_in": took})
                 return
-            first = False
+            # (a look the printer didn't answer isn't the first)
+            first = first and temp is None
             await asyncio.sleep(BED_COOL_POLL)
         self._skip("bed_cooled", f"the bed stayed over {limit:.0f} °C for "
                    f"{format_duration(BED_COOL_MAX)}")
@@ -15222,6 +15561,9 @@ class PushNotifications:
             values = args.get("values") or {}
             if not isinstance(values, dict):
                 raise self.server.error("values must be an object", 400)
+            # (names of _send's own, _held and _nobody, start with _)
+            values = {k: v for k, v in values.items()
+                      if not str(k).startswith("_")}
             if c is not None:
                 rid = cfgmod.custom_rid(c["name"])
                 if rid not in self.rows:
@@ -15515,10 +15857,13 @@ class PushNotifications:
                     source != "purifier_idle" and (
                         temp < target if source == "purifier"
                         else temp < target - CHAMBER_TOLERANCE):
+                # (told before Pushraker restarted: not a second time)
+                told = bool((self._print or {}).get("chamber"))
                 ch.update(phase="waiting", target=target, source=source,
                           ref=temp, ref_time=now, wait_start=now,
-                          announced=False, gen=ch["gen"] + 1)
-                self._spawn(self._chamber_announce(ch["gen"], filename))
+                          announced=told, gen=ch["gen"] + 1)
+                if not told:
+                    self._spawn(self._chamber_announce(ch["gen"], filename))
             elif ch["phase"] == "waiting":
                 if target > 0 and source != "purifier_idle":
                     ch["target"] = target
@@ -15563,6 +15908,7 @@ class PushNotifications:
         dev = self._status.get(DRAGONBREATH) or {}
         if not ch["used"]:
             ch["connected"] = dev.get("connected")
+            self._heater_known(ch, dev)
             return
 
         def heater_t() -> Optional[float]:
@@ -15602,6 +15948,19 @@ class PushNotifications:
             ch["fault"] = reason
         else:
             ch["fault"] = None
+        self._heater_known(ch, dev)
+
+    def _heater_known(self, ch: Dict[str, Any], dev: Dict[str, Any]) -> None:
+        """The DragonBreath heater as the print knows it, for after the
+        print (_idle_heater_faults): what was told isn't told again."""
+        idle = self._db_idle
+        idle["connected"] = ch["connected"]
+        idle["target"] = float((self._status.get(
+            f"heater_generic {DRAGONBREATH}") or {}).get("target") or 0.)
+        if not dev.get("fault"):
+            idle["faults"] = set()
+        elif ch["fault"]:
+            idle.setdefault("faults", set()).add(ch["fault"])
 
     def _chamber_printing(self, ch: Dict[str, Any], ps: Dict[str, Any],
                           source: str, now: float) -> bool:
@@ -15655,10 +16014,18 @@ class PushNotifications:
         ch["announced"] = True
         if temp is None:
             temp = ch["ref"] or 0.
-        self._chamber_send("chamber_waiting", "chamber_waiting", filename,
-                           f"Chamber {temp:.0f} °C, target "
-                           f"{ch['target']:.0f} °C.", "Printer waiting…",
-                           event=dict(temperature=temp, target=ch["target"]))
+        pid = self._print_id()
+        sent = self._chamber_send(
+            "chamber_waiting", "chamber_waiting", filename,
+            f"Chamber {temp:.0f} °C, target {ch['target']:.0f} °C.",
+            "Printer waiting…",
+            event=dict(temperature=temp, target=ch["target"]))
+        # Kept with the print once it is out, for a restart of Pushraker
+        if sent is not None and await sent and self._print is not None and \
+                self._print["id"] == pid and \
+                not getattr(self, "_closed", False):
+            self._print["chamber"] = True
+            self._print_keep()
 
     def _idle_heater_faults(self) -> None:
         """The DragonBreath heater outside a print job: a fault, or losing it
@@ -15698,13 +16065,14 @@ class PushNotifications:
 
     def _chamber_send(self, rid: str, title: str, filename: str,
                       *lines: str,
-                      event: Optional[Dict[str, Any]] = None) -> None:
+                      event: Optional[Dict[str, Any]] = None
+                      ) -> "Optional[asyncio.Task[Any]]":
         if rid not in self.rows:
-            return
-        self._spawn(self._send(rid, self._title(title),
-                               self._lines(filename, *lines),
-                               event={"chamber": event or {},
-                                      "file": filename}))
+            return None
+        return self._spawn(self._send(rid, self._title(title),
+                                      self._lines(filename, *lines),
+                                      event={"chamber": event or {},
+                                             "file": filename}))
 
     # ---- filament loaded / unloaded ----------------------------------
 
@@ -16026,6 +16394,10 @@ class PushNotifications:
             return
         ps = state.get("print_stats") or {}
         msg = self._shutdown_line(wh)
+        # (what was told is kept as Klipper wrote it)
+        words = self.printer.error_words(
+            str(wh.get("state_message") or "").strip()).split("\n")[0].strip() \
+            or msg
         if found:
             self._low_load()
             was = self._klipper_told
@@ -16041,9 +16413,9 @@ class PushNotifications:
             if ps.get("state") in ("printing", "paused") else ""
         self._last_fault_send = time.monotonic()
         await self._send("shutdown", self._title("shutdown"),
-                         f"{shown(filename)}\n{msg}" if filename else msg,
+                         f"{shown(filename)}\n{words}" if filename else words,
                          event={"kind": "shutdown", "file": shown(filename),
-                                "message": msg})
+                                "message": words})
         self._klipper_keep("shutdown", msg)
 
     # ---- print progress ------------------------------------------------
@@ -16113,6 +16485,7 @@ class PushNotifications:
             self.printer = guarded(printers.detect(
                 objs, self._on_printer,
                 self._harness if chosen else "moonraker"))
+        self._client_told()
         if not self._on_printer:
             self.printer.remote_host = self._host
         self._printer_known = not self._ext_missing(objs)
@@ -16350,9 +16723,17 @@ class PushNotifications:
                 paused = ps.get("state") == "paused" and \
                     (not first_ready or kept is not None) and \
                     (other or before.get("state") != "paused")
-                self._print_join(ps, other, "printing" if paused
-                                 else str(ps["state"]))
-                await self._start_job(fn, query=False)
+                # Told by the print hook, and PRINT_END still runs: it
+                # stays told
+                said = self._hook_said if kept is not None and \
+                    not other else ""
+                self._print_join(ps, other, said or (
+                    "printing" if paused else str(ps["state"])))
+                await self._start_job(fn, query=False, said=said)
+                if said:
+                    # (unless it reads on)
+                    self._spawn(self._hook_mid_print(
+                        said, self._job_number, self._reading()))
                 # (its emails: this file's thread if it has one from
                 # before a restart, never the print before's)
                 self._thread_start(fn, not began)
@@ -16378,7 +16759,8 @@ class PushNotifications:
                     self._marks_back()
                 self._marks_due = False
             gone = False
-            if self._job_active and not self._job_done_sent and \
+            if self._job_active and \
+                    not self._end_told(str(ps["state"])) and \
                     ps.get("state") in ("complete", "cancelled", "error"):
                 # It ended while the printer couldn't be reached
                 # (standalone): reported now, with how long ago (the job's
@@ -16799,12 +17181,15 @@ class PushNotifications:
         if crossed:
             # Only report the highest one if several were crossed at once
             self._milestones_sent.update(crossed)
+            top = max(vals[m] for m in crossed)
             for m in sorted(crossed, key=lambda x: vals[x], reverse=True):
                 if f"progress_{m}" in self.rows:
+                    # (past a higher mark that is off: how far it is)
+                    at = vals[m] if vals[m] == top else int(pct)
                     self._spawn(self._send(
-                        f"progress_{m}", self._title("progress", pct=vals[m]),
+                        f"progress_{m}", self._title("progress", pct=at),
                         self._lines(shown(filename), self._time_left()),
-                        event={"progress": vals[m]}, key="progress"))
+                        event={"progress": at}, key="progress"))
                     break
         if "status_report" in self.rows:
             self._status_report(filename, pct)
@@ -17094,14 +17479,18 @@ class PushNotifications:
 
     # ---- pre-print calibrations ----------------------------------------
 
-    def _preprint_seed(self, recovered: bool) -> None:
-        """At the job's start: which pre-print calibrations were chosen
-        (print_task_config), and so which runs to wait for."""
+    def _preprint_none(self) -> None:
+        """No pre-print calibrations to tell about."""
         self._pp_names, self._pp_pending = [], set()
         self._pp_before = False
         self._pp_chosen: List[Any] = []
         self._pp_running, self._pp_sent = None, True
         self._ppw = None
+
+    def _preprint_seed(self, recovered: bool) -> None:
+        """At the job's start: which pre-print calibrations were chosen
+        (print_task_config), and so which runs to wait for."""
+        self._preprint_none()
         if getattr(self.printer, "generic_preprint", False) and \
                 not recovered:
             # What runs isn't known in advance: watched until layer 1
@@ -17382,7 +17771,7 @@ class PushNotifications:
             # unless the printer says why it paused
             try:
                 own = self.printer.pause_reason(self._status)
-                if own and own[1] != "user":
+                if own and own[1] not in ("user", "file"):
                     return None
             except Exception:
                 pass
@@ -18666,26 +19055,35 @@ class PushNotifications:
 
     async def _connection_lost(self) -> None:
         wait = self.reconnect_minutes * 60
-        since = time.time()
+        since, began = time.time(), time.monotonic()
         await asyncio.sleep(wait)
-        self._lost_task = None
         self._low_load()
-        if "reconnected" not in self.rows or self._lost_kept is not None:
-            # (or sent before Pushraker restarted, and no answer since)
-            return
-        # At most one Connection lost an hour by default (the
-        # notification's own "at most one every N minutes" if it has one):
-        # a printer that keeps dropping doesn't send one each time
-        try:
-            every = int(self._template("reconnected").get("limit") or 0) \
-                or LOST_EVERY_MINUTES
-        except (TypeError, ValueError):
-            every = LOST_EVERY_MINUTES
-        last = self._lost_sent_at
-        if last is not None and time.monotonic() - last < every * 60:
+        while True:
+            if "reconnected" not in self.rows or \
+                    self._lost_kept is not None:
+                # (or sent before Pushraker restarted, and no answer since)
+                self._lost_task = None
+                return
+            # At most one Connection lost an hour by default (the
+            # notification's own "at most one every N minutes" if it has
+            # one): a printer that keeps dropping doesn't send one each
+            # time. One that is still away when that time is over is told
+            # then: the last thing said of it was that it is back
+            try:
+                every = int(self._template("reconnected").get("limit")
+                            or 0) or LOST_EVERY_MINUTES
+            except (TypeError, ValueError):
+                every = LOST_EVERY_MINUTES
+            last = self._lost_sent_at
+            ago = every * 60. if last is None else time.monotonic() - last
+            if ago >= every * 60:
+                break
             logging.info("[pushraker] Connection lost: not sent, sent %d s "
-                         "ago", int(time.monotonic() - last))
-            return
+                         "ago", int(ago))
+            await asyncio.sleep(every * 60 - ago)
+            wait = time.monotonic() - began
+        # (from here on an answer doesn't stop it: it is being sent)
+        self._lost_task = None
         up = self._lost_priority()
         down = format_duration(wait)
         # (said before the send, which can take a while: a printer that
@@ -19170,7 +19568,7 @@ class PushNotifications:
         bid = self._boot_id()
         self._low_load()
         if bid:
-            if bid == self._boot_seen:
+            if same_boot(bid, self._boot_seen):
                 return
             self._boot_seen = bid
             self._low_save()
@@ -19192,7 +19590,7 @@ class PushNotifications:
         self._low_load()
         if not bid:
             return False
-        if bid == self._pl_boot:
+        if same_boot(bid, self._pl_boot):
             self._skip("power_loss", "already sent since this boot")
             return True
         self._pl_boot = bid
@@ -19303,12 +19701,13 @@ class PushNotifications:
                                 "duration": took,
                                 "resume": info["resume"]})
 
-    def _own_errors(self, handler: Callable[..., Any]
-                    ) -> Callable[..., Any]:
+    def _own_errors(self, handler: Callable[..., Any],
+                    any_name: bool = False) -> Callable[..., Any]:
         """An endpoint whose every error is Moonraker's own kind, with
         what went wrong in it: any other exception reaches the page as a
         bare "Internal Server Error" (and Moonraker logs a traceback as
-        its own fault)."""
+        its own fault). any_name: answers whatever name the printer was
+        opened by (a link with a key of its own)."""
         kind = type(self.server.error("", 500))
 
         @functools.wraps(handler)
@@ -19324,6 +19723,10 @@ class PushNotifications:
                     # over the web already, and the rest is the
                     # connector's (HelixScreen through the printer's
                     # Moonraker), whatever its version calls a request
+                    refused = "" if any_name else \
+                        self._unknown_name(web_request)
+                    if refused:
+                        raise self.server.error(refused, door.UNKNOWN_NAME)
                     ours = door.allowed(web_request)    # (takes the key out)
                     if self._on_printer and not ours:
                         raise self.server.error(
@@ -19813,6 +20216,11 @@ class PushNotifications:
                     ago = time.time() - self._lost_sent
                     if ago >= 0:        # (else the clock was set back)
                         self._lost_sent_at = time.monotonic() - ago
+                for key, at in (data.get("limits") or {}).items():
+                    ago = time.time() - float(at)
+                    if ago >= 0:
+                        self._last_sent.setdefault(
+                            str(key), time.monotonic() - ago)
                 th = data.get("thread")
                 if self._thread is None and isinstance(th, dict) and \
                         th.get("id") and "file" in th:
@@ -19842,6 +20250,12 @@ class PushNotifications:
                 state["lost"] = self._lost_kept
             if self._lost_sent is not None:
                 state["lost_sent"] = self._lost_sent
+            # "At most one every": by the clock, as long as a limit can be
+            limits = {k: round(time.time() - (time.monotonic() - at), 1)
+                      for k, at in self._last_sent.items()
+                      if time.monotonic() - at < LIMIT_MOST}
+            if limits:
+                state["limits"] = limits
             with open(tmp, "w") as f:
                 json.dump(state, f)
             os.replace(tmp, self._low_path)
@@ -20257,11 +20671,49 @@ class PushNotifications:
             need = {ch: 0. for ch, u in enumerate(used) if u}
         # channel -> {sid, reported: 0 nothing, 1 orange, 2 red}
         track: Dict[int, Dict[str, Any]] = {}
-        issues = []
-        spools: Dict[int, Tuple[Optional[Dict[str, Any]], float]] = {}
         # Toolheads whose spool couldn't be read (Spoolman offline): asked
         # for again at every look
         missing: Set[int] = set()
+        try:
+            await self._first_spools(filename, ptc, need, track, missing,
+                                     check_start)
+        except Exception as e:
+            # (as a later look that fails: the watch goes on, with those
+            # it didn't get to)
+            logging.warning("[pushraker] filament: %s", i18n.in_english(e))
+            missing |= {ch for ch in need
+                        if ch not in track and ch < len(ids) and ids[ch]}
+        if not track and not missing:
+            return
+        logging.info("[pushraker] filament: watching %s", ", ".join(
+            f"{self._toolhead(ch)} spool #{t['sid']}"
+            for ch, t in track.items()) or "for Spoolman")
+        while True:
+            await asyncio.sleep(FILAMENT_POLL)
+            if job != self._filament_job or not self._job_active:
+                return
+            if self._status["print_stats"].get("state") != "printing":
+                continue
+            try:
+                await self._poll_spools(filename, track)
+                if missing:
+                    await self._late_spools(filename, track, missing, need,
+                                            check_start)
+            except Exception as e:
+                # (one look that fails never ends the watch)
+                logging.warning("[pushraker] filament: %s",
+                                i18n.in_english(e))
+
+    async def _first_spools(
+        self, filename: str, ptc: Dict[str, Any], need: Dict[int, float],
+        track: Dict[int, Dict[str, Any]], missing: Set[int],
+        check_start: bool
+    ) -> None:
+        """The spools as the print starts: what is short or low is told,
+        and `track` and `missing` are filled for the looks after it."""
+        ids = list(ptc.get("filament_spool_id") or [])
+        issues = []
+        spools: Dict[int, Tuple[Optional[Dict[str, Any]], float]] = {}
         for ch in sorted(need):
             sid = ids[ch] if ch < len(ids) else 0
             if not sid:
@@ -20290,9 +20742,10 @@ class PushNotifications:
                     remaining, need[ch]) != "green"):
                 it = await self._issue(ptc, ch, sid, spool, remaining,
                                        need[ch], need)
-                # Unknown amounts are only reported at print start
-                track[ch]["reported"] = RANK.get(it["status"], 0)
                 issues.append(it)
+        for it in issues:
+            # Unknown amounts are only reported at print start
+            track[it["ch"]]["reported"] = RANK.get(it["status"], 0)
         warned: Set[int] = set()
         if issues and check_start and "filament_short" in self.rows:
             # One warning at print start: a spool that is not enough (or
@@ -20306,26 +20759,6 @@ class PushNotifications:
                                   remaining, need, at_start=check_start)
             for ch, (spool, remaining) in spools.items()
             if track[ch]["sid"] not in warned])
-        if not track and not missing:
-            return
-        logging.info("[pushraker] filament: watching %s", ", ".join(
-            f"{self._toolhead(ch)} spool #{t['sid']}"
-            for ch, t in track.items()) or "for Spoolman")
-        while True:
-            await asyncio.sleep(FILAMENT_POLL)
-            if job != self._filament_job or not self._job_active:
-                return
-            if self._status["print_stats"].get("state") != "printing":
-                continue
-            try:
-                await self._poll_spools(filename, track)
-                if missing:
-                    await self._late_spools(filename, track, missing, need,
-                                            check_start)
-            except Exception as e:
-                # (one look that fails never ends the watch)
-                logging.warning("[pushraker] filament: %s",
-                                i18n.in_english(e))
 
     async def _poll_spools(
         self, filename: str, track: Dict[int, Dict[str, Any]]
@@ -20342,6 +20775,13 @@ class PushNotifications:
             sid = ids[ch] if ch < len(ids) and ids[ch] else t["sid"]
             spool = await self._spool(sid)
             remaining = self._remaining(spool)
+            if sid != t["sid"] and remaining is not None:
+                # Another spool on this toolhead: what the print takes from
+                # it counts from now, and what the one before lost to its
+                # end is read once more
+                before = await self._spool(t["sid"])
+                self._seen(t["sid"], self._remaining(before))
+                self._spool_on(ch, sid)
             self._seen(sid, remaining)
             fetched[ch] = (sid, spool, remaining)
         needs = {ch: self._need_now(ch) or 0. for ch in track}
@@ -20375,6 +20815,14 @@ class PushNotifications:
             await self._short_alert(filename, issues)
         await self._low_alert(lows)
 
+    def _spool_on(self, ch: int, sid: int) -> None:
+        """This spool feeds the slicer filaments that are on toolhead
+        `ch` now (_need_now counts what it loses)."""
+        emap = self._job_map or []
+        for tool in self._job_weights:
+            if (emap[tool] if tool < len(emap) else tool) == ch:
+                self._tool_spools.setdefault(tool, set()).add(sid)
+
     async def _late_spools(self, filename: str,
                            track: Dict[int, Dict[str, Any]],
                            missing: Set[int], need: Dict[int, float],
@@ -20396,9 +20844,7 @@ class PushNotifications:
             remaining = self._remaining(spool)
             if remaining is None or ch in track:
                 continue
-            for tool, c in enumerate(self._job_map or []):
-                if c == ch and tool in self._job_weights:
-                    self._tool_spools.setdefault(tool, set()).add(sid)
+            self._spool_on(ch, sid)
             # What this toolhead used until now isn't known: at most all
             # that was printed, so never a false "not enough"
             self._spool_before[sid] = printed
@@ -21440,10 +21886,14 @@ class PushNotifications:
                                  "seconds": round(dryers.LOST_WAIT)}
         if why:
             event["error"] = why
-        await self._send(
+        sent = await self._send(
             "dryer_lost", self._title("dryer_lost", dryer=name),
             f"No answer for {dryers.LOST_WAIT:.0f} s"
             + (f": {why}" if why else "") + ".", event=event)
+        if not sent and w.still_offline(gen):
+            # Nobody was told ("at most one every", muted): nor that it
+            # answers again
+            w.lost_sent = False
 
     def _track_ace(self) -> None:
         """head_source changing for a head whose runout is being held: a
@@ -21978,6 +22428,7 @@ class PushNotifications:
         header, issues, text_fn, row_fn), split per channel to fit.
         spool_instead: the spool picture where the row would carry the
         camera or the render, unless its template set the image."""
+        THREAD.set((self._thread_for(rid),))
         await self._language_follow()
         row = self.rows.get(rid)
         if row is None:

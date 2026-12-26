@@ -122,7 +122,7 @@ name: U1
 # driver_temp: 105             # °C, X or Y stepper driver
 # bed_cool_temp: 40            # °C, the bed after a print (Bed cooled)
 # dryer_humidity: 40           # %, a dryer chamber that isn't drying (Dryer humidity high)
-# mmu_humidity: 40             # %, an AMS that isn't drying (AMS humidity high)
+# mmu_humidity: 40             # %, an AMS or ACE that isn't drying (AMS or ACE humidity high)
 # upcoming_pause_layers: 3     # layers before each pause in the file (Upcoming pause)
 # maintenance_repeat_days: 0   # Maintenance due sent again every so many days while a job is due; 0: never
 # maintenance_repeat_times: 0  # ...so many times; 0: until it is done
