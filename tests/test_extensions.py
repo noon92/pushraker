@@ -1393,6 +1393,23 @@ def test_retired():
         check("BMCU-Klipper's is taken off, and nothing else",
               sorted(os.listdir(home)) == ["afc", "mine"]
               and "bmcu" not in reg.plugin_ids(), os.listdir(home))
+        # Its settings and its password too, as when it is uninstalled
+        reg._save_state({"options": {"home_assistant": {"server": "h"},
+                                     "mine": {"x": 1}},
+                         "disabled": ["bmcu", "afc"]})
+        reg._save_secrets({"home_assistant": {"password": "pw"},
+                           "mine": {"token": "t"}})
+        third = os.path.join(home, "third_party", "home_assistant")
+        os.makedirs(third)
+        reg.configure(home)
+        check("somebody else's plugin by that name keeps its settings",
+              reg.secret("home_assistant", "password") == "pw")
+        os.rmdir(third)
+        reg.configure(home)
+        got = reg._state(), reg._secrets()
+        check("its settings and password go with it, no other's",
+              got == ({"options": {"mine": {"x": 1}}, "disabled": ["afc"]},
+                      {"mine": {"token": "t"}}), got)
         reg._save_secrets({"home_assistant": {"password": "made-up-1"},
                            "obico": {"token": "made-up-2"}})
         ex.Registry(dev=False).configure(home)

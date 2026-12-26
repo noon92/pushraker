@@ -781,6 +781,11 @@ RX_EMAIL_USER = re.compile(r"[^\s]{1,128}")
 MAX_RECIPIENTS = 5
 
 
+def disk_limit_text(raw: Any) -> str:
+    """The limit as it is stored: "800" of "800 MB", "5%" of "5 %"."""
+    return re.sub(r"(?i)\s*(MB$)?", "", str(raw or ""))
+
+
 def disk_limit_ok(text: str) -> bool:
     """Disk almost full's limit: MB, or a percentage of the disk."""
     m = re.fullmatch(r"(\d{1,7}(?:\.\d)?)(%?)", text, re.A)
@@ -2945,8 +2950,7 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
     for key in STRING_FIELDS:
         if key in sec:
             s[key] = _string(sec, key)
-    if not disk_limit_ok(s["disk_limit"]):
-        s["disk_limit"] = ""        # (a mistake in the file)
+    s["disk_limit"] = disk_limit_text(s["disk_limit"])
     if s["camera"] == "none":
         s["camera"], s["camera_none"] = "", True
     for key in INT_FIELDS:
@@ -3156,8 +3160,9 @@ def _parse_ini(text: str, settings: bool = True
         cfg.read_string(text[first.start():] if first else "")
     except configparser.Error:
         whole = False       # a line that isn't a setting: the rest is kept
-    if settings and cfg.has_section(SECTION):
-        _unfold(cfg[SECTION])
+    for name in cfg.sections() if settings else ():
+        if name == SECTION or name.startswith(DEST_SECTION):
+            _unfold(cfg[name])
     return cfg, whole
 
 
@@ -3165,15 +3170,22 @@ RX_FOLDED = re.compile(r"([a-z][a-z0-9_]*)[ \t]*[:=][ \t]*(.*)")
 
 
 def _unfold(sec: Any) -> None:
-    """[pushraker]'s settings typed with a space before them: each reads
-    as more of the value above (so both were at their defaults, and the
-    next save wrote those). They are settings of their own when every
-    such line is one; a value over several lines stays as it is."""
+    """[pushraker]'s settings, and a destination's, typed with a space
+    before them: each reads as more of the value above (so both were at
+    their defaults, and the next save wrote those; a destination's address
+    was another one, and its token dropped). They are settings of their own
+    when every such line is one; a value over several lines stays as it is,
+    a notification's text too ("time: {{ time.total }}" is a line of it)."""
+    ours = {f"{k}_{f}" for k in TEMPLATE_KEYS for f in TEMPLATE_FIELDS} | {
+        k for k in BOOL_FIELDS + STRING_FIELDS + INT_FIELDS if "_" in k}
     for key, value in list(sec.items()):
         first, *more = str(value or "").split("\n")
         found = [RX_FOLDED.fullmatch(ln.strip()) for ln in more]
         if not more or not all(found) or any(
                 m.group(1) in sec for m in found if m):
+            continue
+        if key.endswith(("_title", "_contents")) and not all(
+                m.group(1) in ours for m in found if m):
             continue
         sec[key] = first
         for m in found:
@@ -3666,6 +3678,19 @@ def _here(channels: Any, dests: Any) -> Dict[str, str]:
     return {k: v for k, v in (channels or {}).items() if k in ids}
 
 
+def channels_of(s: Dict[str, Any]) -> Dict[str, str]:
+    """Each destination's channel for this printer that has one: the
+    printer's, or (from before each printer had its own) the
+    destination's."""
+    out: Dict[str, str] = {}
+    for d in s.get("destinations") or []:
+        field = CHANNEL_FIELD.get(d["type"])
+        got = str(view(s, d).get(field) or "") if field else ""
+        if got:
+            out[d["id"]] = got
+    return out
+
+
 def _system_here(channels: Any, dests: Any) -> Dict[str, str]:
     """The system notifications' own channels, as they are kept: an empty
     one is none of their own, so the printer's is used."""
@@ -4032,9 +4057,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if not 10 <= s["mmu_humidity"] <= 90:
         raise ConfigError(i18n.t("srv.set.mmu_humidity"), "mmu_humidity")
     if "disk_limit" in data:
-        # "800", "800 MB": "800"; "5 %": "5%"
-        s["disk_limit"] = re.sub(r"(?i)\s*(MB$)?", "", str(
-            data["disk_limit"] or ""))
+        s["disk_limit"] = disk_limit_text(data["disk_limit"])
     if s["disk_limit"] and not disk_limit_ok(s["disk_limit"]):
         raise ConfigError(i18n.t("srv.set.disk_limit"), "disk_limit")
     if "upcoming_pause_layers" in data:
