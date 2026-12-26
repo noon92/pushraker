@@ -113,11 +113,10 @@ def look(b, url, shots):
         return pg.evaluate(SKY)
     opened()
     pg.select_option("#nt-camera", "case")
-    check("shown, and Yes by itself for a camera turned in Fluidd",
-          pg.is_visible("#nt-turn") and pg.input_value("#nt-turn") == "yes")
+    check("shown; Automatic, as one camera is Yes and another No",
+          pg.is_visible("#nt-turn") and pg.input_value("#nt-turn") == "auto"
+          and pg.locator("#nt-turn option").count() == 3)
     pg.select_option("#nt-camera", "nozzle")
-    check("No for one whose video is another device's",
-          pg.input_value("#nt-turn") == "no")
     save()
     pg.select_option("#nt-camera", "case")
     save()
@@ -168,9 +167,33 @@ def look(b, url, shots):
     check("...and there after a reload", pg.input_value("#nt-turn") == "no")
     pg.select_option("#nt-turn", "yes")
     save()
-    check("back to Yes: as if never chosen", sent[-1].get("picture_turn")
-          == "auto")
+    check("Yes is saved: for the camera that is No by itself",
+          sent[-1].get("picture_turn") == "yes", sent[-1])
+    pg.select_option("#nt-turn", "auto")
+    save()
+    check("...and Automatic", sent[-1].get("picture_turn") == "auto")
+    look_alone(b, url, check)
     check("no script error", not errors, errors)
+
+
+def look_alone(b, url, check):
+    """Every camera the same by itself: Yes and No say it all."""
+    pg = b.new_page(viewport={"width": 360, "height": 900})
+
+    def alike(route):
+        r = route.fetch()
+        got = r.json()
+        for c in got.get("result", got)["meta"]["cameras"].values():
+            if c.get("turn"):
+                c["turn"]["auto"] = True
+        route.fulfill(response=r, json=got)
+    pg.route("**/server/pushraker/config", lambda route: alike(route)
+             if route.request.method == "GET" else route.continue_())
+    pg.goto(url)
+    pg.wait_for_timeout(2500)
+    check("Yes by itself, without Automatic", pg.input_value("#nt-turn")
+          == "yes" and pg.locator("#nt-turn option").count() == 2)
+    pg.close()
 
 
 if __name__ == "__main__":

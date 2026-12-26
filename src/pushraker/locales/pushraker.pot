@@ -3454,6 +3454,11 @@ msgctxt "gen.turn.about"
 msgid "About"
 msgstr ""
 
+#. A printer's General tab, "Flip or rotate pictures": a choice, only where cameras differ: Pushraker decides for each camera.
+msgctxt "gen.turn.auto"
+msgid "Automatic"
+msgstr ""
+
 #. A printer's General tab, "Flip or rotate pictures": a choice.
 msgctxt "gen.turn.yes"
 msgid "Yes"
