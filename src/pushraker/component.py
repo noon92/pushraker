@@ -15432,6 +15432,23 @@ class PushNotifications:
             if self._bed_gen == gen:
                 self._bed_watching = False
 
+    @staticmethod
+    async def _history_newest(hist: Any) -> Any:
+        """The id of the newest job in Moonraker's job history (for its
+        get_job), None: it has none. Moonraker until 2024 keeps a list of
+        the ids; since then the jobs are in a table, and there is no
+        list."""
+        ids = getattr(hist, "cached_job_ids", None)
+        if ids is not None:
+            return list(ids)[-1] if ids else None
+        table = getattr(hist, "history_table", None)
+        if table is None:
+            return None
+        cursor = await table.execute(
+            "SELECT job_id FROM job_history ORDER BY job_id DESC LIMIT 1")
+        row = await cursor.fetchone()
+        return row[0] if row is not None else None
+
     async def _resume_bed_watch(self) -> None:
         """After Moonraker restarted (an update, a crash) the bed watch of a
         print that just ended is gone: resumed when Klipper reports the job
@@ -15447,8 +15464,8 @@ class PushNotifications:
             return
         try:
             hist = self.server.lookup_component("history", None)
-            ids = list(getattr(hist, "cached_job_ids", None) or [])
-            job = await hist.get_job(ids[-1]) if ids else None
+            newest = await self._history_newest(hist)
+            job = await hist.get_job(newest) if newest is not None else None
         except Exception as e:
             logging.debug("[pushraker] bed_cooled resume: %s",
                           i18n.in_english(e))
