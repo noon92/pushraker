@@ -321,16 +321,16 @@ async def test_broken_plugin():
 
 
 async def test_loose_cable():
-    print("BMCU: a USB connection that comes and goes")
+    print("A BMCU run by AFC: a USB connection that comes and goes")
     log, _server, c = world()
-    c.printer.mmu_mods = [tp._ext("bmcu")]
-    lost = {"code": "SIDECAR_IPC_UNAVAILABLE", "device": "bmcu0",
-            "channel": -1, "phase": "",
-            "details": "physical BMCU USB link disconnected"}
+    c.printer.mmu_mods = [tp._ext("afc")]
+    lost = {"message": "lane1 BMCU not connected (/dev/serial/x)",
+            "type": "error"}
 
     async def link(err):
-        c._status["bmcu"] = {"last_error": err}
-        await c._on_status_update({"bmcu": {"last_error": err}}, 0)
+        now = {"message": err or {"message": "", "type": ""}}
+        c._status["AFC"] = now
+        await c._on_status_update({"AFC": now}, 0)
     await link(None)
     for _ in range(5):
         await link(lost)

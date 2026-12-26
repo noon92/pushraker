@@ -10,7 +10,7 @@ msgstr ""
 
 #. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
 msgctxt "afc.manifest.description"
-msgid "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications."
+msgid "AFC (Box Turtle, BMCU and others): lanes loaded and unloaded, and backup lanes taking over, in notifications."
 msgstr ""
 
 #. An error notification's text, for people. AFC's own words: ... FAILED TO LOAD, CHECK FILAMENT AT TRIGGER
@@ -122,4 +122,54 @@ msgstr ""
 #. In place of a lane's name that isn't known, at the start of a sentence: "The lane: the filament didn't load."
 msgctxt "afc.lane.start"
 msgid "The lane"
+msgstr ""
+
+#. An error notification's text, for people. The BMCU is a four-spool feeder; {lane} is its name for one spool's path. AFC's own words: lane1 BMCU not connected (/dev/serial/...)
+msgctxt "afc.error.bmcu.offline"
+msgid "{lane}: the BMCU isn't connected. Check its USB cable and its power."
+msgstr ""
+
+#. An error notification's text, for people. The BMCU is a four-spool feeder; {lane} is its name for one spool's path. AFC's own words: lane1 BMCU channel 1 buffer is not calibrated, run AFC_BMCU_CALIBRATE_BUFFER
+msgctxt "afc.error.bmcu.uncalibrated"
+msgid "{lane}: the buffer of BMCU channel {channel} isn't calibrated. Run AFC_BMCU_CALIBRATE_BUFFER."
+msgstr ""
+
+#. An error notification's text, for people. The BMCU is a four-spool feeder; {lane} is its name for one spool's path. AFC's own words: lane1 no filament in BMCU channel 1
+msgctxt "afc.error.bmcu.empty"
+msgid "{lane}: there is no filament in BMCU channel {channel}."
+msgstr ""
+
+#. An error notification's text, for people. The BMCU is a four-spool feeder; {lane} is its name for one spool's path. AFC's own words: BMCU feed for lane1 met resistance after 900mm before reaching the toolhead sensor
+msgctxt "afc.error.bmcu.resistance"
+msgid "{lane}: the filament met resistance before it reached the toolhead. Check the tube between the BMCU and the toolhead."
+msgstr ""
+
+#. An error notification's text, for people. The BMCU is a four-spool feeder; {lane} is its name for one spool's path. AFC's own words: Filament did not reach the toolhead sensor after 900mm for lane1
+msgctxt "afc.error.bmcu.not_reached"
+msgid "{lane}: the filament didn't reach the toolhead. Check the filament path."
+msgstr ""
+
+#. An error notification's text, for people. The BMCU is a four-spool feeder; {lane} is its name for one spool's path. AFC's own words: extruder is already occupied by lane3 (BMCU channel 3 reads LOADED)
+msgctxt "afc.error.bmcu.occupied"
+msgid "The filament of {lane} may still be in the tube to the toolhead. Unload {lane} first."
+msgstr ""
+
+#. An error notification's text, for people. The BMCU is a four-spool feeder; {lane} is its name for one spool's path. AFC's own words: tip past the merger of lane3, retract before loading lane1
+msgctxt "afc.error.bmcu.in_the_way"
+msgid "The filament of {lane} is in the way. Pull it back first."
+msgstr ""
+
+#. An error notification's text, for people. The BMCU is a four-spool feeder; {lane} is its name for one spool's path. AFC's own words: filament of lane1 did not return to BMCU channel 1 after a 900mm pull-back
+msgctxt "afc.error.bmcu.no_return"
+msgid "{lane}: the filament didn't come back to the BMCU. Check whether it is stuck in the tube."
+msgstr ""
+
+#. An error notification's text, for people. The BMCU is a four-spool feeder; {lane} is its name for one spool's path. AFC's own words: filament of lane1 is still detected at the toolhead sensor
+msgctxt "afc.error.bmcu.stuck"
+msgid "{lane}: unloading failed, the filament is still in the toolhead. Check the toolhead for a jam before you resume."
+msgstr ""
+
+#. An error notification's text, for people. The BMCU is a four-spool feeder; {lane} is its name for one spool's path. AFC's own words: BMCU BMCU_1: lane1 does not get its filament to extruder
+msgctxt "afc.error.bmcu.jam"
+msgid "{lane}: the filament isn't moving to the toolhead. It ran out, is held at the spool or is jammed in the BMCU. Free or replace it, then resume the print."
 msgstr ""

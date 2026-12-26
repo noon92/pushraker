@@ -944,12 +944,12 @@
    "version": "1.2.4"
   },
   {
-   "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
+   "description": "AFC (Box Turtle, BMCU and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
    "docs": "plugins.md#afc",
    "files": {
-    "__init__.py": "6e5e312ee66026faf714da616b8a9e72ed9fa4a5198342b8e2826e6625a1d8d3",
-    "locales/tlh.po": "74468023da0184a7331b01f469f0d8aef3021c140489d0a3dfc0c50678630b76",
-    "plugin.json": "393dca62d233a1efd13968a9408612399418f75cc52b90ab0edf005e917d5337"
+    "__init__.py": "040c21f2f7ae9ccdee94cf6e9daf933264d61146051454202545343c3c33101c",
+    "locales/tlh.po": "0858725761ac4e079f81156401e2fd1ab48266f88650e2f92bd7a00c0cfab89b",
+    "plugin.json": "13d66b74c6f9983c2768cd663b149e5c1cd69907cf53c34d4c655b20e14c496e"
    },
    "id": "afc",
    "kind": "plugin",
@@ -963,7 +963,7 @@
     "filament_change",
     "spool_switch"
    ],
-   "size": 21664,
+   "size": 28860,
    "translations": {
     "tlh": {
      "afc.manifest.description": "AFC (Box Turtle, latlh je): ghuHmoHwI'meyDaq Hemey lulanlu'bogh, Hemey lulellu'bogh, qa'choHbogh qa'meH Hemey je lucha'lu'."
@@ -971,35 +971,7 @@
    },
    "type": "hardware",
    "url": "https://github.com/AFCProject/AFC-Klipper-Add-On",
-   "version": "1.2.6"
-  },
-  {
-   "description": "BMCU through BMCU-Klipper: its channels (material, colour, tool, loaded or empty) in notifications' texts.",
-   "docs": "plugins.md#bmcu-klipper",
-   "experimental": true,
-   "files": {
-    "__init__.py": "7715d62dcfd5fc5733c239714ac5fdce47b080edd79f44d4edecd15a5c75602b",
-    "locales/tlh.po": "31e0cede186aa0aa6b334def689f7b17da7e3311e934df83472e3163ee9c104b",
-    "plugin.json": "f1c07278b8cf3387082d84c502d9ee4698fdb307c9c784e6f07acac5cf1f3b09"
-   },
-   "id": "bmcu",
-   "kind": "plugin",
-   "match": {
-    "objects_all": [
-     "bmcu"
-    ]
-   },
-   "name": "BMCU-Klipper",
-   "rows": [],
-   "size": 42616,
-   "translations": {
-    "tlh": {
-     "bmcu.manifest.description": "BMCU, BMCU-Klipper lo'taHvIS: ghuHmoHwI' mu'meyDaq Hemey (Hap, rItlh, jan, lanlu'pu' pagh chIm)."
-    }
-   },
-   "type": "hardware",
-   "url": "https://github.com/jarczakpawel/BMCU-Klipper",
-   "version": "1.2.6"
+   "version": "1.3.0"
   },
   {
    "description": "A better editor for writing notifications: line numbers, colours, autocomplete. A stripped-down CodeMirror.",

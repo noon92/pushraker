@@ -240,14 +240,14 @@ def test_built_in(tmp):
           "translators' source isn't", all(
               "locales/zxx.po" in e["files"]
               and not any(f.endswith(".pot") for f in e["files"])
-              for e in built.values()), sorted(built["bmcu"]["files"]))
+              for e in built.values()), sorted(built["afc"]["files"]))
     check("...with the description in each language, and nothing else of "
           "the file's", {
-              k: v for k, v in built["bmcu"]["translations"].items()
+              k: v for k, v in built["afc"]["translations"].items()
               if k == "zxx"} == {"zxx": {
-                  "bmcu.manifest.description": mirror(
-                      built["bmcu"]["description"])}},
-          built["bmcu"].get("translations"))
+                  "afc.manifest.description": mirror(
+                      built["afc"]["description"])}},
+          built["afc"].get("translations"))
     # Installed as a printer has them: from the catalogue's files
     home = os.path.join(tmp, "home")
     reg = extensions.Registry(install_dir=home, catalog=built, dev=False)
@@ -276,13 +276,11 @@ def test_built_in(tmp):
               and h2.toolhead_labels == ("elzzon thgiR", "elzzon tfeL")
               and list(u1.preprint_calibrations) == [
                   "auto_bed_leveling", "flow_calibrate"], u1.calibrations)
-        said = mods["bmcu"].plain_text("T4 cannot use native U1 Head 2: "
-                                       "owner is stock")
+        said = mods["afc"].plain_text("lane2 no filament in BMCU channel 4")
         check("a device's error in the language, its values in place",
-              said == mirror("T{tool} can't use the U1's own feeder on "
-                             "toolhead {head} right now ({owner}).").format(
-                  tool=4, head=2, owner="stock")
-              and i18n.in_english(said).startswith("T4 can't use"), said)
+              said == mirror("{lane}: there is no filament in BMCU channel "
+                             "{channel}.").format(lane="lane2", channel=4)
+              and i18n.in_english(said).startswith("lane2: there is no"), said)
         i18n.set_language("en")
         check("...and in English again", u1.calibrations[3] == "Bed levelling"
               and h2.toolhead_labels == ("Right nozzle", "Left nozzle"))
@@ -355,8 +353,8 @@ def test_older():
         check("...and says its English, values and all",
               mods["snapmaker_u1"].PRINTER([]).calibrations[3]
               == "Bed levelling"
-              and mods["bmcu"].plain_text("DEVICE_OFFLINE").startswith(
-                  "The BMCU went offline")
+              and mods["afc"].plain_text("AFC NOT FEEDING")
+              == "AFC isn't feeding."
               and ace.plain_text("MMU 1 comms lost (Head 2)").startswith(
                   "Lost the connection to ACE 1 (toolhead 2).")
               and mods["helixscreen"].files()["manifest.json"])
@@ -371,7 +369,7 @@ def test_older():
     sys.modules["pushraker.i18n"] = None
     del pushraker.i18n
     try:
-        for name in ("ace", "afc", "bmcu", "ff_vds", "ffmpeg", "happy_hare",
+        for name in ("ace", "afc", "ff_vds", "ffmpeg", "happy_hare",
                      "helixscreen"):
             spec = importlib.util.spec_from_file_location(
                 "older_" + name, os.path.join(ROOT, "plugins", name,

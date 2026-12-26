@@ -188,7 +188,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.pause.number` |  |  | Which of the planned pauses this is: 1 is the first in the print. Empty when the pause wasn't planned. In: `paused`, `upcoming_pause`. |
 | `event.paused` |  | `no` | Yes when Obico paused the print. In: `print_failure`. |
 | `event.planned` |  | `no` | Yes when the print is paused because the file has a pause at this point. No when something else paused it. In: `paused`. |
-| `event.plugins` |  | `BMCU-Klipper` | The plugins there are for the hardware that was found. In: `pushraker_hardware`. |
+| `event.plugins` |  | `Happy Hare` | The plugins there are for the hardware that was found. In: `pushraker_hardware`. |
 | `event.previous_layer` |  | `119` | The layer before the one that has just started. Empty for the first layer. In: custom (evaluate `layer`). |
 | `event.previous_object.count` |  | `4` | How many objects are on the plate. Empty when the objects are printed together. In: custom (evaluate `object`). |
 | `event.previous_object.name` |  | `Calibration cube` | The name of the object that was printed before this one. Empty for the first object. In: custom (evaluate `object`). |

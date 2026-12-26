@@ -306,8 +306,8 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   "HelixScreen: reinstall on each printer's screen from Plugins and
   harnesses", not two sentences of explanation (decided 20 Dec).
 - **Consoles are terse:** what happened, one line each. Nothing a window
-  already said, no explanations, no versions spelled "version" ("BMCU-
-  Klipper 1.2.3 installed").
+  already said, no explanations, no versions spelled "version" ("multiACE
+  1.2.3 installed").
 - **The action bar** (Save & Apply, Discard changes) sticks to the bottom.
   Red warnings that apply to the whole page ("Notifications are
   disabled") sit above the buttons, not below.

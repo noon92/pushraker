@@ -25,7 +25,7 @@ pn, st = T.pn, T.pn.cfgmod
 _passes = _failures = 0
 INDEX = "https://wiki.example.com/errors"
 PAGE = "https://wiki.example.com/errors/0300"
-MMU = [{"plugin": "bmcu", "name": "BMCU", "port": 8291, "path": "/"}]
+MMU = [{"plugin": "happy_hare", "name": "Box", "port": 8291, "path": "/"}]
 SHOP = {"id": "c1", "name": "Shop cam", "url": "http://10.0.0.7/cam"}
 
 

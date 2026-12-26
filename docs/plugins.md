@@ -74,8 +74,7 @@ switch, because that plugin only puts Pushraker on a printer's screen.
 
 ### A plugin with its own web page
 
-Some plugins have a web page of their own on the printer (BMCU-Klipper
-and multiACE do). A notification button can open that page: choose
+Some plugins have a web page of their own on the printer (multiACE does). A notification button can open that page: choose
 **MMU** for the button (see
 [Buttons and links](buttons-links.md)). Pushraker finds the page's
 address by itself. The plugin's **Settings** shows the address for each
@@ -177,8 +176,10 @@ ACE disconnected), the notification says why and what to do.
 
 AFC ([Automated Filament Control ↗](https://github.com/AFCProject/AFC-Klipper-Add-On))
 is Klipper software that runs multi-filament units such as the Box
-Turtle, an open-source four-spool unit. AFC calls each spool's path a
-lane.
+Turtle, an open-source four-spool unit, and the BMCU, an open-source
+four-spool feeder built to work like Bambu Lab's AMS lite. AFC calls each
+spool's path a lane. (On a Bambu Lab printer, a BMCU works as an AMS and
+needs no plugin.)
 
 With this plugin, notifications say when a lane is loaded or unloaded,
 and when a backup lane takes over from an empty one. On the Snapmaker
@@ -207,21 +208,6 @@ print uses. For units with a
 built-in dryer, you're told when drying is done and when humidity is
 high. When Happy Hare pauses a print, the notification says why and what
 to do.
-
-### BMCU-Klipper
-
-**[experimental]**: tested on one Snapmaker U1 so far.
-
-The BMCU is an open-source four-spool feeder, built to work like Bambu
-Lab's AMS lite. [BMCU-Klipper ↗](https://github.com/jarczakpawel/BMCU-Klipper)
-lets a Klipper printer use one. (On a Bambu Lab printer, a BMCU works as
-an AMS and needs no plugin.)
-
-With this plugin, notifications show each BMCU channel's material and
-colour, the tool it stands for, and whether it's loaded or empty. When
-BMCU-Klipper reports an error (a channel's sensor failing, the BMCU
-disconnecting), you get one **Error** notification that says what
-happened and what to do.
 
 ### Flashforge VDS
 

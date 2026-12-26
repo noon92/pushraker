@@ -240,7 +240,7 @@ language is shown in English.
 
 On GitHub, each harness has a folder in `harnesses`, and each plugin has one
 in `plugins`. Inside it, the folder `locales` has the English file. For
-example, `plugins/bmcu/locales/bmcu.pot` is the English file of the BMCU
+example, `plugins/afc/locales/afc.pot` is the English file of the AFC
 plugin. Download it and create a translation from it in Poedit, as you did
 with the main file. You don't need to write your language's name in it: it
 is taken from the main file.
@@ -351,7 +351,7 @@ A copy of a project on GitHub is called a fork. You make it only once.
    to save a change in the project.
 
 A harness's or plugin's file goes into the folder its English file is in,
-such as `plugins/bmcu/locales`. Add it in the same way.
+such as `plugins/afc/locales`. Add it in the same way.
 
 ### Opening the pull request
 
@@ -547,7 +547,7 @@ language is offered to users only when it has a file in
   `T('key', {name: value})`, or `TH(...)` for text put into HTML. In Python
   use `i18n.t("key", name=value)`. Write the key itself in the call, not a
   variable: the checker reads the code for keys.
-- In a harness or plugin, write `T("bmcu.offline", "The BMCU went
+- In a harness or plugin, write `T("afc.offline", "AFC went
   offline.")`: the key and its English, both written out. The English is in
   the code as well as in the `.pot` file, because the harness or plugin may
   run on a Pushraker that doesn't have languages yet. See

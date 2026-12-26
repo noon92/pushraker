@@ -346,7 +346,7 @@ async def test_updates_held():
 
         # A plugin
         server, c = made({"B": dnd.SATURDAY})
-        u = {"id": "bmcu", "name": "BMCU", "latest": "9.9", "current": "1.0",
+        u = {"id": "happy_hare", "name": "Box", "latest": "9.9", "current": "1.0",
              "ok": True, "held": False}
         reg, real = pn.extensions.REGISTRY, pn.extensions.REGISTRY.updates
         reg.updates = lambda: [u]

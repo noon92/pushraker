@@ -285,7 +285,58 @@ PLAIN = (
     (r"AFC NOT FEEDING",
      partial(T, "afc.error.not_feeding",
              "AFC isn't feeding.")),
+    # A BMCU run by AFC (its unit AFC_BMCU, 26 Dec 2026): each begins with
+    # the lane's name
+    (r"^(?P<lane>\S+) BMCU not connected",
+     partial(T, "afc.error.bmcu.offline",
+             "{lane}: the BMCU isn't connected. Check its USB cable and its"
+             " power.")),
+    (r"^(?P<lane>\S+) BMCU channel (?P<channel>\d+) buffer is not "
+     r"calibrated",
+     partial(T, "afc.error.bmcu.uncalibrated",
+             "{lane}: the buffer of BMCU channel {channel} isn't calibrated."
+             " Run AFC_BMCU_CALIBRATE_BUFFER.")),
+    (r"^(?P<lane>\S+) no filament in BMCU channel (?P<channel>\d+)",
+     partial(T, "afc.error.bmcu.empty",
+             "{lane}: there is no filament in BMCU channel {channel}.")),
+    (r"BMCU \S+: (?P<lane>\S+) does not get its filament to",
+     partial(T, "afc.error.bmcu.jam",
+             "{lane}: the filament isn't moving to the toolhead. It ran out,"
+             " is held at the spool or is jammed in the BMCU. Free or replace"
+             " it, then resume the print.")),
+    (r"BMCU feed for (?P<lane>\S+) met resistance after",
+     partial(T, "afc.error.bmcu.resistance",
+             "{lane}: the filament met resistance before it reached the"
+             " toolhead. Check the tube between the BMCU and the"
+             " toolhead.")),
+    (r"Filament did not reach the toolhead sensor after \S+ for "
+     r"(?P<lane>\S+)",
+     partial(T, "afc.error.bmcu.not_reached",
+             "{lane}: the filament didn't reach the toolhead. Check the"
+             " filament path.")),
+    (r"is already occupied by (?P<lane>\S+) \(BMCU channel",
+     partial(T, "afc.error.bmcu.occupied",
+             "The filament of {lane} may still be in the tube to the"
+             " toolhead. Unload {lane} first.")),
+    (r"tip past the merger of (?P<lane>.+?), retract before loading",
+     partial(T, "afc.error.bmcu.in_the_way",
+             "The filament of {lane} is in the way. Pull it back first.")),
+    (r"filament of (?P<lane>\S+) did not return to BMCU channel",
+     partial(T, "afc.error.bmcu.no_return",
+             "{lane}: the filament didn't come back to the BMCU. Check"
+             " whether it is stuck in the tube.")),
+    (r"filament of (?P<lane>\S+) is still detected at the toolhead sensor",
+     partial(T, "afc.error.bmcu.stuck",
+             "{lane}: unloading failed, the filament is still in the"
+             " toolhead. Check the toolhead for a jam before you"
+             " resume.")),
 )
+# The BMCU unit's other failures say themselves what is wrong: told in its
+# own words. (Not every line that names it: a command typed wrong is no
+# failure.)
+OWN_WORDS = re.compile(
+    r"\bBMCU (?:feed|channel|could not|pull-back|[^\s:]+:)"
+    r"|^Lane \S+ (?:load|runout) handling failed")
 
 
 def _tidy(text: str) -> str:
@@ -337,7 +388,8 @@ def console_error(response: str) -> Optional[Dict[str, Any]]:
 
 def _error(text: str) -> Optional[Dict[str, Any]]:
     flat = _tidy(text)
-    if not any(re.search(p, flat) for p, _w in PLAIN):
+    if not any(re.search(p, flat) for p, _w in PLAIN) and \
+            not OWN_WORDS.search(flat):
         return None
     return {"key": flat, "kind": "AFC", "code": "", "where": "",
             "details": text, "message": plain_text(text) or flat}

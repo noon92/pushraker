@@ -156,7 +156,7 @@ async def test_plugins_while_printing():
                                    "upload", "version", "release", "revert",
                                    "printers"):
                         r = await client.post("/api/plugins", json={
-                            "action": action, "id": "bmcu", "version": "1",
+                            "action": action, "id": "happy_hare", "version": "1",
                             "url": "https://github.com/x/y", "data": "",
                             "uninstall": [p.id]})
                         said[action] = (await r.json())["error"]

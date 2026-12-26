@@ -674,7 +674,7 @@ LOST_EVERY_MINUTES = 60
 
 
 def _plugin_id(mod: Any) -> str:
-    """A plugin module's id ("bmcu" for pushraker_ext_bmcu)."""
+    """A plugin module's id ("afc" for pushraker_ext_afc)."""
     name = str(getattr(mod, "__name__", "")).rsplit(".", 1)[-1]
     return name[len("pushraker_ext_"):] if \
         name.startswith("pushraker_ext_") else name
@@ -9492,7 +9492,7 @@ class PushNotifications:
                 destination="ntfy"),
                 "cause": cause_text("connection refused"), "count": 3}
         if key == "pushraker_hardware":
-            return {"plugins": ["BMCU-Klipper"],
+            return {"plugins": ["Happy Hare"],
                     "how": i18n.t("srv.cmp.hardware.how_sample")}
         if key == "pushraker_diagnostics":
             return {"file": "pushraker-diagnostics-Voron-2026-12-21-1430.zip",

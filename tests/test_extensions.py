@@ -646,17 +646,17 @@ def run_tests():
                       for x in reg.suggested(voron + ["helixscreen"])))
         # The "found, not installed" banner: closed once per install
         check("the banner: nothing closed at first",
-              reg.banner(["bmcu@U1", "afc@Hi"]) == [])
+              reg.banner(["happy_hare@U1", "afc@Hi"]) == [])
         check("...closed: kept",
-              reg.banner(["bmcu@U1", "afc@Hi"], close=True)
-              == ["afc@Hi", "bmcu@U1"]
-              and reg.banner(["bmcu@U1", "afc@Hi"]) == ["afc@Hi", "bmcu@U1"])
+              reg.banner(["happy_hare@U1", "afc@Hi"], close=True)
+              == ["afc@Hi", "happy_hare@U1"]
+              and reg.banner(["happy_hare@U1", "afc@Hi"]) == ["afc@Hi", "happy_hare@U1"])
         check("...a newly found one isn't closed",
-              reg.banner(["bmcu@U1", "afc@Hi", "ace@U1"])
-              == ["afc@Hi", "bmcu@U1"])
+              reg.banner(["happy_hare@U1", "afc@Hi", "ace@U1"])
+              == ["afc@Hi", "happy_hare@U1"])
         check("...no longer found: forgotten, so it shows when it's back",
               reg.banner(["afc@Hi"]) == ["afc@Hi"]
-              and reg.banner(["bmcu@U1", "afc@Hi"]) == ["afc@Hi"])
+              and reg.banner(["happy_hare@U1", "afc@Hi"]) == ["afc@Hi"])
     # Plugin updates without a new Pushraker: the newest catalogue read,
     # the update taken, kept across a restart, notified once
     import copy, hashlib, json as _json
@@ -1375,6 +1375,19 @@ def test_builds():
           ex.build_key() in ex.BUILD_NAMES)
 
 
+def test_retired():
+    print("A plugin that is no longer part of Pushraker")
+    with tempfile.TemporaryDirectory() as home:
+        for name in ("bmcu", "afc", "mine"):
+            os.makedirs(os.path.join(home, name))
+            open(os.path.join(home, name, "__init__.py"), "w").close()
+        reg = extensions.Registry(dev=False)
+        reg.configure(home)
+        check("BMCU-Klipper's is taken off, and nothing else",
+              sorted(os.listdir(home)) == ["afc", "mine"]
+              and "bmcu" not in reg.plugin_ids(), os.listdir(home))
+
+
 def test_written_before_replacing():
     """Every file of an install is on the disk (fsync) before its folder
     takes the place of the version that was there."""
@@ -1415,6 +1428,7 @@ if __name__ == "__main__":
     test_build_keys()
     test_plugin_options()
     test_earlier_copy()
+    test_retired()
     test_written_before_replacing()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

@@ -1350,7 +1350,7 @@ def run_routing_tests():
                    "channels": {"a": "t", "b": 3}},
         "address": {"address": "192.168.1.9", "port": "x"},
         "tailscale": {"site": 12, "printers": ["A", 3]},
-        "plugins": {"plugins": [{"id": "bmcu", "version": "1.2.3",
+        "plugins": {"plugins": [{"id": "happy_hare", "version": "1.2.3",
                                  "on": ["A", 5]}, "junk"],
                     "harnesses": "junk"}})
     check("backup, Pushraker's own: junk in the file dropped, the rest "
@@ -1780,10 +1780,10 @@ def run_odd_file_tests():
 def run_plugin_link_tests():
     print("Plugin web page links")
     env = st.Env(cameras=ENV.cameras)
-    env.mmu_ui = [{"name": "BMCU", "port": 8291, "path": "/",
-                   "plugin": "bmcu"}]
+    env.mmu_ui = [{"name": "Box", "port": 8291, "path": "/",
+                   "plugin": "happy_hare"}]
     v = st.validate(dict(enabled=False, remote_host="u1.home"), fresh(), env)
-    got = st.plugin_link(v, env, "bmcu")
+    got = st.plugin_link(v, env, "happy_hare")
     check("default: its own port at General's address",
           got == {"default": "http://u1.home:8291/", "name": "MMU",
                   "typed": ""}, got)
@@ -1791,22 +1791,22 @@ def run_plugin_link_tests():
           st.mmu_link(v, env) == ("http://u1.home:8291/", "MMU"))
     check("a plugin without a web page: none",
           st.plugin_link(v, env, "spoolman") == {})
-    w = st.validate({"plugin_links": {"bmcu": "http://10.0.0.40/bmcu"}},
+    w = st.validate({"plugin_links": {"happy_hare": "http://10.0.0.40/box"}},
                     v, env)
     check("typed: used as typed", st.mmu_link(w, env)
-          == ("http://10.0.0.40/bmcu", "MMU")
-          and st.plugin_link(w, env, "bmcu")["typed"]
-          == "http://10.0.0.40/bmcu")
+          == ("http://10.0.0.40/box", "MMU")
+          and st.plugin_link(w, env, "happy_hare")["typed"]
+          == "http://10.0.0.40/box")
     check("...the default still given",
-          st.plugin_link(w, env, "bmcu")["default"] == "http://u1.home:8291/")
+          st.plugin_link(w, env, "happy_hare")["default"] == "http://u1.home:8291/")
     x = st.validate({"remote_host": "100.64.0.9"}, w, env)
     check("a page save without them keeps them",
-          x["plugin_links"] == {"bmcu": "http://10.0.0.40/bmcu"}
-          and st.plugin_link(x, env, "bmcu")["default"]
+          x["plugin_links"] == {"happy_hare": "http://10.0.0.40/box"}
+          and st.plugin_link(x, env, "happy_hare")["default"]
           == "http://100.64.0.9:8291/")
     for bad in ("javascript:alert(1)", "u1.home:8291", "ftp://x/"):
         try:
-            st.validate({"plugin_links": {"bmcu": bad}}, v, env)
+            st.validate({"plugin_links": {"happy_hare": bad}}, v, env)
             ok = False
         except st.ConfigError:
             ok = True
@@ -1815,7 +1815,7 @@ def run_plugin_link_tests():
                if ": " in line and not line.startswith("#"))
     rt = st.parse_section(sec, st.defaults("U1"))
     check("kept in the settings file", rt.get("plugin_links")
-          == {"bmcu": "http://10.0.0.40/bmcu"}, rt.get("plugin_links"))
+          == {"happy_hare": "http://10.0.0.40/box"}, rt.get("plugin_links"))
     check("none: no line", not any(line.startswith("plugin_links")
                                    for line in st.section_lines(v)))
 
@@ -1824,8 +1824,8 @@ def run_button_url_tests():
     print("Button/link URLs and custom buttons")
     env = st.Env(cameras=ENV.cameras, spoolman_url="http://localhost:7912",
                  bridge_url="http://192.168.1.20:4665/p/u1/live")
-    env.mmu_ui = [{"name": "BMCU", "port": 8291, "path": "/",
-                   "plugin": "bmcu"}]
+    env.mmu_ui = [{"name": "Box", "port": 8291, "path": "/",
+                   "plugin": "happy_hare"}]
     base = dict(enabled=False, remote_host="u1.home",
                 printer_url="http://u1.home/")
     # Saved before Button/link URLs: paths on the buttons, Custom URL
@@ -1898,7 +1898,7 @@ def run_button_url_tests():
                           "complete", env)
     check("...a webhook's fields named as before: live_camera, and the "
           "MMU's panel by the unit's own name",
-          ":live_camera=" in hook and ":bmcu=" in hook
+          ":live_camera=" in hook and ":box=" in hook
           and ":mmu=" not in hook, hook)
     # Spoolman's address typed
     check("Spoolman: Moonraker's, at the printer's address",
@@ -2012,7 +2012,7 @@ def run_review_23dec_tests():
             "custom": [{"id": "c1", "name": "Bed",
                         "url": "http://u1.home:9000/"}]}
     v = st.validate(dict(base, buttons=full,
-                         plugin_links={"bmcu": "http://u1.home:8291/x"}),
+                         plugin_links={"happy_hare": "http://u1.home:8291/x"}),
                     fresh(), env)
     p = st.validate({"buttons": {"slots": [{"kind": "ui"}, {"kind": "none"},
                                            {"kind": "custom", "id": "c1"}],
@@ -2035,7 +2035,7 @@ def run_review_23dec_tests():
           m["buttons"]["urls"]["spoolman"] == "http://u1.tail.ts.net:7913/"
           and m["buttons"]["urls"]["camera"] == "http://u1.tail.ts.net:8080/cam"
           and m["live_camera"] == "http://u1.tail.ts.net:8080/cam"
-          and m["plugin_links"] == {"bmcu": "http://u1.tail.ts.net:8291/x"}
+          and m["plugin_links"] == {"happy_hare": "http://u1.tail.ts.net:8291/x"}
           and m["buttons"]["custom"][0]["url"] == "http://u1.tail.ts.net:9000/",
           (m["buttons"], m["live_camera"], m["plugin_links"]))
     o = st.validate(dict(base, buttons=dict(full, urls={
@@ -2125,7 +2125,7 @@ def run_review_23dec_tests():
           and "_whole" not in rs, (rs["buttons"], rs["plugin_links"]))
     ty = st.validate({
         "remote_host": "u1.tail.ts.net",
-        "plugin_links": {"bmcu": "http://u1.home:8300/"},
+        "plugin_links": {"happy_hare": "http://u1.home:8300/"},
         "buttons": dict(v["buttons"], custom=[
             {"id": "c1", "name": "Bed", "url": "http://u1.home:9001/"}],
             urls=dict(v["buttons"]["urls"],
@@ -2134,7 +2134,7 @@ def run_review_23dec_tests():
           "Camera's address typed at the old name in that save are left "
           "as typed",
           ty["buttons"]["custom"][0]["url"] == "http://u1.home:9001/"
-          and ty["plugin_links"] == {"bmcu": "http://u1.home:8300/"}
+          and ty["plugin_links"] == {"happy_hare": "http://u1.home:8300/"}
           and ty["buttons"]["urls"]["camera"] == "http://u1.home:8082/cam"
           and ty["live_camera"] == "http://u1.home:8082/cam"
           and ty["buttons"]["urls"]["spoolman"]
@@ -2244,13 +2244,13 @@ def run_buttons_roundtrip_tests():
     got = st.Store(d, d, "Martha").load()["buttons"]
     check("buttons: saved without a UI link, loaded as saved",
           [x["kind"] for x in got["slots"]] == ["ui", "camera", "none"], got)
-    s = st.validate({"plugin_links": {"bmcu": "http://10.0.0.5:8291/"}},
+    s = st.validate({"plugin_links": {"happy_hare": "http://10.0.0.5:8291/"}},
                     st.Store(d, d, "Martha").load(), None)
     store.save(s)
     back = st.Store(d, d, "Martha").load()
     check("buttons: a typed plugin link doesn't change them either",
           [x["kind"] for x in back["buttons"]["slots"]] == ["ui", "camera", "none"]
-          and back["plugin_links"] == {"bmcu": "http://10.0.0.5:8291/"}, back["plugin_links"])
+          and back["plugin_links"] == {"happy_hare": "http://10.0.0.5:8291/"}, back["plugin_links"])
 
 
 def run_note_buttons_tests():
