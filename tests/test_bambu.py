@@ -1455,6 +1455,67 @@ def test_answers(bp, bambu):
           (job.ids, job.plate, job.slots))
 
 
+def test_two_ams(bp, bambu):
+    """Newer models: the unit is in the nozzle's `snow`."""
+    print("two AMS, two nozzles")
+    from pushraker import printers
+
+    def tray(n, left):
+        return {"id": str(n), "tray_type": "PLA", "tray_weight": "1000",
+                "remain": left, "tag_uid": f"A{n}{left}", "state": 11}
+
+    def made(model, state, snow, now="0", **kw):
+        c = raw_client(bambu, family=model)
+        c._report({"print": dict({
+            "gcode_state": "RUNNING", "print_type": "local",
+            "gcode_file": "A.gcode.3mf", "layer_num": 5,
+            "total_layer_num": 50, "home_flag": 0x480,
+            "ams": {"tray_now": now, "ams": [
+                {"id": "0", "info": "40001001", "tray": [tray(0, 4)]},
+                {"id": "1", "info": "40001101", "tray": [tray(0, 80)]}]},
+            "device": {"extruder": {"state": state, "info": [
+                {"id": n, "temp": 27, "snow": x}
+                for n, x in enumerate(snow)]}}}, **kw)})
+        return c
+
+    def used(c):
+        st = c._status()
+        pr = printers.detect(list(st), False)
+        return ([(u["name"], s["number"]) for u in pr.mmu_units(st)
+                 for s in u["slots"] if s["active"]],
+                [(r["unit"], r["left"]) for r in pr.own_spools(st)
+                 if r["active"]])
+    second = ([("AMS 2", 1)], [("1", 800.)])
+    h2d = made("h2d", 0x12, (0xFFFF, 0x100))
+    p2s = made("p2s", 1, (0x100,))
+    check("an H2D and a P2S that print from the second AMS",
+          used(h2d) == used(p2s) == second, (used(h2d), used(p2s)))
+    check("nothing loaded (65535, or 255 on an X1C)",
+          used(made("h2d", 0x12, (0x100, 0xFFFF))) == ([], [])
+          and used(made("x1c", 1, (0xFF,), "255")) == ([], []))
+    p2s._report({"print": {"ams": {"tray_now": "0"}}})
+    same = used(p2s)
+    p2s._report({"print": {"ams": {"tray_now": "255"}}})
+    check("a message with tray_now only: the same slot, then none",
+          same == second and used(p2s) == ([], []), (same, used(p2s)))
+    h2d = made("h2d", 0x12, (0xFFFF, 0x100))
+    tools = []
+    for state in (0x12, 0xF2, 0x02):
+        h2d._report({"print": {"device": {"extruder": {"state": state}}}})
+        tools.append(h2d._status()["toolhead"].get("extruder"))
+    check("a nozzle change: one, none in between",
+          tools == ["extruder1", "extruder1", "extruder"], tools)
+    holders = [{"id": "254", "tray_type": "PETG"},
+               {"id": "255", "tray_type": "TPU"}]
+    spools = [made("h2d", state, snow, "254", vir_slot=holders)._status()
+              .get("external_spool") or {} for state, snow in (
+                  (0x12, (0xFFFF, 0xFE00)), (0x02, (0xFF00, 0xFFFF)),
+                  (0x02, (0x100, 0xFFFF)))]
+    check("the external spool of the nozzle in use, and whether it prints",
+          [(s.get("material"), s.get("active")) for s in spools]
+          == [("PETG", True), ("TPU", True), ("TPU", False)], spools)
+
+
 async def test_job_file_race(bp, bambu, tmp):
     """The job's file read while the same file is started again: the
     read of the job before is cancelled, and whoever waited for it gets
@@ -2085,6 +2146,7 @@ def main():
     with tempfile.TemporaryDirectory() as race_tmp:
         asyncio.run(as_async(test_pause_and_ams, bp, bambu))
         asyncio.run(as_async(test_answers, bp, bambu))
+        asyncio.run(as_async(test_two_ams, bp, bambu))
         asyncio.run(test_jobs(bp, bambu, race_tmp))
         asyncio.run(test_job_file_race(bp, bambu, race_tmp))
         asyncio.run(test_job_file_memory(bp, bambu, race_tmp))

@@ -149,7 +149,8 @@ def nozzles(r: Dict[str, Any]) -> List[Tuple[str, float, float]]:
 def active_nozzle(r: Dict[str, Any]) -> str:
     """The nozzle printing (device.extruder.state, bits 4-7: 0 right, 1
     left; checked against prints on each nozzle), as its extruder object;
-    "" on a model with one nozzle."""
+    "" on a model with one nozzle, and while they switch (15: neither is
+    in use, ha-bambulab)."""
     ex = (r.get("device") or {}).get("extruder") \
         if isinstance(r.get("device"), dict) else None
     if not isinstance(ex, dict) or len(ex.get("info") or []) < 2:
@@ -157,6 +158,9 @@ def active_nozzle(r: Dict[str, Any]) -> str:
     try:
         n = (int(ex.get("state")) >> 4) & 0xF
     except (TypeError, ValueError):
+        return ""
+    if str(n) not in [str(e.get("id")) for e in ex["info"]
+                      if isinstance(e, dict)]:
         return ""
     return "extruder" if n == 0 else f"extruder{n}"
 

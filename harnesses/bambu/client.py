@@ -345,6 +345,11 @@ class BambuClient:
         self._vcond = asyncio.Condition()
         self.video_error = ""
         self._frame_cond = asyncio.Condition()
+        # The nozzle in use, on a printer with two (kept while they
+        # switch), and whether the AMS slot named for each nozzle is older
+        # than tray_now (spools.slot_now)
+        self._nozzle = ""
+        self._snow_old = False
         # The last stage seen (stg_cur), for the end-of-print marker
         self._stage = -1
         self.requests: Dict[str, Callable[[Any], Awaitable[Any]]] = {}
@@ -1227,6 +1232,11 @@ class BambuClient:
                   if k in p and p[k] != self.raw.get(k)]:
             del self._start[k]
         _merge(self.raw, p)
+        self._nozzle = bp.active_nozzle(self.raw) or self._nozzle
+        if ams_spools.names_slot(p):
+            self._snow_old = False
+        elif isinstance(ams, dict) and "tray_now" in ams:
+            self._snow_old = True
         if isinstance(p.get("hms"), list):
             self._hms_at = {k: self._hms_at.get(k, now)
                             for k in map(self._hms_key, p["hms"]) if k}
@@ -1665,6 +1675,10 @@ class BambuClient:
                     job is None or err != job.pause_error:
                 fault = self._error_fault(err, 2)
         printing = state in ("printing", "paused")
+        # The AMS slot in use
+        nozzle = int(self._nozzle[len("extruder"):] or 0) \
+            if self._nozzle else None
+        slot = ams_spools.slot_now(r, nozzle, self._snow_old)
         ft = _num(meta.get("filament_total"))
         out: Dict[str, Dict[str, Any]] = {
             "webhooks": {"state": "ready", "state_message": "Printer is ready"},
@@ -1701,6 +1715,7 @@ class BambuClient:
                           pause_hms=self._pause_hms(),
                           print_ids=dict(job.ids) if job else {},
                           print_time_known=job is None or job.whole,
+                          slot_now=list(slot) if slot else None,
                           job_slots=job.slots if job is not None and
                           job.status == "in_progress" else None),
         }
@@ -1727,9 +1742,8 @@ class BambuClient:
         for name, temp, target in bp.nozzles(r):
             out[name] = {"temperature": temp, "target": target,
                          "power": 0., "can_extrude": True}
-        active = bp.active_nozzle(r)
-        if active:
-            out["toolhead"]["extruder"] = active
+        if self._nozzle:
+            out["toolhead"]["extruder"] = self._nozzle
         # A camera that's RTSP only (X1/H2/P2): what offers the FFmpeg
         # plugin; liveview "on" or "off" as the printer reports it
         rtsp = bp.rtsp_state(r)
@@ -1750,10 +1764,11 @@ class BambuClient:
         if damp:
             out["ams_humidity"] = {"units": damp}
         # The spool on the printer's own holder, with or without an AMS
-        vt = r.get("vt_tray")
+        # (one for each nozzle: that of the nozzle in use)
+        vt = r.get("vt_tray") or ams_spools.holder(r, nozzle)
         if isinstance(vt, dict) and vt:
             out["external_spool"] = _external_spool(
-                vt, str((r.get("ams") or {}).get("tray_now")) == "254")
+                vt, slot is not None and slot[0] in ams_spools.HOLDERS)
         return out
 
     def _pause_hms(self) -> List[Dict[str, int]]:
