@@ -1396,11 +1396,24 @@ def remove_install_dir(m):
             f"install.py's ({MARKER}).")
 
 
+def runs_on(m):
+    """Moonraker still runs Pushraker from the install folder (taken out,
+    not restarted yet: a print): its code stays until it no longer does.
+    Whether it does, said."""
+    if not (m.get("pid") and pushraker_loaded(m["port"])):
+        return False
+    say(f"Moonraker still runs Pushraker, so its code stays at "
+        f"{m['install_dir']}. Restart Moonraker (when the print is over) "
+        "and run this again to remove it.")
+    return True
+
+
 def uninstall(a, m):
     if not installed_in(m):
         say(f"Pushraker isn't in this Moonraker ({m['conf']}): nothing to "
             f"take out, nothing restarted.")
-        remove_install_dir(m)
+        if not runs_on(m):
+            remove_install_dir(m)
         return 0
     ensure_idle(m, a)
     need_klippy = klippy_connected(m["port"])
@@ -1417,6 +1430,10 @@ def uninstall(a, m):
             raise Stop("Moonraker didn't come back healthy without "
                        f"pushraker; check it ({m['log']}). Pushraker's "
                        f"code is left at {m['install_dir']}.")
+    elif runs_on(m):
+        say("Pushraker is taken out of Moonraker's settings"
+            + ("." if a.purge else "; its settings are kept."))
+        return 0
     remove_install_dir(m)
     say("Pushraker is uninstalled"
         + ("." if a.purge else "; its settings are kept (--purge removes "
