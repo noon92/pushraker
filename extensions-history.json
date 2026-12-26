@@ -7695,7 +7695,7 @@
    "version": "1.0.9"
   },
   {
-   "commit": "30a9da4eae91b0bc3b0070c57e71287603d65600",
+   "commit": "844c35d849067e295fb9c9d8bd3da605a225388d",
    "connector": "moonraker",
    "description": "Snapmaker U1 with the extended firmware.",
    "events": [

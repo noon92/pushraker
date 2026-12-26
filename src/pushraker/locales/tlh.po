@@ -24224,7 +24224,7 @@ msgstr "mI'mey (Sep mI' yIghItlh), lo'wI' pongmey, ghom mI'mey ghap; chevmeH ','
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.chan.homeassistant.tip"
-msgid "The phone's notify action in Home Assistant, such as mobile_app_my_phone."
+msgid "The phone's notify action in Home Assistant, such as mobile_app_my_phone. For Home Assistant's own Notifications panel: persistent_notification."
 msgstr "Home AssistantDaq ghogh HablI' ghuHmoHmeH Qu', mobile_app_my_phone rur."
 
 #. The ? beside a destination's Type: what the service is and what it costs.
@@ -24252,7 +24252,7 @@ msgstr "Signal: Huch poQbe'. signal-cli-rest-api poQ: turwI' mach DaSeHbogh, Sig
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.tip.homeassistant"
-msgid "Home Assistant: free and open source, self-hosted. Notifications arrive in its phone app."
+msgid "Home Assistant: free and open source, self-hosted. Notifications arrive in its phone app, or in its own Notifications panel."
 msgstr "Home Assistant: Huch poQbe', Hal poS ghaj, turwI' DaSeHbogh lo'. ghogh HablI' ngoqDe'DajDaq paw ghuHmoHwI'mey."
 
 #. The ? beside a destination's Type: what the service is and what it costs.
@@ -28371,76 +28371,6 @@ msgctxt "srv.file.damaged_copy"
 msgid "{file} was only partly written, and the text from before couldn't be put back. Before you restart the printer, copy the text of {copy} into {file}"
 msgstr "naQbe'taHvIS {file} ghItlhlu'pu', 'ej De' ngo' cherqa'laHbe'lu'. chenmoHwI' Dataghqa'pa' {file}Daq {copy} De' yIlan"
 
-#. A tick box in a plugin's Settings, shown when the broker's certificate isn't one that this computer knows.
-# Machine translated.
-#, fuzzy
-msgctxt "plug.connect.trust"
-msgid "Trust this certificate"
-msgstr "chaw'vam yIvoq"
-
-#. The Home Assistant plugin's Settings, beside Connect: the MQTT broker answers.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.hass.connected"
-msgid "Connected"
-msgstr "rar"
-
-#. The Home Assistant plugin, on the Plugins page: its password isn't stored (after a restore, or for a new broker).
-# Machine translated.
-#, fuzzy
-msgctxt "srv.hass.no_password"
-msgid "Not connected: enter the password."
-msgstr "rarbe': 'elmeH mu' yIghItlh."
-
-#. The Home Assistant plugin's Settings, beside Connect: the plugin is turned off.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.hass.off"
-msgid "The plugin is disabled."
-msgstr "chu'Ha'lu' plugin."
-
-#. The Home Assistant plugin's Settings, beside Connect: a user name was typed and no password.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.hass.type_password"
-msgid "Enter the password."
-msgstr "'elmeH mu' yIghItlh."
-
-#. In Home Assistant, why the printer needs attention: Pushraker lost the connection to it during a print.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.hass.lost"
-msgid "Connection lost during a print"
-msgstr "Qu'vaD rarHa'"
-
-#. In Home Assistant, why the printer needs attention: Klipper, the printer's software, stopped.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.hass.shutdown"
-msgid "Klipper shutdown"
-msgstr "mevpu' Klipper"
-
-#. In Home Assistant, why the printer needs attention: the print paused where its file asks for it.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.hass.planned"
-msgid "Planned pause"
-msgstr "yev nablu'pu'bogh"
-
-#. In Home Assistant, why the printer needs attention: the print is paused, the reason isn't known.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.hass.paused"
-msgid "Print paused"
-msgstr "yev Qu'"
-
-#. In Home Assistant, why the printer needs attention: the print failed, the reason isn't known.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.hass.failed"
-msgid "Print failed"
-msgstr "luj Qu'"
-
 #. Custom notifications, Load example: a line of the drop-down.
 # Machine translated.
 #, fuzzy
@@ -28538,3 +28468,206 @@ msgstr "MB %"
 msgctxt "save.js2.live.disk"
 msgid "MB or %, at least {size} MB."
 msgstr "MB % ghap, {size} MB'e' law'"
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.login"
+msgid "the broker doesn't accept the user name and password"
+msgstr "pong ngoq je lajbe' broker"
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.why.certificate"
+msgid "this computer doesn't trust the broker's certificate"
+msgstr "broker chaw' voqbe' De'wI'vam"
+
+#. In red, when an MQTT destination's address is wrong.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.broker"
+msgid "Enter the MQTT broker's address, for example 192.168.1.30."
+msgstr "MQTT broker Daq yIghItlh, 192.168.1.30 rur."
+
+#. In red, when an MQTT destination's user name or password can't be one.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.login"
+msgid "A user name or password can't have that in it."
+msgstr "pong ngoq ghap lughbe'."
+
+#. In red, when an MQTT destination has a password and no user name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.login.user"
+msgid "Enter the user name that the password belongs to."
+msgstr "ngoq pong yIghItlh."
+
+#. In red, when an MQTT topic is wrong. + and # are characters.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.bad.channel.mqtt"
+msgid "A topic can't have + or # in it, or start or end with /."
+msgstr "+ # ghap ghajlaHbe' qech."
+
+#. The Channel column of the Destinations table: what goes in the box. MQTT's own term.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.mqtt"
+msgid "Topic"
+msgstr "qech"
+
+#. The ? in the Channel column of the Destinations table.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.chan.mqtt.tip"
+msgid "The topic this printer's notifications are published to, such as pushraker/my-printer. Pictures go to the same topic with /picture at its end."
+msgstr "pushraker/my-printer rur. mIllogh: /picture."
+
+#. A destination's tab: the ? beside its Type. MQTT, Home Assistant and Node-RED are names.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.tip.mqtt"
+msgid "MQTT: each notification as data on your own MQTT broker, for Home Assistant, Node-RED or your own programs."
+msgstr "MQTT: broker, Home Assistant, Node-RED."
+
+#. A destination's tab: label of a box. The MQTT broker's address.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.broker"
+msgid "MQTT broker"
+msgstr "MQTT broker"
+
+#. A destination's tab: label of a box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.user.mqtt"
+msgid "User name"
+msgstr "pong"
+
+#. A destination's tab: the ? beside User name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.user.mqtt.tip"
+msgid "Leave the user name and password empty if your broker needs none."
+msgstr "poQbe'chugh broker, chIm."
+
+#. A destination's tab: label of a box.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.svc.secret.mqtt"
+msgid "Password"
+msgstr "ngoq"
+
+#. A new destination's tab: the title of the card at the top, until the destination is set up. It opens the guide. {type}: Bark, Email, Telegram...
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.title"
+msgid "{type} configuration guide"
+msgstr "{type} paq"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.ntfy"
+msgid "Free, open-source app for push notifications"
+msgstr "ntfy Qu'"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.gotify"
+msgid "Free, self-hosted server for push notifications, with an Android app"
+msgstr "gotify Qu'"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.pushover"
+msgid "An app for push notifications that you buy once"
+msgstr "pushover Qu'"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.telegram"
+msgid "Free messaging app. Your own bot sends you the notifications"
+msgstr "telegram Qu'"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.discord_dm"
+msgid "Free chat app. Your own bot sends you direct messages"
+msgstr "discord Qu'"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.discord"
+msgid "Free chat app. Notifications arrive in a channel on your server"
+msgstr "discord Qu'"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.email"
+msgid "Notifications are sent from your own email account"
+msgstr "email Qu'"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.webhook"
+msgid "Sends each notification as data to a web address of yours"
+msgstr "webhook Qu'"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.slack"
+msgid "Chat app for teams, with a free plan. Notifications arrive in a channel"
+msgstr "slack Qu'"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.matrix"
+msgid "Free, open network for chat. Notifications arrive in a room"
+msgstr "matrix Qu'"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.signal"
+msgid "Free, private messaging app. Needs a small server of your own"
+msgstr "signal Qu'"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.homeassistant"
+msgid "Free, self-hosted home automation. Notifications arrive in its app or on its web page"
+msgstr "home assistant Qu'"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.mqtt"
+msgid "How programs and smart home devices pass messages to each other, through a broker of yours"
+msgstr "mqtt Qu'"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.bark"
+msgid "Free, open-source iPhone app for push notifications"
+msgstr "bark Qu'"
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.start.apprise"
+msgid "Reaches many other services, each by an address of its own"
+msgstr "apprise Qu'"

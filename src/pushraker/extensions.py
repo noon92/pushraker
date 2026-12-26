@@ -99,8 +99,9 @@ UPDATES_FILE = "_updates.json"
 SECRETS_FILE = "_plugins.secrets"
 # Ids that can't be an extension's (folders of the install folder)
 # Official plugins there are no longer, taken off an installation that
-# still has them. bmcu (BMCU-Klipper): the BMCU is AFC's now
-RETIRED = ("bmcu",)
+# still has them. bmcu (BMCU-Klipper): the BMCU is AFC's now.
+# home_assistant: the MQTT destination does it
+RETIRED = ("bmcu", "home_assistant")
 RESERVED = {"third_party"}
 # A third-party repository's files, unpacked, at most
 MAX_UNPACKED = 20 * 1024 * 1024
@@ -1698,7 +1699,7 @@ class Registry:
         kind = decl[key].get("type", "bool")
         if kind == "bool":
             value = bool(value)
-        elif kind in ("address", "login", "secret"):
+        elif kind in ("address", "secret"):
             # (as the plugin itself wants it; what it can't use is refused)
             clean = getattr(self.module(ext_id), "clean_option", None)
             value = clean(key, value) if clean else str(value or "").strip()

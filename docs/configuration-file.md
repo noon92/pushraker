@@ -180,7 +180,7 @@ complete_limit: 5
 # token or password is in pushraker.secrets, as <id>.secret,
 # <id>.email_password or <id>.webhook_url)
 [pushraker destination push]
-type: ntfy                   # discord_dm, discord, email, homeassistant, ntfy, telegram, webhook, bark, gotify, matrix, pushover, signal, slack, apprise
+type: ntfy                   # discord_dm, discord, email, homeassistant, ntfy, telegram, webhook, bark, gotify, matrix, mqtt, pushover, signal, slack, apprise
 name: ntfy
 enabled: true
 server: https://ntfy.example.com
@@ -221,14 +221,14 @@ off. While it is on, `until=` says when it ends, in seconds since 1970, or
 turned off. `id=` is the settings page's own. The name comes last; a `#` in
 it is written `%23`, and a `%` as `%25`.
 
-The types `bark`, `homeassistant`, `matrix`, `signal` and `slack` share
+The types `bark`, `homeassistant`, `matrix`, `mqtt`, `signal` and `slack` share
 four settings. Each type uses the ones that its tab shows:
 
 | Setting | What it is |
 |---|---|
 | `service_server` | The server's address |
-| `service_user` | Signal: the sender's number |
-| `service_channel` | The channel, room, recipients or notify action of a printer that has none of its own in `dest_channels` |
+| `service_user` | Signal: the sender's number. MQTT: the user name |
+| `service_channel` | The channel, room, recipients, notify action or topic of a printer that has none of its own in `dest_channels` |
 | `service_mention` | Who is mentioned at high and max priority |
 
 The type `apprise` is **Other (Apprise address)**. The address is in

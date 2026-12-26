@@ -2,7 +2,7 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""Slack, Matrix, Signal, Home Assistant and Bark, and any other service
+"""Slack, Matrix, Signal, Home Assistant, Bark and MQTT, and any other service
 by its Apprise address.
 
 This file has their settings, addresses and texts; servicesend.py sends.
@@ -43,37 +43,40 @@ import re
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import quote, unquote, urlparse
 
-from . import applite, i18n
+from . import applite, i18n, mqtt
 
 SCHEMA = "psvc"
 OTHER = "apprise"
 log = logging.getLogger("apprise")
 
 # In the order of the page's list
-TYPES = ("slack", "matrix", "signal", "homeassistant", "bark")
+TYPES = ("slack", "matrix", "signal", "homeassistant", "bark", "mqtt")
 LABELS = {"slack": "Slack", "matrix": "Matrix", "signal": "Signal",
           "homeassistant": "Home Assistant", "bark": "Bark",
-          OTHER: "Apprise"}
+          "mqtt": "MQTT", OTHER: "Apprise"}
 # Those with a server of the user's own, and the ones that have a public
 # one (used when the field is left empty)
-SERVERS = ("matrix", "signal", "homeassistant", "bark")
+SERVERS = ("matrix", "signal", "homeassistant", "bark", "mqtt")
 PUBLIC = {"bark": "https://api.day.app", "slack": "https://slack.com"}
 # Each printer's own channel, always needed
-CHANNELS = ("slack", "matrix", "signal", "homeassistant")
+CHANNELS = ("slack", "matrix", "signal", "homeassistant", "mqtt")
 USERS = ("signal",)             # an account beside the secret
 MENTIONS = ("slack",)
 SECRETS = tuple(t for t in TYPES if t != "signal") + (OTHER,)
-# The links go in the text; the others have buttons (Home Assistant), or
-# one address to open (Bark)
-TEXT_LINKS = tuple(t for t in TYPES if t not in ("homeassistant", "bark")) \
-    + (OTHER,)
+# A broker at home often needs neither
+OPEN = ("mqtt",)
+# The links go in the text; the others have buttons (Home Assistant), one
+# address to open (Bark), or are data (MQTT)
+TEXT_LINKS = tuple(t for t in TYPES if t not in (
+    "homeassistant", "bark", "mqtt")) + (OTHER,)
 # Texts longer than this are cut: (counted in characters?, limit)
 LIMITS = {
     "slack": (True, 3500),          # Slack advises 4000
     "matrix": (True, 12000),        # an event is 64 KB, the text in it twice
     "signal": (False, 2000),        # one message
     "homeassistant": (False, 2500),  # Apple's 4 KB for all of it
-    "bark": (False, 2500)}
+    "bark": (False, 2500),
+    "mqtt": (True, 4000)}
 
 RX_SECRET = {
     "slack": re.compile(r"xox[bp]-[A-Za-z0-9-]{10,250}"),
@@ -82,6 +85,7 @@ RX_SECRET = {
     "bark": re.compile(r"[A-Za-z0-9_-]{4,64}")}
 RX_PHONE = re.compile(r"\+\d{6,15}")
 RX_USER = {"signal": RX_PHONE}
+RX_LOGIN = re.compile(r"[^\x00-\x1f\x7f]{0,500}")
 RX_SLACK_ID = re.compile(r"[CGD][A-Z0-9]{6,20}")
 RX_SLACK_LINK = re.compile(
     r"https://[a-z0-9.-]+\.slack\.com/archives/([CGD][A-Z0-9]{6,20})/"
@@ -105,6 +109,8 @@ RX_MENTION = {
 # its text's key; {service} isn't in them: the line they are in names it
 CAUSES = {
     "token": "srv.svc.why.token",
+    "login": "srv.svc.why.login",
+    "certificate": "srv.svc.why.certificate",
     "scope": "srv.svc.why.scope",
     "channel": "srv.svc.why.channel",
     "join": "srv.svc.why.join",
@@ -118,7 +124,7 @@ CAUSES = {
     "moved": "srv.svc.why.moved",
     "odd": "srv.svc.why.odd"}
 # Those that waiting doesn't put right: not tried again
-FINAL = frozenset(("token", "scope", "channel", "join", "invite", "number",
+FINAL = frozenset(("token", "login", "certificate", "scope", "channel", "join", "invite", "number",
                    "recipient", "action", "device", "moved"))
 NO_PICTURE = "sent without the picture"
 
@@ -161,13 +167,16 @@ def server_of(s: Dict[str, Any]) -> str:
     token."""
     own = str(s.get("service_server") or "").rstrip("/") \
         if s["provider"] in SERVERS else ""
+    if s["provider"] == "mqtt":
+        # (as typed, 192.168.1.30, it is the same broker as stored)
+        own = mqtt.address(own) or own
     return own or PUBLIC.get(s["provider"], "")
 
 
 def ready(s: Dict[str, Any]) -> bool:
     """Everything a send needs is filled in."""
     t = s["provider"]
-    return bool((t not in SECRETS or s["secret"])
+    return bool((t not in SECRETS or t in OPEN or s["secret"])
                 and (t == OTHER or server_of(s))
                 and (t not in CHANNELS or s["service_channel"])
                 and (t not in USERS or s["service_user"]))
@@ -291,6 +300,8 @@ def channel_ok(kind: str, to: str) -> bool:
         all_ = people(to)
         return 0 < len(all_) <= MAX_TO and all(
             RX_SIGNAL_TO.fullmatch(x) for x in all_)
+    if kind == "mqtt":
+        return mqtt.topic_ok(to)
     return bool(RX_ACTION.fullmatch(to))
 
 
@@ -362,6 +373,19 @@ def problem(v: Dict[str, Any], server_ok: Callable[[str], bool]
         return (why, "secret") if why else None
     label = LABELS[t]
     v["service_server"] = v["service_server"].rstrip("/")
+    if t == "mqtt":
+        at = mqtt.address(v["service_server"])
+        if not at:
+            return i18n.t("srv.svc.bad.broker"), "service_server"
+        v["service_server"] = at
+        for key in ("service_user", "secret"):
+            if not RX_LOGIN.fullmatch(v[key]):
+                return i18n.t("srv.svc.bad.login"), key
+        if v["secret"] and not v["service_user"]:
+            return i18n.t("srv.svc.bad.login.user"), "service_user"
+        if v["service_channel"] and not channel_ok(t, v["service_channel"]):
+            return channel_problem(t), "service_channel"
+        return None
     if t in SERVERS and not (t in PUBLIC and not v["service_server"]) \
             and not server_ok(v["service_server"]):
         return i18n.t("srv.svc.bad.server", service=label,
@@ -397,6 +421,8 @@ def channel_problem(t: str) -> str:
         return i18n.t("srv.svc.bad.channel.matrix")
     if t == "signal":
         return i18n.t("srv.svc.bad.channel.signal", max=MAX_TO)
+    if t == "mqtt":
+        return i18n.t("srv.svc.bad.channel.mqtt")
     return i18n.t("srv.svc.bad.channel.homeassistant")
 
 
@@ -405,7 +431,8 @@ def channel_problem(t: str) -> str:
 EXAMPLES = {"matrix": "https://matrix.example.com",
             "signal": "http://192.168.1.10:8080",
             "homeassistant": "http://homeassistant.local:8123",
-            "bark": "https://api.day.app"}
+            "bark": "https://api.day.app",
+            "mqtt": "192.168.1.30"}
 
 
 def channel_labels() -> Dict[str, str]:
@@ -413,7 +440,8 @@ def channel_labels() -> Dict[str, str]:
     return {"slack": i18n.t("srv.svc.chan.slack"),
             "matrix": i18n.t("srv.svc.chan.matrix"),
             "signal": i18n.t("srv.svc.chan.signal"),
-            "homeassistant": i18n.t("srv.svc.chan.homeassistant")}
+            "homeassistant": i18n.t("srv.svc.chan.homeassistant"),
+            "mqtt": i18n.t("srv.svc.chan.mqtt")}
 
 
 def describe() -> Dict[str, Dict[str, Any]]:
@@ -424,6 +452,7 @@ def describe() -> Dict[str, Dict[str, Any]]:
             "signal": i18n.t("srv.svc.tip.signal"),
             "homeassistant": i18n.t("srv.svc.tip.homeassistant"),
             "bark": i18n.t("srv.svc.tip.bark"),
+            "mqtt": i18n.t("srv.svc.tip.mqtt"),
             OTHER: i18n.t("srv.svc.tip.other")}
     secrets = {
         "slack": (i18n.t("srv.svc.secret.slack"),
@@ -434,15 +463,19 @@ def describe() -> Dict[str, Dict[str, Any]]:
                           i18n.t("srv.svc.secret.homeassistant.tip"), ""),
         "bark": (i18n.t("srv.svc.secret.bark"),
                  i18n.t("srv.svc.secret.bark.tip"), ""),
+        "mqtt": (i18n.t("srv.svc.secret.mqtt"), "", ""),
         OTHER: (i18n.t("srv.svc.secret.other"),
                 i18n.t("srv.svc.secret.other.tip"), "service://...")}
     users = {"signal": (i18n.t("srv.svc.user.signal"),
-                        i18n.t("srv.svc.user.signal.tip"), "+15551234567")}
+                        i18n.t("srv.svc.user.signal.tip"), "+15551234567"),
+             "mqtt": (i18n.t("srv.svc.user.mqtt"),
+                      i18n.t("srv.svc.user.mqtt.tip"), "")}
     mentions = {"slack": i18n.t("srv.svc.mention.slack.tip")}
     channels = {"slack": i18n.t("srv.svc.chan.slack.tip"),
                 "matrix": i18n.t("srv.svc.chan.matrix.tip"),
                 "signal": i18n.t("srv.svc.chan.signal.tip"),
-                "homeassistant": i18n.t("srv.svc.chan.homeassistant.tip")}
+                "homeassistant": i18n.t("srv.svc.chan.homeassistant.tip"),
+                "mqtt": i18n.t("srv.svc.chan.mqtt.tip")}
     warnings = {OTHER: i18n.t("srv.svc.warn.other"),
                 "bark": i18n.t("srv.svc.warn.bark"),
                 "matrix": i18n.t("srv.svc.warn.matrix")}
@@ -455,13 +488,14 @@ def describe() -> Dict[str, Dict[str, Any]]:
             fields.append({"key": key, "label": label, "tip": tip,
                            "example": example, "optional": optional})
         if t in SERVERS:
-            add("service_server", i18n.t("srv.svc.server"),
+            add("service_server", i18n.t(
+                "srv.svc.broker" if t == "mqtt" else "srv.svc.server"),
                 i18n.t("srv.svc.server.signal.tip") if t == "signal" else "",
                 EXAMPLES[t], t in PUBLIC)
         if t in users:
-            add("service_user", *users[t])
+            add("service_user", *users[t], optional=t in OPEN)
         if t in secrets:
-            add("secret", *secrets[t])
+            add("secret", *secrets[t], optional=t in OPEN)
         if t in mentions:
             add("service_mention", i18n.t("srv.svc.mention"), mentions[t],
                 "", True)

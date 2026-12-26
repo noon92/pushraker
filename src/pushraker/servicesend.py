@@ -2,7 +2,7 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""Sends to Slack, Matrix, Signal, Home Assistant and Bark, as each one's own documentation says: one
+"""Sends to Slack, Matrix, Signal, Home Assistant, Bark and MQTT, as each one's own documentation says: one
 Apprise sender, psvc:// (services.py has the address, and why these aren't
 sent by Apprise's own services).
 
@@ -15,19 +15,22 @@ This file may be distributed under the terms of the GNU GPLv3 license."""
 from __future__ import annotations
 
 import base64
+import datetime
 import html
 import itertools
 import json
 import logging
 import os
 import re
+import socket
+import ssl
 import uuid
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 from urllib.parse import quote
 
 import requests
 
-from . import answers, arrived, compat, i18n
+from . import answers, arrived, compat, i18n, mqtt
 from .services import (CAUSES, LABELS, NO_PICTURE, SCHEMA,
                        _slack_escape, matrix_room, people, slack_channel)
 
@@ -69,6 +72,19 @@ def _why(e: Exception) -> str:
     if isinstance(e, requests.ConnectionError):
         return "could not connect"
     return type(e).__name__
+
+
+def _why_os(e: OSError) -> str:
+    """The same, of a connection made here."""
+    if isinstance(e, socket.gaierror):
+        return "failed to resolve"
+    if isinstance(e, (socket.timeout, TimeoutError)):
+        return "timed out"
+    if isinstance(e, ConnectionRefusedError):
+        return "connection refused"
+    if isinstance(e, ssl.SSLError):
+        return "SSL error"
+    return "could not connect"
 
 
 # ---- sending --------------------------------------------------------------
@@ -320,6 +336,7 @@ def _signal(job: Job) -> None:
 
 # Home Assistant keeps what is uploaded: a few names, used in turn
 HA_PICTURES = 10
+HA_PANEL = "persistent_notification"
 _ha_turn = itertools.count()
 # What the two phone systems call the priorities (Home Assistant, Bark):
 # passive has no sound, time-sensitive gets through a Focus that lets it
@@ -329,7 +346,12 @@ LEVELS = {"min": "passive", "low": "passive", "default": "active",
 
 def _homeassistant(job: Job) -> None:
     """The notify action by Home Assistant's REST API; the picture goes to
-    its media folder first (needs an administrator's token)."""
+    its media folder first (needs an administrator's token). Its own
+    Notifications panel (HA_PANEL) shows text and links, no buttons and no
+    pictures."""
+    action = job.to[len("notify."):] if job.to.startswith("notify.") \
+        else job.to
+    inside = action == HA_PANEL
     data: Dict[str, Any] = {
         # Android: a notification channel each (Android keeps a channel's
         # importance as it was first made)
@@ -341,7 +363,7 @@ def _homeassistant(job: Job) -> None:
     if job.buttons:
         data["actions"] = [{"action": "URI", "title": t, "uri": u}
                            for t, u in job.buttons[:3]]
-    if job.picture:
+    if job.picture and not inside:
         ext = ".png" if job.picture.lower().endswith(".png") else ".jpg"
         name = f"pushraker_{next(_ha_turn) % HA_PICTURES}{ext}"
         with open(job.picture, "rb") as f:
@@ -355,10 +377,14 @@ def _homeassistant(job: Job) -> None:
             raise Fail(code=r.status_code, again=r.status_code >= 500
                        and r.status_code != 500)
         data["image"] = f"/media/local/{name}"
-    action = job.to[len("notify."):] if job.to.startswith("notify.") \
-        else job.to
+    said = {"title": job.title, "message": job.body, "data": data}
+    if inside:
+        del said["data"]
+        if job.buttons:
+            said["message"] += "\n\n" + " · ".join(
+                f"[{t}]({u})" for t, u in job.buttons[:3])
     r = _call("POST", f"{job.at}/api/services/notify/{action}", _bearer(job),
-              json={"title": job.title, "message": job.body, "data": data})
+              json=said)
     if r.status_code in (200, 201):
         try:
             r.json()
@@ -390,9 +416,43 @@ def _bark(job: Job) -> None:
     raise Fail(code=int(got.get("code") or r.status_code), said=said)
 
 
+# Every message has all of these, so that whatever reads it never looks for
+# one that isn't there (docs/destinations.md, MQTT)
+MQTT_FIELDS = ("event", "printer", "title", "message", "priority", "time",
+               "state", "file", "progress", "layer", "layers", "eta",
+               "reason", "code", "picture")
+
+
+def _mqtt(job: Job) -> None:
+    """The notification as JSON (component._mqtt_text; Send Test's is its
+    text), and its picture before it, on a topic of its own."""
+    try:
+        got = json.loads(job.body)
+    except ValueError:
+        got = None
+    if not isinstance(got, dict):
+        got = {"event": "test", "title": job.title, "message": job.body}
+    shot = mqtt.picture(job.picture)
+    got.update(printer=job.group, priority=job.prio,
+               picture=f"{job.to}/picture" if shot else None)
+    if not got.get("time"):
+        got["time"] = datetime.datetime.now().astimezone().isoformat(
+            timespec="seconds")
+    text = json.dumps({k: got.get(k) for k in MQTT_FIELDS},
+                      ensure_ascii=False).encode("utf-8")
+    try:
+        mqtt.send(job.at, job.who, job.key,
+                  ([(f"{job.to}/picture", shot)] if shot else [])
+                  + [(job.to, text)])
+    except mqtt.Refused as e:
+        raise Fail(e.why, again=e.why == "busy")
+    except ssl.SSLCertVerificationError:
+        raise Fail("certificate")
+
+
 SENDERS: Dict[str, Callable[[Job], None]] = {
     "slack": _slack, "matrix": _matrix, "signal": _signal,
-    "homeassistant": _homeassistant, "bark": _bark}
+    "homeassistant": _homeassistant, "bark": _bark, "mqtt": _mqtt}
 
 
 def _picture(attach: Any) -> Optional[str]:
@@ -493,6 +553,9 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
         return True
     except requests.RequestException as e:
         log.warning("%s: %s", label, _why(e))
+    except OSError as e:
+        # (MQTT: a connection of its own)
+        log.warning("%s: %s", label, _why_os(e))
     except Fail as e:
         said = _tidy(e.said)
         if said:

@@ -92,7 +92,6 @@ applite.install()
 from . import codemirror
 from . import mmu as mmumod
 from . import mute as mutemod
-from . import hass as hassmod
 from . import obico as obicomod
 from . import whichprint
 from . import resources
@@ -488,6 +487,10 @@ THREAD: "contextvars.ContextVar[Optional[Tuple[Any]]]" = \
 Pages = Dict[str, Tuple[str, str]]
 MUTE_PAGE: "contextvars.ContextVar[Optional[Pages]]" = \
     contextvars.ContextVar("pushraker_mute_page", default=None)
+# While a notification is sent: the print as it was when it was put together
+# (_facts), for a destination that gets data (MQTT)
+FACTS: "contextvars.ContextVar[Optional[Dict[str, Any]]]" = \
+    contextvars.ContextVar("pushraker_facts", default=None)
 # While a notification is sent: (its row, the (kind, title, url) of its
 # buttons) where its template set one ({% set button3 = "mmu" %})
 NOTE_BUTTONS: "contextvars.ContextVar[Optional[Tuple[str, List[Any]]]]" = \
@@ -2080,10 +2083,6 @@ class PushNotifications:
         # told of it
         self._obico = obicomod.Watch(self, os.path.join(
             data_path, "pushraker", "obico.json"))
-        # What Home Assistant is told of it (the Home Assistant plugin),
-        # and the toolheads whose spool isn't enough for the print
-        self._hass = hassmod.Watch(self)
-        self.short_now: Set[int] = set()
         self._maint_not_before = 0.
         self._maint_wait = MAINT_RETRY[0]
         # Maintenance due held back by a destination's Do not disturb: the
@@ -2499,7 +2498,6 @@ class PushNotifications:
             self._guard.stopped()
         ErrorLog.remove(self)
         obicomod.LINK.detach(self._obico)
-        hassmod.LINK.detach(self._hass)
         live = getattr(self, "_rtsp_live", None)
         if live is not None:
             # (the camera bridge: its FFmpeg ends, whoever watches is let go)
@@ -2556,7 +2554,6 @@ class PushNotifications:
         self.read_early()
         self.remind_restore()
         obicomod.LINK.attach(self._obico)
-        hassmod.LINK.attach(self._hass)
         if self._guard is not None:
             self._spawn(self._steady())
         if self._on_printer:
@@ -9851,13 +9848,9 @@ class PushNotifications:
                         or ext_id))
                     if ext_id == obicomod.ID:
                         await obicomod.LINK.changed()
-                    elif ext_id == hassmod.ID:
-                        await hassmod.LINK.refresh()
                 elif action == "connect" and ext_id == obicomod.ID:
                     # Settings › Connect: at once, not at Save & Apply
                     connected = await obicomod.connect(args)
-                elif action == "connect" and ext_id == hassmod.ID:
-                    connected = await hassmod.connect(args)
                 elif action == "enable":
                     on = bool(args.get("on"))
                     await low(reg.set_enabled, ext_id, on)
@@ -9894,7 +9887,6 @@ class PushNotifications:
             and await self._repick()
         if action in obicomod.CHANGES:
             await obicomod.LINK.refresh()
-            await hassmod.LINK.refresh()
         objs = list(self.printer.objects)
         known = bool(objs)
         # A camera that needs the FFmpeg plugin: the plugin's "hardware",
@@ -9911,8 +9903,8 @@ class PushNotifications:
                 # changed, which uninstalling it asks about)
                 "extensions": [dict(x, changed_notes=[
                     {"name": n} for n in self.changed_plugin_rows(x["id"])])
-                    for x in hassmod.LINK.describe(obicomod.LINK.describe(
-                        reg.overview(objs, self._on_printer)))],
+                    for x in obicomod.LINK.describe(
+                        reg.overview(objs, self._on_printer))],
                 # Plugin updates: what's newer, and when that was read;
                 # each one's own automatic check, and the one for all
                 # Older macros left to the user
@@ -10082,39 +10074,44 @@ class PushNotifications:
             return None
         return ex
 
-    def waits_for(self) -> str:
-        """What a person has to see to now, in a few words, by what the
-        printer says; "" when there is nothing (Home Assistant's Needs
-        attention)."""
-        ps = self._status["print_stats"]
-        state = str(ps.get("state") or "")
-        if not self._maint_reached():
-            return i18n.t("srv.hass.lost") if self._busy() else ""
-        told = (self._remind or {}).get("event") or {}
-        if self._klippy_shutdown():
-            return str(told.get("message") or "") \
-                if (self._remind or {}).get("about") == "shutdown" and \
-                told.get("message") else i18n.t("srv.hass.shutdown")
-        for _name, err in self._mmu_errors():
-            if err.get("message"):
-                return str(err["message"])
-        ex = self._live_fault(ps)
-        if ex is not None:
-            return describe(ex, self.printer.exception_text_paths)
-        if state == "paused":
-            pause = self._pause_now or {}
-            why = (self._pause_rec or {}).get("why") or told.get("reason") \
-                or pause.get("message")
-            return str(why or i18n.t(
-                "srv.hass.planned" if pause.get("planned")
-                else "srv.hass.paused"))
-        if state == "error":
-            return self.printer.error_words(str(ps.get("message") or "")) \
-                or i18n.t("srv.hass.failed")
-        if (self._remind or {}).get("about") == "fault":
-            return str(told.get("message") or "") or \
-                str((self._remind or {}).get("body") or "")
-        return ""
+    def _facts(self, event: Dict[str, Any]) -> Dict[str, Any]:
+        """What a notification sent as data says besides its text: the
+        printer's state and the print, at this moment. Never raises."""
+        now = datetime.datetime.now(self.tz)
+        out: Dict[str, Any] = {"time": now.isoformat(timespec="seconds")}
+        try:
+            state = self._ps_state() or ""
+            klipper = compat.klippy_state(self.server) \
+                if self._maint_reached() else "disconnected"
+            out["state"] = "offline" if klipper == "disconnected" else \
+                "error" if klipper in ("shutdown", "error") else \
+                {"standby": "idle"}.get(state, state) or None
+            read = self._job_values() if self._busy() else None
+
+            def v(*path: str) -> Any:
+                try:
+                    got = read(path) if read is not None else None
+                    return got if got is None or isinstance(
+                        got, (int, float)) else str(got)
+                except Exception:
+                    return None
+            done, left = v("progress"), v("time", "remaining")
+            out.update(
+                file=str(event.get("file") or "") or v("file"),
+                progress=int(done) if isinstance(done, (int, float))
+                else None,
+                layer=v("layer"), layers=v("layers"))
+            if left is not None:
+                out["eta"] = (now + datetime.timedelta(seconds=float(
+                    left) + float(v("time", "prep") or 0.))).isoformat(
+                        timespec="seconds")
+            fault = event.get("fault")
+            out["reason"] = str(event.get("reason") or "") or None
+            out["code"] = str(fault["code"]) if isinstance(
+                fault, dict) and fault.get("code") else None
+        except Exception:
+            logging.exception("[pushraker] what a notification is about")
+        return out
 
     def _fault_recent(self, key: FaultKey) -> bool:
         last = self._faults_sent.get(key)
@@ -11061,8 +11058,7 @@ class PushNotifications:
                 self._dnd_log(rid, dests[i], what)
             # The destinations a template named (or left out), by name
             keep = self._picked(dests, sets)
-            if keep is None or keep:
-                self._hass.told(rid, key, title, body, event)
+            FACTS.set(self._facts(event))
             held: List[Tuple[Destination, str]] = []
             if keep is not None or quiet:
                 left = [i for i, d in enumerate(dests)
@@ -11128,8 +11124,6 @@ class PushNotifications:
                 # Pictures never block a notification: the text goes out
                 logging.warning("[pushraker] %s: sent without its picture: "
                                 "%s", key, i18n.in_english(e))
-            if image == "snapshot":
-                await self._hass.picture(path)
             # A camera picture that was asked for and failed: sent all the
             # same, with the print's render if it has one, the text saying
             # why
@@ -12102,6 +12096,10 @@ class PushNotifications:
             body = discord.with_links(body, " · ".join(
                 discord.link(t, u)
                 for t, u in self._links(rid, False) + rest))
+        elif dest.channel == "mqtt":
+            body = json.dumps(dict(FACTS.get() or {}, event=rid,
+                                   title=title, message=body),
+                              ensure_ascii=False)
         elif dest.channel in services.TEXT_LINKS:
             esc = services.escape_for(dest.channel)
             body, rest = self._update_changes(
@@ -21394,7 +21392,6 @@ class PushNotifications:
         self._spool_now = {}
         self._spool_before = {}
         self._tool_spools = {}
-        self.short_now = set()
         self._filament_job += 1
         self._spawn(self._filament_watch(
             self._filament_job, filename, progress, check_start))
@@ -22643,8 +22640,6 @@ class PushNotifications:
                 continue
             if need[ch] > 0 and (remaining <= 0 or self._status_of(
                     remaining, need[ch]) != "green"):
-                if remaining > 0:
-                    self.short_now.add(ch)
                 it = await self._issue(ptc, ch, sid, spool, remaining,
                                        need[ch], need)
                 issues.append(it)
@@ -22706,8 +22701,6 @@ class PushNotifications:
                 continue        # amount unknown: nothing to compare
             status = self._status_of(remaining, need) if need > 0 \
                 else "green"
-            (self.short_now.discard if status == "green"
-             else self.short_now.add)(ch)
             # Only when it got worse than already reported; then it isn't
             # also reported as running low
             if RANK[status] > t["reported"] and "filament_short" in self.rows:
@@ -24685,9 +24678,7 @@ class PushNotifications:
             keep = self._picked(dests, picked_by)
             held: List[Tuple[Destination, str]] = []
             said = next((m[0] for m in per_dest if m), None)
-            if per_dest and (keep is None or keep):
-                for m in per_dest[0]:
-                    self._hass.told(rid, rid, m[0], m[1], when)
+            FACTS.set(self._facts(when))
             if keep is not None or quiet:
                 left = [i for i, d in enumerate(dests)
                         if keep is None or d in keep]

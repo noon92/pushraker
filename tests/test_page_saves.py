@@ -65,6 +65,38 @@ def save(pg):
 
 
 # ---- on a printer ------------------------------------------------------
+def test_start_card(b, url, errors):
+    """A new destination: a card with what its type is, in place of the
+    small Guide link, until it is saved with everything it needs."""
+    print("A new destination's guide card")
+    state = ("() => [document.getElementById('ds-start').offsetParent !== "
+             "null, document.getElementById('ds-guide-link').offsetParent "
+             "!== null, document.querySelector('#ds-start b').innerText]")
+    pg = page(b, url, errors)
+    pg.click(".ds-add")
+    pg.wait_for_timeout(300)
+    types = pg.evaluate("[...document.querySelectorAll('#ds-type option')]"
+                        ".map(o => o.value).filter(Boolean)")
+    bad = []
+    for t in types:
+        pg.select_option("#ds-type", t)
+        got = pg.evaluate(state)
+        if got[:2] != [True, False] or not pg.inner_text("#ds-start small"):
+            bad.append((t, got))
+    check("every type has its few words", types and not bad, bad)
+    pg.select_option("#ds-type", "bark")
+    save(pg)
+    check("saved without its key: the card stays", pg.evaluate(state)
+          == [True, False, "Bark configuration guide"], pg.evaluate(state))
+    pg.fill("#nt-sv-secret", "FAKEfakeFAKEfake00")
+    check("...also while the key is typed", pg.evaluate(state)[0])
+    save(pg)
+    pg.wait_for_timeout(400)
+    check("saved with it: the small link is back", pg.evaluate(state)[:2]
+          == [False, True], pg.evaluate(state))
+    pg.close()
+
+
 def test_email_port(b, url, errors):
     """An Email destination's port emptied: said, and shown as it is
     saved, not as 587."""
@@ -728,7 +760,7 @@ def test_removed_with_destination(pg, url):
           and "HTTP" not in own + said, (got, own, said))
 
 
-ONE = (test_email_port, test_hours, test_jobs, test_minutes, test_late_answers,
+ONE = (test_start_card, test_email_port, test_hours, test_jobs, test_minutes, test_late_answers,
        test_camera_again)
 TWO = (test_status, test_macros_wait, test_webhooks, test_reset_unread, test_tailscale_list,
        test_discard_kept, test_removed_with_destination)

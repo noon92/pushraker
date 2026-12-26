@@ -46,7 +46,8 @@ def check(name, ok, detail=""):
 KEYS = {"slack": "xoxb-0000000000-FAKEFAKEFAKE",
         "matrix": "syt_ZmFrZQ_FAKEFAKEFAKEFAKEFAKE_000000",
         "homeassistant": "FAKE.fakeFAKEfakeFAKEfake.FAKEfake",
-        "bark": "FAKEfakeFAKEfakeFAKE00"}
+        "bark": "FAKEfakeFAKEfakeFAKE00",
+        "mqtt": "FAKEbrokerPassword00"}
 GOT = []
 # {(method, path's start): (status, answer)}: one answer changed
 ODD = {}
@@ -138,7 +139,8 @@ class Fake(BaseHTTPRequestHandler):
                 return 401, b"401: Unauthorized"
             if "/media_source/" in p:
                 return 200, {"media_content_id": "media-source://x"}
-            if not p.endswith("/mobile_app_phone"):
+            if not p.endswith(("/mobile_app_phone",
+                               "/persistent_notification")):
                 return 400, b"400: Bad Request"
             return 200, []
         # Bark
@@ -176,7 +178,12 @@ GOOD = {
                    service_channel="+15550000002, group.ZmFrZWZha2U="),
     "homeassistant": dict(service_server=BASE,
                           service_channel="notify.mobile_app_phone"),
-    "bark": dict(service_server=BASE)}
+    "bark": dict(service_server=BASE),
+    "mqtt": dict(service_server="mqtt://127.0.0.1:1883",
+                 service_user="FAKEbrokerUser00",
+                 service_channel="FAKEprinters/u1")}
+# (MQTT has a file of its own: tests/test_mqtt.py)
+HTTP = tuple(t for t in services.TYPES if t != "mqtt")
 ENV = st.Env()
 
 
@@ -215,7 +222,7 @@ def go(kind, prio="default", pic=None, body=None, title="U1 <50%>",
 
 def t_send():
     print("Each service, as its docs say")
-    for kind in services.TYPES:
+    for kind in HTTP:
         ok, why = go(kind)
         check(f"{kind}: text sent", ok is True, (why, GOT[-1:]))
         ok, why = go(kind, pic=PIC)
@@ -298,6 +305,14 @@ def t_send():
           and m["data"]["ttl"] == 0 and m["data"]["importance"] == "max"
           and m["data"]["push"]["interruption-level"] == "time-sensitive"
           and WEB not in m["message"], m)
+    ok, why = go("homeassistant", pic=PIC,
+                 service_channel="persistent_notification")
+    m = GOT[-1]["json"]
+    check("...its own Notifications panel: the text and the links, nothing "
+          "it can't show", ok and len(GOT) == 1 and "data" not in m
+          and GOT[-1]["path"].endswith("/notify/persistent_notification")
+          and m["message"].endswith(f"line 2\n\n[Web UI]({WEB})"),
+          (why, GOT))
     names = set()
     for _ in range(services_pictures() + 3):
         go("homeassistant", pic=PIC)
@@ -379,7 +394,7 @@ def t_failures():
     check("nothing at the address: in words Pushraker already has",
           ok is False and pn.CAUSE_KEYS.get(why), why)
     logs = []
-    for kind in services.TYPES:
+    for kind in HTTP:
         for kw in ({}, dict(service_server="http://127.0.0.1:9")):
             go(kind, pic=PIC, **kw)
             logs += [x for x in SAID]
@@ -497,7 +512,8 @@ def t_settings():
                   d["secret"] not in text + back + shown
                   and st.dest_secrets(got)["d1.secret"] == d["secret"])
         if field:
-            for bad in ("no way", "https://example.com/x y"):
+            for bad in ("no way", "https://example.com/x y") \
+                    if kind != "mqtt" else ("a/#", "/a"):
                 w = st.validate(dict(enabled=True, destinations=[page],
                                      dest_channels={"d1": bad}),
                                 st.defaults("U1"), ENV)["destinations"][0]
@@ -517,7 +533,7 @@ def t_settings():
             check(f"{kind}: moved to another server: the token isn't sent "
                   "there", kind == "signal" or not
                   w["destinations"][0]["secret"]
-                  and w["destinations"][0].get("problem"), w["destinations"])
+                  and (kind == "mqtt" or w["destinations"][0].get("problem")), w["destinations"])
     d = dest("slack", service_server="http://192.0.2.50")
     v = st.view(dict(st.defaults("U1"), enabled=True), d)
     check("Slack with a server left over from another type: Slack's own",
@@ -556,13 +572,13 @@ def t_settings():
         got = store.load()
         check("a destination of a type that was removed: the rest loads",
               got["enabled"] and [x["type"] for x in got["destinations"]]
-              == ["matrix", "homeassistant"]
+              == ["matrix", "homeassistant", "mqtt"]
               and [v["provider"] for v in st.push_views(got)]
-              == ["matrix", "homeassistant"]
+              == ["matrix", "homeassistant", "mqtt"]
               and got["dest_channels"]["d1"] == "#r:x.org", got)
         store.save(st.validate({"title_name": "X"}, got, ENV))
         check("...and is saved", [x["type"] for x in store.load()[
-            "destinations"]] == ["matrix", "homeassistant"])
+            "destinations"]] == ["matrix", "homeassistant", "mqtt"])
     lines = "\n".join(st.destination_lines([st.new_destination("ntfy", "n")]))
     check("an ntfy destination's section is as it was",
           "service_" not in lines, lines)
@@ -572,9 +588,9 @@ def t_settings():
           [t["type"] for t in meta["dest_types"]] == [
               "discord_dm", "discord", "email", "homeassistant", "ntfy",
               "telegram", "webhook", "bark", "gotify", "matrix",
-              "pushover", "signal", "slack", "apprise"]
+              "mqtt", "pushover", "signal", "slack", "apprise"]
           and [t["popular"] for t in meta["dest_types"]]
-          == [True] * 7 + [False] * 7
+          == [True] * 7 + [False] * 8
           and {t["type"] for t in meta["dest_types"]} == set(st.DEST_TYPES),
           meta["dest_types"])
     check("the page has a form for each",
@@ -591,7 +607,8 @@ def t_private():
     out = scrub.scrub_text(text, scrub.settings_literals(s))
     left = [x for x in list(KEYS.values()) + [
         "+15550000001", "+15550000002", "ZmFrZWZha2U", "FAKEUSER0000FAKE0",
-        "p:example.com", "C0123456789", "mobile_app_phone"] if x in out]
+        "p:example.com", "C0123456789", "mobile_app_phone",
+        "FAKEbrokerUser00", "FAKEprinters"] if x in out]
     check("no token, number, account or channel in them", not left, left)
 
 
