@@ -18061,10 +18061,12 @@ class PushNotifications:
     async def _repick(self) -> bool:
         """A plugin installed or removed: the printer and its plugins
         worked out again now, as at Klipper's ready but quietly (no
-        "Klipper restarted"). False when Klipper isn't running: its next
-        start does it; or when a print is: done once it's over (it starts
-        the runout sensors, the macros' values and the MMU's state over)."""
-        if not self.printer.objects or compat.klippy_shutdown(self.server):
+        "Klipper restarted"). False when Klipper isn't running, or the
+        printer is off (asked then, it has nothing: its MMU's rows went
+        from its page): its next start does it; or when a print is: done
+        once it's over (it starts the runout sensors, the macros' values
+        and the MMU's state over)."""
+        if not self.printer.objects or not compat.klippy_ready(self.server):
             return False
         if self._busy():
             self._repick_later()
