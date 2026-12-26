@@ -150,6 +150,7 @@ from . import rtsplive
 from . import dryers
 from . import webpage
 from . import thumbs
+from . import within
 from . import gmeta
 from . import jobfile
 from . import lights
@@ -492,6 +493,9 @@ ORDINALS = {1: "1st", 2: "2nd", 3: "3rd"}
 SNAPSHOT_TIMEOUT = 5.
 SNAPSHOT_TOTAL = 10.        # seconds for a whole picture, however it trickles
 SNAPSHOT_MAX = 5 * 1024 * 1024
+# ...and for any camera at all (a printer's own, FFmpeg's), whatever holds
+# it up: after this its notification goes out without the picture
+SNAPSHOT_WAIT = 45.
 # A pause is reported when it starts; the head moves away from the part
 # afterwards, so the snapshot waits (the bed doesn't lower on a pause).
 PAUSE_SNAPSHOT_DELAY = 3.
@@ -3306,9 +3310,8 @@ class PushNotifications:
         catch-all answering any path) doesn't, nor one without the
         panel's name when it gives one."""
         import urllib.error
-        import urllib.request
         try:
-            with urllib.request.urlopen(url, timeout=3) as r:
+            with within.urlopen(url, 3, 9) as r:
                 if r.status >= 400:
                     return False
                 text = r.read(65536).decode("utf-8", "replace").lower()
@@ -6647,7 +6650,7 @@ class PushNotifications:
         if cam and cam.get("snapshot"):
             async with self._lit(cam["snapshot"], wanted=bool(
                     s.get("picture_light"))):
-                path = await self.eventloop.run_in_thread(
+                path = await self.eventloop.take_picture(
                     self._fetch_snapshot_sync, True, cam["snapshot"])
             if getattr(path, "why", ""):
                 lines.append(i18n.t(CAMERA_ERROR, why=path.why))
@@ -6978,7 +6981,7 @@ class PushNotifications:
                 return None, None, None
             async with self._lit(url, wanted=bool(
                     (self.settings or {}).get("picture_light"))):
-                path = await self.eventloop.run_in_thread(
+                path = await self.eventloop.take_picture(
                     self._fetch_snapshot_sync, True, url)
             if path or not getattr(path, "why", ""):
                 return path or None, path or None, path
@@ -9388,7 +9391,7 @@ class PushNotifications:
             light = args.get("light")
             async with self._lit(url, wanted=None if light is None else
                                  str(light).lower() in ("true", "1")):
-                tmp, why = await self.eventloop.run_in_thread(
+                tmp, why = await self.eventloop.take_picture(
                     self._snapshot_why, url)
             if tmp is None:
                 logging.info("[pushraker] editor snapshot from %s: %s",
@@ -9597,7 +9600,7 @@ class PushNotifications:
 
         async def look() -> None:
             for u in urls:
-                await self.eventloop.run_in_thread(self._picture, u)
+                await self.eventloop.take_picture(self._picture, u)
         self._spawn(look())
 
     def _camera_picture(self, url: str) -> Tuple[Optional[bytes], str]:
@@ -9657,7 +9660,6 @@ class PushNotifications:
             return None, i18n.t("srv.cmp.cam.stream", kind=kind)
         if scheme not in ("http", "https"):
             return None, i18n.t("srv.cmp.cam.scheme")
-        deadline = time.monotonic() + SNAPSHOT_TOTAL
         # A user name and password in the address (http://user:pw@cam/…):
         # sent as the login they are (urllib takes them for a port, and
         # its error then spelled the password out, into the notification,
@@ -9676,15 +9678,12 @@ class PushNotifications:
                     f"{urllib.parse.unquote(parts.username or '')}:"
                     f"{urllib.parse.unquote(secret)}".encode()).decode()})
         try:
-            with urllib.request.urlopen(req, timeout=SNAPSHOT_TIMEOUT) as resp:
+            with within.urlopen(req, SNAPSHOT_TIMEOUT,
+                                SNAPSHOT_TOTAL) as resp:
                 buf = b""
                 while len(buf) <= SNAPSHOT_MAX:
-                    if time.monotonic() > deadline:
-                        return None, (i18n.t("srv.cmp.cam.slow",
-                                             seconds=f'{SNAPSHOT_TOTAL:.0f}'))
                     # What has arrived (read() waits for all 64 kB)
-                    chunk = resp.read1(65536) if hasattr(resp, "read1") \
-                        else resp.read(65536)
+                    chunk = resp.read1(65536)
                     if not chunk:
                         break
                     buf += chunk
@@ -9693,6 +9692,9 @@ class PushNotifications:
                         end = jpeg_end(buf, start)
                         if end:
                             return buf[start:end], ""
+        except within.TooLong:
+            return None, i18n.t("srv.cmp.cam.slow",
+                                seconds=f"{SNAPSHOT_TOTAL:.0f}")
         except Exception as e:
             why = str(e)
             if secret:
@@ -9764,8 +9766,16 @@ class PushNotifications:
         url = url if url is not None else self.snapshot_urls.get(key)
         try:
             async with self._lit(url or self.snapshot_url, rush):
-                return await self.eventloop.run_in_thread(
-                    self._fetch_snapshot_sync, quiet, url)
+                shot = asyncio.ensure_future(self.eventloop.take_picture(
+                    self._fetch_snapshot_sync, quiet, url))
+                await asyncio.wait({shot}, timeout=SNAPSHOT_WAIT)
+                if shot.done():
+                    return shot.result()
+            shot.add_done_callback(self._onemsg_late)
+            logging.warning("[pushraker] %s: no snapshot in %.0f s",
+                            self.name, SNAPSHOT_WAIT)
+            return SnapshotProblem("", i18n.t(
+                "srv.cmp.cam.slow", seconds=f"{SNAPSHOT_WAIT:.0f}"))
         except Exception as e:
             # Whatever a picture fails with, its notification is sent
             logging.warning("[pushraker] %s: no snapshot: %s", self.name,
@@ -10169,7 +10179,6 @@ class PushNotifications:
         try:
             fm = self.server.lookup_component("file_manager")
             meta = self._read_meta(filename, fm)
-            root = fm.get_directory("gcodes")
         except Exception as e:
             logging.warning("[pushraker] metadata lookup failed: %s",
                             i18n.in_english(e))
