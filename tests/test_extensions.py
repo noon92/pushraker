@@ -1037,7 +1037,14 @@ def test_odd_manifests():
     hh = ex.REGISTRY.module("happy_hare")
     check("Happy Hare's reason with a line of dots: still in plain words",
           hh.pause_text("gate empty\n...\nload it") == "Gate empty. Load it."
-          and hh.pause_text(" . \n..") is None)
+          and hh.pause_text(" . \n..") is None
+          and hh.pause_text("To fix:\nrun MMU_UNLOCK")
+          == "To fix: Run MMU_UNLOCK."
+          and hh.console_error(
+              "!! MMU issue: moved 3mm < 5mm, T0 -> T1")["message"]
+          == "Moved 3mm < 5mm, T0 -> T1."
+          and hh.console_error(
+              "!! MMU issue: <b>Gate 1</b> empty")["key"] == "Gate 1 empty")
 
 
 def test_harnesses_other():
