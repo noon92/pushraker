@@ -21142,7 +21142,9 @@ class PushNotifications:
             logging.warning("[pushraker] print recovery record "
                             "unreadable: %s", i18n.in_english(e))
             info = None
-        self._lost_decided(bool(info))
+        # (the record can still be an older print's: the lost one is an
+        # Error then, as in _check_power_loss)
+        self._lost_decided(bool(info), str((info or {}).get("file") or ""))
         if not info or "power_loss" not in self.rows:
             return
         filename = info["file"]
