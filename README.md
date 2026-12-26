@@ -18,10 +18,13 @@ Centauri, Anycubic's Kobra and printers that run Marlin.
   Pushover, Signal or Slack, and to many other services by an address. See
   [Destinations](docs/destinations.md).
 - **Quiet when you want it.**
-  [Do not disturb](docs/guide.md#do-not-disturb) works on a schedule or by
-  a switch, and [Mute this print](docs/guide.md#mute-this-print) stops the
-  notifications about one print. Pushraker can also
-  [remind you of maintenance jobs](docs/guide.md#maintenance-reminders).
+  [Do not disturb](docs/guide.md#do-not-disturb) makes Pushraker quieter on
+  a schedule, or whenever you turn it on.
+  [Mute this print](docs/guide.md#mute-this-print) stops the notifications
+  about the print that is running, except faults.
+- **Maintenance reminders.** Pushraker can
+  [remind you of maintenance jobs](docs/guide.md#maintenance-reminders),
+  such as greasing the rails, after so many hours of printing.
 - **Where Pushraker runs.** Pushraker can be installed on a Klipper
   printer itself. It can also run standalone, which means on another
   computer that watches one printer or several over your network.
@@ -85,8 +88,8 @@ Pushraker.
 - **Elegoo Centauri printers** (Centauri Carbon, Centauri, Centauri
   Carbon 2, Centauri 2): experimental, not yet tested on one. See
   [Elegoo Centauri](docs/printers/elegoo-centauri.md).
-- **Other Bambu Lab printers:** the A2L, X1, X1 Carbon and X1E are
-  experimental, not yet tested on one.
+- **Other Bambu Lab printers:** support for the A2L, X1, X1 Carbon and
+  X1E is experimental. It hasn't been tested on these models yet.
 - **Anycubic Kobra 3, S1, 4 and X:** experimental, not tested on a real
   printer yet. Their LAN mode has to be on, which
   [removes the printer from your Anycubic account](docs/printers/anycubic-kobra.md#lan-mode).
@@ -117,9 +120,9 @@ If your printer is missing, or some notifications don't work on it, see
 - [Incoming notifications](docs/incoming.md) explains how G-code, macros
   and other programs can send a notification through Pushraker.
 - [Plugins and harnesses](docs/plugins.md) describes the add-ons for
-  multi-material units, filament dryers and touchscreens, and for Obico
-  (which watches prints for failures), camera video (FFmpeg) and a better
-  text editor (CodeMirror).
+  multi-material units, filament dryers and touchscreens, for cameras that
+  only send video, for Obico (a service that watches prints for failures),
+  and for a better text editor in the notification editor.
 - [Notification files](docs/notification-files.md) explains how to share
   one notification as a file, or have an
   [AI assistant write one](docs/notification-files.md#writing-one-with-an-ai-assistant).
