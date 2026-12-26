@@ -444,6 +444,143 @@ def run_undo_full_disk():
           seen == ["undo"], seen)
 
 
+# ---- a printer plugin that brings the macros (Zmod, Kiln OS, Bespok3d) ------
+
+def plugin_at(where):
+    """The printer plugin's folders; its package's."""
+    for d in ("python/pushraker", "python/pushraker_extensions/moonraker",
+              ".git"):
+        os.makedirs(os.path.join(where, d))
+    open(os.path.join(where, "python/pushraker_extensions/moonraker/"
+                      "pushraker.cfg"), "w").close()
+    return os.path.join(where, "python/pushraker")
+
+
+def run_brought():
+    print("Which installs bring the macros themselves")
+    d = tempfile.mkdtemp(prefix="pushraker_p_")
+    pkg = plugin_at(os.path.join(d, "plugin"))
+
+    def brings(pkg, flsun="none", env=None):
+        return selfupdate.brings_macros(pkg, env or {}, (),
+                                        os.path.join(d, flsun))
+    check("Zmod's and Kiln OS's printer plugin", brings(pkg))
+    check("Bespok3d", brings(d, env={"PUSHRAKER_INSTALLED_BY": "bespok3d"}))
+    check("a firmware", brings(d, env={"PUSHRAKER_INSTALLED_BY":
+                                       "firmware"}))
+    open(os.path.join(d, "stamp"), "w").close()
+    check("not FLSUN's, which adds them as the page does",
+          not brings(pkg, "stamp"))
+    site = os.path.join(d, "site-packages", "pushraker")
+    os.makedirs(site)
+    check("not pip", not brings(site))
+
+
+async def test_onboarding_asks():
+    """The page's own pfOnboardInfo, run by node with stand-in answers."""
+    import json
+    import shutil
+    if not shutil.which("node"):
+        print("no node: the first-launch question isn't tested")
+        return
+    print("The first launch on a printer: the question about the macros")
+    with open(os.path.join(HERE, "..", "src", "pushraker", "web",
+                           "index.html"), encoding="utf-8") as f:
+        page = f.read()
+    i = page.index("    async function pfOnboardInfo(")
+    fn = page[i:page.index("\n    }\n", i) + 7]
+    for what, answer, asked in (
+            ("a printer plugin brings them", {"elsewhere": True}, False),
+            ("they are added already", {"file": True, "included": True},
+             False),
+            ("none there", {"elsewhere": False, "file": False,
+                            "included": False}, True),
+            ("no answer", None, True)):
+        out = subprocess.run(["node", "-e", f"""
+            const api = async () => ({{}});
+            const mxCall = async () => {{ const m = {json.dumps(answer)};
+                if (!m) throw new Error('x'); return m; }};
+            {fn}
+            pfOnboardInfo('M', '', true).then(r => console.log(r.macros));
+        """], capture_output=True, text=True, timeout=30)
+        check(f"{what}: " + ("asked" if asked else "not asked"),
+              out.stdout.strip() == ("true" if asked else "false"),
+              out.stdout + out.stderr[-300:])
+
+
+async def test_macros_brought():
+    print("A printer plugin's macros, and the page's Add and Remove macros")
+    import test_wrappers as tw
+    from test_macros import NEW, macro
+
+    def zmod(**files):
+        # Zmod's END_PRINT calls the plugin's hook by itself
+        return tw.Printer(**dict({
+            "printer.cfg": "[include plugin.cfg]\n[include macros.cfg]\n"
+            + tw.SAVE_CONFIG, "plugin.cfg": "[include zmod_macros.cf?]\n"
+            + macro("_NOTIFY", "_PUSHRAKER_PRINT_END"), "zmod_macros.cfg":
+            NEW, "macros.cfg": macro("END_PRINT", "_NOTIFY", "PARK")},
+            **files))
+
+    async def ep(p, act, brought=True):
+        server, c, _log = rc.mk([])
+        server.client, c._on_printer = p, True
+        c.printer.objects = set((await p.call("printer.objects.list"))[
+            "objects"])
+        req = types.SimpleNamespace(
+            get_action=lambda: "POST" if act else "GET",
+            get_args=lambda: {"action": act, "restart": False})
+        with patched(selfupdate, brings_macros=lambda *a: brought):
+            try:
+                return await c._ep_macros(req)
+            finally:
+                c._closed = True
+    hook = ["pushraker_hook complete"]
+    p = zmod()
+    check("the plugin's own work", p.ends("END_PRINT") == hook)
+    st = await ep(p, "")
+    check("the page: they are there already, so nothing to add or remove",
+          st["elsewhere"] and not st["file"], st)
+    st = await ep(p, "", brought=False)
+    check("(an install by pip: Klipper's are this Pushraker's own)",
+          not st["elsewhere"], st)
+
+    # Added all the same, by an earlier version
+    await ep(p, "add", brought=False)
+    await p.call("printer.restart")
+    check("added again by an earlier version: once",
+          p.ends("END_PRINT") == hook, p.klipper.lines)
+    st = await ep(p, "")
+    check("...they can be removed", not st["elsewhere"] and st["file"], st)
+    await ep(p, "remove")
+    await p.call("printer.restart")
+    check("Remove macros: the plugin's go on working",
+          not p.error and p.ends("END_PRINT") == hook,
+          (p.error, p.files["pushraker.cfg"]))
+    st = await ep(p, "")
+    check("...and the page is as before they were added", st["elsewhere"]
+          and not st["file"], st)
+
+    # Removed by an earlier version: the stand-ins replaced the plugin's
+    p = zmod(**{"pushraker.cfg": macros.STUB})
+    p.files["printer.cfg"] = p.files["printer.cfg"].replace(
+        b"[include macros.cfg]\n", b"[include macros.cfg]\n"
+        + macros.INCLUDE.encode() + b"\n")
+    await p.call("printer.restart")
+    check("(removed by an earlier version: no report of the end)",
+          p.ends("END_PRINT") == [])
+    for brought, want in ((False, []), (True, hook)):
+        server, c, _log = rc.mk([])
+        server.client, c._on_printer = p, True
+        with patched(selfupdate, brings_macros=lambda *a: brought):
+            await c._macros_keep_up()
+        c._closed = True
+        await p.call("printer.restart")
+        check("...mended when Klipper is ready" if brought else
+              "...only where a plugin brings them", not p.error
+              and p.ends("END_PRINT") == want, p.klipper.lines)
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):
@@ -461,6 +598,7 @@ if __name__ == "__main__":
     run_again()
     run_loader()
     run_undo_full_disk()
+    run_brought()
     asyncio.run(main())
     print(f"{tp._passes} passed, {tp._failures} failed "
           f"({time.monotonic() - t0:.0f} s)")

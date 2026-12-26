@@ -416,10 +416,13 @@ variables and everything that it turns off work as before.
   `_PUSHRAKER_CANCEL_PRINT` itself gets no section. If you added these
   lines by hand with an earlier version of Pushraker, they keep working
   and you can leave them in. Each print is reported once.
-- The macro lists of Mainsail and Fluidd show the sections as a second
-  `print_end` and `cancel_print` entry. Running one of them is the same
-  as running your macro. You can hide them in the macro settings of
-  Mainsail or Fluidd.
+- Mainsail's macro list leaves out every macro that takes over a command,
+  and with it the macro of the same name. `PRINT_END` and `END_PRINT` are
+  therefore no longer in that list. To run one, type its name in the
+  console.
+- Fluidd's macro list shows each section as a second entry, such as
+  `print_end`. Running it is the same as running your macro. You can hide
+  it in Fluidd's macro settings.
 - If you delete or rename one of your macros that has a section, Klipper
   refuses to start and says "Existing command 'PRINT_END' not found in
   gcode_macro rename". Pushraker sees this, takes the section out,
