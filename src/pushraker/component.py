@@ -2297,13 +2297,18 @@ class PushNotifications:
                             "web", "index.html")
 
         def made(code: str) -> bytes:
-            with open(path, encoding="utf-8") as f:
+            # (each byte as one character: as text its emoji make every
+            # copy four times the page's size, and what several copies took
+            # was kept by the process, 20 MB of a small printer's memory)
+            with open(path, encoding="latin-1") as f:
                 return door.in_page(i18n.localize(
-                    extensions.docs_links(f.read()), code)).encode("utf-8")
+                    extensions.docs_links(f.read()), code,
+                    as_bytes=True)).encode("latin-1")
 
-        # (standalone puts its own parts in and sends the bytes: as text
-        # the page is four times its size, for its emoji)
-        raw = bool(getattr(web_request, "page_bytes", False))
+        # (the bytes as they are: standalone puts its own parts in, and
+        # Moonraker sends bytes as well as text)
+        raw = bool(getattr(web_request, "page_bytes", False)
+                   or self._on_printer)
 
         def page() -> Any:
             global _PAGE
@@ -2316,8 +2321,8 @@ class PushNotifications:
             had = _PAGE
             if had is None or had[0] != stamp:
                 had = _PAGE = (stamp, made(code))
-                if raw:
-                    # (several whole copies went into making it)
+                if getattr(web_request, "page_bytes", False):
+                    # (standalone: several whole copies went into making it)
                     resources.trim()
             return had[1] if raw else had[1].decode("utf-8")
         try:
@@ -2405,6 +2410,9 @@ class PushNotifications:
             i18n.warm()     # (set_language began it, unless in moonraker.conf)
             # (debug logging: the memory in use every 30 s)
             debuglog.start_memory_log("Moonraker, Pushraker in it")
+            # A Pushraker that wasn't compiled when it was installed is
+            # compiled by this start: 45 MB that Moonraker would keep
+            self._spawn(lowprio.run(resources.trim, False))
             # A diagnostics download from before a restart: kept for the
             # rest of its 24 hours (older ones deleted)
             self._diag_find()
@@ -8634,19 +8642,22 @@ class PushNotifications:
             "srv.tree.cat.machine"),
                      "children": self._value_tree(
                          "machine", jj.prune(self._machine()))})
+        method = self._method_name()
         for cat in cats:
-            self._explain(cat["children"], key)
+            self._explain(cat["children"], key, method)
         return {"categories": [c for c in cats if c["children"]]}
 
-    def _explain(self, entries: List[Dict[str, Any]], note: str) -> None:
+    def _explain(self, entries: List[Dict[str, Any]], note: str,
+                 method: str) -> None:
         """What each value in the picker's tree is (value_texts.py). note:
-        the notification whose event.* it is."""
+        the notification whose event.* it is; method: _method_name(), asked
+        once (it reads every method's texts)."""
         for n in entries:
-            said = value_texts.about(n["expr"], note, self._method_name()) \
+            said = value_texts.about(n["expr"], note, method) \
                 if n.get("expr") else ""
             if said:
                 n["info"] = said
-            self._explain(n.get("children") or [], note)
+            self._explain(n.get("children") or [], note, method)
 
     def _method_name(self) -> str:
         """The time-left method in use, as the page calls it."""
