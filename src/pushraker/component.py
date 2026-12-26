@@ -21407,10 +21407,14 @@ class PushNotifications:
                                  "seconds": round(dryers.LOST_WAIT)}
         if why:
             event["error"] = why
-        await self._send(
+        sent = await self._send(
             "dryer_lost", self._title("dryer_lost", dryer=name),
             f"No answer for {dryers.LOST_WAIT:.0f} s"
             + (f": {why}" if why else "") + ".", event=event)
+        if not sent and w.still_offline(gen):
+            # Nobody was told ("at most one every", muted): nor that it
+            # answers again
+            w.lost_sent = False
 
     def _track_ace(self) -> None:
         """head_source changing for a head whose runout is being held: a

@@ -1475,6 +1475,43 @@ async def test_limit_after_restart():
           got(log))
 
 
+async def test_dryer_back_limited():
+    print("A dryer that keeps dropping, with At most one every")
+    was = pn.dryers.LOST_WAIT, pn.dryers.reading
+    pn.dryers.LOST_WAIT, pn.dryers.reading = .03, lambda ad, status: {}
+
+    class Adapter:
+        name, on = "Dryer", True
+
+        def connected(self, status):
+            return self.on
+
+        def chambers(self, status):
+            return {}
+
+        def error(self, status):
+            return ""
+    try:
+        log = []
+        server, c = mk(["dryer_lost"], {"Phone": Svc(log, "ntfy")})
+        c.settings["templates"] = {"dryer_lost": {"limit": 60}}
+        a = Adapter()
+        w = pn.dryers.DryerWatch(a)
+        c._dryers = [w]
+        c._track_dryer(w)
+        for _ in range(3):
+            a.on = False
+            c._track_dryer(w)
+            await asyncio.sleep(.2)
+            a.on = True
+            c._track_dryer(w)
+            await asyncio.sleep(.2)
+        check("one not responding, one responding again", len(log) == 2,
+              [e["title"] for e in log])
+    finally:
+        pn.dryers.LOST_WAIT, pn.dryers.reading = was
+
+
 async def main():
     only = sys.argv[1:]
     for t in [v for name, v in globals().items() if name.startswith("test_")
