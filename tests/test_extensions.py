@@ -1395,6 +1395,27 @@ def test_retired():
               and "bmcu" not in reg.plugin_ids(), os.listdir(home))
 
 
+def test_history_is_installable():
+    """The version history and the folders: a version number stands for one
+    set of files."""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import catalog
+    print("The version history's versions")
+    with open(os.path.join(ROOT, "extensions-history.json")) as f:
+        versions = json.load(f)["versions"]
+    changed = []
+    for v in versions:
+        d = os.path.join(ROOT, catalog._folder(v))
+        man = ex._read_manifest(d) if os.path.isdir(d) else None
+        if not man or man["version"] != v["version"] or \
+                not catalog.files_at(v, v.get("commit")):
+            continue
+        now = {k: h for k, (h, _n) in catalog.files_of(d).items()}
+        if now != v["files"]:
+            changed.append(f"{v['id']} {v['version']}")
+    check("files changed: the version number is raised", not changed, changed)
+
+
 def test_written_before_replacing():
     """Every file of an install is on the disk (fsync) before its folder
     takes the place of the version that was there."""
@@ -1437,5 +1458,6 @@ if __name__ == "__main__":
     test_earlier_copy()
     test_retired()
     test_written_before_replacing()
+    test_history_is_installable()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
