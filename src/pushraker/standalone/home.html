@@ -2080,6 +2080,8 @@ el('hm-px-file').onchange = async () => {
 
 // ---- Save & Apply / Discard changes ---------------------------------------
 function settingsChanged() {
+    // (not read yet: nothing to compare with)
+    if (!('address' in state)) return {portChanged: false, pwChanged: false, addrChanged: false};
     const portChanged = !el('hm-port').disabled && el('hm-port').value !== String(state.port);
     const pwChanged = el('hm-pwuse').checked !== state.password || !!el('hm-pw').value;
     const addrChanged = el('hm-own-addr').value.trim() !== (state.address || '');
@@ -2345,7 +2347,12 @@ if (!EMBED) el('save').onclick = async () => {
         load().then(() => { fillPick(); loadPlugins().then(pxGlow); });
     };
 };
-load().catch(e => { el('hm-list').innerHTML = `<div class="hm-msg err">${esc(e.message)}</div>`; });
+// (no answer: said, and asked again until there is one)
+const firstLoad = () => load().catch(e => {
+    el('hm-list').innerHTML = `<div class="hm-msg err">${esc(e.message)}</div>`;
+    if (!('address' in state)) setTimeout(firstLoad, 5000);
+});
+firstLoad();
 })();
 </script>
 </body></html>
