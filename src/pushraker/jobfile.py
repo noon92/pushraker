@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import array
 import bisect
+import os
 import re
+import stat
 from typing import (Any, Callable, Collection, Dict, Iterator, List,
                     Optional, Tuple)
 
@@ -65,6 +67,35 @@ _FIND = {
             rb"|[Pp][Aa][Uu][Ss][Ee](?![A-Za-z0-9_])"
             rb"|[Mm](?:0|1|25|117|226|400|600|601)(?![A-Za-z0-9_])",
 }
+
+
+def _inside(folder: str, path: str) -> bool:
+    try:
+        return path != folder and os.path.commonpath(
+            [folder, path]) == folder
+    except ValueError:          # (another drive)
+        return False
+
+
+def place(files: Any, *names: str, own: bool = False) -> Optional[str]:
+    """Where a file the printer names (a print job's, its thumbnail) is on
+    this computer: in its folder of G-code files, and a file, not a device
+    (which may have no end). None when it isn't there, or the name leads
+    elsewhere. `files`: the file manager; `own`: the print job's own file,
+    which on the printer itself may be anywhere (Klipper has it open). A
+    link in that folder (a USB stick's) is the owner's, and followed."""
+    try:
+        folder = os.path.normpath(files.get_directory("gcodes"))
+        path = os.path.normpath(os.path.join(folder, *names))
+        if not (own and os.path.isabs(names[-1])
+                and getattr(files, "on_printer", True)) and \
+                not _inside(folder, path) and not _inside(
+                    os.path.realpath(folder), os.path.realpath(path)):
+            return None
+        return path if stat.S_ISREG(os.stat(path).st_mode) else None
+    except (OSError, ValueError, TypeError):
+        # (ValueError: a name with a character no file name has)
+        return None
 
 
 def finder(want: Collection[str]) -> "re.Pattern[bytes]":

@@ -32,6 +32,18 @@ PNG = b"\x89PNG\r\n\x1a\n"
 JPEG = b"\xff\xd8\xff"
 
 
+def is_picture(path: str) -> bool:
+    """Whether the file begins as a picture does: a printer says which
+    file its thumbnail is, and it is sent as one."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(12)
+    except OSError:
+        return False
+    return head.startswith((PNG, JPEG, b"GIF8")) or \
+        head[:4] == b"RIFF" and head[8:] == b"WEBP"
+
+
 def extract(path: str, limit: int = HEADER_BYTES
             ) -> Optional[Tuple[bytes, str]]:
     """(image bytes, ".png" or ".jpg") of the largest PNG or JPEG thumbnail
