@@ -635,6 +635,22 @@ async def test_power_loss_recovery():
                     await p.ready()
                     check("...Moonraker restarted: not again",
                           await p.told("started", want, wait=.1), p.got())
+        # The U1's record is still valid, but of an older print: the
+        # print lost now can't be gone on with, and is an Error
+        with open(saved.name, "w") as f:
+            json.dump({"file_path": "/x/older.gcode"}, f)
+        UP[0] = 5000.
+        p = OnPrinter(name, U1, ())
+        real = p.ready
+
+        async def ready():
+            await real()
+            tp.STATE["virtual_sdcard"]["pl_env_valid"] = True
+        p.ready = ready
+        await p.play()
+        check("the U1, an older print's record: the lost print is an "
+              "Error too", await p.told("started", "error", "power_loss")
+              or await p.told("started", "power_loss", "error"), p.got())
     finally:
         pn.PL_WAIT_TIME = was
         os.unlink(saved.name)
