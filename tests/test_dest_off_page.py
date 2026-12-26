@@ -7,7 +7,7 @@
 turned off as a whole, on the printer's screen. The page says so, never
 turns it on by itself, and has a way to.
 
-  python3 tests/test_dest_off_page.py [folder for pictures]
+  python3 tests/test_dest_off_page.py [--shots=folder]
 
 Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""
