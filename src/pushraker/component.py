@@ -1478,7 +1478,7 @@ def short_cause(messages: List[str]) -> str:
     "401 Unauthorized", "timed out", "SSL error", "535 login rejected"."""
     said = services.cause_of(messages)
     if said:
-        return run
+        return said
     text = " | ".join(messages)
     low = text.lower()
     # ntfy's own codes have five digits, the HTTP status first (40301)
@@ -20985,10 +20985,25 @@ class PushNotifications:
         what went wrong in it: any other exception reaches the page as a
         bare "Internal Server Error" (and Moonraker logs a traceback as
         its own fault). any_name: answers whatever name the printer was
-        opened by (a link with a key of its own)."""
+        opened by (a link with a key of its own).
+        ?errors=said (the page, on a printer): an error is an answer that
+        says so, {"pushraker_error": {"code", "message"}}. Moonraker since
+        December 2026 answers an error with its status's name only."""
         kind = type(self.server.error("", 500))
 
         @functools.wraps(handler)
+        async def said(web_request: Any) -> Any:
+            as_answer = (web_request.get_args() or {}).pop(
+                "errors", None) == "said" and self._on_printer
+            try:
+                return await run(web_request)
+            except kind as e:
+                if not as_answer:
+                    raise
+                return {"pushraker_error": {
+                    "code": int(getattr(e, "status_code", 0) or 500),
+                    "message": str(e)}}
+
         async def run(web_request: Any) -> Any:
             try:
                 # (?lang=: a page opened as ?klingon; i18n.asked)

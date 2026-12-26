@@ -101,6 +101,17 @@ def test_typed_stays(b, url, errors):
              if r.request.method == "POST" else r.continue_())
     text = save(pg)
     pg.unroute_all()
+    # (Moonraker of December 2026 drops an error's text: it comes as an
+    # answer then, and only where the page asked for it)
+    pg.route(lambda u: u.split("?")[0].endswith("/server/pushraker/config"),
+             lambda r: says(r, {"result": {"pushraker_error": {
+                 "code": 507, "message": "The disk is full"}}})
+             if r.request.method == "POST" and "errors=said"
+             in r.request.url else r.continue_())
+    said = save(pg)
+    pg.unroute_all()
+    check("a save refused, said in an answer: with its reason",
+          "The disk is full" in said, said)
     got = pg.evaluate(now)
     check("a save refused, a plugin's switch with it: as typed",
           "No space left" in text and got == typed, (text, got))
