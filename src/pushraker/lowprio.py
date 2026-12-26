@@ -72,6 +72,13 @@ POOL = ThreadPoolExecutor(max_workers=WORKERS,
                           initializer=lower_this_thread)
 
 
+# Cameras have threads of their own: one that hangs, or a few, must not
+# hold up what sends the notifications
+PICTURES = ThreadPoolExecutor(max_workers=WORKERS,
+                              thread_name_prefix="pushraker-picture",
+                              initializer=lower_this_thread)
+
+
 # i18n.py puts its own here: the language a request asked for goes along
 # into the thread it waits for
 carry: Callable[[Any], Any] = lambda fn: fn
@@ -88,10 +95,18 @@ class Loop:
         return getattr(self._loop, name)
 
     async def run_in_thread(self, fn: Callable[..., Any], *args: Any) -> Any:
+        return await self._run(POOL, fn, *args)
+
+    async def take_picture(self, fn: Callable[..., Any], *args: Any) -> Any:
+        """run_in_thread, for what waits for a camera."""
+        return await self._run(PICTURES, fn, *args)
+
+    async def _run(self, pool: ThreadPoolExecutor, fn: Callable[..., Any],
+                   *args: Any) -> Any:
         fn = carry(fn)
         if not USE_POOL:
             return await self._loop.run_in_thread(fn, *args)
-        return await asyncio.get_event_loop().run_in_executor(POOL, fn,
+        return await asyncio.get_event_loop().run_in_executor(pool, fn,
                                                               *args)
 
 

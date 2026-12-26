@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import http.client
 import socket
+import threading
 import time
 from typing import Any, Callable, Iterator
 
@@ -26,6 +27,14 @@ class CameraOff(RuntimeError):
     """No picture, and why, in words."""
 
 
+def _hang_up(sock: Any) -> None:
+    """Ends a connection that another thread may be reading from."""
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+
+
 def frames(host: str, port: int, stop: Callable[[], bool],
            timeout: float = TIMEOUT) -> Iterator[bytes]:
     """Each JPEG as the printer sends it (blocking)."""
@@ -36,7 +45,14 @@ def frames(host: str, port: int, stop: Callable[[], bool],
             c.request("GET", "/video", headers={"Connection": "close"})
             # (kept: getresponse() gives the connection up to its answer)
             sock = c.sock
-            r = c.getresponse()
+            # (a limit for the whole answer: the socket's is for each read)
+            late = threading.Timer(2 * timeout, _hang_up, (sock,))
+            late.daemon = True
+            late.start()
+            try:
+                r = c.getresponse()
+            finally:
+                late.cancel()
         except (OSError, http.client.HTTPException):
             raise CameraOff(T("elegoo.camera.no_answer",
                               "the camera doesn't answer")) from None
@@ -76,10 +92,7 @@ def frames(host: str, port: int, stop: Callable[[], bool],
                                   "picture"))
     finally:
         if sock is not None:
-            try:
-                sock.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
+            _hang_up(sock)
             sock.close()
         c.close()
 

@@ -20,6 +20,7 @@ import re
 import socket
 import ssl
 import struct
+import threading
 import time
 import zipfile
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -320,15 +321,18 @@ def wiki_url(code: str) -> str:
 
 # ---- camera ---------------------------------------------------------------
 
-def _read(s: ssl.SSLSocket, n: int) -> bytes:
-    buf = b""
+def _read(s: ssl.SSLSocket, n: int, until: float) -> bytes:
+    """n bytes, by `until` (the socket's own limit is for each read)."""
+    buf = bytearray()
     while len(buf) < n:
+        if time.monotonic() > until:
+            raise TimeoutError("timed out")
         chunk = s.recv(n - len(buf))
         if not chunk:
             raise ConnectionError(T("bambu.camera.closed",
                                     "the camera closed the connection"))
         buf += chunk
-    return buf
+    return bytes(buf)
 
 
 def _not_a_stream(size: int) -> str:
@@ -355,12 +359,13 @@ def snapshot(host: str, code: str, timeout: float = 15.,
         with tls().wrap_socket(raw, server_hostname=host) as s:
             s.sendall(login)
             end = time.monotonic() + wait
+            until = end + 2 * timeout
             for _ in range(5 if after is None else 100):
                 try:
-                    size = struct.unpack("<I", _read(s, 16)[:4])[0]
+                    size = struct.unpack("<I", _read(s, 16, until)[:4])[0]
                     if not 0 < size < 16 * 1024 * 1024:
                         raise ValueError(_not_a_stream(size))
-                    jpg = _read(s, size)
+                    jpg = _read(s, size, until)
                 except Exception:
                     if last:
                         return last
@@ -461,15 +466,21 @@ def frames(host: str, code: str, stop: Any, timeout: float = 15.) -> Any:
         with tls().wrap_socket(raw, server_hostname=host) as s:
             s.sendall(login)
             while not stop():
-                size = struct.unpack("<I", _read(s, 16)[:4])[0]
+                until = time.monotonic() + 2 * timeout
+                size = struct.unpack("<I", _read(s, 16, until)[:4])[0]
                 if not 0 < size < 16 * 1024 * 1024:
                     raise ValueError(_not_a_stream(size))
-                jpg = _read(s, size)
+                jpg = _read(s, size, until)
                 if jpg[:2] == b"\xff\xd8" and jpg[-2:] == b"\xff\xd9":
                     yield jpg
 
 
 # ---- SD card (implicit FTPS) ------------------------------------------------
+
+# Seconds for everything but a file's bytes, and the fewest of those a second
+FTPS_WITHIN = 120.
+FTPS_SLOWEST = 10 * 1024
+
 
 class _FTPS(ftplib.FTP_TLS):
     """Implicit FTPS: TLS from the first byte, and on the data connections
@@ -478,6 +489,29 @@ class _FTPS(ftplib.FTP_TLS):
     def __init__(self, *a: Any, **k: Any) -> None:
         super().__init__(*a, **k)
         self._sock: Any = None
+        # The socket's limit is for each read; this one for all of it. The
+        # connections' own handles, to end them from another thread
+        self.until = time.monotonic() + FTPS_WITHIN
+        self._lines: List[socket.socket] = []
+        self._over = threading.Event()
+        threading.Thread(target=self._watch, daemon=True,
+                         name="pushraker-bambu-files").start()
+
+    def _watch(self) -> None:
+        while not self._over.wait(max(.05, self.until - time.monotonic())):
+            if time.monotonic() >= self.until:
+                for line in list(self._lines):
+                    try:
+                        line.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+                return
+
+    def close(self) -> None:
+        self._over.set()
+        while self._lines:
+            self._lines.pop().close()
+        super().close()
 
     @property
     def sock(self) -> Any:
@@ -486,20 +520,26 @@ class _FTPS(ftplib.FTP_TLS):
     @sock.setter
     def sock(self, value: Any) -> None:
         if value is not None and not isinstance(value, ssl.SSLSocket):
+            self._lines.append(value.dup())
             value = self.context.wrap_socket(value)
         self._sock = value
 
     def ntransfercmd(self, cmd: str, rest: Any = None) -> Any:
         conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)
+        self._lines.append(conn.dup())
         conn = self.context.wrap_socket(conn, session=self.sock.session)
         return conn, size
 
 
 def ftps(host: str, code: str, timeout: float = 30.) -> _FTPS:
     f = _FTPS(context=tls(), timeout=timeout)
-    f.connect(host, FTPS_PORT)
-    f.login(USER, code)
-    f.prot_p()
+    try:
+        f.connect(host, FTPS_PORT)
+        f.login(USER, code)
+        f.prot_p()
+    except BaseException:
+        f.close()
+        raise
     return f
 
 
@@ -531,12 +571,15 @@ def download(host: str, code: str, name: str, dest: str,
             return None
         part = dest + ".part"
         got = [0]
+        began = time.monotonic()
         with open(part, "wb") as out:
             def write(b: bytes) -> None:
                 got[0] += len(b)
                 if got[0] > limit:
                     raise ValueError("file too large")
                 out.write(b)
+                # (as long as it takes, while it really comes)
+                f.until = began + FTPS_WITHIN + got[0] / FTPS_SLOWEST
             f.retrbinary("RETR " + path, write)
         os.replace(part, dest)
         return path
@@ -545,6 +588,7 @@ def download(host: str, code: str, name: str, dest: str,
             f.quit()
         except Exception:
             pass
+        f.close()
 
 
 # ---- a sliced .gcode.3mf -------------------------------------------------
