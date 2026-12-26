@@ -10207,7 +10207,9 @@ window.Restore = {
             queued = kept.queued;
             fieldSnap = new Map(kept.snap.map(([p, v]) => [nodeAt(p), v]).filter(x => x[0]));
         } else {
+            const follow = sysFollow;
             render(data);
+            if (uniKeep) sysFollow = follow;
             openedDests = keepDests;
             queued = [];
             // Changed from a destination's tab before it was opened
