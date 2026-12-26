@@ -1416,6 +1416,53 @@ def test_retired():
           seen == [(["bmcu"], [])] * 2, seen)
 
 
+def test_history_is_installable():
+    """The version history and the folders: a version number stands for one
+    set of files, and one recorded from files no commit ever held is
+    recorded again."""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import catalog
+    print("The version history's versions")
+    with open(os.path.join(ROOT, "extensions-history.json")) as f:
+        versions = json.load(f)["versions"]
+    changed = []
+    for v in versions:
+        d = os.path.join(ROOT, catalog._folder(v))
+        man = ex._read_manifest(d) if os.path.isdir(d) else None
+        if not man or man["version"] != v["version"] or \
+                not catalog.files_at(v, v.get("commit")):
+            continue
+        now = {k: h for k, (h, _n) in catalog.files_of(d).items()}
+        if now != v["files"]:
+            changed.append(f"{v['id']} {v['version']}")
+    check("files changed: the version number is raised", not changed, changed)
+    now = {k: h for k, (h, _n) in catalog.files_of(
+        os.path.join(ROOT, "plugins", "ace")).items()}
+    entry = dict(ex._read_manifest(os.path.join(ROOT, "plugins", "ace")),
+                 files=now)
+    stale = dict(entry, files=dict(now, **{"__init__.py": "0" * 64}),
+                 commit="0" * 40)
+    keep, git = catalog.HISTORY, catalog._git
+    # (as with the whole git history, which a test's clone may not have:
+    # nothing is judged without it)
+    catalog._git = lambda *args: subprocess.CompletedProcess(
+        args, 0, b"false\n") if "--is-shallow-repository" in args \
+        else git(*args)
+    with tempfile.TemporaryDirectory() as tmp:
+        catalog.HISTORY = os.path.join(tmp, "history.json")
+        try:
+            with open(catalog.HISTORY, "w") as f:
+                json.dump({"versions": [stale]}, f)
+            catalog.add_history({"extensions": [entry]})
+            with open(catalog.HISTORY) as f:
+                after = json.load(f)["versions"]
+        finally:
+            catalog.HISTORY, catalog._git = keep, git
+    check("one no commit holds is recorded again",
+          len(after) == 1 and after[0]["files"] == now,
+          after[0]["files"].get("__init__.py"))
+
+
 def test_written_before_replacing():
     """Every file of an install is on the disk (fsync) before its folder
     takes the place of the version that was there."""
@@ -1458,5 +1505,6 @@ if __name__ == "__main__":
     test_earlier_copy()
     test_retired()
     test_written_before_replacing()
+    test_history_is_installable()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
