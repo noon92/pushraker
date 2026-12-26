@@ -89,6 +89,52 @@ def test_comments_over_lines():
         check(f"{text!r}", got.strip() == want.strip(), got)
 
 
+async def test_port_of_links():
+    print("The port in notifications' links")
+    from aiohttp.test_utils import TestClient, TestServer
+    from pushraker.standalone import host as hm
+
+    async def opened(docker, *at, conf=None, bind=None):
+        """The links' port after the page was opened at each of these."""
+        with tempfile.TemporaryDirectory() as d, \
+                patched(hm, in_docker=lambda: docker):
+            host = hm.Host(d)
+            host.conf.update(conf or {})
+            c = TestClient(TestServer(host.app()))
+            await c.start_server()
+            ports = []
+            for one in at:
+                one, _, proto = one.partition(" ")
+                await c.get("/api/printers", headers=dict(
+                    {"Host": one},
+                    **({"X-Forwarded-Proto": proto} if proto else {})))
+                ports.append(int(host.page_url("a").split(":")[2]
+                                 .split("/")[0]))
+            await c.close()
+            return ports
+    here = {"address": "192.168.7.5"}
+    got = await opened(False, "192.168.7.5:4665", "localhost:9000",
+                       "192.168.7.5")
+    check("opened once through an SSH tunnel: the links stay",
+          got == [4665] * 3, got)
+    got = await opened(False, "192.168.7.5:8443 https", conf=here)
+    check("...or behind an https proxy", got == [4665], got)
+    got = await opened(False, "pi.local:4665",
+                       conf=dict(here, public_port=9000))
+    check("a tunnel's port saved by an earlier version: put right",
+          got == [4665], got)
+    got = await opened(False, "192.168.7.5:8080", conf=here)
+    check("another port at the Pushraker address: that one", got == [8080],
+          got)
+    got = await opened(True, "192.168.7.5:8080", "localhost:9000",
+                       "192.168.7.5:8090")
+    check("Docker's -p 8080:4665: 8080, a tunnel changes nothing, another "
+          "-p does", got == [8080, 8080, 8090], got)
+    got = await opened(True, "localhost:8080", "nas.local:8090", conf=here)
+    check("Docker, never opened at the Pushraker address: the port it was "
+          "opened at", got == [8080, 8090], got)
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):
