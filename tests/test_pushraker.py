@@ -891,6 +891,15 @@ async def test_pushraker_update():
           and len(got) == 1 and got[0][0] == "⬆️ Pushraker 99.0.0 available"
           and "99.0.0 (2026-12-20) is available" in got[0][1], got)
     log.clear()
+    info["security"] = True
+    sent = await c.pushraker_update(info)
+    again = await c.pushraker_update(info)
+    await parts.pause(0.3)
+    got = [e["body"] for e in log if e["ok"]]
+    check("told already, and only then marked as a security update: once "
+          "more, saying so", sent and not again and len(got) == 1
+          and "security update" in got[0], got)
+    log.clear()
     sent = await c.pushraker_update(
         {"latest": "99.0.1", "date": "", "security": True})
     await parts.pause(0.3)
