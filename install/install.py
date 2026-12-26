@@ -1504,7 +1504,8 @@ def runs_on(m):
     """Moonraker still runs Pushraker from the install folder (taken out,
     not restarted yet: a print): its code stays until it no longer does.
     Whether it does, said."""
-    if not (m.get("pid") and pushraker_loaded(m["port"])):
+    if not (m.get("pid") and m.get("port")
+            and pushraker_loaded(m["port"])):
         return False
     say(f"Moonraker still runs Pushraker, so its code stays at "
         f"{m['install_dir']}. Restart Moonraker (when the print is over) "
