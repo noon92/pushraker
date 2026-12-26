@@ -322,6 +322,13 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   diagnostics) shows a progress bar and a percentage, never "this can
   take a minute".
 - A text box and a drop-down side by side are the same height and level.
+- **A user name and its password belong together** (decided 26 Dec): on a
+  line of their own, the user name left, the password right. On a phone the
+  password is directly under the user name, with nothing between them. What
+  comes before a login (server, port, kind of authentication) is on the
+  lines above it. A token or a password alone needs no line of its own.
+  tests/test_logins_page.py checks every form that has both; a new one is
+  added there.
 - What's ready to press next glows three times (decided 13 Dec):
   Enable notifications every time a printer's settings open while it's
   off (they open on General then); Add printer once a found printer is
