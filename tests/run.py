@@ -56,8 +56,8 @@ EVERYTHING = re.compile(
 class Piece:
     """A test file, or some of its parts."""
 
-    def __init__(self, path, args=(), wait=5., cpu=1., n=""):
-        self.path, self.args = path, list(args)
+    def __init__(self, path, args=(), wait=5., cpu=1., n="", nth=0):
+        self.path, self.args, self.nth = path, list(args), nth
         self.file = os.path.basename(path)[:-3]
         self.name = self.file + n
         self.wait, self.cpu = wait, cpu
@@ -104,7 +104,7 @@ def pieces(path, times):
         args = g if i < len(groups) - 1 else [
             "--but=" + ",".join(n for x in groups[:-1] for n in x)]
         out.append(Piece(path, args, s + 2., cpu * s / (whole or 1.) + .5,
-                         f" ({i + 1} of {len(groups)})"))
+                         f" ({i + 1} of {len(groups)})", i))
     return out
 
 
@@ -141,15 +141,20 @@ def that_matter(changed, files):
     every = dict(text, **helpers)
 
     def word(w, among):
-        r = re.compile(r"(?<!\w)" + re.escape(w) + r"(?!\w)")
-        return {f for f, t in among.items() if r.search(t)}
+        r = re.compile(r"\b" + re.escape(w) + r"\b")
+        return {f for f, t in among.items() if w in t and r.search(t)}
+    # Which tests/ files each imports or starts (named in a comment only:
+    # not used)
+    uses = {f: set(re.findall(r"^\s*(?:import|from) (\w+)", t, re.M))
+            | set(re.findall(r"[\"'](?:tests/)?(\w+)\.py[\"']", t))
+            for f, t in every.items()}
 
     def users(of):
         """Those that use one of these tests/ files, however indirectly."""
         of = set(of)
         while True:
-            more = {u for f in of for u in word(
-                os.path.basename(f)[:-3], every)} - of
+            names = {os.path.basename(f)[:-3] for f in of}
+            more = {f for f, u in uses.items() if u & names} - of
             if not more:
                 return of
             of |= more
@@ -173,7 +178,10 @@ def that_matter(changed, files):
         elif c.startswith("src/pushraker/web/"):
             got = pages | word("index.html", text) | word("web", text)
         elif c.startswith("src/"):
-            got = word(stem, text)
+            # (costlog.py: test_cost.py, test_cost_page.py too)
+            got = word(stem, text) | {f for f in files if any(
+                len(w) > 3 and w in stem for w in
+                os.path.basename(f)[5:-3].split("_"))}
             if "/standalone/" in c:
                 got |= {f for f in files if "standalone" in text[f]}
         elif c.startswith(("harnesses/", "plugins/")):
@@ -189,8 +197,8 @@ def that_matter(changed, files):
             got = {f for f in files if "install" in f or "bespok3d" in f} \
                 | word(name, text) | word("install", text)
         elif c.startswith(("tools/", ".github/")):
-            got = word(name, text) | word(stem, text) | word(
-                c.split("/")[0].strip("."), text)
+            got = word(name, text) | (
+                word("tools", text) if c.startswith("tools/") else set())
         if "/locales/" in c or name.endswith((".po", ".pot")):
             got |= word("locales", text) | word("i18n", text)
         for f in (got & set(files)) or set(files):
@@ -341,7 +349,8 @@ def keep_times(done, times):
         of = [r for r in done if r.piece.file == f]
         was = times.get(f) or {}
         parts = {}
-        for r in of:
+        # (in the file's order, which the pieces keep to)
+        for r in sorted(of, key=lambda r: r.piece.nth):
             try:
                 with open(r.times) as g:
                     parts.update(json.load(g))
@@ -349,7 +358,6 @@ def keep_times(done, times):
                 pass
         if len(of) == 1 and of[0].piece.args and not parts:
             continue
-        # (in the order they are in the file: the pieces keep to it)
         now = {"s": round(sum(r.took for r in of), 1),
                "cpu": round(sum(r.cpu for r in of), 1)}
         if len(parts) > 1:
