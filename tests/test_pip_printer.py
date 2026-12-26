@@ -704,7 +704,9 @@ def run_power(p):
           said.get("runs") == "1.0", (said, p.logged()))
     said = p.tell("update 4.0")
     check("...a second update beside it is refused",
-          "already running" in said.get("error", ""), said)
+          # (its text's file is half-way through pip here: its key)
+          "upd.running" in said.get("error", "")
+          or "already running" in said["error"], said)
     p.off()
     said = p.boot()
     check("...and the next start puts it back", said.get("runs") == "1.0"
