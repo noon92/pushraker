@@ -1152,6 +1152,22 @@ class ElegooBase:
         return done
 
 
+class HungUp(asyncio.TimeoutError):
+    """The connection went while an answer was waited for."""
+
+
+async def answer(f: "asyncio.Future[Any]", timeout: float) -> Any:
+    """What the printer answered. A TimeoutError: nothing in time; HungUp:
+    the connection went (_hang_up cancels `f`). Cancelled only when the
+    task that waits is: asyncio.wait_for can't tell the two apart."""
+    done, _ = await asyncio.wait([f], timeout=timeout)
+    if not done:
+        raise asyncio.TimeoutError()
+    if f.cancelled():
+        raise HungUp()
+    return f.result()
+
+
 class Refused(RpcError):
     """The printer didn't let us in: tried again only after `wait`."""
 

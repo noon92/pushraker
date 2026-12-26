@@ -62,6 +62,10 @@ MARK_NEAR = 5.
 # tell which ones are over already (seconds)
 FILE_WAIT = 25.
 PAUSE_WAIT = 10.
+# A print cancelled by nobody: its end waits this long for word that the
+# printer restarted (seconds), which counts when it came this near to it
+CANCEL_HOLD = 1.
+RESET_NEAR = 10.
 RX_NUMBERS = re.compile(r"(0x[0-9a-f]*|\d+)(\.(0x[0-9a-f]*|\d+))*\.?")
 # An error is said again within this long of the print it ended (seconds)
 ERROR_AGAIN = 15.
@@ -101,6 +105,11 @@ class OctoPrintClient(MarlinBase):
         # The printer's error for which OctoPrint cancels the print: said
         # with PrintCancelling only
         self._cancel_error = ""
+        # A print the printer restarted in is cancelled by OctoPrint itself:
+        # when the printer was last seen to restart, and the end of a print
+        # nobody cancelled, not told until that is known (CANCEL_HOLD)
+        self._reset_at = float("-inf")
+        self._held: Optional[asyncio.TimerHandle] = None
         self._why_user = False      # paused by somebody in OctoPrint
         # A "current" can be older than the event before it: whether the
         # print that began was seen running, whether the one that ended
@@ -301,6 +310,8 @@ class OctoPrintClient(MarlinBase):
         if number(cur.get("serverTime")):
             self._offset = number(cur["serverTime"]) - time.time()
         self._lines(cur.get("logs"), history)
+        if not history:
+            self._cancel_told()     # (its lines say whether it restarted)
         self._temps(cur.get("temps"))
         st = cur.get("state")
         st = st if isinstance(st, dict) else {}
@@ -329,6 +340,9 @@ class OctoPrintClient(MarlinBase):
             if not m:
                 continue
             sent, line = m.group(1) in ("Send", ">>>"), m.group(2)
+            if not sent and not history and line.strip() == "start" \
+                    and self.job is not None:
+                self._reset_at = time.monotonic()
             if sent:
                 if not history and re.match(r"(N\d+ )?M600\b", line):
                     self.fw.why = self.fw.why if self.fw.why[0] == "runout" \
@@ -519,6 +533,7 @@ class OctoPrintClient(MarlinBase):
                     "payload": {k: v for k, v in p.items()
                                 if k != "logs"}})["payload"]}))
         if kind == "PrintStarted":
+            self._cancel_told()
             path, known = job_name(p.get("path") or p.get("name"))
             path = path or unnamed()
             job = self.job
@@ -543,11 +558,18 @@ class OctoPrintClient(MarlinBase):
             self._took(p)
             fw = str(p.get("firmwareError") or "") or self._cancel_error
             self._cancel_error = ""
-            self._over("error" if fw else "cancelled", self._explained(fw))
+            if fw:
+                self._over("error", self._explained(fw))
+            else:
+                self._cancelled(p)
+        elif kind == "PrinterReset":
+            if self.job is not None:    # (not one of before the print)
+                self._reset_at = time.monotonic()
+            self._cancel_told()
         elif kind == "PrintFailed":
             self._took(p)
             if p.get("reason") == "cancelled":
-                self._over("cancelled")
+                self._cancelled(p)
             elif self.job is not None:
                 said = str(p.get("error") or "")
                 if said in ("", "unknown"):
@@ -585,6 +607,38 @@ class OctoPrintClient(MarlinBase):
             if isinstance(data, dict):
                 self.fw.m115 = {clean(k, 40): clean(v) for k, v in
                                 list(data.items())[:20]}
+
+    def _cancelled(self, p: Dict[str, Any]) -> None:
+        """Cancelled: by somebody, or by OctoPrint because the printer
+        restarted (its events say "cancelled" for both). With nobody named
+        it is told once the next "current" or PrinterReset has come, which
+        say that it restarted: CANCEL_HOLD at most."""
+        if self.job is None or self._held is not None:
+            return
+        if p.get("user"):
+            self._over("cancelled")
+        elif self._restarted():
+            self._cancel_told(True)
+        else:
+            self._held = asyncio.get_running_loop().call_later(
+                CANCEL_HOLD, self._cancel_told)
+
+    def _restarted(self) -> bool:
+        return time.monotonic() - self._reset_at < RESET_NEAR
+
+    def _cancel_told(self, now: bool = False) -> None:
+        """The held end of a cancelled print (`now`: one not held)."""
+        held, self._held = self._held, None
+        if held is not None:
+            held.cancel()
+        elif not now:
+            return
+        if self._restarted():
+            self._over("error", T(
+                "marlin.octo.reset", "The printer restarted during the "
+                "print."))
+        else:
+            self._over("cancelled")
 
     def _took(self, p: Dict[str, Any]) -> None:
         job = self.job

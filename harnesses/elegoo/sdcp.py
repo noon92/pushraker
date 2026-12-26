@@ -34,9 +34,9 @@ import uuid
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from . import codes
-from .base import (CHAMBER, CONNECT_TIMEOUT, THUMB_MAX, ElegooBase, Job,
-                   RAW_MAX, Refused, RpcError, Seen, dropped, file_name,
-                   no_answer, number, serial_of)
+from .base import (CHAMBER, CONNECT_TIMEOUT, THUMB_MAX, ElegooBase, HungUp,
+                   Job, RAW_MAX, Refused, RpcError, Seen, answer, dropped,
+                   file_name, no_answer, number, serial_of)
 from .words import T
 
 log = logging.getLogger(__name__)
@@ -390,11 +390,8 @@ class SdcpClient(ElegooBase):
         rid = await self._send(cmd, data)
         f = self._answers[rid] = asyncio.get_running_loop().create_future()
         try:
-            got = await asyncio.wait_for(f, timeout)
-        except asyncio.CancelledError:
-            if f.cancelled():           # (hung up meanwhile: maybe over it)
-                raise asyncio.TimeoutError() from None
-            raise
+            # (hung up meanwhile, a TimeoutError too: maybe over it)
+            got = await answer(f, timeout)
         finally:
             self._answers.pop(rid, None)
         ack = number(got.get("Ack"), -1.) if isinstance(got, dict) else -1.
@@ -528,16 +525,14 @@ class SdcpClient(ElegooBase):
             return None
         f = self._answers[rid] = asyncio.get_running_loop().create_future()
         try:
-            got = await asyncio.wait_for(f, ASK_TIMEOUT)
+            got = await answer(f, ASK_TIMEOUT)
+        except HungUp:
+            return None
         except asyncio.TimeoutError:
             self._no_records = True
             log.info("[pushraker] %s: no answer to Cmd %d: not asked again "
                      "on this connection", self.host, PRINT_RECORD)
             return None
-        except asyncio.CancelledError:
-            if f.cancelled():
-                return None         # (hung up meanwhile)
-            raise
         finally:
             self._answers.pop(rid, None)
         rows = got.get("HistoryDetailList") if isinstance(got, dict) else None
