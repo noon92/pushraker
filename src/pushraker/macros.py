@@ -47,14 +47,26 @@ MACRO_OBJECT = "gcode_macro _NTFY_HOOKS"
 # doing nothing, by their names now and those before version 3. A
 # PRINT_END that still calls one would stop at an unknown command (the
 # rest of it not run) if they were gone
+# (always main's: the file stays on the printer longer than this version)
+BY_HAND = extensions.DOCS_MAIN + "guide.md#removing-by-hand"
 STUB_HEAD = "# Pushraker's macros, removed"
 # One more in them that nothing calls: Klipper has it once it runs the
 # stand-ins. Without it, the macros Klipper has are the removed ones still,
 # until it restarts (_not_restarted)
 STUB_OBJECT = "gcode_macro _PUSHRAKER_REMOVED"
 STUB = f"""{STUB_HEAD}: these do nothing, so your own macros that
-# still call them keep working. Take those calls out, then delete this
-# file and its [include] in printer.cfg.
+# still call them keep working. To remove these as well, while nothing is
+# printing, in this order:
+#   1. In your own macros and in your slicer's G-code, delete every line
+#      that starts with _PUSHRAKER_, and the older _PRINT_END_NTFY,
+#      _CANCEL_PRINT_NTFY and _NTFY_PAUSE_REASON.
+#   2. In printer.cfg, delete the lines that include pushraker.cfg and
+#      pushraker_wrap.conf (their names there can end in "cf?" and "con?")
+#      and the comments right above them.
+#   3. Delete the files pushraker.cfg, pushraker_wrap.conf and
+#      printer.cfg.pushraker-(date), beside printer.cfg.
+#   4. Restart Klipper.
+# More: {BY_HAND}
 
 [{STUB_OBJECT}]
 gcode:
@@ -88,8 +100,9 @@ gcode:
 # ...and where a printer plugin (Zmod's, Kiln OS's, Bespok3d) brings the
 # macros as well: nothing in it, or it would replace the plugin's
 STUB_NONE = f"""{STUB_HEAD} from here: the ones that came with the printer
-# plugin go on working. This file and its [include] in printer.cfg can be
-# deleted.
+# plugin go on working. To remove this file: first delete the line in
+# printer.cfg that includes it, with the comments right above it, then this
+# file, then restart Klipper.
 """
 
 # Every version of the macros there has been (_body's SHA-256), newest
@@ -97,6 +110,7 @@ STUB_NONE = f"""{STUB_HEAD} from here: the ones that came with the printer
 # these is as Pushraker wrote it: "Keep macros up to date" replaces it. Any
 # other was edited by its owner, or is newer: left alone
 KNOWN = frozenset((
+    "af5e3df2a25c06174c8812248ac92ea601db872241ca4fc2a08502f42138121f",
     "420c2320a0e3f03d44a071d71d6b338339561a3c07c4a23a0f2be7ed2966ca92",
     "36535370a6d9676ecee95aa7b011bd3eb3877fc6b572ac359c23825eedf274ec",
     "8e884b090152ae7039ffd7a35da37cb7cf3afa8a7d80965fd71588a2727106b5",
@@ -157,7 +171,8 @@ def _righted(client: Any, cfg: str) -> str:
 WRAP_NOTE = ("# Pushraker's wrappers: keep this line the last one. If "
              "Klipper ever says\n"
              "# \"Existing command ... not found in gcode_macro rename\", "
-             "delete this line.")
+             "delete this line.\n"
+             "# To remove Pushraker: the top of pushraker.cfg says how.")
 WRAP_HEAD = "# Pushraker's wrappers"
 WRAP_VERSION = 1
 # The commands wrapped where a printer has a macro for them, and the hook
@@ -171,8 +186,9 @@ RENAMED = "_PUSHRAKER_WRAPPED_"
 # stays, with only this
 WRAP_NONE = f"""{WRAP_HEAD}: none. This printer has no macros of its own
 # that Pushraker runs before (PRINT_END, END_PRINT, CANCEL_PRINT), or
-# Pushraker's macros were removed. This file and its [include] in
-# printer.cfg can be deleted.
+# Pushraker's macros were removed. To remove this file: first delete the line
+# in printer.cfg that includes it, with the comments right above it, then
+# this file, then restart Klipper.
 """
 # Klipper's words when a wrapped macro is gone (Creality's Klipper puts
 # them inside a JSON text): it doesn't start until the wrapper is gone too
@@ -207,8 +223,14 @@ def wrap_text(wraps: Sequence[Sequence[str]]) -> str:
 # macros, which stay as they are. Each section below takes over one
 # command (its name is the macro's, in other case), runs Pushraker's hook
 # for a picture before the print head parks, then the printer's macro
-# itself. Written again when the printer's macros change; remove them
-# with Remove macros on Pushraker's page, or delete this file.
+# itself. Written again when the printer's macros change.
+#
+# To remove them: Remove macros, on Pushraker's page. By hand, while nothing
+# is printing: delete the line that includes this file in printer.cfg
+# ([include pushraker_wrap.con?], or its whole name) and the comments right
+# above it, then this file, then restart Klipper. With pushraker.cfg still
+# there, Pushraker writes both again: the top of that file says how to remove
+# everything.
 #
 # pushraker wrappers version: {WRAP_VERSION}
 """ + "".join(wrapper(s, c) for s, c in wraps)
@@ -766,7 +788,7 @@ async def install(client: Any, objects: Sequence[str] = (),
     # An older copy is replaced whole; the header says what added it
     head = (f"{MACRO_HEAD} {__version__} on "
             f"{time.strftime('%Y-%m-%d %H:%M')}. Remove them from "
-            "pushraker's page.\n")
+            "pushraker's page, or by hand as below.\n")
     await wholefile.put(client, MACRO_FILE, (head + ours).encode())
     if _righted(client, cfg) != cfg:
         # The include from before: the one that works here instead
@@ -776,7 +798,8 @@ async def install(client: Any, objects: Sequence[str] = (),
         was = cfg
         i = cfg.find(SAVE_CONFIG)
         add = f"\n# pushraker's macros (added from pushraker, "\
-              f"{time.strftime('%Y-%m-%d')})\n" \
+              f"{time.strftime('%Y-%m-%d')}). To remove them: the top of " \
+              "pushraker.cfg says how\n" \
               f"{INCLUDE_PLAIN if _plain(client) else INCLUDE}\n"
         cfg = (cfg[:i].rstrip("\n") + "\n" + add + "\n" + cfg[i:]) \
             if i >= 0 else cfg.rstrip("\n") + "\n" + add

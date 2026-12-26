@@ -628,32 +628,60 @@ The printer keeps all its settings.
 
 When you remove a printer from Pushraker (standalone), Pushraker also
 removes what it added to that printer. If the printer can't be reached
-at that moment, those things stay on the printer. You can remove them
-yourself, in the files shown by Mainsail or Fluidd, the printer's web
-pages.
+at that moment, those things stay on the printer.
 
-To remove the print-end macros completely, also after you pressed
-**Remove macros** or uninstalled Pushraker:
+You can also remove everything yourself. The files that Pushraker puts on
+a printer say at their top how to remove them, and the same steps are
+below. Do them while nothing is printing. Mainsail and Fluidd, the
+printer's web pages, show the files in steps 1 to 4 of the first list.
 
-1. If you added lines to your own macros or to your slicer's end
-   G-code, delete them:
-   `_PUSHRAKER_PRINT_END` in `PRINT_END`, `_PUSHRAKER_CANCEL_PRINT` in
-   `CANCEL_PRINT`, and any line that starts with
-   `_PUSHRAKER_PAUSE_REASON`. Lines that you added with an older version
+**What Pushraker adds to a printer**, whether it runs on the printer or on
+another computer:
+
+1. If Pushraker runs on another computer, remove the printer there first.
+   A Pushraker that is still connected can put its files back.
+2. In your own macros and in your slicer's G-code, delete every line that
+   starts with `_PUSHRAKER_`. Lines that you added with an older version
    of Pushraker are named `_PRINT_END_NTFY`, `_CANCEL_PRINT_NTFY` and
-   `_NTFY_PAUSE_REASON`. Do this first: a macro that calls a command that
-   no longer exists may stop there.
-2. In `printer.cfg`, delete the line `[include pushraker.cf?]` (or
-   `[include pushraker.cfg]`) and the line
-   `[include pushraker_wrap.con?]` with the comment above it.
-3. Delete the files `pushraker.cfg` and `pushraker_wrap.conf`.
-4. Restart Klipper.
+   `_NTFY_PAUSE_REASON`. Do this before the next steps: a macro that calls
+   a command that no longer exists may stop there.
+3. In `printer.cfg`, delete the line `[include pushraker.cf?]` (or
+   `[include pushraker.cfg]`), the line `[include pushraker_wrap.con?]` (or
+   `[include pushraker_wrap.conf]`), and the comments right above them.
+4. Delete the files `pushraker.cfg` and `pushraker_wrap.conf`, and the
+   copies of `printer.cfg` from before each change, whose names begin with
+   `printer.cfg.pushraker-`. On some printers Klipper doesn't start when a
+   file is missing that `printer.cfg` still includes, so do step 3 first.
+5. Restart Klipper.
+6. For the link in Mainsail's sidebar, open the file `.theme/navi.json` and
+   delete the entry titled "Push notifications".
+7. For the page on HelixScreen, delete the folder
+   `helixscreen/plugins/pushraker` and restart HelixScreen.
 
-To remove the Mainsail sidebar link, open the file `.theme/navi.json`
-and delete the entry titled "Push notifications".
+**Pushraker itself**, when it is installed on the printer. The simplest way
+is to run the command that installed it again, with `--uninstall --purge`
+after it. With pip, run `python -m pushraker uninstall --purge` with
+Moonraker's Python, then `pip uninstall pushraker`. To do it by hand:
 
-To remove the HelixScreen plugin, delete the folder
-`helixscreen/plugins/pushraker`.
+1. In `moonraker.conf`, delete the section `[pushraker]`, up to the next
+   line in square brackets.
+2. Delete the file `pushraker.py` in the folder `components` of Moonraker,
+   the program that Pushraker runs in.
+3. Beside `moonraker.conf`, delete every file whose name begins with
+   `pushraker` or ends in `.bak-pushraker`.
+4. In the folder `printer_data`, delete every file and folder whose name
+   begins with `pushraker`. Do the same in its folder `logs`.
+5. Delete the folder `pushraker-install`. If you used pip, run
+   `pip uninstall pushraker` instead, and delete the folder
+   `pushraker.before` in the folder `site-packages`, if there is one.
+6. If there is a file `pushraker-page.conf` in one of the folders of
+   `/etc/nginx`, delete it and restart nginx, the printer's web server.
+7. Restart Moonraker.
+
+If Pushraker came with the printer's firmware or with a plugin for it
+(Zmod, Kiln OS, Bespok3d), turn it off or uninstall it there first. Then
+delete `pushraker.conf`, `pushraker.secrets` and the folder `pushraker`
+as above.
 
 ### Address, port and password
 

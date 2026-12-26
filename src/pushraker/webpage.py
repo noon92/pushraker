@@ -40,6 +40,10 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 
 MARKER = ("# pushraker: its settings page. Written by `python -m pushraker "
           "install`, removed by uninstall: do not edit")
+# (after MARKER, which stays the first line as it is)
+BY_HAND = ("# To remove it by hand: delete this file and restart nginx. To "
+           "remove Pushraker:\n"
+           "# the [pushraker] section of moonraker.conf says how.\n")
 PATH = "/notifications/"
 SERVER_FILE = "pushraker-page.conf"
 SNIPPET_FILE = "pushraker-page.conf"
@@ -81,7 +85,7 @@ def page_location(moonraker: str = MOONRAKER) -> str:
 
 def snippet_text(moonraker: str = MOONRAKER) -> str:
     """For an include folder inside an existing server (--page-include-dir)."""
-    return MARKER + "\n" + page_location(moonraker)
+    return MARKER + "\n" + BY_HAND + page_location(moonraker)
 
 
 def server_text(port: int, moonraker: str = MOONRAKER) -> str:
@@ -104,7 +108,7 @@ def server_text(port: int, moonraker: str = MOONRAKER) -> str:
              "    proxy_read_timeout 86400;"]
     body += [f"    {h}" for h in _headers()]
     body.append("}")
-    return (MARKER + "\nserver {\n"
+    return (MARKER + "\n" + BY_HAND + "server {\n"
             + "".join(f"    {ln}\n" for ln in body) + "}\n")
 
 

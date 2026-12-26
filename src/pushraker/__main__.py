@@ -64,6 +64,7 @@ KLIPPER_INCLUDE_OLD = (KLIPPER_INCLUDE, "pushraker.cf[g]")
 KLIPPER_PLAIN_SIGNS = ("include box.cfg", "box", "filament_rack")
 SHIM = '''# pushraker: Moonraker loads components from this folder; this file hands
 # over to the installed package. Written by `python -m pushraker install`.
+# To remove Pushraker: the [pushraker] section of moonraker.conf says how.
 # While an update is being tried, the version before is in BEFORE, and is
 # put back when the new one doesn't work (pushraker/putback.py).
 import logging
@@ -422,14 +423,43 @@ def helix_uninstall(a: argparse.Namespace) -> Optional[str]:
     return target
 
 
+# At the top of [pushraker] in moonraker.conf: how to take everything off
+# the printer without Pushraker's own uninstall
+BY_HAND = """\
+#
+# To remove Pushraker from this printer: run the command that installed it
+# again with --uninstall --purge after it (installed with pip: python -m
+# pushraker uninstall --purge). By hand, while nothing is printing:
+#   1. The macros, if there is a pushraker.cfg beside printer.cfg: the top
+#      of that file says how, with Mainsail's link and HelixScreen's page.
+#   2. Delete this section, from [pushraker] to the next [ ].
+#   3. Delete pushraker.py in Moonraker's folder components (moonraker/
+#      moonraker/components or moonraker/components).
+#   4. Beside this file, delete every file whose name begins with pushraker
+#      or ends in .bak-pushraker.
+#   5. One folder up (printer_data), delete everything whose name begins with
+#      pushraker, and the same in the folder logs there.
+#   6. Delete the folder pushraker-install. Installed with pip: run pip
+#      uninstall pushraker, with the pip of Moonraker's Python, and delete
+#      the folder pushraker.before in its site-packages, if there is one.
+#   7. If there is a pushraker-page.conf in /etc/nginx: delete it, and
+#      restart nginx.
+#   8. Restart Moonraker.
+# More: %s
+#"""
+
+
 def section_text(a: argparse.Namespace) -> str:
     # (Moonraker takes a # or ; after a space for a comment, unless there's
     # a backslash before it)
     name = re.sub(r"(^| )([#;])", r"\1\\\2",
                   cfgmod.clean_name(a.name) or "Printer")
+    from .extensions import DOCS_MAIN
+    how = BY_HAND % (DOCS_MAIN + "guide.md#removing-by-hand")
     lines = [f"[{SECTION}]",
              "# pushraker (python -m pushraker install); settings are in "
              "pushraker.conf",
+             *how.splitlines(),
              f"name: {name}"]
     if a.error_index_url:
         lines.append(f"error_index_url: {a.error_index_url}")

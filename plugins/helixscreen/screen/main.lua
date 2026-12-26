@@ -4,6 +4,11 @@
 -- pushraker on the printer screen (HelixScreen): its settings, as the page
 -- "Notifications" and a home tile.
 --
+-- To remove it by hand: delete the folder this file is in
+-- (helixscreen/plugins/pushraker, beside printer.cfg) and restart
+-- HelixScreen. Nothing else on the printer belongs to it. How to remove the
+-- rest of Pushraker: docs/guide.md, "Removing a printer".
+--
 -- Two tabs, each a list where a tap opens the setting's options; picking
 -- one saves it right away:
 --

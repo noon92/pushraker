@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""Every file Pushraker puts on a printer says how to remove Pushraker by
+hand. Here those steps are done, as written, on a printer that has
+everything: afterwards nothing of Pushraker is left, and Klipper starts.
+
+  python3 tests/test_remove_by_hand.py
+"""
+
+import asyncio
+import contextlib
+import io
+import os
+import re
+import shutil
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_wrappers as W  # noqa: E402
+from pushraker import __main__ as cli  # noqa: E402
+from pushraker import macros, settings, sidebar, webpage  # noqa: E402
+
+FAILED = []
+GUIDE = "docs/guide.md#removing-by-hand"
+
+
+def check(name, ok, got=None):
+    print(f"  {'ok  ' if ok else 'FAIL'}  {name}" + (
+        "" if ok else f"  ({got})"))
+    if not ok:
+        FAILED.append(name)
+
+
+MINE = ("[printer]\nkinematics: corexy\n\n[gcode_macro PRINT_END]\ngcode:\n"
+        "    PARK\n\n[gcode_macro CANCEL_PRINT]\n"
+        "rename_existing: BASE_CANCEL\ngcode:\n    BASE_CANCEL\n")
+SAVED = macros.SAVE_CONFIG + "\n#*# [bltouch]\n#*# z_offset = 1.2\n"
+
+
+def without(text):
+    """Step 3: the two include lines and the comments right above them."""
+    lines = text.split("\n")
+    while True:
+        at = next((i for i, ln in enumerate(lines) if ln.startswith(
+            ("[include pushraker.c", "[include pushraker_wrap.c"))), None)
+        if at is None:
+            return "\n".join(lines)
+        first = at
+        while first and lines[first - 1].startswith("#"):
+            first -= 1
+        del lines[first:at + 1]
+
+
+async def test_macros(plain):
+    print("The macros" + (", a printer that needs plain names"
+                          if plain else ""))
+    p = W.Printer(**{"printer.cfg": MINE + "\n" + SAVED})
+    p.plain_include = plain
+    await macros.install(p)
+    top = p.files["pushraker.cfg"]
+    top = top.decode() if isinstance(top, bytes) else top
+    check("pushraker.cfg says how, before its first section",
+          "To remove Pushraker from this printer" in top.split("\n[")[0]
+          and GUIDE in top and all(name in top for name in p.files
+                                   if name != "printer.cfg"
+                                   and "printer.cfg." not in name),
+          list(p.files))
+    wrap = p.files[macros.WRAP_FILE]
+    wrap = wrap.decode() if isinstance(wrap, bytes) else wrap
+    check("the wrappers' file says how", "To remove them" in wrap)
+    cfg = p.files["printer.cfg"].decode()
+    check("...and both lines in printer.cfg point there",
+          cfg.count("the top of pushraker.cfg says how") == 2, cfg)
+    p.files["printer.cfg"] = without(cfg).encode()
+    left = p.files["printer.cfg"].decode()
+    check("the lines deleted: printer.cfg is what it was", re.sub(
+        r"\n+", "\n", left) == re.sub(r"\n+", "\n", MINE + "\n" + SAVED)
+        and "ushraker" not in left, left)
+    for name in list(p.files):
+        if name.startswith(("pushraker", "printer.cfg.pushraker-")):
+            del p.files[name]
+    check("the files deleted: nothing is left", list(p.files) == [
+        "printer.cfg"], list(p.files))
+    p.start()
+    check("Klipper starts, and PRINT_END is the printer's own",
+          p.klipper is not None and p.ends() is not None, p.error)
+    # Taken off with the button first: its stand-ins say it as well
+    p = W.Printer(**{"printer.cfg": MINE + "\n" + SAVED})
+    p.plain_include = plain
+    await macros.install(p)
+    await macros.remove(p)
+    text = p.files["pushraker.cfg"]
+    text = text.decode() if isinstance(text, bytes) else text
+    check("Remove macros' stand-ins say how to remove them as well",
+          GUIDE in text and macros.is_stub(text)
+          and "ushraker" not in without(p.files["printer.cfg"].decode()))
+
+
+def test_installed():
+    print("Pushraker on the printer")
+    with tempfile.TemporaryDirectory() as home:
+        moon = os.path.join(home, "moonraker")
+        os.makedirs(os.path.join(moon, "moonraker", "components"))
+        data = os.path.join(home, "printer_data")
+        config = os.path.join(data, "config")
+        nginx = os.path.join(home, "nginx")
+        for d in (config, os.path.join(data, "logs"), nginx):
+            os.makedirs(d)
+        conf = os.path.join(config, "moonraker.conf")
+        before = "[server]\nport: 7125\n\n[history]\n"
+        for name, text in (("moonraker.conf", before),
+                           ("printer.cfg", MINE)):
+            with open(os.path.join(config, name), "w") as f:
+                f.write(text)
+        args = ["--moonraker-dir", moon, "--data-dir", data,
+                "--backup", ".bak-pushraker", "--no-klipper"]
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli.main(["install", *args])
+        store = settings.Store(config, data, name="X")
+        # What it writes while it runs
+        for path in (store.settings_path, store.secrets_path,
+                     store.settings_path + ".before-upgrade",
+                     os.path.join(data, webpage.RECORD),
+                     os.path.join(data, "logs", "pushraker.log.1"),
+                     os.path.join(data, "pushraker", "history", "x.json")):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "a") as f:
+                f.write("pushraker\n")
+        page = os.path.join(nginx, webpage.SERVER_FILE)
+        with open(page, "w") as f:
+            f.write(webpage.server_text(8080))
+        check("the page's own nginx file says how, and is still known as "
+              "Pushraker's", webpage.ours(page)
+              and "remove it by hand" in open(page).read())
+        with open(conf) as f:
+            text = f.read()
+        shim = os.path.join(moon, "moonraker", "components", "pushraker.py")
+        check("[pushraker] in moonraker.conf says how, and Moonraker's file "
+              "says where", "To remove Pushraker from this printer" in text
+              and GUIDE in text
+              and "To remove Pushraker" in open(shim).read(), text)
+        check("pushraker.conf says where", "To remove Pushraker" in "\n".join(
+            settings.section_lines(settings.defaults("U1"))))
+        # The steps
+        out, skip = [], False
+        for line in text.split("\n"):
+            if line.startswith("["):
+                skip = line.startswith("[pushraker]")
+            if not skip:
+                out.append(line)
+        with open(conf, "w") as f:
+            f.write("\n".join(out))
+        os.remove(shim)
+        for folder in (config, data, os.path.join(data, "logs")):
+            for name in os.listdir(folder):
+                p = os.path.join(folder, name)
+                if name.startswith("pushraker") or \
+                        folder == config and name.endswith(".bak-pushraker"):
+                    shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+        os.remove(page)
+        left = []
+        for folder, dirs, names in os.walk(home):
+            for name in dirs + names:
+                p = os.path.join(folder, name)
+                if "pushraker" in name or os.path.isfile(p) and \
+                        "ushraker" in open(p, errors="replace").read():
+                    left.append(p)
+        check("the steps done: nothing is left", not left, left)
+        check("moonraker.conf is what it was",
+              open(conf).read().strip() == before.strip(), open(conf).read())
+
+
+def test_others():
+    print("What another program brings")
+    root = os.path.dirname(HERE)
+    for path in ("install/plugin/zmod/pushraker.cfg",
+                 "install/plugin/kiln/plugin.cfg",
+                 "install/plugin/flsun/pushraker-plugin.conf",
+                 "install/bespok3d/files/cfg/moonraker/pushraker.cfg",
+                 "install/bespok3d/files/cfg/klipper/pushraker.cfg",
+                 "plugins/helixscreen/screen/main.lua"):
+        with open(os.path.join(root, path)) as f:
+            text = f.read()
+        check(f"{path}: says how", "To remove" in text)
+    assert sidebar.HREF         # (JSON has no comments: the others name it)
+
+
+async def run():
+    await test_macros(False)
+    await test_macros(True)
+
+
+if __name__ == "__main__":
+    asyncio.run(run())
+    test_installed()
+    test_others()
+    print(f"{len(FAILED)} failed")
+    sys.exit(1 if FAILED else 0)
