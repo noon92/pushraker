@@ -964,6 +964,7 @@ def find(a, proc="/proc"):
     m["install_dir"] = install_dir
     m["lib"] = os.path.join(install_dir, "lib")
     m["port"] = moonraker_port(m["conf"])
+    m["proc"] = proc
     return m
 
 
@@ -1035,8 +1036,73 @@ RECORDED = ("python", "components", "conf", "data_path", "log", "port",
             "restart", "install_dir", "lib")
 
 
+def same_conf(a, b):
+    return os.path.realpath(a["conf"]) == os.path.realpath(b["conf"])
+
+
+def has_section(conf):
+    try:
+        with open(conf, encoding="utf-8", errors="replace") as f:
+            return any(re.match(r"^\[\s*pushraker\s*\]\s*(?:[#;].*)?$",
+                                ln.strip().lower()) for ln in f)
+    except OSError:
+        return False
+
+
+def recorded_others(m):
+    """The other Moonrakers the marker of m's install folder knows
+    (several printers on one host share the folder: their data folders
+    lie side by side) whose moonraker.conf still has [pushraker]."""
+    was = read_marker(m["install_dir"])
+    out = []
+    for rec in ([was] + list(was.get("also") or ()) if was else ()):
+        if not isinstance(rec, dict) or \
+                not all(k in rec for k in RECORDED):
+            continue
+        if same_conf(rec, m) or any(same_conf(rec, o) for o in out) or \
+                not has_section(rec["conf"]):
+            continue
+        out.append({k: rec[k] for k in RECORDED})
+    return out
+
+
+def others(m):
+    """The other Moonrakers that still load Pushraker from m's install
+    folder or through m's component file (one Moonraker checkout, several
+    printers): recorded in the marker, or running now. While there is
+    one, an uninstall leaves both in place."""
+    out = recorded_others(m)
+    proc = m.get("proc") or "/proc"
+    for pid, argv in moonraker_processes(proc):
+        if pid == m.get("pid"):
+            continue
+        try:
+            o = describe(pid, argv, proc=proc)
+            if same_conf(o, m) or any(same_conf(o, x) for x in out) or \
+                    not has_section(o["conf"]):
+                continue
+            o["components"] = components_dir(o)
+            folder = os.path.join(os.path.dirname(o["data_path"]),
+                                  DEFAULT_DIR)
+            if os.path.realpath(o["components"]) != \
+                    os.path.realpath(m["components"]) and \
+                    os.path.realpath(folder) != \
+                    os.path.realpath(m["install_dir"]):
+                continue
+            o.update(restart=restart_method(o, proc),
+                     port=moonraker_port(o["conf"]),
+                     install_dir=m["install_dir"], lib=m["lib"])
+        except Exception:       # (a process that went away, a Stop)
+            continue
+        out.append({k: o[k] for k in RECORDED})
+    return out
+
+
 def write_marker(m, version):
     data = {k: m[k] for k in RECORDED}
+    also = recorded_others(m)
+    if also:
+        data["also"] = also
     data["version"] = version
     data["installed"] = time.strftime("%Y-%m-%d %H:%M:%S")
     with open(marker(m["install_dir"]) + ".tmp", "w", encoding="utf-8") as f:
@@ -1365,7 +1431,10 @@ def install(a, m):
 
 def installed_in(m):
     """Whether this Moonraker has pushraker's component file or section."""
-    if os.path.isfile(os.path.join(m["components"], "pushraker.py")):
+    # (the component file alone says nothing while another Moonraker
+    # keeps it)
+    if os.path.isfile(os.path.join(m["components"], "pushraker.py")) \
+            and not others(m):
         return True
     try:
         with open(m["conf"], encoding="utf-8", errors="replace") as f:
@@ -1376,6 +1445,26 @@ def installed_in(m):
 
 
 def take_out(a, m):
+    # Another Moonraker loads Pushraker through the same component file:
+    # only this one's [pushraker] goes
+    shim = os.path.join(m["components"], "pushraker.py")
+    text = st = None
+    if others(m) and os.path.isfile(shim):
+        try:
+            st = os.stat(shim)
+            with open(shim, encoding="utf-8",
+                      errors="surrogateescape") as f:
+                text = f.read()
+        except OSError:
+            text = None
+    try:
+        take_out_files(a, m)
+    finally:
+        if text is not None and not os.path.exists(shim):
+            put_whole(shim, text, st)
+
+
+def take_out_files(a, m):
     args = cli_args(m, a)
     if a.purge:
         args.append("--purge")
@@ -1388,6 +1477,21 @@ def take_out(a, m):
 
 
 def remove_install_dir(m):
+    keep = others(m)
+    if keep:
+        say(f"Kept Pushraker's code ({m['install_dir']}) and "
+            f"{os.path.join(m['components'], 'pushraker.py')}: another "
+            "Moonraker here still uses them ("
+            + ", ".join(o["conf"] for o in keep) + ").")
+        if os.path.isfile(marker(m["install_dir"])) and \
+                not has_section(m["conf"]):
+            # (the record is the next one's now)
+            was = read_marker(m["install_dir"]) or {}
+            try:
+                write_marker(keep[0], was.get("version", "?"))
+            except OSError as e:
+                say(f"  ({marker(m['install_dir'])}: {e})")
+        return
     if os.path.isfile(marker(m["install_dir"])):
         shutil.rmtree(m["install_dir"], ignore_errors=True)
         say(f"Removed {m['install_dir']}")
@@ -1487,7 +1591,8 @@ def choose_uninstall(a, proc):
     except NoMoonraker as e:
         return uninstall_offline(a, str(e))
     for rec in recorded:
-        if os.path.realpath(rec["conf"]) == os.path.realpath(live["conf"]):
+        if any(isinstance(r, dict) and "conf" in r and same_conf(r, live)
+               for r in [rec] + list(rec.get("also") or ())):
             live.update(install_dir=rec["install_dir"], lib=rec["lib"])
             show(live)
             return uninstall(a, live)
