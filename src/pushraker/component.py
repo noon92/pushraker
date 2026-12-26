@@ -509,6 +509,9 @@ STARTED_JUST = 5.
 # print's own clock), the layers and progress marks passed meanwhile
 # aren't told
 GAP_PAST = 60.
+# A paused print whose print time is this much further (seconds) was
+# resumed and paused again meanwhile
+PRINTED_ON = 10.
 # multiACE (klipper/extras/ace.py): with Quad Replenish on, a runout on a
 # head fed by an ACE is reloaded from another slot of the ACE (a full load
 # takes ~90 s) and the print job resumes by itself: the error is held
@@ -12938,6 +12941,7 @@ class PushNotifications:
             self._print_over()
             self._mute_end()
             self._pause_now = None
+            self._pp_sent, self._ppw = True, None
             self._onemsg_end("complete" if job_event == JobEvent.COMPLETE
                            else "error" if job_event == JobEvent.ERROR
                            else "cancelled", ps)
@@ -13015,6 +13019,9 @@ class PushNotifications:
         self._marks_back()
         mine = (self._job_number, self._job_gen)
         self._pause_now = None
+        # (the last print's calibrations; a print that starts now has its
+        # own set up after this: _preprint_seed)
+        self._preprint_none()
         if query:
             state = await self._query(self._with_printer_fields(
                 {"print_stats": ["info"], "virtual_sdcard": ["file_position"],
@@ -13764,12 +13771,37 @@ class PushNotifications:
             gap = 0.
         if gap > GAP_PAST:
             self._mark_past()
+        if self.printer.toolhead_map:
+            # (a refill from a backup spool meanwhile: known from now on,
+            # not at some later change of the toolheads' settings)
+            self._check_spool_switch()
         was, state = before.get("state"), ps.get("state")
+        if was == state == "paused" and self._printed_since(before, ps):
+            # Resumed, and paused again: it waits for someone once more
+            # (that it had resumed is over: not told)
+            self._remind_over()
+            if self._pause_rec is not None:
+                self._pause_rec["over"] = True
+            self._pause_rec = self._pause_now = None
+            self._resumes += 1
+            was = "printing"
         if was == "printing" and state == "paused":
             await self._on_job_event(JobEvent.PAUSED, before, dict(ps),
                                      found=True)
         elif was == "paused" and state == "printing":
             await self._on_job_event(JobEvent.RESUMED, before, dict(ps))
+
+    def _printed_since(self, before: Dict[str, Any],
+                       ps: Dict[str, Any]) -> bool:
+        """Whether the print went on since `before`: its print time, which
+        Klipper stops while it is paused."""
+        if not getattr(self.printer, "klipper", True):
+            return False
+        try:
+            return float(ps["print_duration"]) - \
+                float(before["print_duration"]) > PRINTED_ON
+        except (KeyError, TypeError, ValueError):
+            return False
 
     def _mark_past(self) -> None:
         """The layers, objects and progress marks the print is past count
@@ -13782,6 +13814,21 @@ class PushNotifications:
             self._layer_started_sent = True
             if self._layer1_pd is None:
                 self._layer1_pd = 0.
+            # (the start routine and its calibrations are over)
+            self._pp_sent, self._ppw = True, None
+        ch, pos = self._ch, self._status["virtual_sdcard"].get(
+            "file_position")
+        if ch and (layer >= 1 or (
+                ch["phase"] == "waiting" and ch.get("pos") is not None
+                and (pos or 0) > ch["pos"] and float(
+                    self._status["print_stats"].get("print_duration")
+                    or 0.) > 0.)):
+            # The wait for the chamber is over (a file without layers: it
+            # was read on), and how it ended isn't known
+            ch["phase"] = "done"
+        # What was extruded meanwhile: by which toolhead isn't known
+        self._used_last = self._mm_used(self._status["print_stats"])
+        self._used_key = self._printing_with()
         cur = self._status["exclude_object"].get("current_object")
         if cur and cur != self._obj_cur:
             self._obj_cur = cur
@@ -17041,14 +17088,18 @@ class PushNotifications:
 
     # ---- pre-print calibrations ----------------------------------------
 
-    def _preprint_seed(self, recovered: bool) -> None:
-        """At the job's start: which pre-print calibrations were chosen
-        (print_task_config), and so which runs to wait for."""
+    def _preprint_none(self) -> None:
+        """No pre-print calibrations to tell about."""
         self._pp_names, self._pp_pending = [], set()
         self._pp_before = False
         self._pp_chosen: List[Any] = []
         self._pp_running, self._pp_sent = None, True
         self._ppw = None
+
+    def _preprint_seed(self, recovered: bool) -> None:
+        """At the job's start: which pre-print calibrations were chosen
+        (print_task_config), and so which runs to wait for."""
+        self._preprint_none()
         if getattr(self.printer, "generic_preprint", False) and \
                 not recovered:
             # What runs isn't known in advance: watched until layer 1
