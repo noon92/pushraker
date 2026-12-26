@@ -467,11 +467,12 @@ async def test_no_answer():
     await look()
     check("an object this printer hasn't got: looked at all the same",
           c._custom_was.get("x") is True, c._custom_was)
-    # Klipper starting: every temperature reads 0
+    # Klipper starting: every temperature reads 0, so only conditions that
+    # don't read the printer are looked at (alone)
     looks = []
 
-    async def note():
-        looks.append(1)
+    async def note(alone=False):
+        looks.append(alone)
     c._custom_check = note
     c._ready_once = True
     turns = []
@@ -486,9 +487,10 @@ async def test_no_answer():
                 task = asyncio.ensure_future(c._custom_watch())
                 await tp.came(lambda: len(turns) > 5)
                 task.cancel()
-            check(f"Klipper {state}: " + ("looked at" if state == "ready"
-                                          else "not looked at"),
-                  len(turns) > 5 and bool(looks) == (state == "ready"),
+            check(f"Klipper {state}: " + (
+                "looked at" if state == "ready" else
+                "only those that don't read the printer"),
+                  len(turns) > 5 and set(looks) == {state != "ready"},
                   (looks, turns))
     done(c)
 

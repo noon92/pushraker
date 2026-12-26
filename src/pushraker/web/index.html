@@ -6967,7 +6967,10 @@ window.Restore = {
         if (!t || !state) return;
         const live = liveDests(), pg = pageOf();
         el('gd-wrap').hidden = !live.length;
-        if (t.contains(document.activeElement)) return;     // typing in it
+        // (typing in it; not when it still shows another printer's)
+        const pid = window.PUSHRAKER_PRINTER || '';
+        if (t.contains(document.activeElement) && t.dataset.of === pid) return;
+        t.dataset.of = pid;
         t.innerHTML = `<thead><tr><th>${TH('gen.js2.dest.head')}</th><th class="c">${TH('gen.js2.dest.notifications')} ${infoButton(TIP_COUNT)}</th><th class="ch">${TH('gen.js2.dest.channel')} ${infoButton(T('gen.js2.dest.channel.tip'))}</th></tr></thead><tbody></tbody>`;
         live.forEach((d, i) => {
             const tr = document.createElement('tr');
@@ -6983,7 +6986,10 @@ window.Restore = {
     function dpRender() {
         const t = el('dp-table'), d = curDest();
         if (!t || !d || !state) return;
-        if (t.contains(document.activeElement)) return;
+        // (typing in it; not when it still shows another destination's: its
+        // buttons would change that one)
+        if (t.contains(document.activeElement) && t.dataset.of === d.id) return;
+        t.dataset.of = d.id;
         const label = (state.meta.channel_labels || {})[d.type];
         // In the printers list's order: by name
         const ids = window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(p => p.id)
