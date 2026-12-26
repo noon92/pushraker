@@ -611,6 +611,40 @@ async def test_timelapse():
           (edits, titles))
 
 
+async def test_paused_then_failed():
+    print("A pause with a reason, and the print fails before its picture")
+    scaled(1.)
+    pn.PAUSE_SNAPSHOT_DELAY = .4
+    for end, state in ((JobEvent.ERROR, "error"),
+                       (JobEvent.CANCELLED, "cancelled")):
+        log = []
+        server, c = mk(["paused", "error", "cancelled"],
+                       {"Phone": Svc(log, "ntfy")})
+        await tp.start_job(server)
+        server.handlers["server:gcode_response"]("notify_pause Clogged")
+        await job(server, JobEvent.PAUSED, "paused")
+        await asyncio.sleep(.1)
+        await job(server, end, state)
+        await asyncio.sleep(1.)
+        titles = got(log)
+        if state == "error":
+            check("failed: the Error alone, no Print paused after it",
+                  titles == ["error"], titles)
+        else:
+            check("canceled: Print paused still comes, before it",
+                  titles == ["paused", "cancelled"], titles)
+    log = []
+    server, c = mk(["paused"], {"Phone": Svc(log, "ntfy")})
+    await tp.start_job(server)
+    server.handlers["server:gcode_response"]("notify_pause Clogged")
+    await job(server, JobEvent.PAUSED, "paused")
+    await asyncio.sleep(.1)
+    await job(server, JobEvent.ERROR, "error")
+    await asyncio.sleep(1.)
+    check("Error turned off: Print paused is still told",
+          got(log) == ["paused"], got(log))
+
+
 async def test_restored_and_limits():
     print("At most one every N minutes")
     scaled(1.)
