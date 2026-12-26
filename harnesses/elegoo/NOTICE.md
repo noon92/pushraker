@@ -12,6 +12,9 @@ code is from a public source. Facts of a protocol only: no code was copied.
 | pycentauri | [bjan/pycentauri](https://github.com/bjan/pycentauri), `docs/PROTOCOL.md`: tried on both printers | Apache-2.0 |
 | sdcp-cc | [WalkerFrederick/sdcp-centauri-carbon](https://github.com/WalkerFrederick/sdcp-centauri-carbon): messages of a Centauri Carbon, firmware 1.1.29 | none given |
 | elegoo-web | [runnane/elegoo-web](https://github.com/runnane/elegoo-web): the Centauri Carbon 2's code lists | none given |
+| obico-cc | [julian-nld/obico-centauri-carbon](https://github.com/julian-nld/obico-centauri-carbon), `docs/PRINTER-NOTES.md`: tried on 1.4.49 and 0.4.0-o | AGPL-3.0 |
+| OctoEverywhere | [QuinnDamerell/OctoPrint-OctoEverywhere](https://github.com/QuinnDamerell/OctoPrint-OctoEverywhere), `elegoo_octoeverywhere` | AGPL-3.0 |
+| ha-generic | [dnviti/ha-generic-3dprinter-controller](https://github.com/dnviti/ha-generic-3dprinter-controller): tried on 1.4.49 | MIT |
 | FLG | [First Layer Guide's error code index](https://firstlayerguide.com/guide/elegoo-centauri-carbon-2-combo-error-code-index/), from Elegoo's wiki | |
 
 ## Centauri Carbon, Centauri (sdcp.py)
@@ -19,8 +22,8 @@ code is from a public source. Facts of a protocol only: no code was copied.
 | What | Source |
 |---|---|
 | WebSocket on 3030, `/websocket`, no login; requests and topics | SDCP, OpenCentauri, elegoo-link, pycentauri |
-| Every request names the printer's board id. Only sdcp-cc shows requests with an empty one (and without a topic): never sent like that | SDCP, OpenCentauri, pycentauri |
-| The printer sends what it is (`Attributes`, with the board id) by itself as one connects, but not while it is paused or stopped by an error | pycentauri |
+| Every request names the printer's board id. The printer's own web page sends an empty one, and obico-cc asks Cmd 0 and 1 with an empty one at each connection. Here: Cmd 1 only, and only while nothing else has said the id | SDCP, OpenCentauri, pycentauri; elegoo-ha #150, obico-cc |
+| The printer sends what it is (`Attributes`, with the board id) by itself as one connects, but not while it is paused or stopped by an error. Firmware 1.4.49 says nothing while idle | pycentauri; obico-cc |
 | Print states (`PrintInfo.Status`): 13 printing, 5 and 6 pausing and paused, 8 stopped, 9 complete, 14 error, 10 to 12 and 15 to 22 before and between | elegoo-link, elegoo-ha, pycentauri. sdcp-cc names 8, 9 and 10 otherwise, from watching: not used |
 | Firmware 1.4.46 stays on 20 for a whole print | elegoo-ha |
 | Once a print is over, `TaskId` and `Filename` are empty, and the state can be 0 by the next look | elegoo-ha #447 (1.1.29), sdcp-cc |
