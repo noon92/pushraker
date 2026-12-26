@@ -7078,6 +7078,69 @@
     }
    },
    "version": "1.0.6"
+  },
+  {
+   "commit": "",
+   "description": "Your printers in Home Assistant, through its MQTT broker: print state, what needs attention, and every notification as an event.",
+   "docs": "plugins.md#home-assistant",
+   "experimental": true,
+   "files": {
+    "__init__.py": "657fc911db314cf512c7df0e26a4aa841e58a2b014015e07b5d6088085ef4ec4",
+    "locales/tlh.po": "2e071551e7c3bccf716a7d7ba19c4e46688e9b2eb4884fb880d9212c575d881a",
+    "plugin.json": "95583dc0901eb66c8fe4929fffa9ebe7ad360bfb0396a6b8d35b72f2679d0599"
+   },
+   "global": true,
+   "id": "home_assistant",
+   "installed_note": "Settings: connect it to your MQTT broker",
+   "kind": "plugin",
+   "made_for": "0.5.0b2",
+   "match": {},
+   "name": "Home Assistant",
+   "options": [
+    {
+     "default": "",
+     "example": "192.168.1.30",
+     "id": "server",
+     "info": "The program that passes messages to Home Assistant. With Home Assistant's Mosquitto broker app, it is Home Assistant's own address.",
+     "label": "MQTT broker",
+     "type": "address"
+    },
+    {
+     "default": "",
+     "id": "user",
+     "info": "With the Mosquitto broker app: a Home Assistant user's name. Empty when the broker needs none.",
+     "label": "User name",
+     "type": "login"
+    },
+    {
+     "default": "",
+     "id": "password",
+     "label": "Password",
+     "type": "secret"
+    },
+    {
+     "default": "",
+     "id": "certificate",
+     "type": "own"
+    }
+   ],
+   "requires_pushraker": "0.5.0b2",
+   "rows": [],
+   "size": 28495,
+   "translations": {
+    "tlh": {
+     "home_assistant.manifest.description": "Home Assistant-Daq chenmoHwI'meylIj, MQTT broker lo'lu'taHvIS: Qu' Dotlh, qImnISlu'bogh Doch, Hoch ghuHmoHghach je.",
+     "home_assistant.manifest.installed_note": "SeHlaw: MQTT brokerlIjDaq yIrar",
+     "home_assistant.manifest.options.password.label": "'elmeH mu'",
+     "home_assistant.manifest.options.server.info": "Home Assistant-vaD QInmey lab ghunvam. Mosquitto broker lo'lu'chugh, Home Assistant Daq 'oH.",
+     "home_assistant.manifest.options.server.label": "MQTT broker",
+     "home_assistant.manifest.options.user.info": "Mosquitto broker lo'lu'chugh: Home Assistant lo'wI' pong. pong poQbe'chugh broker, chIm.",
+     "home_assistant.manifest.options.user.label": "lo'wI' pong"
+    }
+   },
+   "type": "software",
+   "url": "https://www.home-assistant.io",
+   "version": "1.0.0"
   }
  ]
 }
