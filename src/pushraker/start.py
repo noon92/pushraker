@@ -131,6 +131,7 @@ def load_component(config: Any) -> Any:
         sys.modules.update(old)
         senders.update(sent_by)
         last = now if now is not None else sys.modules[__name__]
+        last.UNLOADED = e               # type: ignore[attr-defined]
         return last.load(config)        # type: ignore[attr-defined]
     # (the version before no longer writes to the logs beside it)
     for lg, h in was:
