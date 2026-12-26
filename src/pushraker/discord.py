@@ -121,9 +121,13 @@ def _why(e: Exception) -> str:
 def _error(r: requests.Response) -> Tuple[int, str]:
     try:
         data = r.json()
-        return int(data.get("code") or 0), str(data.get("message") or "")
+        code = int(data.get("code") or 0)
+        # (its words only with a number of Discord's own: what something in
+        # between answers can have the webhook's address in it, and this
+        # goes to the log)
+        return code, str(data.get("message") or "") if code else ""
     except (ValueError, AttributeError, TypeError):
-        return 0, (r.text or "")[:200]
+        return 0, ""
 
 
 def _post(url: str, headers: Dict[str, str], payload: Dict[str, Any],

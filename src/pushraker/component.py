@@ -2685,7 +2685,9 @@ class PushNotifications:
                 rows[rid] = (image, dests)
         self.rows = rows
         self._row_services = used
-        self.name: str = get("name", "Printer")
+        # (with nothing to send yet the options have no name)
+        self.name: str = get("name", str(
+            (self.settings or {}).get("name") or "Printer"))
         self.snapshot_url: Optional[str] = opts.get("snapshot_url") or None
         # A notification's own camera, where it has one (by template key)
         self.snapshot_urls: Dict[str, str] = {
@@ -12087,6 +12089,11 @@ class PushNotifications:
             name = names[t.ident]
         now = [d for d in (self.rows.get(rid) or ("", []))[1]
                if d.name == name and d.email == was.email]
+        if not now and any(d is was for d in
+                           getattr(self, "_security_dests", ())):
+            # (a security update, to one that its notification isn't
+            # ticked for: pushraker_update)
+            return dest
         if not now:
             return None
         if any(d.url == was.url if was.url else d.ap is was.ap for d in now):
@@ -20990,7 +20997,7 @@ class PushNotifications:
             r.get("enabled") or r.get("email"))
         if not info.get("security") or not on:
             return await self._pushraker_update(info)
-        mine = self.rows
+        mine, urls = self.rows, self.priority_urls
         try:
             s = json.loads(json.dumps(self.settings))
             s["rows"][row]["to"] = [d["id"] for d in s["destinations"]]
@@ -21009,8 +21016,14 @@ class PushNotifications:
                            for p in d.get("problems") or []):
                         for k in cfgmod.PROBLEM_KEYS:
                             d.pop(k, None)
-            everywhere = self._as_edited(s, row)[0].rows[row]
+            edited = self._as_edited(s, row)[0]
+            everywhere = edited.rows[row]
             self.rows = wide = dict(mine, **{row: everywhere})
+            # (their addresses at each priority too: it goes at high)
+            self.priority_urls = dict(urls, **{
+                k: u for k, u in edited.priority_urls.items()
+                if k.partition("@")[0] == row})
+            self._security_dests = everywhere[1]
         except Exception:
             logging.exception("[pushraker] a security update's destinations")
             return await self._pushraker_update(info)
@@ -21018,7 +21031,7 @@ class PushNotifications:
             return await self._pushraker_update(info)
         finally:
             if self.rows is wide:       # (not settings saved meanwhile)
-                self.rows = mine
+                self.rows, self.priority_urls = mine, urls
 
     async def _pushraker_update(self, info: Dict[str, Any]) -> bool:
         """Default priority; high for a security update (its template)."""

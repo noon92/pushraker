@@ -18,6 +18,7 @@ its answers as always."""
 
 from __future__ import annotations
 
+import base64
 import email.utils
 import functools
 import http.client
@@ -74,29 +75,33 @@ def wait_of(messages: Sequence[str]) -> float:
 
 
 @contextmanager
-def limited() -> Iterator[None]:
+def limited(stay: bool = False) -> Iterator[None]:
     """Requests made by this thread meanwhile: their answers cut at
-    LIMIT."""
+    LIMIT. stay: a message sent on to another address as a GET (http
+    to https) hasn't arrived there, whatever that answers."""
     _wrap()
-    before = getattr(_here, "on", False)
-    _here.on = True
+    before = getattr(_here, "on", False), getattr(_here, "stay", False)
+    _here.on, _here.stay = True, stay
     try:
         yield
     finally:
-        _here.on = before
+        _here.on, _here.stay = before
 
 
 def limit(ap: Any) -> None:
     """Every service of an Apprise object sends with its answers
     limited (its send() runs in a thread of its own)."""
     for service in ap:
-        service.send = _limited_send(service.send)
+        # (a webhook may answer so once it has the message: Google's do)
+        service.send = _limited_send(service.send, str(getattr(
+            service, "service_name", "")).lower().startswith(
+                ("ntfy", "gotify")))
 
 
-def _limited_send(send: Any) -> Any:
+def _limited_send(send: Any, stay: bool = False) -> Any:
     @functools.wraps(send)
     def run(*args: Any, **kwargs: Any) -> Any:
-        with limited():
+        with limited(stay):
             return send(*args, **kwargs)
     return run
 
@@ -117,7 +122,15 @@ def _wrap() -> None:
                 return answer
             # Not packed: a small answer could unpack into a huge one
             request.headers["Accept-Encoding"] = "identity"
+            # (ntfy's buttons: a header can't have a name in Russian)
+            said = request.headers.get("X-Actions")
+            if isinstance(said, str) and not said.isascii():
+                request.headers["X-Actions"] = "=?UTF-8?B?%s?=" % \
+                    base64.b64encode(said.encode("utf-8")).decode("ascii")
             answer = real(self, request, *args, **kwargs)
+            if getattr(_here, "stay", False) and \
+                    answer.status_code in (301, 302, 303):
+                answer.headers.pop("Location", None)
             _say_wait(answer)
             _cut(answer)
             arrived.after(key, answer)

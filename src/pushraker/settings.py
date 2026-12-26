@@ -6318,7 +6318,9 @@ def links(s: Dict[str, Any], rid: str, env: Env) -> List[Tuple[str, str]]:
 def ntfy_actions(items: Sequence[Tuple[str, str, str]]) -> str:
     """Buttons as ntfy's actions (it takes at most three)."""
     return "; ".join(
-        f"view, {t}, " + (f'"{url}"' if any(c in url for c in ",;")
+        # (a name that begins with ' would be read as quoted up to the next)
+        (f'view, "{t}", ' if t[:1] == "'" else f"view, {t}, ")
+        + (f'"{url}"' if any(c in url for c in ",;")
                           else url)
         + (", clear=true" if k == "ui" else "")
         for k, t, url in items[:BUTTON_SLOTS])
