@@ -1203,6 +1203,41 @@ async def test_cancelled_by_a_restart():
           and c.job is not None and c.job.filename == "b.gcode", how(c))
     await asyncio.sleep(octo.CANCEL_HOLD + .2)
     check("...which goes on", c.job is not None, how(c))
+    # The connection to OctoPrint lost within that second: told before it
+    # is (later nothing is told to a printer that isn't connected)
+    c = begun()
+    said = []
+    c._subscribed = True
+    c.notify["notify_status_update"] = lambda d, t: said.append(
+        (d.get("print_stats") or {}).get("state"))
+    c.connected.set()
+    c._changed()
+    cancel(c)
+
+    async def lost():
+        raise octo.RpcError("Connection lost")
+    c._session_run = lost
+    task = asyncio.ensure_future(c._run())
+    await asyncio.sleep(octo.CANCEL_HOLD + .2)
+    check("the connection lost meanwhile: told as cancelled, not lost",
+          how(c) == [("cancelled", "")] and "cancelled" in said,
+          (how(c), said))
+    c._closing = True
+    task.cancel()
+    # Pushraker stopping within it: the print stays as it is, for the next
+    # start to find out how it ended (nothing is told while it stops)
+    c = begun()
+
+    async def listening():
+        await asyncio.sleep(60.)
+    c._session_run = listening
+    c._task = asyncio.ensure_future(c._run())
+    await asyncio.sleep(0)
+    cancel(c)
+    await c.close()
+    await asyncio.sleep(octo.CANCEL_HOLD + .2)
+    check("Pushraker stopping meanwhile: left for its next start",
+          c.job is not None and c._held is None, how(c))
 
 
 async def main():
