@@ -10755,6 +10755,84 @@ async def test_job_moments():
           fmt(today, ""))
 
 
+async def test_history_table():
+    """Today's Moonraker (since 2024) keeps its job history in a table:
+    no list of ids, the ids are numbers, a text is read as hexadecimal."""
+    print("Job history: today's Moonraker, a table and no list of ids")
+    reset_world()
+    server, c = make({}, {})
+    now = time.time()
+    jobs = {n: {"filename": "old.gcode", "status": "completed",
+                "start_time": now - 9000 + n, "end_time": now - 8000 + n}
+            for n in range(1, 16)}
+    jobs[16] = {"filename": "part.gcode", "status": "cancelled",
+                "start_time": now - 700, "end_time": now - 600}
+    jobs[17] = {"filename": "part.gcode", "status": "completed",
+                "start_time": now - 500, "end_time": now - 120}
+
+    class Cursor:
+        def __init__(self, rows):
+            self.rows = rows
+
+        async def fetchone(self):
+            return self.rows[0] if self.rows else None
+
+        async def fetchall(self):
+            return list(self.rows)
+
+    class Table:
+        async def execute(self, sql, params=()):
+            n = int(params[0]) if params else 1
+            return Cursor([(i,) for i in sorted(jobs, reverse=True)[:n]])
+
+    class HistNow:
+        history_table = Table()
+        current_job_id = None
+
+        async def get_job(self, job_id):
+            if isinstance(job_id, str):
+                job_id = int(job_id, 16)
+            return dict(jobs[job_id]) if job_id in jobs else None
+    server.extra_components = {"history": HistNow()}
+    try:
+        check("the file of the last job", await c._last_job_file()
+              == "part.gcode", await c._last_job_file())
+        job = await c._history_end("", "part.gcode")
+        check("a print's end without its id: the newest of that file "
+              "(job 17 isn't read as 0x17)",
+              job and job["status"] == "completed", job)
+        job = await c._history_end("", "part.gcode", second=True)
+        check("...and the one before it",
+              job and job["status"] == "cancelled", job)
+        check("...by its id as before",
+              (await c._history_end("000010", "part.gcode") or {}).get(
+                  "status") == "cancelled")
+        check("the newest job's id isn't known before it is read",
+              c._history_id(True) == "", c._history_id(True))
+        await c._history_look()
+        check("...and is once read, as get_job takes it",
+              c._history_id(True) == "000011", c._history_id(True))
+        check("...never for a print in progress", c._history_id() == "")
+        HistNow.current_job_id = 18
+        check("a job in progress: its own id", c._history_id() == "000012"
+              and c._history_id(True) == "000012", c._history_id(True))
+        HistNow.current_job_id = None
+        check("...which stays the newest once it is over",
+              c._history_id(True) == "000012", c._history_id(True))
+        told = []
+
+        async def unseen(ps_, ago):
+            told.append(ago)
+        c._report_unseen = unseen
+        await c._report_unseen_end({"state": "complete",
+                                    "filename": "part.gcode"})
+        check("a print that ended unseen: how long ago, from the table",
+              len(told) == 1 and told[0] is not None
+              and 100 < told[0] < 140, told)
+    finally:
+        server.extra_components = {}
+
+
 async def test_camera_pictures():
     """A camera's picture: a snapshot, the first frame of an MJPEG stream,
     or a PNG converted; something else says what it was."""
@@ -11559,7 +11637,7 @@ async def run_component_tests():
               test_discord_status_card, test_email_card,
               test_email_threads, test_filament_measured, test_filament_alerts,
               test_faults_over_a_job, test_spool_switch, test_ace, test_bmcu_errors, test_file_pauses, test_hook_mid_print, test_pause_reason, test_upcoming_pause, test_prep_time, test_error_index_default, test_mainsail_link, test_file_mode, test_generic_printer, test_status_report, test_time_left, test_calibration, test_gotify, test_image_names, test_fault_emoji, test_fault_texts_per_printer, test_send_gap, test_macro_notify, test_render_thread, test_job_moments, test_current_extruder, test_two_destinations, test_send_reasons_apart, test_macro_topic, test_template_limits, test_now_values, test_queue_line, test_chamber, test_filament_change, test_low_at_job_start, test_backup_order, test_console, test_afc,
-              test_driver_hot, test_dryer, test_printer_on, test_bed_cooled, test_pushraker_values, test_incoming_webhooks,
+              test_driver_hot, test_dryer, test_printer_on, test_bed_cooled, test_history_table, test_pushraker_values, test_incoming_webhooks,
               test_print_by_object,
               test_no_secrets_in_logs, test_config_lines, test_old_names, test_preprint, test_preprint_generic, test_preprint_ahead,
               test_two_fixes, test_more_notifications, test_template_variants, test_templates_sending, test_custom_notifications, test_custom_events, test_camera_pictures,
