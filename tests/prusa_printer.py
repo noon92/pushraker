@@ -243,7 +243,14 @@ class Replay:
                 if step == 8:
                     link.boot += 1
                     link.clock = link.oldest = 1
-                await self.ahead(link, i, when, done)
+                # (what it says first, before it answers again)
+                for n in range(i + 1, len(self.lines)):
+                    t, source, k, d = self.lines[n]
+                    if source == self.source and k == "answer" and \
+                            d["path"] == STATUS:
+                        await self.ahead(link, n, t, done)
+                        self.take(link, k, d)
+                        break
                 await link.start()
             elif kind in ("answer", "change"):
                 if data["path"] == STATUS and not quiet:
@@ -257,13 +264,22 @@ class Replay:
         await asyncio.sleep(1.)
 
     async def ahead(self, link, i, when, done):
-        """The job's answers that the kit asked for just after this."""
+        """The job's answers that the kit asked for just after this: the
+        first of each, and none from after the printer's next state (a
+        print cancelled within JOB_LATE isn't "Cancelling" as it begins)."""
+        had = set()
         for n in range(i + 1, len(self.lines)):
             t, source, kind, data = self.lines[n]
             if t - when > self.JOB_LATE:
                 break
-            if source == self.source and kind in ("answer", "change") and \
-                    data["path"] in (JOB, OLD, INFO, VERSION) and \
-                    n not in done:
+            if source != self.source or kind not in ("answer", "change"):
+                continue
+            if data["path"] == STATUS:
+                if "state" in ((data.get("body") or {}).get("printer")
+                               or {}):
+                    break
+            elif data["path"] in (JOB, OLD, INFO, VERSION) and \
+                    data["path"] not in had and n not in done:
+                had.add(data["path"])
                 done.add(n)
                 self.take(link, kind, data)
