@@ -35,8 +35,20 @@ LOADED = 11             # a slot's `state`: spool, known, still
 def _int(v: Any, base: int = 10) -> Optional[int]:
     try:
         return int(v, base) if isinstance(v, str) else int(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
+
+
+def _dicts(v: Any) -> List[Dict[str, Any]]:
+    """The entries of a list the printer sent that are what they should
+    be."""
+    return [x for x in v if isinstance(x, dict)] \
+        if isinstance(v, list) else []
+
+
+def _units(b: Dict[str, Any]) -> List[Dict[str, Any]]:
+    ams = b.get("ams")
+    return _dicts(ams.get("ams")) if isinstance(ams, dict) else []
 
 
 def spool_there(state: Any) -> bool:
@@ -145,7 +157,7 @@ def slot_now(b: Dict[str, Any], nozzle: Optional[int] = None,
             if there and unit not in HOLDERS and now in (
                     slot, unit if 128 <= unit <= 135 else unit * 4 + slot):
                 return unit, slot
-            units = [_int(u.get("id")) for u in ams.get("ams") or []]
+            units = [_int(u.get("id")) for u in _units(b)]
             if len(units) != 1 or units[0] is None or \
                     not 0 <= now < 4 or units[0] >= 128:
                 return None
@@ -230,7 +242,7 @@ def humidity(b: Dict[str, Any], lite: bool) -> List[Dict[str, Any]]:
     ("": not said), "drying"}. lite: a printer whose AMS is the Lite
     unless `info` says otherwise (an A1's)."""
     out: List[Dict[str, Any]] = []
-    for u in (b.get("ams") or {}).get("ams") or []:
+    for u in _units(b):
         uid = _int(u.get("id"))
         if uid is None:
             continue
@@ -263,7 +275,7 @@ def dryers(b: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     """Every AMS that dries: {its object: {"minutes" left (0: it isn't
     drying), "temperature", "humidity" (None: not said)}}."""
     out: Dict[str, Dict[str, Any]] = {}
-    for u in (b.get("ams") or {}).get("ams") or []:
+    for u in _units(b):
         uid = _int(u.get("id"))
         if uid not in DRYERS:
             continue
@@ -298,19 +310,18 @@ def rows(b: Dict[str, Any], nozzles: int, printing: bool
     """Every AMS slot with filament in it, as Printer.own_spools gives
     them. printing: past the start, so that the slot in use is this
     print's."""
-    ams = b.get("ams") or {}
     slots = [tuple(x) if x else None for x in b.get("job_slots") or []]
     now, on = in_use(b), measuring(b)
     refill = refilling(b)
     out: List[Dict[str, Any]] = []
     same: Dict[int, Tuple[Any, ...]] = {}
-    for u in ams.get("ams") or []:
+    for u in _units(b):
         uid = _int(u.get("id"))
         if uid is None:
             continue
         info = _int(str(u.get("info") or ""), 16) or 0
         nozzle = _nozzle(u, nozzles)
-        for t in u.get("tray") or []:
+        for t in _dicts(u.get("tray")):
             tid = _int(t.get("id"))
             if tid is None or not t.get("tray_type"):
                 continue
