@@ -714,8 +714,8 @@ async def run_follow():
 def run_versions():
     print("The macros' version")
     import hashlib
-    check("version 5, known (kept up to date from here on)",
-          macros.macro_version(NEW) == 5 and hashlib.sha256(
+    check("version 6, known (kept up to date from here on)",
+          macros.macro_version(NEW) == 6 and hashlib.sha256(
               macros._body(NEW).encode()).hexdigest() in macros.KNOWN)
     check("the wrappers' file isn't the macros' file: what differs from "
           "printer to printer never makes pushraker.cfg look edited",
