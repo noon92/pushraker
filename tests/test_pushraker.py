@@ -1570,16 +1570,19 @@ async def test_email_threads():
     sent = []
 
     class SMTP:
+        sock = None
+
         def __init__(self, *_a, **_k):
             pass
 
         def __getattr__(self, name):
             def fn(*a, **_k):
-                if name == "sendmail":
-                    sent.append(a[2])
-                    return {}
                 return (250, b"ok")
             return fn
+
+        def sendmail(self, _from, _to, message, *_a, **_k):
+            sent.append(message)
+            return {}
     smtplib.SMTP = SMTP
     smtplib.SMTP_SSL = SMTP
     import apprise
@@ -3710,6 +3713,7 @@ async def test_file_mode():
     # Klipper restarts: its macro variables are back at their defaults
     GCODE.clear()
     await server.handlers["server:klippy_ready"]()
+    await asyncio.sleep(0.05)
     check("the hooks are set again after a Klipper restart",
           any("VARIABLE=complete VALUE=2" in g for g in GCODE), GCODE)
     # With _NTFY_HOOKS_SET in Klipper: one line, only for the values
@@ -5583,9 +5587,9 @@ async def test_review_fixes():
     attached = []
     real_deliver = c._deliver
 
-    async def spy(rid, d, t, msgs, report=None, card=None, hist=None):
+    async def spy(rid, d, t, msgs, *args, **kwargs):
         attached.extend(m[2] for m in msgs)
-        return await real_deliver(rid, d, t, msgs, report, card, hist)
+        return await real_deliver(rid, d, t, msgs, *args, **kwargs)
     c._deliver = spy
 
     async def no_parity(*_a, **_k):
