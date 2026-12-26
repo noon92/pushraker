@@ -2,8 +2,9 @@
 
 # Elegoo Centauri printers
 
-This page explains how to add an Elegoo Centauri Carbon, Centauri,
-Centauri Carbon 2 or Centauri 2 to Pushraker, and what works on it.
+This page explains what works on an Elegoo Centauri Carbon, Centauri,
+Centauri Carbon 2 or Centauri 2, and what to do before you add it to
+Pushraker.
 
 **Support for these printers is experimental.** It was written from
 public descriptions of how the printers talk on a network, and hasn't
@@ -23,60 +24,35 @@ This page is for printers with Elegoo's own firmware. These two go
 another way:
 
 - **A Centauri Carbon with COSMOS,** OpenCentauri's firmware, runs
-  Klipper and Moonraker. Follow
+  Klipper and Moonraker. See
   [Other Klipper printers](other-klipper.md).
 - **The Neptune 4** runs Klipper too, and has
   [a page of its own](elegoo-neptune-4.md).
 
 Elegoo's resin printers (Mars, Saturn, Jupiter) aren't supported.
 
+- [Install](#install)
+- [What works](#what-works) and [what doesn't](#what-doesnt-work)
+- [Light for pictures](#light-for-pictures)
+- [Good to know](#good-to-know)
+- [Send us a diagnostics file](#send-us-a-diagnostics-file)
+
 ## Install
 
-Nothing is installed on the printer. Pushraker runs standalone, on
-another computer on the same network as the printer. First
-[install Pushraker standalone](../install-standalone.md), with Docker
-or pip.
+Pushraker runs on another computer on the same network as the printer, and
+nothing is installed on the printer.
 
-**Centauri Carbon 2 and Centauri 2 only:** on the printer's screen, open
-the network settings and turn on **LAN Only** mode. The printer doesn't
-let other programs read it without that mode. While LAN Only mode is on,
-the printer doesn't use Elegoo's cloud. Write down the **access code**
-shown there. If the printer has no access code, set one.
+1. [Install Pushraker on another computer](../install-standalone.md).
+2. **Centauri Carbon 2 and Centauri 2 only:** on the printer's screen, open
+   the network settings and turn on **LAN Only** mode. The printer doesn't
+   let other programs read it without that mode. While LAN Only mode is on,
+   the printer doesn't use Elegoo's cloud. Write down the **access code**
+   shown there. If the printer has no access code, set one.
+3. [Add the printer to Pushraker](../manage-printers.md#adding-a-printer). On a
+   Centauri Carbon 2 or Centauri 2, enter the **Access code**. The other two
+   have none.
 
-Then add the printer, under **Add a printer** on Pushraker's
-**Printers** tab:
-
-1. Press **Scan** and choose the printer under **Found printers…**. If
-   it isn't found, choose **Manually enter IP address**, type the
-   printer's IP address and press **Test**.
-2. On a Centauri Carbon 2 or Centauri 2, enter the **Access code**. The
-   other two have none.
-3. Press **Add printer**, then **Save & Apply**.
-
-Next, [set up Pushraker](../guide.md).
-
-## Light for pictures
-
-Pushraker can turn on the printer's light while the camera takes a picture
-for a notification, and then turn it off again. To use this, set **Turn on
-light for pictures**, on the printer's **General** tab, to **Yes**. It is
-set to **No** until you change it. The guide says more about
-[Turn on light for pictures](../guide.md#turn-on-light-for-pictures).
-
-This is experimental: it hasn't been tested on an Elegoo Centauri printer
-yet. The command comes from other people's programs that use it on a
-Centauri Carbon and a Centauri Carbon 2. On a Centauri Carbon, a command that
-the printer's firmware doesn't know can stop the printer's program, and the
-print with it. Nobody has reported that for this command. To be safe,
-Pushraker first uses the light of a Centauri Carbon while the printer is idle,
-for example for the picture of a completed print. Once the printer has
-answered that it switched the light, Pushraker also uses it during prints.
-After an update of the printer's firmware, this starts again.
-
-A Centauri Carbon with firmware 1.1.29 refuses to switch its light while it
-prints. Pictures are then taken without the light.
-
-A printer that doesn't report a light doesn't show the setting.
+Next, [get your first notification](../guide.md#setup).
 
 ## What works
 
@@ -107,6 +83,29 @@ A printer that doesn't report a light doesn't show the setting.
   notifications from G-code (use an
   [incoming webhook](../incoming.md#incoming-webhooks) instead), and
   HelixScreen.
+
+## Light for pictures
+
+Pushraker can turn on the printer's light while the camera takes a picture
+for a notification, and then turn it off again. To use this, set **Turn on
+light for pictures**, on the printer's **General** tab, to **Yes**. It is
+set to **No** until you change it. See also
+[Turn on light for pictures](../printer-settings.md#turn-on-light-for-pictures).
+
+This is experimental: it hasn't been tested on an Elegoo Centauri printer
+yet. The command comes from other people's programs that use it on a
+Centauri Carbon and a Centauri Carbon 2. On a Centauri Carbon, a command that
+the printer's firmware doesn't know can stop the printer's program, and the
+print with it. Nobody has reported that for this command. To be safe,
+Pushraker first uses the light of a Centauri Carbon while the printer is idle,
+for example for the picture of a completed print. Once the printer has
+answered that it switched the light, Pushraker also uses it during prints.
+After an update of the printer's firmware, this starts again.
+
+A Centauri Carbon with firmware 1.1.29 refuses to switch its light while it
+prints. Pictures are then taken without the light.
+
+A printer that doesn't report a light doesn't show the setting.
 
 ## Good to know
 
