@@ -8512,10 +8512,13 @@ window.Restore = {
                 service_mention: v('nt-sv-mention').replace(/^@/, '')
             });
         } else if (k === 'email') {
+            // (a browser's box for addresses takes the spaces out of "a, b",
+            // as earlier versions stored it: not a change)
+            const to = v('nt-email-to'), was = d.email_to || '';
             Object.assign(d, {
                 email_host: v('nt-email-host'), email_port: /^\d+$/.test(v('nt-email-port')) ? Number(v('nt-email-port')) : 0,
                 email_security: el('nt-email-security').value, email_username: v('nt-email-username'),
-                email_from: v('nt-email-from'), email_to: v('nt-email-to')
+                email_from: v('nt-email-from'), email_to: to === was.replace(/\s*,\s*/g, ',') ? was : to
             });
         }
         d._typed = {
