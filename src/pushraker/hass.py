@@ -92,6 +92,9 @@ class Link:
         self.watches: List["Watch"] = []
         self.conf: Tuple[str, str, str, str] = ("", "", "", "")
         self.mod: Any = None
+        # Turned off: what it was connected with (to take the printers
+        # away, should it be uninstalled next)
+        self._off: Optional[Tuple[Any, Tuple[str, str, str, str]]] = None
         self.client: Any = None
         self.trouble: Any = None        # why there is no connection
         self.fails = 0
@@ -191,6 +194,14 @@ class Link:
                 reg.secret(ID, "password"), str(o.get("certificate") or ""))
         async with self._guard():
             mod, there, conf = await lowprio.run(read)
+            if mod is None and not there and self._off is not None:
+                # Turned off, and now uninstalled: off the broker it was
+                # on (they stayed in Home Assistant for good)
+                self.mod, self.conf = self._off
+            if mod is not None or not there:
+                self._off = None
+            elif self.mod is not None and self.conf[0]:
+                self._off = (self.mod, self.conf)
             if (mod, conf) == (self.mod, self.conf):
                 return
             if self.conf[0] and (conf[0] != self.conf[0] if mod is not None
