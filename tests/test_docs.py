@@ -22,8 +22,8 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, HERE)
 
-from pushraker import extensions, printers, selfupdate  # noqa: E402
-from pushraker import settings, webpage  # noqa: E402
+from pushraker import extensions, mute, printers  # noqa: E402
+from pushraker import selfupdate, settings, webpage  # noqa: E402
 
 _passes = 0
 _failures = 0
@@ -326,6 +326,25 @@ def run_printer_lists_tests(found):
           and "`pushraker-`" in guide)
 
 
+def run_mute_tests():
+    print("Docs: what a muted print still sends")
+    # Each fault as the guide's sentence has it
+    said = {"error": "errors", "warning": "warnings", "shutdown": "shutdowns",
+            "power_loss": "**Power loss recovery**",
+            "print_failure": "**Possible print failure**",
+            "driver_hot": "hot stepper driver", "chamber_fault": "chamber",
+            "dryer_fault": "dryer heating fault",
+            "reconnected": "lost connection"}
+    passes = {r[0] for r in settings.ROWS
+              if r[6] == "fault" or r[0] in mute.PASS_ROWS}
+    text = between(read("docs", "guide.md"), "Faults still arrive:",
+                   "own notifications (its errors")
+    missing = sorted(r for r in passes
+                     if r not in said or said[r] not in text)
+    check("every fault that passes is in Mute this print's list", not missing,
+          missing)
+
+
 if __name__ == "__main__":
     run_pages_tests()
     run_facts_tests()
@@ -333,5 +352,6 @@ if __name__ == "__main__":
     FOUND = harnesses()
     run_names_tests(FOUND)
     run_printer_lists_tests(FOUND)
+    run_mute_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

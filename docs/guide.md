@@ -214,8 +214,9 @@ without turning any notification off.
 ### Mute this print
 
 **Mute this print** stops the notifications about the print that is
-running. Faults still arrive: errors, warnings, shutdowns, a hot stepper
-driver, a chamber or dryer heating fault, and a lost connection.
+running. Faults still arrive: errors, warnings, shutdowns, **Power loss
+recovery**, **Possible print failure**, a hot stepper driver, a chamber
+or dryer heating fault, and a lost connection.
 Pushraker's own notifications (its errors and updates) and notifications
 from an [incoming webhook](incoming.md#incoming-webhooks) also still
 arrive. The print's own end (Print complete or Print cancelled, and Bed
