@@ -27,7 +27,7 @@ import test_pushraker as tp  # noqa: E402
 import test_security as sec  # noqa: E402
 
 pn = tp.pn
-from pushraker import compat, door, i18n  # noqa: E402
+from pushraker import compat, door  # noqa: E402
 Request, Tornado, MoonRequest = tp.WebRequest, sec.Tornado, sec.MoonRequest
 refused = sec.refused
 _passes = _failures = 0
