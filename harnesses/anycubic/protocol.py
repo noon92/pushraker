@@ -53,6 +53,9 @@ ACE_MODELS = {"40001": "ACE Pro", "40002": "ACE 2 Pro"}
 # word of a busy printer's print is one of its preparation steps
 PRINTING = ("printing", "resumed")
 PAUSED = ("paused", "pause")
+# The file is on its way to the printer: "progress" counts the file, 0 to
+# 100, before the print's own begins at 0 (lan, a print sent by the slicer)
+FETCHING = ("downloading",)
 # On the way to a state: nothing has changed yet
 BETWEEN = ("pausing", "resuming", "stopping", "updated", "init")
 # (the firmware writes "stoped")
