@@ -18502,6 +18502,11 @@ class PushNotifications:
             self._report_next = (pd // every + 1) * every
             self._report_keep(self._report_next, self._print_id())
             return
+        if self._report_next > pd + every:
+            # (the interval was made shorter during the print: no later
+            # than one of the new ones from now)
+            self._report_next = pd + every
+            self._report_keep(self._report_next, self._print_id())
         if pd < self._report_next or pct >= 100.:
             return
         self._report_next = pd + every
