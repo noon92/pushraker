@@ -677,6 +677,10 @@ class ConfigFolder:
     async def call(self, method, params=None):
         if method == "printer.objects.list":
             return {"objects": []}
+        if method == "server.files.move":
+            self.files[params["dest"].rsplit("/", 1)[1]] = self.files.pop(
+                params["source"].rsplit("/", 1)[1])
+            return {}
         return {"status": {"print_stats": {"state": "standby"}}}
 
 
