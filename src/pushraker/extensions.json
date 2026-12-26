@@ -614,11 +614,11 @@
     "__init__.py": "d0c7073e9b20d8d92e30f64a4217fb3cd92e6e50d121aa4bc424d993168c14d0",
     "base.py": "61ede3e255355a05e9b6dd779d6dc85db97eb8bd24bebb996abdaa8cdaa832b5",
     "diagnostics.py": "7b8ba32d095c35f5d24bdad2d2bd64ec5634fb38aa55128c4595bb3735306364",
-    "harness.json": "3e014e6d6dd89ec4614f447650c7942a223ac1ea4d149e8c7fcd216090006a12",
+    "harness.json": "62361106c6b4af35bf8c04c906866edb87c7b7c692682d111eb0b42dce913fb3",
     "lines.py": "34e61c0e9f1b3bb564130ecb560e196061704091d640fcacd8a297e6d10eaf16",
     "locales/tlh.po": "70822c386b5f7c75aaab0ba0f6cc51cd3915c4bdba44a527aec334cdfee21f17",
     "moonraker.py": "912940248b9d0b7bdfe5c35c6ce16da598013e4d92257c848e9e428d8aa802ea",
-    "octoprint.py": "9a00b88b14434da5a37299c45241f56d4ae095f048a6b9c8c9cf649a8a38e3aa",
+    "octoprint.py": "51cb94bb364e877b221249357eae0bc6fb41a4af380d363d537a55017b5d0ff9",
     "printer.py": "0b41ce18bd902c49ada669963586bf7192f3606de4c387cecd231b1700a5241a",
     "words.py": "f91b7cd860b776964a27fd6c8e9edde298da5ca0eba7a312a2f900bb95b5a399"
    },
@@ -626,13 +626,13 @@
    "kind": "harness",
    "name": "Marlin",
    "rows": [],
-   "size": 123626,
+   "size": 124017,
    "translations": {
     "tlh": {
      "marlin.manifest.description": "Marlin lo'bogh chenmoHwI'mey, OctoPrint lo'taHvIS: rarwI', Marlin harnessmey lo'bogh."
     }
    },
-   "version": "1.0.3"
+   "version": "1.0.4"
   },
   {
    "connector": "marlin",
