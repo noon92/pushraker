@@ -1,0 +1,19 @@
+{
+  "id": "prusa_xl",
+  "name": "Prusa XL",
+  "version": "1.0.0",
+  "maker": "Prusa",
+  "models": [],
+  "description": "Prusa's XL, over PrusaLink: prints, time left, pauses, when the printer needs attention, temperatures. Experimental: not yet tested on one.",
+  "match": {
+    "objects_any": [
+      "prusa_model xl",
+      "prusa_model xl_plus"
+    ]
+  },
+  "connector": "prusa",
+  "experimental": [
+    "Prusa XL",
+    "Prusa XL+"
+  ]
+}

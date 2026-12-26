@@ -677,6 +677,11 @@ msgctxt "stock.js1.upcoming"
 msgid "{count} layers before each pause planned in the print job"
 msgstr ""
 
+#. Stock notifications: when the notification about a coming pause is sent, on a printer that says how long it is until then.
+msgctxt "stock.js1.upcoming.time"
+msgid "5 minutes before each pause or filament change planned in the print job"
+msgstr ""
+
 #. Stock notifications, Progress: spoken by screen readers for a tick box: this percentage of the print sends a notification. {percent}: 25, 50 or 75.
 msgctxt "stock.js1.progress.mark"
 msgid "Mark {percent}"
@@ -3434,6 +3439,36 @@ msgctxt "gen.mainsail.hidden"
 msgid "Hidden"
 msgstr ""
 
+#. A printer's General tab: label of a list (Yes, No). Shown when a camera is flipped or rotated in Fluidd, Mainsail or OctoPrint: whether pictures in notifications are too.
+msgctxt "gen.turn"
+msgid "Flip or rotate pictures"
+msgstr ""
+
+#. The tooltip of the ? beside "Flip or rotate pictures". Fluidd, Mainsail and OctoPrint are names.
+msgctxt "gen.turn.tip"
+msgid "As the camera is set in Fluidd, Mainsail or OctoPrint. No if pictures were already the right way up."
+msgstr ""
+
+#. Read out by screen readers: the round ? button beside "Flip or rotate pictures".
+msgctxt "gen.turn.about"
+msgid "About"
+msgstr ""
+
+#. A printer's General tab, "Flip or rotate pictures": a choice, only where cameras differ: Pushraker decides for each camera.
+msgctxt "gen.turn.auto"
+msgid "Automatic"
+msgstr ""
+
+#. A printer's General tab, "Flip or rotate pictures": a choice.
+msgctxt "gen.turn.yes"
+msgid "Yes"
+msgstr ""
+
+#. A printer's General tab, "Flip or rotate pictures": a choice.
+msgctxt "gen.turn.no"
+msgid "No"
+msgstr ""
+
 #. A printer's General tab: label of a list (Yes, No): the printer's light on while its camera takes a picture for a notification.
 msgctxt "gen.light"
 msgid "Turn on light for pictures"
@@ -4234,6 +4269,11 @@ msgstr ""
 #. A printer's General tab, the list of harnesses: none, only the connection to a printer that runs Marlin.
 msgctxt "gen.js2.harness.none.marlin"
 msgid "None: generic Marlin connector"
+msgstr ""
+
+#. A printer's General tab, the list of harnesses: none, only the connection to a Prusa printer.
+msgctxt "gen.js2.harness.none.prusa"
+msgid "None: generic Prusa connector"
 msgstr ""
 
 #. A printer's General tab, the list of harnesses: none, only the connection to a Klipper printer. Moonraker and Klipper are the printer's software.
@@ -6494,6 +6534,21 @@ msgctxt "backup.in.okey.note"
 msgid "In OctoPrint: Settings › Application Keys. It isn't in a backup."
 msgstr ""
 
+#. Restore a backup, a Prusa printer that is added again: the label of a text box. PrusaLink is the web server in the printer.
+msgctxt "backup.in.prusa"
+msgid "PrusaLink password"
+msgstr ""
+
+#. The same text box, spoken by screen readers. {printer}: the printer's name.
+msgctxt "backup.in.prusa.box"
+msgid "{printer}: PrusaLink password"
+msgstr ""
+
+#. Under that text box. Settings, Network and PrusaLink are the names of menus on the printer's screen.
+msgctxt "backup.in.prusa.note"
+msgid "On the printer's screen: Settings › Network › PrusaLink. It isn't in a backup."
+msgstr ""
+
 #. The box "Restore this backup?": in red above the buttons. A ⚠️ comes before it.
 msgctxt "backup.in.warning"
 msgid "Restoring this backup will replace existing settings. Tokens, passwords and webhook URLs stay as they are."
@@ -8066,14 +8121,34 @@ msgctxt "home.add.octoprint.key.tip"
 msgid "In OctoPrint, open Settings › Application Keys, enter pushraker and press Generate."
 msgstr ""
 
+#. Add a printer (standalone), a Prusa printer: the label of a text box. PrusaLink is the web server in the printer.
+msgctxt "home.add.prusa.password"
+msgid "PrusaLink password"
+msgstr ""
+
+#. Add a printer (standalone), a Prusa printer: the ? of that text box. Settings, Network, PrusaLink and Password are what the printer's screen says, in English.
+msgctxt "home.add.prusa.password.tip"
+msgid "On the printer's screen, open Settings › Network › PrusaLink. PrusaLink has to be enabled there; its password is under Password. Pushraker only reads: it never sends the printer a command."
+msgstr ""
+
 #. Add a printer (standalone), a printer that runs Marlin: after Test connection.
 msgctxt "home.add.octoprint.ok"
 msgid "OctoPrint accepts the API key"
 msgstr ""
 
+#. Add a printer (standalone), a Prusa printer: after Test connection.
+msgctxt "home.add.prusa.ok"
+msgid "The printer accepts the password"
+msgstr ""
+
 #. Add a printer (standalone), a printer that runs Marlin: red text when Add printer is pressed without it.
 msgctxt "home.add.need.octoprint.key"
 msgid "Enter OctoPrint's API key"
+msgstr ""
+
+#. Add a printer (standalone), a Prusa printer: red text when Add printer is pressed without it.
+msgctxt "home.add.need.prusa.password"
+msgid "Enter the PrusaLink password"
 msgstr ""
 
 #. Standalone, Pushraker › Printers tab: a button: checks that a printer answers at the address.
@@ -9233,6 +9308,11 @@ msgctxt "home.printers.marlin"
 msgid "Marlin printer"
 msgstr ""
 
+#. Standalone, Pushraker › Printers tab: under a printer's name, when its model isn't known. Prusa is a maker.
+msgctxt "home.printers.prusa"
+msgid "Prusa printer"
+msgstr ""
+
 #. Standalone, Pushraker › Printers tab: under a printer's name, when its model isn't known. Klipper is a printer firmware.
 msgctxt "home.printers.klipper"
 msgid "Klipper printer"
@@ -9401,6 +9481,11 @@ msgctxt "home.add.harness.none.marlin"
 msgid "None: generic Marlin connector"
 msgstr ""
 
+#. Add a printer (standalone), the last choices of the list of harnesses: none, only the connection to a Prusa printer.
+msgctxt "home.add.harness.none.prusa"
+msgid "None: generic Prusa connector"
+msgstr ""
+
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address. {model} is the printer's model. Keep <b> and </b>.
 msgctxt "home.add.detected"
 msgid "Detected: <b>{model}</b>"
@@ -9419,6 +9504,11 @@ msgstr ""
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address.
 msgctxt "home.add.detected.anycubic"
 msgid "Found an Anycubic printer; model not recognised"
+msgstr ""
+
+#. Add a printer (standalone): what answers at the address. Its model is only known with its password, and with newer firmware.
+msgctxt "home.add.detected.prusa"
+msgid "Found a Prusa printer"
 msgstr ""
 
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address. Klipper is a printer firmware.
@@ -11670,6 +11760,18 @@ msgid_plural "{n} layers"
 msgstr[0] ""
 msgstr[1] ""
 
+#. Default text of the notification "Upcoming pause": its title on a printer that says how long it is until then. {name} is the printer's name, {minutes} the text after this one.
+msgctxt "srv.tpl.upcoming_pause.title_time"
+msgid "🔜 {name} pause in {minutes}"
+msgstr ""
+
+#. Default text of the notification "Upcoming pause": {minutes} in the title "pause in {minutes}".
+msgctxt "srv.tpl.upcoming_pause.title_minutes"
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] ""
+msgstr[1] ""
+
 #. Default text of the notification "Upcoming pause": an excluded object is one left out during the print.
 msgctxt "srv.tpl.upcoming_pause.skipped_at"
 msgid "The pause at layer {layer} didn't happen: the printer can't pause while the nozzle is inside an excluded object."
@@ -11684,6 +11786,18 @@ msgstr ""
 msgctxt "srv.tpl.upcoming_pause.goes_on"
 msgid "Print continuing."
 msgstr ""
+
+#. Default text of the notification "Upcoming pause", on a printer that says how long it is until then. {minutes} is the text "5 minutes".
+msgctxt "srv.tpl.upcoming_pause.coming_time"
+msgid "Upcoming pause or filament change in about {minutes}."
+msgstr ""
+
+#. Default text of the notification "Upcoming pause": {minutes} in "in about {minutes}".
+msgctxt "srv.tpl.upcoming_pause.minutes"
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] ""
+msgstr[1] ""
 
 #. Default text of the notification "Upcoming pause": {layers} is the text "3 layers".
 msgctxt "srv.tpl.upcoming_pause.coming_of"
@@ -12126,6 +12240,21 @@ msgstr ""
 #. Standalone, Add a printer or Restore a backup, red text. Marlin is a printer's firmware, OctoPrint a program.
 msgctxt "srv.host.add.octoprint.only"
 msgid "Printers that run Marlin are only reached through OctoPrint"
+msgstr ""
+
+#. Standalone, Add a printer, red text: the printer refused the password of PrusaLink, its web server.
+msgctxt "srv.host.add.prusa.password"
+msgid "The printer doesn't accept this password"
+msgstr ""
+
+#. Standalone, Add a printer, red text: a Prusa printer's PrusaLink, its web server.
+msgctxt "srv.host.add.prusa.none"
+msgid "PrusaLink doesn't answer at this address"
+msgstr ""
+
+#. Standalone, Add a printer, red text: a Prusa printer without its password.
+msgctxt "srv.host.add.prusa.need"
+msgid "Enter the PrusaLink password"
 msgstr ""
 
 #. Standalone, a line of the console while a printer is added: the user chose no harness (the part of Pushraker that knows a printer model).
@@ -12828,6 +12957,11 @@ msgstr ""
 #. Shown when settings can't be saved (settings pages): a camera's name with characters it can't have.
 msgctxt "srv.set.camera"
 msgid "Invalid camera"
+msgstr ""
+
+#. Shown when settings can't be saved (settings pages): the setting "Flip or rotate pictures"; auto, yes and no are its values, keep them.
+msgctxt "srv.set.turn"
+msgid "Flip or rotate pictures: auto, yes or no"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages): the setting for what Pushraker writes in the printer's console; all, failures and none are its values, keep them.
@@ -14568,6 +14702,11 @@ msgstr ""
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
 msgctxt "srv.ext.harness_marlin"
 msgid "No harness: the generic Marlin connector"
+msgstr ""
+
+#. The console, a printer that is added: no harness, only the connection to a Prusa printer.
+msgctxt "srv.ext.harness_prusa"
+msgid "No harness: the generic Prusa connector"
 msgstr ""
 
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
@@ -17405,6 +17544,31 @@ msgctxt "srv.set.mute_codes.many"
 msgid "Mute error codes: at most {max} codes"
 msgstr ""
 
+#. Shown when settings can't be saved (settings pages): a printer's General tab, "Print cost": the box "Currency".
+msgctxt "srv.set.cost.currency"
+msgid "Currency: a sign or up to 8 letters, without spaces"
+msgstr ""
+
+#. Shown when settings can't be saved (settings pages): a printer's General tab, "Print cost": a line of "Filament price per kg". {entry}: what was typed there.
+msgctxt "srv.set.cost.price"
+msgid "Filament price per kg: “{entry}” needs a material, once in the list, and a price"
+msgstr ""
+
+#. Shown when settings can't be saved (settings pages): a printer's General tab, "Print cost": too many lines in "Filament price per kg". {most}: a number.
+msgctxt "srv.set.cost.many"
+msgid "Filament price per kg: at most {most} materials"
+msgstr ""
+
+#. Shown when settings can't be saved (settings pages): a printer's General tab, "Print cost": the box "Average power (W)".
+msgctxt "srv.set.cost.watts"
+msgid "Average power must be a number of watts"
+msgstr ""
+
+#. Shown when settings can't be saved (settings pages): a printer's General tab, "Print cost": the box "Electricity price per kWh".
+msgctxt "srv.set.cost.kwh"
+msgid "Electricity price per kWh must be a number"
+msgstr ""
+
 #. Answer to a program that asked to mute the running print when the printer isn't printing.
 msgctxt "srv.mute.none"
 msgid "No print is running"
@@ -17493,6 +17657,96 @@ msgstr ""
 #. A printer's General tab, "Mute error codes": the example in the empty box. {code}: an error code of this printer.
 msgctxt "gen.js1.mute_codes.eg"
 msgid "e.g. {code}"
+msgstr ""
+
+#. A printer's General tab: heading of the settings for what a print costs.
+msgctxt "gen.cost"
+msgid "Print cost"
+msgstr ""
+
+#. A printer's General tab, "Print cost": the explanation that opens from its ? button. Spoolman is a program's name.
+msgctxt "gen.cost.tip"
+msgid "For the value event.cost in your own notification texts. The price comes from Spoolman; without one there, from the list here; without one there either, from the file (your slicer's filament settings)."
+msgstr ""
+
+#. A printer's General tab: what a screen reader says for the ? button beside "Print cost".
+msgctxt "gen.cost.about"
+msgid "About Print cost"
+msgstr ""
+
+#. A printer's General tab, "Print cost": a small link to the guide.
+msgctxt "gen.cost.guide"
+msgid "Guide"
+msgstr ""
+
+#. A printer's General tab, "Print cost": a button that opens the boxes for prices.
+msgctxt "gen.cost.open"
+msgid "Enter prices"
+msgstr ""
+
+#. A printer's General tab, "Print cost": label of a small box for a currency's sign or letters (€, USD).
+msgctxt "gen.cost.currency"
+msgid "Currency"
+msgstr ""
+
+#. A printer's General tab, "Print cost": label of a list: a material and its price on each line.
+msgctxt "gen.cost.prices"
+msgid "Filament price per kg"
+msgstr ""
+
+#. A printer's General tab, "Print cost": the explanation that opens from the ? button of "Filament price per kg".
+msgctxt "gen.cost.prices.tip"
+msgid "Used for filament with no price in Spoolman, before the price in the file. Write the material as your slicer does, e.g. PLA or PETG-CF."
+msgstr ""
+
+#. A printer's General tab, "Print cost": what a screen reader says for the ? button beside "Filament price per kg".
+msgctxt "gen.cost.prices.about"
+msgid "About Filament price per kg"
+msgstr ""
+
+#. A printer's General tab, "Print cost": a button that adds a line to the list of prices.
+msgctxt "gen.cost.add"
+msgid "+ Add material"
+msgstr ""
+
+#. A printer's General tab, "Print cost": what a screen reader says for a box with a material's name (PLA).
+msgctxt "gen.cost.material"
+msgid "Material"
+msgstr ""
+
+#. A printer's General tab, "Print cost": what a screen reader says for a box with a price per kilogram.
+msgctxt "gen.cost.price"
+msgid "Price per kg"
+msgstr ""
+
+#. A printer's General tab, "Print cost": what a screen reader says for the ✕ button that takes a line off the list of prices.
+msgctxt "gen.cost.remove"
+msgid "Remove material"
+msgstr ""
+
+#. A printer's General tab, "Print cost": the last line of the list of prices: any material that isn't in the list.
+msgctxt "gen.cost.other"
+msgid "Any other"
+msgstr ""
+
+#. A printer's General tab, "Print cost": label of a box for a number of watts.
+msgctxt "gen.cost.watts"
+msgid "Average power (W)"
+msgstr ""
+
+#. A printer's General tab, "Print cost": the explanation that opens from the ? button of "Average power (W)".
+msgctxt "gen.cost.watts.tip"
+msgid "How much electricity the printer uses on average while it prints. A plug with a power meter shows it. Leave empty to count the filament only."
+msgstr ""
+
+#. A printer's General tab, "Print cost": what a screen reader says for the ? button beside "Average power (W)".
+msgctxt "gen.cost.watts.about"
+msgid "About Average power"
+msgstr ""
+
+#. A printer's General tab, "Print cost": label of a box for the price of a kilowatt-hour of electricity.
+msgctxt "gen.cost.kwh"
+msgid "Electricity price per kWh"
 msgstr ""
 
 #. A printer's General tab, while it prints: a line under "Enable notifications", beside the button "Mute this print". {file}: the name of the file being printed.
@@ -18350,6 +18604,41 @@ msgctxt "srv.about.used_each"
 msgid "How many grams the print used of each filament."
 msgstr ""
 
+#. The notification editor: the ? of a value a template can use (event.cost). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.cost"
+msgid "What the print cost: its filament, and electricity when that is set in Print cost. A number. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (job.cost). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.job_cost"
+msgid "What the print cost so far, or in all once it has ended. A number. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.cost_text). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.cost_text"
+msgid "What the print cost, with the currency. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.cost_filament). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.cost_filament"
+msgid "What the filament of the print cost, without electricity. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.cost_electricity). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.cost_power"
+msgid "What the electricity of the print cost. Empty when electricity isn't set up in Print cost."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.cost_currency). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.cost_currency"
+msgid "The currency set in Print cost, else the one chosen in Spoolman. Empty when neither is set."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.filaments[].cost). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.cost_each"
+msgid "What the filament used of this one cost. A number. Empty when its price isn't known."
+msgstr ""
+
 #. The notification editor: the ? of a value a template can use (event.object, event.object.name). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.obj_name"
 msgid "The name of the object this notification is about. Empty when the objects are printed together."
@@ -18518,6 +18807,11 @@ msgstr ""
 #. The notification editor: the ? of a value a template can use (event.layers_before). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.l_before"
 msgid "How many layers ahead of a pause this notification is set to come."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.minutes_left). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.m_left"
+msgid "Minutes remaining until the planned pause or filament change. Only on Prusa printers."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (custom:event.layer, upcoming_pause:event.layer). Words of the template language and values in quotes or after a colon stay in English.
@@ -19838,4 +20132,54 @@ msgstr ""
 #. An error: {file} is a file on the printer, such as printer.cfg, and is incomplete now; {copy} is the file with its text from before. No full stop at the end.
 msgctxt "srv.file.damaged_copy"
 msgid "{file} was only partly written, and the text from before couldn't be put back. Before you restart the printer, copy the text of {copy} into {file}"
+msgstr ""
+
+#. A tick box in a plugin's Settings, shown when the broker's certificate isn't one that this computer knows.
+msgctxt "plug.connect.trust"
+msgid "Trust this certificate"
+msgstr ""
+
+#. The Home Assistant plugin's Settings, beside Connect: the MQTT broker answers.
+msgctxt "srv.hass.connected"
+msgid "Connected"
+msgstr ""
+
+#. The Home Assistant plugin, on the Plugins page: its password isn't stored (after a restore, or for a new broker).
+msgctxt "srv.hass.no_password"
+msgid "Not connected: enter the password."
+msgstr ""
+
+#. The Home Assistant plugin's Settings, beside Connect: the plugin is turned off.
+msgctxt "srv.hass.off"
+msgid "The plugin is disabled."
+msgstr ""
+
+#. The Home Assistant plugin's Settings, beside Connect: a user name was typed and no password.
+msgctxt "srv.hass.type_password"
+msgid "Enter the password."
+msgstr ""
+
+#. In Home Assistant, why the printer needs attention: Pushraker lost the connection to it during a print.
+msgctxt "srv.hass.lost"
+msgid "Connection lost during a print"
+msgstr ""
+
+#. In Home Assistant, why the printer needs attention: Klipper, the printer's software, stopped.
+msgctxt "srv.hass.shutdown"
+msgid "Klipper shutdown"
+msgstr ""
+
+#. In Home Assistant, why the printer needs attention: the print paused where its file asks for it.
+msgctxt "srv.hass.planned"
+msgid "Planned pause"
+msgstr ""
+
+#. In Home Assistant, why the printer needs attention: the print is paused, the reason isn't known.
+msgctxt "srv.hass.paused"
+msgid "Print paused"
+msgstr ""
+
+#. In Home Assistant, why the printer needs attention: the print failed, the reason isn't known.
+msgctxt "srv.hass.failed"
+msgid "Print failed"
 msgstr ""

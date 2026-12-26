@@ -2489,8 +2489,9 @@ NO_PART = {
 GENERAL = {"format", "enabled", "remote_host", "camera", "camera_none",
            "name", "timezone", "browser_timezone", "console",
            "external_gcode", "history_enabled", "mainsail_link", "countdown",
-           "picture_light", "macros_update", "mute_codes", "reminders",
-           "time_left", "dest_channels", "system_channels"}
+           "picture_light", "picture_turn", "macros_update", "mute_codes", "reminders",
+           "time_left", "dest_channels", "system_channels",
+           "cost_currency", "cost_per_kg", "cost_watts", "cost_kwh"}
 NO_RESET = {k: "stays with the destinations it is for"
             for k in st.ASSIGNMENT_KEYS}
 DEST_LEFT_OUT = dict(
@@ -2537,7 +2538,7 @@ def everything_set():
         "complete_objects": "once", "filament_low_percent": 20,
         "filament_low_grams": 77, "filament_unknown": False,
         "external_gcode": False, "history_enabled": False,
-        "picture_light": True, "macros_update": False,
+        "picture_light": True, "picture_turn": "no", "macros_update": False,
         "progress_marks": "25,75", "progress_values": "26,51,76",
         "progress_update": True,
         "time_left": "slicer_first_layer", "mainsail_link": "shown",
@@ -2547,6 +2548,8 @@ def everything_set():
         "dryer_humidity": 22, "mmu_humidity": 23, "update_times": "07:15", "update_days": "mon",
         "update_notify": "always", "update_ignore": "klipper",
         "mute_codes": "0002-0532-0000-0002",
+        "cost_currency": "₪", "cost_per_kg": "PLA=20",
+        "cost_watts": "120", "cost_kwh": "0.64",
         "rows": rows, "templates": tpl, "buttons": bt,
         "dest_channels": {"d1": "mine", "d2": "b@example.com"},
         "system_channels": {"d1": "system", "d2": "c@example.com"},

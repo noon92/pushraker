@@ -92,9 +92,11 @@ applite.install()
 from . import codemirror
 from . import mmu as mmumod
 from . import mute as mutemod
+from . import hass as hassmod
 from . import obico as obicomod
 from . import whichprint
 from . import resources
+from . import turn
 
 try:
     from . import images
@@ -153,6 +155,7 @@ from . import webpage
 from . import thumbs
 from . import within
 from . import gmeta
+from . import cost as costmod
 from . import jobfile
 from . import lights
 from . import preprint
@@ -284,6 +287,9 @@ BLEND_ABOVE = 0.3
 # How fast the print goes, for when its next pause comes: half trusted
 # after this much of it (_pace)
 PACE_TRUST = 600.
+# Upcoming pause where the printer says how long it is until then
+# (_pause_by_time), in seconds
+PAUSE_AHEAD = 300.
 # The preview's sample print job (when none is running): a Benchy, with as
 # many filaments and loaded toolheads as a token asks for
 SAMPLE_FILAMENTS = [
@@ -293,6 +299,11 @@ SAMPLE_FILAMENTS = [
     ("TPU 95A Orange", "TPU", "Generic", "#F98C36", 230, 40),
     ("PLA Matte Grey", "PLA", "Generic", "#808080", 215, 55),
 ]
+# ...what its filament costs per kilogram, and how long it took (s), for
+# the electricity
+SAMPLE_PER_KG = 22.
+SAMPLE_TOOK = 4 * 3600.
+SAMPLE_POWER = ("120", "0.3")
 SAMPLE_LEFT = (24 * 60 + 3 * 60 + 12) * 60    # 1d 3h 12m remaining
 SAMPLE_FILE = "3DBenchy_x40_4colour"
 # The sample's job queue: name, hours, grams, meters, materials
@@ -670,6 +681,8 @@ OWN_SPOOLS_POLL = 15.
 # ...and how far above the limit such a spool is before it can be low
 # again (a share of a full one): an estimate goes up and down
 OWN_SPOOLS_SLACK = .1
+# Spoolman asked for a spool's price this many times, FILAMENT_POLL apart
+COST_ASKS = 5
 FILAMENT_CLOSE = 0.05
 FILAMENT_CLOSE_G = 20.
 RANK = {"green": 0, "orange": 1, "red": 2}
@@ -2007,6 +2020,10 @@ class PushNotifications:
         # told of it
         self._obico = obicomod.Watch(self, os.path.join(
             data_path, "pushraker", "obico.json"))
+        # What Home Assistant is told of it (the Home Assistant plugin),
+        # and the toolheads whose spool isn't enough for the print
+        self._hass = hassmod.Watch(self)
+        self.short_now: Set[int] = set()
         self._maint_not_before = 0.
         self._maint_wait = MAINT_RETRY[0]
         # Maintenance due held back by a destination's Do not disturb: the
@@ -2134,6 +2151,9 @@ class PushNotifications:
         # ...and a job's file, downloaded after the job started
         self.server.register_event_handler(
             "pushraker:file_ready", self._on_file_ready)
+        # A camera added, changed or turned in Fluidd or Mainsail
+        self.server.register_event_handler(
+            "webcam:webcams_changed", self._on_webcams_changed)
         self.server.register_remote_method(REMOTE_METHOD, self._on_remote)
         self.server.register_remote_method(OLD_REMOTE_METHOD, self._on_remote)
         self.server.register_event_handler(
@@ -2419,6 +2439,7 @@ class PushNotifications:
             self._guard.stopped()
         ErrorLog.remove(self)
         obicomod.LINK.detach(self._obico)
+        hassmod.LINK.detach(self._hass)
         live = getattr(self, "_rtsp_live", None)
         if live is not None:
             # (the camera bridge: its FFmpeg ends, whoever watches is let go)
@@ -2474,6 +2495,7 @@ class PushNotifications:
         self.read_early()
         self.remind_restore()
         obicomod.LINK.attach(self._obico)
+        hassmod.LINK.attach(self._hass)
         if self._guard is not None:
             self._spawn(self._steady())
         if self._on_printer:
@@ -2821,6 +2843,13 @@ class PushNotifications:
         self._used_last = 0.
         self._used_key: Optional[Tuple[str, Optional[int]]] = None
         self._used_whole = True     # filament_used counts the whole print
+        # What the print's filament costs in Spoolman, read during the
+        # print (_cost_watch): the slicer's tool -> its spool (-1: the one
+        # active spool), a spool -> its price per gram, the currency
+        self._cost_spools: Dict[int, int] = {}
+        self._cost_prices: Dict[int, Optional[float]] = {}
+        self._cost_currency = ""
+        self._cost_coming = False   # a price can still come from Spoolman
         self._switched_to: Set[int] = set() # channels refilled from
         self._job_ptc: Dict[str, Any] = {}  # print_task_config at start
         # Filament still needed is measured, not estimated: the slicer's
@@ -2933,6 +2962,8 @@ class PushNotifications:
         # Pauses in the print job's file (jobfile.py) and the ones
         # already reported, by index
         self._job_pauses = jobfile.Pauses()
+        # _pause_by_time: (the print, the time left when last seen, told)
+        self._pause_soon: Tuple[int, Optional[float], bool] = (-1, None, False)
         self._pauses_seen: Set[int] = set()
         self._obj_cur: Optional[str] = None
         self._obj_start: Dict[str, int] = {}
@@ -3066,7 +3097,8 @@ class PushNotifications:
 
     async def _env(self) -> cfgmod.Env:
         """What the printer offers right now."""
-        cams: Dict[str, Dict[str, str]] = {}
+        cams: Dict[str, Dict[str, Any]] = {}
+        turns: Dict[str, List[Tuple[str, int, bool]]] = {}
         try:
             wc = self.server.lookup_component("webcam", None)
             if wc is not None:
@@ -3094,6 +3126,12 @@ class PushNotifications:
                         cams[f"{name} (RTSP)"] = {"snapshot": url,
                                                   "stream": url,
                                                   "also": "rtsp"}
+                        way = turn.of_camera(cam)
+                        if way != 1:
+                            cams[f"{name} (RTSP)"].update(
+                                turn=way, turn_fits=True)
+                        turns.setdefault(url, []).append(
+                            (f"{name} (RTSP)", way, True))
                         continue
                     if bad or (str(name) not in chosen and not rtsp_url
                                and str(getattr(cam, "service", "") or "")
@@ -3122,12 +3160,35 @@ class PushNotifications:
                         snap = stream if "://" in stream else \
                             f"http://{discover.netloc(self._host)}/" + stream.lstrip("/")
                     cams[str(name)] = {"snapshot": snap, "stream": stream}
+                    way, fits = turn.of_camera(cam), True
+                    if way != 1:
+                        # Flipped or rotated in Fluidd or Mainsail
+                        live = stream if not stream or "://" in stream else \
+                            f"http://{discover.netloc(self._host)}/" \
+                            + stream.lstrip("/")
+                        live = await self.eventloop.run_in_thread(
+                            discover.local_url, live, self._host)
+                        # ("adaptive": what they show, and what was set
+                        # right by eye, is the snapshot itself)
+                        fits = not live or turn.same_source(snap, live) or \
+                            str(getattr(cam, "service", "") or "").lower() \
+                            == "mjpegstreamer-adaptive"
+                        cams[str(name)].update(turn=way, turn_fits=fits)
+                    turns.setdefault(snap, []).append((str(name), way, fits))
                     if rtsp and snap != stream:
                         # Its RTSP stream too, as a source of its own (the
                         # FFmpeg plugin reads it): chosen where preferred
                         cams[f"{name} (RTSP)"] = {"snapshot": stream,
                                                   "stream": stream,
                                                   "also": "rtsp"}
+                        if way != 1:
+                            cams[f"{name} (RTSP)"].update(
+                                turn=way, turn_fits=True)
+                        turns.setdefault(stream, []).append(
+                            (f"{name} (RTSP)", way, True))
+                # (kept while the printer can't be asked: a picture is taken
+                # by its address then too)
+                self._turns = turns
         except Exception as e:
             logging.log(logging.WARNING if self._maint_reached()
                         else logging.DEBUG,
@@ -3932,6 +3993,13 @@ class PushNotifications:
             size = self._cam_size(str(cam.get("snapshot") or ""))
             if size and name in out["meta"].get("cameras", {}):
                 out["meta"]["cameras"][name]["size"] = size
+            if cam.get("turn") and name in out["meta"].get("cameras", {}):
+                # Flipped or rotated in Fluidd or Mainsail: whether its
+                # pictures are too unless chosen, and whether that changes
+                # wide and high
+                out["meta"]["cameras"][name]["turn"] = {
+                    "auto": bool(cam.get("turn_fits")),
+                    "side": cam["turn"] in turn.SIDEWAYS}
         url = self._maint_url()
         out["meta"]["maintenance_button"] = {
             "title": i18n.t("srv.set.title.maintenance"), "url": url} \
@@ -4030,6 +4098,8 @@ class PushNotifications:
         # Klipper's own things (macros, its console, Mainsail, HelixScreen):
         # not on a printer of another kind (Bambu Lab)
         out["meta"]["klipper"] = bool(getattr(self.printer, "klipper", True))
+        out["meta"]["pause_by_time"] = bool(getattr(
+            self.printer, "pause_by_time", False))
         out["meta"]["mmu_word"] = str(getattr(self.printer, "mmu_word", "MMU"))
         # The maker's app, offered by the UI link's Fill in
         out["meta"]["app_urls"] = list(getattr(self.printer, "app_urls",
@@ -6775,7 +6845,8 @@ class PushNotifications:
             async with self._lit(cam["snapshot"], wanted=bool(
                     s.get("picture_light"))):
                 path = await self.eventloop.take_picture(
-                    self._fetch_snapshot_sync, True, cam["snapshot"])
+                    self._fetch_snapshot_sync, True, cam["snapshot"],
+                    str(s.get("picture_turn") or ""))
             if getattr(path, "why", ""):
                 lines.append(i18n.t(CAMERA_ERROR, why=path.why))
                 body = with_camera_error(body, path)
@@ -7881,6 +7952,8 @@ class PushNotifications:
                         return None
                     return tp.dig(it, rest[1:]) if rest[1:] else it["name"]
                 return tp.dig(q, rest)
+            if head == "cost" and callable(base.get("cost")):
+                base["cost"] = base["cost"]()
             if head == "extruders":
                 names = base.get("extruders")
                 if rest == ["count"]:
@@ -8307,6 +8380,7 @@ class PushNotifications:
             "layer": info.get("current_layer"),
             "layers": info.get("total_layer"),
             "plate": self._job_slicer.get("curr_bed_type") or None,
+            "cost": self._job_cost,     # (as the queue)
             # (worked out when it's asked for: _job_part)
             "queue": lambda: self._queue_values(
                 filename, self._left_seconds(self._time_method())),
@@ -8482,6 +8556,7 @@ class PushNotifications:
                  for n in range(1, len(SAMPLE_QUEUE) + 1)]
         return {"file": SAMPLE_FILE, "progress": 42.3,
                 "layer": 120, "layers": 285, "plate": "Textured PEI Plate",
+                "cost": 1.17,
                 "queue": self._queue_summary(queue, SAMPLE_LEFT, sample=True),
                 "preprint": self._preprint_values(sample=True),
                 "pauses": self._sample_pauses(1),
@@ -8705,7 +8780,7 @@ class PushNotifications:
         ]
         key = str(dict(web_request.get_args()).get("key") or "")
         if key in cfgmod.TEMPLATE or key.startswith("custom"):
-            event = jj.prune(self._sample_event(key))
+            event = jj.prune(self._sample_event(key, True))
             # What the notification can also have, for the tree (the
             # preview shows the plain case)
             event.update(SAMPLE_EXTRA.get(key, {}))
@@ -8995,6 +9070,7 @@ class PushNotifications:
             leaf("progress"),
             leaf("layer"), leaf("layers"),
             leaf("plate", hint=i18n.t("srv.tree.job.plate")),
+            leaf("cost"),
             n("time", children=[
                 n("remaining", children=remaining),
                 leaf("time.elapsed"),
@@ -9206,9 +9282,11 @@ class PushNotifications:
                                   full=1000., colour=bcol, own=0.,
                                   exact=True)])
 
-    def _sample_event(self, key: str) -> Dict[str, Any]:
+    def _sample_event(self, key: str, every: bool = False
+                      ) -> Dict[str, Any]:
         """What the preview shows for event.*: a sample of what the
-        notification is about."""
+        notification is about. every: for the list of values, also what
+        this printer's settings leave out."""
         file = SAMPLE_FILE
         fault = {"code": "0003-0521", "emoji": "🟠",
                  "title": "Nozzle clog detected",
@@ -9224,10 +9302,19 @@ class PushNotifications:
             fils = [self._sample_filament(n) for n in (1, 2)]
             rows = [{"name": f["name"], "grams": f["grams"],
                      "label": self._desc(ch, f["name"], 0)
-                     if len(self.printer.extruders) > 1 else f["name"]}
+                     if len(self.printer.extruders) > 1 else f["name"],
+                     "cost": round(f["grams"] * SAMPLE_PER_KG / 1000., 2)}
                     for ch, f in enumerate(fils)]
+            s = self.settings or {}
+            power = costmod.electricity(s.get("cost_watts"),
+                                        s.get("cost_kwh"), SAMPLE_TOOK)
+            if every and power is None:
+                power = costmod.electricity(*SAMPLE_POWER, SAMPLE_TOOK)
             used = {"filaments": rows, "filament_grams": sum(
-                round(r["grams"]) for r in rows)}
+                round(r["grams"]) for r in rows), **self._cost_values(
+                    sum(r["cost"] for r in rows), power,
+                    str(s.get("cost_currency") or "") or
+                    self._cost_currency or "€")}
             return used if key == "complete" else {
                 "kind": "cancelled", "file": file, **used}
         if key == "power_loss":
@@ -9589,9 +9676,13 @@ class PushNotifications:
                         or ext_id))
                     if ext_id == obicomod.ID:
                         await obicomod.LINK.changed()
+                    elif ext_id == hassmod.ID:
+                        await hassmod.LINK.refresh()
                 elif action == "connect" and ext_id == obicomod.ID:
                     # Settings › Connect: at once, not at Save & Apply
                     connected = await obicomod.connect(args)
+                elif action == "connect" and ext_id == hassmod.ID:
+                    connected = await hassmod.connect(args)
                 elif action == "enable":
                     on = bool(args.get("on"))
                     await low(reg.set_enabled, ext_id, on)
@@ -9628,6 +9719,7 @@ class PushNotifications:
             and await self._repick()
         if action in obicomod.CHANGES:
             await obicomod.LINK.refresh()
+            await hassmod.LINK.refresh()
         objs = list(self.printer.objects)
         known = bool(objs)
         # A camera that needs the FFmpeg plugin: the plugin's "hardware",
@@ -9644,8 +9736,8 @@ class PushNotifications:
                 # changed, which uninstalling it asks about)
                 "extensions": [dict(x, changed_notes=[
                     {"name": n} for n in self.changed_plugin_rows(x["id"])])
-                    for x in obicomod.LINK.describe(
-                        reg.overview(objs, self._on_printer))],
+                    for x in hassmod.LINK.describe(obicomod.LINK.describe(
+                        reg.overview(objs, self._on_printer)))],
                 # Plugin updates: what's newer, and when that was read;
                 # each one's own automatic check, and the one for all
                 # Older macros left to the user
@@ -9721,7 +9813,7 @@ class PushNotifications:
             async with self._lit(url, wanted=None if light is None else
                                  str(light).lower() in ("true", "1")):
                 tmp, why = await self.eventloop.take_picture(
-                    self._snapshot_why, url)
+                    self._snapshot_why, url, str(args.get("turn") or ""))
             if tmp is None:
                 logging.info("[pushraker] editor snapshot from %s: %s",
                              cam_shown(url), i18n.in_english(why))
@@ -9815,6 +9907,40 @@ class PushNotifications:
             return None
         return ex
 
+    def waits_for(self) -> str:
+        """What a person has to see to now, in a few words, by what the
+        printer says; "" when there is nothing (Home Assistant's Needs
+        attention)."""
+        ps = self._status["print_stats"]
+        state = str(ps.get("state") or "")
+        if not self._maint_reached():
+            return i18n.t("srv.hass.lost") if self._busy() else ""
+        told = (self._remind or {}).get("event") or {}
+        if self._klippy_shutdown():
+            return str(told.get("message") or "") \
+                if (self._remind or {}).get("about") == "shutdown" and \
+                told.get("message") else i18n.t("srv.hass.shutdown")
+        for _name, err in self._mmu_errors():
+            if err.get("message"):
+                return str(err["message"])
+        ex = self._live_fault(ps)
+        if ex is not None:
+            return describe(ex, self.printer.exception_text_paths)
+        if state == "paused":
+            pause = self._pause_now or {}
+            why = (self._pause_rec or {}).get("why") or told.get("reason") \
+                or pause.get("message")
+            return str(why or i18n.t(
+                "srv.hass.planned" if pause.get("planned")
+                else "srv.hass.paused"))
+        if state == "error":
+            return self.printer.error_words(str(ps.get("message") or "")) \
+                or i18n.t("srv.hass.failed")
+        if (self._remind or {}).get("about") == "fault":
+            return str(told.get("message") or "") or \
+                str((self._remind or {}).get("body") or "")
+        return ""
+
     def _fault_recent(self, key: FaultKey) -> bool:
         last = self._faults_sent.get(key)
         return last is not None and \
@@ -9833,11 +9959,12 @@ class PushNotifications:
         return None
 
     def _fetch_snapshot_sync(self, quiet: bool = False,
-                             url: Optional[str] = None) -> Optional[str]:
+                             url: Optional[str] = None,
+                             turning: str = "") -> Optional[str]:
         url = url or self.snapshot_url
         if not url:
             return None
-        data, why = self._picture(url)
+        data, why = self._picture(url, turning)
         if data is None:
             if not quiet:
                 # (named: on standalone this runs in a thread, where the
@@ -9868,14 +9995,41 @@ class PushNotifications:
             getattr(self.printer, "frame_note", ""))
         return SnapshotPath(path, note) if note else path
 
-    def _picture(self, url: str) -> Tuple[Optional[bytes], str]:
-        """A JPEG from a camera, or why there's none (_camera_picture); its
-        width and height are kept for the editor. Blocking."""
+    def _picture(self, url: str, turning: str = ""
+                 ) -> Tuple[Optional[bytes], str]:
+        """A JPEG from a camera, turned as the camera is (turn.py), or why
+        there's none (_camera_picture); its width and height, not turned,
+        are kept for the editor. turning: "Flip or rotate pictures" as the
+        page has it, not saved yet. Blocking."""
         data, why = self._camera_picture(url)
-        size = jpeg_size(data) if data else None
+        if not data:
+            return data, why
+        size = jpeg_size(data)
         if size:
+            if turn.noted(data) in turn.SIDEWAYS:
+                size = size[1], size[0]
             self._keep_cam_size(url, size)
+        way = self._turn_of(url, turning)
+        if way != 1:
+            free = bootguard.free_mb() if self._on_printer else -1
+            data = turn.turned(data, way, PICTURE_PIXELS, free if free < 0
+                               else max(0, free - bootguard.MIN_FREE_MB))
         return data, why
+
+    # The cameras' addresses -> each camera with it: its name, how Fluidd and
+    # Mainsail turn it, and whether its pictures surely need the same
+    # (turn.same_source)
+    _turns: Dict[str, List[Tuple[str, int, bool]]] = {}
+
+    def _turn_of(self, url: str, turning: str = "") -> int:
+        named = self._turns.get(url) or [("", 1, False)]
+        # Two cameras with one address, turned differently: the one in use
+        used = self._chosen_cameras() if len(named) > 1 else ()
+        _name, way, fits = next((t for t in named if t[0] in used), named[0])
+        # (lower case: "Yes" written by hand)
+        want = (turning or str((self.settings or {}).get("picture_turn")
+                               or "auto")).lower()
+        return way if want == "yes" or want == "auto" and fits else 1
 
     # ---- how wide and high each camera's picture is ----------------------
     # The notification editor keeps the room for a picture that isn't there
@@ -10072,9 +10226,10 @@ class PushNotifications:
             shutil.rmtree(tmpdir, ignore_errors=True)
             return None
 
-    def _snapshot_why(self, url: str) -> Tuple[Optional[str], str]:
+    def _snapshot_why(self, url: str, turning: str = ""
+                      ) -> Tuple[Optional[str], str]:
         """A snapshot for the editor, or why there's none."""
-        data, why = self._picture(url)
+        data, why = self._picture(url, turning)
         if data is None:
             return None, why
         try:
@@ -10717,7 +10872,7 @@ class PushNotifications:
                                     "picture: %s", key, i18n.in_english(e))
             own = dests
             topic, swap, mute, btns, dests = self._with_sets(
-                rid, key, sets, event, own)
+                rid, key, sets, event, own, past())
             # Each destination's Do not disturb, after everything the
             # template set: a lower priority, or not sent (never later)
             dests, quiet = self._quieted(rid, own, dests,
@@ -10727,6 +10882,8 @@ class PushNotifications:
                 self._dnd_log(rid, dests[i], what)
             # The destinations a template named (or left out), by name
             keep = self._picked(dests, sets)
+            if keep is None or keep:
+                self._hass.told(rid, key, title, body, event)
             held: List[Tuple[Destination, str]] = []
             if keep is not None or quiet:
                 left = [i for i, d in enumerate(dests)
@@ -10792,6 +10949,8 @@ class PushNotifications:
                 # Pictures never block a notification: the text goes out
                 logging.warning("[pushraker] %s: sent without its picture: "
                                 "%s", key, i18n.in_english(e))
+            if image == "snapshot":
+                await self._hass.picture(path)
             # A camera picture that was asked for and failed: sent all the
             # same, with the print's render if it has one, the text saying
             # why
@@ -10857,7 +11016,8 @@ class PushNotifications:
             self._drop_picture(taken.result())
 
     def _with_sets(self, rid: str, key: str, sets: Dict[str, str],
-                   event: Dict[str, Any], dests: List[Destination]
+                   event: Dict[str, Any], dests: List[Destination],
+                   past: bool = False
                    ) -> Tuple[str, Optional[Tuple[str, str]],
                               Pages,
                               Optional[List[Tuple[str, str, str]]],
@@ -10865,13 +11025,16 @@ class PushNotifications:
         """What its template set and the print it is about make of a
         notification's destinations: (topic, the fault's own page, the
         links of its buttons' own pages, the buttons, the destinations with
-        them)."""
+        them). past: the next print has begun (no button to mute that
+        one)."""
         topic = sets.get("topic") or self._template(key).get("topic") \
             or ""
         swap = self._error_swap(rid, event)
         ERROR_PAGE.set(swap)
         # (the Mute this print button and such: this print's own link)
         mute = self._own_pages(event)
+        if past:
+            mute.pop("mute", None)
         MUTE_PAGE.set(mute)
         live = self._live_pages(mute, event)
         btns = self._set_buttons(rid, sets, live)
@@ -15317,6 +15480,10 @@ class PushNotifications:
         if all(root != "job" or path and path[0] in JOB_LIVE
                for root, path in jj.chains(text)):
             return False
+        if self._cost_coming and any(
+                root == "job" and path[:1] == ["cost"]
+                for root, path in jj.chains(text)):
+            return True             # (its spools' prices aren't)
         files = self.server.lookup_component("file_manager", None)
         coming = getattr(files, "coming", None)
         return self._files_reading > 0 or \
@@ -17439,6 +17606,16 @@ class PushNotifications:
         out.discard("")
         return out
 
+    async def _on_webcams_changed(self, *_a: Any) -> None:
+        """Moonraker's cameras changed: known by the next picture, not only
+        once the page is opened or Klipper restarts."""
+        if self._ready_once and self.settings and \
+                not getattr(self, "_closed", False):
+            try:
+                await self._reload("cameras changed")
+            except Exception as e:
+                logging.warning("[pushraker] webcams: %s", i18n.in_english(e))
+
     async def _check_webcams(self, only: Optional[Set[str]] = None) -> None:
         """Moonraker's webcams whose snapshot address gives no JPEG or PNG
         (the same probe as discovery), at each Klippy ready: not offered
@@ -17682,6 +17859,8 @@ class PushNotifications:
         filename = ps.get("filename") or ""
         if "upcoming_pause" in self.rows and self._job_pauses:
             self._upcoming_pause(filename)
+        if getattr(self.printer, "pause_by_time", False):
+            self._pause_by_time(filename, ps)
         if self._by_object and not self._objects():
             # No EXCLUDE_OBJECT markers (label objects off): nothing to
             # track per object, so it's reported like a by-layer job
@@ -18418,6 +18597,33 @@ class PushNotifications:
                        "layers_before": self.upcoming_layers,
                        "pause": {"number": i + 1, "layer": at}}))
 
+    def _pause_by_time(self, filename: str, ps: Dict[str, Any]) -> None:
+        """Upcoming pause where the printer says how long it is until then,
+        and no layers (Prusa): once for each, PAUSE_AHEAD before it."""
+        left = self.printer.pause_ahead(self._status)
+        job, was = self._pause_soon[:2]
+        if job != self._job_number:
+            # A print that was going on when Pushraker started has had it
+            # (told, or not on then)
+            told = left is not None and left <= PAUSE_AHEAD and float(
+                ps.get("print_duration") or 0.) > 60.
+        else:
+            # (the next one: later than the one that was told)
+            told = self._pause_soon[2] and left is not None and \
+                left <= PAUSE_AHEAD + 60. and \
+                (was is None or left < was + 90.)
+        due = not told and left is not None and 0. < left <= PAUSE_AHEAD
+        self._pause_soon = (self._job_number, left, told or due)
+        if not due or left is None or "upcoming_pause" not in self.rows:
+            return
+        n = max(1, round(left / 60.))
+        minutes = f"{n} minute" + ("" if n == 1 else "s")
+        self._spawn(self._send(
+            "upcoming_pause", self._title("upcoming_pause", left=minutes),
+            self._lines(shown(filename), "Upcoming pause or filament change "
+                        f"in about {minutes}."),
+            event={"minutes_left": n, "pause": {}}))
+
     def _pause_skipped(self) -> None:
         """Klipper refused a pause because the nozzle was inside an
         excluded object ("Cannot pause while in an excluded region"): the
@@ -18613,6 +18819,8 @@ class PushNotifications:
         except BaseException:
             self._pause_decided(rec, True)
             raise
+        if rec is not None:
+            rec["why"] = why["reason"]
         delay = PAUSE_SNAPSHOT_DELAY
         if rec is not None:
             if not why["reason"]:
@@ -20543,17 +20751,27 @@ class PushNotifications:
         self._spool_now = {}
         self._spool_before = {}
         self._tool_spools = {}
+        self.short_now = set()
         self._filament_job += 1
         self._spawn(self._filament_watch(
             self._filament_job, filename, progress, check_start))
+        self._cost_spools, self._cost_prices = {}, {}
+        self._cost_currency = ""
+        self._cost_coming = bool(self.env.spoolman_url) and \
+            not self._knows_spools()
+        if self._cost_coming:
+            self._spawn(self._cost_watch(self._filament_job))
 
-    async def _spool(self, spool_id: int) -> Optional[Dict[str, Any]]:
+    async def _spool(self, spool_id: int, base: str = ""
+                     ) -> Optional[Dict[str, Any]]:
+        """base: Spoolman's address, where the filament notifications
+        that need it are off (spoolman_url is empty then)."""
         if not spool_id:
             return None
         try:
             http = self.server.lookup_component("http_client")
             resp = await http.get(
-                f"{self.spoolman_url}/api/v1/spool/{spool_id}",
+                f"{base or self.spoolman_url}/api/v1/spool/{spool_id}",
                 enable_cache=False)
             if resp.status_code == 200:
                 return resp.json()
@@ -21753,6 +21971,8 @@ class PushNotifications:
                 continue
             if need[ch] > 0 and (remaining <= 0 or self._status_of(
                     remaining, need[ch]) != "green"):
+                if remaining > 0:
+                    self.short_now.add(ch)
                 it = await self._issue(ptc, ch, sid, spool, remaining,
                                        need[ch], need)
                 issues.append(it)
@@ -21814,6 +22034,8 @@ class PushNotifications:
                 continue        # amount unknown: nothing to compare
             status = self._status_of(remaining, need) if need > 0 \
                 else "green"
+            (self.short_now.discard if status == "green"
+             else self.short_now.add)(ch)
             # Only when it got worse than already reported; then it isn't
             # also reported as running low
             if RANK[status] > t["reported"] and "filament_short" in self.rows:
@@ -21973,13 +22195,181 @@ class PushNotifications:
                     for t in sorted(used)]
         elif done and -1 in ratio and done * ratio[-1] > USED_MIN_G:
             # Cancelled, and only the sum is known
-            return {"filaments": [], "filament_grams":
-                    round(done * ratio[-1])}
+            grams = done * ratio[-1]
+            return {"filaments": [], "filament_grams": round(grams),
+                    **self._cost_event(filename, ps, {-1: grams}, planned)}
         else:
             return {}
+        costs = self._cost_event(filename, ps, used, planned)
+        for t, row in zip(sorted(used), rows):
+            row["cost"] = costs.pop(t)
         # (the sum of the whole grams said, so that they add up)
         return {"filaments": rows,
-                "filament_grams": sum(round(r["grams"]) for r in rows)}
+                "filament_grams": sum(round(r["grams"]) for r in rows),
+                **costs}
+
+    # -- what a print cost (event.cost, job.cost): cost.py --
+
+    def _cost_wanted(self) -> bool:
+        """Whether Spoolman is asked for prices: a notification was
+        changed, or made, to name a cost."""
+        s = self.settings or {}
+        return any("cost" in str(t.get(text) or "") for t in [
+            *(s.get("templates") or {}).values(), *(s.get("custom") or [])]
+            for text in ("title", "contents", "when"))
+
+    def _job_cost(self) -> Optional[float]:
+        """job.cost: of the print so far, or of the one that just ended."""
+        ps = self._status["print_stats"]
+        return self._filament_used(self._job_filename, ps, ps.get(
+            "state") == "complete").get("cost")
+
+    async def _cost_watch(self, job: int) -> None:
+        """The prices of the spools this print is on, read while it
+        prints: its end never waits for Spoolman. A spool put on later is
+        seen at the next look; one Spoolman doesn't give is asked for a
+        few times."""
+        base, asked = self.env.spoolman_url, {}     # type: ignore[var-annotated]
+        while True:
+            try:
+                if self._cost_wanted():
+                    await self._cost_look(job, base, asked)
+            except Exception as e:
+                logging.warning("[pushraker] print cost: %s",
+                                i18n.in_english(e))
+            if job != self._filament_job:
+                return
+            self._cost_coming = any(
+                sid not in self._cost_prices and
+                asked.get(sid, 0) < COST_ASKS
+                for sid in self._cost_spools.values())
+            await asyncio.sleep(FILAMENT_POLL)
+            if job != self._filament_job or not self._job_active:
+                return
+
+    async def _cost_look(self, job: int, base: str,
+                         asked: Dict[Any, int]) -> None:
+        now: Dict[int, int] = {}
+        known = self._mmu_spools()
+        if known is not None:
+            now = {t: r["sid"] for t, r in known.items()}
+        elif self.printer.toolhead_map:
+            ids = list(self._status["print_task_config"].get(
+                "filament_spool_id") or [])
+            emap = self._job_map or []
+            for t in range(max(len(ids), len(emap))):
+                ch = emap[t] if t < len(emap) else t
+                if isinstance(ch, int) and 0 <= ch < len(ids):
+                    now[t] = ids[ch]
+        elif len(self.printer.extruders) == 1:
+            now = {-1: (await self._active_spool())[1]}
+        if job != self._filament_job:
+            return
+        self._cost_spools.update({t: s for t, s in now.items() if s})
+        for sid in set(self._cost_spools.values()):
+            if sid in self._cost_prices or asked.get(sid, 0) >= COST_ASKS:
+                continue
+            asked[sid] = asked.get(sid, 0) + 1
+            spool = await self._spool(sid, base)
+            if job != self._filament_job:
+                return
+            if spool is not None:
+                self._cost_prices[sid] = costmod.of_spool(spool)
+        if self._cost_spools and not self._cost_currency and \
+                not (self.settings or {}).get("cost_currency") and \
+                asked.get("currency", 0) < COST_ASKS:
+            asked["currency"] = asked.get("currency", 0) + 1
+            http = self.server.lookup_component("http_client")
+            resp = await http.get(f"{base}/api/v1/setting/currency",
+                                  enable_cache=False)
+            if resp.status_code == 200:
+                asked["currency"] = COST_ASKS
+                self._cost_currency = costmod.currency_of(resp.json())
+
+    def _cost_per_gram(self, filename: str, tools: Iterable[int],
+                       planned: Dict[int, float]) -> Dict[int, Optional[float]]:
+        """What a gram of each of the slicer's filaments costs, None where
+        no price is known. Nothing is asked for here."""
+        s, mine = self.settings or {}, filename == self._job_filename
+        try:
+            meta = self._meta(filename)
+        except Exception:
+            meta = {}
+        listed, only, _total, _changes = self._file_grams(filename)
+        kinds = meta.get("filament_type") or []
+        if isinstance(kinds, str):
+            kinds = tp.split_values(kinds)
+        if len(kinds) == len(listed) and max(listed, default=0) >= len(kinds):
+            # Bambu's plate names only the filaments it uses
+            at = dict(zip(sorted(listed), kinds))
+            kinds = [at.get(i, "") for i in range(max(at) + 1)]
+        fils = {f["index"]: f for f in self._filaments()} if mine else {}
+        prices = costmod.parse_prices(s.get("cost_per_kg"))[0]
+
+        def one(t: int) -> Optional[float]:
+            sid = 0
+            if mine:
+                sid = self._cost_spools.get(t) or (
+                    self._cost_spools.get(-1, 0) if len(planned) <= 1 else 0)
+            price = self._cost_prices.get(sid)
+            if price is None:
+                material = (fils.get(t) or {}).get("material") or (
+                    kinds[t] if t < len(kinds) else
+                    kinds[0] if len(kinds) == 1 else "")
+                price = costmod.typed(prices, material)
+            if price is None:
+                price = costmod.of_file(meta, t, planned)
+            return price
+
+        def same(which: Iterable[int]) -> Optional[float]:
+            """The price they all have; None when they differ."""
+            got = {one(t) for t in which}
+            return got.pop() if len(got) == 1 else None
+        if not listed:
+            # Only the whole file's weight: which of the slicer's
+            # filaments it is of isn't always known
+            price = same(only or range(max(
+                1, len(kinds), len(meta.get("filament_price") or []))))
+            return {t: price for t in tools}
+        return {t: same(planned) if t < 0 else one(t) for t in tools}
+
+    def _cost_event(self, filename: str, ps: Dict[str, Any],
+                    used: Dict[int, float], planned: Dict[int, float]
+                    ) -> Dict[Any, Any]:
+        """event.cost and the values beside it, and each filament's cost
+        under its number. The whole is only said when every filament's
+        price is known: never a sum with one left out."""
+        s = self.settings or {}
+        try:
+            each = self._cost_per_gram(filename, used, planned)
+            costs = {t: None if each[t] is None else g * each[t]
+                     for t, g in used.items()}
+            power = costmod.electricity(s.get("cost_watts"),
+                                        s.get("cost_kwh"),
+                                        self._print_time(ps))
+        except Exception as e:
+            # (never the reason that Print complete isn't sent)
+            logging.warning("[pushraker] print cost: %s", i18n.in_english(e))
+            costs, power = {t: None for t in used}, None
+        parts = [c for c in costs.values() if c is not None]
+        filament = sum(parts) if len(parts) == len(costs) else None
+        currency = str(s.get("cost_currency") or "") or self._cost_currency
+        out: Dict[Any, Any] = {t: None if c is None else round(c, 2)
+                               for t, c in costs.items() if t >= 0}
+        out.update(self._cost_values(filament, power, currency))
+        return out
+
+    def _cost_values(self, filament: Optional[float], power: Optional[float],
+                     currency: str) -> Dict[str, Any]:
+        whole = None if filament is None else filament + (power or 0.)
+        return {
+            "cost": None if whole is None else round(whole, 2),
+            "cost_text": None if whole is None
+            else costmod.shown(whole, currency),
+            "cost_filament": None if filament is None
+            else round(filament, 2),
+            "cost_electricity": None if power is None else round(power, 2),
+            "cost_currency": currency or None}
 
     def _used_split(self, done: float, planned: Dict[int, float],
                     ratio: Dict[int, float]) -> Dict[int, float]:
@@ -23594,6 +23984,9 @@ class PushNotifications:
             keep = self._picked(dests, picked_by)
             held: List[Tuple[Destination, str]] = []
             said = next((m[0] for m in per_dest if m), None)
+            if per_dest and (keep is None or keep):
+                for m in per_dest[0]:
+                    self._hass.told(rid, rid, m[0], m[1], when)
             if keep is not None or quiet:
                 left = [i for i, d in enumerate(dests)
                         if keep is None or d in keep]

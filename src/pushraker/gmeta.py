@@ -19,6 +19,12 @@ comments in the header and in the block before the config at the end:
   ; total layers count = 240
   ; estimated printing time (normal mode) = 1h 25m 13s
   ; filament_type = PLA;PETG
+  ; filament_cost = 24.5,30              (the price per kilogram)
+  ; filament cost = 0.26, 0.00           (what the print costs)
+  ; total filament cost = 0.26
+
+(Cura writes no cost by itself; "; filament cost = {filament_cost}" in its
+start G-code becomes "; filament cost = [0.26]".)
 
 merged() fills only what Moonraker's metadata doesn't have, never
 overrides it. Blocking: reads the file's first and last few hundred KB.
@@ -129,6 +135,15 @@ def from_file(path: str) -> Dict[str, Any]:
         out["filament_weight_total"] = round(sum(grams), 2)
     if c.get("filament_type"):
         out["filament_type"] = c["filament_type"]
+    # What the filament costs (cost.py): Moonraker's metadata has none
+    for key, name in (("filament_cost", "filament_price"),
+                      ("filament cost", "filament_costs")):
+        costs = numbers(c.get(key, "").strip("[]"))
+        if any(x > 0 for x in costs):
+            out[name] = costs
+    total_c = numbers(c.get("total filament cost", ""))
+    if total_c and total_c[0] > 0:
+        out["filament_cost_total"] = total_c[0]
     z = numbers(c.get("max_z_height", ""))
     if z and z[0] > 0:
         out["object_height"] = z[0]

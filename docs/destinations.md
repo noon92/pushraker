@@ -206,7 +206,8 @@ readable:
 [Home Assistant ↗](https://www.home-assistant.io) is free, self-hosted
 software for home automation. With this destination, notifications arrive
 in Home Assistant's own phone app. To use a notification in an automation
-instead (for example, to flash a lamp when a print fails), use a
+instead (for example, to flash a lamp when a print fails), use the
+[Home Assistant plugin](plugins.md#home-assistant) or a
 [webhook](#webhook).
 
 1. Install the Home Assistant app on your phone and sign in to your Home

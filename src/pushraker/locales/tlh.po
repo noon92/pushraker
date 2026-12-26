@@ -953,6 +953,13 @@ msgctxt "stock.js1.upcoming"
 msgid "{count} layers before each pause planned in the print job"
 msgstr "{count} rav, Qu'Daq Hoch yevmeH Daq nablu'bogh tlhop"
 
+#. Stock notifications: when the notification about a coming pause is sent, on a printer that says how long it is until then.
+# Machine translated.
+#, fuzzy
+msgctxt "stock.js1.upcoming.time"
+msgid "5 minutes before each pause or filament change planned in the print job"
+msgstr "yevpa' ghap tep choHpa' vagh tup"
+
 #. Stock notifications, Progress: spoken by screen readers for a tick box: this percentage of the print sends a notification. {percent}: 25, 50 or 75.
 # Machine translated.
 #, fuzzy
@@ -4803,6 +4810,48 @@ msgctxt "gen.mainsail.hidden"
 msgid "Hidden"
 msgstr "So'lu'"
 
+#. A printer's General tab: label of a list (Yes, No). Shown when a camera is flipped or rotated in Fluidd, Mainsail or OctoPrint: whether pictures in notifications are too.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.turn"
+msgid "Flip or rotate pictures"
+msgstr "mIllogh tlhe'moH"
+
+#. The tooltip of the ? beside "Flip or rotate pictures". Fluidd, Mainsail and OctoPrint are names.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.turn.tip"
+msgid "As the camera is set in Fluidd, Mainsail or OctoPrint. No if pictures were already the right way up."
+msgstr "Fluidd, Mainsail, OctoPrint ghap DuH rur. lugh mIlloghmey DaH: ghobe' yIwIv."
+
+#. Read out by screen readers: the round ? button beside "Flip or rotate pictures".
+# Machine translated.
+#, fuzzy
+msgctxt "gen.turn.about"
+msgid "About"
+msgstr "De'"
+
+#. A printer's General tab, "Flip or rotate pictures": a choice, only where cameras differ: Pushraker decides for each camera.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.turn.auto"
+msgid "Automatic"
+msgstr "nIteb"
+
+#. A printer's General tab, "Flip or rotate pictures": a choice.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.turn.yes"
+msgid "Yes"
+msgstr "HIja'"
+
+#. A printer's General tab, "Flip or rotate pictures": a choice.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.turn.no"
+msgid "No"
+msgstr "ghobe'"
+
 #. A printer's General tab: label of a list (Yes, No): the printer's light on while its camera takes a picture for a notification.
 # Machine translated.
 #, fuzzy
@@ -5924,6 +5973,13 @@ msgstr "pagh: Anycubic rarwI' motlh"
 msgctxt "gen.js2.harness.none.marlin"
 msgid "None: generic Marlin connector"
 msgstr "pagh: Marlin rarwI' motlh"
+
+#. A printer's General tab, the list of harnesses: none, only the connection to a Prusa printer.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.harness.none.prusa"
+msgid "None: generic Prusa connector"
+msgstr "pagh: Prusa rarwI' motlh"
 
 #. A printer's General tab, the list of harnesses: none, only the connection to a Klipper printer. Moonraker and Klipper are the printer's software.
 # Machine translated.
@@ -9080,6 +9136,27 @@ msgctxt "backup.in.okey.note"
 msgid "In OctoPrint: Settings › Application Keys. It isn't in a backup."
 msgstr "OctoPrintDaq: Settings › Application Keys. choqlu'pu'bogh De'Daq tu'lu'be'."
 
+#. Restore a backup, a Prusa printer that is added again: the label of a text box. PrusaLink is the web server in the printer.
+# Machine translated.
+#, fuzzy
+msgctxt "backup.in.prusa"
+msgid "PrusaLink password"
+msgstr "PrusaLink ngoq"
+
+#. The same text box, spoken by screen readers. {printer}: the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "backup.in.prusa.box"
+msgid "{printer}: PrusaLink password"
+msgstr "{printer}: PrusaLink ngoq"
+
+#. Under that text box. Settings, Network and PrusaLink are the names of menus on the printer's screen.
+# Machine translated.
+#, fuzzy
+msgctxt "backup.in.prusa.note"
+msgid "On the printer's screen: Settings › Network › PrusaLink. It isn't in a backup."
+msgstr "jIH: Settings › Network › PrusaLink. lIngpu'bogh teywI'Daq tu'lu'be'."
+
 #. The box "Restore this backup?": in red above the buttons. A ⚠️ comes before it.
 # Machine translated.
 #, fuzzy
@@ -11274,6 +11351,20 @@ msgctxt "home.add.octoprint.key.tip"
 msgid "In OctoPrint, open Settings › Application Keys, enter pushraker and press Generate."
 msgstr "OctoPrintDaq Settings › Application Keys yIpoSmoH, pushraker yIghItlh, Generate yI'uy. laD neH Pushraker: chenmoHwI'vaD not ra' ngeH."
 
+#. Add a printer (standalone), a Prusa printer: the label of a text box. PrusaLink is the web server in the printer.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.prusa.password"
+msgid "PrusaLink password"
+msgstr "PrusaLink ngoq"
+
+#. Add a printer (standalone), a Prusa printer: the ? of that text box. Settings, Network, PrusaLink and Password are what the printer's screen says, in English.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.prusa.password.tip"
+msgid "On the printer's screen, open Settings › Network › PrusaLink. PrusaLink has to be enabled there; its password is under Password. Pushraker only reads: it never sends the printer a command."
+msgstr "jIHDaq Settings › Network › PrusaLink yIpoSmoH. PrusaLink yIchu'; Password bIngDaq ngoq tu'lu'. laD neH Pushraker: not jan ra'."
+
 #. Add a printer (standalone), a printer that runs Marlin: after Test connection.
 # Machine translated.
 #, fuzzy
@@ -11281,12 +11372,26 @@ msgctxt "home.add.octoprint.ok"
 msgid "OctoPrint accepts the API key"
 msgstr "API ngaQHa'moHwI' lajpu' OctoPrint"
 
+#. Add a printer (standalone), a Prusa printer: after Test connection.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.prusa.ok"
+msgid "The printer accepts the password"
+msgstr "ngoq laj jan"
+
 #. Add a printer (standalone), a printer that runs Marlin: red text when Add printer is pressed without it.
 # Machine translated.
 #, fuzzy
 msgctxt "home.add.need.octoprint.key"
 msgid "Enter OctoPrint's API key"
 msgstr "OctoPrint API ngaQHa'moHwI' yIghItlh"
+
+#. Add a printer (standalone), a Prusa printer: red text when Add printer is pressed without it.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.need.prusa.password"
+msgid "Enter the PrusaLink password"
+msgstr "PrusaLink ngoq yI'el"
 
 #. Standalone, Pushraker › Printers tab: a button: checks that a printer answers at the address.
 # Machine translated.
@@ -12908,6 +13013,13 @@ msgctxt "home.printers.marlin"
 msgid "Marlin printer"
 msgstr "Marlin chenmoHwI'"
 
+#. Standalone, Pushraker › Printers tab: under a printer's name, when its model isn't known. Prusa is a maker.
+# Machine translated.
+#, fuzzy
+msgctxt "home.printers.prusa"
+msgid "Prusa printer"
+msgstr "Prusa jan"
+
 #. Standalone, Pushraker › Printers tab: under a printer's name, when its model isn't known. Klipper is a printer firmware.
 # Machine translated.
 #, fuzzy
@@ -13127,6 +13239,13 @@ msgctxt "home.add.harness.none.marlin"
 msgid "None: generic Marlin connector"
 msgstr "pagh: Marlin rarwI' motlh"
 
+#. Add a printer (standalone), the last choices of the list of harnesses: none, only the connection to a Prusa printer.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.harness.none.prusa"
+msgid "None: generic Prusa connector"
+msgstr "pagh: Prusa rarwI' motlh"
+
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address. {model} is the printer's model. Keep <b> and </b>.
 # Machine translated.
 #, fuzzy
@@ -13154,6 +13273,13 @@ msgstr "Bambu Lab chenmoHwI' tu'lu'ta'; SeghDaj Sovlu'be'"
 msgctxt "home.add.detected.anycubic"
 msgid "Found an Anycubic printer; model not recognised"
 msgstr "Anycubic ghItlhwI' tu'lu'; Segh ghovlu'be'"
+
+#. Add a printer (standalone): what answers at the address. Its model is only known with its password, and with newer firmware.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.detected.prusa"
+msgid "Found a Prusa printer"
+msgstr "Prusa jan tu'lu'"
 
 #. Standalone, Pushraker › Printers tab, Add a printer: what was found at the address. Klipper is a printer firmware.
 # Machine translated.
@@ -16285,6 +16411,21 @@ msgid "{n} layer"
 msgid_plural "{n} layers"
 msgstr[0] "{n} rav"
 
+#. Default text of the notification "Upcoming pause": its title on a printer that says how long it is until then. {name} is the printer's name, {minutes} the text after this one.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.upcoming_pause.title_time"
+msgid "🔜 {name} pause in {minutes}"
+msgstr "🔜 {name}: {minutes} qaSpu'DI' yev"
+
+#. Default text of the notification "Upcoming pause": {minutes} in the title "pause in {minutes}".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.upcoming_pause.title_minutes"
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] "{n} tup"
+
 #. Default text of the notification "Upcoming pause": an excluded object is one left out during the print.
 # Machine translated.
 #, fuzzy
@@ -16306,6 +16447,21 @@ msgstr "yevbe'pu': Doch qImHa'lu'bogh qoDDaq 'och tu'lu'taHvIS, yevlaHbe' chenmo
 msgctxt "srv.tpl.upcoming_pause.goes_on"
 msgid "Print continuing."
 msgstr "taH Qu'."
+
+#. Default text of the notification "Upcoming pause", on a printer that says how long it is until then. {minutes} is the text "5 minutes".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.upcoming_pause.coming_time"
+msgid "Upcoming pause or filament change in about {minutes}."
+msgstr "{minutes} qaSpu'DI' yev ghap tep choH."
+
+#. Default text of the notification "Upcoming pause": {minutes} in "in about {minutes}".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.upcoming_pause.minutes"
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] "{n} tup"
 
 #. Default text of the notification "Upcoming pause": {layers} is the text "3 layers".
 # Machine translated.
@@ -16919,6 +17075,27 @@ msgstr "OctoPrint API ngaQHa'moHwI' yIghItlh"
 msgctxt "srv.host.add.octoprint.only"
 msgid "Printers that run Marlin are only reached through OctoPrint"
 msgstr "Marlin lo'bogh chenmoHwI'mey: OctoPrint neH lo'lu'"
+
+#. Standalone, Add a printer, red text: the printer refused the password of PrusaLink, its web server.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.add.prusa.password"
+msgid "The printer doesn't accept this password"
+msgstr "ngoqvam lajbe' jan"
+
+#. Standalone, Add a printer, red text: a Prusa printer's PrusaLink, its web server.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.add.prusa.none"
+msgid "PrusaLink doesn't answer at this address"
+msgstr "SoQ PrusaLink naDev"
+
+#. Standalone, Add a printer, red text: a Prusa printer without its password.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.add.prusa.need"
+msgid "Enter the PrusaLink password"
+msgstr "PrusaLink ngoq yI'el"
 
 #. Standalone, a line of the console while a printer is added: the user chose no harness (the part of Pushraker that knows a printer model).
 # Machine translated.
@@ -17902,6 +18079,13 @@ msgstr "{setting}: SeHmeH ngutlhmey luchaw'lu'be'"
 msgctxt "srv.set.camera"
 msgid "Invalid camera"
 msgstr "lughbe' mIllogh qonwI'"
+
+#. Shown when settings can't be saved (settings pages): the setting "Flip or rotate pictures"; auto, yes and no are its values, keep them.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.turn"
+msgid "Flip or rotate pictures: auto, yes or no"
+msgstr "mIllogh tlhe'moH: auto, yes, no ghap"
 
 #. Shown when settings can't be saved (settings pages): the setting for what Pushraker writes in the printer's console; all, failures and none are its values, keep them.
 # Machine translated.
@@ -20340,6 +20524,13 @@ msgstr "luch tu'lu'be': Anycubic rarwI' motlh"
 msgctxt "srv.ext.harness_marlin"
 msgid "No harness: the generic Marlin connector"
 msgstr "harness Hutlh: Marlin rarwI' motlh"
+
+#. The console, a printer that is added: no harness, only the connection to a Prusa printer.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.ext.harness_prusa"
+msgid "No harness: the generic Prusa connector"
+msgstr "pagh: Prusa rarwI' motlh"
 
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added: the printer is used without a harness of its own.
 # Machine translated.
@@ -24302,6 +24493,41 @@ msgctxt "srv.set.mute_codes.many"
 msgid "Mute error codes: at most {max} codes"
 msgstr "Qagh ngoqmey tamHa'moHlu'bogh: {max} ngoqmey neH"
 
+#. Shown when settings can't be saved (settings pages): a printer's General tab, "Print cost": the box "Currency".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.cost.currency"
+msgid "Currency: a sign or up to 8 letters, without spaces"
+msgstr "Huch Segh: Degh, 8 ngutlhmey ghap, logh Hutlh"
+
+#. Shown when settings can't be saved (settings pages): a printer's General tab, "Print cost": a line of "Filament price per kg". {entry}: what was typed there.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.cost.price"
+msgid "Filament price per kg: “{entry}” needs a material, once in the list, and a price"
+msgstr "SIrgh wagh: “{entry}”: wa'logh Hap pong, wagh je yIghItlh"
+
+#. Shown when settings can't be saved (settings pages): a printer's General tab, "Print cost": too many lines in "Filament price per kg". {most}: a number.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.cost.many"
+msgid "Filament price per kg: at most {most} materials"
+msgstr "SIrgh wagh: {most} Hapmey neH"
+
+#. Shown when settings can't be saved (settings pages): a printer's General tab, "Print cost": the box "Average power (W)".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.cost.watts"
+msgid "Average power must be a number of watts"
+msgstr "'ul HoS motlh: mI' (W) yIghItlh"
+
+#. Shown when settings can't be saved (settings pages): a printer's General tab, "Print cost": the box "Electricity price per kWh".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.cost.kwh"
+msgid "Electricity price per kWh must be a number"
+msgstr "'ul wagh, wa' kWh: mI' yIghItlh"
+
 #. Answer to a program that asked to mute the running print when the printer isn't printing.
 # Machine translated.
 #, fuzzy
@@ -24428,6 +24654,132 @@ msgstr "Qagh ngoqmey tamHa'moH: De'"
 msgctxt "gen.js1.mute_codes.eg"
 msgid "e.g. {code}"
 msgstr "chovnatlh: {code}"
+
+#. A printer's General tab: heading of the settings for what a print costs.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost"
+msgid "Print cost"
+msgstr "ghItlh wagh"
+
+#. A printer's General tab, "Print cost": the explanation that opens from its ? button. Spoolman is a program's name.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.tip"
+msgid "For the value event.cost in your own notification texts. The price comes from Spoolman; without one there, from the list here; without one there either, from the file (your slicer's filament settings)."
+msgstr "QIn ghItlhmeylIj: event.cost. Spoolman lo'; pagh ghajchugh, naDev tetlh lo'; pagh ghajchugh, teywI' lo'."
+
+#. A printer's General tab: what a screen reader says for the ? button beside "Print cost".
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.about"
+msgid "About Print cost"
+msgstr "ghItlh wagh: De'"
+
+#. A printer's General tab, "Print cost": a small link to the guide.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.guide"
+msgid "Guide"
+msgstr "DevwI'"
+
+#. A printer's General tab, "Print cost": a button that opens the boxes for prices.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.open"
+msgid "Enter prices"
+msgstr "waghmey yIghItlh"
+
+#. A printer's General tab, "Print cost": label of a small box for a currency's sign or letters (€, USD).
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.currency"
+msgid "Currency"
+msgstr "Huch Segh"
+
+#. A printer's General tab, "Print cost": label of a list: a material and its price on each line.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.prices"
+msgid "Filament price per kg"
+msgstr "SIrgh wagh, wa' kg"
+
+#. A printer's General tab, "Print cost": the explanation that opens from the ? button of "Filament price per kg".
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.prices.tip"
+msgid "Used for filament with no price in Spoolman, before the price in the file. Write the material as your slicer does, e.g. PLA or PETG-CF."
+msgstr "Spoolman wagh Hutlhchugh SIrgh, wagh lo'lu'; teywI' wagh nung. Hap pong yIghItlh, slicer rur: PLA, PETG-CF."
+
+#. A printer's General tab, "Print cost": what a screen reader says for the ? button beside "Filament price per kg".
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.prices.about"
+msgid "About Filament price per kg"
+msgstr "SIrgh wagh, wa' kg: De'"
+
+#. A printer's General tab, "Print cost": a button that adds a line to the list of prices.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.add"
+msgid "+ Add material"
+msgstr "+ Hap yIchel"
+
+#. A printer's General tab, "Print cost": what a screen reader says for a box with a material's name (PLA).
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.material"
+msgid "Material"
+msgstr "Hap"
+
+#. A printer's General tab, "Print cost": what a screen reader says for a box with a price per kilogram.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.price"
+msgid "Price per kg"
+msgstr "wagh, wa' kg"
+
+#. A printer's General tab, "Print cost": what a screen reader says for the ✕ button that takes a line off the list of prices.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.remove"
+msgid "Remove material"
+msgstr "Hap yIteq"
+
+#. A printer's General tab, "Print cost": the last line of the list of prices: any material that isn't in the list.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.other"
+msgid "Any other"
+msgstr "latlh"
+
+#. A printer's General tab, "Print cost": label of a box for a number of watts.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.watts"
+msgid "Average power (W)"
+msgstr "'ul HoS motlh (W)"
+
+#. A printer's General tab, "Print cost": the explanation that opens from the ? button of "Average power (W)".
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.watts.tip"
+msgid "How much electricity the printer uses on average while it prints. A plug with a power meter shows it. Leave empty to count the filament only."
+msgstr "ghItlhtaHvIS jan, 'ul natlhbogh. 'ul juvwI' yIlo'. chImchugh, SIrgh neH toghlu'."
+
+#. A printer's General tab, "Print cost": what a screen reader says for the ? button beside "Average power (W)".
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.watts.about"
+msgid "About Average power"
+msgstr "'ul HoS motlh: De'"
+
+#. A printer's General tab, "Print cost": label of a box for the price of a kilowatt-hour of electricity.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.kwh"
+msgid "Electricity price per kWh"
+msgstr "'ul wagh, wa' kWh"
 
 #. A printer's General tab, while it prints: a line under "Enable notifications", beside the button "Mute this print". {file}: the name of the file being printed.
 # Machine translated.
@@ -25628,6 +25980,55 @@ msgctxt "srv.about.used_each"
 msgid "How many grams the print used of each filament."
 msgstr "Hoch SIrgh ngI' natlhpu'bogh."
 
+#. The notification editor: the ? of a value a template can use (event.cost). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cost"
+msgid "What the print cost: its filament, and electricity when that is set in Print cost. A number. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr "ghItlh wagh: SIrgh, 'ul je. mI'. SIrgh wagh Sovbe'lu'chugh, chIm. SIrgh lo'lu'bogh 'ar Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.cost). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.job_cost"
+msgid "What the print cost so far, or in all once it has ended. A number. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr "DaH ghItlh wagh, rInchugh Hoch. mI'. SIrgh wagh Sovbe'lu'chugh, chIm. SIrgh lo'lu'bogh 'ar Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.cost_text). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cost_text"
+msgid "What the print cost, with the currency. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr "ghItlh wagh, Huch Segh je. SIrgh wagh Sovbe'lu'chugh, chIm. SIrgh lo'lu'bogh 'ar Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.cost_filament). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cost_filament"
+msgid "What the filament of the print cost, without electricity. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr "SIrgh wagh neH, 'ul Hutlh. SIrgh wagh Sovbe'lu'chugh, chIm. SIrgh lo'lu'bogh 'ar Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.cost_electricity). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cost_power"
+msgid "What the electricity of the print cost. Empty when electricity isn't set up in Print cost."
+msgstr "'ul wagh. 'ul lajbe'chugh Print cost, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.cost_currency). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cost_currency"
+msgid "The currency set in Print cost, else the one chosen in Spoolman. Empty when neither is set."
+msgstr "Huch Segh: Print cost, Spoolman ghap. pagh wIvlu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.filaments[].cost). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cost_each"
+msgid "What the filament used of this one cost. A number. Empty when its price isn't known."
+msgstr "SIrghvam wagh. mI'. wagh Sovbe'lu'chugh, chIm."
+
 #. The notification editor: the ? of a value a template can use (event.object, event.object.name). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
 #, fuzzy
@@ -25865,6 +26266,13 @@ msgstr "yevghach pa' leS mI'."
 msgctxt "srv.about.l_before"
 msgid "How many layers ahead of a pause this notification is set to come."
 msgstr "yevghach pa' leS mI' DawIvpu'bogh."
+
+#. The notification editor: the ? of a value a template can use (event.minutes_left). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.m_left"
+msgid "Minutes remaining until the planned pause or filament change. Only on Prusa printers."
+msgstr "yevpa' tupmey chuv. Prusa janmey neH."
 
 #. The notification editor: the ? of a value a template can use (custom:event.layer, upcoming_pause:event.layer). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
@@ -27717,3 +28125,73 @@ msgstr "naQbe'taHvIS {file} ghItlhlu'pu', 'ej De' ngo' cherqa'laHbe'lu'. chenmoH
 msgctxt "srv.file.damaged_copy"
 msgid "{file} was only partly written, and the text from before couldn't be put back. Before you restart the printer, copy the text of {copy} into {file}"
 msgstr "naQbe'taHvIS {file} ghItlhlu'pu', 'ej De' ngo' cherqa'laHbe'lu'. chenmoHwI' Dataghqa'pa' {file}Daq {copy} De' yIlan"
+
+#. A tick box in a plugin's Settings, shown when the broker's certificate isn't one that this computer knows.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.connect.trust"
+msgid "Trust this certificate"
+msgstr "chaw'vam yIvoq"
+
+#. The Home Assistant plugin's Settings, beside Connect: the MQTT broker answers.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.hass.connected"
+msgid "Connected"
+msgstr "rar"
+
+#. The Home Assistant plugin, on the Plugins page: its password isn't stored (after a restore, or for a new broker).
+# Machine translated.
+#, fuzzy
+msgctxt "srv.hass.no_password"
+msgid "Not connected: enter the password."
+msgstr "rarbe': 'elmeH mu' yIghItlh."
+
+#. The Home Assistant plugin's Settings, beside Connect: the plugin is turned off.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.hass.off"
+msgid "The plugin is disabled."
+msgstr "chu'Ha'lu' plugin."
+
+#. The Home Assistant plugin's Settings, beside Connect: a user name was typed and no password.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.hass.type_password"
+msgid "Enter the password."
+msgstr "'elmeH mu' yIghItlh."
+
+#. In Home Assistant, why the printer needs attention: Pushraker lost the connection to it during a print.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.hass.lost"
+msgid "Connection lost during a print"
+msgstr "Qu'vaD rarHa'"
+
+#. In Home Assistant, why the printer needs attention: Klipper, the printer's software, stopped.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.hass.shutdown"
+msgid "Klipper shutdown"
+msgstr "mevpu' Klipper"
+
+#. In Home Assistant, why the printer needs attention: the print paused where its file asks for it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.hass.planned"
+msgid "Planned pause"
+msgstr "yev nablu'pu'bogh"
+
+#. In Home Assistant, why the printer needs attention: the print is paused, the reason isn't known.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.hass.paused"
+msgid "Print paused"
+msgstr "yev Qu'"
+
+#. In Home Assistant, why the printer needs attention: the print failed, the reason isn't known.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.hass.failed"
+msgid "Print failed"
+msgstr "luj Qu'"

@@ -118,7 +118,7 @@ log = logging.getLogger(__name__)
 # A harness's connector, as its row's tag names it (Plugins and harnesses)
 CONNECTOR_LABELS = {"moonraker": "Klipper", "bambu": "Bambu",
                     "elegoo": "Elegoo", "anycubic": "Anycubic",
-                    "marlin": "Marlin"}
+                    "marlin": "Marlin", "prusa": "Prusa"}
 # A plugin's program built for each kind of computer (a manifest's
 # "builds": the FFmpeg plugin): release assets, gzipped, checked against
 # the manifest's checksums
@@ -1673,7 +1673,7 @@ class Registry:
         kind = decl[key].get("type", "bool")
         if kind == "bool":
             value = bool(value)
-        elif kind in ("address", "secret"):
+        elif kind in ("address", "login", "secret"):
             # (as the plugin itself wants it; what it can't use is refused)
             clean = getattr(self.module(ext_id), "clean_option", None)
             value = clean(key, value) if clean else str(value or "").strip()
@@ -2269,4 +2269,6 @@ def harness_line(harness: str, connector: str) -> str:
             if connector == "anycubic" else
             i18n.t("srv.ext.harness_marlin")
             if connector == "marlin" else
+            i18n.t("srv.ext.harness_prusa")
+            if connector == "prusa" else
             i18n.t("srv.ext.harness_moonraker"))

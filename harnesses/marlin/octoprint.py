@@ -724,7 +724,7 @@ class OctoPrintClient(MarlinBase):
                     break
             out.append({"name": cam["name"], "enabled": True,
                         "service": "mjpegstreamer", "snapshot_url": found,
-                        "stream_url": cam["stream"]})
+                        "stream_url": cam["stream"], **cam["turn"]})
         return out
 
     async def _is_picture(self, url: str) -> bool:
@@ -767,11 +767,12 @@ def cameras(webcam: Any, base: str) -> List[Dict[str, Any]]:
             compat = compat if isinstance(compat, dict) else {}
             found.append((clean(c.get("displayName") or c.get("name") or "",
                                 40), compat.get("snapshot"),
-                          compat.get("stream")))
-    if not any(s or t for _n, s, t in found):
-        found = [("", webcam.get("snapshotUrl"), webcam.get("streamUrl"))]
+                          compat.get("stream"), c))
+    if not any(s or t for _n, s, t, _c in found):
+        found = [("", webcam.get("snapshotUrl"), webcam.get("streamUrl"),
+                  webcam)]
     out: List[Dict[str, Any]] = []
-    for name, snapshot, stream in found:
+    for name, snapshot, stream, cam in found:
         shot, live = address(snapshot, base), address(stream, base)
         shots = [shot] if shot else []
         # Its snapshot address is often http://127.0.0.1:8080/..., closed
@@ -785,8 +786,19 @@ def cameras(webcam: Any, base: str) -> List[Dict[str, Any]]:
         while any(c["name"] == name for c in out):
             name, n = f"{plain} {n}", n + 1
         out.append({"name": name, "stream": live,
-                    "snapshots": list(dict.fromkeys(shots))})
+                    "snapshots": list(dict.fromkeys(shots)),
+                    "turn": turning(cam)})
     return out
+
+
+def turning(cam: Dict[str, Any]) -> Dict[str, Any]:
+    """How OctoPrint shows a webcam, in Moonraker's words. OctoPrint flips
+    it, then turns it a quarter anticlockwise; Moonraker's is a turn
+    clockwise, then the flips."""
+    flips = [cam.get(k) is True for k in ("flipH", "flipV")]
+    return {"flip_horizontal": flips[0], "flip_vertical": flips[1],
+            "rotation": 0 if cam.get("rotate90") is not True else
+            90 if flips[0] != flips[1] else 270}
 
 
 def address(url: Any, base: str) -> str:

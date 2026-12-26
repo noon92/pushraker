@@ -1,0 +1,17 @@
+{
+  "id": "prusa_mini",
+  "name": "Prusa MINI",
+  "version": "1.0.0",
+  "maker": "Prusa",
+  "models": [],
+  "description": "Prusa's MINI and MINI+, over PrusaLink: prints, time left, pauses, when the printer needs attention, temperatures. Experimental: not yet tested on one.",
+  "match": {
+    "objects_any": [
+      "prusa_model mini"
+    ]
+  },
+  "connector": "prusa",
+  "experimental": [
+    "Prusa MINI"
+  ]
+}

@@ -14,6 +14,7 @@ settings page.
 - **A printer's settings:** [Camera](#camera) ·
   [Time left and ETA](#time-left-and-eta) · [Muting](#muting) ·
   [Maintenance reminders](#maintenance-reminders) ·
+  [Print cost](#print-cost) ·
   [Mainsail sidebar link](#mainsail-sidebar-link) ·
   [Print-end macros](#print-end-macros)
 - **Standalone:** [Adding printers](#adding-printers) ·
@@ -112,6 +113,33 @@ The list holds every camera Pushraker can take a picture from:
 
 A webcam that only offers a web page, and no address for a single
 picture, can't be used for notifications.
+
+### Flip or rotate pictures
+
+If a camera is mounted upside down or on its side, Fluidd, Mainsail and
+OctoPrint can flip or rotate what it shows. Pushraker does the same with the
+pictures in notifications, and in the notification editor. There is nothing
+to set up.
+
+**Flip or rotate pictures**, on the printer's **General** tab, is shown when
+a camera of the printer is flipped or rotated in one of those programs.
+Pushraker chooses **Yes** when the camera's pictures and its video come from
+the same device. It chooses **No** when they come from different devices, or
+when the picture's address already asks for a flipped or rotated picture,
+because such a picture may already be the right way up. If a picture in a
+notification is the wrong way up, choose the other one. The choice applies to
+all of the printer's cameras that are flipped or rotated.
+
+If Pushraker's own choice is **Yes** for one camera and **No** for another,
+the list also has **Automatic**, which keeps it that way.
+
+The printer's own camera, where Pushraker reads it directly (the Creality
+Hi, for example), is never flipped or rotated.
+
+If the program that changes pictures (Pillow) isn't installed, or the printer
+is short of memory, Pushraker only adds a note to the picture that says which
+way up it is. Most apps follow the note. An app that doesn't shows the
+picture as the camera took it.
 
 ### Turn on light for pictures
 
@@ -357,8 +385,8 @@ is shown for a week, and what was printed in the meantime stays on the count.
 a print is paused doesn't. Counting starts when you add the first reminder. On
 a Klipper printer, prints made while Pushraker wasn't running are added from the
 printer's job history; clearing that history changes nothing. Bambu Lab,
-Elegoo Centauri and Marlin printers, and Anycubic Kobra printers in LAN
-mode, don't give Pushraker their job history, so on these printers the
+Elegoo Centauri, Prusa and Marlin printers, and Anycubic Kobra printers in
+LAN mode, don't give Pushraker their job history, so on these printers the
 prints made while Pushraker isn't running aren't counted.
 
 A [backup](#backup) holds the list and the counts. When you restore it on a new
@@ -366,6 +394,63 @@ installation of Pushraker, the counts go on from the ones in the backup. On
 another model of printer, or on a printer of another name that already has
 counts of its own, they start from 0. If the backup is from a printer of
 another name or model, the restore says which it did.
+
+## Print cost
+
+Pushraker can work out what a print cost. The standard notifications don't
+say it; add it to a text of your own. For example, open **Print complete**
+in the notification editor and add this line to its contents:
+
+```
+Cost: {{ event.cost_text }}
+```
+
+The notification then says "Cost: 4.20 €". `event.cost_text` and the plain
+number `event.cost` are for **Print complete** and **Print cancelled**. In
+a custom notification and its condition, use `job.cost`, the cost of the
+print so far, for example `job.cost > 10`. [All values](values.md) lists
+the others.
+
+The prices are on a printer's **General** tab, under **Print cost**: press
+**Enter prices**, fill in what you need, then press **Save & Apply**.
+
+The cost is that of the filament the print really used, so a cancelled
+print costs only what was printed. With several filaments, each is counted
+at its own price. The price of a filament is the first of these that is
+known:
+
+1. The price of its spool in Spoolman (a program that keeps track of
+   filament spools), or of the spool's filament there. Pushraker has to
+   know which spool is in use, as for
+   [Spool running low](notifications.md#spoolman).
+2. The price you enter under **Filament price per kg**. Write the material
+   as your slicer does: a price for PLA isn't used for PLA-CF. **Any
+   other** is the price of every material that isn't in the list. When you
+   fill it in, the price in the file is never used.
+3. The price in the printed file. OrcaSlicer, PrusaSlicer, Bambu Studio and
+   Creality Print write the price per kilogram from their filament settings
+   into every file. Many of the filament profiles that come with these
+   slicers have a price already: check that it is what you pay. Cura
+   writes the cost only when its start G-code has the line
+   `; filament cost = {filament_cost}`. The price in PrusaSlicer's
+   `.bgcode` files can't be read.
+
+If the price of one of the filaments isn't known, the cost is empty, and a
+text that uses it says "n/a" there.
+
+Printers without Klipper, such as Bambu Lab printers, don't say how much
+filament was used. There, the cost of a completed print is that of the
+filament the slicer planned. While a print runs, and when it is cancelled,
+the cost is empty.
+
+**Currency** is written with the cost. Enter the currency that your prices
+in Spoolman and in your slicer are in: Pushraker doesn't convert them. If
+you leave it empty, the currency chosen in Spoolman is used.
+
+To count electricity too, enter the printer's **Average power** in watts,
+which a plug with a power meter shows, and the **Electricity price per
+kWh**. Electricity is counted for the print time that **Print complete**
+gives, without the time for heating up and for pauses.
 
 ## Mainsail sidebar link
 
@@ -494,7 +579,7 @@ that newer ones are available, and so does the banner at the top of the
 page.
 
 When Pushraker comes as part of a printer's firmware, its macros are
-built in. Bambu Lab, Elegoo Centauri and Marlin printers, and Anycubic
+built in. Bambu Lab, Elegoo Centauri, Prusa and Marlin printers, and Anycubic
 Kobra printers in LAN mode, don't use macros.
 
 ## Standalone (off the printer)
@@ -1035,7 +1120,9 @@ On a printer, a name listed under `cors_domains` or `allowed_hosts` in
 `moonraker.conf` works too. With standalone, more names can be listed in
 [`allowed_hosts`](install-standalone.md#settings-set-by-hand).
 Notifications, incoming webhooks, the **Mute this print** button and other
-programs (Home Assistant, for example) work under every name.
+programs (Home Assistant, for example) work under every name. The
+Shortcuts app on an iPhone or iPad counts as a browser: for anything but
+an incoming webhook, use the IP address or a name that Pushraker knows.
 
 ## Diagnostics
 

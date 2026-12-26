@@ -120,6 +120,7 @@ Which notifications a printer can send, and which template values have data on i
 | `extruders.percent_left` | ➖ Spoolman | ❌ | ❌ |
 | `extruders.slots` | ✅ | ❌ | ❌ |
 | `extruders.vendors` | ✅ | ❌ | ❌ |
+| `job.cost` | ✅ | ✅ | ✅ |
 | `job.extruders.count` | ✅ | ✅ | ✅ |
 | `job.extruders.names` | ✅ | ✅ | ✅ |
 | `job.filament#.bed_temperature` | ✅ | ✅ | ✅ |

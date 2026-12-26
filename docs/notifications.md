@@ -44,7 +44,7 @@ model that the slicer saves in the file).
 | ▶️ Print started | When a print job starts | Model preview |
 | 📐 Pre-print calibrations finished | When the calibrations before a print are done | Model preview |
 | ⏸️ Print paused | Whenever the print pauses | Camera |
-| 🔜 Upcoming pause | A few layers before a pause that is written into the file | Camera |
+| 🔜 Upcoming pause | A few layers before a pause that is written into the file (on a Prusa printer, 5 minutes before) | Camera |
 | ▶️ Print resumed (off) | When the print continues after a pause | Camera |
 | 🎬 First layer started (off) | When the first layer begins | Camera |
 | 🔍 Layer complete (off) | When the 1st, 2nd or 3rd layer is complete | Camera |
@@ -144,6 +144,9 @@ number of days in front, for example "~+1d 02:45".
   each pause.
 - Pushraker needs layer numbers in the file to count ahead. OrcaSlicer
   and Creality Print write them.
+- A Prusa printer doesn't tell other programs its layers, but it says how
+  long it is until the next pause or filament change in the file. On these
+  printers the notification is sent 5 minutes before each one.
 
 ### Layer complete
 
@@ -183,6 +186,8 @@ ETA. The interval counts print time, so the clock stops during a pause.
   part, it gives only the total, or nothing.
 - A file without filament weights gets no such line. The slicer needs the
   filament's density to write them.
+- You can add what the print cost to the text: see
+  [Print cost](guide.md#print-cost).
 - When the printer prints one object after another, Pushraker can also
   send "📦 object complete" as each object finishes. You choose between
   that and one notification for the print job. This needs the slicer's
