@@ -903,6 +903,54 @@ async def test_connection_restored():
             await w.close()
 
 
+class ReadyTwice(Printer):
+    """Moonraker has just started: it says that Klipper is ready while the
+    first look at the printer, which takes a while, is still going on."""
+    twice = False
+
+    async def answer(self, method, params):
+        if self.twice:
+            await asyncio.sleep(.02)
+            if method == "printer.info":
+                asyncio.get_running_loop().call_soon(
+                    lambda: asyncio.ensure_future(
+                        self.push("notify_klippy_ready", [])))
+        return await super().answer(method, params)
+
+
+async def test_ready_twice():
+    print("connected again, and Moonraker's \"Klipper is ready\" with it")
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake = ReadyTwice()
+        try:
+            await w.start()
+            await f.begin("0001")
+            check("(a print begins)", await told("started"), SENT)
+
+            async def over():
+                f.twice = True
+                f.ended("completed", ago=20)
+                f.ps = dict(f.ps, state="complete", total_duration=300)
+            await w.drop(over)
+            check("it completed meanwhile: told once, and no restart of the "
+                  "firmware that never was", await told("complete"), SENT)
+            f.twice = False
+            del SENT[:]
+            await f.begin("0002")
+            await told("started")
+            await w.restart(over)
+            check("...the same after a restart of Pushraker",
+                  await told("complete"), SENT)
+            f.twice = False
+            del SENT[:]
+            await f.klipper_restarts()
+            check("Klipper really restarted: told",
+                  await told("klipper_restart"), SENT)
+        finally:
+            await w.close()
+
+
 async def test_maintenance_between_prints():
     print("Maintenance due comes between prints, over a restart too")
     from pushraker import component as comp
