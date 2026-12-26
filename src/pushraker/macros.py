@@ -625,6 +625,16 @@ async def wrap_sync(client: Any, config: Optional[Dict[str, Any]],
             cfg, WRAP_INCLUDE_PLAIN if _plain(client) else WRAP_INCLUDE))
         if last != cfg:
             await _write_cfg(client, last, cfg)
+    elif _plain(client) and not must:
+        # Nothing to wrap (its owner put the hooks in by hand, as 0.5.0b2
+        # asked): a pattern from before still ends this printer's prints
+        cfg = await _printer_cfg(client)
+        last = cfg if cfg is None else "".join(
+            WRAP_INCLUDE_PLAIN + "\n" if line.strip() == WRAP_INCLUDE
+            else line for line in _righted(client, cfg).splitlines(
+                keepends=True))
+        if last != cfg:
+            await _write_cfg(client, last, cfg)
     return want
 
 
