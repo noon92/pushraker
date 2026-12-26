@@ -33,7 +33,7 @@ Then add the printer, under **Add a printer** on Pushraker's **Printers** tab:
    address and press **Test**.
 2. Enter the password under **PrusaLink password**.
 3. With firmware older than 6.5, the printer doesn't say which model it is.
-   Choose the model under **Harness**.
+   Choose it under **Printer harness**.
 4. Press **Add printer**, then **Save & Apply**.
 
 Next, [set up Pushraker](../guide.md).
