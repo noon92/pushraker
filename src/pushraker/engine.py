@@ -1682,7 +1682,10 @@ _RX_HOLD = re.compile(r"\bfor\s+[\d.]")
 def holds(text: str) -> List[Tuple[float, str]]:
     """Each "for 3 minutes" of a template, in order: its seconds, and as
     it is written ("3 minutes")."""
-    return list(_holds(text)) if _RX_HOLD.search(text or "") else []
+    try:
+        return list(_holds(text)) if _RX_HOLD.search(text or "") else []
+    except RecursionError:
+        return []       # (nested too deep to read from here: as chains())
 
 
 @functools.lru_cache(maxsize=256)
@@ -1852,7 +1855,13 @@ def chains(text: str) -> List[Tuple[str, List[str]]]:
     "temperature"]); printer["temperature_sensor cavity"].temperature ->
     ("printer", ["temperature_sensor cavity", "temperature"]). A name
     read with a computed key ends where the key is computed."""
-    return [(root, list(path)) for root, path in _chains(text)]
+    try:
+        return [(root, list(path)) for root, path in _chains(text)]
+    except RecursionError:
+        # Nested so deep that Python gives up reading it from here (how
+        # deep that is depends on who asks): it reads nothing, and the
+        # render says what's wrong. Not kept: asked again next time
+        return []
 
 
 # (kept: a condition is looked at every few seconds, every text at a
@@ -1910,7 +1919,10 @@ def open_ended(text: str, root: str, path: List[str]) -> bool:
     read its value: gives it a name, loops over it, calls a method of it,
     takes a key that is worked out. Which of its fields are read can't be
     told then. When in doubt, True."""
-    return _open_ended(text, root, tuple(path))
+    try:
+        return _open_ended(text, root, tuple(path))
+    except RecursionError:
+        return True     # (nested too deep to read from here: in doubt)
 
 
 @functools.lru_cache(maxsize=256)
