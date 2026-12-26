@@ -149,6 +149,7 @@ from . import dryers
 from . import webpage
 from . import thumbs
 from . import gmeta
+from . import cost as costmod
 from . import jobfile
 from . import lights
 from . import preprint
@@ -271,6 +272,11 @@ SAMPLE_FILAMENTS = [
     ("TPU 95A Orange", "TPU", "Generic", "#F98C36", 230, 40),
     ("PLA Matte Grey", "PLA", "Generic", "#808080", 215, 55),
 ]
+# ...what its filament costs per kilogram, and how long it took (s), for
+# the electricity
+SAMPLE_PER_KG = 22.
+SAMPLE_TOOK = 4 * 3600.
+SAMPLE_POWER = ("120", "0.3")
 SAMPLE_LEFT = (24 * 60 + 3 * 60 + 12) * 60    # 1d 3h 12m remaining
 SAMPLE_FILE = "3DBenchy_x40_4colour"
 # The sample's job queue: name, hours, grams, meters, materials
@@ -617,6 +623,8 @@ OWN_SPOOLS_POLL = 15.
 # ...and how far above the limit such a spool is before it can be low
 # again (a share of a full one): an estimate goes up and down
 OWN_SPOOLS_SLACK = .1
+# Spoolman asked for a spool's price this many times, FILAMENT_POLL apart
+COST_ASKS = 5
 FILAMENT_CLOSE = 0.05
 FILAMENT_CLOSE_G = 20.
 RANK = {"green": 0, "orange": 1, "red": 2}
@@ -2670,6 +2678,12 @@ class PushNotifications:
         self._used_last = 0.
         self._used_key: Optional[Tuple[str, Optional[int]]] = None
         self._used_whole = True     # filament_used counts the whole print
+        # What the print's filament costs in Spoolman, read during the
+        # print (_cost_watch): the slicer's tool -> its spool (-1: the one
+        # active spool), a spool -> its price per gram, the currency
+        self._cost_spools: Dict[int, int] = {}
+        self._cost_prices: Dict[int, Optional[float]] = {}
+        self._cost_currency = ""
         self._switched_to: Set[int] = set() # channels refilled from
         self._job_ptc: Dict[str, Any] = {}  # print_task_config at start
         # Filament still needed is measured, not estimated: the slicer's
@@ -8234,7 +8248,7 @@ class PushNotifications:
         ]
         key = str(dict(web_request.get_args()).get("key") or "")
         if key in cfgmod.TEMPLATE or key.startswith("custom"):
-            event = jj.prune(self._sample_event(key))
+            event = jj.prune(self._sample_event(key, True))
             # What the notification can also have, for the tree (the
             # preview shows the plain case)
             event.update(SAMPLE_EXTRA.get(key, {}))
@@ -8728,9 +8742,11 @@ class PushNotifications:
                                   full=1000., colour=bcol, own=0.,
                                   exact=True)])
 
-    def _sample_event(self, key: str) -> Dict[str, Any]:
+    def _sample_event(self, key: str, every: bool = False
+                      ) -> Dict[str, Any]:
         """What the preview shows for event.*: a sample of what the
-        notification is about."""
+        notification is about. every: for the list of values, also what
+        this printer's settings leave out."""
         file = SAMPLE_FILE
         fault = {"code": "0003-0521", "emoji": "🟠",
                  "title": "Nozzle clog detected",
@@ -8746,10 +8762,19 @@ class PushNotifications:
             fils = [self._sample_filament(n) for n in (1, 2)]
             rows = [{"name": f["name"], "grams": f["grams"],
                      "label": self._desc(ch, f["name"], 0)
-                     if len(self.printer.extruders) > 1 else f["name"]}
+                     if len(self.printer.extruders) > 1 else f["name"],
+                     "cost": round(f["grams"] * SAMPLE_PER_KG / 1000., 2)}
                     for ch, f in enumerate(fils)]
+            s = self.settings or {}
+            power = costmod.electricity(s.get("cost_watts"),
+                                        s.get("cost_kwh"), SAMPLE_TOOK)
+            if every and power is None:
+                power = costmod.electricity(*SAMPLE_POWER, SAMPLE_TOOK)
             used = {"filaments": rows, "filament_grams": sum(
-                round(r["grams"]) for r in rows)}
+                round(r["grams"]) for r in rows), **self._cost_values(
+                    sum(r["cost"] for r in rows), power,
+                    str(s.get("cost_currency") or "") or
+                    self._cost_currency or "€")}
             return used if key == "complete" else {
                 "kind": "cancelled", "file": file, **used}
         if key == "power_loss":
@@ -19324,14 +19349,21 @@ class PushNotifications:
         self._filament_job += 1
         self._spawn(self._filament_watch(
             self._filament_job, filename, progress, check_start))
+        self._cost_spools, self._cost_prices = {}, {}
+        self._cost_currency = ""
+        if self.env.spoolman_url and not self._knows_spools():
+            self._spawn(self._cost_watch(self._filament_job))
 
-    async def _spool(self, spool_id: int) -> Optional[Dict[str, Any]]:
+    async def _spool(self, spool_id: int, base: str = ""
+                     ) -> Optional[Dict[str, Any]]:
+        """base: Spoolman's address, where the filament notifications
+        that need it are off (spoolman_url is empty then)."""
         if not spool_id:
             return None
         try:
             http = self.server.lookup_component("http_client")
             resp = await http.get(
-                f"{self.spoolman_url}/api/v1/spool/{spool_id}",
+                f"{base or self.spoolman_url}/api/v1/spool/{spool_id}",
                 enable_cache=False)
             if resp.status_code == 200:
                 return resp.json()
@@ -20455,13 +20487,172 @@ class PushNotifications:
                     for t in sorted(used)]
         elif done and -1 in ratio and done * ratio[-1] > USED_MIN_G:
             # Cancelled, and only the sum is known
-            return {"filaments": [], "filament_grams":
-                    round(done * ratio[-1])}
+            grams = done * ratio[-1]
+            return {"filaments": [], "filament_grams": round(grams),
+                    **self._cost_event(filename, ps, {-1: grams}, planned)}
         else:
             return {}
+        costs = self._cost_event(filename, ps, used, planned)
+        for t, row in zip(sorted(used), rows):
+            row["cost"] = costs.pop(t)
         # (the sum of the whole grams said, so that they add up)
         return {"filaments": rows,
-                "filament_grams": sum(round(r["grams"]) for r in rows)}
+                "filament_grams": sum(round(r["grams"]) for r in rows),
+                **costs}
+
+    # -- what a print cost (Print complete, cancelled): cost.py --
+
+    def _cost_wanted(self) -> bool:
+        """Whether Spoolman is asked for prices: the line is on, or one of
+        the two notifications was changed to name a cost."""
+        s = self.settings or {}
+        own = s.get("templates") or {}
+        return bool(s.get("print_cost")) or any(
+            "cost" in str((own.get(key) or {}).get(text) or "")
+            for key in ("complete", "cancelled")
+            for text in ("title", "contents"))
+
+    async def _cost_watch(self, job: int) -> None:
+        """The prices of the spools this print is on, read while it
+        prints: its end never waits for Spoolman. A spool put on later is
+        seen at the next look; one Spoolman doesn't give is asked for a
+        few times."""
+        base, asked = self.env.spoolman_url, {}     # type: ignore[var-annotated]
+        while True:
+            try:
+                if self._cost_wanted():
+                    await self._cost_look(job, base, asked)
+            except Exception as e:
+                logging.warning("[pushraker] print cost: %s",
+                                i18n.in_english(e))
+            await asyncio.sleep(FILAMENT_POLL)
+            if job != self._filament_job or not self._job_active:
+                return
+
+    async def _cost_look(self, job: int, base: str,
+                         asked: Dict[Any, int]) -> None:
+        now: Dict[int, int] = {}
+        known = self._mmu_spools()
+        if known is not None:
+            now = {t: r["sid"] for t, r in known.items()}
+        elif self.printer.toolhead_map:
+            ids = list(self._status["print_task_config"].get(
+                "filament_spool_id") or [])
+            emap = self._job_map or []
+            for t in range(max(len(ids), len(emap))):
+                ch = emap[t] if t < len(emap) else t
+                if isinstance(ch, int) and 0 <= ch < len(ids):
+                    now[t] = ids[ch]
+        elif len(self.printer.extruders) == 1:
+            now = {-1: (await self._active_spool())[1]}
+        if job != self._filament_job:
+            return
+        self._cost_spools.update({t: s for t, s in now.items() if s})
+        for sid in set(self._cost_spools.values()):
+            if sid in self._cost_prices or asked.get(sid, 0) >= COST_ASKS:
+                continue
+            asked[sid] = asked.get(sid, 0) + 1
+            spool = await self._spool(sid, base)
+            if job != self._filament_job:
+                return
+            if spool is not None:
+                self._cost_prices[sid] = costmod.of_spool(spool)
+        if self._cost_spools and not self._cost_currency and \
+                not (self.settings or {}).get("cost_currency") and \
+                asked.get("currency", 0) < COST_ASKS:
+            asked["currency"] = asked.get("currency", 0) + 1
+            http = self.server.lookup_component("http_client")
+            resp = await http.get(f"{base}/api/v1/setting/currency",
+                                  enable_cache=False)
+            if resp.status_code == 200:
+                asked["currency"] = COST_ASKS
+                self._cost_currency = costmod.currency_of(resp.json())
+
+    def _cost_per_gram(self, filename: str, tools: Iterable[int],
+                       planned: Dict[int, float]) -> Dict[int, Optional[float]]:
+        """What a gram of each of the slicer's filaments costs, None where
+        no price is known. Nothing is asked for here."""
+        s, mine = self.settings or {}, filename == self._job_filename
+        try:
+            meta = self._meta(filename)
+        except Exception:
+            meta = {}
+        listed, only, _total, _changes = self._file_grams(filename)
+        kinds = meta.get("filament_type") or []
+        if isinstance(kinds, str):
+            kinds = tp.split_values(kinds)
+        fils = {f["index"]: f for f in self._filaments()} if mine else {}
+        prices = costmod.parse_prices(s.get("cost_per_kg"))[0]
+
+        def one(t: int) -> Optional[float]:
+            sid = 0
+            if mine:
+                sid = self._cost_spools.get(t) or (
+                    self._cost_spools.get(-1, 0) if len(planned) <= 1 else 0)
+            price = self._cost_prices.get(sid)
+            if price is None:
+                price = costmod.of_file(meta, t, planned)
+            if price is None:
+                material = (fils.get(t) or {}).get("material") or (
+                    kinds[t] if t < len(kinds) else
+                    kinds[0] if len(kinds) == 1 else "")
+                price = costmod.typed(prices, material)
+            return price
+
+        def same(which: Iterable[int]) -> Optional[float]:
+            """The price they all have; None when they differ."""
+            got = {one(t) for t in which}
+            return got.pop() if len(got) == 1 else None
+        if not listed:
+            # Only the whole file's weight: which of the slicer's
+            # filaments it is of isn't always known
+            price = same(only or range(max(
+                1, len(kinds), len(meta.get("filament_price") or []))))
+            return {t: price for t in tools}
+        return {t: same(planned) if t < 0 else one(t) for t in tools}
+
+    def _cost_event(self, filename: str, ps: Dict[str, Any],
+                    used: Dict[int, float], planned: Dict[int, float]
+                    ) -> Dict[Any, Any]:
+        """event.cost and the values beside it, and each filament's cost
+        under its number. The whole is only said when every filament's
+        price is known: never a sum with one left out."""
+        s = self.settings or {}
+        try:
+            each = self._cost_per_gram(filename, used, planned)
+            costs = {t: None if each[t] is None else g * each[t]
+                     for t, g in used.items()}
+            power = costmod.electricity(s.get("cost_watts"),
+                                        s.get("cost_kwh"),
+                                        self._print_time(ps))
+        except Exception as e:
+            # (never the reason that Print complete isn't sent)
+            logging.warning("[pushraker] print cost: %s", i18n.in_english(e))
+            costs, power = {t: None for t in used}, None
+        parts = [c for c in costs.values() if c is not None]
+        filament = sum(parts) if len(parts) == len(costs) else None
+        currency = str(s.get("cost_currency") or "") or self._cost_currency
+        out: Dict[Any, Any] = {t: None if c is None else round(c, 2)
+                               for t, c in costs.items() if t >= 0}
+        out.update(self._cost_values(filament, power, currency))
+        return out
+
+    def _cost_values(self, filament: Optional[float], power: Optional[float],
+                     currency: str) -> Dict[str, Any]:
+        whole = None if filament is None else filament + (power or 0.)
+
+        def text(value: Optional[float]) -> Optional[str]:
+            return None if value is None else costmod.shown(value, currency)
+        return {
+            "cost": None if whole is None else round(whole, 2),
+            "cost_text": text(whole),
+            "cost_filament": None if filament is None
+            else round(filament, 2),
+            "cost_electricity": None if power is None else round(power, 2),
+            "cost_electricity_text": text(power),
+            "cost_currency": currency or None,
+            "cost_shown": bool((self.settings or {}).get("print_cost"))
+            and bool(whole)}
 
     def _used_split(self, done: float, planned: Dict[int, float],
                     ratio: Dict[int, float]) -> Dict[int, float]:
@@ -20514,9 +20705,13 @@ class PushNotifications:
         if not event.get("filament_grams"):
             return []
         rows = event["filaments"]
+        power = event.get("cost_electricity_text")
         return [f"Filament used: {event['filament_grams']} g"] + (
             [f"{r['label']}: {r['grams']:.0f} g" for r in rows]
-            if len(rows) > 1 else [])
+            if len(rows) > 1 else []) + (
+            [f"Cost: {event['cost_text']}" + (
+                f" (including {power} electricity)" if power else "")]
+            if event.get("cost_shown") else [])
 
     def _printed_grams(self, filename: str) -> float:
         """What the print has used so far, by its length; infinite when

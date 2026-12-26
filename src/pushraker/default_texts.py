@@ -166,6 +166,13 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
          ("[[srv.tpl.complete.used]]", {"grams": "{{ event.filament_grams }}"}),
          ("[[srv.tpl.complete.used_each]]",
           {"filament": "{{ f.label }}", "grams": "{{ f.grams|round|int }}"}),
+         ("{% if event.cost_electricity_text %}"
+          "[[srv.tpl.complete.cost_power]]{% else %}"
+          "[[srv.tpl.complete.cost]]{% endif %}",
+          {"cost": "{{ event.cost_text }}",
+           "electricity": "{{ event.cost_electricity_text }}"},
+          "Cost: {{ event.cost_text }}{% if event.cost_electricity_text %} "
+          "(including {{ event.cost_electricity_text }} electricity){% endif %}"),
          _ended("srv.tpl.cancelled.ended_ago", "srv.tpl.cancelled.ended")]),
     "chamber_fault": (
         [("[[srv.tpl.chamber_fault.title]]", dict(
@@ -244,6 +251,13 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
          ("[[srv.tpl.complete.used]]", {"grams": "{{ event.filament_grams }}"}),
          ("[[srv.tpl.complete.used_each]]",
           {"filament": "{{ f.label }}", "grams": "{{ f.grams|round|int }}"}),
+         ("{% if event.cost_electricity_text %}"
+          "[[srv.tpl.complete.cost_power]]{% else %}"
+          "[[srv.tpl.complete.cost]]{% endif %}",
+          {"cost": "{{ event.cost_text }}",
+           "electricity": "{{ event.cost_electricity_text }}"},
+          "Cost: {{ event.cost_text }}{% if event.cost_electricity_text %} "
+          "(including {{ event.cost_electricity_text }} electricity){% endif %}"),
          ("{{ job.objects.excluded|plural([[n:srv.tpl.complete.excluded]])"
           " }}", {},
           '{{ job.objects.excluded|plural("1 object", "objects") }} '

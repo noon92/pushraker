@@ -89,7 +89,8 @@ _NUMBERS = frozenset((
     "limit", "seconds", "score", "excluded", "remaining", "total_grams",
     "nozzle_temperature", "nozzle_diameter", "bed_temperature",
     "heater_temperature", "previous_layer", "layers_left", "part", "parts",
-    "filament_grams", "total", "printed", "every", "level", "z"))
+    "filament_grams", "total", "printed", "every", "level", "z",
+    "cost", "cost_filament", "cost_electricity"))
 _SPANS = frozenset(("elapsed", "estimated", "prep", "first_layer", "left",
                     "down", "ended_ago", "started_ago", "waiting", "stalled",
                     "ago", "kept"))
@@ -99,7 +100,8 @@ _YES_NO = frozenset((
     "after_fault", "bed_cold", "by_object", "loaded", "updated", "security",
     "connected", "active", "alert", "watching", "last", "hot", "exact",
     "ace", "afc", "enough", "refill", "refill_exact", "on", "webhook",
-    "skipped", "idle", "fired", "failed", "push", "email"))
+    "skipped", "idle", "fired", "failed", "push", "email",
+    "cost_shown"))
 
 # Filters whose answer is the value itself, or items of it
 _KEEPS = frozenset(("default", "d", "round", "int", "float", "string",
