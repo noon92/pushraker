@@ -91,7 +91,8 @@ def test_page(url, p):
         pg.locator("#co-list .nt-x").first.click()
         check("one taken off is a change", unsaved(pg))
         pg.locator(PRICES).first.fill("cheap")
-        Q.save(pg)
+        pg.click("#pr-save")
+        pg.wait_for_timeout(500)
         check("not a price: nothing saved, its box outlined",
               stored(pg) == want and pg.locator(PRICES).first.evaluate(
                   "n => n.classList.contains('nt-live-bad')"), stored(pg))
@@ -100,7 +101,7 @@ def test_page(url, p):
         pg.locator("#co-list .co-name").first.fill("PETG")
         pg.locator(PRICES).first.fill("dear")
         I.tab(pg, "stock")
-        Q.save(pg)
+        pg.click("#pr-save")
         pg.wait_for_timeout(500)
         check("...from another tab: its tab opens, the box in view",
               pg.locator(PRICES).first.is_visible() and pg.evaluate(

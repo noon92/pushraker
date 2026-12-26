@@ -1845,7 +1845,7 @@ def test_two_printers(p):
                   "another printer doesn't open, the box is shown, "
                   "outlined and focused, and said", here() == "alpha"
                   and held(box) and pg.inner_text("#pr-error")
-                  == "Fix the setting outlined in red first.",
+                  == "Fix what is outlined in red first.",
                   (here(), pg.inner_text("#pr-error")))
         pg.fill(box, "50")
         tab("general")
@@ -2851,7 +2851,7 @@ def test_mac_cycle4(p):
         pg.fill("#hk-keep", "x")
         pg.click("#pr-save")
         pg.wait_for_timeout(500)
-        why = pg.inner_text("#hk-err")
+        why = pg.inner_text(".hi-top ~ .nt-live-msg")
         ring = pg.evaluate("""() => { const e = document.getElementById(
             'hk-keep'); e.focus(); const s = getComputedStyle(e),
             x = document.createElement('i'); x.style.color = 'var(--error)';

@@ -901,8 +901,9 @@ async def test_connect():
           and REG.options("obico")["server"] == ""
           and REG.secret("obico", "token") == "", say)
     say = await ob.connect({"server": s.url, "token": ""})
-    check("no token", say == {"ok": False, "text":
-                              "Enter the access token."}, say)
+    check("no token: said, and which box", say == {
+        "ok": False, "text": "Enter the access token.",
+        "fields": {"token": "Enter the access token."}}, say)
     say = await ob.connect({"server": "ftp://x", "token": "x"})
     check("no address", not say["ok"] and "address" in say["text"], say)
     say = await ob.connect({"server": s.url + "/printers/",
