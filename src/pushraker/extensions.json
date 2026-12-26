@@ -709,7 +709,7 @@
     "diagnostics.py": "27cecc56da8de5d8f00e7c0f330f2763547bb4bb186c8b8b2ef29107db7ef967",
     "harness.json": "9e7b54ad2524f1ee5736d78228207a54f8287588309a2fd1cf5383b6426d13ef",
     "moonraker.py": "0fc59a5860fd071a5bc5390accd287b4ffdcf30b1cf123721cce97c868adc296",
-    "printer.py": "06457760d4914561f745dff3472d64ae2acfead75112fd5ecd1fb853afb3ca3c",
+    "printer.py": "00c358b6494e5dae9488fe38aadec5751a3c70c07f563a7e0fc5e1116a08e062",
     "protocol.py": "8fcfd89a118010bcf3c68843fae65de248af2e5a8d720ca4f80e49c57f6a7816",
     "words.py": "fc7b4e2ab657e36f37dee66346986ac146f3d3139eadc3efd8d4b15d8d44efbe"
    },
@@ -717,7 +717,7 @@
    "kind": "harness",
    "name": "Prusa",
    "rows": [],
-   "size": 61811,
+   "size": 61818,
    "version": "1.0.0"
   },
   {

@@ -23,7 +23,7 @@ class PrusaPrinter(Printer):
     model_name = "Prusa printer"
     klipper = False
     # (PrusaLink has no camera, lib/WUI/link_content/prusa_link_api_v1.cpp;
-    # an address the owner types works as for any printer)
+    # the Live Camera button can open an address the owner types)
     finds_cameras = False
     web_ports = (80,)
     # What PrusaLink doesn't say: layers, calibrations (BUSY, as anything

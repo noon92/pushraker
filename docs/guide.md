@@ -319,8 +319,8 @@ is shown for a week, and what was printed in the meantime stays on the count.
 a print is paused doesn't. Counting starts when you add the first reminder. On
 a Klipper printer, prints made while Pushraker wasn't running are added from the
 printer's job history; clearing that history changes nothing. Bambu Lab,
-Elegoo Centauri and Marlin printers, and Anycubic Kobra printers in LAN
-mode, don't give Pushraker their job history, so on these printers the
+Elegoo Centauri, Prusa and Marlin printers, and Anycubic Kobra printers in
+LAN mode, don't give Pushraker their job history, so on these printers the
 prints made while Pushraker isn't running aren't counted.
 
 A [backup](#backup) holds the list and the counts. When you restore it on a new
@@ -447,7 +447,7 @@ that newer ones are available, and so does the banner at the top of the
 page.
 
 When Pushraker comes as part of a printer's firmware, its macros are
-built in. Bambu Lab, Elegoo Centauri and Marlin printers, and Anycubic
+built in. Bambu Lab, Elegoo Centauri, Prusa and Marlin printers, and Anycubic
 Kobra printers in LAN mode, don't use macros.
 
 ## Standalone (off the printer)

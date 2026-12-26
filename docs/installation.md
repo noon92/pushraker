@@ -6,8 +6,8 @@ Pushraker can be installed in two ways. On a printer that runs Klipper,
 it can be installed on the printer itself. It can also run standalone:
 on another computer that watches your printers over the network, with
 nothing installed on the printers. Standalone is the only way for Bambu
-Lab printers, Elegoo's Centauri printers, Anycubic's Kobra printers and
-printers that run Marlin.
+Lab printers, Elegoo's Centauri printers, Anycubic's Kobra printers,
+Prusa's printers and printers that run Marlin.
 
 Each printer has its own page with the steps:
 
@@ -22,6 +22,7 @@ Each printer has its own page with the steps:
 | [Bambu Lab A1, A1 mini, P1, X1, H2, X2D, P2S](printers/bambu-lab.md) | Standalone only |
 | [Elegoo Centauri Carbon, Centauri, Centauri Carbon 2, Centauri 2](printers/elegoo-centauri.md) (experimental) | Standalone only |
 | [Anycubic Kobra 3, S1, 4, X](printers/anycubic-kobra.md) (experimental) | Standalone only |
+| [Prusa CORE One, MK4, MK3.9, MK3.5, XL, MINI](printers/prusa.md) (experimental) | Standalone only |
 | [Printers that run Marlin](printers/marlin.md) (experimental) | Standalone only, through OctoPrint |
 | [Other Klipper printers](printers/other-klipper.md) | With pip, or one command over SSH |
 | [Standalone](install-standalone.md) | On another computer, for any of the printers above, with Docker or pip |

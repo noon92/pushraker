@@ -241,8 +241,8 @@ NAMED = {
     "bambu_h2": "Bambu Lab", "anycubic_kobra3": "Anycubic Kobra",
     "anycubic_kobra4": "Anycubic Kobra",
     "anycubic_kobra_s1": "Anycubic Kobra", "marlin_generic": "Marlin",
-    "prusa_coreone": "Prusa CORE One", "prusa_mk4": "MK4", "prusa_xl": "XL",
-    "prusa_mini": "MINI"}
+    "prusa_coreone": "Prusa", "prusa_mk4": "Prusa", "prusa_xl": "Prusa",
+    "prusa_mini": "Prusa"}
 # A harness whose answer depends on what the printer has: a printer with it
 FIXTURES = {"flashforge": "objects-flashforge-creator5-zmod.json",
             "flsun_t1": "objects-flsun-t1-pro.json"}
