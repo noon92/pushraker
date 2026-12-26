@@ -9336,7 +9336,9 @@ window.Restore = {
         btLoad(data.buttons, data.meta);
         // pushraker.conf has a setting that can't be used: what is (not)
         // being sent, which setting, what it must be; outlined in red
-        const pb = data.meta.stored_problem || { message: data.meta.stored_error || '' };
+        let pb = data.meta.stored_problem || { message: data.meta.stored_error || '' };
+        // (nothing is stored for the disk's own limit: said as its box shows it)
+        if (pb.field === 'disk_limit' && pb.using === '') pb = Object.assign({}, pb, { using: diskText(String(diskAuto())) });
         document.querySelectorAll('.nt-bad').forEach(n => n.classList.remove('nt-bad'));
         if (pb.message) {
             const sending = pb.using !== undefined
