@@ -344,11 +344,71 @@ async def test_component():
           r["when_now"] is True and r["holds"] == [], r)
 
 
+async def test_restart_soon():
+    print("A restart soon after it was sent")
+    T.reset_world()
+    log = []
+    _server, c = await new(log)
+    path = c._holds_path
+    if os.path.exists(path):
+        os.remove(path)
+    text = f"{BED} > 60 for 20 seconds"
+    custom(c, when=text)
+    T.STATE["heater_bed"] = {"temperature": 50.}
+    await looks(c, 10)
+    T.STATE["heater_bed"]["temperature"] = 70.
+    await looks(c, 25)
+    check("sent", len(log) == 1, log)
+    T.STATE["heater_bed"]["temperature"] = 50.
+    await looks(c, 5)
+    wrote = os.stat(path).st_mtime_ns
+    await looks(c, 40)
+    check("turned false: no write within the minute",
+          os.stat(path).st_mtime_ns == wrote)
+    await looks(c, 20)          # (false is written here)
+    check("...but after it", json.load(open(path)) == {}, open(path).read())
+    T.STATE["heater_bed"]["temperature"] = 70.
+    await looks(c, 25)
+    check("sent again, seconds after the last write", len(log) == 2, log)
+    kept = json.load(open(path))
+    check("written at once", kept.get("hot", {}).get("held") == [0], kept)
+    log2 = []
+    _s, d = await new(log2)
+    custom(d, when=text)
+    await looks(d, 120)
+    check("after the restart: not sent again", not log2, log2)
+    wrote = os.stat(path).st_mtime_ns
+    await looks(d, 300)
+    check("and not written again while nothing changes",
+          os.stat(path).st_mtime_ns == wrote)
+
+    # A disk that can't be written: not tried at every look
+    tries = []
+    real = pn.os.replace
+
+    def full(*a):
+        if a[1] != path:
+            return real(*a)
+        tries.append(a)
+        raise OSError("full")
+    T.STATE["heater_bed"]["temperature"] = 50.
+    await looks(d, 70)
+    T.STATE["heater_bed"]["temperature"] = 70.
+    pn.os.replace = full
+    try:
+        await looks(d, 50)
+    finally:
+        pn.os.replace = real
+    check("a write that fails: once, then a minute's wait",
+          len(tries) == 1, len(tries))
+
+
 def main():
     pn.time = CLOCK
     test_reading()
     test_times()
     asyncio.run(test_component())
+    asyncio.run(test_restart_soon())
     print(f"{T._passes} passed, {T._failures} failed"
           if hasattr(T, "_passes") else "done")
     return 1 if getattr(T, "_failures", 0) else 0
