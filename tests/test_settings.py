@@ -4127,6 +4127,21 @@ def run_disk_limit_tests():
           got["40"] == got["a lot"] == ("", ["disk_limit"]), got)
 
 
+def run_channels_of_tests():
+    print("The channel the System notifications are filled in with")
+    s = st.defaults("U1")
+    s["destinations"] = [dict(st.new_destination("ntfy", "push"),
+                              topic="from-0-4-8", server="https://n.example"),
+                         st.new_destination("mqtt", "m1"),
+                         st.new_destination("gotify", "g1")]
+    check("a destination of 0.4.8's, whose topic is still its own: that one",
+          st.channels_of(s) == {"push": "from-0-4-8"}, st.channels_of(s))
+    s["dest_channels"] = {"push": "mine", "m1": "home/p"}
+    check("...the printer's, once it has one",
+          st.channels_of(s) == {"push": "mine", "m1": "home/p"},
+          st.channels_of(s))
+
+
 if __name__ == "__main__":
     run_damaged_secrets_tests()
     run_read_error_tests()
@@ -4135,6 +4150,7 @@ if __name__ == "__main__":
     run_kept_destination_tests()
     run_going_back_tests()
     run_two_pages_tests()
+    run_channels_of_tests()
     run_disk_limit_tests()
     run_folded_tests()
     run_last_review_tests()
