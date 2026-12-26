@@ -758,6 +758,10 @@ NO_CARD_ROWS = frozenset({"disk_full", "maintenance", "updates", "pushraker_erro
 # pushraker: one broken ntfy server is one report, not one a printer.
 ERROR_ROW = "pushraker_error"
 ERROR_EVERY = 3600.
+# Different errors reported in one ERROR_EVERY, at most: an error whose
+# cause reads differently every time (a number, an address in it) is a
+# new one each time, and would be a notification each time
+ERROR_MOST = 20
 _ERRORS_SEEN: Dict[Tuple[str, str], List[float]] = {}
 # A log record already reported (or about reporting): not again
 REPORTED = {"pushraker_reported": True}
@@ -20667,6 +20671,14 @@ class PushNotifications:
         if seen is not None and now - seen[0] < ERROR_EVERY:
             seen[1] += 1
             return
+        if seen is None:
+            # (those long reported and not seen since: forgotten)
+            for k in [k for k, v in _ERRORS_SEEN.items()
+                      if now - v[0] >= ERROR_EVERY and not v[1]]:
+                del _ERRORS_SEEN[k]
+            if sum(now - v[0] < ERROR_EVERY
+                   for v in _ERRORS_SEEN.values()) >= ERROR_MOST:
+                return              # (it is in the log)
         count = int(seen[1]) + 1 if seen is not None else 1
         _ERRORS_SEEN[(where, cause)] = [now, 0]
         if more:
