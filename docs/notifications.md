@@ -814,9 +814,16 @@ meant for looking into a notification that arrived late or not at all.
   4xx error to the text alone, for example because a Telegram topic was
   deleted) isn't retried, so that the destination's later notifications
   don't wait behind it. The same applies to a webhook. Email is tried
-  again, because there such an answer can mean "later". When the server
-  refuses a notification with its picture, the text is sent again at once
-  without the picture.
+  again after an answer that begins with 4, because a mail server means
+  "later" by it; an answer that begins with 5 means "never", and isn't
+  retried. When the server refuses a notification with its picture, the
+  text is sent again at once without the picture.
+- **Several recipients.** When some recipients of an email or a Signal
+  message have a notification and others don't, only the others are tried
+  again, and later notifications don't wait for them. If a recipient never
+  gets the notification, for example because the mail server doesn't know
+  the address, **History** says who and why, and **Pushraker errors** says
+  that the notification didn't reach everyone.
 - **A server that says when to try again** (the answers 429, 408, 425
   and those that begin with 5, with a `Retry-After` header) is given that
   long before the next attempt, but no longer than Pushraker keeps trying.
