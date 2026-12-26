@@ -145,8 +145,8 @@ def test_new_destination(url, p):
         mail = defaults(pg, "email")
         got = pg.evaluate(TICKED)
         check("the type changed to email, nothing ticked by hand: email's "
-              "defaults (the faults)", got == mail and "error" in mail
-              and "complete" not in mail, (got, mail))
+              "defaults", got == mail and "error" in mail
+              and "started" not in mail, (got, mail))
         pg.select_option("#ds-type", "ntfy")
         settle(pg, 300)
         tick(pg, "complete")

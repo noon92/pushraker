@@ -81,7 +81,7 @@ ROWS = [
     # start routine (homing, bed mesh, flow calibration)
     ("layer_started", "First layer started", "🎬", False, "default",
      "snapshot", "print", False),
-    ("first_layer", "Layer complete", "🔍", False, "default",
+    ("first_layer", "Layer complete", "🔍", True, "default",
      "snapshot", "print", False),
     # At the progress marks chosen under it (progress_marks); sent to the
     # component as its progress_25/50/75 rows
@@ -90,19 +90,19 @@ ROWS = [
     ("status_report", "Status report", "⏱️", False, "low", "snapshot",
      "print", False),
     ("complete", "Print complete", "✅", True, "default", "snapshot", "print",
-     False),
+     True),
     ("cancelled", "Print cancelled", "🚫", True, "default", "snapshot",
      "print", False),
     # After a print ends (complete, cancelled or failed), once the bed is below
     # bed_cool_temp: the print can come off
-    ("bed_cooled", "Bed cooled", "🛏️", True, "default", "snapshot", "print",
+    ("bed_cooled", "Bed cooled", "🛏️", False, "default", "snapshot", "print",
      False),
     ("calibration", "Manual calibrations", "📐", True, "high", "snapshot",
      "print", False),
     # The Obico plugin's: once for each print that Obico doesn't watch, or
     # stops watching
     ("obico_unwatched", "Obico isn't watching this print", "🕵️", True,
-     "default", None, "print", False),
+     "default", None, "print", True),
     # Filaments: loaded into or unloaded from a toolhead,
     # outside a print job
     ("filament_change", "Filament loaded / unloaded", "🧵", False, "low",
@@ -116,7 +116,7 @@ ROWS = [
     ("filament_short", "Not enough filament", "🧵", True, "high", "spool",
      "spoolman", True),
     ("filament_low", "Spool running low", "🧵", True, "default", "spool",
-     "spoolman", False),
+     "spoolman", True),
     # The printer's own refill (its toolhead map), with or without
     # Spoolman: Spoolman only adds the spools' names and weights
     ("spool_switch", "Switched to backup spool", "🔄", True, "default",
@@ -125,37 +125,35 @@ ROWS = [
     ("slot_empty", "Spool in MMU ran out", "🧵", True, "default",
      "spool", "refill", False),
     # An MMU that measures its humidity (a Bambu Lab AMS), at or over
-    # mmu_humidity while it isn't drying. Off by default
-    ("mmu_humid", "MMU humidity high", "💧", False, "default", None,
-     "filament", False),
+    # mmu_humidity while it isn't drying
+    ("mmu_humid", "MMU humidity high", "💧", True, "default", None,
+     "filament", True),
     # The printer: its firmware ready after the printer was switched on
     # (once per boot), and ready again after a firmware restart (Klipper's
-    # RESTART or FIRMWARE_RESTART; off by default). Its id stays
+    # RESTART or FIRMWARE_RESTART). Its id stays
     # klipper_restart (settings from before keep working)
-    ("printer_on", "Printer on", "🟢", False, "high", None, "printer", False),
-    ("klipper_restart", "Firmware restarted", "🔄", False, "default", None,
+    ("printer_on", "Printer on", "🟢", True, "high", None, "printer", False),
+    ("klipper_restart", "Firmware restarted", "🔄", True, "default", None,
      "printer", False),
     # The user's own list of jobs (General › Maintenance reminders), one of
     # them due: told once, between prints
     ("maintenance", "Maintenance due", "🔧", True, "default", None,
-     "printer", False),
+     "printer", True),
     # Moonraker's update manager, checked at update_times on update_days:
-    # what has an update (off by default; the webhook only gets it when
-    # push or email is on, see OPT_IN_ROWS)
+    # what has an update (off by default)
     ("updates", "Software updates", "⬆️", False, "default", None, "printer",
      False),
     # A filament dryer next to the printer (the Flashforge VDS through
-    # ff-vds): only on a printer that has one (pushraker.dryers). Off by
-    # default
-    ("dryer_done", "Drying done", "💨", False, "default", None, "dryer",
+    # ff-vds): only on a printer that has one (pushraker.dryers)
+    ("dryer_done", "Drying done", "💨", True, "default", None, "dryer",
      False),
-    ("dryer_fault", "Dryer faults", "⚠️", False, "high", None, "dryer",
+    ("dryer_fault", "Dryer faults", "⚠️", True, "high", None, "dryer",
      True),
-    ("dryer_lost", "Dryer not responding", "🔌", False, "default", None,
+    ("dryer_lost", "Dryer not responding", "🔌", True, "default", None,
      "dryer", False),
     # A chamber's humidity at or over dryer_humidity while it isn't drying
-    ("dryer_humid", "Dryer humidity high", "💧", False, "default", None,
-     "dryer", False),
+    ("dryer_humid", "Dryer humidity high", "💧", True, "default", None,
+     "dryer", True),
     # Chamber temperature: only when a print job waits on a chamber target
     # (any chamber heater, or Snapmaker's own chamber wait)
     ("chamber_waiting", "Waiting for chamber temperature", "🌡️", True,
@@ -186,8 +184,8 @@ ROWS = [
      "snapshot", "fault", True),
     # Standalone: the printer unreachable for at least reconnect_minutes
     # (one priority step above the row's), and answering again after that
-    # (at the row's); off by default
-    ("reconnected", "Connection lost / restored", "🔗", False, "default",
+    # (at the row's)
+    ("reconnected", "Connection lost / restored", "🔗", True, "default",
      None, "fault", False),
     # pushraker's own errors (a destination that fails, a wrong password or
     # token, a template that won't render, a harness or plugin that can't
@@ -204,12 +202,12 @@ ROWS = [
     # for that printer; found together, one notification. Text not
     # editable
     ("pushraker_hardware", "New supported hardware detected", "🧩", True,
-     "default", None, "pushraker", True),
+     "default", None, "pushraker", False),
     # Download diagnostics finished (21 Dec): its link (kept 24 hours),
     # sent because a download can take minutes and the page needn't stay
     # open. Text not editable
     ("pushraker_diagnostics", "Diagnostics ready", "📦", True, "default",
-     None, "pushraker", True),
+     None, "pushraker", False),
     ("macro", "Incoming (external) notifications", "📣", True, "default", "snapshot",
      "pushraker", False),
 ]
@@ -493,11 +491,6 @@ SPOOLMAN_ONLY = ("filament_short", "filament_low")
 # The rows the Klipper print hooks act on (_PUSHRAKER_PRINT_END,
 # _PUSHRAKER_CANCEL_PRINT)
 HOOK_ROWS = ("complete", "cancelled", "error")
-# Rows the webhook only gets when push or email is on for them (they make
-# the component do something of its own, like checking for updates; or they
-# came after notifications had lists of destinations, and are off by
-# default: somebody who ticked a few for a webhook never chose them)
-OPT_IN_ROWS = ("updates", "mmu_humid")
 
 RX_SERVER = re.compile(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?/?")
 RX_TOPIC = re.compile(r"[A-Za-z0-9_\-]{1,64}")
@@ -1225,8 +1218,17 @@ def dnd_from_dests(dests: Any) -> List[str]:
     return out
 
 
+def dnd_first() -> str:
+    """The one there is before anything was saved (decided 26 Dec): turned
+    off; turned on, only faults and errors for 8 hours."""
+    name = i18n.t("srv.set.dnd.first").replace("%", "%25").replace(
+        "#", "%23")
+    return f"now 8h faults to=* on=* id=first name={name}"
+
+
 def dnd_lines(raw: Any) -> List[str]:
-    """[pushraker do_not_disturb], when there are any."""
+    """[pushraker do_not_disturb]. Also with nothing in it: the one a new
+    install has was removed."""
     items = dnd_clean(raw)
     return ["", f"[{DND_SECTION}]",
             "# <days> <from>-<to> <what> to=<destination ids, joined by +> "
@@ -1234,8 +1236,7 @@ def dnd_lines(raw: Any) -> List[str]:
             f"# (*: all, -: none, {DND_OWN}: Pushraker's own notifications;",
             "# in place of <days> <from>-<to>: now <hours>h or now stay, "
             "turned on on the page)"
-            ] + [f"{n}: {x}" for n, x in enumerate(items, 1)] \
-        if items else []
+            ] + [f"{n}: {x}" for n, x in enumerate(items, 1)]
 
 
 def dnd_read(cfg: Any, dests: List[Dict[str, Any]]) -> List[str]:
@@ -1244,6 +1245,8 @@ def dnd_read(cfg: Any, dests: List[Dict[str, Any]]) -> List[str]:
     out = [plain(v) for k, v in cfg[DND_SECTION].items()] \
         if cfg.has_section(DND_SECTION) else []
     out += dnd_from_dests(dests)
+    if not out and not cfg.has_section(DND_SECTION):
+        out = [dnd_first()]
     for d in dests:
         d.pop(DND_KEY, None)
     return dnd_clean([x for x in out if x])
@@ -1702,7 +1705,7 @@ def _defaults(name: str) -> Dict[str, Any]:
         # the printer's that sends them)
         "system_channels": {},
         # Do not disturb: the whole of Pushraker's (DND_KEY above)
-        "do_not_disturb": [],
+        "do_not_disturb": [dnd_first()],
         # The notifications' buttons (DEFAULT_BUTTONS, clean_buttons)
         "buttons": json.loads(json.dumps(DEFAULT_BUTTONS)),
         # A plugin's web page for this printer, typed in its Settings in
@@ -1798,7 +1801,7 @@ def unchanged(r: Dict[str, Any], base: Dict[str, Any],
         return [w for w in _row_words(r) if w in theirs]
     same = s is not None and set(r["to"]) == set(
         row_to(s, dict(base, to=None), rid))
-    return (theirs[:1] if same else []) + [
+    return (theirs[:1] + theirs[2:] if same else []) + [
         w for w in _row_words(r)[1:] if w in theirs]
 
 
@@ -1810,7 +1813,13 @@ def follow_row(r: Dict[str, Any], words: Sequence[str],
     printer doesn't have)."""
     mine, now = _row_words(r), "on" if base["enabled"] else "off"
     said = [w for w in words if w in ("on", "off")]
-    if said and now not in said and (may_start or not base["enabled"]) and (
+    # (a list of destinations by the default: also when only email accounts
+    # get it by another default now)
+    mail = {"email": True, "no_email": False}
+    old = [mail[w] for w in words if w in mail] \
+        if r.get("to") is not None else []
+    if said and (now not in said or (old and old[0] != bool(base["email"]))) \
+            and (may_start or not base["enabled"]) and (
             mine[0] in said if r.get("to") is None
             else bool(r.get("enabled")) == bool(r["to"])):
         r["enabled"] = bool(base["enabled"])
@@ -1829,8 +1838,17 @@ def _old_words(r: Dict[str, Any], old: Any,
     what was its default then."""
     if not old:
         return []
+    if rid == "updates" and r.get("to") == []:
+        # (the only one those versions didn't give a webhook by default:
+        # nobody took it off there, so it goes by today's)
+        r["to"] = None
     return unchanged(r, dict(zip(("enabled", "priority", "email"), old)),
                      s, rid)
+
+
+def _only_data(s: Dict[str, Any], r: Dict[str, Any], rid: str) -> bool:
+    """A notification with no destination but those that get every one."""
+    return set(r.get("to") or []) <= set(row_to(s, {}, rid))
 
 
 def never_offered(s: Dict[str, Any], rid: str,
@@ -1841,7 +1859,8 @@ def never_offered(s: Dict[str, Any], rid: str,
     learned it): with the destinations' list a save gives every one of
     them, it stayed off for good."""
     r = s["rows"][rid]
-    return rid in unavailable and not r.get("enabled") and not r.get("to")
+    return rid in unavailable and _only_data(s, r, rid) and (
+        r.get("to") is not None or not r.get("enabled"))
 
 
 def _follow_old_lists(s: Dict[str, Any], sec: Any,
@@ -1857,9 +1876,9 @@ def _follow_old_lists(s: Dict[str, Any], sec: Any,
         row = s["rows"][rid]
         if sec.get(rid) and row.get("to") is not None:
             words = _old_words(row, old_defaults.ROWS.get(rid), s, rid)
-            if rid in newly and not row["to"]:
+            if rid in newly and _only_data(s, row, rid):
                 words = ["off"]
-            follow_row(row, [w for w in words if w in ("on", "off")],
+            follow_row(row, [w for w in words if w not in PRIORITIES],
                        row_default(rid), bool(fresh[rid]["enabled"])
                        or not ROW[rid][3])
 
@@ -2765,7 +2784,7 @@ class DestinationStore(_Files):
         destinations in the file that couldn't be loaded, and without Do
         not disturb's times. quiet: those (None: as they are stored)."""
         if quiet is None:
-            quiet = [] if forget else self.load_all()[1]
+            quiet = [dnd_first()] if forget else self.load_all()[1]
         secrets: Dict[str, str] = {}
         for d in dests:
             secrets.update(dest_secrets(d))
@@ -5406,6 +5425,14 @@ def dest_kind(dtype: str) -> str:
     return dtype if dtype in ("email", "webhook") else "push"
 
 
+def dest_group(dtype: str) -> str:
+    """Which default a destination goes by (decided 26 Dec): "push", what
+    shows on a phone (Home Assistant's app too); "email", for what matters
+    hours later; "webhook", every notification: the program that gets it
+    decides what to do with it (a webhook, MQTT)."""
+    return "webhook" if dtype == "mqtt" else dest_kind(dtype)
+
+
 def dest_label(dtype: str) -> str:
     """A destination type's name in the page's list of them."""
     keys = {"email": "srv.set.type.email", "webhook": "srv.set.type.webhook",
@@ -5420,6 +5447,7 @@ def dest_types() -> List[Dict[str, Any]]:
     each group by name; Other (what is for everything else) last."""
     return sorted(
         ({"type": t, "label": dest_label(t), "kind": dest_kind(t),
+          "group": dest_group(t),
           "popular": t in DEST_POPULAR} for t in DEST_TYPES),
         key=lambda d: (not d["popular"], d["type"] == services.OTHER,
                        str(d["label"]).casefold()))
@@ -7890,17 +7918,15 @@ def row_to(s: Dict[str, Any], r: Dict[str, Any],
     """The destinations (ids) a notification goes to: its own list, or
     for settings from before (push on, email on): every push destination
     when push is on, every email account when email is on, and the
-    webhooks (every notification but the opt-in ones, unless on)."""
+    webhooks (every notification). By dest_group: MQTT is one of those."""
     if r.get("to") is not None:
         return list(r["to"])
     out: List[str] = []
     for d in s.get("destinations") or []:
-        kind = dest_kind(d["type"])
+        kind = dest_group(d["type"])
         if (kind == "push" and r.get("enabled")) or \
                 (kind == "email" and r.get("email")) or \
-                (kind == "webhook" and (rid not in OPT_IN_ROWS
-                                        or r.get("enabled")
-                                        or r.get("email"))):
+                kind == "webhook":
             out.append(d["id"])
     return out
 

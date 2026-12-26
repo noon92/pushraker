@@ -6891,23 +6891,23 @@ window.Restore = {
     // Settings from before (push on, email on): the destinations they meant
     function derivedTo(r, rid) {
         return liveDests().filter(d => {
-            const k = destKind(d.type);
-            return d.enabled !== false && ((k === 'push' && r.enabled) || (k === 'email' && r.email)
-                || (k === 'webhook' && (rid !== 'updates' || r.enabled || r.email)));
+            const k = destGroup(d.type);
+            return d.enabled !== false && ((k === 'push' && r.enabled) || (k === 'email' && r.email) || k === 'webhook');
         }).map(d => d.id);
     }
     // The notifications shown on this printer: stock rows, custom ones
     const shownKeys = () => rowQ('tr[data-row]').map(tr => tr.dataset.row)
         .concat(customsKept().map(c => 'c:' + c._id));
     // The stock notifications a new destination of this kind starts with
-    const stockDefaults = kind => (state.meta.rows || []).filter(m => (m.default || {})[kind === 'email' ? 'email' : 'enabled']).map(m => m.id);
+    // (a webhook, MQTT: every one, settings.dest_group)
+    const stockDefaults = kind => (state.meta.rows || []).filter(m => kind === 'webhook' || (m.default || {})[kind === 'email' ? 'email' : 'enabled']).map(m => m.id);
     // What a new custom notification starts with: each destination that
     // most of those (of the ones shown here) go to, so not one kept for a
     // few things
     function usualTo() {
         const shown = pageOf().keys;
         return liveDests().filter(d => {
-            const keys = stockDefaults(destKind(d.type)).filter(k => shown.includes(k));
+            const keys = stockDefaults(destGroup(d.type)).filter(k => shown.includes(k));
             return keys.filter(k => toOf(k).includes(d.id)).length * 2 > keys.length;
         }).map(d => d.id);
     }
@@ -8434,6 +8434,8 @@ window.Restore = {
     // Each one is a push service, an email account or a webhook, with its
     // own tab; the form shows the open one (curId). Removing waits for Save
     // & Apply (struck out, Undo); one added and not saved yet just goes.
+    // Which defaults it goes by: push, email, or everything (webhook)
+    const destGroup = t => ((state.meta.dest_types || []).find(x => x.type === t) || {}).group || destKind(t);
     const destKind = t => !t ? '' : t === 'email' ? 'email' : t === 'webhook' ? 'webhook' : 'push';
     const curDest = () => dests.find(d => d.id === curId) || null;
     // The types of the destinations that are on
@@ -9317,7 +9319,7 @@ window.Restore = {
     // them then (loadOthers)
     function destDefaults(d) {
         if (!d || d._orig || d._removed || !d.type) return;
-        const dflt = stockDefaults(destKind(d.type)), want = k => dflt.includes(k);
+        const dflt = stockDefaults(destGroup(d.type)), want = k => dflt.includes(k);
         d._auto = d._auto || {};
         let changed = false;
         (window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(p => p.id) : ['']).forEach(pid => {

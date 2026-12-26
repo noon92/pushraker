@@ -34,11 +34,16 @@ one goes to.
 - The tab only lists the notifications that the printer can send.
   [Compare printers](printers.md) shows which those are.
 - In the tables on this page, "(off)" after a name means that the
-  notification isn't sent until you turn it on. A destination that you
-  add starts with the others, so they are sent as soon as notifications
-  are enabled and a destination is set up.
-- Fault notifications, **Power loss recovery** and **Not enough
-  filament** are also sent by email by default.
+  notification isn't sent to your phone or by email until you turn it on.
+  The others are sent as soon as notifications are enabled and a
+  destination is set up.
+- By email, only what still matters hours later is sent by default: the
+  faults, **Power loss recovery**, **Print complete**, **Not enough
+  filament**, **Spool running low**, **Maintenance due**, **Obico isn't
+  watching this print**, and high humidity in an AMS, an ACE or a dryer.
+- A webhook and an MQTT broker get every notification by default, also
+  those marked "(off)": the program that receives them decides what to do
+  with each.
 
 ## Print job
 
@@ -55,12 +60,12 @@ model that the slicer saves in the file).
 | 🔜 Upcoming pause | A few layers before a pause that is written into the file (on a Prusa printer, 5 minutes before) | Camera |
 | ▶️ Print resumed (off) | When the print continues after a pause | Camera |
 | 🎬 First layer started (off) | When the first layer begins | Camera |
-| 🔍 Layer complete (off) | When the 1st, 2nd or 3rd layer is complete | Camera |
+| 🔍 Layer complete | When the 1st, 2nd or 3rd layer is complete | Camera |
 | ⏳ Progress (off) | At up to three percentages you choose (25, 50 and 75 unless you change them) | Camera |
 | ⏱️ Status report (off) | Every so many minutes of print time; you choose between 5 and 720 | Camera |
 | ✅ Print complete | When the print job finishes | Camera |
 | 🚫 Print cancelled | When somebody or a macro cancels the print job. A print job that ends because of an error is an **Error**, also on printers that then run their CANCEL_PRINT macro | Camera |
-| 🛏️ Bed cooled | When the bed is cool enough to take the print off | Model preview |
+| 🛏️ Bed cooled (off) | When the bed is cool enough to take the print off | Model preview |
 | 📐 Manual calibrations | When a calibration started from the printer's touchscreen finishes, fails or needs you | Camera |
 
 ### Print started
@@ -263,7 +268,7 @@ them need extra hardware or software; the table says which.
 | 🧵 Spool running low | With Spoolman or a Bambu Lab AMS: when a spool is down to a percentage or weight you set | Spool |
 | 🔄 Switched to backup spool | When the printer continues from another spool during a print | Spools |
 | 🧵 Spool in MMU ran out | With multiACE: when the slot feeding a toolhead runs out | Spools |
-| 💧 AMS humidity high, or ACE humidity high | With a Bambu Lab AMS or an Anycubic ACE that measures humidity: when it reaches the limit you set. Off until you turn it on | None |
+| 💧 AMS humidity high, or ACE humidity high | With a Bambu Lab AMS or an Anycubic ACE that measures humidity: when it reaches the limit you set | None |
 
 The spool pictures are drawn by Pushraker: each spool in the filament's
 colour, filled to show how much is left, and marked in red, orange or
@@ -448,14 +453,14 @@ Spoolman isn't needed.
 
 ## Printer
 
-These notifications are about the printer itself, not a print job. All
-but **Maintenance due** are off until you turn them on, and none carries
-a picture.
+These notifications are about the printer itself, not a print job. None
+carries a picture. **Printer on**, **Firmware restarted** and
+**Maintenance due** are sent unless you turn them off.
 
 | Notification | When it is sent |
 |---|---|
-| 🟢 Printer on (off) | When the printer is ready after being switched on |
-| 🔄 Firmware restarted (off) | When the printer's firmware (Klipper) is ready again after a restart. A restart of Moonraker alone doesn't send it |
+| 🟢 Printer on | When the printer is ready after being switched on |
+| 🔄 Firmware restarted | When the printer's firmware (Klipper) is ready again after a restart. A restart of Moonraker alone doesn't send it |
 | 🔧 Maintenance due | When a job in your list of maintenance reminders is due |
 | ⬆️ Software updates (off) | When Moonraker's update manager has updates for the printer's software |
 
@@ -565,7 +570,7 @@ you change it.
 | 🔌 Power loss recovery | After the printer starts, when a print that was interrupted by a power loss can be resumed | Camera |
 | 🌡️ Driver running hot | When a stepper motor driver reaches the temperature limit (105 °C unless you change it) | Camera |
 | 💾 Disk almost full | When little room is left on the printer's disk; standalone, also when little is left on the disk of the computer Pushraker runs on | None |
-| 🔗 Connection lost / restored (off) | Standalone only: when Pushraker hasn't been able to reach the printer for the time you set (10 minutes unless you change it), and when the printer answers again after that | None |
+| 🔗 Connection lost / restored | Standalone only: when Pushraker hasn't been able to reach the printer for the time you set (10 minutes unless you change it), and when the printer answers again after that | None |
 
 <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="screenshots/ntfy-error-foreign-object.png" /><br>
 <sub>An error notification in the ntfy app</sub>

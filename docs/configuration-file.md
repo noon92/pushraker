@@ -129,9 +129,11 @@ Some lines hold more than one setting:
   changed to `high`, and `on` is the default. You don't need to edit
   `unchanged=` when you change a line by hand: a part you change no longer
   matches it, and counts as changed. `on` or `off` there means that you
-  never changed which destinations the notification goes to. Most
-  notifications that are off by default still go to a webhook, so such a
-  line can start with `on` and have `unchanged=off`.
+  never changed which destinations the notification goes to.
+  Notifications that are off by default still go to a webhook and to MQTT,
+  so such a line can start with `on` and have `unchanged=off`. With a list
+  of destinations, `email` or `no_email` there says whether email accounts
+  get the notification by default.
 - In `buttons`, a button whose `kind` is `auto` opens its default.
 
 A few settings have no default to follow, because they describe your own

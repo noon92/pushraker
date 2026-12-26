@@ -200,7 +200,16 @@ def test_tab(url, p):
         ids = {d["name"]: d["id"] for d in
                pg.evaluate(Q.CONFIG, "")["destinations"]}
         tab(pg)
-        check("empty: only Add new, and nothing unsaved",
+        check("a new install: one that is ready, turned off", pg.locator(
+            ".dn-rule").count() == 1 and line(pg, 0) == [
+                "Do not disturb for 8 hours",
+                "For 8 hours · Only faults and errors", "All destinations"]
+            and not pg.locator("#pr-unsaved").is_visible(), line(pg, 0))
+        pictures(pg, "first")
+        unfold(pg)
+        pg.locator(".dn-del").first.click()
+        save(pg)
+        check("deleted, and saved: only Add new, and nothing unsaved",
               pg.locator(".dn-rule").count() == 0
               and pg.locator("#dn-add").is_visible()
               and not pg.locator("#pr-unsaved").is_visible())
@@ -515,6 +524,9 @@ def test_standalone(p):
             .map(x => x.textContent).join(',')
             .includes('Do not disturb,Tailscale,'); }""")
             == "Pushraker|true")
+        # (the one a new install has)
+        unfold(pg)
+        pg.locator(".dn-del").first.click()
         schedule(pg)
         who = """[...document.querySelectorAll('.dn-who > div')].map(d =>
             [d.querySelector('small').textContent,

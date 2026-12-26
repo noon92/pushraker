@@ -356,6 +356,15 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 
 ## Defaults (decided 24 Dec)
 
+- **Where a stock notification goes by default is decided for each one, for
+  three groups of destinations** (decided on 26 Dec; `ROWS`, `dest_group`).
+  *Push*: what shows on a phone, Home Assistant's app too; for everyday
+  things at a low priority and for what must be handled now at a high one.
+  *Email*: only what must not be missed and still matters hours later.
+  *Webhook*, which is webhooks and MQTT: every notification, the program that
+  gets it decides. A new notification goes by this too, to every destination
+  of its groups, also one that its owner kept for a few things. A security
+  update of Pushraker goes to every destination.
 - **What is at its default stays at the default after an upgrade.** A
   setting of any kind that nobody changed (a number, a switch, a text, a
   button, a notification's priority) follows a later version's default. A

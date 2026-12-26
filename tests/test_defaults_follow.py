@@ -190,6 +190,50 @@ class row_default_of:
             x.__exit__()
 
 
+def test_groups():
+    print("The defaults of 26 Dec: push, email, and everything")
+    dest = [st.new_destination(t, t) for t in (
+        "ntfy", "homeassistant", "email", "webhook", "mqtt")]
+
+    def goes(s, rid):
+        return st.row_to(s, s["rows"][rid], rid)
+    push, data = ["ntfy", "homeassistant"], ["webhook", "mqtt"]
+    s = st.defaults("U1")
+    s["destinations"] = copy.deepcopy(dest)
+    want = {"bed_cooled": data, "progress": data, "printer_on": push + data,
+            "macro": push + data,
+            "complete": push + ["email"] + data}
+    got = {r: goes(s, r) for r in want}
+    check("each group gets its own", got == want, got)
+
+    def upgraded(old, kw):
+        """A file whose notifications have the lists their defaults gave
+        then, read now."""
+        s = st.defaults("U1")
+        s["destinations"] = copy.deepcopy(dest)
+        for rid, r in s["rows"].items():
+            on, prio, mail = st.old_defaults.ROWS.get(
+                rid, (r["enabled"], r["priority"], r["email"]))
+            r.update(enabled=on, priority=prio, email=mail, to=None)
+            r["to"] = [d["id"] for d in dest if (
+                on if d["id"] in push + ["mqtt"] else mail
+                if d["id"] == "email" else True)]
+        for rid, to in kw.items():
+            s["rows"][rid].update(to=to, enabled=bool(to))
+        return Files(s, old=old).later()
+    # (MQTT is newer than those files)
+    dest = [d for d in dest if d["id"] != "mqtt"]
+    want = {r: [x for x in v if x != "mqtt"] for r, v in want.items()}
+    for s in upgraded(True, {"printer_on": ["email"],
+                             "maintenance": ["ntfy"]}):
+        got = {r: goes(s, r) for r in want}
+        left = dict(want, printer_on=["email"])
+        check("0.5.0b2's file: what was never chosen follows, email too",
+              got == left, {r: v for r, v in got.items() if v != left[r]})
+        check("...a choice stays", goes(s, "maintenance") == ["ntfy"],
+              goes(s, "maintenance"))
+
+
 def test_every_notification():
     print("Every notification: on or off, and its priority")
     dest = [dict(st.new_destination("ntfy", "d1"), server="https://n.lan")]
@@ -199,8 +243,9 @@ def test_every_notification():
         on, prio = base["enabled"], base["priority"]
         new = "min" if prio != "min" else "low"
         # (one made since: no file from before it has it)
-        for old in (False, True) if rid in st.old_defaults.ROWS \
-                else (False,):
+        # (one whose default is another by now: test_groups)
+        for old in (False, True) if st.old_defaults.ROWS.get(
+                rid, ("",))[0] == on else (False,):
             for listed in (False, True):
                 def made(**kw):
                     s = st.defaults("U1")

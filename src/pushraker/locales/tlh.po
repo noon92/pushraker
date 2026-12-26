@@ -4021,7 +4021,7 @@ msgstr "Qaghmey neH"
 # Machine translated.
 #, fuzzy
 msgctxt "dnd.js.faults.tip"
-msgid "The printer's errors, warnings and faults, connection lost, and Pushraker errors. An incoming notification counts at max priority."
+msgid "The printer's errors, warnings and faults, connection lost, and Pushraker errors. Custom and incoming notifications get through only if they are sent at max priority."
 msgstr "prInter Qaghmey, ghuHmey, rarHa'ghach, Pushraker Qaghmey je. 'elbogh ghuHmoHwI': potlh patlh nIvDaq neH."
 
 #. Pushraker's Do not disturb tab: in red to the right of \"Only faults and errors\" and its ?, while that box is ticked. Max is the highest priority.
@@ -18751,6 +18751,13 @@ msgstr "latlh turwI'vaD pagh latlh lo'wI'vaD De'wI' QIn pegh mu' pollu'bogh ghIt
 msgctxt "srv.set.mail.user_missing"
 msgid "Email username is missing"
 msgstr "QIn pong Dach"
+
+# Machine translated.
+#. The name of the Do not disturb that a new install has, turned off. The user can change it.
+#, fuzzy
+msgctxt "srv.set.dnd.first"
+msgid "Do not disturb for 8 hours"
+msgstr "chorgh rep yInISQo'"
 
 #. Shown when settings can't be saved (settings pages).
 # Machine translated.

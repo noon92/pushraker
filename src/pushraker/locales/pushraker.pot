@@ -2876,7 +2876,7 @@ msgstr ""
 
 #. Pushraker's Do not disturb tab: the tooltip of the ? beside \"Only faults and errors\".
 msgctxt "dnd.js.faults.tip"
-msgid "The printer's errors, warnings and faults, connection lost, and Pushraker errors. An incoming notification counts at max priority."
+msgid "The printer's errors, warnings and faults, connection lost, and Pushraker errors. Custom and incoming notifications get through only if they are sent at max priority."
 msgstr ""
 
 #. Pushraker's Do not disturb tab: in red to the right of \"Only faults and errors\" and its ?, while that box is ticked. Max is the highest priority.
@@ -13437,6 +13437,11 @@ msgstr ""
 #. An Email destination that uses Gmail, for example.
 msgctxt "srv.set.mail.user_missing"
 msgid "Email username is missing"
+msgstr ""
+
+#. The name of the Do not disturb that a new install has, turned off. The user can change it.
+msgctxt "srv.set.dnd.first"
+msgid "Do not disturb for 8 hours"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages).
