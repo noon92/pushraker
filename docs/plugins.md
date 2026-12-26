@@ -1,4 +1,4 @@
-[Pushraker](../README.md) › [Guide](guide.md) › Plugins
+[Pushraker](../README.md) › [Guide](guide.md) › Plugins and harnesses
 
 # Plugins and harnesses
 
@@ -12,20 +12,29 @@ let it connect to printers and other hardware:
   to a printer, such as a multi-material unit or a filament dryer, or
   software, such as a touchscreen app.
 
-This page explains the **Plugins and harnesses** section of Pushraker's
-settings (**Pushraker › Plugins and harnesses**), then describes each
-plugin.
+## The plugins
 
-[Installing a plugin](#installing-a-plugin) ·
-[Turning a plugin off](#turning-a-plugin-off) ·
-[Updating](#updating-plugins-and-harnesses) ·
-[Going back to an earlier version](#going-back-to-an-earlier-version) ·
-[Third-party plugins and harnesses](#third-party-plugins-and-harnesses) ·
-[Harnesses](#harnesses) · [The plugins](#the-plugins)
+| Plugin | What it is for | What you get |
+|---|---|---|
+| [AFC](#afc) | Multi-spool units run by AFC, such as the Box Turtle and the BMCU | Lanes in notifications, backup lanes, AFC's errors |
+| [CodeMirror](#codemirror) | Writing notifications | A better text editor, with colours and autocomplete |
+| [FFmpeg](#ffmpeg) | Cameras that only send video (RTSP), such as those of the Bambu Lab X1, H2 and P2 | Pictures in notifications, and a page to watch the camera |
+| [Flashforge VDS](#flashforge-vds) | The Flashforge VDS filament dryer | Notifications when drying is done, on faults and on high humidity |
+| [Happy Hare](#happy-hare) | Multi-spool units run by Happy Hare, such as the Qidi Box, the ERCF and the Tradrack | Slots in notifications, filament changes, the reason for a pause |
+| [HelixScreen](#helixscreen) | HelixScreen, a touchscreen app for Klipper printers | Pushraker's main settings on the printer's screen |
+| [multiACE](#multiace) | Anycubic ACE units on a Snapmaker U1 | Slots in notifications, and a warning when one runs out |
+| [Obico](#obico) (experimental) | An Obico server of your own, which watches prints for failures | A notification when a print looks like it is failing |
+
+**In Plugins and harnesses,** on the settings page:
+
+- [Install a plugin](#installing-a-plugin), [turn one off](#turning-a-plugin-off) or uninstall it
+- [Update plugins and harnesses](#updating-plugins-and-harnesses), or [go back to an earlier version](#going-back-to-an-earlier-version)
+- [Third-party plugins and harnesses](#third-party-plugins-and-harnesses)
+- [Harnesses](#harnesses)
 
 ## Installing a plugin
 
-Every plugin is listed in the Plugins and harnesses section, each with an
+Every plugin is listed under **Pushraker › Plugins and harnesses**, each with an
 **Install** button.
 
 1. Find the plugin for your hardware. Under its Install button,
@@ -39,8 +48,8 @@ Every plugin is listed in the Plugins and harnesses section, each with an
    plugin is installed, its **Settings** button
    pulses to show where to go: press **Settings**, press **Add** next to
    each printer, then **Save & Apply**. A printer where the
-   plugin's hardware wasn't detected can't be chosen. FFmpeg, Obico,
-   CodeMirror has no printers to add: one install serves every
+   plugin's hardware wasn't detected can't be chosen. CodeMirror,
+   FFmpeg and Obico have no printers to add: one install serves every
    printer.
 
 Pushraker never installs a plugin without your consent. When a printer has
@@ -158,19 +167,7 @@ running Klipper with Moonraker that has no harness of its own.
 Is your printer missing, or does it miss some notifications? See
 [Adding support for your printer](adding-support.md).
 
-## The plugins
-
-### multiACE
-
-The Anycubic ACE is Anycubic's multi-spool unit: it feeds filament from
-several spools to a printer, so the printer can switch filaments without
-you changing spools by hand.
-[multiACE ↗](https://github.com/decay71/multiACE) lets up to four ACE
-units feed a Snapmaker U1.
-
-With this plugin, each ACE's slots appear in notifications, and a slot
-that runs out is named. When multiACE pauses a print (for example, an
-ACE disconnected), the notification says why and what to do.
+## About each plugin
 
 <a id="bmcu-klipper"></a>
 
@@ -194,32 +191,29 @@ filament that didn't reach the toolhead, a lane that ran out with no
 backup), you get an **Error** notification that says what happened and
 what to do.
 
-### Happy Hare
+### CodeMirror
 
-[Happy Hare ↗](https://github.com/moggieuk/Happy-Hare) is Klipper
-software that runs multi-material units (MMUs): units that switch a
-printer between several filaments automatically, such as the Qidi Box,
-the ERCF and the Tradrack.
+[CodeMirror ↗](https://codemirror.net) is a free text editor for web
+pages. With this plugin, the boxes in which you write a notification's
+contents and conditions have line numbers, colours and autocomplete: as
+you type, a list offers the values and words that fit.
 
-With this plugin, notifications show each slot's filament, say when a
-filament change starts and finishes during a print, and say when
-filament is loaded or unloaded outside a print. With
-[Spoolman](notifications.md#spoolman), **Not enough filament** and
-**Spool running low** check the spool assigned to each gate that the
-print uses. For units with a
-built-in dryer, you're told when drying is done and when humidity is
-high. When Happy Hare pauses a print, the notification says why and what
-to do.
+The plugin is a stripped-down version of CodeMirror 6.36.8, made for
+Pushraker. It has only what the notification editor needs, which keeps the download
+at about 340 KB.
 
-### Flashforge VDS
+- You can install it like any other plugin, or while you are editing a
+  notification: press **Install CodeMirror** above **Contents**, then
+  **Install**. It is then installed at once, without **Save & Apply**, and
+  what you have typed stays.
+- One install serves every printer.
+- Your notifications work the same with and without it. If you turn it off
+  or uninstall it, you write them in plain text boxes.
+- If you installed CodeMirror in an earlier version of Pushraker, updating
+  Pushraker turns it into this plugin. There is nothing you need to do.
 
-The Flashforge VDS is a filament dryer with two drying chambers.
-[ff-vds ↗](https://github.com/DIEHARDave/ff-vds) connects it to a
-Klipper printer.
-
-With this plugin, you're told when drying is done in either chamber,
-when the dryer reports a fault or stops responding, and when humidity
-is high.
+CodeMirror runs in your browser, not on the printer. It is under the MIT
+licence.
 
 ### FFmpeg
 
@@ -234,11 +228,19 @@ FFmpeg is a widely used free program for working with video. This
 plugin gives Pushraker a small copy of FFmpeg, which takes one picture
 from an RTSP stream whenever a notification needs one.
 
+**On a Bambu Lab printer, LAN Mode Liveview must be on.** Bambu Lab
+printers only send their camera's stream to other programs on your
+network when the printer's **LAN Mode Liveview** setting is on. With it
+off, notifications from that printer come without a picture and say
+why. To turn it on, open **Settings** on the printer's touchscreen and
+switch on **LAN Mode Liveview** (on most models it's on the **LAN Only**
+page). If pictures still don't arrive, restart the printer.
+
+- One install serves every printer.
 - Pushraker offers this plugin when one of your printers has a camera
   that only sends RTSP. You can also install it yourself: a camera that
   sends RTSP as well as single pictures is then listed twice, once with
   "(RTSP)" after its name.
-- One install serves every printer.
 - A camera that only sends RTSP gets a camera bridge: a page of
   Pushraker's own that plays the camera's video, because no browser can
   open RTSP. The **Live Camera** button of the printer's notifications
@@ -246,6 +248,13 @@ from an RTSP stream whenever a notification needs one.
   (see the [camera bridge](printers/bambu-lab.md#camera-bridge)) and to
   a Klipper printer whose chosen camera only sends RTSP, with standalone
   Pushraker and with Pushraker on the printer itself.
+- **On a printer, the camera bridge shares the printer's processor with
+  the print.** If a printer with a weak processor prints worse while someone
+  watches, set the **Live Camera** button to something else under
+  [Button/link URLs](buttons-links.md#buttonlink-urls).
+
+#### How much it uses, and other details
+
 - The camera bridge passes the camera's video on without decoding it, so
   it takes almost no processor time. FFmpeg runs only while someone is
   watching, and always at the lowest processor priority.
@@ -254,13 +263,10 @@ from an RTSP stream whenever a notification needs one.
   second instead. On a printer there are no such pictures, because
   making them takes most of a processor core: the page says the browser
   can't play the video.
-- **On a printer, the camera bridge shares the printer's processor with
-  the print.** Measured on a Snapmaker U1 that wasn't printing, with one
-  person watching 1080p video: about 2% more of the processor and about
-  8 MB more memory. It has not been measured on other printers or
-  during a print. If a printer with a weak processor prints worse while
-  someone watches, set the **Live Camera** button to something else
-  under [Button/link URLs](buttons-links.md#buttonlink-urls).
+- Measured on a Snapmaker U1 that wasn't printing, with one person watching
+  1080p video, the camera bridge took about 2% more of the processor and about
+  8 MB more memory. It has not been measured on other printers or during a
+  print.
 - On a printer, the camera bridge doesn't start while the printer is short
   of free memory. If memory runs short while someone is watching, the video
   stops.
@@ -278,44 +284,38 @@ from an RTSP stream whenever a notification needs one.
 - On a printer, Pushraker skips a picture when the printer is short of
   free memory, and the notification says so.
 
-**On a Bambu Lab printer, LAN Mode Liveview must be on.** Bambu Lab
-printers only send their camera's stream to other programs on your
-network when the printer's **LAN Mode Liveview** setting is on. With it
-off, notifications from that printer come without a picture and say
-why. To turn it on, open **Settings** on the printer's touchscreen and
-switch on **LAN Mode Liveview** (on most models it's on the **LAN Only**
-page). If pictures still don't arrive, restart the printer.
-
 This copy of FFmpeg is cut down to what Pushraker needs: it only reads
 RTSP streams and writes one JPEG picture. It's built from
 [FFmpeg ↗](https://ffmpeg.org) (LGPL 3) and
 [Mbed TLS ↗](https://www.trustedfirmware.org/projects/mbed-tls/)
 (Apache 2.0); each release lists the exact sources it was built from.
 
-### CodeMirror
+### Flashforge VDS
 
-[CodeMirror ↗](https://codemirror.net) is a free text editor for web
-pages. With this plugin, the boxes in which you write a notification's
-contents and conditions have line numbers, colours and autocomplete: as
-you type, a list offers the values and words that fit.
+The Flashforge VDS is a filament dryer with two drying chambers.
+[ff-vds ↗](https://github.com/DIEHARDave/ff-vds) connects it to a
+Klipper printer.
 
-The plugin is a stripped-down version of CodeMirror 6.36.8 (MIT licence),
-made for Pushraker.
-It has only what the notification editor needs, which keeps the download
-at about 340 KB.
+With this plugin, you're told when drying is done in either chamber,
+when the dryer reports a fault or stops responding, and when humidity
+is high.
 
-- You can install it like any other plugin, or while you are editing a
-  notification: press **Install CodeMirror** above **Contents**, then
-  **Install**. It is then installed at once, without **Save & Apply**, and
-  what you have typed stays.
-- One install serves every printer.
-- Your notifications work the same with and without it. If you turn it off
-  or uninstall it, you write them in plain text boxes.
-- If you installed CodeMirror in an earlier version of Pushraker, updating
-  Pushraker turns it into this plugin. There is nothing you need to do.
+### Happy Hare
 
-CodeMirror runs in your browser, not on the printer. It is under the MIT
-licence.
+[Happy Hare ↗](https://github.com/moggieuk/Happy-Hare) is Klipper
+software that runs multi-material units (MMUs): units that switch a
+printer between several filaments automatically, such as the Qidi Box,
+the ERCF and the Tradrack.
+
+With this plugin, notifications show each slot's filament, say when a
+filament change starts and finishes during a print, and say when
+filament is loaded or unloaded outside a print. With
+[Spoolman](notifications.md#spoolman), **Not enough filament** and
+**Spool running low** check the spool assigned to each gate that the
+print uses. For units with a
+built-in dryer, you're told when drying is done and when humidity is
+high. When Happy Hare pauses a print, the notification says why and what
+to do.
 
 ### HelixScreen
 
@@ -338,6 +338,18 @@ printer only, press **Settings** next to the plugin, then **Uninstall**
 next to that printer.
 
 First written by [DIEHARDave ↗](https://projects.die-hard.net).
+
+### multiACE
+
+The Anycubic ACE is Anycubic's multi-spool unit: it feeds filament from
+several spools to a printer, so the printer can switch filaments without
+you changing spools by hand.
+[multiACE ↗](https://github.com/decay71/multiACE) lets up to four ACE
+units feed a Snapmaker U1.
+
+With this plugin, each ACE's slots appear in notifications, and a slot
+that runs out is named. When multiACE pauses a print (for example, an
+ACE disconnected), the notification says why and what to do.
 
 ### Obico
 
