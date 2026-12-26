@@ -144,7 +144,8 @@ class Klippy(tm.Klipper):
                 # (the whole text first, then its commands)
                 text = self.bodies[name].render(
                     params=args, rawparams=rest.strip(),
-                    printer=self.printer(), **self.vars[name])
+                    printer=self.printer(),
+                    action_respond_info=self.info, **self.vars[name])
                 self.running.add(name)
                 try:
                     self.run(text)
@@ -713,8 +714,8 @@ async def run_follow():
 def run_versions():
     print("The macros' version")
     import hashlib
-    check("version 4, known (kept up to date from here on)",
-          macros.macro_version(NEW) == 4 and hashlib.sha256(
+    check("version 5, known (kept up to date from here on)",
+          macros.macro_version(NEW) == 5 and hashlib.sha256(
               macros._body(NEW).encode()).hexdigest() in macros.KNOWN)
     check("the wrappers' file isn't the macros' file: what differs from "
           "printer to printer never makes pushraker.cfg look edited",

@@ -369,7 +369,7 @@
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
-    "__init__.py": "91da207c488d86d88c804200b7e00a51b8cee398ba68e9077ac3ef91591cbc2d",
+    "__init__.py": "92878b30f8af0bafce6238400edf1d627937ff9e8d99a01b450811e2f5d408d3",
     "harness.json": "31646d5043a0f2ad3f5438f097ea7d2fbcdb889880ce01400749800315929253",
     "locales/tlh.po": "c9fab2b4a7d43bb0cb8d33289e84fe017c8373662d4e65679375d30f6697231a"
    },
@@ -387,7 +387,7 @@
    ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 49500,
+   "size": 50149,
    "standalone_requires": [
     {
      "import": "aiortc",
@@ -678,9 +678,9 @@
     "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
     "client.py": "179986f221c45ded1af236e91761b725e8f6b8df347768e6df5bc2bf31c81a8e",
     "diagnostics.py": "50f9110ec5e532ea7d4d2ffa2a7c0c599eab01162b70e0f9f731e690e57be775",
-    "harness.json": "21bc3b413439b21fb491e594f82e7a702d1cccc346ac09c57e83d2e76a93dc6d",
+    "harness.json": "f809ad1efde4630475054d56cad18650a2889de3f776b0ca5b04602e23a73663",
     "locales/tlh.po": "b9d09a19d2139966d969c0cbbb2514d63a632f65ff7e302418383e4696851410",
-    "pushraker.cfg": "f053ccb0562f4aaba8a15c4a8bc9c2da17a5cca05fc97966f35ca508cf1241d9",
+    "pushraker.cfg": "85a886e4c8602c332f557a915e4b8baea4f1cd646c687ec2dce733fa0613d053",
     "shim.py": "a3821d516978c0cb7ab31f29ca6ca16933f3b1349a112859186fa77044c0caa9",
     "tornado_http.py": "c8199f532b9761545580341432462ac5048d9cb112ba4556d0ef0608c4107314",
     "words.py": "1e76ac049d0f9d9c38b9cd19a0bdffec53a27c8918fdcc52c4e4b975808b9423"
@@ -689,7 +689,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 148511,
+   "size": 148994,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -697,7 +697,7 @@
      "moonraker.manifest.description": "Klipper chenmoHwI'mey, Moonraker lo'taHvIS: rarwI'vam lulo' chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.6.32"
+   "version": "1.6.33"
   },
   {
    "connector": "moonraker",

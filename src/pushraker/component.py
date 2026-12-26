@@ -2744,6 +2744,7 @@ class PushNotifications:
         # Pre-print calibrations of this job: their names (for the started
         # notification), the ones still to run, the one running now
         self._pp_names: List[str] = []
+        self._pp_before = False   # prepared before it started
         self._pp_pending: set = set()
         self._pp_running: Optional[Tuple[str, Optional[int]]] = None
         self._pp_sent = True
@@ -7702,7 +7703,9 @@ class PushNotifications:
         each pre-print calibration chosen for this job that the profile
         times (prep_steps; a per-toolhead one once per toolhead it runs
         on) with 10% more, rounded to the minute. 0: not known."""
-        base = float(self.printer.prep_minutes or 0)
+        base = float((self.printer.prep_minutes_after
+                      if self._pp_before and not sample
+                      else self.printer.prep_minutes) or 0)
         if not base:
             return 0.
         steps = getattr(self.printer, "prep_steps", None) or {}
@@ -12897,7 +12900,8 @@ class PushNotifications:
                     detail = f"{self._fault_text(ex)}"
                     event["fault"] = self._fault_event(ex)
                 else:
-                    detail = ps.get("message") or "Print failed"
+                    detail = self.printer.error_words(
+                        str(ps.get("message") or "")) or "Print failed"
                     event["message"] = detail
                 if shutdown:
                     self._last_fault_send = time.monotonic()
@@ -14002,7 +14006,8 @@ class PushNotifications:
         if "error" not in self.rows:
             return
         filename = ps.get("filename") or ""
-        detail = ps.get("message") or "Print failed"
+        detail = self.printer.error_words(
+            str(ps.get("message") or "")) or "Print failed"
         event: Dict[str, Any] = {"kind": "error", "file": shown(filename),
                                  "message": detail}
         await self._send("error", self._title("error", kind="error"),
@@ -14309,6 +14314,9 @@ class PushNotifications:
                 self.printer.preprint_console(line)
             if self._ppw is not None and not self._pp_sent:
                 self._ppw.console(line)
+            # (the macros' way where the printer has no RESPOND)
+            if line.startswith(("// " + HOOK_PREFIX, "// " + PAUSE_PREFIX)):
+                line = line[3:]
             if line in self._own_lines:
                 self._own_lines.remove(line)
             elif line.strip() and not line.startswith(
@@ -17031,6 +17039,7 @@ class PushNotifications:
         """At the job's start: which pre-print calibrations were chosen
         (print_task_config), and so which runs to wait for."""
         self._pp_names, self._pp_pending = [], set()
+        self._pp_before = False
         self._pp_chosen: List[Any] = []
         self._pp_running, self._pp_sent = None, True
         self._ppw = None
@@ -17038,6 +17047,7 @@ class PushNotifications:
                 not recovered:
             # What runs isn't known in advance: watched until layer 1
             before = self.printer.preprint_before()
+            self._pp_before = before is not None
             self._ppw = preprint.PreprintWatch(self.printer.objects,
                                                before=before or ())
             self._pp_sent = False
@@ -17443,7 +17453,7 @@ class PushNotifications:
                              s.split(" ", 1)[1])
         for at, line in reversed(self._console_errors):
             if now - at <= PAUSE_CONSOLE_WAIT and line:
-                return found(line, "console")
+                return found(self.printer.error_words(line), "console")
         return out
 
     async def _unplanned_pause(self, filename: str,

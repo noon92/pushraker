@@ -89,6 +89,9 @@ class Printer:
     # figure: it changes with the macros and the calibrations chosen.
     # 0: not known.
     prep_minutes = 0
+    # The same for a print the maker's own program prepared before it
+    # started (preprint_before): what is left then
+    prep_minutes_after = 0
     # Minutes each pre-print calibration chosen for the job adds to that
     # (keyed as preprint_calibrations; one with a toolhead in
     # preprint_codes counts once per toolhead it runs on), measured from
@@ -198,6 +201,11 @@ class Printer:
     # The light isn't Klipper's (another program on the printer has it):
     # the harness reads and sets it (light_read, light_set)
     light_by_harness = False
+
+    def error_words(self, text: str) -> str:
+        """The printer's own error text as people should read it, on a
+        printer that wraps it in something else (the Hi: JSON)."""
+        return text
 
     def preprint_console(self, line: str) -> None:
         """Each line of the printer's console, on a printer whose

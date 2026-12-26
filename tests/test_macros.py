@@ -91,6 +91,7 @@ class Klipper:
         self.now, self.position = 5000., 900000
         self.started, self.state = 100., "printing"
         self.objects = objects
+        self.respond = True     # a [respond] section
         # The toolhead's height, how far the G-code's Z is shifted from it
         # (G92, an offset), relative moves, and a delta's cone
         self.z, self.shift, self.relative = 20., 0., False
@@ -99,6 +100,8 @@ class Klipper:
 
     def printer(self):
         out = {MACRO + n: v for n, v in self.vars.items()}
+        out["configfile"] = {"config": {"respond": {}} if self.respond
+                             else {}}
         out.update({
             "print_stats": {"state": self.state, "total_duration":
                             self.now - self.started},
@@ -112,6 +115,10 @@ class Klipper:
             "gcode_move": {"gcode_position": {"z": self.z - self.shift}}})
         out.update(self.objects)
         return {k: v for k, v in out.items() if v is not None}
+
+    def info(self, text):
+        self.lines.append("// " + text)
+        return ""
 
     def remote(self, _method, event):
         self.lines.append("pushraker_hook " + event)
@@ -145,6 +152,8 @@ class Klipper:
             args = {k.upper(): v for k, _, v in (
                 part.partition("=") for part in shlex.split(rest))}
             if cmd == "RESPOND":
+                if not self.respond:
+                    raise Unknown(cmd)
                 self.lines.append(
                     (args.get("PREFIX", "echo:") + " " + args["MSG"]))
             elif cmd == "WAIT":
@@ -158,6 +167,7 @@ class Klipper:
             elif cmd in self.bodies:
                 self.run(self.bodies[cmd].render(
                     params=args, printer=self.printer(),
+                    action_respond_info=self.info,
                     action_call_remote_method=self.remote))
             else:
                 raise Unknown(cmd)
@@ -250,6 +260,24 @@ def run_names():
           said == [["notify_pause Lane #2 'A' ran out; reload"]] * 2, said)
 
 
+def run_no_respond():
+    """A printer without a [respond] section (the Creality Hi): RESPOND is
+    an unknown command there."""
+    for cmd, call, event in (("PRINT_END", END, "complete"),
+                             ("CANCEL_PRINT", CANCEL, "cancelled")):
+        k = Klipper(NEW, macro(cmd, call, "PARK", "HEATERS_OFF"))
+        k.respond = False
+        got = ended(on(k), cmd)
+        check(f"no [respond]: {cmd} is reported all the same",
+              got == ([f"// pushraker_hook {event}"], 1, True), got)
+    k.lines = []
+    k.run('_PUSHRAKER_PAUSE_REASON MSG="Lane 2 ran out"')
+    k.run("_NTFY_HOOKS")
+    check("...and why it pauses",
+          k.lines[0] == "// notify_pause Lane 2 ran out" and
+          k.lines[1].startswith("// pushraker hooks: complete=2"), k.lines)
+
+
 def run_lift():
     """A hook never fails: the lift stays where Klipper lets it go."""
     end = macro("PRINT_END", END, "PARK", "HEATERS_OFF")
@@ -313,7 +341,7 @@ def run_cancel_ends():
 def run_mixes():
     check("the version Klipper is asked for is the file's",
           Klipper(NEW).vars["_NTFY_HOOKS"]["version"]
-          == macros.macro_version(NEW) == 4)
+          == macros.macro_version(NEW) == 5)
     old_end = macro("PRINT_END", OLD_END, "PARK", "HEATERS_OFF")
     old_cancel = macro("CANCEL_PRINT", OLD_CANCEL, "PARK", "HEATERS_OFF")
     done = (["pushraker_hook complete"], 1, True)
@@ -384,6 +412,7 @@ def run_mixes():
 
 if __name__ == "__main__":
     run_names()
+    run_no_respond()
     run_lift()
     run_cancel_ends()
     run_mixes()

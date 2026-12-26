@@ -3739,6 +3739,18 @@ async def test_file_mode():
     check("the hooks report only through the console line",
           'RESPOND PREFIX=pushraker_hook MSG="{params.EVENT}"' in send
           and "action_call_remote_method" not in macros, send)
+    # (without a [respond] section, the Creality Hi, it comes as "// ...")
+    heard, was = [], c._on_remote
+    async def told(event="", **kw):
+        heard.append(event)
+    c._on_remote = told
+    c._on_gcode_response("// pushraker_hook complete")
+    c._on_gcode_response("// notify_pause Lane 2 ran out")
+    await asyncio.sleep(0.05)
+    c._on_remote = was
+    check("...read with or without RESPOND", heard == ["complete"] and
+          c._pause_said and c._pause_said[1] == "Lane 2 ran out", heard)
+    c._pause_said = None
     # Another pushraker on the printer (a standalone one): the console
     # line for both, and what the other set is never lowered
     async def others():
@@ -8540,6 +8552,18 @@ async def test_preprint_ahead():
 
     # From Creality's app: its program prepares before the print starts, and
     # "prepare" is back at 0 when it does (a Hi's console, 26 Dec 2026)
+    reset_world()
+    STATE["box"] = {}
+    server, c = make({}, {})
+    await server.handlers["server:klippy_ready"]()
+    said = c.printer.error_words
+    check("Creality's errors in words, others as they are",
+          said('{"code":"key22", "msg":"No trigger on y after full movement",'
+               ' "values": ["y"]}')
+          == "No trigger on y after full movement (key22)"
+          and said('{"code":"key61, "msg":"Unknown command:RESPOND", '
+                   '"values": ["RESPOND"]}') == "Unknown command:RESPOND (key61)"
+          and said("Must home axis first") == "Must home axis first")
     mesh = "// [G29_TIME]Execution time: 44.127 seconds, Time spent at " \
         "each point: 0.5"
     for calibrate in (True, False):
@@ -8574,6 +8598,8 @@ async def test_preprint_ahead():
         check("...and at the first layer",
               ("Bed mesh (44 s) done." in log[1]["body"] if len(log) > 1
                else False) == calibrate, [e["body"] for e in log[1:]])
+        check("...the ETA allows for the minute left, not the 8 before",
+              c._prep_allowance() == 60., c._prep_allowance())
         check("...told once: the next print is asked afresh",
               c.printer.preprint_before() is None)
 

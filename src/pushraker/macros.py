@@ -74,6 +74,7 @@ gcode:
 # these is as Pushraker wrote it: "Keep macros up to date" replaces it. Any
 # other was edited by its owner, or is newer: left alone
 KNOWN = frozenset((
+    "8e884b090152ae7039ffd7a35da37cb7cf3afa8a7d80965fd71588a2727106b5",
     "ba063a0e3bf136f4473d4c174c867fba15c85970edb4637544170e36f2979721",
     "1718aa69c1c47de2abf22330e2d7977c3fcc53fac6c97a2480ee824fd332c7a4",
     "6d941978b1180acad579f1d07df559da995516127dec944f8a5c605b13c58ba2",

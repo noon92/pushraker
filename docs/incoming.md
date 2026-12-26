@@ -32,6 +32,9 @@ RESPOND PREFIX=notify MSG="Print ejection complete || Ejected {printer.print_sta
 RESPOND PREFIX=notify MSG="Print ejection failed || Plate still occupied || max"
 ```
 
+- Klipper only has the `RESPOND` command when `printer.cfg` has a
+  `[respond]` section. If the console answers "Unknown command", add a
+  line with `[respond]` to `printer.cfg` and restart Klipper.
 - The message has up to three parts, separated by `||`: the title, the
   text, and the priority. The priority is optional and is one of `min`,
   `low`, `default`, `high` and `max`.

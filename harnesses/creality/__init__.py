@@ -201,6 +201,8 @@ def last_frame(data: bytes) -> Optional[bytes]:
     starts = _sps_starts(data)
     return data[starts[-1]:] if starts else None
 
+ERROR_JSON = re.compile(r'\{"code"\s*:\s*"(key\d+)"?\s*,\s*"msg"\s*:\s*"'
+                        r'((?:[^"\\]|\\.)*)"')
 MESH_TIME = re.compile(r"\[G29_TIME\]Execution time: ([\d.]+) seconds")
 
 
@@ -218,6 +220,9 @@ class Creality(Printer):
     # Creality's own web-server: 404 at "/")
     web_page = "http://{host}:4408/"
     prep_minutes = 8
+    # (57 s from Print started to the first layer, a cube sent from Creality
+    # Print, 26 Dec 2026)
+    prep_minutes_after = 1
     web_page_name = "Fluidd"
     # Creality's wiki for the Hi: its error codes' own pages are linked
     # from it (the fault button; Creality has no one list for the Hi).
@@ -246,6 +251,15 @@ class Creality(Printer):
     # to 0 just as the print starts, so the variable can't tell
     _prep_mesh: Optional[float] = None
     _prep_done = False
+
+    def error_words(self, text: str) -> str:
+        """Creality's Klipper writes its errors as {"code": "key22", "msg":
+        "No trigger on y after full movement", "values": ["y"]}, now and
+        then with a quote missing."""
+        m = ERROR_JSON.match(text.strip())
+        if not m or not m.group(2).strip():
+            return text
+        return f"{m.group(2).strip()} ({m.group(1)})"
 
     def preprint_console(self, line: str) -> None:
         text = line.strip()
