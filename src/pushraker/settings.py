@@ -3404,10 +3404,13 @@ def check_updates(s: Dict[str, Any]) -> None:
     s["update_ignore"] = ", ".join(names)
 
 
-def check_mute_codes(s: Dict[str, Any], env: Optional[Env]) -> None:
+def check_mute_codes(s: Dict[str, Any], env: Optional[Env],
+                     stored: bool = False) -> None:
     """Mute error codes: each as this printer writes its codes (its
     harness's fault_code_pattern), tidied; ConfigError naming the first
-    that isn't a code."""
+    that isn't a code. stored: they are as stored before."""
+    if stored and env is not None and not env.known:
+        return          # (how this printer writes them isn't known now)
     fc = getattr(env, "fault_codes", None) or {}
     codes, bad = mutemod.parse_codes(s.get("mute_codes"),
                                      str(fc.get("pattern") or ""))
@@ -3998,7 +4001,8 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         raise ConfigError(i18n.t("srv.set.telegram_topics",
                                  names=", ".join(bad)), "topic")
     check_updates(s)
-    check_mute_codes(s, env)
+    check_mute_codes(s, env, bool(data.get(AS_STORED)) or s["mute_codes"]
+                     == current.get("mute_codes"))
     if s["time_left"] == "first_layer":       # 0.3.1's name
         s["time_left"] = "slicer_first_layer"
     if env is not None and not env.known and (
