@@ -1258,6 +1258,10 @@ JOB_BRANCHES = [re.compile(p) for p in (
 # job.* values: while a print job runs or is paused, and this long after it
 # ends, for the notifications sent just after it
 JOB_KEEP = 300.
+# The notifications that offer the print's render; not those whose sender
+# says itself whether there is a print
+RENDER_KEYS = {t[0] for t in cfgmod.TEMPLATES if "render" in t[4]} - {
+    "macro", "bed_cooled", "filament_short", "filament_low", "spool_switch"}
 
 format_duration = tp.format_duration      # 57h 22m: one style everywhere
 
@@ -10273,6 +10277,7 @@ class PushNotifications:
                           or {}).get("snapshot") or "") \
                 if sets.get("camera") and self.env else ""
             path: Optional[str] = None
+            filename = filename or self._render_of(rid, key)
             try:
                 if chosen and image == "snapshot" and \
                         chosen != (self.snapshot_urls.get(key)
@@ -11419,6 +11424,16 @@ class PushNotifications:
         folder = os.path.dirname(str(path)) if path else ""
         if os.path.basename(folder).startswith("pushraker_"):
             shutil.rmtree(folder, ignore_errors=True)
+
+    def _render_of(self, rid: str, key: str) -> str:
+        """The file whose render a notification carries that names none:
+        the print job's, for the notifications that offer Render, during
+        the print (Error and Klipper shutdown: also just after it)."""
+        if key not in RENDER_KEYS:
+            return ""
+        on = self._job_on(False) if key in ("error", "shutdown") else \
+            self._job_active or self._busy()
+        return self._job_filename if on else ""
 
     async def _image(
         self, image: str, filename: str, snapshot: Optional[str],
