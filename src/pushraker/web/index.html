@@ -1719,9 +1719,9 @@
                 <label for="nt-email-host">[[t:dest.email.server]]</label>
                 <div class="nt-inline">
                     <input class="nt-input" id="nt-email-host" placeholder="smtp.example.com" autocomplete="off" spellcheck="false">
-                    <input class="nt-input" id="nt-email-port" style="width:80px;flex:none" inputmode="numeric" autocomplete="off">
+                    <input class="nt-input" id="nt-email-port" aria-label="[[t:dest.email.port]]" style="width:80px;flex:none" inputmode="numeric" autocomplete="off">
                 </div>
-                <select class="nt-input" id="nt-email-security" style="margin-top:6px">
+                <select class="nt-input" id="nt-email-security" aria-label="[[t:dest.email.security]]" style="margin-top:6px">
                     <option value="starttls">[[t:dest.email.starttls]]</option>
                     <option value="ssl">[[t:dest.email.ssl]]</option>
                     <option value="none">[[t:dest.email.none]]</option>
@@ -3495,6 +3495,8 @@ window.Restore = {
         flRow.firstChild.appendChild(flBox);
         if (filRows.length) filRows[filRows.length - 1].after(flRow);
         else el('nt-rows').appendChild(flRow);
+        // (a printer that has neither: nothing they would be for)
+        flRow.hidden = !['filament_low', 'filament_short'].some(r => el('nt-rows').querySelector(`tr[data-row="${r}"]`));
         wireEditButtons();
         wireTips(el('nt-rows'));
         nameRows(el('nt-rows'));
@@ -10400,7 +10402,13 @@ window.Restore = {
         if (after) {
             // (something failed and edits are still unsaved: the browser's
             // own "leave this page?" asks first, as on any other way out)
-            el('pr-run-close').onclick = () => { if (ok || !dirtyPrinters().length) closing = true; location.href = after; };
+            // (printers and plugins that couldn't be added go along: kept
+            // over the page's reload, unless it opens on another port)
+            el('pr-run-close').onclick = () => {
+                if (H && H.keepFailed && !/^https?:/.test(after)) H.keepFailed();
+                if (ok || !dirtyPrinters().length) closing = true;
+                location.href = after;
+            };
         }
         markDirty();
         if (ok && destTouched && !after) afterClose.push(enableAsk);
