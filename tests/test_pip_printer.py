@@ -379,7 +379,7 @@ class Printer:
         if os.path.exists(starts):
             os.remove(starts)
         self.log = open(os.path.join(self.dir, "log"), "ab")
-        self.began = time.time()
+        self.was = {(st.st_ino, st.st_mtime_ns) for _p, st in self.files()}
         self.p = subprocess.Popen(
             [self.python, os.path.abspath(__file__), "--moonraker",
              self.root, self.data], stdin=subprocess.PIPE,
@@ -429,6 +429,13 @@ class Printer:
         self.log.close()
         self.p = None
 
+    def files(self):
+        for folder in (self.site, self.root, self.data):
+            for top, _dirs, names in os.walk(folder):
+                for n in names:
+                    path = os.path.join(top, n)
+                    yield path, os.stat(path)
+
     def lose(self):
         """The power gone: what was written since the start and wasn't on
         the disk for sure is there, and empty."""
@@ -437,17 +444,10 @@ class Printer:
         if os.path.exists(path):
             with open(path) as f:
                 synced = set(map(int, f.read().split()))
-        lost = []
-        for folder in (self.site, self.root, self.data):
-            for top, _dirs, names in os.walk(folder):
-                for n in names:
-                    st = os.stat(os.path.join(top, n))
-                    if st.st_ctime > self.began and st.st_size and \
-                            st.st_ino not in synced and n != "synced":
-                        lost.append(os.path.join(top, n))
-        for n in lost:
-            os.truncate(n, 0)
-        return lost
+        for n, st in list(self.files()):
+            if (st.st_ino, st.st_mtime_ns) not in self.was and \
+                    st.st_ino not in synced and n != path:
+                os.truncate(n, 0)
 
     def update(self, version, kind="works", **more):
         pushraker(self.wheels, version, kind, **more)
