@@ -291,12 +291,10 @@
     .tb-menu { display: none; }
     /* Standalone: Pushraker, then the printers as accordions */
     a.tb-tab { text-decoration: none; display: block; }
-    /* An update of Pushraker is available: an arrow left of About, in the
-       room before its name, which stays where it is */
+    /* An update of Pushraker is available: an arrow left of About, and of
+       the line of an open tab. Nothing moves for it (decided on 26 Dec) */
     .tb-tab:has(> .tb-new) { position: relative; }
-    .tb-new { position: absolute; inset-inline-start: 0; top: 50%; transform: translateY(-50%); line-height: 0; color: var(--accent); }
-    /* (the open tab has its line there) */
-    .tb-tab.on > .tb-new { inset-inline-start: -17px; }
+    .tb-new { position: absolute; inset-inline-start: -17px; top: 50%; transform: translateY(-50%); line-height: 0; color: var(--accent); }
     .tb-new svg { width: 10px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
     .tb-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin: 12px 12px 2px; }
     .tb-acc-head { display: block; text-decoration: none; color: var(--muted); font-size: 14px; padding: 9px 12px; border-radius: 8px; border-inline-start: 3px solid transparent; }

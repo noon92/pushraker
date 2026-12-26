@@ -15,6 +15,7 @@ import asyncio
 import datetime
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -103,9 +104,8 @@ async def test_dnd():
     with open(path, encoding="utf-8") as f:
         text = f.read()
     with open(path, "w", encoding="utf-8") as f:
-        f.write(text.replace(
-            "[pushraker destination", "[pushraker do_not_disturb]\n"
-            f"1: {bad}\n2: {good}\n\n[pushraker destination", 1))
+        # (in place of the one a new install has)
+        f.write(re.sub(r"(?m)^1: now .*$", f"1: {bad}\n2: {good}", text))
     c.store.look_again()
     view = await c._ep_config(Request("GET"))
     meta = view["meta"]
