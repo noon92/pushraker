@@ -27,6 +27,7 @@ install this can't tell apart (another firmware's package, say).
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import logging
 import os
@@ -35,7 +36,7 @@ import subprocess
 import sys
 import threading
 import urllib.request
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__, bootguard, i18n, lowprio, putback
 
@@ -438,6 +439,26 @@ def _keep(version: str = "") -> str:
 
 
 _RX_PATHS = re.compile(r"^for _p in (\[.*\]):$", re.M)
+_RX_BEFORE = re.compile(r"^BEFORE = .*$", re.M)
+# The file's text up to 0.5.0b2, without its paths (sha256)
+_FILE_BEFORE = ("e1ff391802aa190982c8f0d4db1b6d5a"
+                "315a02f1493f89b8bef2c742caa756f0")
+
+
+def _file_paths(there: str) -> Optional[List[str]]:
+    """The paths in Moonraker's file for Pushraker. None: somebody changed
+    it, or it is a firmware's: it stays."""
+    from .__main__ import shim_text
+    paths = _RX_PATHS.search(there)
+    if paths is None:
+        return None
+
+    def bare(text: str) -> str:
+        return _RX_BEFORE.sub("", _RX_PATHS.sub("", text))
+    if bare(there) != bare(shim_text([])) and hashlib.sha256(
+            bare(there).encode("utf-8")).hexdigest() != _FILE_BEFORE:
+        return None
+    return list(ast.literal_eval(paths.group(1)))
 
 
 def _moonrakers_file() -> bool:
@@ -458,10 +479,10 @@ def _moonrakers_file() -> bool:
             return False
         with open(path, encoding="utf-8") as f:
             there = f.read()
-        paths = _RX_PATHS.search(there)
-        if "`python -m pushraker install`" not in there or paths is None:
-            return False        # (a firmware's, somebody's own)
-        text = shim_text(ast.literal_eval(paths.group(1)))
+        paths = _file_paths(there)
+        if paths is None:
+            return False
+        text = shim_text(paths)
         code = compile(text, path, "exec")
         write(path, text)
         exec(code, mod.__dict__)
@@ -500,6 +521,9 @@ def _loads(standalone: bool) -> None:
 
 def _pip(version: str, standalone: bool = False) -> None:
     global _kept, failed
+    if not standalone and method() == "pip" and not putback.before_another(
+            os.path.join(os.path.dirname(package_dir()), putback.FOLDER)):
+        raise RuntimeError(i18n.t("srv.cmp.upd.running"))
     failed, _kept = ("", ""), ("", "")
     _forget_told()
     # On a printer Moonraker's file for Pushraker puts this version back,
