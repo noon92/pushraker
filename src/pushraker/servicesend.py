@@ -344,13 +344,16 @@ LEVELS = {"min": "passive", "low": "passive", "default": "active",
           "high": "time-sensitive", "max": "time-sensitive"}
 
 
+def _ha_action(to: str) -> str:
+    return to[len("notify."):] if to.startswith("notify.") else to
+
+
 def _homeassistant(job: Job) -> None:
     """The notify action by Home Assistant's REST API; the picture goes to
     its media folder first (needs an administrator's token). Its own
     Notifications panel (HA_PANEL) shows text and links, no buttons and no
     pictures."""
-    action = job.to[len("notify."):] if job.to.startswith("notify.") \
-        else job.to
+    action = _ha_action(job.to)
     inside = action == HA_PANEL
     data: Dict[str, Any] = {
         # Android: a notification channel each (Android keeps a channel's
@@ -363,7 +366,7 @@ def _homeassistant(job: Job) -> None:
     if job.buttons:
         data["actions"] = [{"action": "URI", "title": t, "uri": u}
                            for t, u in job.buttons[:3]]
-    if job.picture and not inside:
+    if job.picture:
         ext = ".png" if job.picture.lower().endswith(".png") else ".jpg"
         name = f"pushraker_{next(_ha_turn) % HA_PICTURES}{ext}"
         with open(job.picture, "rb") as f:
@@ -473,6 +476,11 @@ def deliver(job: Job) -> None:
     files, too large) never holds the text up: that goes at once."""
     send_it = SENDERS[job.kind]
     if job.picture and job.kind == "bark":
+        job = job._replace(picture=None)
+    if job.picture and job.kind == "homeassistant" \
+            and _ha_action(job.to) == HA_PANEL:
+        # (and Notification history says that no picture went)
+        log.info("%s: %s", LABELS[job.kind], NO_PICTURE)
         job = job._replace(picture=None)
     if job.picture:
         try:
