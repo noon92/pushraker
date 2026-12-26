@@ -23,6 +23,7 @@ Nothing raises it by more than the time that has passed on the clock, so
 a wrong value from a printer can't make it jump."""
 from __future__ import annotations
 import datetime
+import hmac
 import json
 import logging
 import os
@@ -47,7 +48,11 @@ LAST_EVERY = 600.           # s, how often .last is brought up at most
 JOBS_KEPT = 20
 MARKS_KEPT = 100
 
-NOT_TOLD: Dict[str, Any] = {"told": 0., "first": 0., "times": 0}
+STOPS_KEPT = 10             # links of Stop reminding that still work
+
+# stopped: its repeats, by Stop reminding (until it is done, or due anew)
+NOT_TOLD: Dict[str, Any] = {"told": 0., "first": 0., "times": 0,
+                            "stopped": False}
 
 
 def new_id() -> str:
@@ -85,6 +90,10 @@ class Counter:
         # before that). A version from before the repeats leaves first and
         # times out: told once then (_mark)
         self.marks: Dict[str, Dict[str, Any]] = {}
+        # Stop reminding: each notification's key, and what it was about
+        # (each reminder with its last Done: once that is another, the
+        # key is good for nothing more), the newest last
+        self.stops: Dict[str, Dict[str, float]] = {}
         # Told while the clock was known to be behind; and since when one
         # is dated in the future (told while the clock was ahead)
         self._unsure: Set[str] = set()
@@ -151,6 +160,11 @@ class Counter:
         for i, m in (marks if isinstance(marks, dict) else {}).items():
             if isinstance(m, dict):
                 self.marks[str(i)] = self._mark(m)
+        stops = d.get("stops")
+        for k, about in (stops if isinstance(stops, dict) else {}).items():
+            if isinstance(about, dict):
+                self.stops[str(k)] = {str(i): number(v)
+                                      for i, v in about.items()}
 
     @staticmethod
     def _mark(m: Dict[str, Any]) -> Dict[str, Any]:
@@ -163,7 +177,8 @@ class Counter:
             return {"from": start, "told": told,
                     "first": told and (number(x.get("first")) or told),
                     "times": told and (int(number(x.get("times"))) or 1),
-                    "done": number(x.get("done"))}
+                    "done": number(x.get("done")),
+                    "stopped": bool(told) and x.get("stopped") is True}
         undo = m.get("undo")
         return dict(one(m), undo=one(undo) if isinstance(undo, dict)
                     else None)
@@ -186,7 +201,7 @@ class Counter:
             "on": self.on, "total": round(self.total, 1),
             "floor": self.floor, "looked": round(self.looked),
             "seen": round(self.seen), "jobs": self.jobs,
-            "marks": self.marks})
+            "marks": self.marks, "stops": self.stops})
         self._saved = time.monotonic()
         if text == self._stored:
             return
@@ -382,7 +397,8 @@ class Counter:
             if m is None:
                 continue
             if not m["told"]:
-                m.update(NOT_TOLD, first=now)
+                # (stopped: pressed while this first one was being sent)
+                m.update(NOT_TOLD, first=now, stopped=m["stopped"])
             m.update(told=now, times=m["times"] + 1)
             if self.clock_behind():
                 self._unsure.add(i["id"])
@@ -422,7 +438,8 @@ class Counter:
         out = []
         for i in items:
             m = self.marks.get(i["id"])
-            if m is None or not m["told"] or not self.due(i) or \
+            if m is None or not m["told"] or m["stopped"] or \
+                    not self.due(i) or \
                     times and m["times"] > times:
                 continue
             if self._next(m, days, tz) <= now or joining and \
@@ -455,13 +472,44 @@ class Counter:
             return False
         now = time.time()
         old = {k: m[k] for k in ("from", "told", "first", "times",
-                                 "done")}
+                                 "done", "stopped")}
         if m["undo"] and self.total - m["from"] < 60. and \
                 0 <= now - m["done"] < 60.:
             old = m["undo"]
         self.marks[ident] = dict(NOT_TOLD, **{
             "from": self.total, "done": now, "undo": old})
         return True
+
+    # ---- Stop reminding --------------------------------------------------
+
+    def stop_key(self, items: List[Dict[str, Any]]) -> str:
+        """The key of a notification about these: the one they had
+        together before, or a new one."""
+        about = {i["id"]: self.marks[i["id"]]["done"] for i in items
+                 if i["id"] in self.marks}
+        key = next((k for k, x in self.stops.items() if x == about),
+                   None) or secrets.token_hex(16)
+        self.stops.pop(key, None)
+        self.stops[key] = about
+        for k in list(self.stops)[:-STOPS_KEPT]:
+            del self.stops[k]
+        return key
+
+    def stop_for(self, key: str, items: List[Dict[str, Any]]
+                 ) -> List[Dict[str, Any]]:
+        """What of a key's notification is still due (none: it is over)."""
+        about = next((x for k, x in self.stops.items()
+                      if hmac.compare_digest(k.encode(), key.encode())), {})
+        return [i for i in items if i["id"] in about and i["id"] in self.marks
+                and self.due(i)
+                and self.marks[i["id"]]["done"] == about[i["id"]]]
+
+    def stop(self, items: List[Dict[str, Any]], on: bool) -> None:
+        for i in items:
+            self.marks[i["id"]]["stopped"] = on
+
+    def stopped(self, items: List[Dict[str, Any]]) -> bool:
+        return all(self.marks[i["id"]]["stopped"] for i in items)
 
     def undo(self, ident: str) -> bool:
         """The last Done taken back: what was counted since then counts
