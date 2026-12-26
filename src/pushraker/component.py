@@ -14229,7 +14229,8 @@ class PushNotifications:
                 logging.info("[pushraker] bed_cooled: %s", i18n.in_english(e))
                 state = {}
             bed = state.get("heater_bed")
-            if first and not bed:
+            if first and not bed and \
+                    "heater_bed" not in self.printer.objects:
                 self._skip("bed_cooled", "no heated bed")
                 return
             temp = (bed or {}).get("temperature")
@@ -14253,7 +14254,8 @@ class PushNotifications:
                            "limit": limit, "temperature": float(temp),
                            "cooled_in": took})
                 return
-            first = False
+            # (a look the printer didn't answer isn't the first)
+            first = first and temp is None
             await asyncio.sleep(BED_COOL_POLL)
         self._skip("bed_cooled", f"the bed stayed over {limit:.0f} °C for "
                    f"{format_duration(BED_COOL_MAX)}")
