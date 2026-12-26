@@ -328,9 +328,26 @@ async def test_standalone_variants():
         check("a cancel whose own macro fails: Print cancelled",
               await told("started", "cancelled"), SENT)
 
+    async def end_fails(w):
+        f = w.fake
+        await play(w, "restart-plain-now-now",
+                   upto="notify_klippy_disconnected")
+        await f.push("notify_gcode_response", ["pushraker_hook complete"])
+        assert await told("started", "complete"), SENT
+        for line in ("!! Move out of range: 0 0 260",
+                     "pushraker_hook cancelled"):
+            await f.push("notify_gcode_response", [line])
+        await asyncio.sleep(.1)
+        f.ended("cancelled")
+        await f.update(state="cancelled")
+        check("an END_PRINT that fails after Print complete was sent, with "
+              "Mainsail's macros: Error too, as with others",
+              await told("started", "complete", "error")
+              and "Move out of range" in SENT[-1][1], SENT)
+
     for one in (no_hook, no_hook_cancel, stays_down, shut_off,
                 moonraker_stops, paused_heard_first, no_history,
-                ended_well, typed, paused_first, cancel_fails):
+                ended_well, typed, paused_first, cancel_fails, end_fails):
         with tempfile.TemporaryDirectory() as data:
             await world(tr.World(data), one)
 
