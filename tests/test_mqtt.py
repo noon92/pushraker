@@ -166,6 +166,11 @@ def test_send():
     check("Send Test's plain text: a message too", ok and got["event"]
           == "test" and got["message"] == "just a test"
           and got["title"] == "Test" and got["picture"] is None, got)
+    ok, why = go(dest(b.address), json.dumps(said) + "\n(no image)")
+    got = json.loads(b.messages[-1][1])
+    check("sent again without its picture: the same notification, with the "
+          "line that says so", ok and got["event"] == "paused"
+          and got["message"] == 'a "b"\nc\n(no image)', got)
     for _ in range(100):
         if b.kinds[-1] == 14:       # (the broker reads the goodbye)
             break
