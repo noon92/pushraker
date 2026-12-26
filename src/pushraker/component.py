@@ -15006,6 +15006,11 @@ class PushNotifications:
             self._obj_cur = cur
             self._obj_start[cur] = -10 ** 6
             self._obj_first_sent.add(cur)
+        elif cur and layer - self._obj_start.get(cur, layer) >= \
+                self.layers_complete:
+            # (the same object, past its first layers meanwhile)
+            self._obj_first_sent.add(cur)
+            self._first_layer_sent = True
         pct = self._progress() * 100.
         self._ev_layer = max(self._ev_layer, layer)
         self._ev_pct = max(self._ev_pct, int(pct))
