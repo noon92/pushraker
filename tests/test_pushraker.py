@@ -9320,6 +9320,16 @@ async def test_repick_waits():
                       picked == [("complete", True)], picked)
         picked.clear()
         state("standby")
+        # (standalone, a printer that is switched off: it has nothing then)
+        told = pn.compat.klippy_state
+        pn.compat.klippy_state = lambda server: "disconnected"
+        try:
+            off = await c._repick()
+        finally:
+            pn.compat.klippy_state = told
+        check("the printer is off: left as it was known, until it is back",
+              off is False and not picked, (off, picked))
+        picked.clear()
         check("no print: at once", await c._repick() is True
               and len(picked) == 1, picked)
         # On the printer, a plugin's settings are saved during a print too:

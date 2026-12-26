@@ -37,6 +37,20 @@ jobs:
             echo "::error::the version is a test build's (+)"
             exit 1
           fi
+          # The files at the tag have its version: Docker builds from them,
+          # and the Bespok3d jobs refuse another, once PyPI has it for good
+          v="${GITHUB_REF_NAME#v}"
+          for has in \
+            "$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)" \
+            "$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/pushraker/__init__.py)" \
+            "$(sed -n 's/^pushraker==//p' install/bespok3d/klipper_requirements.txt)" \
+            "$(python3 -c 'import json; print(json.load(open("install/bespok3d/manifest.json"))["version"])')"
+          do
+            if [ "$has" != "$v" ]; then
+              echo "::error::the tag is for $v, but the files at it say $has: set the version everywhere, then tag"
+              exit 1
+            fi
+          done
           python3 tools/catalog.py --check
   build:
     needs: check
@@ -98,28 +112,39 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          prev=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
+          # (a release's tag, not one of the FFmpeg builds')
+          prev=$(git describe --tags --match 'v[0-9]*' --abbrev=0 "$TAG^" 2>/dev/null || true)
           range="${prev:+$prev..}$TAG"
           {
             echo "## Changes${prev:+ since $prev}"
             echo
             git log --no-merges --reverse --format='%x1e%s%x1f%b' "$range" | python3 -c '
           import sys
+          # GitHub takes 125000 characters: past that there would be no
+          # release at all. What does not fit is only in the commits
+          room = 110000
           for entry in sys.stdin.read().split("\x1e"):
               if not entry.strip():
                   continue
               subject, _, body = entry.partition("\x1f")
               lines = [l for l in body.strip().splitlines()
                        if not l.startswith(("Co-Authored-By:", "Claude-Session:", "Signed-off-by:"))]
-              print(f"- **{subject.strip()}**")
+              out = f"- **{subject.strip()}**\n"
               text = "\n".join(lines).strip()
               if text:
                   for l in text.splitlines():
-                      print(f"  {l}" if l.strip() else "")
-              print()
+                      out += f"  {l}\n" if l.strip() else "\n"
+              room -= len(out) + 1
+              if room < 0:
+                  print("- The rest is in the list of commits.\n")
+                  break
+              print(out)
           '
             echo
-            echo "Install or upgrade: \`pip install --upgrade pushraker\`, then \`python -m pushraker install\`."
+            # (pip brings a pre-release only when it is named)
+            named=pushraker
+            case "$TAG" in *a[0-9]*|*b[0-9]*|*rc[0-9]*) named="pushraker==${TAG#v}";; esac
+            echo "Install or upgrade: \`pip install --upgrade $named\`, then \`python -m pushraker install\`."
           } > notes.md
           cat notes.md
           # A release that already has its own text keeps it
