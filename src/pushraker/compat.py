@@ -243,7 +243,9 @@ def trusts_name(server: Any, name: str) -> bool:
     nothing of this one."""
     try:
         auth = server.lookup_component("authorization", None)
-        rules = [str(p) for k in ("cors_domains", "allowed_hosts")
+        # (without the port: it says nothing of whose the name is)
+        rules = [re.sub(r":(?:\d+|\.\*)$", "", str(p))
+                 for k in ("cors_domains", "allowed_hosts")
                  for p in getattr(auth, k, None) or []]
     except Exception:
         return False

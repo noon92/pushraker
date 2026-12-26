@@ -161,7 +161,7 @@ NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+(/|/live)?|"
                      r"api/diagnostics/file/[\w.-]+)?$")
 # Links with a key of their own: open under any name
 ANY_NAME = re.compile(r"^/p/[^/]+/server/pushraker/"
-                      r"(hook|mute_print|mute_press)$")
+                      r"(hook|mute_print|stop_reminding|mute_press)$")
 LOGIN_TRIES = 5            # wrong passwords in a row before logins slow
 LOGIN_SLOW_MAX = 5.0       # the longest a login is held back, seconds
 # Passwords checked at once, every address's together (each check is a
@@ -1989,6 +1989,9 @@ class Host:
             request.host or "", str(self.conf.get("address") or ""),
             in_docker())
 
+    # The page was opened at the Pushraker address since Pushraker started
+    _port_seen = False
+
     def _learn_port(self, request: web.Request) -> None:
         """The port browsers reach this on (Docker's -p 8080:4665 isn't the
         port this listens on), for the links in notifications and the
@@ -2005,10 +2008,15 @@ class Host:
             browser_host(request.host or "").lower() == addr
         if not there:
             if in_docker():
-                if addr and self.conf.get("public_port_at") == addr:
+                # (known from before this start: a container made anew can
+                # have another -p. A tunnel ends at this computer)
+                if addr and self.conf.get("public_port_at") == addr and (
+                        self._port_seen
+                        or not browser_host(request.host or "")):
                     return
             elif seen != int(self.conf.get("port") or PORT):
                 return
+        self._port_seen = self._port_seen or there
         new = dict({"public_port": seen},
                    **({"public_port_at": addr} if there else {}))
         if any(self.conf.get(k) != v for k, v in new.items()):

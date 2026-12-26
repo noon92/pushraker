@@ -1113,7 +1113,9 @@ On a printer, a name listed under `cors_domains` or `allowed_hosts` in
 `moonraker.conf` works too. With standalone, more names can be listed in
 [`allowed_hosts`](install-standalone.md#settings-set-by-hand).
 Notifications, incoming webhooks, the **Mute this print** button and other
-programs (Home Assistant, for example) work under every name.
+programs (Home Assistant, for example) work under every name. The
+Shortcuts app on an iPhone or iPad counts as a browser: for anything but
+an incoming webhook, use the IP address or a name that Pushraker knows.
 
 ## Diagnostics
 

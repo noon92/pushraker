@@ -180,7 +180,7 @@ async def test_printer():
         ends = c.server.endpoints
         evil = browser(EVIL + ":7125", Origin=f"http://{EVIL}:7125")
         # Every endpoint: refused by a website's name, for reading too
-        wrong, keys = [], ("/hook", "/mute_print", "/mute_press")
+        wrong, keys = [], ("/hook", "/mute_print", "/stop_reminding", "/mute_press")
         for path, h in ends.items():
             for method in ("GET", "POST"):
                 try:

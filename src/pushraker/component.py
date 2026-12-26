@@ -10872,7 +10872,7 @@ class PushNotifications:
                                     "picture: %s", key, i18n.in_english(e))
             own = dests
             topic, swap, mute, btns, dests = self._with_sets(
-                rid, key, sets, event, own)
+                rid, key, sets, event, own, past())
             # Each destination's Do not disturb, after everything the
             # template set: a lower priority, or not sent (never later)
             dests, quiet = self._quieted(rid, own, dests,
@@ -11016,7 +11016,8 @@ class PushNotifications:
             self._drop_picture(taken.result())
 
     def _with_sets(self, rid: str, key: str, sets: Dict[str, str],
-                   event: Dict[str, Any], dests: List[Destination]
+                   event: Dict[str, Any], dests: List[Destination],
+                   past: bool = False
                    ) -> Tuple[str, Optional[Tuple[str, str]],
                               Pages,
                               Optional[List[Tuple[str, str, str]]],
@@ -11024,13 +11025,16 @@ class PushNotifications:
         """What its template set and the print it is about make of a
         notification's destinations: (topic, the fault's own page, the
         links of its buttons' own pages, the buttons, the destinations with
-        them)."""
+        them). past: the next print has begun (no button to mute that
+        one)."""
         topic = sets.get("topic") or self._template(key).get("topic") \
             or ""
         swap = self._error_swap(rid, event)
         ERROR_PAGE.set(swap)
         # (the Mute this print button and such: this print's own link)
         mute = self._own_pages(event)
+        if past:
+            mute.pop("mute", None)
         MUTE_PAGE.set(mute)
         live = self._live_pages(mute, event)
         btns = self._set_buttons(rid, sets, live)
