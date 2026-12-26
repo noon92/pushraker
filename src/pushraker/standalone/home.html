@@ -979,8 +979,11 @@ if (el('hm-rs-go')) {
 // ---- printers -----------------------------------------------------------
 async function load() {
     state = await api('/api/printers');
-    el('hm-disk').textContent = state.disk || '';
-    el('hm-disk').style.display = state.disk ? '' : 'none';
+    // (in a printer's page, that page says it itself)
+    if (!EMBED) {
+        el('hm-disk').textContent = state.disk || '';
+        el('hm-disk').style.display = state.disk ? '' : 'none';
+    }
     fillHarness();
     if (!scanRange) { scanRange = state.network || ''; fillPick(); }
     if (!EMBED) { el('ver').textContent = T('home.head.version', {version: state.version}); nav(); }
