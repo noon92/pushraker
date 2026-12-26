@@ -108,6 +108,7 @@ import os
 import shutil
 import sys
 import threading
+import time
 
 FOLDER = @FOLDER@
 # Pushraker's secrets and settings
@@ -120,6 +121,57 @@ PROVEN = 180.
 BEGAN = "update-began"
 # What Pushraker calls the copy its first save after an update keeps
 COPY = ".before-upgrade"
+# Several Moonrakers can share this folder (printers on one host). The one
+# that puts an update in place or takes it back holds a lock on the folder
+# meanwhile, and for as long as it tries the update: another's start is
+# not a restart of that one
+held = []
+
+
+class Lock:
+    def __init__(self, fd):
+        self.fd = fd
+
+    def close(self):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
+
+    __del__ = close
+
+
+def lock():
+    """The folder, locked; None when another process has it. False where
+    there are no such locks: as with one Moonraker."""
+    try:
+        import fcntl
+        fd = os.open(FOLDER, os.O_RDONLY)
+    except (ImportError, OSError):
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return None
+    return Lock(fd)
+
+
+def release():
+    while held:
+        held.pop().close()
+
+
+def own_files(config):
+    """This Moonraker's secrets and settings: the component file can be
+    another printer's too (one Moonraker checkout), written for the one
+    install.py ran for last."""
+    args = config.get_server().get_app_args()
+    data, here = args["data_path"], os.path.dirname(args["config_file"])
+    top = os.path.realpath(data)
+    if os.path.commonpath([os.path.realpath(here), top]) != top:
+        here = os.path.join(data, "config")
+    return [os.path.join(data, "pushraker.secrets"),
+            os.path.join(here, "pushraker.conf")]
 
 
 def state():
@@ -208,6 +260,7 @@ def undo(why="The printer restarted before the update had run for 3 "
         put_state("failed\\n%s\\n%s" % (version, why))
     except OSError:             # (a full disk)
         os.remove(STATE)
+    release()
 
 
 def confirm():
@@ -216,12 +269,35 @@ def confirm():
         os.remove(STATE)
         on_disk()
         shutil.rmtree(OLD, ignore_errors=True)
+    release()
 
 
 def settle():
     """At each start: an update put in place, or taken back. Whether the
     version in lib is one still to prove itself."""
     now = state()
+    if not held and (now in ("trying", "staged", "undo")
+                     or os.path.isdir(OLD)):
+        mine = lock()
+        if mine is None:
+            # Another Moonraker is trying the update right now: its to
+            # take back, and no second one on top of it. (lib is away for
+            # a moment while it is put in place)
+            for _ in range(50):
+                if os.path.isdir(LIB):
+                    break
+                time.sleep(.1)
+            return False
+        if mine:
+            held.append(mine)
+    try:
+        return settling(now)
+    finally:
+        if state() != "trying":
+            release()
+
+
+def settling(now):
     if now == "undo":
         undo("Moonraker, the printer's server, didn't start with it.")
     elif now == "trying" or (
@@ -284,7 +360,12 @@ def load(config):
 
 
 def load_component(config):
+    global FILES
     trying, ran = False, sys.modules.get("pushraker")
+    try:
+        FILES = own_files(config)
+    except Exception:           # (an old Moonraker: as install.py wrote)
+        pass
     try:
         trying = settle()
     except Exception as e:
