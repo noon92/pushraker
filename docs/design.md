@@ -36,6 +36,12 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   its page offers to turn it back on. A Moonraker that crashes later in a
   run isn't counted: that corrects itself. No SSH. Nothing
   at start may wait on the network for long.
+- **An update has a way back** (25 Dec), on a printer too: the version
+  before is kept until the new one has run for 3 minutes or was stopped
+  on purpose. One that can't be loaded, ends Moonraker or hangs it, or
+  was cut off by a power cut, is taken back without the network, by
+  Moonraker's file for Pushraker (pip: putback.py; install.py: its
+  LOADER), never by the new version's own code. A Pushraker error says so.
 - **What's left on the printer never breaks it.** The macros are
   included by a pattern (`[include pushraker.cf?]`) that Klipper skips
   when the file is missing; removing them (the button or uninstall)

@@ -70,7 +70,10 @@ The `install` step changes these things on the printer:
 | Remove Pushraker's settings too | Add `--purge` | Add `--purge` |
 | See every option | Run `python -m pushraker install --help` | Add `--help` after the command |
 
-Updating keeps your settings.
+Updating keeps your settings. You can also press **Update** on
+Pushraker's settings page, under **Pushraker › About**. If the new version
+doesn't work, Pushraker then goes back to the version you had by itself;
+`pip install -U pushraker` can't do that.
 
 If you added the print-end macros, removing Pushraker leaves the files
 `pushraker.cfg` and `pushraker_wrap.conf` with macros that do nothing,
