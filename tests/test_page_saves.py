@@ -363,6 +363,80 @@ def test_minutes(b, url, errors):
     pg.close()
 
 
+def test_disk_limit(b, url, errors):
+    """Disk almost full's limit: one it can't be is said and outlined, and
+    isn't replaced; a very small disk's own is right as it is."""
+    print("Disk almost full: a limit it can't be")
+    disk = {}
+
+    def config(route):
+        if route.request.method != "GET":
+            return route.continue_()
+        got = route.fetch()
+        d = got.json()
+        if "meta" in (d.get("result") or {}):
+            d["result"]["meta"].update(disk)
+        route.fulfill(response=got, json=d)
+    box = "#nt-disk-full"
+
+    def opened(auto, total):
+        disk.update(disk_auto=auto, disk_total=total)
+        pg = page(b, "about:blank", errors)
+        pg.route("**/server/pushraker/config*", config)
+        pg.goto(url)
+        pg.wait_for_timeout(2500)
+        if pg.locator("[data-a=agree]").count():
+            pg.click("[data-a=agree]")
+            pg.wait_for_timeout(1200)
+        tab(pg, "stock")
+        return pg
+
+    def stored():
+        return pg.evaluate(CONFIG, "")["disk_limit"]
+    pg = opened(32, 128)
+    was = pg.input_value(box)
+    tab(pg, "general")
+    pg.fill("#nt-name", "Small")
+    pg.click("#pr-save")
+    pg.wait_for_timeout(700)
+    ran = pg.locator("#pr-run.open").count()
+    check("a disk of 128 MB: its own limit, 32 MB, keeps nothing from being "
+          "saved", was == "32 MB" and ran, (was, ran))
+    if ran:
+        close_run(pg)
+    pg.close()
+    pg = opened(500, 30000)
+    for text in ("abc", "", "100", "1%", "95%"):
+        pg.fill(box, text)
+        typed = "nt-live-bad" in pg.get_attribute(box, "class")
+        pg.click("#pr-save")
+        pg.wait_for_timeout(700)
+        ran = pg.locator("#pr-run.open").count()
+        if ran:
+            close_run(pg)
+        check(f"{text or 'empty'}: outlined as it is typed, not saved, and "
+              "still in its box", typed and not ran and not stored()
+              and pg.input_value(box) == text,
+              (typed, ran, stored(), pg.input_value(box)))
+    pg.set_viewport_size({"width": 375, "height": 812})
+    wide = pg.evaluate("document.scrollingElement.scrollWidth - innerWidth")
+    check("...on a phone, nothing wider than the screen", wide <= 0, wide)
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    pg.fill(box, "5 %")
+    save(pg)
+    check("one it can be is saved", stored() == "5%"
+          and pg.input_value(box) == "5%", (stored(), pg.input_value(box)))
+    pg.close()
+    # (the printer's disk not seen yet: what was chosen is shown)
+    pg = opened(None, None)
+    pg.fill(box, "60")
+    save(pg)
+    check("the disk's size not known yet: the box shows what is saved",
+          stored() == "60" and pg.input_value(box) == "60 MB",
+          (stored(), pg.input_value(box)))
+    pg.close()
+
+
 def test_late_answers(b, url, errors):
     """History, its pictures and the editor's: an answer that comes late
     isn't shown as another's."""
@@ -854,7 +928,8 @@ def test_removed_with_destination(pg, url):
           and "HTTP" not in own + said, (got, own, said))
 
 
-ONE = (test_start_card, test_email_port, test_hours, test_jobs, test_minutes, test_late_answers,
+ONE = (test_start_card, test_email_port, test_hours, test_jobs, test_minutes,
+       test_disk_limit, test_late_answers,
        test_camera_again)
 TWO = (test_status, test_macros_wait, test_webhooks, test_reset_unread, test_tailscale_list,
        test_discard_kept, test_system_channel,
