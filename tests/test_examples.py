@@ -311,6 +311,16 @@ async def test_week_cost():
         f.write('{"prints": [[1, 2]]}')
     check("a damaged file: counting starts again",
           costlog.CostLog(path).values(now=1e9)["week_prints"] == 0)
+    await p.new("week_cost")
+    p.c._costs = costlog.CostLog(path + ".none")
+    await p.start()
+    T.STATE["print_stats"].update(print_duration=0., filament_used=0.)
+    await p.event(T.JobEvent.CANCELLED, "cancelled")
+    check("cancelled before any filament was used: it cost nothing, which "
+          "is known", [r[2] for r in p.c._costs.rows()] == [0.],
+          p.c._costs.rows())
+    if os.path.exists(path + ".none"):
+        os.remove(path + ".none")
     await p.new("layer_done")
     p.c._costs = costlog.CostLog(path + ".none")
     await p.start()
