@@ -15,8 +15,8 @@ msgstr ""
 # Machine translated.
 #, fuzzy
 msgctxt "creality.manifest.description"
-msgid "Creality Hi: the CFS, the RFID spool reader and the camera."
-msgstr "Creality Hi: CFS, RFID gho laDwI', mIllogh qonwI' je."
+msgid "Creality Hi: the RFID spool reader, the camera, the light and power loss recovery."
+msgstr "Creality Hi: RFID gho laDwI', mIllogh qonwI', wovmoHwI', HoS chIlghach je."
 
 #. Added to the age of a camera picture that wasn't taken just now: the printer takes its own while printing.
 # Machine translated.
