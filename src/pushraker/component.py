@@ -13884,6 +13884,12 @@ class PushNotifications:
             self._remind_over()
         if job_event == JobEvent.STARTED:
             self._stale_fault = None
+            if self._lost_maybe is not None and \
+                    os.path.basename(str(self._lost_maybe[1])) != \
+                    os.path.basename(filename):
+                # (another print before that was known: told now, while
+                # the lost one is still the followed one)
+                self._lost_decided(False)
             was, was_mute = self._print, self._mute
             self._print_begin(ps)
             self._job_gen += 1
@@ -18076,10 +18082,12 @@ class PushNotifications:
         # Not while a print job runs: nothing is waiting to be resumed
         # then (Zmod's record is there during every print job, and read
         # as "interrupted" when Moonraker restarts soon after a boot)
-        if first_ready and ("power_loss" in self.rows or
-                            self._lost_maybe is not None) and \
-                ps.get("state") not in ("printing", "paused") and \
-                self._booted_recently():
+        # (_pl_open: the printer went off again before that was known)
+        if ps.get("state") not in ("printing", "paused") and (
+                first_ready and self._booted_recently() and (
+                    "power_loss" in self.rows or
+                    self._lost_maybe is not None) or
+                self._pl_open and self._lost_maybe is not None):
             if self.printer.power_loss_env_paths:
                 self._spawn(self._check_power_loss())
             elif self.printer.recovery:
@@ -21205,7 +21213,23 @@ class PushNotifications:
         self._low_save()
         return False
 
+    # Whether the last look for a record ended with the printer away, and
+    # which look is the newest (the printer switched off and on in one)
+    _pl_open = False
+    _pl_turn = 0
+
+    def _pl_away(self, turn: int) -> bool:
+        """A look for the printer's record that found none says nothing
+        when the printer went off meanwhile, or when a newer look is on its
+        way: that one decides."""
+        if turn != self._pl_turn:
+            return True
+        self._pl_open = compat.klippy_state(self.server) not in ("ready", "")
+        return self._pl_open
+
     async def _check_power_loss(self) -> None:
+        self._pl_turn += 1
+        turn, self._pl_open = self._pl_turn, False
         # pl_env_valid is set once the MCUs have reported their saved
         # state, which can take a while after klippy_ready.
         deadline = time.monotonic() + PL_WAIT_TIME
@@ -21215,7 +21239,8 @@ class PushNotifications:
                 break
             await asyncio.sleep(2.)
         else:
-            self._lost_decided(False)
+            if not self._pl_away(turn):
+                self._lost_decided(False)
             return
         filename = ""
         env_path = next((p for p in self.printer.power_loss_env_paths
@@ -21319,12 +21344,16 @@ class PushNotifications:
         """Zmod, Kiln OS, the FLSUN T1: the print job a power cut (or a
         crash) interrupted, from the firmware's own record, and how to
         resume it there."""
+        self._pl_turn += 1
+        turn, self._pl_open = self._pl_turn, False
         try:
             info = await self.printer.interrupted_print(self._query)
         except Exception as e:
             logging.warning("[pushraker] print recovery record "
                             "unreadable: %s", i18n.in_english(e))
             info = None
+        if not info and self._pl_away(turn):
+            return
         # (the record can still be an older print's: the lost one is an
         # Error then, as in _check_power_loss)
         self._lost_decided(bool(info), str((info or {}).get("file") or ""))

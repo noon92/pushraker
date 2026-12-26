@@ -584,8 +584,14 @@ class Printer:
         recovery row available."""
         if self.power_loss_env_paths:
             return
+
+        async def asked(objects: Dict[str, Any]) -> Any:
+            got = await query(objects)
+            if not got:         # (what Pushraker makes of no answer)
+                raise ConnectionError("no answer")
+            return got
         try:
-            self.recovery = await self.recovery_kind(query)
+            self.recovery = await self.recovery_kind(asked)
         except Exception:
             self.recovery = ""
             return              # (not reached: not known)
