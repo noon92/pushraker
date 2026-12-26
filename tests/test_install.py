@@ -120,6 +120,38 @@ def run_config_edit_tests():
         check("install.py's own removal: the same (a commented header, "
               "bytes that aren't UTF-8)", got == b"[server]\n# 60\xb0\n"
               b"[authorization] ; mine\ncors_domains:\n  *\n", got)
+        # A Creality Hi or K2 ends every print started from Fluidd while
+        # printer.cfg includes by a pattern: Pushraker on the printer wrote
+        # the plain name, and an install or update put the pattern back
+        cfg = os.path.join(d, "hi.cfg")
+        hi = "[include gcode_macro.cfg]\n[include box.cfg]\n[printer]\n"
+        for name, was, want in (
+                ("a Creality's plain include stays at an update",
+                 hi + "[include pushraker.cfg]\n",
+                 hi + "[include pushraker.cfg]\n"),
+                ("a first install on a Creality includes by the plain name",
+                 hi, hi + "\n[include pushraker.cfg]\n"),
+                ("a Creality's pattern stays (the printer puts it right, at "
+                 "rest)", hi + "[include pushraker.cf?]\n",
+                 hi + "[include pushraker.cf?]\n"),
+                ("another printer's plain include stays",
+                 "[printer]\n[include pushraker.cfg]\n",
+                 "[printer]\n[include pushraker.cfg]\n"),
+                ("another printer's first install includes by the pattern",
+                 "[printer]\n", "[printer]\n\n[include pushraker.cf?]\n"),
+                ("the include Klipper skipped is replaced",
+                 "[printer]\n[include pushraker.cf[g]]\n",
+                 "[printer]\n\n[include pushraker.cf?]\n"),
+                ("both there on a Creality: the plain one alone stays",
+                 hi + "[include pushraker.cf?]\n[include pushraker.cfg]\n",
+                 hi + "[include pushraker.cfg]\n")):
+            with open(cfg, "w") as f:
+                f.write(was)
+            wrote = cli.include_macros(cfg, "")
+            with open(cfg) as f:
+                got = f.read()
+            check(f"macros' include: {name}",
+                  got == want and wrote == (was != want), got)
 
 
 def run_install_tests():
