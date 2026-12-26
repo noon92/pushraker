@@ -611,6 +611,49 @@ def test_tailscale_list(pg, url):
     pg.unroute_all()
 
 
+def test_discard_kept(pg, url):
+    """A destination added on one printer's page, while another printer's
+    page is kept and can't be saved: Discard there keeps the destination
+    on the page, as it is stored."""
+    print("Standalone: Discard on a kept page, after a destination was "
+          "stored")
+    pg.goto(url + "p/alpha/")
+    pg.wait_for_timeout(2500)
+    pg.click("[data-printer-dot='beta']")
+    pg.wait_for_timeout(1500)
+    pg.click("[data-printer-dot='alpha']")
+    pg.wait_for_timeout(1500)
+    pg.click(".ds-add")
+    pg.wait_for_timeout(400)
+    pg.select_option("#ds-type", "gotify")
+    pg.fill("#nt-gt-server", "https://kept.example.org")
+    pg.fill("#nt-gt-token", "tok123")
+    pg.route("**/p/beta/server/pushraker/config*", lambda r: r.fulfill(
+        status=400, json={"error": {"message": "not now"}})
+        if r.request.method == "POST" else r.continue_())
+    said = save(pg)
+    pg.unroute_all()
+    pg.click("[data-printer-dot='beta']")
+    pg.wait_for_timeout(1500)
+    if pg.is_enabled("#pr-close"):
+        pg.click("#pr-close")
+        pg.wait_for_selector("#pr-discard-yes:enabled", timeout=9000)
+        pg.click("#pr-discard-yes")
+        pg.wait_for_timeout(700)
+    shown = pg.locator("[data-dest]").count()
+    stored = [d["gotify_server"] for d in pg.evaluate(
+        CONFIG, "/p/beta")["destinations"]]
+    check("the other printer couldn't be saved, Discard on its page: the "
+          "destination stored is still on the page", "not now" in said
+          and stored == ["https://kept.example.org"] and shown == 1
+          and not pg.is_visible("#pr-unsaved"), (said, stored, shown))
+    # (as it was, for the next test)
+    pg.evaluate("""() => fetch('/p/beta/server/pushraker/config', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({destinations: []})})""")
+    pg.wait_for_timeout(500)
+
+
 def test_removed_with_destination(pg, url):
     """The open printer removed in the save that changes a destination
     (last of these tests: a printer is gone after it)."""
@@ -688,7 +731,7 @@ def test_removed_with_destination(pg, url):
 ONE = (test_email_port, test_hours, test_jobs, test_minutes, test_late_answers,
        test_camera_again)
 TWO = (test_status, test_macros_wait, test_webhooks, test_reset_unread, test_tailscale_list,
-       test_removed_with_destination)
+       test_discard_kept, test_removed_with_destination)
 
 
 def run(tests, p, args, one):
