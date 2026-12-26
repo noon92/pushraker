@@ -385,7 +385,8 @@ def run_loader():
           "minutes")
     for how, want in (("stops", "2.0 -"), ("crashes", "1.0 failed")):
         d = tempfile.mkdtemp(prefix="pushraker_load_")
-        text, names = inst.loader({"install_dir": d})
+        text, names = inst.loader({"install_dir": d, "data_path": d,
+                                    "conf": os.path.join(d, "moonraker.conf")})
         for lib, v in (("lib", "1.0"), ("lib.new", "2.0")):
             os.makedirs(f"{d}/{lib}/pushraker")
             open(f"{d}/{lib}/pushraker/__init__.py", "w").close()
@@ -415,7 +416,8 @@ def run_loader():
 def run_undo_full_disk():
     print("install.py takes an update back on a full disk")
     d = tempfile.mkdtemp(prefix="pushraker_undo_")
-    names = inst.loader({"install_dir": d})[1]
+    names = inst.loader({"install_dir": d, "data_path": d,
+                         "conf": os.path.join(d, "moonraker.conf")})[1]
     names["put_state"]("trying")
 
     def full(word):

@@ -482,8 +482,10 @@ SPOOLMAN_ONLY = ("filament_short", "filament_low")
 # _PUSHRAKER_CANCEL_PRINT)
 HOOK_ROWS = ("complete", "cancelled", "error")
 # Rows the webhook only gets when push or email is on for them (they make
-# the component do something of its own, like checking for updates)
-OPT_IN_ROWS = ("updates",)
+# the component do something of its own, like checking for updates; or they
+# came after notifications had lists of destinations, and are off by
+# default: somebody who ticked a few for a webhook never chose them)
+OPT_IN_ROWS = ("updates", "mmu_humid")
 
 RX_SERVER = re.compile(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?/?")
 RX_TOPIC = re.compile(r"[A-Za-z0-9_\-]{1,64}")
@@ -2446,6 +2448,17 @@ def dest_secrets(d: Dict[str, Any]) -> Dict[str, str]:
     return out
 
 
+def legacy_secrets(secrets: Dict[str, str]) -> Dict[str, str]:
+    """The secrets from before destinations, for migrate_destinations. Also
+    by the names they get as destinations: the power went in the middle of
+    the first save, after the secrets and before the settings."""
+    ids = {"email_password": "email", "email_password_for": "email",
+           "webhook_url": "webhook"}
+    out = {k: secrets.get(k) or secrets.get(f"{ids.get(k, 'push')}.{k}")
+           for k in SECRET_FIELDS + SECRET_SCOPES}
+    return {k: v for k, v in out.items() if v}
+
+
 def fill_secrets(dests: List[Dict[str, Any]], secrets: Dict[str, str],
                  legacy: bool = False) -> None:
     """The secrets for each destination; a migrated one (legacy) takes the
@@ -2787,7 +2800,7 @@ def _save_files(files: _Files, lines: List[str],
         # next save, of a whole file again, would drop them)
         _keep_unread(settings_path, raw)
         _keep_unread(secrets_path, raw_secrets, 0o600)
-    if cfg.has_section(SECTION) and _format(cfg) < SETTINGS_FORMAT and \
+    if _format(cfg) < SETTINGS_FORMAT and \
             not os.path.exists(settings_path + BEFORE_UPGRADE):
         # (the settings' copy last: it says both are made)
         if raw_secrets and not os.path.exists(secrets_path + BEFORE_UPGRADE):
@@ -2816,8 +2829,12 @@ def _format_of(sec: Any) -> int:
 
 
 def _format(cfg: Any) -> int:
-    return _format_of(cfg[SECTION]) if cfg.has_section(SECTION) \
-        else SETTINGS_FORMAT
+    """A settings file's format; standalone's file of the destinations has
+    no [pushraker]: the oldest of theirs."""
+    if cfg.has_section(SECTION):
+        return _format_of(cfg[SECTION])
+    return min([_format_of(cfg[x]) for x in _dest_sections(cfg).values()]
+               + [SETTINGS_FORMAT])
 
 
 def _secrets_text(secrets: Dict[str, str]) -> str:
@@ -3174,8 +3191,7 @@ class Store(_Files):
             own = parse_destinations(cfg)
             quiet = dnd_read(cfg, own)
             if not own:
-                legacy.update({k: secrets[k] for k in SECRET_FIELDS
-                               + SECRET_SCOPES if secrets.get(k)})
+                legacy.update(legacy_secrets(secrets))
                 own = migrate_destinations(legacy)
             fill_secrets(own, secrets, legacy=not parse_destinations(cfg))
             if own:
@@ -3192,8 +3208,7 @@ class Store(_Files):
             old = not dests and not any(
                 n.startswith(DEST_SECTION) for n in cfg.sections())
             if old:
-                legacy.update({k: secrets[k] for k in SECRET_FIELDS
-                               + SECRET_SCOPES if secrets.get(k)})
+                legacy.update(legacy_secrets(secrets))
                 dests = migrate_destinations(legacy)
             fill_secrets(dests, secrets, legacy=old)
             s["destinations"] = dests
@@ -6799,9 +6814,16 @@ def _backup_own(own: Any, dests: Any = None) -> Optional[Dict[str, Any]]:
         for k, t in out["system"]["templates"].items():
             if isinstance(t, dict):
                 # What the backup has at its default says so (whole_notes)
+                known = strs(sysn.get("knows"))
+                if "knows" not in sysn:
+                    # (0.5's betas wrote a changed one out whole: a text
+                    # that was only the default then is today's)
+                    known = [f for f, were in old_defaults.OLD_TEXTS.get(
+                        k, {}).items() if isinstance(t.get(f), str)
+                        and old_defaults.old_text(t[f]) in were]
+                    t = {f: v for f, v in t.items() if f not in known}
                 out["system"]["templates"][k] = dict(
-                    {f: None for f in strs(sysn.get("knows"))
-                     if f in TEMPLATE_FIELDS},
+                    {f: None for f in known if f in TEMPLATE_FIELDS},
                     **_in_language(t, str(sysn.get("texts_language") or "")))
         if isinstance(sysn.get("channels"), dict):
             out["system"]["channels"] = {
