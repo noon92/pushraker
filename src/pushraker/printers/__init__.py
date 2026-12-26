@@ -17,10 +17,13 @@ harness, not in the component.
 """
 
 from __future__ import annotations
+import logging
 import re
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from .. import dryers, extensions, preprint
+
+log = logging.getLogger(__name__)
 
 
 class Frame(bytes):
@@ -335,16 +338,24 @@ class Printer:
             mod = extensions.active(ext_id, self.objects)
             if mod is None or not hasattr(mod, "mmu_units"):
                 continue
+            # (one that fails is left out: without a printer nothing is
+            # watched, and no notification is ever sent)
+            try:
+                wants = dict(mod.mmu_fields(self.objects) or {})
+                fields = dict(self.status_fields)
+                for obj, f in wants.items():
+                    if f is None or fields.get(obj, []) is None:
+                        fields[obj] = None
+                    else:
+                        fields[obj] = list(dict.fromkeys(
+                            list(fields.get(obj, [])) + list(f)))
+            except Exception:
+                log.exception("[pushraker] the %s plugin failed, and is "
+                              "left out", ext_id)
+                continue
             self.mmu_mods.append(mod)
             if hasattr(mod, "tool_spools"):
-                self.mmu_fed |= set(mod.mmu_fields(self.objects) or {})
-            fields = dict(self.status_fields)
-            for obj, f in (mod.mmu_fields(self.objects) or {}).items():
-                if f is None or fields.get(obj, []) is None:
-                    fields[obj] = None
-                else:
-                    fields[obj] = list(dict.fromkeys(
-                        list(fields.get(obj, [])) + list(f)))
+                self.mmu_fed |= set(wants)
             self.status_fields = fields
         # Not enough filament, Spool running low: with several toolheads
         # and no toolhead map, only where an MMU's software says which

@@ -198,6 +198,74 @@ async def test_ace_labels():
         done(c)
 
 
+# Every name docs/writing-plugins.md has a plugin define, each raising
+RAISES = {
+    "mmu_fields": "def mmu_fields(objects): return objects['mybox']",
+    "mmu_units": "def mmu_units(status, objects): raise KeyError('u')",
+    "mmu_error": "def mmu_error(status): raise KeyError('e')",
+    "tool_spools": "def tool_spools(status, objects): raise KeyError('s')",
+    "plain_text": "def plain_text(text): raise KeyError('p')",
+    "pause_text": "def pause_text(text): raise KeyError('a')",
+    "console_error": "def console_error(response): raise KeyError('c')",
+    "dryer_adapters": "def dryer_adapters(objects): raise KeyError('d')",
+    "chambers": """
+class Dryer:
+    object, name, fields = "mybox", "Box", ["x"]
+    def chambers(self, st): raise KeyError("h")
+    connected = error = chambers
+def dryer_adapters(objects): return [Dryer()]""",
+}
+WHOLE = """
+MMU_TYPE = "mybox"
+def mmu_fields(objects): return {"mybox": ["x"]}
+def mmu_units(status, objects): return []
+"""
+
+
+async def test_broken_plugin():
+    print("A third-party plugin that fails: every notification still sent")
+    reg = extensions.REGISTRY
+    home = tempfile.mkdtemp()
+    folder = os.path.join(home, "third_party", "mybox")
+    os.makedirs(folder)
+    with open(os.path.join(folder, "plugin.json"), "w") as f:
+        json.dump({"id": "mybox", "name": "My box", "version": "1",
+                   "match": {"objects_all": ["mybox"]}}, f)
+    was = reg.install_dir
+    try:
+        for hook, code in list(RAISES.items()) + [
+                ("all of them", "\n".join(RAISES.values()))]:
+            with open(os.path.join(folder, "__init__.py"), "w") as f:
+                f.write(WHOLE + code + "\n")
+            reg.forget("mybox")
+            log, server, c = world("complete")
+            reg.install_dir = home
+            STATE["mybox"] = {"x": 1}
+            why = ""
+            try:
+                await tp.start_job(server)
+                here = reg.module("mybox") is not None
+                server.handlers["server:gcode_response"]("!! x")
+                await c._on_status_update({"mybox": {"x": 2}}, 0)
+                STATE["print_stats"] = tp.ps("complete")
+                await server.handlers["job_state:state_changed"](
+                    tp.JobEvent.COMPLETE, {}, STATE["print_stats"])
+                for _ in range(50):
+                    await asyncio.sleep(0.1)
+                    if log:
+                        break
+            except Exception as e:
+                here, why = True, repr(e)
+            check(f"{hook}: the plugin is loaded, Print complete is sent",
+                  here and not why and len(log) == 1,
+                  (here, why, [e["title"] for e in log]))
+            done(c)
+    finally:
+        reg.install_dir = was
+        reg.forget("mybox")
+        STATE.pop("mybox", None)
+
+
 async def test_loose_cable():
     print("BMCU: a USB connection that comes and goes")
     log, _server, c = world()
@@ -626,8 +694,8 @@ def test_cut_off_install():
 
 
 async def run_async():
-    for t in (test_afc, test_ace_labels, test_loose_cable, test_no_answer,
-              test_preview_zone, test_refusals, test_huge_answers):
+    for t in (test_afc, test_ace_labels, test_broken_plugin, test_loose_cable,
+              test_no_answer, test_preview_zone, test_refusals, test_huge_answers):
         try:
             await t()
         except Exception as e:
