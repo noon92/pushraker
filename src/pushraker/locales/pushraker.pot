@@ -6619,6 +6619,46 @@ msgctxt "backup.in.prusa.note"
 msgid "On the printer's screen: Settings › Network › PrusaLink. It isn't in a backup."
 msgstr ""
 
+#. The box "Restore this backup?": before a text box, for a Klipper printer that is added again and wants an API key.
+msgctxt "backup.in.key"
+msgid "API key"
+msgstr ""
+
+#. What that text box is, for screen readers. {printer} is the printer's name.
+msgctxt "backup.in.key.box"
+msgid "{printer}: API key"
+msgstr ""
+
+#. Under that text box. Fluidd and Mainsail are programs; Settings and Authorization are the names of their menus.
+msgctxt "backup.in.key.note"
+msgid "In Fluidd or Mainsail: Settings › Authorization. It isn't in a backup."
+msgstr ""
+
+#. The box "Restore this backup?": before a text box, for a Klipper printer that is added again and wants a user's login.
+msgctxt "backup.in.user"
+msgid "User name"
+msgstr ""
+
+#. What that text box is, for screen readers. {printer} is the printer's name.
+msgctxt "backup.in.user.box"
+msgid "{printer}: user name"
+msgstr ""
+
+#. Before the text box under User name.
+msgctxt "backup.in.pass"
+msgid "Password"
+msgstr ""
+
+#. What that text box is, for screen readers. {printer} is the printer's name.
+msgctxt "backup.in.pass.box"
+msgid "{printer}: password"
+msgstr ""
+
+#. Under the two text boxes User name and Password. Fluidd and Mainsail are programs.
+msgctxt "backup.in.user.note"
+msgid "The printer's login in Fluidd or Mainsail. It isn't in a backup."
+msgstr ""
+
 #. The box "Restore this backup?": in red above the buttons. A ⚠️ comes before it.
 msgctxt "backup.in.warning"
 msgid "Restoring this backup will replace existing settings. Tokens, passwords and webhook URLs stay as they are."
