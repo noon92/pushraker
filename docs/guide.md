@@ -108,6 +108,30 @@ The list holds every camera Pushraker can take a picture from:
 A webcam that only offers a web page, and no address for a single
 picture, can't be used for notifications.
 
+### Flip or rotate pictures
+
+If a camera is mounted upside down or on its side, Fluidd, Mainsail and
+OctoPrint can flip or rotate what it shows. Pushraker does the same with the
+pictures in notifications, and in the notification editor. There is nothing
+to set up.
+
+**Flip or rotate pictures**, on the printer's **General** tab, is shown when
+a camera of the printer is flipped or rotated in one of those programs.
+Pushraker chooses **Yes** when the camera's pictures and its video come from
+the same device. It chooses **No** when they come from different devices, or
+when the picture's address already asks for a flipped or rotated picture,
+because such a picture may already be the right way up. If a picture in a
+notification is the wrong way up, choose the other one. The choice applies to
+all of the printer's cameras that are flipped or rotated.
+
+The printer's own camera, where Pushraker reads it directly (the Creality
+Hi, for example), is never flipped or rotated.
+
+If the program that changes pictures (Pillow) isn't installed, or the printer
+is short of memory, Pushraker only adds a note to the picture that says which
+way up it is. Most apps follow the note. An app that doesn't shows the
+picture as the camera took it.
+
 ### Turn on light for pictures
 
 A picture taken in the dark with the printer's light off is black. With
