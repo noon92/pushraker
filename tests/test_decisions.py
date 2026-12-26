@@ -451,6 +451,21 @@ async def test_security_update():
         check("its only destination can't be used: the others all the same, "
               "with another printer's topic too", went == [
                   ["Mail"], ["Mail", "Tablet"]], went)
+        # ...marked as without a topic when these settings were saved
+        # (none of this printer's own goes there)
+        for r in s["rows"].values():
+            r.update(to=["e1"], enabled=True)
+        s["rows"]["pushraker_error"].update(to=["n2"])
+        kept = st.validate(json.loads(json.dumps(s)), s, c.env)
+        c.settings = kept
+        c._apply_options(st.render_options(kept, c.env))
+        del went[:]
+        await c.pushraker_update({"latest": "99.0.45", "security": True}, [
+            {"dest_channels": {"n2": "b"}}])
+        check("...and marked so by a save", kept["destinations"][2].get(
+            "problem_field") == "system_channels" and "Tablet" in went[0],
+              (went, kept["destinations"][2].get("problem_field")))
+        c.settings = s
         s["rows"]["pushraker_update"].update(to=[], enabled=False)
         c._apply_options(st.render_options(s, c.env))
         del went[:]

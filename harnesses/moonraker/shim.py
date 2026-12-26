@@ -318,7 +318,19 @@ class History:
         # something prints: Moonraker hasn't listed the new one yet, and is
         # asked again, _track_ept)
         if state in IDLE:
-            self.lost_id = cur.get("job_id") if cur else None
+            if cur:
+                # (still so? What was heard can be older than the list,
+                # with the next print in it)
+                try:
+                    r = await self.shim.client.call(
+                        "printer.objects.query",
+                        {"objects": {"print_stats": ["state"]}})
+                    state = str(((r.get("status") or {}).get("print_stats")
+                                 or {}).get("state") or state)
+                except Exception:
+                    pass
+            if state in IDLE:
+                self.lost_id = cur.get("job_id") if cur else None
         elif state and cur and cur.get("job_id") == self.lost_id \
                 and self.lost_id is not None:
             cur = None

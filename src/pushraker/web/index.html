@@ -4168,7 +4168,7 @@ window.Restore = {
         const said = d.date ? slots(d.security ? TH('about.js1.banner.security_dated') : TH('about.js1.banner.new_dated'), { version: esc(d.latest), date: esc(d.date) })
             : slots(d.security ? TH('about.js1.banner.security') : TH('about.js1.banner.new'), { version: esc(d.latest) });
         el('up-banner-text').innerHTML = `${said} <a href="https://github.com/noon92/pushraker/releases/tag/v${esc(d.latest)}" target="_blank" rel="noopener">${TH('about.js1.banner.whats_new')}</a> · <a href="#" id="up-banner-go">${TH('about.js1.banner.update')}</a>${how}`;
-        el('up-banner-go').onclick = e => { e.preventDefault(); showTab('about'); upShow(d, true); };
+        el('up-banner-go').onclick = e => { e.preventDefault(); showTab('about'); upShow(d, true); upGlow(); };
         el('up-banner-x').onclick = () => {
             b.hidden = true;
             upCall({ action: 'close', version: d.latest }).catch(() => { /* hidden here anyway */ });
@@ -11566,20 +11566,27 @@ window.Restore = {
         setTimeout(() => { el('ds-copy').textContent = T('send.copy'); }, 1500);
     };
     let dgHad = '';     // the file there was when last looked
+    window.addEventListener('storage', e => { if (e.key === DG_TOLD) diagRefresh(); });
     async function diagRefresh() { const f = await diagInfo(); if (f !== undefined) { diagShowFile(f); diagBanner(f); dgHad = (f && f.name) || ''; } return f; }
     // The file is ready: a banner on every tab, until it is closed or the
     // file downloaded from it (this browser remembers which file), or gone
     const DG_TOLD = 'pushraker-diagnostics-told';
-    let dgTold = '';
+    let dgTold = '', dgGone = null;
     try { dgTold = localStorage.getItem(DG_TOLD) || ''; } catch (e) { /* private window */ }
     function diagBanner(f) {
         const b = el('dg-banner'), a = el('dg-banner-go');
         const done = () => {
+            clearTimeout(dgGone);
             dgTold = f.name; b.hidden = true;
             try { localStorage.setItem(DG_TOLD, dgTold); } catch (e) { /* private window */ }
         };
+        // (closed in another tab of this browser)
+        try { dgTold = localStorage.getItem(DG_TOLD) || dgTold; } catch (e) { /* private window */ }
         b.hidden = !(f && f.name && !f.error && !diagLive && f.name !== dgTold);
+        clearTimeout(dgGone);
         if (b.hidden) return;
+        // (deleted by then: its 24 hours are over)
+        dgGone = setTimeout(diagRefresh, Math.max(1000, Math.min(864e5, (f.until || 0) * 1000 - Date.now() + 5000)));
         a.href = f.path; a.setAttribute('download', f.name);
         a.onclick = () => setTimeout(done, 0);
         el('dg-banner-x').onclick = done;

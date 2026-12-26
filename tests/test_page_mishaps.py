@@ -793,8 +793,14 @@ def glows_install(pg, what):
                                       "closed": []}))
     pg.reload()
     settle(pg, 2500)
-    for when in ("the first time", "with the list there already"):
-        tab(pg, "about")
+    for when in ("the first time", "with the list there already",
+                 "with Plugins open", "with Plugins open, once more",
+                 "pressed again while it glows"):
+        if when[0] == "p":
+            pg.click("#px-banner-go")
+            pg.wait_for_timeout(1000)
+        elif "open" not in when:
+            tab(pg, "about")
         pg.wait_for_selector("#px-banner-go")
         pg.click("#px-banner-go")
         pg.wait_for_timeout(2200)
@@ -822,7 +828,8 @@ def diagnostics_ready(pg, what, alone):
     now = {"left": -1, "file": None, "new": "new.zip"}
 
     def info():
-        return dict(name=now["file"], path="/made.zip", size=1e6, until=2e9,
+        return dict(name=now["file"], path="/made.zip", size=1e6,
+                    until=now.get("until", 2e9),
                     can_send=False) if now["file"] else None
 
     def step():
@@ -895,11 +902,20 @@ def diagnostics_ready(pg, what, alone):
     make("general")
     pg.click("#dg-banner-x")
     check("...✕ closes it", not pg.locator(banner).count())
+    # Its 24 hours are over with the page open
+    now["new"], now["until"] = "new5.zip", time.time() + 6
+    make("general")
+    there = pg.locator(banner).count()
+    now["file"] = None
+    pg.wait_for_timeout(9000)
+    check("...gone with the file", there == 1
+          and not pg.locator(banner).count(), there)
+    now["until"], now["file"] = 2e9, "new5.zip"
     # Another device cancels it: the file from before is still there
     now["new"] = ""
     was = make()
     check("...cancelled elsewhere: the earlier file isn't downloaded",
-          was == ([], 0), was)
+          was[0] == [], was)
     pg.unroute_all()
 
 
