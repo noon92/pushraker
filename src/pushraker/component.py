@@ -4860,7 +4860,11 @@ class PushNotifications:
         if self._job_active and not self._job_done_sent and \
                 getattr(self.printer, "klipper", True) and \
                 ps.get("state") in ("printing", "paused"):
+            self._stopped_in = self._print_id()
             self._spawn(self._klipper_stopped(dict(ps)))
+
+    # The print (_print_id) that Klipper's program was seen to stop in
+    _stopped_in = ""
 
     async def _wraps_watch(self) -> None:
         self._wraps_watching = True
@@ -14758,7 +14762,13 @@ class PushNotifications:
         True then. `booted`: the printer was just switched on."""
         if not (self._print or {}).get(whichprint.LOOKS):
             return False        # (it ended before the upgrade)
+        pid = self._print_id()
         job = await self._gone_job(False)
+        if job is None and pid and pid == self._stopped_in and \
+                pid != self._shut_in and not self._was_shut:
+            # (Klipper stopped in it and is back before _klipper_stopped's
+            # last look: without a job history nothing else tells of it)
+            job = await self._gone_job(False, stopped="sure")
         if job is None:
             return False
         if job.get("lost") and booted and self._recovers():

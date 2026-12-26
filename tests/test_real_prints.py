@@ -269,6 +269,19 @@ async def test_standalone_variants():
               await told("started", "error") and STOPPED in SENT[1][1],
               SENT)
 
+    async def no_history_soon_back(w):
+        w.fake.jobs = []
+        await play(w, "restart-plain-now-now",
+                   upto="notify_klippy_disconnected")
+        w.fake.jobs = []
+        was, pn.GONE_LOOKS = pn.GONE_LOOKS, (0., .1, .2)
+        await w.fake.klipper_restarts()
+        ok = await told("started", "error", "klipper_restart")
+        pn.GONE_LOOKS = was
+        check("Klipper restarted in a print and is back at once, and no "
+              "job history says so: Error",
+              ok and STOPPED in SENT[1][1], SENT)
+
     async def ended_well(w):
         await play(w, "restart-plain-now-now",
                    upto="notify_klippy_disconnected")
@@ -371,6 +384,7 @@ async def test_standalone_variants():
 
     for one in (no_hook, no_hook_cancel, stays_down, shut_off,
                 moonraker_stops, paused_heard_first, no_history,
+                no_history_soon_back,
                 ended_well, typed, typed_long_line, paused_first, cancel_fails,
                 end_fails):
         with tempfile.TemporaryDirectory() as data:
