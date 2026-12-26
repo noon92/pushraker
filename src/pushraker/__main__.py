@@ -455,7 +455,7 @@ def section_text(a: argparse.Namespace) -> str:
     name = re.sub(r"(^| )([#;])", r"\1\\\2",
                   cfgmod.clean_name(a.name) or "Printer")
     from .extensions import DOCS_MAIN
-    how = BY_HAND % (DOCS_MAIN + "guide.md#removing-by-hand")
+    how = BY_HAND % (DOCS_MAIN + "docs/guide.md#removing-by-hand")
     lines = [f"[{SECTION}]",
              "# pushraker (python -m pushraker install); settings are in "
              "pushraker.conf",
