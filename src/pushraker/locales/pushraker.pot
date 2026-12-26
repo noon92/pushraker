@@ -19559,3 +19559,63 @@ msgstr ""
 msgctxt "srv.about.r_name"
 msgid "A notification of Pushraker's. Yes when it goes anywhere."
 msgstr ""
+
+#. The notification Pushraker errors: Pushraker wanted to update its macros (small Klipper programs) on a printer by itself and couldn't. The reason follows, after a colon.
+msgctxt "srv.cmp.macros.unwritten"
+msgid "Pushraker's macros on this printer couldn't be updated"
+msgstr ""
+
+#. An error: a file on a printer wasn't changed. {file} is its name, such as printer.cfg. No full stop at the end.
+msgctxt "srv.file.room"
+msgid "The printer's disk is almost full, so {file} wasn't changed. Delete old print files, timelapses or logs, then try again"
+msgstr ""
+
+#. An error: one of Pushraker's own files wasn't saved. {file} is its name. No full stop at the end.
+msgctxt "srv.file.room_here"
+msgid "The disk is full, so {file} wasn't saved. Make some room, then try again"
+msgstr ""
+
+#. The reason in srv.file.unchanged, in brackets: less of the file arrived than was sent.
+msgctxt "srv.file.short"
+msgid "it wasn't written whole"
+msgstr ""
+
+#. An error: a file couldn't be changed. {file} is its name, such as printer.cfg; {why} the reason. No full stop at the end.
+msgctxt "srv.file.unchanged"
+msgid "{file} couldn't be written ({why}), so it was left as it was"
+msgstr ""
+
+#. An error: {file}, such as printer.cfg, was changed by the user or another program just when Pushraker wanted to change it. No full stop at the end.
+msgctxt "srv.file.changed"
+msgid "{file} was changed by something else at the same moment, so Pushraker left it as it is. Try again"
+msgstr ""
+
+#. An error: {file} is a file on the printer, such as printer.cfg. No full stop at the end.
+msgctxt "srv.file.unread"
+msgid "{file} couldn't be read from the printer, so it wasn't changed"
+msgstr ""
+
+#. An error: {file} is a file on the printer, such as printer.cfg. It is whole, either way. No full stop at the end.
+msgctxt "srv.file.gone"
+msgid "The printer stopped answering while {file} was being changed. Try again when it answers"
+msgstr ""
+
+#. An error: {file} is a file on the printer, such as printer.cfg, and may be incomplete now. No full stop at the end.
+msgctxt "srv.file.half"
+msgid "The printer stopped answering while {file} was being written. Check that {file} is complete before you restart the printer"
+msgstr ""
+
+#. An error: {file} is a file on the printer, such as printer.cfg. No full stop at the end.
+msgctxt "srv.file.back"
+msgid "{file} was only partly written, so the text from before was put back"
+msgstr ""
+
+#. An error: {file} is a file on the printer, such as printer.cfg, and is incomplete now. No full stop at the end.
+msgctxt "srv.file.damaged"
+msgid "{file} was only partly written, and the text from before couldn't be put back. Repair {file} before you restart the printer"
+msgstr ""
+
+#. An error: {file} is a file on the printer, such as printer.cfg, and is incomplete now; {copy} is the file with its text from before. No full stop at the end.
+msgctxt "srv.file.damaged_copy"
+msgid "{file} was only partly written, and the text from before couldn't be put back. Before you restart the printer, copy the text of {copy} into {file}"
+msgstr ""

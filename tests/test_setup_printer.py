@@ -282,14 +282,21 @@ class Klipper:
     def __init__(self):
         self.file, self.state = OLD, "ready"
         self.drops = self.lost = False
+        self.beside = ""        # (wholefile.py's, before it is renamed)
 
     async def fetch_text(self, path):
-        return None if self.lost else self.file
+        return None if self.lost else self.beside if path.endswith(
+            ".part") else self.file
 
     async def upload(self, root, name, data, path=""):
-        self.file = data.decode()
+        if name.endswith(".part"):
+            self.beside = data.decode()
+        else:
+            self.file = data.decode()
 
     async def call(self, method, params=None):
+        if method == "server.files.move":
+            self.file = self.beside
         if method == "printer.restart":
             self.state = "ready" if self.file == OLD else "error"
         if method == "printer.info":

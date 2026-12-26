@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import collections
 import configparser
+import contextlib
 import datetime
 import hashlib
 from html import escape as html_escape
@@ -48,7 +49,7 @@ from aiohttp import web
 
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
 from .. import debuglog, diagsend, i18n, livepage, old_defaults, resources
-from .. import door
+from .. import door, wholefile
 from .. import obico as obicomod
 from .. import scrub as scrubmod
 from . import tailscale
@@ -600,20 +601,29 @@ class Host:
                         self.conf.get("allowed_hosts") or []]
 
     def save(self) -> None:
+        conf = self.conf
+        u = conf.get("universal")
+        if isinstance(u, dict) and isinstance(u.get("rows"), dict):
+            conf = dict(conf, universal=dict(
+                u, rows=cfgmod.mark_rows(
+                    u["rows"], self._dests())))
+        text = json.dumps(conf, indent=1)
+        wholefile.room_here(self.path, len(text))
         tmp = self.path + ".part"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            conf = self.conf
-            u = conf.get("universal")
-            if isinstance(u, dict) and isinstance(u.get("rows"), dict):
-                conf = dict(conf, universal=dict(
-                    u, rows=cfgmod.mark_rows(
-                        u["rows"], self._dests())))
-            json.dump(conf, f, indent=1)
-            # On the disk before it takes the old file's place: a power
-            # cut otherwise left an empty file on some file systems, and
-            # Pushraker didn't start again
-            cfgmod._to_disk(f)
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(text)
+                # On the disk before it takes the old file's place: a power
+                # cut otherwise left an empty file on some file systems, and
+                # Pushraker didn't start again
+                cfgmod._to_disk(f)
+            wholefile.whole_here(tmp, text.encode())
+        except OSError:
+            # (a full disk gets its room back)
+            with contextlib.suppress(OSError):
+                os.remove(tmp)
+            raise
         # The last one that worked, to fall back on (_load)
         # (as private as the file itself: it holds the same keys)
         try:

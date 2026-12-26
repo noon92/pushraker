@@ -790,6 +790,39 @@ def run_cli(m, command, args, lib=""):
                    f"(exit {r.returncode}).")
 
 
+def put_whole(path, text, st):
+    """A file written whole or not at all (a full disk, the power going):
+    beside it, on the disk, read back, then renamed over it. st: the
+    os.stat whose mode and owner it gets."""
+    data = text.encode("utf-8", "surrogateescape")
+    tmp = path + ".tmp"
+    try:
+        disk = os.statvfs(os.path.dirname(os.path.abspath(path)))
+        free = disk.f_bfree if os.geteuid() == 0 else disk.f_bavail
+        if disk.f_blocks and free * disk.f_frsize < len(data):
+            raise OSError("the disk is full")
+        with open(tmp, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        with open(tmp, "rb") as f:
+            if f.read() != data:
+                raise OSError("it wasn't written whole")
+        os.chmod(tmp, st.st_mode & 0o777)
+        try:
+            os.chown(tmp, st.st_uid, st.st_gid)
+        except OSError:
+            pass
+        os.replace(tmp, path)
+    except OSError as e:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise Stop(f"{path} couldn't be written "
+                   f"({e.strerror or e}), so it was left as it was.")
+
+
 def remove_by_hand(m):
     """Uninstall without the package (its folder already gone): the
     component file, and the [pushraker] section of moonraker.conf."""
@@ -817,12 +850,10 @@ def remove_by_hand(m):
         if not skip:
             out.append(ln)
     if out != lines:
+        st = os.stat(m["conf"])
         if not os.path.exists(m["conf"] + BACKUP):
-            shutil.copy2(m["conf"], m["conf"] + BACKUP)
-        with open(m["conf"] + ".tmp", "w", encoding="utf-8",
-                  errors="surrogateescape") as f:
-            f.write("".join(out))
-        os.replace(m["conf"] + ".tmp", m["conf"])
+            put_whole(m["conf"] + BACKUP, "".join(lines), st)
+        put_whole(m["conf"], "".join(out), st)
         say(f"  Removed [pushraker] from {m['conf']}")
 
 
@@ -1079,16 +1110,7 @@ def write_loader(m, text):
     path = os.path.join(m["components"], "pushraker.py")
     # (python -m pushraker install wrote one there: its mode and owner)
     st = os.stat(path if os.path.exists(path) else m["conf"])
-    with open(path + ".tmp", "w", encoding="utf-8") as f:
-        f.write(text)
-        f.flush()
-        os.fsync(f.fileno())
-    os.chmod(path + ".tmp", st.st_mode & 0o777)
-    try:
-        os.chown(path + ".tmp", st.st_uid, st.st_gid)
-    except OSError:
-        pass
-    os.replace(path + ".tmp", path)
+    put_whole(path, text, st)
 
 
 def owned_by_moonraker(m):
