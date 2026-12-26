@@ -658,6 +658,12 @@ async def run_follow():
           and p.ends("END_PRINT") == ["pushraker_hook complete",
                                       "echo: end [] 0"],
           (p.files["pushraker_wrap.conf"], p.restarts - n, p.error))
+    p.state = "complete"
+    after = await macros.nothing_to_lose(p)
+    p.state = "standby"
+    check("a print has ended since Klipper started (a delayed G-code of its "
+          "end can be waiting): not restarted unasked; nothing printed: it "
+          "can be", not after and await macros.nothing_to_lose(p))
     n, p.uploads = p.restarts, []
     await c._wraps_follow()
     check("...looked at again: nothing written, no restart",

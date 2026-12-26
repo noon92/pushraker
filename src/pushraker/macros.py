@@ -739,18 +739,22 @@ async def printing(client: Any) -> bool:
 
 async def nothing_to_lose(client: Any) -> bool:
     """Whether a restart of Klipper that nobody asked for costs nothing:
-    idle, no heater has a target, nothing is homed (as after power on, or
-    once the idle timeout has switched everything off). What Klipper
-    doesn't say counts as something to lose."""
+    idle, no heater has a target, nothing is homed, and nothing was printed
+    since it started (as after power on): after a print, a delayed G-code of
+    the printer's end macro can be waiting (a fan's run-on, the power off
+    once the bed is cold), which Klipper doesn't report and a restart loses.
+    What Klipper doesn't say counts as something to lose."""
     if not await idle(client):
         return False
     st = await client.call("printer.objects.query", {"objects": {
+        "print_stats": ["state"],
         "toolhead": ["homed_axes"], "heaters": ["available_heaters"],
         "configfile": ["save_config_pending"],
         "manual_probe": ["is_active"]}})
     status = (st or {}).get("status") or {}
     heaters = (status.get("heaters") or {}).get("available_heaters")
-    if (status.get("toolhead") or {}).get("homed_axes") != "" \
+    if (status.get("print_stats") or {}).get("state") != "standby" \
+            or (status.get("toolhead") or {}).get("homed_axes") != "" \
             or not isinstance(heaters, list) \
             or (status.get("configfile") or {}).get(
                 "save_config_pending") is not False \
