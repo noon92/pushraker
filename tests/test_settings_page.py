@@ -22,13 +22,15 @@ with names, only those parts."""
 import json
 import os
 import shutil
-import socket
 import subprocess
 import sys
 import time
 import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import parts  # noqa: E402
+
 _passes = _failures = 0
 
 
@@ -42,12 +44,7 @@ def check(name, ok, detail=""):
         print(f"  FAIL  {name}  {detail}")
 
 
-def free_port():
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+free_port = parts.free_port
 
 
 def browser(p, *more, **kw):
@@ -3188,7 +3185,6 @@ def main():
                 print(f"skipped: no Chrome or Chromium ({e})")
                 must_run()
                 return
-            want = [a for a in sys.argv[1:] if not a.startswith("-")]
             for part, args in (
                     (test_page, (url, p)), (test_picture_light, (url, p)),
                     (test_odd_name, (url, p)), (test_live_page, (p,)),
@@ -3196,7 +3192,7 @@ def main():
                     (test_mac_cycle3, (p,)), (test_two_pages, (p,)),
                     (test_mac_cycle4, (p,)), (test_added_on_page, (p,)),
                     (test_language_texts, (p,))):
-                if want and part.__name__ not in want:
+                if not parts.wanted(part.__name__):
                     continue
                 began = time.time()
                 part(*args)

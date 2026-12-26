@@ -39,6 +39,7 @@ import types
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "src")
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 
 _passes = 0
 _failures = 0
@@ -11673,7 +11674,7 @@ async def run_component_tests():
               test_two_fixes, test_more_notifications, test_template_variants, test_templates_sending, test_custom_notifications, test_custom_events, test_camera_pictures,
               test_data, test_old_moonraker, test_page_current_moonraker,
               test_layers_turned_on_late, test_missing_hardware_rows,
-              test_creality_layers, test_missing_hardware_rows,
+              test_creality_layers,
               test_backup_from, test_restore_enables, test_lookup_keeps_saves,
                  test_diagnostics_ready, test_mmus, test_discovered_cameras, test_web_pages, test_unusable_webcams, test_notification_files, test_review_fixes, test_live_api_key,
               test_header_thumbnail, test_file_metadata,
@@ -11682,6 +11683,8 @@ async def run_component_tests():
               test_harness_download,
               test_repick_waits,
               test_software_updates):
+        if not parts.wanted(t.__name__):
+            continue
         try:
             await t()
         except Exception as e:  # report and carry on
@@ -11690,8 +11693,11 @@ async def run_component_tests():
             check(t.__name__, False, repr(e))
         # let the component's background tasks finish
         await asyncio.sleep(0.2)
-    test_compat_without_moonraker()
-    parity_report()
+    if parts.wanted("test_compat_without_moonraker"):
+        test_compat_without_moonraker()
+    # (of what these parts sent: one that sends nothing has nothing to say)
+    if pn.PARITY_LOG or not parts.some():
+        parity_report()
 
 
 def parity_report():
@@ -11736,47 +11742,10 @@ def run_pick_tests():
 
 
 def main():
-    global _passes, _failures
     print("Testing pushraker.component")
-    run_pick_tests()
+    if parts.wanted("run_pick_tests"):
+        run_pick_tests()
     asyncio.run(run_component_tests())
-    import test_settings
-    test_settings.run_settings_tests()
-    test_settings.run_destination_tests()
-    test_settings.run_hidden_rows_tests()
-    test_settings.run_installer_tests()
-    test_settings.run_backup_model_tests()
-    test_settings.run_restore_notes_tests()
-    _passes += test_settings._passes
-    _failures += test_settings._failures
-    import test_install
-    test_install.run_install_tests()
-    _passes += test_install._passes
-    _failures += test_install._failures
-    import test_helixscreen
-    test_helixscreen.run_helixscreen_tests()
-    _passes += test_helixscreen._passes
-    _failures += test_helixscreen._failures
-    import test_webpage
-    test_webpage.run_webpage_tests()
-    _passes += test_webpage._passes
-    _failures += test_webpage._failures
-    import test_packaging
-    test_packaging.run_packaging_tests()
-    _passes += test_packaging._passes
-    _failures += test_packaging._failures
-    import test_discover
-    test_discover.run_discover_tests()
-    _passes += test_discover._passes
-    _failures += test_discover._failures
-    import test_ntfy
-    test_ntfy.run_ntfy_tests()
-    _passes += test_ntfy._passes
-    _failures += test_ntfy._failures
-    import test_creality_camera
-    test_creality_camera.run_creality_camera_tests()
-    _passes += test_creality_camera._passes
-    _failures += test_creality_camera._failures
     shutil.rmtree(WORK, ignore_errors=True)
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0

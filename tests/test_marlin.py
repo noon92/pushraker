@@ -30,6 +30,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_standalone as ts  # noqa: E402
 import test_restarts as tr  # noqa: E402
 
@@ -1241,12 +1242,11 @@ async def test_cancelled_by_a_restart():
 
 
 async def main():
-    only = sys.argv[1:]
     tr.REPEAT = 600.        # (Repeat until dealt with isn't what is tested)
     back = tr.stand_in()
     try:
         for name, t in list(globals().items()):
-            if name.startswith("test_") and (not only or name in only):
+            if name.startswith("test_") and parts.wanted(name):
                 try:
                     await asyncio.wait_for(t(), 240)
                 except BaseException as e:

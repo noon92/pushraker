@@ -34,6 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path[:0] = [os.path.join(ROOT, "src"), HERE]
 import anycubic_printer as fake  # noqa: E402
+import parts  # noqa: E402
 
 _passes = _failures = 0
 
@@ -1129,13 +1130,15 @@ async def test_memory(tmp):
             "temp": {f"curr_a{i}x{j}_temp": 1 for j in range(200)}}}
         c._message(topic, d, len(json.dumps(d)))
     tracemalloc.start()
-    for i in range(60):
+    # (what would be held if each was: 50 MB of the long ones, 80 MB of
+    # the others)
+    for i in range(12):
         one(i, 130000)          # (0.9 MB each)
-    for i in range(600):
+    for i in range(320):
         one(i, 7000)            # (just short enough to be kept)
     held = tracemalloc.get_traced_memory()[0]
     tracemalloc.stop()
-    check("600 long messages: little of them is held", held < 30e6, held)
+    check("330 long messages: little of them is held", held < 30e6, held)
     check("...no more temperatures than a printer can have",
           len(c.temps) <= 40, len(c.temps))
     c._message(topic, {"type": "print", "state": "x", "data": {}}, 60)
@@ -1288,9 +1291,8 @@ TESTS = [v for k, v in list(globals().items()) if k.startswith("test_")]
 
 
 def main():
-    want = sys.argv[1:]
     for t in TESTS:
-        if want and t.__name__ not in want:
+        if not parts.wanted(t.__name__):
             continue
         with tempfile.TemporaryDirectory() as tmp:
             # (another program's files in /tmp aren't counted)

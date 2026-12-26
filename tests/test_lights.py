@@ -21,6 +21,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 os.environ.pop("PUSHRAKER_PARITY", None)
 import test_pushraker as tp  # noqa: E402
 os.environ.pop("PUSHRAKER_PARITY", None)
@@ -1358,10 +1359,9 @@ async def test_setting():
 
 
 async def main():
-    only = sys.argv[1:]
     for name, t in list(globals().items()):
         if not name.startswith("test_") or not callable(t) or \
-                only and name not in only:
+                not parts.wanted(name):
             continue
         try:
             await asyncio.wait_for(t(), 60)

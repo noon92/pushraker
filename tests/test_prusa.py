@@ -32,6 +32,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import prusa_printer as pp  # noqa: E402
 import test_standalone as ts  # noqa: E402
 import test_restarts as tr  # noqa: E402
@@ -792,7 +793,7 @@ async def main():
             await replayed(only[0], int(only[1]) if only[1:] else 1, True)
             return
         for name, t in list(globals().items()):
-            if name.startswith("test_") and (not only or name in only):
+            if name.startswith("test_") and parts.wanted(name):
                 try:
                     await asyncio.wait_for(t(), 240)
                 except BaseException as e:
