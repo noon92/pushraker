@@ -34,8 +34,8 @@ from typing import Any, Dict, List, Optional
 
 from . import codes
 from .base import (CHAMBER, CONNECT_TIMEOUT, THUMB_MAX, ElegooBase, Job,
-                   RAW_MAX, SEEN, Refused, RpcError, Seen, dropped, file_name,
-                   no_answer, number, serial_of)
+                   RAW_MAX, SEEN, Refused, RpcError, Seen, answer, dropped,
+                   file_name, no_answer, number, serial_of)
 from .words import T
 
 log = logging.getLogger(__name__)
@@ -48,6 +48,9 @@ ATTRIBUTES, STATUS, PRINT_LIST = 1001, 1002, 1036
 FILE_PICTURE, FILE_DETAIL, CANVAS = 1045, 1046, 2005
 SET_LIGHT = 1029
 LIGHT_TIMEOUT = 2.
+# The light's command is sent within this, or not at all: a picture waits
+# for it
+LIGHT_TURN = 4.
 PUSHED, PUSHED_ATTRIBUTES = 6000, 6008
 SPACING = 2.                # seconds between two requests, at least
 PING_EVERY = 10.
@@ -450,31 +453,42 @@ class Cc2Client(ElegooBase):
         if self._light_told[0] is None:
             raise RpcError("the printer reports no light")
         got = await self._request(SET_LIGHT, {"power": int(on)},
-                                  LIGHT_TIMEOUT)
+                                  LIGHT_TIMEOUT, LIGHT_TURN)
         code = number(got.get("error_code"), -1.) \
             if isinstance(got, dict) else -1.
         if code != 0:
             raise RpcError(f"the printer refused (error {code:g})")
 
     async def _request(self, method: int, params: Optional[Dict[str, Any]],
-                       timeout: float) -> Any:
-        """One request in its turn, and its answer."""
-        async with self._ask_lock:
-            self._n += 1
-            n = self._n
-            f = self._answers[n] = \
-                asyncio.get_running_loop().create_future()
-            try:
-                await self._paced(self._topic("api_request"),
-                                  {"id": n, "method": method,
-                                   "params": params or {}})
-                return await asyncio.wait_for(f, timeout)
-            except asyncio.CancelledError:
-                if f.cancelled():
-                    raise asyncio.TimeoutError() from None  # (hung up)
-                raise
-            finally:
-                self._answers.pop(n, None)
+                       timeout: float, turn: float = 0.) -> Any:
+        """One request and its answer. In its turn behind the others; with
+        `turn`, ahead of those that wait (only spaced from what was sent
+        last), and not sent at all when that takes longer."""
+        if not turn:
+            async with self._ask_lock:
+                return await self._asked(method, params, timeout, 0.)
+        return await self._asked(method, params, timeout, turn)
+
+    async def _asked(self, method: int, params: Optional[Dict[str, Any]],
+                     timeout: float, turn: float) -> Any:
+        self._n += 1
+        n = self._n
+        f = self._answers[n] = asyncio.get_running_loop().create_future()
+        what = {"id": n, "method": method, "params": params or {}}
+        try:
+            if turn:
+                try:
+                    # (given up before anything is sent: _paced sends last)
+                    await asyncio.wait_for(self._paced(
+                        self._topic("api_request"), what), turn)
+                except asyncio.TimeoutError:
+                    raise RpcError("the printer is busy with other "
+                                   "requests") from None
+            else:
+                await self._paced(self._topic("api_request"), what)
+            return await answer(f, timeout)
+        finally:
+            self._answers.pop(n, None)
 
     def _message(self, topic: str, d: Dict[str, Any], size: int = 0
                  ) -> None:
