@@ -10079,9 +10079,11 @@ class PushNotifications:
             return None
         return ex
 
-    def _facts(self, event: Dict[str, Any]) -> Dict[str, Any]:
+    def _facts(self, rid: str, event: Dict[str, Any]) -> Dict[str, Any]:
         """What a notification sent as data says besides its text: the
-        printer's state and the print, at this moment. Never raises."""
+        printer's state and the print, at this moment. Never raises. A
+        print's end is told by the print-end macros before Klipper shows
+        it: what it says is then the end, not a print still running."""
         now = datetime.datetime.now(self.tz)
         out: Dict[str, Any] = {"time": now.isoformat(timespec="seconds")}
         try:
@@ -10106,7 +10108,9 @@ class PushNotifications:
                 progress=int(done) if isinstance(done, (int, float))
                 else None,
                 layer=v("layer"), layers=v("layers"))
-            if left is not None:
+            if rid in ("complete", "cancelled") and not event.get("object"):
+                out.update(state=rid, progress=None, layer=None, layers=None)
+            elif left is not None:
                 out["eta"] = (now + datetime.timedelta(seconds=float(
                     left) + float(v("time", "prep") or 0.))).isoformat(
                         timespec="seconds")
@@ -11063,7 +11067,7 @@ class PushNotifications:
                 self._dnd_log(rid, dests[i], what)
             # The destinations a template named (or left out), by name
             keep = self._picked(dests, sets)
-            FACTS.set(self._facts(event))
+            FACTS.set(self._facts(rid, event))
             held: List[Tuple[Destination, str]] = []
             if keep is not None or quiet:
                 left = [i for i, d in enumerate(dests)
@@ -24692,7 +24696,7 @@ class PushNotifications:
             keep = self._picked(dests, picked_by)
             held: List[Tuple[Destination, str]] = []
             said = next((m[0] for m in per_dest if m), None)
-            FACTS.set(self._facts(when))
+            FACTS.set(self._facts(rid, when))
             if keep is not None or quiet:
                 left = [i for i, d in enumerate(dests)
                         if keep is None or d in keep]
