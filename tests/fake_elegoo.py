@@ -467,6 +467,9 @@ class Centauri2:
         self.pings = 0
         self.crashed = False
         self.others = 0             # places taken by other programs
+        self.holds = False          # keeps the place of a lost connection
+        self.held = set()           # clients whose place it keeps
+        self.deaf = set()           # ...and answers nobody there
         self.mute = False           # answers nobody
         self.light_error = 0        # 1029's answer; None: none
         self.light_asked = []       # what came with it
@@ -520,6 +523,8 @@ class Centauri2:
 
     async def drop(self):
         self.broker.drop()
+        if self.holds:
+            self.held |= set(self.registered)
         self.registered.clear()
 
     def _published(self, topic, payload):
@@ -529,8 +534,10 @@ class Centauri2:
         if topic == f"{base}/api_register":
             error = "too many clients" if len(self.registered) \
                 + self.others >= self.MOST else "ok"
+            if d["client_id"] in self.held:
+                error = "already registered"
             self.logged_out.discard(d["client_id"])
-            if error == "ok":
+            if error != "too many clients":
                 self.registered[d["client_id"]] = True
             self.broker.publish(f"{base}/{d['request_id']}/"
                                 "register_response",
@@ -540,7 +547,7 @@ class Centauri2:
         cid = parts[2]
         self.sent_to.append((time.monotonic(), d.get("method")
                              or d.get("type")))
-        if cid in self.logged_out:
+        if cid in self.logged_out or cid in self.deaf:
             return
         if parts[-1] != "api_request" or cid not in self.registered or \
                 self.mute:

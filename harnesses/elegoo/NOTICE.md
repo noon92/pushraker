@@ -51,6 +51,7 @@ code is from a public source. Facts of a protocol only: no code was copied.
 | Files aren't served while printing | elegoo-ha |
 | Discovery: `{"id": 0, "method": 7000}` to UDP 52700 | elegoo-link, elegoo-ha |
 | Camera: MJPEG on 8080, no login | elegoo-ha, pycentauri |
+| "already registered": the printer still has the place of this client's lost connection, for a minute or two. Gone on with as it is; a new name only when nothing answers under the old one. In that report the printer later refused every connection until a power cycle; whether the name had to do with it isn't known | elegoo-ha #462 and its cc2/client.py |
 
 ## Not known
 

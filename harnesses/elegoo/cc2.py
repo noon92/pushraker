@@ -34,7 +34,7 @@ from typing import Any, Dict, List, Optional
 
 from . import codes
 from .base import (CHAMBER, CONNECT_TIMEOUT, THUMB_MAX, ElegooBase, Job,
-                   RAW_MAX, Refused, RpcError, Seen, dropped, file_name,
+                   RAW_MAX, SEEN, Refused, RpcError, Seen, dropped, file_name,
                    no_answer, number, serial_of)
 from .words import T
 
@@ -142,7 +142,9 @@ class Cc2Client(ElegooBase):
         # Named as Elegoo's own programs name themselves (whether the
         # printer takes another kind of name isn't known). The same name
         # each time: the printer may hold a lost client's place for a while
-        self._cid = f"1_PC_{random.randint(1000, 9999)}"
+        self._cid = self._new_name()
+        self._held = False          # let in as one it still knew
+        self._followed = False      # connected before, in this run
         self._gone = asyncio.Event()
         self._answers: Dict[int, asyncio.Future] = {}
         self._registered: Optional[asyncio.Future] = None
@@ -162,6 +164,10 @@ class Cc2Client(ElegooBase):
         self._later: set = set()
 
     # ---- the connection --------------------------------------------------
+
+    @staticmethod
+    def _new_name() -> str:
+        return f"1_PC_{random.randint(1000, 9999)}"
 
     async def _connect(self) -> None:
         loop = asyncio.get_running_loop()
@@ -195,9 +201,14 @@ class Cc2Client(ElegooBase):
             raise
         self._whole, self._seq, self._missed = False, None, False
         self._looks.clear()
+        away = time.time() - self.heard_at
         got = await self._ask(ATTRIBUTES)
         if got:
             self._attributes(got)
+        elif self._held:
+            # (it keeps the old place, and answers nobody there)
+            self._cid = self._new_name()
+            raise RpcError(no_answer())
         for _ in range(2):
             if await self._ask(STATUS) and self._whole:
                 break
@@ -205,8 +216,12 @@ class Cc2Client(ElegooBase):
             raise RpcError(T("elegoo.connect.no_status", "connected, but "
                              "the printer sent no status"))
         self._read_canvas(await self._ask(CANVAS))
-        # What is wrong already isn't news
-        self._faults = set(self._codes_now())
+        # What is wrong already isn't news. After a short drop, what wasn't
+        # there before it is (_watch tells it)
+        now = set(self._codes_now())
+        self._faults = self._faults & now \
+            if self._followed and away <= SEEN else now
+        self._followed = True
         self._fault_at = {}
         self._looks.clear()
         await self._follow(look(self.raw))
@@ -310,7 +325,10 @@ class Cc2Client(ElegooBase):
                 continue
             finally:
                 self._registered = None
-        if said == "ok":
+        # (it still has the place of a connection that dropped: that one is
+        # this client's, and is gone on with. No answer there: _connect)
+        self._held = "already registered" in said
+        if said == "ok" or self._held:
             self._connected()
             self._ponged = time.monotonic()
             self._soon(self._ping())
@@ -340,6 +358,7 @@ class Cc2Client(ElegooBase):
     async def _watch(self) -> None:
         whole = time.monotonic()
         canvas = whole - CANVAS_EVERY / 2       # (not with `whole`)
+        self._new_faults(self.raw)              # (from during a drop)
         while not self._closing:
             now = time.monotonic()
             if self._gone.is_set():

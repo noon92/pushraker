@@ -1346,6 +1346,51 @@ async def test_light(w):
 
 
 @world(fe.Centauri2)
+async def test_cc2_held(w):
+    """Centauri Carbon 2: after a drop it says "already registered" to the
+    name it knows"""
+    f, cl = w.fake, w.p.client
+    await f.begin()
+    await f.printing(3)
+    await told("started")
+    f.holds, name, t = True, cl._cid, time.monotonic()
+    await w.drop()
+    check("connected again at once, under its name", cl.connected.is_set()
+          and cl._cid == name and time.monotonic() - t < 5
+          and "refused" not in cl.last_error,
+          (cl.last_error, time.monotonic() - t))
+    check("...nothing told", await told("started"), TOLD)
+    del TOLD[:]
+    # -- an error that comes during the drop --
+    await f.drop()
+    await wait_for(lambda: not cl.connected.is_set(), 10)
+    f.push({"exception_status": [2002]})
+    await wait_for(cl.connected.is_set, 20)
+    check("an error from during the drop is told, once",
+          await told("warning"), TOLD)
+    del TOLD[:]
+    await w.drop()
+    check("...not again after the next one", await told(), TOLD)
+    await f.drop()
+    await wait_for(lambda: not cl.connected.is_set(), 10)
+    await f.pause(1243)
+    await wait_for(cl.connected.is_set, 20)
+    check("a pause by an error from during the drop: told once, with it",
+          await told("paused") and "clog" in str(TOLD[0]), TOLD)
+    # -- it answers nobody under that name --
+    w.m["cc2"].ASK_TIMEOUT = 1.
+    try:
+        f.deaf.add(name)
+        await f.drop()
+        await wait_for(lambda: not cl.connected.is_set(), 10)
+        check("no answer under the old name: a new one",
+              await wait_for(cl.connected.is_set, 20) and cl._cid != name,
+              (cl.last_error, cl._cid))
+    finally:
+        w.m["cc2"].ASK_TIMEOUT = 10.
+
+
+@world(fe.Centauri2)
 async def test_light2(w):
     """Centauri Carbon 2: its light for pictures"""
     async def state(on):
