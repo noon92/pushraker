@@ -781,6 +781,11 @@ RX_EMAIL_USER = re.compile(r"[^\s]{1,128}")
 MAX_RECIPIENTS = 5
 
 
+def disk_limit_text(raw: Any) -> str:
+    """The limit as it is stored: "800" of "800 MB", "5%" of "5 %"."""
+    return re.sub(r"(?i)\s*(MB$)?", "", str(raw or ""))
+
+
 def disk_limit_ok(text: str) -> bool:
     """Disk almost full's limit: MB, or a percentage of the disk."""
     m = re.fullmatch(r"(\d{1,7}(?:\.\d)?)(%?)", text, re.A)
@@ -2922,8 +2927,7 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
     for key in STRING_FIELDS:
         if key in sec:
             s[key] = _string(sec, key)
-    if not disk_limit_ok(s["disk_limit"]):
-        s["disk_limit"] = ""        # (a mistake in the file)
+    s["disk_limit"] = disk_limit_text(s["disk_limit"])
     if s["camera"] == "none":
         s["camera"], s["camera_none"] = "", True
     for key in INT_FIELDS:
@@ -4013,9 +4017,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if not 10 <= s["mmu_humidity"] <= 90:
         raise ConfigError(i18n.t("srv.set.mmu_humidity"), "mmu_humidity")
     if "disk_limit" in data:
-        # "800", "800 MB": "800"; "5 %": "5%"
-        s["disk_limit"] = re.sub(r"(?i)\s*(MB$)?", "", str(
-            data["disk_limit"] or ""))
+        s["disk_limit"] = disk_limit_text(data["disk_limit"])
     if s["disk_limit"] and not disk_limit_ok(s["disk_limit"]):
         raise ConfigError(i18n.t("srv.set.disk_limit"), "disk_limit")
     if "upcoming_pause_layers" in data:
