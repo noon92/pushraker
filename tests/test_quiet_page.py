@@ -199,7 +199,7 @@ def test_types_and_banner(url, p):
         seen = {"macros": [{"id": "", "name": "u1-martha", "current": 2,
                             "latest": 3}]}
         pg = opened(b, url, 1200, before=lambda q: q.route(
-            "**/server/pushraker/extensions", lambda r: _with(r, seen)))
+            "**/server/pushraker/extensions*", lambda r: _with(r, seen)))
         text = pg.inner_text("#px-banner")
         check("the banner names the printer, then Macros v3",
               "⬆️ u1-martha: Macros v3 is available. Show macros" in text
