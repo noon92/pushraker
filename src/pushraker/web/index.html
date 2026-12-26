@@ -6914,7 +6914,7 @@ window.Restore = {
     }
     function diskShown() {
         const p = diskParts(state.disk_limit || '');
-        return p && (p.mb === null || p.mb >= Math.floor(diskAuto())) ? diskText(p.v) : diskText(String(diskAuto()));
+        return p && (p.mb === null || p.mb >= (state.meta.disk_auto || 50)) ? diskText(p.v) : diskText(String(diskAuto()));
     }
     function diskTyped(text) {
         if (text === diskShown()) return state.disk_limit;
@@ -9757,8 +9757,9 @@ window.Restore = {
             // (setting up a printer: the Printer screen asks for it)
             else if (input.id === 'nt-name' && !input.value.trim() && !(pfView && pfView.needed)) bad = T('save.js2.need.name');
         } else if (input.id === 'nt-disk-full') {
-            const p = diskParts(input.value), least = state.meta.disk_auto || 50;
-            if (!p || !p.ok || (p.mb !== null && p.mb < least)) bad = T('save.js2.live.disk', { size: least });
+            // (a very small disk's own limit is under 50 MB: as it is, it's right)
+            const p = diskParts(input.value), least = Math.max(50, state.meta.disk_auto || 50);
+            if (input.value !== diskShown() && (!p || !p.ok || (p.mb !== null && p.mb < least))) bad = T('save.js2.live.disk', { size: least });
         } else if (input.id === 'nt-upd-times') {
             // (updates.parse_times: 09:00, 21:30)
             const at = input.value.split(/[,\s]+/).filter(Boolean);
@@ -9802,7 +9803,7 @@ window.Restore = {
     }
     // (Not the Pushraker panels' own fields: they check their own)
     let liveSaid = false;
-    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]):not([id^="ts-"]), #nt-name, #nt-remote-host, #nt-upd-times, #bu-list input';
+    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]):not([id^="ts-"]), #nt-name, #nt-remote-host, #nt-upd-times, #nt-disk-full, #bu-list input';
     document.addEventListener('input', e => {
         if (e.target.matches && e.target.matches(LIVE) && !e.target.closest('.pr-modal')) {
             liveCheck(e.target);
