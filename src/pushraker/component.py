@@ -258,6 +258,9 @@ STOPPED_LOOKS = (.5, 2., 8.)
 # A print cancelled within these seconds of an error in it, its file not
 # read on since: that error ended it (_failed_with)
 FAILED_FOR = 180.
+# Where the file is comes a quarter of a second late: within these seconds
+# of an error the place can still be of the lines before it (_failed_look)
+FAILED_STALE = 2.
 # The end state that didn't get through: again after these seconds
 LIVE_END_RETRY = (60., 300., 1800., 7200.)
 # Room on the disk (_disk_watch): looked at this often (seconds): this
@@ -4910,7 +4913,11 @@ class PushNotifications:
         if self._job_active and not self._job_done_sent and \
                 getattr(self.printer, "klipper", True) and \
                 ps.get("state") in ("printing", "paused"):
+            self._stopped_in = self._print_id()
             self._spawn(self._klipper_stopped(dict(ps)))
+
+    # The print (_print_id) that Klipper's program was seen to stop in
+    _stopped_in = ""
 
     async def _wraps_watch(self) -> None:
         self._wraps_watching = True
@@ -14808,7 +14815,13 @@ class PushNotifications:
         True then. `booted`: the printer was just switched on."""
         if not (self._print or {}).get(whichprint.LOOKS):
             return False        # (it ended before the upgrade)
+        pid = self._print_id()
         job = await self._gone_job(False)
+        if job is None and pid and pid == self._stopped_in and \
+                pid != self._shut_in and not self._was_shut:
+            # (Klipper stopped in it and is back before _klipper_stopped's
+            # last look: without a job history nothing else tells of it)
+            job = await self._gone_job(False, stopped="sure")
         if job is None:
             return False
         if job.get("lost") and booted and self._recovers():
@@ -15525,7 +15538,8 @@ class PushNotifications:
     # ---- exceptions ----------------------------------------------------
 
     # The error Klipper wrote in a print that was printing: [its text, where
-    # the file was at the first update after it, when]. mainsail.cfg and
+    # the file was then, when, whether an update after it has told where].
+    # mainsail.cfg and
     # fluidd.cfg set [virtual_sdcard] on_error_gcode: CANCEL_PRINT, and a
     # print that fails then ends as cancelled, its error said nowhere else.
     # An error that didn't end the print (one typed in the console) is
@@ -15541,14 +15555,19 @@ class PushNotifications:
             time.monotonic() - by[2] < FAILED_FOR else ""
 
     def _failed_look(self, data: Dict[str, Any]) -> None:
-        """A status update: whether the file is read on after an error."""
+        """A status update: whether the file is read on after an error.
+        Klipper stops reading a file at the line that failed, so only an
+        update right after the error can still tell of the lines before
+        it. The file further on later than that, or twice: that error
+        was of a command somebody typed, and the print goes on."""
         pos = (data.get("virtual_sdcard") or {}).get("file_position")
         by = self._stopped_by
         if by is None or not isinstance(pos, int) or self._job_done_sent:
             return
-        if by[1] is None:
+        if by[1] is None or (not by[3] and pos > by[1] and
+                             time.monotonic() - by[2] < FAILED_STALE):
             # (the first can still be of the lines before the error)
-            by[1] = pos
+            by[1], by[3] = pos, True
         elif pos > by[1]:
             self._stopped_by = None
 
@@ -15590,7 +15609,11 @@ class PushNotifications:
                             said not in self.printer.cancel_errors and \
                             self._status["print_stats"].get("state") \
                             == "printing":
-                        self._stopped_by = [said, None, time.monotonic()]
+                        at = self._status["virtual_sdcard"].get(
+                            "file_position")
+                        self._stopped_by = [
+                            said, at if isinstance(at, int) else None,
+                            time.monotonic(), False]
             if line.startswith(HOOK_PREFIX):
                 if line[len(HOOK_PREFIX):].strip() == "cancelled":
                     self._hook_in = self._print_id()
