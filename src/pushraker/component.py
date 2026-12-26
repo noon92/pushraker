@@ -547,6 +547,9 @@ RX_CUSTOM_CALL = re.compile(r"pushraker\.([A-Za-z0-9_]+)(?:\s+(.*))?",
 # isn't sent again within CUSTOM_GAP of the last
 CUSTOM_INTERVAL = 5.
 CUSTOM_GAP = 60.
+# Seconds after Pushraker started before those that don't need the printer
+# are looked at without it
+CUSTOM_ALONE = 60.
 # One the computer was too busy to work out: looked at again after this
 # long, twice as long each time in a row, up to the second
 CUSTOM_BUSY = 30.
@@ -2322,6 +2325,7 @@ class PushNotifications:
             # A diagnostics download from before a restart: kept for the
             # rest of its 24 hours (older ones deleted)
             self._diag_find()
+        self.read_early()
         self.remind_restore()
         obicomod.LINK.attach(self._obico)
         if self._guard is not None:
@@ -2707,6 +2711,12 @@ class PushNotifications:
         self._faults_pending: Set[FaultKey] = set()
         self._last_fault_send = 0.
         self._ready_once = False
+        # The settings read before that (_settings_early); the printer has
+        # answered since (what it has is read again with them); and whether
+        # they have been applied since Klipper's first ready
+        self._early: Optional["asyncio.Task[Any]"] = None
+        self._early_again = False
+        self._ready_applied = False
         self._hostname = ""          # Klipper's (printer.info)
         # The files' own metadata (pushraker.gmeta), per file version
         self._gmeta_cache: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
@@ -2958,7 +2968,9 @@ class PushNotifications:
                                                   "stream": stream,
                                                   "also": "rtsp"}
         except Exception as e:
-            logging.warning("[pushraker] webcams: %s", i18n.in_english(e))
+            logging.log(logging.WARNING if self._maint_reached()
+                        else logging.DEBUG,
+                        "[pushraker] webcams: %s", i18n.in_english(e))
         # The printer's own, then camera servers Moonraker doesn't know
         # (found at Klippy ready): never one Moonraker already has
         try:
@@ -3066,7 +3078,11 @@ class PushNotifications:
                                                       self.env)
         except Exception as e:
             err = f"unreadable ({e})"
-        if err and self.rows:
+        first = self._ready_once and not self._ready_applied
+        self._ready_applied = self._ready_once
+        if err and self.rows and not first:
+            # (not at Klipper's first ready: the ones applied then were
+            # read before the printer and its cameras were known)
             logging.warning("[pushraker] settings need attention "
                             "(%s); keeping the last applied ones",
                             i18n.in_english(err))
@@ -3144,6 +3160,8 @@ class PushNotifications:
         if not self._on_printer:
             # (remembered only once it is so on the printer: one that
             # couldn't be reached is written at the next look)
+            if not self._maint_reached():
+                return      # (nothing here waits for one that is off)
             done, msg = await self._sidebar_write(want)
             if done:
                 self._sidebar_want = want
@@ -3621,11 +3639,18 @@ class PushNotifications:
         while True:
             try:
                 await asyncio.sleep(SETTINGS_POLL)
-                if self.store is not None and self.store.changed() \
-                        and self._ready_once:
-                    await self._reload("file changed")
-                if self.store is not None:
-                    await lowprio.run(self.store.keep_last)
+                if self.store is None:
+                    continue
+                if self._ready_once:
+                    if self.store.changed():
+                        await self._reload("file changed")
+                elif self.store.exists() and (
+                        self.store.changed() or self._early_again):
+                    # (before Klipper's first ready as well: it may be
+                    # long in coming)
+                    self._early_again = False
+                    await self._reload("Klipper isn't ready yet")
+                await lowprio.run(self.store.keep_last)
             except asyncio.CancelledError:
                 return
             except Exception as e:
@@ -3901,9 +3926,10 @@ class PushNotifications:
         assert self.store is not None
         if self.store.changed() or not self.settings or \
                 self._applied_in not in ("", i18n.language()):
-            if self._ready_once:
+            if self._ready_once or self.store.exists():
                 await self._reload("file changed")
             else:
+                # (a new printer: its file is written at Klipper's ready)
                 self.env = await self._env()
                 stored = self._stored()
                 if stored is not None:
@@ -10757,7 +10783,9 @@ class PushNotifications:
                     "virtual_sdcard": ["file_position"]}))
                 if self._remind is not c:
                     return
-            if on is None and now - c["seen"] < REMIND_LOST:
+            if on is None and (not self._ready_once or
+                               now - c["seen"] < REMIND_LOST):
+                # (nor given up before the printer was ever read)
                 continue
             if not on:
                 self._remind_over()
@@ -14565,9 +14593,19 @@ class PushNotifications:
         except Exception:
             return False
 
-    async def _custom_check(self) -> None:
+    @staticmethod
+    def _custom_alone(text: str) -> bool:
+        """Whether a condition reads nothing that the printer has to say:
+        the time, what Pushraker sent, whether the printer is connected."""
+        return all(root in ("event", "pushraker") or root == "machine"
+                   and path and path[0] in ("name", "connected",
+                                            "pushraker_version")
+                   for root, path in jj.chains(text))
+
+    async def _custom_check(self, alone: bool = False) -> None:
         """One look at every custom notification's condition: one query
-        for all of them; one that turns true (false before) is sent."""
+        for all of them; one that turns true (false before) is sent.
+        alone: only those that can be told without the printer."""
         # One whose When ran too long waits until its When is changed
         items = [c for c in (self.settings or {}).get("custom") or []
                  if c["when"] and c.get("evaluate", "poll") == "poll"
@@ -14579,7 +14617,8 @@ class PushNotifications:
                 del self._custom_was[name]
         if self.settings is not None:
             self._holds_prune({c["name"]: c["when"] for c in items})
-        items = [c for c in items if not self._custom_waits(c)]
+        items = [c for c in items if not self._custom_waits(c) and (
+            not alone or self._custom_alone(cfgmod.when_template(c["when"])))]
         if not items:
             return
         texts = [cfgmod.when_template(c["when"]) for c in items]
@@ -15030,15 +15069,20 @@ class PushNotifications:
 
     async def _custom_watch(self) -> None:
         """Custom notifications' conditions, every CUSTOM_INTERVAL
-        seconds while Klipper is up, and when a "for 3 minutes" is up."""
+        seconds, and when a "for 3 minutes" is up. While Klipper isn't up,
+        only those that don't read the printer; and none in the first
+        minute after Pushraker started, unless Klipper is ready before
+        that: that the printer isn't connected yet isn't news then."""
         while True:
             await asyncio.sleep(self._custom_sleep())
             try:
                 # (nor while it's starting: its temperatures read 0 then)
-                if not self._ready_once or self._klippy_shutdown() or \
-                        compat.klippy_starting(self.server):
+                alone = not self._ready_once or self._klippy_shutdown() or \
+                    compat.klippy_starting(self.server)
+                if not self._ready_once and time.monotonic() \
+                        - self._custom_from < CUSTOM_ALONE:
                     continue
-                await self._custom_check()
+                await self._custom_check(alone)
             except asyncio.CancelledError:
                 raise
             except Exception as e:
@@ -15145,6 +15189,7 @@ class PushNotifications:
         instead). event.source is the webhook's name. Answers whether it
         was queued, and if not, why."""
         args = dict(web_request.get_args())
+        await self._settings_early()
         hook = self._hook_for(str(args.pop("key", "") or ""))
         if hook is None:
             raise self.server.error("unknown key", 401)
@@ -15847,16 +15892,30 @@ class PushNotifications:
             self._klipper_keep("shutdown", self._shutdown_line(wh))
 
     async def _settings_early(self) -> None:
-        """Klipper found shut down by a Pushraker that has just started:
-        the settings, read at Klipper's ready otherwise, are read now, so
-        that its shutdown is told and goes on being repeated."""
+        """The settings, read when Pushraker starts and not only at
+        Klipper's first ready: that can be hours away (a printer that is
+        off, a Klipper that can't start), and an incoming webhook, an
+        update or an error of Pushraker's own doesn't need the printer.
+        Read once: whoever needs them meanwhile waits for it here."""
         if self._ready_once or self.store is None:
             return
+        if self._early is None or self._early.done():
+            if self.settings:
+                return
+            self._early = self._spawn(self._early_read())
+        await asyncio.wait({self._early})
+
+    async def _early_read(self) -> None:
+        assert self.store is not None
         try:
             if self.store.exists():
-                await self._reload("Klipper is shut down")
+                await self._reload("Pushraker started")
         except Exception as e:
             logging.error("[pushraker] settings: %s", i18n.in_english(e))
+
+    def read_early(self) -> None:
+        """Pushraker starts (component_init; standalone, the host)."""
+        self._spawn(self._settings_early())
 
     async def _handle_exception(self, excep: Dict[str, Any]) -> None:
         key = fault_key(excep)
@@ -16102,6 +16161,9 @@ class PushNotifications:
                     self.store.save(self._first_settings())
                     logging.info("[pushraker] wrote %s",
                                  self.store.settings_path)
+                if self._early is not None and not self._early.done():
+                    # (one after the other: this one knows the printer)
+                    await asyncio.wait({self._early}, timeout=EXT_WAIT)
                 await self._reload("klippy ready")
             except Exception as e:
                 logging.error("[pushraker] settings: %s", i18n.in_english(e))
@@ -18208,7 +18270,7 @@ class PushNotifications:
                     UPDATE_WAKE * 3
                 if (not jumped and now >= due) or (
                         retry is not None and now >= retry):
-                    if self._busy():
+                    if await self._printing_now():
                         retry = now + datetime.timedelta(
                             seconds=UPDATE_BUSY_RETRY)
                     else:
@@ -18553,6 +18615,9 @@ class PushNotifications:
         if getattr(self, "_closed", False):
             return
         self._low_load()
+        # (what its Moonraker has, e.g. updates, is known now: read again
+        # with the settings, if Klipper's ready doesn't do it first)
+        self._early_again = not self._ready_once
         since = self._lost_kept
         if since is not None and not announced:
             # Sent before Pushraker restarted: long enough then
@@ -18867,15 +18932,15 @@ class PushNotifications:
         before runs (selfupdate.taken_back): said once, as a Pushraker
         error. False: nothing to say, or not by this printer (it has
         Pushraker errors off). None: this printer's settings aren't read
-        yet (they are at Klipper's first ready), so it can't tell: it
-        asks again then (_taken_back_late)."""
+        yet (a printer just added), so it can't tell: it asks again at
+        Klipper's first ready (_taken_back_late)."""
         if not selfupdate.back_due:
             return False
         what, why = selfupdate.taken_back()
         if not what:
             selfupdate.back_said()
             return False
-        if not self._ready_once and not self.rows:
+        if not self._ready_once and not self.settings:
             return None
         if ERROR_ROW not in self.rows:
             return False
@@ -19075,10 +19140,16 @@ class PushNotifications:
         if "updates" not in self.rows:
             raise self.server.error(
                 i18n.t("srv.cmp.updates.off"), 400)
-        if self._busy():
+        if await self._printing_now():
             raise self.server.error(
                 i18n.t("srv.cmp.updates.printing"), 409)
         return await self._update_check(manual=True)
+
+    async def _printing_now(self) -> bool:
+        """Whether a print is running; asked of the printer before its
+        first ready, when nothing is known of it yet."""
+        return self._busy() or not self._ready_once and \
+            bool(await self._maint_printing())
 
     @staticmethod
     def _uptime() -> Optional[float]:
