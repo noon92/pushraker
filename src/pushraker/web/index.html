@@ -10937,7 +10937,7 @@ window.Restore = {
     // destinations, plugins and harnesses; standalone: every printer
     // removed), and each printer's parts (a grid: a printer a row, a part
     // a column), as a new install has them, at once
-    let rsLeft = 0, rsTimer = null, rsInfo = {};
+    let rsLeft = 0, rsTimer = null, rsInfo = {}, rsBusy = false;
     const RS_PORT = 4665;
     // In the grid's order (Stock and Custom side by side, under
     // "Notifications" and its bracket)
@@ -11014,6 +11014,7 @@ window.Restore = {
         root.querySelector('[data-all]').checked = pks.every(b => b.checked) && cells.every(b => b.checked);
     }
     function rsShow() {
+        if (rsBusy) return;
         rsSync();
         const w = rsWhat();
         // The countdown runs once something is ticked (from the start again
@@ -11102,7 +11103,12 @@ window.Restore = {
     el('rs-yes').onclick = async () => {
         if (el('rs-yes').disabled) return;
         const w = rsWhat();
-        el('rs-yes').disabled = true;
+        // (it can't be stopped or changed any more: nothing in the window
+        // looks as if it could)
+        rsBusy = true;
+        el('rs-yes').disabled = el('rs-no').disabled = true;
+        el('rs-yes').textContent = T('reset.js2.busy');
+        el('rs-what').querySelectorAll('input').forEach(b => { b.disabled = true; });
         const lines = [], go = {};
         const ps = bkPrinters(), many = ps.length > 1;
         const who = id => many ? bkName(id) : (BK_SA ? bkName(id) : T('reset.js2.this'));
@@ -11214,6 +11220,7 @@ window.Restore = {
             } catch (e) { lines.push(T('reset.js2.failed.port', { error: e.message })); }
         }
         el('rs-modal').classList.remove('open');
+        rsBusy = el('rs-no').disabled = false;
         bkDone(T('reset.js2.complete'), lines, go);
     };
     function bkPick() {
