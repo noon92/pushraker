@@ -1537,6 +1537,24 @@ async def test_bed_first_look():
         pn.BED_COOL_POLL = was
 
 
+async def test_same_boot():
+    print("Printer on, after Pushraker was restarted beside the printer")
+    log = []
+    server, c = mk(["printer_on"], {"Phone": Svc(log, "ntfy")})
+    c._low_path = os.path.join(tp.WORK, "boots.json")
+    c._uptime = lambda: 100.
+    for boot in ("1700000000", "1700000001", "1700000400"):
+        c._boot_id = lambda boot=boot: boot
+        told = c._pl_told()
+        await c._check_printer_on()
+        want = {"1700000000": (1, False), "1700000001": (1, True),
+                "1700000400": (2, False)}[boot]
+        check(f"boot {boot}", (len(log), told) == want, (len(log), told))
+    check("a printer's own boot ID is compared as it is",
+          not pn.same_boot("a1b2", "a1b3") and pn.same_boot("a1", "a1")
+          and not pn.same_boot("1700000000", ""))
+
+
 async def main():
     only = sys.argv[1:]
     for t in [v for name, v in globals().items() if name.startswith("test_")
