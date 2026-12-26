@@ -15470,7 +15470,7 @@ class PushNotifications:
     # An error that didn't end the print (one typed in the console) is
     # forgotten once the file is read on.
     _stopped_by: Optional[List[Any]] = None
-    # The print (_print_id) whose end the print hook has reported
+    # The print (_print_id) that the print hook has reported as cancelled
     _hook_in = ""
 
     def _failed_with(self) -> str:
@@ -15522,16 +15522,17 @@ class PushNotifications:
                     said = line[3:].strip()
                     self._console_errors.append((time.monotonic(), said))
                     # (the first: CANCEL_PRINT can fail in its turn. None
-                    # after the print hook: that is CANCEL_PRINT's own)
+                    # after its print hook: that is CANCEL_PRINT's own)
                     if said and not self._failed_with() and \
-                            not self._job_done_sent and \
+                            not self._end_told("error") and \
                             self._hook_in != self._print_id() and \
                             said not in self.printer.cancel_errors and \
                             self._status["print_stats"].get("state") \
                             == "printing":
                         self._stopped_by = [said, None, time.monotonic()]
             if line.startswith(HOOK_PREFIX):
-                self._hook_in = self._print_id()
+                if line[len(HOOK_PREFIX):].strip() == "cancelled":
+                    self._hook_in = self._print_id()
                 self._spawn(self._on_remote(
                     event=line[len(HOOK_PREFIX):].strip()))
                 continue
