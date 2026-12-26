@@ -8,7 +8,7 @@ when something goes wrong, when filament runs low, and
 It works with printers that run Klipper (the open-source printer firmware)
 together with Moonraker (the program that lets other software talk to
 Klipper), with Bambu Lab printers, and (experimental) with Elegoo's
-Centauri, Anycubic's Kobra and printers that run Marlin.
+Centauri, Anycubic's Kobra, Prusa's printers and printers that run Marlin.
 
 - **Pictures.** A notification can carry a picture from the printer's
   camera, or the preview picture of the model being printed.
@@ -66,7 +66,8 @@ computer that is always on, and nothing is installed on the printers.
 This works for every printer above, and it is the only way for
 [Bambu Lab](docs/printers/bambu-lab.md),
 [Elegoo Centauri](docs/printers/elegoo-centauri.md),
-[Anycubic Kobra](docs/printers/anycubic-kobra.md) and
+[Anycubic Kobra](docs/printers/anycubic-kobra.md),
+[Prusa](docs/printers/prusa.md) and
 [Marlin](docs/printers/marlin.md) printers. See
 [Installing Pushraker standalone](docs/install-standalone.md).
 
@@ -93,6 +94,8 @@ Pushraker.
 - **Anycubic Kobra 3, S1, 4 and X:** experimental, not tested on a real
   printer yet. Their LAN mode has to be on, which
   [removes the printer from your Anycubic account](docs/printers/anycubic-kobra.md#lan-mode).
+- **Prusa CORE One, MK4, MK3.9, MK3.5, XL and MINI:** experimental, not
+  tested on a real printer yet. See [Prusa](docs/printers/prusa.md).
 - **Printers that run Marlin**, through OctoPrint: experimental, not tested
   on a real printer yet. See [Marlin](docs/printers/marlin.md).
 

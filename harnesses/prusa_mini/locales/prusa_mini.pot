@@ -1,0 +1,14 @@
+msgid ""
+msgstr ""
+"X-Language-Name: English\n"
+"X-Language-Name-English: English\n"
+"Project-Id-Version: pushraker prusa_mini\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+msgctxt "prusa_mini.manifest.description"
+msgid "Prusa's MINI and MINI+, over PrusaLink: prints, time left, pauses, when the printer needs attention, temperatures. Experimental: not yet tested on one."
+msgstr ""

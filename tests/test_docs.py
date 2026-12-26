@@ -240,7 +240,9 @@ NAMED = {
     "bambu_x1": "Bambu Lab", "bambu_x2d": "Bambu Lab",
     "bambu_h2": "Bambu Lab", "anycubic_kobra3": "Anycubic Kobra",
     "anycubic_kobra4": "Anycubic Kobra",
-    "anycubic_kobra_s1": "Anycubic Kobra", "marlin_generic": "Marlin"}
+    "anycubic_kobra_s1": "Anycubic Kobra", "marlin_generic": "Marlin",
+    "prusa_coreone": "Prusa", "prusa_mk4": "Prusa", "prusa_xl": "Prusa",
+    "prusa_mini": "Prusa"}
 # A harness whose answer depends on what the printer has: a printer with it
 FIXTURES = {"flashforge": "objects-flashforge-creator5-zmod.json",
             "flsun_t1": "objects-flsun-t1-pro.json"}
@@ -355,6 +357,7 @@ def run_printer_lists_tests(found):
         "FLSUN T1": ["flsun_t1"], "Elegoo Neptune 4": ["elegoo_neptune4"],
         "Other Klipper": [], "Marlin": ["marlin_generic"],
         "Elegoo Centauri": ["elegoo_centauri", "elegoo_centauri2"],
+        "Prusa": [i for i in found if i.startswith("prusa_")],
         "Bambu Lab": [i for i in found if i.startswith("bambu_")]}
     lines = read("docs", "printers.md").split("\n")
 

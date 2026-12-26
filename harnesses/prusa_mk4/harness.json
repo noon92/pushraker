@@ -1,0 +1,27 @@
+{
+  "id": "prusa_mk4",
+  "name": "Prusa MK4 / MK3.9 / MK3.5",
+  "version": "1.0.0",
+  "maker": "Prusa",
+  "models": [],
+  "description": "Prusa's MK4, MK4S, MK3.9, MK3.9S, MK3.5 and MK3.5S, over PrusaLink: prints, time left, pauses, when the printer needs attention, temperatures. Experimental: not yet tested on one.",
+  "match": {
+    "objects_any": [
+      "prusa_model mk4",
+      "prusa_model mk4s",
+      "prusa_model mk3_9",
+      "prusa_model mk3_9s",
+      "prusa_model mk3_5",
+      "prusa_model mk3_5s"
+    ]
+  },
+  "connector": "prusa",
+  "experimental": [
+    "Prusa MK4",
+    "Prusa MK4S",
+    "Prusa MK3.9",
+    "Prusa MK3.9S",
+    "Prusa MK3.5",
+    "Prusa MK3.5S"
+  ]
+}

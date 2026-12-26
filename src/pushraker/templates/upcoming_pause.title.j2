@@ -1,6 +1,8 @@
 {# A pause the printer skipped (it can't pause inside an excluded object), or one coming up #}
 {% if event.pause.skipped %}
 ⚠️ {{ machine.name }} planned pause skipped
+{% elif event.minutes_left %}
+🔜 {{ machine.name }} pause in {{ event.minutes_left }} minute{% if event.minutes_left != 1 %}s{% endif %}
 {% else %}
 🔜 {{ machine.name }} pause in {{ event.layers_left }} layer{% if event.layers_left != 1 %}s{% endif %}
 {% endif %}

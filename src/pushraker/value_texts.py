@@ -208,6 +208,7 @@ ABOUT: Dict[str, str] = {
     "event.pause.skipped": "srv.about.p_skipped",
     "event.layers_left": "srv.about.l_left",
     "event.layers_before": "srv.about.l_before",
+    "event.minutes_left": "srv.about.m_left",
     "custom:event.layer": "srv.about.l_now",
     "upcoming_pause:event.layer": "srv.about.l_now",
     "first_layer:event.layer": "srv.about.l_done",

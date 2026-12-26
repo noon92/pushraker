@@ -82,7 +82,8 @@ CONNECTOR = "moonraker"
 # it), and their makers' names. Each runs on the Moonraker one, which is
 # kept while any of them has a printer
 OTHER_CONNECTORS = {"bambu": "Bambu Lab", "elegoo": "Elegoo",
-                    "anycubic": "Anycubic", "marlin": "Marlin"}
+                    "anycubic": "Anycubic", "marlin": "Marlin",
+                    "prusa": "Prusa"}
 
 
 def connector(name: str = CONNECTOR) -> Any:
@@ -885,7 +886,7 @@ class Host:
                           kind: str = "") -> Printer:
         name = cfgmod.clean_name(name)
         url = url.strip().rstrip("/")
-        if kind in ("bambu", "anycubic"):
+        if kind in ("bambu", "anycubic", "prusa"):
             url = kind + "://" + re.sub(r"^\w+://", "", url)
         elif kind == "elegoo" and re.match(r"^elegoo2?://[^\s/]+$", url):
             pass
@@ -909,7 +910,7 @@ class Host:
             pid, n = f"{base}-{n}", n + 1
         conf = {"id": pid, "name": name, "url": url,
                 "api_key": api_key.strip()}
-        if username:
+        if username or password:
             # Kept to log in again (standalone.json is private, mode 600)
             conf.update(username=username.strip(), password=password)
         if harness:
@@ -917,7 +918,7 @@ class Host:
         if kind in OTHER_CONNECTORS:
             # (Bambu Lab, Elegoo: the serial number and the access code, as
             # the login; Anycubic: the serial number; Marlin: OctoPrint's
-            # API key)
+            # API key; Prusa: the serial number and PrusaLink's password)
             conf["connector"] = kind
         self.conf["printers"].append(conf)
         # A plugin installed before this printer was added isn't added to
@@ -1782,7 +1783,7 @@ class Host:
         serial = str(p.conf.get("username") or "").upper()
         if kind != str(r.get("kind") or CONNECTOR) or (
                 kind == "elegoo" and p.way() != str(r.get("way") or "")) or (
-                kind in ("bambu", "elegoo", "anycubic") and serial
+                kind in ("bambu", "elegoo", "anycubic", "prusa") and serial
                 and r.get("serial")
                 and str(r["serial"]).upper() != serial):
             return web.json_response({"error": {"message": i18n.t(
@@ -2794,6 +2795,15 @@ class Host:
                                       "error": str(e)})
         r = await scan.probe(self.session, address, headers,
                              str(body.get("kind") or ""))
+        if r.get("kind") == "prusa":
+            # PrusaLink: whether the password typed for it is right
+            word = str(body.get("prusa_password") or "").strip()
+            if word:
+                r = await scan.probe_prusa(self.session, address,
+                                           password=word)
+                if r.get("key_ok") is False:
+                    r["error"] = i18n.t("srv.host.add.prusa.password")
+            return web.json_response(r)
         if not r.get("found") and in_docker() and scan.loopback(address):
             # (its own 127.0.0.1 is the container)
             r["error"] = i18n.t("srv.host.probe.docker")
@@ -2875,6 +2885,9 @@ class Host:
             if not re.fullmatch(r"[\x21-\x7e]{8,200}", str(
                     body.get("api_key") or "").strip()):
                 return i18n.t("srv.host.add.octoprint.need")
+        if body.get("kind") == "prusa" and not re.fullmatch(
+                r"\S{1,64}", str(body.get("prusa_password") or "").strip()):
+            return i18n.t("srv.host.add.prusa.need")
         return None
 
     async def _add_elegoo(self, body: Dict[str, Any], say: Any) -> Printer:
@@ -2953,6 +2966,45 @@ class Host:
         p = await self.add_printer(
             str(body.get("name") or ""), r["url"], key, kind="marlin",
             harness=chosen if chosen != scan.MARLIN_HARNESS else "")
+        say(i18n.t("srv.host.add.added", name=p.conf["name"]))
+        try:
+            await asyncio.wait_for(p.client.connected.wait(), 30)
+            say(i18n.t("srv.host.add.connected"))
+        except asyncio.TimeoutError:
+            say(i18n.t("srv.host.add.waiting", error=p.client.last_error
+                       or i18n.t("srv.host.add.trying")))
+        return p
+
+    async def _add_prusa(self, body: Dict[str, Any], say: Any) -> Printer:
+        """A Prusa printer: its address and PrusaLink's password, both tried
+        first. Firmware before 6.5 doesn't say which model it is: then as
+        the harness chosen for it says."""
+        address = scan.bare(body.get("address"))
+        word = str(body.get("prusa_password") or "").strip()
+        say(i18n.t("srv.host.add.looking", address=address))
+        r = await scan.probe_prusa(self.session, address, password=word)
+        if not r.get("found"):
+            raise RuntimeError(i18n.t("srv.host.add.prusa.none"))
+        if r.get("key_ok") is False:
+            raise RuntimeError(i18n.t("srv.host.add.prusa.password"))
+        if r.get("model"):
+            say(i18n.t("srv.host.add.found", model=r["model"],
+                       address=address))
+        await self.ensure_connector(say)
+        await self.ensure_connector(say, "prusa")
+        reg = extensions.REGISTRY
+        chosen, found = str(body.get("harness") or ""), r.get("harness") or ""
+        harness = chosen or found
+        if harness in reg.catalog and not reg.installed(harness):
+            say(i18n.t("srv.host.add.harness", name=harness,
+                       size=download_size(harness)))
+            lines: List[str] = []
+            await asyncio.get_event_loop().run_in_executor(
+                lowprio.POOL, reg.install, harness, lines)
+        say(harness_line(harness, "prusa"))
+        p = await self.add_printer(
+            str(body.get("name") or ""), r["url"], "", r.get("serial") or "",
+            word, harness=chosen if chosen != found else "", kind="prusa")
         say(i18n.t("srv.host.add.added", name=p.conf["name"]))
         try:
             await asyncio.wait_for(p.client.connected.wait(), 30)
@@ -3050,6 +3102,8 @@ class Host:
             return await self._add_anycubic(body, say)
         if body.get("kind") == "marlin":
             return await self._add_marlin(body, say)
+        if body.get("kind") == "prusa":
+            return await self._add_prusa(body, say)
         name = str(body.get("name") or "").strip()
         address = str(body.get("address") or body.get("url") or "").strip()
         chosen = str(body.get("harness") or "")

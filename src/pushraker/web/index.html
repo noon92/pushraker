@@ -2288,8 +2288,8 @@ window.Onboard = {
     // Standalone: what's at a printer's address, for the questions (a
     // printer that can't be reached yet: only the macros are asked)
     async look(body) {
-        // (Elegoo, Marlin: no macros, and nothing of its hardware to ask about)
-        if (body.kind === 'elegoo' || body.kind === 'marlin') return { macros: false };
+        // (Elegoo, Marlin, Prusa: no macros, and nothing of its hardware to ask about)
+        if (body.kind === 'elegoo' || body.kind === 'marlin' || body.kind === 'prusa') return { macros: false };
         if (body.kind === 'bambu') {
             // (not read before it's added: the plugins for what its
             // model always has, its RTSP camera's FFmpeg)
@@ -2641,12 +2641,13 @@ window.Restore = {
                 (p.connector === 'bambu' || p.connector === 'elegoo' && p.way === 'cc2' ? `<div class="bk-code" data-mc="${i}" hidden><label>${TH('backup.in.code')} <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${TH('backup.in.code.box', { printer: p.name })}"></label><small>${TH('backup.in.code.note')}</small></div>` : '') +
                 // (through OctoPrint: its API key)
                 (p.connector === 'marlin' ? `<div class="bk-code" data-mc="${i}" data-okey hidden><label>${TH('backup.in.okey')} <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${TH('backup.in.okey.box', { printer: p.name })}"></label><small>${TH('backup.in.okey.note')}</small></div>` : '') +
+                (p.connector === 'prusa' ? `<div class="bk-code" data-mc="${i}" data-ppass hidden><label>${TH('backup.in.prusa')} <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${TH('backup.in.prusa.box', { printer: p.name })}"></label><small>${TH('backup.in.prusa.note')}</small></div>` : '') +
                 `<p class="bk-red" data-mw="${i}"></p>` +
                 `<div class="rs-list bk-parts">${p.parts.map(k => `<label><input type="checkbox" data-mp="${i}" data-part="${esc(k)}" checked> <span><b>${esc(ctx.part(k))}</b></span></label>`).join('')}</div></div>`;
         }).join('');
         map.innerHTML = h;
         // What a printer that is added again needs, by its box
-        const need = box => (box.hasAttribute('data-okey') ? /^\S{8,200}$/ : rd.printers[+box.dataset.mc].connector === 'elegoo' ? /^\S{4,64}$/ : /^\S{4,16}$/).test(box.querySelector('input').value.trim());
+        const need = box => (box.hasAttribute('data-okey') ? /^\S{8,200}$/ : box.hasAttribute('data-ppass') ? /^\S{1,64}$/ : rd.printers[+box.dataset.mc].connector === 'elegoo' ? /^\S{4,64}$/ : /^\S{4,16}$/).test(box.querySelector('input').value.trim());
         el('bk-in-red').textContent = '⚠️ ' + T('backup.in.warning');
         const on = id => !!(el(id) && el(id).checked);
         const boxes = () => [...map.querySelectorAll('input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv):not(#bk-plug3):not([data-apart])')];
@@ -3417,7 +3418,9 @@ window.Restore = {
                 : meta.id === 'mmu_humid'
                 ? `<span class="nt-sub">${slots(TH('stock.js1.mmu.humid'), { percent: `<input class="nt-input nt-layer nt-deg" id="nt-mmu-humidity" type="number" min="10" max="90" inputmode="numeric" value="${esc(state.mmu_humidity)}">` })}${(state.meta.spool_notes || {})['mmu_humid.tip'] ? infoButton(state.meta.spool_notes['mmu_humid.tip']) : ''}</span>`
                 : '';
-            const upcoming = meta.id === 'upcoming_pause'
+            const upcoming = meta.id === 'upcoming_pause' && state.meta.pause_by_time
+                ? `<span class="nt-sub">${TH('stock.js1.upcoming.time')}</span>`
+                : meta.id === 'upcoming_pause'
                 ? `<span class="nt-sub">${slots(TH('stock.js1.upcoming'), { count: `<select class="nt-input nt-layer" id="nt-upcoming-layers">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n =>
                     `<option value="${n}"${n === state.upcoming_pause_layers ? ' selected' : ''}>${n}</option>`).join('')}</select>` })}</span>`
                 : '';
@@ -9028,7 +9031,7 @@ window.Restore = {
             // (off when these settings were read, connected since: they
             // don't know its harness yet)
             : hn.generic && meP && meP.wasOff && meP.harness_name && meP.harness !== (meP.connector || 'moonraker') ? meP.harness_name
-            : hn.generic ? T('gen.js2.harness.connector', { connector: { bambu: 'Bambu Lab', elegoo: 'Elegoo', anycubic: 'Anycubic', marlin: 'Marlin' }[hn.id] || 'Moonraker' })
+            : hn.generic ? T('gen.js2.harness.connector', { connector: { bambu: 'Bambu Lab', elegoo: 'Elegoo', anycubic: 'Anycubic', marlin: 'Marlin', prusa: 'Prusa' }[hn.id] || 'Moonraker' })
             : hn.name ? hn.name + (hn.version ? ' ' + hn.version : '') : '';
     }
     let savedState = null;
@@ -9081,7 +9084,7 @@ window.Restore = {
             const hs = (window.PUSHRAKER_HARNESSES || []).filter(h => (h.connector || 'moonraker') === conn);
             el('nt-hn').innerHTML = opt('', T('gen.js2.harness.detect')) +
                 hs.map(h => opt(h.id, harnessLabel(h.name, (h.experimental || []).length && !(h.models || []).length, h.third_party))).join('') +
-                opt(conn, conn === 'bambu' ? T('gen.js2.harness.none.bambu') : conn === 'elegoo' ? T('gen.js2.harness.none.elegoo') : conn === 'anycubic' ? T('gen.js2.harness.none.anycubic') : conn === 'marlin' ? T('gen.js2.harness.none.marlin') : T('gen.js2.harness.none.klipper'));
+                opt(conn, conn === 'bambu' ? T('gen.js2.harness.none.bambu') : conn === 'elegoo' ? T('gen.js2.harness.none.elegoo') : conn === 'anycubic' ? T('gen.js2.harness.none.anycubic') : conn === 'marlin' ? T('gen.js2.harness.none.marlin') : conn === 'prusa' ? T('gen.js2.harness.none.prusa') : T('gen.js2.harness.none.klipper'));
             el('nt-hn').value = data._harness !== undefined ? data._harness : (me.harness || '');
         }
         dests = (data.destinations || []).map(d => Object.assign({}, d, { _orig: d._orig || Object.assign({}, d) }));
@@ -11608,6 +11611,7 @@ window.Restore = {
                     ? { kind: 'bambu', name, model: p.model || '', address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || '' }
                     : p.connector === 'elegoo' ? { kind: 'elegoo', way: p.way || '', name, model: p.model || '', address: p.address, serial: p.serial || '', access_code: c.code || '', harness: p.harness || '' }
                     : p.connector === 'marlin' ? { kind: 'marlin', way: p.way || '', name, model: p.model || '', address: p.address, api_key: c.code, harness: p.harness || '' }
+                    : p.connector === 'prusa' ? { kind: 'prusa', name, model: p.model || '', address: p.address, prusa_password: c.code, harness: p.harness || '' }
                     : Object.assign(p.connector === 'anycubic' ? { kind: 'anycubic' } : {}, { name, model: p.model || '', address: p.address, harness: p.harness || '' });
             });
             let got = [];
