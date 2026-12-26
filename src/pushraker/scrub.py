@@ -148,6 +148,7 @@ TELEGRAM_TOKEN = re.compile(r"(?:\b|(?<=bot))\d{6,12}:[A-Za-z0-9_-]{30,}\b")
 # "Sent ntfy notification to 'https://my.server/the-topic'." (Apprise)
 NTFY_SENT = re.compile(r"(?i)(ntfy notification to '?[a-z]+://[^/'\s]+/)"
                        r"[^'\s]+")
+TELEGRAM_CHAT = re.compile(r"(?i)(\btelegram:)-?\d{5,}")
 # With or without the host (a request line in a log has only the path)
 DISCORD_HOOK = re.compile(r"(?i)((?:discord(?:app)?\.com)?/api/"
                           r"(?:v\d+/)?webhooks/)"
@@ -1742,6 +1743,9 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
         text = DISCORD_HOOK.sub(r"\1" + REMOVED, text)
     if "/webhook" in low:
         text = HOOK_PATH.sub(r"\1" + REMOVED, text)
+    if "telegram:" in low:
+        # (Moonraker's own notifier, by Apprise: the chat)
+        text = TELEGRAM_CHAT.sub(r"\1" + REMOVED, text)
     if url:
         if "ntfy notification to" in low:
             # Apprise's own line, with the topic after one's own server
@@ -2158,7 +2162,9 @@ def _plan(literals: Tuple[str, ...]) -> Tuple[Tuple[str, Any], ...]:
         whole = isinstance(x, Word) and len(s) < 9
         for form in {s, json.dumps(s)[1:-1],
                      json.dumps(s, ensure_ascii=False)[1:-1],
-                     urllib.parse.quote(s), urllib.parse.quote(s, safe="")}:
+                     urllib.parse.quote(s), urllib.parse.quote(s, safe=""),
+                     # (a server's name as Apprise logs it)
+                     s.lower() if "." in s else s}:
             found[form] = found.get(form, True) and whole
     # (the ids first: their server's name can be one of the others)
     return (*ids, *((s, re.compile(r"(?:(?<!\w)|(?<=\\[nrt]))" +
@@ -2304,6 +2310,10 @@ def literals_from(state: object) -> List[str]:
                 found.setdefault(who, Word(who))
             for k, x in v.items():
                 key = str(k).lower()
+                if isinstance(x, str) and x[:1] in "'\"" and \
+                        len(x) > 2 and x[-1] == x[0]:
+                    # (a macro's variable: its quotes aren't the secret's)
+                    x = x[1:-1]
                 if key == "objects" and isinstance(x, list):
                     for o in x:
                         first = str(o).split(" ")[0].lower()

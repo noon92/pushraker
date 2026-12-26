@@ -1577,7 +1577,7 @@ async def run_tests():
             d = await r.json()
             check("removing an unreachable printer: the check says so, and "
                   "what pushraker's record says is on it",
-                  not d["online"] and "refused" in d["error"].lower()
+                  not d["online"] and "answered" in d["error"]
                   and [x["id"] for x in d["steps"]] == ["macros"], d)
             t0 = time.monotonic()
             r = await client.delete(f"/api/printers/{gone.id}")

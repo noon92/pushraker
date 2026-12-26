@@ -845,6 +845,16 @@ def run_scrub_tests():
         took = time.monotonic() - began
         check(f"600 KB of {shape[:12]!r}, as a Matrix name could start: "
               "no longer than any text", took < 6, took)
+    out = S.scrub_text("sending Gotify notification to push.example-lan.net.",
+                       ("Push.Example-Lan.net",))
+    check("a server's name typed with capitals, in small letters in a log",
+          "example-lan" not in out, out)
+    out = S.scrub_text("sending Telegram:9823531147 notification.")
+    check("a chat's number in Apprise's own line", "98235" not in out, out)
+    got = S.literals_from({"gcode_macro wifi": {
+        "variable_wifi_password": "'Quoted-Secret-77'"}})
+    check("a macro's password without the quotes it is written in",
+          "Quoted-Secret-77" in got, got)
     own = S._OWN_VERSION
     out = S.scrub_text('{"pushraker": "%s+arch1", "host": "192.0.2.9"}'
                        % own)

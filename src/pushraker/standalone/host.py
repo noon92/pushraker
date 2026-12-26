@@ -555,8 +555,10 @@ class Printer:
         model = str(getattr(self.component.printer, "model_name", "") or "")
         if model and model != "Creality printer":
             return model
-        return str((extensions.REGISTRY.manifest(key) or {}).get("name")
-                   or model)
+        man = extensions.REGISTRY.manifest(key) or {}
+        # (a connector alone, no harness: no model)
+        return "" if man.get("connector") == key else str(
+            man.get("name") or model)
 
 
 class Host:
@@ -3581,7 +3583,8 @@ class Host:
             except OSError as e:
                 return web.json_response({"error": {"message": i18n.t(
                     "srv.host.port.taken", port=port,
-                    error=e.strerror)}},
+                    error=os.strerror(e.errno) if e.errno
+                    else e.strerror)}},
                                          status=400)
             old, self.site, moved = self.site, site, True
             if old is not None:

@@ -930,11 +930,51 @@ def test_diagnostics_ready_alone(pg, url):
     diagnostics_ready(pg, "standalone", True)
 
 
+def test_address_after_switch(pg, url):
+    """Back and Forward after another printer was opened: the address is
+    the open printer's."""
+    print("Standalone: Back and Forward after switching printers")
+    fresh(pg, url)
+
+    def window():
+        tab(pg, "general")
+        pg.click(".tb-panel[data-panel=general] .nt-i >> nth=0")
+        tab(pg, "custom")
+        pg.click("#nt-add-custom")
+        pg.wait_for_selector(".pr-modal.open")
+        settle(pg, 800)
+
+    def where():
+        return pg.evaluate("[location.pathname, window.PUSHRAKER_PRINTER]")
+    go(pg, "alpha")
+    window()
+    pg.evaluate("history.back()")
+    settle(pg, 600)
+    go(pg, "beta")
+    pg.evaluate("history.forward()")
+    settle(pg, 600)
+    got = where()
+    check("Forward: the address is the open printer's",
+          got == ["/p/beta/", "beta"], got)
+    go(pg, "alpha")
+    window()
+    pg.keyboard.press("Escape")
+    settle(pg, 400)
+    go(pg, "beta")
+    pg.reload()
+    settle(pg, 2500)
+    pg.evaluate("history.back()")
+    settle(pg, 900)
+    got = where()
+    check("Back after a reload: the same", got[0] == f"/p/{got[1]}/", got)
+
+
 ONE = (test_editor_left, test_update_arrow, test_banner_install,
        test_diagnostics_ready, test_typed_stays, test_reset_running, test_lost_upload_answer,
        test_editor_slow, test_custom_editor, test_mouse_and_keys)
 TWO = (test_first_answer_lost, test_banner_install_alone,
-       test_diagnostics_ready_alone, test_dnd_discard, test_late_answer,
+       test_diagnostics_ready_alone, test_address_after_switch,
+       test_dnd_discard, test_late_answer,
        test_fill_in, test_add_next, test_macros_of, test_menu_keys)
 
 

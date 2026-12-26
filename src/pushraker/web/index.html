@@ -2987,15 +2987,15 @@ window.Restore = {
         try { history.pushState({ prWindow: 1 }, ''); entry = true; } catch (e) { /* (a page in a frame that may not) */ }
     };
     window.addEventListener('popstate', () => {
-        if (!entry) return;
-        entry = false;
-        const m = front();
-        if (!m) { history.back(); return; }
         // (standalone: another printer was opened since; the address is the
         // open one's again)
         if (window.PUSHRAKER_PRINTER && location.pathname.startsWith('/p/')) {
             try { history.replaceState(history.state, '', `/p/${encodeURIComponent(window.PUSHRAKER_PRINTER)}/${location.search}`); } catch (e) { /* (as above) */ }
         }
+        if (!entry) return;
+        entry = false;
+        const m = front();
+        if (!m) { history.back(); return; }
         (m.contains(document.activeElement) ? document.activeElement : m).dispatchEvent(
             new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         // (a window behind it, or one that asks first)
@@ -4223,7 +4223,7 @@ window.Restore = {
         } catch (e) { st.classList.add('bk-red'); st.textContent = String(e.message || e); }
     };
     async function upRun(v) {
-        if (!await confirmDanger(T('about.js1.run.title', { version: v }), T('about.js1.run.text'), T('about.js1.run.yes'), null, true)) return;
+        if (!await confirmDanger(T('about.js1.run.title', { version: v }), SA ? T('about.js1.run.text_alone') : T('about.js1.run.text'), T('about.js1.run.yes'), null, true)) return;
         upBusy = true;
         const bar = el('up-bar'), st = el('up-status'), go = el('up-go');
         const step = (pct, text) => { bar.hidden = false; bar.value = pct; st.classList.remove('bk-red'); st.textContent = text; };
@@ -4572,7 +4572,7 @@ window.Restore = {
         // CANCEL_PRINT): as the file has them, and as the printer's
         // configuration asks for now. Not the same: Replace writes them
         const mxSet = a => (a || []).slice().sort().join(',');
-        const rewrap = !!(on && m.current && !m.old_include && m.wraps && m.wrap_wanted && mxSet(m.wraps) !== mxSet(m.wrap_wanted));
+        const rewrap = !!(on && m.loaded !== false && m.current && !m.old_include && m.wraps && m.wrap_wanted && mxSet(m.wraps) !== mxSet(m.wrap_wanted));
         const replace = m.file && (!m.current || m.old_include || rewrap);
         const vers = { theirs: m.printer_version, ours: m.version };
         const wrapNames = a => a.length > 1 ? T('gen.js1.macros.and', { names: a.slice(0, -1).join(', '), last: a[a.length - 1] }) : a.join('');
