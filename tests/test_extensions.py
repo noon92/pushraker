@@ -1397,7 +1397,8 @@ def test_retired():
 
 def test_history_is_installable():
     """The version history and the folders: a version number stands for one
-    set of files."""
+    set of files, and one recorded from files no commit ever held is
+    recorded again."""
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import catalog
     print("The version history's versions")
@@ -1414,6 +1415,31 @@ def test_history_is_installable():
         if now != v["files"]:
             changed.append(f"{v['id']} {v['version']}")
     check("files changed: the version number is raised", not changed, changed)
+    now = {k: h for k, (h, _n) in catalog.files_of(
+        os.path.join(ROOT, "plugins", "ace")).items()}
+    entry = dict(ex._read_manifest(os.path.join(ROOT, "plugins", "ace")),
+                 files=now)
+    stale = dict(entry, files=dict(now, **{"__init__.py": "0" * 64}),
+                 commit="0" * 40)
+    keep, git = catalog.HISTORY, catalog._git
+    # (as with the whole git history, which a test's clone may not have:
+    # nothing is judged without it)
+    catalog._git = lambda *args: subprocess.CompletedProcess(
+        args, 0, b"false\n") if "--is-shallow-repository" in args \
+        else git(*args)
+    with tempfile.TemporaryDirectory() as tmp:
+        catalog.HISTORY = os.path.join(tmp, "history.json")
+        try:
+            with open(catalog.HISTORY, "w") as f:
+                json.dump({"versions": [stale]}, f)
+            catalog.add_history({"extensions": [entry]})
+            with open(catalog.HISTORY) as f:
+                after = json.load(f)["versions"]
+        finally:
+            catalog.HISTORY, catalog._git = keep, git
+    check("one no commit holds is recorded again",
+          len(after) == 1 and after[0]["files"] == now,
+          after[0]["files"].get("__init__.py"))
 
 
 def test_written_before_replacing():
