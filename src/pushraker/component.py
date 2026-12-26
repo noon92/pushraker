@@ -466,6 +466,8 @@ REMINDER: "contextvars.ContextVar[Optional[Tuple[Dict[str, Any], int]]]" = \
     contextvars.ContextVar("pushraker_reminder", default=None)
 # ...how often that is looked at, and how many times it is repeated at most
 REMIND_POLL = 5.
+# The computer's clock moved by more than this (seconds): it was set
+CLOCK_SET = 60.
 # ...and how often a print's end or pause looks whether the fault behind
 # it has been sent, before it counts as told (_tell)
 TOLD_POLL = .5
@@ -2768,6 +2770,8 @@ class PushNotifications:
         # (_remind_begin), and as kept for a restart of Pushraker
         self._remind: Optional[Dict[str, Any]] = None
         self._remind_kept: Optional[Dict[str, Any]] = None
+        # The clock less time.monotonic() as that was kept
+        self._remind_wall = time.time() - time.monotonic()
         self._pause_at: Any = None      # the file position it paused at
         # The last of the file's pauses it came to, by index (-1: none yet)
         self._pause_last = -1
@@ -11256,6 +11260,9 @@ class PushNotifications:
                 # and no setting read isn't "not repeated")
                 continue
             now = time.monotonic()
+            if abs(time.time() - now - self._remind_wall) > CLOCK_SET:
+                # (what is kept goes by the clock, which was set)
+                self._remind_keep()
             on = self._remind_on(c, self._status, False)
             if on is False or on and (c["place"] is None or
                                       c["every"] and not c["stopped"]
@@ -11400,7 +11407,7 @@ class PushNotifications:
         """For a restart of Pushraker, only while it is repeated."""
         c, kept = self._remind, None
         if c is not None and c["every"]:
-            wall = time.time() - time.monotonic()
+            wall = self._remind_wall = time.time() - time.monotonic()
             kept = dict(c, since=c["since"] + wall, last=c["last"] + wall)
             try:
                 kept = json.loads(json.dumps(kept))
