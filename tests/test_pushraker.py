@@ -11260,6 +11260,19 @@ async def test_software_updates():
     check("...kept in pushraker.conf", all(
         back[k] == v[k] for k in ("update_times", "update_days",
                                   "update_notify", "update_ignore")))
+    # A setting typed with a space before it read as more of the value
+    # above: both went to their defaults, and the next save wrote those
+    folded = cs._parse_ini("[pushraker]\nformat: 3\nbed_cool_temp: 45\n"
+                           "  countdown: 9\nname: a\n  not a setting\n")[0]
+    back = cs.parse_section(folded["pushraker"], cs.defaults("U1"))
+    check("a setting with a space before it is read, and the one above it",
+          (back["countdown"], back["bed_cool_temp"]) == (9, 45),
+          (back["countdown"], back["bed_cool_temp"]))
+    check("...a value over several lines stays as it is",
+          folded["pushraker"]["name"] == "a\nnot a setting")
+    check("...a secrets file is read as before", cs._parse_secrets(
+        "[pushraker]\nd1.secret: tk\n  topic: x\n", "pushraker")
+        == ({"d1.secret": "tk"}, False))
     env = cs.Env()
     hooked = cs.validate({"enabled": True, "push_enabled": False,
                           "webhook_enabled": True,
