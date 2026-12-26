@@ -3908,14 +3908,20 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                 r.get("to") is not None:
             # The shape from before destinations (push on/off, email
             # on/off; HelixScreen's plugin) over a row with its own list:
-            # off is off everywhere, push off keeps the email accounts, on
-            # keeps its own list (a row without one follows the flags)
-            if not r["enabled"]:
-                r["to"] = [d["id"] for d in s.get("destinations") or []
-                           if dest_kind(d["type"]) == "email"] \
-                    if r["email"] else []
-            elif not r.get("to"):
-                r["to"] = None
+            # email is its email accounts, push all the others. Off takes
+            # out all of that kind; on keeps the ones it has, else adds
+            # every one
+            kinds = {d["id"]: dest_kind(d["type"])
+                     for d in s.get("destinations") or []}
+            for given, mail in (("enabled", False), ("email", True)):
+                if given not in row:
+                    continue
+                mine = [i for i, k in kinds.items()
+                        if (k == "email") is mail]
+                if not row[given]:
+                    r["to"] = [i for i in r["to"] if i not in mine]
+                elif not any(i in mine for i in r["to"]):
+                    r["to"] = r["to"] + mine
     if "dest_channels" in data:
         s["dest_channels"] = clean_channels(data["dest_channels"])
     if "system_channels" in data:
