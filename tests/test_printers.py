@@ -925,7 +925,7 @@ async def test_on_the_page():
         check("off, renamed on its page: only its name changes in the files",
               not bad and w.stored(a)["name"] == "Martha's / #1"
               and hit <= {"name", "printers", "browser_timezone",
-                          "public_port", "address",
+                          "public_port", "public_port_at", "address",
                           # (rows not shown for a U1, shown while it isn't
                           # known: written for the first time)
                           "chamber_fault", "chamber_reached",

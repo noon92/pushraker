@@ -16582,12 +16582,26 @@ msgctxt "srv.host.added.helixscreen.long"
 msgid "HelixScreen plugin"
 msgstr "HelixScreen chelwI'"
 
-#. Standalone, the only words on the page when Pushraker is opened by a name it doesn't know. allowed_hosts is a setting in the file pushraker.conf.
+#. The heading of the page shown when Pushraker is opened by a name (in the browser's address bar) it doesn't know.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.door.host.title"
+msgid "Unknown name"
+msgstr "pong Sovbe'lu'bogh"
+
+#. Standalone, the words on the page when Pushraker is opened by a name it doesn't know, and an error message. {name}: that name, for example pushraker.example.com. An address to open follows it. Address is a setting's label.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.host.door.host"
-msgid "Unknown host name: add it to allowed_hosts in pushraker.conf"
-msgstr "De'wI' pong Sovlu'be': pushraker.confDaq allowed_hostsDaq yIchel"
+msgid "Pushraker doesn't know the name {name}, and stays closed under it to keep other websites out. To use this name, open Pushraker by its IP address, enter {name} under Pushraker › General › Address, then press Save & Apply."
+msgstr "{name} pong Sovbe' Pushraker, vaj SoQtaH. pongvam Dalo'meH, IP mI' yIlo'taHvIS Pushraker yIpoSmoH, Pushraker › General › AddressDaq {name} yIghItlh, ngugh Save & Apply yI'uy."
+
+#. On a printer, the words on the page when Pushraker is opened by a name it doesn't know, and an error message. {name}: that name, for example printer.example.com. An address to open follows it. Remote access IP or hostname is a setting's label.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.door.host.printer"
+msgid "Pushraker doesn't know the name {name}, and stays closed under it to keep other websites out. To use this name, open Pushraker by the printer's IP address, enter {name} in the printer's General tab under Remote access IP or hostname, then press Save & Apply."
+msgstr "{name} pong Sovbe' Pushraker, vaj SoQtaH. pongvam Dalo'meH, IP mI' yIlo'taHvIS Pushraker yIpoSmoH, General › Remote access IP or hostnameDaq {name} yIghItlh, ngugh Save & Apply yI'uy."
 
 #. Standalone, an error message: another website tried to change something in Pushraker.
 # Machine translated.
@@ -21120,6 +21134,13 @@ msgstr "nIDtaH Pushraker"
 msgctxt "srv.cmp.unsent"
 msgid "Couldn't send {title} to {destination}"
 msgstr "{destination}vaD {title} ngeHlaHbe'"
+
+#. In the notification "Pushraker errors": {title} is a notification's title, in quotes; {destination} has several recipients (email addresses, for example), and some of them got the notification. The reason follows after a colon.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.unsent_some"
+msgid "{title} didn't reach everyone at {destination}"
+msgstr "{destination}Daq Hochvetlh SIchbe' {title}"
 
 #. In the notification "Pushraker errors": {title} is a notification's title, in quotes; the reason follows after a colon. Pushraker is still trying to send it.
 # Machine translated.
