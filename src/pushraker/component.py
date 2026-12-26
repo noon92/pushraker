@@ -10142,7 +10142,11 @@ class PushNotifications:
             # "answers again") of one that was sent always follows it
             limit = 0
         if limit and not again:
-            lim = self._limit_turn(key, limit)
+            # (an object's completion has a limit of its own: the print's
+            # is never dropped for it)
+            lim = self._limit_turn(
+                key + ":object" if key == "complete" and
+                (event or {}).get("object") else key, limit)
             if lim is None:
                 self._drop_picture(snapshot if snapshot_ready else None)
                 return False
@@ -10187,7 +10191,8 @@ class PushNotifications:
                 if append:
                     cbody = self._lines(cbody, append)
                 if self._card_on(key, dict(csets, **given)):
-                    card = await self._status_card(rid)
+                    card = await self._status_card(
+                        rid, bool(event.get("object")))
                 if card is None:
                     ctitle, cbody = title, body
             own = dests
@@ -11530,14 +11535,17 @@ class PushNotifications:
             return sets["card"] == "true"
         return bool(self._template(key).get("card", True))
 
-    async def _status_card(self, rid: str) -> Optional[Dict[str, Any]]:
+    async def _status_card(self, rid: str, going_on: bool = False
+                           ) -> Optional[Dict[str, Any]]:
         """The printer's state for the status card (Discord:
         discord.card_embed; email: email_html); None when it can't be
         read. A notification that means a state Klipper may not show yet
-        (complete, cancelled, paused, an error) sets it."""
+        (complete, cancelled, paused, an error) sets it. going_on: one
+        object of the print is complete, not the print."""
         try:
             ps = self._status["print_stats"]
-            state = CARD_ROW_STATE.get(rid) or str(ps.get("state") or "")
+            state = "" if going_on else CARD_ROW_STATE.get(rid, "")
+            state = state or str(ps.get("state") or "")
             ext = str(self._status["toolhead"].get("extruder")
                       or "extruder")
             got = await self._query({ext: ["temperature", "target"],
