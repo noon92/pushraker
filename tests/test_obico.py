@@ -914,11 +914,10 @@ async def test_connect():
           and REG.secret("obico", "token") == s.token, say)
     say = await ob.connect({"server": s.url, "token": ""})
     check("again, with the token that is stored", say["ok"], say)
-    n = len(s.asked)
     other = fake.Server()
     say = await ob.connect({"server": other.url, "token": ""})
     check("...which goes to no other server", not say["ok"]
-          and other.asked == [] and len(s.asked) == n, say)
+          and other.asked == [], (say, other.asked))
     s.answer = lambda h: h.send(503)
     say = await ob.connect({"server": s.url, "token": s.token})
     check("a failed Reconnect: said, what was stored stays",

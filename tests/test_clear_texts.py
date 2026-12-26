@@ -334,7 +334,7 @@ def test_printer_page(p):
         check("macros added, on a printer with no macro for the end of a "
               "print: what is left to do and why, with the guide",
               call == CALL + " Guide" and pg.get_attribute(
-                  "#mx-call a", "href").endswith("#print-end-macros"), call)
+                  "#mx-call a", "href").endswith("/print-end-macros.md"), call)
         shot(pg, "22-macros", "#mx-call")
 
         # Back up settings, with and without unsaved changes

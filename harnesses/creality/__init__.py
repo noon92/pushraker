@@ -324,6 +324,7 @@ class Creality(Printer):
     RESUME = Words(lambda: {"creality": T(
         "creality.resume", "The printer's screen offers to resume it.")})
     plr_wait = PLR_WAIT
+    rows_newly = ("power_loss",)
 
     async def _power_loss(self, query: Any) -> Any:
         res = await query({"print_stats": ["power_loss"]})

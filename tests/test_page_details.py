@@ -219,7 +219,7 @@ def test_guide_links(b, url, errors):
     for key, row, to in (
             ("complete", "[data-tpl='complete']", "templates.md#the-editor"),
             ("custom", "#nt-crows [data-ctpl]",
-             "templates.md#custom-notifications")):
+             "custom-notifications.md")):
         for w, h in ((1200, 900), (390, 844), (320, 568)):
             pg.set_viewport_size({"width": w, "height": h})
             pg.evaluate("s => document.querySelector(s).click()", row)
