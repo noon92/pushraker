@@ -22915,6 +22915,13 @@ msgctxt "reset.js2.yes"
 msgid "Reset"
 msgstr "yImotlhqa'moH"
 
+#. The Reset window's red button after it was pressed, until the reset is complete.
+# Machine translated.
+#, fuzzy
+msgctxt "reset.js2.busy"
+msgid "Resetting…"
+msgstr "motlhqa'moHlI'…"
+
 #. The Reset window, bold and red. A port is the number at the end of Pushraker's address; {from} and {to} are two.
 # Machine translated.
 #, fuzzy
