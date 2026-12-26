@@ -4168,14 +4168,15 @@ window.Restore = {
     }
     // Standalone asks its host; on the printer, the printer's pushraker.
     // Macros that are part of the firmware can't be removed: no button
-    async function mxCall(act) {
-        const pid = window.PUSHRAKER_PRINTER;
+    async function mxCall(act, pid = window.PUSHRAKER_PRINTER) {
         if (!pid) return api('/server/pushraker/macros', act ? 'POST' : 'GET', act ? { action: act } : undefined);
         const r = await fetch('/api/printers/' + encodeURIComponent(pid) + '/macros', { method: act === 'add' ? 'POST' : act === 'remove' ? 'DELETE' : 'GET' });
         const x = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error((x.error && x.error.message) || r.status);
         return x;
     }
+    // (the printers whose macros are being added or removed right now)
+    const mxBusy = new Set();
     async function mxLoad() {
         let m;
         // Not a Klipper printer (Bambu Lab): no macros to add
@@ -4194,6 +4195,7 @@ window.Restore = {
         el('mx-wrap').style.display = (pfView && pfView.needed) ? 'none' : '';
         const on = m.file && m.included;
         const b = el('mx-btn');
+        b.disabled = mxBusy.has(asked);
         // (the firmware's own macros: the firmware keeps them up)
         el('mx-keep-field').style.display = m.elsewhere ? 'none' : '';
         if (m.elsewhere) {
@@ -4246,16 +4248,19 @@ window.Restore = {
             if (replace && !await confirmModal(T('gen.js1.macros.replace_title'), swap + (wrapNew ? ' ' + T('gen.js1.macros.replace_wraps', { macros: wrapNew }) : '') + (m.printer_pushraker ? ' ' + T('gen.js1.macros.replace_shared') : '') + ' ' + T('gen.js1.macros.replace_restart'), T('gen.js1.macros.replace_yes'), T('gen.js1.macros.replace_no'))) return;
             // Adding restarts Klipper (when it isn't busy): said first
             if (!remove && !replace && !await confirmModal(T('gen.js1.macros.add_title'), wrapNew ? T('gen.js1.macros.add_wraps', { macros: wrapNew }) : T('gen.js1.macros.add_text'), T('gen.js1.macros.add_yes'), T('gen.js1.macros.add_no'))) return;
+            // (another printer opened before it is done: said on this one's page only)
+            const say = t => { if (asked === window.PUSHRAKER_PRINTER) el('mx-status').textContent = t; };
+            mxBusy.add(asked);
             b.disabled = true;
-            el('mx-status').textContent = remove ? T('gen.js1.macros.removing') : T('gen.js1.macros.adding');
+            say(remove ? T('gen.js1.macros.removing') : T('gen.js1.macros.adding'));
             try {
-                const r = await mxCall(remove ? 'remove' : 'add');
-                el('mx-status').textContent = remove ? T('gen.js1.macros.done_removed')
+                const r = await mxCall(remove ? 'remove' : 'add', asked);
+                say(remove ? T('gen.js1.macros.done_removed')
                     : r && r.restarted ? (replace ? T('gen.js1.macros.done_replaced_now') : T('gen.js1.macros.done_added_now'))
-                    : replace ? T('gen.js1.macros.done_replaced') : T('gen.js1.macros.done_added');
-            } catch (e) { el('mx-status').textContent = e.message; }
-            b.disabled = false;
-            mxLoad();
+                    : replace ? T('gen.js1.macros.done_replaced') : T('gen.js1.macros.done_added'));
+            } catch (e) { say(e.message); }
+            mxBusy.delete(asked);
+            if (asked === window.PUSHRAKER_PRINTER) mxLoad();
         };
     }
     mxLoad();
@@ -9650,7 +9655,9 @@ window.Restore = {
             busy(false);
             // (typed while it loaded: it counts, and a notification opened
             // meanwhile is this printer's, so its page stays)
-            if (editing || !leavable()) { switching = false; el('pr-status').textContent = ''; return; }
+            // (a window opened meanwhile too: what is confirmed in it, or typed,
+            // is for this printer)
+            if (editing || document.querySelector('.pr-modal.open') || !leavable()) { switching = false; el('pr-status').textContent = ''; return; }
         }
         // (everything below reads the page as it is now, after the wait)
         // (a box still being typed in is done with first: taken off the page
@@ -9761,6 +9768,9 @@ window.Restore = {
         renderDestNav();
         if (hooksWired) hookCall();
         if (kept) mpAgain();        // (its print may have ended since)
+        // (the last printer's text and button, until this one's are read)
+        el('mx-status').textContent = '';
+        el('mx-btn').style.display = 'none';
         mxLoad();
         hxLoad();
         const tab = toTab || (kept ? kept.tab : (document.querySelector('.tb-tab.on[data-tab]') || { dataset: { tab: 'general' } }).dataset.tab);
