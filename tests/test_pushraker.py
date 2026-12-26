@@ -441,6 +441,17 @@ async def came(cond, limit=20.):
         await asyncio.sleep(0.02)
 
 
+async def told(log, n, more):
+    """The `n` notifications that are due, however long a busy computer
+    takes to draw their pictures (Pushraker draws a spool picture before it
+    sends: well under a second here, seconds with other work on every
+    core), then `more` seconds in which one too many would show itself.
+    A fixed wait instead took a late one for a missing one, and let it
+    land in the next check's log."""
+    await came(lambda: len(log) >= n)
+    await asyncio.sleep(more)
+
+
 def push_dest(provider="ntfy", **kw):
     """Settings with one push destination (and nothing else to send to)."""
     return [dict(pn.cfgmod.new_destination(provider, "push"), **kw)]
@@ -1738,7 +1749,7 @@ async def test_filament_alerts():
     STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
     await server.handlers["job_state:state_changed"](
         JobEvent.STARTED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.4)
+    await told(log, 1, 0.4)
     titles = [e["title"] for e in log]
     check("one not-enough notification at start, for both toolheads",
           titles == ["🧵 U1 filament problems on 2 toolheads"], titles)
@@ -1781,7 +1792,7 @@ async def test_filament_alerts():
         STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
         await server2.handlers["job_state:state_changed"](
             JobEvent.STARTED, {}, STATE["print_stats"])
-        await asyncio.sleep(0.4)
+        await told(log2, 1 if unknown_on else 0, 0.4)
         got = [e["title"] for e in log2]
         if unknown_on:
             check("a 0 g spool is reported as amount unknown",
@@ -1813,7 +1824,7 @@ async def test_filament_alerts():
     STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
     await server.handlers["job_state:state_changed"](
         JobEvent.STARTED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.4)
+    await told(log, 1, 0.4)
     log.clear()
     # Mid-print (half way): toolhead 1 used 50 g and needs 70 more of its
     # 50 g (worse than the orange it was reported as); toolhead 2 is as
@@ -1823,7 +1834,7 @@ async def test_filament_alerts():
     spool(10, 50.0)
     track = {0: dict(sid=10, reported=1), 1: dict(sid=20, reported=1)}
     await c._poll_spools("Benchy.gcode", track)
-    await asyncio.sleep(0.4)
+    await told(log, 1, 0.4)
     titles = [e["title"] for e in log]
     check("mid-print: only a toolhead that got worse is reported again",
           titles == ["🧵 U1 not enough filament"]
@@ -1843,7 +1854,7 @@ async def test_filament_alerts():
     track = {2: dict(sid=30, reported=0)}
     c._switched_to = set()
     await c._poll_spools("Benchy.gcode", track)
-    await asyncio.sleep(0.3)
+    await told(log, 1, 0.3)
     check("a spool at 9% of a full spool is running low",
           [e["title"] for e in log] == ["🧵 U1 spool running low"]
           and "90 of 1000 g left" in log[0]["body"],
@@ -1869,7 +1880,7 @@ async def test_filament_alerts():
     await c._poll_spools("Benchy.gcode", track)
     spool(30, 45.0)
     await c._poll_spools("Benchy.gcode", track)
-    await asyncio.sleep(0.3)
+    await told(log, 1, 0.3)
     check("refilled, then below 50 g: reported again (grams before %)",
           [e["title"] for e in log] == ["🧵 U1 spool running low"]
           and "45 of 1000 g left" in log[0]["body"],
@@ -2015,7 +2026,7 @@ async def test_spool_switch():
         {"print_task_config": {"filament_spool_id": [0, 20]}}, 0)
     await c._on_status_update(
         {"print_task_config": {"extruder_map_table": [1, 0]}}, 0)
-    await asyncio.sleep(0.6)
+    await told(log, 1, 0.6)
     check("a refill while paused is reported",
           [e["title"] for e in log] == ["🔄 U1 switched to backup spool"],
           [e["title"] for e in log])
@@ -2071,7 +2082,7 @@ async def test_spool_switch():
         if refill:
             await c._on_status_update(
                 {"print_task_config": {"extruder_map_table": [1, 0]}}, 0)
-        await asyncio.sleep(2.2)
+        await told(log, 1, 2.2)
         titles = [e["title"].split(" ", 2)[2] for e in log]
         if refill:
             check("runout refilled from a backup: no error, just the switch",
@@ -2106,7 +2117,7 @@ async def test_spool_switch():
         await asyncio.sleep(0.6)
         await c._on_status_update(
             {"print_task_config": {"extruder_map_table": [1, 0]}}, 0)
-        await asyncio.sleep(2.2)
+        await told(log, 1, 2.2)
         titles = [e["title"].split(" ", 2)[2] for e in log]
         if switch_row:
             check("no Spoolman: a refilled runout is still just the switch",
@@ -2319,7 +2330,7 @@ async def test_ace():
     # The slot feeding Toolhead 4 runs empty mid-print
     STATE["ace"]["aces"][0]["slots"][3]["status"] = "empty"
     await c._on_status_update({"ace": {"aces": STATE["ace"]["aces"]}}, 0)
-    await asyncio.sleep(0.5)
+    await told(log, 1, 0.5)
     titles = [e["title"].split(" ", 2)[2] for e in log]
     check("slot ran empty is reported", titles == ["spool in MMU ran out"],
           titles)
@@ -2348,7 +2359,7 @@ async def test_ace():
     STATE["ace"]["head_source"]["3"]["slot"] = 1
     await c._on_status_update(
         {"ace": {"head_source": STATE["ace"]["head_source"]}}, 0)
-    await asyncio.sleep(1.8)
+    await told(log, 1, 1.8)
     titles = [e["title"].split(" ", 2)[2] for e in log]
     check("the reload is the switch, no error",
           titles == ["switched to backup spool"], titles)
@@ -2365,7 +2376,7 @@ async def test_ace():
     STATE["ace"]["aces"][0]["slots"][1]["status"] = "empty"
     STATE["ace"]["aces"][0]["slots"][0]["status"] = "empty"
     await c._on_status_update({"ace": {"aces": STATE["ace"]["aces"]}}, 0)
-    await asyncio.sleep(0.5)
+    await told(log, 1, 0.5)
     body = log[0]["body"] if log else ""
     check("the last slot empty: says the print job will pause",
           len(log) == 1 and "No matching slot on ACE 1: the print job will "
@@ -2376,7 +2387,7 @@ async def test_ace():
     c._status["print_stats"]["state"] = "paused"
     await server.handlers["job_state:state_changed"](
         JobEvent.PAUSED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.5)
+    await told(log, 1, 0.5)
     titles = [e["title"].split(" ", 2)[2] for e in log]
     check("no slot left: the runout error at once", titles == ["Error: paused"],
           titles)
@@ -2389,7 +2400,7 @@ async def test_ace():
         JobEvent.PAUSED, {}, STATE["print_stats"])
     await asyncio.sleep(0.5)
     check("held...", not log)
-    await asyncio.sleep(1.5)
+    await told(log, 1, 1.5)
     titles = [e["title"].split(" ", 2)[2] for e in log]
     check("...then the error", titles == ["Error: paused"], titles)
     pn.ACE_REFILL_WAIT = 180.
@@ -2414,7 +2425,7 @@ async def test_ace():
         STATE["ace"] = ace_state([("ready", "PLA", BROWN)] * 4,
                                  quad_first=first)
         await start_job(server)
-        await asyncio.sleep(0.8)
+        await told(log, 1, 0.8)
         body = log[0]["body"] if log else ""
         lines = body.splitlines()
         ace_at = next((i for i, l in enumerate(lines)
