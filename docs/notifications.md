@@ -780,8 +780,11 @@ not disturb** lets only faults and errors through.
   running can be stopped from the printer's **General** tab, or from a
   **Mute this print** button on a notification. Faults still arrive. See
   [Mute this print](guide.md#mute-this-print).
-- **Long messages** are split into several to fit the destination's
-  limit. A toolhead's lines are never split across two messages.
+- **Long messages:** a notification about spools or filament that is too
+  long for the destination is split into several messages. A toolhead's
+  lines are never split across two messages. Any other text that is too
+  long for a push service is cut, and ends with "…". A destination of the
+  type **Other** gets a long text in several messages instead.
 - **A picture that a service refuses** never holds the text up. Slack,
   Matrix, Signal and Home Assistant then get the text at once, and
   **History** shows no picture for that destination.
