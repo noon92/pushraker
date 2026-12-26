@@ -12895,7 +12895,8 @@ class PushNotifications:
             if shutdown and "shutdown" not in self.rows:
                 shutdown = False
             rid = "shutdown" if shutdown else "error"
-            if self._job_done_sent or \
+            told, self._hook_said = self._end_told("error"), ""
+            if told or \
                     (ex is not None and self._fault_recent(fault_key(ex))):
                 self._skip(rid, "already reported")
                 self._tell("error")
@@ -13005,13 +13006,26 @@ class PushNotifications:
         return lambda: self._lines(*before, self._pauses_line(),
                                    self._preprint_line())
 
-    async def _start_job(self, filename: str, query: bool = True) -> float:
+    # What the print hook said of the print's end ("": nothing yet)
+    _hook_said = ""
+
+    def _end_told(self, state: str) -> bool:
+        """Whether the print's end in this state was told. A PRINT_END
+        that fails after its hook said "complete" ends the print in an
+        error, which nobody was told of."""
+        return self._job_done_sent and not (
+            state == "error" and self._hook_said == "complete")
+
+    async def _start_job(self, filename: str, query: bool = True,
+                         said: str = "") -> float:
         """Reset per-job state. Progress already made (power-loss resume,
         Moonraker restart) is treated as already notified. The job is only
         marked active once seeded, so status updates arriving meanwhile
-        can't report old progress."""
+        can't report old progress. `said`: its end was told already, by
+        the print hook (PRINT_END still runs)."""
         self._job_active = False
-        self._job_done_sent = False
+        self._job_done_sent = bool(said)
+        self._hook_said = said
         self._light_ahead_over()
         self._ahead = self._ahead_next = None
         self._ahead_said = ""
@@ -13113,6 +13127,7 @@ class PushNotifications:
                 self._skip(event, "already reported by the print hook")
                 return
             self._job_done_sent = True
+            self._hook_said = event
             at = self._reading()
             state = await self._query({"print_stats": None})
             ps = state.get("print_stats") or {}
@@ -13170,6 +13185,7 @@ class PushNotifications:
                 if again is not None and again > now \
                         and job == self._job_number:
                     self._job_done_sent = False
+                    self._hook_said = ""
                     self._print_told("printing")
                     logging.warning(
                         "[pushraker] the print hook said %s, but the "
@@ -13437,6 +13453,9 @@ class PushNotifications:
         self._job_filename = rec["file"]
         self._job_hist = str(rec["ids"].get("job") or "")
         self._job_done_sent = whichprint.settled(rec)
+        # (told and not over: by the hook, before Klipper said so)
+        self._hook_said = rec["told"] if not rec.get("over") and \
+            rec["told"] in ("complete", "cancelled") else ""
         return was
 
     def _same_print(self, before: Dict[str, Any],
@@ -13490,6 +13509,7 @@ class PushNotifications:
             return False
         old, old_id, told = self._job_filename, self._job_hist, \
             self._job_done_sent
+        failed = told and not self._end_told("error")
         # (after a restart, without the job history's id: only its record
         # of a print that began when this one did, never an earlier print
         # of the same file)
@@ -13500,7 +13520,7 @@ class PushNotifications:
             # go), as the print it is
             self._job_filename = ps.get("filename") or ""
             self._job_hist = self._history_id(True)
-            self._job_done_sent = False
+            self._job_done_sent, self._hook_said = False, ""
         else:
             self._job_active = False
             self._pause_now = None
@@ -13511,7 +13531,7 @@ class PushNotifications:
             self._print = self._mute = None
             whichprint.save(self._print_path, None)
             mutemod.save(self._mute_path, None)
-        if told:
+        if told and not failed:
             self._onemsg_end("ended")
             return True
         # (over too, the same file and no id: the newest record is the
@@ -13521,7 +13541,9 @@ class PushNotifications:
                                       began)
         self._onemsg_end({"completed": "complete", "cancelled": "cancelled"}
                          .get(str((job or {}).get("status")), "ended"), job)
-        if job is None:
+        if told and (job or {}).get("status") != "error":
+            pass        # (told by the print hook, and it was so)
+        elif job is None:
             logging.info("[pushraker] %s ended while the printer couldn't "
                          "be reached; its job history doesn't say how: "
                          "not told", old)
@@ -14055,7 +14077,7 @@ class PushNotifications:
         if state in ("complete", "cancelled"):
             await self._report_end(state, ps, ended_ago=ago)
             return
-        self._job_done_sent = True
+        self._job_done_sent, self._hook_said = True, ""
         if "error" not in self.rows:
             return
         filename = ps.get("filename") or ""
@@ -16373,9 +16395,17 @@ class PushNotifications:
                 paused = ps.get("state") == "paused" and \
                     (not first_ready or kept is not None) and \
                     (other or before.get("state") != "paused")
-                self._print_join(ps, other, "printing" if paused
-                                 else str(ps["state"]))
-                await self._start_job(fn, query=False)
+                # Told by the print hook, and PRINT_END still runs: it
+                # stays told
+                said = self._hook_said if kept is not None and \
+                    not other else ""
+                self._print_join(ps, other, said or (
+                    "printing" if paused else str(ps["state"])))
+                await self._start_job(fn, query=False, said=said)
+                if said:
+                    # (unless it reads on)
+                    self._spawn(self._hook_mid_print(
+                        said, self._job_number, self._reading()))
                 # (its emails: this file's thread if it has one from
                 # before a restart, never the print before's)
                 self._thread_start(fn, not began)
@@ -16401,7 +16431,8 @@ class PushNotifications:
                     self._marks_back()
                 self._marks_due = False
             gone = False
-            if self._job_active and not self._job_done_sent and \
+            if self._job_active and \
+                    not self._end_told(str(ps["state"])) and \
                     ps.get("state") in ("complete", "cancelled", "error"):
                 # It ended while the printer couldn't be reached
                 # (standalone): reported now, with how long ago (the job's
