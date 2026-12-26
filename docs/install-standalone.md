@@ -177,7 +177,7 @@ anywhere, through the computer Pushraker runs on. See
 
 ## Settings set by hand
 
-Two of Pushraker's settings aren't on the settings page. They are set
+Three of Pushraker's settings aren't on the settings page. They are set
 in a file, `pushraker.conf`, in Pushraker's data folder (written
 `<data>` on this page; `~/pushraker-data` with pip, the
 `pushraker-data` volume with Docker). Pushraker reads the file whenever
@@ -187,6 +187,7 @@ a setting is used, so no restart is needed.
 [pushraker]
 # countdown: 3        # seconds before a confirmation's red button works (Reset, Remove, Restore); 0: none
 allowed_hosts: pushraker.example.com   # names besides the local ones that may open Pushraker (a reverse proxy's), comma-separated
+trusted_proxies: 192.168.1.5            # a reverse proxy's IP address, comma-separated
 ```
 
 - `countdown` is the number of seconds you must wait before the red
@@ -198,6 +199,14 @@ allowed_hosts: pushraker.example.com   # names besides the local ones that may o
   you reach Pushraker through a reverse proxy with a name of its own.
   Opening Pushraker under a name that isn't local and isn't listed
   gives the error "Unknown host name".
+- `trusted_proxies` is for a reverse proxy, a web server through which you
+  open Pushraker. Write the proxy's IP address, or its network (for
+  example `172.17.0.0/16`), as Pushraker sees it. Pushraker holds logins
+  back after 5 wrong passwords from one address. Without this setting,
+  everyone who comes through the proxy counts as one address, so somebody
+  else's wrong passwords can keep you from logging in. With it, each
+  visitor is counted separately. The proxy must send the
+  `X-Forwarded-For` header, which most do.
 
 Each printer's own settings file has the same name, `pushraker.conf`,
 but is in the folder `<data>/printers/<id>/config/`. See

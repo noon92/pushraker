@@ -3637,6 +3637,7 @@ OWN_LEFT_OUT = {
     "tailscale_routes": "what this computer advertises now",
     "countdown": "typed in pushraker.conf by hand, never reset",
     "allowed_hosts": "typed in pushraker.conf by hand, never reset",
+    "trusted_proxies": "typed in pushraker.conf by hand, never reset",
     "connection": "not kept", "printers": "each has its own entry",
 }
 # The same for the plugins' _updates.json
