@@ -1300,6 +1300,7 @@ Turn debug logging off when you are done.
 | [Pushraker's values](pushraker-values.md) | The information a template can show |
 | [Incoming notifications](incoming.md) | Notifications sent by G-code, macros and other programs |
 | [Features by printer](printers.md) | What works on which printer |
+| [Compare destinations](compare-destinations.md) | What each notification service can do |
 | [Configuration file](configuration-file.md) | The file Pushraker keeps its settings in |
 
 <a id="self-hosting-a-push-server"></a>
