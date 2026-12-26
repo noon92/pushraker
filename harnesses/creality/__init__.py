@@ -246,6 +246,10 @@ class Creality(Printer):
     # boards of their own (motor_control). 5 of 5 on a Hi, 26 Dec 2026, and
     # none after FIRMWARE_RESTART
     restart_call = "printer.firmware_restart"
+    # CXSAVE_CONFIG (klippy/configfile.py get_additional_included_config, the
+    # Hi's and the K2's) opens each [include] of printer.cfg by the name as it
+    # is written. A print on a Hi ended by it, 26 Dec 2026
+    plain_include = True
     # Its START_PRINT meshes the bed when its variable "prepare" is 0: a
     # print from Fluidd or by Moonraker (gcode_macro.cfg of a Hi)
     status_fields = dict(Printer.status_fields, **{
