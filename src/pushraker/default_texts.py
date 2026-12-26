@@ -268,6 +268,15 @@ TEXTS: Dict[str, Tuple[List[Part], List[Part]]] = {
           "pushraker.push.enabled and pushraker.bed_cooled.push %}push"
           "{% else %}email{% endif %} when bed has cooled"),
          _ended("srv.tpl.complete.ended_ago", "srv.tpl.complete.ended")]),
+    "disk_full": (
+        [("{% if event.computer %}[[srv.tpl.disk_full.title_computer]]"
+          "{% else %}[[srv.tpl.disk_full.title]]{% endif %}", _NAME,
+          "💾 {% if event.computer %}Pushraker's computer: disk almost full"
+          "{% else %}{{ machine.name }} disk almost full{% endif %}")],
+        [("[[srv.tpl.disk_full.left]]",
+          {"free": "{{ event.free }}", "total": "{{ event.total }}"}),
+         ("[[srv.tpl.disk_full.delete]]", {}),
+         ("[[srv.tpl.disk_full.history]]", {})]),
     "driver_hot": (
         [("[[srv.tpl.driver_hot.title]]", _NAME)],
         [("{% if d.hot %}[[srv.tpl.driver_hot.hot]]{% else %}"
