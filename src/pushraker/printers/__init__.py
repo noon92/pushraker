@@ -231,12 +231,33 @@ class Printer:
         wasn't prepared like that, so preprint_ahead is asked."""
         return None
 
+    # The maker's own G-code commands that certainly run a calibration, for
+    # the reading of the start macro (pushraker.startmacro): {"G29.0":
+    # preprint.BED_MESH}. One that only checks whether it has to isn't one
+    preprint_commands: Dict[str, str] = {}
+    # The steps preprint.py knows (preprint.BED_MESH, Z_TILT, GANTRY) that are
+    # part of homing on this printer, so no calibration: neither listed when
+    # the print starts nor told when it is prepared
+    preprint_homing: Sequence[str] = ()
+    # What the printer is going to do before the print can change (or only
+    # be known) after Print started's place was taken: preprint_ahead is
+    # asked again with each update until layer 1 (Bambu Lab's stages)
+    preprint_follow = False
+
+    def preprint_known(self, status: Dict[str, Dict[str, Any]]
+                       ) -> Dict[str, Dict[str, Any]]:
+        """What the start macro reads that it also changes itself, as it
+        was when the print that starts now began, where the harness knows
+        it: {"gcode_macro START_PRINT": {"prepare": 0}}."""
+        return {}
+
     def preprint_ahead(self, status: Dict[str, Dict[str, Any]]
                        ) -> List[str]:
-        """The calibrations the printer's own start macro will run in the
-        print that starts now, where that can be told: preprint.BED_MESH,
-        Z_TILT, GANTRY. For Print started; what ran is watched all the
-        same (generic_preprint)."""
+        """The calibrations the print that starts now will run, where the
+        harness can tell and Pushraker couldn't read the start macro
+        (pushraker.startmacro): preprint.BED_MESH, Z_TILT, GANTRY, or a
+        name in words. For Print started; what ran is watched all the same
+        (generic_preprint)."""
         return []
 
     def light(self) -> str:
