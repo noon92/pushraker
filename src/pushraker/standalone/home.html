@@ -1323,7 +1323,10 @@ function showDetected(r) {
         if (!harnessPicked) { fillHarness(); el('hm-harness').value = ''; }
         return;
     }
-    harnessPicked = false;
+    // (the one the user chose stays, where it goes with what was found)
+    const was = harnessPicked && el('hm-harness').selectedOptions[0];
+    const own = was && was.dataset.conn === (r.kind || 'moonraker') ? was : null;
+    harnessPicked = !!own;
     const bambu = r.kind === 'bambu';
     const found = (state.harnesses || []).find(h => h.id === r.harness);
     const exp = found && (found.experimental || []).some(m => m === r.model);
@@ -1334,7 +1337,8 @@ function showDetected(r) {
     sel.innerHTML = harnessOptions();
     // The detected model's line, else its harness's, else none
     const opts = [...sel.options];
-    const pick = opts.find(o => found && o.value === found.id && o.dataset.model === r.model)
+    const pick = opts.find(o => own && o.value === own.value && o.dataset.model === own.dataset.model)
+        || opts.find(o => found && o.value === found.id && o.dataset.model === r.model)
         || opts.find(o => found && o.value === found.id)
         || opts.find(o => o.value === (r.kind || 'moonraker'));
     sel.value = pick.value;
@@ -1540,6 +1544,7 @@ function pickChanged(user) {
     addr.readOnly = true;
     el('hm-test').disabled = false;
     // Found by the scan: what it is, and the harness to use
+    harnessPicked = false;
     showDetected(f);
     el('hm-name').value = f.kind === 'marlin' ? '' : f.model || f.hostname || '';
     setKind(KINDS[f.kind] ? f.kind : '');
@@ -1663,7 +1668,7 @@ function renderHarnesses() {
             (wUp ? `<span class="px-tag">${TH('home.hx.wait.update')}</span>` : '') +
             (wVer ? `<span class="px-tag">${TH('home.hx.wait.version')}</span>` : '');
         // Its printers as the add-printer list names them, experimental marked
-        const models = (x.models || []).concat((x.experimental || []).map(m => T('home.hx.experimental', {model: m})));
+        const models = (x.models || []).filter(m => m !== x.name).concat((x.experimental || []).map(m => T('home.hx.experimental', {model: m})));
         row.innerHTML = `<div><b>${esc(x.name)}</b><span class="px-tags">${tags}</span>${x.replaces ? `<span class="px-hx-models">${TH('home.hx.replaces', {name: x.replaces})}</span>` : ''}${models.length ? `<span class="px-hx-models">${esc(models.join(' · '))}</span>` : ''}${x.in_use.length ? `<small>${TH('home.hx.for', {printers: x.in_use.join(', ')})}</small>` : ''}</div>`;
         const pair = document.createElement('div');
         pair.className = 'px-pair';
@@ -1707,7 +1712,7 @@ function hxOther(box, others) {
     box.hidden = !others.length;
     box.querySelector('summary').textContent = T('home.hx.other', {n: others.length});
     box.querySelector('div').innerHTML = others.map(h => {
-        const models = (h.models || []).concat((h.experimental || []).map(m => T('home.hx.other.experimental', {model: m})));
+        const models = (h.models || []).filter(m => m !== h.name).concat((h.experimental || []).map(m => T('home.hx.other.experimental', {model: m})));
         return `<div class="px-row"><div><b>${esc(h.name)}</b>${h.connector ? `<span class="px-tags"><span class="px-tag">${esc(h.connector)}</span></span>` : ''}${models.length ? `<span class="px-hx-models">${esc(models.join(' · '))}</span>` : ''}</div></div>`;
     }).join('');
 }
