@@ -129,6 +129,16 @@ def test_rule():
                       "X-Forwarded-Proto": "https"}))) for h in (
                       {"Origin": f"https://{mine}"},
                       {"Referer": f"https://{mine}/p/a/"})))
+        # (docs/guide.md, Opening Pushraker by a name of your own, says
+        # so: such a browser's typed address says nothing of https, and a
+        # website's page can write the proxy's header into its requests)
+        check("...its typed address, and the proxy's header alone: "
+              "closed until the name is saved",
+              not door.known_name(browser(mine))
+              and not door.known_name(browser(
+                  mine, X_Forwarded_Proto="https"))
+              and door.known_name(browser(
+                  mine, X_Forwarded_Proto="https"), lambda n: n == mine))
         # A website's https page (which has a certificate) that sends the
         # browser on to its own name over http, where the name leads to
         # this network: it says the https page's Referer (the page asks

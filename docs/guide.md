@@ -1115,11 +1115,13 @@ before the channel opens.
 
 Pushraker opens by any IP address, by a name on your own network (such as
 `printer.local` or `printer`), by a Tailscale name, and by any name over
-`https://`. A web page that says **Unknown name** means that you opened
-Pushraker over `http://` by another kind of name, for example
-`printer.example.com`. Pushraker stays closed under such a name until you
-enter it, because a harmful website could otherwise use a name of its own
-to reach Pushraker through your browser.
+`https://` in a browser from 2023 or later. A web page that says
+**Unknown name** means that you opened Pushraker over `http://` by another
+kind of name, for example `printer.example.com`, or over `https://` in an
+older browser (an iPhone or iPad before iOS 16.4), which doesn't tell
+Pushraker that it used `https://`. Pushraker stays closed under such a
+name until you enter it, because a harmful website could otherwise use a
+name of its own to reach Pushraker through your browser.
 
 To use the name:
 
