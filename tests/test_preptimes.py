@@ -437,6 +437,27 @@ async def test_any_printer():
     await w.c.close()
 
 
+async def test_trouble():
+    print("Something wrong with the measuring")
+    w = World()
+
+    def broken(*_a):
+        raise RuntimeError("no")
+    for where in ("expect", "add"):
+        was = getattr(w.c._prep_times, where)
+        setattr(w.c._prep_times, where, broken)
+        await w.begin()
+        check(f"{where}: Print started is sent all the same, with the "
+              "harness's time", len(w.log) == 1 and w.prep() == 300., w.log)
+        await w.at(300.)
+        await w.at(310., layer=1, printed=5.)
+        check("...and the print goes on being followed",
+              w.c._layer1_pd == 5., w.c._layer1_pd)
+        await w.end()
+        setattr(w.c._prep_times, where, was)
+    await w.c.close()
+
+
 async def test_hi():
     print("Creality Hi: by what its start macro is going to do")
     hi = tp._ext("creality").Creality(["bed_mesh"])
@@ -467,6 +488,7 @@ async def main():
     await test_not_measured()
     await test_calibrations()
     await test_any_printer()
+    await test_trouble()
     await test_hi()
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0
