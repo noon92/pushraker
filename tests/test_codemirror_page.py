@@ -21,6 +21,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
+from pages import settle  # noqa: E402
 import test_obico_page as O  # noqa: E402
 import test_quiet_page as Q  # noqa: E402
 
@@ -51,7 +53,7 @@ def shot(pg, name, line=True):
         if line:
             pg.evaluate("""() => document.getElementById('pr-contents-lbl')
                 .scrollIntoView({block: 'center'})""")
-        pg.wait_for_timeout(250)
+        settle(pg, 250)
         wide.append(pg.evaluate(WIDE))
         one.append(pg.evaluate(ONE_LINE))
         if SHOTS:
@@ -68,7 +70,7 @@ def printing(pg, on):
 
 def editor(pg, key="started"):
     P.open_editor(pg, key)
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
 
 
 def typed(pg):
@@ -76,7 +78,7 @@ def typed(pg):
     pg.fill("#pr-data-text", TYPED)
     pg.evaluate("document.getElementById('pr-data-text')"
                 ".setSelectionRange(5, 5)")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
 
 
 def error(pg):
@@ -87,7 +89,7 @@ def error(pg):
 def kept(pg):
     """Editor open, CodeMirror in it, what was typed there."""
     pg.wait_for_function(CM_TEXT, timeout=20000)
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     return pg.is_visible("#pr-data") and pg.evaluate(CM_TEXT) == TYPED \
         and pg.input_value("#pr-t-title") == "My title" \
         and not pg.evaluate(WINDOW)
@@ -132,7 +134,7 @@ def test_printer(url, p):
             .then(d => (d.result || d).installed)""") is False)
         shot(pg, "window-printing", False)
         pg.keyboard.press("Escape")
-        pg.wait_for_timeout(200)
+        settle(pg, 200)
         check("Escape closes only the window", not pg.evaluate(WINDOW)
               and pg.is_visible("#pr-data")
               and pg.input_value("#pr-data-text") == TYPED)
@@ -162,7 +164,7 @@ def test_printer(url, p):
         pg.click("#pr-cm-host .cm-content")
         pg.keyboard.press("Control+End")
         pg.keyboard.type("ne")
-        pg.wait_for_timeout(900)
+        settle(pg, 900)
         check("...and typing goes on", pg.evaluate(CM_TEXT) == TYPED + "ne"
               and "half a line" in pg.inner_text("#pr-prev"),
               pg.inner_text("#pr-prev"))
@@ -177,7 +179,7 @@ def test_printer(url, p):
                 pg.set_viewport_size({"width": w, "height": h})
                 O.row(pg, "CodeMirror").evaluate(
                     "e => e.scrollIntoView({block: 'center'})")
-                pg.wait_for_timeout(250)
+                settle(pg, 250)
                 pg.screenshot(path=os.path.join(
                     SHOTS, f"cm-list-{w}.png"))
             pg.set_viewport_size({"width": 1280, "height": 900})
@@ -207,7 +209,7 @@ def test_printer(url, p):
         # Waiting in the list, then installed from the editor
         uninstall(pg)
         O.row(pg, "CodeMirror").locator("button", has_text="Install").click()
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         waits = pg.is_visible("#pr-unsaved")
         editor(pg)
         check("uninstalled: the link again, the plain boxes",
@@ -219,7 +221,7 @@ def test_printer(url, p):
         pg.click("#pr-cm-yes")
         check("(installed)", kept(pg))
         P.close_editor(pg)
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         check("one that waited in the list for Save & Apply waits no more",
               waits and not pg.is_visible("#pr-unsaved"), waits)
         check("no script error", not pg.errors, pg.errors)
@@ -237,7 +239,7 @@ def uninstall(pg):
     pg.click("#pr-danger-yes")
     pg.wait_for_selector("#pr-run-close:enabled", timeout=30000)
     pg.click("#pr-run-close")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
 
 
 def test_upgraded(url, p):
@@ -290,7 +292,7 @@ def serve_standalone():
             await S.add_printer(client, address=f"127.0.0.1:{m.port}",
                                 name=name)
         print(client.make_url("/"), flush=True)
-        await asyncio.sleep(3600)
+        await parts.pause(3600)
     asyncio.run(run())
 
 
@@ -315,7 +317,7 @@ def test_standalone(url, p, flag):
               pg.evaluate(CM_TEXT))
         P.close_editor(pg)
         pg.click("[data-printer-dot='alpha']")
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         editor(pg)
         check("...it is every printer's", pg.evaluate(CM_TEXT)
               and pg.evaluate(LINK) == "")

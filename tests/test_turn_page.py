@@ -16,6 +16,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
 import test_settings_page as sp  # noqa: E402
 
 check = sp.check
@@ -88,28 +89,28 @@ def look(b, url, shots):
 
     def opened():
         pg.goto(url)
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         agree = pg.locator("div[role=dialog] button", has_text="Agree")
         if agree.count() and agree.first.is_visible():
             agree.first.click()
-            pg.wait_for_timeout(1500)
+            settle(pg, 1500)
 
     def save():
         pg.click("#pr-save")
         pg.wait_for_function("!document.querySelector('#pr-run-close')"
                              ".disabled")
         pg.click("#pr-run-close")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
 
     def edit(camera=""):
         pg.evaluate("document.querySelector(`[data-tpl='complete']`).click()")
         pg.wait_for_selector("#pr-prev-in img", timeout=15000)
-        pg.wait_for_timeout(600)
+        settle(pg, 600)
         if camera:
             pg.click("[data-img=camera]")
             pg.click(f"[data-cam={camera}]")
-            pg.wait_for_timeout(2500)
-        pg.wait_for_timeout(1200)
+            settle(pg, 2500)
+        settle(pg, 1200)
         return pg.evaluate(SKY)
     opened()
     pg.select_option("#nt-camera", "case")
@@ -124,7 +125,7 @@ def look(b, url, shots):
           == "auto", sent[-1].get("picture_turn"))
     for wide, name in ((1280, "1280"), (360, "360")):
         pg.set_viewport_size({"width": wide, "height": 900})
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         pg.locator("#nt-turn").scroll_into_view_if_needed()
         check(f"nothing wider than the page at {wide}", pg.evaluate(
             "document.documentElement.scrollWidth <= innerWidth"))
@@ -190,7 +191,7 @@ def look_alone(b, url, check):
     pg.route("**/server/pushraker/config*", lambda route: alike(route)
              if route.request.method == "GET" else route.continue_())
     pg.goto(url)
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     check("Yes by itself, without Automatic", pg.input_value("#nt-turn")
           == "yes" and pg.locator("#nt-turn option").count() == 2)
     pg.close()

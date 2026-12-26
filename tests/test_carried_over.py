@@ -17,6 +17,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 
 pn, JobEvent = tp.pn, tp.JobEvent
@@ -149,7 +150,7 @@ async def test_slow_spoolman_after_end():
     tp.Http.get = slow
     try:
         await tp.start_job(server)
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         await ended(server, JobEvent.CANCELLED, "cancelled")
         gate.set()
         got = await quiet(log, .5)
@@ -295,7 +296,7 @@ async def test_calibrations_over():
     await back(server, 5, 900)
     await tp.came(lambda: log)
     await layer(c, 6)
-    await asyncio.sleep(.4)
+    await parts.pause(.4)
     check("another print found running: not the last one's",
           titles(log) == ["▶️ U1 print started"]
           and "calibrations" not in log[0]["body"],
@@ -504,7 +505,7 @@ async def test_restart_during_print_end():
             for i in range(12 if reads_on else 0):
                 await c._on_status_update({"virtual_sdcard": {
                     "file_position": 2000 + i * 5000}}, 0)
-                await asyncio.sleep(.1)
+                await parts.pause(.1)
             await ended(server, JobEvent.COMPLETE, "complete")
             got = await quiet(log, 1.)
             check("the hook was a line in the middle of the file: its real "
@@ -527,7 +528,7 @@ async def test_queue_starts_next():
     real = c._fetch_snapshot
 
     async def slow(*a, **k):
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         return await real(*a, **k)
     c._fetch_snapshot = slow
     await tp.start_job(server, "PartA.gcode")

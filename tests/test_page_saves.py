@@ -20,6 +20,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
 import parts  # noqa: E402
 import test_settings_page as P  # noqa: E402
 from test_settings_page import check  # noqa: E402
@@ -35,17 +36,17 @@ def page(b, url, errors):
     pg = b.new_page(viewport={"width": 1280, "height": 900})
     pg.on("pageerror", lambda e: errors.append((e.stack or str(e))[:400]))
     pg.goto(url)
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     if pg.locator("[data-a=agree]").count():
         pg.click("[data-a=agree]")
-        pg.wait_for_timeout(1200)
+        settle(pg, 1200)
     return pg
 
 
 def tab(pg, name):
     pg.evaluate("t => document.querySelector(`.tb-tab[data-tab='${t}']`)"
                 ".click()", name)
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
 
 
 def close_run(pg):
@@ -53,7 +54,7 @@ def close_run(pg):
     pg.wait_for_selector("#pr-run-close:enabled", timeout=30000)
     text = pg.inner_text("#pr-console")
     pg.click("#pr-run-close")
-    pg.wait_for_timeout(700)
+    settle(pg, 700)
     if pg.locator("#en-modal.open").count():
         pg.click("#en-no")
     return text
@@ -61,7 +62,7 @@ def close_run(pg):
 
 def save(pg):
     pg.click("#pr-save")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     return close_run(pg)
 
 
@@ -72,9 +73,9 @@ def test_email_port(b, url, errors):
     print("An Email destination without its port")
     pg = page(b, url, errors)
     pg.click(".ds-add")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     pg.select_option("#ds-type", "email")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     check("a new one: 587 to begin with",
           pg.input_value("#nt-email-port") == "587")
     pg.fill("#nt-email-host", "smtp.example.org")
@@ -92,7 +93,7 @@ def test_email_port(b, url, errors):
     check("saved without a port: the box is empty as saved, outlined, "
           "and said above the buttons", got == ("", True, True), got)
     pg.fill("#nt-email-port", "587")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     check("...587 typed: a change to save", pg.is_visible("#pr-unsaved"))
     save(pg)
     d = saved()
@@ -130,7 +131,7 @@ def test_hours(b, url, errors):
         if used is not None:
             pg.fill("#mr-used", used)
         pg.click("#mr-ok")
-        pg.wait_for_timeout(150)
+        settle(pg, 150)
 
     def counts():
         return [x.strip().split(" hour")[0] for x in
@@ -173,14 +174,14 @@ def test_hours(b, url, errors):
     pg.evaluate("document.querySelector('tr[data-row=complete] .nt-data "
                 "button').click()")
     pg.wait_for_selector("#pr-data.open:not(.pr-ed-loading)")
-    pg.wait_for_timeout(1000)
+    settle(pg, 1000)
     pg.fill("#pr-t-title", "{% set topic = 'mine' %}Done")
-    pg.wait_for_timeout(1200)
+    settle(pg, 1200)
     with pg.expect_download() as got:
         pg.click("#nx-send")
     with open(got.value.path(), encoding="utf-8") as f:
         text = json.load(f)["notification"]["title"]
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     check("the file is without the line, and the window says so",
           text == "Done" and pg.is_visible("#pr-block-pop")
           and "topic" in pg.inner_text("#pr-block-pop"),
@@ -234,7 +235,7 @@ def test_jobs(b, url, errors):
           focus() == "mr-to-list" and bool(pg.get_attribute(
               "#mr-to-list", "aria-label")))
     pg.keyboard.press("Enter")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     check("...which brings the list back", shown() == (True, False)
           and focus() == "mr-job" and pg.is_visible("#mr-modal"), shown())
     pg.evaluate("document.activeElement.blur()")
@@ -274,7 +275,7 @@ def test_jobs(b, url, errors):
     pg.evaluate("document.querySelector('tr[data-row=maintenance] .nt-data "
                 "button').click()")
     pg.wait_for_selector("#pr-data.open:not(.pr-ed-loading)")
-    pg.wait_for_timeout(1000)
+    settle(pg, 1000)
 
     def chips():
         return [x.strip() for x in pg.locator(
@@ -298,14 +299,14 @@ def test_minutes(b, url, errors):
     tab(pg, "custom")
     pg.click("#nt-add-custom")
     pg.wait_for_selector("#pr-data.open:not(.pr-ed-loading)")
-    pg.wait_for_timeout(1000)
+    settle(pg, 1000)
     pg.fill("#pr-cname", "my_note")
     pg.fill("#pr-t-title", "T")
     pg.select_option("#pr-repeat", "minutes")
     said = []
     for typed in ("0", "2880", "", "30"):
         pg.fill("#pr-rmin", typed)
-        pg.wait_for_timeout(1200)
+        settle(pg, 1200)
         said.append(("pr-bad" in (pg.get_attribute("#pr-rmin", "class")
                                   or ""),
                      "1 to 1440" in pg.inner_text("#pr-data-err")))
@@ -313,7 +314,7 @@ def test_minutes(b, url, errors):
           said == [(True, True)] * 3 + [(False, False)], said)
     pg.fill("#pr-rmin", "0")
     pg.click("#pr-data-ok")
-    pg.wait_for_timeout(2000)
+    settle(pg, 2000)
     check("Save with 0: the editor stays open, and says why",
           pg.is_visible("#pr-data")
           and "1 to 1440" in pg.inner_text("#pr-block-pop"))
@@ -321,7 +322,7 @@ def test_minutes(b, url, errors):
     if pg.is_visible("#pr-data"):
         pg.select_option("#pr-repeat", "job")
         pg.click("#pr-data-ok")
-        pg.wait_for_timeout(2000)
+        settle(pg, 2000)
     check("...another choice instead: Save closes it",
           not pg.is_visible("#pr-data"))
     save(pg)
@@ -367,13 +368,13 @@ def test_late_answers(b, url, errors):
         return route.fulfill(json=body)
     pg.route("**/server/pushraker/history*", history)
     tab(pg, "history")
-    pg.wait_for_timeout(800)
+    settle(pg, 800)
     pg.select_option("#hi-filter", "sys")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     pg.select_option("#hi-filter", "own")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     held["sys"][0].fulfill(json=held["sys"][1])
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     got = (pg.input_value("#hi-filter"), pg.inner_text("#hi-grid"))
     check("History, two filters one after the other, the first's answer "
           "last: the list is the second's", got[0] == "own"
@@ -382,14 +383,14 @@ def test_late_answers(b, url, errors):
     pg.evaluate("document.querySelector(\".tb-tab[data-tab='history']\")"
                 ".click()")
     pg.select_option("#hi-filter", "")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     pg.evaluate("document.querySelector('[data-hi=\"0\"]').click()")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     pg.click("#hi-close")
     pg.evaluate("document.querySelector('[data-hi=\"1\"]').click()")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     held["picture"].fulfill(json={"result": {"image": PIXEL + "#a"}})
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     src = pg.get_attribute("#hi-vimg", "src") or ""
     check("...the first one's picture arrives while the second is open: "
           "the second keeps its own", src.endswith("#b"), src[-5:])
@@ -417,11 +418,11 @@ def test_late_answers(b, url, errors):
         pg.evaluate("k => document.querySelector(`[data-tpl='${k}']`)"
                     ".click()", key)
         pg.wait_for_selector("#pr-data.open:not(.pr-ed-loading)")
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         if key == first:
             P.close_editor(pg)
     held["thumb"].fulfill(json={"result": {"image": PIXEL + "#wrong"}})
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     bg = pg.evaluate("document.querySelector('#pr-imgs [data-img=graphic] "
                      ".pr-th').style.backgroundImage")
     check("the editor: a picture asked for by the notification open before "
@@ -443,7 +444,7 @@ def test_camera_again(b, url, errors):
     n = []
     for _ in range(2):
         P.open_editor(pg, "complete")
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         n.append(len(asked))
         P.close_editor(pg)
     check("opened twice with the default camera: a picture taken each "
@@ -456,7 +457,7 @@ def test_camera_again(b, url, errors):
           and sizes["nozzle"].get("size") == [480, 480], sizes)
 
     def slow(route):
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         route.fallback()
     pg.route("**/server/pushraker/preview_image*", slow)
     where = """() => ['pr-prev', 'nb-under', 'pr-data-title', 'pr-imgs',
@@ -472,7 +473,7 @@ def test_camera_again(b, url, errors):
         if os.environ.get("SHOTS"):
             pg.screenshot(path=f"{os.environ['SHOTS']}/waits-{width}.png")
         pg.wait_for_selector("#pr-prev-in img", state="attached")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         after = pg.evaluate(where)
         check(f"{width} px: the picture comes late: nothing moves",
               before[:-1] == after[:-1] and before[-1] == [1, 0]
@@ -486,7 +487,7 @@ def test_status(pg, url):
     """A printer that was off when the page was loaded."""
     print("Standalone: a printer connected since the page was loaded")
     pg.goto(url + "p/alpha/")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     pg.evaluate("""() => { const p = window.PUSHRAKER_PRINTERS.find(
         x => x.id === 'alpha'); p.connected = false; p.error = 'no answer';
         p.offline_since = 1700000000; }""")
@@ -494,13 +495,13 @@ def test_status(pg, url):
     def there_and_back():
         for pid in ("beta", "alpha"):
             pg.click(f"[data-printer-dot='{pid}']")
-            pg.wait_for_timeout(1200)
+            settle(pg, 1200)
         return pg.inner_text("#nt-harness"), pg.is_visible("#nt-offline")
     off = there_and_back()
     check("not connected: said on its General tab",
           "no answer" in off[0] and off[1], off)
     pg.evaluate("window.__statLines()")
-    pg.wait_for_timeout(700)
+    settle(pg, 700)
     now = pg.inner_text("#nt-harness"), pg.is_visible("#nt-offline")
     check("connected since: not said any more",
           "no answer" not in now[0] and now[0] and not now[1], now)
@@ -521,7 +522,7 @@ def test_macros_wait(pg, url):
         pg.route("**/api/printers/alpha/macros", lambda r: r.fulfill(
             json=dict(m, loaded=loaded, running=5 if loaded else None)))
         pg.goto(url + "p/alpha/")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         said.append((pg.inner_text("#mx-status"), pg.inner_text("#mx-btn")))
         pg.unroute_all()
     check("said on the General tab, and only until it has them",
@@ -541,12 +542,12 @@ def test_webhooks(pg, url):
         held.append(route)
     pg.route("**/p/alpha/server/pushraker/hooks*", slow)
     pg.goto(url + "p/alpha/")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     pg.click("[data-printer-dot='beta']")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     for r in held:
         r.continue_()
-    pg.wait_for_timeout(1000)
+    settle(pg, 1000)
     got = pg.evaluate("[window.PUSHRAKER_PRINTER, document.getElementById("
                       "'nt-hooks').innerText]")
     check("one printer's webhooks arriving late aren't listed on another's "
@@ -555,12 +556,12 @@ def test_webhooks(pg, url):
     pg.unroute_all()
     # The other printer's can't be read: the first one's don't stay
     pg.goto(url + "p/alpha/")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     here = pg.inner_text("#nt-hooks")
     pg.route("**/p/beta/server/pushraker/hooks*", lambda r: r.fulfill(
         status=400, json={"error": {"message": "no answer"}}))
     pg.click("[data-printer-dot='beta']")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     got = pg.inner_text("#nt-hooks")
     check("...nor left there when the other's can't be read",
           "alphahook" in here and "alphahook" not in got, (here, got))
@@ -571,12 +572,12 @@ def test_reset_unread(pg, url):
     """Reset, when Pushraker's settings can't be read."""
     print("Standalone: Reset, with its settings unread")
     pg.goto(url + "p/alpha/")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     tab(pg, "backup")
     pg.route("**/api/printers", lambda r: r.fulfill(
         status=500, json={"error": {"message": "try again"}}))
     pg.click("#rs-open")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     got = pg.is_visible("#rs-modal"), pg.inner_text("#rs-status")
     check("the box doesn't open, and why is said",
           not got[0] and "try again" in got[1], got)
@@ -584,7 +585,7 @@ def test_reset_unread(pg, url):
     if got[0]:
         return
     pg.click("#rs-open")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     check("...read: it opens", pg.is_visible("#rs-modal"))
 
 
@@ -596,7 +597,7 @@ def test_tailscale_list(pg, url):
         "site": 7, "socket": False, "printers": rows,
         "command_rest": "tailscale set", "advertised": []}))
     pg.goto(url + "p/alpha/")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     tab(pg, "hm-tailscale")
     none = pg.inner_text("#ts-list")
     rows.append({"id": "alpha", "name": "Alpha", "ip": "192.0.2.5",
@@ -604,7 +605,7 @@ def test_tailscale_list(pg, url):
                  "via": "192-0-2-5-via-7"})
     # (as after Save & Apply)
     pg.evaluate("window.PushrakerHome.reload()")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     got = pg.inner_text("#ts-list")
     check("No printers yet. goes, the printer is listed, without loading "
           "the page again", "No printers yet." in none
@@ -619,13 +620,13 @@ def test_discard_kept(pg, url):
     print("Standalone: Discard on a kept page, after a destination was "
           "stored")
     pg.goto(url + "p/alpha/")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     pg.click("[data-printer-dot='beta']")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     pg.click("[data-printer-dot='alpha']")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     pg.click(".ds-add")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     pg.select_option("#ds-type", "gotify")
     pg.fill("#nt-gt-server", "https://kept.example.org")
     pg.fill("#nt-gt-token", "tok123")
@@ -635,12 +636,12 @@ def test_discard_kept(pg, url):
     said = save(pg)
     pg.unroute_all()
     pg.click("[data-printer-dot='beta']")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     if pg.is_enabled("#pr-close"):
         pg.click("#pr-close")
         pg.wait_for_selector("#pr-discard-yes:enabled", timeout=9000)
         pg.click("#pr-discard-yes")
-        pg.wait_for_timeout(700)
+        settle(pg, 700)
     shown = pg.locator("[data-dest]").count()
     stored = [d["gotify_server"] for d in pg.evaluate(
         CONFIG, "/p/beta")["destinations"]]
@@ -652,7 +653,7 @@ def test_discard_kept(pg, url):
     pg.evaluate("""() => fetch('/p/beta/server/pushraker/config', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({destinations: []})})""")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
 
 
 def test_removed_with_destination(pg, url):
@@ -660,9 +661,9 @@ def test_removed_with_destination(pg, url):
     (last of these tests: a printer is gone after it)."""
     print("Standalone: the open printer removed, a destination changed")
     pg.goto(url + "p/alpha/")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     pg.click(".ds-add")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     pg.select_option("#ds-type", "gotify")
     pg.fill("#nt-gt-server", "https://one.example.org")
     pg.fill("#nt-gt-token", "tok123")
@@ -676,7 +677,7 @@ def test_removed_with_destination(pg, url):
     def remove_alpha():
         pg.click("#ds-list [data-dest]" if pg.locator(
             "#ds-list [data-dest]").count() else "[data-dest]")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         pg.fill("#nt-gt-server", "https://two.example.org")
         # Pushraker's own (General) in the same save
         pg.evaluate("""() => { const e = document.getElementById('hk-keep');
@@ -716,7 +717,7 @@ def test_removed_with_destination(pg, url):
           and pg.is_visible("#pr-unsaved"), (said, printers()))
     if printers() != ["beta"]:
         pg.click("#pr-run-close")
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         said = go()
     got = pg.evaluate("fetch('/p/beta/server/pushraker/history?per=1')"
                       ".then(r => r.json()).then(d => d.result.keep)")

@@ -114,7 +114,7 @@ async def play(w, name, upto=None, skip=(), slow=0.):
                         print_duration=0., total_duration=0., message="")
             f.ept, f.uptime = 1., 20.
             await f.drop()
-            await asyncio.sleep(1.5)
+            await parts.pause(1.5)
         elif method == "notify_klippy_ready":
             await asyncio.sleep(slow)
             f.klippy, f.message, f.ept = "ready", "Printer is ready", 1.
@@ -162,7 +162,7 @@ async def test_standalone():
         async def one(w):
             await play(w, name)
             await tr.wait_for(lambda: want in rids(), 8)
-            await asyncio.sleep(.9)
+            await parts.pause(.9)
             check(f"{name}: {want}", right(SENT, want, words), SENT)
             end = [t for r, t in SENT if r == want]
             check("...and not that Pushraker was away",
@@ -170,10 +170,10 @@ async def test_standalone():
             await tr.wait_for(lambda: w.kept()[1].get("told") in (
                 "error", "cancelled"), 3)
             await w.restart(nothing)
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             check("...Pushraker restarted: not again", not news(), SENT)
             await w.drop()
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             check("...the connection lost: not again", not news(), SENT)
         with tempfile.TemporaryDirectory() as data:
             await world(tr.World(data), one)
@@ -186,14 +186,14 @@ async def test_standalone_variants():
     async def no_hook(w):
         await play(w, "error-mainsail-now-now", skip=("pushraker_hook",))
         await tr.wait_for(lambda: len(SENT) > 1, 5)
-        await asyncio.sleep(.8)
+        await parts.pause(.8)
         check("a print that failed, no hook: Error",
               right(SENT, "error", RANGE), SENT)
 
     async def no_hook_cancel(w):
         await play(w, "cancel-mainsail-now-now", skip=("pushraker_hook",))
         await tr.wait_for(lambda: len(SENT) > 1, 5)
-        await asyncio.sleep(.8)
+        await parts.pause(.8)
         check("a cancel, no hook: Print cancelled",
               right(SENT, "cancelled", ""), SENT)
 
@@ -203,7 +203,7 @@ async def test_standalone_variants():
               await told("started", "error") and STOPPED in SENT[1][1],
               SENT)
         await w.fake.klipper_restarts()
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         check("...and nothing more when it is back",
               rids() == ["started", "error", "klipper_restart"], SENT)
 
@@ -218,7 +218,7 @@ async def test_standalone_variants():
                   await told("started", "error")
                   and "ADC out of range" in SENT[1][1], SENT)
             await w.fake.klipper_restarts()
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             check("...once", rids().count("error") == 1, SENT)
         finally:
             tr.ROWS = was
@@ -232,9 +232,9 @@ async def test_standalone_variants():
         f.jobs[0] = dict(f.jobs[0], status="server_exit",
                          end_time=time.time())
         await f.push("notify_klippy_disconnected", [])
-        await asyncio.sleep(.8)
+        await parts.pause(.8)
         await f.drop()
-        await asyncio.sleep(3.)
+        await parts.pause(3.)
         lost = [t for r, t in SENT if r == "error"]
         check("Moonraker restarts in a print: no Error", not lost, SENT)
         await f.update(state="complete", total_duration=900.)
@@ -291,9 +291,9 @@ async def test_standalone_variants():
         await f.update(state="complete")
         assert await told("started", "complete"), SENT
         await f.push("notify_klippy_disconnected", [])
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         await f.klipper_restarts()
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         check("Klipper restarted with a finished print on the plate: no "
               "Error", rids() == ["started", "complete",
                                   "klipper_restart"], SENT)
@@ -310,7 +310,7 @@ async def test_standalone_variants():
         for pos in (800, 860, 900):
             await at(pos)
         await f.push("notify_gcode_response", ["pushraker_hook cancelled"])
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         f.ended("cancelled")
         await f.update(state="cancelled")
         check("a wrong command typed in the console, later a cancel: Print "
@@ -327,13 +327,13 @@ async def test_standalone_variants():
         # (the file stands on M109, and is one line further only when
         # that has heated up)
         was, pn.FAILED_STALE = pn.FAILED_STALE, .05
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         await f.push("notify_status_update", [{"virtual_sdcard": {
             "file_position": 800}}, 160.])
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         pn.FAILED_STALE = was
         await f.push("notify_gcode_response", ["pushraker_hook cancelled"])
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         f.ended("cancelled")
         await f.update(state="cancelled")
         check("a wrong command typed while the file waits on one long "
@@ -350,13 +350,13 @@ async def test_standalone_variants():
         # (the connection stalls: where the file failed, which Klipper
         # sent a quarter of a second after the error, comes late)
         was, pn.FAILED_STALE = pn.FAILED_STALE, .05
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         await f.push("notify_status_update", [{"virtual_sdcard": {
             "file_position": 800}}, 100.01])
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         pn.FAILED_STALE = was
         await f.push("notify_gcode_response", ["pushraker_hook cancelled"])
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         f.ended("cancelled")
         await f.update(state="cancelled")
         check("a print that failed, where it failed heard late (a slow "
@@ -383,7 +383,7 @@ async def test_standalone_variants():
         await f.push("notify_gcode_response", ["pushraker_hook cancelled"])
         await f.push("notify_gcode_response",
                      ["!! Extrude below minimum temp"])
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         f.ended("cancelled")
         await f.update(state="cancelled")
         check("a cancel whose own macro fails: Print cancelled",
@@ -398,7 +398,7 @@ async def test_standalone_variants():
         for line in ("!! Move out of range: 0 0 260",
                      "pushraker_hook cancelled"):
             await f.push("notify_gcode_response", [line])
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         f.ended("cancelled")
         await f.update(state="cancelled")
         check("an END_PRINT that fails after Print complete was sent, with "
@@ -555,7 +555,7 @@ class OnPrinter:
 
     async def told(self, *want, wait=6.):
         await tp.came(lambda: len(self.got()) >= len(want), wait)
-        await asyncio.sleep(.8)
+        await parts.pause(.8)
         return [r for r, _ in self.got()] == list(want)
 
 

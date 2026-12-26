@@ -27,6 +27,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 from pushraker import (answers, gmeta, jobfile, lowprio,  # noqa: E402
                        templating, thumbs)
@@ -372,7 +373,7 @@ async def test_pictures_have_their_own_threads():
     try:
         shots = [asyncio.ensure_future(loop.take_picture(gate.wait, 20))
                  for _ in range(20)]
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         check("another job runs meanwhile", await asyncio.wait_for(
             loop.run_in_thread(lambda: 1), 3) == 1)
     finally:

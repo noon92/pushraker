@@ -17,6 +17,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
 import test_import_page as I  # noqa: E402
 
 P, check, browser, opened, shot = I.P, I.check, I.browser, I.opened, I.shot
@@ -39,12 +40,12 @@ def load(pg, ident):
     pg.select_option("#nt-example", ident)
     pg.wait_for_function("document.querySelector('#pr-data.open') && "
                          "!document.querySelector('#pr-data.pr-ed-loading')")
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
 
 
 def close(pg, button="#pr-data-cancel"):
     pg.click(button)
-    pg.wait_for_timeout(700)
+    settle(pg, 700)
 
 
 def names(pg):
@@ -92,7 +93,7 @@ def test_u1(url, p):
         check("...the drop-down says Load example again", pg.evaluate(
             "document.getElementById('nt-example').value") == "")
         pg.set_viewport_size({"width": 390, "height": 844})
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         boxes = pg.evaluate(ROW)
         check("at 390 px: all of each on the screen, none over another",
               all(r[0] >= 0 and r[1] <= 390 for r in boxes) and all(
@@ -101,7 +102,7 @@ def test_u1(url, p):
         shot(pg, "examples-tab-390")
         for width in (390, 360):
             pg.set_viewport_size({"width": width, "height": 844})
-            pg.wait_for_timeout(200)
+            settle(pg, 200)
             a, i, x = pg.evaluate(ROW)
             edge = pg.evaluate("document.querySelector('.nt-add')"
                                ".getBoundingClientRect().right")

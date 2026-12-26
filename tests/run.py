@@ -264,7 +264,11 @@ class Run:
                 stdin=subprocess.DEVNULL, stdout=f, stderr=f,
                 start_new_session=True, env=dict(
                     os.environ, TMPDIR=self.tmp,
-                    PUSHRAKER_TEST_TIMES=self.times))
+                    PUSHRAKER_TEST_TIMES=self.times,
+                    # (one of these looks for what doesn't belong in the
+                    # package: no __pycache__ made there meanwhile)
+                    **({"PYTHONDONTWRITEBYTECODE": "1"}
+                       if piece.path.startswith(STORE) else {})))
         self.code = self.cpu = None
 
     def over(self):

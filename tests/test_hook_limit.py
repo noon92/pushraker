@@ -17,6 +17,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 import test_before_ready as tb  # noqa: E402
 
@@ -47,7 +48,7 @@ async def main():
                 "key": key, "title": title, "message": message,
                 "priority": "default"}))
             check("queued", got["queued"] is True, got)
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         (t1, m1), (t2, m2), (t3, m3) = seen
         check("a title of 251: 250, ending in an ellipsis",
               t1 == "t" * 249 + "\u2026", len(t1))

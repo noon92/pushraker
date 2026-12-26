@@ -26,6 +26,8 @@ os.environ["PUSHRAKER_DIAG_RELAY"] = "none"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
+sys.path.insert(0, HERE)
+import parts  # noqa: E402
 
 _passes = 0
 _failures = 0
@@ -882,7 +884,7 @@ async def run_tests():
                 "print_stats": {"state": "error"}}, 7.0])
             await wait_for(lambda: p.component._status.get(
                 "print_stats", {}).get("filename") == "second.gcode", 3)
-            await asyncio.sleep(0.3)
+            await parts.pause(0.3)
             check("status updates reach the component in order",
                   p.component._status["print_stats"].get("state")
                   == "error", p.component._status.get("print_stats"))
@@ -2260,7 +2262,7 @@ async def test_port_move():
                 async with s.get(f"http://127.0.0.1:{new}/api/printers") as r:
                     check("...the page answers on the new port",
                           r.status == 200)
-                await asyncio.sleep(3.5)
+                await parts.pause(3.5)
                 try:
                     # A new connection (an open keep-alive one may linger)
                     async with aiohttp.ClientSession() as s2:
@@ -2813,7 +2815,7 @@ async def test_diagnostics():
             pid = j["result"]["id"]
             p = host.printers[pid]
             await wait_for(lambda: p.client.connected.is_set(), 10)
-            await asyncio.sleep(1)
+            await parts.pause(1)
             # The files' names in the settings' time zone, not this
             # computer's (a container's is UTC)
             far = datetime.timezone(datetime.timedelta(hours=13, minutes=45))
@@ -3570,11 +3572,11 @@ async def test_memory_trim():
     resources.trim = lambda *_a: ran.append(1)
     try:
         calls[0][1]()
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         check("trim: not while printing", ran == [], ran)
         state["s"] = "standby"
         calls[0][1]()
-        await asyncio.sleep(0.5)
+        await parts.pause(0.5)
         check("trim: idle, it runs", ran == [1], ran)
     finally:
         resources.trim = was
@@ -3628,11 +3630,11 @@ async def test_memory_log():
               "restarted in the same process)", second is not first)
         debuglog._memory_task = None
         debuglog.start_memory_log("standalone")
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         check("memory line: none with debug logging off",
               not any(m.startswith("memory (") for m in got), got)
         debuglog.debug = True
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         check("memory line: with it on, every interval",
               sum(m.startswith("memory (standalone)") for m in got) >= 2,
               got)
@@ -4313,27 +4315,18 @@ if __name__ == "__main__":
     if web is None:
         print("aiohttp isn't installed: skipped")
         sys.exit(0)
-    test_own_settings_placed()
-    asyncio.run(test_everything_back())
-    asyncio.run(test_nothing_stops())
-    asyncio.run(test_ffmpeg_detected())
-    asyncio.run(run_tests())
-    asyncio.run(test_on_printer())
-    asyncio.run(test_second_pushraker())
-    asyncio.run(test_webrtc())
-    asyncio.run(test_port_move())
-    asyncio.run(test_stop_with_upload())
-    asyncio.run(test_diagnostics())
-    asyncio.run(test_scan_strangers())
-    asyncio.run(test_tailscale())
-    asyncio.run(test_universal_rows())
-    asyncio.run(test_unwritable_folder())
-    asyncio.run(test_odd_names_and_addresses())
-    asyncio.run(test_mmu_panel())
-    asyncio.run(test_mmu_typed())
-    asyncio.run(test_rtsp_bridge())
-    asyncio.run(test_plugin_printers())
-    asyncio.run(test_memory_trim())
-    asyncio.run(test_memory_log())
+    for t in (
+            test_own_settings_placed, test_everything_back,
+            test_nothing_stops, test_ffmpeg_detected, run_tests,
+            test_on_printer, test_second_pushraker, test_webrtc,
+            test_port_move, test_stop_with_upload, test_diagnostics,
+            test_scan_strangers, test_tailscale, test_universal_rows,
+            test_unwritable_folder, test_odd_names_and_addresses,
+            test_mmu_panel, test_mmu_typed, test_rtsp_bridge,
+            test_plugin_printers, test_memory_trim, test_memory_log):
+        if parts.wanted(t.__name__):
+            r = t()
+            if asyncio.iscoroutine(r):
+                asyncio.run(r)
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

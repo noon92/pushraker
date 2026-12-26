@@ -17,6 +17,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 
 pn = tp.pn
@@ -71,7 +72,7 @@ async def printing(c, temp, steps, pos, duration=60., info=None):
             "print_stats": dict({"print_duration": duration + i,
                                  "filament_used": 10. + i},
                                 **({"info": info} if info else {}))}, None)
-        await asyncio.sleep(0.1)
+        await parts.pause(0.1)
     return pos
 
 
@@ -81,7 +82,7 @@ async def test_no_layers():
     # settles at 52 °C while the print runs
     c, log = await chamber_printer()
     await printing(c, 52., 25, 1000)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("printing from the start, the chamber below its target: no "
           "\"waiting\", no \"not heating\"",
           sent(log) == [] and c._ch["phase"] == "done",
@@ -92,13 +93,13 @@ async def test_no_layers():
     c, log = await chamber_printer()
     for temp in (31., 40., 52.):
         await c._on_status_update({HEATER: {"temperature": temp}}, None)
-        await asyncio.sleep(0.25)
+        await parts.pause(0.25)
     check("a wait is said as before",
           [t for t, _b in sent(log)]
           == ["🌡️ U1 waiting for chamber temperature"], sent(log))
     log.clear()
     await printing(c, 52., 25, 1000)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("...and ends once printing has begun, below target: said once, "
           "no \"not heating\" during the print",
           sent(log) == [("⚠️ U1 timed out waiting for chamber temperature, "
@@ -115,7 +116,7 @@ async def test_no_layers():
         await c._on_status_update({
             HEATER: {"temperature": 31.},
             "print_stats": {"print_duration": 90.}}, None)
-        await asyncio.sleep(0.1)
+        await parts.pause(0.1)
     check("a purge before the wait isn't printing: \"waiting\" and \"not "
           "heating\" still come",
           [t for t, _b in sent(log)]
@@ -145,11 +146,11 @@ async def test_target_off():
         await asyncio.sleep(off_after)
         await c._on_status_update(
             {HEATER: {"target": 0., "temperature": 32.}}, None)
-        await asyncio.sleep(0.6)
+        await parts.pause(0.6)
         for layer in (1, 2):
             await c._on_status_update({"print_stats": {"info": {
                 "current_layer": layer, "total_layer": 50}}}, None)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         got = (c._ch["phase"], sent(log))
         await close(c)
         return got

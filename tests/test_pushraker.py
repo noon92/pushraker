@@ -491,7 +491,7 @@ async def test_order_and_priority():
     await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + 0.02)
     await server.handlers["job_state:state_changed"](
         JobEvent.RESUMED, {}, ps("printing"))
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     titles = [e["title"] for e in log]
     check("paused arrives before resumed",
           titles[:2] == ["⏸️ U1 print paused", "▶️ U1 print resumed"], titles)
@@ -502,7 +502,7 @@ async def test_order_and_priority():
     c._spawn(c._send_unchecked("progress_25", "⏳ U1 25%", "Benchy"))
     await asyncio.sleep(0.05)
     c._spawn(c._send_unchecked("error", "⚠️ U1 Error: fault", "Benchy\ncode"))
-    await asyncio.sleep(1.0)
+    await parts.pause(1.0)
     sent = [e["title"] for e in log if e["ok"]]
     check("fault goes ahead of a retrying status notification",
           sent[:2] == ["⚠️ U1 Error: fault", "⏳ U1 25%"], sent)
@@ -518,11 +518,11 @@ async def test_failing_destination_holds_nothing():
                                             ("webhook", hook, False)]})
     for n in (1, 2, 3):
         c._spawn(c._send_unchecked("macro_default", f"#{n}", "x"))
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     sent = [e["title"] for e in log if e["channel"] == "ntfy" and e["ok"]]
     check("ntfy sends #1, #2, #3 at once while the webhook still retries #1",
           sent == ["#1", "#2", "#3"], sent)
-    await asyncio.sleep(1.2)
+    await parts.pause(1.2)
 
 
 async def test_expiry_and_independence():
@@ -539,11 +539,11 @@ async def test_expiry_and_independence():
     t0 = time.monotonic()
     c._spawn(c._send_unchecked("progress_25", "⏳ U1 25%", "Benchy"))
     c._spawn(c._send_unchecked("complete", "✅ U1 complete", "Benchy"))
-    await asyncio.sleep(0.15)
+    await parts.pause(0.15)
     mails = [e for e in log if e["channel"] == "email"]
     check("email isn't held up by a failing push service",
           len(mails) == 1 and mails[0]["t"] - t0 < 0.15)
-    await asyncio.sleep(1.9)
+    await parts.pause(1.9)
     tries = [e for e in log if e["channel"] == "ntfy"
              and e["title"].endswith("25%")]
     check("an expired status notification stops retrying",
@@ -574,7 +574,7 @@ async def test_history():
     c._parity = no_parity       # (texts of its own, not the template's)
     await c._send("complete", "✅ U1 Print complete", "Benchy",
                   snapshot=snapshot_file(), snapshot_ready=True)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     got = await c._ep_history(WebRequest("GET", {}))
     e = got["entries"][0] if got["entries"] else {}
     sends = {s["type"]: s for s in e.get("sends", [])}
@@ -601,7 +601,7 @@ async def test_history():
         check("...only its own pictures", True)
     for i in range(12):
         await c._send("complete", f"n{i}", "x")
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     got = await c._ep_history(WebRequest("GET", {}))
     ids = [x["id"] for x in got["entries"]]
     check("the newest 9 kept, newest first", len(ids) == 9
@@ -655,7 +655,7 @@ async def test_history():
           c0 == {"own": 2, "system": 1} and c1 == ["started", "complete"]
           and not mix.entries() and w0 == (0, 3), (c0, c1, w0))
     await c._send("complete", "not kept", "x")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("...and none stored", not c.history.entries())
     for bad_args in ({"keep": 501}, {"keep": "ten"}, {"keep": -1},
                      {"keep": 30, "mb": 201}, {"keep": 30, "mb": 0}):
@@ -677,7 +677,7 @@ async def test_history():
     await c._ep_history(WebRequest("POST", {"action": "keep", "keep": 27,
                                             "mb": 5}))
     await c._send("complete", "kept", "x")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     got = await c._ep_history(WebRequest("GET", {}))
     check("every printer's together (Pushraker › General)",
           got["totals"]["count"] >= 1 and got["totals"]["size"] >= got["size"],
@@ -709,7 +709,7 @@ async def test_history():
           == {"kind": "gcode"} and pn.hist_source({}) is None)
     await c._send("complete", "Spaghetti", "Box Riser",
                   event={"source": "Obico", "webhook": True})
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     got = await c._ep_history(WebRequest("GET", {}))
     check("...kept with the notification",
           got["entries"] and got["entries"][0].get("source")
@@ -764,7 +764,7 @@ async def test_history():
     sysn = c.history.start("pushraker_error", "pushraker_error", "x", "t",
                            "b", [])
     c.history.finish(sysn)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     left = [e["rid"] for e in c.history.entries()]
     check("Enable notification history off: the printer's own deleted and "
           "none kept, the system notifications still kept",
@@ -785,7 +785,7 @@ async def test_diagnostics_ready():
         "size": 48 * 1048576,
         "url": "http://10.0.0.5/server/files/logs/pushraker-diagnostics-P-"
                "2026-12-21-1500.zip"})
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     got = [(e["title"], e["body"]) for e in log if e["ok"]]
     check("Diagnostics ready: sent, with the file, its size, its link and "
           "how long it's kept", ok and len(got) == 1
@@ -818,11 +818,11 @@ async def test_hardware_found():
             else found
         await c._hardware_check(["toolhead"])
         await c._hardware_check(["toolhead"])
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         check("a printer seen the first time: only remembered (onboarding "
               "asked about it)", not log, log)
         await c._hardware_check(["toolhead", "happy_hare"])
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         got = [(e["title"], e["body"]) for e in log if e["ok"]]
         check("hardware newly seen whose plugin isn't on: one notification, "
               "its plugin named", len(got) == 1
@@ -830,16 +830,16 @@ async def test_hardware_found():
               and "Happy Hare plugin supports" in got[0][1], got)
         log.clear()
         await c._hardware_check(["toolhead", "happy_hare"])
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         check("...not again while it stays", not log, log)
         await c._hardware_check([])
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         check("...objects not read: nothing said, nothing forgotten",
               not log and reg.hardware_new("printer", ["happy_hare"]) == [], log)
         found[0]["installed"] = True
         await c._hardware_check(["toolhead"])
         await c._hardware_check(["toolhead", "happy_hare"])
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         check("...gone and back with its plugin on: nothing to say",
               not log, log)
         # Removed from this printer on purpose: its hardware coming back
@@ -848,7 +848,7 @@ async def test_hardware_found():
         reg.hardware_decline("printer", "happy_hare", True)
         await c._hardware_check(["toolhead"])
         await c._hardware_check(["toolhead", "happy_hare"])
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         check("a plugin removed on purpose: its hardware coming back stays "
               "quiet", not log, log)
         reg.hardware_decline("printer", "happy_hare", False)
@@ -860,7 +860,7 @@ async def test_hardware_found():
             else found
         await c._hardware_check(["toolhead"])
         await c._hardware_check(["toolhead", "happy_hare"])
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         got = [e["body"] for e in log if e["ok"]]
         check("two found together: one notification, both named",
               len(got) == 1 and "Happy Hare and AFC plugins support"
@@ -884,7 +884,7 @@ async def test_pushraker_update():
     info = {"latest": "99.0.0", "date": "2026-12-20", "security": False}
     sent = await c.pushraker_update(info)
     again = await c.pushraker_update(info)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     got = [(e["title"], e["body"]) for e in log if e["ok"]]
     check("a newer Pushraker: one notification with its version and date, "
           "not again for the same version", sent and not again
@@ -893,7 +893,7 @@ async def test_pushraker_update():
     log.clear()
     sent = await c.pushraker_update(
         {"latest": "99.0.1", "date": "", "security": True})
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     got = [e for e in log if e["ok"]]
     check("a security update: high priority, and says so",
           sent and prios and prios[-1] == "high" and got
@@ -981,7 +981,7 @@ async def test_reconnected():
     await c._on_reconnected(5 * 60)
     c._lost_announced = True                # (its Connection lost went)
     await c._on_reconnected(42 * 60)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     titles = [e["title"] for e in log if e["ok"]]
     check("unreachable 5 min (under 10): nothing; 42 min: sent once",
           len(titles) == 1 and "reachable again" in titles[0], titles)
@@ -989,7 +989,7 @@ async def test_reconnected():
     # no Connection restored either
     log.clear()
     await c._on_reconnected(42 * 60)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("Connection lost not sent: no Connection restored", not log,
           [e["title"] for e in log])
 
@@ -1003,7 +1003,7 @@ async def test_reconnected():
     c.reconnected_priority = "default"
     await c._on_connection_lost()
     await c._on_connection_lost()           # (still the one timer)
-    await asyncio.sleep(0.7)
+    await parts.pause(0.7)
     titles = [e["title"] for e in log if e["ok"]]
     check("Connection lost: sent once after the minutes",
           titles == ["🔗 U1 unreachable"], titles)
@@ -1012,12 +1012,12 @@ async def test_reconnected():
     check("...one priority step above the row's (default: high)",
           prios == ["high"], prios)
     await c._on_reconnected(60)             # (it answers again: that was told)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     log.clear()
     await c._on_connection_lost()
     await asyncio.sleep(0.05)
     await c._on_reconnected(0.1)            # back before the minutes
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("back before the minutes: neither lost nor restored", not log,
           [e["title"] for e in log])
     c._at_priority = real
@@ -1026,11 +1026,11 @@ async def test_reconnected():
     c._lost_sent_at = time.monotonic()
     c._lost_announced = False
     await c._on_connection_lost()
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("lost again within the hour: not sent again", not log,
           [e["title"] for e in log])
     await c._on_reconnected(42 * 60)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("...nor its Connection restored", not log,
           [e["title"] for e in log])
     c._lost_sent_at = None
@@ -1039,9 +1039,9 @@ async def test_reconnected():
     log.clear()
     await c.close()
     await c._on_connection_lost()
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     await c._on_reconnected(42 * 60)
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("closed: no Connection lost, nothing at all", not log,
           [e["title"] for e in log])
 
@@ -1058,7 +1058,7 @@ async def test_send_errors():
                           "pushraker_error": [("ntfy", ntfy, False),
                                               ("email", mail, True)]})
     await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     tries = [e for e in log if e["channel"] == "ntfy"]
     check("a wrong password or token (401): one attempt, not retried",
           len(tries) == 1, f"{len(tries)} attempts")
@@ -1081,14 +1081,14 @@ async def test_send_errors():
     log.clear()
     for _ in range(2):
         await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("the same error within the hour: not reported again",
           not [e for e in log if e["channel"] == "email"])
     for k in pn._ERRORS_SEEN:
         pn._ERRORS_SEEN[k][0] -= pn.ERROR_EVERY + 1
     log.clear()
     await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     errs = [e for e in log if e["channel"] == "email"]
     check("...after the hour: reported again, with how many times",
           len(errs) == 1 and "3 times since the last report" in
@@ -1135,7 +1135,7 @@ async def test_send_errors():
         logging.exception("[pushraker] crashed")
     logging.error("[pushraker] already reported", extra=pn.REPORTED)
     logging.getLogger("someone.else").error("not ours")
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     import html as _html
     bodies = [_html.unescape(re.sub(r"<[^>]+>", " ", e["body"]))
               for e in log if e["channel"] == "email"]
@@ -1171,7 +1171,7 @@ async def test_send_errors():
         (c.store, c._refresh, c._run_test, pn.cfgmod.validate,
          pn.cfgmod.dest_lookups) = saved
     logging.error("[pushraker] after the test")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     bodies = [_html.unescape(re.sub(r"<[^>]+>", " ", e["body"]))
               for e in log if e["channel"] == "email"]
     check("Send Test: a failure isn't a pushraker error; the next error "
@@ -1182,7 +1182,7 @@ async def test_send_errors():
     pn._ERRORS_SEEN.clear()     # (more than the 5 an hour were sent above)
     for v in ("p", "q"):
         logging.error("[pushraker] the same line: %s", v)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("...the same log line again within the hour: reported once",
           len([e for e in log if e["channel"] == "email"]) == 1)
     check("...on the printer the row isn't offered (it can't be cut off "
@@ -1204,7 +1204,7 @@ async def test_rate_limit():
     for _ in range(3):
         await c._send("error", "⚠️ U1 Error: x", "code")
     await c._send("warning", "⚠️ U1 Warning: y", "code")
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     titles = [e["title"] for e in log if e["ok"]]
     errs = lambda: sum(t.startswith("⚠️ U1 Error") for t in titles)
     check("a notification limited to one every 5 minutes: sent once, "
@@ -1224,7 +1224,7 @@ async def test_rate_limit():
     check("...a dropped one's own picture is deleted", not left_behind)
     c._last_sent["error"] -= 301
     await c._send("error", "⚠️ U1 Error: x", "code")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     titles = [e["title"] for e in log if e["ok"]]
     check("...and sent again once the 5 minutes are up", errs() == 2,
           titles)
@@ -1257,7 +1257,7 @@ async def test_fault_dedup():
     await server.handlers["job_state:state_changed"](
         JobEvent.PAUSED, {}, STATE["print_stats"])
     await server.handlers["snapmaker:exception_notification"](ex)
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     errors = [e for e in log if "Error" in e["title"]]
     check("a fault that paused the print is reported once",
           len(errors) == 1, [e["title"] for e in log])
@@ -1281,20 +1281,20 @@ async def test_fault_once_and_power_loss():
     await server.handlers["snapmaker:exception_notification"](
         {"level": 3, "id": 522, "index": 0, "code": 17,
          "message": "mcu: Power loss triggered"})
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("a U1 power loss isn't sent as an error", log == [],
           [e["title"] for e in log])
     for i in range(4):
         await server.handlers["snapmaker:exception_notification"](
             {"level": 2, "id": 523, "index": i, "code": 3,
              "message": "Nozzle heating failed"})
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("the same fault on four indexes is sent once", len(log) == 1,
           [e["title"] for e in log])
     await server.handlers["snapmaker:exception_notification"](
         {"level": 2, "id": 523, "index": 5, "code": 3,
          "message": "Another message"})
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("a different message is its own fault", len(log) == 2,
           [e["title"] for e in log])
     import importlib.util
@@ -1307,7 +1307,7 @@ async def test_fault_once_and_power_loss():
         {"level": 2, "id": 525, "index": 0, "code": 1,
          "message": "[multiACE] MMU 2 comms lost (Head 3) - check "
                     "USB/power, then RESUME"})
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("a multiACE fault in plain words",
           len(log) == 3 and "Lost the connection to ACE 2 (toolhead 3)"
           in log[-1]["body"], log[-1]["body"])
@@ -1492,7 +1492,7 @@ async def test_discord_status_card():
                     "{% set send = false %}{% endif %}cooled")
     counted = json.dumps(c._sent, sort_keys=True, default=str)
     was_sent = await c._send("custom_door", "x", "y", key="custom_door")
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("{% set send = false %}: the notification isn't sent",
           len(Payloads.posted) == before, Payloads.posted[before:])
     check("...nor counted as sent (pushraker.<it>.count, fired, last)",
@@ -1508,7 +1508,7 @@ async def test_discord_status_card():
         pn.Destination("ntfy", ntfy, False)])
     log.clear()
     await c._send("custom_door", "x", "y", key="custom_door")
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     emb = Payloads.posted[-1]["embeds"][0]
     plain = [e["body"] for e in log if e["channel"] == "ntfy"]
     check("event.card: yes in the version with the card (Discord), no for "
@@ -1611,7 +1611,7 @@ async def test_email_threads():
                          "filament_change", "calibration",
                          "pushraker_update")})
     await start_job(server)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     await c._send_unchecked("complete", "✅ U1 complete", "Benchy\nPrint time: 10m")
     # Bed cooled, an hour after the print ended
     c._job_active = False
@@ -1654,10 +1654,10 @@ async def test_email_threads():
     else:
         check("four more emails sent", False, len(more))
     if len(msgs) == 3:
-        parts = [p.get_content_type() for p in msgs[1].walk()]
+        pieces = [p.get_content_type() for p in msgs[1].walk()]
         check("HTML with a plain-text version and the image inline",
-              "text/html" in parts and "text/plain" in parts
-              and any(p.get("Content-ID") for p in msgs[1].walk()), parts)
+              "text/html" in pieces and "text/plain" in pieces
+              and any(p.get("Content-ID") for p in msgs[1].walk()), pieces)
 
 
 async def test_filament_measured():
@@ -1696,7 +1696,7 @@ async def test_filament_measured():
     spool(10, 400.0)
     spool(20, 160.0)
     await start_job(server)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("no alert at start when every spool has enough",
           not [e for e in log if e["ok"]], [e["title"] for e in log])
     # Half way through the file: T0 used 25 g, T1 nothing yet
@@ -1848,7 +1848,7 @@ async def test_filament_alerts():
           (titles, log and log[0]["body"]))
     log.clear()
     await c._poll_spools("Benchy.gcode", track)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("...and not again while it stays the same", log == [])
 
     # Running low: whichever of 10% / 50 g comes first; once per spool
@@ -1871,14 +1871,14 @@ async def test_filament_alerts():
     log.clear()
     spool(30, 80.0)
     await c._poll_spools("Benchy.gcode", track)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("...once: not again as it goes lower", log == [])
     # Moonraker restarted: the memory is read back from disk
     c._low_sent = None
     check("the low spool is remembered on disk",
           "30" in c._low_load(), c._low_load())
     await c._poll_spools("Benchy.gcode", track)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("...so it isn't reported again after a restart", log == [])
     spool(30, 900.0)
     await c._poll_spools("Benchy.gcode", track)
@@ -1903,22 +1903,22 @@ async def test_filament_alerts():
                 STATE["print_task_config"], ch, 100 + ch, SPOOLS[100 + ch],
                 10.0, 200.0, {ch: 200.0}))
         await c._short_alert("Benchy.gcode", issues)
-        await asyncio.sleep(0.4)
-        parts = [e for e in log if "filament problems" in e["title"]]
+        await parts.pause(0.4)
+        pieces = [e for e in log if "filament problems" in e["title"]]
         check("split into numbered parts that each fit",
-              len(parts) > 1 and all(f"({n}/{len(parts)})" in e["title"]
-                                     for n, e in enumerate(parts, 1))
-              and all(len(e["body"]) <= 360 for e in parts),
-              [(e["title"], len(e["body"])) for e in parts])
+              len(pieces) > 1 and all(f"({n}/{len(pieces)})" in e["title"]
+                                     for n, e in enumerate(pieces, 1))
+              and all(len(e["body"]) <= 360 for e in pieces),
+              [(e["title"], len(e["body"])) for e in pieces])
         check("...every toolhead once, none split across parts",
-              sorted(th for e in parts for th in
+              sorted(th for e in pieces for th in
                      ["Toolhead %d" % (i + 1) for i in range(4)
                       if f"\nToolhead {i + 1} (" in "\n" + e["body"]
                       and ": not enough" in e["body"]])
               == ["Toolhead 1", "Toolhead 2", "Toolhead 3", "Toolhead 4"]
               and all(e["body"].count(": not enough filament") == 1
-                      for e in parts),
-              [e["body"] for e in parts])
+                      for e in pieces),
+              [e["body"] for e in pieces])
     finally:
         pn.BODY_LIMITS.clear()
         pn.BODY_LIMITS.update(limits)
@@ -1950,7 +1950,7 @@ async def test_faults_over_a_job():
     await events(JobEvent.RESUMED, {}, STATE["print_stats"])
     # ...nor a cancel from the print hook
     await server.remote["pushraker"](event="cancelled")
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     titles = [e["title"].split(" ", 1)[1] for e in log]
     check("a resumed fault doesn't colour a later pause or cancel",
           titles == ["U1 Error: paused", "U1 print resumed",
@@ -1964,12 +1964,12 @@ async def test_faults_over_a_job():
     await events(JobEvent.PAUSED, {}, STATE["print_stats"])
     STATE["print_stats"] = ps("printing", exception=ex)
     await events(JobEvent.RESUMED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     c._faults_sent.clear()
     await server.handlers["snapmaker:exception_notification"](ex)
     STATE["print_stats"] = ps("paused", exception=ex)
     await events(JobEvent.PAUSED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     titles = [e["title"].split(" ", 1)[1] for e in log]
     check("the fault happening again is reported again",
           titles[-1] == "U1 Error: paused", titles)
@@ -1982,7 +1982,7 @@ async def test_faults_over_a_job():
     c._faults_sent.clear()
     await events(JobEvent.PAUSED, {}, STATE["print_stats"])
     await server.remote["pushraker"](event="cancelled")
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     titles = [e["title"].split(" ", 1)[1] for e in log]
     check("cancel after a reported fault-pause: no second error",
           titles == ["U1 Error: paused", "U1 print cancelled"]
@@ -1994,7 +1994,7 @@ async def test_faults_over_a_job():
     STATE["print_stats"] = ps("printing", print_duration=0)
     await server.handlers["server:klippy_ready"]()
     await events(JobEvent.STARTED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("a fresh job 2 % into a small file is 'started'",
           c._thread_recovered is False if hasattr(c, "_thread_recovered")
           else not [e for e in log if "power loss" in e["title"]])
@@ -2021,7 +2021,7 @@ async def test_spool_switch():
         "filament_vendor": ["X", "X"], "filament_type": ["PLA", "PLA"],
         "filament_sub_type": ["", ""], "filament_color_rgba": ["FF0000FF"] * 2}
     await start_job(server)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     # Runout: the printer pauses, moves T0 to toolhead 2, resumes
     STATE["print_stats"]["state"] = "paused"
     c._status["print_stats"]["state"] = "paused"
@@ -2044,7 +2044,7 @@ async def test_spool_switch():
     await c._on_status_update(
         {"print_task_config": {"extruder_map_table": [1, 0],
                                "filament_vendor": ["X", "Y"]}}, 0)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("another vendor isn't a refill the printer would do",
           not log, [e["title"] for e in log])
 
@@ -2075,14 +2075,14 @@ async def test_spool_switch():
             "filament_sub_type": ["", ""],
             "filament_color_rgba": ["FF0000FF"] * 2}
         await start_job(server)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         ex = {"id": 523, "index": 0, "code": 0,
               "message": "e0_filament runout", "level": 2}
         STATE["print_stats"] = ps("paused", exception=ex)
         c._status["print_stats"]["state"] = "paused"
         await server.handlers["job_state:state_changed"](
             JobEvent.PAUSED, {}, STATE["print_stats"])
-        await asyncio.sleep(0.6)
+        await parts.pause(0.6)
         if refill:
             await c._on_status_update(
                 {"print_task_config": {"extruder_map_table": [1, 0]}}, 0)
@@ -2113,12 +2113,12 @@ async def test_spool_switch():
             "filament_sub_type": ["", ""],
             "filament_color_rgba": ["FF0000FF"] * 2}
         await start_job(server)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         STATE["print_stats"] = ps("paused", exception=ex)
         c._status["print_stats"]["state"] = "paused"
         await server.handlers["job_state:state_changed"](
             JobEvent.PAUSED, {}, STATE["print_stats"])
-        await asyncio.sleep(0.6)
+        await parts.pause(0.6)
         await c._on_status_update(
             {"print_task_config": {"extruder_map_table": [1, 0]}}, 0)
         await told(log, 1, 2.2)
@@ -2201,19 +2201,19 @@ async def test_bmcu_errors():
         c._status["AFC"] = now
         await c._on_status_update({"AFC": now}, 0)
     await says("lane1 BMCU not connected (/dev/serial/by-id/x)")
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("the error already there at start: not notified", log == [], log)
     met = ("lane3 BMCU feed for lane3 met resistance after 1210mm before "
            "reaching the toolhead sensor, check the filament path between "
            "the BMCU and the toolhead")
     await says(met)
-    await asyncio.sleep(2.4)
+    await parts.pause(2.4)
     check("a new one: Error, naming the lane, in plain words",
           len(log) == 1 and "Error: AFC" in log[0]["title"]
           and "lane3: the filament met resistance before it reached the "
           "toolhead" in log[0]["body"], log)
     await says(met, current_load=None)
-    await asyncio.sleep(2.4)
+    await parts.pause(2.4)
     check("...the same error again (something else changed): once",
           len(log) == 1)
     # The U1 raises the same error on its screen: one notification, in
@@ -2223,7 +2223,7 @@ async def test_bmcu_errors():
     await says(full)
     await server.handlers["snapmaker:exception_notification"](
         {"level": 2, "id": 522, "index": 0, "code": 0, "message": full})
-    await asyncio.sleep(2.6)
+    await parts.pause(2.6)
     check("an MMU error the U1 also raises: sent once",
           len(log) == 2, [e["body"] for e in log])
     check("...in plain words", "Unload lane4 first." in log[-1]["body"],
@@ -2288,21 +2288,21 @@ async def test_mmu_errors_out_of_print():
                        "stuck in hub", "type": "error"}, "error_state": True}
     c._status["AFC"] = bad
     await c._on_status_update({"AFC": bad}, 0)
-    await asyncio.sleep(2.4)
+    await parts.pause(2.4)
     check("an AFC failure outside a print: Error, in plain words",
           len(log) == 1 and "The hub isn't clearing" in log[0]["body"], log)
     typo = {"message": {"message": "Cannot eject lane while printer is "
                         "printing", "type": "error"}, "error_state": True}
     c._status["AFC"] = typo
     await c._on_status_update({"AFC": typo}, 0)
-    await asyncio.sleep(2.4)
+    await parts.pause(2.4)
     check("...an AFC answer to a command typed wrong: not sent",
           len(log) == 1, [e["body"] for e in log])
     server.handlers["server:gcode_response"](
         "!! MMU issue: Gate 3 is empty!\nNo alternatives gates available")
     server.handlers["server:gcode_response"](
         "!! MMU issue: Gate 3 is empty!\nNo alternatives gates available")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("a Happy Hare problem outside a print: Error once",
           len(log) == 2 and log[-1]["body"].startswith(
               "Gate 3 is empty! No alternatives"), [e["body"] for e in log])
@@ -2324,7 +2324,7 @@ async def test_ace():
                               ("ready", "PETG", BROWN),
                               ("ready", "PLA", BROWN)])
     await start_job(server)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("found the ace object", c._ace_on)
     check("head mode: the other slots of the head's ACE with the same "
           "material and colour, in slot order",
@@ -2366,7 +2366,7 @@ async def test_ace():
           in body and "Then: ACE 1 slot 3 (Generic PLA)" in body, body)
     check("...with a spool picture", log and log[0].get("attach"))
     await c._on_status_update({"ace": {"aces": STATE["ace"]["aces"]}}, 0)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("...once per slot", len(log) == 1, len(log))
 
     # Then the runout: held until Quad Replenish reloads the head
@@ -2379,7 +2379,7 @@ async def test_ace():
     c._status["print_stats"]["state"] = "paused"
     await server.handlers["job_state:state_changed"](
         JobEvent.PAUSED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("the runout is held", not log, [e["title"] for e in log])
     STATE["ace"]["head_source"]["3"]["slot"] = 1
     await c._on_status_update(
@@ -2423,7 +2423,7 @@ async def test_ace():
     STATE["print_stats"] = ps("paused", exception=ex)
     await server.handlers["job_state:state_changed"](
         JobEvent.PAUSED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("held...", not log)
     await told(log, 1, 1.5)
     titles = [e["title"].split(" ", 2)[2] for e in log]
@@ -2496,7 +2496,7 @@ async def test_file_pauses():
         f.write(text)
     offsets = {k: text.index(k) for k in (";PAUSE_PRINT", "PAUSE ;", "M600")}
     await start_job(server, "Magnets.gcode")
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("three pauses found, merged marker+M117+M601 as one",
           [(p["layer"], p["message"], p["kind"]) for p in c._job_pauses]
           == [(12, "Insert magnet now", ""), (40, "swap to the red spool", ""),
@@ -2539,7 +2539,7 @@ async def test_file_pauses():
     STATE["print_stats"] = ps("paused", "Magnets.gcode")
     await server.handlers["job_state:state_changed"](
         JobEvent.PAUSED, {}, STATE["print_stats"])
-    await asyncio.sleep(3.6)
+    await parts.pause(3.6)
     check("the file's pause: Print paused, its template setting priority max",
           len(log) == 1 and prios == [("paused", "max")], prios)
     check("the file's pause is told apart from a person's",
@@ -2551,7 +2551,7 @@ async def test_file_pauses():
     STATE["virtual_sdcard"]["file_position"] = offsets["M600"] - 5000
     await server.handlers["job_state:state_changed"](
         JobEvent.PAUSED, {}, STATE["print_stats"])
-    await asyncio.sleep(3.6)
+    await parts.pause(3.6)
     check("a pause elsewhere is the normal paused notification, at the "
           "row's priority",
           [e["title"] for e in log] == ["⏸️ U1 print paused"]
@@ -2560,7 +2560,7 @@ async def test_file_pauses():
     STATE["virtual_sdcard"]["file_position"] = offsets["M600"] + 5
     await server.handlers["job_state:state_changed"](
         JobEvent.PAUSED, {}, STATE["print_stats"])
-    await asyncio.sleep(3.6)
+    await parts.pause(3.6)
     check("M600: a filament change pause",
           log and "Pause 3 of 3 at layer 55 for a filament change, as planned "
           "in the print job." in log[0]["body"], log and log[0]["body"])
@@ -2568,7 +2568,7 @@ async def test_file_pauses():
         JobEvent.COMPLETE, {}, ps("complete", "Magnets.gcode"))
     log.clear()
     await start_job(server)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("a file without pauses: nothing added",
           log and "Print job contains" not in log[0]["body"] and not c._job_pauses)
     await server.handlers["job_state:state_changed"](
@@ -2584,7 +2584,7 @@ async def test_hook_mid_print():
     recheck, pn.HOOK_RECHECK = pn.HOOK_RECHECK, (0.2, 0.2)
     try:
         await start_job(server)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         await c._on_remote("complete")
 
         async def reads_on():
@@ -2597,27 +2597,27 @@ async def test_hook_mid_print():
         await reads_on()
         check("the print job reads on after the hook: its end is still "
               "to be reported", not c._job_done_sent and c._job_active)
-        await asyncio.sleep(3.6)
+        await parts.pause(3.6)
         await server.handlers["job_state:state_changed"](
             JobEvent.COMPLETE, {}, ps("complete"))
-        await asyncio.sleep(3.6)
+        await parts.pause(3.6)
         check("...and is, when it comes",
               len([e for e in log if "complete" in e["title"]]) == 2,
               [e["title"] for e in log])
         log.clear()
         await start_job(server)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         await c._on_remote("complete")
         # A long PRINT_END (an unload): the position jumped once, before
         # the first look, then stays while the macro runs
         await c._on_status_update(
             {"virtual_sdcard": {"file_position": 900000}}, 0.)
-        await asyncio.sleep(0.8)
+        await parts.pause(0.8)
         check("a real end (the file stays where it is, even after a jump "
               "before the first look): reported once", c._job_done_sent)
         await server.handlers["job_state:state_changed"](
             JobEvent.COMPLETE, {}, ps("complete"))
-        await asyncio.sleep(3.6)
+        await parts.pause(3.6)
         await c._on_remote("complete")
         check("...by the hook", len([e for e in log if "complete"
                                      in e["title"]]) == 1,
@@ -2625,12 +2625,12 @@ async def test_hook_mid_print():
         # CANCEL_PRINT runs PRINT_END, with macros of any version
         log.clear()
         await start_job(server)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         await c._on_remote("cancelled")
         await c._on_remote("complete")
         await server.handlers["job_state:state_changed"](
             JobEvent.CANCELLED, {}, ps("cancelled"))
-        await asyncio.sleep(3.6)
+        await parts.pause(3.6)
         check("both hooks in one end: Print cancelled only (off here), no "
               "Print complete", not [e for e in log if "complete"
                                      in e["title"]], log)
@@ -2650,7 +2650,7 @@ async def test_pause_reason():
         STATE["print_stats"] = ps("paused")
         await server.handlers["job_state:state_changed"](
             JobEvent.PAUSED, {}, STATE["print_stats"])
-        await asyncio.sleep(3.6)
+        await parts.pause(3.6)
         STATE["print_stats"] = ps("printing")
         await server.handlers["job_state:state_changed"](
             JobEvent.RESUMED, {}, STATE["print_stats"])
@@ -2661,7 +2661,7 @@ async def test_pause_reason():
     STATE["AFC"] = {"message": {"message": "", "type": ""},
                     "error_state": False}
     await start_job(server)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     c._runout_sensors = [SENSOR]
 
     async def sensor(detected):
@@ -2810,14 +2810,14 @@ async def test_upcoming_pause():
     with open(os.path.join(GCODES, "Magnets.gcode"), "w") as f:
         f.write("".join(body))
     await start_job(server, "Magnets.gcode")
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
 
     async def at(layer):
         STATE["print_stats"] = ps("printing", "Magnets.gcode", info={
             "total_layer": 59, "current_layer": layer})
         await c._on_status_update({"print_stats": {"info": {
             "total_layer": 59, "current_layer": layer}}}, 0.)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
     await at(1)
     check("a pause sooner than 3 layers: sent at layer 1, with the real count",
           [(e["title"], e["body"]) for e in log] == [
@@ -2847,7 +2847,7 @@ async def test_upcoming_pause():
     log.clear()
     c._on_gcode_response("// Cannot pause while in an excluded region")
     c._on_gcode_response("// Cannot pause while in an excluded region")
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("a planned pause the printer skipped (inside an excluded "
           "object): said once, in plain words",
           [e["title"] for e in log] == ["⚠️ U1 planned pause skipped"]
@@ -2856,7 +2856,7 @@ async def test_upcoming_pause():
           [(e["title"], e["body"]) for e in log])
     await server.handlers["job_state:state_changed"](
         JobEvent.COMPLETE, {}, ps("complete", "Magnets.gcode"))
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     log.clear()
     # Moonraker restarted at layer 10: the pause at 12 was already had
     STATE["print_stats"] = ps("printing", "Magnets.gcode", info={
@@ -2865,7 +2865,7 @@ async def test_upcoming_pause():
     server2, c = make({"upcoming_pause_layers": "3"},
                       {"upcoming_pause": [("ntfy", ntfy, False)]})
     await server2.handlers["server:klippy_ready"]()
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("joined part-way: the file's pauses read", len(c._job_pauses) == 3,
           c._job_pauses)
     await at(10)
@@ -2904,7 +2904,7 @@ async def test_prep_time():
         log.clear()
         await server.handlers["job_state:state_changed"](
             JobEvent.STARTED, {}, STATE["print_stats"])
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
 
     # prep_minutes (U1 5.0, Hi 8), rounded to the minute
     for profile, minutes in ((_ext("snapmaker_u1").SnapmakerU1([]), 5),
@@ -2933,7 +2933,7 @@ async def test_prep_time():
               live["prep"])
         await server.handlers["job_state:state_changed"](
             JobEvent.COMPLETE, {}, ps("complete", "Prep.gcode"))
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
     # The U1 with bed levelling and flow calibration on two toolheads
     # chosen: 5.0 + (6.5 + 2 x 3.9) x 1.1 = 20.73, rounded: 21
     c._status["print_task_config"] = {
@@ -2953,7 +2953,7 @@ async def test_prep_time():
     # still allows for what is known)
     await server.handlers["job_state:state_changed"](
         JobEvent.COMPLETE, {}, ps("complete", "Prep.gcode"))
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     c._status["print_task_config"]["shaper_calibrate"] = True
     u1x = _ext("snapmaker_u1").SnapmakerU1([])
     u1x.preprint_calibrations = dict(u1x.preprint_calibrations,
@@ -2966,7 +2966,7 @@ async def test_prep_time():
           (log[-1:], c._job_live()["time"]))
     await server.handlers["job_state:state_changed"](
         JobEvent.COMPLETE, {}, ps("complete", "Prep.gcode"))
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     c._status["print_task_config"] = {}
     # A printer that can't tell which calibrations a job chose (the
     # Bambu Lab A1): the ETA allows for its usual start, but no claim
@@ -3827,7 +3827,7 @@ async def test_file_mode():
     # A watcher at the short interval now (the component's own may be
     # partway through a 20 s wait)
     fast_watch = asyncio.ensure_future(c._watch_settings())
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("a hand edit to pushraker.conf is applied", c.name == "Edited",
           c.name)
     # A hand edit seen first by the page is applied too, not just shown
@@ -3859,7 +3859,7 @@ async def test_file_mode():
     logging.getLogger().addHandler(catch)
     with open(conf_path, "w") as f:
         f.write(text.replace(was_line, "report_interval: 3", 1))
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     view = await server.endpoints["/server/pushraker/config"](
         WebRequest("GET"))
     pb = view["meta"]["stored_problem"]
@@ -3878,7 +3878,7 @@ async def test_file_mode():
     logging.getLogger().removeHandler(catch)
     with open(conf_path, "w") as f:
         f.write(text)
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     view = await server.endpoints["/server/pushraker/config"](
         WebRequest("GET"))
     check("...put right in the file: nothing more to say",
@@ -3889,7 +3889,7 @@ async def test_file_mode():
     # (the destination's section is the file's last)
     with open(conf_path, "a") as f:
         f.write("server: ftp://nope\n")
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     view = await server.endpoints["/server/pushraker/config"](
         WebRequest("GET"))
     marked = [d for d in view["destinations"] if d.get("problem")]
@@ -3902,7 +3902,7 @@ async def test_file_mode():
                       if d.get("problem")), marked)
     with open(conf_path, "w") as f:
         f.write(text)
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     status = await server.endpoints["/server/pushraker/status"](
         WebRequest("GET"))
     check("status endpoint", status["enabled"] and "started" in status["rows"]
@@ -4659,7 +4659,7 @@ async def test_old_moonraker():
     STATE["print_stats"] = ps("printing")
     STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
     await server.handlers["job_state:started"]({}, STATE["print_stats"])
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("job_state:started sends Started",
           [e["title"] for e in log if e["ok"]][:1]
           and "started" in log[0]["title"], [e["title"] for e in log])
@@ -4667,7 +4667,7 @@ async def test_old_moonraker():
     await server.handlers["server:status_update"](
         {"virtual_sdcard": {"file_position": 7000, "progress": 0.6},
          "some_other_object": {"x": 1}})
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("server:status_update reaches the component",
           c._status["virtual_sdcard"].get("file_position") == 7000
           and "some_other_object" not in c._status)
@@ -4687,7 +4687,7 @@ async def test_old_moonraker():
                             "first_layer_stop": False, "is_active": True},
          "webhooks": {"state": "ready", "state_message": "Printer is ready"},
          "box": {"state": "disconnect", "T1": {"material_type": ["-1"]}}})
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("fields and objects nobody here asked for: kept out of the way",
           c._status["print_stats"].get("state") == "printing"
           and c._status["virtual_sdcard"].get("file_position") == 7100
@@ -4696,7 +4696,7 @@ async def test_old_moonraker():
     n = len(log)
     done = ps("complete")
     await server.handlers["job_state:complete"](STATE["print_stats"], done)
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     check("job_state:complete sends Complete", len(log) > n,
           [e["title"] for e in log])
     check("Klipper state read from server.klippy_connection",
@@ -4804,7 +4804,7 @@ async def test_layers_turned_on_late():
         await server.handlers["server:klippy_ready"]()
         await server.handlers["job_state:state_changed"](
             JobEvent.STARTED, {}, STATE["print_stats"])
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         rows, c.rows = c.rows, {}
         c._by_object = by_object
         c._objects = lambda: ["a", "b"]
@@ -4814,7 +4814,7 @@ async def test_layers_turned_on_late():
                 "print_stats": {"info": {"total_layer": 84,
                                          "current_layer": n}},
                 "exclude_object": {"current_object": cur}}, 0.)
-            await asyncio.sleep(.1)
+            await parts.pause(.1)
         for n in (1, 2, 3, 4):
             await layer(n)
         c.rows = rows
@@ -4859,7 +4859,7 @@ async def test_creality_layers():
     async def vsd(**kw):
         await server.handlers.get("server:status_update", c._on_status_update)(
             {"virtual_sdcard": dict({"file_position": 1500}, **kw)}, 0.)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
     await vsd(layer=1)
     check("layer 1 starts: First layer started sent",
           len(logs["layer_started"]) == 1 and not logs["first_layer"],
@@ -5122,7 +5122,7 @@ async def test_lookup_keeps_saves():
             secret="123456:abcdefghijklmnopqrstuvwxyzABCDEFGHI")]})
         st.telegram_find_chat = slow_found
         retry = asyncio.ensure_future(c._retry_lookups())
-        await asyncio.sleep(0.15)
+        await parts.pause(0.15)
         st.telegram_find_chat = no_chat
         await c._save({"name": "Renamed", "countdown": 7})
         await retry
@@ -5264,7 +5264,7 @@ async def test_discovered_cameras():
                                                      settle_time="0.1")))
         STATE["print_stats"] = ps("standby")
         await server.handlers["server:klippy_ready"]()
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         view = await server.endpoints["/server/pushraker/config"](
             WebRequest("GET"))
         cams = view["meta"]["cameras"]
@@ -5307,7 +5307,7 @@ async def test_notification_files():
                                                      settle_time="0.1")))
         STATE["print_stats"] = ps("standby")
         await server.handlers["server:klippy_ready"]()
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         ep = server.endpoints["/server/pushraker/backup"]
 
         async def call(how, **kw):
@@ -5517,7 +5517,7 @@ async def test_notification_files():
         keep_s, keep_r = c.settings, c.rows
         c.store.changed = lambda: False
         await start_job(server)
-        await asyncio.sleep(0.1)
+        await parts.pause(0.1)
         c.settings = dict(c.settings, custom=[made])
         c.rows = {rid: ("render", [pn.Destination("ntfy", ntfy, False)])}
         c._job_slicer = {"filament_type": "PLA;PETG",
@@ -5526,7 +5526,7 @@ async def test_notification_files():
             c._custom_sent.pop(made["name"], None)   # past the 10 s gap
             c._custom_fire("layer", {"layer": layer,
                                      "previous_layer": layer - 1})
-            await asyncio.sleep(0.15)
+            await parts.pause(0.15)
         check("a user's example: sent at layer 35 only, once per print job",
               len(log) == 1 and "layer 35" in log[0]["title"],
               [e["title"] for e in log])
@@ -5537,7 +5537,7 @@ async def test_notification_files():
         c.settings = dict(c.settings, custom=[made2])
         c._custom_sent.pop(made["name"], None)
         c._custom_fire("layer", {"layer": 35, "previous_layer": 34})
-        await asyncio.sleep(0.15)
+        await parts.pause(0.15)
         check("...a filament in the project but not printed doesn't count",
               not log, [e["title"] for e in log])
         c.settings, c.rows = keep_s, keep_r
@@ -5754,7 +5754,7 @@ async def test_unusable_webcams():
                                                      settle_time="0.1")))
         STATE["print_stats"] = ps("standby")
         await server.handlers["server:klippy_ready"]()
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         view = await server.endpoints["/server/pushraker/config"](
             WebRequest("GET"))
         cams = view["meta"]["cameras"]
@@ -5795,7 +5795,7 @@ async def test_web_pages():
                                                      settle_time="0.1")))
         STATE["print_stats"] = ps("standby")
         await server.handlers["server:klippy_ready"]()
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         view = await server.endpoints["/server/pushraker/config"](
             WebRequest("GET"))
         check("found at Klippy ready, given to the page",
@@ -6021,7 +6021,7 @@ async def test_camera_error_line():
     c.snapshot_url = "printer:camera"
     c._fetch_snapshot = pn.PushNotifications._fetch_snapshot.__get__(c)
     await c._send_unchecked("paused", "⏸️ Hi paused", "Benchy.gcode")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     want = ("Benchy.gcode\n\nError sending camera image: the printer is "
             "making its timelapse video (about 10 minutes after a print)")
     push = [e for e in log if e["channel"] == "ntfy"]
@@ -6044,7 +6044,7 @@ async def test_camera_error_line():
     c._thumbnail = lambda *_a: thumb
     await c._send_unchecked("paused", "⏸️ Hi paused", "Benchy.gcode",
                             filename="Benchy.gcode")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     push = [e for e in log if e["channel"] == "ntfy"]
     check("camera failed, the job has a render: that one is attached, the "
           "text says why", push and push[-1]["attach"]
@@ -6058,7 +6058,7 @@ async def test_camera_error_line():
     # No camera chosen: nothing asked for, no line
     c.snapshot_url = None
     await c._send_unchecked("paused", "⏸️ Hi paused", "Benchy.gcode")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("no camera chosen: no error line",
           log and all("Error sending camera image" not in e["body"]
                       for e in log), [e["body"] for e in log])
@@ -6068,7 +6068,7 @@ async def test_camera_error_line():
     c.printer.snapshot = lambda name, ctx: (b"\xff\xd8\xff\xe0" + b"\0" * 64,
                                             "")
     await c._send_unchecked("paused", "⏸️ Hi paused", "Benchy.gcode")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("a picture taken: no error line, the picture attached",
           log and all("Error sending" not in e["body"] and e["attach"]
                       for e in log), [(e["body"], e["attach"]) for e in log])
@@ -6080,7 +6080,7 @@ async def test_camera_error_line():
     c.printer.snapshot = lambda name, ctx: (Frame(jpeg, time.time() - 74.4),
                                             "")
     await c._send_unchecked("paused", "⏸️ Hi paused", "Benchy.gcode")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     push = [e for e in log if e["channel"] == "ntfy"]
     email = [e for e in log if e["channel"] == "email"]
     check("an old picture: attached, its age after a blank line",
@@ -6094,7 +6094,7 @@ async def test_camera_error_line():
     c.printer.snapshot = lambda name, ctx: (Frame(jpeg, time.time() - 250),
                                             "")
     await c._send_unchecked("paused", "⏸️ Hi paused", "Benchy.gcode")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     push = [e for e in log if e["channel"] == "ntfy"]
     check("...minutes from 2 minutes on, the printer profile's reason",
           push and push[-1]["body"] == "Benchy.gcode\n\nCamera image from "
@@ -6104,7 +6104,7 @@ async def test_camera_error_line():
     c.printer.snapshot = lambda name, ctx: (Frame(jpeg, time.time() - 30),
                                             "")
     await c._send_unchecked("paused", "⏸️ Hi paused", "Benchy.gcode")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("...under a minute old: no line",
           log and all("Camera image from" not in e["body"] and e["attach"]
                       for e in log), [e["body"] for e in log])
@@ -6300,7 +6300,7 @@ async def test_status_report():
             {"print_stats": {"print_duration": duration, "info": info},
              "virtual_sdcard": {"file_position": position,
                                 "progress": position / 10000}}, 0)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
     await at(10, 100)
     await at(1500, 2000, 60)
     titles = lambda: [e["title"].split(" ", 2)[2] for e in log]
@@ -6317,18 +6317,18 @@ async def test_status_report():
     c._status["print_stats"]["state"] = "paused"
     await server.handlers["job_state:state_changed"](
         JobEvent.PAUSED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     c._status["print_stats"]["state"] = "paused"
     for _ in range(3):
         await c._on_status_update({"print_stats": {"print_duration": 1900}}, 0)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("paused: the clock stops, no report",
           titles() == ["print paused"], titles())
     STATE["print_stats"] = ps("printing", print_duration=1900)
     c._status["print_stats"]["state"] = "printing"
     await server.handlers["job_state:state_changed"](
         JobEvent.RESUMED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     log.clear()
     await at(3500, 6000, 200)
     check("the second report an interval of print time after the first",
@@ -6443,7 +6443,7 @@ async def test_calibration():
     await msm(3, 258)
     await msm(3, 256)
     await msm(0)                   # back to idle
-    await asyncio.sleep(0.8)
+    await parts.pause(0.8)
     check("a touchscreen calibration ending in idle is reported, by name",
           titles() == ["📐 U1 Bed levelling complete"], titles())
     log.clear()
@@ -6455,7 +6455,7 @@ async def test_calibration():
     await msm(0)
     await msm(6)                   # a firmware upgrade: neither
     await msm(0)
-    await asyncio.sleep(0.8)
+    await parts.pause(0.8)
     check("a newer calibration by name, an unknown one still reported, "
           "loads and upgrades not", titles() == [
               "📐 U1 Motor vibration calibration complete",
@@ -6467,7 +6467,7 @@ async def test_calibration():
     STATE["machine_state_manager"] = {"main_state": 14, "action_code": 896}
     await server.handlers["server:klippy_ready"]()
     await msm(0)
-    await asyncio.sleep(0.8)
+    await parts.pause(0.8)
     check("a calibration still running when Klipper says ready again: "
           "its end is told", titles() == [
               "📐 U1 Motor vibration calibration complete"], titles())
@@ -6476,7 +6476,7 @@ async def test_calibration():
     STATE["machine_state_manager"] = {"main_state": 0, "action_code": 0}
     await server.handlers["server:klippy_ready"]()
     await msm(0)
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("a calibration ended by a restart: not called complete",
           len(titles()) == 1, titles())
     STATE.pop("machine_state_manager", None)
@@ -6486,12 +6486,12 @@ async def test_calibration():
     await msm(2, 192)              # brush toolhead 1
     await msm(2, 201)              # cooling
     await msm(2, 0)                # the screen waits for a tap
-    await asyncio.sleep(0.8)
+    await parts.pause(0.8)
     await msm(2, 196)              # probing
-    await asyncio.sleep(0.1)
+    await parts.pause(0.1)
     await msm(2, 0)                # a short gap between machine steps
     await msm(2, 197)
-    await asyncio.sleep(0.8)
+    await parts.pause(0.8)
     check("manual clean and a held idle are user intervention; short gaps "
           "aren't", titles() == ["👋 U1 user intervention needed"] * 2
           and "Brush the nozzle of Toolhead 1" in log[0]["body"]
@@ -6503,19 +6503,19 @@ async def test_calibration():
     await msm(2, 201)
     await c._on_status_update({"idle_timeout": {"state": "Printing"}}, 0)
     await msm(2, 0)                # park, pick, heat: Klipper busy
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     check("idle action while Klipper is busy: nothing", log == [], titles())
     await c._on_status_update({"idle_timeout": {"state": "Ready"}}, 0)
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("...not yet once Klipper went idle", log == [], titles())
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("...then user intervention after the hold from when it went idle",
           titles() == ["👋 U1 user intervention needed"], titles())
     log.clear()
     await msm(2, 200)              # auto clean: a step, no hold
     await msm(5, 384)              # queued: straight into input shaper
     await msm(0)
-    await asyncio.sleep(0.8)
+    await parts.pause(0.8)
     check("a queued calibration completes the previous one",
           titles() == ["📐 U1 XYZ offset calibration complete",
                        "📐 U1 Input shaper calibration complete"]
@@ -6524,12 +6524,12 @@ async def test_calibration():
     log.clear()
     await msm(5, 384)
     await msm(9)                   # ends somewhere other than idle
-    await asyncio.sleep(0.8)
+    await parts.pause(0.8)
     check("one that doesn't end in idle isn't reported", log == [])
     await msm(0)
     await msm(4, 320)
     await msm(7)                   # ABNORMAL
-    await asyncio.sleep(0.8)
+    await parts.pause(0.8)
     check("one that ends abnormal is reported as failed",
           titles() == ["📐 U1 Flow calibration failed"], titles())
     log.clear()
@@ -6537,9 +6537,9 @@ async def test_calibration():
     await start_job(server)        # the start routine's bed mesh
     await msm(3, 257)
     await msm(3, 0)
-    await asyncio.sleep(0.8)
+    await parts.pause(0.8)
     await msm(1)                   # back to printing
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("nothing during a print job", log == [], titles())
 
 
@@ -6554,7 +6554,7 @@ async def test_gotify():
     await start_job(server, "my_part_v2.gcode")
     await server.handlers["job_state:state_changed"](
         JobEvent.PAUSED, {}, ps("paused", "my_part_v2.gcode"))
-    await asyncio.sleep(3.6)
+    await parts.pause(3.6)
     g = [e for e in log if e["channel"] == "gotify"]
     n = [e for e in log if e["channel"] == "ntfy"]
     check("Gotify gets no attachment while ntfy does",
@@ -6625,7 +6625,7 @@ async def test_send_gap():
                               "progress_25": [("ntfy", ntfy, False)]})
         c._spawn(c._send_unchecked("started", "▶️ U1 started", "x"))
         c._spawn(c._send_unchecked("progress_25", "⏳ U1 25%", "x"))
-        await asyncio.sleep(1.2)
+        await parts.pause(1.2)
         t = [e["t"] for e in log]
         check("second send waits for the gap, order kept",
               [e["title"] for e in log] == ["▶️ U1 started", "⏳ U1 25%"]
@@ -6648,7 +6648,7 @@ async def test_macro_notify():
     h("notify Print ejection failed || Plate occupied || HIGH")
     h("notify  || no title")
     h("notify Only a title")
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     got = [(e["channel"], e["title"], e["body"]) for e in log]
     check("title, message (with || inside), optional priority",
           got == [("default", "📣 U1 Print ejection complete",
@@ -6661,7 +6661,7 @@ async def test_macro_notify():
     log.clear()
     h('notify Lines || one\\ntwo{% set priority = "high" %}')
     h('notify T\\nU || {% if 1 > 2 %}no{% else %}yes{% endif %}')
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     got = [(e["channel"], e["title"], e["body"]) for e in log]
     check("a console message is never run as a template: {% set %} and "
           "{% if %} are sent as written; \\n breaks the message (a space "
@@ -6742,7 +6742,7 @@ async def test_incoming_webhooks():
                                  "title": "{{ machine.name }} odd",
                                  "message": "{% for x in range(3) %}x"
                                             "{% endfor %}"}))
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("a webhook's title and message: plain text, not a template",
           log and "{{ machine.name }} odd" in log[-1]["title"]
           and "{% for x" in log[-1]["body"], log[-1:] if log else log)
@@ -6752,7 +6752,7 @@ async def test_incoming_webhooks():
                                       "title": "Possible spaghetti",
                                       "message": "Box Riser, layer 352",
                                       "priority": "high"}))
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     got = [(e["channel"], e["title"], e["body"]) for e in log]
     check("sent as an external notification; event.source is its name, "
           "event.webhook yes",
@@ -6815,7 +6815,7 @@ async def test_incoming_webhooks():
     c._send = capture2
     await ep(WebRequest("POST", {"key": hook["key"], "title": "Spaghetti",
                                  "image": b64}))
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     c._send = real_send
     check("a base64 picture: saved as a JPEG, attached, then deleted",
           len(shots) == 2 and shots[1] == b"\xff\xd8"
@@ -6826,7 +6826,7 @@ async def test_incoming_webhooks():
     seen.clear()
     c._send = capture
     server.handlers["server:gcode_response"]("notify Bed ready || 60 °C")
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("from G-code: event.source gcode, event.webhook no",
           [e["title"] for e in log] == ["📣 U1 Bed ready"]
           and seen[-1]["source"] == "gcode" and seen[-1]["webhook"] is False,
@@ -6837,7 +6837,7 @@ async def test_incoming_webhooks():
     server.handlers["server:gcode_response"](
         "notify_custom pushraker.nobody")
     await ep(WebRequest("POST", {"key": hook["key"], "title": "Still"}))
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("Allow from G-code and macros off: G-code ignored (custom calls "
           "too); incoming webhooks still work",
           [e["title"] for e in log] == ["📣 U1 Still"], log)
@@ -6860,7 +6860,7 @@ async def test_incoming_webhooks():
                                       "notification": "nobody"}))
     server.handlers["server:gcode_response"](
         "notify_custom pushraker.nobody")
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     got = sorted((e["title"], e["body"]) for e in log)
     check("a custom notification by name (any case), with values and "
           "event.source; an unknown name (webhook or G-code): the external "
@@ -6882,7 +6882,7 @@ async def test_incoming_webhooks():
             codes.append(200)
         except server.error as e:
             codes.append(429 if "a minute" in str(e) else 0)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check(f"at most {pn.HOOK_RATE} a minute from one webhook, the rest "
           "refused", codes == [200] * pn.HOOK_RATE + [429, 429], codes)
     # Deleted: its URL stops working at once
@@ -7098,7 +7098,7 @@ async def test_chamber():
     await upd(c, db={"temperature": 41})
     await upd(c, layer=1, db={"temperature": 42})
     await came(lambda: len(log) > 1)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("waiting, then reached when the first layer starts within 5 °C",
           out(log) == [("🌡️ U1 waiting for chamber temperature",
                         "Benchy\nChamber 30 °C, target 45 °C.\nPrinter waiting…"),
@@ -7113,7 +7113,7 @@ async def test_chamber():
                                          "fault_reason": "PTC element over-temp"})
     await upd(c, layer=3, dragonbreath={"connected": False})
     await came(lambda: len(log) > 1)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("a fault while printing (once), and losing DragonBreath",
           out(log) == [("⚠️ U1 chamber heater fault",
                         "Benchy\nDragonBreath heater fault: PTC element "
@@ -7145,7 +7145,7 @@ async def test_chamber():
                                                             "over-temp"})
     await idle(dragonbreath={"connected": False})
     await came(lambda: len(log) > 1)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("not printing: a fault (once), and losing it while it heats; "
           "not losing it while it's off",
           out(log) == [("⚠️ U1 chamber heater fault",
@@ -7162,7 +7162,7 @@ async def test_chamber():
     nc_mod.CHAMBER_STALL_TIME = 0.1
     await upd(c, db={"temperature": 33, "target": 45})
     await came(lambda: log)
-    await asyncio.sleep(0.1)
+    await parts.pause(0.1)
     await upd(c, db={"temperature": 33.5})
     await came(lambda: len(log) > 1)
     await upd(c, db={"temperature": 33.6})
@@ -7170,7 +7170,7 @@ async def test_chamber():
     await upd(c, dragonbreath={"fault": True, "fault_reason": "chamber over-temp"})
     await upd(c, layer=1, db={"temperature": 34})
     await came(lambda: len(log) > 3)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     nc_mod.CHAMBER_STALL_TIME = 600.
     bodies = [b for _t, b in out(log)]
     check("not heating (once), a fault while waiting, then timed out",
@@ -7203,7 +7203,7 @@ async def test_chamber():
         await upd(c, machine_state_manager={"action_code": 0})
         await upd(c, layer=1)
         await came(lambda: len(log) > 1)
-        await asyncio.sleep(0.4)
+        await parts.pause(0.4)
         check(f"Snapmaker's chamber wait ending at {final} °C",
               [t for t, _b in out(log)] == [
                   "🌡️ U1 waiting for chamber temperature", title], out(log))
@@ -7218,7 +7218,7 @@ async def test_chamber():
               cav={"temperature": 31})
     await upd(c, machine_state_manager={"action_code": 0})
     await upd(c, layer=1)
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("a chamber wait over in seconds sends nothing", log == [],
           out(log))
 
@@ -7229,7 +7229,7 @@ async def test_chamber():
         "machine_state_manager": {"main_state": 1, "action_code": 0}})
     await upd(c, cav={"temperature": 31})
     await upd(c, layer=1, cav={"temperature": 32})
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("no chamber target: no chamber notifications", log == [], out(log))
 
 
@@ -7326,7 +7326,7 @@ async def test_console():
                                        ("webhook", hook, False)]})
     CONSOLE.clear()
     await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("sent where it went; each failed attempt, same causes joined; "
           "then the final failure", CONSOLE == [
               '!! Failed to send notification "✅ U1 complete" to email, '
@@ -7351,7 +7351,7 @@ async def test_console():
                                         True)]})
     CONSOLE.clear()
     ok = await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("a crashed delivery counts as failed and is reported (the "
           "notification went out: another destination has it)",
           ok is True and c._sent["complete"]["failed"] and CONSOLE == [
@@ -7368,7 +7368,7 @@ async def test_console():
             ("email", FakeService(log3, "email"), True)]})
         CONSOLE.clear()
         await c._send_unchecked("complete", "✅ U1 complete", "Benchy")
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         check(f"console: {mode}: " + ("only the failed sends"
                                       if want else "no lines at all"),
               CONSOLE == want, CONSOLE)
@@ -7410,7 +7410,7 @@ async def test_hh_changes():
                           "filament_change": [("ntfy", ntfy, False)]})
     await server.handlers["server:klippy_ready"]()
     await start_job(server)
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("Happy Hare reports filament changes: the row is offered",
           "mmu_change" not in c.printer.rows_unavailable,
           c.printer.rows_unavailable)
@@ -7428,7 +7428,7 @@ async def test_hh_changes():
     await mmu(filament="Unknown")
     await mmu(filament="Loaded", action="Purging")
     await mmu(next_tool=-1, num_toolchanges=2, operation="")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     got = [(e["title"], e["body"]) for e in log]
     check("started, then complete; no loaded / unloaded during the job",
           len(got) == 2
@@ -7444,7 +7444,7 @@ async def test_hh_changes():
     await mmu(next_tool=3, operation="toolchange")
     await mmu(next_tool=-1, num_toolchanges=3, operation="pause",
               print_state="pause_locked")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("a filament change that ends in an MMU pause: started only",
           [e["title"] for e in log] == ["🔀 U1 filament change T2 → T3"],
           [e["title"] for e in log])
@@ -7459,7 +7459,7 @@ async def test_hh_changes():
     await mmu(filament="Unloaded")
     await mmu(gate=1, filament="Unknown")
     await mmu(filament="Loaded")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     got = [(e["title"], e["body"]) for e in log]
     check("outside a print job: unloaded (the slot it came from), then "
           "loaded (the new slot, its spool)",
@@ -7488,7 +7488,7 @@ async def test_afc():
                                "color": "#0000FF", "spool_id": 0,
                                "weight": 0}
     await server.handlers["server:klippy_ready"]()
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("found the AFC lanes; its rows are available on a generic "
           "printer", c._afc_lanes == ["AFC_lane lane1", "AFC_lane lane2"]
           and not {"filament_change", "spool_switch"}
@@ -7499,7 +7499,7 @@ async def test_afc():
 
     async def afc(**kw):
         await c._on_status_update({"AFC": kw}, 0)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
     await afc(current_load="lane1")
     check("loaded outside a print job: the lane, its tool and filament",
           [(e["title"], e["body"]) for e in log]
@@ -7518,7 +7518,7 @@ async def test_afc():
     c.filament_change_events = {"loaded", "unloaded"}
 
     await start_job(server)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     log.clear()
     await afc(current_load="lane1")
     check("filament changes during a print job aren't reported", log == [])
@@ -7526,7 +7526,7 @@ async def test_afc():
     # lane1 runs out, lane2 is its backup: AFC marks lane2 Infinite Runout
     await c._on_status_update(
         {"AFC_lane lane2": {"status": "Infinite Runout"}}, 0)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("backup lane taking over: Switched to backup spool",
           [(e["title"], e["body"]) for e in log]
           == [("🔄 U1 switched to backup spool",
@@ -7535,7 +7535,7 @@ async def test_afc():
     log.clear()
     await c._on_status_update(
         {"AFC_lane lane2": {"status": "Infinite Runout"}}, 0)
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("...once", log == [])
 
     for t in list(c._tasks):
@@ -7555,7 +7555,7 @@ async def test_filament_change():
         "filament_vendor": ["Elegoo", "NONE", "Elegoo", "Elegoo"],
         "filament_type": ["PLA", "NONE", "PETG", "PLA"]}
     await server.handlers["server:klippy_ready"]()
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("nothing at start (the state is only seeded)", log == [])
 
     async def exist(*e):
@@ -7565,7 +7565,7 @@ async def test_filament_change():
     await c._on_status_update({"print_task_config": {
         "filament_vendor": ["Elegoo", "Sunlu", "Elegoo", "Elegoo"],
         "filament_type": ["PLA", "TPU", "PETG", "PLA"]}}, 0)
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("loaded, named once the printer knows the filament",
           [(e["title"], e["body"]) for e in log]
           == [("🧵 U1 filament loaded", "Toolhead 2: Sunlu TPU")],
@@ -7576,10 +7576,10 @@ async def test_filament_change():
     log.clear()
     await exist(True, True, False, True)
     await exist(True, True, True, True)      # flicker while feeding
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("a change that doesn't hold isn't reported", log == [])
     await exist(True, True, False, True)
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("unloaded, named by what it had",
           [(e["title"], e["body"]) for e in log]
           == [("🧵 U1 filament unloaded", "Toolhead 3: Elegoo PETG")],
@@ -7588,14 +7588,14 @@ async def test_filament_change():
     c.filament_change_events = {"loaded"}
     await exist(True, True, True, True)
     await exist(True, False, True, True)
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("only the ticked events are sent",
           [e["title"] for e in log] == ["🧵 U1 filament loaded"],
           [e["title"] for e in log])
     log.clear()
     await start_job(server)
     await exist(True, True, True, True)
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("nothing during a print job", log == [])
 
     # The U1 unloading or loading from the screen: filament_exist stays
@@ -7622,13 +7622,13 @@ async def test_filament_change():
         "extruder2": {"channel_state": "load_finish"},
         "extruder3": {"channel_state": "load_finish"}}
     await server.handlers["server:klippy_ready"]()
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("feeders: subscribed, nothing at start",
           "filament_feed left" in c._feeds and log == [], c._feeds)
     for st in ("unload_homing", "unload_finish"):
         await c._on_status_update(
             {"filament_feed left": feed("load_finish", st)}, 0)
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("unloaded from the screen: sent when it finishes",
           [(e["title"], e["body"]) for e in log]
           == [("🧵 U1 filament unloaded", "Toolhead 2: Sunlu TPU")],
@@ -7637,7 +7637,7 @@ async def test_filament_change():
     for st in ("load_homing", "load_finish"):
         await c._on_status_update(
             {"filament_feed left": feed("load_finish", st)}, 0)
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("loaded from the screen",
           [e["title"] for e in log] == ["🧵 U1 filament loaded"],
           [e["title"] for e in log])
@@ -7650,7 +7650,7 @@ async def test_filament_change():
     for st in ("unload_homing", "unload_doing", "unload_finish"):
         await c._on_status_update(
             {"filament_feed left": feed("load_finish", st)}, 0)
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     await c._on_status_update({"print_task_config": {
         "filament_vendor": ["Elegoo", "NONE", "Elegoo", "Elegoo"],
         "filament_type": ["PLA", "NONE", "PETG", "PLA"]}}, 0)
@@ -7667,14 +7667,14 @@ async def test_filament_change():
                                                       True]}}, 0)
         await c._on_status_update(
             {"filament_feed left": feed("load_finish", st)}, 0)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
     check("into and out of the feeder: neither loaded nor unloaded",
           log == [], [(e["title"], e["body"]) for e in log])
     for st in ("load_picking", "load_feeding", "load_flushing",
                "load_finish"):
         await c._on_status_update(
             {"filament_feed left": feed("load_finish", st)}, 0)
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("loaded into the extruder: once, not by the last one's name "
           "(nothing known about it: an unknown spool)",
           [(e["title"], e["body"]) for e in log]
@@ -7693,7 +7693,7 @@ async def test_filament_change():
     await c._on_status_update(
         {"print_task_config": {"filament_exist": [True, False, True,
                                                   True]}}, 0)
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     check("unloaded and pulled straight out (no unload_finish): sent once",
           [(e["title"], e["body"]) for e in log]
           == [("🧵 U1 filament unloaded", "Toolhead 2: Sunlu TPU")],
@@ -7706,7 +7706,7 @@ async def test_filament_change():
                                                       True]}}, 0)
         await c._on_status_update(
             {"filament_feed left": feed("load_finish", st)}, 0)
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     log.clear()
     # Pulled out by hand: the sensor and the feeder both see it, once sent
     await c._on_status_update(
@@ -7714,7 +7714,7 @@ async def test_filament_change():
                                                   True]}}, 0)
     await c._on_status_update(
         {"filament_feed left": feed("load_finish", "unload_finish")}, 0)
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     check("the sensor and the feeder: one notification",
           [e["title"] for e in log] == ["🧵 U1 filament unloaded"],
           [e["title"] for e in log])
@@ -7756,7 +7756,7 @@ async def test_low_at_job_start():
     STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
     await server.handlers["job_state:state_changed"](
         JobEvent.STARTED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     low = [e for e in log if "running low" in e["title"]]
     short = [e for e in log if "not enough" in e["title"]]
     check("a spool reported before is reported again at print job start",
@@ -7771,7 +7771,7 @@ async def test_low_at_job_start():
     track = {0: dict(sid=30, reported=0), 1: dict(sid=40, reported=2)}
     spool(30, 33.0)
     await c._poll_spools("Benchy.gcode", track)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("...and not again during that print job",
           not [e for e in log if "running low" in e["title"]],
           [e["title"] for e in log])
@@ -7820,7 +7820,7 @@ async def test_dryer():
     await upd(chamber_a=ch(drying=True, rem=5, temp=55, hum=24))
     await upd(chamber_a=ch(drying=True, rem=1, temp=55, hum=20))
     await upd(chamber_a=ch(temp=54, hum=20))
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     done = sent("done drying")
     check("a timed dry that ran out: Drying done, once, with the reading",
           len(done) == 1 and done[0]["title"] ==
@@ -7834,7 +7834,7 @@ async def test_dryer():
     await upd(chamber_a=ch(drying=True, rem=60, temp=55, hum=25))
     await upd(chamber_a=ch(paused=True, rem=60, temp=50, hum=25))
     await upd(chamber_a=ch(drying=True, rem=59, temp=55, hum=25))
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("stopped with time left, or paused and resumed: not done",
           len(sent("done drying")) == 1,
           [e["title"] for e in sent("done drying")])
@@ -7842,7 +7842,7 @@ async def test_dryer():
                            faults=["over_temperature"], codes=["E004"]))
     await upd(chamber_a=ch(drying=True, rem=57, temp=93, hum=12,
                            faults=["over_temperature"], codes=["E004"]))
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     f = sent("fault")
     check("a new fault: Dryer faults, once, with the dryer's code",
           len(f) == 1 and f[0]["title"] == "⚠️ U1 VDS fault"
@@ -7851,7 +7851,7 @@ async def test_dryer():
     await upd(chamber_a=ch(drying=True, rem=56, temp=60, hum=12))
     await upd(chamber_a=ch(drying=True, rem=55, temp=93, hum=12,
                            faults=["over_temperature"], codes=["E004"]))
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("...again after it cleared and came back", len(sent("fault")) == 2)
     # Humidity: limit 40 %, again only after 5 points below
     await upd(chamber_a=ch(temp=30, hum=20),
@@ -7859,7 +7859,7 @@ async def test_dryer():
     await upd(chamber_b=ch(temp=24, hum=48))
     await upd(chamber_b=ch(temp=24, hum=37))
     await upd(chamber_b=ch(temp=24, hum=42))
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     h = sent("humidity")
     check("humidity at or over the limit: once per rise",
           len(h) == 1 and h[0]["title"] == "💧 U1 VDS chamber B humidity 46 %"
@@ -7867,10 +7867,10 @@ async def test_dryer():
           [(e["title"], e["body"]) for e in h])
     await upd(chamber_b=ch(temp=24, hum=34))
     await upd(chamber_b=ch(drying=True, rem=200, temp=50, hum=60))
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("...not while drying", len(sent("humidity")) == 1)
     await upd(chamber_b=ch(temp=24, hum=41))
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("...again after it fell 5 points below", len(sent("humidity")) == 2)
     # The connection: after LOST_WAIT, and back
     real_wait = dr.LOST_WAIT
@@ -7878,11 +7878,11 @@ async def test_dryer():
     try:
         await upd(connected=False)
         await upd(connected=True)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         check("a short drop (back within the wait): nothing",
               not sent("responding"), [e["title"] for e in log])
         await upd(comm_fault=True)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         lost = sent("not responding")
         check("no answer for the wait: Dryer not responding, with why",
               len(lost) == 1 and lost[0]["title"] == "🔌 U1 VDS not responding"
@@ -7890,7 +7890,7 @@ async def test_dryer():
               "No answer for 0 s: it reports a communication fault.",
               [(e["title"], e["body"]) for e in lost])
         await upd(comm_fault=False)
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         back = sent("responding again")
         check("...and when it answers again",
               len(back) == 1 and back[0]["title"] ==
@@ -7934,7 +7934,7 @@ async def test_dryer():
         for k, v in kw.items():
             c._status.setdefault(k, {}).update(v)
         await c._on_status_update(kw, 0.)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
     await box(mmu={"drying": [{"temp": 60., "time": 720.}],
                    "drying_state": ["active"] * 4},
               **{"heater_generic unit0_heater": {"temperature": 60.},
@@ -7985,7 +7985,7 @@ async def test_driver_hot():
     await temps(107, 108)
     await temps(104, 104)
     await temps(106, 103)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     hot = [e for e in log if "driver" in e["title"]]
     check("one alert per print job, when either driver reaches the limit",
           len(hot) == 1 and "Y driver: 106 °C (alert at 105 °C)" in hot[0]["body"]
@@ -8000,9 +8000,9 @@ async def test_driver_hot():
         await asyncio.sleep(0.05)
     STATE["print_stats"] = ps("printing")
     await events(JobEvent.RESUMED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.1)
+    await parts.pause(0.1)
     await temps(109, 100)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     hot = [e for e in log if "driver" in e["title"]]
     check("after a pause it can warn again", len(hot) == 2
           and "X driver: 109 °C (alert" in hot[1]["body"], len(hot))
@@ -8018,14 +8018,14 @@ async def test_driver_hot():
     await temps(116, 100)
     await temps(100, 100)
     await temps(110, 100)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     hot = [e for e in log if "driver" in e["title"]]
     check("outside a print job too (no file name), once while hot",
           len(hot) == 1 and "X driver: 118 °C (alert" in hot[0]["body"]
           and "Benchy" not in hot[0]["body"], [e["body"] for e in hot])
     await temps(94, 90)
     await temps(107, 90)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     hot = [e for e in log if "driver" in e["title"]]
     check("...and again after cooling 10 °C below the limit",
           len(hot) == 2, len(hot))
@@ -8043,14 +8043,14 @@ async def test_printer_on():
         server, c = make({}, rows)
         ready = server.handlers["server:klippy_ready"]
         await ready()
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         check("first Klipper ready after boot: Printer on, with the uptime",
               [(e["title"], e["body"]) for e in log]
               == [("🟢 U1 is on", "The printer booted 1 min 15 s ago.")],
               log)
         log.clear()
         await ready()
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         check("a later ready (Klipper restarted): Klipper restarted",
               [(e["title"], e["body"]) for e in log]
               == [("🔄 U1 firmware restarted", "Printer ready again.")],
@@ -8061,14 +8061,14 @@ async def test_printer_on():
         with open(c._low_path, "w") as f:
             json.dump({"boot": "boot-1"}, f)
         await server2.handlers["server:klippy_ready"]()
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         check("...not again when Moonraker restarts in the same boot",
               log == [], log)
         # A new boot: sent again, and the boot is remembered
         set_boot(40., "boot-2")
         server3, c3 = make({}, rows)
         await server3.handlers["server:klippy_ready"]()
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         saved = json.load(open(c3._low_path))
         check("...after the next boot it comes again (40 s)",
               [e["body"] for e in log] == ["The printer booted 40 s ago."]
@@ -8078,7 +8078,7 @@ async def test_printer_on():
         set_boot(5000., "boot-3")
         server4, c4 = make({}, rows)
         await server4.handlers["server:klippy_ready"]()
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         check("...nothing when Moonraker starts long after boot", log == [],
               log)
         # Row off: the boot is still remembered (no late notice when it is
@@ -8086,7 +8086,7 @@ async def test_printer_on():
         set_boot(30., "boot-4")
         server5, c5 = make({}, {})
         await server5.handlers["server:klippy_ready"]()
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         check("...row off: nothing sent, the boot remembered", log == []
               and json.load(open(c5._low_path)).get("boot") == "boot-4", log)
     finally:
@@ -8109,7 +8109,7 @@ async def test_bed_cooled():
         STATE["print_stats"] = ps("complete")
         await events(JobEvent.COMPLETE, {}, STATE["print_stats"])
         STATE["heater_bed"] = {"temperature": 52.0, "target": 0.0}
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         check("not while the bed is over 40 °C", not log, log)
         # Cools after job.* stopped describing the print (5 min after it)
         keep = pn.JOB_KEEP
@@ -8118,7 +8118,7 @@ async def test_bed_cooled():
         check("(job.* no longer has the print)",
               not c._job_on(False), c._job_on(False))
         STATE["heater_bed"] = {"temperature": 39.4, "target": 0.0}
-        await asyncio.sleep(0.4)
+        await parts.pause(0.4)
         pn.JOB_KEEP = keep
         check("sent once below 40 °C, with the file and how it ended "
               "(also after job.* has let go of the print)",
@@ -8134,24 +8134,24 @@ async def test_bed_cooled():
         await start_job(server)
         STATE["print_stats"] = ps("cancelled")
         await events(JobEvent.CANCELLED, {}, STATE["print_stats"])
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         await start_job(server)
         STATE["heater_bed"] = {"temperature": 30.0, "target": 0.0}
-        await asyncio.sleep(0.4)
+        await parts.pause(0.4)
         check("not when a new print job starts first", not log, log)
         # A bed already below the limit when the print ends: nothing
         STATE["print_stats"] = ps("cancelled")
         await events(JobEvent.CANCELLED, {}, STATE["print_stats"])
-        await asyncio.sleep(0.4)
+        await parts.pause(0.4)
         check("not when the bed was already below it", not log, log)
         # Failed
         STATE["heater_bed"] = {"temperature": 70.0, "target": 70.0}
         await start_job(server)
         STATE["print_stats"] = ps("error")
         await events(JobEvent.ERROR, {}, STATE["print_stats"])
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         STATE["heater_bed"] = {"temperature": 35.0, "target": 0.0}
-        await asyncio.sleep(0.4)
+        await parts.pause(0.4)
         check("after a failed print too",
               [e for e in log if "bed cooled" in e["title"]]
               and "after the print failed" in [
@@ -8159,7 +8159,7 @@ async def test_bed_cooled():
               [(e["title"], e["body"]) for e in log])
         # Moonraker restarted after a print ended (an update): the watch is
         # resumed from Moonraker's job history, once
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         log.clear()
         STATE["print_stats"] = ps("complete")
         c._status["print_stats"] = dict(STATE["print_stats"])
@@ -8175,12 +8175,12 @@ async def test_bed_cooled():
         server.extra_components = {"history": Hist()}
         STATE["heater_bed"] = {"temperature": 55.0, "target": 0.0}
         c._spawn(c._resume_bed_watch())
-        await asyncio.sleep(0.25)
+        await parts.pause(0.25)
         await c._resume_bed_watch()        # a second Klippy ready: no double
         check("after a restart: resumed, not sent while the bed is hot",
               c._bed_watching and not log, (c._bed_watching, log))
         STATE["heater_bed"] = {"temperature": 38.0, "target": 0.0}
-        await asyncio.sleep(0.4)
+        await parts.pause(0.4)
         cooled = [e for e in log if "bed cooled" in e["title"]]
         check("...sent once when cool, timed from the print's end",
               len(cooled) == 1
@@ -8225,11 +8225,11 @@ async def test_bed_cooled():
         server.extra_components = {"history": HistNow()}
         STATE["heater_bed"] = {"temperature": 55.0, "target": 0.0}
         c._spawn(c._resume_bed_watch())
-        await asyncio.sleep(0.25)
+        await parts.pause(0.25)
         check("after a restart, today's Moonraker: resumed too",
               c._bed_watching and not log, (c._bed_watching, log, asked))
         STATE["heater_bed"] = {"temperature": 38.0, "target": 0.0}
-        await asyncio.sleep(0.4)
+        await parts.pause(0.4)
         cooled = [e for e in log if "bed cooled" in e["title"]]
         check("...and sent once when cool",
               len(cooled) == 1
@@ -8274,7 +8274,7 @@ async def test_pushraker_values():
     STATE["heater_bed"] = {"temperature": 60.0, "target": 0.0}
     events = server.handlers["job_state:state_changed"]
     await events(JobEvent.COMPLETE, {}, STATE["print_stats"])
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     done = [e for e in log if "complete" in e["title"].lower()]
     check("Print complete says Bed cooled follows, by push",
           done and done[0]["body"].endswith(
@@ -8361,7 +8361,7 @@ async def test_print_by_object():
             await c._on_status_update(
                 {"exclude_object": {"current_object": None}}, 0)
         await came(lambda: len(log) >= sends)
-        await asyncio.sleep(0.3)       # (and nothing more)
+        await parts.pause(0.3)       # (and nothing more)
         return c, [(e["title"].split(" ", 2)[2], e["body"]) for e in log]
 
     c, sent = await run("Assembly.gcode", "each", 6)
@@ -8403,7 +8403,7 @@ async def test_print_by_object():
     c._mark_past()
     await c._on_status_update(
         {"virtual_sdcard": {"file_position": 3000}}, 0)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("an object's first layers passed while the printer couldn't "
           "be reached aren't told late", log == [],
           [e["title"] for e in log])
@@ -8505,7 +8505,7 @@ async def test_preprint():
     log.clear()
     for a in (136, 0, 2, 0, 257, 258, 256, 0):   # as logged on a U1
         await msm(a)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("not complete while a chosen one (T4's flow) is still to run",
           log == [], [e["title"] for e in log])
     await msm(323)
@@ -8518,7 +8518,7 @@ async def test_preprint():
           in log[0]["body"], [(e["title"], e["body"]) for e in log])
     log.clear()
     await c._on_status_update({"print_stats": {"info": {"current_layer": 1}}}, 0)
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("sent once", log == [], [e["title"] for e in log])
     # A chosen flow calibration that doesn't run (that toolhead already
     # calibrated): layer 1 ends the wait
@@ -8526,14 +8526,14 @@ async def test_preprint():
     STATE["print_stats"] = ps("complete")
     await server.handlers["job_state:state_changed"](
         JobEvent.COMPLETE, {}, STATE["print_stats"])
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     log.clear()
     await start_job(server)
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     log.clear()
     STATE["print_stats"]["info"] = {"current_layer": 1}
     await c._on_status_update({"print_stats": {"info": {"current_layer": 1}}}, 0)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("a skipped one: complete when layer 1 begins",
           [e["title"] for e in log] == ["📐 U1 pre-print calibrations complete"],
           [e["title"] for e in log])
@@ -8543,12 +8543,12 @@ async def test_preprint():
     STATE["print_stats"] = ps("complete")
     await server.handlers["job_state:state_changed"](
         JobEvent.COMPLETE, {}, STATE["print_stats"])
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     log.clear()
     await start_job(server)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     await c._on_status_update({"print_stats": {"info": {"current_layer": 1}}}, 0)
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("none chosen: no line and no notification",
           len(log) == 1 and "Pre-print" not in log[0]["body"],
           [(e["title"], e["body"]) for e in log])
@@ -8580,7 +8580,7 @@ async def test_preprint_generic():
           not _ext("snapmaker_u1").SnapmakerU1(["bed_mesh", "z_tilt"])
           .generic_preprint)
     await start_job(server)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("started lists nothing: what runs isn't known in advance",
           len(log) == 1 and "Pre-print" not in log[0]["body"],
           [e["body"] for e in log])
@@ -8592,13 +8592,13 @@ async def test_preprint_generic():
     c._on_gcode_response("// Making the following Z adjustments:")
     c._on_gcode_response("// Retries: 1/5 Probed points range: 0.0010 "
                          "tolerance: 0.0075")
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("nothing before the first layer", log == [],
           [e["title"] for e in log])
     STATE["print_stats"]["info"] = {"current_layer": 1}
     await c._on_status_update(
         {"print_stats": {"info": {"current_layer": 1}}}, 0)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     titles = [e["title"] for e in log]
     body = log[0]["body"] if log else ""
     check("at the first layer: complete, with what ran and how long",
@@ -8608,21 +8608,21 @@ async def test_preprint_generic():
     log.clear()
     await c._on_status_update(
         {"print_stats": {"info": {"current_layer": 2}}}, 0)
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("sent once", "📐 U1 pre-print calibrations complete"
           not in [e["title"] for e in log], [e["title"] for e in log])
     # Nothing ran: no notification
     STATE["print_stats"] = ps("complete")
     await server.handlers["job_state:state_changed"](
         JobEvent.COMPLETE, {}, STATE["print_stats"])
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     await start_job(server)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     log.clear()
     STATE["print_stats"]["info"] = {"current_layer": 1}
     await c._on_status_update(
         {"print_stats": {"info": {"current_layer": 1}}}, 0)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("nothing ran: no notification",
           "📐 U1 pre-print calibrations complete"
           not in [e["title"] for e in log], [e["title"] for e in log])
@@ -8707,7 +8707,7 @@ async def test_preprint_ahead():
         STATE["print_stats"]["info"] = {"current_layer": 1}
         await c._on_status_update(
             {"print_stats": {"info": {"current_layer": 1}}}, 0)
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         check("...the Z alignment of its homing alone: no notification",
               len(log) == 1 and c._pp_sent, [e["title"] for e in log])
 
@@ -8746,7 +8746,7 @@ async def test_preprint_ahead():
     real_read = pn.PushNotifications._start_read
 
     async def slow(self, *a):
-        await asyncio.sleep(.6)
+        await parts.pause(.6)
         return await real_read(self, *a)
     pn.PushNotifications._start_read = slow
     try:
@@ -8829,7 +8829,7 @@ async def test_preprint_ahead():
                         else "error", "state_message": said}
         Down.calls = []
         await mac.restart(Down(), c.printer)
-        await asyncio.sleep(.15)
+        await parts.pause(.15)
         check(f"...once more when a board wasn't back: {said}",
               Down.calls.count("printer.firmware_restart") == times,
               Down.calls)
@@ -8951,7 +8951,7 @@ async def test_more_notifications():
     await start_job(server)
     STATE["print_stats"] = ps("printing", print_duration=5400)
     await server.remote["pushraker"](event="complete")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("complete from the print hook", log and log[-1]["title"]
           == "✅ U1 print complete" and "Print time: 1h 30m" in log[-1]["body"],
           log and log[-1])
@@ -8961,7 +8961,7 @@ async def test_more_notifications():
     ex = {"level": 1, "id": 523, "index": 0, "code": 7,
           "message": "nozzle wipe"}
     await server.handlers["snapmaker:exception_notification"](ex)
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("a warning", log and log[-1]["title"] == "⚠️ U1 Warning",
           log and log[-1])
     # Power loss: the interrupted file from the printer's env file
@@ -9022,7 +9022,7 @@ async def test_more_notifications():
             STATE["print_stats"] = ps(state)
             c._ready_once = False
             await c._on_klippy_ready()
-            await asyncio.sleep(0.2)
+            await parts.pause(0.2)
             check(f"power loss looked for at start-up, print_stats {state}: "
                   + ("yes" if want else "no"), len(looked) == want, looked)
     finally:
@@ -9043,7 +9043,7 @@ async def test_more_notifications():
         c._job_pauses = [{"at": 1.}, {"at": 2.}]
         n = c._job_number
         await c._on_klippy_ready()
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         check("Klipper ready again during the same job: still tracked "
               "(job number and pauses kept)", c._job_number == n
               and len(c._job_pauses) == 2 and c._job_active,
@@ -9051,7 +9051,7 @@ async def test_more_notifications():
         STATE["print_stats"] = {"state": "printing",
                                 "filename": "other_job.gcode", "info": {}}
         await c._on_klippy_ready()
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         check("...another file printing: tracked as a new job",
               c._job_number == n + 1 and c._job_filename == "other_job.gcode",
               (n, c._job_number, c._job_filename))
@@ -9081,7 +9081,7 @@ async def test_more_notifications():
                                 "filename": "other_job.gcode", "info": {}}
         c._job_active, c._job_done_sent = True, True
         await c._on_klippy_ready()
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         check("...already reported (the print hook): not again",
               not [x for x in log if "complete" in x["title"].lower()], log)
     finally:
@@ -9214,13 +9214,13 @@ async def test_harness_download():
               type(c.printer) is pn.printers.Printer and c._ext_retrying)
         up["ok"] = True
         for _ in range(40):
-            await asyncio.sleep(0.1)
+            await parts.pause(0.1)
             if type(c.printer).__name__ == "SnapmakerU1":
                 break
         check("the harness arrives in the background: the U1 picked again",
               type(c.printer).__name__ == "SnapmakerU1"
               and not c._ext_retrying, type(c.printer).__name__)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         check("...and no Klipper restarted for it",
               not any("restarted" in str(x) for x in log), log)
         # An upgrade without network: this version's copy can't be had;
@@ -9312,11 +9312,11 @@ async def test_repick_waits():
                         catalog=reg.catalog)
                     await c._retry_extensions([])
                     pn.extensions.REGISTRY = reg
-                await asyncio.sleep(.3)
+                await parts.pause(.3)
                 check(f"{how} while {busy}: the printer isn't picked again",
                       not picked and c.hook_values == {"kept": 1}, picked)
                 state("complete")
-                await asyncio.sleep(.4)
+                await parts.pause(.4)
                 check("...once, quietly, when the print is over",
                       picked == [("complete", True)], picked)
         picked.clear()
@@ -9482,7 +9482,7 @@ async def test_template_variants():
         f.write(b";LAYER_CHANGE\n;Z:0.2\nG1 X1\n" * 5
                 + b"M600\n" + b"G1 X1\n" * 100)
     await start_job(server, "One.gcode")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     body = log and log[-1]["body"]
     check("started: queue line, one pause, ETA",
           body and "2 more prints in queue (total 2h 00m)" in body
@@ -9492,21 +9492,21 @@ async def test_template_variants():
         f.write(b"G1 X1\n" * 10 + b"PAUSE\n" + b"G1 X1\n" * 1000
                 + b"M600\n" + b"G1 X1\n" * 1000)
     await start_job(server, "Two.gcode")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     log.clear()
     pos = c._job_pauses[0]["offset"] + 10
     STATE["virtual_sdcard"] = {"file_position": pos}
     STATE["print_stats"] = ps("paused", "Two.gcode")
     await server.handlers["job_state:state_changed"](
         JobEvent.PAUSED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("file pause: 1 of 2", log and "Pause 1 of 2" in log[-1]["body"],
           log and log[-1])
     # Complete with the queue still holding print jobs
     log.clear()
     STATE["print_stats"] = ps("printing", "Two.gcode")
     await server.remote["pushraker"](event="complete")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("complete: what's left in the queue", log
           and "2 prints remaining in queue" in log[-1]["body"],
           log and log[-1])
@@ -9560,7 +9560,7 @@ async def test_template_variants():
     STATE["print_stats"] = ps("printing")
     ex = dict(level=2, id=523, index=0, code=12, message="heater")
     await server.handlers["snapmaker:exception_notification"](ex)
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("error: a fault", log and log[-1]["title"] == "⚠️ U1 Error: fault",
           log and log[-1])
     # Resumed after power loss
@@ -9570,7 +9570,7 @@ async def test_template_variants():
     STATE["virtual_sdcard"] = {"file_position": 6000, "progress": 0.5}
     await server.handlers["job_state:state_changed"](
         JobEvent.STARTED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("resumed after power loss", log
           and log[0]["title"] == "▶️ U1 resumed after power loss", log)
     c.printer.power_loss_env_paths = []
@@ -9722,7 +9722,7 @@ async def test_templates_sending():
     STATE["virtual_sdcard"] = {"file_position": 6000, "progress": 0.5}
     await server.handlers["job_state:state_changed"](
         JobEvent.PAUSED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     check("an edited template is what's sent: its title, its text, its "
           "blank line, no comment",
           log and log[-1]["title"] == "⏸ U1 on hold"
@@ -9731,7 +9731,7 @@ async def test_templates_sending():
     STATE["print_stats"] = ps("printing")
     await server.handlers["job_state:state_changed"](
         JobEvent.RESUMED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     body = log and log[-1]["body"]
     check("an edited template that fails: the default's text, and why",
           log and log[-1]["title"] == "▶️ U1 print resumed"
@@ -9771,7 +9771,7 @@ async def test_templates_sending():
         "notify Bed {{ printer.heater_bed.target }} {{ 9 * 9 }}"
         " || {{ job.file }} {{job.file|upper}} {{ 'x' * 99999 }}"
         " {% if job.file %}it{% endif %} {{ job.file.upper() }}")
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("values named in a G-code notification are filled in; a "
           "filter, a sum, a call or {% if %} is left as written",
           log and log[-1]["title"] == "📣 U1 Bed 60 {{ 9 * 9 }}"
@@ -9782,7 +9782,7 @@ async def test_templates_sending():
     c._on_gcode_response(
         "notify Names || {{ range }} {{ self }} {{ job }} "
         "{{ printer.configfile }} {{ job.file.upper }} {{ job.file }}")
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("...only pushraker's own values by name: not Jinja's names, a "
           "whole object or a method (left as written)",
           log and log[-1]["body"] == "{{ range }} {{ self }} {{ job }} "
@@ -9805,7 +9805,7 @@ async def test_templates_sending():
     log.clear()
     c._on_gcode_response('notify Look {% set camera = "nozzle" %}'
                          '{% set image = "snapshot" %}')
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("a camera chosen in G-code isn't: nothing is set from it",
           "http://n/snap" not in asked, asked)
     c._fetch_snapshot, c.env, c.snapshot_url = (real_sync, real_env,
@@ -9841,13 +9841,13 @@ async def test_custom_notifications():
     c.settings = dict(c.settings or pn.cfgmod.defaults("U1"), custom=cust)
     STATE["heater_bed"] = {"temperature": 30., "target": 0.}
     await c._custom_check()
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("a condition already true at the start isn't news", not log, log)
     STATE["heater_bed"]["temperature"] = 60.
     await c._custom_check()
     STATE["heater_bed"]["temperature"] = 35.
     await c._custom_check()
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("sent when it turns true, from its template",
           [(e["title"], e["body"]) for e in log]
           == [("🛏️ U1 bed_cool", "Bed 35°C")], log)
@@ -9856,14 +9856,14 @@ async def test_custom_notifications():
     await c._custom_check()
     STATE["heater_bed"]["temperature"] = 35.
     await c._custom_check()
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("not again within a minute", not log, log)
     c._custom_sent["bed_cool"] -= 120
     STATE["heater_bed"]["temperature"] = 60.
     await c._custom_check()
     STATE["heater_bed"]["temperature"] = 35.
     await c._custom_check()
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("...after that, again", len(log) == 1, log)
     log.clear()
     cust[0]["repeat"] = "job"
@@ -9872,7 +9872,7 @@ async def test_custom_notifications():
     await c._custom_check()
     STATE["heater_bed"]["temperature"] = 35.
     await c._custom_check()
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("once per print job: not twice in one", not log, log)
     c._custom_sent["bed_cool"] -= 120
     c._filament_job += 1        # what a print job ending does
@@ -9889,17 +9889,17 @@ async def test_custom_notifications():
     cust[0]["repeat"] = "change"
     c._on_gcode_response("notify_custom bed_cool")
     c._on_gcode_response("notify_custom pushraker.nobody")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("from G-code: a plain name doesn't set it off", not log, log)
     c._on_gcode_response("notify_custom pushraker.Bed_Cool")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("pushraker.<name>, whatever the condition and the case",
           [e["body"] for e in log] == ["Bed 35°C (asked)"], log)
     log.clear()
     c._custom_sent.clear()
     c._on_gcode_response("notify_custom pushraker.bed_cool Layer "
                          "{{ 3 * 4 }}\\nnext{% set priority = 'high' %}")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("...with text added at the end: put there as written (never "
           "run as a template), \\n a line break",
           [e["body"] for e in log] == [
@@ -9909,7 +9909,7 @@ async def test_custom_notifications():
     c._custom_sent.clear()
     c._on_gcode_response("notify_custom pushraker.bed_cool Bed at "
                          "{{ printer.heater_bed.temperature }}")
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("...a value named in it is filled in",
           [e["body"] for e in log] == ["Bed 35°C (asked)\nBed at 35"], log)
     sent = []
@@ -10006,14 +10006,14 @@ async def test_custom_events():
           == "poll", cust)
     await start_job(server)
     c.settings = dict(c.settings or pn.cfgmod.defaults("U1"), custom=cust)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     log.clear()
 
     async def layer(n):
         c._status["print_stats"]["info"] = {"current_layer": n}
         await c._on_status_update(
             {"print_stats": {"info": {"current_layer": n}}}, 0)
-        await asyncio.sleep(0.15)
+        await parts.pause(0.15)
 
     for n in (4, 5, 6):
         await layer(n)
@@ -10030,7 +10030,7 @@ async def test_custom_events():
     check("...not within 10 seconds of the last", not log,
           [e["title"] for e in log])
     await c._on_status_update({"toolhead": {"extruder": "extruder2"}}, 0)
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("at each tool change, empty When: always, with both toolheads",
           [e["title"] for e in log] == ["extruder>extruder2"],
           [e["title"] for e in log])
@@ -10038,7 +10038,7 @@ async def test_custom_events():
     c._status["print_stats"]["state"] = "paused"
     await c._on_status_update(
         {"exclude_object": {"excluded_objects": ["BENCHY_ID_1"]}}, 0)
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("an object excluded, even while paused",
           [e["title"] for e in log] and
           log[0]["title"].startswith("X "), [e["title"] for e in log])
@@ -10049,7 +10049,7 @@ async def test_custom_events():
     log.clear()
     await c._on_status_update({"toolhead": {"extruder": "extruder"}}, 0)
     c._status["print_stats"]["state"] = "printing"
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("...a tool change while paused isn't evaluated", not log,
           [e["title"] for e in log])
     c._status["virtual_sdcard"]["file_position"] = 1000 + 1000
@@ -10058,13 +10058,13 @@ async def test_custom_events():
     c._status["virtual_sdcard"]["file_position"] = 1000 + 1100
     await c._on_status_update({"virtual_sdcard": {"file_position": 2100}},
                               0)
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("at each 1% of progress, when true: 10% only",
           [e["title"] for e in log] == ["P10"], [e["title"] for e in log])
     log.clear()
     c._on_gcode_response("// Probe triggered at z=0.012")
     c._on_gcode_response("echo: hello")
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("at each console line, when true",
           [e["title"] for e in log]
           == ["console: // Probe triggered at z=0.012"],
@@ -10074,18 +10074,18 @@ async def test_custom_events():
     c._custom_sent["probe"] -= 20
     c._console("Probe: pushraker's own line")
     c._on_gcode_response("Probe: pushraker's own line")
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("pushraker's own console lines don't count", not log,
           [e["title"] for e in log])
     c._on_gcode_response("Probe: someone else's line")
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("...the same line from elsewhere does", len(log) == 1,
           [e["title"] for e in log])
     log.clear()
     c._ev_busy = pn.CUSTOM_EVENT_PENDING
     c._custom_sent["probe"] -= 20
     c._on_gcode_response("Probe again")
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("a flood: events past the limit are skipped", not log,
           [e["title"] for e in log])
     c._ev_busy = 0
@@ -10101,7 +10101,7 @@ async def test_custom_events():
     for obj in ("CUBE", "BENCHY", "CUBE"):
         c._status["exclude_object"]["current_object"] = obj
         c._track_objects("Benchy.gcode")
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("at each object (by object), when true: the last one, once",
           [e["title"] for e in log] == ["CUBE>BENCHY"],
           [e["title"] for e in log])
@@ -11046,7 +11046,7 @@ async def test_data():
     c.settings = dict(c.settings, templates={
         "started": {"contents": text}, "progress": {"contents": progress}})
     await start_job(server)
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     body = log[0]["body"] if log else ""
     check("Klipper values, formatted",
           "Bed 60/60°C · Cavity 31°C" in body, body)
@@ -11126,7 +11126,7 @@ async def test_data():
     await c._on_status_update({"print_stats": {"print_duration": 1800},
                                "virtual_sdcard": {"file_position": 5200,
                                                   "progress": .52}}, 0)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     body = log[0]["body"] if log else ""
     check("progress_50 uses the Progress template, with job.progress and "
           "job.time patterns",
@@ -11287,12 +11287,12 @@ async def test_data():
         "contents": "{{ job.file }}\n" + "x" * 2000}})
     # (a print of its own: a pause after the end of one isn't told)
     await start_job(server)
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     log.clear()
     STATE["print_stats"] = ps("paused")
     await server.handlers["job_state:state_changed"](
         JobEvent.PAUSED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     body = log[-1]["body"] if log else ""
     check("a body over the service's limit is cut (pushover 1024)",
           log and log[-1]["channel"] == "pushover" and len(body) <= 1024
@@ -11307,7 +11307,7 @@ async def test_data():
     c._query = boom
     await server.handlers["job_state:state_changed"](
         JobEvent.PAUSED, {}, STATE["print_stats"])
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("a failed query: n/a, the notification still goes",
           log and log[-1]["body"].endswith("\nn/a"), log and log[-1]["body"])
 
@@ -11608,10 +11608,10 @@ async def test_software_updates():
     n = len(log)
     task = asyncio.ensure_future(c._update_watch())
     try:
-        await asyncio.sleep(0.25)
+        await parts.pause(0.25)
         check("the schedule: due while printing, it waits", len(log) == n)
         c._status["print_stats"] = ps("complete")
-        await asyncio.sleep(0.6)
+        await parts.pause(0.6)
         check("...and checks once the print job is over",
               len(log) == n + 1 and "klipper: v1 → v4" in log[-1]["body"],
               len(log) - n)
@@ -11692,7 +11692,7 @@ async def run_component_tests():
             traceback.print_exc()
             check(t.__name__, False, repr(e))
         # let the component's background tasks finish
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
     if parts.wanted("test_compat_without_moonraker"):
         test_compat_without_moonraker()
     # (of what these parts sent: one that sends nothing has nothing to say)

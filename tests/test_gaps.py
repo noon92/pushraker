@@ -24,6 +24,7 @@ import urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as T  # noqa: E402
 from pushraker import scrub  # noqa: E402
 from test_pushraker import (pn, ps, STATE, JobEvent, FakeService,  # noqa: E402
@@ -140,7 +141,7 @@ async def test_error_through_the_other_ntfy():
     c.rows["complete"] = ("none", [a])
     c.rows["pushraker_error"] = ("none", [a, b])
     await c._send_unchecked("complete", "done", "x")
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("one ntfy destination failing is told through the other",
           len(log) == 1 and "Phone" in log[0]["body"], log)
 
@@ -205,14 +206,14 @@ async def test_ended_while_starting():
 
     async def slow(*a, **k):
         got = await real(*a, **k)
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         return got
     c._start_job = slow
     t = asyncio.ensure_future(on(JobEvent.STARTED, {}, ps("printing")))
-    await asyncio.sleep(0.1)
+    await parts.pause(0.1)
     STATE["print_stats"] = ps("cancelled")
     await on(JobEvent.CANCELLED, {}, ps("cancelled"))
-    await t; await asyncio.sleep(0.4)
+    await t; await parts.pause(0.4)
     check("cancelled while it was starting: no Print started after it",
           len(log) == 1 and "cancelled" in log[0]["title"], [e["title"] for e in log])
 
@@ -225,7 +226,7 @@ async def test_paused_fault_then_error():
     await on(JobEvent.PAUSED, {}, STATE["print_stats"])
     STATE["print_stats"] = ps("error", exception=ex)
     await on(JobEvent.ERROR, {}, STATE["print_stats"])
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     check("a fault that pauses, then ends the print: told once",
           len(log) == 1, [e["title"] for e in log])
 
@@ -236,16 +237,16 @@ async def test_restart_mid_print():
     STATE["print_stats"] = ps("printing")
     STATE["virtual_sdcard"] = {"file_position": 7000, "progress": 0.6}
     await s.handlers["server:klippy_ready"]()
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     if not c._job_active:
         await s.handlers["job_state:state_changed"](
             JobEvent.STARTED, {}, STATE["print_stats"])
     await c._on_status_update({"virtual_sdcard": {"file_position": 7100}}, 0.)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("joined at 60 %: no 25 % or 50 %", c._job_active and not log,
           (c._job_active, [e["title"] for e in log]))
     await c._on_status_update({"virtual_sdcard": {"file_position": 8600}}, 0.)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("...75 % when it gets there", len(log) == 1, [e["title"] for e in log])
 
 
@@ -254,7 +255,7 @@ async def test_unseen_end_then_new_job():
     await start_job(s)
 
     async def slow(*a, **k):
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
     c._report_unseen = slow
     t = asyncio.ensure_future(c._report_unseen_end(ps("complete")))
     await asyncio.sleep(0.05)
@@ -305,13 +306,13 @@ async def test_small_file_is_not_a_recovery():
     st = ps("printing", print_duration=5)
     STATE["print_stats"] = st
     await s.handlers["job_state:state_changed"](JobEvent.STARTED, {}, st)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("4 % into a small file after 5 s (its start G-code): Print started",
           len(log) == 1 and "started" in log[0]["title"], [e["title"] for e in log])
     log.clear()
     STATE["print_stats"] = st = ps("printing", print_duration=400)
     await s.handlers["job_state:state_changed"](JobEvent.STARTED, {}, st)
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("4 % with 400 s already printed (power back on): Print resumed",
           len(log) == 1 and "started" not in log[0]["title"], [e["title"] for e in log])
 
@@ -574,7 +575,7 @@ async def test_webhook_text():
     text = "{{ printer.extruder.temperature }}"
     await c._ep_hook(Request("POST", {"key": key, "title": text,
                                       "message": text}))
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("sent as written, no value of the printer in it",
           len(log) == 1 and text in log[0]["title"]
           and log[0]["body"] == text and not seen, (log, seen))
@@ -587,7 +588,7 @@ async def test_webhook_half_emoji():
     c, key, log = await hooked()
     r = await c._ep_hook(Request("POST", {"key": key, "title": cut,
                                           "message": cut}))
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("half an emoji in title and message: sent, as a question mark",
           r["queued"] and [(e["title"], e["body"]) for e in log] == [
               ("📣 U1 Print failed ?", "Print failed ?")], (r, log))
@@ -606,7 +607,7 @@ async def test_webhook_half_emoji():
         "key": key, "notification": "spaghetti",
         "values": {"where": cut, "name": "FAKE", "trigger": "condition",
                    "source": "gcode"}}))
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     check("...in a custom notification's value; event.name, event.trigger "
           "and event.source stay the notification's own",
           [(e["title"], e["body"]) for e in log] == [

@@ -20,6 +20,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 
 pn = tp.pn
@@ -224,7 +225,7 @@ async def test_mute_print():
     tp.STATE["print_stats"] = tp.ps("paused")
     await events(JobEvent.PAUSED, {}, tp.STATE["print_stats"])
     # (one over within moments isn't told at all: a timelapse's)
-    await asyncio.sleep(4.5)
+    await parts.pause(4.5)
     tp.STATE["print_stats"] = tp.ps("printing")
     await events(JobEvent.RESUMED, {}, tp.STATE["print_stats"])
     await c._send("progress_50", "U1 50%", "half")
@@ -233,7 +234,7 @@ async def test_mute_print():
     await c._send("macro_default", "From G-code", "x",
                   event={"source": "G-code"})
     await c._send_parts("filament_change", [("U1 loaded", "PLA", [{}])])
-    await asyncio.sleep(4.5)
+    await parts.pause(4.5)
     check("nothing more about the print is sent", titles(log) == [],
           titles(log))
     ex = {"level": 2, "id": 532, "index": 0, "code": 2,
@@ -242,7 +243,7 @@ async def test_mute_print():
     await c._send("driver_hot", "U1 driver hot", "x")
     await c._send("macro_default", "From a webhook", "x",
                   event={"source": "ha", "webhook": True})
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     check("faults still arrive, and another program's notification",
           len(log) == 3 and sum("0002-0532-0000-0002" in e["body"]
                                 for e in log) == 1, titles(log))
@@ -269,12 +270,12 @@ async def test_mute_print():
     tp.STATE["print_stats"] = tp.ps("complete")
     await events(JobEvent.COMPLETE, {}, tp.STATE["print_stats"])
     await c2._send("bed_cooled", "U1 bed cooled", "x")
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     check("its own end isn't told either", titles(log) == [], titles(log))
     check("...and its link is good for nothing more",
           c2._mute_for(key) is None and not c2._mute_view()["printing"])
     await c2._send("filament_change", "U1 loaded", "PLA")
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     check("what happens after the print is told again",
           len(log) == 1 and "filament" in log[0]["title"], titles(log))
     # The next print
@@ -282,7 +283,7 @@ async def test_mute_print():
     await tp.start_job(server2)
     tp.STATE["print_stats"] = tp.ps("paused")
     await events(JobEvent.PAUSED, {}, tp.STATE["print_stats"])
-    await asyncio.sleep(4.5)
+    await parts.pause(4.5)
     check("the next print isn't muted, and has another key",
           titles(log)[:1] == ["U1 print started"]
           and "U1 print paused" in titles(log)
@@ -391,7 +392,7 @@ async def test_power_loss():
         rows = {r: [("ntfy", ntfy, False)] for r in ROWS}
         server, c = tp.make({}, rows)
         await tp.start_job(server)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         key = c._mute["key"]
         c._mute_set(muted)
         await c.close()
@@ -409,9 +410,9 @@ async def test_power_loss():
                                       "progress": 0.5}
         await server.handlers["job_state:state_changed"](
             JobEvent.STARTED, {}, tp.STATE["print_stats"])
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         await c._send("progress_50", "U1 50%", "half")
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         check("resumed after a power loss: " + (
             "still muted, the same link" if muted else
             "not muted, the same link"),
@@ -537,7 +538,7 @@ async def test_mute_unmuted_end():
           and c._mute_for(key) is c._mute)
     tp.STATE["print_stats"] = tp.ps("complete")
     await events(JobEvent.COMPLETE, {}, tp.STATE["print_stats"])
-    await asyncio.sleep(0.5)
+    await parts.pause(0.5)
     check("its end is told, and nothing is kept of it",
           "U1 print complete" in titles(log) and c._mute is None
           and not os.path.exists(path), (titles(log), c._mute))
@@ -629,7 +630,7 @@ async def test_mute_codes():
     server, c = tp.make({}, {r: [("ntfy", ntfy, False)] for r in ROWS})
     c.settings = dict(c.settings or {}, mute_codes="0532-0000-0002")
     await tp.start_job(server)
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     log.clear()
     ex = {"level": 2, "id": 532, "index": 0, "code": 2, "message": "noodle"}
     other = {"level": 2, "id": 523, "index": 0, "code": 1,
@@ -638,7 +639,7 @@ async def test_mute_codes():
     fault = server.handlers["snapmaker:exception_notification"]
     await fault(ex)
     await fault(warn)
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     check("a muted code sends no Error and no Warning", titles(log) == [],
           titles(log))
     hist = history(c)
@@ -647,7 +648,7 @@ async def test_mute_codes():
               ("error", "mute_code", "0002-0532-0000-0002", 0),
               ("warning", "mute_code", "0001-0532-0000-0002", 0)], hist)
     await fault(other)
-    await asyncio.sleep(0.6)
+    await parts.pause(0.6)
     check("another code is sent", len(log) == 1
           and "0002-0523-0000-0001" in log[0]["body"], titles(log))
     log.clear()
@@ -655,7 +656,7 @@ async def test_mute_codes():
     tp.STATE["print_stats"] = tp.ps("paused", exception=ex)
     await events(JobEvent.PAUSED, {}, tp.STATE["print_stats"])
     await fault(ex)
-    await asyncio.sleep(4.5)
+    await parts.pause(4.5)
     check("a pause the muted code causes is still told, naming it",
           len(log) == 1 and "paused" in log[0]["title"]
           and "0002-0532-0000-0002" in log[0]["body"],

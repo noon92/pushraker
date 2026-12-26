@@ -24,6 +24,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 
 pn = tp.pn
@@ -64,7 +65,7 @@ def shut_down(message):
 
 async def started(server, state):
     await server.handlers["server:klippy_started"](state)
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
 
 
 def texts(log):
@@ -138,7 +139,7 @@ async def test_end_while_stopping():
     await server.handlers["job_state:state_changed"](
         tp.JobEvent.COMPLETE, {}, tp.STATE["print_stats"])
     await tp.came(lambda: not c._tellings, 5)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     kept = pn.whichprint.load(c._print_path) or {}
     check("its end isn't sent, and isn't kept as told: the next start "
           "tells it", not log and kept.get("told") == "printing",
@@ -174,14 +175,14 @@ async def test_taken_back_late():
               len(log) == 1 and "9.9.0" in texts(log)[0]
               and "it didn't start" in texts(log)[0], log)
         c._taken_back_late()
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         check("...once", len(log) == 1 and not su.taken_back()[0], log)
         # Pushraker errors turned off on the printer: not said, done with
         su._back_said, log2 = False, []
         server, c = printer(log2, "ready", ("complete",))
         c._ready_once = True
         c._taken_back_late()
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         check("a printer with Pushraker errors off: not said, and done "
               "with", not log2 and not su.taken_back()[0], log2)
     finally:

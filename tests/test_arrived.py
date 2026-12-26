@@ -30,6 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_send_path as sp  # noqa: E402
 
 pn, st, tp = sp.pn, sp.st, sp.tp
@@ -237,7 +238,7 @@ async def test_mail_busy_keeps_picture():
     c = mail(["complete"], m, GOOD, image="snapshot")
     sent = await c._send("complete", "U1 complete", "x", plain=True,
                          snapshot=tp.snapshot_file(), snapshot_ready=True)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     got = m.to(GOOD)
     check("one email, with its picture", sent is True and len(got) == 1
           and b"image/jpeg" in got[0], (sent, len(got), n))
@@ -255,7 +256,7 @@ async def test_mail_slow_server():
         sent = await c._send("complete", "U1 complete", "x", plain=True)
     finally:
         pn.arrivedmod.MAIL_TIMEOUT = was
-    await asyncio.sleep(.2)
+    await parts.pause(.2)
     check("one email, not one more for each attempt", sent is True
           and len(m.got) == 1 and was >= 60, (sent, len(m.got)))
 

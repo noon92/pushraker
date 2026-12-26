@@ -21,6 +21,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
 import test_quiet_page as Q  # noqa: E402
 
 P = Q.P
@@ -33,7 +34,7 @@ CLOCK = dict(env=dict(os.environ, LANGUAGE="en_GB"))
 def tab(pg):
     pg.evaluate("""() => { const t = document.querySelector("[data-tab='dnd']");
         t.closest('.tb-acc').classList.add('open'); t.click(); }""")
-    pg.wait_for_timeout(250)
+    settle(pg, 250)
 
 
 def times(pg, pid=""):
@@ -60,11 +61,11 @@ def line(pg, n):
 
 def discard(pg):
     pg.click("#pr-close")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     if pg.locator("#pr-discard-yes").is_visible():
-        pg.wait_for_timeout(5400)
+        settle(pg, 5400)
         pg.click("#pr-discard-yes")
-        pg.wait_for_timeout(900)
+        settle(pg, 900)
 
 
 def pictures(pg, name):
@@ -72,10 +73,10 @@ def pictures(pg, name):
     for width in (390, 1200):
         pg.set_viewport_size({"width": width, "height": 1300})
         pg.evaluate("scrollTo(0, 0)")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         shot(pg, f"dnd-{name}-{width}")
     pg.set_viewport_size({"width": 1280, "height": 900})
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
 
 
 def all_there(pg, one):
@@ -110,7 +111,7 @@ def by_hand(pg, ids):
     # On
     before = time.time()
     one.locator(".dn-sw").click()
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
     got = times(pg)[0]
     until = re.search(r"until=(\d+)", got)
     check("its switch: on at once, for 8 hours, nothing unsaved",
@@ -137,7 +138,7 @@ def by_hand(pg, ids):
                              f"On until {at} · 6 h 59 min left")
           and one.locator(".dn-hours").input_value() == "8", line(pg, 0))
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     tab(pg)
     check("the page closed and opened: still on, to the same moment",
           times(pg)[0] == got and one.locator(".dn-sw").get_attribute(
@@ -147,14 +148,14 @@ def by_hand(pg, ids):
     two = pg.locator(".dn-rule").nth(2)
     two.locator(".dn-name").fill("Nights")
     one.locator(".dn-sw").click()
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
     check("off by its switch; what else is changed stays unsaved",
           times(pg) == [" ".join(mine)] + was
           and pg.locator("#pr-unsaved").is_visible()
           and two.locator(".dn-name").input_value() == "Nights"
           and "dn-is-off" in one.get_attribute("class"), times(pg))
     two.locator(".dn-sw").click()
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
     check("a schedule turned off: kept, with what was changed in it",
           times(pg)[2] == was[1] + " paused name=Nights"
           and not pg.locator("#pr-unsaved").is_visible(), times(pg))
@@ -163,14 +164,14 @@ def by_hand(pg, ids):
         'POST', headers: {'Content-Type': 'application/json'}, body:
         JSON.stringify({switch: {line: l, was: l, on: true}})})""",
                 pg.evaluate(Q.CONFIG, "")["do_not_disturb"][0])
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     one.locator(".dn-stay").check()
     save(pg)
     check("turned on elsewhere: a save here doesn't turn it off; until it "
           "is turned off, now", times(pg)[0] == " ".join(
               ("now stay lower,faults to=* on=* until=on", mine[1])),
           times(pg))
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     check("...and it says so", line(pg, 0)[1] == "On until I turn it off",
           line(pg, 0))
     # As it was
@@ -178,7 +179,7 @@ def by_hand(pg, ids):
     two = pg.locator(".dn-rule").nth(1)
     two.locator(".dn-name").fill("")
     two.locator(".dn-sw").click()
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
     save(pg)
     check("(as before)", times(pg) == was, times(pg))
 
@@ -220,7 +221,7 @@ def test_tab(url, p):
               one.evaluate(boxes))
         for width in (390, 360):
             pg.set_viewport_size({"width": width, "height": 844})
-            pg.wait_for_timeout(200)
+            settle(pg, 200)
             at = one.evaluate(
                 """n => [...n.querySelectorAll('.dn-time > *')].map(x => {
                 const r = x.getBoundingClientRect();
@@ -296,7 +297,7 @@ def test_tab(url, p):
               and not pg.locator("#pr-unsaved").is_visible(),
               (times(pg), said))
         pg.reload()
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         tab(pg)
         check("the page opened again shows them, nothing unsaved",
               pg.locator(".dn-rule").count() == 2
@@ -321,7 +322,7 @@ def test_tab(url, p):
               (said, pg.inner_text("#ds-dnd")))
         shot(pg, "dnd-destination-1200")
         pg.click("#ds-dnd a")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         check("...with the way to the tab",
               pg.locator("#dn-add").is_visible())
         unfold(pg)
@@ -340,7 +341,7 @@ def test_tab(url, p):
                 f"[data-day={day}]").click()
         Q.open_dest(pg, "Tablet")
         pg.click("#ds-test")
-        pg.wait_for_timeout(5000)
+        settle(pg, 5000)
         said = pg.inner_text("#pr-console")
         check("Send Test, applying now (unsaved): sent all the same, and "
               "the window says so", "Do not disturb applies to Tablet now "
@@ -355,14 +356,14 @@ def test_tab(url, p):
         check("its destination being removed: does nothing, in red",
               pg.locator(".dn-idle").nth(0).inner_text()
               == "Does nothing: no destination chosen")
-        pg.wait_for_timeout(200)
+        settle(pg, 200)
         pg.click("#pr-save")
         pg.wait_for_function("!document.getElementById('pr-danger-yes')"
                              ".disabled", timeout=9000)
         pg.click("#pr-danger-yes")
-        pg.wait_for_timeout(3500)
+        settle(pg, 3500)
         pg.click("#pr-run-close")
-        pg.wait_for_timeout(700)
+        settle(pg, 700)
         if pg.locator("#en-modal.open").count():
             pg.click("#en-no")
         check("...saved: for no destination", times(pg) == [
@@ -391,12 +392,12 @@ def test_tab(url, p):
             route.fulfill(json={"result": moons})
         pg.route("**/server/pushraker/do_not_disturb*", answer)
         pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-        pg.wait_for_timeout(600)
+        settle(pg, 600)
         none = pg.locator(".tb-moon").count()
         until = {"time": "07:00", "day": None}
         moons.update(printers={"printer": until}, dests={
             ids["Phone"]: until, new: {"time": "00:00", "day": 0}})
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         said = pg.evaluate("[...document.querySelectorAll('.tb-moon')].map("
                            "m => [m.previousSibling.textContent, "
                            "m.firstChild.title, "
@@ -417,12 +418,12 @@ def test_tab(url, p):
             w.top - w.height / 2), n.right - b.right]; })"""
         for width in (1200, 390):
             pg.set_viewport_size({"width": width, "height": 900})
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
             if width == 390:
                 pg.click("#tb-menu")
             pg.evaluate("""document.querySelectorAll('#ds-acc, #me-acc')
                 .forEach(a => a.classList.add('open'))""")
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
             at = pg.evaluate(place)
             check(f"{width} px: right after each name, on its line",
                   len(at) == 3 and all(abs(x) <= 1 and y <= 2 and r >= 0
@@ -447,14 +448,14 @@ def test_tab(url, p):
                     ".click()")
         pg.click("#tb-menu")
         pg.locator(".tb-moon button").first.click()
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         check("pressed: the Do not disturb tab, the phone's menu closed",
               pg.locator("#dn-add").is_visible() and not pg.evaluate(
                   "document.getElementById('tb-nav').classList"
                   ".contains('open')"))
         pg.set_viewport_size({"width": 1280, "height": 900})
         moons.update(printers={}, dests={})
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         check("...and it goes by itself",
               pg.locator(".tb-moon").count() == 0)
         pg.unroute("**/server/pushraker/do_not_disturb*")
@@ -471,9 +472,9 @@ def test_tab(url, p):
                     " 'POST', headers: {'Content-Type': 'application/json'},"
                     " body: "
                     "JSON.stringify({times: t})})", many)
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         pg.reload()
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         tab(pg)
         check("nine there, and one that can't be read: all on the page",
               pg.locator(".dn-rule").count() == 10
@@ -499,7 +500,7 @@ def test_standalone(p):
 
         def go(pid):
             pg.click(f"[data-printer-dot='{pid}']")
-            pg.wait_for_timeout(1200)
+            settle(pg, 1200)
         Q.add_dest(pg, "ntfy", "Phone")
         pg.fill("#nt-server", "http://127.0.0.1:9")
         for who in ("Alpha", "Beta"):
@@ -558,12 +559,12 @@ def test_standalone(p):
             [m.previousSibling.textContent, m.firstChild.title])"""
         schedule(pg)
         pg.locator(".dn-all").nth(0).check()
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         before = pg.evaluate(moon)
         pg.locator("[data-all=printers]").nth(0).uncheck()
         pg.locator("[data-of=printers][value=alpha]").nth(0).uncheck()
         save(pg)
-        pg.wait_for_timeout(800)
+        settle(pg, 800)
         got = pg.evaluate(moon)
         check("the moon: beside the printer and the destination it applies "
               "to, once it is saved", ["Alpha"] not in [x[:1] for x in before]
@@ -584,7 +585,7 @@ def test_standalone(p):
         with pg.expect_download() as f:
             pg.evaluate("document.querySelector('[data-bk=download]')"
                         ".click()")
-            pg.wait_for_timeout(500)
+            settle(pg, 500)
             pg.click("#bk-go")
         path = os.path.join(tempfile.mkdtemp(), "b.json")
         f.value.save_as(path)
