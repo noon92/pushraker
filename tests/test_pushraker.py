@@ -8015,7 +8015,7 @@ async def test_printer_on():
         await asyncio.sleep(0.3)
         check("a later ready (Klipper restarted): Klipper restarted",
               [(e["title"], e["body"]) for e in log]
-              == [("🔄 U1 firmware restarted", "The printer is ready again.")],
+              == [("🔄 U1 firmware restarted", "Printer ready again.")],
               log)
         # Moonraker restarts soon after boot: the same boot, no second one
         log.clear()

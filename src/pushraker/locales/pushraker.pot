@@ -10449,7 +10449,7 @@ msgstr ""
 
 #. Default text of the notification "Manual calibrations": the calibrations are over.
 msgctxt "srv.tpl.calibration.idle"
-msgid "Printer is idle."
+msgid "Printer idle."
 msgstr ""
 
 #. Default text of the notification "Manual calibrations": {toolhead} is "Toolhead 2" (srv.tpl.calibration.toolhead).
@@ -10464,7 +10464,7 @@ msgstr ""
 
 #. Default text of the notification "Manual calibrations": someone has to tap the printer's screen.
 msgctxt "srv.tpl.calibration.waiting"
-msgid "The screen is waiting for you."
+msgid "Screen waiting for you."
 msgstr ""
 
 #. Default text of the notification "Print cancelled": its title. {name} is the printer's name.
@@ -11177,7 +11177,7 @@ msgstr ""
 
 #. Default text of the notification "Firmware restarted": the whole text.
 msgctxt "srv.tpl.klipper_restart.ready"
-msgid "The printer is ready again."
+msgid "Printer ready again."
 msgstr ""
 
 #. Default text of the notification "First layer started": its title. {name} is the printer's name.
@@ -11677,7 +11677,7 @@ msgstr ""
 
 #. Default text of the notification "Upcoming pause": after a pause that didn't happen.
 msgctxt "srv.tpl.upcoming_pause.goes_on"
-msgid "The print carries on."
+msgid "Print continuing."
 msgstr ""
 
 #. Default text of the notification "Upcoming pause": {layers} is the text "3 layers".

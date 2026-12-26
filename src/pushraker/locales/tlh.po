@@ -14589,8 +14589,9 @@ msgstr "tugh tagh {calibration}."
 #. Default text of the notification "Manual calibrations": the calibrations are over.
 # Machine translated.
 #, fuzzy
+#| msgid "Printer is idle."
 msgctxt "srv.tpl.calibration.idle"
-msgid "Printer is idle."
+msgid "Printer idle."
 msgstr "vumbe'taH chenmoHwI'."
 
 #. Default text of the notification "Manual calibrations": {toolhead} is "Toolhead 2" (srv.tpl.calibration.toolhead).
@@ -14610,8 +14611,9 @@ msgstr "nach #"
 #. Default text of the notification "Manual calibrations": someone has to tap the printer's screen.
 # Machine translated.
 #, fuzzy
+#| msgid "The screen is waiting for you."
 msgctxt "srv.tpl.calibration.waiting"
-msgid "The screen is waiting for you."
+msgid "Screen waiting for you."
 msgstr "SoH DuloStaH HaSta."
 
 #. Default text of the notification "Print cancelled": its title. {name} is the printer's name.
@@ -15601,8 +15603,9 @@ msgstr "🔄 {name}: ngoqDe' taghqa'lu'ta'"
 #. Default text of the notification "Firmware restarted": the whole text.
 # Machine translated.
 #, fuzzy
+#| msgid "The printer is ready again."
 msgctxt "srv.tpl.klipper_restart.ready"
-msgid "The printer is ready again."
+msgid "Printer ready again."
 msgstr "SuH! Qu' lajlaHqa' chenmoHwI'."
 
 #. Default text of the notification "First layer started": its title. {name} is the printer's name.
@@ -16292,8 +16295,9 @@ msgstr "yevbe'pu': Doch qImHa'lu'bogh qoDDaq 'och tu'lu'taHvIS, yevlaHbe' chenmo
 #. Default text of the notification "Upcoming pause": after a pause that didn't happen.
 # Machine translated.
 #, fuzzy
+#| msgid "The print carries on."
 msgctxt "srv.tpl.upcoming_pause.goes_on"
-msgid "The print carries on."
+msgid "Print continuing."
 msgstr "taH Qu'."
 
 #. Default text of the notification "Upcoming pause": {layers} is the text "3 layers".
