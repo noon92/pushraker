@@ -14,6 +14,7 @@ in the menu. This page explains the settings on it that need more than the
   - [Planned pauses](#planned-pauses)
 - [Maintenance reminders](#maintenance-reminders), such as greasing the
   rails
+  - [When the reminder comes, and repeating it](#when-the-reminder-comes-and-repeating-it)
 - [Print cost](#print-cost)
   - [What the week's prints cost](#what-the-weeks-prints-cost)
 - [Mainsail sidebar link](#mainsail-sidebar-link)
@@ -189,11 +190,9 @@ A [Stop reminding](quiet.md#stop-reminding) button can end the repeats.
 A printer needs some jobs done now and then, such as greasing its rails. On a
 printer's **General** tab, **Maintenance reminders** is your own list of these
 jobs, each with how often it is due. When a job is due, Pushraker sends the
-[Maintenance due](notifications.md#maintenance-due) notification, at least 10
-minutes after a print has ended. It can be
-[repeated](notifications.md#maintenance-due) every so many days until the job is
-done: set **Repeat** under **Maintenance due**, on the printer's **Stock
-notifications** tab.
+[Maintenance due](notifications.md#maintenance-due) notification.
+[It can be repeated](#when-the-reminder-comes-and-repeating-it) until the job is
+done.
 
 To add a job, press **+ Add reminder** and fill in:
 
@@ -228,6 +227,49 @@ installation of Pushraker, the counts go on from the ones in the backup. On
 another model of printer, or on a printer of another name that already has
 counts of its own, they start from 0. If the backup is from a printer of
 another name or model, the restore says which it did.
+
+### When the reminder comes, and repeating it
+
+The notification comes between prints, at least 10 minutes
+after a print has completed, failed or been cancelled. If the next print starts
+within those 10 minutes, the notification waits until the printer has been
+without a print for 10 minutes. If the printer has had no print for that long
+when a job becomes due, it is sent at once. Each job is told once: the next time
+is after you press **Done** beside it and its hours have been printed again. A
+destination whose [Do not disturb](quiet.md#do-not-disturb) holds the
+notification back gets it once that time is over. The other destinations get it
+only once.
+
+On the printer's **Stock notifications** tab, **Repeat** under
+**Maintenance due** sends it again while a job is still due. Choose how often,
+from every day to every 30 days, and then either **until done** or how many
+times. It is **never** unless you change it.
+
+- The repeats of a job end when you press **Done** beside it, delete it, or
+  give it more hours, so that it is no longer due.
+- A [**Stop reminding**](quiet.md#stop-reminding) button on the notification
+  ends the repeats without starting the count over, until the job is done and
+  due again.
+- A repeat is sent at the time of day of the first notification. If a print is
+  running then, or ended less than 10 minutes ago, the repeat waits in the same
+  way as the first notification.
+- If Pushraker or the printer is off on the day of a repeat, one repeat is sent
+  when both are on again. The ones that were missed aren't sent later.
+- A repeat waits while Do not disturb holds it back from every destination. It
+  is then sent once.
+- Several jobs that are due are repeated in one notification. Each job has its
+  own count of repeats.
+- In a template, `event.repeat.number` says which repeat it is,
+  `event.repeat.waiting` how long ago the first notification was sent, and
+  `event.repeat.last` whether it is the last one. For several jobs, these are
+  the values of the job that has been told the most times and the longest. In a
+  notification that tells of any job for the first time, `event.repeat` is
+  empty. Each job in `event.tasks` has its own `repeats` and `waiting`. For
+  example:
+
+  ```jinja
+  {% if event.repeat %}Due for {{ event.repeat.waiting|duration("D") }} days{% endif %}
+  ```
 
 ## Print cost
 
