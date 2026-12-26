@@ -378,7 +378,8 @@ known:
    `; filament cost = {filament_cost}`. The price in PrusaSlicer's
    `.bgcode` files can't be read.
 
-If the price of one of the filaments isn't known, the cost is empty.
+If the price of one of the filaments isn't known, the cost is empty, and a
+text that uses it says "n/a" there.
 
 Printers without Klipper, such as Bambu Lab printers, don't say how much
 filament was used. There, the cost of a completed print is that of the
