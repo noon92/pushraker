@@ -2505,6 +2505,7 @@ class PushNotifications:
             up.stop()
         # (before the tasks go, and the connection)
         await self._light.close()
+        self._holds_save(closing=True)
         for task in list(self._tasks):
             task.cancel()
         self._tasks.clear()
@@ -16155,7 +16156,7 @@ class PushNotifications:
                 del kept[name]
         self._holds_save()
 
-    def _holds_save(self) -> None:
+    def _holds_save(self, closing: bool = False) -> None:
         now = dict(self._holds_load())
         now.update((name, (h.when, h.done()))
                    for name, h in self._holds.items() if h.done())
@@ -16168,7 +16169,14 @@ class PushNotifications:
                             if self._holds_disk.get(name, ("",))[0] == when
                             else ())
             for name, (when, held) in now.items())
-        if now == self._holds_disk or not fresh and (
+        if closing:
+            # Stopping: one that turned false is written now, not left
+            # "done" on disk (it would stay silent after the restart).
+            # Never into a folder that is gone (a printer removed, Reset)
+            if now == self._holds_disk or not os.path.isdir(
+                    os.path.dirname(self._holds_path)):
+                return
+        elif now == self._holds_disk or not fresh and (
                 last is not None and at - last < HOLDS_SAVE_EVERY):
             return
         self._holds_saved_at, self._holds_tried = at, now
