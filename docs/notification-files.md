@@ -1,29 +1,43 @@
-[Pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › [Templates](templates.md) › Notification files
+[Pushraker](../README.md) › [Guide](guide.md) › [Notifications](notifications.md) › Share a notification
 
-# Notification files
+# Share a notification, or have an AI write one
 
-A notification file holds one notification, with its settings and its
-text, as a small JSON file (JSON is a common text format for data). You
-can use a notification file to give a notification to someone else, to
-keep a copy, or to have an AI assistant write a notification for you
-from a plain request.
+A notification can be saved as a file, with its settings and its text. You can
+give the file to somebody else or keep it as a copy. An AI assistant can also
+write such a file for you, from a plain request.
 
-[The format](#the-format) · [Examples](#examples) ·
-[Writing one with an AI assistant](#writing-one-with-an-ai-assistant)
+- [Share a notification](#exporting-and-importing)
+  - [Save it as a file](#exporting-and-importing), and [open one](#open-a-notification-file)
+  - [What is in the file](#what-a-file-holds), and what never is
+- [Have an AI assistant write one](#writing-one-with-an-ai-assistant)
+- **For AI assistants, and for writing a file by hand**
+  - [The format](#the-format): [a stock notification's settings](#a-stock-notifications-settings), [a custom notification's](#a-custom-notifications-settings), [templates](#templates)
+  - [Examples](#examples)
+  - [Rules for AI assistants](#rules-for-ai-assistants)
 
-## Exporting and importing
+<a id="exporting-and-importing"></a>
 
-- **To save a notification as a file,** open the notification's editor
-  and press **Export**. The file is downloaded.
-- **To load a notification file,** press **Restore / Import…** under
-  **Pushraker › General**. The same button restores a backup. You can
-  also press **Import…** on the printer's **Custom notifications** tab.
-  Unsaved changes on the page stay as they are.
+## Share a notification
 
-Importing checks the file the same way saving a notification does, and
-the import window says what in the file doesn't fit your printer.
-Nothing is saved until you press **Save & Apply**, and **Discard
-changes** undoes the import.
+1. On the printer's **Stock notifications** or **Custom notifications** tab,
+   press **Edit** beside the notification. The editor opens.
+2. Press **Export**. The file is downloaded.
+3. Send the file to the other person, who [opens it](#open-a-notification-file)
+   in Pushraker.
+
+The file never has your tokens, passwords or addresses in it:
+[What is in the file](#what-a-file-holds).
+
+### Open a notification file
+
+1. Press **Restore / Import…** under **Pushraker › General**, or **Import…** on
+   the printer's **Custom notifications** tab, and choose the file. Unsaved
+   changes on the page stay as they are.
+2. Read what the import window says. It checks the file in the same way as
+   saving a notification does, and says what in it doesn't fit your printer.
+3. Press **Import**, look at the notification, tick where it goes in the **Send
+   to** column, then press **Save & Apply**. Nothing is saved until you do, and
+   **Discard changes** undoes the import.
 
 - A file with one of Pushraker's stock notifications **replaces** that
   notification's settings. A file with a custom notification replaces
@@ -32,7 +46,9 @@ changes** undoes the import.
 - Before anything is replaced, the import window asks, and its
   **Import** button can only be pressed after a short countdown.
 
-## What a file holds
+<a id="what-a-file-holds"></a>
+
+### What is in the file
 
 A file holds one notification's own settings: whether it is sent, its
 priority, its title and contents (as [templates](templates.md)), its
@@ -68,9 +84,40 @@ When you import the file, the button of the same name on your printer is
 used. If your printer has no custom button of that name, the import
 window says so and that button is the default.
 
+<a id="writing-one-with-an-ai-assistant"></a>
+
+## Have an AI assistant write one
+
+<p align="center">
+<img width="420" alt="An AI assistant writing a notification file from the prompt below" src="screenshots/ai-notification-file.png" /><br>
+<em>An AI assistant writing a notification file</em>
+</p>
+
+An AI assistant can write a notification file for you. Paste the
+prompt below into any AI assistant, exactly as it is. The assistant
+reads Pushraker's documentation, then asks you what the notification
+should do:
+
+```text
+Pushraker sends 3D printer notifications from Klipper and Moonraker. Help me create one importable notification JSON file.
+
+First read these, and use only the keys and values listed there. Never invent names.
+https://raw.githubusercontent.com/noon92/pushraker/main/docs/notification-files.md
+https://raw.githubusercontent.com/noon92/pushraker/main/docs/values.md
+https://raw.githubusercontent.com/noon92/pushraker/main/docs/values-by-printer.md
+
+Before writing it, ask me anything I haven't said: printer model (to use only values it has); push, email or both; priority; image (render, camera, graphic or none); title and wording; when it fires; how often (once per print or every time), unless it can only be true once, like one layer number; whether to show time left. Then confirm your understanding in one sentence.
+
+Give the result as a downloadable .json file if you can make files, otherwise as exactly one JSON code block. Omit "from" and any topic. Then explain in two lines how to import it (Restore / Import... on the settings page) and what each condition does.
+```
+
+Import the file the assistant gives you with **Restore / Import…**,
+and read the notices the import window shows before you save.
+
 ## The format
 
-A notification file is one JSON object. This example is a file for the
+A notification file is one JSON object (JSON is a common text format for
+data). This example is a file for the
 stock notification Print complete, with a title of its own:
 
 ```json
@@ -161,7 +208,7 @@ stock notification Print complete, with a title of its own:
 | `pushraker_diagnostics` | Diagnostics ready (its text can't be changed) | |
 | `updates` | Software updates | `update_times`: `"09:00"` or times like `"09:00, 21:00"`; `update_days`: `daily`, `weekdays`, `weekends` or days like `"mon, thu"`; `update_notify`: `changes` or `always`; `update_ignore`: update manager entries left out, like `"system, mainsail"` |
 
-Which of these a printer can send: [values by printer](values-by-printer.md).
+Which of these a printer can send: [Compare printers](printers.md).
 
 ### A custom notification's settings
 
@@ -310,40 +357,14 @@ per print job.
    "image": "render", "repeat": "job"}}
 ```
 
-## Writing one with an AI assistant
+## Rules for AI assistants
 
-<p align="center">
-<img width="420" alt="An AI assistant writing a notification file from the prompt below" src="screenshots/ai-notification-file.png" /><br>
-<em>An AI assistant writing a notification file</em>
-</p>
-
-An AI assistant can write a notification file for you. Paste the
-prompt below into any AI assistant, exactly as it is. The assistant
-reads Pushraker's documentation, then asks you what the notification
-should do:
-
-```text
-Pushraker sends 3D printer notifications from Klipper and Moonraker. Help me create one importable notification JSON file.
-
-First read these, and use only the keys and values listed there. Never invent names.
-https://raw.githubusercontent.com/noon92/pushraker/main/docs/notification-files.md
-https://raw.githubusercontent.com/noon92/pushraker/main/docs/values.md
-https://raw.githubusercontent.com/noon92/pushraker/main/docs/values-by-printer.md
-
-Before writing it, ask me anything I haven't said: printer model (to use only values it has); push, email or both; priority; image (render, camera, graphic or none); title and wording; when it fires; how often (once per print or every time), unless it can only be true once, like one layer number; whether to show time left. Then confirm your understanding in one sentence.
-
-Give the result as a downloadable .json file if you can make files, otherwise as exactly one JSON code block. Omit "from" and any topic. Then explain in two lines how to import it (Restore / Import... on the settings page) and what each condition does.
-```
-
-Import the file the assistant gives you with **Restore / Import…**,
-and read the notices the import window shows before you save.
-
-The rest of this section is for the AI assistant. These are its rules:
+These rules are for the AI assistant that writes the file:
 
 - Write exactly one JSON object in the format above. `pushraker_notification`
   is `1`. Leave out `from`.
 - Use only the `id`s, keys and values listed here, and only values listed
-  in [values](values.md) or Klipper's own `printer.<object>.<field>`.
+  in [Values for templates](values.md) or Klipper's own `printer.<object>.<field>`.
   Don't invent values: ask, or use what the printer surely has.
 - Leave out what should stay the default. Never add addresses, tokens,
   topics or server settings.

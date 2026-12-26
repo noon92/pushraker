@@ -1,11 +1,19 @@
-[Pushraker](../README.md) › [Guide](guide.md) › Notification buttons/links
+[Pushraker](../README.md) › [Guide](guide.md) › Buttons on notifications
 
-# Notification buttons/links
+# Buttons on notifications
 
 A notification can carry buttons that open something when you tap them:
-the printer's web page, its live camera, or an address of your own. This
-page explains how to choose the buttons and set the address that each
-button opens, on each printer's **Buttons/links** tab.
+the printer's web page, its live camera, or an address of your own. They are
+set on each printer's **Buttons/links** tab.
+
+- [Choose the buttons](#choosing-the-buttons)
+  - [The button "Automatic"](#automatic)
+  - [The Fault button](#the-fault-button), on errors, warnings and shutdowns
+- [Add a button of your own](#custom-buttons)
+- [Buttons on one notification](#buttons-on-one-notification), different from the others
+- [The address each button opens](#buttonlink-urls)
+- [Away from the printer's network](#away-from-the-printers-network): buttons that work anywhere
+- [What each destination shows](#what-each-destination-shows)
 
 <img width="640" alt="The Buttons/links tab: a sample notification with a Benchy and its buttons, each button's drop-down under it, and under them Button/link URLs with each button's address" src="screenshots/buttons-links.png" /><br>
 <sub>The Buttons/links tab, with a sample notification</sub>
@@ -13,40 +21,117 @@ button opens, on each printer's **Buttons/links** tab.
 The sample buttons on the tab can be clicked: each opens, in a new tab,
 what its button opens from a notification.
 
-The tab has two sections. **Notification buttons/links** is where you
-choose which button goes in which place. **Button/link URLs** is where
-you set the address that each button opens.
+<a id="choosing-the-buttons"></a>
 
-## Choosing the buttons
+## Choose the buttons
 
-Every notification has up to three buttons, and the sample notification
-on the tab shows them as you choose them. Under each button is its
-drop-down. Fault notifications (errors, warnings and shutdowns) can have
-one more, the **Fault** button, which has a line of its own under the
-three: a sample of the button, then its drop-down. To start with,
-button 1 is the Web UI, button 2 is the Live Camera, button 3 is
-Automatic, and the Fault button is the MFG error page on printers that
-have one. The drop-downs have these choices:
+Every notification has up to three buttons. Under **Notification
+buttons/links**, the sample notification shows them as you choose them, with a
+drop-down under each. To start with, button 1 is the Web UI, button 2 is the
+Live Camera and button 3 is Automatic. The drop-downs have these choices:
 
 | Choice | What the button opens |
 | --- | --- |
 | None | The button is left out |
 | Web UI | The printer's web interface (Mainsail or Fluidd, for example). Bambu Lab printers have no web interface, so this choice is **Handy app**, which opens Bambu Lab's phone app, Bambu Handy |
 | Live Camera | The printer's live camera view. On a printer whose camera a browser can't open by itself (a Bambu Lab printer, for example), the choice reads **Live Camera (bridge)**: the button opens Pushraker's [camera bridge](printers/bambu-lab.md#camera-bridge). The button on the notification is named **Live Camera** either way |
-| MFG error page | The printer maker's web page about the fault's code, or the maker's list of codes or problems. This choice is offered only for printers whose maker has such pages: the Snapmaker U1, Bambu Lab printers, the Creality Hi, the Qidi Q2, the FLSUN T1, the Flashforge AD5X and Creator 5, Anycubic Kobra printers and Elegoo Centauri printers |
+| MFG error page | The printer maker's web page about the fault's code, or the maker's list of codes or problems. This choice is offered only for printers whose maker has such pages: Anycubic Kobra printers, Bambu Lab printers, the Creality Hi, Elegoo Centauri printers, the Flashforge AD5X and Creator 5, the FLSUN T1, the Qidi Q2 and the Snapmaker U1 |
 | Spoolman | Your Spoolman, the program that keeps track of filament spools. This choice is offered only when Spoolman is set up in the printer's Moonraker |
 | MMU | The web page of the printer's multi-material unit, for units that have one (multiACE, for example). This choice is offered only when the unit's [plugin](plugins.md#a-plugin-with-its-own-web-page) is installed and added to the printer, and Pushraker found the unit's page or you entered its address under [Button/link URLs](#buttonlink-urls) |
-| Mute this print | A small Pushraker page with one button, which stops the notifications about the print that is running ([Mute this print](guide.md#mute-this-print)). This choice is offered when Pushraker has an address for the page: on the printer, the address of the Web UI button; with standalone, Pushraker's own address (**Pushraker › General**) |
+| Mute this print | A small Pushraker page with one button, which stops the notifications about the print that is running ([Mute this print](quiet.md#mute-this-print)). This choice is offered when Pushraker has an address for the page: on the printer, the address of the Web UI button; with standalone, Pushraker's own address (**Pushraker › General**) |
 | A custom button's name | A button of your own, added under [Button/link URLs](#custom-buttons) |
-| Automatic | Offered for button 3 only. On a notification about how much filament there is (**Not enough filament**, **Spool running low**, **Switched to backup spool**, **Spool in MMU ran out**) the button is **Spoolman**, if the printer has it. On any other notification about a running print the button is **Mute this print**, or **Stop reminding** if **Print paused** is set to be [repeated](notifications.md#repeat-until-dealt-with) (also **Error** and **Klipper shutdown**, on a printer without an MFG error page). On every other notification, for example Print complete, and when Pushraker has no address for its page, the button opens Spoolman if Spoolman is set up in the printer's Moonraker, and is left out otherwise |
+| Automatic | For button 3 only. What it opens depends on the notification: see [Automatic](#automatic) |
 
-The **Fault** button is shown only on errors, warnings and shutdowns. It
-comes after your other buttons. When all three buttons are in use, it
-takes the place of button 3.
+### Automatic
 
-A notification can also have buttons of its own, chosen
-[in its editor](templates.md#buttons). Notifications that can be repeated
-have one more choice there, [Stop reminding](guide.md#stop-reminding).
+Button 3 is **Automatic** unless you change it. It is then:
+
+- **Spoolman** on a notification about how much filament there is (**Not
+  enough filament**, **Spool running low**, **Switched to backup spool**,
+  **Spool in MMU ran out**), if the printer has Spoolman.
+- **Mute this print** on any other notification about a running print.
+- **Stop reminding** on **Print paused**, if you set it to be
+  [repeated](notifications.md#repeat-until-dealt-with). On a printer without an
+  MFG error page, the same is true of **Error** and **Klipper shutdown**.
+- **Spoolman** on every other notification, for example **Print complete**, if
+  Spoolman is set up in the printer's Moonraker. Otherwise the button is left
+  out. This is also so when Pushraker has no address for its own pages.
+
+### The Fault button
+
+An error, a warning or a shutdown has a **Fault** button: the MFG error page, on
+printers that have one, unless you choose something else in the **Fault** line
+under the three buttons. A notification has three buttons at most, so the Fault
+button takes the place of button 3. Without an error page, button 3 stays.
+
+- If one of the three places is empty, because it is set to None or the printer
+  has no camera for it, the other buttons move up and the Fault button comes
+  last. None is lost then. This is only so while the notification has no
+  buttons of its own.
+- If you chose button 3 for that notification
+  [in its editor](#buttons-on-one-notification), yours stays, and there is no
+  Fault button.
+
+<a id="custom-buttons"></a>
+
+## Add a button of your own
+
+Press **Add custom button** to add a button of your own. Type its name
+on the button at the left and its address in the box beside it. The
+button is then offered in every drop-down of **Notification
+buttons/links**, by its name. A printer can have up to four custom
+buttons.
+
+The red **✕** deletes a custom button. A place that showed the button
+is then set to None. A notification that opened the button from one of
+its own buttons goes back to the default for that button.
+
+## Buttons on one notification
+
+One notification can have other buttons than the rest. Press **Edit** beside it
+on the **Stock notifications** or **Custom notifications** tab. The three
+drop-downs under the **Preview**, on the line **Buttons**, set what each one
+opens:
+
+- **Default** is the button from the **Buttons/links** tab. On an error, a
+  warning or a shutdown, the default for button 3 is
+  [the Fault button](#the-fault-button). On **Maintenance due**, the defaults
+  for buttons 2 and 3 are the maker's page about maintenance and your list of
+  [maintenance reminders](notifications.md#maintenance-due).
+- The other choices are the ones the **Buttons/links** tab has, with your own
+  buttons by their names. Notifications that can be repeated have one more,
+  [Stop reminding](quiet.md#stop-reminding).
+- **None** leaves the button out.
+
+A button in the preview can be clicked: it opens, in a new tab, what the
+button on the notification will open. An empty button with a dotted
+outline is one the notification won't have, for example the Live Camera
+on a printer without a camera.
+
+A template can set the buttons too, and what the template sets is used
+instead of the choice in the drop-down. For example, this line in a
+filament notification makes button 3 open the web page of the printer's
+MMU (multi-material unit):
+
+```jinja
+{% set button3 = "mmu" %}
+```
+
+| Value | What the button opens |
+|---|---|
+| `ui` | The printer's web page, or the maker's app on printers that use one |
+| `camera` | The live camera |
+| `error` | The printer maker's error page |
+| `spoolman` | Spoolman |
+| `mmu` | The web page of the printer's MMU |
+| `mute` | Pushraker's page for [muting the print that is running](quiet.md#mute-this-print) |
+| `stop` | Pushraker's page for [stopping the repeats](quiet.md#stop-reminding) of this notification. Left out when the notification isn't repeated |
+| `none` | Nothing: the button is left out |
+| A custom button's name | That button, for example `{% set button1 = "Bed camera" %}`. Capital letters don't matter |
+
+If the printer has nothing for the value (`mmu` on a printer without an
+MMU, for example), or no custom button has that name, the line changes
+nothing.
 
 ## Button/link URLs
 
@@ -86,18 +171,6 @@ To change **Remote access IP or hostname**, press **Change printer
 remote access IP/hostname** next to the section's title. It opens the
 printer's **General** tab at that setting.
 
-### Custom buttons
-
-Press **Add custom button** to add a button of your own. Type its name
-on the button at the left and its address in the box beside it. The
-button is then offered in every drop-down of **Notification
-buttons/links**, by its name. A printer can have up to four custom
-buttons.
-
-The red **✕** deletes a custom button. A place that showed the button
-is then set to None. A notification that opened the button from one of
-its own buttons goes back to the default for that button.
-
 <a id="away-from-home"></a>
 
 ## Away from the printer's network
@@ -124,15 +197,20 @@ Not every destination can show buttons.
 
 | Destination | How the buttons appear |
 | --- | --- |
-| ntfy, email | As buttons |
-| Pushover | Only the first button |
-| Home Assistant | As buttons |
 | Bark | Opens the first button's address when the notification is tapped |
-| Slack, Matrix | As links in the notification's text |
-| Signal, Other (Apprise address) | As addresses under the notification's text |
-| Telegram, Discord, Gotify | As links in the notification's text. Telegram ignores an address without a dot in its name, such as `http://u1` |
-| Webhook | As fields in the data |
+| Discord | As links in the notification's text |
+| Email | As buttons |
+| Gotify | As links in the notification's text |
+| Home Assistant | As buttons |
+| Matrix | As links in the notification's text |
 | MQTT | Not included |
+| ntfy | As buttons |
+| Other (Apprise address) | As addresses under the notification's text |
+| Pushover | Only the first button |
+| Signal | As addresses under the notification's text |
+| Slack | As links in the notification's text |
+| Telegram | As links in the notification's text. Telegram ignores an address without a dot in its name, such as `http://u1` |
+| Webhook | As fields in the data. A button that a template sets isn't in them |
 
 On an iPhone, Bambu Handy may show an "unsupported link" error when the
 **Handy app** button opens it. This is a limitation of Bambu Lab's app
