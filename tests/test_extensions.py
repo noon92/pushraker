@@ -1388,7 +1388,7 @@ def test_retired():
         for name in ("bmcu", "afc", "mine"):
             os.makedirs(os.path.join(home, name))
             open(os.path.join(home, name, "__init__.py"), "w").close()
-        reg = extensions.Registry(dev=False)
+        reg = ex.Registry(dev=False)
         reg.configure(home)
         check("BMCU-Klipper's is taken off, and nothing else",
               sorted(os.listdir(home)) == ["afc", "mine"]

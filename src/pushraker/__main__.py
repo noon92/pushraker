@@ -432,7 +432,7 @@ BY_HAND = """\
 # pushraker uninstall --purge). By hand, while nothing is printing:
 #   1. The macros, if there is a pushraker.cfg beside printer.cfg: the top
 #      of that file says how, with Mainsail's link and HelixScreen's page.
-#   2. Delete this section, from [pushraker] to the next [ ].
+#   2. Delete this section, up to the next line in square brackets.
 #   3. Delete pushraker.py in Moonraker's folder components (moonraker/
 #      moonraker/components or moonraker/components).
 #   4. Beside this file, delete every file whose name begins with pushraker

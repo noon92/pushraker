@@ -2451,7 +2451,9 @@ def parse_destinations(cfg: Any) -> List[Dict[str, Any]]:
             d["topic"] = OLD_TOPIC
         for key in DEST_STRING_FIELDS:
             if key in sec:
-                d[key] = _string(sec, key)
+                # (each is one line: a line break put into an address by
+                # hand would be another address, and its token be dropped)
+                d[key] = _string(sec, key).replace("\n", "")
         # (from before the list for the whole of Pushraker: dnd_read)
         if plain(sec.get(DND_KEY, "")):
             d[DND_KEY] = plain(sec.get(DND_KEY))

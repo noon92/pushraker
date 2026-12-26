@@ -38,7 +38,9 @@ WHERE = ("README.md", "CONTRIBUTING.md", "Dockerfile", "install.py", "docs",
 # Gone for good, on purpose: a review's notes, a folder of the build, a
 # picture of a page that no longer looks like that
 NOT_KEPT = {"docs/review-0.5.md", "bespok3d",
-            "docs/screenshots/notifications.png"}
+            "docs/screenshots/notifications.png",
+            # The BMCU-Klipper plugin (26 Dec 2026: AFC runs the BMCU)
+            "plugins/bmcu/__init__.py", "plugins/bmcu/plugin.json"}
 
 _passes = 0
 _failures = 0
@@ -136,7 +138,7 @@ def addresses(tag):
             out.update(f"{folder}/{x['id']}/{f}" for f in x["files"])
             if x.get("docs"):
                 out.add("docs/" + x["docs"])
-    return {a.rstrip(".") for a in out if not a.endswith("/")}
+    return {a.rstrip(".") for a in out if not a.endswith("/")} - NOT_KEPT
 
 
 def is_here(address):

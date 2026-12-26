@@ -1010,6 +1010,8 @@ async def test_reconnected():
           c._lost_announced is True)
     check("...one priority step above the row's (default: high)",
           prios == ["high"], prios)
+    await c._on_reconnected(60)             # (it answers again: that was told)
+    await asyncio.sleep(0.3)
     log.clear()
     await c._on_connection_lost()
     await asyncio.sleep(0.05)
