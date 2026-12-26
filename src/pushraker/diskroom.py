@@ -110,6 +110,15 @@ def chosen(text: str, total: int) -> float:
         return 0.
 
 
+def under(space: Space, text: str, was: bool = False) -> bool:
+    """Under the user's own limit; `was`: until there is a quarter more
+    (half of what is above a limit so high that this is never there)."""
+    least = chosen(text, space.total)
+    if was:
+        least = min(least * BACK, (least + space.total) / 2.)
+    return space.total > 0 and space.free < least
+
+
 def is_low(space: Optional[Space], was: bool = False) -> bool:
     if space is None or space.total <= 0:
         return False
