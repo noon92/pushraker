@@ -15,6 +15,7 @@ against what the printer reports), or why it can't connect.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import ipaddress
 import json
 import re
@@ -754,10 +755,103 @@ async def probe_octoprint(session: aiohttp.ClientSession, address: str,
     return {"found": False}
 
 
+# Prusa's printers: PrusaLink, their own web server, on 80. Asked without a
+# login it says who it is by its realm (harnesses/prusa/NOTICE.md); which
+# model it is only with the password, and from firmware 6.5 on. Its version
+# number of a model -> the connector's model object (harnesses/prusa/
+# protocol.py MODELS), its name
+PRUSA_CHALLENGE = re.compile(r'Digest realm="Printer API", *'
+                             r'nonce="([0-9a-f]{16})"'
+                             r'(?:, *stale=(?:true|false))?')
+PRUSA_MODELS = {
+    "1.3.5": ("mk3_5", "Prusa MK3.5"), "1.3.6": ("mk3_5s", "Prusa MK3.5S"),
+    "1.3.9": ("mk3_9", "Prusa MK3.9"), "1.3.10": ("mk3_9s", "Prusa MK3.9S"),
+    "1.4.0": ("mk4", "Prusa MK4"), "1.4.1": ("mk4s", "Prusa MK4S"),
+    "2.1.0": ("mini", "Prusa MINI"),
+    "3.1.0": ("xl", "Prusa XL"), "5.1.0": ("xl", "Prusa XL"),
+    "3.1.1": ("xl_plus", "Prusa XL+"),
+    "7.1.0": ("core_one", "Prusa CORE One"),
+    "7.2.0": ("core_one", "Prusa CORE One"),
+    "7.10.0": ("core_one_indx", "Prusa CORE One INDX"),
+    "8.1.0": ("core_one_l", "Prusa CORE One L"),
+    "8.10.0": ("core_one_l_indx", "Prusa CORE One L INDX")}
+
+
+def prusa_login(password: str, nonce: str, path: str) -> str:
+    """PrusaLink's login (a Digest without qop, protocol.py) for a GET."""
+    def md5(text: str) -> str:
+        return hashlib.md5(text.encode("utf-8")).hexdigest()
+    answer = md5(md5(f"maker:Printer API:{password}") + f":{nonce}:"
+                 + md5(f"GET:{path}"))
+    return (f'Digest username="maker", realm="Printer API", '
+            f'nonce="{nonce}", uri="{path}", response="{answer}"')
+
+
+async def probe_prusa(session: aiohttp.ClientSession, address: str,
+                      headers: Optional[Dict[str, str]] = None,
+                      timeout: float = PROBE_TIMEOUT,
+                      password: str = "") -> Dict[str, Any]:
+    """A Prusa printer at an IP address. With its password: "key_ok",
+    whether that is right, its model and its serial number. The password
+    is only used once PrusaLink itself has asked for it, and never sent."""
+    split = split_address(address.split("://", 1)[-1])
+    if split is None or split[1] in SERIAL_PORTS:
+        return {"found": False}
+    host = discover.netloc(split[0]) + (
+        f":{split[1]}" if split[1] not in (None, 80) else "")
+
+    async def ask(path: str, login: str = "") -> Tuple[int, str, Any]:
+        """(status, nonce, JSON)"""
+        async with session.get(
+                f"http://{host}{path}", allow_redirects=False,
+                headers={"Authorization": login} if login else {},
+                timeout=aiohttp.ClientTimeout(total=timeout)) as r:
+            nonce = next((m.group(1) for m in (
+                PRUSA_CHALLENGE.fullmatch(h.strip()) for h in
+                r.headers.getall("WWW-Authenticate", [])[:8]) if m), "")
+            return r.status, nonce, json.loads(await _all_of(r, 65536)) \
+                if r.status == 200 else None
+    try:
+        status, nonce, _d = await ask("/api/v1/status")
+    except Exception:
+        return {"found": False}
+    if status != 401 or not nonce:
+        return {"found": False}
+    out = identify([])
+    out.pop("objects", None)
+    out.update(found=True, protocol="prusa", kind="prusa",
+               url="prusa://" + host, hostname="", serial="",
+               harness="", model="")
+    if not password:
+        return out
+    try:
+        path = "/api/version"
+        status, _n, d = await ask(path, prusa_login(password, nonce, path))
+        out["key_ok"] = status == 200
+        if not out["key_ok"]:
+            return out
+        key, name = PRUSA_MODELS.get(str(d.get("printer")), ("", "")) \
+            if isinstance(d, dict) else ("", "")
+        if key:
+            known = identify(["prusa_model " + key])
+            known.pop("objects", None)
+            out.update(known, model=name)
+        path = "/api/v1/info"
+        _s, _n, d = await ask(path, prusa_login(password, nonce, path))
+        serial = str(d.get("serial") or "").strip().upper() \
+            if isinstance(d, dict) else ""
+        if re.fullmatch(r"[0-9A-Z-]{6,40}", serial):
+            out["serial"] = serial
+    except Exception:
+        pass                # (what is known so far; the client tries again)
+    return out
+
+
 PROBERS: List[Any] = [("moonraker", probe_moonraker),
                       ("bambu", probe_bambu),
                       ("anycubic", probe_anycubic),
                       ("elegoo", probe_elegoo),
+                      ("prusa", probe_prusa),
                       ("octoprint", probe_octoprint)]
 
 

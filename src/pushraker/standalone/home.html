@@ -162,6 +162,9 @@
             <div class="nt-grid" id="hm-marlin" style="margin:12px 0 0;display:none">
                 <div class="nt-field"><label for="hm-okey">[[t:home.add.octoprint.key]] <button type="button" class="nt-i pr-info" data-info="[[t:home.add.octoprint.key.tip]]" aria-label="[[t:home.info]]">?</button></label><input class="nt-input" id="hm-okey" type="password" autocomplete="off" spellcheck="false"></div>
             </div>
+            <div class="nt-grid" id="hm-prusa" style="margin:12px 0 0;display:none">
+                <div class="nt-field"><label for="hm-ppass">[[t:home.add.prusa.password]] <button type="button" class="nt-i pr-info" data-info="[[t:home.add.prusa.password.tip]]" aria-label="[[t:home.info]]">?</button></label><input class="nt-input" id="hm-ppass" type="password" autocomplete="off" spellcheck="false"></div>
+            </div>
             <details class="hm-auth" id="hm-auth"><summary>[[t:home.add.auth]]</summary>
                 <div class="nt-grid" style="margin:10px 0 0">
                     <div class="nt-field"><label for="hm-key">[[t:home.add.key]] <button type="button" class="nt-i pr-info" data-info="[[t:home.add.key.tip]]" aria-label="[[t:home.info]]">?</button></label><input class="nt-input" id="hm-key" autocomplete="off"></div>
@@ -933,6 +936,7 @@ if (el('hm-rs-go')) {
                 ? {kind: 'bambu', name, model: p.model || '', address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || ''}
                 : p.connector === 'elegoo' ? {kind: 'elegoo', way: p.way || '', name, model: p.model || '', address: p.address, serial: p.serial || '', access_code: c.code || '', harness: p.harness || ''}
                 : p.connector === 'marlin' ? {kind: 'marlin', way: p.way || '', name, model: p.model || '', address: p.address, api_key: c.code, harness: p.harness || ''}
+                : p.connector === 'prusa' ? {kind: 'prusa', name, model: p.model || '', address: p.address, prusa_password: c.code, harness: p.harness || ''}
                 : Object.assign(p.connector === 'anycubic' ? {kind: 'anycubic'} : {}, {name, model: p.model || '', address: p.address, harness: p.harness || ''}));
         }
         if (!todo.length) { say(T('home.restore.none')); return; }
@@ -1045,9 +1049,9 @@ function pwField() {
     el('hm-pw').placeholder = !on ? T('home.general.password.none') : (state.password ? T('home.general.password.same') : T('home.general.password.new'));
 }
 const harnessOf = p => p.harness && p.harness !== 'generic' ? p.harness : '';
-const shortUrl = u => (u || '').replace(/^(https?|bambu|elegoo2?|anycubic):\/\//, '').replace(/\/$/, '');
+const shortUrl = u => (u || '').replace(/^(https?|bambu|elegoo2?|anycubic|prusa):\/\//, '').replace(/\/$/, '');
 // The other kinds of printer, by what the host calls them
-const KINDS = {bambu: 'Bambu Lab', elegoo: 'Elegoo', anycubic: 'Anycubic', marlin: 'Marlin'};
+const KINDS = {bambu: 'Bambu Lab', elegoo: 'Elegoo', anycubic: 'Anycubic', marlin: 'Marlin', prusa: 'Prusa'};
 function render() {
     const list = el('hm-list');
     // First time (no printers yet): the big guide link; after, the small one
@@ -1065,7 +1069,7 @@ function render() {
         const st = `<span class="hm-dot ${!p.connected ? 'off' : mute ? 'mute' : 'on'}" title="${!p.connected ? TH('home.printers.dot.off') : mute ? TH('home.printers.dot.mute') : TH('home.printers.dot.on')}"></span>`;
         row.innerHTML = `<div>${st}<b>${esc(p.name)}</b>${!p.connected && p.error ? `<span class="hm-perr">${esc(p.error)}</span>` : ''}${gone ? `<span class="px-tag">${TH('home.printers.removed')}</span>` : ''}</div>
 <div class="hm-row"><a class="btn btn-secondary" data-go data-pid="${esc(p.id)}" href="/p/${encodeURIComponent(p.id)}/">${TH('home.printers.settings')}</a><button type="button" class="btn ${gone ? 'btn-undo' : 'btn-secondary'}" data-rm>${gone ? TH('home.printers.undo') : TH('home.printers.remove')}</button></div>
-<small>${esc(p.model || (p.kind === 'bambu' ? T('home.printers.bambu') : p.kind === 'elegoo' ? T('home.printers.elegoo') : p.kind === 'anycubic' ? T('home.printers.anycubic') : p.kind === 'marlin' ? T('home.printers.marlin') : T('home.printers.klipper')))}${p.connector ? ' · ' + esc(p.connector) : ''} · ${esc(shortUrl(p.url))}</small>`;
+<small>${esc(p.model || (p.kind === 'bambu' ? T('home.printers.bambu') : p.kind === 'elegoo' ? T('home.printers.elegoo') : p.kind === 'anycubic' ? T('home.printers.anycubic') : p.kind === 'marlin' ? T('home.printers.marlin') : p.kind === 'prusa' ? T('home.printers.prusa') : T('home.printers.klipper')))}${p.connector ? ' · ' + esc(p.connector) : ''} · ${esc(shortUrl(p.url))}</small>`;
         if (EMBED) row.querySelector('[data-pid]').onclick = e => { e.preventDefault(); P.switchPrinter(p.id, 'general'); };
         row.querySelector('[data-rm]').onclick = async () => {
             if (gone) { removing.delete(p.id); render(); dirty(); return; }
@@ -1161,7 +1165,7 @@ function ipOk(a) {
 // The address typed: also one copied from the browser (http://.../), and
 // localhost, this computer
 const typedAddr = () => el('hm-addr').value.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').replace(/^localhost(?=$|:)/i, '127.0.0.1');
-const auth = () => ({kind: el('hm-kind').value === 'marlin' ? 'marlin' : '', address: typedAddr(), api_key: (el('hm-kind').value === 'marlin' ? el('hm-okey') : el('hm-key')).value.trim(), username: el('hm-user').value.trim(), password: el('hm-pass').value});
+const auth = () => ({kind: el('hm-kind').value === 'marlin' ? 'marlin' : '', address: typedAddr(), api_key: (el('hm-kind').value === 'marlin' ? el('hm-okey') : el('hm-key')).value.trim(), username: el('hm-user').value.trim(), password: el('hm-pass').value, prusa_password: el('hm-kind').value === 'prusa' ? el('hm-ppass').value.trim() : ''});
 function addMsg(html, cls) { el('hm-addout').innerHTML = html ? `<div class="hm-msg ${cls === undefined ? 'err' : cls}">${html}</div>` : ''; }
 // Bambu Lab: address, serial number and access code (no probe: the
 // connection is the test, on Save & Apply)
@@ -1182,6 +1186,7 @@ function setKind(kind) {
     // printer answers that has it on
     el('hm-anycubic').hidden = !a || !!(detected && detected.kind === 'anycubic' && detected.lan);
     el('hm-marlin').style.display = kind === 'marlin' ? '' : 'none';
+    el('hm-prusa').style.display = kind === 'prusa' ? '' : 'none';
     el('hm-addr').placeholder = kind === 'marlin' ? '192.168.1.50:5000' : '192.168.1.50';
 }
 // Elegoo: which of the two protocols, by what answered, else by the harness
@@ -1224,6 +1229,30 @@ function addAnycubic(r, address, typed) {
     harnessPicked = false;
     setKind('');
     for (const id of ['hm-addr', 'hm-name']) el(id).value = '';
+    fillPick();
+    render(); dirty();
+}
+// Prusa: the address and PrusaLink's password, tried first. Which model it
+// is, newer firmware says once the password is right
+async function addPrusa(address, typed) {
+    const key = el('hm-ppass').value.trim();
+    if (!key) { el('hm-ppass').focus(); return addMsg(TH('home.add.need.prusa.password')); }
+    let r;
+    try { r = await look(TH('home.add.checking'), () => api('/api/probe', 'POST', {kind: 'prusa', address, prusa_password: key})); }
+    catch (e) { if (!e.message) return; return addMsg(esc(e.message)); }
+    if (r.kind !== 'prusa') return addMsg(esc(r.error || T('home.add.nothing')));
+    if (r.key_ok === false) { el('hm-ppass').focus(); return addMsg(esc(r.error || '')); }
+    const picked = harnessPicked ? chosenHarness() : '';
+    const model = r.model || (picked && el('hm-harness').selectedOptions[0].dataset.model) || '';
+    const name = typed || model || 'Prusa';
+    if (state.printers.some(p => p.name.toLowerCase() === name.toLowerCase()) || pending.some(q => q.name.toLowerCase() === name.toLowerCase()))
+        return addMsg(TH('home.add.taken', {name}));
+    pending.push({kind: 'prusa', address, prusa_password: key, name, model, harness: picked || r.harness || '', macros: false});
+    addMsg('');
+    showDetected(null);
+    harnessPicked = false;
+    for (const id of ['hm-addr', 'hm-name', 'hm-ppass']) el(id).value = '';
+    setKind('');
     fillPick();
     render(); dirty();
 }
@@ -1301,7 +1330,8 @@ function harnessOptions() {
         `<option value="bambu" data-conn="bambu">${TH('home.add.harness.none.bambu')}</option>` +
         `<option value="elegoo" data-conn="elegoo">${TH('home.add.harness.none.elegoo')}</option>` +
         `<option value="anycubic" data-conn="anycubic">${TH('home.add.harness.none.anycubic')}</option>` +
-        `<option value="marlin" data-conn="marlin">${TH('home.add.harness.none.marlin')}</option>`;
+        `<option value="marlin" data-conn="marlin">${TH('home.add.harness.none.marlin')}</option>` +
+        `<option value="prusa" data-conn="prusa">${TH('home.add.harness.none.prusa')}</option>`;
 }
 function fillHarness() {
     const sel = el('hm-harness'), keep = sel.value;
@@ -1323,7 +1353,7 @@ function showDetected(r) {
     const exp = found && (found.experimental || []).some(m => m === r.model);
     el('hm-found').innerHTML = r.model
         ? TH('home.add.detected', {model: r.model}) + (exp ? ` <span class="hm-exp">${TH('home.add.detected.experimental')}</span>` : '')
-        : bambu ? TH('home.add.detected.bambu') : r.kind === 'anycubic' ? TH('home.add.detected.anycubic') : TH('home.add.detected.klipper');
+        : bambu ? TH('home.add.detected.bambu') : r.kind === 'anycubic' ? TH('home.add.detected.anycubic') : r.kind === 'prusa' ? TH('home.add.detected.prusa') : TH('home.add.detected.klipper');
     const sel = el('hm-harness');
     sel.innerHTML = harnessOptions();
     // The detected model's line, else its harness's, else none
@@ -1395,7 +1425,12 @@ el('hm-test').onclick = async () => {
     if (!r.found) { showDetected(null); return addMsg('' + esc(r.error || T('home.add.nothing'))); }
     addMsg('');
     if (r.kind === 'bambu') { setKind('bambu'); el('hm-serial').value = r.serial || ''; }
-    else setKind(r.kind === 'marlin' ? 'marlin' : '');
+    else setKind(r.kind === 'marlin' || r.kind === 'prusa' ? r.kind : '');
+    if (r.kind === 'prusa') {
+        showDetected(r);
+        if (!el('hm-name').value.trim()) el('hm-name').value = r.model || '';
+        return r.key_ok === false ? addMsg(esc(r.error || '')) : r.key_ok ? addMsg(TH('home.add.prusa.ok'), '') : el('hm-ppass').focus();
+    }
     if (r.kind === 'marlin') {
         // OctoPrint: the printer behind it has no name here
         showDetected(r);
@@ -1441,6 +1476,7 @@ el('hm-add').onclick = async () => {
     }
     if (!ipOk(address)) return addMsg(TH('home.add.need.ip'));
     if (el('hm-kind').value === 'elegoo') return addElegoo(address, typed);
+    if (el('hm-kind').value === 'prusa') return addPrusa(address, typed);
     let r;
     try { r = await look(TH('home.add.checking'), () => api('/api/probe', 'POST', auth())); }
     catch (e) { if (!e.message) return; return addMsg('' + esc(e.message)); }
@@ -1459,6 +1495,13 @@ el('hm-add').onclick = async () => {
         return addElegoo(address, typed);
     }
     if (r.kind === 'anycubic') return addAnycubic(r, address, typed);
+    if (r.kind === 'prusa') {
+        // A Prusa printer after all: its password is needed
+        setKind('prusa');
+        if (!harnessPicked) showDetected(r);
+        el('hm-ppass').focus();
+        return addMsg(TH('home.add.need.prusa.password'), 'warn');
+    }
     if (r.kind === 'marlin' && !harnessPicked) {
         // OctoPrint after all: its API key is needed
         setKind('marlin');
@@ -1539,6 +1582,7 @@ function pickChanged(user) {
     setKind(KINDS[f.kind] ? f.kind : '');
     if (f.kind === 'elegoo') elegooFound(f);
     if (f.kind === 'marlin') el('hm-okey').focus();
+    if (f.kind === 'prusa') el('hm-ppass').focus();
     if (f.kind === 'bambu') { el('hm-serial').value = f.serial || ''; el('hm-code').focus(); }
     if (f.login) el('hm-auth').open = true;
     // Ready to add: the button glows (not while its LAN mode is off)

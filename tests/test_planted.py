@@ -34,7 +34,7 @@ sys.path.insert(0, HERE)
 import test_privacy as P  # noqa: E402  (its fake printer and its secrets)
 from pushraker import scrub as S, settings as st  # noqa: E402
 
-for _name in ("elegoo", "anycubic", "marlin"):
+for _name in ("elegoo", "anycubic", "marlin", "prusa"):
     _pkg = types.ModuleType("privacy_" + _name)
     _pkg.__path__ = [os.path.join(HERE, "..", "harnesses", _name)]
     sys.modules["privacy_" + _name] = _pkg
@@ -408,6 +408,14 @@ def test_connectors():
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         check("...the text of a pause in it stays (its reason is worked out "
               "from it)", "M0 Insert magnets" in z.read("recent.jsonl").decode())
+    p, lines, why = plant()
+    word = p.key("PrusaLink's password", 12)
+    p.check("Prusa", connector_zip("prusa", types.SimpleNamespace(
+        tap=None, connected=on, last_error=f"{why} {word}", firmware="6.5.3",
+        model_key="mk4", mmu=False, nozzle=.4, restarts=0, password=word,
+        serial=OWN, host="10.0.0.4", _status=lambda: {"notes": lines},
+        jobs=[job(filename="x", serial=OWN)],
+        recent=[{"state": "PRINTING", "notes": lines}])))
     # Bambu Lab: with what test_privacy.py fakes of it
     was = P.Maker.texts
     p, lines, why = plant()
