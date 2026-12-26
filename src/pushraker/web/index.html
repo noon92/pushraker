@@ -695,7 +695,7 @@
     .st-menu { position: absolute; inset-inline-end: 0; top: calc(100% + 4px); background: var(--card); border: 1px solid #555; border-radius: 8px; padding: 8px 12px; z-index: 50; box-shadow: 0 6px 20px #0008; min-width: 170px; }
     .st-menu label { display: flex; align-items: center; gap: 8px; padding: 5px 0; color: #fff; font-size: 14px; white-space: nowrap; cursor: pointer; }
     .st-menu input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
-    .st-menu .mn-i { padding: 7px 0; color: #fff; font-size: 14px; white-space: nowrap; cursor: pointer; }
+    .st-menu .mn-i { display: block; width: 100%; background: none; border: 0; font-family: inherit; text-align: start; padding: 7px 0; color: #fff; font-size: 14px; white-space: nowrap; cursor: pointer; }
     .st-menu .mn-i:hover { color: var(--accent); }
     .st-menu .mn-sel { border-top: 1px solid #444; margin-top: 4px; padding-top: 9px; }
     .nt-table td.nt-data .btn { height: 34px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
@@ -2767,6 +2767,19 @@ window.Restore = {
             }
         }
     }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    // A link that is a button (no address): Enter and Space press it
+    document.addEventListener('keydown', e => {
+        if (e.defaultPrevented || !['Enter', ' '].includes(e.key) || !e.target.matches || !e.target.matches('a[role=button]:not([href])')) return;
+        e.preventDefault();
+        e.target.click();
+    });
+    // The dark area behind a window closes it only when the press began
+    // there: not after selecting text and letting go outside the window
+    let pressed = null;
+    window.addEventListener('mousedown', e => { pressed = e.target; }, true);
+    window.addEventListener('click', e => {
+        if (e.detail && pressed && pressed !== e.target && e.target.classList && e.target.classList.contains('pr-modal')) e.stopPropagation();
+    }, true);
     let was = null;     // (in front as the key went down: one Escape closes one window)
     window.addEventListener('keydown', e => { was = e.key === 'Escape' ? front() : null; }, true);
     window.addEventListener('keydown', e => {
@@ -2922,7 +2935,7 @@ window.Restore = {
             // version), gone when the box closes
             const row = yes.parentElement;
             row.querySelectorAll('.pr-left').forEach(x => x.remove());
-            if (leftLink) { leftLink.classList.add('pr-left'); row.prepend(leftLink); }
+            if (leftLink) { leftLink.classList.add('pr-left'); leftLink.tabIndex = 0; row.prepend(leftLink); }
             yes.className = 'btn ' + (green ? 'btn-keep' : 'btn-discard');
             if (!no.dataset.label) no.dataset.label = no.textContent;
             no.className = 'btn ' + (green || noLabel ? 'btn-secondary' : 'btn-keep');
@@ -3510,7 +3523,12 @@ window.Restore = {
         if (el('nt-add-custom')) el('nt-add-custom').onclick = e => { e.preventDefault(); start({}); };
         // Load example: a new one, filled in (its name with a number when
         // there is one of that name)
-        if (el('nt-example')) el('nt-example').onchange = e => {
+        // (by keyboard, with the list closed, each arrow key is a choice:
+        // Enter takes the one shown)
+        let key = '', shown = false;
+        const example = e => {
+            if (e.type === 'change' && key && !['Enter', ' ', 'Tab'].includes(key)) { shown = true; return; }
+            shown = false;
             const x = (state.meta.custom_examples || []).find(o => o.id === e.target.value);
             e.target.value = '';
             if (!x) return;
@@ -3518,6 +3536,9 @@ window.Restore = {
             for (let n = 2; customs.some(c => c.name.toLowerCase() === set.name.toLowerCase()); n++) set.name = name + '_' + n;
             start(set);
         };
+        if (el('nt-example')) Object.assign(el('nt-example'), { onchange: example, onpointerdown: () => { key = ''; },
+            onblur: e => { if (shown) e.target.value = ''; shown = false; },
+            onkeydown: e => { key = e.key; if (key === 'Enter' && shown) { e.preventDefault(); example(e); } } });
         updateRowDimming();
         updateGuides();
     }
@@ -4611,7 +4632,7 @@ window.Restore = {
         const rmDraw = () => {
             rm.innerHTML = gone ? `${TH('plug.js1.gear.gone')} · <a role="button" tabindex="0">${TH('plug.js1.gear.gone_undo')}</a>` : `<a role="button" tabindex="0">${slots(TH('plug.js1.gear.remove'), { name: esc(x.name) })}</a>`;
             rm.classList.toggle('gone', gone);
-            rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); };
+            rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); rm.querySelector('a').focus(); };
         };
         rmDraw();
         // Automatically check for updates (each plugin's own; greyed while
@@ -6599,6 +6620,12 @@ window.Restore = {
     let stOpen = null;
     function stClose() { if (stOpen) { stOpen.remove(); stOpen = null; } }
     document.addEventListener('click', e => { if (stOpen && !stOpen.contains(e.target)) stClose(); });
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || !stOpen) return;
+        const b = stOpen.parentNode.querySelector('button');
+        stClose();
+        if (b) b.focus({ preventScroll: true });
+    });
     function stMenu(anchor, key) {
         const again = stOpen && stOpen.parentNode === anchor;
         stClose();
@@ -6687,7 +6714,7 @@ window.Restore = {
             if (again) return;
             const menu = document.createElement('div');
             menu.className = 'st-menu';
-            const item = (text, fn, cls) => { const i = document.createElement('div'); i.className = 'mn-i' + (cls ? ' ' + cls : ''); i.textContent = text; i.onclick = ev => { ev.stopPropagation(); stClose(); fn(); }; menu.append(i); };
+            const item = (text, fn, cls) => { const i = document.createElement('button'); i.type = 'button'; i.className = 'mn-i' + (cls ? ' ' + cls : ''); i.textContent = text; i.onclick = ev => { ev.stopPropagation(); const at = dd.firstChild.id; stClose(); fn(); if (at && el(at)) el(at).focus({ preventScroll: true }); }; menu.append(i); };
             item(T('dest.js2.menu.add', { n: m }), () => { pg.keys.forEach(k => { const ids = pg.to(k); if (!ids.includes(d.id)) pg.setTo(k, ids.concat(d.id)); }); afterBulk(); });
             item(T('dest.js2.menu.remove', { n: m }), () => { pg.keys.forEach(k => pg.setTo(k, pg.to(k).filter(x => x !== d.id))); afterBulk(); });
             if (pg.live) item(T('dest.js2.menu.choose'), () => showTab(pg.sys ? 'backup' : 'stock'), 'mn-sel');
@@ -8010,7 +8037,6 @@ window.Restore = {
             // (another printer's channel: its row's box outlined here)
             const go = () => { openDest(d.id); if (d.problem) destProblemOutline(d); else if (missing) destOutline(d); who.forEach(n => chanBad(d.id, n)); };
             a.onclick = go;
-            a.onkeydown = e => { if (e.key === 'Enter') go(); };
             const name = d.name || defaultDestName(d.type);
             if (who.length) putText(line, T('dest.js2.disabled.for'), { destination: name, printers: who.join(', '), check: a });
             else putText(line, T('dest.js2.disabled'), { destination: name, check: a });
@@ -8781,7 +8807,6 @@ window.Restore = {
         a.textContent = T('gen.js2.none.choose');
         const go = () => goToSetting('stock', '#nt-rows td[data-st]');
         a.onclick = go;
-        a.onkeydown = e => { if (e.key === 'Enter') go(); };
         const who = window.PUSHRAKER_PRINTER && (window.PUSHRAKER_PRINTERS || []).length > 1 ? (el('nt-name').value.trim() || state.name || '') : '';
         box.replaceChildren();
         if (who) putText(box, T('gen.js2.none.named'), { printer: who, choose: a });
