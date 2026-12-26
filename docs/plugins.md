@@ -181,7 +181,9 @@ Turtle, an open-source four-spool unit. AFC calls each spool's path a
 lane.
 
 With this plugin, notifications say when a lane is loaded or unloaded,
-and when a backup lane takes over from an empty one. With
+and when a backup lane takes over from an empty one. On the Snapmaker
+U1, notifications about loading and unloading come from the printer's own
+feeders, so a lane that AFC loads isn't reported. With
 [Spoolman](notifications.md#spoolman), **Not enough filament** and
 **Spool running low** check the spool assigned to each lane that the
 print uses. When AFC fails (a

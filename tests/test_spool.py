@@ -604,6 +604,37 @@ async def test_u1_unchanged():
     await end(server, c)
 
 
+async def test_u1_afc():
+    print("A Snapmaker U1 with AFC: a backup lane that takes over")
+    tp.reset_world()
+    log = []
+    ntfy = tp.FakeService(log, "ntfy")
+    server, c = tp.make({}, {k: [("ntfy", ntfy, False)] for k in (
+        "spool_switch", "filament_change")})
+    tp.STATE["print_task_config"] = {
+        "extruder_map_table": [0, 1], "filament_spool_id": [0, 0],
+        "filament_exist": [True, True]}
+    tp.STATE.update(afc_state())
+    await start(server)
+    check("the U1's own map, and AFC's lanes",
+          c.printer.toolhead_map and len(c._afc_lanes) == 3, c._afc_lanes)
+    await c._on_status_update({"AFC_lane lane2": {
+        "status": "Infinite Runout"}}, 0)
+    await c._on_status_update({"AFC": {"current_load": "lane2"}}, 0)
+    await asyncio.sleep(.3)
+    check("one Switched to backup spool, naming both lanes",
+          len(sent(log)) == 1 and "lane1" in sent(log)[0][1]
+          and "lane2" in sent(log)[0][1], sent(log))
+    log.clear()
+    await end(server, c)
+    await asyncio.sleep(.2)
+    log.clear()
+    await c._on_status_update({"AFC": {"current_load": None}}, 0)
+    await asyncio.sleep(.3)
+    check("loads and unloads: its own feeders say them, not AFC too",
+          sent(log) == [], sent(log))
+
+
 async def u1_offline(used, weights=(50.0, 20.0)):
     """A U1 whose Spoolman is offline when the print starts and back
     after `used` of the print's filament."""
@@ -662,7 +693,9 @@ async def run():
     pn.FILAMENT_POLL = POLL
     for t in (test_active_spool, test_changes_mid_print, test_not_known,
               test_standalone, test_afc, test_afc_lists, test_happy_hare, test_u1_unchanged,
-              test_u1_offline):
+              test_u1_afc, test_u1_offline):
+        if sys.argv[1:] and t.__name__ not in sys.argv[1:]:
+            continue
         await t()
 
 
