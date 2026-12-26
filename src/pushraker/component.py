@@ -22919,7 +22919,13 @@ class PushNotifications:
                 return
             filename = str(ps.get("filename") or "")
             used = self._filament_used(filename, ps, complete)
-            if self._costs.add(filename, used.get("cost"),
+            cost = used.get("cost")
+            if cost is None and not complete and self.printer.klipper and \
+                    (self._used_whole or filename != self._job_filename) \
+                    and ps.get("filament_used") == 0 == \
+                    ps.get("print_duration"):
+                cost = 0.       # (it ended before any filament was used)
+            if self._costs.add(filename, cost,
                                str(used.get("cost_currency") or ""),
                                ago=ago or 0.) and \
                     not (self._on_printer and diskroom.low()):
