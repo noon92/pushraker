@@ -268,6 +268,66 @@ def test_starts_without_pwd():
           r.stdout.strip() == "None", r.stderr[-300:])
 
 
+async def test_update_behind_answer():
+    print("A status update just behind the subscription's answer")
+    from harnesses.moonraker.shim import Shim
+
+    class Client:
+        notify, remote, requests = {}, {}, {}
+        remote_missing = set()
+        tap = on_connect = on_disconnect = None
+        connected = asyncio.Event()
+
+        async def call(self, method, params=None, timeout=30.):
+            if method == "printer.objects.subscribe":
+                return {"status": {"print_stats": {
+                    "state": "printing", "filename": "a.gcode"}}}
+            if method == "server.files.metadata":
+                await asyncio.sleep(.2)
+                return {"size": 1, "modified": 1}
+            return {}
+
+    folder = tempfile.mkdtemp(dir=tp.WORK)
+    shim = Shim("p", Client(), folder, host=object())
+    seen = []
+
+    async def update(status, _t):
+        seen.append(status["print_stats"]["state"])
+
+    async def ready():
+        st = await shim.components["klippy_apis"].subscribe_objects(
+            {"print_stats": None}, update)
+        seen.append(st["print_stats"]["state"])
+    asking = asyncio.ensure_future(ready())
+    await asyncio.sleep(.05)        # (answered; the file's details awaited)
+    await asyncio.wait_for(shim._on_status(
+        {"print_stats": {"state": "paused"}}, 1.), 5)
+    await asking
+    check("the answer first, then what came behind it",
+          seen == ["printing", "paused"], seen)
+    # One that was stopped while it waited (the connection gone) doesn't
+    # stop the answer; a subscription that fails lets the updates through
+    asking = asyncio.ensure_future(ready())
+    await asyncio.sleep(.05)
+    waiting = asyncio.ensure_future(shim._on_status(
+        {"print_stats": {"state": "complete"}}, 2.))
+    await asyncio.sleep(.01)
+    waiting.cancel()
+    await asking
+    check("an update stopped while waiting leaves the answer",
+          seen[-1] == "printing" and shim._answering is None, seen)
+
+    async def no(*_a, **_k):
+        raise RuntimeError("gone")
+    shim.client.call = no
+    st = await shim.components["klippy_apis"].subscribe_objects(
+        {"print_stats": None}, update, default={})
+    await asyncio.wait_for(shim._on_status(
+        {"print_stats": {"state": "paused"}}, 3.), 5)
+    check("after a subscription that failed, updates flow",
+          st == {} and seen[-1] == "paused", seen)
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):
