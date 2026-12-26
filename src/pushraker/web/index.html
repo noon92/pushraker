@@ -697,7 +697,7 @@
     .st-menu { position: absolute; inset-inline-end: 0; top: calc(100% + 4px); background: var(--card); border: 1px solid #555; border-radius: 8px; padding: 8px 12px; z-index: 50; box-shadow: 0 6px 20px #0008; min-width: 170px; }
     .st-menu label { display: flex; align-items: center; gap: 8px; padding: 5px 0; color: #fff; font-size: 14px; white-space: nowrap; cursor: pointer; }
     .st-menu input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
-    .st-menu .mn-i { padding: 7px 0; color: #fff; font-size: 14px; white-space: nowrap; cursor: pointer; }
+    .st-menu .mn-i { display: block; width: 100%; background: none; border: 0; font-family: inherit; text-align: start; padding: 7px 0; color: #fff; font-size: 14px; white-space: nowrap; cursor: pointer; }
     .st-menu .mn-i:hover { color: var(--accent); }
     .st-menu .mn-sel { border-top: 1px solid #444; margin-top: 4px; padding-top: 9px; }
     .nt-table td.nt-data .btn { height: 34px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
@@ -2280,6 +2280,15 @@ window.Onboard = {
             return Object.assign({ plugins: r.plugins || [], helixscreen: !!r.helixscreen }, r.macros_present ? { macros: false } : {});
         } catch (e) { return {}; }
     },
+    // The state of a job that runs on by itself: a request that got lost
+    // (Wi-Fi) is asked again, up to ten in a row
+    async patient(ask) {
+        for (let lost = 0; ; lost++) {
+            try { return await ask(); }
+            catch (e) { if (lost >= 9) throw e; }
+            await new Promise(res => setTimeout(res, 1000));
+        }
+    },
     // Standalone, a list of printers to add (Restore): each one looked
     // at and asked about, then all added in one job. lines(list): the
     // console as it goes. The job's report: [{name, ok, id, error,
@@ -2296,7 +2305,11 @@ window.Onboard = {
         for (let n = 0; ; n++) {
             if (n > 600) throw new Error(T('setup.add.too_long'));
             await new Promise(res => setTimeout(res, 700));
-            const j = await (await fetch(`/api/jobs/${d.job}`, { credentials: 'same-origin' })).json();
+            const j = await this.patient(async () => {
+                const r = await fetch(`/api/jobs/${d.job}`, { credentials: 'same-origin' });
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            });
             if (lines) lines(j.lines || []);
             if (j.done) {
                 if (j.error) throw new Error(j.error);
@@ -2758,6 +2771,19 @@ window.Restore = {
             }
         }
     }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    // A link that is a button (no address): Enter and Space press it
+    document.addEventListener('keydown', e => {
+        if (e.defaultPrevented || !['Enter', ' '].includes(e.key) || !e.target.matches || !e.target.matches('a[role=button]:not([href])')) return;
+        e.preventDefault();
+        e.target.click();
+    });
+    // The dark area behind a window closes it only when the press began
+    // there: not after selecting text and letting go outside the window
+    let pressed = null;
+    window.addEventListener('mousedown', e => { pressed = e.target; }, true);
+    window.addEventListener('click', e => {
+        if (e.detail && pressed && pressed !== e.target && e.target.classList && e.target.classList.contains('pr-modal')) e.stopPropagation();
+    }, true);
     let was = null;     // (in front as the key went down: one Escape closes one window)
     window.addEventListener('keydown', e => { was = e.key === 'Escape' ? front() : null; }, true);
     window.addEventListener('keydown', e => {
@@ -2879,7 +2905,9 @@ window.Restore = {
                 let data;
                 try { data = JSON.parse(text); } catch (e) { data = null; }
                 if (r.status === 404 && base === null && (!data || !data.error)) { last = new Error('not here'); continue; }
-                base = b;
+                // (only the first answer says where Pushraker is: a slow one
+                // for a printer since left would send all that is next there)
+                if (base === null) base = b;
                 // Standalone: its own sign-in ran out, not Moonraker's key
                 if (r.status === 401 && Array.isArray(window.PUSHRAKER_PRINTERS)) {
                     location.href = '/login?next=' + encodeURIComponent(location.pathname);
@@ -2911,7 +2939,7 @@ window.Restore = {
             // version), gone when the box closes
             const row = yes.parentElement;
             row.querySelectorAll('.pr-left').forEach(x => x.remove());
-            if (leftLink) { leftLink.classList.add('pr-left'); row.prepend(leftLink); }
+            if (leftLink) { leftLink.classList.add('pr-left'); leftLink.tabIndex = 0; row.prepend(leftLink); }
             yes.className = 'btn ' + (green ? 'btn-keep' : 'btn-discard');
             if (!no.dataset.label) no.dataset.label = no.textContent;
             no.className = 'btn ' + (green || noLabel ? 'btn-secondary' : 'btn-keep');
@@ -3275,11 +3303,26 @@ window.Restore = {
     // Which notifications there are, read again: a plugin that connected
     // can have its own from then on. What was typed stays
     async function rowsNow() {
+        const asked = window.PUSHRAKER_PRINTER;
         const now = await api('/server/pushraker/config');
+        if (asked !== window.PUSHRAKER_PRINTER) return;     // (another printer opened meanwhile)
+        // The rows' numbers and choices are only in their boxes until they
+        // are saved: put back in the new ones, with what they are compared to
+        const boxes = () => ROW_LISTS.flatMap(x => [...el(x).querySelectorAll('input[id], select[id]')]);
+        // (one still being typed in is done with first: see switchPrinter)
+        if (boxes().includes(document.activeElement)) document.activeElement.blur();
+        const typed = new Map(boxes().map(c => [c.id, { value: ctlValue(c), was: fieldSnap.get(c) }]));
         state.meta = now.meta;
         diskLine();
         renderRows();
         renderCustomRows();
+        boxes().forEach(c => {
+            const t = typed.get(c.id);
+            fieldSnap.set(c, t && t.was !== undefined ? t.was : ctlValue(c));
+            if (!t || t.value === ctlValue(c)) return;
+            if (c.type === 'checkbox') c.checked = t.value; else c.value = t.value;
+            ['input', 'change'].forEach(e => c.dispatchEvent(new Event(e, { bubbles: true })));
+        });
     }
     function renderRows() {
         let group = null;
@@ -3485,7 +3528,12 @@ window.Restore = {
         if (el('nt-add-custom')) el('nt-add-custom').onclick = e => { e.preventDefault(); start({}); };
         // Load example: a new one, filled in (its name with a number when
         // there is one of that name)
-        if (el('nt-example')) el('nt-example').onchange = e => {
+        // (by keyboard, with the list closed, each arrow key is a choice:
+        // Enter takes the one shown)
+        let key = '', shown = false;
+        const example = e => {
+            if (e.type === 'change' && key && !['Enter', ' ', 'Tab'].includes(key)) { shown = true; return; }
+            shown = false;
             const x = (state.meta.custom_examples || []).find(o => o.id === e.target.value);
             e.target.value = '';
             if (!x) return;
@@ -3493,6 +3541,9 @@ window.Restore = {
             for (let n = 2; customs.some(c => c.name.toLowerCase() === set.name.toLowerCase()); n++) set.name = name + '_' + n;
             start(set);
         };
+        if (el('nt-example')) Object.assign(el('nt-example'), { onchange: example, onpointerdown: () => { key = ''; },
+            onblur: e => { if (shown) e.target.value = ''; shown = false; },
+            onkeydown: e => { key = e.key; if (key === 'Enter' && shown) { e.preventDefault(); example(e); } } });
         updateRowDimming();
         updateGuides();
     }
@@ -4171,14 +4222,15 @@ window.Restore = {
     }
     // Standalone asks its host; on the printer, the printer's pushraker.
     // Macros that are part of the firmware can't be removed: no button
-    async function mxCall(act) {
-        const pid = window.PUSHRAKER_PRINTER;
+    async function mxCall(act, pid = window.PUSHRAKER_PRINTER) {
         if (!pid) return api('/server/pushraker/macros', act ? 'POST' : 'GET', act ? { action: act } : undefined);
         const r = await fetch('/api/printers/' + encodeURIComponent(pid) + '/macros', { method: act === 'add' ? 'POST' : act === 'remove' ? 'DELETE' : 'GET' });
         const x = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error((x.error && x.error.message) || r.status);
         return x;
     }
+    // (the printers whose macros are being added or removed right now)
+    const mxBusy = new Set();
     async function mxLoad() {
         let m;
         // Not a Klipper printer (Bambu Lab): no macros to add
@@ -4197,6 +4249,7 @@ window.Restore = {
         el('mx-wrap').style.display = (pfView && pfView.needed) ? 'none' : '';
         const on = m.file && m.included;
         const b = el('mx-btn');
+        b.disabled = mxBusy.has(asked);
         // (the firmware's own macros: the firmware keeps them up)
         el('mx-keep-field').style.display = m.elsewhere ? 'none' : '';
         if (m.elsewhere) {
@@ -4249,16 +4302,19 @@ window.Restore = {
             if (replace && !await confirmModal(T('gen.js1.macros.replace_title'), swap + (wrapNew ? ' ' + T('gen.js1.macros.replace_wraps', { macros: wrapNew }) : '') + (m.printer_pushraker ? ' ' + T('gen.js1.macros.replace_shared') : '') + ' ' + T('gen.js1.macros.replace_restart'), T('gen.js1.macros.replace_yes'), T('gen.js1.macros.replace_no'))) return;
             // Adding restarts Klipper (when it isn't busy): said first
             if (!remove && !replace && !await confirmModal(T('gen.js1.macros.add_title'), wrapNew ? T('gen.js1.macros.add_wraps', { macros: wrapNew }) : T('gen.js1.macros.add_text'), T('gen.js1.macros.add_yes'), T('gen.js1.macros.add_no'))) return;
+            // (another printer opened before it is done: said on this one's page only)
+            const say = t => { if (asked === window.PUSHRAKER_PRINTER) el('mx-status').textContent = t; };
+            mxBusy.add(asked);
             b.disabled = true;
-            el('mx-status').textContent = remove ? T('gen.js1.macros.removing') : T('gen.js1.macros.adding');
+            say(remove ? T('gen.js1.macros.removing') : T('gen.js1.macros.adding'));
             try {
-                const r = await mxCall(remove ? 'remove' : 'add');
-                el('mx-status').textContent = remove ? T('gen.js1.macros.done_removed')
+                const r = await mxCall(remove ? 'remove' : 'add', asked);
+                say(remove ? T('gen.js1.macros.done_removed')
                     : r && r.restarted ? (replace ? T('gen.js1.macros.done_replaced_now') : T('gen.js1.macros.done_added_now'))
-                    : replace ? T('gen.js1.macros.done_replaced') : T('gen.js1.macros.done_added');
-            } catch (e) { el('mx-status').textContent = e.message; }
-            b.disabled = false;
-            mxLoad();
+                    : replace ? T('gen.js1.macros.done_replaced') : T('gen.js1.macros.done_added'));
+            } catch (e) { say(e.message); }
+            mxBusy.delete(asked);
+            if (asked === window.PUSHRAKER_PRINTER) mxLoad();
         };
     }
     mxLoad();
@@ -4581,7 +4637,7 @@ window.Restore = {
         const rmDraw = () => {
             rm.innerHTML = gone ? `${TH('plug.js1.gear.gone')} · <a role="button" tabindex="0">${TH('plug.js1.gear.gone_undo')}</a>` : `<a role="button" tabindex="0">${slots(TH('plug.js1.gear.remove'), { name: esc(x.name) })}</a>`;
             rm.classList.toggle('gone', gone);
-            rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); };
+            rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); rm.querySelector('a').focus(); };
         };
         rmDraw();
         // Automatically check for updates (each plugin's own; greyed while
@@ -4900,7 +4956,7 @@ window.Restore = {
         if (catalogues[key]) return catalogues[key];
         const asked = window.PUSHRAKER_PRINTER;
         try {
-            const r = await api('/server/pushraker/objects?key=' + encodeURIComponent(key));
+            const r = await inTime(api('/server/pushraker/objects?key=' + encodeURIComponent(key)), 8);
             // (another printer opened meanwhile: not kept as its values)
             if (asked !== window.PUSHRAKER_PRINTER) return (r && r.categories) || [];
             catalogues[key] = (r && r.categories) || [];
@@ -5269,6 +5325,7 @@ window.Restore = {
     }
     // Where the cursor is: in {{ }}, in {% %}, or in plain text
     function tagAt(v, a) {
+        if (a <= 0) return null;        // (lastIndexOf takes -1 as 0)
         const o1 = v.lastIndexOf('{{', a - 1), c1 = v.lastIndexOf('}}', a - 1);
         const o2 = v.lastIndexOf('{%', a - 1), c2 = v.lastIndexOf('%}', a - 1);
         const inExpr = o1 >= 0 && o1 > c1, inStmt = o2 >= 0 && o2 > c2;
@@ -5419,7 +5476,8 @@ window.Restore = {
         if (editing && isCustom(editing.key)) {
             const c = customById(Number(editing.key.slice(7)));
             const nameBad = !RX_CUSTOM_NAME.test(editing.name) ? TH('edit.js1.err.name')
-                : customs.some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase()) ? TH('edit.js1.err.name_taken') : '';
+                : !customs.some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase()) ? ''
+                : customsKept().some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase()) ? TH('edit.js1.err.name_taken') : TH('edit.js1.err.name_going');
             if (nameBad) add('name', nameBad, true);
             if (editing.repeat === 'minutes' && !minutesOk(editing.repeat_minutes)) add('repeat_minutes', TH('edit.js1.err.minutes'));
             // State: what the condition is now (empty: never true)
@@ -6012,7 +6070,8 @@ window.Restore = {
         if (!isCustom(key)) editing.priority = (state.rows[key] || {}).priority || 'default';
         delete imgCache['camera:' + (editing.camera || el('nt-camera').value)];
         el('pr-data-title').textContent = mmuWord(meta.label);
-        el('pr-prev-in').innerHTML = '';
+        // (one that takes longer than the editor waits for: not an empty box)
+        el('pr-prev-in').innerHTML = `<div class="mini-spin" role="img" aria-label="${TH('edit.loading')}"></div>`;
         nbSet = [];
         // Until everything in it is ready: a placeholder at full size, not
         // the window appearing in parts
@@ -6025,23 +6084,37 @@ window.Restore = {
         previewOf = '';
         // (its text and the picture's room, or no answer for too long)
         const drawn = new Promise(r => { previewDrawn = r; });
+        // (Escape closes it meanwhile, and another can be opened)
+        const mine = editing;
         try {
             await cmRefresh();
+            if (editing !== mine) return;
             await mountEditor();
+            if (editing !== mine) return;
             fillEditor();
             activeField = isCustom(key) && !editing.when ? 'when' : 'contents';
-            await renderPicker(await loadCatalogue(catKey(key)));
+            const values = await loadCatalogue(catKey(key));
+            if (editing !== mine) return;
+            await renderPicker(values);
+            if (editing !== mine) return;
             clearTimeout(previewTimer);
             preview();
             await Promise.race([drawn, new Promise(r => setTimeout(r, 1500))]);
         } finally {
-            previewDrawn = null;
-            el('pr-data').classList.remove('pr-ed-loading');
+            if (editing === mine || !editing) {
+                previewDrawn = null;
+                el('pr-data').classList.remove('pr-ed-loading');
+            }
         }
+        if (editing !== mine) return;
         // From the top (a new one: on its name)
         el('pr-data').querySelector('.pr-modal-box').scrollTop = 0;
         if (isCustom(key) && !editing.name) el('pr-cname').focus({ preventScroll: true });
     }
+    // Escape while it loads (its Close can't be seen yet)
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !e.defaultPrevented && el('pr-data').matches('.open.pr-ed-loading')) closeEditor();
+    });
     // Closed however it is (Save, Close, Delete): the window with it
     new MutationObserver(() => {
         if (!el('pr-data').classList.contains('open') && wiOpen()) wiShut();
@@ -6252,8 +6325,11 @@ window.Restore = {
     // the contents. Managed in the list of plugins; from here it is only
     // installed or turned on (the link above Contents, gone once it is)
     let cmStatus = null;
+    // The editor waits for these: not for ever, when the connection is gone
+    // (each does without its answer, and is asked again next time)
+    const inTime = (p, seconds) => Promise.race([p, new Promise((ok, no) => setTimeout(no, seconds * 1000, new Error('no answer')))]);
     async function cmRefresh() {
-        try { cmStatus = await api('/server/pushraker/codemirror'); } catch (e) { cmStatus = null; }
+        try { cmStatus = await inTime(api('/server/pushraker/codemirror'), 8); } catch (e) { cmStatus = null; }
         const to = !cmStatus || cmStatus.installed ? '' : cmStatus.off ? 'enable' : 'install';
         el('pr-cm-link').textContent = to === 'enable' ? T('edit.js1.cm.enable') : T('edit.js1.cm.install');
         el('pr-cm-tool').style.display = to ? '' : 'none';
@@ -6263,7 +6339,7 @@ window.Restore = {
     async function cmLoad() {
         if (window.PushrakerCM) return true;
         try {
-            const r = await api('/server/pushraker/codemirror_js');
+            const r = await inTime(api('/server/pushraker/codemirror_js'), 20);
             if (!r || !r.js) return false;
             const url = URL.createObjectURL(new Blob([r.js], { type: 'text/javascript' }));
             await new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = url; sc.onload = ok; sc.onerror = bad; document.head.append(sc); });
@@ -6562,6 +6638,12 @@ window.Restore = {
     let stOpen = null;
     function stClose() { if (stOpen) { stOpen.remove(); stOpen = null; } }
     document.addEventListener('click', e => { if (stOpen && !stOpen.contains(e.target)) stClose(); });
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || !stOpen) return;
+        const b = stOpen.parentNode.querySelector('button');
+        stClose();
+        if (b) b.focus({ preventScroll: true });
+    });
     function stMenu(anchor, key) {
         const again = stOpen && stOpen.parentNode === anchor;
         stClose();
@@ -6650,7 +6732,7 @@ window.Restore = {
             if (again) return;
             const menu = document.createElement('div');
             menu.className = 'st-menu';
-            const item = (text, fn, cls) => { const i = document.createElement('div'); i.className = 'mn-i' + (cls ? ' ' + cls : ''); i.textContent = text; i.onclick = ev => { ev.stopPropagation(); stClose(); fn(); }; menu.append(i); };
+            const item = (text, fn, cls) => { const i = document.createElement('button'); i.type = 'button'; i.className = 'mn-i' + (cls ? ' ' + cls : ''); i.textContent = text; i.onclick = ev => { ev.stopPropagation(); const at = dd.firstChild.id; stClose(); fn(); if (at && el(at)) el(at).focus({ preventScroll: true }); }; menu.append(i); };
             item(T('dest.js2.menu.add', { n: m }), () => { pg.keys.forEach(k => { const ids = pg.to(k); if (!ids.includes(d.id)) pg.setTo(k, ids.concat(d.id)); }); afterBulk(); });
             item(T('dest.js2.menu.remove', { n: m }), () => { pg.keys.forEach(k => pg.setTo(k, pg.to(k).filter(x => x !== d.id))); afterBulk(); });
             if (pg.live) item(T('dest.js2.menu.choose'), () => showTab(pg.sys ? 'backup' : 'stock'), 'mn-sel');
@@ -7555,6 +7637,7 @@ window.Restore = {
     const fillChoice = (url, what, at, label) => ({ url, label: label || what, html: `${esc(what)}: <code>${esc(at)}</code>` });
     async function fillOptions() {
         if (fillChoices) return fillChoices;
+        const asked = state;
         const out = [];
         // The maker's app (Bambu Handy), first; a printer with no web UI
         // of its own (not Klipper) has nothing else to link to
@@ -7603,6 +7686,8 @@ window.Restore = {
                 }
             }
         } catch (e) { /* the browser's address is still offered */ }
+        // (another printer's page meanwhile: not its addresses, no menu)
+        if (asked !== state) return null;
         // On the printer: the addresses Moonraker leaves out (Tailscale's),
         // read by the printer's own pushraker
         for (const a of (state && state.meta && state.meta.own_addresses) || []) {
@@ -7626,6 +7711,7 @@ window.Restore = {
     async function openFill() {
         const menu = el('nt-fill-menu');
         const choices = await fillOptions();
+        if (!choices) return;
         menu.innerHTML = choices.map((c, i) =>
             `<button type="button" role="menuitem" data-i="${i}">${c.html}</button>`).join('') +
             // No web UI of its own (Bambu): your own page for it, typed in
@@ -7657,8 +7743,9 @@ window.Restore = {
     }
     async function rhOpen() {
         const menu = el('rh-fill-menu');
-        const seen = new Set(), hosts = [];
-        for (const c of await fillOptions()) {
+        const seen = new Set(), hosts = [], choices = await fillOptions();
+        if (!choices) return;
+        for (const c of choices) {
             let h = '';
             try { h = new URL(c.url).hostname; } catch (e) { continue; }
             if (!h || seen.has(h)) continue;
@@ -7976,7 +8063,6 @@ window.Restore = {
             // (another printer's channel: its row's box outlined here)
             const go = () => { openDest(d.id); if (d.problem) destProblemOutline(d); else if (missing) destOutline(d); who.forEach(n => chanBad(d.id, n)); };
             a.onclick = go;
-            a.onkeydown = e => { if (e.key === 'Enter') go(); };
             const name = d.name || defaultDestName(d.type);
             if (who.length) putText(line, T('dest.js2.disabled.for'), { destination: name, printers: who.join(', '), check: a });
             else putText(line, T('dest.js2.disabled'), { destination: name, check: a });
@@ -8759,7 +8845,6 @@ window.Restore = {
         a.textContent = T('gen.js2.none.choose');
         const go = () => goToSetting('stock', '#nt-rows td[data-st]');
         a.onclick = go;
-        a.onkeydown = e => { if (e.key === 'Enter') go(); };
         const who = window.PUSHRAKER_PRINTER && (window.PUSHRAKER_PRINTERS || []).length > 1 ? (el('nt-name').value.trim() || state.name || '') : '';
         box.replaceChildren();
         if (who) putText(box, T('gen.js2.none.named'), { printer: who, choose: a });
@@ -9701,7 +9786,9 @@ window.Restore = {
             busy(false);
             // (typed while it loaded: it counts, and a notification opened
             // meanwhile is this printer's, so its page stays)
-            if (editing || !leavable()) { switching = false; el('pr-status').textContent = ''; return; }
+            // (a window opened meanwhile too: what is confirmed in it, or typed,
+            // is for this printer)
+            if (editing || document.querySelector('.pr-modal.open') || !leavable()) { switching = false; el('pr-status').textContent = ''; return; }
         }
         // (everything below reads the page as it is now, after the wait)
         // (a box still being typed in is done with first: taken off the page
@@ -9812,6 +9899,9 @@ window.Restore = {
         renderDestNav();
         if (hooksWired) hookCall();
         if (kept) mpAgain();        // (its print may have ended since)
+        // (the last printer's text and button, until this one's are read)
+        el('mx-status').textContent = '';
+        el('mx-btn').style.display = 'none';
         mxLoad();
         hxLoad();
         const tab = toTab || (kept ? kept.tab : (document.querySelector('.tb-tab.on[data-tab]') || { dataset: { tab: 'general' } }).dataset.tab);
@@ -9917,7 +10007,7 @@ window.Restore = {
                 await api('/server/pushraker/printer', 'POST', { harness: el('pf-harness').value, job: true });
                 let j;
                 for (;;) {
-                    j = await api('/server/pushraker/printer?job=1');
+                    j = await Onboard.patient(() => api('/server/pushraker/printer?job=1'));
                     showConsole(lines.concat(j.lines || []));
                     if (j.done) break;
                     await new Promise(r => setTimeout(r, 700));
@@ -10663,12 +10753,13 @@ window.Restore = {
         diagEnd(T('about.js2.diag.cancelled'));
     };
     // The finished download (21 Dec): built in the background, kept 24
-    // hours; its link here (and in the Diagnostics ready notification)
+    // hours; its link here (and in the Diagnostics ready notification).
+    // undefined: no answer, which isn't "no file"
     async function diagInfo() {
         try {
-            if (SA) { const r = await fetch('/api/diagnostics/info', { credentials: 'same-origin' }); return r.ok ? (await r.json()).file : null; }
+            if (SA) { const r = await fetch('/api/diagnostics/info', { credentials: 'same-origin' }); return r.ok ? (await r.json()).file : undefined; }
             return (await api('/server/pushraker/diagnostics', 'POST', { action: 'file' })).file;
-        } catch (e) { return null; }
+        } catch (e) { return undefined; }
     }
     function diagShowFile(f) {
         const box = el('ab-file');
@@ -10724,6 +10815,7 @@ window.Restore = {
         clearInterval(dsPoll);
         dsPoll = setInterval(async () => {
             const f = await diagInfo();
+            if (f === undefined || !dsPoll) return;     // (asked again; or closed meanwhile)
             if (!f || !f.name) return dsClose();
             if (f.code) { clearInterval(dsPoll); return dsStage('done', f); }
             const up = f.upload || {};
@@ -10803,7 +10895,7 @@ window.Restore = {
         catch (e) { el('ds-copy').textContent = T('send.copy_failed'); }
         setTimeout(() => { el('ds-copy').textContent = T('send.copy'); }, 1500);
     };
-    async function diagRefresh() { diagShowFile(await diagInfo()); }
+    async function diagRefresh() { const f = await diagInfo(); if (f !== undefined) diagShowFile(f); }
     el('ab-file-del').onclick = async () => {
         if (!await confirmDanger(T('about.js2.diag.delete.title'), T('about.js2.diag.delete.text'), T('about.js2.diag.delete.yes'))) return;
         try {
@@ -10863,6 +10955,7 @@ window.Restore = {
                     diagShow(r.percent || 0, r.stage);
                     if (!r.running) {
                         const f = await diagInfo();
+                        if (f === undefined) continue;
                         return diagEnd(f && f.error ? '⚠️ ' + f.error : (f && f.name ? T('about.js2.diag.ready') : ''));
                     }
                 }
@@ -10942,7 +11035,7 @@ window.Restore = {
     // destinations, plugins and harnesses; standalone: every printer
     // removed), and each printer's parts (a grid: a printer a row, a part
     // a column), as a new install has them, at once
-    let rsLeft = 0, rsTimer = null, rsInfo = {};
+    let rsLeft = 0, rsTimer = null, rsInfo = {}, rsBusy = false;
     const RS_PORT = 4665;
     // In the grid's order (Stock and Custom side by side, under
     // "Notifications" and its bracket)
@@ -11019,6 +11112,7 @@ window.Restore = {
         root.querySelector('[data-all]').checked = pks.every(b => b.checked) && cells.every(b => b.checked);
     }
     function rsShow() {
+        if (rsBusy) return;
         rsSync();
         const w = rsWhat();
         // The countdown runs once something is ticked (from the start again
@@ -11107,7 +11201,12 @@ window.Restore = {
     el('rs-yes').onclick = async () => {
         if (el('rs-yes').disabled) return;
         const w = rsWhat();
-        el('rs-yes').disabled = true;
+        // (it can't be stopped or changed any more: nothing in the window
+        // looks as if it could)
+        rsBusy = true;
+        el('rs-yes').disabled = el('rs-no').disabled = true;
+        el('rs-yes').textContent = T('reset.js2.busy');
+        el('rs-what').querySelectorAll('input').forEach(b => { b.disabled = true; });
         const lines = [], go = {};
         const ps = bkPrinters(), many = ps.length > 1;
         const who = id => many ? bkName(id) : (BK_SA ? bkName(id) : T('reset.js2.this'));
@@ -11219,6 +11318,7 @@ window.Restore = {
             } catch (e) { lines.push(T('reset.js2.failed.port', { error: e.message })); }
         }
         el('rs-modal').classList.remove('open');
+        rsBusy = el('rs-no').disabled = false;
         bkDone(T('reset.js2.complete'), lines, go);
     };
     function bkPick() {
@@ -12227,6 +12327,9 @@ window.Restore = {
         if (hkSaved !== null) { el('hk-keep').value = String(hkSaved); if (hkMbSaved) el('hk-mb').value = String(hkMbSaved); hiOffNote(); hkBad(); el('hk-mb-wrap').style.display = hkSaved === 0 ? 'none' : ''; el('hk-warn').style.display = 'none'; }
         if (pfSaved !== null) el('pf-harness').value = pfSaved;
         dnLoad(null);
+        // (every printer's, not this page's: as it is stored now, not as it
+        // was when this printer's page was read)
+        if (savedState && dnSaved !== null) savedState.do_not_disturb = JSON.parse(dnSaved);
         render(savedState || state);
         // (a field outlined before is as it was saved)
         document.querySelectorAll(LIVE).forEach(i => { if (i.classList.contains('nt-live-bad')) liveCheck(i); });

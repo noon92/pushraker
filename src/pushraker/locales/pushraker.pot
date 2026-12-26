@@ -5148,6 +5148,11 @@ msgctxt "edit.js1.err.name_taken"
 msgid "Name: another custom notification has that name."
 msgstr ""
 
+#. Notification editor: a red message about the Name box of a custom notification. The one that has the name was deleted, which happens at Save & Apply.
+msgctxt "edit.js1.err.name_going"
+msgid "Name: a deleted custom notification has that name until you save."
+msgstr ""
+
 #. Notification editor: a red message about the box of Send: every # minutes.
 msgctxt "edit.js1.err.minutes"
 msgid "Minutes: 1 to 1440."
@@ -16547,6 +16552,11 @@ msgstr ""
 #. The Reset window's red button.
 msgctxt "reset.js2.yes"
 msgid "Reset"
+msgstr ""
+
+#. The Reset window's red button after it was pressed, until the reset is complete.
+msgctxt "reset.js2.busy"
+msgid "Resetting…"
 msgstr ""
 
 #. The Reset window, bold and red. A port is the number at the end of Pushraker's address; {from} and {to} are two.
