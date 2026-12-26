@@ -2910,7 +2910,7 @@ def test_language_texts(p):
         seen = pg.inner_text("#pr-data")
         check("the editor: the default title in the page's language, and "
               "the preview's too", "rInta'" in title
-              and "\u2705 Printer: rInta'" in seen, (title, seen[:300]))
+              and "\u2705 Alpha: rInta'" in seen, (title, seen[:300]))
         pg.evaluate("document.getElementById('pr-data-cancel').click()")
         settle(pg, 500)
         pg.fill("#nt-name", "Alpha 9")

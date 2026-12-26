@@ -307,6 +307,8 @@ class History:
             r = await self.shim.client.call("server.history.list",
                                             {"limit": 5, "order": "desc"})
         except Exception:
+            # (not the print before's: asked again, _track_ept)
+            self.current_job = self.current_job_id = None
             return
         jobs = r.get("jobs") or []
         self.cached_job_ids = [str(j.get("job_id")) for j in reversed(jobs)]

@@ -1831,7 +1831,8 @@ def follow_row(r: Dict[str, Any], words: Sequence[str],
             r["to"] = None
     if mine[1] in words:
         r["priority"] = base["priority"]
-    if len(mine) > 2 and mine[2] in words:
+    if len(mine) > 2 and mine[2] in words and (
+            may_start or not base["email"]):
         r["email"] = bool(base["email"])
 
 
@@ -2105,8 +2106,10 @@ def _row_line(r: Dict[str, Any], base: Dict[str, Any],
               s: Dict[str, Any], rid: str = "", never: bool = False) -> str:
     """never: nobody was offered it, so its "off" is the default's."""
     same = unchanged(r, base, s, rid)
-    if never and "off" not in same:
-        same = ["off"] + [w for w in same if w != "on"]
+    if never:
+        same = ["off"] + [w for w in same if w not in ("on", "off")]
+        if not r["email"] and "no_email" not in same:
+            same.append("no_email")
     # (with an empty list it is off: "on" with one is typed by hand)
     on = r["enabled"] and r.get("to") != []
     return f"{'on' if on else 'off'}, {r['priority']}, " \
@@ -3025,7 +3028,10 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
         except (ValueError, ConfigError, TypeError, AttributeError,
                 IndexError):
             pass
-    elif old and "printer_url" in sec and not s["printer_url"]:
+    elif old and "printer_url" in sec and not s["printer_url"] and (
+            s["enabled"] or any(plain(sec.get(k)) for k in (
+                "server", "pushover_user", "gotify_server", "telegram_chat",
+                "discord_user", "email_host"))):
         # From before Buttons/links: an empty UI link gave no Web UI or
         # Live Camera button (the UI link is now filled in by itself)
         s["buttons"] = {"slots": [{"kind": "none"}] * BUTTON_SLOTS,
@@ -3074,11 +3080,6 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
                 for t in TEMPLATES:
                     if t[1] == rid:
                         s["templates"].setdefault(t[0], {})["image"] = "none"
-    for rid in UNIVERSAL_ROWS:
-        # A system notification this file doesn't have yet (one a newer
-        # Pushraker brought): to every destination, email accounts too
-        if not sec.get(rid) and s["rows"][rid]["enabled"]:
-            s["rows"][rid]["email"] = True
     # Notification data (before templates) isn't carried over: its tokens
     # aren't Jinja; templates replace it
     for key in TEMPLATE_KEYS:
@@ -3370,7 +3371,13 @@ class Store(_Files):
             fill_secrets(dests, secrets, legacy=old)
             s["destinations"] = dests
         if cfg.has_section(SECTION):
-            _follow_old_lists(s, cfg[SECTION], defaults(
+            # (its lists were made for the destinations there were then:
+            # another printer's page may have saved others since)
+            then = parse_destinations(read_ini(
+                self.shared.settings_path + BEFORE_UPGRADE)) \
+                if self.shared is not None and _format(cfg) < 3 else []
+            _follow_old_lists(dict(s, destinations=then or s["destinations"]),
+                              cfg[SECTION], defaults(
                 self.default_name, self.unavailable)["rows"], self.newly)
         s["hooks"] = clean_hooks(secrets.get(HOOKS_KEY))
         return s

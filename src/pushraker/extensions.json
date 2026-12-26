@@ -369,8 +369,8 @@
    "connector": "moonraker",
    "description": "Creality Hi: the RFID spool reader, the camera, the light and power loss recovery.",
    "files": {
-    "__init__.py": "8c41b425c76d6ccdb34f3000441e2a162b4ac26abc85a045a06c163ad4470348",
-    "harness.json": "56ab8df990a5156466af8676df5f54976c0a8e8846aa90e8a05697874bb78400",
+    "__init__.py": "958ba7bd1253ab676a2889115dce9b2f1ee8006d8c53dbbd80ce98845e26245b",
+    "harness.json": "c7799f17f56cae26a2ecd0c21dad6fdb212a1d84a37b8fa4056d4f59e8a1efda",
     "locales/tlh.po": "1af8fce8b25a198b3d7d55ae5d2e67e45228ae623b0c0ac440b4729589d4e22a"
    },
    "id": "creality",
@@ -387,7 +387,7 @@
    ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 54861,
+   "size": 54900,
    "standalone_requires": [
     {
      "import": "aiortc",
@@ -399,7 +399,7 @@
      "creality.manifest.description": "Creality Hi: RFID gho laDwI', mIllogh qonwI', wovmoHwI', HoS chIlghach je."
     }
    },
-   "version": "1.0.30"
+   "version": "1.0.31"
   },
   {
    "connector": "elegoo",
@@ -678,10 +678,10 @@
     "api_check.py": "816586b1620b7d67751237b5ff201533dc3356945eb87fe42c5ca730e4d160a0",
     "client.py": "949d7839336e8c1c01fdf619563ddf48900619448776a1cd923f7d59f7f137d6",
     "diagnostics.py": "5d1acd19235d740f6cd8f223b7a15a7025dbd5e18c0b0e844dbd00c3469058ba",
-    "harness.json": "a25e30cae0ab796d9b6c7fc609729c6bdfe6fbb53b77da1becc87dbeddcdf3cc",
+    "harness.json": "c33108ea2ee7fdc430aa9b1f330013905ef4a2a343e28c2a5bfd8457badce46b",
     "locales/tlh.po": "b9d09a19d2139966d969c0cbbb2514d63a632f65ff7e302418383e4696851410",
     "pushraker.cfg": "58de77c4171ee2455674d1727cb978bc04c4b67488f8fdf783a106a796ea4596",
-    "shim.py": "dda351d88392402f57d2a5fe972478df29660c3506624d15cd1e4810ed64679c",
+    "shim.py": "9849d1fd7ae2eb1361e2f84326148d9b9af53c236738ffccaec784593b3f7b03",
     "tornado_http.py": "b6e789bc9d9321dc8a74373498b3038378b41dfdcec2c3ce935b6e0f1b6e04f7",
     "words.py": "1e76ac049d0f9d9c38b9cd19a0bdffec53a27c8918fdcc52c4e4b975808b9423"
    },
@@ -689,7 +689,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 163733,
+   "size": 163855,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -697,7 +697,7 @@
      "moonraker.manifest.description": "Klipper chenmoHwI'mey, Moonraker lo'taHvIS: rarwI'vam lulo' chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.6.42"
+   "version": "1.6.43"
   },
   {
    "connector": "prusa",

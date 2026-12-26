@@ -263,7 +263,8 @@ class Creality(Printer):
     # The Hi's START_PRINT meshes the bed when its variable "prepare" is 0:
     # a print from Fluidd or by Moonraker (gcode_macro.cfg of a Hi)
     status_fields = dict(Printer.status_fields, **{
-        "gcode_macro START_PRINT": ["prepare"]})
+        "gcode_macro START_PRINT": ["prepare"],
+        "print_stats": ["power_loss"]})
     # A print from Creality's app or screen is prepared by Creality's program
     # before it starts. In the console of a Hi, 26 Dec 2026: PRINT_TEMP_SET's
     # "print prepared 111" before each step, the time the bed mesh took (only

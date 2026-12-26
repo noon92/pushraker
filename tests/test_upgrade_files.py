@@ -12,6 +12,7 @@ leaves the settings the version before can read. No printer, no network.
 """
 
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -111,6 +112,78 @@ def run_new_notifications():
               not chosen and {"complete", "error", "mmu_humid"} <= set(got),
               (chosen, got))
         store.save(s)
+
+
+def run_other_printer_saves():
+    print("two printers from 0.5.0b2: one's page adds a destination before "
+          "the other's file is read")
+    d = tempfile.mkdtemp(dir=WORK)
+    shared = st.DestinationStore(d)
+
+    def store(name):
+        return st.Store(f"{d}/{name}/config", f"{d}/{name}", name,
+                        shared=shared)
+    dests = [dict(st.new_destination("ntfy", "n1"), name="Phone",
+                  server="https://ntfy.example.com"),
+             dict(st.new_destination("email", "e1"), name="Mail",
+                  email_host="mail.example.com", email_from="a@example.com")]
+    for name in ("a", "b"):
+        os.makedirs(f"{d}/{name}/config", exist_ok=True)
+        s = st.defaults(name)
+        s.update(enabled=True, destinations=dests)
+        for rid, r in s["rows"].items():
+            on, prio, mail = st.old_defaults.ROWS.get(
+                rid, (r["enabled"], r["priority"], r["email"]))
+            r.update(priority=prio, email=mail, to=(["n1"] if on else [])
+                     + (["e1"] if mail else []))
+            r["enabled"] = bool(r["to"])
+        store(name).save(s)
+    for path in (f"{d}/a/config/pushraker.conf",
+                 f"{d}/b/config/pushraker.conf", shared.settings_path):
+        put(path, re.sub(r", unchanged=\S+", "", text(path)).replace(
+            f"format: {st.SETTINGS_FORMAT}", "format: 2"))
+    for path in (f"{d}/a/config", f"{d}/b/config", d):
+        for n in os.listdir(path):
+            if ".before-upgrade" in n:
+                os.remove(os.path.join(path, n))
+
+    def goes(s):
+        return {rid: [x for x in st.row_to(s, r, rid) if x != "w1"]
+                for rid, r in s["rows"].items()}
+    want = goes(store("b").load())
+    a = store("a")
+    s = a.load()
+    s["destinations"] = s["destinations"] + [dict(
+        st.new_destination("webhook", "w1"), name="Hook", webhook_url=HOOK)]
+    a.save(s)
+    got = goes(store("b").load())
+    check("the other one's notifications go where they went before",
+          got == want and "e1" in got["complete"]
+          and got["bed_cooled"] == [],
+          {r: (got[r], want[r]) for r in got if got[r] != want[r]})
+
+
+def run_hardware_later():
+    print("hardware that comes later: its faults by email too")
+    d = tempfile.mkdtemp(dir=WORK)
+    gone = ("dryer_fault", "chamber_fault", "warning")
+    os.makedirs(f"{d}/config")
+    store = st.Store(f"{d}/config", d, "U1")
+    store.unavailable = gone
+    s = store.load()
+    s.update(enabled=True, destinations=[
+        dict(st.new_destination("ntfy", "n1"),
+             server="https://ntfy.example.com"),
+        dict(st.new_destination("email", "e1"), email_host="m.example.com",
+             email_from="a@example.com")])
+    for rid in gone:
+        s["rows"][rid].update(to=[], enabled=False, email=False)
+    store.save(s)
+    store.unavailable = ()
+    s = store.load()
+    got = {r: st.row_to(s, s["rows"][r], r) for r in gone}
+    check("they go where their defaults say",
+          all(v == ["n1", "e1"] for v in got.values()), got)
 
 
 def run_power_cut():
@@ -266,7 +339,8 @@ def run_taken_back():
 
 if __name__ == "__main__":
     try:
-        for run in (run_new_notifications, run_power_cut, run_backup,
+        for run in (run_new_notifications, run_other_printer_saves,
+                    run_hardware_later, run_power_cut, run_backup,
                     run_copies, run_taken_back):
             try:
                 run()
