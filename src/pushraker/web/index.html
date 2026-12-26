@@ -3500,8 +3500,9 @@ window.Restore = {
         flRow.firstChild.appendChild(flBox);
         if (filRows.length) filRows[filRows.length - 1].after(flRow);
         else el('nt-rows').appendChild(flRow);
-        // (a printer that has neither: nothing they would be for)
-        flRow.hidden = !['filament_low', 'filament_short'].some(r => el('nt-rows').querySelector(`tr[data-row="${r}"]`));
+        // (a printer that can't have either: nothing they would be for. With
+        // Klipper, greyed with what it takes: Spoolman)
+        flRow.hidden = state.meta.klipper === false && !['filament_low', 'filament_short'].some(r => el('nt-rows').querySelector(`tr[data-row="${r}"]`));
         wireEditButtons();
         wireTips(el('nt-rows'));
         nameRows(el('nt-rows'));
