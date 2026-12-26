@@ -449,6 +449,24 @@ def run_forms_tests():
           names == ["order (email).gcode", "order (email) (2).gcode"], names)
 
 
+def run_python_prints_tests():
+    """A secret as Python prints it: bytes, a tuple (26 Dec: the b went
+    and the password stayed)."""
+    for text in ("{'password': b'kestrel'}", '{"password": b"kestrel"}',
+                 "'token': rb'kestrel'", "'access_code': u'kestrel'",
+                 "'password': ('kestrel',)", "'topic': b'kestrel-9x'",
+                 "sent {\"auth\": \"{'password': b'kestrel'}\"}"):
+        gone("a value as Python prints bytes or a tuple: " + text, text,
+             "kestrel")
+    out = S.scrub_data({"topic": b"kestrel-9x", "webhook": bytearray(
+        b"kestrel-9x"), "password": b"kestrel", "state": b"printing"})
+    check("bytes under a private name in a structure are removed",
+          "kestrel" not in json.dumps(out, default=str)
+          and out["state"] == "printing", out)
+    kept("a name's value that only starts like bytes stays readable",
+         "state: busy")
+
+
 def run_scrub_tests():
     # ---- removed: what it looks like, whatever it's called ----
     gone("IPv4 anywhere", "connected to 192.168.0.199:4665 from 10.6.9.107",
@@ -811,6 +829,7 @@ def run_scrub_tests():
     run_settings_scrub_tests()
     run_names_tests()
     run_forms_tests()
+    run_python_prints_tests()
     import time
     began = time.monotonic()
     line = "x http://10.0.0.1/ " + "a." * 20000
