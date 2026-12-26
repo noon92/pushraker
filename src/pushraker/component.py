@@ -5181,7 +5181,7 @@ class PushNotifications:
                     # (names in the settings that say whose they are)
                     from . import scrub as scrubmod
                     more["literals"] = scrubmod.settings_literals(
-                        self.settings)
+                        self.settings) + await lowprio.run(self._diag_private)
                 if "out_path" in takes:
                     name, _ = await diag.collect(
                         client, extra, __version__, self.name, lowprio.run,
@@ -5463,7 +5463,8 @@ class PushNotifications:
 
             def build() -> None:
                 literals = scrubmod.literals_from(extra) + \
-                    scrubmod.settings_literals(settings)
+                    scrubmod.settings_literals(settings) + \
+                    self._diag_private()
                 with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED,
                                      compresslevel=1) as z:
                     z.writestr("pushraker.json", json.dumps(
@@ -5590,6 +5591,20 @@ class PushNotifications:
             raise bootguard.TooHeavy(
                 i18n.t("srv.cmp.diag.stopped_memory", free=free))
 
+    def _diag_private(self) -> List[str]:
+        """Standalone: what is private in every printer's record (the
+        login it is reached with, codes, serial numbers), to remove from
+        this one's diagnostics too. On a printer there is none."""
+        if self._on_printer:
+            return []
+        from .standalone import hostlog
+        try:
+            return list(hostlog.private())
+        except Exception as e:
+            logging.warning("[pushraker] diagnostics: the printers' records "
+                            "not read: %s", type(e).__name__)
+            return []
+
     def _add_history(self, path: str) -> None:
         """The diagnostics .zip at `path` with this printer's notification
         history added: each notification's record (scrubbed) and its
@@ -5601,7 +5616,8 @@ class PushNotifications:
         folder = self.history.folder
         if not os.path.isdir(folder):
             return
-        literals = scrubmod.settings_literals(self.settings)
+        literals = scrubmod.settings_literals(self.settings) + \
+            self._diag_private()
         try:
             left = self.DIAG_PHOTOS_MAX if self._on_printer else None
             with zipfile.ZipFile(path, "a", zipfile.ZIP_DEFLATED,
