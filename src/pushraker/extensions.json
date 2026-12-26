@@ -11,7 +11,7 @@
     "camera.py": "29e6dbbf43a9af3a2350cadb436925c041d4c81f7667e7f75fc3ed62e633956c",
     "client.py": "66287452dbae46f42726a1e809f56c15fafcaf60a126efb7bdd5e14f1690354a",
     "diagnostics.py": "37947f0311f75a67d020971474acfc5f3bb65b4fadbe797ac426a17e04d04825",
-    "harness.json": "448f3f20d403d35f11376d7d64958be64e5f330b93b9f00744ae2a686b044283",
+    "harness.json": "8e205021523e3713bd7fa6c1fde063e1d9bce7237ce4ba589d2db4ac65384b23",
     "moonraker.py": "35a9eee26cb0326ef34831b6daefa568ee1358f79f638ec38c329c96e9308384",
     "printer.py": "7f9cbe8ff58a03b9c5a5fd691d67589efd4c6ba695f7f3fd9973d2efa86d5346",
     "protocol.py": "4dbb7f8742ed1d12eb9ce940fe8dc855d40a2cbc9e5bf649a546564b860f9e8c",
@@ -28,7 +28,7 @@
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.1.2"
+   "version": "1.1.3"
   },
   {
    "connector": "anycubic",
@@ -121,7 +121,7 @@
     "__init__.py": "5db762ebff839cee7557068dc5fd9e4cb7b493f32fc5ac0c4f08c288212998b6",
     "client.py": "bec5fff68dc6a69935d74a1bf4747b2fde26ddd26194e412f2a5219defab3830",
     "diagnostics.py": "0b65173e3704a91ed06300f4f91be9c898a3f7ccd3466e11cdd1ebea1b2e2b5a",
-    "harness.json": "171a44aff1b2cf6f28c0c9a9422d8251f0255ada5e1ab06ef1c78699d6a2917e",
+    "harness.json": "d90164cd22602deb97f8fccd064866c059cafc97413b8a613808bbf01bfd648f",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "locales/tlh.po": "aa8ee3b46a3fe4c5f1f5698efdd9289096c02be3ccd55a2626819ac1a0881c19",
     "moonraker.py": "b1bc10aea259f84707fc5fb8dfc018002e815b44b36854cbb5651593927a11f0",
@@ -146,7 +146,7 @@
      "bambu.manifest.description": "Bambu Lab chenmoHwI'mey, De'wI' mIrDaq APIchaj lo'taHvIS (MQTT, FTPS, mIllogh qonwI'): rarwI'vam lulo' Bambu chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.8.4"
+   "version": "1.8.5"
   },
   {
    "connector": "bambu",
