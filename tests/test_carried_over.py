@@ -533,6 +533,47 @@ async def test_next_began_before_text():
     await close(c)
 
 
+async def test_render_chosen():
+    print("Render chosen as the image")
+    rows = ("paused", "resumed", "layer_started", "first_layer",
+            "progress_50", "complete")
+    for failing in (False, True):
+        tp.reset_world()
+        server, c, log = printer(rows)
+        if failing:
+            async def none(*_a, **_k):
+                return pn.SnapshotProblem("", "the camera is off")
+            c._fetch_snapshot = none
+        else:
+            c.rows = {r: ("render", d) for r, (_i, d) in c.rows.items()}
+        c._thumbnail = lambda *_a: tp.snapshot_file()
+        await tp.start_job(server)
+        await tp.came(lambda: c._job_active)
+        await ended(server, JobEvent.PAUSED, "paused")
+        await tp.came(lambda: len(log) > 0)
+        await ended(server, JobEvent.RESUMED, "printing")
+        await tp.came(lambda: len(log) > 1)
+        await c._on_status_update({
+            "virtual_sdcard": {"file_position": 6100, "progress": .51},
+            "print_stats": {"state": "printing", "info": {
+                "current_layer": 5, "total_layer": 10}}}, 0)
+        await tp.came(lambda: len(log) > 4)
+        await ended(server, JobEvent.COMPLETE, "complete")
+        await c._on_status_update({"print_stats": {"state": "complete"}}, 0)
+        await tp.came(lambda: len(log) > 5)
+        check("the camera fails: the render instead, everywhere" if failing
+              else "every notification has it", len(log) == len(rows)
+              and all(e["attach"] for e in log),
+              [(e["title"], bool(e["attach"])) for e in log])
+        log.clear()
+        await c._send("printer_on", "On", "text")
+        c.rows["calibration"] = ("render", c.rows["paused"][1])
+        await c._send("calibration", "Calibrated", "text")
+        check("one that isn't about the print hasn't",
+              len(log) == 1 and not log[0]["attach"], log)
+        await close(c)
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):
