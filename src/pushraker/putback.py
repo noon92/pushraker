@@ -118,16 +118,19 @@ def written(folder):
     for part in _parts(folder):
         for top, _dirs, names in os.walk(os.path.join(folder, part)):
             for n in names:
-                if n.endswith(".pyc"):
-                    continue
-                with open(os.path.join(top, n), "rb") as f:
-                    try:
-                        os.fsync(f.fileno())
-                    except OSError:
-                        if os.name != "nt":     # (not opened for writing)
-                            raise
+                if not n.endswith(".pyc"):
+                    _file_on_disk(os.path.join(top, n))
             _on_disk(top)
     _on_disk(folder)
+
+
+def _file_on_disk(path):
+    with open(path, "rb") as f:
+        try:
+            os.fsync(f.fileno())
+        except OSError:
+            if os.name != "nt":     # (not opened for writing)
+                raise
 
 
 def _link(source, dest):
@@ -154,14 +157,15 @@ def keep(site, version=""):
                             os.path.join(part_way, part),
                             copy_function=_link)
         if version:
-            shutil.copy2(os.path.join(part_way, PACKAGE, "putback.py"),
-                         part_way)
+            _link(os.path.join(part_way, PACKAGE, "putback.py"),
+                  os.path.join(part_way, "putback.py"))
             for name, text in (("version", version), ("lock", ""),
                                (STATE + WORDS[0], "")):
                 with open(os.path.join(part_way, name), "w") as f:
                     f.write(text)
                     f.flush()
                     os.fsync(f.fileno())
+            _file_on_disk(os.path.join(part_way, "putback.py"))
         written(part_way)
         os.rename(part_way, kept)
         _on_disk(site)
@@ -251,7 +255,10 @@ def hold(kept):
     """The copy is this process's, for as long as the file returned is open
     (and pip has it open too). None: another process has it."""
     import fcntl
-    f = open(os.path.join(kept, "lock"), "r+")
+    try:
+        f = open(os.path.join(kept, "lock"), "r+")
+    except PermissionError:
+        return None             # (another user's Moonraker)
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError as e:
@@ -287,6 +294,23 @@ def _alive(pid):
     return True
 
 
+def before_another(kept):
+    """Another update is asked for. False: one is at work still (Moonraker
+    was restarted beside its pip). One that is in place and never ran is
+    taken back first: what is kept has to be a version that ran."""
+    if word(kept) not in ("pip", "new"):
+        return True
+    held = hold(kept)
+    if held is None:
+        return False
+    try:
+        if word(kept) == "new":
+            put_back(kept, True)
+        return True
+    finally:
+        held.close()
+
+
 def _take(kept):
     """hold(), at a start. A pip whose Moonraker has gone is ended first:
     it would write into what is put back. None: it is another Moonraker's
@@ -301,7 +325,10 @@ def _take(kept):
         return None
     for pid in pids[1:]:
         try:
-            os.killpg(pid, signal.SIGKILL)      # (its own group: _pip_run)
+            with open("/proc/%d/cmdline" % pid, "rb") as f:
+                if b"pip" in f.read().split(b"\0"):
+                    # (its own group: selfupdate._pip_run)
+                    os.killpg(pid, signal.SIGKILL)
         except OSError:
             pass
     until = time.monotonic() + 3.
@@ -392,17 +419,19 @@ class Trial:
 
     def __init__(self, kept, config, held):
         self.kept, self.config, self.held = kept, config, held
-        self.over = threading.Event()
-        self.lock = threading.Lock()
+        self.over, self.up = threading.Event(), threading.Event()
+        self.lock, self.loop = threading.Lock(), None
         threading.Thread(target=self._watch, name="pushraker-update",
                          daemon=True).start()
 
     def _end(self):
-        """Whether it was still on."""
+        """Whether it was still on (the next update has a copy of its
+        own, in the same place)."""
         with self.lock:
             on = not self.over.is_set()
             self.over.set()
-            return on
+            self.up.set()
+            return on and word(self.kept) == "trying"
 
     def works(self):
         if self._end():
@@ -418,9 +447,23 @@ class Trial:
 
     def loaded(self, part):
         import asyncio
-        asyncio.get_event_loop().call_later(
-            PROVEN_PRINTER, lambda: threading.Thread(
-                target=self.works, daemon=True).start())
+        self.loop = asyncio.get_event_loop()
+        self.up.set()
+        init = getattr(part, "component_init", None)
+
+        async def starting():
+            """What Moonraker calls once everything is loaded. When it
+            fails, Moonraker runs on without Pushraker."""
+            try:
+                said = init()
+                if said is not None:
+                    await said
+            except Exception as e:
+                self.fails(e)
+                self.restart_later()
+                raise
+        if init is not None:
+            part.component_init = starting
         close = getattr(part, "close", None)
         if close is None:
             return
@@ -435,10 +478,30 @@ class Trial:
             return close(*args, **kwargs)
         part.close = closing
 
+    def restart_later(self):
+        try:
+            import asyncio
+            asyncio.get_event_loop().create_task(
+                _restart(self.config.get_server()))
+        except Exception as e:
+            logging.info("[pushraker] update: %s", e)
+
     def _watch(self):
-        """Moonraker hangs with it: the version before, and Moonraker
-        started again as it was, in this process."""
-        if self.over.wait(PROVEN_PRINTER + HANGS):
+        """Its time is over: Moonraker is asked whether it still answers.
+        When it hangs: the version before, and Moonraker started again as
+        it was, in this process."""
+        if self.up.wait(PROVEN_PRINTER + HANGS):
+            if self.over.wait(PROVEN_PRINTER):
+                return
+            answers = threading.Event()
+            try:
+                self.loop.call_soon_threadsafe(answers.set)
+            except RuntimeError:
+                return              # (it has stopped)
+            if answers.wait(HANGS):
+                self.works()
+                return
+        if not self._end():
             return
         try:
             with open("/proc/self/cmdline", "rb") as f:
@@ -446,10 +509,10 @@ class Trial:
         except OSError:
             args = []
         try:
-            self.fails(HUNG)
+            _undo(self.kept, self.config, HUNG)
         except Exception as e:
+            # (a failing disk: the next start is without Pushraker, load)
             logging.warning("[pushraker] update: %s", e)
-            return
         if args and sys.executable:
             os.execv(sys.executable, [os.fsencode(sys.executable)] + args)
 
@@ -491,6 +554,10 @@ def load(config, real):
             return now.load(config)     # (what ran goes on)
     except Exception as e:
         logging.warning("[pushraker] update: %s", e)
+        if word(kept):
+            # (a failing disk. Not proven, and there would be no way back:
+            # Moonraker without Pushraker rather than one that hangs)
+            raise
     if trial is None:
         return real(config)
     try:
@@ -503,12 +570,7 @@ def load(config, real):
             logging.warning("[pushraker] update: %s", no)
             raise e
         if not getattr(e, "pushraker_import", False):
-            try:
-                import asyncio
-                asyncio.get_event_loop().create_task(
-                    _restart(config.get_server()))
-            except Exception as no:
-                logging.info("[pushraker] update: %s", no)
+            trial.restart_later()
             raise
         for name in _ours():
             del sys.modules[name]

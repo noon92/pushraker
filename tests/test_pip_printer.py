@@ -59,18 +59,31 @@ def cut_at(n):
         setattr(mod, name, cuts(getattr(mod, name)))
 
 
-def disk_full():
+def note_synced(root):
+    """What is on the disk for sure (os.fsync): Printer.lose()."""
+    real = os.fsync
+
+    def fsync(fd):
+        real(fd)
+        with open(os.path.join(root, "synced"), "a") as f:
+            f.write("%d\n" % os.fstat(fd).st_ino)
+    os.fsync = fsync
+
+
+def disk_full(*why):
+    why = why or (28, "No space left on device")
     import builtins
     real = builtins.open
 
     def full(path, mode="r", *a, **k):
-        if "w" in mode and not isinstance(path, int):
-            raise OSError(28, "No space left on device")
+        if ("w" in mode or "+" in mode and why[0] == 30) and \
+                not isinstance(path, int):
+            raise OSError(*why)
         return real(path, mode, *a, **k)
     builtins.open = full
 
     def none(*a, **k):
-        raise OSError(28, "No space left on device")
+        raise OSError(*why)
     os.makedirs = os.mkdir = none
 
 
@@ -80,10 +93,15 @@ def moonraker(root, data):
     import asyncio
     import importlib
     sys.path.insert(0, root)
+    note_synced(root)
     if os.environ.get("CUT"):
         cut_at(int(os.environ["CUT"]))
     if os.environ.get("FULL"):
         disk_full()
+    if os.environ.get("READ_ONLY"):
+        disk_full(30, "Read-only file system")
+        for name in ("rename", "replace", "remove", "link"):
+            setattr(os, name, os.mkdir)
     if os.environ.get("NO_LINKS"):
         def no_link(*a, **k):
             raise PermissionError(1, "Operation not permitted")
@@ -123,9 +141,17 @@ def moonraker(root, data):
                 mod = importlib.import_module(
                     "moonraker.components.pushraker")
                 part = mod.load_component(Config())
+                try:
+                    if hasattr(part, "component_init"):
+                        await part.component_init()
+                except Exception as e:
+                    say(runs="", error=f"{type(e).__name__}: {e}")
+                    raise asyncio.TimeoutError()
                 su = sys.modules["pushraker.selfupdate"]
                 say(runs=part.version, failed=su.status()["failed"],
                     says=" | ".join(su.taken_back()))
+            except asyncio.TimeoutError:
+                pass
             except Exception as e:
                 say(runs="", error=f"{type(e).__name__}: {e}")
             while True:
@@ -170,6 +196,8 @@ import os, sys, time
 @IMPORT@
 class Part:
     version = __version__
+    async def component_init(self):
+        @INIT@
     async def close(self):
         self.guard.stopped()
 def _load(config, server, app_args, data_path, guard):
@@ -192,6 +220,8 @@ KINDS = {   # what it does when it is imported, and when it is loaded
     "ends Moonraker while it's imported": (IN_MOONRAKER + "os._exit(1)", ""),
     "hangs Moonraker": ("", "time.sleep(600)"),
 }
+# ...and when Moonraker has loaded everything
+INITS = {"fails when Moonraker is up": "raise ValueError('not today')"}
 OURS = ("start.py", "selfupdate.py", "putback.py", "bootguard.py", "i18n.py",
         "lowprio.py", "compat.py", "door.py",
         os.path.join("locales", "pushraker.pot"))
@@ -246,7 +276,7 @@ main()
 
 def pushraker(folder, version, kind="works", needs_python=""):
     from test_pip_update import wheel
-    on_import, on_load = KINDS[kind]
+    on_import, on_load = KINDS.get(kind, ("", ""))
     with open(os.path.join(SRC, "__main__.py"), encoding="utf-8") as f:
         text = f.read()
     shim = text[text.index("SHIM = '''"):text.index("def home(")].replace(
@@ -258,7 +288,8 @@ def pushraker(folder, version, kind="works", needs_python=""):
                                                    f'"{version}"'),
              "pushraker/__main__.py": MAIN.replace("@SHIM@", shim),
              "pushraker/component.py": COMPONENT.replace(
-                 "@IMPORT@", on_import).replace("@LOAD@", on_load)}
+                 "@IMPORT@", on_import).replace("@LOAD@", on_load).replace(
+                 "@INIT@", INITS.get(kind, "pass"))}
     for n in OURS:
         with open(os.path.join(SRC, n), encoding="utf-8") as f:
             files["pushraker/" + n.replace(os.sep, "/")] = f.read()
@@ -345,6 +376,7 @@ class Printer:
         if os.path.exists(starts):
             os.remove(starts)
         self.log = open(os.path.join(self.dir, "log"), "ab")
+        self.began = time.time()
         self.p = subprocess.Popen(
             [self.python, os.path.abspath(__file__), "--moonraker",
              self.root, self.data], stdin=subprocess.PIPE,
@@ -393,6 +425,26 @@ class Printer:
         self.p.stdout.close()
         self.log.close()
         self.p = None
+
+    def lose(self):
+        """The power gone: what was written since the start and wasn't on
+        the disk for sure is there, and empty."""
+        self.off()
+        path, synced = os.path.join(self.root, "synced"), set()
+        if os.path.exists(path):
+            with open(path) as f:
+                synced = set(map(int, f.read().split()))
+        lost = []
+        for folder in (self.site, self.root, self.data):
+            for top, _dirs, names in os.walk(folder):
+                for n in names:
+                    st = os.stat(os.path.join(top, n))
+                    if st.st_ctime > self.began and st.st_size and \
+                            st.st_ino not in synced and n != "synced":
+                        lost.append(os.path.join(top, n))
+        for n in lost:
+            os.truncate(n, 0)
+        return lost
 
     def update(self, version, kind="works", **more):
         pushraker(self.wheels, version, kind, **more)
@@ -514,6 +566,19 @@ def run_broken(p):
             p.stop()
     p.fresh()
     p.boot()
+    p.update("3.5", "fails when Moonraker is up")
+    said = p.tell("restart")
+    asked = p.says()
+    p.says()
+    check("one that fails when Moonraker is up: Moonraker restarted once",
+          said.get("runs") == "" and asked == {"asked": "restart"}
+          and p.there() == ("1.0", True, []), (said, asked, p.there()))
+    said = p.tell("restart")
+    check("...with the one before, and says why", said.get("runs") == "1.0"
+          and "not today" in said["failed"], said)
+    p.stop()
+    p.fresh()
+    p.boot()
     p.update("3.2", "fails to load")
     open(os.path.join(p.root, "printing"), "w").close()
     p.tell("restart")
@@ -580,7 +645,7 @@ def run_power(p):
             said = p.tell("update 4.0")
             if "down" not in said:
                 break
-            p.off()
+            p.lose()
             good = after(what, n, ends) and good
         check(f"{what}: {len(ends)} steps, each with a version that works "
               "afterwards", good and len(ends) > 4 and n < 59
@@ -600,11 +665,19 @@ def run_power(p):
                 said = p.tell("stop")
             if "down" not in said:
                 break
-            p.off()
+            p.lose()
             good = after(what, n, ends) and good
         check(f"{what}: {len(ends)} steps, the same", good and n < 59
               and len(ends) > (5 if kind == "works" else 12), (n, ends))
     pushraker(p.wheels, "4.0")
+    p.fresh()
+    p.boot()
+    p.tell("update 4.0")
+    p.lose()
+    said = p.boot()
+    check("...right after the update: nothing of it was lost",
+          said.get("runs") == "4.0", (said, p.logged()))
+    p.stop()
     p.fresh()
     p.boot(PIP_SLOW="1")
     p.p.stdin.write("update 4.0\n")
@@ -626,6 +699,9 @@ def run_power(p):
     said = p.tell("restart")
     check("Moonraker restarted beside pip: what ran goes on",
           said.get("runs") == "1.0", (said, p.logged()))
+    said = p.tell("update 4.0")
+    check("...a second update beside it is refused",
+          "already running" in said.get("error", ""), said)
     p.off()
     said = p.boot()
     check("...and the next start puts it back", said.get("runs") == "1.0"
@@ -649,6 +725,49 @@ def run_copies(p):
            and os.listdir(os.path.join(kept, n))]
           and p.there() == ("1.0", True, []), (said, there, p.there()))
     p.stop()
+
+
+def run_twice(p):
+    print("two updates in a row")
+    p.fresh()
+    p.boot()
+    p.update("8.0")
+    p.tell("restart")
+    p.update("8.1", "can't be imported in Moonraker")
+    time.sleep(4)
+    check("the next one while the last is still tried: it has a way back of "
+          "its own", p.there() == ("8.1", True, ["pushraker.before"]),
+          p.there())
+    said = p.tell("restart")
+    check("...and takes it", said.get("runs") == "8.0"
+          and p.there() == ("8.0", True, []), (said, p.there()))
+    p.update("8.1", "can't be imported in Moonraker")
+    p.tell("update 8.1")
+    said = p.tell("restart")
+    check("one updated again before it ever ran: the one before is one that "
+          "ran", said.get("runs") == "8.0" and p.there()
+          == ("8.0", True, []), (said, p.there()))
+    p.stop()
+
+
+def run_read_only(p):
+    print("a disk that can't be written to any more")
+    p.fresh()
+    p.boot()
+    p.update("9.0", "hangs Moonraker")
+    p.off()
+    said = p.boot(READ_ONLY="1")
+    check("an update that never ran isn't tried: Moonraker runs, without "
+          "Pushraker", said.get("runs") == "" and "Read-only" in
+          said["error"], said)
+    p.off()
+    p.fresh()
+    said = p.boot(READ_ONLY="1")
+    check("without an update Pushraker runs", said.get("runs") == "1.0", said)
+    said = p.update("9.1")
+    check("...and refuses one", "Read-only" in said.get("error", "")
+          and p.there() == ("1.0", True, []), (said, p.there()))
+    p.off()
 
 
 def run_full(p):
@@ -681,6 +800,16 @@ def run_others(p):
     said = p.update("6.0")
     with open(p.shim) as f:
         text = f.read()
+    p.off()
+    p.fresh()
+    changed = PLAIN.replace("import sys", "import sys  # mine")
+    with open(p.shim, "w") as f:
+        f.write(changed)
+    p.boot()
+    p.update("6.0")
+    with open(p.shim) as f:
+        check("one that its owner changed stays too", f.read() == changed
+              and p.there() == ("6.0", True, []), p.there())
     check("a file for Moonraker that isn't ours stays; the update works as "
           "before", said == {"updated": "6.0"} and text == theirs
           and p.there() == ("6.0", True, []), (said, text, p.there()))
@@ -701,7 +830,8 @@ def run_others(p):
 def main(python):
     p = Printer(python)
     try:
-        for part in (run_works, run_broken, run_power, run_copies, run_full,
+        for part in (run_works, run_broken, run_power, run_copies,
+                     run_full, run_twice, run_read_only,
                      run_others):
             if not os.environ.get("ONLY") or part.__name__ in \
                     os.environ["ONLY"]:
