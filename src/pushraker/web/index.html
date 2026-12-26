@@ -2875,7 +2875,9 @@ window.Restore = {
                 let data;
                 try { data = JSON.parse(text); } catch (e) { data = null; }
                 if (r.status === 404 && base === null && (!data || !data.error)) { last = new Error('not here'); continue; }
-                base = b;
+                // (only the first answer says where Pushraker is: a slow one
+                // for a printer since left would send all that is next there)
+                if (base === null) base = b;
                 // Standalone: its own sign-in ran out, not Moonraker's key
                 if (r.status === 401 && Array.isArray(window.PUSHRAKER_PRINTERS)) {
                     location.href = '/login?next=' + encodeURIComponent(location.pathname);
