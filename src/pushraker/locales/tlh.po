@@ -2556,7 +2556,7 @@ msgctxt "dest.js2.chan.word"
 msgid "Channel"
 msgstr "HevwI'"
 
-#. In red under an empty box in the table of printers. {channel} is what goes in it (e.g. \"Topic\", \"Recipients\").
+#. In red under the table of printers, about an empty box in it. {channel} is what goes in it (e.g. \"Topic\", \"Recipients\").
 # Machine translated.
 #, fuzzy
 msgctxt "dest.js2.chan.fill"

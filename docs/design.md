@@ -454,6 +454,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   saved, all of them are outlined in red with their texts, and the tab of
   the first opens with that field in view. A value is never replaced by its
   default unasked.
+  A field's text is right under the field. In a table of printers or
+  destinations the boxes are only outlined, and the text is under the whole
+  table with the names of the rows it is about (decided 26 Dec).
 - **The notification editor** (decided 24 Dec): **Close**, not Cancel;
   with changes it asks "Discard all changes to this notification?" (the
   destructive box above). **Export** downloads at once. Order: contents,

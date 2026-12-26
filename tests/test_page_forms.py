@@ -30,9 +30,12 @@ RED = """root => [...document.querySelectorAll(root + ' .nt-live-bad, '
     .filter((f, i, all) => f.getClientRects().length && all.indexOf(f) === i)
     .map(f => { const m = document.getElementById(
         f.getAttribute('aria-describedby') || '-');
-        const a = f.getBoundingClientRect(), b = m
+        // (a topic or recipients: under the whole table)
+        const chan = f.dataset.chanOf !== undefined;
+        const a = (chan ? f.closest('table') : f)
+            .getBoundingClientRect(), b = m
             && m.getBoundingClientRect();
-        return [f.dataset.chanOf !== undefined ? 'chan:' + f.dataset.chanOf
+        return [chan ? 'chan:' + f.dataset.chanOf
             : f.id || f.className.split(' ')[1], m ? m.textContent : '',
             !!m && b.top >= a.bottom - 2 && b.top - a.bottom < 60
             && b.right <= innerWidth && b.left >= 0]; })"""
@@ -202,6 +205,8 @@ def test_put_right(b, url, errors):
     # (a password typed for another server is asked for again)
     pg.fill("#nt-sv-secret", "FAKE-pass")
     pg.fill(topic, "home/printer")
+    # (filled in with the wrong one, and saved: its own from then on)
+    pg.fill("#dp-table input[data-chan-of='*system']", "home/printer")
     pg.wait_for_timeout(100)
     V.save(pg)
     pg.wait_for_timeout(300)
