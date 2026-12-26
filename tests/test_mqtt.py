@@ -119,6 +119,18 @@ def test_settings():
     for typed in ("192.168..30", ".local", "x" * 64 + ".local"):
         check(f"{typed[:12]!r}: said, not only a send that fails",
               problem(dest(typed))[0] is not None)
+    s = dict(st.defaults("U1"), enabled=True, dest_channels={"d1": "a/b"})
+    old = dest("h1", secret_for="mqtt|h1")
+    s["destinations"] = [old]
+    sent = {k: v for k, v in old.items() if k not in st.SECRET_FIELDS}
+
+    def saved(**kw):
+        return st.validate_destinations([dict(sent, **kw)], [old], s)[0]
+    got = saved(service_user="")
+    check("its user name emptied: no login any more, not a problem",
+          not got.get("problem") and not got["secret"], got)
+    check("...as it was: its password stays", saved()["secret"]
+          == "let-me-in")
     d = services.describe()["mqtt"]
     check("its form: broker, user name, password; the last two optional",
           [(f["key"], f["optional"]) for f in d["fields"]] == [
