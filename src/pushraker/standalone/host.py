@@ -49,7 +49,7 @@ from aiohttp import web
 
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
 from .. import debuglog, diagsend, i18n, livepage, old_defaults, resources
-from .. import door, wholefile
+from .. import diskroom, door, wholefile
 from .. import obico as obicomod
 from .. import scrub as scrubmod
 from . import tailscale
@@ -143,11 +143,13 @@ MACRO_OBJECT = macros.MACRO_OBJECT
 macro_version = macros.macro_version
 _body = macros._body
 # Open without the password: the incoming webhooks (they check their own
-# key), the login page, and a notification's Mute this print button: its
-# page and the page's button (the print's own key is in the link; without
-# it the page says nothing and the button does nothing)
+# key), the login page, and a notification's Mute this print and
+# Stop reminding buttons: their pages and the pages' button (the key of
+# what they are about is in the link; without it the page says nothing and
+# the button does nothing)
 OPEN = re.compile(r"^/(login|p/[^/]+/server/pushraker/"
-                  r"(hook|mute_print|mute_press))$")
+                  r"(hook|mute_print|stop_reminding|"
+                  r"mute_press))$")
 HOOK = re.compile(r"^/p/[^/]+/server/pushraker/hook$")
 # The camera bridge's page and what it shows
 LIVE = re.compile(r"^/p/[^/]+/live(\.[a-z0-9]+)?$")
@@ -349,6 +351,9 @@ class Printer:
                            if c.get("id") != self.id],
             host.save, self._tell_other)
         self.client.identity = self.identity
+        self._download = getattr(self.client, "download", None)
+        if self._download is not None:
+            self.client.download = self._roomy_download
         data = os.path.join(host.data_dir, "printers", self.id)
         os.makedirs(os.path.join(data, "config"), exist_ok=True)
         if hasattr(self.client, "cache"):
@@ -366,6 +371,49 @@ class Printer:
         self.component = PushNotifications(mr.Config(self.shim, {
             # (one added before names were checked can have any length)
             "name": cfgmod.clean_name(conf.get("name")) or self.id}))
+
+    async def _roomy_download(self, path: str, dest: str, *a: Any,
+                              **kw: Any) -> bool:
+        """The connector's download, but for a file that this computer's
+        disk has no room for (diskroom.py): then it is as if the printer
+        hadn't given it, and what is read from it is left out."""
+        folder = os.path.dirname(dest)
+        sp = diskroom.space(folder)
+        if sp is not None:
+            name = urllib.parse.unquote(path.split("/gcodes/", 1)[-1])
+            files = getattr(getattr(self, "shim", None), "files", None)
+            try:
+                size = int((files.meta.get(name) or {}).get("size") or 0)
+            except (AttributeError, TypeError, ValueError):
+                size = 0
+            if diskroom.low(folder) or \
+                    sp.free - size < diskroom.limit(sp.total):
+                return False
+        return await self._download(path, dest, *a, **kw)
+
+    def drop_copies(self) -> int:
+        """The copies of printed G-code files kept here deleted, but for
+        the one being printed: the printer has them. Bytes freed."""
+        files = getattr(self.shim, "files", None)
+        if files is None or files.on_printer:
+            return 0
+        keep = files.local(self.component._job_filename or "") \
+            if getattr(self.component, "_job_active", False) else None
+        freed = 0
+        for folder, _d, names in os.walk(files.gcodes):
+            if ".thumbs" in folder.split(os.sep):
+                continue        # (small, and this print's may be there)
+            for n in names:
+                p = os.path.join(folder, n)
+                if n.endswith(".part") or os.path.realpath(p) == keep:
+                    continue
+                try:
+                    size = os.path.getsize(p)
+                    os.remove(p)
+                    freed += size
+                except OSError:
+                    pass
+        return freed
 
     def _tell_other(self, why: str) -> bool:
         """Another printer answers at its address: said once. False while
@@ -494,6 +542,7 @@ class Printer:
 class Host:
     def __init__(self, data_dir: str, port: Optional[int] = None) -> None:
         self.data_dir = os.path.abspath(data_dir)
+        diskroom.home(self.data_dir)
         os.makedirs(self.data_dir, exist_ok=True)
         self.path = os.path.join(self.data_dir, CONFIG)
         self.conf = self._load()
@@ -1027,6 +1076,7 @@ class Host:
                             restart: bool = True) -> Dict[str, Any]:
         """The macros added; Klipper restarted so they take effect, unless
         it prints (restart False: the caller does it later)."""
+        p.component.disk_need()
         r = await macros.install(p.client, p.component.printer.objects,
                                  p.model())
         self.record_added(p, "macros", True)
@@ -1208,6 +1258,7 @@ class Host:
             # downloaded. It stayed off the page until the next restart)
             self._later_task = asyncio.ensure_future(self._add_later(later))
         self._update_task = asyncio.ensure_future(self._update_loop())
+        self._disk_task = asyncio.ensure_future(self._disk_watch())
 
     async def _add_later(self, confs: List[Dict[str, Any]]) -> None:
         """The printers that couldn't be started: tried again (after 30
@@ -1235,6 +1286,80 @@ class Host:
                 except Exception as e:
                     log.info("[pushraker] printer %s: still can't start "
                              "(%s)", conf.get("name") or conf.get("id"), e)
+
+    async def _disk_watch(self) -> None:
+        """This computer's disk, looked at every minute: almost full
+        (diskroom.py), what the printers have too and the log's older file
+        go, and Disk almost full says so once, by the first printer (by
+        name) that has it on. The notification history stays: it is only
+        added to when there is room."""
+        from ..component import DISK_AGAIN, DISK_POLL
+        again = 0.
+        while True:
+            await asyncio.sleep(DISK_POLL)
+            try:
+                again = await self._disk_look(again, DISK_AGAIN)
+            except Exception as e:
+                log.info("[pushraker] disk not looked at: %s", e)
+
+    async def _disk_look(self, again: float, wait: float) -> float:
+        """One look. When to tell again what reached nobody."""
+        run = lowprio.run
+        note = os.path.join(self.data_dir, "disk_told")
+
+        def look() -> Any:
+            if diskroom.low():
+                freed = debuglog.drop_old() + sum(
+                    p.drop_copies() for p in list(self.printers.values()))
+                diskroom.forget()
+                if freed:
+                    log.info("[pushraker] disk almost full: %s of its own "
+                             "deleted", diskroom.size_text(freed))
+            return diskroom.space(), diskroom.low(), os.path.exists(note)
+        sp, low, told = await run(look)
+        first = next((p.component for p in sorted(
+            self.printers.values(), key=lambda x: x.display_name().lower())
+            if "disk_full" in p.component.rows), None)
+        if not low:
+            if told and first is not None:
+                await run(first._disk_note, note, False)
+            self._disk_said = False
+            return 0.
+        if told or self._disk_said or first is None or \
+                time.monotonic() < again:
+            return again
+        log.warning("[pushraker] disk almost full: %s left",
+                    diskroom.size_text(sp.free))
+        if await first.disk_full(sp, {}, computer=True):
+            self._disk_said = True
+            await run(first._disk_note, note, True)
+        return time.monotonic() + wait
+
+    # Told since the start (its file, disk_told, may not have been written)
+    _disk_said = False
+    _disk_task: Any = None
+
+    # What is stored for the user (POST): refused on a full disk before
+    # anything is written, saying that nothing was saved
+    SAVES = re.compile(
+        r"/api/(printers|apply|agree|password|port|address|language|"
+        r"tailscale|logging|plugins|history|destinations/reset|"
+        r"printers/[^/]+/(address|same|harness))$")
+
+    async def _not_saved(self, request: web.Request) -> str:
+        """Why this request can't be done on a full disk ("" otherwise)."""
+        if request.method != "POST" or not self.SAVES.match(request.path):
+            return ""
+        try:
+            diskroom.need_save()
+            return ""
+        except diskroom.Full as e:
+            from ..component import NOT_SAVING
+            try:
+                action = (await request.json() or {}).get("action")
+            except Exception:
+                action = ""
+            return "" if action in NOT_SAVING else str(e)
 
     async def _update_loop(self) -> None:
         """Check for updates automatically: a while after start, then once
@@ -1323,6 +1448,8 @@ class Host:
     async def _cleanup(self, _app: web.Application) -> None:
         if self._update_task is not None:
             self._update_task.cancel()
+        if self._disk_task is not None:
+            self._disk_task.cancel()
         if self.__dict__.get("_later_task") is not None:
             self._later_task.cancel()
         up = (self.__dict__.get("_diag_file") or {}).get("up")
@@ -1382,6 +1509,10 @@ class Host:
             # in it, i18n.asked)
             lang = await i18n.prepare(request.query.get("lang"))
             with i18n.asked(lang, request.method in ("GET", "HEAD")):
+                refused = await self._not_saved(request)
+                if refused:
+                    return web.json_response({"error": {
+                        "message": refused}}, status=507)
                 return await handler(request)
         # (the Diagnostics ready link: opened in a phone's browser, so
         # the login page, then the file)
@@ -1880,20 +2011,29 @@ class Host:
             self.save()
 
     async def h_printers(self, request: web.Request) -> web.Response:
+        changed = False
         if not self.conf.get("address"):
             # The pushraker address, by default: the one this browser used
             # (not a loopback: a printer can't reach that)
             guess = browser_host(request.host or "")
             if guess:
                 self.conf["address"] = guess
+                changed = True
+        try:
+            if changed:
                 self.save()
-        self._learn_port(request)
+            self._learn_port(request)
+        except OSError as e:
+            # (nobody asked for it: the page opens all the same)
+            log.info("[pushraker] %s can't be written: %s", self.path, e)
         return web.json_response({
             "printers": sorted((p.summary() for p in self.printers.values()),
                                key=lambda x: x["name"].lower()),
             "password": bool(self.conf.get("password")),
             "port": int(self.conf.get("port") or PORT),
             "address": str(self.conf.get("address") or ""),
+            # (its disk almost full: in red on the page)
+            "disk": self.disk_line(),
             "docker": in_docker(),
             "port_fixed": self.port_fixed,
             "harnesses": self.harnesses(),
@@ -1909,6 +2049,12 @@ class Host:
             # (what the page sends with a request that changes something)
             "page_key": door.KEY,
             "version": __version__})
+
+    @staticmethod
+    def disk_line() -> str:
+        sp = diskroom.space() if diskroom.low() else None
+        return "" if sp is None else i18n.t(
+            "srv.disk.page_computer", free=diskroom.size_text(sp.free))
 
     def _dests_gone(self, gone: Set[str],
                     but: Optional[Printer] = None) -> None:
@@ -2218,6 +2364,11 @@ class Host:
                     if only != "-" and (not only or p.id == only)]
         # Overall percent across the printers, and the current printer's
         # stage ("gathering", then "anonymizing")
+        try:
+            diskroom.need()
+        except diskroom.Full as e:
+            return web.json_response({"error": {"message": str(e)}},
+                                     status=507)
         # (the printers take the first 85%, this install's own memory
         # report and log the rest: all of it when no printer is asked for)
         prog: Dict[str, Any] = {"done": 0, "total": 100,

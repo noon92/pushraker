@@ -841,7 +841,7 @@ ssh <user>@<printer> 'python3 <staging dir>/install.py --wheel <staging dir>/pus
 | moonraker.log tracebacks "Command (ss -ltn) failed" | Moonraker's webcam `convert_local` needs `ss` | Pushraker converts local addresses itself |
 | a camera choice that never gives a picture | an iframe webcam or a dead snapshot URL | not offered unless already chosen |
 | Klipper: "Existing command 'PRINT_END' not found in gcode_macro rename" | the owner deleted or renamed a macro that Pushraker wraps (§1.3) | Pushraker mends it by itself when it runs (`_wraps_heal`); by hand: delete `[include pushraker_wrap.con?]` from printer.cfg |
-| a second `print_end` / `cancel_print` in Mainsail's macro list | the wrappers (§1.3): a section per wrapped macro | harmless; hide them in the web interface's macro settings |
+| `PRINT_END` / `END_PRINT` gone from Mainsail's macro list; a second `print_end` in Fluidd's | the wrappers (§1.3): Klipper reports settings by lower-case section name, so macro and wrapper are one entry there, with the wrapper's `rename_existing`, and Mainsail leaves out every macro whose entry has one | harmless; type the command in the console, or hide Fluidd's second entry in its macro settings |
 | a camera frame shows a person | test captures | keep frames local, delete them, never commit or publish |
 
 ## 9. Done checklist
@@ -927,7 +927,8 @@ same print after a restart, `pushraker/whichprint.py`),
 `print_time_known()` (False for a print seen only in part: its print time
 isn't told), `fault_row()` (an AMS spool
 taken over), `mmu_humidity()` with `humidity_object` (how damp each AMS is, for MMU
-humidity high), `own_spools()` (what the AMS says is left, for Not enough
+humidity high), `own_dryers()` (an AMS that dries filament, for Drying
+done: the adapters of `pushraker/dryers.py`), `own_spools()` (what the AMS says is left, for Not enough
 filament and Spool running low: `spools.py`, the shape in
 `printers.Printer`) and `spool_notes()` (what the two need, for their rows
 on the page), `cameras()`/`snapshot()` (port 6000), `time_methods`/

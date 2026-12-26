@@ -146,6 +146,7 @@ from . import i18n
 from . import livepage
 from . import debuglog
 from . import discover
+from . import diskroom
 from . import rtsplive
 from . import dryers
 from . import webpage
@@ -215,7 +216,7 @@ ROW_IDS = (
     "filament_change", "mmu_change",
     "macro_min", "macro_low", "macro_default", "macro_high", "macro_max",
     "error", "warning", "shutdown", "power_loss", "driver_hot",
-    "print_failure", "obico_unwatched",
+    "disk_full", "print_failure", "obico_unwatched",
     "filament_short", "filament_low", "spool_switch", "slot_empty",
     "mmu_humid",
     "printer_on", "klipper_restart", "reconnected", "pushraker_error",
@@ -239,6 +240,22 @@ GONE_LOOKS = (0., 1., 4.)
 GONE_AT_END = 98.
 # The end state that didn't get through: again after these seconds
 LIVE_END_RETRY = (60., 300., 1800., 7200.)
+# Room on the disk (_disk_watch): looked at this often (seconds): this
+# computer's own, one call to the system; a printer's from standalone,
+# through its Moonraker. A notification of it that reached nobody: again
+# after this long
+DISK_POLL = 60.
+DISK_POLL_FAR = 600.
+DISK_AGAIN = 3600.
+DISK_FAR_TIMEOUT = 30.
+# What is stored for the user goes nowhere on a full disk: these endpoints
+# say so before anything is written (_saves), but for what only reads or
+# frees
+SAVING = frozenset({"config", "universal", "do_not_disturb", "agree",
+                    "printer", "hooks", "language", "maintenance", "history",
+                    "logging", "extensions", "selfupdate"})
+NOT_SAVING = frozenset({"clear", "preview", "remove", "banner", "check",
+                        "versions", "close"})
 # A print's record on disk is no use after this long; and how far a print's
 # own clock may be off when it is told from the one before
 LIVE_KEPT = 7 * 86400.
@@ -369,6 +386,8 @@ TITLES = {
     "shutdown": "🛑 {name} stopped: Klipper shut down",
     "power_loss": "🔌 {name} power loss",
     "driver_hot": "🌡️ {name} driver running hot",
+    "disk_full": "💾 {name} disk almost full",
+    "disk_full_computer": "💾 Pushraker's computer: disk almost full",
     "printer_on": "🟢 {name} is on",
     "reconnected": "🔗 {name} reachable again",
     "reconnected_lost": "🔗 {name} unreachable",
@@ -428,11 +447,15 @@ ERROR_PAGE: "contextvars.ContextVar[Optional[Tuple[str, str]]]" = \
 # their way when the next print has begun
 THREAD: "contextvars.ContextVar[Optional[Tuple[Any]]]" = \
     contextvars.ContextVar("pushraker_thread", default=None)
-# While a notification is sent: (its row, the (kind, title, url) of its
-# The Mute this print button's page and, with the running print's key,
-# the address a notification sent now carries in place of it
-MUTE_PAGE: "contextvars.ContextVar[Optional[Tuple[str, str]]]" = \
+# The pages of Pushraker's own that a notification's buttons open (Mute
+# this print, Stop reminding: mute.PAGES), by their kind:
+# the page and, with the key of what it is about, the address a
+# notification sent now carries in place of it. One that would only say
+# that it is over isn't in it, and gets no button (_no_page)
+Pages = Dict[str, Tuple[str, str]]
+MUTE_PAGE: "contextvars.ContextVar[Optional[Pages]]" = \
     contextvars.ContextVar("pushraker_mute_page", default=None)
+# While a notification is sent: (its row, the (kind, title, url) of its
 # buttons) where its template set one ({% set button3 = "mmu" %})
 NOTE_BUTTONS: "contextvars.ContextVar[Optional[Tuple[str, List[Any]]]]" = \
     contextvars.ContextVar("pushraker_note_buttons", default=None)
@@ -549,6 +572,8 @@ CONNECTOR = "moonraker"
 PAUSE_REASON_WAIT = 60.
 # A Klipper error ("!! ...") this recent explains a pause
 PAUSE_CONSOLE_WAIT = 10.
+# A console line saying why Klipper shuts down comes this long before it
+SHUTDOWN_WHY = 5.
 # A runout sensor that lost its filament this recently explains a pause.
 # Its state at the pause says nothing: on a printer with an MMU, sensors are
 # empty in normal use (the toolhead's during a filament change, a gate's
@@ -588,6 +613,9 @@ HOOK_ENDPOINT = "/server/pushraker/hook"
 # Mute this print: the page its button opens, and what the page's own
 # button posts to (beside it, so the page asks for "mute_press")
 MUTE_PAGE_ENDPOINT = "/server/pushraker/mute_print"
+# ...and that of Stop reminding, with the same button
+MUTE_PAGE_ENDPOINTS = {k: f"/server/pushraker/{p}"
+                       for k, p in mutemod.PAGES.items()}
 MUTE_PRESS_ENDPOINT = "/server/pushraker/mute_press"
 # A picture another program sends with a notification (base64): at most this
 # big, decoded
@@ -653,6 +681,7 @@ NOTIFY_TYPES = {"pushraker_error": "warning",
                 "calibration": "success", "chamber_reached": "success",
                 "chamber_fault": "warning",
                 "driver_hot": "warning", "error": "failure",
+                "disk_full": "failure",
                 "warning": "failure", "shutdown": "failure",
                 "power_loss": "failure", "filament_short": "failure",
                 "print_failure": "failure", "obico_unwatched": "warning",
@@ -675,7 +704,7 @@ CARD_ROW_STATE = {"complete": "complete", "cancelled": "cancelled",
 # event.ended_minutes (event.ended_ago), a dryer's event.minutes
 # (event.left), event.chamber.stalled_minutes (event.chamber.stalled)
 OLD_MINUTES = ("down_minutes", "ended_minutes", "minutes")
-NO_CARD_ROWS = frozenset({"maintenance", "updates", "pushraker_error", "pushraker_update",
+NO_CARD_ROWS = frozenset({"disk_full", "maintenance", "updates", "pushraker_error", "pushraker_update",
                           "pushraker_hardware", "pushraker_diagnostics"})
 # pushraker's own errors (the pushraker errors notification): the same
 # error (where, why) is reported at most once in ERROR_EVERY, with how
@@ -1913,6 +1942,16 @@ class PushNotifications:
             os.path.join(data_path, "pushraker", "history"))
         # About: storage (Pushraker's own files)
         self._data_path = data_path
+        # Room on the disk (_disk_watch): what is left while it is almost
+        # full, and whether that was told (a file, for the next start)
+        self._disk: Optional[diskroom.Space] = None
+        self._disk_told = False
+        self._disk_next = 0.
+        self._disk_far_last = -1e9
+        self._disk_apart: Optional[bool] = None
+        self._disk_path = os.path.join(data_path, "pushraker", "disk_told")
+        if self._on_printer:
+            diskroom.home(os.path.join(data_path, "pushraker"))
         self._logs_dir = os.path.dirname(str(app_args.get("log_file")
                                              or "")) \
             or os.path.join(data_path, "logs")
@@ -2132,7 +2171,8 @@ class PushNotifications:
                     try:
                         self.server.register_endpoint(
                             f"{base}/{path}", methods,
-                            self._own_errors(handler))
+                            self._own_errors(self._saves(handler)
+                                             if path in SAVING else handler))
                     except Exception as e:
                         logging.error("[pushraker] endpoint "
                                       "%s/%s: %s", base, path,
@@ -2173,14 +2213,17 @@ class PushNotifications:
             except Exception as e:
                 logging.info("[pushraker] short page address %s: %s",
                              PAGE_SHORT, i18n.in_english(e))
-            # Mute this print, from a notification's button: its page,
-            # and the page's one button. The print's key in the link is
+            # Mute this print, Stop reminding, from a
+            # notification's button: its page, and the page's one button.
+            # The print's (or the reminder's) key in the link is
             # the only lock, as an incoming webhook's is (the link is
             # opened on a phone that isn't signed in)
             try:
-                compat.register_page(self.server, MUTE_PAGE_ENDPOINT,
-                                     self._own_errors(self._ep_mute_page,
-                                                      any_name=True))
+                for kind, page in MUTE_PAGE_ENDPOINTS.items():
+                    compat.register_page(
+                        self.server, page, self._own_errors(
+                            functools.partial(self._ep_mute_page,
+                                              kind=kind), any_name=True))
                 compat.register_open(self.server, MUTE_PRESS_ENDPOINT,
                                      self._own_errors(self._ep_mute_press,
                                                       any_name=True))
@@ -2204,6 +2247,7 @@ class PushNotifications:
             self._spawn(self._custom_watch())
             self._spawn(self._update_watch())
             self._spawn(self._maint_watch())
+            self._spawn(self._disk_watch())
             self._retire()
 
     def _own_name(self, name: str) -> bool:
@@ -2355,6 +2399,8 @@ class PushNotifications:
         # removed, or Reset; its connection closing after this reads as
         # lost, which would send Connection lost 10 minutes on)
         self._closed = True
+        if self._thumb_spare:
+            shutil.rmtree(self._thumb_spare, ignore_errors=True)
         if self._guard is not None:
             self._guard.stopped()
         ErrorLog.remove(self)
@@ -3744,7 +3790,8 @@ class PushNotifications:
                     # long in coming)
                     self._early_again = False
                     await self._reload("Klipper isn't ready yet")
-                await lowprio.run(self.store.keep_last)
+                if not diskroom.low():
+                    await lowprio.run(self.store.keep_last)
             except asyncio.CancelledError:
                 return
             except Exception as e:
@@ -3856,6 +3903,7 @@ class PushNotifications:
         # Each maintenance reminder's count, and whether a notification's
         # button can open them
         out["meta"]["maintenance"] = self._maint_view()
+        out["meta"]["disk"] = self._disk_view()
         self._learn_cams()
         for name, cam in self.env.cameras.items():
             size = self._cam_size(str(cam.get("snapshot") or ""))
@@ -4268,7 +4316,8 @@ class PushNotifications:
             raise cfgmod.ConfigError(i18n.t("srv.cmp.save.unwritten", why=e))
         except OSError as e:
             # Either file failing leaves both as they were
-            raise cfgmod.ConfigError(i18n.t("srv.cmp.save.nothing", why=e))
+            raise cfgmod.ConfigError(i18n.t("srv.cmp.save.nothing",
+                                            why=diskroom.why(e)))
         self._applied = s
         s = live
         # (not waited for: Klipper runs it after the command it is in, a
@@ -4468,14 +4517,17 @@ class PushNotifications:
         if client is None:
             raise self.server.error(i18n.t("srv.cmp.macros_connector"), 400)
         objs = list(self.printer.objects)
-        # Installed on the printer, not by its firmware: any macros Klipper
-        # has are this Pushraker's own (removed ones until Klipper restarts)
-        own = self._on_printer and selfupdate.method() != "firmware"
+        # Installed on the printer, not by its firmware or a printer plugin
+        # that brings them: any macros Klipper has are this Pushraker's own
+        # (removed ones until Klipper restarts)
+        brought = self._macros_brought()
+        own = self._on_printer and not brought
         if web_request.get_action() == "GET":
             return await macros.page_status(client, objs, own_only=own)
         action = str(web_request.get_args().get("action") or "")
         try:
             if action == "add":
+                self.disk_need()
                 out = await macros.install(client, objs, own_only=own)
                 self.macros_old = None
                 # In effect at once: Klipper restarted unless it prints
@@ -4490,10 +4542,14 @@ class PushNotifications:
                         client, self.printer)}
             if action == "remove":
                 self.macros_old = None
-                return await macros.remove(client, objs, own_only=own)
+                return await macros.remove(client, objs, own_only=own,
+                                           brought=brought)
         except RuntimeError as e:
             raise self.server.error(str(e), 400)
         raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
+
+    def _macros_brought(self) -> bool:
+        return self._on_printer and selfupdate.brings_macros()
 
     # Pushraker's macros here have been looked at since it started
     _macros_looked = False
@@ -4603,11 +4659,12 @@ class PushNotifications:
         that costs nothing; else they wait for its next start."""
         client = getattr(self.server, "client", None)
         if client is None or not (self.settings or {}).get(
-                "macros_update", True):
+                "macros_update", True) or self.disk_low():
             return
         try:
-            st = await macros.status(client, list(self.printer.objects),
-                                     own_only=self._on_printer)
+            st = await macros.status(
+                client, list(self.printer.objects),
+                own_only=self._on_printer and not self._macros_brought())
             if not (st["file"] and st["included"]) or st["elsewhere"] \
                     or st["wraps"] is None:
                 return
@@ -4712,8 +4769,11 @@ class PushNotifications:
 
     async def _macros_keep_up(self) -> None:
         client = self.server.client
-        own = self._on_printer
+        brought = self._macros_brought()
+        own = self._on_printer and not brought
         try:
+            if brought:
+                await macros.unstub(client)
             # (never under a print: the file isn't touched before its end)
             while not getattr(self, "_closed", False):
                 st = await macros.status(
@@ -4731,7 +4791,8 @@ class PushNotifications:
                     self.macros_old = {"current": was, "latest": now}
                     await self._macros_told(was, now)
                     return
-                if not await macros.printing(client):
+                if not await macros.printing(client) and \
+                        not self.disk_low():
                     await self._macros_replace(client, st)
                     return
                 await asyncio.sleep(MACROS_EVERY)
@@ -4759,8 +4820,9 @@ class PushNotifications:
             # (a full disk: with no way back, nothing is changed)
             raise RuntimeError("Couldn't keep a copy of the older macros")
         try:
-            await macros.install(client, list(self.printer.objects),
-                                 own_only=self._on_printer)
+            await macros.install(
+                client, list(self.printer.objects),
+                own_only=self._on_printer and not self._macros_brought())
         except Exception:
             # The connection can go right after they were written: the
             # older ones are kept unless they're seen to be there still
@@ -4837,7 +4899,10 @@ class PushNotifications:
         except Exception as e:
             logging.info("[pushraker] %s: Klipper not restarted: %s",
                          self.name, i18n.in_english(e))
-        self._pushraker_error(i18n.t("srv.cmp.macros.back"), why, mine=True)
+        self._pushraker_error(i18n.t("srv.cmp.macros.back"),
+                              self.printer.error_words(
+                                  str(info["state_message"]).strip()).split(
+                                      "\n")[0].strip() or why, mine=True)
         return False
 
     async def _macros_watch(self) -> None:
@@ -5019,6 +5084,8 @@ class PushNotifications:
         if web_request.get_action() == "GET":
             return await state()
         action = str(web_request.get_args().get("action") or "")
+        if action == "add":
+            self.disk_need()
         if action in ("add", "remove") and self._busy():
             # (as every plugin change)
             raise self.server.error(i18n.t("srv.cmp.helix.printing"), 409)
@@ -5226,6 +5293,10 @@ class PushNotifications:
         short of memory or (on a printer) of disk. Refused with why.
         replace: short of disk, the last download is deleted when that
         makes the room, and this says so ("" otherwise)."""
+        try:
+            diskroom.need()
+        except diskroom.Full as e:
+            raise self.server.error(str(e), 507)
         if self._on_printer and self._ps_state() in ("printing", "paused"):
             # Inside Moonraker, on the printer's own small computer: never
             # while a print could be hurt by the load
@@ -7168,6 +7239,7 @@ class PushNotifications:
         if what is not None and what.at is not None:
             at = what.at
         ev.pop("_ids", None)            # (Maintenance due's own)
+        ev.pop("_stop", None)           # (Stop reminding's key)
         ev.pop("_got", None)
         ev.pop("_held", None)
         ev.pop("_nobody", None)
@@ -9204,6 +9276,11 @@ class PushNotifications:
         if key == "bed_cooled":
             return {"kind": "complete", "file": file, "limit": 40,
                     "temperature": 39., "cooled_in": "14m"}
+        if key == "disk_full":
+            return self._disk_event(
+                diskroom.Space(96 << 20, 7 << 30),
+                {"timelapses": 4200 << 20, "gcodes": 1900 << 20,
+                 "logs": 310 << 20}, False, self._on_printer)
         if key == "driver_hot":
             return {"limit": 105, "drivers": [
                 {"name": "X", "temperature": 108., "hot": True},
@@ -9734,7 +9811,7 @@ class PushNotifications:
         # memory, the notification goes out without its picture)
         tmpdir = ""
         try:
-            tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+            tmpdir = diskroom.mkdtemp("pushraker_")
             path = os.path.join(tmpdir, "snapshot.jpg")
             with open(path, "wb") as f:
                 f.write(data)
@@ -9942,7 +10019,7 @@ class PushNotifications:
         if images is None:
             return None
         try:
-            tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+            tmpdir = diskroom.mkdtemp("pushraker_")
         except OSError as e:
             logging.warning("[pushraker] problem picture: %s",
                             i18n.in_english(e))
@@ -9962,7 +10039,7 @@ class PushNotifications:
         if data is None:
             return None, why
         try:
-            tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+            tmpdir = diskroom.mkdtemp("pushraker_")
             path = os.path.join(tmpdir, "snapshot.jpg")
             with open(path, "wb") as f:
                 f.write(data)
@@ -10421,13 +10498,14 @@ class PushNotifications:
             return None
         data, ext = found
         try:
-            os.makedirs(self._thumb_dir, exist_ok=True)
-            path = os.path.join(self._thumb_dir, key + ext)
+            folder = self._thumb_folder()
+            os.makedirs(folder, exist_ok=True)
+            path = os.path.join(folder, key + ext)
             with open(path + ".tmp", "wb") as f:
                 f.write(data)
             os.replace(path + ".tmp", path)
-            kept = sorted((os.path.join(self._thumb_dir, n)
-                           for n in os.listdir(self._thumb_dir)),
+            kept = sorted((os.path.join(folder, n)
+                           for n in os.listdir(folder)),
                           key=lambda p: os.path.getmtime(p), reverse=True)
             for old in kept[30:]:
                 os.remove(old)
@@ -10525,6 +10603,8 @@ class PushNotifications:
                 return False
         # event.time: this moment, even when the sending waits
         event = dict(event or {}, _at=time.time())
+        if key in cfgmod.REMIND_KEYS:
+            event["_stop"] = self._remind_key(key)
         await self._parity(key, title, body, event)
         image, dests = row
         if skip is not None:
@@ -10727,26 +10807,27 @@ class PushNotifications:
     def _with_sets(self, rid: str, key: str, sets: Dict[str, str],
                    event: Dict[str, Any], dests: List[Destination]
                    ) -> Tuple[str, Optional[Tuple[str, str]],
-                              Optional[Tuple[str, str]],
+                              Pages,
                               Optional[List[Tuple[str, str, str]]],
                               List[Destination]]:
         """What its template set and the print it is about make of a
         notification's destinations: (topic, the fault's own page, the
-        Mute this print link, the buttons, the destinations with them)."""
+        links of its buttons' own pages, the buttons, the destinations with
+        them)."""
         topic = sets.get("topic") or self._template(key).get("topic") \
             or ""
         swap = self._error_swap(rid, event)
         ERROR_PAGE.set(swap)
-        # (the Mute this print button: this print's own link)
-        mute = self._mute_swap()
+        # (the Mute this print button and such: this print's own link)
+        mute = self._own_pages(event)
         MUTE_PAGE.set(mute)
-        btns = self._set_buttons(rid, sets)
+        live = self._live_pages(mute, event)
+        btns = self._set_buttons(rid, sets, live)
         if rid == "maintenance":
             btns = self._maint_button(event, sets, btns)
         elif rid in obicomod.ROWS:
             btns = self._obico_button(rid, event, sets, btns)
-        if mute is None:
-            btns = self._no_mute(rid, btns)
+        btns = self._no_page(rid, btns, mute, live)
         if sets.get("priority") or topic or swap or mute or \
                 btns is not None:
             dests = self._at_priority(rid, dests, sets.get("priority"),
@@ -11064,6 +11145,7 @@ class PushNotifications:
             return
         now = time.monotonic()
         since, n, was = now, 0, self._remind
+        stop, stopped = mutemod.new_key(), False
         ago = event.get("ended_ago")
         if isinstance(ago, (int, float)):
             since -= float(ago)
@@ -11075,12 +11157,24 @@ class PushNotifications:
             if was["about"] == about == "pause" and \
                     was["print"] == self._print_id():
                 since, n = was["since"], was["n"]   # told of twice
+            if was["print"] == self._print_id() and not was["stopped"]:
+                # (an error, then the pause it causes: the first one's
+                # Stop reminding still stops them)
+                stop = was["stop"]
+            elif was["about"] == about == "pause" and \
+                    was["print"] == self._print_id() and \
+                    was["key"] == key and (key == "paused"
+                                           or was["body"] == built(body)):
+                # (stopped, and told of the same again. Another fault in
+                # that pause is news, and is repeated)
+                stop, stopped = was["stop"], True
         self._remind_go({
             "key": key, "about": about, "since": since, "last": now, "n": n,
             "title": title, "body": built(body), "filename": filename,
             "event": event, "every": self._remind_every(key),
             "file": str(self._status["print_stats"].get("filename") or ""),
-            "print": self._print_id(), "place": None, "seen": now})
+            "print": self._print_id(), "place": None, "seen": now,
+            "stop": stop, "stopped": stopped})
 
     def _remind_go(self, c: Dict[str, Any]) -> None:
         c.setdefault("due", c["last"] + c["every"])
@@ -11159,7 +11253,8 @@ class PushNotifications:
             now = time.monotonic()
             on = self._remind_on(c, self._status, False)
             if on is False or on and (c["place"] is None or
-                                      c["every"] and now >= c["due"]):
+                                      c["every"] and not c["stopped"]
+                                      and now >= c["due"]):
                 # (asked, before anything is sent or given up)
                 on = self._remind_on(c, await self._query({
                     "print_stats": ["state", "filename", "info"],
@@ -11181,7 +11276,9 @@ class PushNotifications:
                     c["last"] + every, now + REMIND_RESTART)
                 c["every"] = every
                 self._remind_keep()
-            if not every or now < c["due"]:
+            if not every or c["stopped"] or now < c["due"]:
+                # (stopped: only followed until it is over, so that being
+                # told of the same pause twice doesn't begin them again)
                 continue
             held = self._dnd_holds(c["key"])
             if self._muted(c["key"], c["event"]) or held and (
@@ -11236,7 +11333,7 @@ class PushNotifications:
         waits as it did (asked, as _remind_run does before it gives
         up)."""
         if c is self._remind:
-            return n == c["n"]
+            return n == c["n"] and not c["stopped"]
         if not c.get("ended") or n != c["n"] or self._remind is not None:
             return False
         on = self._remind_on(c, self._status, False)
@@ -11245,6 +11342,44 @@ class PushNotifications:
                 "print_stats": ["state", "filename", "info"],
                 "virtual_sdcard": ["file_position"]}), False)
         return on is not False
+
+    def _remind_key(self, key: str) -> str:
+        """The key of a notification's Stop reminding button; "" while it
+        isn't repeated (or this is the last one)."""
+        c = self._remind
+        return c["stop"] if c is not None and c["key"] == key and \
+            c["n"] < REMIND_MOST and self._remind_every(key) else ""
+
+    def _stop_for(self, key: Any) -> Optional[Tuple[
+            str, bool, Callable[[bool], None]]]:
+        """What a Stop reminding link's key is about, while that still
+        waits: (what it is, whether its repeats are stopped, what stops
+        them or lets them go on). None: it is over, or never was."""
+        key = str(key or "")
+        if not mutemod.RX_KEY.fullmatch(key):
+            return None
+        c = self._remind
+        if c is not None and self._remind_every(c["key"]) and \
+                hmac.compare_digest(str(c["stop"]).encode(), key.encode()):
+            def press(on: bool) -> None:
+                c["stopped"] = on
+                c["due"] = time.monotonic() + c["every"]
+                self._remind_keep()
+            return " · ".join(x for x in (
+                cfgmod.row_label(c["key"]), shown(c["file"]))
+                if x), c["stopped"], press
+        if not int((self.settings or {}).get("maintenance_repeat_days")
+                   or 0) or "maintenance" not in self.rows:
+            return None
+        due = self._maint.stop_for(key, self._maint_items())
+        if not due:
+            return None
+
+        def press_due(on: bool) -> None:
+            self._maint.stop(due, on)
+            self._maint_save()
+        return ", ".join(i["name"] for i in due), \
+            self._maint.stopped(due), press_due
 
     def _remind_unwanted(self, key: str) -> None:
         """Its template didn't want it sent: nothing to repeat."""
@@ -11283,6 +11418,9 @@ class PushNotifications:
             c = {k: kept[k] for k in (
                 "key", "about", "n", "title", "body", "filename", "event",
                 "every", "file", "print", "place")}
+            # (none kept by a version from before Stop reminding)
+            c.update(stop=str(kept.get("stop") or mutemod.new_key()),
+                     stopped=kept.get("stopped") is True)
             c.update(since=min(now, float(kept["since"]) - wall),
                      last=min(now, float(kept["last"]) - wall), seen=now)
             c["due"] = max(c["last"] + float(c["every"]),
@@ -11333,8 +11471,8 @@ class PushNotifications:
             page = ""
         return (index, page) if page and page != index else None
 
-    def _set_buttons(self, rid: str, sets: Dict[str, str]
-                     ) -> Optional[List[Tuple[str, str, str]]]:
+    def _set_buttons(self, rid: str, sets: Dict[str, str],
+                     live: Set[str]) -> Optional[List[Tuple[str, str, str]]]:
         """The (kind, title, url) of a notification's buttons where its
         template set one, over the editor's choice (None: it set none);
         kept for the links in the text (_links)."""
@@ -11343,7 +11481,7 @@ class PushNotifications:
         items = None
         if picks:
             items = [x for x in cfgmod.button_slots(
-                self.settings or {}, rid, self.env, picks) if x]
+                self.settings or {}, rid, self.env, picks, live) if x]
         NOTE_BUTTONS.set(None if items is None else (rid, items))
         return items
 
@@ -11352,7 +11490,7 @@ class PushNotifications:
                      topic: str = "",
                      swap: Optional[Tuple[str, str]] = None,
                      buttons: Optional[List[Tuple[str, str, str]]] = None,
-                     mute: Optional[Tuple[str, str]] = None
+                     mute: Optional[Pages] = None
                      ) -> List[Destination]:
         """The push destinations of a row at the priority and topic a
         template or the editor set, with the buttons a template set
@@ -11372,9 +11510,9 @@ class PushNotifications:
         if buttons is not None:
             urls = [cfgmod.with_buttons(u, buttons) for u in urls]
         # A fault's own page in place of the error list, and the Mute
-        # this print page with the running print's key (the button's
-        # address as written, and percent-encoded in a query)
-        for old, new in (x for x in (swap, mute) if x):
+        # this print page (and such) with the running print's key (the
+        # button's address as written, and percent-encoded in a query)
+        for old, new in (x for x in (swap, *(mute or {}).values()) if x):
             urls = [cfgmod.swap_address(u, old, new) for u in urls]
         if topic:
             moved = [cfgmod.with_topic(u, topic) for u in urls]
@@ -11460,7 +11598,7 @@ class PushNotifications:
         try:
             name = self._image_name(title, filename or self._job_filename,
                                     os.path.splitext(path)[1] or ".jpg")
-            tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+            tmpdir = diskroom.mkdtemp("pushraker_")
             dest = os.path.join(tmpdir, name)
             shutil.copyfile(path, dest)
             return dest
@@ -11513,19 +11651,20 @@ class PushNotifications:
     def _as_sent(self, rid: str, prio: Optional[str], topic: str,
                  swap: Optional[Tuple[str, str]],
                  buttons: Optional[List[Tuple[str, str, str]]],
-                 mute: Optional[Tuple[str, str]],
+                 mute: Pages,
                  event: Dict[str, Any], dest: Destination) -> Destination:
         """One of the row's destinations as they are now (_dest_now), with
-        what its template set, its own Mute this print link and its Do not
-        disturb, as when the notification was put together."""
+        what its template set, its own Mute this print link (and such) and
+        its Do not disturb, as when the notification was put together."""
         own = (self.rows.get(rid) or ("", []))[1]
         at = next((i for i, d in enumerate(own) if d is dest), None)
         if at is None:
             return dest
         base = getattr(self.env, "mute_url", "") if self.env else ""
-        if mute is not None:
-            # (this print's key, at the page's address as it is now)
-            mute = (base, base + mute[1][len(mute[0]):]) if base else None
+        # (this print's key, at the page's address as it is now)
+        mute = {k: (now, now + new[len(old):]) for k, (old, new)
+                in mute.items() for now in [mutemod.page_url(base, k)]
+                if now}
         moved = own
         if prio or topic or swap or mute or buttons is not None:
             moved = self._at_priority(rid, own, prio, topic, swap, buttons,
@@ -11773,9 +11912,8 @@ class PushNotifications:
         swap = ERROR_PAGE.get()
         if swap and rid in FAULT_ROWS:
             out = [(t, swap[1] if u == swap[0] else u) for t, u in out]
-        mute = MUTE_PAGE.get()
-        if mute:
-            out = [(t, mute[1] if u == mute[0] else u) for t, u in out]
+        own_pages = dict((MUTE_PAGE.get() or {}).values())
+        out = [(t, own_pages.get(u, u)) for t, u in out]
         if rid == "updates" and changes:
             # What each update changes (on GitHub), as Mainsail links it
             out.extend((i18n.t("srv.cmp.updates.changes", name=u["name"]),
@@ -12734,14 +12872,14 @@ class PushNotifications:
             sign, text, _colour = discord.CARD_STATES["paused"] \
                 if discord is not None else ("⏸️", "srv.cmp.card.paused", 0)
             body = self._lines(f"{sign} {i18n.t(text)}", body)
-        btns = self._set_buttons(LIVE_ROW, sets)
         topic = sets.get("topic") or \
             self._template("progress").get("topic") or ""
         rec["topic"] = topic if str(topic).isdecimal() else ""
-        mute = self._mute_swap()
+        mute = self._own_pages(event)
         MUTE_PAGE.set(mute)
-        if mute is None:
-            btns = self._no_mute(LIVE_ROW, btns)
+        live = self._live_pages(mute, event)
+        btns = self._no_page(LIVE_ROW, self._set_buttons(
+            LIVE_ROW, sets, live), mute, live)
         if sets.get("priority") or topic or mute or btns is not None:
             dests = self._at_priority(LIVE_ROW, dests, sets.get("priority"),
                                       topic, None, btns, mute)
@@ -14937,6 +15075,7 @@ class PushNotifications:
                 self.printer.preprint_console(line)
             if self._ppw is not None and not self._pp_sent:
                 self._ppw.console(line)
+            self._shutdown_line_seen(line)
             # (the macros' way where the printer has no RESPOND)
             if line.startswith(("// " + HOOK_PREFIX, "// " + PAUSE_PREFIX)):
                 line = line[3:]
@@ -15945,7 +16084,7 @@ class PushNotifications:
             raise ValueError(str(e))
         except Exception:
             raise ValueError("not a picture")
-        tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+        tmpdir = diskroom.mkdtemp("pushraker_")
         path = os.path.join(tmpdir, "snapshot.jpg")
         with open(path, "wb") as f:
             f.write(raw)
@@ -16520,6 +16659,44 @@ class PushNotifications:
     def _shutdown_line(webhooks: Dict[str, Any]) -> str:
         msg = str(webhooks.get("state_message") or "").strip()
         return msg.splitlines()[0] if msg else "Klipper shutdown"
+
+    # What the console said of why, just before a shutdown: (when, text)
+    _shutdown_why: Tuple[float, str] = (0., "")
+
+    def _shutdown_line_seen(self, line: str) -> None:
+        """A line of the console. A Klipper that restarts by itself as soon
+        as it is shut down (FLSUN's invoke_shutdown asks for
+        FIRMWARE_RESTART) is gone before Moonraker has seen its state: the
+        console is all that is heard of it."""
+        now = time.monotonic()
+        if line.strip() != "// Klipper state: Shutdown":
+            why = self.printer.shutdown_said(line)
+            if why:
+                self._shutdown_why = (now, why)
+            return
+        at, why = self._shutdown_why
+        ps = self._status["print_stats"]
+        self._spawn(self._shutdown_heard(
+            now, why if now - at < SHUTDOWN_WHY else "",
+            str(ps.get("filename") or "")
+            if ps.get("state") in ("printing", "paused") else ""))
+
+    async def _shutdown_heard(self, at: float, why: str,
+                              filename: str) -> None:
+        """Told here only when Klipper isn't shut down any more once
+        _handle_shutdown has looked (it tells nothing then)."""
+        await asyncio.sleep(self.settle_time + 3.)
+        if self._last_fault_send >= at or "shutdown" not in self.rows:
+            return
+        wh = (await self._query({"webhooks": None})).get("webhooks") or {}
+        if wh.get("state") == "shutdown" or self._last_fault_send >= at:
+            return
+        self._last_fault_send = time.monotonic()
+        msg = why or "Klipper shutdown"
+        await self._send("shutdown", self._title("shutdown"),
+                         self._lines(shown(filename), msg),
+                         event={"kind": "shutdown", "file": shown(filename),
+                                "message": msg})
 
     async def _shutdown_told(self) -> None:
         """Klipper's shutdown has been told: kept, so that it isn't told
@@ -18310,7 +18487,15 @@ class PushNotifications:
         `rec`: the pause (_on_job_event). One that nothing explains and
         that is over when its picture would be taken isn't told, nor its
         resume: a timelapse that parks the head pauses and resumes the
-        print at every layer."""
+        print at every layer. Nor is a cancel that pauses the print
+        first (Printer.cancel_errors)."""
+        if rec is not None and (self._job_done_sent or any(
+                time.monotonic() - at <= PAUSE_CONSOLE_WAIT
+                and line in self.printer.cancel_errors
+                for at, line in self._console_errors)):
+            self._pause_decided(rec, False)
+            self._skip("paused", "the print is being canceled")
+            return
         try:
             why = why or await self._pause_reason()
         except BaseException:
@@ -18322,7 +18507,7 @@ class PushNotifications:
                 wait = rec["at"] + PAUSE_SNAPSHOT_DELAY - time.monotonic()
                 if wait > 0:
                     await asyncio.sleep(wait)
-                if rec["over"]:
+                if rec["over"] or self._job_done_sent:
                     self._pause_decided(rec, False)
                     self._skip("paused", "over within "
                                f"{PAUSE_SNAPSHOT_DELAY:.0f} s, nothing "
@@ -18916,6 +19101,10 @@ class PushNotifications:
                 "waiting": max(t["waiting"] for t in tasks),
                 "last": not every or bool(most) and all(
                     t["repeats"] >= most for t in tasks)}
+        if every and not (event.get("repeat") or {}).get("last"):
+            # (told again until it is done: the Stop reminding button)
+            event["_stop"] = self._maint.stop_key(due)
+            self._maint_save()
         held: List[str] = []
         got = await self._send(
             "maintenance", self._title("maintenance"),
@@ -19226,18 +19415,47 @@ class PushNotifications:
             return None
         return (base, f"{base}?k={m['key']}")
 
-    def _no_mute(self, rid: str,
-                 btns: Optional[List[Tuple[str, str, str]]]
-                 ) -> Optional[List[Tuple[str, str, str]]]:
+    def _own_pages(self, event: Optional[Dict[str, Any]]) -> Pages:
+        """The pages of Pushraker's own that a notification sent now can
+        open (MUTE_PAGE): the running print's, and Stop reminding's when
+        the notification is one that is repeated (event._stop)."""
+        out: Pages = {}
+        mute = self._mute_swap()
+        if mute is not None:
+            out["mute"] = mute
+        stop = mutemod.page_url(getattr(self.env, "mute_url", "")
+                                if self.env else "", "stop")
+        key = (event or {}).get("_stop")
+        if stop and key:
+            out["stop"] = (stop, f"{stop}?k={key}")
+        return out
+
+    @staticmethod
+    def _live_pages(pages: Pages,
+                    event: Optional[Dict[str, Any]]) -> Set[str]:
+        """Which of these pages the third button can stand for by itself.
+        (An incoming webhook's notification isn't the print's: muting the
+        print doesn't stop it.)"""
+        return {k for k in pages
+                if k != "mute" or not (event or {}).get("webhook")}
+
+    def _no_page(self, rid: str,
+                 btns: Optional[List[Tuple[str, str, str]]], pages: Pages,
+                 live: Set[str]) -> Optional[List[Tuple[str, str, str]]]:
         """A notification's buttons (btns: the ones its template set, None:
-        none set) while nothing prints: without Mute this print, whose page
-        would only say that the print has ended."""
+        none set) without those whose page would only say that it is over:
+        Mute this print while nothing prints, Stop reminding on a
+        notification that isn't repeated. live: _live_pages, for what the
+        third stands for at its default (settings.auto_page)."""
         if self.env is None or not getattr(self.env, "mute_url", ""):
             return btns
-        items = cfgmod.button_items(self.settings or {}, rid, self.env) \
+        was = cfgmod.button_items(self.settings or {}, rid, self.env)
+        items = [x for x in cfgmod.button_slots(
+            self.settings or {}, rid, self.env, None, live) if x] \
             if btns is None else btns
-        left = [x for x in items if x[0] != "mute"]
-        if len(left) == len(items):
+        left = [x for x in items
+                if x[0] not in mutemod.PAGES or x[0] in pages]
+        if left == (was if btns is None else btns):
             return btns
         NOTE_BUTTONS.set((rid, left))
         return left
@@ -19317,31 +19535,51 @@ class PushNotifications:
         a phone shortcut's."""
         if web_request.get_action() == "POST":
             want = (web_request.get_args() or {}).get("mute", True)
-            on = str(want).strip().lower() not in ("false", "0", "no", "off")
-            if not self._mute_set(on):
+            if not self._mute_set(self._yes(want)):
                 raise self.server.error(i18n.t("srv.mute.none"), 409)
         return self._mute_view()
 
-    async def _ep_mute_page(self, web_request: Any) -> str:
-        """GET /server/pushraker/mute_print?k=<the print's key>: the page
-        a notification's Mute this print button opens. Opening it changes
-        nothing (services fetch a link by themselves, for a preview)."""
-        m = self._mute_for((web_request.get_args() or {}).get("k"))
+    @staticmethod
+    def _yes(v: Any) -> bool:
+        return str(v).strip().lower() not in ("false", "0", "no", "off")
+
+    async def _ep_mute_page(self, web_request: Any,
+                            kind: str = "mute") -> str:
+        """GET /server/pushraker/mute_print?k=<the print's key> (or
+        stop_reminding with the reminder's): the page a
+        notification's button opens. Opening it changes nothing (services
+        fetch a link by themselves, for a preview)."""
+        key = (web_request.get_args() or {}).get("k")
+        if kind == "stop":
+            what = self._stop_for(key)
+            return mutemod.page_over(kind) if what is None else \
+                mutemod.page(self.name, what[0], str(key), what[1], kind)
+        m = self._mute_for(key)
         if m is None:
-            return mutemod.page_over()
+            return mutemod.page_over(kind)
         return mutemod.page(self.name, shown(str(m.get("file") or "")),
                             str(m["key"]), bool(m.get("muted")))
 
     async def _ep_mute_press(self, web_request: Any) -> Dict[str, Any]:
-        """POST /server/pushraker/mute_press {key, mute}: the page's
-        button. 410 when the key isn't the running print's."""
+        """POST /server/pushraker/mute_press {key, mute} (or stop, in
+        place of mute): the page's button. 410 when the key isn't
+        the running print's (the reminder's: it was dealt with)."""
         args = web_request.get_args() or {}
+        if "stop" in args:
+            what = self._stop_for(args.get("key"))
+            if what is None:
+                raise self.server.error(i18n.t("srv.stop.page.over"), 410)
+            on = self._yes(args["stop"])
+            what[2](on)
+            logging.info("[pushraker] %s: reminders %s (%s)", self.name,
+                         "stopped" if on else "go on", what[0])
+            return {"on": on}
         m = self._mute_for(args.get("key"))
         if m is None:
             raise self.server.error(i18n.t("srv.mute.page.over"), 410)
         self._mute_set(args.get("mute") is not False
                        and str(args.get("mute")).lower() != "false")
-        return {"muted": bool(m.get("muted"))}
+        return {"muted": bool(m.get("muted")), "on": bool(m.get("muted"))}
 
     def _mute_for(self, key: Any) -> Optional[Dict[str, Any]]:
         """The running print's mute when `key` is its key (compared in
@@ -20901,6 +21139,244 @@ class PushNotifications:
         lines.extend(self._blocker_lines(it))
         return "\n".join(lines)
 
+    # -- room on the disk (diskroom.py) --
+
+    def _saves(self, handler: Callable[..., Any]) -> Callable[..., Any]:
+        """An endpoint that stores what the user chose: on a full disk
+        refused before anything is written, saying that nothing was saved
+        (the page keeps what was typed)."""
+        @functools.wraps(handler)
+        async def run(web_request: Any) -> Any:
+            if web_request.get_action() == "POST" and \
+                    (web_request.get_args() or {}).get("action") \
+                    not in NOT_SAVING:
+                try:
+                    try:
+                        diskroom.need_save()
+                    except diskroom.Full:
+                        if self._on_printer:
+                            await self.eventloop.run_in_thread(
+                                self._disk_make_room)
+                        diskroom.need_save()
+                except diskroom.Full as e:
+                    raise self.server.error(str(e), 507)
+            return await handler(web_request)
+        return run
+
+    def disk_low(self) -> bool:
+        """Whether this printer's disk is almost full, as last seen."""
+        return diskroom.low() if self._on_printer else self._disk is not None
+
+    def disk_need(self) -> None:
+        """Before files are put on the printer that can wait (macros).
+        diskroom.Full: not now."""
+        if self._on_printer:
+            diskroom.need()
+        elif self._disk is not None:
+            raise diskroom.Full(i18n.t(
+                "srv.disk.wait_printer", printer=self.name,
+                free=diskroom.size_text(self._disk.free)))
+
+    async def _disk_watch(self) -> None:
+        """The disk looked at every so often: almost full, Pushraker makes
+        room of its own and says so once (Disk almost full). Standalone
+        this is the printer's disk; the computer's is the host's."""
+        while not getattr(self, "_closed", False):
+            await asyncio.sleep(DISK_POLL)
+            try:
+                await self._disk_look()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logging.info("[pushraker] %s: disk not looked at: %s",
+                             self.name, i18n.in_english(e))
+
+    async def _disk_look(self) -> None:
+        run = self.eventloop.run_in_thread
+        if self._on_printer:
+            if await run(diskroom.low):
+                await run(self._disk_make_room)
+            sp, low = diskroom.space(), diskroom.low()
+        else:
+            if time.monotonic() - self._disk_far_last < DISK_POLL_FAR:
+                return
+            sp = await self._disk_far()
+            if sp is None:
+                return
+            self._disk_far_last = time.monotonic()
+            low = diskroom.is_low(sp, self._disk is not None)
+        if sp is None:
+            return
+        if low and self._disk is None:
+            logging.warning("[pushraker] %s: disk almost full, %s left",
+                            self.name, diskroom.size_text(sp.free))
+        self._disk = sp if low else None
+        if not low:
+            if self._disk_told or await run(os.path.exists, self._disk_path):
+                await run(self._disk_note, self._disk_path, False)
+            self._disk_told, self._disk_next = False, 0.
+            return
+        if self._disk_told or time.monotonic() < self._disk_next or \
+                "disk_full" not in self.rows:
+            return
+        if await run(os.path.exists, self._disk_path):
+            self._disk_told = True      # (before a restart)
+            return
+        self._disk_next = time.monotonic() + DISK_AGAIN
+        if await self.disk_full(sp, await self._disk_fills()):
+            self._disk_told = True
+            await run(self._disk_note, self._disk_path, True)
+
+    @staticmethod
+    def _disk_note(path: str, told: bool) -> None:
+        """Told, for the next start: an empty file, which takes no room."""
+        try:
+            if told:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                open(path, "w").close()
+            elif os.path.exists(path):
+                os.remove(path)
+        except OSError:
+            pass
+
+    def _disk_make_room(self) -> None:
+        """On a printer, its disk almost full: what is Pushraker's own
+        goes, what can be had again first: pictures read from G-code
+        files, the log's older file, a finished diagnostics file; then the
+        oldest of the notification history, until there is room. Never a
+        file of the user's. In a thread."""
+        home = os.path.dirname(self._disk_path)
+
+        def enough() -> bool:
+            sp = diskroom.read(home)
+            return sp is None or not diskroom.is_low(sp, True)
+        if not enough() and os.path.isdir(self._thumb_dir):
+            shutil.rmtree(self._thumb_dir, ignore_errors=True)
+        freed = debuglog.drop_old() if not enough() else 0
+        if freed:
+            logging.info("[pushraker] disk almost full: the older "
+                         "pushraker.log deleted")
+        if not enough() and self._diag_file and not self._diag_running \
+                and not getattr(self, "_diag_pending", False) and \
+                not self._diag_file.get("up"):
+            self._diag_drop()
+            logging.info("[pushraker] disk almost full: the diagnostics "
+                         "file deleted")
+        gone = histmod.make_room(enough)
+        if gone:
+            logging.info("[pushraker] disk almost full: the oldest %d in "
+                         "the notification history deleted", gone)
+        diskroom.forget()
+
+    async def _disk_far(self) -> Optional[diskroom.Space]:
+        """A Klipper printer's disk, from standalone: Moonraker says it
+        with a folder's list. The configuration's, a short one; and once
+        for each connection the G-code files', as they can be on a disk of
+        their own (then each time, but never during a print: their list
+        can be long). The fuller of the two."""
+        client = getattr(self.server, "client", None)
+        if client is None or not getattr(self.printer, "klipper", True) or \
+                not self._ready_once or not callable(
+                    getattr(client, "call", None)) or \
+                not getattr(client, "connected", None) or \
+                not client.connected.is_set():
+            return None
+
+        async def ask(folder: str) -> Optional[diskroom.Space]:
+            try:
+                got = (await client.call("server.files.get_directory", {
+                    "path": folder, "extended": False},
+                    timeout=DISK_FAR_TIMEOUT) or {}).get("disk_usage") or {}
+                return diskroom.Space(int(got["free"]), int(got["total"]))
+            except (KeyError, TypeError, ValueError):
+                return None
+        sp = await ask("config")
+        if self._disk_apart is not False and not self._busy():
+            other = await ask("gcodes")
+            if other is not None:
+                self._disk_apart = sp is not None and other.total != sp.total
+                if sp is None or self._disk_apart and \
+                        diskroom.is_low(other) and not diskroom.is_low(sp):
+                    sp = other
+        return sp
+
+    async def _disk_fills(self) -> Dict[str, int]:
+        """What fills the printer's disk, as far as Moonraker's folders
+        tell (diskroom.fills). Never held up or stopped by it."""
+        client = getattr(self.server, "client", None)
+        out: Dict[str, int] = {}
+        try:
+            roots = {str(r.get("name")): str(r.get("path") or "") for r in
+                     await client.call("server.files.roots") or []}
+            if self._on_printer:
+                return await asyncio.wait_for(lowprio.run(
+                    diskroom.fills, roots, os.path.dirname(self._disk_path)),
+                    diskroom.MOST_SECONDS + 10)
+            for root in roots:
+                if not diskroom.kind_of(root) or \
+                        root == "gcodes" and self._busy():
+                    continue
+                diskroom.listed(await client.call(
+                    "server.files.list", {"root": root},
+                    timeout=DISK_FAR_TIMEOUT), root, out)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logging.info("[pushraker] %s: what fills the disk isn't known: "
+                         "%s", self.name, i18n.in_english(e) or
+                         type(e).__name__)
+        return out
+
+    @staticmethod
+    def _disk_event(sp: diskroom.Space, fills: Dict[str, int],
+                    computer: bool, history_off: bool) -> Dict[str, Any]:
+        names = {"timelapses": i18n.t("srv.disk.timelapses"),
+                 "gcodes": i18n.t("srv.disk.gcodes"),
+                 "logs": i18n.t("srv.disk.logs")}
+        return {"free": diskroom.size_text(sp.free),
+                "free_mb": sp.free // diskroom.MB,
+                "total": diskroom.size_text(sp.total),
+                "computer": computer, "history_off": history_off,
+                "fills": [{"name": names[k], "size": diskroom.size_text(n)}
+                          for k, n in sorted(fills.items(),
+                                             key=lambda x: -x[1])
+                          if n >= 10 * diskroom.MB]}
+
+    async def disk_full(self, sp: diskroom.Space, fills: Dict[str, int],
+                        computer: bool = False) -> bool:
+        """Disk almost full; computer: standalone's own (said by the first
+        printer that has the notification on). True when it went out."""
+        if "disk_full" not in self.rows:
+            return False
+        ev = self._disk_event(sp, fills, computer,
+                              computer or self._on_printer)
+        return bool(await self._send(
+            "disk_full", self._title("disk_full_computer" if computer
+                                     else "disk_full"),
+            self._lines(
+                f"{ev['free']} of {ev['total']} left.",
+                *(f"{f['name']}: {f['size']}" for f in ev["fills"]),
+                "Delete files you no longer need.",
+                "Until there is room, no notification history is kept."
+                if ev["history_off"] else ""), event=ev))
+
+    def _disk_view(self) -> List[str]:
+        """For the page, in red: this printer's disk, or (standalone) the
+        computer's, almost full."""
+        out = []
+        own = diskroom.space() if diskroom.low() else None
+        if own is not None:
+            free = diskroom.size_text(own.free)
+            out.append(i18n.t("srv.disk.page_printer", free=free)
+                       if self._on_printer else
+                       i18n.t("srv.disk.page_computer", free=free))
+            if own.free < diskroom.SAVE_ROOM:
+                out.append(i18n.t("srv.disk.page_saving"))
+        if not self._on_printer and self._disk is not None:
+            out.append(i18n.t("srv.disk.page_far", printer=self.name,
+                              free=diskroom.size_text(self._disk.free)))
+        return out
+
     def _check_drivers(self, ps: Dict[str, Any]) -> None:
         temps = {axis: (self._status.get(d) or {}).get("temperature")
                  for d, axis in self.printer.drivers.items()}
@@ -20929,6 +21405,21 @@ class PushNotifications:
                  "hot": a in hot}
                 for a in self.printer.drivers.values()
                 if temps[a] is not None]}))
+
+    # Where they go meanwhile (_thumb_folder)
+    _thumb_spare = ""
+
+    def _thumb_folder(self) -> str:
+        """Where a picture read from a G-code file is kept; with the disk
+        almost full, a folder in memory (OSError: there is none)."""
+        if not diskroom.low():
+            if self._thumb_spare:
+                shutil.rmtree(self._thumb_spare, ignore_errors=True)
+                self._thumb_spare = ""
+            return self._thumb_dir
+        if not os.path.isdir(self._thumb_spare):
+            self._thumb_spare = diskroom.mkdtemp("pushraker-thumbs-")
+        return self._thumb_spare
 
     def _issue_row(self, it: Dict[str, Any]) -> Dict[str, Any]:
         slot = (it.get("mmu") or {}).get("slot") or {}
@@ -22795,7 +23286,7 @@ class PushNotifications:
         tmpdir = ""
         try:
             # (a temp folder that is full or read-only: the text alone)
-            tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+            tmpdir = diskroom.mkdtemp("pushraker_")
             return images.render(rows, os.path.join(tmpdir, "spools.jpg"))
         except Exception as e:
             if tmpdir:
@@ -22889,6 +23380,8 @@ class PushNotifications:
             quiet: Dict[int, str] = {}
             # (when it happened: one moment for every destination)
             when = dict(event or {}, _at=time.time())
+            if rid in cfgmod.REMIND_KEYS:
+                when["_stop"] = self._remind_key(rid)
             for d in dests:
                 prio: Optional[str] = None
                 d_topic = ""
@@ -22960,11 +23453,11 @@ class PushNotifications:
                 # The priority and topic a template set, for this
                 # destination
                 topic = d_topic or self._template(rid).get("topic") or ""
-                btns = self._set_buttons(rid, picked_by)
-                mute = self._mute_swap()
+                mute = self._own_pages(when)
                 MUTE_PAGE.set(mute)
-                if mute is None:
-                    btns = self._no_mute(rid, btns)
+                live = self._live_pages(mute, when)
+                btns = self._no_page(rid, self._set_buttons(
+                    rid, picked_by, live), mute, live)
                 # (asked of the whole row: the addresses are kept one a
                 # push destination, in their order)
                 moved = self._at_priority(rid, dests, prio, topic, None,

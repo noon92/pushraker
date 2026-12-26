@@ -56,10 +56,11 @@ table yet), [Bambu Lab printers](printers/bambu-lab.md),
 | AMS humidity high | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ ³⁵ | ➖ | ➖ |
 | **Hardware** | | | | | | | | | | |
 | Chamber temperature | ✅ ⁹ | ➖ | ✅ | ✅ ¹⁰ | ➖ | ✅ ⁹ | ✅ ⁹ | ➖ ²² | ➖ ²⁹ | ➖ |
-| Dryer | ➖ | ➖ | ✅ ⁷ | ✅ ¹¹ | ➖ | ✅ ¹² | ✅ ¹² | ➖ | ➖ | ➖ |
+| Dryer | ➖ | ➖ | ✅ ⁷ | ✅ ¹¹ | ➖ | ✅ ¹² | ✅ ¹² | ✅ ³⁸ | ➖ | ➖ |
 | Driver running hot | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ ¹³ | ✅ ¹³ | ➖ | ➖ | ➖ |
 | **Faults** | | | | | | | | | | |
 | Error, Klipper shutdown | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³² |
+| Disk almost full ³³ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ |
 | Error codes and warnings | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ✅ ³⁰ | ➖ |
 | Power loss recovery | ✅ | ➖ | ➖ | ✅ ¹⁴ | ✅ | ➖ | ➖ | ➖ ² | ➖ | ➖ |
 | Connection lost / restored | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ |
@@ -112,6 +113,9 @@ table yet), [Bambu Lab printers](printers/bambu-lab.md),
 ³⁴ Only if the printer reports a light.  
 ³⁵ Needs an AMS that measures humidity, which the AMS Lite doesn't. Anycubic Kobra printers have the same notification, named **ACE humidity high**, for an ACE that reports its humidity.  
 ³⁶ Experimental: it hasn't been tested on this kind of printer yet. See [Turn on light for pictures](guide.md#turn-on-light-for-pictures).  
-³⁷ Needs OpenNept4une, a community firmware for the Neptune 4 printers.
+³⁷ Needs OpenNept4une, a community firmware for the Neptune 4 printers.  
+³⁸ Only **Drying done**, for an AMS 2 Pro or AMS HT.
+
+³³ Of the printer's own disk. Standalone, the notification also tells you when the disk of the computer Pushraker runs on is almost full, with any printer.
 
 To install Pushraker, see [Installation](installation.md).

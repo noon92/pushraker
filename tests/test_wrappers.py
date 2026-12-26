@@ -759,6 +759,82 @@ async def run_follow():
     del pn
 
 
+class Unsteady(Printer):
+    """...whose next file requests fail: "none" (no answer, the websocket
+    stays) or an HTTP status."""
+
+    def __init__(self, **files):
+        super().__init__(**files)
+        self.fail = []
+
+    async def fetch(self, path):
+        how = self.fail.pop(0) if self.fail else None
+        if how == "none":
+            raise OSError("Timeout during request")
+        if how:
+            return how, ""
+        text = await super().fetch_text(path)
+        return (404, "") if text is None else (200, text)
+
+    async def fetch_text(self, path):
+        # (the connector's: None for whatever isn't the file)
+        try:
+            status, text = await self.fetch(path)
+        except OSError:
+            return None
+        return text if status == 200 else None
+
+
+async def said(coro):
+    try:
+        return await coro
+    except RuntimeError as e:
+        return f"error: {e}"
+
+
+async def run_unsteady():
+    print("A file request that fails isn't a file that isn't there")
+    for how in ("none", 502):
+        p = Unsteady(**{"printer.cfg": PRINTER_CFG, "macros.cfg": OWN})
+        await macros.install(p)
+        await p.call("printer.restart")
+        p.files["macros.cfg"] = (CANCEL % "").encode()
+        await p.call("printer.restart")
+        info = await p.call("printer.info")
+        p.fail = [how]
+        got = await said(macros.heal(p, info))
+        check(f"{how}: a wrapper keeps Klipper from starting: not given up "
+              "on", bool(p.error) and got.startswith("error: Couldn't read"),
+              got)
+        check("...asked again, it is taken out",
+              await macros.heal(p, info) == "PRINT_END")
+        await p.call("printer.restart")
+        check("...and Klipper starts", not p.error, p.error)
+
+        p = Unsteady(**{"printer.cfg": PRINTER_CFG, "macros.cfg": OWN})
+        await macros.install(p)
+        mine = p.files[macros.WRAP_FILE].replace(
+            b"    _PUSHRAKER_WRAPPED_PRINT_END", b"    M118 mine\n"
+            b"    _PUSHRAKER_WRAPPED_PRINT_END")
+        p.files[macros.WRAP_FILE] = mine
+        p.fail = [how]
+        got = await said(macros.wrap_sync(p, p.klipper.config))
+        check(f"{how}: an owner's edited wrappers stay",
+              p.files[macros.WRAP_FILE] == mine
+              and str(got).startswith("error: Couldn't read"), got)
+
+        old = p.files[macros.MACRO_FILE].decode()
+        p.fail = [how]
+        got = await said(macros.put_back(p, "the old ones", old))
+        check(f"{how}: macros Klipper can't start with: the older ones "
+              "aren't forgotten", str(got).startswith("error: Couldn't read")
+              and await macros.put_back(p, "the old ones", old)
+              and p.files[macros.MACRO_FILE] == b"the old ones", got)
+    p = Unsteady(**{"printer.cfg": PRINTER_CFG, "macros.cfg": OWN})
+    await macros.install(p)
+    check("no wrappers' file yet (404): written", macros.WRAP_FILE in p.files)
+
+
 async def run_plain():
     """Creality's Klipper opens each include of printer.cfg by the name as
     it is written when it saves its configuration (CXSAVE_CONFIG, in the
@@ -821,8 +897,8 @@ async def run_plain():
 def run_versions():
     print("The macros' version")
     import hashlib
-    check("version 6, known (kept up to date from here on)",
-          macros.macro_version(NEW) == 6 and hashlib.sha256(
+    check("version 7, known (kept up to date from here on)",
+          macros.macro_version(NEW) == 7 and hashlib.sha256(
               macros._body(NEW).encode()).hexdigest() in macros.KNOWN)
     check("the wrappers' file isn't the macros' file: what differs from "
           "printer to printer never makes pushraker.cfg look edited",
@@ -841,6 +917,7 @@ if __name__ == "__main__":
     run_wants()
     asyncio.run(run_install())
     asyncio.run(run_follow())
+    asyncio.run(run_unsteady())
     asyncio.run(run_plain())
     run_versions()
     print(f"\n{tm._passes} passed, {tm._failures} failed")

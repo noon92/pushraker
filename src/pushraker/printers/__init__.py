@@ -38,6 +38,11 @@ class Frame(bytes):
         return obj
 
 
+RX_ERROR_JSON = re.compile(r'\{"code"\s*:\s*"(key\d+)"?\s*,\s*"msg"\s*:\s*"'
+                           r'((?:[^"\\]|\\.)*)"')
+RX_ERROR_INFO = re.compile(r"error_info:(\S+)\s+(\S.*?)\s*$")
+
+
 class Printer:
     """A plain Moonraker printer."""
     name = "generic"
@@ -210,6 +215,11 @@ class Printer:
     # can't home after one: then "printer.firmware_restart"
     restart_call = "printer.restart"
 
+    # What Klipper says in the console ("!! ...") when a print is being
+    # canceled, on a firmware that pauses the print for a moment first: that
+    # is no pause to tell of
+    cancel_errors: Sequence[str] = ()
+
     # printer.cfg includes Pushraker's files by their plain names, not by a
     # pattern: for a printer whose Klipper can't save its configuration
     # with a pattern in it (macros.INCLUDE_PLAIN)
@@ -217,8 +227,25 @@ class Printer:
 
     def error_words(self, text: str) -> str:
         """The printer's own error text as people should read it, on a
-        printer that wraps it in something else (the Hi: JSON)."""
-        return text
+        printer that wraps it in something else. Creality's Klipper, on
+        every printer of theirs (the K1s and the Ender-3 V3 KE have no
+        harness): {"code": "key22", "msg": "No trigger on y after full
+        movement", "values": ["y"]}, now and then with a quote missing."""
+        m = RX_ERROR_JSON.match(text.strip())
+        if not m or not m.group(2).strip():
+            return text
+        # (its first line, the code after it: a shutdown has advice below)
+        lines = m.group(2).replace("\\n", "\n").strip().split("\n")
+        lines[0] = f"{lines[0].strip()} ({m.group(1)})"
+        return "\n".join(lines)
+
+    def shutdown_said(self, line: str) -> str:
+        """Why Klipper shuts down, from a console line just before
+        "Klipper state: Shutdown"; "" for any other line. FLSUN's Klipper
+        (rotate_logger.py): "error_info:00-00-004  Lost communication
+        with MCU 'mcu'"."""
+        m = RX_ERROR_INFO.match(line)
+        return f"{m.group(2)} ({m.group(1)})" if m else ""
 
     def preprint_console(self, line: str) -> None:
         """Each line of the printer's console, on a printer whose
@@ -412,11 +439,11 @@ class Printer:
         if self.humidity_object not in self.objects:
             self.rows_unavailable = tuple(self.rows_unavailable) + (
                 "mmu_humid",)
-        # A filament dryer (pushraker.dryers): its rows only with one
-        if not dryers.find(self.objects):
-            self.rows_unavailable = tuple(self.rows_unavailable) + tuple(
-                r for r in dryers.DRYER_ROWS
-                if r not in self.rows_unavailable)
+        # A filament dryer (pushraker.dryers): only the rows one can give
+        dry = dryers.rows(dryers.find(self.objects) + dryers.own(self))
+        self.rows_unavailable = tuple(self.rows_unavailable) + tuple(
+            r for r in dryers.DRYER_ROWS
+            if r not in dry and r not in self.rows_unavailable)
 
     @property
     def ace_mod(self) -> Any:
@@ -461,6 +488,12 @@ class Printer:
     def mmu_humidity(self, status: Dict[str, Any]) -> List[Dict[str, Any]]:
         return []
 
+    def own_dryers(self) -> List[Any]:
+        """The filament dryers that are the printer's own (an MMU that
+        dries), by self.objects: adapters as pushraker.dryers.find has
+        them. For the Dryer notifications."""
+        return []
+
     def spool_notes(self, status: Dict[str, Any]) -> Dict[str, str]:
         """With own_spools: what each of the two notifications needs, for
         its row on the page ({"filament_low": a few words,
@@ -496,11 +529,10 @@ class Printer:
     def find_dryers(self) -> List[Any]:
         """The printer's dryers (pushraker.dryers), once find_mmu has asked:
         their rows are then there too."""
-        found = dryers.find(self.objects, self.mmu_setup)
-        if found:
-            self.rows_unavailable = tuple(
-                r for r in self.rows_unavailable
-                if r not in dryers.DRYER_ROWS)
+        found = dryers.find(self.objects, self.mmu_setup) + dryers.own(self)
+        there = dryers.rows(found)
+        self.rows_unavailable = tuple(
+            r for r in self.rows_unavailable if r not in there)
         return found
 
     def chamber_heaters(self) -> List[str]:

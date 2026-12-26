@@ -224,6 +224,7 @@ KINDS = {   # what it does when it is imported, and when it is loaded
 INITS = {"fails when Moonraker is up": "raise ValueError('not today')"}
 OURS = ("start.py", "selfupdate.py", "putback.py", "bootguard.py", "i18n.py",
         "lowprio.py", "compat.py", "door.py", "versions.py",
+        "diskroom.py",
         os.path.join("locales", "pushraker.pot"))
 # (seconds for minutes)
 FASTER = (("PROVEN_PRINTER = 180.", "PROVEN_PRINTER = 3."),

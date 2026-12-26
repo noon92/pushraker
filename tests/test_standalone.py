@@ -1803,8 +1803,16 @@ async def run_tests():
                                   json={"key": mkey, "mute": True})
             d = await r.json()
             check("...the page's button mutes with the print's key",
-                  r.status == 200 and d["result"] == {"muted": True}
+                  r.status == 200 and d["result"] == {"muted": True, "on": True}
                   and mc._mute["muted"], (r.status, d))
+            for page in ("stop_reminding",):
+                r = await client.get("/p/u1-martha/server/pushraker/" + page
+                                     + "?k=" + "0" * 32,
+                                     allow_redirects=False)
+                text = await r.text()
+                check(f"...nor {page}, which says nothing without its key",
+                      r.status == 200 and 'id="go"' not in text
+                      and "Martha" not in text, (r.status, text[-200:]))
             r = await client.post("/p/u1-martha/server/pushraker/mute",
                                   json={"mute": False})
             check("...muting without the key needs the password",
