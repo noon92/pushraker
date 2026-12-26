@@ -257,9 +257,46 @@ def run_exports_tests():
         check(f"taken out of {text}", got == want, got)
 
 
+def run_nested_tests():
+    """A template nested as deep as Save still takes, asked about from
+    further down the stack (a notification being sent): what reads its
+    values gave Python's own RecursionError, which nothing that sends
+    takes for a template's mistake."""
+    from pushraker import values
+
+    def nested(n):
+        return "{{ " + "(" * n + "job.x" + ")" * n + " > 1 }}"
+
+    def deeper(k, f):
+        return f() if k <= 0 else deeper(k - 1, f)
+    most = max(n for n in range(20, 80) if engine.check(nested(n)) is None)
+    text = nested(most)
+    for name, ask, want in (
+            ("chains", lambda: engine.chains(text), []),
+            ("printer_needs", lambda: engine.printer_needs(text), {}),
+            ("holds", lambda: engine.holds(
+                text[:-2] + "for 3 minutes }}"), []),
+            ("open_ended", lambda: engine.open_ended(text, "job", ["x"]),
+             True),
+            ("values.referenced", lambda: values.referenced([text]), [])):
+        engine._chains.cache_clear()
+        engine._holds.cache_clear()
+        engine._open_ended.cache_clear()
+        try:
+            got = deeper(80, ask)
+        except RecursionError:
+            got = "RecursionError"
+        check(f"nested {most} deep, from further down: {name}",
+              got == want, got)
+    engine._chains.cache_clear()
+    check("...and not kept: read again from where it can be",
+          engine.chains(text) == [("job", ["x"])], engine.chains(text))
+
+
 def main():
     run_sandbox_tests()
     run_exports_tests()
+    run_nested_tests()
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0
 
