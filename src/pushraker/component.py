@@ -14820,13 +14820,18 @@ class PushNotifications:
     # Told once that is known (_check_power_loss, _check_interrupted)
     _lost_maybe: Optional[List[Any]] = None
 
-    def _lost_decided(self, resumable: bool) -> None:
+    def _lost_decided(self, resumable: bool, record: str = "") -> None:
         """Whether the printer can go on with the print it lost: told by
-        Power loss recovery then, else (or with that off) as an Error."""
+        Power loss recovery then, else (or with that off) as an Error.
+        `record`: the file the printer's record is of, where it says: a
+        record of an older print isn't one of this print."""
         was, self._lost_maybe = self._lost_maybe, None
         if was is None or self._print_id() != was[0] or \
                 self._job_active and self._job_filename == was[1]:
             return      # (another print's turn; or it goes on already)
+        if record and was[1] and \
+                os.path.basename(record) != os.path.basename(str(was[1])):
+            resumable = False
         if resumable and "power_loss" in self.rows:
             self._print_gone()
             return
@@ -21014,9 +21019,6 @@ class PushNotifications:
         else:
             self._lost_decided(False)
             return
-        self._lost_decided(True)
-        if "power_loss" not in self.rows:
-            return
         filename = ""
         env_path = next((p for p in self.printer.power_loss_env_paths
                          if os.path.isfile(p)), None)
@@ -21030,10 +21032,16 @@ class PushNotifications:
                                 "unreadable: %s", i18n.in_english(e))
         if not filename and not self._on_printer:
             # Standalone: a record in Moonraker's config folder through its
-            # file API; otherwise the print job its history last started
+            # file API
             filename = await self._remote_pl_file()
-            if not filename:
-                filename = await self._last_job_file()
+        # (the record can still be an older print's: the lost one is an
+        # Error then)
+        self._lost_decided(True, filename)
+        if "power_loss" not in self.rows:
+            return
+        if not filename and not self._on_printer:
+            # Otherwise the print job Moonraker's history last started
+            filename = await self._last_job_file()
         self._pl_file = filename
         if self._pl_told():
             return
