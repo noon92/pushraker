@@ -171,6 +171,7 @@ class Said(logging.Handler):
 
 
 logging.getLogger("apprise").addHandler(Said())
+logging.getLogger("apprise").setLevel(logging.INFO)
 GOOD = {
     "slack": dict(service_channel="C0123456789"),
     "matrix": dict(service_server=BASE, service_channel="#p:example.com"),
@@ -313,6 +314,8 @@ def t_send():
           and GOT[-1]["path"].endswith("/notify/persistent_notification")
           and m["message"].endswith(f"line 2\n\n[Web UI]({WEB})"),
           (why, GOT))
+    check("...and it is said to have gone without the picture",
+          services.no_picture(SAID), SAID)
     names = set()
     for _ in range(services_pictures() + 3):
         go("homeassistant", pic=PIC)
