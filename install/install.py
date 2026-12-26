@@ -1483,7 +1483,8 @@ def install(a, m):
             say("  " + line)
         if update:
             back_to_before(m, names, version, was_loaded, need_klippy)
-        run_cli(m, "uninstall", cli_args(m, a))
+        # (not another Moonraker's component file: take_out)
+        take_out(a, m)
         if not restart_idle(m, rescue=True):
             raise Stop("Pushraker was removed again. Restart Moonraker "
                        "when the print is over.")
