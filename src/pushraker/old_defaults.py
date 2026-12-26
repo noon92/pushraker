@@ -133,6 +133,9 @@ OLD_TEXTS: Dict[str, Dict[str, Tuple[str, ...]]] = {
     "bed_cooled": {
         "contents": (
             "acfa8e18a9688408",)},
+    "calibration": {
+        "contents": (
+            "5d92a5c50f0ac711",)},
     "cancelled": {
         "title": (
             "35ffbc61e50b818a",),
@@ -175,7 +178,9 @@ OLD_TEXTS: Dict[str, Dict[str, Tuple[str, ...]]] = {
             "5d0e0ecf532db5f1",)},
     "klipper_restart": {
         "title": (
-            "3f6f0cf50d0b0a76",)},
+            "3f6f0cf50d0b0a76",),
+        "contents": (
+            "df4fc69f8e22633d",)},
     "layer_started": {
         "contents": (
             "d2535db6f1367dc3",)},
@@ -230,7 +235,7 @@ OLD_TEXTS: Dict[str, Dict[str, Tuple[str, ...]]] = {
         "title": (
             "3cdb602edf4ed929",),
         "contents": (
-            "f6d3f0e406e99b4c",)},
+            "f6d3f0e406e99b4c", "d9263caf9254a7a9",)},
 }
 
 

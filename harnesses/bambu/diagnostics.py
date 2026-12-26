@@ -122,7 +122,7 @@ def _gcode(path: str, part: str) -> Tuple[str, bool]:
     """(text, whole?): the job's G-code (`part` of the 3MF at `path`), or
     its start, filament changes and end when it is very large, read line
     by line."""
-    with zipfile.ZipFile(path) as z, z.open(part) as raw:
+    with zipfile.ZipFile(path) as z, bp._open(z, part) as raw:
         if z.getinfo(part).file_size <= GCODE_MAX:
             return raw.read().decode("utf-8", "replace"), True
         out: List[str] = []
@@ -159,11 +159,15 @@ def _gcode(path: str, part: str) -> Tuple[str, bool]:
 def _sdcard(host: str, code: str) -> str:
     f = bp.ftps(host, code)
     out: List[str] = []
+
+    def line(text: str) -> None:
+        if len(out) < 20000:
+            out.append(text[:500])
     try:
         for d in ("/", "/cache", "/model", "/timelapse"):
             out.append(f"== {d}")
             try:
-                f.retrlines("LIST " + d, out.append)
+                f.retrlines("LIST " + d, line)
             except Exception as e:
                 out.append(f"({e})")
     finally:
@@ -171,6 +175,7 @@ def _sdcard(host: str, code: str) -> str:
             f.quit()
         except Exception:
             pass
+        f.close()
     return "\n".join(out)
 
 

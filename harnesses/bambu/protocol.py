@@ -20,6 +20,7 @@ import re
 import socket
 import ssl
 import struct
+import threading
 import time
 import zipfile
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -372,15 +373,18 @@ def wiki_url(code: str) -> str:
 
 # ---- camera ---------------------------------------------------------------
 
-def _read(s: ssl.SSLSocket, n: int) -> bytes:
-    buf = b""
+def _read(s: ssl.SSLSocket, n: int, until: float) -> bytes:
+    """n bytes, by `until` (the socket's own limit is for each read)."""
+    buf = bytearray()
     while len(buf) < n:
+        if time.monotonic() > until:
+            raise TimeoutError("timed out")
         chunk = s.recv(n - len(buf))
         if not chunk:
             raise ConnectionError(T("bambu.camera.closed",
                                     "the camera closed the connection"))
         buf += chunk
-    return buf
+    return bytes(buf)
 
 
 def _not_a_stream(size: int) -> str:
@@ -407,12 +411,13 @@ def snapshot(host: str, code: str, timeout: float = 15.,
         with tls().wrap_socket(raw, server_hostname=host) as s:
             s.sendall(login)
             end = time.monotonic() + wait
+            until = end + 2 * timeout
             for _ in range(5 if after is None else 100):
                 try:
-                    size = struct.unpack("<I", _read(s, 16)[:4])[0]
+                    size = struct.unpack("<I", _read(s, 16, until)[:4])[0]
                     if not 0 < size < 16 * 1024 * 1024:
                         raise ValueError(_not_a_stream(size))
-                    jpg = _read(s, size)
+                    jpg = _read(s, size, until)
                 except Exception:
                     if last:
                         return last
@@ -513,15 +518,21 @@ def frames(host: str, code: str, stop: Any, timeout: float = 15.) -> Any:
         with tls().wrap_socket(raw, server_hostname=host) as s:
             s.sendall(login)
             while not stop():
-                size = struct.unpack("<I", _read(s, 16)[:4])[0]
+                until = time.monotonic() + 2 * timeout
+                size = struct.unpack("<I", _read(s, 16, until)[:4])[0]
                 if not 0 < size < 16 * 1024 * 1024:
                     raise ValueError(_not_a_stream(size))
-                jpg = _read(s, size)
+                jpg = _read(s, size, until)
                 if jpg[:2] == b"\xff\xd8" and jpg[-2:] == b"\xff\xd9":
                     yield jpg
 
 
 # ---- SD card (implicit FTPS) ------------------------------------------------
+
+# Seconds for everything but a file's bytes, and the fewest of those a second
+FTPS_WITHIN = 120.
+FTPS_SLOWEST = 10 * 1024
+
 
 class _FTPS(ftplib.FTP_TLS):
     """Implicit FTPS: TLS from the first byte, and on the data connections
@@ -530,6 +541,29 @@ class _FTPS(ftplib.FTP_TLS):
     def __init__(self, *a: Any, **k: Any) -> None:
         super().__init__(*a, **k)
         self._sock: Any = None
+        # The socket's limit is for each read; this one for all of it. The
+        # connections' own handles, to end them from another thread
+        self.until = time.monotonic() + FTPS_WITHIN
+        self._lines: List[socket.socket] = []
+        self._over = threading.Event()
+        threading.Thread(target=self._watch, daemon=True,
+                         name="pushraker-bambu-files").start()
+
+    def _watch(self) -> None:
+        while not self._over.wait(max(.05, self.until - time.monotonic())):
+            if time.monotonic() >= self.until:
+                for line in list(self._lines):
+                    try:
+                        line.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+                return
+
+    def close(self) -> None:
+        self._over.set()
+        while self._lines:
+            self._lines.pop().close()
+        super().close()
 
     @property
     def sock(self) -> Any:
@@ -538,20 +572,26 @@ class _FTPS(ftplib.FTP_TLS):
     @sock.setter
     def sock(self, value: Any) -> None:
         if value is not None and not isinstance(value, ssl.SSLSocket):
+            self._lines.append(value.dup())
             value = self.context.wrap_socket(value)
         self._sock = value
 
     def ntransfercmd(self, cmd: str, rest: Any = None) -> Any:
         conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)
+        self._lines.append(conn.dup())
         conn = self.context.wrap_socket(conn, session=self.sock.session)
         return conn, size
 
 
 def ftps(host: str, code: str, timeout: float = 30.) -> _FTPS:
     f = _FTPS(context=tls(), timeout=timeout)
-    f.connect(host, FTPS_PORT)
-    f.login(USER, code)
-    f.prot_p()
+    try:
+        f.connect(host, FTPS_PORT)
+        f.login(USER, code)
+        f.prot_p()
+    except BaseException:
+        f.close()
+        raise
     return f
 
 
@@ -583,12 +623,15 @@ def download(host: str, code: str, name: str, dest: str,
             return None
         part = dest + ".part"
         got = [0]
+        began = time.monotonic()
         with open(part, "wb") as out:
             def write(b: bytes) -> None:
                 got[0] += len(b)
                 if got[0] > limit:
                     raise ValueError("file too large")
                 out.write(b)
+                # (as long as it takes, while it really comes)
+                f.until = began + FTPS_WITHIN + got[0] / FTPS_SLOWEST
             f.retrbinary("RETR " + path, write)
         os.replace(part, dest)
         return path
@@ -597,21 +640,60 @@ def download(host: str, code: str, name: str, dest: str,
             f.quit()
         except Exception:
             pass
+        f.close()
 
 
 # ---- a sliced .gcode.3mf -------------------------------------------------
 
+# The slice information is read tag by tag, each cut to this length: a
+# search over the whole of it, for an end that isn't there, goes over it
+# again from every beginning (a file of 600 bytes took hours)
+TAG_MAX = 4096
+RX_ATTR = re.compile(r'\s{0,99}([\w:.-]{1,60})="([^"]*)"')
+
+
+def _tags(xml: str, tag: str) -> List[Dict[str, str]]:
+    """The attributes of each <tag ...> in it."""
+    out = []
+    for piece in xml.split(f"<{tag} ")[1:]:
+        found: Dict[str, str] = {}
+        at = 0
+        while True:         # (one after the other: a value may have a >)
+            m = RX_ATTR.match(piece, at, TAG_MAX)
+            if m is None:
+                break
+            found[m.group(1)] = m.group(2)
+            at = m.end()
+        out.append(found)
+    return out
+
+
 def _meta_values(xml: str, tag: str) -> Dict[str, str]:
-    return dict(re.findall(r'<%s key="([^"]+)" value="([^"]*)"' % tag, xml))
+    return {a["key"]: a["value"] for a in _tags(xml, tag)
+            if a.get("key") and "value" in a}
 
 
 # The most of a 3MF's small parts read into memory (its thumbnail, its
 # slice information); a bigger one is left out
 PART_MAX = 8 * 1024 * 1024
+INFO_MAX = 1024 * 1024
 
 
-def _part(z: zipfile.ZipFile, name: str) -> Optional[bytes]:
-    return z.read(name) if z.getinfo(name).file_size <= PART_MAX else None
+def _open(z: zipfile.ZipFile, name: str) -> Any:
+    """A part of a 3MF. Stored or deflated, as every slicer writes them:
+    the other kinds unpack without a limit for each read."""
+    if z.getinfo(name).compress_type not in (zipfile.ZIP_STORED,
+                                             zipfile.ZIP_DEFLATED):
+        raise ValueError("a part packed in an unknown way")
+    return z.open(name)
+
+
+def _part(z: zipfile.ZipFile, name: str,
+          most: int = PART_MAX) -> Optional[bytes]:
+    if z.getinfo(name).file_size > most:
+        return None
+    with _open(z, name) as f:
+        return f.read()
 
 
 def extract(path: str, part: str, dest: str, limit: int) -> bool:
@@ -623,7 +705,7 @@ def extract(path: str, part: str, dest: str, limit: int) -> bool:
         with zipfile.ZipFile(path) as z:
             if z.getinfo(part).file_size > limit:
                 return False
-            with z.open(part) as src, open(tmp, "wb") as out:
+            with _open(z, part) as src, open(tmp, "wb") as out:
                 while True:
                     piece = src.read(65536)
                     if not piece:
@@ -644,7 +726,7 @@ def extract(path: str, part: str, dest: str, limit: int) -> bool:
 def plate_in(name: str) -> int:
     """The plate in a job's gcode_file when that is the plate's G-code
     itself (/data/Metadata/plate_2.gcode: 2), else 0."""
-    m = re.search(r"(?i)(?:^|/)metadata/plate_(\d+)\.gcode$", name)
+    m = re.search(r"(?i)(?:^|/)metadata/plate_(\d{1,4})\.gcode$", name)
     return int(m.group(1)) if m else 0
 
 
@@ -661,12 +743,12 @@ def plates(path: str) -> Dict[int, int]:
     out: Dict[int, int] = {}
     with zipfile.ZipFile(path) as z:
         for n in z.namelist():
-            m = re.fullmatch(r"Metadata/plate_(\d+)\.gcode", n)
+            m = re.fullmatch(r"Metadata/plate_(\d{1,4})\.gcode", n)
             if not m:
                 continue
-            with z.open(n) as start:
+            with _open(z, n) as start:
                 head = start.read(4096).decode("utf-8", "replace")
-            layers = re.search(r"total layer number: (\d+)", head)
+            layers = re.search(r"total layer number: (\d{1,7})", head)
             out[int(m.group(1))] = int(layers.group(1)) if layers else 0
     return out
 
@@ -683,14 +765,14 @@ def read_3mf(path: str, plate: int = 0) -> Dict[str, Any]:
         names = z.namelist()
         if not plate:
             gc = sorted(n for n in names
-                        if re.fullmatch(r"Metadata/plate_\d+\.gcode", n))
+                        if re.fullmatch(r"Metadata/plate_\d{1,4}\.gcode", n))
             plate = int(re.search(r"\d+", gc[0]).group()) if gc else 1
         out["plate"] = plate
         g = f"Metadata/plate_{plate}.gcode"
         head = ""
         if g in names:
             out["gcode"] = g
-            with z.open(g) as start:
+            with _open(z, g) as start:
                 head = start.read(4096).decode("utf-8", "replace")
         for t in (f"Metadata/plate_{plate}.png",
                   f"Metadata/plate_no_light_{plate}.png"):
@@ -699,10 +781,11 @@ def read_3mf(path: str, plate: int = 0) -> Dict[str, Any]:
                 break
         meta: Dict[str, Any] = {}
         if "Metadata/slice_info.config" in names:
-            xml = (_part(z, "Metadata/slice_info.config") or b"").decode(
+            xml = (_part(z, "Metadata/slice_info.config", INFO_MAX) or b"").decode(
                 "utf-8", "replace")
             # The plate's own block
-            blocks = re.findall(r"<plate>(.*?)</plate>", xml, re.S)
+            blocks = [b.partition("</plate>")[0]
+                      for b in xml.split("<plate>")[1:]]
             blk = ""
             for b in blocks:
                 if _meta_values(b, "metadata").get("index") == str(plate):
@@ -721,8 +804,7 @@ def read_3mf(path: str, plate: int = 0) -> Dict[str, Any]:
             used_m = 0.
             grams: Dict[int, float] = {}
             fils = []
-            for attrs in re.findall(r"<filament ([^>]*)/>", blk):
-                a = dict(re.findall(r'(\w+)="([^"]*)"', attrs))
+            for a in _tags(blk, "filament"):
                 try:
                     used_m += float(a.get("used_m") or 0)
                 except ValueError:
@@ -748,15 +830,16 @@ def read_3mf(path: str, plate: int = 0) -> Dict[str, Any]:
                 meta["filament_type"] = ";".join(a.get("type", "")
                                                  for a in fils)
                 meta["filament_colors"] = [a.get("color", "") for a in fils]
-            out["objects"] = re.findall(r'<object [^>]*name="([^"]*)"', blk)
+            out["objects"] = [
+                a["name"] for a in _tags(blk, "object") if "name" in a]
             out["filaments"] = fils
-        m = re.search(r"generated by (\S+) (\S+)", head)
+        m = re.search(r"generated by (\S{1,80}) (\S{1,80})", head)
         if m:
             meta["slicer"], meta["slicer_version"] = m.group(1), m.group(2)
-        m = re.search(r"total layer number: (\d+)", head)
+        m = re.search(r"total layer number: (\d{1,7})", head)
         if m:
             meta["layer_count"] = int(m.group(1))
-        m = re.search(r"max_z_height: ([\d.]+)", head)
+        m = re.search(r"max_z_height: (\d{1,6}(?:\.\d{0,9})?)", head)
         if m:
             meta["object_height"] = float(m.group(1))
         out["meta"] = meta

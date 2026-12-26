@@ -344,6 +344,7 @@ async def test_other_sites_page():
     check("a call from inside Pushraker (standalone's relay): runs",
           said == "" and ran, said)
     page = await c._ep_page(Request("GET"))
+    page = page.decode("utf-8") if isinstance(page, bytes) else page
     check("the page is served with the script that sends the key, before "
           "any other", "<head><script>" in page.replace("\n", "")
           and "page_key" in page[:page.index("</script>")], page[:200])

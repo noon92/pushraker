@@ -400,6 +400,16 @@ async def test_stopped_while_telling():
                   w.kept()[1])
             GATE[0] = asyncio.Event()
             del SENT[:]
+            await f.update(state="printing", total_duration=60)
+            await asyncio.sleep(1.)
+            GATE[0] = None
+            await w.restart()
+            check("the same for a print that was resumed",
+                  await told("resumed"), SENT)
+            await w.restart()
+            check("...once", await told(wait=1.), SENT)
+            GATE[0] = asyncio.Event()
+            del SENT[:]
             f.ended("error")
             await f.update(state="error", message="Move out of range")
             await asyncio.sleep(1.)
@@ -898,6 +908,91 @@ async def test_connection_restored():
             await w.restart(an_hour_ago)
             check("...after an hour, sent", await lost_again(), SENT)
         finally:
+            del MORE[:], SENT[:]
+            OPTIONS.clear()
+            await w.close()
+
+
+class ReadyTwice(Printer):
+    """Moonraker has just started: it says that Klipper is ready while the
+    first look at the printer, which takes a while, is still going on."""
+    twice = 0
+
+    async def answer(self, method, params):
+        if self.twice:
+            await asyncio.sleep(.02)
+            if method == "printer.info" and self.twice > 1:
+                self.twice = 1      # (once for each connection)
+                asyncio.get_running_loop().call_soon(
+                    lambda: asyncio.ensure_future(
+                        self.push("notify_klippy_ready", [])))
+        return await super().answer(method, params)
+
+
+async def test_ready_twice():
+    print("connected again, and Moonraker's \"Klipper is ready\" with it")
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake = ReadyTwice()
+        try:
+            await w.start()
+            await f.begin("0001")
+            check("(a print begins)", await told("started"), SENT)
+
+            async def over():
+                f.twice = 2
+                f.ended("completed", ago=20)
+                f.ps = dict(f.ps, state="complete", total_duration=300)
+            await w.drop(over)
+            check("it completed meanwhile: told once, and no restart of the "
+                  "firmware that never was", await told("complete"), SENT)
+            f.twice = 0
+            del SENT[:]
+            await f.begin("0002")
+            await told("started")
+            await w.restart(over)
+            check("...the same after a restart of Pushraker",
+                  await told("complete"), SENT)
+            f.twice = 0
+            del SENT[:]
+            await f.klipper_restarts()
+            check("Klipper really restarted: told",
+                  await told("klipper_restart"), SENT)
+        finally:
+            await w.close()
+
+
+async def test_restored_not_waited_for():
+    print("Connection restored can't be sent yet: the printer is followed "
+          "all the same")
+    MORE[:] = ["reconnected"]
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        try:
+            await w.start()
+            OPTIONS["reconnect_minutes"] = w.c.reconnect_minutes = .005
+            GATE[0] = asyncio.Event()
+            asked, answer = [], w.fake.answer
+
+            async def noted(method, params):
+                asked.append(method)
+                return await answer(method, params)
+            w.fake.answer = noted
+            await w.fake.drop()
+            ok = await wait_for(lambda: w.c._lost_announced, 5)
+            check("(Connection lost is on its way)", ok)
+            # (Moonraker tells a new connection nothing before that)
+            check("connected again: what the printer does is subscribed to",
+                  await wait_for(lambda: "printer.objects.subscribe" in asked,
+                                 15), asked)
+            await w.fake.begin("0001")
+            await wait_for(lambda: w.c._job_active, 4)
+            GATE[0].set()
+            check("...and everything is told once the internet is back",
+                  await wait_for(lambda: sorted(rids()) == [
+                      "reconnected", "reconnected", "started"], 4), SENT)
+        finally:
+            GATE[0] = None
             del MORE[:], SENT[:]
             OPTIONS.clear()
             await w.close()

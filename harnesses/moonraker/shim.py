@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import time
 from enum import Enum
@@ -130,6 +131,42 @@ class Config:
         raise ServerError("templates aren't supported here")
 
 
+def _number(x: Any) -> bool:
+    """A number that can be reckoned with (not Infinity, NaN, or one with
+    more digits than a float has)."""
+    try:
+        return isinstance(x, (int, float)) and math.isfinite(x)
+    except OverflowError:
+        return False
+
+
+PS_TEXTS = ("filename", "state", "message")
+PS_NUMBERS = ("print_duration", "total_duration", "filament_used")
+PS_LAYERS = ("current_layer", "total_layer")
+
+
+def tidy(status: Dict[str, Any]) -> Dict[str, Any]:
+    """A status without what isn't of its kind in print_stats: one odd
+    value there kept the whole update, with the print's start or end in
+    it, from being read."""
+    ps = status.get("print_stats")
+    if ps is None:
+        return status
+    out = dict(status)
+    if not isinstance(ps, dict):
+        del out["print_stats"]
+        return out
+    ps = {k: v for k, v in ps.items() if v is None
+          or (k not in PS_TEXTS or isinstance(v, str))
+          and (k not in PS_NUMBERS or _number(v))
+          and (k != "info" or isinstance(v, dict))}
+    if ps.get("info"):
+        ps["info"] = {k: v for k, v in ps["info"].items() if v is None
+                      or k not in PS_LAYERS or _number(v)}
+    out["print_stats"] = ps
+    return out
+
+
 class KlippyAPIs:
     def __init__(self, shim: "Shim") -> None:
         self.shim = shim
@@ -148,7 +185,7 @@ class KlippyAPIs:
         try:
             r = await self.shim.client.call("printer.objects.query",
                                             {"objects": objects})
-            return r.get("status") or {}
+            return tidy(r.get("status") or {})
         except Exception:
             if default is not None:
                 return default
@@ -348,8 +385,11 @@ class FileManager:
         if not path or path.startswith(("/", "\\")) or "\\" in path or \
                 ".." in path.split("/"):
             return None
-        root = os.path.realpath(self.gcodes)
-        dest = os.path.realpath(os.path.join(root, path))
+        try:
+            root = os.path.realpath(self.gcodes)
+            dest = os.path.realpath(os.path.join(root, path))
+        except ValueError:      # (a character no file name has)
+            return None
         if os.path.commonpath([root, dest]) != root or dest == root:
             return None
         return dest
@@ -495,8 +535,7 @@ class HttpResponse:
         self._body = body
 
     def json(self) -> Any:
-        import json
-        return json.loads(self._body.decode("utf-8") or "null")
+        return web_client.loads(self._body.decode("utf-8") or "null")
 
 
 class HttpClient:
@@ -649,6 +688,9 @@ class Shim:
         # finds it further on is the same Klipper, not a restart
         self._ept: Optional[float] = None
         self.same_klipper = False
+        # One look at the printer at a time (_on_ready). (Made when it is
+        # first needed: before Python 3.10 a lock belongs to a loop)
+        self._ready_turn: Optional[asyncio.Lock] = None
         # While the component is told of a shutdown: found so when the
         # printer was reached, not heard as it happened
         self.shutdown_found = False
@@ -792,7 +834,7 @@ class Shim:
                 pass
         r = await self.client.call("printer.objects.subscribe",
                                    {"objects": objects})
-        status = r.get("status") or {}
+        status = tidy(r.get("status") or {})
         if debuglog.debug:
             self.recorder.status(status, first=True)
         return status
@@ -939,22 +981,35 @@ class Shim:
         still_same = getattr(self.client, "still_same", None)
         if still_same is not None and not await still_same():
             return
-        same = False
         # Soon after connecting, Klipper's ready can be Moonraker's own
         # start (Moonraker restarted, Klipper kept running): told apart the
         # same way, by Klipper's clock, so it isn't a firmware restart
         soon = time.monotonic() - getattr(self, "_connected_at", -1e9) \
             < READY_AFTER_CONNECT
-        if (reconnect or soon) and self._ready and self._ept is not None:
-            try:
-                r = await self.client.call(
-                    "printer.objects.query",
-                    {"objects": {"toolhead": ["estimated_print_time"]}})
-                ept = float(((r.get("status") or {}).get("toolhead") or {})
-                            .get("estimated_print_time") or 0)
-                same = ept >= self._ept
-            except Exception:
-                same = False
+        # Connected again, and Moonraker's own "Klipper is ready" just
+        # after it: one after the other. Side by side, both found the same
+        # print over and told its end twice
+        if self._ready_turn is None:
+            self._ready_turn = asyncio.Lock()
+        async with self._ready_turn:
+            await self._ready_now(reconnect or soon)
+
+    async def _ready_now(self, maybe_same: bool) -> None:
+        same = False
+        try:
+            r = await self.client.call(
+                "printer.objects.query",
+                {"objects": {"toolhead": ["estimated_print_time"]}})
+            ept = float(((r.get("status") or {}).get("toolhead") or {})
+                        .get("estimated_print_time") or 0)
+            same = maybe_same and self._ready and \
+                self._ept is not None and ept >= self._ept
+            # (kept from the start: the next one, waiting for this one, is
+            # known to be the same Klipper. One that restarts meanwhile
+            # says so, and it is forgotten: _on_disconnected)
+            self._ept = ept or self._ept
+        except Exception:
+            pass
         self.conn.state = KlippyState.READY
         was_ready = self._ready
         self._ready = True
@@ -1035,6 +1090,7 @@ class Shim:
                          *_a: Any) -> None:
         if not isinstance(status, dict):
             return
+        status = tidy(status)
         ps = status.get("print_stats") or {}
         new_file = str(ps.get("filename") or "") if "filename" in ps \
             else None
@@ -1061,9 +1117,10 @@ class Shim:
             await self.job_queue.refresh()
         prev = dict(self._ps)
         self.seen_status(status)
-        if "toolhead" in status and "estimated_print_time" in (
-                status.get("toolhead") or {}):
-            self._ept = float(status["toolhead"]["estimated_print_time"])
+        head = status.get("toolhead")
+        if isinstance(head, dict) and _number(
+                head.get("estimated_print_time")):
+            self._ept = float(head["estimated_print_time"])
         if self.status_cb is not None:
             r = self.status_cb(status, eventtime)
             if asyncio.iscoroutine(r):

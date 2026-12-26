@@ -1479,6 +1479,47 @@ def test_answers(bp, bambu):
           (job.ids, job.plate, job.slots))
 
 
+def test_clock_set(bambu):
+    """A Raspberry Pi has no clock of its own: hours off until the network
+    has set it, maybe in the middle of a print."""
+    print("the computer's clock is set during a print")
+    mod = sys.modules[bambu.__name__ + ".client"]
+    real, at = (time.time, mod._steady), [1.79e9, 500.]
+
+    def go(s):
+        at[0] += s
+        at[1] += s
+
+    def say(c, **kw):
+        c._report({"print": dict(kw, command="push_status")})
+    try:
+        time.time, mod._steady = lambda: at[0], lambda: at[1]
+        for name, by in (("isn't touched", 0.), ("is set 10 hours forward",
+                         36000.), ("is set 2 hours back", -7200.)):
+            c = raw_client(bambu)
+            c._rejoin = False
+            say(c, gcode_state="IDLE", gcode_file="")
+            say(c, gcode_state="PREPARE", gcode_file="A.gcode.3mf")
+            go(600)
+            say(c, gcode_state="RUNNING", mc_percent=1)
+            go(1800)
+            at[0] += by
+            say(c, mc_percent=50)
+            mid = c._status()["print_stats"]
+            go(1800)
+            say(c, gcode_state="FINISH", mc_percent=100)
+            go(900)
+            end, rec = c._status()["print_stats"], c.jobs[-1].record(at[0])
+            check(f"it {name}: an hour of printing is an hour",
+                  (mid["print_duration"], mid["total_duration"],
+                   end["print_duration"], end["total_duration"],
+                   rec["print_duration"], rec["total_duration"])
+                  == (1800., 2400., 3600., 4200., 3600., 4200.),
+                  (mid, end, rec))
+    finally:
+        time.time, mod._steady = real
+
+
 def test_pause_codes(bp, bambu):
     """print_error also says pauses that are no error."""
     print("a pause that somebody made, or the file")
@@ -2239,6 +2280,7 @@ def main():
     with tempfile.TemporaryDirectory() as race_tmp:
         asyncio.run(as_async(test_pause_and_ams, bp, bambu))
         asyncio.run(as_async(test_answers, bp, bambu))
+        asyncio.run(as_async(test_clock_set, bambu))
         asyncio.run(as_async(test_pause_codes, bp, bambu))
         asyncio.run(as_async(test_codes, bp, bambu))
         asyncio.run(as_async(test_two_ams, bp, bambu))

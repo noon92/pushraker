@@ -3067,7 +3067,9 @@ class Host:
                        model=r.get("model") or found, address=url))
         else:
             say(i18n.t("srv.host.add.unknown.using", address=url,
-                       name=harness) if harness
+                       name=(reg.catalog.get(harness) or {}).get("name")
+                       or harness)
+                if harness and harness != "moonraker"
                 else i18n.t("srv.host.add.unknown", address=url))
         if harness:
             loop = asyncio.get_event_loop()

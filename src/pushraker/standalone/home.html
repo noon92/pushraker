@@ -854,7 +854,7 @@ function confirmBox(title, text, yesText, extra, green, leftLink, noLabel) {
         const box = el('cf'), yes = el('cf-yes'), no = el('cf-no');
         const row = yes.parentElement;
         row.querySelectorAll('.pr-left').forEach(x => x.remove());
-        if (leftLink) { leftLink.classList.add('pr-left'); row.prepend(leftLink); }
+        if (leftLink) { leftLink.classList.add('pr-left'); leftLink.tabIndex = 0; row.prepend(leftLink); }
         yes.className = 'btn ' + (green ? 'btn-keep' : 'btn-discard');
         no.className = 'btn ' + (green || noLabel ? 'btn-secondary' : 'btn-keep');
         no.textContent = noLabel || (green ? T('home.confirm.cancel') : T('home.confirm.keep'));
@@ -1212,10 +1212,15 @@ async function addElegoo(address, typed) {
         return addMsg(TH('home.add.taken', {name}));
     pending.push({kind: 'elegoo', way, address, serial: (found && found.serial) || '', access_code: code, name, model, harness: chosenHarness(), found_harness: (found && found.harness) || '', macros: false});
     addMsg('');
-    showDetected(null);
+    addedOne('hm-ecode');
+}
+// One was added: the form as new for the next one, whichever kind (what
+// was chosen for this one isn't the next one's)
+function addedOne(...ids) {
     harnessPicked = false;
-    for (const id of ['hm-addr', 'hm-name', 'hm-ecode']) el(id).value = '';
+    showDetected(null);
     setKind('');
+    for (const id of ['hm-addr', 'hm-name', ...ids]) el(id).value = '';
     fillPick();
     render(); dirty();
 }
@@ -1226,12 +1231,7 @@ function addAnycubic(r, address, typed) {
         return addMsg(TH('home.add.taken', {name}));
     pending.push({kind: 'anycubic', address, name, model: r.model, harness: chosenHarness(), macros: false,
         found: {macros: false, plugins: r.plugins || []}});
-    showDetected(null);
-    harnessPicked = false;
-    setKind('');
-    for (const id of ['hm-addr', 'hm-name']) el(id).value = '';
-    fillPick();
-    render(); dirty();
+    addedOne();
 }
 // Marlin: OctoPrint's address and API key
 function addMarlin(address, typed) {
@@ -1244,12 +1244,7 @@ function addMarlin(address, typed) {
         return addMsg(TH('home.add.taken', {name: q.name}));
     pending.push(q);
     addMsg('');
-    showDetected(null);
-    harnessPicked = false;
-    for (const id of ['hm-addr', 'hm-name', 'hm-okey']) el(id).value = '';
-    setKind('');
-    fillPick();
-    render(); dirty();
+    addedOne('hm-okey');
 }
 function addBambu(address, typed) {
     const serial = el('hm-serial').value.trim().toUpperCase(), code = el('hm-code').value.trim();
@@ -1264,9 +1259,7 @@ function addBambu(address, typed) {
         return addMsg(TH('home.add.taken', {name}));
     pending.push({kind: 'bambu', address, serial, access_code: code, name, model, harness: chosenHarness(), found_harness: (found && found.harness) || '', macros: false});
     addMsg('');
-    for (const id of ['hm-addr', 'hm-name', 'hm-serial', 'hm-code']) el(id).value = '';
-    fillPick();
-    render(); dirty();
+    addedOne('hm-serial', 'hm-code');
 }
 // Test and the harness: what's at the address, and which harness to use:
 // any harness, whatever was detected (a guess can be wrong), or none
@@ -1323,7 +1316,10 @@ function showDetected(r) {
         if (!harnessPicked) { fillHarness(); el('hm-harness').value = ''; }
         return;
     }
-    harnessPicked = false;
+    // (the one the user chose stays, where it goes with what was found)
+    const was = harnessPicked && el('hm-harness').selectedOptions[0];
+    const own = was && was.dataset.conn === (r.kind || 'moonraker') ? was : null;
+    harnessPicked = !!own;
     const bambu = r.kind === 'bambu';
     const found = (state.harnesses || []).find(h => h.id === r.harness);
     const exp = found && (found.experimental || []).some(m => m === r.model);
@@ -1334,7 +1330,8 @@ function showDetected(r) {
     sel.innerHTML = harnessOptions();
     // The detected model's line, else its harness's, else none
     const opts = [...sel.options];
-    const pick = opts.find(o => found && o.value === found.id && o.dataset.model === r.model)
+    const pick = opts.find(o => own && o.value === own.value && o.dataset.model === own.dataset.model)
+        || opts.find(o => found && o.value === found.id && o.dataset.model === r.model)
         || opts.find(o => found && o.value === found.id)
         || opts.find(o => o.value === (r.kind || 'moonraker'));
     sel.value = pick.value;
@@ -1481,10 +1478,7 @@ el('hm-add').onclick = async () => {
     pending.push(Object.assign(auth(), {name, model: r.model || '', harness: pick, macros: false,
         found: Object.assign({plugins: r.plugins || [], helixscreen: !!r.helixscreen}, r.macros_present ? {macros: false} : {})}));
     addMsg(r.harness || pick ? '' : `${TH('home.add.plain')} ${anchor(HARNESS_GUIDE, TH('home.add.plain.link'))}`, 'warn');
-    showDetected(null);
-    for (const id of ['hm-addr', 'hm-name', 'hm-key', 'hm-user', 'hm-pass']) el(id).value = '';
-    fillPick();
-    render(); dirty();
+    addedOne('hm-key', 'hm-user', 'hm-pass');
 };
 // Glowing three times (the printer page's, when this is inside it)
 function pulse(t) {
@@ -1532,7 +1526,7 @@ function pickChanged(user) {
     if (user) addrMoved();
     if (v === '' || v === 'manual') {
         addr.readOnly = false;
-        if (user && v === 'manual') { addr.value = ''; el('hm-name').value = ''; showDetected(null); if (el('hm-kind').value === 'anycubic') setKind(''); el('hm-test').disabled = true; addr.focus(); }
+        if (user && v === 'manual') { addr.value = ''; el('hm-name').value = ''; showDetected(null); if (!harnessPicked) setKind(''); el('hm-test').disabled = true; addr.focus(); }
         return;
     }
     const f = scanned[Number(v)];
@@ -1540,6 +1534,7 @@ function pickChanged(user) {
     addr.readOnly = true;
     el('hm-test').disabled = false;
     // Found by the scan: what it is, and the harness to use
+    harnessPicked = false;
     showDetected(f);
     el('hm-name').value = f.kind === 'marlin' ? '' : f.model || f.hostname || '';
     setKind(KINDS[f.kind] ? f.kind : '');
@@ -1618,7 +1613,7 @@ el('hm-scan').onclick = async () => {
         const d = await api('/api/scan', 'POST', scanRange ? { network: scanRange } : {});
         let j;
         for (;;) {
-            j = await api('/api/jobs/' + d.job);
+            j = await Onboard.patient(() => api('/api/jobs/' + d.job));
             const pr = j.progress || {};
             const pct = pr.total ? Math.floor(100 * pr.done / pr.total) : 0;
             el('hm-scanbar').value = pct;
@@ -1663,7 +1658,7 @@ function renderHarnesses() {
             (wUp ? `<span class="px-tag">${TH('home.hx.wait.update')}</span>` : '') +
             (wVer ? `<span class="px-tag">${TH('home.hx.wait.version')}</span>` : '');
         // Its printers as the add-printer list names them, experimental marked
-        const models = (x.models || []).concat((x.experimental || []).map(m => T('home.hx.experimental', {model: m})));
+        const models = (x.models || []).filter(m => m !== x.name).concat((x.experimental || []).map(m => T('home.hx.experimental', {model: m})));
         row.innerHTML = `<div><b>${esc(x.name)}</b><span class="px-tags">${tags}</span>${x.replaces ? `<span class="px-hx-models">${TH('home.hx.replaces', {name: x.replaces})}</span>` : ''}${models.length ? `<span class="px-hx-models">${esc(models.join(' · '))}</span>` : ''}${x.in_use.length ? `<small>${TH('home.hx.for', {printers: x.in_use.join(', ')})}</small>` : ''}</div>`;
         const pair = document.createElement('div');
         pair.className = 'px-pair';
@@ -1707,7 +1702,7 @@ function hxOther(box, others) {
     box.hidden = !others.length;
     box.querySelector('summary').textContent = T('home.hx.other', {n: others.length});
     box.querySelector('div').innerHTML = others.map(h => {
-        const models = (h.models || []).concat((h.experimental || []).map(m => T('home.hx.other.experimental', {model: m})));
+        const models = (h.models || []).filter(m => m !== h.name).concat((h.experimental || []).map(m => T('home.hx.other.experimental', {model: m})));
         return `<div class="px-row"><div><b>${esc(h.name)}</b>${h.connector ? `<span class="px-tags"><span class="px-tag">${esc(h.connector)}</span></span>` : ''}${models.length ? `<span class="px-hx-models">${esc(models.join(' · '))}</span>` : ''}</div></div>`;
     }).join('');
 }
@@ -1930,7 +1925,7 @@ async function pxGear(x) {
     const rmDraw = () => {
         rm.innerHTML = gone ? `${TH('home.px.set.gone')} · <a role="button" tabindex="0">${TH('home.px.set.gone.undo')}</a>` : `<a role="button" tabindex="0">${TH('home.px.set.gone.go', {name: x.name})}</a>`;
         rm.classList.toggle('gone', gone);
-        rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); };
+        rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); rm.querySelector('a').focus(); };
     };
     rmDraw();
     // The plugin's own settings (its manifest's options)
@@ -2096,6 +2091,8 @@ el('hm-px-file').onchange = async () => {
 
 // ---- Save & Apply / Discard changes ---------------------------------------
 function settingsChanged() {
+    // (not read yet: nothing to compare with)
+    if (!('address' in state)) return {portChanged: false, pwChanged: false, addrChanged: false};
     const portChanged = !el('hm-port').disabled && el('hm-port').value !== String(state.port);
     const pwChanged = el('hm-pwuse').checked !== state.password || !!el('hm-pw').value;
     const addrChanged = el('hm-own-addr').value.trim() !== (state.address || '');
@@ -2259,7 +2256,7 @@ async function apply(say, rep, lines) {
             const d = await api('/api/apply', 'POST', {printers: sent});
             let j;
             for (;;) {
-                j = await api('/api/jobs/' + d.job);
+                j = await Onboard.patient(() => api('/api/jobs/' + d.job));
                 lines(j.lines);
                 if (j.done) break;
                 await new Promise(r => setTimeout(r, 700));
@@ -2361,7 +2358,12 @@ if (!EMBED) el('save').onclick = async () => {
         load().then(() => { fillPick(); loadPlugins().then(pxGlow); });
     };
 };
-load().catch(e => { el('hm-list').innerHTML = `<div class="hm-msg err">${esc(e.message)}</div>`; });
+// (no answer: said, and asked again until there is one)
+const firstLoad = () => load().catch(e => {
+    el('hm-list').innerHTML = `<div class="hm-msg err">${esc(e.message)}</div>`;
+    if (!('address' in state)) setTimeout(firstLoad, 5000);
+});
+firstLoad();
 })();
 </script>
 </body></html>

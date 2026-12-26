@@ -94,6 +94,22 @@ HISTORY = 10
 CLIENTS: Dict[str, "AnycubicClient"] = {}
 
 
+# The computer's clock set by more than this (seconds) is taken out of what a
+# print has taken (a Raspberry Pi has no clock of its own: hours off until
+# the network has set it)
+CLOCK_SET = 60.
+
+
+def _steady() -> float:
+    """Seconds that setting the clock doesn't change, and that go on while
+    the computer sleeps (time.monotonic stands still then). Where there is
+    no such count (not Linux), the clock itself."""
+    try:
+        return time.clock_gettime(time.CLOCK_BOOTTIME)
+    except (AttributeError, OSError):
+        return time.time()
+
+
 def _last_print(p: Any) -> Any:
     """What tells one last_project from another."""
     if not isinstance(p, dict):
@@ -110,7 +126,7 @@ class Job:
     KEPT = ("id", "filename", "asked", "start", "end", "end_seen", "status",
             "state", "printed", "whole", "pct", "layer", "layers", "used",
             "minutes", "ids", "last", "code", "error", "pause_code",
-            "failed")
+            "failed", "moved")
 
     def __init__(self, asked: str) -> None:
         self.id = secrets.token_hex(6)
@@ -124,6 +140,7 @@ class Job:
         self.state = "printing"
         self.printing_since: Optional[float] = None
         self.printed = 0.               # seconds, without pauses
+        self.moved = 0.                 # by how much the clock was set
         self.whole = True               # ...and whether that's all of it
         self.pct = 0.
         self.layer = self.layers = 0
@@ -169,12 +186,15 @@ class Job:
         if status == "completed":
             self.pct, self.layer = 1., self.layers
 
+    def total(self, now: float) -> float:
+        return max(0., (self.end or now) - self.start - self.moved)
+
     def record(self, now: float) -> Dict[str, Any]:
         end = self.end or now
         return {"job_id": self.id, "filename": self.filename,
                 "status": self.status, "start_time": self.start,
                 "end_time": self.end if self.end_seen else None,
-                "total_duration": max(0., end - self.start),
+                "total_duration": self.total(end),
                 "print_duration": self.duration(end),
                 "print_time_known": self.whole,
                 "filament_used": self.used, "metadata": {}, "exists": True,
@@ -198,7 +218,7 @@ class Job:
                 if k == "last" or k == "end" and v is None:
                     pass
                 elif k in ("end", "start", "printed", "pct", "used",
-                           "minutes"):
+                           "minutes", "moved"):
                     v = float(v)
                 elif not isinstance(v, type(want)):
                     return None
@@ -320,6 +340,7 @@ class AnycubicClient:
         self._gone: Optional[float] = None
         self._rejoin = True
         self._away_since = 0.
+        self._clock = time.time() - _steady()   # (_now)
         self._kept_at = 0.
         self._kept_what: Any = None
         self.file: Dict[str, Any] = {}      # {"job", "thumbnail", "meta"}
@@ -390,14 +411,14 @@ class AnycubicClient:
         if method == "server.webcams.list":
             return {"webcams": []}
         if method == "server.history.list":
-            now = time.time()
+            now = self._now()
             jobs = [j.record(now) for j in reversed(self.jobs)
                     if j.status][:int(p.get("limit") or 50)]
             return {"count": len(jobs), "jobs": jobs}
         if method == "server.history.get_job":
             for j in self.jobs:
                 if j.id == p.get("uid"):
-                    return {"job": j.record(time.time())}
+                    return {"job": j.record(self._now())}
             raise RpcError("job not found", 404)
         if method == "server.job_queue.status":
             return {"queued_jobs": [], "queue_state": "ready"}
@@ -624,7 +645,7 @@ class AnycubicClient:
             c = mqtt.Client(client_id=me)
         c.username_pw_set(got["username"], got["password"])
         c.tls_set_context(await loop.run_in_executor(
-            None, tls, got if cert else None))
+            None, tls, got if cert else None, this))
         try:
             c.connect_timeout = CONNECT_TIMEOUT
             # (_run decides when to try again, not paho)
@@ -813,7 +834,7 @@ class AnycubicClient:
         self.connected.clear()
         self._gone = None
         if was:
-            self._rejoin, self._away_since = True, time.time()
+            self._rejoin, self._away_since = True, self._now()
             self._keep(True)
             if self.on_disconnect:
                 try:
@@ -829,6 +850,7 @@ class AnycubicClient:
         if self._closing or not isinstance(body, dict):
             return
         self._heard = time.monotonic()
+        self._now()
         at = topic.split("/")
         kind = ap.text(body.get("type"), 40) or (
             at[-2] if at[-1] == "report" and len(at) > 1 else "")
@@ -905,6 +927,22 @@ class AnycubicClient:
         j = self.jobs[-1] if self.jobs else None
         return j if j is not None and j.running else None
 
+    def _now(self) -> float:
+        """The time. When the clock was set since the last look, what the
+        running print is timed by is moved along with it."""
+        now = time.time()
+        off = now - _steady()
+        by = off - self._clock
+        if abs(by) >= CLOCK_SET:
+            self._clock = off
+            if self.job is not None:
+                self.job.moved += by
+                if self.job.printing_since:
+                    self.job.printing_since += by
+            if self._away_since:
+                self._away_since += by
+        return now
+
     def _begin(self, p: Dict[str, Any]) -> Job:
         job = Job(ap.text(p.get("filename"), 400))
         # (found when it was well on its way: its beginning wasn't seen)
@@ -918,7 +956,7 @@ class AnycubicClient:
     def _end(self, job: Job, status: str, code: int = 0, said: Any = "",
              seen: bool = True) -> None:
         away = self._rejoin
-        end = time.time()
+        end = self._now()
         if away:
             seen = False
             # (its print time, for counting: no more than was left)
@@ -983,7 +1021,7 @@ class AnycubicClient:
         # wasn't seen, where it can be minutes (an S1 Max says seconds)
         said = max(0., ap.num(p.get("print_time"), 0.) or 0.)
         now = time.time()
-        if said * 60. <= now - job.start + 120.:
+        if said * 60. <= job.total(now) + 120.:
             if said * 60. > job.duration(now) + 60. and not job.whole:
                 job.printed += said * 60. - job.duration(now)
             job.minutes = max(job.minutes, said)
@@ -1219,7 +1257,7 @@ class AnycubicClient:
         return time.monotonic() - self._t0
 
     def _status(self) -> Dict[str, Dict[str, Any]]:
-        now = time.time()
+        now = self._now()
         job = self.jobs[-1] if self.jobs else None
         state = "standby" if job is None else job.state if job.running else {
             "completed": "complete", "cancelled": "cancelled",
@@ -1241,7 +1279,7 @@ class AnycubicClient:
                 "state": state, "filename": shown.filename if shown else "",
                 "print_duration": round(shown.duration(shown.end or now), 1)
                 if shown else 0.,
-                "total_duration": round((shown.end or now) - shown.start, 1)
+                "total_duration": round(shown.total(now), 1)
                 if shown else 0.,
                 "filament_used": round(shown.used, 1) if shown else 0.,
                 "message": why,
@@ -1373,9 +1411,10 @@ def look(host: str, got: Dict[str, Any]) -> Dict[str, Any]:
     login sent: hangs up over it, or waits for the login ("open").
     (Blocking.)"""
     said, how = [], ""
+    this = {"with_certificate": bool(got["cert"] and got["key"])}
     try:
         with socket.create_connection((host, got["port"]), timeout=8) as s, \
-                tls(got).wrap_socket(s) as t:
+                tls(got, this).wrap_socket(s) as t:
             t.settimeout(3)
             how = "dropped" if not t.recv(1) else "open"
     except socket.timeout:
@@ -1383,16 +1422,16 @@ def look(host: str, got: Dict[str, Any]) -> Dict[str, Any]:
     except OSError as e:
         said.append(str(e))
         how = certificate_wanted(said)
-    return {"with_certificate": bool(got["cert"] and got["key"]),
-            "result": how,
-            "tls": " ".join(said)[:300]}
+    return dict(this, result=how, tls=" ".join(said)[:300])
 
 
-def tls(got: Optional[Dict[str, Any]]) -> ssl.SSLContext:
+def tls(got: Optional[Dict[str, Any]],
+        note: Optional[Dict[str, Any]] = None) -> ssl.SSLContext:
     """The printer signs its own certificate, so there is nothing to check
     it against (local, lan, link). `got`: with the certificate the printer
     gave out for this connection; Python reads one only from a file, which
-    is gone again at once. (Blocking.)"""
+    is gone again at once. One that couldn't be used is said in `note`
+    (last_try in the diagnostics). (Blocking.)"""
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
@@ -1402,9 +1441,17 @@ def tls(got: Optional[Dict[str, Any]]) -> ssl.SSLContext:
             with os.fdopen(fd, "w") as f:
                 f.write(got["cert"].strip() + "\n" + got["key"].strip()
                         + "\n")
-            ctx.load_cert_chain(path)
-        except (ssl.SSLError, ValueError):
-            pass                # (not one: without, then)
+            try:
+                ctx.load_cert_chain(path)
+            except ssl.SSLError:
+                # (signed with SHA-1, or a short key: too weak for OpenSSL's
+                # own rules, but it is the printer that asks for it)
+                ctx.set_ciphers("DEFAULT:@SECLEVEL=0")
+                ctx.load_cert_chain(path)
+        except (ssl.SSLError, ValueError) as e:
+            if note is not None:        # (without, then)
+                note.update(with_certificate=False,
+                            not_loaded=str(e)[:200])
         finally:
             os.remove(path)
     return ctx
