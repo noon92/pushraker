@@ -36,7 +36,8 @@ import sys
 import urllib.request
 from typing import Any, Dict, Optional, Tuple
 
-from . import __version__, bootguard, i18n, lowprio, putback, versions
+from . import (__version__, bootguard, diskroom, i18n, lowprio, putback,
+               versions)
 
 PYPI = "https://pypi.org/pypi/pushraker/json"
 INSTALLER = ("https://raw.githubusercontent.com/noon92/pushraker/"
@@ -437,6 +438,9 @@ def _loads(standalone: bool) -> None:
 
 def _pip(version: str, standalone: bool = False) -> None:
     global _kept, failed
+    # (Python's packages, and the version before kept beside the data)
+    diskroom.need(package_dir())
+    diskroom.need()
     failed, _kept = ("", ""), ("", "")
     kept, done = _keep(), False
     # (with what standalone needs: a version can need more than the one
@@ -536,6 +540,7 @@ def _start_installer(version: str, opener: Any = None) -> str:
     folder = installer_dir()
     if not folder:
         raise RuntimeError(i18n.t("srv.upd.folder"))
+    diskroom.need(folder)
     opener = opener or urllib.request.urlopen
     with opener(INSTALLER.format(version=version), timeout=TIMEOUT) as r:
         code = r.read()

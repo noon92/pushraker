@@ -587,8 +587,8 @@ For both:
     and **Other** have no priority and aren't changed.
   - **Only faults and errors** sends only the notifications that report
     a problem: **Error**, **Warning**, **Klipper shutdown**, **Power
-    loss recovery**, **Driver running hot**, **Possible print
-    failure**, **Chamber heating faults**,
+    loss recovery**, **Driver running hot**, **Disk almost full**,
+    **Possible print failure**, **Chamber heating faults**,
     **Dryer faults**, connection lost and **Pushraker errors**. A custom
     notification or an incoming notification is sent only when its
     priority is Max.
@@ -715,6 +715,28 @@ To keep no history for one printer, clear **Enable notification
 history** on that printer's **General** tab. That printer's
 notifications are deleted when you press **Save & Apply**, and no more
 are kept. System notifications are kept whatever this setting says.
+
+### When the disk is almost full
+
+When little room is left on the disk Pushraker writes to (the printer's
+own; standalone, the disk of the computer Pushraker runs on), Pushraker
+stops writing what can wait. Notifications are still sent, with their
+pictures. Red text above the **Save & Apply** button says how much room is
+left, and the notification
+[Disk almost full](notifications.md#disk-almost-full) tells you once.
+
+Until there is room again:
+
+- No notifications are added to the history, and Pushraker's log isn't
+  written.
+- Plugins, updates, Pushraker's macros and diagnostics files have to wait.
+  Pressing their button says so.
+- On a printer, Pushraker deletes files of its own to make room, and then
+  the oldest notifications in its history. The newest five always stay.
+  Your G-code files, timelapses and other files are never deleted.
+- Settings can still be saved until the disk is completely full. Then
+  Pushraker says that nothing was saved. What you typed stays on the page,
+  so you can delete some files and press **Save & Apply** again.
 
 ## Backup
 

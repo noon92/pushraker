@@ -146,6 +146,7 @@ from . import i18n
 from . import livepage
 from . import debuglog
 from . import discover
+from . import diskroom
 from . import rtsplive
 from . import dryers
 from . import webpage
@@ -215,7 +216,7 @@ ROW_IDS = (
     "filament_change", "mmu_change",
     "macro_min", "macro_low", "macro_default", "macro_high", "macro_max",
     "error", "warning", "shutdown", "power_loss", "driver_hot",
-    "print_failure", "obico_unwatched",
+    "disk_full", "print_failure", "obico_unwatched",
     "filament_short", "filament_low", "spool_switch", "slot_empty",
     "mmu_humid",
     "printer_on", "klipper_restart", "reconnected", "pushraker_error",
@@ -239,6 +240,22 @@ GONE_LOOKS = (0., 1., 4.)
 GONE_AT_END = 98.
 # The end state that didn't get through: again after these seconds
 LIVE_END_RETRY = (60., 300., 1800., 7200.)
+# Room on the disk (_disk_watch): looked at this often (seconds): this
+# computer's own, one call to the system; a printer's from standalone,
+# through its Moonraker. A notification of it that reached nobody: again
+# after this long
+DISK_POLL = 60.
+DISK_POLL_FAR = 600.
+DISK_AGAIN = 3600.
+DISK_FAR_TIMEOUT = 30.
+# What is stored for the user goes nowhere on a full disk: these endpoints
+# say so before anything is written (_saves), but for what only reads or
+# frees
+SAVING = frozenset({"config", "universal", "do_not_disturb", "agree",
+                    "printer", "hooks", "language", "maintenance", "history",
+                    "logging", "extensions", "selfupdate"})
+NOT_SAVING = frozenset({"clear", "preview", "remove", "banner", "check",
+                        "versions", "close"})
 # A print's record on disk is no use after this long; and how far a print's
 # own clock may be off when it is told from the one before
 LIVE_KEPT = 7 * 86400.
@@ -369,6 +386,8 @@ TITLES = {
     "shutdown": "🛑 {name} stopped: Klipper shut down",
     "power_loss": "🔌 {name} power loss",
     "driver_hot": "🌡️ {name} driver running hot",
+    "disk_full": "💾 {name} disk almost full",
+    "disk_full_computer": "💾 Pushraker's computer: disk almost full",
     "printer_on": "🟢 {name} is on",
     "reconnected": "🔗 {name} reachable again",
     "reconnected_lost": "🔗 {name} unreachable",
@@ -655,6 +674,7 @@ NOTIFY_TYPES = {"pushraker_error": "warning",
                 "calibration": "success", "chamber_reached": "success",
                 "chamber_fault": "warning",
                 "driver_hot": "warning", "error": "failure",
+                "disk_full": "failure",
                 "warning": "failure", "shutdown": "failure",
                 "power_loss": "failure", "filament_short": "failure",
                 "print_failure": "failure", "obico_unwatched": "warning",
@@ -677,7 +697,7 @@ CARD_ROW_STATE = {"complete": "complete", "cancelled": "cancelled",
 # event.ended_minutes (event.ended_ago), a dryer's event.minutes
 # (event.left), event.chamber.stalled_minutes (event.chamber.stalled)
 OLD_MINUTES = ("down_minutes", "ended_minutes", "minutes")
-NO_CARD_ROWS = frozenset({"maintenance", "updates", "pushraker_error", "pushraker_update",
+NO_CARD_ROWS = frozenset({"disk_full", "maintenance", "updates", "pushraker_error", "pushraker_update",
                           "pushraker_hardware", "pushraker_diagnostics"})
 # pushraker's own errors (the pushraker errors notification): the same
 # error (where, why) is reported at most once in ERROR_EVERY, with how
@@ -1915,6 +1935,16 @@ class PushNotifications:
             os.path.join(data_path, "pushraker", "history"))
         # About: storage (Pushraker's own files)
         self._data_path = data_path
+        # Room on the disk (_disk_watch): what is left while it is almost
+        # full, and whether that was told (a file, for the next start)
+        self._disk: Optional[diskroom.Space] = None
+        self._disk_told = False
+        self._disk_next = 0.
+        self._disk_far_last = -1e9
+        self._disk_apart: Optional[bool] = None
+        self._disk_path = os.path.join(data_path, "pushraker", "disk_told")
+        if self._on_printer:
+            diskroom.home(os.path.join(data_path, "pushraker"))
         self._logs_dir = os.path.dirname(str(app_args.get("log_file")
                                              or "")) \
             or os.path.join(data_path, "logs")
@@ -2134,7 +2164,8 @@ class PushNotifications:
                     try:
                         self.server.register_endpoint(
                             f"{base}/{path}", methods,
-                            self._own_errors(handler))
+                            self._own_errors(self._saves(handler)
+                                             if path in SAVING else handler))
                     except Exception as e:
                         logging.error("[pushraker] endpoint "
                                       "%s/%s: %s", base, path,
@@ -2206,6 +2237,7 @@ class PushNotifications:
             self._spawn(self._custom_watch())
             self._spawn(self._update_watch())
             self._spawn(self._maint_watch())
+            self._spawn(self._disk_watch())
             self._retire()
 
     def _own_name(self, name: str) -> bool:
@@ -2357,6 +2389,8 @@ class PushNotifications:
         # removed, or Reset; its connection closing after this reads as
         # lost, which would send Connection lost 10 minutes on)
         self._closed = True
+        if self._thumb_spare:
+            shutil.rmtree(self._thumb_spare, ignore_errors=True)
         if self._guard is not None:
             self._guard.stopped()
         ErrorLog.remove(self)
@@ -3746,7 +3780,8 @@ class PushNotifications:
                     # long in coming)
                     self._early_again = False
                     await self._reload("Klipper isn't ready yet")
-                await lowprio.run(self.store.keep_last)
+                if not diskroom.low():
+                    await lowprio.run(self.store.keep_last)
             except asyncio.CancelledError:
                 return
             except Exception as e:
@@ -3858,6 +3893,7 @@ class PushNotifications:
         # Each maintenance reminder's count, and whether a notification's
         # button can open them
         out["meta"]["maintenance"] = self._maint_view()
+        out["meta"]["disk"] = self._disk_view()
         self._learn_cams()
         for name, cam in self.env.cameras.items():
             size = self._cam_size(str(cam.get("snapshot") or ""))
@@ -4270,7 +4306,8 @@ class PushNotifications:
             raise cfgmod.ConfigError(i18n.t("srv.cmp.save.unwritten", why=e))
         except OSError as e:
             # Either file failing leaves both as they were
-            raise cfgmod.ConfigError(i18n.t("srv.cmp.save.nothing", why=e))
+            raise cfgmod.ConfigError(i18n.t("srv.cmp.save.nothing",
+                                            why=diskroom.why(e)))
         self._applied = s
         s = live
         # (not waited for: Klipper runs it after the command it is in, a
@@ -4480,6 +4517,7 @@ class PushNotifications:
         action = str(web_request.get_args().get("action") or "")
         try:
             if action == "add":
+                self.disk_need()
                 out = await macros.install(client, objs, own_only=own)
                 self.macros_old = None
                 # In effect at once: Klipper restarted unless it prints
@@ -4611,7 +4649,7 @@ class PushNotifications:
         that costs nothing; else they wait for its next start."""
         client = getattr(self.server, "client", None)
         if client is None or not (self.settings or {}).get(
-                "macros_update", True):
+                "macros_update", True) or self.disk_low():
             return
         try:
             st = await macros.status(
@@ -4743,7 +4781,8 @@ class PushNotifications:
                     self.macros_old = {"current": was, "latest": now}
                     await self._macros_told(was, now)
                     return
-                if not await macros.printing(client):
+                if not await macros.printing(client) and \
+                        not self.disk_low():
                     await self._macros_replace(client, st)
                     return
                 await asyncio.sleep(MACROS_EVERY)
@@ -5035,6 +5074,8 @@ class PushNotifications:
         if web_request.get_action() == "GET":
             return await state()
         action = str(web_request.get_args().get("action") or "")
+        if action == "add":
+            self.disk_need()
         if action in ("add", "remove") and self._busy():
             # (as every plugin change)
             raise self.server.error(i18n.t("srv.cmp.helix.printing"), 409)
@@ -5242,6 +5283,10 @@ class PushNotifications:
         short of memory or (on a printer) of disk. Refused with why.
         replace: short of disk, the last download is deleted when that
         makes the room, and this says so ("" otherwise)."""
+        try:
+            diskroom.need()
+        except diskroom.Full as e:
+            raise self.server.error(str(e), 507)
         if self._on_printer and self._ps_state() in ("printing", "paused"):
             # Inside Moonraker, on the printer's own small computer: never
             # while a print could be hurt by the load
@@ -9220,6 +9265,11 @@ class PushNotifications:
         if key == "bed_cooled":
             return {"kind": "complete", "file": file, "limit": 40,
                     "temperature": 39., "cooled_in": "14m"}
+        if key == "disk_full":
+            return self._disk_event(
+                diskroom.Space(96 << 20, 7 << 30),
+                {"timelapses": 4200 << 20, "gcodes": 1900 << 20,
+                 "logs": 310 << 20}, False, self._on_printer)
         if key == "driver_hot":
             return {"limit": 105, "drivers": [
                 {"name": "X", "temperature": 108., "hot": True},
@@ -9750,7 +9800,7 @@ class PushNotifications:
         # memory, the notification goes out without its picture)
         tmpdir = ""
         try:
-            tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+            tmpdir = diskroom.mkdtemp("pushraker_")
             path = os.path.join(tmpdir, "snapshot.jpg")
             with open(path, "wb") as f:
                 f.write(data)
@@ -9958,7 +10008,7 @@ class PushNotifications:
         if images is None:
             return None
         try:
-            tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+            tmpdir = diskroom.mkdtemp("pushraker_")
         except OSError as e:
             logging.warning("[pushraker] problem picture: %s",
                             i18n.in_english(e))
@@ -9978,7 +10028,7 @@ class PushNotifications:
         if data is None:
             return None, why
         try:
-            tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+            tmpdir = diskroom.mkdtemp("pushraker_")
             path = os.path.join(tmpdir, "snapshot.jpg")
             with open(path, "wb") as f:
                 f.write(data)
@@ -10437,13 +10487,14 @@ class PushNotifications:
             return None
         data, ext = found
         try:
-            os.makedirs(self._thumb_dir, exist_ok=True)
-            path = os.path.join(self._thumb_dir, key + ext)
+            folder = self._thumb_folder()
+            os.makedirs(folder, exist_ok=True)
+            path = os.path.join(folder, key + ext)
             with open(path + ".tmp", "wb") as f:
                 f.write(data)
             os.replace(path + ".tmp", path)
-            kept = sorted((os.path.join(self._thumb_dir, n)
-                           for n in os.listdir(self._thumb_dir)),
+            kept = sorted((os.path.join(folder, n)
+                           for n in os.listdir(folder)),
                           key=lambda p: os.path.getmtime(p), reverse=True)
             for old in kept[30:]:
                 os.remove(old)
@@ -11476,7 +11527,7 @@ class PushNotifications:
         try:
             name = self._image_name(title, filename or self._job_filename,
                                     os.path.splitext(path)[1] or ".jpg")
-            tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+            tmpdir = diskroom.mkdtemp("pushraker_")
             dest = os.path.join(tmpdir, name)
             shutil.copyfile(path, dest)
             return dest
@@ -15962,7 +16013,7 @@ class PushNotifications:
             raise ValueError(str(e))
         except Exception:
             raise ValueError("not a picture")
-        tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+        tmpdir = diskroom.mkdtemp("pushraker_")
         path = os.path.join(tmpdir, "snapshot.jpg")
         with open(path, "wb") as f:
             f.write(raw)
@@ -20964,6 +21015,244 @@ class PushNotifications:
         lines.extend(self._blocker_lines(it))
         return "\n".join(lines)
 
+    # -- room on the disk (diskroom.py) --
+
+    def _saves(self, handler: Callable[..., Any]) -> Callable[..., Any]:
+        """An endpoint that stores what the user chose: on a full disk
+        refused before anything is written, saying that nothing was saved
+        (the page keeps what was typed)."""
+        @functools.wraps(handler)
+        async def run(web_request: Any) -> Any:
+            if web_request.get_action() == "POST" and \
+                    (web_request.get_args() or {}).get("action") \
+                    not in NOT_SAVING:
+                try:
+                    try:
+                        diskroom.need_save()
+                    except diskroom.Full:
+                        if self._on_printer:
+                            await self.eventloop.run_in_thread(
+                                self._disk_make_room)
+                        diskroom.need_save()
+                except diskroom.Full as e:
+                    raise self.server.error(str(e), 507)
+            return await handler(web_request)
+        return run
+
+    def disk_low(self) -> bool:
+        """Whether this printer's disk is almost full, as last seen."""
+        return diskroom.low() if self._on_printer else self._disk is not None
+
+    def disk_need(self) -> None:
+        """Before files are put on the printer that can wait (macros).
+        diskroom.Full: not now."""
+        if self._on_printer:
+            diskroom.need()
+        elif self._disk is not None:
+            raise diskroom.Full(i18n.t(
+                "srv.disk.wait_printer", printer=self.name,
+                free=diskroom.size_text(self._disk.free)))
+
+    async def _disk_watch(self) -> None:
+        """The disk looked at every so often: almost full, Pushraker makes
+        room of its own and says so once (Disk almost full). Standalone
+        this is the printer's disk; the computer's is the host's."""
+        while not getattr(self, "_closed", False):
+            await asyncio.sleep(DISK_POLL)
+            try:
+                await self._disk_look()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logging.info("[pushraker] %s: disk not looked at: %s",
+                             self.name, i18n.in_english(e))
+
+    async def _disk_look(self) -> None:
+        run = self.eventloop.run_in_thread
+        if self._on_printer:
+            if await run(diskroom.low):
+                await run(self._disk_make_room)
+            sp, low = diskroom.space(), diskroom.low()
+        else:
+            if time.monotonic() - self._disk_far_last < DISK_POLL_FAR:
+                return
+            sp = await self._disk_far()
+            if sp is None:
+                return
+            self._disk_far_last = time.monotonic()
+            low = diskroom.is_low(sp, self._disk is not None)
+        if sp is None:
+            return
+        if low and self._disk is None:
+            logging.warning("[pushraker] %s: disk almost full, %s left",
+                            self.name, diskroom.size_text(sp.free))
+        self._disk = sp if low else None
+        if not low:
+            if self._disk_told or await run(os.path.exists, self._disk_path):
+                await run(self._disk_note, self._disk_path, False)
+            self._disk_told, self._disk_next = False, 0.
+            return
+        if self._disk_told or time.monotonic() < self._disk_next or \
+                "disk_full" not in self.rows:
+            return
+        if await run(os.path.exists, self._disk_path):
+            self._disk_told = True      # (before a restart)
+            return
+        self._disk_next = time.monotonic() + DISK_AGAIN
+        if await self.disk_full(sp, await self._disk_fills()):
+            self._disk_told = True
+            await run(self._disk_note, self._disk_path, True)
+
+    @staticmethod
+    def _disk_note(path: str, told: bool) -> None:
+        """Told, for the next start: an empty file, which takes no room."""
+        try:
+            if told:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                open(path, "w").close()
+            elif os.path.exists(path):
+                os.remove(path)
+        except OSError:
+            pass
+
+    def _disk_make_room(self) -> None:
+        """On a printer, its disk almost full: what is Pushraker's own
+        goes, what can be had again first: pictures read from G-code
+        files, the log's older file, a finished diagnostics file; then the
+        oldest of the notification history, until there is room. Never a
+        file of the user's. In a thread."""
+        home = os.path.dirname(self._disk_path)
+
+        def enough() -> bool:
+            sp = diskroom.read(home)
+            return sp is None or not diskroom.is_low(sp, True)
+        if not enough() and os.path.isdir(self._thumb_dir):
+            shutil.rmtree(self._thumb_dir, ignore_errors=True)
+        freed = debuglog.drop_old() if not enough() else 0
+        if freed:
+            logging.info("[pushraker] disk almost full: the older "
+                         "pushraker.log deleted")
+        if not enough() and self._diag_file and not self._diag_running \
+                and not getattr(self, "_diag_pending", False) and \
+                not self._diag_file.get("up"):
+            self._diag_drop()
+            logging.info("[pushraker] disk almost full: the diagnostics "
+                         "file deleted")
+        gone = histmod.make_room(enough)
+        if gone:
+            logging.info("[pushraker] disk almost full: the oldest %d in "
+                         "the notification history deleted", gone)
+        diskroom.forget()
+
+    async def _disk_far(self) -> Optional[diskroom.Space]:
+        """A Klipper printer's disk, from standalone: Moonraker says it
+        with a folder's list. The configuration's, a short one; and once
+        for each connection the G-code files', as they can be on a disk of
+        their own (then each time, but never during a print: their list
+        can be long). The fuller of the two."""
+        client = getattr(self.server, "client", None)
+        if client is None or not getattr(self.printer, "klipper", True) or \
+                not self._ready_once or not callable(
+                    getattr(client, "call", None)) or \
+                not getattr(client, "connected", None) or \
+                not client.connected.is_set():
+            return None
+
+        async def ask(folder: str) -> Optional[diskroom.Space]:
+            try:
+                got = (await client.call("server.files.get_directory", {
+                    "path": folder, "extended": False},
+                    timeout=DISK_FAR_TIMEOUT) or {}).get("disk_usage") or {}
+                return diskroom.Space(int(got["free"]), int(got["total"]))
+            except (KeyError, TypeError, ValueError):
+                return None
+        sp = await ask("config")
+        if self._disk_apart is not False and not self._busy():
+            other = await ask("gcodes")
+            if other is not None:
+                self._disk_apart = sp is not None and other.total != sp.total
+                if sp is None or self._disk_apart and \
+                        diskroom.is_low(other) and not diskroom.is_low(sp):
+                    sp = other
+        return sp
+
+    async def _disk_fills(self) -> Dict[str, int]:
+        """What fills the printer's disk, as far as Moonraker's folders
+        tell (diskroom.fills). Never held up or stopped by it."""
+        client = getattr(self.server, "client", None)
+        out: Dict[str, int] = {}
+        try:
+            roots = {str(r.get("name")): str(r.get("path") or "") for r in
+                     await client.call("server.files.roots") or []}
+            if self._on_printer:
+                return await asyncio.wait_for(lowprio.run(
+                    diskroom.fills, roots, os.path.dirname(self._disk_path)),
+                    diskroom.MOST_SECONDS + 10)
+            for root in roots:
+                if not diskroom.kind_of(root) or \
+                        root == "gcodes" and self._busy():
+                    continue
+                diskroom.listed(await client.call(
+                    "server.files.list", {"root": root},
+                    timeout=DISK_FAR_TIMEOUT), root, out)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logging.info("[pushraker] %s: what fills the disk isn't known: "
+                         "%s", self.name, i18n.in_english(e) or
+                         type(e).__name__)
+        return out
+
+    @staticmethod
+    def _disk_event(sp: diskroom.Space, fills: Dict[str, int],
+                    computer: bool, history_off: bool) -> Dict[str, Any]:
+        names = {"timelapses": i18n.t("srv.disk.timelapses"),
+                 "gcodes": i18n.t("srv.disk.gcodes"),
+                 "logs": i18n.t("srv.disk.logs")}
+        return {"free": diskroom.size_text(sp.free),
+                "free_mb": sp.free // diskroom.MB,
+                "total": diskroom.size_text(sp.total),
+                "computer": computer, "history_off": history_off,
+                "fills": [{"name": names[k], "size": diskroom.size_text(n)}
+                          for k, n in sorted(fills.items(),
+                                             key=lambda x: -x[1])
+                          if n >= 10 * diskroom.MB]}
+
+    async def disk_full(self, sp: diskroom.Space, fills: Dict[str, int],
+                        computer: bool = False) -> bool:
+        """Disk almost full; computer: standalone's own (said by the first
+        printer that has the notification on). True when it went out."""
+        if "disk_full" not in self.rows:
+            return False
+        ev = self._disk_event(sp, fills, computer,
+                              computer or self._on_printer)
+        return bool(await self._send(
+            "disk_full", self._title("disk_full_computer" if computer
+                                     else "disk_full"),
+            self._lines(
+                f"{ev['free']} of {ev['total']} left.",
+                *(f"{f['name']}: {f['size']}" for f in ev["fills"]),
+                "Delete files you no longer need.",
+                "Until there is room, no notification history is kept."
+                if ev["history_off"] else ""), event=ev))
+
+    def _disk_view(self) -> List[str]:
+        """For the page, in red: this printer's disk, or (standalone) the
+        computer's, almost full."""
+        out = []
+        own = diskroom.space() if diskroom.low() else None
+        if own is not None:
+            free = diskroom.size_text(own.free)
+            out.append(i18n.t("srv.disk.page_printer", free=free)
+                       if self._on_printer else
+                       i18n.t("srv.disk.page_computer", free=free))
+            if own.free < diskroom.SAVE_ROOM:
+                out.append(i18n.t("srv.disk.page_saving"))
+        if not self._on_printer and self._disk is not None:
+            out.append(i18n.t("srv.disk.page_far", printer=self.name,
+                              free=diskroom.size_text(self._disk.free)))
+        return out
+
     def _check_drivers(self, ps: Dict[str, Any]) -> None:
         temps = {axis: (self._status.get(d) or {}).get("temperature")
                  for d, axis in self.printer.drivers.items()}
@@ -20992,6 +21281,21 @@ class PushNotifications:
                  "hot": a in hot}
                 for a in self.printer.drivers.values()
                 if temps[a] is not None]}))
+
+    # Where they go meanwhile (_thumb_folder)
+    _thumb_spare = ""
+
+    def _thumb_folder(self) -> str:
+        """Where a picture read from a G-code file is kept; with the disk
+        almost full, a folder in memory (OSError: there is none)."""
+        if not diskroom.low():
+            if self._thumb_spare:
+                shutil.rmtree(self._thumb_spare, ignore_errors=True)
+                self._thumb_spare = ""
+            return self._thumb_dir
+        if not os.path.isdir(self._thumb_spare):
+            self._thumb_spare = diskroom.mkdtemp("pushraker-thumbs-")
+        return self._thumb_spare
 
     def _issue_row(self, it: Dict[str, Any]) -> Dict[str, Any]:
         slot = (it.get("mmu") or {}).get("slot") or {}
@@ -22858,7 +23162,7 @@ class PushNotifications:
         tmpdir = ""
         try:
             # (a temp folder that is full or read-only: the text alone)
-            tmpdir = tempfile.mkdtemp(prefix="pushraker_")
+            tmpdir = diskroom.mkdtemp("pushraker_")
             return images.render(rows, os.path.join(tmpdir, "spools.jpg"))
         except Exception as e:
             if tmpdir:
