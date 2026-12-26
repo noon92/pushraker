@@ -198,6 +198,60 @@ async def test_ace_labels():
         done(c)
 
 
+async def test_dryer_names():
+    print("Happy Hare: a dryer by the names its owner chose")
+    rows = ("dryer_done", "dryer_humid")
+    for unit, heater, sensor, chip, on in (
+            # Happy Hare's own example, a sensor and its chip
+            ("unit0", "heater_generic MMU_heater",
+             "temperature_sensor MMU_enclosure", "aht10 MMU_enclosure", True),
+            ("vvd", "heater_generic vvd_heater", "bme280 box", "bme280 box",
+             True),
+            # The Qidi Box, on a Happy Hare that names only the heater
+            ("unit0", "heater_generic unit0_heater", "", "aht10 unit0_Env",
+             True),
+            # No dryer: a heater that is something else's
+            ("unit0", "", "", "aht10 room", False)):
+        tp.reset_world()
+        STATE.update({
+            "mmu": {"drying": [None], "drying_state": ["", ""], "gate": -1,
+                    "num_gates": 2},
+            "mmu_machine": {"num_units": 1, "unit_0": {
+                "name": unit, "num_gates": 2, "first_gate": 0,
+                "filament_heater": heater, "environment_sensor": sensor}},
+            heater or "heater_generic other": {"temperature": 25.,
+                                               "target": 0.},
+            chip: {"temperature": 25., "humidity": 20.}})
+        if sensor and sensor != chip:
+            STATE[sensor] = {"temperature": 25.}
+        log = []
+        server, c = tp.make({"dryer_humidity": "40"}, {
+            r: [("ntfy", tp.FakeService(log, "ntfy"), False)] for r in rows})
+        await server.handlers["server:klippy_ready"]()
+        offered = not set(rows) & set(c.printer.rows_unavailable)
+        check(f"{unit}, {heater or 'no heater'}: "
+              + ("watched, its notifications offered" if on else "nothing"),
+              len(c._dryers) == int(on) and offered == on
+              and [w.adapter.env for w in c._dryers] == [chip] * on,
+              (c._dryers and vars(c._dryers[0].adapter), offered))
+        if on:
+            await c._on_status_update({"mmu": {
+                "drying": [{"temp": 50.}], "drying_state": ["active"] * 2}},
+                0.)
+            await c._on_status_update({"mmu": {
+                "drying": [None], "drying_state": ["complete"] * 2}}, 0.)
+            await c._on_status_update({chip: {"humidity": 70.}}, 0.)
+            for _ in range(50):
+                await asyncio.sleep(0.1)
+                if len(log) == 2:
+                    break
+            check("...drying done and humidity high are sent", sorted(
+                "done" in e["title"] for e in log) == [False, True],
+                [e["title"] for e in log])
+        done(c)
+    tp.reset_world()
+
+
 # Every name docs/writing-plugins.md has a plugin define, each raising
 RAISES = {
     "mmu_fields": "def mmu_fields(objects): return objects['mybox']",
@@ -694,7 +748,8 @@ def test_cut_off_install():
 
 
 async def run_async():
-    for t in (test_afc, test_ace_labels, test_broken_plugin, test_loose_cable,
+    for t in (test_afc, test_ace_labels, test_broken_plugin, test_dryer_names,
+              test_loose_cable,
               test_no_answer, test_preview_zone, test_refusals, test_huge_answers):
         try:
             await t()
