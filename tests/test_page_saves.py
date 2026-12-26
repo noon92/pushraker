@@ -160,6 +160,32 @@ def test_email_port(b, url, errors):
     got = (pg.input_value("#nt-email-host"), saved()["email_host"])
     check("its server emptied and saved: empty on the page too",
           got == ("", ""), got)
+    # The recipients as 0.4's versions stored them, with the destination
+    # (not the first one, whose form is filled in as the page opens)
+    put = """async more => {
+        const at = '/server/pushraker/config';
+        const c = (await (await fetch(at)).json()).result;
+        delete c.meta;
+        const mail = c.destinations.find(d => d.type === 'email');
+        mail.email_to = 'a@example.org, b@example.org';
+        c.destinations = more.concat(mail);
+        await fetch(at, {method: 'POST', body: JSON.stringify(c)});
+    }"""
+    pg.evaluate(put, [{"id": "dhook", "type": "webhook", "name": "Hook",
+                       "webhook_url": "https://hook.example.org/x"}])
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    tab(pg, "general")
+    pg.evaluate("[...document.querySelectorAll('.tb-tab[data-tab=dest]')]"
+                ".find(t => t.innerText.trim() === 'Email').click()")
+    pg.wait_for_timeout(400)
+    got = (pg.input_value("#nt-email-from"), pg.is_visible("#pr-unsaved"))
+    check("two recipients from an earlier version: opening its tab "
+          "changes nothing", got == ("a@example.org", False), got)
+    pg.evaluate(put, [])
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    tab(pg, "dest")
     pg.click("#ds-remove")
     pg.click("#pr-save")
     pg.wait_for_selector("#pr-danger-yes:enabled", timeout=9000)

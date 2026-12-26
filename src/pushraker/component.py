@@ -1046,7 +1046,7 @@ PL_CAMERA_WAIT = 45.
 PL_CAMERA_POLL = 5.
 
 FaultKey = Tuple[Any, ...]
-GCODE_EXTS = (".gcode", ".gco", ".g")
+GCODE_EXTS = (".gcode", ".gco", ".g", ".bgcode")
 # The X and Y (on a delta A, B, C) stepper drivers report their own
 # temperature (TMC2240 and TMC5160 ADC);
 # the alert goes once per print job, and again after a pause (so a print
@@ -1176,7 +1176,8 @@ def cam_shown(url: str) -> str:
 
 def shown(filename: str) -> str:
     """File name as shown to people: without the G-code extension (Klipper
-    only prints .gcode, .gco and .g files; Bambu Lab prints .gcode.3mf)."""
+    only prints .gcode, .gco and .g files; Bambu Lab prints .gcode.3mf, Prusa
+    .bgcode)."""
     low = filename.lower()
     if low.endswith(".gcode.3mf") and len(filename) > 10:
         return filename[:-10]
@@ -8298,7 +8299,10 @@ class PushNotifications:
                       ((2, 3) if f in tools else (None,))]
         else:
             chosen = list(getattr(self, "_pp_chosen", ()) or ())
-        names = [cal[f] for f in cal if sample] if sample \
+        # (the preview on a printer whose calibrations are seen as they run:
+        # the one that most have)
+        names = [cal[f] for f in cal] or [
+            preprint.said(preprint.BED_MESH)] if sample \
             else list(getattr(self, "_pp_names", []) or [])
         each: Dict[str, Any] = {}
         for flag, cid in ids.items():
@@ -10099,12 +10103,14 @@ class PushNotifications:
             return None
         return ex
 
-    def _facts(self, event: Dict[str, Any], filename: str = "",
+    def _facts(self, rid: str, event: Dict[str, Any], filename: str = "",
                over: bool = False) -> Dict[str, Any]:
         """What a notification sent as data says besides its text: the
         printer's state and the print, at this moment. Never raises.
         filename: the print's it is about, where that is known; over: the
-        printer has another print by now, whose progress isn't its."""
+        printer has another print by now, whose progress isn't its. A
+        print's end is told by the print-end macros before Klipper shows
+        it: what it says is then the end, not a print still running."""
         # (reckoned in UTC: _clock)
         utc = datetime.datetime.now(datetime.timezone.utc)
         now = utc.astimezone(self.tz)
@@ -10132,7 +10138,11 @@ class PushNotifications:
                 progress=int(done) if isinstance(done, (int, float))
                 else None,
                 layer=v("layer"), layers=v("layers"))
-            if left is not None:
+            if rid in ("complete", "cancelled") and not event.get("object"):
+                out.update(state=rid, progress=None, layer=None, layers=None,
+                           file=out["file"] or (None if over else shown(
+                               self._job_filename or "") or None))
+            elif left is not None:
                 out["eta"] = (utc + datetime.timedelta(seconds=float(
                     left) + float(v("time", "prep") or 0.))).astimezone(
                         self.tz).isoformat(timespec="seconds")
@@ -11089,7 +11099,7 @@ class PushNotifications:
                 self._dnd_log(rid, dests[i], what)
             # The destinations a template named (or left out), by name
             keep = self._picked(dests, sets)
-            FACTS.set(self._facts(event, filename, plain or past()))
+            FACTS.set(self._facts(rid, event, filename, plain or past()))
             held: List[Tuple[Destination, str]] = []
             if keep is not None or quiet:
                 left = [i for i, d in enumerate(dests)
@@ -24729,7 +24739,7 @@ class PushNotifications:
             keep = self._picked(dests, picked_by)
             held: List[Tuple[Destination, str]] = []
             said = next((m[0] for m in per_dest if m), None)
-            FACTS.set(self._facts(when))
+            FACTS.set(self._facts(rid, when))
             if keep is not None or quiet:
                 left = [i for i, d in enumerate(dests)
                         if keep is None or d in keep]

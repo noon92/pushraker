@@ -4433,6 +4433,16 @@ async def test_file_mode():
               and all(c.settings["system_channels"].get(k) == v
                       for k, v in c.settings["dest_channels"].items() if v),
               (got, c.settings.get("system_channels")))
+        # As up to 0.4.8: the topic and recipients with the destination
+        now, c.settings = c.settings, dict(
+            c.settings, dest_channels={}, system_channels={})
+        d = await server.endpoints["/server/pushraker/config"](
+            WebRequest("GET", {}))
+        c.settings = now
+        check("...from an earlier version's settings: the page is told what "
+              "to fill them in with", any(d["dest_channels"].values())
+              and d["meta"]["first_channels"] == d["dest_channels"],
+              (d["meta"]["first_channels"], d["dest_channels"]))
         edited = dict(c.settings, templates={"complete": {
             "contents": "My own words {{ job.file }}"}})
         await c._save(edited)
@@ -8575,6 +8585,11 @@ async def test_preprint_generic():
           "\"on\" is sent (missed on the Hi with .3f-.3l)",
           env.preprint and "preprint_done" in pn.cfgmod.available_rows(
               env), env.preprint)
+    title, contents = pn.dflt.default("preprint_done")
+    out = await c._ep_preview(WebRequest("POST", {
+        "key": "preprint_done", "title": title, "contents": contents}))
+    check("...and its preview (and Test) names a calibration",
+          "Bed mesh done." in out["text"] and "n/a" not in out["text"], out)
     check("...the U1 doesn't (its own detection stays)",
           not _ext("snapmaker_u1").SnapmakerU1(["bed_mesh", "z_tilt"])
           .generic_preprint)
