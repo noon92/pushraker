@@ -900,6 +900,32 @@ async def test_week_cost_while_away():
             await w.close()
 
 
+async def test_lost_job_in_the_history():
+    print("a job lost in a power cut stays in the job history as in "
+          "progress (the Creality Hi, 26 Dec 2026)")
+    for end, moonraker in (("cancelled", "cancelled"),
+                           ("complete", "completed")):
+        with tempfile.TemporaryDirectory() as data:
+            w = World(data)
+            f = w.fake
+            try:
+                await w.start()
+                await f.begin("0002")
+                f.jobs.append(job("0001", "in_progress"))
+                assert await told("started"), SENT
+                f.ended(moonraker)
+                await f.update(state=end, total_duration=279.)
+                assert await told("started", end), SENT
+                await w.restart()
+                check(f"Pushraker restarted after the next print ({end}): "
+                      "not told a second time", await told(wait=0), SENT)
+                await f.begin("0003")
+                check("...and the print after it is",
+                      await told("started"), SENT)
+            finally:
+                await w.close()
+
+
 async def test_cold_bed():
     print("Print complete on a bed that is cool already")
     with tempfile.TemporaryDirectory() as data:
