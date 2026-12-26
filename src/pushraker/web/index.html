@@ -673,6 +673,8 @@
     .ds-actions { display: flex; gap: 10px; margin: 18px 0 4px; flex-wrap: wrap; }
     .ds-gone-note { color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 12px; }
     .ds-gone-note .btn-undo { margin-inline-start: 10px; }
+    #ds-off-note:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+    #ds-off-note .btn-undo { margin: 0; }
     /* A setting to look at: three brief glows (Enable notifications while
        it's off, Add printer once a found printer is picked) */
     @keyframes pr-flash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px var(--accent); } }
