@@ -43,10 +43,10 @@ SKIP = {"extensions-history.json", "codemirror/pushraker-codemirror.js"}
 # Links that went to the wrong place: what each has to be about
 SECTIONS = {
     "editor": "templates.md#the-editor",
-    "custom-notifications": "templates.md#custom-notifications",
+    "custom-notifications": "custom-notifications.md",
     "images": "templates.md#image",
     "obico": "values.md#obico-obico",
-    "debug-logging": "guide.md#debug-logging",
+    "debug-logging": "troubleshooting.md#debug-logging",
     "discord_dm": "destinations.md#as-a-direct-message",
     "discord": "destinations.md#in-a-server-channel",
 }
@@ -151,7 +151,7 @@ def run_links_tests(found):
     told = {(to) for _, _, to in found}
     # (found at all: a reader that finds nothing passes everything)
     for to in ("docs/templates.md#the-editor", "docs/plugins.md#obico",
-               "docs/values.md#obico-obico", "docs/guide.md#troubleshooting",
+               "docs/values.md#obico-obico", "docs/troubleshooting.md#debug-logging",
                "docs/destinations.md#slack", "docs/plugins.md#helixscreen",
                "docs/printers/anycubic-kobra.md#lan-mode",
                "docs/screenshots/buttons-links.png", "install/install.py",

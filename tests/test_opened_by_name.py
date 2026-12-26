@@ -129,7 +129,7 @@ def test_rule():
                       "X-Forwarded-Proto": "https"}))) for h in (
                       {"Origin": f"https://{mine}"},
                       {"Referer": f"https://{mine}/p/a/"})))
-        # (docs/guide.md, Opening Pushraker by a name of your own, says
+        # (docs/tailscale.md, Open Pushraker by a name of your own, says
         # so: such a browser's typed address says nothing of https, and a
         # website's page can write the proxy's header into its requests)
         check("...its typed address, and the proxy's header alone: "
