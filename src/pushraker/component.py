@@ -20204,11 +20204,49 @@ class PushNotifications:
             need = {ch: 0. for ch, u in enumerate(used) if u}
         # channel -> {sid, reported: 0 nothing, 1 orange, 2 red}
         track: Dict[int, Dict[str, Any]] = {}
-        issues = []
-        spools: Dict[int, Tuple[Optional[Dict[str, Any]], float]] = {}
         # Toolheads whose spool couldn't be read (Spoolman offline): asked
         # for again at every look
         missing: Set[int] = set()
+        try:
+            await self._first_spools(filename, ptc, need, track, missing,
+                                     check_start)
+        except Exception as e:
+            # (as a later look that fails: the watch goes on, with those
+            # it didn't get to)
+            logging.warning("[pushraker] filament: %s", i18n.in_english(e))
+            missing |= {ch for ch in need
+                        if ch not in track and ch < len(ids) and ids[ch]}
+        if not track and not missing:
+            return
+        logging.info("[pushraker] filament: watching %s", ", ".join(
+            f"{self._toolhead(ch)} spool #{t['sid']}"
+            for ch, t in track.items()) or "for Spoolman")
+        while True:
+            await asyncio.sleep(FILAMENT_POLL)
+            if job != self._filament_job or not self._job_active:
+                return
+            if self._status["print_stats"].get("state") != "printing":
+                continue
+            try:
+                await self._poll_spools(filename, track)
+                if missing:
+                    await self._late_spools(filename, track, missing, need,
+                                            check_start)
+            except Exception as e:
+                # (one look that fails never ends the watch)
+                logging.warning("[pushraker] filament: %s",
+                                i18n.in_english(e))
+
+    async def _first_spools(
+        self, filename: str, ptc: Dict[str, Any], need: Dict[int, float],
+        track: Dict[int, Dict[str, Any]], missing: Set[int],
+        check_start: bool
+    ) -> None:
+        """The spools as the print starts: what is short or low is told,
+        and `track` and `missing` are filled for the looks after it."""
+        ids = list(ptc.get("filament_spool_id") or [])
+        issues = []
+        spools: Dict[int, Tuple[Optional[Dict[str, Any]], float]] = {}
         for ch in sorted(need):
             sid = ids[ch] if ch < len(ids) else 0
             if not sid:
@@ -20237,9 +20275,10 @@ class PushNotifications:
                     remaining, need[ch]) != "green"):
                 it = await self._issue(ptc, ch, sid, spool, remaining,
                                        need[ch], need)
-                # Unknown amounts are only reported at print start
-                track[ch]["reported"] = RANK.get(it["status"], 0)
                 issues.append(it)
+        for it in issues:
+            # Unknown amounts are only reported at print start
+            track[it["ch"]]["reported"] = RANK.get(it["status"], 0)
         warned: Set[int] = set()
         if issues and check_start and "filament_short" in self.rows:
             # One warning at print start: a spool that is not enough (or
@@ -20253,26 +20292,6 @@ class PushNotifications:
                                   remaining, need, at_start=check_start)
             for ch, (spool, remaining) in spools.items()
             if track[ch]["sid"] not in warned])
-        if not track and not missing:
-            return
-        logging.info("[pushraker] filament: watching %s", ", ".join(
-            f"{self._toolhead(ch)} spool #{t['sid']}"
-            for ch, t in track.items()) or "for Spoolman")
-        while True:
-            await asyncio.sleep(FILAMENT_POLL)
-            if job != self._filament_job or not self._job_active:
-                return
-            if self._status["print_stats"].get("state") != "printing":
-                continue
-            try:
-                await self._poll_spools(filename, track)
-                if missing:
-                    await self._late_spools(filename, track, missing, need,
-                                            check_start)
-            except Exception as e:
-                # (one look that fails never ends the watch)
-                logging.warning("[pushraker] filament: %s",
-                                i18n.in_english(e))
 
     async def _poll_spools(
         self, filename: str, track: Dict[int, Dict[str, Any]]
@@ -20289,6 +20308,13 @@ class PushNotifications:
             sid = ids[ch] if ch < len(ids) and ids[ch] else t["sid"]
             spool = await self._spool(sid)
             remaining = self._remaining(spool)
+            if sid != t["sid"] and remaining is not None:
+                # Another spool on this toolhead: what the print takes from
+                # it counts from now, and what the one before lost to its
+                # end is read once more
+                before = await self._spool(t["sid"])
+                self._seen(t["sid"], self._remaining(before))
+                self._spool_on(ch, sid)
             self._seen(sid, remaining)
             fetched[ch] = (sid, spool, remaining)
         needs = {ch: self._need_now(ch) or 0. for ch in track}
@@ -20322,6 +20348,14 @@ class PushNotifications:
             await self._short_alert(filename, issues)
         await self._low_alert(lows)
 
+    def _spool_on(self, ch: int, sid: int) -> None:
+        """This spool feeds the slicer filaments that are on toolhead
+        `ch` now (_need_now counts what it loses)."""
+        emap = self._job_map or []
+        for tool in self._job_weights:
+            if (emap[tool] if tool < len(emap) else tool) == ch:
+                self._tool_spools.setdefault(tool, set()).add(sid)
+
     async def _late_spools(self, filename: str,
                            track: Dict[int, Dict[str, Any]],
                            missing: Set[int], need: Dict[int, float],
@@ -20343,9 +20377,7 @@ class PushNotifications:
             remaining = self._remaining(spool)
             if remaining is None or ch in track:
                 continue
-            for tool, c in enumerate(self._job_map or []):
-                if c == ch and tool in self._job_weights:
-                    self._tool_spools.setdefault(tool, set()).add(sid)
+            self._spool_on(ch, sid)
             # What this toolhead used until now isn't known: at most all
             # that was printed, so never a false "not enough"
             self._spool_before[sid] = printed

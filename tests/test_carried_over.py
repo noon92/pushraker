@@ -113,6 +113,84 @@ async def test_same_file_queued():
     await close(c)
 
 
+def one_filament(grams, spool, left):
+    tp.META["filament_weight"] = [grams]
+    tp.STATE["print_task_config"] = {
+        "extruder_map_table": [0], "filament_spool_id": [spool],
+        "extruders_used": [True], "auto_replenish_filament": False,
+        "replenish_ignore_color": False, "filament_exist": [True],
+        "filament_vendor": ["X"], "filament_type": ["PLA"],
+        "filament_sub_type": [""], "filament_color_rgba": ["FF0000FF"]}
+    weigh(spool, left)
+
+
+def weigh(spool, left):
+    tp.SPOOLS[spool] = {
+        "id": spool, "remaining_weight": left, "initial_weight": 1000,
+        "filament": {"name": "PLA", "vendor": {"name": "X"},
+                     "color_hex": "FF0000", "weight": 1000}}
+
+
+SPOOLMAN = dict(spoolman_url="http://spoolman:7912",
+                filament_low_percent="0", filament_low_grams="0")
+
+
+async def test_spool_replaced():
+    print("Another spool on the toolhead during the print")
+    tp.reset_world()
+    server, c, log = printer(["filament_short"], **SPOOLMAN)
+    one_filament(600., 10, 1000.)
+    await tp.start_job(server)
+    await quiet(log, .3)
+    c._filament_job += 1        # (its own looks: made by hand here)
+    track = {0: dict(sid=10, reported=0)}
+
+    async def look(at, spool, left):
+        for w in (tp.STATE, c._status):
+            w["virtual_sdcard"]["file_position"] = at
+            w["print_task_config"]["filament_spool_id"] = [spool]
+        weigh(spool, left)
+        await c._poll_spools("Benchy.gcode", track)
+        return c._need_now(0)
+    await look(4000, 10, 820.)
+    weigh(10, 800.)         # (its last grams, after the last look)
+    need = await look(4333, 11, 700.)
+    check("the first spool counted to its end", need == 400., need)
+    need = await look(9333, 11, 400.)
+    check("what the new one gives counts too", need == 100., need)
+    got = await quiet(log)
+    check("no false alarm", not got, got)
+    await look(9333, 12, 50.)
+    got = await quiet(log)
+    check("a third one that is too short is told",
+          got == ["🧵 U1 not enough filament"], got)
+    await close(c)
+
+
+async def test_first_look_fails():
+    print("The first look at the spools fails")
+    tp.reset_world()
+    server, c, log = printer(["filament_short"], **SPOOLMAN)
+    one_filament(600., 10, 100.)
+    real, n = c._issue, []
+
+    async def once(*a, **k):
+        n.append(1)
+        if len(n) <= 2:     # (found printing, then started)
+            raise ValueError("odd answer")
+        return await real(*a, **k)
+    c._issue = once
+    was, pn.FILAMENT_POLL = pn.FILAMENT_POLL, .3
+    try:
+        await tp.start_job(server)
+        await tp.came(lambda: log, 5.)
+        check("the next look tells it",
+              await quiet(log) == ["🧵 U1 not enough filament"], n)
+    finally:
+        pn.FILAMENT_POLL = was
+        await close(c)
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):
