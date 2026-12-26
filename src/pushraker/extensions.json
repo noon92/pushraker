@@ -9,11 +9,11 @@
     "__init__.py": "b0ac1d3c9cb41020076ec17e2534b39f73c090ee4d3e3ef50066b6aeab46cbec",
     "aes.py": "5b8d8b0c0eb4312e66e55bf61928e7b6faa13c376c5d3fec10e35b1994c04672",
     "camera.py": "29e6dbbf43a9af3a2350cadb436925c041d4c81f7667e7f75fc3ed62e633956c",
-    "client.py": "66287452dbae46f42726a1e809f56c15fafcaf60a126efb7bdd5e14f1690354a",
+    "client.py": "0d33b4945d513a8e4f7fbf48d231868d3118e3ad6e8af8fc1bab410b1d291362",
     "diagnostics.py": "37947f0311f75a67d020971474acfc5f3bb65b4fadbe797ac426a17e04d04825",
     "harness.json": "8e205021523e3713bd7fa6c1fde063e1d9bce7237ce4ba589d2db4ac65384b23",
     "moonraker.py": "35a9eee26cb0326ef34831b6daefa568ee1358f79f638ec38c329c96e9308384",
-    "printer.py": "7f9cbe8ff58a03b9c5a5fd691d67589efd4c6ba695f7f3fd9973d2efa86d5346",
+    "printer.py": "128eba8b019d3b9dfe908429dcb9874adf90dbae31223dd5ed0d51958a6f099b",
     "protocol.py": "4dbb7f8742ed1d12eb9ce940fe8dc855d40a2cbc9e5bf649a546564b860f9e8c",
     "words.py": "b1fad2a7402abe9692c8c74da6d9141f1de75d328c2824fdf3b5b45c7ad4a23f"
    },
@@ -21,7 +21,7 @@
    "kind": "harness",
    "name": "Anycubic",
    "rows": [],
-   "size": 120269,
+   "size": 120788,
    "standalone_requires": [
     {
      "import": "paho",
@@ -119,13 +119,13 @@
    "files": {
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "5db762ebff839cee7557068dc5fd9e4cb7b493f32fc5ac0c4f08c288212998b6",
-    "client.py": "bec5fff68dc6a69935d74a1bf4747b2fde26ddd26194e412f2a5219defab3830",
+    "client.py": "587c23d7b21951d2cfcc194e9366a8780b6d62321669c1621d236e599735e8f8",
     "diagnostics.py": "0b65173e3704a91ed06300f4f91be9c898a3f7ccd3466e11cdd1ebea1b2e2b5a",
     "harness.json": "d90164cd22602deb97f8fccd064866c059cafc97413b8a613808bbf01bfd648f",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "locales/tlh.po": "aa8ee3b46a3fe4c5f1f5698efdd9289096c02be3ccd55a2626819ac1a0881c19",
     "moonraker.py": "b1bc10aea259f84707fc5fb8dfc018002e815b44b36854cbb5651593927a11f0",
-    "printer.py": "34352f63f0719bfee399ecfa25a391ac186ef9fb083b966cfdd3bd5688942f0e",
+    "printer.py": "1e47f76972f403059d06230fe2d5ffa21971c2a879f569a276a86e9a4957ae9e",
     "protocol.py": "f82f714f4dd984bf5f644e1cc26e27ff65be6e1cd5d9c6130c7fa9a18fa5ae03",
     "spools.py": "d8c29abb9fa66835af31275978b1695197b97ae52ed34512786a0e81448b11ac",
     "words.py": "5e8a4f4c7d196124192230de578aa8abfda84d611ee13af9f108eee42488b9e6"
@@ -134,7 +134,7 @@
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 309605,
+   "size": 309866,
    "standalone_requires": [
     {
      "import": "paho",
@@ -405,16 +405,16 @@
    "connector": "elegoo",
    "description": "Elegoo's Centauri printers, over their own local network API: the connector the Elegoo Centauri harnesses run on.",
    "files": {
-    "NOTICE.md": "4e7867f1a7ae6409153ba3cb7950e2e8779a98b34fd712fba527be850f612242",
+    "NOTICE.md": "4b4bf72d7e2fbcb1f4b793a093a06e0bc0dea141dd384f2cc8f82e9a04bfa4dc",
     "__init__.py": "4e1d4a6863f1e50e57a02d9045a25ac634b716c011af9ff244f716bcc77a39f4",
-    "base.py": "3b2798b82e00c58490cbc4c2111372a4f3a923b67f7daede98a8b6a2867827dc",
+    "base.py": "72b5eee28a08e12cc652677a0a2b0bccedd09cc97eaf8dcb3421b11da350d995",
     "camera.py": "dbe0ea015e70f8b0376b828152b5b023e484fb95bd9fb96d2ba1670850d86cfc",
     "cc2.py": "2fa34a14d80024e65ec904909a862efd13faf5a04186bc08f6f9cf9f1b2e2e1d",
     "codes.py": "39d94dd8e91970fbdb675f3776b8227a3255afaefee4b0132679553ed8639398",
     "diagnostics.py": "98672a00c92f498e4169311ea2d869a746ea29b7d902bce49aa237953ff6e95a",
-    "harness.json": "2da7ce54262f1b621b801aae99b60a8b76086c391f62d0cc5ef4d1b5e1420d20",
+    "harness.json": "88ffbff801cb38c91e4c77428baabee92633a3cedf6c8cd418dfc6a0b7a77620",
     "moonraker.py": "0cfb49e49eccc0a0037831ace9cda6dca918a73997f9b708598aa59abcf7cc79",
-    "printer.py": "293bc7cbdcad3bd0334435f56af8389d5940eff4716c65c4043c12892149545a",
+    "printer.py": "5103f525c34a81153715fea6f3594679efcf0926d6b8422315d650898f8b7c59",
     "sdcp.py": "fcacd3c62163ff81f88443fc64dc48225bda8e186a03e86ab28d1165e07741d5",
     "words.py": "536585aac19a1a461b7ce5dd083ae5f0a603e709c71b50af3ccb2397f66d0344"
    },
@@ -422,14 +422,14 @@
    "kind": "harness",
    "name": "Elegoo",
    "rows": [],
-   "size": 155487,
+   "size": 155775,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.1.7"
+   "version": "1.1.8"
   },
   {
    "connector": "elegoo",
@@ -612,9 +612,9 @@
    "files": {
     "NOTICE.md": "ac3ce572aa3f434134c6c201d92de817ee2b4b1b3819b1b51f4175245f324cba",
     "__init__.py": "d0c7073e9b20d8d92e30f64a4217fb3cd92e6e50d121aa4bc424d993168c14d0",
-    "base.py": "61ede3e255355a05e9b6dd779d6dc85db97eb8bd24bebb996abdaa8cdaa832b5",
+    "base.py": "8890148ac2024285a00017b7ca26efe5779273e9b5d44082d1b72c1464c87aa6",
     "diagnostics.py": "7b8ba32d095c35f5d24bdad2d2bd64ec5634fb38aa55128c4595bb3735306364",
-    "harness.json": "62361106c6b4af35bf8c04c906866edb87c7b7c692682d111eb0b42dce913fb3",
+    "harness.json": "cea1ec1fa417b9977f8354a0c0802bdd8611422d07416ab488191dbc5b403ba9",
     "lines.py": "34e61c0e9f1b3bb564130ecb560e196061704091d640fcacd8a297e6d10eaf16",
     "locales/tlh.po": "70822c386b5f7c75aaab0ba0f6cc51cd3915c4bdba44a527aec334cdfee21f17",
     "moonraker.py": "912940248b9d0b7bdfe5c35c6ce16da598013e4d92257c848e9e428d8aa802ea",
@@ -626,13 +626,13 @@
    "kind": "harness",
    "name": "Marlin",
    "rows": [],
-   "size": 124017,
+   "size": 124032,
    "translations": {
     "tlh": {
      "marlin.manifest.description": "Marlin lo'bogh chenmoHwI'mey, OctoPrint lo'taHvIS: rarwI', Marlin harnessmey lo'bogh."
     }
    },
-   "version": "1.0.4"
+   "version": "1.0.5"
   },
   {
    "connector": "marlin",
@@ -705,11 +705,11 @@
    "files": {
     "NOTICE.md": "5a692580bd44ecfa1af36a7b06d33ee6784941a578068ad127b720b6ba98a172",
     "__init__.py": "1eacd6efc3f24053a959f3d104f0c2930d3b00fcf64ec0eb4ba86156bce9bed9",
-    "client.py": "56eed5b076672e5f07162acf1cfc9616b08ae5e195173c181a8c5de054f1002f",
+    "client.py": "f8409ec006e4e8eca7fbc234d4a3f63f20c5118b021be0d93c06cf4eb4120f66",
     "diagnostics.py": "27cecc56da8de5d8f00e7c0f330f2763547bb4bb186c8b8b2ef29107db7ef967",
-    "harness.json": "c9734817bb13db4da1a79abd0afb20cfad4f17b58784419113d489215f100079",
+    "harness.json": "c1f10d804b42577c76432a0126ad3f6dc3e470e1c56c6d460a05b477e1445a75",
     "moonraker.py": "0fc59a5860fd071a5bc5390accd287b4ffdcf30b1cf123721cce97c868adc296",
-    "printer.py": "00c358b6494e5dae9488fe38aadec5751a3c70c07f563a7e0fc5e1116a08e062",
+    "printer.py": "fc97fb958f8dab8c39d5a333d1bf1c847a2bdd19b171557249993b6fc684aaee",
     "protocol.py": "8fcfd89a118010bcf3c68843fae65de248af2e5a8d720ca4f80e49c57f6a7816",
     "words.py": "fc7b4e2ab657e36f37dee66346986ac146f3d3139eadc3efd8d4b15d8d44efbe"
    },
@@ -717,8 +717,8 @@
    "kind": "harness",
    "name": "Prusa",
    "rows": [],
-   "size": 62770,
-   "version": "1.0.2"
+   "size": 63148,
+   "version": "1.0.3"
   },
   {
    "connector": "prusa",
