@@ -437,27 +437,38 @@ def own_addresses(page_host: str, own: str) -> List[str]:
 
 async def connect(args: Dict[str, Any]) -> Dict[str, Any]:
     """Connect (and Reconnect): what is typed tried at once, and kept when
-    it works. {"ok", "text"}: said beside the button."""
+    it works. {"ok", "text"}: said beside the button; fields: what is wrong
+    with one of the boxes, by its option."""
     reg, mod = extensions.REGISTRY, plugin()
     if mod is None:
         return {"ok": False, "text": i18n.t("srv.obico.off")}
     same = bool(args.get("same")) and LINK.own is not None
     page_host = str(args.get("page_host") or "")[:253].strip("[]")
+    fields: Dict[str, str] = {}
+    token, tries = "", []
     try:
         token = mod.clean_token(args.get("token"))
+    except mod.Trouble as e:
+        fields["token"] = str(e)
+    try:
         if same:
             assert LINK.own is not None
             tries = await lowprio.run(own_addresses, page_host, LINK.own())
         else:
             tries = [mod.origin(args.get("server"))]
     except mod.Trouble as e:
-        return {"ok": False, "text": str(e)}
+        fields["server"] = str(e)
+    # (as the boxes stand: the server first)
+    if fields:
+        return {"ok": False, "fields": fields,
+                "text": fields.get("server") or fields["token"]}
     if not token:
         # The one that is stored: only for the server it was entered for
         token = await lowprio.run(reg.secret, ID, "token")
         tries = [t for t in tries if t == LINK.server]
         if not token or not tries:
-            return {"ok": False, "text": i18n.t("srv.obico.type_token")}
+            text = i18n.t("srv.obico.type_token")
+            return {"ok": False, "text": text, "fields": {"token": text}}
     first: Any = None
     for server in tries:
         try:

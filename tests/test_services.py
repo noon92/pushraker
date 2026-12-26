@@ -612,12 +612,42 @@ def t_private():
     check("no token, number, account or channel in them", not left, left)
 
 
+def t_problems():
+    """All that is wrong with a destination, not only the first."""
+    print("Every problem of a destination")
+    cases = {
+        "mqtt": ({}, ["service_server"]),
+        "matrix": ({}, ["service_server", "secret"]),
+        "signal": ({}, ["service_server", "service_user"]),
+        "gotify": ({}, ["gotify_server", "secret"]),
+        "pushover": ({"pushover_device": "a b"},
+                     ["pushover_user", "secret", "pushover_device"]),
+        "ntfy": ({"auth": "basic"}, ["server", "username", "secret"]),
+        "email": ({"email_port": 0, "email_username": "me"},
+                  ["email_port", "email_host", "email_password",
+                   "email_from"])}
+    for kind, (more, want) in cases.items():
+        d = dict(st.new_destination(kind, "d1"), **more)
+        got = st.validate({}, dict(st.defaults(), destinations=[d]),
+                          None)["destinations"][0]
+        # (its notifications go there as they are: the printer's topic or
+        # recipients and the System notifications' are missing as well)
+        chan = st.CHANNEL_FIELD.get(kind)
+        want += [chan, "system_channels"] \
+            if kind in st.CHANNEL_REQUIRED else []
+        fields = [p["field"] for p in got.get("problems") or []]
+        check(f"{kind}: all of them", fields == want, got.get("problems"))
+        check("...the first as before", got["problem_field"] == want[0]
+              and got["problem"] == got["problems"][0]["message"], got)
+
+
 def main():
     t_send()
     t_failures()
     t_other()
     t_component()
     t_settings()
+    t_problems()
     t_private()
     SRV.shutdown()
     print(f"\n{_passes} ok, {_failures} failed (Apprise "

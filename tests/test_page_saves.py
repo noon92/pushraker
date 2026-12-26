@@ -25,6 +25,7 @@ from test_settings_page import check  # noqa: E402
 
 PIXEL = ("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAA"
          "AIBRAA7")
+MR_SAID = "#mr-modal .nt-live-msg"
 CONFIG = """at => fetch(at + '/server/pushraker/config')
     .then(r => r.json()).then(d => d.result)"""
 
@@ -173,10 +174,10 @@ def test_hours(b, url, errors):
     window("Grease", "300")
     pg.click("#mr-add")
     window("Belts", "500", "1.5")
-    check("1.5: outlined, and said", pg.is_visible("#mr-err")
-          and "nt-bad" in pg.get_attribute("#mr-used", "class")
-          and "from 0 to" in pg.inner_text("#mr-err"),
-          pg.inner_text("#mr-err"))
+    check("1.5: outlined, and said", pg.is_visible(MR_SAID)
+          and "nt-live-bad" in pg.get_attribute("#mr-used", "class")
+          and "from 0 to" in pg.inner_text(MR_SAID),
+          pg.inner_text(MR_SAID))
     window(used="120")
     check("the list shows them", counts() == ["0 of 300", "120 of 500"],
           counts())
@@ -242,9 +243,9 @@ def test_jobs(b, url, errors):
     pg.fill("#mr-every", "300")
     pg.click("#mr-ok")
     check("nothing chosen: outlined, said, and the drop-down has the focus",
-          "nt-bad" in pg.get_attribute("#mr-job", "class")
-          and pg.inner_text("#mr-err") == "Choose a job"
-          and focus() == "mr-job", pg.inner_text("#mr-err"))
+          "nt-live-bad" in pg.get_attribute("#mr-job", "class")
+          and pg.inner_text(MR_SAID) == "Choose a job"
+          and focus() == "mr-job", pg.inner_text(MR_SAID))
     pg.select_option("#mr-job", label="Tighten the belts")
     check("no hours suggested", pg.input_value("#mr-every") == "300"
           and pg.input_value("#mr-used") == "")
@@ -275,7 +276,7 @@ def test_jobs(b, url, errors):
     pg.fill("#mr-every", "50")
     pg.fill("#mr-name", "  ")
     pg.click("#mr-ok")
-    check("an empty text box: said", pg.inner_text("#mr-err")
+    check("an empty text box: said", pg.inner_text(MR_SAID)
           == "Enter a job" and focus() == "mr-name")
     pg.fill("#mr-name", "Feed the cat")
     pg.click("#mr-ok")
@@ -339,7 +340,8 @@ def test_minutes(b, url, errors):
         pg.wait_for_timeout(1200)
         said.append(("pr-bad" in (pg.get_attribute("#pr-rmin", "class")
                                   or ""),
-                     "1 to 1440" in pg.inner_text("#pr-data-err")))
+                     pg.locator("#pr-repeat-line + .nt-live-msg",
+                                has_text="1 to 1440").count() == 1))
     check("0, 2880 and nothing: outlined and said; 30: not",
           said == [(True, True)] * 3 + [(False, False)], said)
     pg.fill("#pr-rmin", "0")

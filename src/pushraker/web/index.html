@@ -166,8 +166,7 @@
     #co-currency { width: 100px; }
     .co-row { display: grid; grid-template-columns: minmax(0, 1fr) 100px 26px; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 13px; }
     .co-row .nt-x { margin: 0; }
-    .co-power { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; align-items: end; }
-    .nt-mutecodes .nt-warn { margin-top: 4px; }
+    .co-power { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; align-items: start; }
     .hi-code { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 16px 8px; font-size: 13px; }
     .hi-code code { background: var(--item); padding: 3px 8px; border-radius: 4px; font-size: 13px; user-select: all; }
     .hi-code .btn { min-height: 0; padding: 4px 10px; font-size: 12px; }
@@ -418,7 +417,7 @@
     .bk-mrow .bk-red:empty { display: none; }
     .bk-code label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
     .bk-code input { width: 12ch; }
-    .bk-code label + label { margin-top: 6px; }
+    .bk-code label ~ label { margin-top: 6px; }
     .bk-code small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
     .bk-mrow small { display: block; color: var(--muted); font-size: 12px; }
     .bk-mrow .bk-red { grid-column: 1 / -1; margin: 0; font-size: 13px; }
@@ -857,8 +856,12 @@
     tr.nt-topic-bad, tr.nt-bad { outline: 2px solid var(--error); outline-offset: -2px; }
     input.nt-bad, select.nt-bad, input.nt-live-bad, select.nt-live-bad,
     input.nt-bad:focus, select.nt-bad:focus, input.nt-live-bad:focus, select.nt-live-bad:focus { outline: 2px solid var(--error); border-color: var(--error); }
-    .nt-live-msg { color: var(--error); font-size: 12px; margin-inline-start: 8px; }
-    .nt-field > .nt-live-msg { display: block; margin: 4px 0 0; }
+    .nt-live-msg { display: block; color: var(--error); font-size: 12px; line-height: 1.4; margin: 4px 0 0; overflow-wrap: anywhere; }
+    .nt-sub .nt-live-msg { display: inline; margin: 0; margin-inline-start: 8px; }
+    /* (in the notification editor each box has its own room under it) */
+    #pr-data .nt-live-msg { margin: -6px 0 10px; }
+    #pr-cname-wrap + .nt-live-msg, #pr-cm-host + .nt-live-msg { margin-top: 4px; }
+    .co-row > .nt-live-msg { grid-column: 1 / -1; margin: -4px 0 0; }
     #nt-stored-error { border-color: var(--error); }
     /* (its name, however long, then Guide right of it) */
     .pr-data h3 { display: flex; align-items: baseline; font-size: 18px; margin-bottom: 10px; }
@@ -1463,7 +1466,6 @@
         <div class="nt-field nt-mutecodes" id="nt-mute-codes-field" style="display:none">
             <label for="nt-mute-codes">[[t:gen.mute_codes]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.mute_codes.tip]]" aria-label="[[t:gen.mute_codes.about]]">?</button></label>
             <input class="nt-input" id="nt-mute-codes" autocomplete="off" spellcheck="false" autocapitalize="characters">
-            <div class="nt-warn nt-red" id="nt-mute-codes-warn"></div>
         </div>
         <div class="nt-section" id="mr-sec">[[t:gen.maint]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.maint.tip]]" aria-label="[[t:gen.maint.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#maintenance-reminders" target="_blank" rel="noopener">[[t:gen.maint.guide]]</a></div>
         <div class="mr-list" id="mr-list"></div>
@@ -1650,7 +1652,6 @@
                 <input class="nt-input" id="nt-sv-mention" autocomplete="off" spellcheck="false">
             </div>
         </div>
-        <div class="nt-public" id="nt-sv-problem" role="alert" hidden></div>
         <div class="nt-grid" id="nt-ntfy">
             <div class="nt-field" id="nt-server-field">
                 <label for="nt-server">[[t:dest.ntfy.server]] <button type="button" class="nt-i pr-info" data-from="tip-server" aria-label="[[t:gen.js1.about]]">?</button></label>
@@ -1854,7 +1855,6 @@
             <span class="hi-size" id="hk-size"></span>
             <button type="button" class="btn btn-secondary" id="hk-clear">[[t:own.history.clear]]</button>
         </div>
-        <div class="nt-public" id="hk-err" style="display:none"></div>
         <div class="nt-public" id="hk-warn" style="display:none"></div>
         <div class="hi-off" id="hi-off" style="display:none">[[t:own.history.off]]</div>
         <div id="nt-pnotes">
@@ -1991,7 +1991,6 @@
         <div class="mr-f"><label for="mr-job" id="mr-job-lbl">[[t:gen.maint.name]]</label><select class="nt-input" id="mr-job"></select><div class="mr-own" id="mr-own" hidden><input class="nt-input" id="mr-name" autocomplete="off"><button type="button" id="mr-to-list" aria-label="[[t:gen.maint.to_list]]"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></button></div></div>
         <div class="mr-f"><label for="mr-every">[[t:gen.maint.every]]</label><div class="mr-num"><input class="nt-input" id="mr-every" type="number" min="1" inputmode="numeric"><span>[[t:gen.maint.unit.hours]]</span></div></div>
         <div class="mr-f"><label for="mr-used">[[t:gen.maint.used]]</label><div class="mr-num"><input class="nt-input" id="mr-used" type="number" min="0" inputmode="numeric"><span>[[t:gen.maint.unit.hours]]</span></div></div>
-        <div class="mr-msg" id="mr-err" hidden></div>
         <div class="pr-buttons">
             <button type="button" class="btn btn-save" id="mr-ok"></button>
             <button type="button" class="btn btn-secondary" id="mr-cancel">[[t:gen.maint.cancel]]</button>
@@ -2066,14 +2065,13 @@
                     <textarea class="nt-input" id="pr-when" aria-labelledby="pr-when-lbl" rows="2" spellcheck="false" autocomplete="off"></textarea>
                     <div id="pr-cm-when"></div>
                     <div class="pr-now" id="pr-now"></div>
-                    <div class="pr-repeat"><span id="pr-repeat-lbl">[[t:edit.repeat]]</span><select id="pr-repeat" aria-labelledby="pr-repeat-lbl"><option value="change">[[t:edit.repeat.change]]</option><option value="job">[[t:edit.repeat.job]]</option><option value="job_pause">[[t:edit.repeat.job_pause]]</option><option value="minutes">[[t:edit.repeat.minutes]]</option></select><span id="pr-rmin-wrap"># = <input type="number" id="pr-rmin" aria-labelledby="pr-repeat-lbl pr-repeat" min="1" max="1440" inputmode="numeric"></span></div>
+                    <div class="pr-repeat" id="pr-repeat-line"><span id="pr-repeat-lbl">[[t:edit.repeat]]</span><select id="pr-repeat" aria-labelledby="pr-repeat-lbl"><option value="change">[[t:edit.repeat.change]]</option><option value="job">[[t:edit.repeat.job]]</option><option value="job_pause">[[t:edit.repeat.job_pause]]</option><option value="minutes">[[t:edit.repeat.minutes]]</option></select><span id="pr-rmin-wrap"># = <input type="number" id="pr-rmin" aria-labelledby="pr-repeat-lbl pr-repeat" min="1" max="1440" inputmode="numeric"></span></div>
                 </div>
                 <div class="pr-lbl" id="pr-title-lbl">[[t:edit.title]]</div>
                 <textarea class="nt-input pr-code" id="pr-t-title" aria-labelledby="pr-title-lbl" rows="1" spellcheck="false" autocomplete="off"></textarea>
                 <div class="pr-lblrow"><div class="pr-lbl" id="pr-contents-lbl">[[t:edit.contents]]</div><span class="pr-lbltools"><button type="button" class="pr-link pr-objbtn" id="pr-obj-open">[[t:edit.objects.open]]</button><span id="pr-cm-tool"><span class="pr-rec" id="pr-cm-rec">[[t:edit.cm.recommended]] </span><button type="button" class="pr-link" id="pr-cm-link">[[t:edit.cm.install]]</button></span></span></div>
                 <textarea class="nt-input" id="pr-data-text" aria-labelledby="pr-contents-lbl" spellcheck="false" autocomplete="off"></textarea>
                 <div id="pr-cm-host"></div>
-                <div class="pr-data-err" id="pr-data-err" style="display:none"></div>
             </div>
             <div class="pr-prevwrap">
                 <div class="pr-lblrow"><div class="pr-lbl" id="wi-lbl">[[t:edit.preview]]</div><span class="pr-lbltools"><button type="button" class="pr-link" id="wi-open">[[t:edit.conditions]]</button></span></div>
@@ -2251,6 +2249,77 @@
 
 <!--onboard-->
 <script>
+// What is missing or wrong in a form, the one way every form says it
+// (docs/design.md): the field outlined in red and its own short text right
+// under it, all of them at once; the first in view, with the focus. A field
+// put right loses both at once, the others keep theirs. One copy, as
+// Onboard's.
+window.Fields = (function () {
+    // What a text goes under: the field's whole line, with its buttons
+    const LINE = '.nt-secret, .nt-inline, .hm-ipline, .mr-num, .mr-own, .dt-opt, .nt-hook-add, .px-add-row, .bk-code > label';
+    // Those with several fields in a row: at the end of the row
+    const ROW = '.bu-row, .co-row';
+    const RED = '.nt-live-bad, .nt-bad, .pr-bad';
+    const said = new WeakMap();     // the field: its text's element
+    const marked = new Map();       // the field: {text, was, still}
+    let ids = 0;
+    // text: '' takes it away. at: what it goes under, where that isn't the
+    // field's own line. html: the text is HTML
+    function say(field, text, at, html) {
+        let m = said.get(field);
+        if (!text) { if (m) { m.remove(); said.delete(field); field.removeAttribute('aria-describedby'); } return; }
+        if (!m) {
+            m = document.createElement('span');
+            m.className = 'nt-live-msg';
+            m.id = 'fld-' + ++ids;
+            said.set(field, m);
+            field.setAttribute('aria-describedby', m.id);
+        }
+        if (!m.isConnected) {
+            const row = !at && field.closest(ROW);
+            if (row) row.append(m);
+            else {
+                let after = at || field.closest(LINE) || field;
+                while (after.nextElementSibling && after.nextElementSibling.classList.contains('nt-live-msg')) after = after.nextElementSibling;
+                after.after(m);
+            }
+        }
+        if (html) m.innerHTML = text; else m.textContent = text;
+    }
+    const show = (field, text, at) => { field.classList.toggle('nt-live-bad', !!text); say(field, text, at); };
+    // Wrong until it is changed (still(): whether it is wrong yet, where
+    // that depends on more than its own value). set: a field whose own check
+    // runs as it is typed in
+    function mark(field, text, o = {}) {
+        if (!field) return;
+        marked.delete(field);
+        show(field, text, o.at);
+        if (text && !o.set) marked.set(field, { text, was: field.value, still: o.still, at: o.at });
+    }
+    function look() {
+        for (const [f, m] of marked) {
+            if (!f.isConnected) { marked.delete(f); continue; }
+            const bad = m.still ? m.still() : f.value === m.was;
+            if (bad !== f.classList.contains('nt-live-bad')) show(f, bad ? m.text : '', m.at);
+        }
+    }
+    document.addEventListener('input', () => setTimeout(look, 0));
+    document.addEventListener('change', () => setTimeout(look, 0));
+    // (a button that fills a field in)
+    document.addEventListener('click', () => setTimeout(look, 0));
+    const clear = root => root.querySelectorAll('.nt-live-bad').forEach(f => mark(f, ''));
+    const all = root => [...root.querySelectorAll(RED)].filter(f => !f.matches('tr') && !f.closest('[hidden]'));
+    // The first of them that is seen: in view, with the focus
+    function go(root) {
+        const f = root && all(root).find(x => x.getClientRects().length);
+        if (!f) return false;
+        f.scrollIntoView({ block: 'center' });
+        const box = f.matches('input, select, textarea') ? f : f.querySelector('input, select, textarea, [contenteditable=true]');
+        try { box.focus({ preventScroll: true }); } catch (e) { /* not focusable */ }
+        return true;
+    }
+    return { mark, say, clear, all, go };
+})();
 // Onboarding a printer (docs/design.md): whenever a printer is added
 // (Add printer, Restore before the first printer, Restore's Create new
 // printer, a new install on the printer), the same questions, all asked
@@ -2455,7 +2524,18 @@ window.PluginOptions = function (x, pending, connect) {
         const first = x.status || {};
         status(first.ok ? 'ok' : 'bad', first.text || '');
         draw();
+        // (what is empty: all of it, before anything is asked)
+        const check = said => {
+            Fields.mark(url, said.server || '');
+            Fields.mark(key, said.token || '');
+            return !Fields.go(at);
+        };
+        if (same) same.addEventListener('change', () => Fields.mark(url, ''));
         go.onclick = async () => {
+            const empty = {};
+            if (!url.disabled && !url.value.trim()) empty.server = T('plug.connect.need.server');
+            if (!key.value.trim() && !secret.has) empty.token = T('plug.connect.need.token');
+            if (!check(empty)) { status('', ''); return; }
             go.disabled = true;
             status('', T('plug.connect.busy'));
             let r;
@@ -2472,7 +2552,9 @@ window.PluginOptions = function (x, pending, connect) {
             const c = r.connected || { ok: false, text: '' };
             if (c.ok) { key.value = ''; if (!url.disabled) typed = server.value || ''; sameDraw(); }
             draw();
-            status(c.ok ? 'ok' : 'bad', c.text);
+            // (what is wrong with a box is said under it)
+            check(c.fields || {});
+            status(c.ok ? 'ok' : 'bad', c.fields ? '' : c.text);
         };
         at.append(pairs);
         box.append(at);
@@ -2699,7 +2781,8 @@ window.Restore = {
             el('bk-yes').textContent = left > 0 ? T('backup.in.yes_wait', { seconds: left }) : T('backup.in.yes');
             map.querySelectorAll('[data-code], [data-user]').forEach(inp => {
                 const box = inp.closest('.bk-code');
-                inp.classList.toggle('nt-live-bad', !box.hidden && !(box.hasAttribute('data-muser') ? filled(inp) : need(box)));
+                const bad = !box.hidden && !(box.hasAttribute('data-muser') ? filled(inp) : need(box));
+                Fields.mark(inp, !bad ? '' : inp.value.trim() ? T('backup.in.odd') : T('backup.in.need'), { set: true });
             });
         };
         map.oninput = e => { if (e.target.dataset && ('code' in e.target.dataset || 'user' in e.target.dataset)) show(); };
@@ -3211,8 +3294,7 @@ window.Restore = {
         el('mr-every').value = x ? x.every : '';
         // (never filled in: the count in the list is the printer's)
         el('mr-used').value = '';
-        ['mr-job', 'mr-name', 'mr-every', 'mr-used'].forEach(id => el(id).classList.remove('nt-bad'));
-        mrSay('mr-err', '');
+        Fields.clear(el('mr-modal'));
         el('mr-modal').classList.add('open');
         document.addEventListener('keydown', mrKey);
         mrJobBox().focus();
@@ -3235,14 +3317,11 @@ window.Restore = {
         // empty for what isn't a number too)
         const used = el('mr-used').value.trim() || el('mr-used').validity.badInput ? num('mr-used', 0) : null;
         const usedBad = used !== null && isNaN(used);
-        ['mr-job', 'mr-name'].forEach(id => el(id).classList.toggle('nt-bad', !name));
-        el('mr-every').classList.toggle('nt-bad', isNaN(every));
-        el('mr-used').classList.toggle('nt-bad', usedBad);
-        if (!name || isNaN(every) || usedBad) {
-            mrSay('mr-err', !name ? (mrTyping() ? T('gen.maint.need_name') : T('gen.maint.need_choice')) : T('gen.maint.need_number', { least: isNaN(every) ? 1 : 0, most }));
-            (!name ? mrJobBox() : el(isNaN(every) ? 'mr-every' : 'mr-used')).focus();
-            return;
-        }
+        Fields.clear(el('mr-modal'));
+        if (!name) Fields.mark(mrJobBox(), mrTyping() ? T('gen.maint.need_name') : T('gen.maint.need_choice'));
+        if (isNaN(every)) Fields.mark(el('mr-every'), T('gen.maint.need_number', { least: 1, most }));
+        if (usedBad) Fields.mark(el('mr-used'), T('gen.maint.need_number', { least: 0, most }));
+        if (Fields.go(el('mr-modal'))) return;
         const x = mrEditing;
         const id = () => [...crypto.getRandomValues(new Uint8Array(4))].map(n => n.toString(16).padStart(2, '0')).join('');
         if (!x) reminders.push({ id: id(), name, every, used: used || 0, _new: true });
@@ -3319,8 +3398,9 @@ window.Restore = {
         el('nt-hook-name').addEventListener('input', () => { el('nt-hook-msg').textContent = ''; });
         el('nt-hook-addbtn').onclick = async () => {
             const name = el('nt-hook-name').value.trim();
-            if (!name) { el('nt-hook-msg').textContent = T('dest.js1.hook.unnamed'); return; }
-            if ((hooks || []).some(h => h.name.toLowerCase() === name.toLowerCase())) { el('nt-hook-msg').textContent = T('dest.js1.hook.taken', { name }); return; }
+            const why = !name ? T('dest.js1.hook.unnamed') : (hooks || []).some(h => h.name.toLowerCase() === name.toLowerCase()) ? T('dest.js1.hook.taken', { name }) : '';
+            Fields.mark(el('nt-hook-name'), why);
+            if (why) { el('nt-hook-name').focus(); return; }
             if (await hookCall({ add: name })) el('nt-hook-name').value = '';
         };
         el('nt-hook-name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); el('nt-hook-addbtn').click(); } };
@@ -3628,9 +3708,8 @@ window.Restore = {
         el('nt-mute-codes-field').style.display = eg || state.mute_codes ? '' : 'none';
         el('nt-mute-codes').value = state.mute_codes || '';
         el('nt-mute-codes').placeholder = eg ? T('gen.js1.mute_codes.eg', { code: eg }) : '';
-        el('nt-mute-codes-warn').textContent = '';
+        Fields.mark(el('nt-mute-codes'), '');
     }
-    el('nt-mute-codes').addEventListener('input', () => { el('nt-mute-codes-warn').textContent = ''; });
 
     // ---- Print cost ---------------------------------------------------------
     // The prices are one setting ("PLA=20, PETG=24.5, other=30": cost.py),
@@ -4874,7 +4953,7 @@ window.Restore = {
     }
     el('px-add').onclick = async () => {
         const url = el('px-url').value.trim();
-        if (!/^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/?$/.test(url)) { pxMsg(T('plug.js1.third.address'), true); return; }
+        if (!/^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/?$/.test(url)) { pxMsg(''); Fields.mark(el('px-url'), T('plug.js1.third.address')); el('px-url').focus(); return; }
         pxMsg('');
         el('px-url').value = '';
         queue({ kind: 'plugin', action: 'repo', id: url, name: url });
@@ -5553,18 +5632,16 @@ window.Restore = {
     let touched = new Set();
     const FIELDS = ['name', 'when', 'title', 'contents', 'topic', 'repeat_minutes'];
     function showErrors(r) {
-        const err = el('pr-data-err');
         const msgs = [], bad = new Set();
         const msgField = [];
         const add = (f, m, first) => { if (first) { msgs.unshift(m); msgField.unshift(f); } else { msgs.push(m); msgField.push(f); } bad.add(f); };
-        if (r && r.placeholders && r.placeholders.length) {
-            add(editing && editing.title.includes(r.placeholders[0]) ? 'title' : 'contents',
-                slots(TH('edit.js1.err.number'), { value: `<code>${esc(r.placeholders[0])}</code>` }));
-        }
-        if (r && r.error) {
-            const f = r.error.field === 'title' ? 'title' : r.error.field === 'when' ? 'when' : 'contents';
-            add(f, slots(f === 'title' ? TH('edit.js1.err.title') : f === 'when' ? TH('edit.js1.err.when') : TH('edit.js1.err.contents'), { error: esc(r.error.message) }));
-        }
+        // (as they stand: the condition, the title, the contents)
+        if (r && editing) ['when', 'title', 'contents'].forEach(f => {
+            const number = (r.placeholders || []).find(x => String(editing[f] || '').includes(x));
+            if (number) add(f, slots(TH('edit.js1.err.number'), { value: `<code>${esc(number)}</code>` }));
+            const wrong = (r.errors || [r.error]).find(x => x && x.field === f);
+            if (wrong) add(f, slots(f === 'title' ? TH('edit.js1.err.title') : f === 'when' ? TH('edit.js1.err.when') : TH('edit.js1.err.contents'), { error: esc(wrong.message) }));
+        });
         if (editing && editing.topic && !/^[A-Za-z0-9_-]{1,64}$/.test(editing.topic)) add('topic', TH('edit.js1.err.topic'));
         else if (editing && editing.topic && onTypes().has('telegram') && !onTypes().has('ntfy') && !/^\d+$/.test(editing.topic)) add('topic', TH('edit.js1.err.topic_id'));
         if (editing && isCustom(editing.key)) {
@@ -5587,13 +5664,25 @@ window.Restore = {
         previewMsgs = msgs;
         // Shown: a field with something in it, or typed in, or after Save
         const shownField = f => touched.has(f) || !!(editing && String(editing[f] || '').trim());
-        const visible = msgs.filter((m, i) => shownField(msgField[i]));
-        FIELDS.forEach(f => fieldBox(f).classList.toggle('pr-bad', bad.has(f) && shownField(f)));
-        err.innerHTML = visible.join('<br>');
-        err.style.display = visible.length ? '' : 'none';
+        FIELDS.forEach(f => {
+            const show = bad.has(f) && shownField(f);
+            fieldBox(f).classList.toggle('pr-bad', show);
+            // Under the box, whichever editor it is
+            const [box, at] = { name: ['pr-cname', 'pr-cname-wrap'], when: ['pr-when', 'pr-cm-when'], title: ['pr-t-title'], contents: ['pr-data-text', 'pr-cm-host'],
+                topic: ['pr-topic'], repeat_minutes: ['pr-rmin', 'pr-repeat-line'] }[f];
+            Fields.say(el(box), show ? msgs.filter((m, i) => msgField[i] === f).join('<br>') : '', at && el(at), true);
+        });
+    }
+    // Save or Test pressed: all of them shown, the first in view
+    let previewLast = null;         // (the last answer, and what it was about)
+    function showAllErrors() {
+        FIELDS.forEach(f => touched.add(f));
+        showErrors(previewLast && previewLast.of === previewText() ? previewLast.r : null);
+        Fields.go(el('pr-data'));
     }
     // What a preview is of, and the last one whose mistakes were read
-    const previewKey = () => JSON.stringify([wiPlain ? 0 : wiSet, editing.key, editing.name, editing.title, editing.contents, editing.when, editing.topic, editing.repeat, editing.repeat_minutes]);
+    const previewText = () => JSON.stringify([editing.key, editing.name, editing.title, editing.contents, editing.when, editing.topic, editing.repeat, editing.repeat_minutes]);
+    const previewKey = () => JSON.stringify([wiPlain ? 0 : wiSet, previewText()]);
     let previewOf = '';
     // (the editor stays under its placeholder until the first one is drawn)
     let previewDrawn = null;
@@ -5641,6 +5730,7 @@ window.Restore = {
         }
         if (seq !== previewSeq || !editing) return null;
         previewOf = of;
+        previewLast = { r, of: previewText() };
         showErrors(r);
         nbSet = r.buttons || [];
         nbChips();
@@ -5817,7 +5907,7 @@ window.Restore = {
             await preview();
             if (editing !== ed) return;
             if (previewError) {
-                FIELDS.forEach(f => touched.add(f));
+                showAllErrors();
                 testSaid(' ', false);
                 el('pr-said').innerHTML = previewMsgs.join('<br>');
                 return;
@@ -6102,6 +6192,7 @@ window.Restore = {
         el('pr-data-delete').style.display = custom ? '' : 'none';
         filling = true;
         touched = new Set();
+        previewLast = null;
         setPlaceholders(custom);
         el('pr-block-pop').style.display = 'none';
         // Name: a custom notification's to choose; a built-in one's fixed
@@ -6240,8 +6331,7 @@ window.Restore = {
         }
         if (keep && previewError) {
             // Next to Save: why it can't close (the fields are outlined)
-            FIELDS.forEach(f => touched.add(f));
-            preview();
+            showAllErrors();
             const pop = el('pr-block-pop');
             pop.innerHTML = '⚠️ ' + previewMsgs.join('<br>⚠️ ');
             pop.style.borderColor = '';
@@ -6291,8 +6381,7 @@ window.Restore = {
         if (!RX_CUSTOM_NAME.test(editing.name) || customs.some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase())
             || (editing.repeat === 'minutes' && !minutesOk(editing.repeat_minutes))) {
             // (said even when the preview has no answer)
-            showErrors(null);
-            preview();
+            showAllErrors();
             return false;
         }
         if (c._saved && c._saved !== editing.name) {
@@ -6864,13 +6953,12 @@ window.Restore = {
         // (whose it is, for a missing one to be outlined: chanBad)
         inp.dataset.chanDest = d.id;
         inp.dataset.chanOf = pg.sys ? '*system' : (pg.name || '');
-        if (chanBadSet.has(d.id + '|' + inp.dataset.chanOf) || chanSavedBad(pg, d, inp.value)) inp.classList.add('nt-live-bad');
         inp.oninput = () => {
             const v = inp.value.trim();
             if (pg.sys && (!v || (!own && v === shown))) delete pg.chan[d.id];
             else pg.chan[d.id] = v;
             if (pg.live && !pg.sys && !(state.system_channels || {})[d.id]) document.querySelectorAll('input[data-chan-of="*system"]').forEach(i => { if (i.dataset.chanDest === d.id) i.value = v; });
-            inp.classList.remove('nt-live-bad'); chanBadSet.delete(d.id + '|' + inp.dataset.chanOf); markDirty(); renderDestNav();
+            chanBadSet.delete(d.id + '|' + inp.dataset.chanOf); markDirty(); renderDestNav();
         };
         if ((optional || svcOf(d.type).channel_tip) && !placeholder) {
             const w = document.createElement('div');
@@ -6879,6 +6967,7 @@ window.Restore = {
             w.insertAdjacentHTML('beforeend', infoButton(chanTip(d.type)));
             cell.append(w);
         } else cell.append(inp);
+        Fields.mark(inp, chanBadSet.get(d.id + '|' + inp.dataset.chanOf) || chanSavedBad(pg, d, inp.value));
     }
     // Disk almost full: "500 MB" or "5%". The box shows the limit that is
     // used; nothing is stored for this disk's own (2 % of it), which no
@@ -6908,96 +6997,100 @@ window.Restore = {
         gotify_server: 'nt-gt-server', pushover_user: 'nt-po-user', webhook_url: 'nt-wh-url',
         service_server: 'nt-sv-server', service_user: 'nt-sv-user', service_mention: 'nt-sv-mention' });
     const DEST_FIELDS_BAD = ['server', 'email_host', 'email_from', 'email_username', 'email_password', 'email_port', 'gotify_server', 'pushover_user', 'webhook_url', 'service_server', 'service_user', 'service_mention'];
-    // A refused save: the field the server named, outlined until it's
-    // changed (a destination's own: when that destination is the open
-    // one, or once it is opened)
-    let destBadLater = null;
-    function outlineInput(id) {
-        const input = el(id || '');
-        if (!input) return;
-        input.classList.add('nt-live-bad');
-        const clear = () => input.classList.remove('nt-live-bad');
-        input.addEventListener('input', clear, { once: true });
-        input.addEventListener('change', clear, { once: true });
-    }
+    // A refused save: the fields the server named, outlined until they are
+    // changed (a destination's own: once it is opened, loadDest)
+    let destBadLater = [];
+    const PROBLEM_INPUT = { name: 'ds-name', auth: 'nt-auth', username: 'nt-username', telegram_chat: 'nt-tg-chat',
+        discord_mention: 'nt-dc-mention', discord_user: 'nt-dc-user', pushover_device: 'nt-po-device',
+        email_security: 'nt-email-security' };
+    // The box of a destination's setting
+    const destBox = (type, field) => el(field === 'secret' ? secretBox(type) : PROBLEM_INPUT[field] || (DEST_FIELDS_BAD.includes(field) && FIELD_INPUT[field]) || '');
     function outlineProblem(pb, printer) {
-        if (!pb || !pb.field) return;
-        if (pb.dest && pb.field === 'system_channels') { chanBad(pb.dest, '*system'); return; }
-        if (pb.dest && ['topic', 'email_to', 'service_channel'].includes(pb.field)) { chanBad(pb.dest, printer || ''); return; }
-        if (pb.dest && DEST_FIELDS_BAD.includes(pb.field)) {
-            if (curId === pb.dest) outlineInput(FIELD_INPUT[pb.field]);
-            else destBadLater = { dest: pb.dest, id: FIELD_INPUT[pb.field] };
-            return;
+        for (const p of (pb && (pb.problems || [pb])) || []) {
+            if (!p.field) continue;
+            const d = p.dest && dests.find(x => x.id === p.dest);
+            if (d) {
+                // (its name in front: the tab it is on says it)
+                const text = p.message.startsWith(d.name + ': ') ? p.message.slice(d.name.length + 2) : p.message;
+                if (p.field === 'system_channels') chanBad(d.id, '*system', text);
+                else if (CHAN_FIELDS.includes(p.field)) chanBad(d.id, printer || '', text);
+                else destBadLater.push({ dest: d.id, field: p.field, text });
+                continue;
+            }
+            if (p.field.startsWith('cost_')) { coOpen(true); if (!coCheck()) continue; }
+            Fields.mark(el(p.field === 'cost_per_kg' ? 'co-other' : FIELD_INPUT[p.field] || ''), p.message);
         }
-        outlineInput(FIELD_INPUT[pb.field]);
-        if (pb.field === 'cost_per_kg') coBad();
-        // (its tab, whichever is open; the box in view behind the console)
-        if (pb.field.startsWith('cost_')) {
-            coOpen(true);
-            const box = [...el('co-body').querySelectorAll('.nt-live-bad')][0];
-            goToSetting('general', box ? '#' + (box.id || 'co-list') : '#co-body');
-        }
-        // (Mute error codes: which one isn't a code, under the box)
-        if (pb.field === 'mute_codes' && el('nt-mute-codes-warn')) el('nt-mute-codes-warn').textContent = pb.message || '';
     }
-    // Print cost: the boxes that hold no material or no price
-    function coBad() {
-        const seen = new Set();
+    // Print cost: each box that can't be used, and why (cost.py's rules)
+    function coWrong() {
+        const seen = new Set(), out = [], price = /^\d{1,7}([.,]\d{1,6})?$/;
+        const add = (box, text) => out.push([box, text]);
+        if (!/^[^\s\d,;=#<>"]{0,8}$/.test(el('co-currency').value.trim())) add(el('co-currency'), T('gen.cost.need.currency'));
         el('co-list').querySelectorAll('.co-row').forEach(r => {
             const n = r.querySelector('.co-name'), p = r.querySelector('.co-price'), name = n ? n.value.trim().toLowerCase() : 'other';
-            if (!name && !p.value.trim()) return;
-            const bad = [];
-            if (n && (!name || seen.has(name) || name === 'other')) bad.push(n);
-            if ((n || p.value.trim()) && !/^\d{1,7}([.,]\d{1,6})?$/.test(p.value.trim())) bad.push(p);
+            if ((!n || !name) && !p.value.trim()) return;
+            if (n && !name) add(n, T('gen.cost.need.material'));
+            else if (n && (seen.has(name) || name === 'other')) add(n, T('gen.cost.need.once'));
+            if (!price.test(p.value.trim())) add(p, T('gen.cost.need.price'));
             seen.add(name);
-            bad.forEach(i => { i.classList.add('nt-live-bad'); i.addEventListener('input', () => i.classList.remove('nt-live-bad'), { once: true }); });
         });
+        ['co-watts', 'co-kwh'].forEach(id => { const v = el(id).value.trim(); if (v && !price.test(v)) add(el(id), T('gen.cost.need.number')); });
+        return out;
+    }
+    function coCheck() {
+        Fields.clear(el('co-body'));
+        const bad = coWrong();
+        bad.forEach(([box, text]) => Fields.mark(box, text, { still: () => coWrong().some(x => x[0] === box) }));
+        if (bad.length) coOpen(true);
+        return !bad.length;
     }
     // A missing topic or recipient outlined, wherever its field is shown
     // (and when it is drawn again: its tab opened later), until it's typed in
-    const chanBadSet = new Set();
+    const chanBadSet = new Map();
+    // What an empty one says
+    const chanFill = d => T('dest.js2.chan.fill', { channel: (state.meta.channel_labels || {})[d.type] || T('dest.js2.chan.word') });
     // One the server says is wrong as it is saved, and not changed since
-    // (standalone: any printer's, whichever page is open)
+    // (standalone: any printer's, whichever page is open): why
     function chanSavedBad(pg, d, value) {
-        if (!window.PUSHRAKER_PRINTER) return false;
-        if (pg.sys) return sysProblem(d) && value === String((savedState.system_channels || {})[d.id] || (savedState.dest_channels || {})[d.id] || '');
-        return chanBadIds(d).some(id => {
-            const me = id === window.PUSHRAKER_PRINTER;
-            const src = me ? savedState : ctxs[id] ? ctxs[id].server : (others[id] || {}).data;
-            return (me ? pg.live : !pg.live && pg.name === printerName(id)) && value === String(((src || {}).dest_channels || {})[d.id] || '');
-        });
+        const why = (x, fields, ...saved) => {
+            const p = x && (x._orig || x).type === d.type && saved.some(v => value === String(v || '')) && probs(x).find(y => fields.includes(y.field));
+            // (one that is found by itself, and wasn't: how to help it)
+            return !p ? '' : value || CHANNEL_OPTIONAL.includes(d.type) ? p.message : chanFill(d);
+        };
+        const kept = savedState || {};
+        if (pg.sys) return why(d, ['system_channels'], (kept.system_channels || {})[d.id], (kept.dest_channels || {})[d.id]);
+        if (pg.live) return why(d, CHAN_FIELDS, (kept.dest_channels || {})[d.id]);
+        const p = (window.PUSHRAKER_PRINTERS || []).find(x => x.id !== window.PUSHRAKER_PRINTER && pg.name === printerName(x.id));
+        const src = p && (ctxs[p.id] ? ctxs[p.id].server : (others[p.id] || {}).data);
+        return src ? why((src.destinations || []).find(x => x.id === d.id), CHAN_FIELDS, (src.dest_channels || {})[d.id]) : '';
     }
-    function chanBad(destId, of) {
-        chanBadSet.add(destId + '|' + of);
+    function chanBad(destId, of, text) {
+        chanBadSet.set(destId + '|' + of, text);
         document.querySelectorAll('input[data-chan-dest]').forEach(i => {
-            if (i.dataset.chanDest === destId && i.dataset.chanOf === of) i.classList.add('nt-live-bad');
+            if (i.dataset.chanDest === destId && i.dataset.chanOf === of) Fields.mark(i, text);
         });
     }
-    // Every missing topic or recipient outlined, the first said as the
-    // page says it ('' when none): every printer's (standalone: before anything is
-    // saved, whichever page is open), then the System notifications'
+    // Every missing topic or recipient outlined: every printer's
+    // (standalone: whichever page is open), then the System notifications'.
+    // Checked afresh each time: an outline from an earlier refusal goes
     function chanMissing() {
-        // (checked afresh each time: an outline from an earlier refusal goes)
-        let first = '';
         chanBadSet.clear();
-        document.querySelectorAll('input[data-chan-dest].nt-live-bad').forEach(i => i.classList.remove('nt-live-bad'));
+        document.querySelectorAll('input[data-chan-dest].nt-live-bad').forEach(i => Fields.mark(i, ''));
         const live = dests.filter(d => !d._removed);
         // (a printer about to be removed needs none)
         const gone = window.PushrakerHome ? window.PushrakerHome.removing() : new Set();
         for (const d of live) {
             if (!['ntfy', 'email'].includes(d.type) && !svcOf(d.type).channel_tip) continue;
-            const label = (state.meta.channel_labels || {})[d.type] || T('dest.js2.chan.word');
             const pids = window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(x => x.id) : [''];
             for (const pid of pids) {
                 if (pid && gone.has(pid)) continue;
                 const pg = pageOf(pid);
                 if (!pg || !pg.keys.some(k => pg.to(k).includes(d.id))) continue;
-                if (!String(pg.chan[d.id] || '').trim()) { chanBad(d.id, pg.name || ''); first = first || (pg.name ? T('dest.js2.chan.missing', { destination: d.name, channel: label, printer: pg.name }) : T('dest.js2.chan.missing.this', { destination: d.name, channel: label })); }
+                if (!String(pg.chan[d.id] || '').trim()) chanBad(d.id, pg.name || '', chanFill(d));
             }
             const sys = UNIVERSAL_ROWS.some(k => state.rows[k] && rowTr(k) && toOf(k).includes(d.id));
-            if (sys && !String((state.system_channels || {})[d.id] || chan[d.id] || '').trim()) { chanBad(d.id, '*system'); first = first || T('dest.js2.chan.missing.system', { destination: d.name, channel: label }); }
+            if (sys && !String((state.system_channels || {})[d.id] || chan[d.id] || '').trim()) chanBad(d.id, '*system', chanFill(d));
         }
-        return first;
     }
     // Printer › General: each destination, how many notifications, channel
     function gdRender() {
@@ -7170,9 +7263,7 @@ window.Restore = {
     // (as it is saved, whatever is typed now)
     function destSet(d) {
         if (!d._orig || d._orig.type !== d.type || (d.problem && !sysProblem(d)) || chanBadIds(d).length) return false;
-        const bad = destBad, missing = destMissing(Object.assign({}, d._orig, { _orig: d._orig, _typed: {} }));
-        destBad = bad;
-        return !missing;
+        return !destMissing(Object.assign({}, d._orig, { _orig: d._orig, _typed: {} }));
     }
     function drawStart() {
         const d = curDest(), says = d && !d._removed && !destSet(d) && TYPE_STARTS[d.type];
@@ -8046,7 +8137,6 @@ window.Restore = {
     function updateService(type) {
         const svc = svcOf(type);
         el('nt-svc').style.display = svc.fields ? '' : 'none';
-        serviceProblem(type);
         if (svc.warning) el('nt-provider-hint').innerHTML = '<div class="nt-public">' + esc(svc.warning) + '</div>';
         Object.keys(SVC_BOX).forEach(key => {
             const f = (svc.fields || []).find(x => x.key === key), input = el(SVC_BOX[key]), box = input.closest('.nt-field');
@@ -8060,15 +8150,6 @@ window.Restore = {
             input.placeholder = key === 'secret' && savedSecret(type) ? T('dest.svc.saved') : f.example;
         });
     }
-
-    // What the server found wrong with it as it is saved (a service this
-    // Apprise hasn't got, say), until something is typed
-    function serviceProblem(type) {
-        const d = curDest(), why = d && svcOf(type).fields && d.type === (d._orig || {}).type && d.problem && !CHAN_FIELDS.concat('system_channels').includes(d.problem_field || '') ? d.problem : '';
-        el('nt-sv-problem').textContent = why;
-        el('nt-sv-problem').hidden = !why;
-    }
-    el('nt-svc').addEventListener('input', () => { el('nt-sv-problem').hidden = true; });
 
     function updateAuth() {
         const auth = el('nt-auth').value;
@@ -8170,60 +8251,51 @@ window.Restore = {
         while (taken(`${base} ${i}`)) i++;
         return `${base} ${i}`;
     }
-    // What a destination that's on still needs ("" when nothing)
-    // Why a destination can't be used yet ('' when it can); destBad: the
-    // field to fill in (outlined in red by destOutline)
-    let destBad = '';
-    function destMissing(d) {
-        destBad = '';
-        const bad = (id, msg) => { destBad = id; return msg; };
-        const t = d._typed || {};
+    // All that a destination still needs before it can be used: [{id: the
+    // box to fill in, text}], as they stand in its form
+    function destNeeds(d) {
+        const out = [], t = d._typed || {};
+        const need = (ok, id, text) => { if (!ok) out.push({ id, text }); };
         const saved = d.has_secret && d._orig && d._orig.type === d.type;
         const secret = !!t.secret || saved;
         const has = k => !!String(d[k] || '').trim();
         switch (d.type) {
-            case '': return bad('ds-type', T('dest.js2.missing.type'));
+            case '': need(false, 'ds-type', T('dest.js2.missing.type')); break;
             case 'ntfy':
-                if (!has('server')) return bad('nt-server', T('dest.js2.missing.server'));
-                if (d.auth !== 'none' && !t.secret && !(saved && d.auth === d._orig.auth)) return bad('nt-secret', d.auth === 'token' ? T('dest.js2.missing.token') : T('dest.js2.missing.password'));
-                return '';
+                need(has('server'), 'nt-server', T('dest.js2.missing.server'));
+                if (d.auth === 'basic') need(has('username'), 'nt-username', T('dest.js2.missing.username'));
+                need(d.auth === 'none' || t.secret || (saved && d.auth === d._orig.auth), 'nt-secret', d.auth === 'token' ? T('dest.js2.missing.token') : T('dest.js2.missing.password'));
+                break;
             case 'pushover':
-                if (!has('pushover_user')) return bad('nt-po-user', T('dest.js2.missing.pushover.user'));
-                return secret ? '' : bad('nt-po-token', T('dest.js2.missing.pushover.token'));
+                need(has('pushover_user'), 'nt-po-user', T('dest.js2.missing.pushover.user'));
+                need(secret, 'nt-po-token', T('dest.js2.missing.pushover.token'));
+                break;
             case 'gotify':
-                if (!has('gotify_server')) return bad('nt-gt-server', T('dest.js2.missing.gotify.server'));
-                return secret ? '' : bad('nt-gt-token', T('dest.js2.missing.gotify.token'));
-            case 'telegram': return secret ? '' : bad('nt-tg-token', T('dest.js2.missing.telegram'));
-            case 'discord': return secret ? '' : bad('nt-dc-hook', T('dest.js2.missing.discord'));
-            case 'discord_dm': return secret ? '' : bad('nt-dc-token', T('dest.js2.missing.discord_dm'));
+                need(has('gotify_server'), 'nt-gt-server', T('dest.js2.missing.gotify.server'));
+                need(secret, 'nt-gt-token', T('dest.js2.missing.gotify.token'));
+                break;
+            case 'telegram': need(secret, 'nt-tg-token', T('dest.js2.missing.telegram')); break;
+            case 'discord': need(secret, 'nt-dc-hook', T('dest.js2.missing.discord')); break;
+            case 'discord_dm': need(secret, 'nt-dc-token', T('dest.js2.missing.discord_dm')); break;
             case 'email':
-                if (!has('email_host')) return bad('nt-email-host', T('dest.js2.missing.email.host'));
-                if (!(d.email_port >= 1 && d.email_port <= 65535)) return bad('nt-email-port', T('dest.js2.missing.email.port'));
-                if (has('email_username') && !t.email_password && !d.has_email_password) return bad('nt-email-password', T('dest.js2.missing.email.password'));
-                if (!has('email_from')) return bad('nt-email-from', T('dest.js2.missing.email.from'));
+                need(has('email_host'), 'nt-email-host', T('dest.js2.missing.email.host'));
+                need(d.email_port >= 1 && d.email_port <= 65535, 'nt-email-port', T('dest.js2.missing.email.port'));
+                need(!has('email_username') || t.email_password || d.has_email_password, 'nt-email-password', T('dest.js2.missing.email.password'));
+                need(has('email_from'), 'nt-email-from', T('dest.js2.missing.email.from'));
                 // To: the destination's own, or this printer's
-                if (!has('email_to') && !String((typeof chan === 'object' && chan && chan[d.id]) || '').trim()
-                    && shownKeys().some(k => toOf(k).includes(d.id))) return bad('nt-email-to', T('dest.js2.missing.email.to'));
-                return '';
-            case 'webhook': return t.webhook_url || d.has_webhook_url ? '' : bad('nt-wh-url', T('dest.js2.missing.webhook'));
+                need(has('email_to') || String((typeof chan === 'object' && chan && chan[d.id]) || '').trim()
+                    || !shownKeys().some(k => toOf(k).includes(d.id)), 'nt-email-to', T('dest.js2.missing.email.to'));
+                break;
+            case 'webhook': need(t.webhook_url || d.has_webhook_url, 'nt-wh-url', T('dest.js2.missing.webhook')); break;
         }
-        const empty = (svcOf(d.type).fields || []).find(f => !f.optional && !(f.key === 'secret' ? secret : has(f.key)));
-        if (empty) return bad(SVC_BOX[empty.key], T('dest.svc.missing', { label: empty.label }));
-        return '';
+        (svcOf(d.type).fields || []).forEach(f => need(f.optional || (f.key === 'secret' ? secret : has(f.key)), SVC_BOX[f.key], T('dest.svc.missing', { label: f.label })));
+        return out;
     }
-    // The open destination's missing field outlined (cleared when it's
-    // typed in, or by the next check)
-    // A saved destination's problem (the server's): the field outlined
-    const PROBLEM_INPUT = { auth: 'nt-auth', username: 'nt-username', topic: 'nt-topic', telegram_chat: 'nt-tg-chat',
-        discord_mention: 'nt-dc-mention', discord_user: 'nt-dc-user', pushover_device: 'nt-po-device',
-        email_security: 'nt-email-security', email_port: 'nt-email-port', email_to: 'nt-email-to' };
-    function destProblemOutline(d) {
-        const f = d.problem_field || '';
-        if (f === 'system_channels') { chanBad(d.id, '*system'); return; }
-        if (['topic', 'email_to', 'service_channel'].includes(f)) { chanBad(d.id, window.PUSHRAKER_PRINTER ? (state.name || '') : ''); return; }
-        const id = f === 'secret' ? secretBox(d.type) : FIELD_INPUT[f] || PROBLEM_INPUT[f];
-        if (id) outlineInput(id);
-    }
+    // Why a destination can't be used yet ('' when it can): the first
+    const destMissing = d => (destNeeds(d)[0] || { text: '' }).text;
+    // All that the server found wrong with one as it is saved (an older
+    // Pushraker says only the first)
+    const probs = d => !d || !d.problem ? [] : d.problems || [{ field: d.problem_field || '', message: d.problem }];
     // Above the buttons, on every tab: each saved destination that isn't
     // sent to until it's fixed, with a link to its tab
     // A problem with this printer's channel (its topic, recipients…):
@@ -8270,7 +8342,7 @@ window.Restore = {
             a.textContent = T('dest.js2.disabled.check');
             a.title = d.problem || missing || (destOff(d) ? T('dest.off') : '') || (who.length ? T('dest.js2.disabled.why', { printers: who.join(', ') }) : '');
             // (another printer's channel: its row's box outlined here)
-            const go = () => { openDest(d.id); if (d.problem) destProblemOutline(d); else if (missing) destOutline(d); who.forEach(n => chanBad(d.id, n)); };
+            const go = () => { openDest(d.id); destOutline(d); setTimeout(() => Fields.go(el('ds-form')), 60); };
             a.onclick = go;
             const name = d.name || defaultDestName(d.type);
             if (who.length) putText(line, T('dest.js2.disabled.for'), { destination: name, printers: who.join(', '), check: a });
@@ -8290,15 +8362,23 @@ window.Restore = {
         putText(all, T('dest.js2.disabled.many', { n: bad.length }), { check: a });
         box.append(all);
     }
+    // The open destination: all it still needs, and what the server found
+    // wrong in it (a value changed since isn't that one), outlined. Its
+    // topic or recipients are each printer's (chanCell)
     function destOutline(d) {
-        document.querySelectorAll('#ds-form .nt-live-bad, #ds-type.nt-live-bad').forEach(n => n.classList.remove('nt-live-bad'));
-        if (d && !destMissing(d) && d.problem) { destProblemOutline(d); return; }
-        if (!d || !destMissing(d) || !destBad) return;
-        const input = el(destBad);
-        if (!input) return;
-        input.classList.add('nt-live-bad');
-        input.addEventListener('input', () => input.classList.remove('nt-live-bad'), { once: true });
-        input.addEventListener('change', () => input.classList.remove('nt-live-bad'), { once: true });
+        Fields.clear(el('ds-form').querySelector('.nt-grid'));
+        ['ds-push', 'ds-webhook', 'ds-email'].forEach(id => Fields.clear(el(id)));
+        if (!d) return;
+        const done = new Set();
+        const mark = (box, text, still) => { if (box && !done.has(box)) { done.add(box); Fields.mark(box, text, { still }); } };
+        // (a server's address: the server's words, which have an example)
+        const server = probs(d).find(p => p.field === 'service_server');
+        destNeeds(d).filter(n => n.id !== 'nt-email-to').forEach(n => mark(el(n.id), n.id === SVC_BOX.service_server && server && d.type === (d._orig || {}).type ? server.message : n.text, () => curDest() === d && destNeeds(d).some(x => x.id === n.id)));
+        const was = d._orig || {}, typed = d._typed || {};
+        probs(d).forEach(p => {
+            const same = ['secret', 'email_password', 'webhook_url'].includes(p.field) ? !typed[p.field] : String(d[p.field] || '') === String(was[p.field] || '');
+            if (d.type === was.type && same && !CHAN_FIELDS.includes(p.field)) mark(destBox(d.type, p.field), p.message);
+        });
     }
     const PUSH_KEYS = ['server', 'topic', 'auth', 'username', 'pushover_user', 'pushover_device', 'gotify_server',
         'telegram_chat', 'discord_user', 'discord_mention', 'service_server', 'service_user', 'service_channel', 'service_mention'];
@@ -8314,6 +8394,7 @@ window.Restore = {
         if (k === 'webhook' && t.webhook_url) o.webhook_url = t.webhook_url;
         return o;
     }
+    const destPayloads = () => dests.filter(d => !d._removed).map(destPayload);
     // The form from a destination (sets values only: no events)
     // kept: as it is saved, so nothing is filled in that isn't in it
     function fillDest(d, kept) {
@@ -8374,9 +8455,16 @@ window.Restore = {
     function loadDest(d) {
         // Another destination's outlined field isn't this one's; one a
         // refused save named for this destination shows now
-        document.querySelectorAll('#ds-form .nt-live-bad').forEach(n => n.classList.remove('nt-live-bad'));
-        if (d && destBadLater && destBadLater.dest === d.id) { const id = destBadLater.id; destBadLater = null; setTimeout(() => outlineInput(id), 0); }
-        if (d && d.problem) setTimeout(() => destProblemOutline(d), 0);
+        Fields.clear(el('ds-form'));
+        const later = d ? destBadLater.filter(x => x.dest === d.id) : [];
+        destBadLater = destBadLater.filter(x => !later.includes(x));
+        // (once the form is filled in)
+        if (d) setTimeout(() => {
+            if (curDest() !== d) return;
+            // (another type chosen: a new one, as far as its form goes)
+            if (d._orig && d._orig.type === d.type && (d.problem || destMissing(d))) destOutline(d);
+            later.forEach(x => Fields.mark(destBox(d.type, x.field), x.text));
+        }, 0);
         el('ds-none').hidden = !!d;
         el('ds-form').hidden = !d;
         el('ds-heading').textContent = d ? (d.name || defaultDestName(d.type)) : T('dest.js2.heading');
@@ -9134,6 +9222,7 @@ window.Restore = {
     function render(data) {
         state = data;
         chanBadSet.clear();
+        destBadLater = [];
         diskLine();
         // A copy: the page changes state's rows as they're edited, and
         // Discard goes back to this
@@ -9479,13 +9568,13 @@ window.Restore = {
         const fail = msg => { if (strict) throw new Error(msg); };
         const enabled = el('nt-enabled').checked;
         // A printer has a name (an empty box used to save as the model's default, unasked)
-        if (strict && !el('nt-name').value.trim()) { outlineInput('nt-name'); fail(T('save.js2.need.name')); }
+        if (strict && !el('nt-name').value.trim()) { Fields.mark(el('nt-name'), T('save.js2.need.name')); fail(T('save.js2.need.name')); }
         storeDest();
         const live = dests.filter(d => !d._removed);
         if (enabled && !live.some(d => d.enabled)) fail(live.length ? T('save.js2.need.enabled') : T('save.js2.need.dest'));
         // A destination not fully set up is saved as it is (not sent to
-        // until it's fixed: said above the buttons, its field outlined)
-        if (strict) live.filter(d => d.enabled).forEach(d => { if (d.id === curId) destOutline(d); });
+        // until it's fixed: said above the buttons, its fields outlined)
+        if (strict && curDest() && curDest().enabled && !curDest()._removed) destOutline(curDest());
         const rows = {};
         const kindOf = {};
         live.forEach(d => { kindOf[d.id] = destKind(d.type); });
@@ -9513,7 +9602,7 @@ window.Restore = {
         });
         const payload = {
             enabled,
-            destinations: live.map(destPayload),
+            destinations: destPayloads(),
             dest_channels: Object.assign({}, chan),
             // (standalone: Pushraker's, saved on their own: uniPayload)
             ...(SA ? {} : { system_channels: Object.assign({}, state.system_channels || {}) }),
@@ -9659,7 +9748,14 @@ window.Restore = {
         } else if (input.id === 'nt-name' || input.id === 'pf-name') {
             if (input.value && !/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\ud800-\udfff]{1,60}$/u.test(input.value)) bad = T('save.js2.live.name');
             // (setting up a printer: the Printer screen asks for it)
-            else if (input.id === 'nt-name' && !input.value.trim() && !(pfView && pfView.needed)) bad = T('save.js2.need.name');
+            else if (!input.value.trim() && (input.id === 'pf-name') === !!(pfView && pfView.needed)) bad = T('save.js2.need.name');
+        } else if (input.id === 'nt-addr') {
+            // (standalone: the one it has can't be emptied)
+            const me = (window.PUSHRAKER_PRINTERS || []).find(x => x.id === window.PUSHRAKER_PRINTER);
+            if (!input.value.trim() && me && me.address) bad = T('save.js2.live.host');
+        } else if (input.id === 'ds-name') {
+            const d = curDest(), n = input.value.trim().toLowerCase();
+            if (d && n && dests.some(x => x !== d && !x._removed && (x.name || defaultDestName(x.type)).toLowerCase() === n)) bad = T('save.js2.live.dest.twice');
         } else if (input.id === 'nt-disk-full') {
             const p = diskParts(input.value), least = state.meta.disk_auto || 50;
             if (!p || !p.ok || (p.mb !== null && p.mb < least)) bad = T('save.js2.live.disk', { size: least });
@@ -9692,26 +9788,17 @@ window.Restore = {
                 else if (!/^https?:\/\/[A-Za-z0-9.\-\[\]:]+(\/\S*)?$/.test(url) && !/^[a-z][a-z0-9.+-]{1,30}:\/\/[A-Za-z0-9._~-]*(\/[A-Za-z0-9._~\/-]*)?$/.test(url)) bad = T('save.js2.live.button.url.bad');
             }
         }
-        input.classList.toggle('nt-live-bad', !!bad);
-        // (Button/link URLs: under the row, not inside its address box)
-        const buRow = input.closest('.bu-row');
-        let msg = buRow ? [...buRow.querySelectorAll(':scope > .nt-live-msg')].find(m => m.dataset.of === input.id) : input.parentElement.querySelector(':scope > .nt-live-msg');
-        if (bad && !msg) {
-            msg = document.createElement('span');
-            msg.className = 'nt-live-msg';
-            if (buRow) { msg.dataset.of = input.id; buRow.append(msg); } else input.after(msg);
-        }
-        if (msg) { msg.textContent = bad ? '⚠️ ' + bad : ''; msg.style.display = bad ? '' : 'none'; }
+        Fields.mark(input, bad, { set: true });
         return !bad;
     }
     // (Not the Pushraker panels' own fields: they check their own)
     let liveSaid = false;
-    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]):not([id^="ts-"]), #nt-name, #nt-remote-host, #nt-upd-times, #bu-list input';
+    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]):not([id^="ts-"]), #nt-name, #pf-name, #nt-addr, #ds-name, #nt-remote-host, #nt-upd-times, #bu-list input';
     document.addEventListener('input', e => {
         if (e.target.matches && e.target.matches(LIVE) && !e.target.closest('.pr-modal')) {
             liveCheck(e.target);
             // (what said to fix it goes with the last one fixed)
-            if (liveSaid && !document.querySelector('.nt-live-bad')) { liveSaid = false; showError(''); }
+            if (liveSaid && !badNow().length) { liveSaid = false; showError(''); }
         }
     });
     // Every field of this page that applies, on whichever tab: one hidden
@@ -9727,11 +9814,16 @@ window.Restore = {
     function liveCheckAll() {
         return liveFields().map(liveCheck).every(Boolean);
     }
-    // The first field that can't be saved: its tab opened, the field in
-    // view and focused. Nothing is saved until none is left.
+    // The fields that keep a save from going through, on whichever tab, as
+    // they stand on the page (what a destination still needs doesn't: it is
+    // saved as it is; nor does a form with a button of its own)
+    const badNow = () => Fields.all(document).filter(f => !f.closest('.pr-modal, .dt, .nt-hook-add, .px-add-row, #hm-new') && (f.id === 'ds-name' || !f.closest('#ds-form'))
+        && (!f.matches(LIVE) || liveApplies(f)));
+    // The first of them: its tab opened, the field in view and focused.
+    // Nothing is saved until none is left.
     function liveGoToBad() {
         liveSaid = true;
-        const bad = liveFields().find(i => i.classList.contains('nt-live-bad'));
+        const bad = badNow()[0];
         if (!bad) return false;
         const panel = bad.closest('.tb-panel');
         if (panel && panel.style.display === 'none') showTab(panel.dataset.panel);
@@ -10170,7 +10262,6 @@ window.Restore = {
         // notifications are ticked on each: destDefaults)
         if (window.PUSHRAKER_PRINTER && dests.some(d => !d._orig && !d._removed && d.type)) await othersBusy;
         const dbg = dbgChanged(), pf = pfChanged(), upa = upAutoChanged(), hk = hkChanged(), uni = uniChanged(), dn = dnChanged() ? dnTimes() : null;
-        if (hk && hkBad()) { showError(T('save.js2.outlined')); el(el('hk-keep').classList.contains('nt-bad') ? 'hk-keep' : 'hk-mb').focus(); return; }
         const uniBody = uni ? uniPayload() : null;
         let payload;
         // Pushraker's own changes (standalone: printers, plugins, port,
@@ -10181,13 +10272,16 @@ window.Restore = {
         const gone = H ? H.removing() : new Set();
         const me = window.PUSHRAKER_PRINTER || '';
         const meDirty = !gone.has(me) && (queued.length > 0 || JSON.stringify(collect(false)) !== saved);
-        if (!gone.has(me) && !liveCheckAll()) {
-            showError(T('save.js2.outlined'));
+        // Every field that can't be saved, on every tab, outlined at once
+        // (Pushraker's port and the like too), before any question
+        const said = [!gone.has(me) && !liveCheckAll(), !gone.has(me) && !coCheck(), !!(hk && hkBad())].some(Boolean);
+        let homeSaid = '';
+        const homeBad = home && H.fieldsOk && !H.fieldsOk(t => { homeSaid = t; }, true);
+        if (said || homeBad) {
+            if (said) showError(T('save.js2.outlined')); else notReady(homeSaid);
             setTimeout(liveGoToBad, 60);     // (after the message has scrolled into view)
             return;
         }
-        // (Pushraker's port and the like, before any question)
-        if (home && H.fieldsOk && !H.fieldsOk(notReady)) return;
         const bad = meDirty ? badTopics() : [];
         if (bad.length) {
             runStart(T('save.js2.topics.title'), TH('save.js2.topics.checking'));
@@ -10208,6 +10302,9 @@ window.Restore = {
         // A destination added or changed: after the save, notifications
         // off on every printer are offered on (enableAsk)
         let destTouched = false;
+        // (the ones this save changes: what one of them lacks is gone to)
+        let mine = [];
+        try { const was = JSON.parse(saved).destinations || []; mine = destPayloads().filter(d => !was.some(w => JSON.stringify(w) === JSON.stringify(d))).map(d => d.id); } catch (e) { mine = []; }
         const goneIds = dests.filter(d => d._removed).map(d => d.id);
         try { destTouched = JSON.stringify(collect(false).destinations || []) !== JSON.stringify(JSON.parse(saved).destinations || []); } catch (e) { destTouched = false; }
         // Every printer's topics and recipients, before anything is sent
@@ -10327,7 +10424,11 @@ window.Restore = {
                         method: 'POST', headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ address }), credentials: 'same-origin' });
                     const d = await r.json().catch(() => ({}));
-                    if (!r.ok) throw new Error((d.error && d.error.message) || `HTTP ${r.status}`);
+                    if (!r.ok) {
+                        const why = (d.error && d.error.message) || `HTTP ${r.status}`;
+                        if (job.id === me) Fields.mark(el('nt-addr'), why);
+                        throw new Error(why);
+                    }
                     pr.address = d.address || address;
                     await new Promise(res => setTimeout(res, 1500));   // reconnecting
                 }
@@ -10339,8 +10440,12 @@ window.Restore = {
                         body: JSON.stringify({ login }), credentials: 'same-origin' });
                     const d = await r.json().catch(() => ({}));
                     if (!r.ok) {
-                        if (job.id === me) afterClose.push(() => { goToSetting('general', '#nt-login-field'); el('nt-login').focus({ preventScroll: true }); });
-                        throw new Error((d.error && d.error.message) || `HTTP ${r.status}`);
+                        const why = (d.error && d.error.message) || `HTTP ${r.status}`;
+                        if (job.id === me) {
+                            Fields.mark(el('nt-login'), why);
+                            afterClose.push(() => { goToSetting('general', '#nt-login-field'); el('nt-login').focus({ preventScroll: true }); });
+                        }
+                        throw new Error(why);
                     }
                     // (stored: not sent again if the rest can't be saved)
                     delete job.payload._login;
@@ -10505,6 +10610,7 @@ window.Restore = {
             };
         }
         markDirty();
+        if (!after) afterClose.push(() => goToMissing(mine));
         if (ok && destTouched && !after) afterClose.push(enableAsk);
         el('pr-status').textContent = ok ? T('save.js2.end.saved') : (lines.some(l => !l.startsWith('!! ')) ? T('save.js2.end.partly') : '');
         runEnd(ok ? TH('save.js2.run.done') : (lines.some(l => !l.startsWith('!! ')) ? TH('save.js2.run.partly') : TH('save.js2.run.not')), ok);
@@ -10512,6 +10618,20 @@ window.Restore = {
         // on this page's destination lines and above the buttons)
         if (window.PUSHRAKER_PRINTER) loadOthers();
         busy(false);
+    }
+
+    // After a save, once its console is closed: the first field outlined on
+    // the open tab, else of a field that kept something from being saved,
+    // else of a destination that was saved without all it needs
+    async function goToMissing(mine) {
+        await othersBusy;       // (their topics are in the same table)
+        if (document.querySelector('.pr-modal.open')) return;
+        const here = [...document.querySelectorAll('.tb-panel')].find(p => p.style.display !== 'none');
+        if (Fields.go(here) || liveGoToBad()) return;
+        const d = dests.find(x => mine.includes(x.id) && !x._removed && !destOff(x) && (x.problem || chanBadIds(x).length || destMissing(x)));
+        if (!d) return;
+        openDest(d.id);
+        setTimeout(() => Fields.go(el('ds-form')), 60);
     }
 
     // A destination saved, ready to send to, and every printer's
@@ -10621,7 +10741,7 @@ window.Restore = {
         if (typeof only === 'string' && only) {
             payload = collect(false);
             const d = curDest(), why = d && destMissing(d);
-            if (why) { destOutline(d); showError(T('dest.js2.test.needs', { destination: d.name || defaultDestName(d.type), why })); return; }
+            if (why) { destOutline(d); chanMissing(); setTimeout(() => Fields.go(el('ds-form')), 60); showError(T('dest.js2.test.needs', { destination: d.name || defaultDestName(d.type), why })); return; }
             payload.dest = only;
         } else {
             try { payload = collect(true); } catch (e) { showError(e.message); return; }
@@ -10915,6 +11035,7 @@ window.Restore = {
         el('bk-go').textContent = bkHow === 'download' ? T('backup.js2.go.download') : T('backup.js2.go.send');
         el('bk-to-wrap').style.display = bkHow === 'email' ? '' : 'none';
         el('bk-to').value = t.email_to || '';
+        Fields.mark(el('bk-to'), '');
         el('bk-err').style.display = 'none';
         el('bk-out-unsaved').hidden = !dirtyPrinters().length;
         el('bk-out').classList.add('open');
@@ -10942,6 +11063,9 @@ window.Restore = {
         if (el('bk-go').disabled) return;
         const go = el('bk-go'), label = go.textContent, w = bkWhat(el('bk-what'));
         el('bk-err').style.display = 'none';
+        const to = el('bk-to');
+        Fields.mark(to, bkHow !== 'email' || /^[^\s@,]+@[^\s@,]+$/.test(to.value.trim()) ? '' : T('backup.out.need_to'));
+        if (Fields.go(el('bk-to-wrap'))) return;
         go.disabled = true;
         go.textContent = bkHow === 'download' ? T('backup.js2.going.download') : T('backup.js2.going.send');
         try {
@@ -12217,13 +12341,10 @@ window.Restore = {
         const n = hkNum('hk-keep'), mb = hkNum('hk-mb');
         const keepBad = isNaN(n) || (hkCap && n > hkCap[0]);
         const mbBad = n !== 0 && (isNaN(mb) || mb < 1 || (hkCap && mb > hkCap[1]));
-        el('hk-keep').classList.toggle('nt-bad', !!keepBad);
-        el('hk-mb').classList.toggle('nt-bad', !!mbBad);
-        const msg = keepBad ? (hkCap ? T('own.js2.keep.to', { most: hkCap[0] }) : T('own.js2.keep.any'))
-            : mbBad ? (hkCap ? T('own.js2.size.to', { most: hkCap[1] }) : T('own.js2.size.any')) : '';
-        el('hk-err').textContent = msg;
-        el('hk-err').style.display = msg ? '' : 'none';
-        return msg;
+        const at = el('hk-keep').closest('.hi-top');
+        Fields.mark(el('hk-keep'), !keepBad ? '' : hkCap ? T('own.js2.keep.to', { most: hkCap[0] }) : T('own.js2.keep.any'), { set: true, at });
+        Fields.mark(el('hk-mb'), !mbBad ? '' : hkCap ? T('own.js2.size.to', { most: hkCap[1] }) : T('own.js2.size.any'), { set: true, at });
+        return keepBad || mbBad;
     }
     function hkShow(d, saved) {
         if ('cap' in d) hkCap = d.cap || null;
@@ -12567,7 +12688,7 @@ window.Restore = {
         wasDirty = d;
         if (!d) { saidBk(T('backup.js2.unsaved')); said('rs-status', T('reset.js2.unsaved')); }
         // ("Not saved: fix the setting outlined in red", once it is)
-        if (!document.querySelector('.nt-live-bad, input.nt-bad, tr.nt-bad') && el('pr-error').textContent === T('save.js2.outlined')) showError('');
+        if (!badNow().length && !document.querySelector('tr.nt-bad') && el('pr-error').textContent === T('save.js2.outlined')) showError('');
         markChanged(); renderTopicWarning();
     };
     document.addEventListener('input', markDirty);
@@ -12618,10 +12739,14 @@ window.Restore = {
         render(savedState || state);
         // (a field outlined before is as it was saved)
         document.querySelectorAll(LIVE).forEach(i => { if (i.classList.contains('nt-live-bad')) liveCheck(i); });
+        ['co-body', 'ds-form'].forEach(id => Fields.clear(el(id)));
+        ['nt-login', 'nt-mute-codes'].forEach(id => Fields.mark(el(id), ''));
+        loadDest(curDest());
         showError('');
         if (pfView && pfView.needed) el('pf-name').value = el('nt-name').value;
         drawHooks(); if (pxLoaded) pxRender(pxLast);
         el('nt-hook-msg').textContent = '';     // (what was said about a name typed before)
+        Fields.mark(el('nt-hook-name'), '');
         markDirty();
         el('pr-status').textContent = T('save.js2.discarded');
     };
