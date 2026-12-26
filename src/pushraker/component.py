@@ -151,6 +151,7 @@ from . import rtsplive
 from . import dryers
 from . import webpage
 from . import thumbs
+from . import within
 from . import gmeta
 from . import jobfile
 from . import lights
@@ -519,6 +520,9 @@ ORDINALS = {1: "1st", 2: "2nd", 3: "3rd"}
 SNAPSHOT_TIMEOUT = 5.
 SNAPSHOT_TOTAL = 10.        # seconds for a whole picture, however it trickles
 SNAPSHOT_MAX = 5 * 1024 * 1024
+# ...and for any camera at all (a printer's own, FFmpeg's), whatever holds
+# it up: after this its notification goes out without the picture
+SNAPSHOT_WAIT = 45.
 # A pause is reported when it starts; the head moves away from the part
 # afterwards, so the snapshot waits (the bed doesn't lower on a pause).
 PAUSE_SNAPSHOT_DELAY = 3.
@@ -2948,7 +2952,7 @@ class PushNotifications:
         self._job_slicer: Dict[str, str] = {}
         # The file's M73 R lines (byte offset -> minutes remaining), for the
         # m73 method; the print time when layer 1 began (first_layer)
-        self._job_m73: List[Tuple[int, float]] = []
+        self._job_m73 = jobfile.Marks()
         # The searches of the job's file (jobfile.py), begun when something
         # needs them: what was searched for -> its task
         self._job_read: Dict[str, "asyncio.Future[Any]"] = {}
@@ -3392,9 +3396,8 @@ class PushNotifications:
         catch-all answering any path) doesn't, nor one without the
         panel's name when it gives one."""
         import urllib.error
-        import urllib.request
         try:
-            with urllib.request.urlopen(url, timeout=3) as r:
+            with within.urlopen(url, 3, 9) as r:
                 if r.status >= 400:
                     return False
                 text = r.read(65536).decode("utf-8", "replace").lower()
@@ -6771,7 +6774,7 @@ class PushNotifications:
         if cam and cam.get("snapshot"):
             async with self._lit(cam["snapshot"], wanted=bool(
                     s.get("picture_light"))):
-                path = await self.eventloop.run_in_thread(
+                path = await self.eventloop.take_picture(
                     self._fetch_snapshot_sync, True, cam["snapshot"])
             if getattr(path, "why", ""):
                 lines.append(i18n.t(CAMERA_ERROR, why=path.why))
@@ -7102,7 +7105,7 @@ class PushNotifications:
                 return None, None, None
             async with self._lit(url, wanted=bool(
                     (self.settings or {}).get("picture_light"))):
-                path = await self.eventloop.run_in_thread(
+                path = await self.eventloop.take_picture(
                     self._fetch_snapshot_sync, True, url)
             if path or not getattr(path, "why", ""):
                 return path or None, path or None, path
@@ -9717,7 +9720,7 @@ class PushNotifications:
             light = args.get("light")
             async with self._lit(url, wanted=None if light is None else
                                  str(light).lower() in ("true", "1")):
-                tmp, why = await self.eventloop.run_in_thread(
+                tmp, why = await self.eventloop.take_picture(
                     self._snapshot_why, url)
             if tmp is None:
                 logging.info("[pushraker] editor snapshot from %s: %s",
@@ -9926,7 +9929,7 @@ class PushNotifications:
 
         async def look() -> None:
             for u in urls:
-                await self.eventloop.run_in_thread(self._picture, u)
+                await self.eventloop.take_picture(self._picture, u)
         self._spawn(look())
 
     def _camera_picture(self, url: str) -> Tuple[Optional[bytes], str]:
@@ -9986,7 +9989,6 @@ class PushNotifications:
             return None, i18n.t("srv.cmp.cam.stream", kind=kind)
         if scheme not in ("http", "https"):
             return None, i18n.t("srv.cmp.cam.scheme")
-        deadline = time.monotonic() + SNAPSHOT_TOTAL
         # A user name and password in the address (http://user:pw@cam/…):
         # sent as the login they are (urllib takes them for a port, and
         # its error then spelled the password out, into the notification,
@@ -10005,15 +10007,12 @@ class PushNotifications:
                     f"{urllib.parse.unquote(parts.username or '')}:"
                     f"{urllib.parse.unquote(secret)}".encode()).decode()})
         try:
-            with urllib.request.urlopen(req, timeout=SNAPSHOT_TIMEOUT) as resp:
+            with within.urlopen(req, SNAPSHOT_TIMEOUT,
+                                SNAPSHOT_TOTAL) as resp:
                 buf = b""
                 while len(buf) <= SNAPSHOT_MAX:
-                    if time.monotonic() > deadline:
-                        return None, (i18n.t("srv.cmp.cam.slow",
-                                             seconds=f'{SNAPSHOT_TOTAL:.0f}'))
                     # What has arrived (read() waits for all 64 kB)
-                    chunk = resp.read1(65536) if hasattr(resp, "read1") \
-                        else resp.read(65536)
+                    chunk = resp.read1(65536)
                     if not chunk:
                         break
                     buf += chunk
@@ -10022,6 +10021,9 @@ class PushNotifications:
                         end = jpeg_end(buf, start)
                         if end:
                             return buf[start:end], ""
+        except within.TooLong:
+            return None, i18n.t("srv.cmp.cam.slow",
+                                seconds=f"{SNAPSHOT_TOTAL:.0f}")
         except Exception as e:
             why = str(e)
             if secret:
@@ -10093,8 +10095,16 @@ class PushNotifications:
         url = url if url is not None else self.snapshot_urls.get(key)
         try:
             async with self._lit(url or self.snapshot_url, rush):
-                return await self.eventloop.run_in_thread(
-                    self._fetch_snapshot_sync, quiet, url)
+                shot = asyncio.ensure_future(self.eventloop.take_picture(
+                    self._fetch_snapshot_sync, quiet, url))
+                await asyncio.wait({shot}, timeout=SNAPSHOT_WAIT)
+                if shot.done():
+                    return shot.result()
+            shot.add_done_callback(self._onemsg_late)
+            logging.warning("[pushraker] %s: no snapshot in %.0f s",
+                            self.name, SNAPSHOT_WAIT)
+            return SnapshotProblem("", i18n.t(
+                "srv.cmp.cam.slow", seconds=f"{SNAPSHOT_WAIT:.0f}"))
         except Exception as e:
             # Whatever a picture fails with, its notification is sent
             logging.warning("[pushraker] %s: no snapshot: %s", self.name,
@@ -10442,12 +10452,12 @@ class PushNotifications:
         """This version of the file, None when it isn't here."""
         if not filename:
             return None
+        path = jobfile.place(fm, filename, own=True)
         try:
-            path = os.path.join(fm.get_directory("gcodes"), filename)
-            st = os.stat(path)
-        except Exception:
+            st = os.stat(path or "")
+        except OSError:
             return None
-        return (path, st.st_size, st.st_mtime_ns)
+        return (str(path), st.st_size, st.st_mtime_ns)
 
     def _read_meta(self, filename: str, fm: Any = None) -> Dict[str, Any]:
         """_meta, the file's own comments read first (once per version of
@@ -10498,24 +10508,29 @@ class PushNotifications:
         try:
             fm = self.server.lookup_component("file_manager")
             meta = self._read_meta(filename, fm)
-            root = fm.get_directory("gcodes")
         except Exception as e:
             logging.warning("[pushraker] metadata lookup failed: %s",
                             i18n.in_english(e))
             return None
-        thumbs = [t for t in meta.get("thumbnails") or []
-                  if t.get("relative_path")]
-        if thumbs:
-            best = max(thumbs, key=lambda t: t.get("width", 0) or 0)
-            rel = best["relative_path"]
-            for path in (os.path.join(root, os.path.dirname(filename), rel),
-                         os.path.join(root, rel)):
-                if os.path.isfile(path):
+        found = meta.get("thumbnails")
+        pics = [(t.get("width"), t["relative_path"])
+                for t in (found if isinstance(found, list) else [])
+                if isinstance(t, dict) and t.get("relative_path")
+                and isinstance(t["relative_path"], str)]
+        if pics:
+            _w, rel = max(pics, key=lambda t: t[0] if isinstance(
+                t[0], (int, float)) else 0)
+            for names in ((os.path.dirname(filename), rel), (rel,)):
+                path = jobfile.place(fm, *names)
+                if path and thumbs.is_picture(path):
                     return path
         # None from Moonraker (an older one doesn't know the Orca family of
         # slicers): the file's own thumbnail block
+        own = jobfile.place(fm, filename, own=True)
+        if own is None:
+            return None
         with self._thumb_lock:
-            return self._header_thumbnail(os.path.join(root, filename))
+            return self._header_thumbnail(own)
 
     def _header_thumbnail(self, gcode: str) -> Optional[str]:
         """The G-code file's own thumbnail (pushraker.thumbs), kept in
@@ -13299,17 +13314,8 @@ class PushNotifications:
         pos = self._status["virtual_sdcard"].get("file_position")
         if not marks or pos is None:
             return None
-        pos = int(pos)
-        before = None
-        for off, mins in marks:
-            if off <= pos:
-                before = (off, mins)
-            else:
-                if before is None:
-                    return mins * 60.
-                frac = (pos - before[0]) / max(1, off - before[0])
-                return (before[1] + (mins - before[1]) * frac) * 60.
-        return before[1] * 60. if before else None
+        left = marks.at(int(pos))
+        return None if left is None else left * 60.
 
     def _filament_total(self, filename: str) -> float:
         try:
@@ -17794,6 +17800,14 @@ class PushNotifications:
             self._print["report"] = due
             self._print_keep()
 
+    @staticmethod
+    def _job_file_here(fm: Any, filename: str) -> str:
+        """The print job's file on this computer; raises when it isn't."""
+        path = jobfile.place(fm, filename, own=True)
+        if path is None:
+            raise FileNotFoundError("the file isn't here")
+        return path
+
     def _sliced_at(self, filename: str) -> Optional[datetime.datetime]:
         """When the slicer wrote the file (its header): in UTC when the
         slicer says so, else as written (the slicer's own clock). Runs in a
@@ -17802,7 +17816,7 @@ class PushNotifications:
             return None
         try:
             fm = self.server.lookup_component("file_manager")
-            path = os.path.join(fm.get_directory("gcodes"), filename)
+            path = self._job_file_here(fm, filename)
             with open(path, "rb") as f:
                 m = RX_SLICED.search(f.read(HEADER_HEAD))
             if m is None:
@@ -17827,7 +17841,7 @@ class PushNotifications:
         self._job_file_stop.set()
         self._job_file_stop = threading.Event()
         self._job_file, self._job_read = None, {}
-        self._job_m73, self._job_pauses = [], jobfile.Pauses()
+        self._job_m73, self._job_pauses = jobfile.Marks(), jobfile.Pauses()
         self._upcoming_sent = set()
         run = self.eventloop.run_in_thread
         if not self._on_printer:
@@ -17835,8 +17849,7 @@ class PushNotifications:
             # it's here (_on_file_ready), not before
             try:
                 fm = self.server.lookup_component("file_manager")
-                if not os.path.exists(os.path.join(
-                        fm.get_directory("gcodes"), filename)):
+                if jobfile.place(fm, filename, own=True) is None:
                     # Nothing of the last job's file until this one's is
                     # here (or for good, if it never arrives)
                     self._by_object = False
@@ -17926,7 +17939,7 @@ class PushNotifications:
         began = time.monotonic()
         try:
             fm = self.server.lookup_component("file_manager")
-            path = os.path.join(fm.get_directory("gcodes"), filename)
+            path = self._job_file_here(fm, filename)
             marks, pauses = await self.eventloop.run_in_thread(
                 jobfile.scan, path, want, stop.is_set)
         except Exception as e:
@@ -18014,10 +18027,11 @@ class PushNotifications:
             return False
         try:
             fm = self.server.lookup_component("file_manager")
-            path = os.path.join(fm.get_directory("gcodes"), filename)
+            path = self._job_file_here(fm, filename)
             with open(path, "rb") as f:
                 f.seek(max(0, os.path.getsize(path) - CONFIG_TAIL))
-                return RX_BY_OBJECT.search(f.read()) is not None
+                return RX_BY_OBJECT.search(
+                    f.read(CONFIG_TAIL)) is not None
         except Exception as e:
             logging.warning("[pushraker] could not read %s: %s",
                             shown(filename), i18n.in_english(e))
@@ -18030,10 +18044,10 @@ class PushNotifications:
             return {}
         try:
             fm = self.server.lookup_component("file_manager")
-            path = os.path.join(fm.get_directory("gcodes"), filename)
+            path = self._job_file_here(fm, filename)
             with open(path, "rb") as f:
                 f.seek(max(0, os.path.getsize(path) - CONFIG_TAIL))
-                return tp.slicer_settings(f.read())
+                return tp.slicer_settings(f.read(CONFIG_TAIL))
         except Exception as e:
             logging.warning("[pushraker] could not read %s: %s",
                             shown(filename), i18n.in_english(e))

@@ -46,7 +46,13 @@ RX_M73 = re.compile(rb"^M73\s+(?:[^;\r\n]*?\s)?R(\d+(?:\.\d+)?)", re.M | re.I)
 
 
 def by_line(data):
-    marks = [(m.start(), float(m.group(1))) for m in RX_M73.finditer(data)]
+    marks = []
+    for m in RX_M73.finditer(data):
+        # (of more than two alike in a row the first and the last)
+        if len(marks) > 1 and marks[-2][1] == marks[-1][1] == \
+                float(m.group(1)):
+            marks.pop()
+        marks.append((m.start(), float(m.group(1))))
     out, layer, klipper_layers, m117, pos = [], 0, False, (b"", -10 ** 9), 0
     for line in data.splitlines(keepends=True) if b"\r" not in data else [
             x + b"\n" for x in data.split(b"\n")]:

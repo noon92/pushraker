@@ -27,6 +27,10 @@ import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
 try:
+    from pushraker import within
+except ImportError:             # (a Pushraker from before it)
+    within = None               # type: ignore[assignment]
+try:
     from pushraker.i18n import extension
     T = extension("obico")
 except ImportError:
@@ -116,6 +120,14 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _OPEN = urllib.request.build_opener(_NoRedirect)
 
 
+def _answer(request: Any, timeout: float) -> Any:
+    """The answer, over after `timeout` seconds in all: a server that sends
+    a byte now and then would keep the thread that waits for it."""
+    if within is None:
+        return _OPEN.open(request, timeout=timeout)
+    return within.urlopen(request, timeout, timeout, _NoRedirect)
+
+
 def _place(url: str) -> Tuple[str, str, int]:
     at = urllib.parse.urlsplit(url)
     return at.scheme, (at.hostname or "").lower(), at.port or (
@@ -139,8 +151,8 @@ def _get(url: str, headers: Dict[str, str], timeout: float,
     for _ in range(MAX_REDIRECTS + 1):
         left = max(.1, end - time.monotonic())
         try:
-            with _OPEN.open(urllib.request.Request(url, headers=headers),
-                            timeout=left) as r:
+            with _answer(urllib.request.Request(url, headers=headers),
+                         left) as r:
                 out = b""
                 while True:
                     part = r.read1(65536)

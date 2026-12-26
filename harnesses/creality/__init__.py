@@ -986,8 +986,13 @@ async def webrtc_frame(host: str, port: Optional[int] = None,
             req = urllib.request.Request(
                 url, data=body, method="POST",
                 headers={"Content-Type": "plain/text"})
-            with urllib.request.urlopen(req, timeout=5) as r:
-                return r.read()
+            try:
+                from pushraker.within import urlopen
+            except ImportError:     # (a Pushraker from before it)
+                with urllib.request.urlopen(req, timeout=5) as r:
+                    return r.read(1 << 20)
+            with urlopen(req, 5, 15) as r:
+                return r.read(1 << 20)
         loop = asyncio.get_event_loop()
         asked = time.monotonic()
         res = json.loads(base64.b64decode(
