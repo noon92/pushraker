@@ -16,6 +16,7 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -58,6 +59,13 @@ def forget():
 ROWS = ("started", "paused", "resumed", "progress_50", "complete",
         "cancelled", "bed_cooled", "error", "warning", "shutdown",
         "driver_hot", "macro_default", "custom_mine", "filament_change")
+
+
+async def until(cond, wait=8.):
+    """Waits for it as long as a busy computer needs (or wait seconds)."""
+    end = time.monotonic() + wait
+    while not cond() and time.monotonic() < end:
+        await asyncio.sleep(0.02)
 
 
 def titles(log):
@@ -204,7 +212,7 @@ async def test_mute_print():
     server, c = tp.make({}, {r: [("ntfy", ntfy, False)] for r in ROWS})
     events = server.handlers["job_state:state_changed"]
     await tp.start_job(server)
-    await asyncio.sleep(0.3)
+    await until(lambda: log and c._mute)
     check("a print starts unmuted", titles(log) == ["U1 print started"]
           and c._mute and not c._mute["muted"], titles(log))
     key = c._mute["key"]

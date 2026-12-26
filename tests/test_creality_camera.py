@@ -278,6 +278,8 @@ def run_stream_tests(c, work, tl, calls, refer_switch, cap):
 def run_creality_camera_tests():
     print("The Creality Hi's camera (capture + the firmware's ffmpeg)")
     work = tempfile.mkdtemp(prefix="creality_cam_")
+    # (another program's folders in /tmp aren't counted at the end)
+    was, tempfile.tempdir = tempfile.tempdir, work
     tl = os.path.join(work, "main_output.h264")
     refer = os.path.join(work, "user_print_refer.json")
     calls = os.path.join(work, "calls.txt")
@@ -841,6 +843,7 @@ time.sleep(3)
     left = [n for n in os.listdir(tempfile.gettempdir())
             if n.startswith("pushraker_cam_")]
     check("no decoded pictures left behind", not left, left)
+    tempfile.tempdir = was
     shutil.rmtree(work, ignore_errors=True)
     return _failures
 
