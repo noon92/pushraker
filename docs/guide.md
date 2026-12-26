@@ -129,6 +129,9 @@ because such a picture may already be the right way up. If a picture in a
 notification is the wrong way up, choose the other one. The choice applies to
 all of the printer's cameras that are flipped or rotated.
 
+If Pushraker's own choice is **Yes** for one camera and **No** for another,
+the list also has **Automatic**, which keeps it that way.
+
 The printer's own camera, where Pushraker reads it directly (the Creality
 Hi, for example), is never flipped or rotated.
 

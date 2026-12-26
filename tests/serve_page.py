@@ -109,6 +109,7 @@ async def make():
         case, nozzle = server.extra_components["webcam"].cams
         case.rotation, nozzle.rotation = 180, 90
         nozzle.stream_url = "http://10.9.8.7/live"
+        nozzle.service = "mjpegstreamer"
     data = os.path.join(T.WORK, "data")
     os.makedirs(os.path.join(data, "config"), exist_ok=True)
     old = os.environ.get("SERVE_CODEMIRROR") == "before"

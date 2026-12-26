@@ -1370,6 +1370,7 @@
             <div class="nt-field" id="nt-turn-field" style="display:none">
                 <label for="nt-turn">[[t:gen.turn]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.turn.tip]]" aria-label="[[t:gen.turn.about]]">?</button></label>
                 <select class="nt-input" id="nt-turn">
+                    <option value="auto">[[t:gen.turn.auto]]</option>
                     <option value="yes">[[t:gen.turn.yes]]</option>
                     <option value="no">[[t:gen.turn.no]]</option>
                 </select>
@@ -7847,12 +7848,21 @@ window.Restore = {
         const cams = state.meta.cameras || {}, cam = cams[el('nt-camera').value];
         return cam && cam.turn ? cam : Object.values(cams).find(c => c.turn);
     }
+    // Cameras whose own defaults differ: neither Yes nor No says it, so the
+    // list has Automatic then
+    const turnAuto = el('nt-turn').options[0];
+    function turnMixed() {
+        const of = Object.values(state.meta.cameras || {}).filter(c => c.turn);
+        return of.some(c => c.turn.auto) && of.some(c => !c.turn.auto);
+    }
     function updateCamera() {
         const cam = el('nt-camera').value;
         const cams = state.meta.cameras || {};
         const turned = turnCamera();
         el('nt-turn-field').style.display = turned ? '' : 'none';
-        if (turned) el('nt-turn').value = turns(turned) ? 'yes' : 'no';
+        const mixed = turnMixed();
+        if (mixed) el('nt-turn').prepend(turnAuto); else turnAuto.remove();
+        if (turned) el('nt-turn').value = mixed ? turnSet : turns(turned) ? 'yes' : 'no';
         el('nt-camera-warn').textContent = !cam ? '' : !cams[cam]
             ? T('gen.js2.camera.warn.missing', { name: cam })
             : !cams[cam].snapshot ? T('gen.js2.camera.warn.nosnapshot', { name: cam }) : '';
@@ -8924,7 +8934,7 @@ window.Restore = {
         el('nt-console').value = data.console || 'all';
         // The light, where the printer has one Pushraker can turn on: beside
         // the camera, on a line of their own
-        turnSet = data.picture_turn || 'auto';
+        turnSet = (data.picture_turn || 'auto').toLowerCase();
         el('nt-light').value = data.picture_light ? 'yes' : 'no';
         el('nt-light-field').style.display = data.meta.picture_light ? '' : 'none';
         el('nt-light-mmu').style.display = data.meta.mmu ? '' : 'none';
@@ -9091,7 +9101,7 @@ window.Restore = {
         el('nt-light').addEventListener('change', again);
         el('nt-turn').addEventListener('change', () => {
             const v = el('nt-turn').value, c = turnCamera();
-            turnSet = c && c.turn.auto === (v === 'yes') ? 'auto' : v;
+            turnSet = !turnMixed() && c && c.turn.auto === (v === 'yes') ? 'auto' : v;
             again();
         });
         el('nt-enabled').onchange = updateEnabled;
