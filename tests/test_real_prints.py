@@ -320,7 +320,7 @@ async def test_standalone_variants():
         await play(w, "restart-plain-now-now",
                    upto="notify_klippy_disconnected")
         await f.push("notify_status_update", [{"virtual_sdcard": {
-            "file_position": 700}}, 0.])
+            "file_position": 700}}, 100.])
         await f.push("notify_gcode_response",
                      ["!! Extrude below minimum temp"])
         # (the file stands on M109, and is one line further only when
@@ -328,7 +328,7 @@ async def test_standalone_variants():
         was, pn.FAILED_STALE = pn.FAILED_STALE, .05
         await asyncio.sleep(.2)
         await f.push("notify_status_update", [{"virtual_sdcard": {
-            "file_position": 800}}, 0.])
+            "file_position": 800}}, 160.])
         await asyncio.sleep(.1)
         pn.FAILED_STALE = was
         await f.push("notify_gcode_response", ["pushraker_hook cancelled"])
@@ -338,6 +338,29 @@ async def test_standalone_variants():
         check("a wrong command typed while the file waits on one long "
               "line, the file one line further, a cancel: Print cancelled",
               await told("started", "cancelled"), SENT)
+
+    async def failed_late(w):
+        f = w.fake
+        await play(w, "restart-plain-now-now",
+                   upto="notify_klippy_disconnected")
+        await f.push("notify_status_update", [{"virtual_sdcard": {
+            "file_position": 700}}, 100.])
+        await f.push("notify_gcode_response", ["!! " + RANGE])
+        # (the connection stalls: where the file failed, which Klipper
+        # sent a quarter of a second after the error, comes late)
+        was, pn.FAILED_STALE = pn.FAILED_STALE, .05
+        await asyncio.sleep(.2)
+        await f.push("notify_status_update", [{"virtual_sdcard": {
+            "file_position": 800}}, 100.01])
+        await asyncio.sleep(.1)
+        pn.FAILED_STALE = was
+        await f.push("notify_gcode_response", ["pushraker_hook cancelled"])
+        await asyncio.sleep(.2)
+        f.ended("cancelled")
+        await f.update(state="cancelled")
+        check("a print that failed, where it failed heard late (a slow "
+              "network): Error, not Print cancelled",
+              await told("started", "error") and RANGE in SENT[1][1], SENT)
 
     async def paused_first(w):
         f = w.fake
@@ -385,7 +408,8 @@ async def test_standalone_variants():
     for one in (no_hook, no_hook_cancel, stays_down, shut_off,
                 moonraker_stops, paused_heard_first, no_history,
                 no_history_soon_back,
-                ended_well, typed, typed_long_line, paused_first, cancel_fails,
+                ended_well, typed, typed_long_line, failed_late, paused_first,
+                cancel_fails,
                 end_fails):
         with tempfile.TemporaryDirectory() as data:
             await world(tr.World(data), one)
