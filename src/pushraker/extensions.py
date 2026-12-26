@@ -51,7 +51,7 @@ from types import ModuleType
 from typing import (Any, Callable, Dict, Iterable, Iterator, List, Optional,
                     Sequence, Set, Tuple)
 
-from . import __version__, diskroom, i18n, versions, wholefile
+from . import __version__, diskroom, i18n, putback, versions, wholefile
 from .versions import newer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -402,8 +402,18 @@ class Registry:
         if lib and lib not in sys.path:
             sys.path.append(lib)
 
+    @staticmethod
+    def _on_trial() -> bool:
+        """The version before this one is still kept beside it (putback.py's
+        copy, or install.py's lib.old), to come back if this one doesn't
+        work."""
+        site = os.path.dirname(HERE)
+        return os.path.isdir(os.path.join(site, putback.FOLDER)) or \
+            os.path.isdir(site + ".old")
+
     def _leftovers(self, install_dir: str) -> None:
-        for ext_id in RETIRED:
+        # (at the start after: the version before, put back, needs them)
+        for ext_id in RETIRED if not self._on_trial() else ():
             # A plugin there is no longer: its files would only lie there
             d = os.path.join(install_dir or "", ext_id)
             if install_dir and os.path.isdir(d) and \

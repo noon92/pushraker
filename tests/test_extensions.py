@@ -1393,6 +1393,27 @@ def test_retired():
         check("BMCU-Klipper's is taken off, and nothing else",
               sorted(os.listdir(home)) == ["afc", "mine"]
               and "bmcu" not in reg.plugin_ids(), os.listdir(home))
+    # An update still being tried: the version before, put back, has it
+    # (pip's copy beside the package, and install.py's lib.old)
+    here, seen = ex.HERE, []
+    try:
+        for before in ("lib/pushraker.before", "lib.old"):
+            with tempfile.TemporaryDirectory() as top:
+                ex.HERE = os.path.join(top, "lib", "pushraker")
+                home = os.path.join(top, "extensions")
+                for d in (ex.HERE, os.path.join(home, "bmcu"),
+                          os.path.join(top, before)):
+                    os.makedirs(d)
+                reg = ex.Registry(dev=False)
+                reg.configure(home)
+                tried = os.listdir(home)
+                os.rmdir(os.path.join(top, before))
+                reg.configure(home)
+                seen.append((tried, os.listdir(home)))
+    finally:
+        ex.HERE = here
+    check("...not while the version before can still come back, then gone",
+          seen == [(["bmcu"], [])] * 2, seen)
 
 
 def test_written_before_replacing():
