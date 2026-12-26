@@ -96,6 +96,15 @@ def run_facts_tests():
     check("nginx's lines by hand are the ones install writes",
           block is not None and block.group(1) == webpage.page_location(),
           block and block.group(1))
+    said = re.search(r"\. ([^.]+) have no printers to add", " ".join(
+        read("docs", "plugins.md").split()))
+    every = [m["name"] for m in (json.load(open(f, encoding="utf-8"))
+             for f in glob.glob(os.path.join(ROOT, "plugins", "*",
+                                             "plugin.json")))
+             if m.get("global")]
+    check("plugins: every one with no printers to add is named",
+          said is not None and all(n in said.group(1) for n in every)
+          and " and " in said.group(1), said and said.group(1))
     # An option only `python -m pushraker install` has, said without it
     one = set(re.findall(r'add_argument\("(--[\w-]+)"',
                          read("install", "install.py")))

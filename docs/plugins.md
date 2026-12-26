@@ -39,8 +39,8 @@ Every plugin is listed in the Plugins and harnesses section, each with an
    plugin is installed, its **Settings** button
    pulses to show where to go: press **Settings**, press **Add** next to
    each printer, then **Save & Apply**. A printer where the
-   plugin's hardware wasn't detected can't be chosen. FFmpeg, Obico,
-   CodeMirror has no printers to add: one install serves every
+   plugin's hardware wasn't detected can't be chosen. FFmpeg, Obico and
+   CodeMirror have no printers to add: one install serves every
    printer.
 
 Pushraker never installs a plugin without your consent. When a printer has
