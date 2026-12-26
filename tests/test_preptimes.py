@@ -494,6 +494,29 @@ async def test_hi():
     await w.c.close()
 
 
+async def test_without_klipper():
+    print("Bambu Lab: its time left has the preparation in it already")
+    a1 = tp._ext("bambu_a1").PRINTER(["bambu", "bambu_model a1_mini"])
+    a1.key = "bambu_a1"
+    w = World(a1)
+    for took in (480., 485., 490.):
+        await w.whole(took)
+    await w.begin()
+    # (10 min left, of them 6 to prepare)
+    await w.at(60., printed=50., bambu={"mc_remaining_time": 10})
+    check("measured, and nothing added to the printer's own time left",
+          len(w.kept()) == 3 and w.prep() is None
+          and w.c._left_seconds("bambu") == 600., w.prep())
+    check("...nor offered in the list of values", "job.time.first_layer"
+          not in json.dumps(w.c._job_tree()))
+    await w.at(480., layer=1, printed=470.)
+    v = w.c._job_live()["time"]
+    check("...but how long it took is told", float(v["prep_took"]) == 480.
+          and float(v["prep_usual"]) == 485., v)
+    await w.end()
+    await w.c.close()
+
+
 async def main():
     test_expect()
     test_never_worse()
@@ -504,6 +527,7 @@ async def main():
     await test_any_printer()
     await test_trouble()
     await test_hi()
+    await test_without_klipper()
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0
 
