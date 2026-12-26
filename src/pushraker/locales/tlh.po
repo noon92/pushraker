@@ -8292,6 +8292,27 @@ msgctxt "nav.update_available"
 msgid "Update available"
 msgstr "chu'wI' tu'lu'"
 
+#. The banner at the top of the page once the diagnostics file is made; the link Download after it.
+# Machine translated.
+#, fuzzy
+msgctxt "nav.diag_banner.ready"
+msgid "Diagnostics ready."
+msgstr "rInta' pojmeH De'."
+
+#. The banner about the diagnostics file: a link that downloads it.
+# Machine translated.
+#, fuzzy
+msgctxt "nav.diag_banner.download"
+msgid "Download"
+msgstr "yIlI'"
+
+#. Read out by screen readers: the ✕ that closes the banner about the diagnostics file.
+# Machine translated.
+#, fuzzy
+msgctxt "nav.diag_banner.close"
+msgid "Close"
+msgstr "yISoQmoH"
+
 #. Read out by screen readers: the ✕ that closes the banner about a new version at the top of the page.
 # Machine translated.
 #, fuzzy

@@ -221,6 +221,9 @@ that is personal, and they make the file much larger.
 - When the file is ready, the **Diagnostics ready** notification sends
   its link. (The notification is set under **Pushraker › General ›
   System notifications**.) **Pushraker › About** shows the same link.
+- If **Pushraker › About** is open when the file is ready, the download
+  starts by itself. On every tab, a banner at the top says that the file is
+  ready.
 - The file is kept for 24 hours and then deleted. Press **Delete** to
   delete it sooner. Making a new diagnostics file replaces the old one.
 - Pushraker never sends the file anywhere by itself. The notification

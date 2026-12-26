@@ -5928,6 +5928,21 @@ msgctxt "nav.update_available"
 msgid "Update available"
 msgstr ""
 
+#. The banner at the top of the page once the diagnostics file is made; the link Download after it.
+msgctxt "nav.diag_banner.ready"
+msgid "Diagnostics ready."
+msgstr ""
+
+#. The banner about the diagnostics file: a link that downloads it.
+msgctxt "nav.diag_banner.download"
+msgid "Download"
+msgstr ""
+
+#. Read out by screen readers: the ✕ that closes the banner about the diagnostics file.
+msgctxt "nav.diag_banner.close"
+msgid "Close"
+msgstr ""
+
 #. Read out by screen readers: the ✕ that closes the banner about a new version at the top of the page.
 msgctxt "nav.updates_banner.close"
 msgid "Close"

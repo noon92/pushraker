@@ -1360,6 +1360,7 @@
 <div class="container">
 <h1><span>Pushraker</span><small><a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank">[[t:nav.help]]</a><span id="pr-version"></span></small></h1>
 <div class="up-banner" id="px-banner" role="status" hidden><span id="px-banner-text"></span><button type="button" class="up-banner-x" id="px-banner-x" aria-label="[[t:nav.plugins_banner.close]]">✕</button></div>
+<div class="up-banner" id="dg-banner" role="status" hidden><span>[[t:nav.diag_banner.ready]] <a id="dg-banner-go">[[t:nav.diag_banner.download]]</a></span><button type="button" class="up-banner-x" id="dg-banner-x" aria-label="[[t:nav.diag_banner.close]]">✕</button></div>
 <div class="up-banner" id="up-banner" role="status" hidden><span id="up-banner-text"></span><button type="button" class="up-banner-x" id="up-banner-x" aria-label="[[t:nav.updates_banner.close]]">✕</button></div>
 <div class="card">
 <div class="pr-loading" id="pr-loading">[[t:nav.loading]]</div>
@@ -4121,10 +4122,24 @@ window.Restore = {
     function pxGlowWhenShown(sels) {
         let tries = 0;
         const look = () => {
-            const found = sels.flatMap(s => [...document.querySelectorAll(s)]).filter(b => b.offsetParent);
+            let found = sels.flatMap(s => [...document.querySelectorAll(s)]).filter(b => b.offsetParent);
             if (!found.length) { if (++tries < 40) setTimeout(look, 150); return; }
             found[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
             found.forEach(b => pulse(b));
+            // (the list drawn again meanwhile, as it was read again: the
+            // button in place of one that glowed)
+            const again = left => {
+                if (found.some(b => !b.isConnected)) {
+                    const now = sels.flatMap(s => [...document.querySelectorAll(s)]).filter(b => b.offsetParent);
+                    if (now.length) {
+                        now.filter(b => !found.includes(b)).forEach(b => pulse(b));
+                        if (!found.some(b => b.isConnected)) now[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+                        found = now;
+                    }
+                }
+                if (left > 0) setTimeout(() => again(left - 1), 100);
+            };
+            again(30);
         };
         setTimeout(look, 150);
     }
@@ -11550,7 +11565,25 @@ window.Restore = {
         catch (e) { el('ds-copy').textContent = T('send.copy_failed'); }
         setTimeout(() => { el('ds-copy').textContent = T('send.copy'); }, 1500);
     };
-    async function diagRefresh() { const f = await diagInfo(); if (f !== undefined) diagShowFile(f); }
+    let dgHad = '';     // the file there was when last looked
+    async function diagRefresh() { const f = await diagInfo(); if (f !== undefined) { diagShowFile(f); diagBanner(f); dgHad = (f && f.name) || ''; } return f; }
+    // The file is ready: a banner on every tab, until it is closed or the
+    // file downloaded from it (this browser remembers which file), or gone
+    const DG_TOLD = 'pushraker-diagnostics-told';
+    let dgTold = '';
+    try { dgTold = localStorage.getItem(DG_TOLD) || ''; } catch (e) { /* private window */ }
+    function diagBanner(f) {
+        const b = el('dg-banner'), a = el('dg-banner-go');
+        const done = () => {
+            dgTold = f.name; b.hidden = true;
+            try { localStorage.setItem(DG_TOLD, dgTold); } catch (e) { /* private window */ }
+        };
+        b.hidden = !(f && f.name && !f.error && !diagLive && f.name !== dgTold);
+        if (b.hidden) return;
+        a.href = f.path; a.setAttribute('download', f.name);
+        a.onclick = () => setTimeout(done, 0);
+        el('dg-banner-x').onclick = done;
+    }
     el('ab-file-del').onclick = async () => {
         if (!await confirmDanger(T('about.js2.diag.delete.title'), T('about.js2.diag.delete.text'), T('about.js2.diag.delete.yes'))) return;
         try {
@@ -11578,14 +11611,20 @@ window.Restore = {
         const status = stage === 'anonymizing' ? T('about.js2.diag.anonymizing', { percent }) : T('about.js2.diag.gathering', { percent });
         el('ab-status').textContent = printer && (window.PUSHRAKER_PRINTERS || []).length > 1 ? T('about.js2.diag.printer', { printer, status }) : status;
     }
-    function diagEnd(text) {
+    // ready: just finished. With About open (still, or again), it is
+    // downloaded at once (decided 26 Dec)
+    function diagEnd(text, ready) {
         diagLive = false;
         el('ab-bar').style.display = 'none';
         el('ab-cancel').style.display = 'none';
         el('ab-diag').disabled = false;
         diagStop = null;
         el('ab-status').textContent = text;
-        diagRefresh();
+        const had = dgHad;
+        diagRefresh().then(f => {
+            // (not an earlier one, when another device cancelled this one)
+            if (ready && f && f.name && f.name !== had && !f.error && document.querySelector('.tb-tab.on[data-tab="about"]')) el('ab-file-link').click();
+        });
     }
     // Followed while this page is open (closing it changes nothing: the
     // file and its notification come either way)
@@ -11604,14 +11643,14 @@ window.Restore = {
                     if (!jr.ok) return diagEnd(jr.status === 401 ? T('about.js2.diag.signedout') : '');
                     const j = await jr.json();
                     if (j.progress) { diagShow(j.progress.done || 0, j.progress.stage, j.progress.printer); showFailed(j.progress.failed); }
-                    if (j.done) return diagEnd(j.error ? '⚠️ ' + j.error : T('about.js2.diag.ready'));
+                    if (j.done) return diagEnd(j.error ? '⚠️ ' + j.error : T('about.js2.diag.ready'), !j.error);
                 } else {
                     const r = await api('/server/pushraker/diagnostics', 'POST', { action: 'progress' });
                     diagShow(r.percent || 0, r.stage);
                     if (!r.running) {
                         const f = await diagInfo();
                         if (f === undefined) continue;
-                        return diagEnd(f && f.error ? '⚠️ ' + f.error : (f && f.name ? T('about.js2.diag.ready') : ''));
+                        return diagEnd(f && f.error ? '⚠️ ' + f.error : (f && f.name ? T('about.js2.diag.ready') : ''), true);
                     }
                 }
             } catch (e) { /* tried again next second */ }
@@ -11625,6 +11664,7 @@ window.Restore = {
         el('ab-fail').style.display = 'none'; el('ab-fail').textContent = '';
         // (hidden while a new one is made; back if that one fails)
         diagShowFile(null);
+        el('dg-banner').hidden = true;
         diagLive = true;
         diagShow(0);
         try {

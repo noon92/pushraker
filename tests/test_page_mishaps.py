@@ -771,9 +771,154 @@ def test_update_arrow(b, url, errors):
     pg.unroute_all()
 
 
-ONE = (test_editor_left, test_update_arrow, test_typed_stays, test_reset_running, test_lost_upload_answer,
+def glows_install(pg, what):
+    """Hardware detected, its plugin not installed: the banner's link opens
+    Plugins, and Install glows, to its end."""
+    def needs(r):
+        got = r.fetch()
+        d = got.json()
+        whole = d.get("result", d)
+        for x in whole.get("extensions") or []:
+            if x["id"] == "afc":
+                x.update(installed=False, needed=True)
+        for x in whole.get("plugins") or []:
+            if x["id"] == "afc":
+                x.update(installed=False, in_use=["Alpha"])
+        # (a printer takes its time)
+        time.sleep(.5)
+        r.fulfill(response=got, json=d)
+    for path in ("**/server/pushraker/extensions*", "**/api/plugins"):
+        pg.route(path, lambda r: needs(r) if r.request.method == "GET"
+                 else r.fulfill(json={"result": {"closed": []},
+                                      "closed": []}))
+    pg.reload()
+    settle(pg, 2500)
+    for when in ("the first time", "with the list there already"):
+        tab(pg, "about")
+        pg.wait_for_selector("#px-banner-go")
+        pg.click("#px-banner-go")
+        pg.wait_for_timeout(2200)
+        got = pg.evaluate("""() => [...document.querySelectorAll(
+            '[data-px-act=install][data-px-id=afc]')].filter(
+            b => b.offsetParent).map(b => b.classList.contains('pr-flash'))""")
+        check(f"{what}, {when}: Install glows in the list as it is in the "
+              "end", got == [True], got)
+    pg.unroute_all()
+
+
+def test_banner_install(b, url, errors):
+    print("The banner about hardware found: Install glows")
+    glows_install(page(b, url, errors), "on a printer")
+
+
+def test_banner_install_alone(pg, url):
+    print("Standalone: the banner about hardware found, and Install glows")
+    fresh(pg, url)
+    glows_install(pg, "standalone")
+
+
+def diagnostics_ready(pg, what, alone):
+    """The file is made while About is open, or another tab is."""
+    now = {"left": -1, "file": None, "new": "new.zip"}
+
+    def info():
+        return dict(name=now["file"], path="/made.zip", size=1e6, until=2e9,
+                    can_send=False) if now["file"] else None
+
+    def step():
+        now["left"] -= 1
+        if now["left"] == 0 and now["new"]:
+            now["file"] = now["new"]
+        return now["left"] > 0
+
+    def answer(r):
+        url, how = r.request.url.split("?")[0], r.request.method
+        body = json.loads(r.request.post_data or "{}")
+        if url.endswith("/api/diagnostics/info"):
+            out = {"file": info(), "job": "j" if now["left"] > 0 else ""}
+        elif "/api/jobs/" in url:
+            out = {"done": not step(), "error": "", "progress": {"done": 50}}
+        elif url.endswith("/api/diagnostics") and how == "POST":
+            now["left"], out = 3, {"job": "j"}
+        elif body.get("action") == "start":
+            now["left"], out = 3, {}
+        elif body.get("action") == "progress":
+            out = {"running": now["left"] > 0 and step(), "percent": 50}
+        else:
+            out = {"file": info()}
+        r.fulfill(json=out if alone else {"result": out})
+    for path in ("**/server/pushraker/diagnostics*", "**/api/diagnostics*",
+                 "**/api/diagnostics/info*", "**/api/jobs/*"):
+        pg.route(path, answer)
+    pg.route("**/made.zip", lambda r: r.fulfill(
+        body="zip", headers={"Content-Disposition": "attachment"}))
+    got = []
+    pg.on("download", lambda d: got.append(d.suggested_filename))
+    banner = "#dg-banner:not([hidden])"
+
+    def make(leave="", back=False):
+        del got[:]
+        tab(pg, "about")
+        pg.click("#ab-diag")
+        if pg.locator("#dg-modal.open").count():
+            pg.click("#dg-go")
+        pg.wait_for_timeout(600)
+        if leave:
+            tab(pg, leave)
+        if back:
+            tab(pg, "about")
+        pg.wait_for_selector("#ab-diag:enabled", state="attached",
+                             timeout=9000)
+        pg.wait_for_timeout(900)
+        return list(got), pg.locator(banner).count()
+    pg.reload()
+    settle(pg, 2500)
+    check(f"{what}: no file, no banner", not pg.locator(banner).count())
+    was = make()
+    check("...About open as it is ready: downloaded once, and the banner",
+          was == (["new.zip"], 1), was)
+    now["new"] = "new2.zip"
+    was = make("general", True)
+    check("...About opened again meanwhile: the same",
+          was == (["new2.zip"], 1), was)
+    now["new"] = "new3.zip"
+    was = make("general")
+    check("...another tab open: only the banner", was == ([], 1), was)
+    pg.click("#dg-banner-go")
+    pg.wait_for_timeout(500)
+    check("...its Download downloads it, and it is gone",
+          got == ["new3.zip"] and not pg.locator(banner).count(), got)
+    pg.reload()
+    settle(pg, 2500)
+    check("...and stays gone for that file", not pg.locator(banner).count())
+    now["new"] = "new4.zip"
+    make("general")
+    pg.click("#dg-banner-x")
+    check("...✕ closes it", not pg.locator(banner).count())
+    # Another device cancels it: the file from before is still there
+    now["new"] = ""
+    was = make()
+    check("...cancelled elsewhere: the earlier file isn't downloaded",
+          was == ([], 0), was)
+    pg.unroute_all()
+
+
+def test_diagnostics_ready(b, url, errors):
+    print("The diagnostics file is ready")
+    diagnostics_ready(page(b, url, errors), "on a printer", False)
+
+
+def test_diagnostics_ready_alone(pg, url):
+    print("Standalone: the diagnostics file is ready")
+    fresh(pg, url)
+    diagnostics_ready(pg, "standalone", True)
+
+
+ONE = (test_editor_left, test_update_arrow, test_banner_install,
+       test_diagnostics_ready, test_typed_stays, test_reset_running, test_lost_upload_answer,
        test_editor_slow, test_custom_editor, test_mouse_and_keys)
-TWO = (test_first_answer_lost, test_dnd_discard, test_late_answer,
+TWO = (test_first_answer_lost, test_banner_install_alone,
+       test_diagnostics_ready_alone, test_dnd_discard, test_late_answer,
        test_fill_in, test_add_next, test_macros_of, test_menu_keys)
 
 
