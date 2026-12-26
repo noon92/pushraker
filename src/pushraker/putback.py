@@ -184,6 +184,13 @@ def discard(kept):
         shutil.rmtree(gone, ignore_errors=True)
 
 
+def tidy(site):
+    """At a start: what a power cut left of a copy that was being made or
+    deleted."""
+    for end in (".tmp", ".gone"):
+        shutil.rmtree(os.path.join(site, FOLDER + end), ignore_errors=True)
+
+
 def word(kept):
     """How far the update on a printer is ("": no copy, or standalone's)."""
     for w in WORDS:
