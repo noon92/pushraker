@@ -4348,9 +4348,11 @@ class PushNotifications:
         if client is None:
             raise self.server.error(i18n.t("srv.cmp.macros_connector"), 400)
         objs = list(self.printer.objects)
-        # Installed on the printer, not by its firmware: any macros Klipper
-        # has are this Pushraker's own (removed ones until Klipper restarts)
-        own = self._on_printer and selfupdate.method() != "firmware"
+        # Installed on the printer, not by its firmware or a printer plugin
+        # that brings them: any macros Klipper has are this Pushraker's own
+        # (removed ones until Klipper restarts)
+        brought = self._macros_brought()
+        own = self._on_printer and not brought
         if web_request.get_action() == "GET":
             return await macros.page_status(client, objs, own_only=own)
         action = str(web_request.get_args().get("action") or "")
@@ -4370,10 +4372,14 @@ class PushNotifications:
                         client, self.printer)}
             if action == "remove":
                 self.macros_old = None
-                return await macros.remove(client, objs, own_only=own)
+                return await macros.remove(client, objs, own_only=own,
+                                           brought=brought)
         except RuntimeError as e:
             raise self.server.error(str(e), 400)
         raise self.server.error(i18n.t("srv.cmp.invalid_request"), 400)
+
+    def _macros_brought(self) -> bool:
+        return self._on_printer and selfupdate.brings_macros()
 
     # Pushraker's macros here have been looked at since it started
     _macros_looked = False
@@ -4477,8 +4483,9 @@ class PushNotifications:
                 "macros_update", True):
             return
         try:
-            st = await macros.status(client, list(self.printer.objects),
-                                     own_only=self._on_printer)
+            st = await macros.status(
+                client, list(self.printer.objects),
+                own_only=self._on_printer and not self._macros_brought())
             if not (st["file"] and st["included"]) or st["elsewhere"] \
                     or st["wraps"] is None:
                 return
@@ -4564,8 +4571,11 @@ class PushNotifications:
 
     async def _macros_keep_up(self) -> None:
         client = self.server.client
-        own = self._on_printer
+        brought = self._macros_brought()
+        own = self._on_printer and not brought
         try:
+            if brought:
+                await macros.unstub(client)
             # (never under a print: the file isn't touched before its end)
             while not getattr(self, "_closed", False):
                 st = await macros.status(
@@ -4610,8 +4620,9 @@ class PushNotifications:
             # (a full disk: with no way back, nothing is changed)
             raise RuntimeError("Couldn't keep a copy of the older macros")
         try:
-            await macros.install(client, list(self.printer.objects),
-                                 own_only=self._on_printer)
+            await macros.install(
+                client, list(self.printer.objects),
+                own_only=self._on_printer and not self._macros_brought())
         except Exception:
             # The connection can go right after they were written: the
             # older ones are kept unless they're seen to be there still

@@ -9489,6 +9489,13 @@ window.Restore = {
     // about (window.Onboard asks), then doing what was said yes to
     async function pfOnboardInfo(name, model, macros) {
         const info = { name, model, macros };
+        if (macros) {
+            // (the printer has them: a firmware's, a printer plugin's)
+            try {
+                const m = await mxCall();
+                if (m.elsewhere || (m.file && m.included)) info.macros = false;
+            } catch (e) { /* asked */ }
+        }
         try {
             const d = await api('/server/pushraker/extensions');
             info.plugins = (d.extensions || []).filter(x => x.kind === 'plugin' && !x.installed && !x.third_party && x.needed && x.id !== 'helixscreen')

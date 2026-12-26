@@ -71,6 +71,13 @@ gcode:
     {{% set nothing = 0 %}}
 """
 
+# ...and where a printer plugin (Zmod's, Kiln OS's, Bespok3d) brings the
+# macros as well: nothing in it, or it would replace the plugin's
+STUB_NONE = f"""{STUB_HEAD} from here: the ones that came with the printer
+# plugin go on working. This file and its [include] in printer.cfg can be
+# deleted.
+"""
+
 # Every version of the macros there has been (_body's SHA-256), newest
 # first; a new one is added here (the tests say so). A copy that is one of
 # these is as Pushraker wrote it: "Keep macros up to date" replaces it. Any
@@ -653,15 +660,17 @@ async def install(client: Any, objects: Sequence[str] = (),
 
 
 async def remove(client: Any, objects: Sequence[str] = (),
-                 model: str = "", own_only: bool = False) -> Dict[str, Any]:
+                 model: str = "", own_only: bool = False,
+                 brought: bool = False) -> Dict[str, Any]:
     """Undo install, safely: the file becomes the do-nothing stand-ins
     (STUB), still included (by the pattern), so a PRINT_END or
     CANCEL_PRINT that still calls them keeps working. Only from the
-    user's button."""
+    user's button. `brought`: a printer plugin has them too (STUB_NONE)."""
     cfg = await _printer_cfg(client)
     if cfg is None:
         raise RuntimeError("Couldn't read printer.cfg")
-    await client.upload("config", MACRO_FILE, STUB.encode())
+    await client.upload("config", MACRO_FILE,
+                        (STUB_NONE if brought else STUB).encode())
     # The wrappers go, an owner's changed ones too (they are Pushraker's
     # macros all the same): the printer's own macros are the commands
     # again when Klipper restarts
@@ -671,7 +680,7 @@ async def remove(client: Any, objects: Sequence[str] = (),
     # Klipper keeps the macros until it restarts (the component clears
     # this then): adding them again before that is safe
     try:
-        client.macros_removed = True
+        client.macros_removed = not brought
     except AttributeError:
         pass
     if any(line.strip().startswith(OLD_INCLUDE)
@@ -680,6 +689,16 @@ async def remove(client: Any, objects: Sequence[str] = (),
                       else line for line in cfg.splitlines(keepends=True))
         await _write_cfg(client, cfg)
     return await status(client, objects, model, own_only)
+
+
+async def unstub(client: Any) -> None:
+    """The do-nothing stand-ins an earlier version's Remove macros left
+    where a printer plugin brings the macros: read last, they replaced the
+    plugin's, and no print's end had its picture before the head parks."""
+    theirs = await client.fetch_text("/server/files/config/" + MACRO_FILE)
+    if is_stub(theirs) and "[gcode_macro" in (theirs or "") and \
+            not await printing(client):
+        await client.upload("config", MACRO_FILE, STUB_NONE.encode())
 
 
 async def restart(client: Any, printer: Any = None) -> None:
