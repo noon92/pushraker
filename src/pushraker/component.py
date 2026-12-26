@@ -7795,8 +7795,11 @@ class PushNotifications:
         tz = self._zone()
         if left is None or (tz is None and not sample):
             return None
-        now = datetime.datetime.fromtimestamp(self._wall(), tz)
-        at = now + datetime.timedelta(seconds=max(0., left))
+        # (not now + left: on a zone's own times that is by the clock on the
+        # wall, an hour off over a night the clock changes)
+        wall = self._wall()
+        now = datetime.datetime.fromtimestamp(wall, tz)
+        at = datetime.datetime.fromtimestamp(wall + max(0., left), tz)
         return tp.Clock(at, (at.date() - now.date()).days)
 
     def _clock_at(self, at: Optional[Any],
