@@ -2,8 +2,9 @@
 
 # Prusa printers
 
-This page explains how to add a Prusa CORE One, CORE One L, MK4, MK4S, MK3.9,
-MK3.5, XL or MINI to Pushraker, and what works on it.
+This page explains what works on a Prusa CORE One, CORE One L, MK4, MK4S,
+MK3.9, MK3.9S, MK3.5, MK3.5S, XL or MINI, and what to do before you add it to
+Pushraker.
 
 **Support for these printers is experimental.** It was written from the
 published source of Prusa's firmware, and hasn't been tested on a real printer
@@ -19,24 +20,18 @@ An MK3, MK3S or MK3S+ with PrusaLink on a Raspberry Pi isn't supported.
 
 ## Install
 
-Nothing is installed on the printer. Pushraker runs standalone, on another
-computer on the same network as the printer. First
-[install Pushraker standalone](../install-standalone.md), with Docker or pip.
+Pushraker runs on another computer on the same network as the printer, and
+nothing is installed on the printer.
 
-On the printer's screen, open **Settings › Network › PrusaLink**. Check that
-PrusaLink is enabled, and write down the **Password** shown there.
+1. [Install Pushraker on another computer](../install-standalone.md).
+2. On the printer's screen, open **Settings › Network › PrusaLink**. Check
+   that PrusaLink is enabled, and write down the **Password** shown there.
+3. [Add the printer to Pushraker](../manage-printers.md#adding-a-printer), and
+   enter the password under **PrusaLink password**. With firmware older than
+   6.5, the printer doesn't say which model it is: choose it under **Printer
+   harness**.
 
-Then add the printer, under **Add a printer** on Pushraker's **Printers** tab:
-
-1. Press **Scan** and choose the printer under **Found printers…**. If it
-   isn't found, choose **Manually enter IP address**, type the printer's IP
-   address and press **Test**.
-2. Enter the password under **PrusaLink password**.
-3. With firmware older than 6.5, the printer doesn't say which model it is.
-   Choose it under **Printer harness**.
-4. Press **Add printer**, then **Save & Apply**.
-
-Next, [set up Pushraker](../guide.md).
+Next, [get your first notification](../guide.md#setup).
 
 ## What works
 
