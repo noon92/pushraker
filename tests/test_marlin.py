@@ -537,7 +537,8 @@ async def test_hostile():
         check(f"a file called {str(bad)[:20]!r} isn't one",
               base.safe_path(bad) in ("", "5.5j"))
     check("no number that isn't one", base.number("nan") == 0. and
-          base.number("inf") == 0. and base.number({}) == 0.)
+          base.number("inf") == 0. and base.number({}) == 0.
+          and base.number(10 ** 400) == 0.)
     octo = part("octoprint")
     at = "http://192.168.1.9:5000"
     for url, want in (

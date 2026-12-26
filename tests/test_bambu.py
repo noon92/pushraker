@@ -1479,6 +1479,23 @@ def test_answers(bp, bambu):
           (job.ids, job.plate, job.slots))
 
 
+def test_odd_numbers(bambu):
+    """A number that isn't one (too big, endless) stops nothing: what the
+    printer says next is still read."""
+    client = importlib.import_module(bambu.__name__ + ".client")
+    c = client.BambuClient("bambu://127.0.0.1", username=SERIAL,
+                           password=CODE)
+    for k in ("print_error", "layer_num", "stg_cur", "nozzle_temper"):
+        for v in (10 ** 400, float("inf"), float("nan")):
+            try:
+                c._report({"print": {"command": "push_status",
+                                     "gcode_state": "RUNNING", k: v}})
+                got = c._status()["print_stats"]["state"]
+            except Exception as e:
+                got = repr(e)
+            check(f"{k}: {str(v)[:4]}", got == "printing", got)
+
+
 def test_clock_set(bambu):
     """A Raspberry Pi has no clock of its own: hours off until the network
     has set it, maybe in the middle of a print."""
