@@ -1783,6 +1783,32 @@ class Host:
             request.host or "", str(self.conf.get("address") or ""),
             in_docker())
 
+    def _learn_port(self, request: web.Request) -> None:
+        """The port browsers reach this on (Docker's -p 8080:4665 isn't the
+        port this listens on), for the links in notifications and the
+        sidebar's: seen at the Pushraker address, which those links have.
+        One seen at another address can be an SSH tunnel's or a proxy's: it
+        counts only in Docker, until the page was opened at the Pushraker
+        address (public_port_at), and when it's Pushraker's own port."""
+        seen = browser_port(request.host or "")
+        if not seen or request.headers.get(
+                "X-Forwarded-Proto", "").lower() == "https":
+            return          # (the links are http://)
+        addr = str(self.conf.get("address") or "").lower()
+        there = bool(addr) and \
+            browser_host(request.host or "").lower() == addr
+        if not there:
+            if in_docker():
+                if addr and self.conf.get("public_port_at") == addr:
+                    return
+            elif seen != int(self.conf.get("port") or PORT):
+                return
+        new = dict({"public_port": seen},
+                   **({"public_port_at": addr} if there else {}))
+        if any(self.conf.get(k) != v for k, v in new.items()):
+            self.conf.update(new)
+            self.save()
+
     async def h_printers(self, request: web.Request) -> web.Response:
         if not self.conf.get("address"):
             # The pushraker address, by default: the one this browser used
@@ -1791,12 +1817,7 @@ class Host:
             if guess:
                 self.conf["address"] = guess
                 self.save()
-        # The port browsers reach this on (Docker's -p 8080:4665 isn't the
-        # port this listens on), for the sidebar link
-        seen = browser_port(request.host or "")
-        if seen and seen != self.conf.get("public_port"):
-            self.conf["public_port"] = seen
-            self.save()
+        self._learn_port(request)
         return web.json_response({
             "printers": sorted((p.summary() for p in self.printers.values()),
                                key=lambda x: x["name"].lower()),
