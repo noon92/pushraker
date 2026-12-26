@@ -89,6 +89,7 @@ class BambuPrinter(Printer):
     name = "Bambu Lab printer"
     model_name = "Bambu Lab printer"
     klipper = False
+    web_ports = ()          # (it has no web page to look for)
     # No touchscreen calibrations, toolhead map, power-loss record or
     # per-toolhead preprint flags pushraker reads (yet); coded warnings
     # do exist (HMS). No Klipper to shut down: what stops it is an error

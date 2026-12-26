@@ -33,7 +33,8 @@ import test_standalone as T  # noqa: E402
 try:
     from aiohttp.test_utils import TestClient, TestServer
     from pushraker.standalone import host as hostmod, scan
-    from pushraker import __main__ as cli, extensions as ex, settings as st
+    from pushraker import __main__ as cli, discover, extensions as ex, \
+        settings as st
 except ImportError:
     TestClient = None
 
@@ -1075,6 +1076,13 @@ def test_rows_without_klipper():
         gone = set(p.rows_unavailable) | p.missing_rows()
         check(f"{i}: no Klipper shutdown", "shutdown" in gone
               and "error" not in gone, sorted(gone))
+        if i != "marlin":       # (OctoPrint's computer can have others)
+            asked = []
+            discover.web_pages((), host="192.0.2.7", title=lambda port, host:
+                               asked.append(port), **(
+                {} if p.web_ports is None else {"ports": p.web_ports}))
+            check(f"{i}: no web pages are looked for on it", asked == [],
+                  asked)
         # (component._watch_known: without them nothing is compared)
         knows = getattr(p, "own_spools", None) is not None
         check(f"{i}: spool notifications only where it says what is left",

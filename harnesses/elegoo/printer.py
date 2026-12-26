@@ -27,7 +27,9 @@ class ElegooPrinter(Printer):
     # (its camera is known, and has very few places: on a Centauri Carbon 2
     # it is on 8080, where a camera server would be looked for)
     finds_cameras = False
-    web_ports = (80,)
+    # (which model has a web page is known, and nothing is asked that isn't
+    # in NOTICE.md)
+    web_ports = ()
     # (its own calibrations, loads and unloads, and the question after a
     # power cut aren't told apart yet: nobody recorded them. A pause in the
     # file can't be announced: the printer doesn't give the file away while
