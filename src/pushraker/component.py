@@ -2316,6 +2316,10 @@ class PushNotifications:
     async def component_init(self) -> None:
         """Moonraker, on the printer, once its components are loaded:
         start reading the printer over its API (load_component)."""
+        if ErrorLog.installed is not None:
+            # (an older Moonraker makes its components before its loop
+            # runs: ErrorLog.add found none)
+            ErrorLog.installed.loop = asyncio.get_running_loop()
         if self._on_printer and getattr(self.server, "host", None):
             self.server.client.start()
         if self._on_printer:
