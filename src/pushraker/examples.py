@@ -127,6 +127,21 @@ def examples(chamber: str = "", obico: bool = False) -> List[Dict[str, Any]]:
                 _note("srv.example.morning.note"),
                 # (job.* is empty by then)
                 "{{ printer.print_stats.filename }}"]}),
+        ("week_cost", T("srv.example.week_cost"), {
+            "name": "Weekly_print_cost", "priority": "low",
+            "when": 'event.time.weekday == "Sunday" and '
+                    "event.time.hour >= 9",
+            "title": _say("srv.example.week_cost.title", printer=NAME,
+                          cost="{{ machine.cost.week_text }}"),
+            "contents": [
+                _note("srv.example.week_cost.note"),
+                _note("srv.example.week_cost.day"),
+                _say("srv.example.week_cost.text",
+                     count="{{ machine.cost.week_prints }}"),
+                "{% if machine.cost.week_unknown %}",
+                _say("srv.example.week_cost.unknown",
+                     count="{{ machine.cost.week_unknown }}"),
+                "{% endif %}"]}),
         ("nozzle", T("srv.example.nozzle"), {
             "name": "Nozzle_too_cold", "priority": "high",
             "when": '(job.state == "printing" and job.layer >= 1 and '

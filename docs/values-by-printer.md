@@ -210,6 +210,10 @@ Which notifications a printer can send, and which template values have data on i
 | `job.time.sliced` | ✅ | ✅ | ✅ |
 | `job.time.started` | ✅ | ✅ | ✅ |
 | `machine.connected` | ✅ | ✅ | ✅ |
+| `machine.cost.week` | ✅ | ✅ | ✅ |
+| `machine.cost.week_prints` | ✅ | ✅ | ✅ |
+| `machine.cost.week_text` | ✅ | ✅ | ✅ |
+| `machine.cost.week_unknown` | ✅ | ✅ | ✅ |
 | `machine.hostname` | ✅ | ✅ | ✅ |
 | `machine.links.errors` | ✅ | ✅ | ❌ |
 | `machine.model` | ✅ | ✅ | ✅ |

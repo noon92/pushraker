@@ -452,6 +452,17 @@ which a plug with a power meter shows, and the **Electricity price per
 kWh**. Electricity is counted for the print time that **Print complete**
 gives, without the time for heating up and for pauses.
 
+### What the week's prints cost
+
+A custom notification can say once a week what the printer's prints cost.
+Press **Load example** on the **Custom notifications** tab and choose
+**Every Sunday: what the week's prints cost**. It adds up every print that
+ended in the last 7 days, canceled and failed ones too. The amount is only
+right when the prices above are filled in accurately. Pushraker starts
+counting when you save the notification, so the first week can be
+incomplete. Prints whose cost isn't known are left out, and the
+notification says how many there were.
+
 ## Mainsail sidebar link
 
 Mainsail is one of the web interfaces for Klipper printers. Pushraker

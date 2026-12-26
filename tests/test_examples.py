@@ -251,6 +251,69 @@ async def test_times():
     check("...one still printing at 7: not sent", not p.log, p.log)
 
 
+async def test_week_cost():
+    print("What the week's prints cost")
+    from pushraker import costlog
+    # Friday noon; a print of 22 g at 100 a kilogram is 2.20
+    p = Print()
+    path = None
+    await p.new("week_cost")
+    path = p.c._costs.path
+    if os.path.exists(path):
+        os.remove(path)
+    p.c._costs = costlog.CostLog(path)
+    was, costlog.time = costlog.time, CLOCK
+    try:
+        p.c.settings.update(cost_per_kg="PLA=100, PETG=100",
+                            cost_currency="€")
+        for kind, state in ((T.JobEvent.COMPLETE, "complete"),
+                            (T.JobEvent.COMPLETE, "complete")):
+            await p.start()
+            await p.go(20 * MINUTE)
+            await p.end(kind, state)
+        rows = p.c._costs.rows()
+        check("two prints that ended: two costs kept, on disk too",
+              [r[2] for r in rows] == [2.2, 2.2] and
+              costlog.CostLog(path).rows() == rows, rows)
+        p.c.settings["cost_per_kg"] = "PLA=100"
+        T.META.pop("filament_price", None)
+        await p.start()
+        await p.go(5 * MINUTE)
+        await p.end(T.JobEvent.ERROR, "error")
+        check("a failed one with a price missing: counted, cost not known",
+              [r[2] for r in p.c._costs.rows()] == [2.2, 2.2, None],
+              p.c._costs.rows())
+        await p.go(20 * 60 * MINUTE, 600.)
+        check("Saturday: nothing yet", not [t for t in p.sent()
+              if "spent" in t], p.log)
+        await p.go(26 * 60 * MINUTE, 600.)
+        said = [e for e in p.log if "spent" in e["title"]]
+        check("Sunday, 9:00: sent once, with the sum, the prints and the one "
+              "left out", len(said) == 1 and "4.40 €" in said[0]["title"]
+              and "last 7 days: 3" in said[0]["body"]
+              and "not known: 1" in said[0]["body"], said)
+        await p.go(7 * 24 * 60 * MINUTE, 600.)
+        said = [e for e in p.log if "spent" in e["title"]]
+        check("the Sunday after, no prints: once more, 0",
+              len(said) == 2 and "0.00 €" in said[1]["title"]
+              and "not known" not in said[1]["body"], said)
+    finally:
+        costlog.time = was
+    log = costlog.CostLog(path + ".none")
+    check("an end told twice is one print", log.add("a", 1., now=1e9)
+          and not log.add("a", 1., now=1e9 + 60) and len(log.rows()) == 1)
+    with open(path, "w") as f:
+        f.write('{"prints": [[1, 2]]}')
+    check("a damaged file: counting starts again",
+          costlog.CostLog(path).values(now=1e9)["week_prints"] == 0)
+    await p.new("layer_done")
+    p.c._costs = costlog.CostLog(path + ".none")
+    await p.start()
+    await p.end()
+    check("no notification uses a cost: nothing is kept",
+          not p.c._costs.rows() and not os.path.exists(path + ".none"))
+
+
 async def test_lasting():
     print("Something that lasts")
     p = await Print().new("paused")
@@ -396,13 +459,14 @@ async def test_asa():
 def test_list():
     print("The list")
     got = examples.examples(CAVITY, True)
-    check("eleven, in the order decided", [e["label"] for e in got] == [
+    check("twelve, in the order decided", [e["label"] for e in got] == [
         "Layer 120 is done", "Every 50 layers", "30 minutes left",
         "The print has been paused for 20 minutes",
         "The chamber has been above 60° for 3 minutes",
         "The bed is still hot 30 minutes after the print",
         "A print with ASA started", "A print longer than 10 hours started",
         "In the morning: a print is done",
+        "Every Sunday: what the week's prints cost",
         "The nozzle is 10° below its target during a print",
         "Obico's failure score stays high"],
         [e["label"] for e in got])
@@ -453,6 +517,7 @@ def test_list():
 async def run():
     await test_layers()
     await test_times()
+    await test_week_cost()
     await test_lasting()
     await test_asa()
 

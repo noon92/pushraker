@@ -377,6 +377,10 @@ What Obico's failure detection says about the printer: only with the [Obico plug
 | Value | Kind | Example | About |
 |---|---|---|---|
 | `machine.connected` |  |  | Yes while Pushraker can reach the printer. |
+| `machine.cost.week` |  |  | What the prints of the last 7 days cost together. A number. Prints whose cost isn't known are left out. Counting starts when a notification that uses a cost is saved. |
+| `machine.cost.week_prints` |  |  | How many prints ended in the last 7 days, canceled and failed ones too. |
+| `machine.cost.week_text` |  |  | What the prints of the last 7 days cost together, with the currency. |
+| `machine.cost.week_unknown` |  |  | How many prints of the last 7 days have no known cost. The price of a filament wasn't known, or how much of it was used. |
 | `machine.hostname` |  |  | The printer's name on your network. Empty when it isn't known. |
 | `machine.links.errors` |  |  | The address of the maker's list of error codes. Empty when there is none. |
 | `machine.model` |  |  | The printer's model, for example Creality Hi. |

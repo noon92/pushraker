@@ -156,6 +156,7 @@ from . import thumbs
 from . import within
 from . import gmeta
 from . import cost as costmod
+from . import costlog
 from . import jobfile
 from . import lights
 from . import preprint
@@ -2051,6 +2052,9 @@ class PushNotifications:
         # Maintenance reminders: the print time counted for them
         self._maint = maintenance.Counter(os.path.join(
             data_path, "pushraker", "maintenance.json"))
+        # What its prints of the last 7 days cost
+        self._costs = costlog.CostLog(os.path.join(
+            data_path, "pushraker", "costs.json"))
         # How long this printer took to prepare its last prints
         self._prep_times = preptimes.PrepTimes(os.path.join(
             data_path, "pushraker", "prep.json"))
@@ -7511,7 +7515,7 @@ class PushNotifications:
                "extruders": self._extruders_view(resolve, state, sample,
                                                  current),
                "event": ev,
-               "machine": self._machine(),
+               "machine": self._machine(sample),
                "mmu": self._mmus(),
                "obico": self._obico.values(),
                "pushraker": self._pushraker_view(at, who, what)}
@@ -7673,7 +7677,7 @@ class PushNotifications:
         """event.mmu: the MMU an event is about, with that slot."""
         return mmumod.find(self._mmu_units(), type_, id_, number)
 
-    def _machine(self) -> Dict[str, Any]:
+    def _machine(self, sample: bool = False) -> Dict[str, Any]:
         import socket
         host = ""
         try:
@@ -7714,7 +7718,8 @@ class PushNotifications:
                "camera": (self.settings or {}).get("camera") or None,
                "links": {"web_ui": self.web_ui_url or None,
                          "camera": self.camera_url or None,
-                         "errors": self.error_index_url or None}}
+                         "errors": self.error_index_url or None},
+               "cost": self._week_cost(sample)}
         return out
 
     async def _render_template(self, text: str, sample: bool = False,
@@ -13985,6 +13990,7 @@ class PushNotifications:
             self._job_ended = time.monotonic()
             self._job_gen += 1
             self._start_macros_look(done=True)
+            self._cost_note(ps, job_event == JobEvent.COMPLETE)
             # Any end of a print: Bed cooled starts waiting
             self._spawn(self._watch_bed(
                 "complete" if job_event == JobEvent.COMPLETE
@@ -15272,6 +15278,7 @@ class PushNotifications:
     async def _report_unseen(self, ps: Dict[str, Any],
                              ago: Optional[float]) -> None:
         state = str(ps.get("state"))
+        self._cost_note(ps, state == "complete", ago)
         if state in ("complete", "cancelled"):
             await self._report_end(state, ps, ended_ago=ago)
             return
@@ -15953,7 +15960,7 @@ class PushNotifications:
         """Whether a condition reads nothing that the printer has to say:
         the time, what Pushraker sent, whether the printer is connected."""
         return all(root in ("event", "pushraker") or root == "machine"
-                   and path and path[0] in ("name", "connected",
+                   and path and path[0] in ("name", "connected", "cost",
                                             "pushraker_version")
                    for root, path in jj.chains(text))
 
@@ -22745,6 +22752,33 @@ class PushNotifications:
         return any("cost" in str(t.get(text) or "") for t in [
             *(s.get("templates") or {}).values(), *(s.get("custom") or [])]
             for text in ("title", "contents", "when"))
+
+    def _week_cost(self, sample: bool = False) -> Dict[str, Any]:
+        """machine.cost.*: the prints of the last 7 days (costlog.py).
+        sample: a preview's, while there is none to add up."""
+        currency = str((self.settings or {}).get("cost_currency") or "")
+        if sample and not self._costs.rows():
+            return costlog.shown(12.4, 5, 0, currency or
+                                 self._cost_currency or "€")
+        return self._costs.values(currency)
+
+    def _cost_note(self, ps: Dict[str, Any], complete: bool,
+                   ago: Optional[float] = None) -> None:
+        """A print ended, however it did: its cost is kept for the week's
+        sum, when a notification uses a cost."""
+        try:
+            if not self._cost_wanted():
+                return
+            filename = str(ps.get("filename") or "")
+            used = self._filament_used(filename, ps, complete)
+            if self._costs.add(filename, used.get("cost"),
+                               str(used.get("cost_currency") or ""),
+                               time.time() - (ago or 0.)) and \
+                    not (self._on_printer and diskroom.low()):
+                self._costs.save()
+        except Exception as e:
+            # (never the reason that a print's end isn't told)
+            logging.warning("[pushraker] print cost: %s", i18n.in_english(e))
 
     def _job_cost(self) -> Optional[float]:
         """job.cost: of the print so far, or of the one that just ended."""
