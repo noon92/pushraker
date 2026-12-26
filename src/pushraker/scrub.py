@@ -35,8 +35,12 @@ a value **looks like**, not only by what it's labelled:
 - What follows the ? or # of an address (http://10.0.0.2/x?k=abc): every
   value but a camera's own few (action=snapshot), except in the requests
   of the printer's own API and to well-known public services.
-- What comes after /webhook/ in an address, and any long random-looking
-  part of one.
+- What an address's path says beyond the words every camera, printer and
+  service has in theirs (/webcam/, /snapshot.jpg, /hooks/catch/): a part
+  that isn't made of those is taken for a key, however short (UniFi's
+  cameras, Zapier, Slack...). The same in a request's line, after "url:",
+  and in an address with no http:// before it. A public site's pages
+  (GitHub, the makers' wikis) stay as they are.
 - Private network names (u1.tail12ab.ts.net), in an address or not.
 - Host names in URLs, except well-known public services (GitHub, PyPI,
   ntfy.sh, Discord...): a self-hosted server's name says who you are.
@@ -89,11 +93,19 @@ LAN_IPV4 = re.compile(r"(?<!\d)192\.168\.\d{1,3}\.\d{1,3}(?!\d)")
 DASHED_IP = re.compile(
     r"(?<!\d)192([-_])168\1\d{1,3}\1\d{1,3}(?!\d)|"
     r"(?i:(?<![a-z0-9])ip([-_]))\d{1,3}([-_])\d{1,3}\3\d{1,3}\3\d{1,3}(?!\d)")
+# An internet provider's name for a home's connection holds its address
+# (c-203-0-113-7.<area>.<provider>)
+_DASHED_FOUR = re.compile(r"-\d{1,3}-\d{1,3}[a-z-]{0,20}\.[a-zA-Z]")
+ISP_NAME = re.compile(
+    r"(?i)(?<![\w.-])(?:[a-z][a-z0-9]{0,20}[.-]){0,3}\d{1,3}-\d{1,3}-\d{1,3}-"
+    r"\d{1,3}(?:-[a-z0-9]{1,20}){0,3}(?:\.[a-z0-9-]{1,40}){1,6}(?![\w-])")
 _PRIVATE_IP = re.compile(r"192\.168\.|10\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])"
                          r"\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.")
 # A number of four parts right after one of these is a version
 _VERSIONED = re.compile(
-    r"(?i)(?:version|firmware|release|(?<![a-z])ver|(?<![a-z])[sf]w)"
+    r"(?i)(?:version|firmware|release|(?<![a-z])ver|(?<![a-z])[sf]w|"
+    r"orca[ _-]?(?:slicer)?|[a-z]slicer|bambu[ _-]?studio|creality[ _-]?print|"
+    r"(?<![a-z])(?:cura|marlin)[ /_-])"
     r"(?:[ _-]?(?:version|ver|rev|release))?[\"'\\\]]*[ \t]*[:=]?[ \t]*"
     r"[\"'\\(]*v?$")
 _VERSION_NAME = re.compile(r"(?i)version|firmware|release|"
@@ -104,6 +116,9 @@ IPV6 = re.compile(r"(?i)(?:(?<![\w:.])|(?<=\\[nrt]))(?=[0-9a-f:]*[a-f][0-9a-f:]*
                   r"[0-9a-f:]*::)(?:[0-9a-f]{0,4}:){2,7}"
                   r"(?:(?:" + _OCTET + r"\.){3}" + _OCTET +
                   r"|[0-9a-f]{0,4})(?![\w:])")
+# ...one written in full with no letter in it
+IPV6_DIGITS = re.compile(r"(?<![\w:.])(?=(?:\d{1,3}:){0,4}\d{4}:(?:\d{1,3}:)"
+                         r"{0,3}\d{4}:)(?:\d{1,4}:){7}\d{1,4}(?![\w:])")
 MAC = re.compile(r"(?i)(?<![\w:-])(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}"
                  r"(?![\w:-])")
 # The same with no separators, or as network equipment writes it
@@ -190,8 +205,9 @@ _SECRET_WORDS = (r"(?:pass|password|passwd|passphrase|token|tokens|secret|"
                  r"pushover_device|remote_host|tailnet|dns_name|"
                  r"passwords|cookies|api_keys|authkey|bearer|otp|pincode|"
                  r"pin_code|uuid|mac|mac_address|macaddress|hwaddr|"
-                 r"device_id|deviceid|printer_id|user_name|mqtt_user|"
-                 r"http_user|printhost_user|latitude|longitude)")
+                 r"device_id|deviceid|dev_id|printer_id|user_name|mqtt_user|"
+                 r"http_user|printhost_user|latitude|longitude|"
+                 r"bind_dn|base_dn|ldap_host|allowed_users|notify_groups)")
 _WORDSET = set(_SECRET_WORDS[3:-1].split("|"))
 # ...and the ones whose value is a secret whatever it looks like
 _STRONGSET = frozenset((
@@ -234,6 +250,8 @@ def _kind(name: str) -> str:
     if runs & _WORDSET:
         return "private"
     last = parts[-1]
+    if last == "user":
+        return "user"           # (a login, or whose process it is)
     if last == "serial":
         return "serial"
     if name.lower() in ("command", "shell_command", "cmd"):
@@ -270,15 +288,94 @@ _LOGIN = re.compile(r"[^/:@?#]*:[^\s]*@|[^/?#]*@")
 _PORT_FIRST = re.compile(r"[^/:@?#]*:\d{1,5}(?:[/?#]|$)")
 _AUTHORITY = re.compile(r"(\[[^\]/]*\]|[^/:?#&\\,;)\]}|`*]*)(:\d+)?")
 REST_PIECE = re.compile(r"([?&;#])([^?&;#=]*)(=?)([^?&;#]*)")
-# What a camera's or a page's address says that is no one's secret
+# What a camera's or a page's address is asked for in larger numbers
 KEEP_QUERY = frozenset((
-    "action", "format", "width", "height", "fps", "resolution", "rotate",
-    "rotation", "quality", "mode", "stream", "snapshot", "image", "mp4",
-    "video", "audio", "media", "autoplay", "lang", "theme", "version", "v"))
-_SIMPLE = re.compile(r"[A-Za-z]{0,12}|[\d.x:]{1,6}")
-# The printer's own API: which values a request asked for (its tokens go
-# by their names, below)
-API_PATH = re.compile(r"/(?:printer|server|machine|access)/")
+    "width", "height", "size", "limit", "timeout", "delay", "duration", "w",
+    "h", "bitrate"))
+# The words addresses are made of. A part of a path, or a value, that has
+# anything else in it is removed: it could be a key, and a key can be of
+# any length (UniFi's cameras: rtsps://<address>:7441/<16 letters and
+# digits>). A word missing here costs a developer that word; one that is
+# somebody's name costs a user more, so no names and no places
+PATH_WORDS = frozenset((
+    # cameras
+    "webcam webcams cam cams camera cameras snapshot snapshots snap shot "
+    "picture pictures image images img photo photos frame frames still "
+    "stream streams streaming streamer live livestream video videos audio "
+    "media preview main sub mainstream substream realmonitor onvif axis amp "
+    "cgi bin mjpg mjpeg jpg jpeg png gif webp bmp svg flv ts sdp hls dash "
+    "rtc webrtc whep whip rtsp rtsps rtmp ws wss websocket socket sockjs "
+    "channel channels ch track unicast multicast proxy player view viewer "
+    "monitor current latest last low high medium small large hd sd uhd full "
+    "raw front rear back door left right top bottom side local "
+    "call offer answer ice cmd cmnd power on off toggle turn relay switch "
+    "light lights led action streamname pull push publish play record "
+    "recording recordings timelapse timelapses octoprint isapi psia "
+    "tcp udp h aac opus copy enable srtp "
+    # pages and programs
+    "index home default app apps api rest rpc json jsonrpc xml html htm php "
+    "asp aspx js css txt ico map fcgi exec exe sh static assets asset fonts "
+    "font dist public shared common "
+    "admin user users login logout auth oauth access account accounts "
+    "session token tokens key keys password username config configs "
+    "configuration setting settings setup system status state states info "
+    "about version versions health ping test ready update updates upgrade "
+    "download downloads upload uploads file files folder directory list "
+    "item items new add get set put post delete remove edit create start "
+    "stop pause resume cancel restart reboot shutdown reload reset save "
+    "load open close send receive read write search query page pages limit "
+    "event events log logs error errors debug message messages notify "
+    "notification notifications alert alerts hook hooks webhook webhooks "
+    "webhookb incoming catch trigger with service services action actions "
+    "workflows macro macros script scripts template templates web ui www "
+    "en docs doc wiki help guide support manual manuals manifest favicon "
+    "favicons sw worker robots well known v s c p swagger graphql "
+    "bot photo document animation text caption me group topic topics rooms "
+    "room chat client server servers space spaces matrix gotify ntfy apprise "
+    "sse auth register refresh jwt oneshot true false yes no auto none null "
+    "component components route routes entry entries job jobs "
+    "history queue store database db data cache tmp temp storage usb card "
+    "device devices sensor sensors tool tools toolhead bed chamber nozzle "
+    "extruder heater heaters fan fans temperature temperatures print prints "
+    "printer printers printing gcode gcodes model models thumbnail "
+    "thumbnails thumbs thumb plate metadata object objects slicer spool "
+    "spools spoolman filament filaments mmu ams console terminal plugin "
+    "plugins harness harnesses backup restore language diagnostics scan "
+    "probe port address apply control cm relays destination destinations mute link links "
+    "machine machines moonraker klipper klippy mainsail fluidd crowsnest "
+    "ustreamer helixscreen pushraker obico octoeverywhere mobileraker "
+    "snapmaker creality bambu bambulab elegoo anycubic qidi prusa voron "
+    "ender flsun flashforge sovol sdcp mqtt websockify").split())
+_PART_CODES = re.compile(
+    r"(?i)(?<![a-z])(?:h26[45]|mp[34]|m3u8?|m4s|3mf|3d|oauth2|v\d{1,2}|"
+    r"\d{3,4}p|\d{3,4}x\d{3,4})(?![0-9])|webhookb2|mp[34]$|^x264")
+_PART_WORD = re.compile(r"[A-Z]{2,}(?![a-z])|[A-Z]?[a-z]+|[A-Z]|\d+")
+_PART_CHARS = re.compile(r"[A-Za-z0-9_.~+ -]*")
+# {ip}, %s, $1, <user>: where a program or a macro puts something in
+_PLACEHOLDER = re.compile(r"\{\{?[^{}]{0,80}\}?\}|\{[{%]|[%}]\}|%[sd]|"
+                          r"<[a-z]{1,10}>|\$\{\w{1,30}\}|\$\d")
+_PART_TAIL = re.compile(r"[.,:;!?)\]}|`*\\]*$")
+_PART_NAMED = re.compile(r"([A-Za-z_][A-Za-z_-]{0,24})(=)(.+)", re.S)
+# A kind of file stays even where its name goes: what a developer asks of
+# a camera's address
+_PART_KIND = re.compile(r"(?i)\.(?:jpe?g|png|gif|webp|mjpe?g|mp4|flv|m3u8|ts|"
+                        r"sdp|cgi|php|html?|json|js|css|xml|txt)$")
+# (the names of files stay, in an address as elsewhere)
+_PART_FILE = re.compile(r"(?i)\.(?:gcode|gco|g|bgcode|3mf|stl|step|cfg|conf|"
+                        r"log)(?:\.gz)?$")
+# The printer's own API: what a request asked for (its tokens go by their
+# names, below). Only what Moonraker has: "/access/<key>/" isn't it
+API_PATH = re.compile(
+    r"/(?:printer/(?:info|emergency_stop|restart|firmware_restart|objects|"
+    r"query_endpoints|gcode|print|control)|"
+    r"server/(?:info|config|temperature_store|gcode_store|restart|"
+    r"connection|files|history|webcams|database|job_queue|announcements|"
+    r"notifiers|spoolman|sensors|analysis|logs|jsonrpc|extensions|mqtt|"
+    r"timelapse|webhooks|pushraker|push_notifications)|"
+    r"machine/(?:system_info|shutdown|reboot|services|proc_stats|sudo|"
+    r"peripherals|update|device_power|wled)|"
+    r"access/(?:login|logout|user|users|info|refresh_jwt|oneshot_token|"
+    r"api_key))(?=[/?&#\s.,;:'\")\]]|$)")
 # A webhook's id is all it takes to use it (Home Assistant's
 # /api/webhook/<id>)
 HOOK_PATH = re.compile(r"(?i)(/webhook[a-z0-9]{0,5}/)[^\s\"'<>?#]+")
@@ -323,7 +420,48 @@ PUBLIC_HOSTS = (
     "docker.io", "spoolman.dev", "example.com", "example.org", "claude.ai",
     "anthropic.com", "ellis3dp.com", "wikipedia.org", "kiauh.dev",
     "launchpad.net", "raspberrypi.com", "raspberrypi.org", "kernel.org",
-    "nginx.org", "gnu.org", "freedesktop.org", "mozilla.org")
+    "nginx.org", "gnu.org", "freedesktop.org", "mozilla.org",
+    "gitlab.com", "codeberg.org", "gitee.com", "bitbucket.org",
+    "anycubic.com", "flsun3d.com", "marlinfw.org", "octoprint.org")
+# ...of these, the ones where an address can be somebody's: a chat's, an
+# account's, a file's for whoever has the link. Which site stays, its path
+# is read as any other's; but not their pages for everybody
+CLOUD_HOSTS = (
+    "ntfy.sh", "discord.com", "discordapp.com", "telegram.org",
+    "pushover.net", "gotify.net", "brevo.com", "gmail.com",
+    "googleapis.com", "bambulab.com", "snapmaker.com", "creality.com",
+    "qidi3d.com", "elegoo.com", "flashforge.com", "anycubic.com",
+    "obico.io", "prusa3d.com")
+_PAGES_HOST = re.compile(r"(?:docs|wiki|support|help|forum|blog|store)\.")
+_PAGES_PATH = re.compile(r"/(?:docs|developers|kb|wiki|en|static)(?:/|$)")
+# Endings of names that are addresses on the internet or at home, where
+# no "://" says so
+_ENDS = (r"(?:com|net|org|io|sh|dev|app|me|ai|co|cloud|link|info|biz|xyz|"
+         r"site|online|space|tech|house|home|lan|local|direct|page|run|eu|"
+         r"uk|de|fr|nl|it|es|pl|cz|at|ch|be|se|dk|fi|ie|pt|gr|ru|ua|il|us|"
+         r"ca|mx|br|ar|au|nz|jp|cn|kr|tr|za|example)")
+_END = re.compile(_ENDS)
+# (a quick look for one, then all of it. Its host may be out already)
+_BARE_HINT = re.compile(r"(?i)(?:\." + _ENDS + r"|\.\d{1,3}|localhost|"
+                        r"<[a-z]{1,10}>)(?::\d{1,5})?/[\w%{$~-]")
+_BARE_ADDRESS = re.compile(
+    # (a name that is half out, "ntfy.<removed>/x": from there)
+    r"(?i)(?:(?<![\w/.%+-])|(?<!/)(?=<(?:removed|host|ip)>))"
+    r"((?:[a-z0-9_-]{1,63}\.){1,6}" + _ENDS +
+    r"|(?:\d{1,3}\.){3}\d{1,3}|localhost|<(?:removed|host|ip|email)>)"
+    r"((?::\d{1,5})?/(?:[^\s\"'<>]|<[a-z]{1,10}>)*)")
+# A name with a * for any part of it, as Moonraker's cors_domains has them
+_ANY_HOST = re.compile(r"(?i)(?<![\w*./])\*([a-z0-9-]*\.)"
+                       r"((?:[a-z0-9_-]{1,63}\.){0,6}[a-z]{2,24})"
+                       r"(?![\w*(-]|\.\w)")
+_FILE_ENDS = frozenset((
+    "gz bz xz zip tar tgz bak bkp cfg conf ini log txt tmp temp old orig "
+    "save swp swap part json jsonl yaml yml toml xml csv py pyc js css html "
+    "htm php md sh bash service socket timer rules list lock pid sock so "
+    "deb whl gcode gco bgcode stl step obj png jpg jpeg gif webp svg mp mov "
+    "avi mkv db sqlite bin hex elf uf img iso pot po mo").split())
+_HOME_ENDS = frozenset(("local", "lan", "home", "internal", "intranet",
+                        "localdomain", "arpa", "localhost"))
 # A name with spaces ("C:\Users\Robin Smith\") only up to a next folder;
 # "\\\\" and "\\u05e8" as JSON writes them
 HOME_USER = re.compile(r"(?i)(/home/|/Users/|(?<![\w/.])/(?:run/)?media/|"
@@ -466,6 +604,12 @@ def _host_word(host: str, keep: Iterable[str] = ()) -> str:
     """A host name as it may be shown: a public site's, this machine's own
     and a printer image's usual ones; else <host>."""
     h = host.rstrip(".").lower()
+    if h.startswith("*"):
+        # ("*.name.net", "*.lan": every machine of it)
+        first, dot, rest = host.partition(".")
+        if not rest or rest.lower() in _HOME_ENDS or _public(rest.lower()):
+            return host
+        return "*" + dot + "<host>"
     if not h or h[0] in "<{%$[(" or h.isdigit() or IPV4.fullmatch(h) or \
             _public(h):
         return host
@@ -478,7 +622,130 @@ def _host_word(host: str, keep: Iterable[str] = ()) -> str:
 # In an address's path, what comes after one of these can be a login
 # ("/admin/<password>/snap.jpg", as some cameras have it)
 _LOGIN_PLACES = frozenset(("admin", "user", "username", "root"))
-_CODE_HOSTS = ("github.com", "githubusercontent.com", "github.io")
+
+
+def _random(s: str) -> bool:
+    """A key by its looks, from 12 characters on: small letters, capitals
+    and digits, or letters in no order words have."""
+    return _token_like(s) or 12 <= len(s) and s.isalnum() and (
+        _shuffled(s) or s.lower() != s and s.upper() != s
+        and any(c.isdigit() for c in s))
+
+
+@functools.lru_cache(maxsize=4096)
+def _words_only(text: str, digits: int = 3) -> bool:
+    """Whether there is nothing in a part of an address but the words
+    addresses are made of, and numbers too short to be a key."""
+    if len(text) > 80 or not _PART_CHARS.fullmatch(text):
+        return False
+    words = _PART_WORD.findall(_PART_CODES.sub(" ", text))
+    if sum(w.isdigit() for w in words) > 2:
+        return False
+    for w in words:
+        low = w.lower()
+        if w.isdigit():
+            if len(w) > digits:
+                return False
+        elif len(low) < 2 and len(text) > 1:
+            return False        # (a letter only by itself: "/s/", not "vH2")
+        elif low not in PATH_WORDS and not any(
+                low[:i] in PATH_WORDS and low[i:] in PATH_WORDS
+                for i in range(3, len(low) - 2)):
+            return False        # ("mjpegstream": two of them)
+    return True
+
+
+@functools.lru_cache(maxsize=4096)
+def _path_part(raw: str) -> str:
+    """One part of an address's path, as it may be shown."""
+    if len(raw) < 2 or not any(c.isalnum() for c in raw) or \
+            _PLACEHOLDER.fullmatch(raw):
+        return raw
+    body = raw[:_PART_TAIL.search(raw).start()]
+    if _PLACEHOLDER.fullmatch(body):
+        return raw
+    text = urllib.parse.unquote(body)
+    if _words_only(text):
+        return raw
+    named = _PART_NAMED.fullmatch(text)
+    if named and (_words_only(named.group(1)) or _kind(named.group(1))):
+        # ("/user=x&password=y": a camera's login, in its path)
+        return raw if _words_only(named.group(3)) and not _secret_name(
+            named.group(1)) else named.group(1) + "=" + REMOVED
+    m = _PART_FILE.search(text)
+    if m and not _random(text[:m.start()]):
+        return raw
+    m = m or _PART_KIND.search(text)
+    if m and _PLACEHOLDER.fullmatch(text[:m.start()]):
+        return raw
+    return REMOVED + (m.group(0) if m else "") + raw[len(body):]
+
+
+def _own_path(path: str) -> str:
+    """The path of an address that may be somebody's own: the words
+    addresses are made of stay, the rest could be a key."""
+    # (a line break, as JSON writes it, ends it)
+    m = re.search(r"\\[nrt]", path)
+    path, after = (path[:m.start()], path[m.start():]) if m else (path, "")
+    m = API_PATH.search(path)
+    api = ""
+    if m:
+        path, api = path[:m.start()], path[m.start():]
+        if not api.startswith("/server/files"):
+            api = "/".join(x if re.fullmatch(r"[a-z_]{2,24}", x) and
+                           not api.startswith("/access/") else _path_part(x)
+                           for x in api.split("/"))
+    parts = path.split("/")
+    for i, x in enumerate(parts):
+        before = parts[i - 1].lower() if i else ""
+        if not i or not x:
+            continue
+        if (before in _LOGIN_PLACES or _secret_name(before)) and \
+                x != "index.html" and not _PLACEHOLDER.fullmatch(x):
+            parts[i] = REMOVED
+        else:
+            parts[i] = _path_part(x)
+    return "/".join(parts) + api + after
+
+
+def _path(rest: str, host: str = "") -> str:
+    """What follows an address's host: its path and what is after its ?
+    or #. `host`: "" when it isn't known."""
+    m = re.search(r"[?#&]", rest)
+    path, query = (rest[:m.start()], rest[m.start():]) if m else (rest, "")
+    name = host.rstrip(".").lower()
+    if name == "ntfy.sh" or name.endswith(".ntfy.sh") and \
+            not _PAGES_HOST.match(name):
+        # An ntfy.sh topic is the only lock on it: https://ntfy.sh/<topic>
+        path = _NTFY_TOPIC.sub("/" + REMOVED, path)
+    if name != "localhost" and _public(name) and (
+            _PAGES_HOST.match(name) or _PAGES_PATH.match(path)
+            or not any(name == h or name.endswith("." + h)
+                       for h in CLOUD_HOSTS)):
+        # A page for everybody
+        path = "/".join(REMOVED if _token_like(x) else x
+                        for x in path.split("/"))
+        return path + (REST_PIECE.sub(_public_piece, query) if query else "")
+    path = _own_path(path)
+    m = API_PATH.search(path)
+    if query and not (m and not path.startswith(
+            ("/access/", "/server/database"), m.start())):
+        if query[0] == "&":
+            query = "?" + query[1:]
+        query = REST_PIECE.sub(_rest_piece, query)
+    return path + query
+
+
+_NTFY_TOPIC = re.compile(r"(?i)^/(?!docs(?![\w-])|static/|v1/|"
+                         r"app(?![\w-]))[^/]+")
+# What a link that is only for whoever has it is signed with
+_SIGNED = re.compile(r"(?i)sig|key|credential|token|uid|auth|secret")
+
+
+def _public_piece(p: "re.Match[str]") -> str:
+    mark, name, eq, value = p.groups()
+    return mark + name + eq + REMOVED if value and (
+        _SIGNED.search(name) or _random(value)) else p.group(0)
 
 
 def _url(rest: str, keep: Iterable[str] = ()) -> str:
@@ -496,42 +763,53 @@ def _url(rest: str, keep: Iterable[str] = ()) -> str:
     elif re.match(r"[^/:@?#\[<{]*:\d*[^\d/?#,.;:)\]}{%$<\\|`*]", rest):
         # "user:pass" and no @: cut short, or a quote in the password
         return REMOVED
-    m = _AUTHORITY.match(rest)
-    host, port = m.group(1), m.group(2) or ""
+    # ("*.name.net": any machine of it)
+    lead = re.match(r"(?:\*[\w-]{0,60}\.)?", rest).end()
+    m = _AUTHORITY.match(rest, lead)
+    host, port = rest[:lead] + m.group(1), m.group(2) or ""
     rest = rest[m.end():]
-    m = re.search(r"[?#&]", rest)
-    path, query = (rest[:m.start()], rest[m.start():]) if m else (rest, "")
-    name = host.rstrip(".").lower()
-    public = _public(name)
-    if name == "ntfy.sh" or name.endswith(".ntfy.sh"):
-        # An ntfy.sh topic is the only lock on it: https://ntfy.sh/<topic>
-        path = re.sub(r"(?i)^/(?!docs(?![\w-])|static/|v1/|app(?![\w-]))"
-                      r"[^/]+", "/" + REMOVED, path)
-    if len(path) > 2 and not API_PATH.search(path):
-        parts = path.split("/")
-        for i, x in enumerate(parts):
-            before = parts[i - 1].lower() if i else ""
-            if x and (_token_like(x) or not public and (
-                    before in _LOGIN_PLACES or _secret_name(before))
-                    and x not in ("index.html", REMOVED)):
-                parts[i] = REMOVED
-        path = "/".join(parts)
-    if query and not public and not API_PATH.search(path):
-        if query[0] == "&":
-            query = "?" + query[1:]
-        query = REST_PIECE.sub(_rest_piece, query)
-    return login + _host_word(host, keep) + port + path + query
+    return login + _host_word(host, keep) + port + _path(rest, host)
 
 
 def _rest_piece(p: "re.Match[str]") -> str:
     mark, name, eq, value = p.groups()
-    if mark == "#" and not eq and re.fullmatch(r"[A-Za-z/_-]*", name):
-        return p.group(0)       # (a place in a page)
-    if name.lower() in KEEP_QUERY and _SIMPLE.fullmatch(value):
-        return p.group(0)
+    known = _words_only(urllib.parse.unquote(name))
     if not eq:
-        return mark + (REMOVED if name else "")
-    return mark + name + eq + (REMOVED if value else "")
+        # (a place in a page, or an option: "?enableSrtp")
+        return p.group(0) if known or mark == "#" and all(
+            map(_words_only, name.split("/"))) else mark + REMOVED
+    if value and not _PLACEHOLDER.fullmatch(value) and not (
+            _kind(name) == "user" and _no_ones(value)) and (
+            _secret_name(name) or not _words_only(
+                urllib.parse.unquote_plus(value),
+                4 if name.lower() in KEEP_QUERY else 3)):
+        value = REMOVED
+    return mark + (name if known or _kind(name) or len(name) < 3
+                   or not _random(name) and len(name) < 25
+                   and not any(c.isdigit() for c in name)
+                   else REMOVED) + eq + value
+
+
+def _bare_addresses(text: str, keep: Iterable[str]) -> str:
+    """The addresses with no "://" before them ("ntfy.sh/<topic>",
+    "<ip>:7441/<key>"), as _url() shows them."""
+    out: List[str] = []
+    pos = 0
+    for hint in _BARE_HINT.finditer(text):
+        a, low = hint.start(), max(pos, hint.start() - 400)
+        if a < pos:
+            continue
+        while a > low and text[a] != "<" and (
+                text[a - 1] in _NAME_CHARS):
+            a -= 1
+        m = _BARE_ADDRESS.match(text, a)
+        if m:
+            out += (text[pos:a], _url(m.group(1) + m.group(2), keep))
+            pos = m.end()
+    return "".join(out) + text[pos:] if out else text
+
+
+_SLASHES = re.compile(r":\\/\\/[^\s\"'<>]+")
 
 
 def _addresses(text: str, keep: Iterable[str] = ()) -> str:
@@ -546,7 +824,11 @@ def _addresses(text: str, keep: Iterable[str] = ()) -> str:
         j = text.find("://", after)
         end = _URL_BODY.match(text, after, j if j >= 0 else
                               len(text)).end()
-        if m and end > after:
+        if text[i - 1:i] == "*" and end > after:
+            # ("*://name.net": Moonraker's cors_domains)
+            out += (text[pos:after], _url(text[after:end], keep))
+            pos = end
+        elif m and end > after:
             scheme = m.group(0).lower()
             if scheme[0] in "nrt" and text[m.start() - 1:m.start()] == "\\":
                 scheme = scheme[1:]     # (a line break, as JSON has it)
@@ -580,6 +862,7 @@ _SH_SAFE = frozenset((
     "start stop restart status enable disable reload on off pull fetch "
     "install update upgrade klipper moonraker klipper_mcu crowsnest mainsail "
     "fluidd KlipperScreen ustreamer reboot poweroff halt get set up down now "
+    "publish pub subscribe sub "
     "true false GET POST PUT PATCH DELETE read write wlan0 eth0 service "
     "systemctl journalctl git curl wget -- - \\ [ ] fi done").split())
 _SH_REDIRECT = re.compile(r"[0-9&]?[<>]{1,2}(?:&[0-9]|/dev/null)?")
@@ -709,10 +992,14 @@ _RUN_ARGS = re.compile(r"(?i)(\bPARAMS=)((?:\\*\"(?:[^\"\\\n]|\\+[^\"\n])*"
                        r"(?:\\*\")?)|[^\n]*)")
 
 
+_NTFY_DOES = re.compile(r"(?:publish|pub|send|trigger|subscribe|sub)[ \t]")
+
+
 def _run_line(m: "re.Match[str]") -> str:
     name, gap, rest = m.groups()
     # (in a sentence, "ssh is off": no option and no address)
     if not (name in ("nmcli", "wpa_passphrase", "htpasswd")
+            or name == "ntfy" and _NTFY_DOES.match(rest)
             or re.search(r"(?:^|[\s\"'])-{1,2}[A-Za-z]|://", rest)):
         return m.group(0)
     shown = _shell(name + " " + rest)
@@ -793,7 +1080,7 @@ _NAME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
                         "0123456789_.-")
 _RUN = re.compile(r"[A-Za-z0-9_.-]+")
 _WORDS = r"(?:" + _any_of(_WORDSET) + r"\d{0,2}(?![a-z0-9])|" + _any_of((
-    "serial", "command", "cmd", "url", "hostname", "nodename", "host_name",
+    "serial", "user", "command", "cmd", "url", "hostname", "nodename", "host_name",
     "print_host", "printhost", "host", "server", "broker", "address")) + \
     r"(?=[\\\"' \t]{0,6}[:=]))"
 _WORD = re.compile(r"(?<![a-z0-9])" + _WORDS)
@@ -831,6 +1118,11 @@ _BELOW_ESC = re.compile(r"((?:\\r)?\\n(?: |\\t)+)((?:(?!\\n)[^\"\s\n])"
                         r"(?:(?!\\n)[^\"\n])*)")
 _NAMED = re.compile(r"[\"']?[A-Za-z_][\w.-]*[\"']?[ \t]*(?::(?=[ \t]|$|\\n)|=)")
 _SSID_BARE = re.compile(r"(?:(?![ \t]+[\w-]+[=:]|\\n)[^\n,\"'])+")
+_SAID_OF = frozenset((
+    "invalid valid missing required wrong incorrect correct empty expired "
+    "not set unset refused rejected accepted too no none null needed "
+    "unknown now still being ok stored used saved reset removed changed "
+    "changing disabled enabled denied already only for the a an in").split())
 _SAID = re.compile(r"[ \t]+(?:(?:is|was)[ \t]+)?")
 
 
@@ -900,9 +1192,18 @@ def _private_value(text: str, a: int, b: int, kind: str
                    ) -> Optional[Tuple[int, int, str]]:
     """The value of the name at text[a:b]: (where it starts, where it
     ends, what to show instead); None to leave it."""
+    if kind == "user":
+        found = _private_value(text, a, b, "private") \
+            if _SEP.match(text, b) else None
+        # (on the same line: "said by the user:" has none)
+        return None if found is None or _no_ones(
+            text[found[0]:found[1]]) or "\n" in text[b:found[1]] or \
+            "\\n" in text[b:found[0]] else found
+    if kind == "private" and _ZEROS.match(text, b):
+        return None             # (a spool with no tag, not an id)
     strong = kind == "strong"
     m = _SEP.match(text, b)
-    if strong and a and m is None:
+    if (strong or kind == "ssid") and a and m is None:
         if text[a - 1] == "<" and text[b:b + 1] == ">":
             end = text.find("<", b)     # <password>x</password>
             return (b + 1, end, REMOVED) if end > b + 1 else None
@@ -919,6 +1220,8 @@ def _private_value(text: str, a: int, b: int, kind: str
     if lead:
         stop = (_LINE if lead == 1 else _ESC_LINE).match(text, i).end()
         value = text[i:stop]
+        if kind == "command" and _GCODE_WORD.match(value):
+            return None
         if kind == "command":
             under, end = [], stop
             while True:
@@ -958,7 +1261,8 @@ def _private_value(text: str, a: int, b: int, kind: str
             return None
         got: Optional[str] = REMOVED
         if kind == "command":
-            got = _shell(inner)
+            # (OctoPrint's "command": "M0 Insert magnets": G-code)
+            got = None if _GCODE_WORD.match(inner) else _shell(inner)
         elif kind == "url":
             got = _notify(inner)
         elif kind == "host":
@@ -1020,6 +1324,25 @@ def _private_value(text: str, a: int, b: int, kind: str
     return i, n.end(), REMOVED
 
 
+# An id of zeros only: that there is none, which helps
+_ZEROS = re.compile(r"[\"']?[ \t]*[:=][ \t]*[\"']?0{8,}(?![\w-])")
+_NO_LOGIN = re.compile(r"(?i)\d{1,3}%?|\d+[.,]\d+%?|_\w{1,30}_user_|no user|none|null|"
+                       r"true|false|www-data|nobody|bblp|anonymous|guest|default|"
+                       r"(?:params|printer)\..*|[{<].*")
+
+
+def _no_ones(value: str) -> bool:
+    """The value of a "user" that is nobody's login: a printer image's
+    own, Moonraker's for "no login", a share of the processor's time."""
+    v = value.strip().strip("\"'").strip()
+    # ("pi  # the image's own")
+    return not v or re.split(r"[\s,;]", v)[0].lower() in GENERIC_USERS or \
+        bool(_NO_LOGIN.fullmatch(v))
+
+
+_GCODE_WORD = re.compile(r"\s*[\"']?[GMT]\d{1,4}(?:\.\d+)?(?![\w/.-])")
+
+
 def _is_serial(value: str) -> bool:
     """A serial number, not a device's path or name."""
     return bool(re.fullmatch(r"(?=.*\d)[A-Za-z0-9-]{6,64}", value)) and \
@@ -1047,6 +1370,8 @@ def _value_with_no_sign(text: str, a: int, b: int, kind: str
     if n is None or option and n.group(0).startswith("-"):
         return None
     value = n.group(0)
+    if not option and value.strip(".,;:!").lower() in _SAID_OF:
+        return None             # ("the token is invalid")
     # (in a sentence, "token expired": only what can't be a word)
     if option or m.group(0).strip() or \
             len(value) >= 6 and any(c.isdigit() for c in value):
@@ -1104,13 +1429,56 @@ _OPTION_LOGIN = re.compile(r"((?<!\S)(?:-u|-U|--user|--userpwd|--proxy-user)"
 # A macro's variable set from the console
 _SET_VARIABLE = re.compile(r"(?i)(\bVARIABLE=([\w.-]{1,100})[ \t]+VALUE=)"
                            r"(\"[^\"\n]*\"?|'[^'\n]*'?|\S+)")
-# What a request asked for, in a web server's log
-_REQUEST = re.compile(r"(\b(?:GET|POST|PUT|HEAD|PATCH|DELETE) /(?!(?:printer|"
-                      r"server|machine|access)/)[^\s?\"']*)"
-                      r"(\?[^\s\"']+)")
+# What a request asked for, in a web server's log or in a program's own
+# (urllib3: 'https://ntfy.sh:443 "POST /<topic> HTTP/1.1" 200')
+_REQUEST = re.compile(r"((?:://([^/\s:\"'?#]{1,200})(?::\d{1,5})?/?[ \t]{1,4}"
+                      r"[\"']?)?\b(?:GET|POST|PUT|HEAD|PATCH|DELETE|OPTIONS|"
+                      r"DESCRIBE|SETUP|PLAY)[ \t]{1,4})(/[^\s\"']+)")
+# An address without its host: "Max retries exceeded with url: /<topic>"
+_ONLY_PATH = re.compile(r"(?i)((?<![a-z])(?:ur[li]|(?:camera|stream|"
+                        r"snapshot)_?path)\\?[\"']?[ \t]*[:=][ \t]*"
+                        r"\\?[\"']?)(/[^\s\"']+)")
 _SERIAL_SAID = re.compile(
     r"((?i:(?<![a-z])serial[ _-]?(?:number|num|no\.?|#))|(?<![\w/])S/?N\b)"
     r"([\"']?[ \t]*[:=#]?[ \t]*[\"']?)(?=[A-Za-z-]*\d)([A-Za-z0-9-]{5,64})")
+# G-code that gives a board the Wi-Fi's name and password, or a password
+_WIFI_GCODE = re.compile(r"(?<![A-Za-z0-9])(M(?:58[789]|551))[ \t]+"
+                         r"(?:(?!\\n)[^\n])+")
+# "User robin logged in" (Moonraker's log)
+_USER_DID = re.compile(r"((?<![A-Za-z])[Uu]ser (['\"]?))([^\s'\"]{2,64})"
+                       r"(?=\2 (?:successfully )?(?i:logged|created|deleted|"
+                       r"registered|authenticated|unauthorized)\b)")
+
+
+@functools.lru_cache(maxsize=1)
+def _said_other(language: str) -> Tuple[Tuple[str, Any], ...]:
+    from . import i18n
+    out = []
+    for code in {i18n.ENGLISH, language}:
+        said = str(i18n.t("srv.host.other.named", code, address="\x01",
+                          name="\x02"))
+        at, _, after = said.partition("\x02")
+        at = at.lstrip("\x01")      # (nothing to start from there)
+        if len(at) > 10:
+            words = re.escape(at).replace(re.escape("\x01"), r"\S{1,200}?")
+            out.append((at.split("\x01")[0], re.compile(
+                "(" + words + r")([A-Za-z0-9-]{6,64})" +
+                (re.escape(after) or r"(?![\w-]| \w)"))))
+    return tuple(out)
+
+
+def _other_printer() -> Tuple[Tuple[str, Any], ...]:
+    """Another printer's serial number, in the sentence that says that it
+    answers at a printer's address (standalone/identity.py). By the
+    sentence: once the right printer is back, nothing here knows that
+    number any more, and the log and the history still have it."""
+    try:
+        from . import i18n
+        return _said_other(i18n.language())
+    except Exception:
+        return ()
+
+
 # Wi-Fi named in a sentence: "wifi connection 'x'"
 _WIFI_SAID = re.compile(r"(?i)((?<![a-z])(?:wi-?fi|hotspot|access[ -]point)\)?"
                         r"(?:[ \t:]+\w{1,20}){0,3}?[ \t:]+)([\"'])([^\"'\n]{1,64})\2")
@@ -1262,7 +1630,8 @@ def _phones(row: str) -> str:
 
 def _ip(m: "re.Match[str]") -> str:
     ip = m.group(0)
-    # (Pushraker's own version can look like one: 0.4.4.1)
+    # (Pushraker's own version can look like one: 0.4.4.1. So can a
+    # slicer's: "OrcaSlicer 2.3.1.10")
     if ip in ("127.0.0.1", "0.0.0.0", _OWN_VERSION):
         return ip
     if not _PRIVATE_IP.match(ip) and _VERSIONED.search(
@@ -1353,6 +1722,9 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
         text = _ESC_JSON.sub(lambda m: _escaped(m, keep), text)
         text = _ESC_PY.sub(lambda m: _escaped(m, keep), text)
         low = text.replace("\u0130", "I").lower()
+    if ":\\/\\/" in text:
+        # (JSON that writes a / as \/, not in a quoted text)
+        text = _SLASHES.sub(lambda m: m.group(0).replace("\\/", "/"), text)
     url = "://" in text
     if "ssid" in low:
         text = _without(text, _plan(tuple(_ssids(text))))
@@ -1368,6 +1740,12 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
             # Apprise's own line, with the topic after one's own server
             text = NTFY_SENT.sub(r"\1" + REMOVED, text)
         text = _addresses(text, keep)
+    if " /" in text:
+        text = _REQUEST.sub(lambda m: m.group(1) + _asked(
+            m, m.group(3), m.group(2) or ""), text)
+    if "/" in text and ("url" in low or "uri" in low or "path" in low):
+        text = _ONLY_PATH.sub(lambda m: m.group(1) + _asked(
+            m, m.group(2)), text)
     if "authorization" in low or "api-key" in low or "cookie" in low:
         text = AUTH_HEADER.sub(_auth_header, text)
     if any(x in low for x in ("bearer ", "basic ", "token ", "bearer\t",
@@ -1408,10 +1786,15 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
         text = _SET_VARIABLE.sub(lambda m: m.group(1) + REMOVED
                                  if _secret_name(m.group(2))
                                  else m.group(0), text)
-    if "?" in text and " /" in text:
-        text = _REQUEST.sub(lambda m: m.group(1) + REST_PIECE.sub(
-            lambda p: p.group(0) if p.group(3) and _SIMPLE.fullmatch(
-                p.group(4)) else _rest_piece(p), m.group(2)), text)
+    if "M58" in text or "M551" in text:
+        text = _WIFI_GCODE.sub(r"\1 " + REMOVED, text)
+    if "user " in low:
+        text = _USER_DID.sub(lambda m: m.group(0) if _no_ones(m.group(3))
+                             else m.group(1) + REMOVED, text)
+    for words, said in _other_printer():
+        if words in text:
+            text = said.sub(lambda m: m.group(1) + REMOVED if _is_serial(
+                m.group(2)) else m.group(0), text)
     if "serial" in low or "SN" in text or "S/N" in text:
         text = _SERIAL_SAID.sub(r"\1\2" + REMOVED, text)
     if "wifi" in low or "wi-fi" in low or "hotspot" in low or \
@@ -1438,16 +1821,22 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
         text = MAC.sub("<mac>", text)
         text = HEX_ID.sub("<id>", text)
     if "::" in text or _IP6ISH.search(text):
-        text = IPV6.sub("<ip>", text)
+        text = IPV6_DIGITS.sub("<ip>", IPV6.sub("<ip>", text))
     if "." in text:
         if "192.168." in text:
             text = LAN_IPV4.sub("<ip>", text)
         text = IPV4.sub(_ip, text)
         if _CISCO_PART.search(text):
             text = CISCO_MAC.sub(_hex12, text)
+        if _DASHED_FOUR.search(text):
+            text = ISP_NAME.sub(_isp_name, text)
     if "192-168" in text or "192_168" in text or "ip-" in low or \
             "ip_" in low:
         text = DASHED_IP.sub("<ip>", text)
+    if "*" in text and "." in text:
+        text = _ANY_HOST.sub(_any_host, text)
+    if "/" in text:
+        text = _bare_addresses(text, keep)
     if "/home/" in low or "users" in low or "/media/" in low:
         text = HOME_USER.sub(_home, text)
     text = IBAN.sub("<iban>", text)
@@ -1463,6 +1852,15 @@ def _scrub_part(text: str, keep: Iterable[str] = ()) -> str:
     text = LONG_TOKEN.sub(lambda m: REMOVED if _token_like(m.group(0))
                           else m.group(0), text)
     return text
+
+
+def _asked(m: "re.Match[str]", path: str, host: str = "") -> str:
+    """What a request asked for, with no address before it that says of
+    which host: of ntfy's when the line names it."""
+    start = max(m.string.rfind("\n", 0, m.start()) + 1, m.start() - 300)
+    if not host and "ntfy" in m.string[start:m.start()].lower():
+        host = "ntfy.sh"
+    return _path(path, host)
 
 
 _LINE_START = re.compile(r"(?:^|\n)[ \t]{0,40}#*$")
@@ -1492,6 +1890,19 @@ def _auth_header(m: "re.Match[str]") -> str:
         "; " + last.group(0) if last and _secret_name(last.group(1)) else "")
 
 
+def _isp_name(m: "re.Match[str]") -> str:
+    end = m.group(0).rsplit(".", 1)[-1].lower()
+    return m.group(0) if end in _FILE_ENDS or not end.isalpha() \
+        else "<host>"
+
+
+def _any_host(m: "re.Match[str]") -> str:
+    end = m.group(2).rsplit(".", 1)[-1].lower()
+    # ("*services.TYPES" in a traceback's code: no address)
+    return m.group(0) if end in _FILE_ENDS or m.group(1) != "." and \
+        not _END.fullmatch(end) else _host_word(m.group(0))
+
+
 def _lan_name(m: "re.Match[str]") -> str:
     first = m.group(0).split(".", 1)[0].lower()
     return m.group(0) if first in _NOT_LAN or first in KEEP_DOTLESS \
@@ -1510,6 +1921,7 @@ def _home(m: "re.Match[str]") -> str:
 # _ and - only, and short (no address, number, path or token fits)
 _PLAIN = re.compile(r"[A-Za-z _-]{0,24}|[A-Za-z0-9 _-]{0,7}")
 _NAME = re.compile(r"[A-Za-z0-9_.-]+")
+_FEW_WORDS = re.compile(r"(?i)user |ntfy ")
 REC_MARK = " REC "
 REC_MIN = 400
 
@@ -1526,7 +1938,8 @@ def _scrub_str(v: str, keep: Iterable[str], plan: Any = ()) -> str:
         v = _without(v, plan)
     if _PLAIN.fullmatch(v):
         # (said in so few words: "pw hunter", "SSID Levi")
-        return v if " " not in v or not _WORD.search(v.lower()) else \
+        return v if " " not in v or not (
+            _WORD.search(v.lower()) or _FEW_WORDS.match(v)) else \
             _scrub_short(v, keep)
     return _scrub_short(v, keep) if len(v) <= 200 else \
         _scrub_plain(v, keep)
@@ -1553,22 +1966,33 @@ def _shell_words(words: Any) -> str:
                            for w in words))
 
 
+_PATH_NAME = re.compile(r"(?i)(?:^|[^a-z])ur[li]$|[a-z]Ur[li]$|"
+                        r"(?:camera|stream|snapshot)_?path$")
+
+
 def _named(name: str, x: Any, keep: Iterable[str], plan: Any) -> Any:
     """A value by its name."""
     kind = _kind(name) if _NAME.fullmatch(name) else ""
     if isinstance(x, (str, int, float)) and not isinstance(x, bool):
+        if kind == "user" and isinstance(x, str) and not _no_ones(x):
+            return REMOVED
+        if kind == "private" and isinstance(x, str) and \
+                re.fullmatch(r"0{8,}", x):
+            return x
         if kind in ("strong", "private", "ssid"):
             return REMOVED if x != "" else x
         if isinstance(x, str) and x:
             got = None
             if kind == "command":
-                got = _shell(x)
+                got = None if _GCODE_WORD.match(x) else _shell(x)
             elif kind == "url":
                 got = _notify(x)
             elif kind == "host":
                 got = _host_value(x)
             elif kind == "serial" and _is_serial(x):
                 got = REMOVED
+            elif x[0] == "/" and _PATH_NAME.search(name):
+                got = _path(x)  # (a camera's address without its host)
             elif _VERSION_NAME.search(name) and _VERSION.fullmatch(x) \
                     and not _PRIVATE_IP.match(x):
                 return x
@@ -1864,6 +2288,10 @@ def literals_from(state: object) -> List[str]:
 
     def walk(v: object) -> None:
         if isinstance(v, dict):
+            # (who started a job: Moonraker's login)
+            who = v.get("user") if "job_id" in v or "filename" in v else ""
+            if isinstance(who, str) and not _no_ones(who) and is_name(who):
+                found.setdefault(who, Word(who))
             for k, x in v.items():
                 key = str(k).lower()
                 if key == "objects" and isinstance(x, list):
@@ -2070,6 +2498,8 @@ def settings_literals(settings: object) -> List[str]:
                     "discord_user", "email_from", "email_to",
                     "service_user", "service_channel", "service_mention"):
             add(d.get(key))
+        # ("role:<number>")
+        add(str(d.get("discord_mention") or "").rpartition(":")[2])
         for key in ("username", "email_username", "pushover_device"):
             add(d.get(key), 5)
         pieces(channel_pieces(str(d.get("service_channel") or "")))
