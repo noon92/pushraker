@@ -2237,6 +2237,16 @@ msgctxt "dest.first.add"
 msgid "Add destination"
 msgstr ""
 
+#. In red at the top of a destination's tab when it was turned off as a whole (on the printer's own screen, by an earlier version); also a tooltip. A Turn on button follows.
+msgctxt "dest.off"
+msgid "Turned off: nothing is sent to this destination"
+msgstr ""
+
+#. A destination's tab: a button after "Turned off: nothing is sent to this destination".
+msgctxt "dest.turn_on"
+msgid "Turn on"
+msgstr ""
+
 #. A destination's tab, at the top once Remove destination was pressed: it goes when Save & Apply is pressed. An Undo button follows.
 msgctxt "dest.removed"
 msgid "Removed when you save"
