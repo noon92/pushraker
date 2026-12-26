@@ -8571,12 +8571,30 @@ async def test_preprint_ahead():
             called.append(method)
             return {"status": {}}
     from pushraker import macros as mac
+    mac.UP_AGAIN = (.01, .01, 40)
     await mac.restart(Calls(), c.printer)
     await mac.restart(Calls(), pn.printers.Printer([]))
     await mac.restart(Calls())
     check("Klipper is restarted so that the Hi can still home",
-          called == ["printer.firmware_restart", "printer.restart",
+          [x for x in called if x != "printer.info"] == [
+              "printer.firmware_restart", "printer.restart",
                      "printer.restart"], called)
+    for said, times in (("Can not update MCU rpi config as it is shutdown", 2),
+                        ("Option 'x' in section 'y' must be specified", 1),
+                        ("Printer is ready", 1)):
+        class Down:
+            calls: list = []
+
+            async def call(self, method, params=None):
+                self.calls.append(method)
+                return {"state": "ready" if said.endswith("ready")
+                        else "error", "state_message": said}
+        Down.calls = []
+        await mac.restart(Down(), c.printer)
+        await asyncio.sleep(.15)
+        check(f"...once more when a board wasn't back: {said}",
+              Down.calls.count("printer.firmware_restart") == times,
+              Down.calls)
     mesh = "// [G29_TIME]Execution time: 44.127 seconds, Time spent at " \
         "each point: 0.5"
     for calibrate in (True, False):
