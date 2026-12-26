@@ -1097,6 +1097,8 @@ _CAMEL = re.compile(_any_of({w.capitalize() for w in _WORDSET
 _SEP = re.compile(r"(\\{0,8}[\"'])?[ \t]*(?:=>|:=|==|[:=](?!//))[ \t]*")
 _PAIR = re.compile(r"[\"']\s{0,4},\s{0,4}[\"']([^\"'\n]+)[\"']\s{0,4}[)\]]")
 _MARK = re.compile(r"(\\{0,8})([\"'])")
+# What Python prints before a quoted text: bytes (b'x'), a tuple ('x',)
+_PY_MARK = re.compile(r"(?:\(|[bBuUrR]{1,2})(?=\\{0,8}[\"'])")
 _IN_QUOTES = {'"': re.compile(r"(?:[^\"\\\n]|\\.)*"),
               "'": re.compile(r"(?:[^'\\\n]|\\.)*")}
 _LINE = re.compile(r"[^\r\n]*")
@@ -1216,6 +1218,10 @@ def _private_value(text: str, a: int, b: int, kind: str
     if m.group(1):
         i = _SPACE.match(text, i).end()     # ("name": on the next line)
     q = _quoted(text, i)
+    if q is None:
+        # ('password': b'x' took the b for the value, and left the x)
+        mark = _PY_MARK.match(text, i)
+        q = _quoted(text, mark.end()) if mark else None
     lead, indent = (0, 0) if m.group(1) else _lead(text, a)
     if lead:
         stop = (_LINE if lead == 1 else _ESC_LINE).match(text, i).end()
@@ -1973,6 +1979,9 @@ _PATH_NAME = re.compile(r"(?i)(?:^|[^a-z])ur[li]$|[a-z]Ur[li]$|"
 def _named(name: str, x: Any, keep: Iterable[str], plan: Any) -> Any:
     """A value by its name."""
     kind = _kind(name) if _NAME.fullmatch(name) else ""
+    if isinstance(x, (bytes, bytearray)):
+        # (as text: under "topic" it was written out as b'...', whole)
+        x = bytes(x).decode("utf-8", "replace")
     if isinstance(x, (str, int, float)) and not isinstance(x, bool):
         if kind == "user" and isinstance(x, str) and not _no_ones(x):
             return REMOVED
