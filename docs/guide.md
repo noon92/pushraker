@@ -217,11 +217,13 @@ A pause that you miss leaves the printer waiting. Pushraker can keep
 reminding you: open **Print paused** on the printer's **Stock
 notifications** tab and choose a time under **Repeat until dealt with**.
 See [Repeat until dealt with](notifications.md#repeat-until-dealt-with).
+A [Stop reminding](#stop-reminding) button can end the repeats.
 
 ## Muting
 
 Pushraker can stay quiet about one print, or about one kind of fault,
-without turning any notification off.
+without turning any notification off. It can also stop the repeats of one
+notification.
 
 ### Mute this print
 
@@ -240,12 +242,13 @@ There are two places to mute a print:
   under **Enable notifications** names the print. Press **Mute this
   print**. The same line then reads "This print is muted", and its
   button is **Unmute**.
-- A notification can carry a **Mute this print** button. Choose it for
-  any of a notification's three buttons, on the printer's
-  [Buttons/links](buttons-links.md#choosing-the-buttons) tab or in the
-  notification's editor. The button opens a small Pushraker page with
-  one button, **Mute this print**; press it to mute, and **Unmute** on
-  the same page to undo it. The link works only for the print the
+- The notifications about a running print have a **Mute this print**
+  button, the third one, unless you chose another button there. It opens
+  a small Pushraker page, and nothing is muted yet: press **Mute this
+  print** on the page to mute, and **Unmute** on the same page to undo
+  it. You can also choose it for another of the three buttons, on the
+  printer's [Buttons/links](buttons-links.md#choosing-the-buttons) tab
+  or in the notification's editor. The link works only for the print the
   notification was about, and it works without logging in (standalone
   with a password).
 
@@ -270,6 +273,33 @@ Pushraker. To find the name to send it to, open
 starts with `pushraker-`. Then send `POST
 http://<printer>:7125/server/extensions/request` with the JSON body
 `{"agent": "<the name>", "method": "post_mute", "arguments": {"mute": true}}`.
+
+### Stop reminding
+
+**Print paused**, **Error** and **Klipper shutdown** can be
+[repeated until dealt with](notifications.md#repeat-until-dealt-with),
+and **Maintenance due** can be
+[repeated](notifications.md#maintenance-due) until the job is done. A
+**Stop reminding** button on these notifications ends the repeats once
+you know about it.
+
+While **Print paused** is set to be repeated, its third button is **Stop
+reminding** in place of **Mute this print**, unless you chose another
+button there. An error keeps its **Error page** button, and
+**Maintenance due** its list of jobs, so for these open the
+notification's editor and choose **Stop reminding (when repeated)** for
+one of the three buttons. The button is on a notification only while the
+notification is set to be repeated. It opens a small Pushraker page. Press **Stop reminding** there, and **Remind me
+again** on the same page to undo it.
+
+- Only the repeats of that one pause, error or maintenance job stop. The
+  next one is sent and repeated as before, and so is another error that
+  comes during the same pause.
+- The printer isn't touched: a paused print stays paused.
+- The link works until the pause, error or job is dealt with.
+
+As with **Mute this print**, opening the link changes nothing by itself,
+and the page works without logging in.
 
 ### Mute error codes
 
@@ -474,10 +504,13 @@ variables and everything that it turns off work as before.
   `_PUSHRAKER_CANCEL_PRINT` itself gets no section. If you added these
   lines by hand with an earlier version of Pushraker, they keep working
   and you can leave them in. Each print is reported once.
-- The macro lists of Mainsail and Fluidd show the sections as a second
-  `print_end` and `cancel_print` entry. Running one of them is the same
-  as running your macro. You can hide them in the macro settings of
-  Mainsail or Fluidd.
+- Mainsail's macro list leaves out every macro that takes over a command,
+  and with it the macro of the same name. `PRINT_END` and `END_PRINT` are
+  therefore no longer in that list. To run one, type its name in the
+  console.
+- Fluidd's macro list shows each section as a second entry, such as
+  `print_end`. Running it is the same as running your macro. You can hide
+  it in Fluidd's macro settings.
 - If you delete or rename one of your macros that has a section, Klipper
   refuses to start and says "Existing command 'PRINT_END' not found in
   gcode_macro rename". Pushraker sees this, takes the section out,
@@ -642,8 +675,8 @@ For both:
     and **Other** have no priority and aren't changed.
   - **Only faults and errors** sends only the notifications that report
     a problem: **Error**, **Warning**, **Klipper shutdown**, **Power
-    loss recovery**, **Driver running hot**, **Possible print
-    failure**, **Chamber heating faults**,
+    loss recovery**, **Driver running hot**, **Disk almost full**,
+    **Possible print failure**, **Chamber heating faults**,
     **Dryer faults**, connection lost and **Pushraker errors**. A custom
     notification or an incoming notification is sent only when its
     priority is Max.
@@ -770,6 +803,28 @@ To keep no history for one printer, clear **Enable notification
 history** on that printer's **General** tab. That printer's
 notifications are deleted when you press **Save & Apply**, and no more
 are kept. System notifications are kept whatever this setting says.
+
+### When the disk is almost full
+
+When little room is left on the disk Pushraker writes to (the printer's
+own; standalone, the disk of the computer Pushraker runs on), Pushraker
+stops writing what can wait. Notifications are still sent, with their
+pictures. Red text above the **Save & Apply** button says how much room is
+left, and the notification
+[Disk almost full](notifications.md#disk-almost-full) tells you once.
+
+Until there is room again:
+
+- No notifications are added to the history, and Pushraker's log isn't
+  written.
+- Plugins, updates, Pushraker's macros and diagnostics files have to wait.
+  Pressing their button says so.
+- On a printer, Pushraker deletes files of its own to make room, and then
+  the oldest notifications in its history. The newest five always stay.
+  Your G-code files, timelapses and other files are never deleted.
+- Settings can still be saved until the disk is completely full. Then
+  Pushraker says that nothing was saved. What you typed stays on the page,
+  so you can delete some files and press **Save & Apply** again.
 
 ## Backup
 

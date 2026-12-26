@@ -82,6 +82,10 @@ class Flashforge(Printer):
     # Zmod's SET_LED does nothing until its start is over, then what
     # Klipper's does
     picture_light = "led chamber_led"
+    # Zmod's Klipper, on Cancel in the web interface (github.com/ghzserg/
+    # klipper, klippy/gcode.py check_cancel): it stops the print like a
+    # pause, then runs CANCEL_PRINT
+    cancel_errors = ("Operation cancelled",)
     # ADC values Flashforge's configs read through temperature_sensor
     hidden_objects = (
         "temperature_sensor weightValue", "temperature_sensor filamentValue",

@@ -36,7 +36,8 @@ import sys
 import urllib.request
 from typing import Any, Dict, Optional, Tuple
 
-from . import __version__, bootguard, i18n, lowprio, putback, versions
+from . import (__version__, bootguard, diskroom, i18n, lowprio, putback,
+               versions)
 
 PYPI = "https://pypi.org/pypi/pushraker/json"
 INSTALLER = ("https://raw.githubusercontent.com/noon92/pushraker/"
@@ -115,6 +116,26 @@ def method(pkg: Optional[str] = None,
     if any(os.path.isdir(d) for d in firmware_dirs):
         return "firmware"
     return "pip"
+
+
+# What the FLSUN T1's printer plugin leaves behind (platform/flsun/sync.sh)
+FLSUN_STAMP = "/home/pi/printer_data/.pushraker_plugin_code"
+
+
+def brings_macros(pkg: Optional[str] = None,
+                  env: Optional[Dict[str, str]] = None,
+                  firmware_dirs: Tuple[str, ...] = FIRMWARE_DIRS,
+                  flsun: str = FLSUN_STAMP) -> bool:
+    """Whether the way this pushraker came to the printer has Klipper load
+    the macros from there: a firmware, Bespok3d, or a printer plugin
+    (Zmod's, Kiln OS's: pushraker_extensions beside the package, which
+    their Klipper files include). Not FLSUN's: it is laid out the same, but
+    writes pushraker.cfg into the config folder, as the page does."""
+    pkg = pkg or package_dir()
+    return method(pkg, env, firmware_dirs) in ("firmware", "bespok3d") or \
+        (not os.path.exists(flsun) and os.path.isfile(os.path.join(
+            os.path.dirname(pkg), "pushraker_extensions", "moonraker",
+            "pushraker.cfg")))
 
 
 # Check for updates automatically: on unless this file exists (Pushraker ›
@@ -417,6 +438,9 @@ def _loads(standalone: bool) -> None:
 
 def _pip(version: str, standalone: bool = False) -> None:
     global _kept, failed
+    # (Python's packages, and the version before kept beside the data)
+    diskroom.need(package_dir())
+    diskroom.need()
     failed, _kept = ("", ""), ("", "")
     kept, done = _keep(), False
     # (with what standalone needs: a version can need more than the one
@@ -516,6 +540,7 @@ def _start_installer(version: str, opener: Any = None) -> str:
     folder = installer_dir()
     if not folder:
         raise RuntimeError(i18n.t("srv.upd.folder"))
+    diskroom.need(folder)
     opener = opener or urllib.request.urlopen
     with opener(INSTALLER.format(version=version), timeout=TIMEOUT) as r:
         code = r.read()

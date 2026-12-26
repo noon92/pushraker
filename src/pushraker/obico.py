@@ -29,13 +29,12 @@ import os
 import re
 import socket
 import struct
-import tempfile
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import extensions, i18n, lowprio
+from . import diskroom, extensions, i18n, lowprio
 from .discover import netloc
 
 ID = "obico"
@@ -726,7 +725,7 @@ class Watch:
             data = mod.picture(LINK.server, r["picture"], PICTURE_TIMEOUT)
             if not data:
                 return None
-            path = os.path.join(tempfile.mkdtemp(prefix="pushraker_"),
+            path = os.path.join(diskroom.mkdtemp("pushraker_"),
                                 "snapshot.jpg")
             with open(path, "wb") as f:
                 f.write(data)
