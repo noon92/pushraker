@@ -4376,10 +4376,12 @@ class PushNotifications:
                 # (restart false: the caller restarts later, action
                 # restart)
                 if web_request.get_args().get("restart", True):
-                    out["restarted"] = await macros.restart_if_idle(client)
+                    out["restarted"] = await macros.restart_if_idle(
+                        client, self.printer)
                 return out
             if action == "restart":
-                return {"restarted": await macros.restart_if_idle(client)}
+                return {"restarted": await macros.restart_if_idle(
+                        client, self.printer)}
             if action == "remove":
                 self.macros_old = None
                 return await macros.remove(client, objs, own_only=own)
@@ -4508,7 +4510,7 @@ class PushNotifications:
                          key or "nothing")
             if await macros.nothing_to_lose(client):
                 self._wraps_restarted = key
-                await client.call("printer.restart")
+                await macros.restart(client, self.printer)
         except asyncio.CancelledError:
             raise
         except Exception as e:
@@ -4565,13 +4567,15 @@ class PushNotifications:
         logging.info("[pushraker] %s: Klipper couldn't start without %s: "
                      "its wrapper is out", self.name, command)
         try:
-            await client.call("printer.restart")
+            await macros.restart(client, self.printer)
         except Exception as e:
             logging.info("[pushraker] %s: Klipper not restarted: %s",
                          self.name, i18n.in_english(e))
         self._pushraker_error(
             i18n.t("srv.cmp.macros.unwrapped", macro=command),
-            macros.blamed_line(info), mine=True)
+            self.printer.error_words(
+                str((info or {}).get("state_message") or "").strip()).split(
+                    "\n")[0].strip(), mine=True)
         return command
 
     async def _macros_keep_up(self) -> None:
@@ -4641,7 +4645,7 @@ class PushNotifications:
             # (another Pushraker on this printer may have been first)
             if (await macros.running(client) or 0) < now and \
                     await macros.nothing_to_lose(client):
-                await client.call("printer.restart")
+                await macros.restart(client, self.printer)
                 started = await self._macros_started(MACROS_START[1])
             elif (await macros.running(client) or 0) >= now:
                 started = await self._macros_started(0.)
@@ -4695,7 +4699,7 @@ class PushNotifications:
         if not back:
             return True         # changed since, by someone else
         try:
-            await client.call("printer.restart")
+            await macros.restart(client, self.printer)
         except Exception as e:
             logging.info("[pushraker] %s: Klipper not restarted: %s",
                          self.name, i18n.in_english(e))
@@ -15992,6 +15996,10 @@ class PushNotifications:
             return
         ps = state.get("print_stats") or {}
         msg = self._shutdown_line(wh)
+        # (what was told is kept as Klipper wrote it)
+        words = self.printer.error_words(
+            str(wh.get("state_message") or "").strip()).split("\n")[0].strip() \
+            or msg
         if found:
             self._low_load()
             was = self._klipper_told
@@ -16007,9 +16015,9 @@ class PushNotifications:
             if ps.get("state") in ("printing", "paused") else ""
         self._last_fault_send = time.monotonic()
         await self._send("shutdown", self._title("shutdown"),
-                         f"{shown(filename)}\n{msg}" if filename else msg,
+                         f"{shown(filename)}\n{words}" if filename else words,
                          event={"kind": "shutdown", "file": shown(filename),
-                                "message": msg})
+                                "message": words})
         self._klipper_keep("shutdown", msg)
 
     # ---- print progress ------------------------------------------------

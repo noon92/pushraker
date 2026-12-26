@@ -13,8 +13,10 @@ list as pushraker last saw it (used when the printer can't be asked)."""
 
 from __future__ import annotations
 
+import asyncio
 import fnmatch
 import hashlib
+import logging
 import re
 import time
 from typing import Any, Dict, Optional, Sequence
@@ -74,6 +76,7 @@ gcode:
 # these is as Pushraker wrote it: "Keep macros up to date" replaces it. Any
 # other was edited by its owner, or is newer: left alone
 KNOWN = frozenset((
+    "36535370a6d9676ecee95aa7b011bd3eb3877fc6b572ac359c23825eedf274ec",
     "8e884b090152ae7039ffd7a35da37cb7cf3afa8a7d80965fd71588a2727106b5",
     "ba063a0e3bf136f4473d4c174c867fba15c85970edb4637544170e36f2979721",
     "1718aa69c1c47de2abf22330e2d7977c3fcc53fac6c97a2480ee824fd332c7a4",
@@ -663,15 +666,54 @@ async def remove(client: Any, objects: Sequence[str] = (),
     return await status(client, objects, model, own_only)
 
 
-async def restart_if_idle(client: Any) -> bool:
-    """Klipper restarted (RESTART: reloads the config, enough for macros;
-    no need to reset the MCUs) so macros just added take effect, unless
+async def restart(client: Any, printer: Any = None) -> None:
+    """Klipper restarted, so that it reads its settings again: RESTART (no
+    need to reset the MCUs), or what the printer's harness says
+    (Printer.restart_call)."""
+    how = getattr(printer, "restart_call", "") or "printer.restart"
+    await client.call(how)
+    if how == "printer.firmware_restart":
+        # Now and then a board isn't back in time (1 of 14 on a Hi, 26 Dec
+        # 2026: "Can not update MCU rpi config as it is shutdown"), and
+        # Klipper stays down until it is restarted once more
+        task = asyncio.ensure_future(_up_again(client, how))
+        _WAITING.add(task)
+        task.add_done_callback(_WAITING.discard)
+
+
+_WAITING: set = set()
+RX_BOARD = re.compile(r"\bmcu\b|serial connection", re.I)
+UP_AGAIN = (3., 2., 40)     # seconds first, between looks; how many looks
+
+
+async def _up_again(client: Any, how: str) -> None:
+    await asyncio.sleep(UP_AGAIN[0])
+    for _ in range(UP_AGAIN[2]):
+        try:
+            info = await client.call("printer.info") or {}
+            state = info.get("state")
+            if state == "ready":
+                return
+            said = str(info.get("state_message") or "")
+            if state in ("error", "shutdown"):
+                if RX_BOARD.search(said) and not blamed(info):
+                    logging.info("[pushraker] Klipper didn't start (%s): "
+                                 "restarted once more", said[:200])
+                    await client.call(how)
+                return
+        except Exception:       # (Klipper on its way down or up)
+            pass
+        await asyncio.sleep(UP_AGAIN[1])
+
+
+async def restart_if_idle(client: Any, printer: Any = None) -> bool:
+    """Klipper restarted (restart) so macros just added take effect, unless
     the printer is busy: printing or paused, or doing anything at all
     (idle_timeout "Printing": homing, a mesh, heating). Then they wait
     for the next restart. True: restarted."""
     if not await idle(client):
         return False
-    await client.call("printer.restart")
+    await restart(client, printer)
     return True
 
 
