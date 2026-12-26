@@ -260,7 +260,14 @@ async def test_used():
     await w.at(448., layer=1)
     check("none once the first layer began", w.prep() is None, w.prep())
     await w.end()
+    v = w.c._job_live()["time"]
+    check("templates, also once it is over: how long it took, and what is "
+          "usual", (float(v["prep_took"]), float(v["prep_usual"]))
+          == (448., 450.), (v["prep_took"], v["prep_usual"]))
     await w.begin(bed=57.)
+    v = w.c._job_live()["time"]
+    check("the next print: neither yet", v["prep_took"] is None
+          and v["prep_usual"] is None, v)
     check("a bed still warm from the last print: not like those",
           w.prep() == 300., w.prep())
     await w.at(200.)
@@ -269,9 +276,13 @@ async def test_used():
     check("...and kept on its own", w.c._prep_times.took[-1]["bed"] == 57.)
     check("no file name in the file", "Prep" not in open(PATH).read()
           and json.load(open(PATH))["took"])
+    first = w.c._job_live()["time"]["prep_took"]
     await w.c.close()
     # Pushraker started again: nothing forgotten
     again = World(keep=True)
+    check("a restart: this print's is still known", float(first) == 210.
+          and float(again.c._job_live()["time"]["prep_took"]) == 210.,
+          again.c._prep_times.last)
     await again.begin()
     check("after a restart of Pushraker, still known",
           again.prep() == 420., again.prep())   # (of 440 to 460 s)
@@ -298,6 +309,9 @@ async def test_not_measured():
     await one("a pause while preparing", (
         lambda: w.at(100.), lambda: w.at(110., state="paused"), paused,
         lambda: w.at(900.), first(905.)))
+    took = w.c._job_live()["time"]["prep_took"]
+    check("...though it is told how long it took", took is not None
+          and float(took) == 905., took)
     await one("cancelled before the first layer", (lambda: w.at(200.),),
               JobEvent.CANCELLED)
     await one("the printer away for a while", (
@@ -403,8 +417,8 @@ async def test_any_printer():
         await w.begin()
         check("at first: no allowance, as before", w.prep() is None
               and "~" not in (w.log[0]["body"] if w.log else "~"), w.log)
-        check("...nor in the list of values", "job.time.prep" not in
-              json.dumps(w.c._job_tree()))
+        check("...nor in the list of values", not re.search(
+            r"job\.time\.prep\b", json.dumps(w.c._job_tree())))
         await w.at(took - 5)
         await w.at(took, layer=1, printed=20.)
         await w.end()

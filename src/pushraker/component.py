@@ -506,6 +506,7 @@ REFILL_REFUSED = 10.
 # A preparation is measured when the print job was followed from this soon
 # (s), and the printer's time and the clock agree this closely
 PREP_JUST = 60.
+SAMPLE_PREP = (7 * 60., 8 * 60.)    # the preview's: this print's, the usual
 # A print found printing that began less than this long ago may still be
 # told by its own start
 STARTED_JUST = 5.
@@ -7864,7 +7865,13 @@ class PushNotifications:
             "whole": began < PREP_JUST and
             self.printer.print_time_known(self._status),
             "begun": False, "calibrated": None,
+            # ...and whether its time is known at all, waits included
+            "seen": began < PREP_JUST and
+            self.printer.print_time_known(self._status),
             "learned": self._prep_times.expect(like, self._prep_usual())}
+        self._prep_times.last = {
+            "print": self._print_id(), "took": None,
+            "usual": self._prep_times.usual(like)}
 
     def _prep_learned(self) -> Optional[preptimes.Expected]:
         job = self._prep_job
@@ -7919,10 +7926,11 @@ class PushNotifications:
         total = self._prep_total()
         # (a clock set meanwhile, a computer that slept)
         passed = time.monotonic() - job["at"]
-        if not job["whole"] or \
+        if not job["seen"] or \
                 abs(total - job["began"] - passed) > PREP_JUST:
             return
-        if self._prep_times.add(
+        self._prep_times.last["took"] = total
+        if job["whole"] and self._prep_times.add(
                 job["like"], total, None if job["calibrated"] is None
                 else total - job["calibrated"]):
             logging.info("[pushraker] preparing took %s (bed at %s, for %s; "
@@ -7931,7 +7939,20 @@ class PushNotifications:
                          job["like"]["what"],
                          format_duration(job["learned"].secs)
                          if job["learned"] else "not known yet")
-            self._spawn(self._prep_save())
+        self._spawn(self._prep_save())
+
+    def _prep_values(self, sample: bool = False) -> Dict[str, Any]:
+        """job.time.prep_took and .prep_usual: how long this print's
+        preparation took, and what prints like it usually take."""
+        if sample:
+            took, usual = SAMPLE_PREP
+        else:
+            last = self._prep_times.last
+            mine = bool(last.get("print")) and \
+                last["print"] == self._print_id()
+            took, usual = (last.get(k) if mine else None
+                           for k in ("took", "usual"))
+        return {"prep_took": self._dur(took), "prep_usual": self._dur(usual)}
 
     async def _prep_save(self) -> None:
         await self.eventloop.run_in_thread(functools.partial(
@@ -8002,7 +8023,7 @@ class PushNotifications:
             "time": dict(self._times(
                 {m: self._left_seconds(m) for m in self._time_methods()},
                 self._left_seconds(self._time_method()), pd,
-                prep=self._prep_left(pd)),
+                prep=self._prep_left(pd)), **self._prep_values(),
                 **({} if whole else {"elapsed": None}),
                 estimated=self._dur(self._estimated_time(filename) or None),
                 started=self._clock_at(self._started_at()) if whole
@@ -8176,6 +8197,7 @@ class PushNotifications:
                 "time": dict(self._times(
                     spread, SAMPLE_LEFT, 18 * 3600 + 51 * 60, sample=True,
                     prep=self._prep_allowance(sample=True)),
+                             **self._prep_values(sample=True),
                              estimated=self._dur(46 * 3600 + 3 * 60),
                              started=self._clock_at(
                                  self._wall() - (18 * 3600 + 51 * 60), True),
@@ -8688,6 +8710,7 @@ class PushNotifications:
                   if self.printer.prep_minutes
                   and self.printer.preprint_calibrations
                   or measured else []),
+                leaf("time.prep_took"), leaf("time.prep_usual"),
                 leaf("time.started"),
                 leaf("time.sliced"),
             ]),
@@ -16434,7 +16457,7 @@ class PushNotifications:
         if self._prep_job is not None:
             # (the printer was away: when its first layer began may have
             # been missed)
-            self._prep_job["whole"] = False
+            self._prep_job["whole"] = self._prep_job["seen"] = False
         self._end_look = True
         if ps.get("state") in ("printing", "paused"):
             self._print_end_keep(0.)

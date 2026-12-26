@@ -24626,6 +24626,20 @@ msgctxt "srv.about.prep"
 msgid "Roughly how long the printer still needs to heat up, home and calibrate before it starts printing. Empty once it is printing."
 msgstr "tagh pa' tujmoHmeH lISmeH je poH, chaq. chenmoHchoHDI', chIm."
 
+#. The notification editor: the ? of a value a template can use (job.time.prep_took). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.prep_took"
+msgid "How long the printer took to heat up, home and calibrate before this print, up to its first layer. Waits and pauses in that time count. Empty until the first layer starts. Also empty when Pushraker didn't see all of it."
+msgstr "chenmoHpa' jan, tujmoHmeH lISmeH je poH lo'pu'bogh. chenmoHchoHpa', chIm. Hoch leghbe'chugh Pushraker, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.time.prep_usual). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.prep_usual"
+msgid "How long the printer usually takes to heat up, home and calibrate before a print like this one: the same calibrations, and a bed about as warm. Empty until three such prints were measured."
+msgstr "chenmoHpa' jan, tujmoHmeH lISmeH je poH lo' motlh. wej chenmoHghach rur juvlu'pa', chIm."
+
 #. The notification editor: the ? of a value a template can use (job.time.first_layer). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
 #, fuzzy

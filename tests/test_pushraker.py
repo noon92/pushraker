@@ -10842,6 +10842,7 @@ async def test_data():
           "eta, started, sliced",
           names(job["time"]["children"]) == ["remaining", "elapsed", "eta",
                                              "prep", "first_layer",
+                                             "prep_took", "prep_usual",
                                              "started", "sliced"]
           and names(rem["children"])[0] == "default"
           and names(rem["children"])[1:] == sorted(names(rem["children"])[1:])
