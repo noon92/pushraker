@@ -80,6 +80,8 @@ SEEN = 60.                  # away for longer: something may be missed
 # A printer that is free is asked again before its print counts as over
 # with no word of how it ended
 GONE = 10.
+# A print that is over is still shown for a moment
+LATE = 5.
 KEEP_EVERY = 30.
 # What is kept of what it says has a limit, whatever stands at its address:
 # the longest message read (a file's picture is up to 3 MB), how many wait to
@@ -1096,7 +1098,7 @@ class AnycubicClient:
             last = self.jobs[-1] if self.jobs else None
             if self._rejoin or not ap.job_name(data.get("filename")) or \
                     word in ap.BETWEEN or last is not None and last.end and \
-                    time.time() - last.end < 5.:
+                    time.time() - last.end < LATE:
                 return          # (what "info" says decides)
             job = self._begin(data)
             # (which print was the last one, as this one runs: _verdict)
@@ -1151,13 +1153,19 @@ class AnycubicClient:
     def _still_told(self, p: Dict[str, Any]) -> bool:
         """Whether "info" still shows, as if it ran, the print that "print"
         said was over: by its own numbers, so the same file printed again
-        is a new print."""
+        is a new print. One without numbers (started at the printer: lan):
+        only just after its end, and as far as it was."""
         ended = self.jobs[-1] if self.jobs else None
         ids = self._ids(p)
-        return ended is not None and not ended.running and \
-            ended.end_seen and bool(ids) and \
-            ap.same_file(ap.job_name(p.get("filename")), ended.filename) \
-            and all(ended.ids.get(k) == v for k, v in ids.items())
+        if ended is None or ended.running or not ended.end_seen or not \
+                ap.same_file(ap.job_name(p.get("filename")), ended.filename):
+            return False
+        if ids or ended.ids:
+            return bool(ids) and all(ended.ids.get(k) == v
+                                     for k, v in ids.items())
+        return time.time() - (ended.end or 0.) < LATE and (
+            p.get("state") == "stopping" or 0. < ended.pct
+            <= (ap.num(p.get("progress"), 0.) or 0.) / 100. + .05)
 
     def _verdict(self, job: Job, last: Any) -> str:
         """How the followed print ended, by last_project; "": it doesn't
