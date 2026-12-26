@@ -4081,6 +4081,67 @@ def run_review_25dec_tests():
               s["destinations"][1])
 
 
+def run_folded_tests():
+    print("Lines with a space before them in the settings file")
+    text = "{{ job.file }}\n  time: {{ time.total }}\n  state: done"
+    own = st._parse_ini(f"[pushraker]\nformat: 3\ncomplete_contents: {text}\n"
+                        "started_contents: Hi\n  driver_temp: 99\n")[0]
+    s = st.parse_section(own["pushraker"], st.defaults("U1"))
+    check("a notification's text over several lines keeps them all, also "
+          "when each looks like a setting",
+          s["templates"]["complete"]["contents"].split("\n")
+          == [x.strip() for x in text.split("\n")], s["templates"])
+    check("...a real setting after a text is one", s["driver_temp"] == 99
+          and s["templates"]["started"]["contents"] == "Hi", s["templates"])
+    with tempfile.TemporaryDirectory() as d:
+        store = st.Store(d, d, "U1")
+        with open(store.settings_path, "w") as f:
+            f.write("[pushraker]\nformat: 3\n[pushraker destination m1]\n"
+                    "type: mqtt\nname: Broker\nservice_server: 192.0.2.9\n"
+                    "  service_user: me\n  enabled: true\n")
+        with open(store.secrets_path, "w") as f:
+            f.write("[pushraker]\nm1.secret = pw\n"
+                    "m1.secret_for = mqtt|192.0.2.9\n")
+        store.save(store.load())
+        got = store.load()["destinations"][0]
+        check("a destination's setting with a space before it is read, and "
+              "its address and password stay",
+              (got["service_server"], got["service_user"], got["secret"])
+              == ("192.0.2.9", "me", "pw"), got)
+
+
+def run_disk_limit_tests():
+    print("Disk almost full's limit typed into the settings file")
+    got = {}
+    for typed in ("800 MB", "5 %", "5%  # mine", "750", "", "40", "a lot"):
+        s = st.parse_section(st._parse_ini(
+            f"[pushraker]\nformat: 3\ndisk_limit: {typed}\n")[0]["pushraker"],
+            st.defaults("U1"))
+        out, fixes, _ = st.usable(s)
+        got[typed] = out["disk_limit"], [f["field"] for f in fixes]
+    check("as the page takes it, with its unit",
+          [got[x] for x in ("800 MB", "5 %", "5%  # mine", "750", "")]
+          == [("800", []), ("5%", []), ("5%", []), ("750", []), ("", [])],
+          got)
+    check("one that can't be used: automatic, and said so",
+          got["40"] == got["a lot"] == ("", ["disk_limit"]), got)
+
+
+def run_channels_of_tests():
+    print("The channel the System notifications are filled in with")
+    s = st.defaults("U1")
+    s["destinations"] = [dict(st.new_destination("ntfy", "push"),
+                              topic="from-0-4-8", server="https://n.example"),
+                         st.new_destination("mqtt", "m1"),
+                         st.new_destination("gotify", "g1")]
+    check("a destination of 0.4.8's, whose topic is still its own: that one",
+          st.channels_of(s) == {"push": "from-0-4-8"}, st.channels_of(s))
+    s["dest_channels"] = {"push": "mine", "m1": "home/p"}
+    check("...the printer's, once it has one",
+          st.channels_of(s) == {"push": "mine", "m1": "home/p"},
+          st.channels_of(s))
+
+
 if __name__ == "__main__":
     run_damaged_secrets_tests()
     run_read_error_tests()
@@ -4089,6 +4150,9 @@ if __name__ == "__main__":
     run_kept_destination_tests()
     run_going_back_tests()
     run_two_pages_tests()
+    run_channels_of_tests()
+    run_disk_limit_tests()
+    run_folded_tests()
     run_last_review_tests()
     run_many_damaged_files_tests()
     run_every_setting_tests()
