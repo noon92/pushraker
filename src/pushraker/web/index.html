@@ -9235,6 +9235,8 @@ window.Restore = {
         // A copy: the page changes state's rows as they're edited, and
         // Discard goes back to this
         savedState = JSON.parse(JSON.stringify(data));
+        // (what was filled in here isn't stored: Discard fills it in again)
+        savedState.system_channels = sysStored(savedState.system_channels);
         el('pr-version').textContent = data.meta.version ? `Pushraker ${data.meta.version}` : '';
         harnessLine();
         el('ab-ver').textContent = data.meta.version || '';
@@ -10193,7 +10195,7 @@ window.Restore = {
                     savedState = Object.assign({}, kept.server);
                     savedState.rows = Object.assign({}, kept.server.rows, sys.rows);
                     savedState.templates = Object.assign({}, kept.server.templates, sys.templates);
-                    savedState.system_channels = sys.channels;
+                    savedState.system_channels = sysStored(sys.channels);
                 }
             }
             // (Add to all / Remove from all, pressed on a destination's tab
