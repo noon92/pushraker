@@ -331,6 +331,26 @@ async def test_calibrations_dropped():
     await close(c)
 
 
+async def test_heater_fault_once():
+    print("A heater fault that outlasts the print")
+    server, c, log = await chamber()
+    await layer(c, 1, **{HEATER: {"temperature": 45}})
+    await quiet(log)
+    await layer(c, 5, dragonbreath={"fault": True, "fault_reason": "hot"})
+    check("told during the print",
+          await quiet(log) == ["⚠️ U1 chamber heater fault"])
+    await ended(server, JobEvent.COMPLETE, "complete")
+    await c._on_status_update({HEATER: {"temperature": 44.}}, 0)
+    got = await quiet(log)
+    check("not again after it", not got, got)
+    await c._on_status_update({"dragonbreath": {"fault": False}}, 0)
+    await c._on_status_update({"dragonbreath": {"fault": True}}, 0)
+    got = await quiet(log)
+    check("one that comes back is", got == ["⚠️ U1 chamber heater fault"],
+          got)
+    await close(c)
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):
