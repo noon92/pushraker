@@ -7159,8 +7159,10 @@ class PushNotifications:
                 self.apprise_log.take(channel, mine))
             log.append([time.time(), "Attempt 1: " + (why or "failed")])
             again()
+            # (MQTT's is data, which a line after it would spoil)
             retry = email_html.without_image(text) \
                 if email_html and text.startswith("<!doctype html>") \
+                else text if channel == "mqtt" \
                 else text + "\n" + i18n.t("srv.cmp.no_image")
             got.attempt(ap, False)
             ok = await self._notify(ap, title=title, body=retry, **more)
@@ -12855,6 +12857,10 @@ class PushNotifications:
                     pictured = False
                     if email_html is not None and email_html.is_page(body):
                         last = email_html.without_image(body)
+                    elif dest.channel == "mqtt":
+                        # (data: a line after it would leave no data at
+                        # all. Its "picture" says that there is none)
+                        last = body
                     else:
                         last = body + "\n" + i18n.t("srv.cmp.no_image")
                     got.attempt(ap, False)
