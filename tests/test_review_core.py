@@ -570,6 +570,32 @@ async def test_limit_counts_what_arrived():
           and len(sent) == 1, (first, second, third, sent))
 
 
+async def test_interrupted_older_record():
+    print("A firmware's recovery record of an older print")
+    server, c, log = mk(["power_loss"])
+    c._boot_id = lambda: "boot-1"
+
+    async def record(query):
+        return {"file": "older.gcode", "resume": "Resume on the screen."}
+    c.printer.interrupted_print = record
+    c._print_id = lambda: "p1"
+    c._job_active = False
+    lost = {"status": "error", "lost": True, "filename": "now.gcode"}
+    c._lost_maybe = ["p1", "now.gcode", lost]
+    told = []
+    c._tell = lambda kind, *a, **k: told.append(kind)
+    c._onemsg_end = c._print_over = c._print_gone = lambda *a, **k: None
+    c._report_gone = lambda *a, **k: {}
+    await c._check_interrupted()
+    check("the print lost now is an Error", told == ["error"], told)
+    check("...and Power loss recovery tells of the record",
+          len(titles(log)) == 1, titles(log))
+    c._lost_maybe = ["p1", "older.gcode", lost]
+    del told[:]
+    await c._check_interrupted()
+    check("the record is the lost print's: no Error", told == [], told)
+
+
 async def test_power_loss_once_a_boot():
     print("Power loss recovery, with Pushraker restarted soon after the boot")
     server, c, log = mk(["power_loss"])
