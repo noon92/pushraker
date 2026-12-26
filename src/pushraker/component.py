@@ -879,6 +879,8 @@ BURST_PICTURES = 20
 # The cause of a notification that "at most one every" dropped while it
 # waited (_stale): not one that failed
 LIMITED = "at most one every"
+# The longest "at most one every" there is (settings.LIMITS), in seconds
+LIMIT_MOST = 60. * max(cfgmod.LIMITS)
 # (power_loss_env_paths: printers.py)
 PL_WAIT_TIME = 60.
 BOOT_WINDOW = 600.
@@ -10469,6 +10471,7 @@ class PushNotifications:
         is down for a while doesn't lose every one."""
         # (monotonic: a clock set back would hold it for as long)
         now = time.monotonic()
+        self._low_load()                # (what a restart left)
         last = self._last_sent.get(key)
         if last is not None and now - last < limit * 60:
             logging.info("[pushraker] %s: not sent, sent %d s ago "
@@ -10484,6 +10487,8 @@ class PushNotifications:
         if lim is not None and sent:
             key, mine, _limit = lim
             self._last_sent[key] = max(mine, self._last_sent.get(key, mine))
+            if not getattr(self, "_closed", False):
+                self._low_save()
 
     @staticmethod
     async def _went_out(got: "asyncio.Future[bool]",
@@ -19764,6 +19769,11 @@ class PushNotifications:
                     ago = time.time() - self._lost_sent
                     if ago >= 0:        # (else the clock was set back)
                         self._lost_sent_at = time.monotonic() - ago
+                for key, at in (data.get("limits") or {}).items():
+                    ago = time.time() - float(at)
+                    if ago >= 0:
+                        self._last_sent.setdefault(
+                            str(key), time.monotonic() - ago)
                 th = data.get("thread")
                 if self._thread is None and isinstance(th, dict) and \
                         th.get("id") and "file" in th:
@@ -19793,6 +19803,12 @@ class PushNotifications:
                 state["lost"] = self._lost_kept
             if self._lost_sent is not None:
                 state["lost_sent"] = self._lost_sent
+            # "At most one every": by the clock, as long as a limit can be
+            limits = {k: round(time.time() - (time.monotonic() - at), 1)
+                      for k, at in self._last_sent.items()
+                      if time.monotonic() - at < LIMIT_MOST}
+            if limits:
+                state["limits"] = limits
             with open(tmp, "w") as f:
                 json.dump(state, f)
             os.replace(tmp, self._low_path)
