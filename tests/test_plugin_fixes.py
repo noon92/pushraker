@@ -151,6 +151,53 @@ async def test_afc():
     done(c)
 
 
+async def test_ace_labels():
+    print("multiACE: a slot whose filament only its owner entered")
+    brown = [0x7A, 0x4A, 0x1E]
+    bare = ("ready", "", [0, 0, 0])
+    slots = [("ready", "PETG", brown), bare, ("empty", "", [0, 0, 0]),
+             ("ready", "PLA", brown)]
+    ace = tp._ext("ace")
+
+    def unsure(st, ch=3):
+        return ace.quad_replenish(st, ch)["unsure"]
+    check("it could match: not known", unsure(tp.ace_state(slots))
+          and ace.candidates(tp.ace_state(slots), 3) == [])
+    check("...not when Quad Replenish is off, or every slot is known or "
+          "empty", not unsure(tp.ace_state(slots, quad=False))
+          and not unsure(tp.ace_state([slots[0], slots[2], slots[2],
+                                       slots[3]])))
+    other = tp.ace_state([bare] + [slots[0]] * 3, head=1, src_slot=1,
+                         mode="multi", units=2)
+    check("...nor by a slot Quad Replenish doesn't look at",
+          not unsure(other, 1))
+    for row, bodies in (("slot_empty", ("feeding Toolhead 4, has run out",)),
+                        ("spool_switch", ("To ACE 1 slot",))):
+        log, server, c = world(row)
+        STATE["print_task_config"] = dict(tp.ACE_PTC)
+        STATE["ace"] = tp.ace_state(slots)
+        await tp.start_job(server)
+        await asyncio.sleep(0.2)
+        if row == "slot_empty":
+            STATE["ace"]["aces"][0]["slots"][3]["status"] = "empty"
+            await c._on_status_update(
+                {"ace": {"aces": STATE["ace"]["aces"]}}, 0)
+        else:
+            await c._ace_switch_alert(3, (0, 2), (0, 3))
+        await asyncio.sleep(0.4)
+        body = log[0]["body"] if log else ""
+        check(f"{row}: Quad Replenish is on, no word of no match or of a "
+              "pause", bodies[0] in body and body.endswith(
+                  "Quad Replenish is on.") and "No matching" not in body
+              and "pause" not in body, body)
+        event = c._qr_event(3)
+        check("...and for a template", event == {"on": True, "where": None}
+              and c._ace_none_lines(3) == ["Quad Replenish is on."]
+              and c._ace_next_lines(3, "it pauses.")
+              == ["Quad Replenish is on."], event)
+        done(c)
+
+
 async def test_loose_cable():
     print("BMCU: a USB connection that comes and goes")
     log, _server, c = world()
@@ -579,8 +626,8 @@ def test_cut_off_install():
 
 
 async def run_async():
-    for t in (test_afc, test_loose_cable, test_no_answer, test_preview_zone,
-              test_refusals, test_huge_answers):
+    for t in (test_afc, test_ace_labels, test_loose_cable, test_no_answer,
+              test_preview_zone, test_refusals, test_huge_answers):
         try:
             await t()
         except Exception as e:
