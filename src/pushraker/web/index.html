@@ -5299,6 +5299,7 @@ window.Restore = {
     }
     // Where the cursor is: in {{ }}, in {% %}, or in plain text
     function tagAt(v, a) {
+        if (a <= 0) return null;        // (lastIndexOf takes -1 as 0)
         const o1 = v.lastIndexOf('{{', a - 1), c1 = v.lastIndexOf('}}', a - 1);
         const o2 = v.lastIndexOf('{%', a - 1), c2 = v.lastIndexOf('%}', a - 1);
         const inExpr = o1 >= 0 && o1 > c1, inStmt = o2 >= 0 && o2 > c2;
@@ -5449,7 +5450,8 @@ window.Restore = {
         if (editing && isCustom(editing.key)) {
             const c = customById(Number(editing.key.slice(7)));
             const nameBad = !RX_CUSTOM_NAME.test(editing.name) ? TH('edit.js1.err.name')
-                : customs.some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase()) ? TH('edit.js1.err.name_taken') : '';
+                : !customs.some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase()) ? ''
+                : customsKept().some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase()) ? TH('edit.js1.err.name_taken') : TH('edit.js1.err.name_going');
             if (nameBad) add('name', nameBad, true);
             if (editing.repeat === 'minutes' && !minutesOk(editing.repeat_minutes)) add('repeat_minutes', TH('edit.js1.err.minutes'));
             // State: what the condition is now (empty: never true)
