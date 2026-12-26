@@ -20688,14 +20688,17 @@ class PushNotifications:
         if seen is not None and now - seen[0] < ERROR_EVERY:
             seen[1] += 1
             return
-        if seen is None:
-            # (those long reported and not seen since: forgotten)
-            for k in [k for k, v in _ERRORS_SEEN.items()
-                      if now - v[0] >= ERROR_EVERY and not v[1]]:
-                del _ERRORS_SEEN[k]
-            if sum(now - v[0] < ERROR_EVERY
-                   for v in _ERRORS_SEEN.values()) >= ERROR_MOST:
-                return              # (it is in the log)
+        # (those long reported and not seen since: forgotten)
+        for k in [k for k, v in _ERRORS_SEEN.items() if v is not seen
+                  and now - v[0] >= ERROR_EVERY and not v[1]]:
+            del _ERRORS_SEEN[k]
+        if sum(now - v[0] < ERROR_EVERY
+               for v in _ERRORS_SEEN.values()) >= ERROR_MOST:
+            # (it is in the log. One reported before counts on: said with
+            # how many times it was, once there is room)
+            if seen is not None:
+                seen[1] += 1
+            return
         count = int(seen[1]) + 1 if seen is not None else 1
         _ERRORS_SEEN[(where, cause)] = [now, 0]
         if more:

@@ -40,6 +40,28 @@ async def main():
     await asyncio.sleep(0)
     assert len(stub.sent) == pn.ERROR_MOST + 1
     assert len(pn._ERRORS_SEEN) == 1
+    # Errors that come back after their hour count among the new ones: no
+    # more than ERROR_MOST in one hour, and none of their times is lost
+    pn._ERRORS_SEEN.clear()
+    stub.sent.clear()
+
+    async def say(*causes):
+        for cause in causes:
+            pn.PushNotifications._pushraker_error(stub, "can't send", cause,
+                                                  key="log:x.py:2")
+        await asyncio.sleep(0)
+    old = [f"old {i}" for i in range(pn.ERROR_MOST)]
+    await say(*old, *old)
+    for v in pn._ERRORS_SEEN.values():
+        v[0] -= pn.ERROR_EVERY + 1
+    stub.sent.clear()
+    await say(*(f"new {i}" for i in range(pn.ERROR_MOST)), *old)
+    assert len(stub.sent) == pn.ERROR_MOST, stub.sent
+    for v in pn._ERRORS_SEEN.values():
+        v[0] -= pn.ERROR_EVERY + 1
+    stub.sent.clear()
+    await say(old[0])
+    assert len(stub.sent) == 1 and "3 times since" in stub.sent[0], stub.sent
     pn._ERRORS_SEEN.clear()
     print("ok")
 
