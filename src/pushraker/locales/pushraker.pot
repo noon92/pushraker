@@ -18027,7 +18027,7 @@ msgstr ""
 
 #. The notification editor: the ? of a value a template can use (job.preprint). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.preprint"
-msgid "The calibrations chosen for before this print, for example Bed levelling. Empty when none were chosen. Also empty on a printer that doesn't report them."
+msgid "The calibrations that will run before this print, for example Bed levelling. Empty when none is certain to run."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (job.preprint.*.enabled). Words of the template language and values in quotes or after a colon stay in English.

@@ -25134,8 +25134,8 @@ msgstr "DaH yevghach QIn. QIn Hutlhchugh, chIm. yevbe'chugh, chIm."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.preprint"
-msgid "The calibrations chosen for before this print, for example Bed levelling. Empty when none were chosen. Also empty on a printer that doesn't report them."
-msgstr "chenmoHpa' lISmeH mIwmey wIvlu'pu'bogh. pagh wIvlu'chugh, chIm. ja'be'chugh jan, chIm."
+msgid "The calibrations that will run before this print, for example Bed levelling. Empty when none is certain to run."
+msgstr "chenmoHpa' lISmeH mIwmey qaSbejbogh. pagh qaSbejchugh, chIm."
 
 #. The notification editor: the ? of a value a template can use (job.preprint.*.enabled). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
