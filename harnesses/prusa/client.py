@@ -67,7 +67,7 @@ IDLE_SURE, IDLE_RESTARTED = 5., 60.
 # told when it still stands after this long. During a print: at once
 ATTENTION_WAIT = 10.
 # ATTENTION again within this long is the same one: the next question of the
-# same dialogue
+# same dialogue. Unless it then stays this long: told again, once
 ATTENTION_AGAIN = 30.
 # "About now", for a pause or filament change that is in the file (its
 # M73 C counts minutes)
@@ -667,25 +667,38 @@ class PrusaClient:
         now = time.monotonic()
         if s.state != "ATTENTION":
             self._attention_at, self._kept_attention = None, False
+            self._attention_again = None
             return
         if self._attention_at is None:
             self._attention_at = now
             if now - self._attention_seen > ATTENTION_AGAIN:
                 self._attention_told = self._kept_attention
+            elif self._attention_told:
+                # (or another one, just after the first: told if it stays)
+                self._attention_again = now
         self._kept_attention = False
         self._attention_seen = now
 
     _kept_attention = False     # told before Pushraker was restarted
+    # Back within ATTENTION_AGAIN of one that was told: since when
+    _attention_again: Optional[float] = None
 
     def _tell_attention(self) -> None:
         """The printer waits for somebody, or warns: it doesn't say which or
         why, so neither does this. Not an error (printer_state.cpp:211,
         get_state: questions, a filament change or runout, a fan, the
         door...)."""
+        now = time.monotonic()
+        if self._attention_told and self._attention_again is not None and \
+                now - self._attention_again >= ATTENTION_AGAIN:
+            # Not a next question that somebody at the printer answers: a
+            # runout just after a filament change looks the same
+            self._attention_told = False
         if self._attention_at is None or self._attention_told or (
-                self.job is None and time.monotonic() - self._attention_at
+                self.job is None and now - self._attention_at
                 < ATTENTION_WAIT):
             return
+        self._attention_again = None
         self._attention_told = True
         text = T("prusa.attention", "The printer needs attention. Its screen "
                  "says why")
