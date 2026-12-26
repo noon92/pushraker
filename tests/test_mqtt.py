@@ -266,6 +266,16 @@ async def test_from_a_print():
                   and (got["layer"] is None) == (got["progress"] is None)
                   == (state != "printing")
                   and (state == "printing" or got["eta"] is None), got)
+        for rid, name in (("progress_25", "progress"),
+                          ("macro_high", "macro"),
+                          ("custom_progress_25", "custom_progress_25")):
+            c.rows[rid] = c.rows["paused"]
+            n = len(b.messages)
+            await c._send(rid, "x", "Big part")
+            await tp.came(lambda: len(b.messages) > n, 5.)
+            got = json.loads(b.of("u1")[-1])["event"]
+            check(f"{rid}: the event is {name}, as the docs have it",
+                  got == name, got)
         check("the broker saw nothing wrong", not b.wrong, b.wrong)
     finally:
         await c.close()
