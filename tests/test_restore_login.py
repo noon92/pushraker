@@ -97,6 +97,7 @@ async ([src, line]) => {
   out.types = [q('[data-code="0"]').type, q('[data-code="1"]').type];
   yes.click();
   out.chosen = (await done).chosen;
+  out.sent = out.chosen.map((c, i) => Restore.body(rd.printers[i], rd.printers[i].name, c));
   return out;
 }
 """
@@ -132,6 +133,20 @@ def test_window_asks():
         out = pg.evaluate(JS, [fields.group(0) + m.group(0), line])
         b.close()
     check("no script error", not errors, errors)
+    # (standalone's home page had a copy of its own, without the login: a
+    # restore on a new install couldn't add these printers)
+    check("what is sent has the login", [
+        {k: x[k] for k in ("api_key", "username", "password") if k in x}
+        for x in out["sent"]] == [
+            {"api_key": "abc123"},
+            {"username": "printuser", "password": "pass word "}, {}],
+        out["sent"])
+    with open(os.path.join(HERE, "..", "src", "pushraker", "standalone",
+                           "home.html"), encoding="utf-8") as f:
+        home = f.read()
+    check("both pages send that", "Restore.body(" in home
+          and PAGE.count("Restore.body(") == 1 and "kind: 'prusa', name"
+          not in home)
     check("a backup says a printer has an API key, not which",
           out["key"].get("way") == "key" and "login" not in out["key"]
           and "login_saved" not in out["key"], out["key"])
