@@ -9381,6 +9381,16 @@ window.Restore = {
             });
             d._auto[pid] = mine();
         });
+        // (the System notifications too: by email only the errors)
+        const uni = () => UNIVERSAL_ROWS.filter(k => state.rows[k] && rowTr(k) && toOf(k).includes(d.id)).join();
+        if (d._autoUni === undefined || d._autoUni === uni()) {
+            UNIVERSAL_ROWS.forEach(k => {
+                if (!state.rows[k] || !rowTr(k)) return;
+                const has = toOf(k).includes(d.id), on = want(k);
+                if (on !== has) { setTo(k, on ? toOf(k).concat(d.id) : toOf(k).filter(x => x !== d.id)); changed = true; }
+            });
+            d._autoUni = uni();
+        }
         if (changed) afterBulk();
     }
 

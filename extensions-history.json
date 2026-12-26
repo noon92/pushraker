@@ -7880,6 +7880,44 @@
     }
    },
    "version": "1.0.30"
+  },
+  {
+   "commit": "403952f9f406b9858ed03113ca687a2159c27c5a",
+   "connector": "moonraker",
+   "description": "Creality Hi: the RFID spool reader, the camera, the light and power loss recovery.",
+   "files": {
+    "__init__.py": "958ba7bd1253ab676a2889115dce9b2f1ee8006d8c53dbbd80ce98845e26245b",
+    "harness.json": "c7799f17f56cae26a2ecd0c21dad6fdb212a1d84a37b8fa4056d4f59e8a1efda",
+    "locales/tlh.po": "1af8fce8b25a198b3d7d55ae5d2e67e45228ae623b0c0ac440b4729589d4e22a"
+   },
+   "id": "creality",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Creality",
+   "match": {
+    "objects_any": [
+     "box",
+     "filament_rack"
+    ]
+   },
+   "models": [
+    "Creality Hi"
+   ],
+   "name": "Creality Hi",
+   "rows": [],
+   "size": 54900,
+   "standalone_requires": [
+    {
+     "import": "aiortc",
+     "pip": "aiortc>=1.6"
+    }
+   ],
+   "translations": {
+    "tlh": {
+     "creality.manifest.description": "Creality Hi: RFID gho laDwI', mIllogh qonwI', wovmoHwI', HoS chIlghach je."
+    }
+   },
+   "version": "1.0.31"
   }
  ]
 }

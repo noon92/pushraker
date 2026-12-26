@@ -6433,6 +6433,7 @@ class PushNotifications:
             data["printer_url"] = now.get("printer_url", "")
             data.pop(cfgmod.UI_DEFAULT, None)
             data["remote_host"] = now.get("remote_host", "")
+            data["live_camera"] = now.get("live_camera", "")
             self._maint_afresh(data)
         return data
 
@@ -13911,6 +13912,7 @@ class PushNotifications:
                 # the lost one is still the followed one)
                 self._lost_decided(False)
             was, was_mute = self._print, self._mute
+            lost, self._lost_maybe = self._lost_maybe, None
             self._print_begin(ps)
             self._job_gen += 1
             obicomod.LINK.poke()
@@ -13931,6 +13933,10 @@ class PushNotifications:
             recovered = recovered or self.printer.went_on(ps)
             if recovered:
                 self._print_goes_on(was, was_mute)
+            elif lost is not None:
+                # (the same file from its beginning: the lost one is over)
+                self._cost_gone(lost[1], lost[2])
+                self._spawn(self._report_gone(lost[1], lost[2]))
             self._thread_start(filename, recovered)
             self._onemsg_begin(filename)
             self._preprint_seed(recovered)
@@ -15081,6 +15087,18 @@ class PushNotifications:
         return not (rec["file"] == now["file"] and not rec.get("over") and
                     (self.printer.power_loss_env_paths or
                      self.printer.recovery))
+
+    async def _ended_before(self, ps: Dict[str, Any]) -> bool:
+        """The same file again on a printer that can go on after a power
+        cut: another print when the followed one's record says it ended."""
+        now, rec = self._print_facts(ps), self._print
+        if not now["running"] or rec is None or \
+                whichprint.same(rec, now) is not False:
+            return False
+        job = await self._history_end(
+            str(rec["ids"].get("job") or ""), rec["file"], lost=True) \
+            if rec["ids"].get("job") else None
+        return job is not None and job["status"] not in LOST
 
     async def _started_unseen(self, filename: str, start: Optional[float],
                               job: int) -> None:
@@ -18026,7 +18044,8 @@ class PushNotifications:
         kept = self._kept_print(ps)
         if kept is not None:
             before = kept
-        began = met and self._began_unseen(ps)
+        began = met and (self._began_unseen(ps) or
+                         await self._ended_before(ps))
         other = await self._catch_up(before, first_ready, kept is not None)
         if ps.get("state") in ("printing", "paused"):
             fn = ps.get("filename") or ""

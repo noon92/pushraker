@@ -791,12 +791,12 @@ def run_hidden_rows_tests():
     text = open(store.settings_path).read()
     check("the settings file lists them, off",
           "\nwarning: off, max, no_email, "
-          "unchanged=off+max\n" in text, text[-400:])
+          "unchanged=off+max+no_email\n" in text, text[-400:])
     with open(store.settings_path, "w") as f:
         f.write(text.replace("\nwarning: off, max, no_email, "
-                             "unchanged=off+max\n",
+                             "unchanged=off+max+no_email\n",
                              "\nwarning: on, max, no_email, "
-                             "unchanged=off+max\n"))
+                             "unchanged=off+max+no_email\n"))
     edited = store.load()
     meta = {m["id"]: m for m in st.public_view(edited, env, False, "0")
             ["meta"]["rows"]}
@@ -1213,9 +1213,9 @@ def run_new_system_row_tests():
             f.write("".join(ln for ln in text.splitlines(True)
                             if not ln.startswith("pushraker_update")))
         got = store.load()
-    check("not in the file yet: to every destination, email too",
+    check("not in the file yet: to the destinations its default gives it",
           sorted(st.row_to(got, got["rows"]["pushraker_update"],
-                           "pushraker_update")) == ["d1", "d2"],
+                           "pushraker_update")) == ["d1"],
           st.row_to(got, got["rows"]["pushraker_update"], "pushraker_update"))
     check("...one the file has keeps its own",
           st.row_to(got, got["rows"]["pushraker_error"],
@@ -1669,7 +1669,10 @@ def run_button_tests():
     check("written and read back", back["buttons"] == v["buttons"]
           and any(line.startswith("buttons: ")
                   for line in st.section_lines(v)), back["buttons"])
-    old = st.parse_section({"printer_url": ""}, fresh())
+    old = st.parse_section({"printer_url": "", "enabled": "true"}, fresh())
+    never = st.parse_section({"printer_url": ""}, fresh())
+    check("...one that was never set up has them: nobody emptied it",
+          never["buttons"] == fresh()["buttons"], never["buttons"])
     check("from before: an empty UI link had no Web UI or camera buttons",
           old["buttons"]["slots"] == [none] * 3
           and old["buttons"]["fault"] == {"kind": "error"})
