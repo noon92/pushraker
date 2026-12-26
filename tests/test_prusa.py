@@ -257,6 +257,30 @@ async def test_ends_unseen():
               "0 %), then IDLE: cancelled", rids() == ["cancelled"], SENT)
     await with_printer(never_began)
 
+    async def begun_unseen(link, w):
+        link.print()
+        await told("started")
+        del SENT[:]
+        await link.off()
+        await wait_for(lambda: not w.mr.connected.is_set(), 10)
+        link.over("IDLE")           # (printed for hours, and dismissed)
+        await link.start()
+        await wait_for(lambda: "error" in rids() or "cancelled" in rids(), 8)
+        check("lost just after it began, over once it is back: its end "
+              "isn't known, not cancelled", "cancelled" not in rids()
+              and any("isn't known" in t for _r, t in SENT), SENT)
+        link.number += 1
+        link.print()
+        await wait_for(lambda: "started" in rids(), 8)
+
+        async def over():
+            link.over("IDLE")
+        await w.restart(over)
+        await wait_for(lambda: SENT, 8)
+        check("...the same over a restart of Pushraker",
+              rids()[:1] == ["error"] and "isn't known" in said(0), SENT)
+    await with_printer(begun_unseen)
+
     async def error(link, w):
         link.print(progress=50., left=600, printed=600)
         await told("started")

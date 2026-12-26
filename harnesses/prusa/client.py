@@ -215,6 +215,9 @@ class PrusaClient:
         self.jobs: List[Job] = []
         self._nameless = (0, 0)     # (a print, looks at its name)
         self._idle_at: Optional[float] = None
+        # Its print wasn't watched for a while (no connection, Pushraker
+        # restarted), and hasn't been seen going since
+        self._unwatched = True
         self._change_in: Optional[float] = None
         # ATTENTION: since when, whether told, when it was last seen
         self._attention_at: Optional[float] = None
@@ -504,6 +507,7 @@ class PrusaClient:
     async def _down(self) -> None:
         was = self.connected.is_set()
         self.connected.clear()
+        self._unwatched = True
         self._idle_at = self.now = None
         self._keep(True)
         if was and self.on_disconnect:
@@ -559,6 +563,7 @@ class PrusaClient:
             job = await self._begin(s, pid)
             if job is None:
                 return
+        self._unwatched = False
         if s.progress is not None:
             job.pct = max(job.pct, s.progress / 100.)
         if s.printed is not None:
@@ -653,9 +658,10 @@ class PrusaClient:
             # (100 % is only said by the end of the file: while it has no
             # M73 the printer stops at 99, marlin_server.cpp:3733)
             job.over("completed")
-        elif not job.printed and not job.pct:
+        elif not job.printed and not job.pct and not self._unwatched:
             # Given up at a question before it began (the wrong filament,
-            # say): the printer goes to IDLE, without STOPPED
+            # say): the printer goes to IDLE, without STOPPED. (Not where
+            # it can have printed meanwhile)
             job.over("cancelled")
         else:
             job.over("error", not_known(), seen=False)

@@ -70,7 +70,7 @@ def number(v: Any, default: float = 0.) -> float:
     """A number of the printer's or OctoPrint's; never NaN or endless."""
     try:
         n = float(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
     return n if n == n and abs(n) < 1e15 else default
 

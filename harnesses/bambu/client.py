@@ -244,10 +244,12 @@ def _steady() -> float:
 
 
 def _num(v: Any, default: float = 0.) -> float:
+    """A number of the printer's; never NaN or endless."""
     try:
-        return float(v)
-    except (TypeError, ValueError):
+        n = float(v)
+    except (TypeError, ValueError, OverflowError):
         return default
+    return n if n == n and abs(n) != float("inf") else default
 
 
 class Job:
