@@ -8585,6 +8585,11 @@ async def test_preprint_generic():
           "\"on\" is sent (missed on the Hi with .3f-.3l)",
           env.preprint and "preprint_done" in pn.cfgmod.available_rows(
               env), env.preprint)
+    title, contents = pn.dflt.default("preprint_done")
+    out = await c._ep_preview(WebRequest("POST", {
+        "key": "preprint_done", "title": title, "contents": contents}))
+    check("...and its preview (and Test) names a calibration",
+          "Bed mesh done." in out["text"] and "n/a" not in out["text"], out)
     check("...the U1 doesn't (its own detection stays)",
           not _ext("snapmaker_u1").SnapmakerU1(["bed_mesh", "z_tilt"])
           .generic_preprint)
