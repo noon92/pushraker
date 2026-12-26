@@ -10,7 +10,9 @@ power gone at every step, and a full disk. A stand-in for Moonraker in a
 virtual environment of its own, stand-ins for Pushraker's wheels that hold
 the real files named above, real pip where it matters. No network.
 
-  python3 tests/test_pip_printer.py [another Python to test with]
+  python3 tests/test_pip_printer.py
+
+TEST_PYTHON=<path>: another Python to test with.
 """
 
 import json
@@ -641,6 +643,8 @@ def run_power(p):
     pushraker(p.wheels, "4.0")
     for what, name in (("while the version is kept", "CUT_UPDATE"),
                        ("while pip works", "PIP_CUT")):
+        if not parts.wanted("power gone " + what):
+            continue
         ends, good = [], True
         for n in range(1, 60):
             p.fresh()
@@ -656,6 +660,8 @@ def run_power(p):
     for what, kind in (("while the new one is started", "works"),
                        ("while the one before is put back",
                         "can't be imported in Moonraker")):
+        if not parts.wanted("power gone " + what):
+            continue
         ends, good = [], True
         pushraker(p.wheels, "4.0", kind)
         for n in range(1, 60):
@@ -672,6 +678,12 @@ def run_power(p):
             good = after(what, n, ends) and good
         check(f"{what}: {len(ends)} steps, the same", good and n < 59
               and len(ends) > (5 if kind == "works" else 12), (n, ends))
+    if parts.wanted("power gone right after"):
+        right_after(p)
+    del p.env["PYTHONPATH"]
+
+
+def right_after(p):
     pushraker(p.wheels, "4.0")
     p.fresh()
     p.boot()
@@ -712,7 +724,6 @@ def run_power(p):
     check("...and the next start puts it back", said.get("runs") == "1.0"
           and p.there() == ("1.0", True, []), (said, p.there()))
     p.stop()
-    del p.env["PYTHONPATH"]
 
 
 def run_copies(p):
@@ -838,8 +849,7 @@ def main(python):
         for part in (run_works, run_broken, run_power, run_copies,
                      run_full, run_twice, run_read_only,
                      run_others):
-            if not os.environ.get("ONLY") or part.__name__ in \
-                    os.environ["ONLY"]:
+            if part is run_power or parts.wanted(part.__name__):
                 part(p)
     finally:
         p.off()
@@ -853,6 +863,7 @@ if __name__ == "__main__":
         moonraker(sys.argv[2], sys.argv[3])
         sys.exit(0)
     sys.path.insert(0, HERE)
-    main(sys.argv[1] if len(sys.argv) > 1 else sys.executable)
+    import parts
+    main(os.environ.get("TEST_PYTHON") or sys.executable)
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

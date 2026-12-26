@@ -20,6 +20,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_settings_page as P  # noqa: E402
 from test_settings_page import check  # noqa: E402
 
@@ -751,6 +752,7 @@ def run(tests, p, args, one):
                 return
             pg = None if one else page(b, url, errors)
             for t in tests:
+                parts.wanted(t.__name__)
                 try:
                     t(b, url, errors) if one else t(pg, url)
                 except Exception as e:
@@ -770,7 +772,6 @@ def main():
         print("skipped: needs Playwright (pip install playwright)")
         P.must_run()
         return
-    want = sys.argv[1] if len(sys.argv) > 1 else ""
     with sync_playwright() as p:
         try:
             P.browser(p).close()
@@ -778,9 +779,9 @@ def main():
             print(f"skipped: no Chrome or Chromium ({e})")
             P.must_run()
             return
-        run([t for t in ONE if want in t.__name__], p,
+        run([t for t in ONE if parts.named(t.__name__)], p,
             [os.path.join(HERE, "serve_page.py"), str(P.free_port())], True)
-        run([t for t in TWO if want in t.__name__], p,
+        run([t for t in TWO if parts.named(t.__name__)], p,
             [os.path.join(HERE, "test_settings_page.py"), "--standalone"],
             False)
 

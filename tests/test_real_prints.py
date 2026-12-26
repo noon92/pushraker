@@ -24,6 +24,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 import test_restarts as tr  # noqa: E402
 import test_standalone as ts  # noqa: E402
@@ -657,15 +658,13 @@ async def test_power_loss_recovery():
 
 
 async def main():
-    only_these = sys.argv[1:]
     back = tr.stand_in()
     detect = pn.printers.detect
     was = pn.STOPPED_LOOKS, pn.PRINT_LOOK
     pn.STOPPED_LOOKS, pn.PRINT_LOOK = (.1, .2, 1.5), 0.
     try:
         for name, t in list(globals().items()):
-            if name.startswith("test_") and (
-                    not only_these or name in only_these):
+            if name.startswith("test_") and parts.wanted(name):
                 standalone = "standalone" in name
                 if not standalone and back is not None:
                     back()

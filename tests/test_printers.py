@@ -27,6 +27,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_standalone as T  # noqa: E402
 
 try:
@@ -1073,9 +1074,8 @@ if __name__ == "__main__":
     if TestClient is None:
         print("aiohttp isn't installed: skipped")
         sys.exit(0)
-    only = sys.argv[1:]
     for t in TESTS:
-        if only and not any(x in t.__name__ for x in only):
+        if not parts.wanted(t.__name__):
             continue
         try:
             r = t()

@@ -28,6 +28,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 
 pn = tp.pn
@@ -1624,12 +1625,13 @@ async def test_same_boot():
 
 
 async def main():
-    only = sys.argv[1:]
     # (a folder of its own: another program's in /tmp aren't counted)
     tempfile.tempdir = os.path.join(tp.WORK, "tmp")
     os.makedirs(tempfile.tempdir, exist_ok=True)
     for t in [v for name, v in globals().items() if name.startswith("test_")
-              and callable(v) and (not only or name in only)]:
+              and callable(v)]:
+        if not parts.wanted(t.__name__):
+            continue
         try:
             await asyncio.wait_for(t(), 120)
         except BaseException as e:

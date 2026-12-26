@@ -25,6 +25,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_standalone as ts  # noqa: E402
 import test_review_standalone as rs  # noqa: E402
 
@@ -1405,11 +1406,10 @@ async def test_started_in_a_long_command():
 
 
 async def main():
-    only = sys.argv[1:]
     back = stand_in()
     try:
         for name, t in list(globals().items()):
-            if name.startswith("test_") and (not only or name in only):
+            if name.startswith("test_") and parts.wanted(name):
                 try:
                     await asyncio.wait_for(t(), 120)
                 except BaseException as e:

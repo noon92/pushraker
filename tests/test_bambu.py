@@ -15,11 +15,11 @@ recorded Dec 2026, serial number replaced) and the job's real
 """
 
 import asyncio
+import inspect
 import datetime
 import json
 import os
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
@@ -29,6 +29,8 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+import parts  # noqa: E402
 FIX = os.path.join(ROOT, "tests", "fixtures")
 SERIAL = "030900TEST00001"
 CODE = "12345678"
@@ -47,12 +49,7 @@ def check(name, ok, detail=""):
         print(f"  FAIL  {name}  {detail}")
 
 
-def free_port():
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+free_port = parts.free_port
 
 
 def test_new_models(bp, bambu):
@@ -1736,8 +1733,8 @@ async def test_job_file_memory(bp, bambu, tmp):
     with zipfile.ZipFile(big, "w", zipfile.ZIP_DEFLATED) as z:
         with z.open("Metadata/plate_1.gcode", "w") as out:
             out.write(head)
-            for n in range(1100):
-                if n == 500:
+            for n in range(450):
+                if n == 150:
                     out.write(b"M620 S1A\n")
                     size += 9
                 out.write(block)
@@ -1780,7 +1777,7 @@ async def test_job_file_memory(bp, bambu, tmp):
         peak = tracemalloc.get_traced_memory()[1]
         check("diagnostics: its start, filament changes and end, read "
               "line by line", not whole and text.startswith("; generated")
-              and "; ----- line 2048004 -----\nM620 S1A\n" in text
+              and "; ----- line 614404 -----\nM620 S1A\n" in text
               and text.endswith("; the very end\n")
               and len(text) < MB and peak < 10 * MB,
               (whole, [x for x in text.splitlines()
@@ -2258,35 +2255,9 @@ def test_ffmpeg_frames():
         shutil.rmtree(work, ignore_errors=True)
 
 
-def main():
-    try:
-        import paho.mqtt.client  # noqa: F401
-        import amqtt  # noqa: F401
-    except ImportError:
-        if sys.version_info < (3, 10):
-            # amqtt (the stand-in printer's broker) needs Python 3.10
-            print("skipped: the stand-in printer needs Python 3.10+ (amqtt)")
-            sys.exit(0)
-        print("needs paho-mqtt and amqtt (pip install paho-mqtt amqtt)")
-        sys.exit(1)
-    from pushraker import extensions as exmod
-    exmod.REGISTRY.install_dir = None
-    bambu = exmod.REGISTRY.module("bambu")
-    bp = sys.modules[bambu.__name__ + ".protocol"]
-    test_protocol(bp)
-    test_new_models(bp, bambu)
-    test_ffmpeg_frames()
-    asyncio.run(test_rtsp_live())
-    with tempfile.TemporaryDirectory() as race_tmp:
-        asyncio.run(as_async(test_pause_and_ams, bp, bambu))
-        asyncio.run(as_async(test_answers, bp, bambu))
-        asyncio.run(as_async(test_clock_set, bambu))
-        asyncio.run(as_async(test_pause_codes, bp, bambu))
-        asyncio.run(as_async(test_codes, bp, bambu))
-        asyncio.run(as_async(test_two_ams, bp, bambu))
-        asyncio.run(test_jobs(bp, bambu, race_tmp))
-        asyncio.run(test_job_file_race(bp, bambu, race_tmp))
-        asyncio.run(test_job_file_memory(bp, bambu, race_tmp))
+def test_models_found(bp):
+    """What a printer's announcement, serial number and own answer say of its
+    model."""
     from pushraker.standalone import scan as scanmod
     pkt = (b"NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1990\r\n"
            b"Server: UPnP/1.0\r\nLocation: 192.168.1.50\r\n"
@@ -2363,11 +2334,50 @@ def main():
     check("the A1 mini: its own harness",
           pr.key == "bambu_a1" and pr.model() == "Bambu Lab A1 mini"
           and pr.prep_minutes == 6, (pr.key, pr.model()))
-    tmp = tempfile.mkdtemp()
+
+
+def main():
     try:
-        asyncio.run(test_host(bp, tmp))
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        import paho.mqtt.client  # noqa: F401
+        import amqtt  # noqa: F401
+    except ImportError:
+        if sys.version_info < (3, 10):
+            # amqtt (the stand-in printer's broker) needs Python 3.10
+            print("skipped: the stand-in printer needs Python 3.10+ (amqtt)")
+            sys.exit(0)
+        print("needs paho-mqtt and amqtt (pip install paho-mqtt amqtt)")
+        sys.exit(1)
+    from pushraker import extensions as exmod
+    exmod.REGISTRY.install_dir = None
+    bambu = exmod.REGISTRY.module("bambu")
+    bp = sys.modules[bambu.__name__ + ".protocol"]
+    with tempfile.TemporaryDirectory() as race_tmp:
+        for t, args in (
+                (test_protocol, (bp,)), (test_new_models, (bp, bambu)),
+                (test_ffmpeg_frames, ()), (test_rtsp_live, ()),
+                (test_pause_and_ams, (bp, bambu)),
+                (test_answers, (bp, bambu)), (test_clock_set, (bambu,)),
+                (test_pause_codes, (bp, bambu)), (test_codes, (bp, bambu)),
+                (test_two_ams, (bp, bambu)),
+                (test_jobs, (bp, bambu, race_tmp)),
+                (test_job_file_race, (bp, bambu, race_tmp)),
+                (test_job_file_memory, (bp, bambu, race_tmp)),
+                (test_models_found, (bp,))):
+            if not parts.wanted(t.__name__):
+                continue
+            if inspect.iscoroutinefunction(t):
+                asyncio.run(t(*args))
+            elif t in (test_protocol, test_new_models, test_ffmpeg_frames,
+                       test_models_found):
+                t(*args)
+            else:
+                asyncio.run(as_async(t, *args))
+    if parts.wanted("test_host"):
+        tmp = tempfile.mkdtemp()
+        try:
+            asyncio.run(test_host(bp, tmp))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

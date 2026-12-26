@@ -26,6 +26,7 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 sys.path.insert(0, os.path.join(ROOT, "src"))
 import fake_elegoo as fe  # noqa: E402
 
@@ -1744,7 +1745,7 @@ def main():
         logging.basicConfig(level=logging.INFO)
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_")]
     for name, fn in tests:
-        if sys.argv[1:] and name not in sys.argv[1:]:
+        if not parts.wanted(name):
             continue
         r = fn()
         if asyncio.iscoroutine(r):
