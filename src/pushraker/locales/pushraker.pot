@@ -15334,6 +15334,21 @@ msgctxt "srv.cmp.left.m73.tip"
 msgid "The slicer's own M73 R markers at the current point of the file; Blend if it has none."
 msgstr ""
 
+#. Why a print failed, in the notification "Error", below the file's name. Klipper is the printer's firmware.
+msgctxt "srv.cmp.lost.stopped"
+msgid "Klipper stopped during the print job."
+msgstr ""
+
+#. Why a print failed, in the notification "Error", below the file's name. Klipper is the printer's firmware.
+msgctxt "srv.cmp.lost.shutdown"
+msgid "Klipper shut down during the print job."
+msgstr ""
+
+#. Why a print failed, in the notification "Error", below the file's name. Klipper is the printer's firmware.
+msgctxt "srv.cmp.lost.restarted"
+msgid "The printer restarted during the print job."
+msgstr ""
+
 #. The last line of a notification sent again without its picture.
 msgctxt "srv.cmp.no_image"
 msgid "(image could not be attached)"

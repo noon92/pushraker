@@ -51,7 +51,7 @@ model that the slicer saves in the file).
 | ⏳ Progress (off) | At up to three percentages you choose (25, 50 and 75 unless you change them) | Camera |
 | ⏱️ Status report (off) | Every so many minutes of print time; you choose between 5 and 720 | Camera |
 | ✅ Print complete | When the print job finishes | Camera |
-| 🚫 Print cancelled | When the print job is cancelled | Camera |
+| 🚫 Print cancelled | When somebody or a macro cancels the print job. A print job that ends because of an error is an **Error**, also on printers that then run their CANCEL_PRINT macro | Camera |
 | 🛏️ Bed cooled | When the bed is cool enough to take the print off | Model preview |
 | 📐 Manual calibrations | When a calibration started from the printer's touchscreen finishes, fails or needs you | Camera |
 
@@ -580,7 +580,7 @@ you change it.
 
 | Notification | When it is sent | Picture |
 |---|---|---|
-| ⚠️ Error | For a fault that pauses or stops a print | Camera |
+| ⚠️ Error | For a fault that pauses or stops a print, with the printer's own words, and for a print job that was lost because Klipper or the printer restarted | Camera |
 | ⚠️ Warning | For a fault that doesn't stop the print | Camera |
 | 🛑 Klipper shutdown | When Klipper shuts down: heater, temperature sensor and controller board faults, and the emergency stop | Camera |
 | 🔌 Power loss recovery | After the printer starts, when a print that was interrupted by a power loss can be resumed | Camera |
@@ -616,6 +616,20 @@ See [Mute error codes](guide.md#mute-error-codes).
   resume.
 - When a recovered print continues, Pushraker sends "▶️ Resumed after
   power loss" instead of **Print started**.
+
+### A print job that is lost
+
+- When Klipper stops or is restarted during a print job, the job can't go
+  on, and **Error** says so. This is also sent when somebody presses
+  RESTART or FIRMWARE_RESTART during a print job.
+- After a power cut, **Error** is sent once the printer is on again. A
+  printer that can resume the print job sends **Power loss recovery**
+  instead. **Error** is sent if that notification is off.
+- When Klipper shuts down during a print job, **Klipper shutdown** names
+  the job, and neither **Print paused** nor **Error** is sent for it. With
+  **Klipper shutdown** off, **Error** is sent instead.
+- Nothing is sent about a finished print job when the printer restarts
+  later.
 
 ### Driver running hot
 

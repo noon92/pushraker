@@ -83,7 +83,7 @@ def look(b, url, shots):
     errors, sent = [], []
     pg.on("pageerror", lambda e: errors.append(str(e)[:300]))
     pg.on("request", lambda r: sent.append(r.post_data_json)
-          if r.method == "POST" and r.url.endswith("pushraker/config")
+          if r.method == "POST" and r.url.split("?")[0].endswith("pushraker/config")
           else None)
 
     def opened():
@@ -187,7 +187,7 @@ def look_alone(b, url, check):
             if c.get("turn"):
                 c["turn"]["auto"] = True
         route.fulfill(response=r, json=got)
-    pg.route("**/server/pushraker/config", lambda route: alike(route)
+    pg.route("**/server/pushraker/config*", lambda route: alike(route)
              if route.request.method == "GET" else route.continue_())
     pg.goto(url)
     pg.wait_for_timeout(2500)

@@ -2934,7 +2934,9 @@ window.Restore = {
             try {
                 const headers = body ? { 'Content-Type': 'application/json' } : {};
                 if (apiKey()) headers['X-Api-Key'] = apiKey();
-                const r = await fetch(b + path, {
+                // (errors: on a printer, an error comes as an answer that says
+                // so. Moonraker since December 2026 drops an error's text)
+                const r = await fetch(b + path + (Array.isArray(window.PUSHRAKER_PRINTERS) ? '' : (path.includes('?') ? '&' : '?') + 'errors=said'), {
                     method: method || 'GET',
                     headers,
                     body: body ? JSON.stringify(body) : undefined,
@@ -2943,6 +2945,9 @@ window.Restore = {
                 const text = await r.text();
                 let data;
                 try { data = JSON.parse(text); } catch (e) { data = null; }
+                const failed = r.ok && data && data.result && data.result.pushraker_error;
+                const status = failed ? failed.code : r.status;
+                if (failed) data = { error: failed };
                 if (r.status === 404 && base === null && (!data || !data.error)) { last = new Error('not here'); continue; }
                 // (only the first answer says where Pushraker is: a slow one
                 // for a printer since left would send all that is next there)
@@ -2952,8 +2957,8 @@ window.Restore = {
                     location.href = '/login?next=' + encodeURIComponent(location.pathname);
                     throw new Error(T('save.js1.signed_out'));
                 }
-                if (r.status === 401 || r.status === 403) { const e = new Error(T('save.js1.api_key')); e.auth = true; throw e; }
-                if (!r.ok) {
+                if (status === 401 || status === 403) { const e = new Error(T('save.js1.api_key')); e.auth = true; throw e; }
+                if (!r.ok || failed) {
                     const msg = data && data.error && data.error.message ? data.error.message : `HTTP ${r.status}`;
                     throw new Error(msg);
                 }

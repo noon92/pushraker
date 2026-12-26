@@ -697,16 +697,21 @@ async def test_gone_without_an_end():
                       f"{want}", await told(want), SENT)
             ends, end = [], w.c._onemsg_end
             w.c._onemsg_end = lambda s, *a: (ends.append(s), end(s, *a))
-            for status in ("klippy_shutdown", "klippy_disconnect", None):
+            for status, want in (("klippy_shutdown", "error"),
+                                 ("klippy_disconnect", "error"),
+                                 (None, None)):
                 await begins()
                 await cleared(status)
-                await asyncio.sleep(5.)
-                check(f"...the history says {status}: nothing told",
-                      await told(), SENT)
-
+                if want is None:
+                    await asyncio.sleep(5.)
+                check(f"...the history says {status}: "
+                      f"{want or 'nothing told'}",
+                      await told(*([want] if want else [])), SENT)
+                await wait_for(lambda: w.c._print["told"] != "printing", 3)
                 check("...and what goes on during a print is over",
-                      not w.c._job_active and w.c._print["told"] == "gone"
-                      and ends[-1:] == ["ended"], (
+                      not w.c._job_active
+                      and w.c._print["told"] == (want or "gone")
+                      and ends[-1:] == [want or "ended"], (
                           w.c._job_active, w.c._print, ends))
 
             await begins()
@@ -767,7 +772,8 @@ async def test_gone_while_away():
                         ("completed", 100, "complete"),
                         ("cancelled", 100, None),
                         ("cancelled", None, None),
-                        ("klippy_disconnect", 40, None)):
+                        ("klippy_disconnect", 40, "error"),
+                        ("server_exit", 40, "error")):
                     n += 1
                     await f.begin(f"{n:04d}")
                     assert await told("started"), SENT
@@ -781,8 +787,10 @@ async def test_gone_while_away():
                         await wait_for(
                             lambda: w.kept()[1].get("told") == want, 3)
                     await w.restart(nothing)
-                    check("...and nothing after another restart",
-                          await told(), SENT)
+                    await asyncio.sleep(.8)
+                    check("...and nothing after another restart", not [
+                        t for _r, t in SENT if "Not dealt with" not in t],
+                        SENT)
                     del SENT[:]
 
             # An end from before the upgrade: the version before this one

@@ -108,7 +108,7 @@ def test_printer(url, p):
         pg = opened(b, url)
         saves = []
         pg.on("request", lambda r: saves.append(r.url) if r.method == "POST"
-              and r.url.endswith("/config") else None)
+              and r.url.split("?")[0].endswith("/config") else None)
         editor(pg)
         check("not installed: the link", pg.evaluate(LINK)
               == "Install CodeMirror", pg.evaluate(LINK))
