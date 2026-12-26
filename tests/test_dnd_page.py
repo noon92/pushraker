@@ -6,7 +6,7 @@
 """In a real browser (as tests/test_quiet_page.py): Pushraker's Do not
 disturb tab, on a printer and on standalone with two printers.
 
-  python3 tests/test_dnd_page.py [folder for pictures]
+  python3 tests/test_dnd_page.py [--shots=folder]
 
 Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""

@@ -6,7 +6,7 @@
 """In a real browser (as tests/test_import_page.py): Load example on
 Custom notifications. What each one sends: tests/test_examples.py.
 
-  python3 tests/test_example_page.py [folder for pictures]
+  python3 tests/test_example_page.py [--shots=folder]
 
 Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""

@@ -7,7 +7,7 @@
 Enable CodeMirror in the notification editor, with something typed in it,
 on a printer and on standalone.
 
-  python3 tests/test_codemirror_page.py [folder for pictures]
+  python3 tests/test_codemirror_page.py [--shots=folder]
 
 Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""
@@ -28,7 +28,7 @@ import test_quiet_page as Q  # noqa: E402
 
 P = Q.P
 check, opened, save = Q.check, Q.opened, Q.save
-SHOTS = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1][:1] != "-" else ""
+SHOTS = parts.shots()
 WIDTHS = ((320, 568), (390, 800), (1200, 850))
 TYPED = "Hello {{ printer.name }}, half a li"
 LINK = """() => { const l = document.getElementById('pr-cm-link');

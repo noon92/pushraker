@@ -6,7 +6,7 @@
 """Flip or rotate pictures, on the settings page and in the notification
 editor, in a browser.
 
-  python3 tests/test_turn_page.py [folder for pictures]"""
+  python3 tests/test_turn_page.py [--shots=folder]"""
 
 import os
 import subprocess
@@ -41,7 +41,7 @@ def main():
         print("skipped: needs Playwright (pip install playwright)")
         sp.must_run()
         return
-    shots = sys.argv[1] if len(sys.argv) > 1 else ""
+    shots = sp.parts.shots()
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         pic = os.path.join(tmp, "case.jpg")
         photo(pic)

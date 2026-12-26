@@ -7,7 +7,7 @@
 Settings, on a printer and on standalone with two printers, against a
 stand-in Obico server (obico_server.py).
 
-  python3 tests/test_obico_page.py [folder for pictures]
+  python3 tests/test_obico_page.py [--shots=folder]
 
 Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""
@@ -28,7 +28,7 @@ import test_quiet_page as Q  # noqa: E402
 
 P = Q.P
 check, opened, save = Q.check, Q.opened, Q.save
-SHOTS = sys.argv[1] if len(sys.argv) > 1 else ""
+SHOTS = parts.shots()
 
 
 def pictures(pg, name, sel=""):
@@ -566,10 +566,12 @@ def main():
                 print(f"skipped: no Chrome or Chromium ({e})")
                 P.must_run()
                 return
-            for t, args in ((test_printer, (url, p)), (test_others, (url, p)),
-                            (test_standalone, (p,))):
-                if parts.wanted(t.__name__):
-                    t(*args)
+            # (together: the second goes on from what the first saved)
+            if parts.wanted("test_printer"):
+                test_printer(url, p)
+                test_others(url, p)
+            if parts.wanted("test_standalone"):
+                test_standalone(p)
     finally:
         srv.terminate()
         srv.wait(10)

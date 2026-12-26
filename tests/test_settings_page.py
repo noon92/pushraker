@@ -1716,7 +1716,8 @@ def test_odd_name(url, p):
             r = route.fetch(url=route.request.url.replace(
                 "my_printer", "127.0.0.1"))
             d = r.json()
-            if "result" not in d:
+            # (the notice agreed to is an answer of its own, with no meta)
+            if "meta" not in (d.get("result") or {}):
                 return route.fulfill(response=r)
             d["result"]["remote_host"] = d["result"]["printer_url"] = ""
             d["result"]["meta"]["own_ip"] = own["ip"]

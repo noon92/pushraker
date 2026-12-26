@@ -36,6 +36,12 @@ def _over():
     _now[0] = None
 
 
+def shots():
+    """The folder a page test puts its pictures in: --shots=<folder>."""
+    return next((a[len("--shots="):] for a in sys.argv[1:]
+                 if a.startswith("--shots=")), "")
+
+
 def named(name):
     """Whether this part is one of those to run."""
     return name not in _but and (not _only or name in _only)
