@@ -102,9 +102,12 @@ The list holds every camera Pushraker can take a picture from:
 - the webcams set up in Moonraker (the program that lets other software
   talk to Klipper; Mainsail and Fluidd show the same webcams);
 - the printer's own camera, on printers where Pushraker can read it
-  directly (the Creality Hi, Bambu Lab printers, Elegoo Centauri
-  printers, and the Anycubic Kobra 4 and Kobra X; some of these need the
-  [FFmpeg plugin](plugins.md#ffmpeg), as the printer's page says);
+  directly: the Creality Hi, Bambu Lab printers, Elegoo Centauri
+  printers, and the Anycubic Kobra 4 and Kobra X. Some of these printers
+  need the [FFmpeg plugin](plugins.md#ffmpeg) for pictures;
+  [the printer's own page](installation.md) says so;
+- on a printer that runs Marlin, the webcams set up in OctoPrint (the
+  program that Pushraker reaches the printer through);
 - a camera server that Pushraker found running on the printer.
 
 A webcam that only offers a web page, and no address for a single
@@ -135,7 +138,7 @@ The setting is shown only for a printer whose light Pushraker can control:
 | Elegoo Neptune 4 Pro, Plus, Max with OpenNept4une (experimental) | The light on the frame |
 | Elegoo Centauri Carbon, Centauri, Centauri Carbon 2, Centauri 2 (experimental) | The printer's own light, if the printer reports one |
 | Bambu Lab printers (experimental) | The printer's own light. The H2 series has two, and both are used |
-| Anycubic Kobra 4, Kobra X, Kobra 3 (not the Kobra 3 V2 or 3 Max) (experimental) | The light at the camera |
+| Anycubic Kobra 4, Kobra X, Kobra 3, but not the Kobra 3 V2 or Kobra 3 Max (experimental) | The light at the camera |
 | Anycubic Kobra S1, S1 Max (experimental) | The light inside the printer |
 
 Experimental means that Pushraker was given the way to control this light
@@ -251,20 +254,19 @@ same request to
 (it needs the login when a password is set). `<printer id>` is the part
 after `/p/` in the address of that printer's settings page.
 
-With standalone, the program can also ask the printer's own Moonraker to
-pass the request on. Open
-`http://<printer>:7125/server/extensions/list` and find the name that
-starts with `pushraker-`: that is the name your Pushraker uses on the
-printer. Then send `POST
+When a standalone Pushraker watches a Klipper printer, the other program
+can also send the request to the printer's Moonraker, which passes it on to
+Pushraker. To find the name to send it to, open
+`http://<printer>:7125/server/extensions/list` and look for the one that
+starts with `pushraker-`. Then send `POST
 http://<printer>:7125/server/extensions/request` with the JSON body
-`{"agent": "<that name>", "method": "post_mute", "arguments": {"mute": true}}`.
+`{"agent": "<the name>", "method": "post_mute", "arguments": {"mute": true}}`.
 
 ### Mute error codes
 
 Some printers give faults a code: the Snapmaker U1, Bambu Lab printers,
 Anycubic Kobra printers, and Elegoo's Centauri Carbon 2 and Centauri 2.
-On these printers the **General** tab has **Mute error
-codes**, under **Print time remaining estimation method**. Enter the
+On these printers the **General** tab has **Mute error codes**, under **Print time remaining estimation method**. Enter the
 codes of the faults you don't want to hear about, separated by commas,
 then press **Save & Apply**.
 
@@ -274,10 +276,10 @@ then press **Save & Apply**.
 - Write a code the way you see it. A Snapmaker U1 code looks like
   `0002-0532-0000-0002`. A Bambu Lab code can be written
   `HMS_0300_0100_0001_0007`, `0300-0100-0001-0007` or, for the short
-  codes on the printer's screen, `0300_400C`. An Anycubic Kobra code is a
-  number such as `11518`, and a Centauri Carbon 2 code is a number such as
-  `1243`. Something that isn't a code
-  is refused when you save, and the page says which entry it was.
+  codes on the printer's screen, `0300_400C`. An Anycubic Kobra code
+  has five digits, for example `11518`. A code of a Centauri Carbon 2 or
+  Centauri 2 has three or four, for example `1243`. Something that isn't a
+  code is refused when you save, and the page says which entry it was.
 - To find a code, open the fault's notification in
   [Notification history](#notification-history): **Error code** shows
   the code, and **Copy** copies it.
@@ -316,10 +318,10 @@ is shown for a week, and what was printed in the meantime stays on the count.
 **How the hours are counted.** All print jobs count, cancelled ones too. The time
 a print is paused doesn't. Counting starts when you add the first reminder. On
 a Klipper printer, prints made while Pushraker wasn't running are added from the
-printer's job history; clearing that history changes nothing. A Bambu Lab,
-Elegoo Centauri, Anycubic Kobra or Marlin printer doesn't give Pushraker
-its history, so prints made while Pushraker isn't running aren't counted
-there.
+printer's job history; clearing that history changes nothing. Bambu Lab,
+Elegoo Centauri and Marlin printers, and Anycubic Kobra printers in LAN
+mode, don't give Pushraker their job history, so on these printers the
+prints made while Pushraker isn't running aren't counted.
 
 A [backup](#backup) holds the list and the counts. When you restore it on a new
 installation of Pushraker, the counts go on from the ones in the backup. On
