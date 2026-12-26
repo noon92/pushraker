@@ -7988,8 +7988,12 @@ class PushNotifications:
                                           .values())] if jq else []
         except Exception:
             return []
-        # The queue starts its next job before taking it off the list
-        if files and files[0] == filename:
+        # The queue starts its next job before taking it off the list. Only
+        # then: the same file can be queued several times, and at a
+        # print's end the first of them is the next print
+        if files and files[0] == filename and self._job_active and \
+                getattr(jq, "queue_state", "starting") in (
+                    "loading", "starting"):
             files = files[1:]
         return files
 

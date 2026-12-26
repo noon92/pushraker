@@ -264,6 +264,7 @@ class JobQueue:
     def __init__(self, shim: "Shim") -> None:
         self.shim = shim
         self.queued_jobs: Dict[str, str] = {}
+        self.queue_state = "ready"
 
     async def refresh(self) -> None:
         try:
@@ -273,6 +274,8 @@ class JobQueue:
             return
         self.queued_jobs = {str(j.get("job_id")): str(j.get("filename"))
                             for j in r.get("queued_jobs") or []}
+        # ("starting": the first of them is the print that begins)
+        self.queue_state = str(r.get("queue_state") or "ready")
 
 
 class UpdateManager:
