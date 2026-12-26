@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mqtt_broker  # noqa: E402
 import test_pushraker as tp  # noqa: E402
-from pushraker import i18n, mqtt, services, servicesend  # noqa: E402
+from pushraker import i18n, mqtt, scrub, services, servicesend  # noqa: E402
 
 pn, st = tp.pn, tp.pn.cfgmod
 apprise = pn.apprise
@@ -116,11 +116,41 @@ def test_settings():
           "its password stays", st.secret_scope(view(dict(dest("h"),
               service_server="Broker.local"))) == st.secret_scope(view(
                   dest("mqtt://broker.local:1883"))))
+    for typed in ("192.168..30", ".local", "x" * 64 + ".local"):
+        check(f"{typed[:12]!r}: said, not only a send that fails",
+              problem(dest(typed))[0] is not None)
+    s = dict(st.defaults("U1"), enabled=True, dest_channels={"d1": "a/b"})
+    old = dest("h1", secret_for="mqtt|h1")
+    s["destinations"] = [old]
+    sent = {k: v for k, v in old.items() if k not in st.SECRET_FIELDS}
+
+    def saved(**kw):
+        return st.validate_destinations([dict(sent, **kw)], [old], s)[0]
+    got = saved(service_user="")
+    check("its user name emptied: no login any more, not a problem",
+          not got.get("problem") and not got["secret"], got)
+    check("...as it was: its password stays", saved()["secret"]
+          == "let-me-in")
     d = services.describe()["mqtt"]
     check("its form: broker, user name, password; the last two optional",
           [(f["key"], f["optional"]) for f in d["fields"]] == [
               ("service_server", False), ("service_user", True),
               ("secret", True)], d)
+
+
+def test_private():
+    print("Its login and topic in a log or a diagnostics file")
+    s = dict(st.defaults("U1"), dest_channels={"d1": "casa/printer7"})
+    s["destinations"] = [dest("broker.example.net", service_user="maker7x",
+                              secret="ab,cd,ef,9", service_channel="casa")]
+    s["destinations"].append(dest("h", service_user="abcdefgh"))
+    known = scrub.settings_literals(s)
+    line = "maker7x abcdefgh ab,cd,ef,9 broker.example.net casa/printer7"
+    out = scrub.scrub_text(line, known)
+    check("user name, password, broker and topic are taken out",
+          not any(x in out for x in line.split()), out)
+    out = scrub.scrub_data(s["destinations"][0], known)
+    check("...and by their names", "casa" not in str(out), out)
 
 
 def test_send():
@@ -151,6 +181,11 @@ def test_send():
     check("Send Test's plain text: a message too", ok and got["event"]
           == "test" and got["message"] == "just a test"
           and got["title"] == "Test" and got["picture"] is None, got)
+    ok, why = go(dest(b.address), json.dumps(said) + "\n(no image)")
+    got = json.loads(b.messages[-1][1])
+    check("sent again without its picture: the same notification, with the "
+          "line that says so", ok and got["event"] == "paused"
+          and got["message"] == 'a "b"\nc\n(no image)', got)
     for _ in range(100):
         if b.kinds[-1] == 14:       # (the broker reads the goodbye)
             break
@@ -312,6 +347,7 @@ async def test_print_it_is_about():
 
 def main():
     test_settings()
+    test_private()
     test_send()
     asyncio.run(test_from_a_print())
     asyncio.run(test_print_it_is_about())

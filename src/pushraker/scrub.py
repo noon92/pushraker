@@ -207,7 +207,8 @@ _SECRET_WORDS = (r"(?:pass|password|passwd|passphrase|token|tokens|secret|"
                  r"pin_code|uuid|mac|mac_address|macaddress|hwaddr|"
                  r"device_id|deviceid|dev_id|printer_id|user_name|mqtt_user|"
                  r"http_user|printhost_user|latitude|longitude|"
-                 r"bind_dn|base_dn|ldap_host|allowed_users|notify_groups)")
+                 r"bind_dn|base_dn|ldap_host|allowed_users|notify_groups|"
+                 r"service_channel)")
 _WORDSET = set(_SECRET_WORDS[3:-1].split("|"))
 # ...and the ones whose value is a secret whatever it looks like
 _STRONGSET = frozenset((
@@ -2505,11 +2506,12 @@ def settings_literals(settings: object) -> List[str]:
             host(d.get(key))
         for key in ("topic", "pushover_user", "telegram_chat",
                     "discord_user", "email_from", "email_to",
-                    "service_user", "service_channel", "service_mention"):
+                    "service_channel", "service_mention"):
             add(d.get(key))
         # ("role:<number>")
         add(str(d.get("discord_mention") or "").rpartition(":")[2])
-        for key in ("username", "email_username", "pushover_device"):
+        for key in ("username", "email_username", "pushover_device",
+                    "service_user"):
             add(d.get(key), 5)
         pieces(channel_pieces(str(d.get("service_channel") or "")))
         if "." in str(d.get("email_host") or ""):
@@ -2519,9 +2521,9 @@ def settings_literals(settings: object) -> List[str]:
             # ("Other": an Apprise address, whole in the secret)
             pieces(address_pieces(str(d.get(key) or "")))
             whole = str(d.get(key) or "").strip()
-            if len(whole) >= 6 and len(whole.split()) > 1:
-                # (one with spaces, as Google writes its app passwords:
-                # its parts are too short to go on their own)
+            if len(whole) >= 6 and re.search(r"[,\s]", whole):
+                # (one with spaces, as Google writes its app passwords, or
+                # with commas: its parts are too short to go on their own)
                 found.add(whole)
     # (the Obico plugin's, kept with the plugins)
     from . import obico
