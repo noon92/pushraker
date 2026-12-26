@@ -1234,6 +1234,73 @@ async def test_status_report():
             await w.close()
 
 
+class BusyPrinter(Printer):
+    """...with Pushraker's macros, whose Klipper runs no G-code before
+    `free` is set (it is in its start macro, heating)."""
+
+    def __init__(self):
+        super().__init__()
+        self.objects = self.objects + ["gcode_macro _NTFY_HOOKS",
+                                       "gcode_macro _NTFY_HOOKS_SET"]
+        self.free, self.asked = asyncio.Event(), 0
+        self.free.set()
+
+    async def answer(self, method, params):
+        r = await super().answer(method, params)
+        if "gcode_macro _NTFY_HOOKS" in params.get("objects", {}):
+            # (at the file's defaults: Klipper was restarted)
+            r["status"]["gcode_macro _NTFY_HOOKS"] = {
+                "complete": 0, "cancelled": 0, "fault": 0, "lift_mm": 0,
+                "lift_ceiling": 0, "via_console": 0, "version": 4}
+        return r
+
+    async def h_ws(self, request):
+        ws = ts.web.WebSocketResponse()
+        await ws.prepare(request)
+        self.ws.append(ws)
+
+        async def one(d):
+            if d["method"] == "printer.gcode.script":
+                self.asked += 1
+                await self.free.wait()
+                r = "ok"
+            else:
+                r = await self.answer(d["method"], d.get("params") or {})
+            if not ws.closed:
+                await ws.send_json({"jsonrpc": "2.0", "id": d["id"],
+                                    "result": r})
+        async for msg in ws:
+            d = json.loads(msg.data)
+            if "method" in d:
+                asyncio.ensure_future(one(d))
+        return ws
+
+
+async def test_started_in_a_long_command():
+    print("Pushraker starts while the printer is in its start macro")
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake = BusyPrinter()
+        try:
+            await w.start()
+
+            async def begins():
+                f.free.clear()
+                f.asked = 0
+                await f.begin("0001", print_duration=0, total_duration=5)
+            await w.restart(begins)
+            check("the print is told while Klipper is still in it",
+                  await told("started") and not f.free.is_set(), SENT)
+            await wait_for(lambda: f.asked, 5)
+            check("(the macros' values were asked for)", f.asked > 0)
+            await f.update(state="paused")
+            check("...and a pause in it", await told("started", "paused"),
+                  SENT)
+        finally:
+            f.free.set()
+            await w.close()
+
+
 async def main():
     only = sys.argv[1:]
     back = stand_in()

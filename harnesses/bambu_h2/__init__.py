@@ -89,6 +89,11 @@ class BambuH2(BambuPrinter):
         for marker, label in MODELS.items():
             if marker in self.objects:
                 self.model_name = self.name = label
+        # On an H2S this code's text is the file's pause (Bambuddy, from
+        # Bambu Studio's texts), on the others somebody's
+        if "bambu_model h2s" in self.objects:
+            self.pause_errors = {**getattr(BambuPrinter, "pause_errors", {}),
+                                 0x03008001: "file"}
         # Named when the model has two nozzles, or the printer reports a
         # second one (a model of this family not checked yet)
         if any(m in self.objects for m in TWO_NOZZLES) \

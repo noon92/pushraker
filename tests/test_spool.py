@@ -433,6 +433,94 @@ async def test_afc():
     await end(server, c)
 
 
+async def test_afc_lists():
+    print("AFC since 15 August 2026: a lane's tools are a list")
+    afc = tp._ext("afc")
+
+    def listed(*tools, current=""):
+        st = afc_state()
+        for i, names in enumerate(tools):
+            st[f"AFC_lane lane{i + 1}"].update(
+                map=list(names), current_map=names[0] if names else "")
+        if current:
+            st["AFC_lane lane1"]["current_map"] = current
+        return st
+    st = listed(["T0"], ["T1"], ["T2"])
+    check("one tool each, in a list: the same as before",
+          afc.tool_spools(st, list(st))
+          == afc.tool_spools(afc_state(), list(st)),
+          afc.tool_spools(st, list(st)))
+    st = listed(["T0", "T3"], ["T1"], [], current="T3")
+    check("a lane with two tools: both, the one printing active; one with "
+          "none: nothing",
+          [(r["tool"], r["spool_id"], r["active"])
+           for r in afc.tool_spools(st, list(st))]
+          == [(0, 31, False), (1, 32, False), (3, 31, True)],
+          afc.tool_spools(st, list(st)))
+    check("...named with both", afc.label(st, "AFC_lane lane1")
+          == "lane1 (T0, T3)" and afc.label(st, "AFC_lane lane3") == "lane3")
+    check("as AFC's own file joins them; NONE is none",
+          afc.mapped("T1,T2") == ["T1", "T2"] and afc.mapped("NONE") == []
+          and afc.mapped(["NONE"]) == [] and afc.mapped(None) == [])
+    st = listed(["T0", "T1"], ["T1"], ["T2"])
+    check("a tool two lanes claim is left out, the lane's other one isn't",
+          [r["tool"] for r in afc.tool_spools(st, list(st))] == [0, 2],
+          afc.tool_spools(st, list(st)))
+
+    server, c, log = plain(Sm(31), **listed(["T0"], ["T1"], ["T2"]))
+    tp.META["filament_weights"] = [10.0, 50.0, 0.0]
+    spool(31, 900.0)
+    spool(32, 20.0)
+    spool(33, 5.0)
+    await start(server)
+    check("Not enough filament is sent",
+          sent(log) == [("🧵 U1 not enough filament",
+                         "Benchy\nTurtle_1 lane 2 (X PLA, spool #32): not "
+                         "enough filament. Needs ~50 g, 20 g left.")],
+          sent(log))
+    await end(server, c)
+
+    # T1 and T2 from lane2: enough for each, not for both
+    server, c, log = plain(Sm(31), **listed(["T0"], ["T1", "T2"], []))
+    tp.META["filament_weights"] = [10.0, 150.0, 140.0]
+    spool(31, 900.0)
+    spool(32, 200.0)
+    await start(server)
+    check("two tools on one lane: what they need together, said once",
+          sent(log) == [("🧵 U1 not enough filament",
+                         "Benchy\nTurtle_1 lane 2 (X PLA, spool #32): not "
+                         "enough filament. Needs ~290 g, 200 g left.")],
+          sent(log))
+    log.clear()
+    await c._on_status_update({"AFC_lane lane2": {"map": ["T2"]}}, 0)
+    await asyncio.sleep(POLL * 2.5)
+    check("...not again when one of them is taken off it", sent(log) == [],
+          sent(log))
+    await end(server, c)
+
+    # An extruder AFC has its own name for
+    st = listed(["T0"], ["T1"], ["T2"])
+    st.update({"AFC_extruder extruder": {"extruder_name": "extruder"},
+               "AFC_extruder e1": {"extruder_name": "extruder1"},
+               "extruder": {"temperature": 20.},
+               "extruder1": {"temperature": 20.}})
+    st["AFC_lane lane2"]["extruder"] = "e1"
+    server, c, log = plain(Sm(31), **st)
+    tp.META["filament_weights"] = [10.0, 50.0]
+    spool(31, 900.0)
+    spool(32, 20.0)
+    await start(server)
+    check("two toolheads, one named by its owner: its lane's spool is "
+          "watched, for that toolhead",
+          [t for t, _b in sent(log)] == ["🧵 U1 not enough filament"]
+          and "spool #32" in sent(log)[0][1]
+          and c._mmu_spools()[1]["ch"] == 1
+          and c._afc_ch("AFC_lane lane2") == 1
+          and c._afc_ch("AFC_lane lane1") == 0,
+          (sent(log), c.printer.extruders, c._mmu_spools()))
+    await end(server, c)
+
+
 def hh_state():
     return {"mmu": {"gate": 1, "tool": 1, "num_gates": 4,
                     "ttg_map": [0, 1, 2, 3],
@@ -573,7 +661,7 @@ async def test_u1_offline():
 async def run():
     pn.FILAMENT_POLL = POLL
     for t in (test_active_spool, test_changes_mid_print, test_not_known,
-              test_standalone, test_afc, test_happy_hare, test_u1_unchanged,
+              test_standalone, test_afc, test_afc_lists, test_happy_hare, test_u1_unchanged,
               test_u1_offline):
         await t()
 

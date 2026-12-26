@@ -98,9 +98,9 @@ def ident(st: Status, a: int, s: int) -> Optional[Tuple[str, str]]:
     return mat, hexcol
 
 
-def candidates(st: Status, ch: int) -> List[Tuple[int, int]]:
-    """The slots Quad Replenish would reload head `ch` from, in the order
-    it tries them (ace.py _quad_replenish_candidate)."""
+def _lanes(st: Status, ch: int) -> List[Tuple[int, int]]:
+    """The slots Quad Replenish looks at for head `ch`, in its order: those
+    with filament at the gate."""
     if not st.get("quad_replenish"):
         return []
     src = (st.get("head_source") or {}).get(str(ch))
@@ -108,13 +108,6 @@ def candidates(st: Status, ch: int) -> List[Tuple[int, int]]:
             or src.get("slot") is None:
         return []
     sa, ss = int(src["ace_index"]), int(src["slot"])
-    want_t = str(src.get("type") or "").strip().lower()
-    want_c = str(src.get("color") or "").strip().lstrip("#").upper()[:6]
-    if not want_t:
-        got = ident(st, sa, ss)
-        if got is None:
-            return []
-        want_t, want_c = got
     if st.get("mode") == "head":
         try:
             wired = int((st.get("head_ace") or {}).get(str(ch), ch))
@@ -126,10 +119,30 @@ def candidates(st: Status, ch: int) -> List[Tuple[int, int]]:
         idxs = sorted(int(u.get("idx", i)) for i, u in
                       enumerate(st.get("aces") or []))
         lanes = [(a, ch) for a in idxs if a != sa]
+    # (not: gate empty, or busy)
+    return [(a, s) for a, s in lanes
+            if slot_of(st, a, s).get("status") == "ready"]
+
+
+def _wanted(st: Status, ch: int) -> Optional[Tuple[str, str]]:
+    """What the spool that replaces head `ch`'s has to be (as ident)."""
+    src = (st.get("head_source") or {}).get(str(ch)) or {}
+    kind = str(src.get("type") or "").strip().lower()
+    if not kind:
+        return ident(st, int(src["ace_index"]), int(src["slot"]))
+    return kind, str(src.get("color") or "").strip().lstrip("#").upper()[:6]
+
+
+def candidates(st: Status, ch: int) -> List[Tuple[int, int]]:
+    """The slots Quad Replenish would reload head `ch` from, in the order
+    it tries them (ace.py _quad_replenish_candidate)."""
+    lanes = _lanes(st, ch)
+    want = _wanted(st, ch) if lanes else None
+    if want is None:
+        return []
+    want_t, want_c = want
     out = []
     for a, s in lanes:
-        if slot_of(st, a, s).get("status") != "ready":
-            continue    # gate empty, or busy
         got = ident(st, a, s)
         if got is None:
             continue
@@ -138,6 +151,17 @@ def candidates(st: Status, ch: int) -> List[Tuple[int, int]]:
             continue
         out.append((a, s))
     return out
+
+
+def unsure(st: Status, ch: int) -> bool:
+    """Whether Quad Replenish could go on from a slot that isn't among the
+    candidates: one with filament whose material isn't in the status. A
+    spool without a tag has what its owner entered on the screen or in
+    multiACE's web page, which multiACE goes by and doesn't report; the
+    same for the spool that runs out."""
+    lanes = _lanes(st, ch)
+    return bool(lanes) and (_wanted(st, ch) is None or any(
+        ident(st, a, s) is None for a, s in lanes))
 
 
 def label(a: int, s: int) -> str:
@@ -172,14 +196,16 @@ def colour_hex(st: Status, a: int, s: int, ch: int) -> str:
 
 
 def quad_replenish(st: Status, ch: int) -> Optional[Dict[str, Any]]:
-    """For an ACE-fed head: Quad Replenish on, and where it looks for a
-    matching slot ("ACE 1", or "the other ACEs"); None for another head."""
+    """For an ACE-fed head: Quad Replenish on, where it looks for a
+    matching slot ("ACE 1", or "the other ACEs"), and whether there can be
+    one that isn't known here (unsure); None for another head."""
     src = sources(st).get(str(ch))
     if src is None:
         return None
     return {"on": bool(st.get("quad_replenish")),
             "where": f"ACE {src[0] + 1}" if st.get("mode") == "head"
-            else T("ace.others", "the other ACEs")}
+            else T("ace.others", "the other ACEs"),
+            "unsure": unsure(st, ch)}
 
 
 def mmu_units(status: Dict[str, Any], objects: Sequence[str]

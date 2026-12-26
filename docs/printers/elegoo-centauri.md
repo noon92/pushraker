@@ -63,8 +63,11 @@ This is experimental: it hasn't been tested on an Elegoo Centauri printer
 yet. The command comes from other people's programs that use it on a
 Centauri Carbon and a Centauri Carbon 2. On a Centauri Carbon, a command that
 the printer's firmware doesn't know can stop the printer's program, and the
-print with it. Nobody has reported that for this command, but try it for the
-first time while no important print is running.
+print with it. Nobody has reported that for this command. To be safe,
+Pushraker first uses the light of a Centauri Carbon while the printer is idle,
+for example for the picture of a completed print. Once the printer has
+answered that it switched the light, Pushraker also uses it during prints.
+After an update of the printer's firmware, this starts again.
 
 A printer that doesn't report a light doesn't show the setting.
 

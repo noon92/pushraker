@@ -200,6 +200,20 @@ msgctxt "bambu.cal.motor"
 msgid "Motor noise calibration"
 msgstr "QuQ wab lughmoHghach"
 
+#. A calibration that the printer runs before a print, in a list such as "Bed levelling, Flow dynamics calibration".
+# Machine translated.
+#, fuzzy
+msgctxt "bambu.cal.flow"
+msgid "Flow dynamics calibration"
+msgstr "vIHtaHghach lughmoHghach"
+
+#. A calibration that the printer runs before a print, in a list such as "Bed levelling, Flow dynamics calibration".
+# Machine translated.
+#, fuzzy
+msgctxt "bambu.cal.nozzle_offset"
+msgid "Nozzle offset calibration"
+msgstr "'aH Daq lughmoHghach"
+
 #. Why there is no camera picture, in a notification's text and on the camera's page.
 # Machine translated.
 #, fuzzy
@@ -248,13 +262,6 @@ msgstr "poH ratlhbogh 'e' cha' chenmoHwI' (noH Bambu; tup naQ neH)"
 msgctxt "bambu.camera.no_answer"
 msgid "the camera didn't answer ({why})"
 msgstr "jangbe' mIllogh qonwI' ({why})"
-
-#. In place of "AMS slot 2" when the number isn't known: switched from a slot to another.
-# Machine translated.
-#, fuzzy
-msgctxt "bambu.slot.unknown"
-msgid "a slot"
-msgstr "lanmeH Daq"
 
 #. Switched to backup spool: what took over, when the printer doesn't say which slot.
 # Machine translated.

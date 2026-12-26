@@ -36,7 +36,8 @@ import sys
 import urllib.request
 from typing import Any, Dict, Optional, Tuple
 
-from . import __version__, bootguard, diskroom, i18n, lowprio, putback
+from . import (__version__, bootguard, diskroom, i18n, lowprio, putback,
+               versions)
 
 PYPI = "https://pypi.org/pypi/pushraker/json"
 INSTALLER = ("https://raw.githubusercontent.com/noon92/pushraker/"
@@ -264,28 +265,8 @@ def checks_itself(how: str = "") -> bool:
     return (how or method()) in CHECKABLE
 
 
-_RX_KEY = re.compile(r"^(\d+(?:\.\d+){0,3})(?:(a|b|rc)(\d+))?$")
-_PRE = {"a": 0, "b": 1, "rc": 2}
-
-
-def _key(v: str) -> Tuple[int, ...]:
-    """A version for comparing: its numbers (up to four), then where it
-    stands before its release: a beta (0.5.0b1) is older than 0.5.0 and
-    newer than 0.4.8. Anything else: ValueError."""
-    m = _RX_KEY.match(v.split("+")[0])
-    if not m:
-        raise ValueError(v)
-    rel = [int(x) for x in m.group(1).split(".")]
-    rel += [0] * (4 - len(rel))
-    pre = (_PRE[m.group(2)], int(m.group(3))) if m.group(2) else (3, 0)
-    return tuple(rel) + pre
-
-
 def newer(latest: str, current: str = __version__) -> bool:
-    try:
-        return _key(latest) > _key(current)
-    except ValueError:
-        return False
+    return versions.newer(latest, current)
 
 
 def _fetch_latest(opener: Any = None) -> str:

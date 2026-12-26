@@ -17,11 +17,14 @@
 --                  without a change to this plugin. Saved with
 --                  server.pushraker.post_config, which merges a partial
 --                  update ({rows = {<id> = {enabled, priority, email}}})
---                  over the stored settings.
+--                  over the stored settings. "Email" is the email
+--                  accounts among a notification's destinations (its
+--                  row's "to"), "Push" all the others.
 --   General        notifications on or off as a whole, each destination
 --                  (where notifications go: a push service, an email
---                  account, a webhook) on or off, and a test send
---                  (server.pushraker.test).
+--                  account, a webhook): set up or not, and a test send
+--                  (server.pushraker.test). One that an earlier version
+--                  of this screen turned off can be turned on again.
 --
 -- pushraker on the printer answers on Moonraker as server.pushraker.*;
 -- pushraker on another computer (standalone) answers through Moonraker as
@@ -135,6 +138,27 @@ local function has_email()
     return false
 end
 
+-- Anything but email accounts: without one there is no push to turn on
+local function has_push()
+    for _, d in ipairs((cfg or {}).destinations or {}) do
+        if d.type ~= "email" then return true end
+    end
+    return not has_email()
+end
+
+-- Whether a notification goes anywhere but to email accounts
+local function push_on(row)
+    if type(row.to) ~= "table" then return row.enabled end
+    local other = {}
+    for _, d in ipairs((cfg or {}).destinations or {}) do
+        other[tostring(d.id)] = d.type ~= "email"
+    end
+    for _, id in ipairs(row.to) do
+        if other[tostring(id)] then return true end
+    end
+    return false
+end
+
 -- ---------- tables ----------
 
 local events = helix.ui.table("events", {
@@ -153,7 +177,8 @@ local options = helix.ui.table("options", {
 })
 
 local function push_text(row)
-    if not row.enabled then return T("helixscreen.screen.push.off", "Off") end
+    if not has_push() then return "-" end
+    if not push_on(row) then return T("helixscreen.screen.push.off", "Off") end
     if row.priority == "default" then return T("helixscreen.screen.push.on", "On") end
     return T("helixscreen.screen.push.on_priority", "On, {priority}", {priority = priority_name(row.priority)})
 end
@@ -192,8 +217,10 @@ local function fill_events()
 end
 
 local function dest_text(d)
+    -- (one that is off never counts as ready)
+    if d.enabled == false then return on_off(false) end
     if not d.ready then return T("helixscreen.screen.not_set_up", "Not set up") end
-    return on_off(d.enabled)
+    return T("helixscreen.screen.set_up", "Set up")
 end
 
 local function fill_general()
@@ -310,16 +337,19 @@ function open_event(id)
     for _, r in ipairs((cfg.meta or {}).rows or {}) do
         if r.id == id then label = r.label or id end
     end
-    local opts = {{"off", T("helixscreen.screen.push.option.off", "Push off")}}
-    for _, p in ipairs(PRIORITIES) do
-        opts[#opts + 1] = {"p:" .. p, T("helixscreen.screen.push.option.on", "Push on, {priority} priority", {priority = priority_name(p)})}
+    local opts = {}
+    if has_push() then
+        opts[1] = {"off", T("helixscreen.screen.push.option.off", "Push off")}
+        for _, p in ipairs(PRIORITIES) do
+            opts[#opts + 1] = {"p:" .. p, T("helixscreen.screen.push.option.on", "Push on, {priority} priority", {priority = priority_name(p)})}
+        end
     end
     local email = has_email()
     if email then
         opts[#opts + 1] = {"email:on", T("helixscreen.screen.email.option.on", "Email on")}
         opts[#opts + 1] = {"email:off", T("helixscreen.screen.email.option.off", "Email off")}
     end
-    local current = row.enabled and ("p:" .. tostring(row.priority)) or "off"
+    local current = push_on(row) and ("p:" .. tostring(row.priority)) or "off"
     open_chooser({
         title = label,
         text = email and T("helixscreen.screen.now.email", "Push now: {push}. Email: {email}. Priority: how loud a push destination delivers it (min and low arrive silently).", {push = push_text(row), email = email_text(row.email)})
@@ -379,15 +409,19 @@ function open_general(key)
             if tostring(x.id) == id then d = x end
         end
         if not d then return end
-        if not d.ready then
+        if d.enabled ~= false and not d.ready then
             helix.ui.toast(T("helixscreen.screen.dest.set_up", "Set up {destination} on the web settings page", {destination = d.name or T("helixscreen.screen.dest.this", "this destination")}), "info")
+            return
+        end
+        if d.enabled ~= false then
+            helix.ui.toast(T("helixscreen.screen.dest.text", "Its address and credentials are set on the web settings page."), "info")
             return
         end
         open_chooser({
             title = tostring(d.name or id),
             text = T("helixscreen.screen.dest.text", "Its address and credentials are set on the web settings page."),
             options = on_off_options(),
-            current = d.enabled and "on" or "off",
+            current = "off",
             apply = function(v)
                 -- Every destination goes back as it is, this one switched
                 local list = {}
@@ -404,7 +438,7 @@ function open_general(key)
         helix.ui.toast(T("helixscreen.screen.dest.add", "Add a destination on the web settings page"), "info")
     elseif key == "test" then
         helix.ui.confirm(T("helixscreen.screen.test.ask", "Send a test notification?"),
-            T("helixscreen.screen.test.ask.text", "pushraker sends one to every destination that is on, with a camera picture if it has one."), {
+            T("helixscreen.screen.test.ask.text", "pushraker sends one to every destination that is set up, with a camera picture if it has one."), {
             confirm_text = T("helixscreen.screen.test.send", "Send"),
             on_confirm = function() send_test() end,
         })

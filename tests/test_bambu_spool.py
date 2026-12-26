@@ -537,6 +537,23 @@ async def test_humidity_sent():
               pn.printers.detect(objs).rows_unavailable)
 
 
+def test_recording():
+    """A real print: the command that started it comes back with the
+    slicer's `cfg`, which isn't the printer's."""
+    print("A recorded print")
+    c = client.BambuClient("bambu://127.0.0.1", username="030900TEST00001",
+                           password="12345678")
+    c.connected.set()
+    c._prefetch = lambda name: None
+    known = []
+    with open(os.path.join(FIX, "bambu-a1mini-cube.jsonl")) as f:
+        for line in f:
+            c._report(json.loads(line)["msg"])
+            known.append(sp.measuring(c._status()["bambu"]))
+    check("Update remaining capacity on, from its first message to its last",
+          all(known), known.count(False))
+
+
 async def test_whole_way():
     """The printer's messages, its file, the real host and component."""
     print("From the printer's messages to the notification")
@@ -700,6 +717,10 @@ def main():
     test_amounts()
     test_slots()
     test_humidity()
+
+    async def recording():
+        test_recording()
+    asyncio.run(recording())
     asyncio.run(run())
     test_browser()
     shutil.rmtree(tp.WORK, ignore_errors=True)

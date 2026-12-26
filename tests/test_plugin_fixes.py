@@ -151,6 +151,175 @@ async def test_afc():
     done(c)
 
 
+async def test_ace_labels():
+    print("multiACE: a slot whose filament only its owner entered")
+    brown = [0x7A, 0x4A, 0x1E]
+    bare = ("ready", "", [0, 0, 0])
+    slots = [("ready", "PETG", brown), bare, ("empty", "", [0, 0, 0]),
+             ("ready", "PLA", brown)]
+    ace = tp._ext("ace")
+
+    def unsure(st, ch=3):
+        return ace.quad_replenish(st, ch)["unsure"]
+    check("it could match: not known", unsure(tp.ace_state(slots))
+          and ace.candidates(tp.ace_state(slots), 3) == [])
+    check("...not when Quad Replenish is off, or every slot is known or "
+          "empty", not unsure(tp.ace_state(slots, quad=False))
+          and not unsure(tp.ace_state([slots[0], slots[2], slots[2],
+                                       slots[3]])))
+    other = tp.ace_state([bare] + [slots[0]] * 3, head=1, src_slot=1,
+                         mode="multi", units=2)
+    check("...nor by a slot Quad Replenish doesn't look at",
+          not unsure(other, 1))
+    for row, bodies in (("slot_empty", ("feeding Toolhead 4, has run out",)),
+                        ("spool_switch", ("To ACE 1 slot",))):
+        log, server, c = world(row)
+        STATE["print_task_config"] = dict(tp.ACE_PTC)
+        STATE["ace"] = tp.ace_state(slots)
+        await tp.start_job(server)
+        await asyncio.sleep(0.2)
+        if row == "slot_empty":
+            STATE["ace"]["aces"][0]["slots"][3]["status"] = "empty"
+            await c._on_status_update(
+                {"ace": {"aces": STATE["ace"]["aces"]}}, 0)
+        else:
+            await c._ace_switch_alert(3, (0, 2), (0, 3))
+        await asyncio.sleep(0.4)
+        body = log[0]["body"] if log else ""
+        check(f"{row}: Quad Replenish is on, no word of no match or of a "
+              "pause", bodies[0] in body and body.endswith(
+                  "Quad Replenish is on.") and "No matching" not in body
+              and "pause" not in body, body)
+        event = c._qr_event(3)
+        check("...and for a template", event == {"on": True, "where": None}
+              and c._ace_none_lines(3) == ["Quad Replenish is on."]
+              and c._ace_next_lines(3, "it pauses.")
+              == ["Quad Replenish is on."], event)
+        done(c)
+
+
+async def test_dryer_names():
+    print("Happy Hare: a dryer by the names its owner chose")
+    rows = ("dryer_done", "dryer_humid")
+    for unit, heater, sensor, chip, on in (
+            # Happy Hare's own example, a sensor and its chip
+            ("unit0", "heater_generic MMU_heater",
+             "temperature_sensor MMU_enclosure", "aht10 MMU_enclosure", True),
+            ("vvd", "heater_generic vvd_heater", "bme280 box", "bme280 box",
+             True),
+            # The Qidi Box, on a Happy Hare that names only the heater
+            ("unit0", "heater_generic unit0_heater", "", "aht10 unit0_Env",
+             True),
+            # No dryer: a heater that is something else's
+            ("unit0", "", "", "aht10 room", False)):
+        tp.reset_world()
+        STATE.update({
+            "mmu": {"drying": [None], "drying_state": ["", ""], "gate": -1,
+                    "num_gates": 2},
+            "mmu_machine": {"num_units": 1, "unit_0": {
+                "name": unit, "num_gates": 2, "first_gate": 0,
+                "filament_heater": heater, "environment_sensor": sensor}},
+            heater or "heater_generic other": {"temperature": 25.,
+                                               "target": 0.},
+            chip: {"temperature": 25., "humidity": 20.}})
+        if sensor and sensor != chip:
+            STATE[sensor] = {"temperature": 25.}
+        log = []
+        server, c = tp.make({"dryer_humidity": "40"}, {
+            r: [("ntfy", tp.FakeService(log, "ntfy"), False)] for r in rows})
+        await server.handlers["server:klippy_ready"]()
+        offered = not set(rows) & set(c.printer.rows_unavailable)
+        check(f"{unit}, {heater or 'no heater'}: "
+              + ("watched, its notifications offered" if on else "nothing"),
+              len(c._dryers) == int(on) and offered == on
+              and [w.adapter.env for w in c._dryers] == [chip] * on,
+              (c._dryers and vars(c._dryers[0].adapter), offered))
+        if on:
+            await c._on_status_update({"mmu": {
+                "drying": [{"temp": 50.}], "drying_state": ["active"] * 2}},
+                0.)
+            await c._on_status_update({"mmu": {
+                "drying": [None], "drying_state": ["complete"] * 2}}, 0.)
+            await c._on_status_update({chip: {"humidity": 70.}}, 0.)
+            for _ in range(50):
+                await asyncio.sleep(0.1)
+                if len(log) == 2:
+                    break
+            check("...drying done and humidity high are sent", sorted(
+                "done" in e["title"] for e in log) == [False, True],
+                [e["title"] for e in log])
+        done(c)
+    tp.reset_world()
+
+
+# Every name docs/writing-plugins.md has a plugin define, each raising
+RAISES = {
+    "mmu_fields": "def mmu_fields(objects): return objects['mybox']",
+    "mmu_units": "def mmu_units(status, objects): raise KeyError('u')",
+    "mmu_error": "def mmu_error(status): raise KeyError('e')",
+    "tool_spools": "def tool_spools(status, objects): raise KeyError('s')",
+    "plain_text": "def plain_text(text): raise KeyError('p')",
+    "pause_text": "def pause_text(text): raise KeyError('a')",
+    "console_error": "def console_error(response): raise KeyError('c')",
+    "dryer_adapters": "def dryer_adapters(objects): raise KeyError('d')",
+    "chambers": """
+class Dryer:
+    object, name, fields = "mybox", "Box", ["x"]
+    def chambers(self, st): raise KeyError("h")
+    connected = error = chambers
+def dryer_adapters(objects): return [Dryer()]""",
+}
+WHOLE = """
+MMU_TYPE = "mybox"
+def mmu_fields(objects): return {"mybox": ["x"]}
+def mmu_units(status, objects): return []
+"""
+
+
+async def test_broken_plugin():
+    print("A third-party plugin that fails: every notification still sent")
+    reg = extensions.REGISTRY
+    home = tempfile.mkdtemp()
+    folder = os.path.join(home, "third_party", "mybox")
+    os.makedirs(folder)
+    with open(os.path.join(folder, "plugin.json"), "w") as f:
+        json.dump({"id": "mybox", "name": "My box", "version": "1",
+                   "match": {"objects_all": ["mybox"]}}, f)
+    was = reg.install_dir
+    try:
+        for hook, code in list(RAISES.items()) + [
+                ("all of them", "\n".join(RAISES.values()))]:
+            with open(os.path.join(folder, "__init__.py"), "w") as f:
+                f.write(WHOLE + code + "\n")
+            reg.forget("mybox")
+            log, server, c = world("complete")
+            reg.install_dir = home
+            STATE["mybox"] = {"x": 1}
+            why = ""
+            try:
+                await tp.start_job(server)
+                here = reg.module("mybox") is not None
+                server.handlers["server:gcode_response"]("!! x")
+                await c._on_status_update({"mybox": {"x": 2}}, 0)
+                STATE["print_stats"] = tp.ps("complete")
+                await server.handlers["job_state:state_changed"](
+                    tp.JobEvent.COMPLETE, {}, STATE["print_stats"])
+                for _ in range(50):
+                    await asyncio.sleep(0.1)
+                    if log:
+                        break
+            except Exception as e:
+                here, why = True, repr(e)
+            check(f"{hook}: the plugin is loaded, Print complete is sent",
+                  here and not why and len(log) == 1,
+                  (here, why, [e["title"] for e in log]))
+            done(c)
+    finally:
+        reg.install_dir = was
+        reg.forget("mybox")
+        STATE.pop("mybox", None)
+
+
 async def test_loose_cable():
     print("BMCU: a USB connection that comes and goes")
     log, _server, c = world()
@@ -579,8 +748,9 @@ def test_cut_off_install():
 
 
 async def run_async():
-    for t in (test_afc, test_loose_cable, test_no_answer, test_preview_zone,
-              test_refusals, test_huge_answers):
+    for t in (test_afc, test_ace_labels, test_broken_plugin, test_dryer_names,
+              test_loose_cable,
+              test_no_answer, test_preview_zone, test_refusals, test_huge_answers):
         try:
             await t()
         except Exception as e:
