@@ -802,6 +802,42 @@ async def test_certificate(tmp):
             c.connected.is_set, 15), c.last_error)
 
 
+async def test_weak_certificate(tmp):
+    print("a certificate that OpenSSL finds too weak (a short key here, or "
+          "SHA-1)")
+    import ssl
+    key, cert = (os.path.join(tmp, n) for n in ("weak.key", "weak.pem"))
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:1024",
+                    "-nodes", "-keyout", key, "-out", cert, "-days", "2",
+                    "-subj", "/CN=printer"], check=True, capture_output=True)
+    got = {}
+    with open(cert) as c, open(key) as k:
+        got = {"cert": c.read(), "key": k.read()}
+    try:
+        ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_cert_chain(cert, key)
+        refused = False
+    except ssl.SSLError:
+        refused = True
+    loaded = []
+    real = ssl.SSLContext.load_cert_chain
+
+    def load(self, *a, **k):
+        real(self, *a, **k)
+        loaded.append(a)
+    ssl.SSLContext.load_cert_chain = load
+    try:
+        note = {"with_certificate": True}
+        cm.tls(got, note)
+        check("used all the same", refused and len(loaded) == 1
+              and note == {"with_certificate": True}, (refused, note))
+        cm.tls({"cert": "nonsense", "key": "nonsense"}, note)
+        check("one that can't be used: the diagnostics say so",
+              note["with_certificate"] is False and note["not_loaded"]
+              and len(loaded) == 1, note)
+    finally:
+        ssl.SSLContext.load_cert_chain = real
+
+
 async def test_left_alone(tmp):
     print("nothing else on the printer is tried")
     from pushraker import discover
