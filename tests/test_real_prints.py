@@ -714,6 +714,41 @@ async def test_power_loss_recovery():
         os.unlink(saved.name)
 
 
+async def test_power_loss_goes_on():
+    global ON
+    print("the Creality Hi goes on with the print after a power cut "
+          "(recorded on 26 Dec 2026)")
+    AsksLater.went_on = lambda _s, ps: bool(ps.get("power_loss")) and \
+        ps["print_duration"] > 5
+    was, ON = ON, ON + ("resumed",)
+    try:
+        for new in (False, True):
+            UP[0], AsksLater.asks = 5000., True
+            p = OnPrinter("powercut-plain-now-now", AsksLater)
+            await p.play()
+            await p.told("started", "power_loss")
+            took = 0. if new else 74.18
+            await p.status({"print_stats": {"filename": "powercut.gcode"}})
+            await p.status({"print_stats": {
+                "state": "printing", "total_duration": took,
+                "print_duration": took, "power_loss": 1}})
+            await tp.came(lambda: len(p.log) >= 3, 6.)
+            await parts.pause(.8)
+            titles = [e["title"] for e in p.log if e["ok"]]
+            if new:
+                check("the same file started anew is a new print",
+                      len(titles) == 3 and "print started" in titles[2],
+                      titles)
+            else:
+                check("it says resumed after power loss, not started",
+                      len(titles) == 3 and "resumed after power loss" in
+                      titles[2], titles)
+    finally:
+        ON = was
+        AsksLater.asks = False
+        del AsksLater.went_on
+
+
 async def test_power_loss_next_print():
     print("another print is started before it is known whether the printer "
           "can go on with the lost one")

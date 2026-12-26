@@ -580,6 +580,13 @@ class Printer:
         status (async)."""
         return ""
 
+    def went_on(self, print_stats: Dict[str, Any]) -> bool:
+        """Whether the print job that starts now is the one a power cut
+        interrupted, gone on with as a new job (print_stats as the job
+        starts): "resumed after power loss" then, not "started". A harness
+        with recovery_kind says so where its firmware shows it."""
+        return False
+
     async def find_recovery(self, query: Any) -> None:
         """A profile without power_loss_env_paths: whether the firmware
         keeps a record of the interrupted print job (recovery_kind: the

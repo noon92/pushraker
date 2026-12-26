@@ -9474,6 +9474,14 @@ async def test_print_recovery():
               "printer's screen offers to resume it. Avoid moving the bed "
               "or toolhead.", log and log[-1])
         cr.PLR_RECORD = real_plr
+        check("...the print it goes on with, as recorded on a Hi: known by "
+              "its print time and power_loss; a new print, before or after, "
+              "isn't", [c.printer.went_on(s) for s in (
+                  {"power_loss": 1, "print_duration": 74.18},
+                  {"power_loss": 1, "print_duration": 0.},
+                  {"power_loss": 0, "print_duration": 74.18},
+                  {"print_duration": 74.18}, {})] ==
+              [True, False, False, False, False])
         set_boot(100., "boot-3")
         # The FLSUN T1: was_interrupted in save_variables
         c.printer = FlsunT1(["print_stats", "save_variables",
