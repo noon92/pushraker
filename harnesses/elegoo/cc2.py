@@ -147,6 +147,7 @@ class Cc2Client(ElegooBase):
         # each time: the printer may hold a lost client's place for a while
         self._cid = self._new_name()
         self._held = False          # let in as one it still knew
+        self._asked_as = ""         # the name it was last asked in under
         self._followed = False      # connected before, in this run
         self._gone = asyncio.Event()
         self._answers: Dict[int, asyncio.Future] = {}
@@ -323,7 +324,8 @@ class Cc2Client(ElegooBase):
                       f"{base}/{cid}/api_response", f"{base}/api_status"):
             self._mqtt.subscribe(topic)
         said = ""
-        for _ in range(2):
+        new, self._asked_as = self._asked_as != cid, cid
+        for again in range(2):
             f = self._registered = loop.create_future()
             await self._paced(f"{base}/api_register",
                               {"client_id": cid, "request_id": rid})
@@ -336,6 +338,11 @@ class Cc2Client(ElegooBase):
                 self._registered = None
         # (it still has the place of a connection that dropped: that one is
         # this client's, and is gone on with. No answer there: _connect)
+        if "already registered" in said and new and not again:
+            # (a name never asked under before: the place is another
+            # program's, the owner's slicer say, which is left its name)
+            self._cid = self._new_name()
+            raise RpcError(no_answer())
         self._held = "already registered" in said
         if said == "ok" or self._held:
             self._connected()

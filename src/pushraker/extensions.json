@@ -409,10 +409,10 @@
     "__init__.py": "4e1d4a6863f1e50e57a02d9045a25ac634b716c011af9ff244f716bcc77a39f4",
     "base.py": "3b2798b82e00c58490cbc4c2111372a4f3a923b67f7daede98a8b6a2867827dc",
     "camera.py": "dbe0ea015e70f8b0376b828152b5b023e484fb95bd9fb96d2ba1670850d86cfc",
-    "cc2.py": "9d32bb2d656f42ba0ef42b8973b2fbdad8133438740be6b4135ed79aa4e77d0a",
+    "cc2.py": "2fa34a14d80024e65ec904909a862efd13faf5a04186bc08f6f9cf9f1b2e2e1d",
     "codes.py": "39d94dd8e91970fbdb675f3776b8227a3255afaefee4b0132679553ed8639398",
     "diagnostics.py": "98672a00c92f498e4169311ea2d869a746ea29b7d902bce49aa237953ff6e95a",
-    "harness.json": "2dbd5e2239a28f557c7a88d9ffe86beaffac85baeae93df7092ed5c0a489ed1b",
+    "harness.json": "2da7ce54262f1b621b801aae99b60a8b76086c391f62d0cc5ef4d1b5e1420d20",
     "moonraker.py": "0cfb49e49eccc0a0037831ace9cda6dca918a73997f9b708598aa59abcf7cc79",
     "printer.py": "293bc7cbdcad3bd0334435f56af8389d5940eff4716c65c4043c12892149545a",
     "sdcp.py": "fcacd3c62163ff81f88443fc64dc48225bda8e186a03e86ab28d1165e07741d5",
@@ -422,14 +422,14 @@
    "kind": "harness",
    "name": "Elegoo",
    "rows": [],
-   "size": 155066,
+   "size": 155487,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.1.6"
+   "version": "1.1.7"
   },
   {
    "connector": "elegoo",
