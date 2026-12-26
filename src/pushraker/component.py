@@ -13906,6 +13906,18 @@ class PushNotifications:
             # to the shutdown row (the exception handler would otherwise
             # find it already reported here)
             self._light_ahead_over()
+            rec = self._pause_rec
+            if rec is not None and rec.get("task") is not None and \
+                    not rec["task"].done() and \
+                    ("error" in self.rows or self._klippy_shutdown()
+                     and "shutdown" in self.rows) and \
+                    time.monotonic() - rec["at"] < PAUSE_SNAPSHOT_DELAY:
+                # It failed while Print paused still waited for its
+                # picture: the error goes ahead of it, and tells of it
+                # (with Error off, Print paused is all there is)
+                self._pause_decided(rec, False)
+                rec["task"].cancel()
+                self._skip("paused", "the print failed")
             shutdown = self._klippy_shutdown()
             # (Klipper shutdown turned off: the print it ended is still
             # an Error)
