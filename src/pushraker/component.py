@@ -20970,7 +20970,10 @@ class PushNotifications:
                 "pushraker_update" not in self.rows:
             return False
         only: List[str] = []
-        if selfupdate.notified() == new:
+        if selfupdate.notified() == new and not (
+                # (told as an ordinary one, and it turns out to be a
+                # security update: once more, saying so; decided 26 Dec)
+                info.get("security") and selfupdate.notified(True) != new):
             only = self._update_owed("pushraker", new)
             if not only:
                 return False
@@ -20993,7 +20996,7 @@ class PushNotifications:
                 event["how"]), event, only)
         if sent:
             # (only then: a failed send is tried again at the next check)
-            selfupdate.mark_notified(new)
+            selfupdate.mark_notified(new, bool(info.get("security")))
         return sent
 
     def _with_page(self, how: str) -> str:

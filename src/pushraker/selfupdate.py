@@ -289,20 +289,24 @@ def set_auto(on: bool) -> None:
         log.warning("[pushraker] update check setting: %s", i18n.in_english(e))
 
 
-def notified() -> str:
-    """The last version a notification went out for."""
+def notified(security: bool = False) -> str:
+    """The last version a notification went out for; security: the last
+    one it was called a security update for (in a file of its own: an
+    earlier Pushraker reads the first whole)."""
     try:
-        with open(notified_file, encoding="utf-8") as f:
+        with open(notified_file + (".security" if security else ""),
+                  encoding="utf-8") as f:
             return f.read().strip()
     except OSError:
         return ""
 
 
-def mark_notified(version: str) -> None:
+def mark_notified(version: str, security: bool = False) -> None:
     try:
         os.makedirs(os.path.dirname(notified_file), exist_ok=True)
-        with open(notified_file, "w", encoding="utf-8") as f:
-            f.write(version + "\n")
+        for end in ("", ".security") if security else ("",):
+            with open(notified_file + end, "w", encoding="utf-8") as f:
+                f.write(version + "\n")
     except OSError as e:
         log.warning("[pushraker] update check: %s", i18n.in_english(e))
 

@@ -783,7 +783,8 @@ must make sense to them on its own.
   plugin.json) is met. Updating a plugin changes nothing on a printer,
   except the HelixScreen plugin's copy on each printer it was added to,
   which is updated with it (see Architecture). One notification for each
-  update, for Pushraker and for plugins.
+  update, for Pushraker and for plugins (one more when a Pushraker update
+  told already turns out to be a security update; 26 Dec).
 - **Updating Pushraker updates everything** (24 Dec): every installed
   harness and plugin, those shared by every printer (FFmpeg) too, and the
   macros on the connected printers. What couldn't be brought up yet keeps
