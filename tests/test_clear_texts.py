@@ -21,6 +21,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
+from pages import settle  # noqa: E402
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 import test_settings_page as page  # noqa: E402
 from pushraker import defaults, engine, i18n, macros  # noqa: E402
@@ -210,26 +212,26 @@ def shot(pg, name, target=None):
         return
     for width in (1280, 360):
         pg.set_viewport_size({"width": width, "height": 800})
-        pg.wait_for_timeout(250)
+        settle(pg, 250)
         if target:
             pg.locator(target).first.scroll_into_view_if_needed()
         pg.screenshot(path=f"{SHOTS}-{name}-{width}.png")
     pg.set_viewport_size({"width": 1280, "height": 900})
-    pg.wait_for_timeout(150)
+    settle(pg, 150)
 
 
 def opened(pg, url):
     pg.goto(url)
-    pg.wait_for_timeout(2000)
+    settle(pg, 2000)
     if pg.locator("[data-a=agree]").count():
         pg.click("[data-a=agree]")
-        pg.wait_for_timeout(800)
+        settle(pg, 800)
 
 
 def tab(pg, name):
     pg.evaluate("t => document.querySelector(`button[data-tab='${t}']`)"
                 ".click()", name)
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
 
 
 def test_printer_page(p):
@@ -291,7 +293,7 @@ def test_printer_page(p):
               not pg.is_visible("#nt-hook-unsent"))
         pg.check("#nt-enabled", force=True)
         pg.click("#pr-save")
-        pg.wait_for_timeout(600)
+        settle(pg, 600)
         said = pg.inner_text("#pr-error")
         check("Save & Apply without one: not saved, and what to do",
               said == "Not saved. Add a destination first.", said)
@@ -324,7 +326,7 @@ def test_printer_page(p):
               "notifications. Choose", said)
         shot(pg, "23-incoming", "#nt-hook-unsent")
         pg.click("#nt-hook-choose")
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         check("...Choose shows its line", pg.is_visible(
             "tr[data-row=macro]"))
         tab(pg, "general")
@@ -339,7 +341,7 @@ def test_printer_page(p):
         def backup():
             pg.click("#bk-send")
             pg.click("[data-bk=download]")
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
             return pg.is_visible("#bk-out-unsaved")
         backup_tab = pg.evaluate("document.querySelector('#bk-send').closest("
                                  "'[data-panel]').dataset.panel")
@@ -359,7 +361,7 @@ def test_printer_page(p):
 
         # Save & Apply with one not filled in
         pg.click("#pr-save")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         said = pg.inner_text("body")
         line = "Desk: not finished, nothing is sent there."
         check("Save & Apply says which destination isn't finished, below "
@@ -372,7 +374,7 @@ def test_printer_page(p):
         # The editor of a notification that goes nowhere
         tab(pg, "stock")
         pg.evaluate("document.querySelector('[data-tpl=macro]').click()")
-        pg.wait_for_timeout(900)
+        settle(pg, 900)
         note = pg.inner_text("#pr-off-note")
         check("the editor: why it isn't sent", note ==
               "Not sent: no destination ticked in Send to.", note)
@@ -381,7 +383,7 @@ def test_printer_page(p):
         # The dots beside the plugins
         opened(pg, url)
         tab(pg, "plugins")
-        pg.wait_for_timeout(900)
+        settle(pg, 900)
         dots = pg.evaluate("Object.fromEntries([...document"
                            ".querySelectorAll('#px-list .px-gear')].map(g => "
                            "[g.dataset.id, !!g.parentNode.querySelector("
@@ -442,7 +444,7 @@ def test_printer_page(p):
             opened(pg, url)
             tab(pg, "general")
             pg.click("#mx-btn")
-            pg.wait_for_timeout(400)
+            settle(pg, 400)
             said = pg.inner_text("#pr-modal-text")
             check(f"the window before {what}: what changes, by the "
                   "macros' names", said == want, said)
@@ -465,7 +467,7 @@ def serve_empty():
         client = TestClient(TestServer(host.Host(tempfile.mkdtemp()).app()))
         await client.start_server()
         print(client.make_url("/"), flush=True)
-        await asyncio.sleep(3600)
+        await parts.pause(3600)
     asyncio.run(run())
 
 
@@ -492,9 +494,9 @@ def test_home_page(p):
                 s.options) if (/manual/i.test(o.value + o.text)) {
                 s.value = o.value;
                 s.dispatchEvent(new Event('change', {bubbles: true})); } }""")
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
         pg.evaluate("document.getElementById('hm-add').click()")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         said = pg.inner_text("#hm-addout")
         check("nothing at the address", "No printer answered at this "
               "address." in said, said)
@@ -509,7 +511,7 @@ def test_home_page(p):
         tab(pg, pg.evaluate("document.querySelector('#hm-rs-file').closest("
                             "'[data-panel]').dataset.panel"))
         pg.set_input_files("#hm-rs-file", path)
-        pg.wait_for_timeout(700)
+        settle(pg, 700)
         said = pg.inner_text("body")
         check("Restore, a file without a printer: where to go next",
               "⚠️ mine.json has no printer in it. Add a printer first, then "
@@ -519,7 +521,7 @@ def test_home_page(p):
         # Tailscale isn't installed
         tab(pg, pg.evaluate("document.querySelector('#ts-status').closest("
                             "'[data-panel]').dataset.panel"))
-        pg.wait_for_timeout(900)
+        settle(pg, 900)
         said = pg.inner_text("#ts-status")
         check("Tailscale, not there: both steps", said == "Install Tailscale "
               "(step 1), then run the command in step 2.", said)
@@ -543,7 +545,7 @@ def test_home_page(p):
                 box.querySelector('h3').textContent = t;
                 box.querySelector('p').innerHTML = html;
                 box.classList.add('open'); }); }""")
-            pg.wait_for_timeout(500)
+            settle(pg, 500)
             shot(pg, "20-macros")
         check("no script error", not errors, errors)
     finally:

@@ -18,6 +18,7 @@ import time as real_time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as T  # noqa: E402  (sets up the stand-in Moonraker)
 
 pn, jj, cfg = T.pn, T.pn.jj, T.pn.cfgmod
@@ -179,7 +180,7 @@ async def looks(c, seconds, step=5.):
     while CLOCK.at < end:
         CLOCK.at = min(end, CLOCK.at + min(step, c._custom_sleep()))
         await c._custom_check()
-    await asyncio.sleep(.1)
+    await parts.pause(.1)
 
 
 async def test_component():

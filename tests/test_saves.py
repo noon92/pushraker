@@ -22,6 +22,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_core_fixes as F  # noqa: E402
 
 pn, st, tp, patched, Request = F.pn, F.st, F.tp, F.patched, F.Request
@@ -37,6 +38,17 @@ def check(name, ok, detail=""):
     else:
         _failures += 1
         print(f"  FAIL  {name}  {str(detail)[:900]}")
+
+
+class Service:
+    """A destination's service, never sent to here: made for each
+    notification at each save, and a quarter of all the work."""
+
+    def add(self, _url):
+        return True
+
+    def __iter__(self):
+        return iter(())
 
 
 def ntfy(i, name, **kw):
@@ -176,8 +188,8 @@ def faults(op, n, s, removed, other=None):
 
 
 async def pair(first, second, where, at):
-    """`first`, with `second` whole at its at-th wait. The faults, and
-    whether it waited that often."""
+    """`first`, with `second` whole at its at-th wait: the faults.
+    Without a second: how often `first` waits."""
     root = tempfile.mkdtemp(prefix="pair_", dir=tp.WORK)
     a = F.printer("A", os.path.join(root, "all"))
     b = F.printer("B", os.path.join(root, "all")) if where == "two" else a
@@ -188,7 +200,7 @@ async def pair(first, second, where, at):
     for c in {a, b}:
         c.store.save(base())
         c.env = await c._env()
-        await c._ep_config(Request("GET"))
+        await c._refresh()
     pages = page(a), page(b)
     count, busy = [0], [False]
 
@@ -220,10 +232,10 @@ async def pair(first, second, where, at):
                 pn.lowprio.Loop, "run_in_thread")), patched(
             st, dest_lookups=found):
         await first(a, pages[0], "1", b)
-    if count[0] < at:
+    if second is None:
         shutil.rmtree(root, ignore_errors=True)
-        return [], False
-    out = []
+        return count[0]
+    out = [] if count[0] >= at else ["it didn't wait that often"]
     for c, op, n, other in ((a, first, "1", second), (b, second, "2", first)):
         s = c.store.now()
         out += faults(op, n, s, (first is remove or second is remove),
@@ -238,7 +250,7 @@ async def pair(first, second, where, at):
         if ("y" in [x["name"] for x in c.store.now()["custom"]]) == gone:
             out.append("y " + ("came back" if gone else "lost"))
     shutil.rmtree(root, ignore_errors=True)
-    return out, True
+    return out
 
 
 async def test_pairs():
@@ -250,21 +262,21 @@ async def test_pairs():
                         ("two", "standalone, two printers")):
         if where == "one" and "--all" not in sys.argv:
             continue        # (the same code as the other two)
+        if not parts.wanted(where):
+            continue
         bad, runs = [], 0
         for first in OPS:
+            # (how often it waits by itself: every place for the second)
+            waits = await pair(first, None, where, 0)
             for second in OPS:
-                at = 1
-                while True:
+                for at in range(1, waits + 1):
                     try:
-                        got, more = await pair(first, second, where, at)
+                        got = await pair(first, second, where, at)
                     except Exception as e:
-                        got, more = [repr(e)], at < 12
-                    if not more:
-                        break
+                        got = [repr(e)]
                     runs += 1
                     if got:
                         bad.append((first.__name__, second.__name__, at, got))
-                    at += 1
         check(f"{what}: {runs} ways, nothing lost, nothing back",
               runs > 150 and not bad, (len(bad), bad[:6]))
     logging.disable(logging.NOTSET)
@@ -304,7 +316,8 @@ async def main():
         sent.append((rid,) + a[:2])
         return True
     test_typed_token()
-    with patched(pn.PushNotifications, _send=no_send):
+    with patched(pn.PushNotifications, _send=no_send), patched(
+            pn.apprise, Apprise=Service):
         await test_pairs()
         # What the printers still do in the background ends before their
         # folders go: a save into a folder that's gone is an error of its

@@ -19,6 +19,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 
 pn = tp.pn
@@ -83,7 +84,7 @@ async def start(server, wait=0.4, used=0.):
     tp.STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
     await server.handlers["job_state:state_changed"](
         tp.JobEvent.STARTED, {}, tp.STATE["print_stats"])
-    await asyncio.sleep(wait)
+    await parts.pause(wait)
 
 
 async def end(server, c):
@@ -121,7 +122,7 @@ async def test_active_spool():
                          "This print needs ~20 g: enough is left for it.")],
           sent(log))
     log.clear()
-    await asyncio.sleep(POLL * 3)
+    await parts.pause(POLL * 3)
     check("...once in that print job", sent(log) == [], sent(log))
     await end(server, c)
 
@@ -133,7 +134,7 @@ async def test_active_spool():
     tp.META["filament_weights"] = [20.0]
     spool(10, 80.0)
     await start(server2)
-    await asyncio.sleep(POLL * 2)
+    await parts.pause(POLL * 2)
     check("a spool said to be low before is said again at the next print "
           "job's start, once",
           [t for t, _b in sent(log2)] == ["🧵 U1 spool running low"],
@@ -162,7 +163,7 @@ async def test_changes_mid_print():
     # Half printed; another spool is put on and chosen
     c._status["print_stats"]["filament_used"] = 500.
     sm.spool_id = 11
-    await asyncio.sleep(POLL * 2.5)
+    await parts.pause(POLL * 2.5)
     check("another spool chosen mid-print is checked against what the "
           "rest of the print needs",
           sent(log) == [("🧵 U1 not enough filament",
@@ -170,9 +171,9 @@ async def test_changes_mid_print():
                          "Needs ~50 g, 30 g left.")], sent(log))
     log.clear()
     sm.spool_id = 10
-    await asyncio.sleep(POLL * 2.5)
+    await parts.pause(POLL * 2.5)
     sm.spool_id = 11
-    await asyncio.sleep(POLL * 2.5)
+    await parts.pause(POLL * 2.5)
     check("...once, however often the active spool goes back and forth "
           "(AFC sets it at each filament change)", sent(log) == [], sent(log))
     await end(server, c)
@@ -187,7 +188,7 @@ async def test_changes_mid_print():
     check("no active spool: nothing", sent(log) == [], sent(log))
     c._status["print_stats"]["filament_used"] = 200.
     sm.spool_id = 12
-    await asyncio.sleep(POLL * 2.5)
+    await parts.pause(POLL * 2.5)
     check("a spool chosen only after the start is checked then",
           sent(log) == [("🧵 U1 not enough filament",
                          "Benchy\nX PLA, spool #12: not enough filament. "
@@ -202,7 +203,7 @@ async def test_changes_mid_print():
     spool(12, 60.0)
     await start(server)
     sm.spool_id = 12
-    await asyncio.sleep(POLL * 2.5)
+    await parts.pause(POLL * 2.5)
     check("chosen late, and the rest of the print can't be measured: "
           "never Not enough filament, only Spool running low",
           [t for t, _b in sent(log)] == ["🧵 U1 spool running low"]
@@ -218,7 +219,7 @@ async def test_changes_mid_print():
     check("Spoolman offline: nothing, and no error", sent(log) == [],
           sent(log))
     spool(13, 40.0)
-    await asyncio.sleep(POLL * 2.5)
+    await parts.pause(POLL * 2.5)
     check("...and checked once Spoolman is back",
           [t for t, _b in sent(log)] == ["🧵 U1 not enough filament"],
           sent(log))
@@ -235,7 +236,7 @@ async def test_changes_mid_print():
     tp.STATE["print_stats"] = tp.ps("printing")
     tp.STATE["virtual_sdcard"] = {"file_position": 6000, "progress": 0.5}
     await server.handlers["server:klippy_ready"]()
-    await asyncio.sleep(POLL * 2.5)
+    await parts.pause(POLL * 2.5)
     check("Pushraker started during a print job: what was said isn't "
           "said again", sent(log) == [], sent(log))
     await end(server, c)
@@ -342,7 +343,7 @@ async def test_standalone():
     check("the printer can't be asked: nothing, and the watch goes on",
           sent(log) == [], sent(log))
     server.client = Client()
-    await asyncio.sleep(POLL * 2.5)
+    await parts.pause(POLL * 2.5)
     check("...checked when it can",
           [t for t, _b in sent(log)] == ["🧵 U1 not enough filament"],
           sent(log))
@@ -394,7 +395,7 @@ async def test_afc():
     spool(33, 25.0)
     await c._on_status_update({"AFC_lane lane3": {"map": "T1"},
                                "AFC_lane lane2": {"map": "T2"}}, 0)
-    await asyncio.sleep(POLL * 2.5)
+    await parts.pause(POLL * 2.5)
     check("a tool moved to another lane: that lane's spool is checked "
           "against what the tool still needs (50 g, less the 19 g the "
           "lane before it gave)",
@@ -414,7 +415,7 @@ async def test_afc():
     check("a file with only a total: nothing about the lanes not loaded",
           sent(log) == [], sent(log))
     await c._on_status_update({"AFC": {"current_load": "lane2"}}, 0)
-    await asyncio.sleep(POLL * 2.5)
+    await parts.pause(POLL * 2.5)
     check("...a lane's low spool is said when the lane is loaded, never "
           "as not enough",
           [t for t, _b in sent(log)] == ["🧵 U1 spool running low"]
@@ -493,7 +494,7 @@ async def test_afc_lists():
           sent(log))
     log.clear()
     await c._on_status_update({"AFC_lane lane2": {"map": ["T2"]}}, 0)
-    await asyncio.sleep(POLL * 2.5)
+    await parts.pause(POLL * 2.5)
     check("...not again when one of them is taken off it", sent(log) == [],
           sent(log))
     await end(server, c)
@@ -562,7 +563,7 @@ async def test_happy_hare():
     # EndlessSpool: gate 0 ran out, its tool prints from gate 2
     spool(24, 30.0)
     await c._on_status_update({"mmu": {"ttg_map": [2, 1, 2, 3]}}, 0)
-    await asyncio.sleep(POLL * 2.5)
+    await parts.pause(POLL * 2.5)
     check("a tool Happy Hare moved to another gate: that gate's spool",
           [t for t, _b in sent(log)] == ["🧵 U1 not enough filament"]
           and "QIDI-0 gate 2 (X PLA, spool #24)" in sent(log)[0][1],
@@ -621,16 +622,16 @@ async def test_u1_afc():
     await c._on_status_update({"AFC_lane lane2": {
         "status": "Infinite Runout"}}, 0)
     await c._on_status_update({"AFC": {"current_load": "lane2"}}, 0)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     check("one Switched to backup spool, naming both lanes",
           len(sent(log)) == 1 and "lane1" in sent(log)[0][1]
           and "lane2" in sent(log)[0][1], sent(log))
     log.clear()
     await end(server, c)
-    await asyncio.sleep(.2)
+    await parts.pause(.2)
     log.clear()
     await c._on_status_update({"AFC": {"current_load": None}}, 0)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     check("loads and unloads: its own feeders say them, not AFC too",
           sent(log) == [], sent(log))
 
@@ -658,7 +659,7 @@ async def u1_offline(used, weights=(50.0, 20.0)):
     c._status["print_stats"]["filament_used"] = 1000. * used
     spool(10, 5.0)
     spool(20, 120.0)
-    await asyncio.sleep(POLL * 2.5)
+    await parts.pause(POLL * 2.5)
     return server, c, log, offline
 
 
@@ -673,11 +674,11 @@ async def test_u1_offline():
                "filament. Needs ~43 g, 5 g left.")],
           sent(log))
     n = len(log)
-    await asyncio.sleep(POLL * 2.5)
+    await parts.pause(POLL * 2.5)
     check("...once", len(log) == n, sent(log))
     # (watched from then on)
     spool(20, 95.0)
-    await asyncio.sleep(POLL * 2.5)
+    await parts.pause(POLL * 2.5)
     check("...and watched from then on",
           [t for t, _b in sent(log)[n:]] == ["🧵 U1 spool running low"],
           sent(log))

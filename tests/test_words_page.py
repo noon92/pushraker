@@ -19,6 +19,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 SHOTS = next((a[8:] for a in sys.argv[1:] if a.startswith("--shots=")), "")
 sys.argv = [a for a in sys.argv if not a.startswith("--shots=")]
@@ -38,7 +39,7 @@ def shot(pg, name, sel=""):
         return
     for width in (360, 1280):
         pg.set_viewport_size({"width": width, "height": 900})
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         what = pg.locator(sel).first if sel else pg
         if sel:
             what.scroll_into_view_if_needed()
@@ -93,16 +94,16 @@ def test_clock(b, url, errors):
                             is_mobile=True, has_touch=True, locale="en-US")
         pg = c.new_page()
         pg.goto(url)
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         if pg.locator("[data-a=agree]").count():
             pg.click("[data-a=agree]")
-            pg.wait_for_timeout(900)
+            settle(pg, 900)
         S.tab(pg, "dnd")
         pg.click("#dn-add")
         pg.locator(".dn-rule").nth(0).locator("[data-now='']").click()
         for width in (390, 360):
             pg.set_viewport_size({"width": width, "height": 844})
-            pg.wait_for_timeout(250)
+            settle(pg, 250)
             at = pg.evaluate("""() => {
                 const n = document.querySelector('.dn-time');
                 const box = n.closest('.dn-rule').getBoundingClientRect();
@@ -144,7 +145,7 @@ def test_no_help_on_page(b, url, errors):
     Q.add_dest(pg, "ntfy", "One")
     for kind, form in FORMS.items():
         pg.select_option("#ds-type", kind)
-        pg.wait_for_timeout(250)
+        settle(pg, 250)
         seen = pg.evaluate("""() => [...document.querySelectorAll(
             '#ds-form .nt-hint')].filter(x => x.offsetParent
             && x.id !== 'nt-provider-hint').map(x => x.textContent.trim())
@@ -170,7 +171,7 @@ def test_no_help_on_page(b, url, errors):
                                         "show-telegram-tip-1280.png"))
     pg.mouse.click(5, 5)
     pg.set_viewport_size({"width": 360, "height": 780})
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     got = pg.evaluate("""() => { const i = document.querySelector(
         '#dp-table input[data-chan-of]'), c = document.createElement(
         'canvas').getContext('2d'), s = getComputedStyle(i);
@@ -187,10 +188,10 @@ def test_public_topic(b, url, errors):
     Q.add_dest(pg, "ntfy", "Phone")
     boxes = "[...document.querySelectorAll('#dp-table input[data-chan-of]')]"
     pg.click("#nt-use-public")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     said = pg.inner_text(".pr-modal.open")
     pg.click("#pr-modal-yes")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     got = pg.evaluate(boxes + ".map(i => i.value)")
     check("no button is named that isn't there", "Random" not in said, said)
     check("every Topic box has the same long random one", len(got) >= 2
@@ -207,7 +208,7 @@ def test_reset_red(b, url, errors):
         x.value = 'Other'; x.dispatchEvent(new Event('input',
         {bubbles: true})); }""")
     pg.click("#rs-open")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     got = pg.evaluate("[document.querySelector('#rs-status').textContent, "
                       "getComputedStyle(document.querySelector('#rs-status'))"
                       f".color === {RED}]")
@@ -227,7 +228,7 @@ def test_harness_stays(pg, url):
         if harness is not None:
             pg.select_option("#hm-harness", harness)
         pg.click("#hm-test")
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         return pg.evaluate(pick)
     got = tested("snapmaker_u1")
     check("a model Pushraker doesn't recognise: as chosen",
@@ -256,7 +257,7 @@ def test_harness_stays(pg, url):
           "add macros to Voron:" in text, text)
     print("Harnesses: the name isn't said twice")
     S.tab(pg, "hm-plugins")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     twice = pg.evaluate("""() => [...document.querySelectorAll('.px-row')]
         .filter(r => r.querySelector('b') && [...r.querySelectorAll(
         '.px-hx-models')].some(m => m.textContent.trim()

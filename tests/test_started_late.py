@@ -20,6 +20,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_restarts as tr  # noqa: E402
 
 check, told, SENT = tr.check, tr.told, tr.SENT
@@ -89,7 +90,7 @@ async def test_started_late():
             await ends()
             await told("complete")
             await w.drop(begins(f, "0005", ago=1, print_duration=0))
-            await asyncio.sleep(5.)
+            await parts.pause(5.)
             check("begun as the connection came back: told once",
                   tr.rids() == ["started"], SENT)
         finally:

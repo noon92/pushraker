@@ -28,6 +28,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 
 pn = tp.pn
@@ -178,7 +179,7 @@ async def test_slow_beside_good():
     check("the good one has both before the slow one answered the first",
           sent is True and took < 1.5
           and got(log, "ntfy") == ["paused", "resumed"], (took, got(log)))
-    await asyncio.sleep(4.5)
+    await parts.pause(4.5)
     check("...and the slow one gets both, in their order",
           got(log, "gotify") == ["paused", "resumed"], got(log, "gotify"))
     check("...each recorded once sent",
@@ -268,7 +269,7 @@ async def test_later_picture():
     server, c = mk(["complete", "resumed"], {"Phone": Svc(log, "ntfy", rule)},
                    image="snapshot")
     first = asyncio.ensure_future(c._send("complete", "Complete", "x"))
-    await asyncio.sleep(.2)
+    await parts.pause(.2)
     second = asyncio.ensure_future(c._send("resumed", "Resumed", "x"))
     sent = await first, await second
     at = when(log, t0, k, "complete")
@@ -462,7 +463,7 @@ async def test_repeat_pace():
         c, key) / k
     await tp.start_job(server)
     await job(server, JobEvent.ERROR, "error", message="Heater fault")
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     c._remind["n"] = pn.REMIND_MOST - 1
     bad[0] = True
     log.clear()
@@ -474,7 +475,7 @@ async def test_repeat_pace():
     # ...unless the printer no longer waits by then
     c._remind_over()
     await job(server, JobEvent.ERROR, "error", message="Heater fault")
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     c._remind["n"] = pn.REMIND_MOST - 1
     log.clear()
 
@@ -583,8 +584,8 @@ async def test_timelapse():
         await job(server, JobEvent.PAUSED, "paused")
         await asyncio.sleep(.02)
         await job(server, JobEvent.RESUMED, "printing")
-        await asyncio.sleep(.5)
-    await asyncio.sleep(.3)
+        await parts.pause(.5)
+    await parts.pause(.3)
     titles = got(log)
     hot = [t for t in titles if t == "hot"]
     check("Driver running hot once, not at every layer", len(hot) == 1,
@@ -596,13 +597,13 @@ async def test_timelapse():
           len(titles) == 2, titles)
     # A pause that is told: all three as before
     await job(server, JobEvent.PAUSED, "paused")
-    await asyncio.sleep(.9)
+    await parts.pause(.9)
     await job(server, JobEvent.RESUMED, "printing")
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     await c._on_status_update({
         "print_stats": tp.ps("printing", info={"current_layer": 9}),
         "tmc2240 stepper_x": {"temperature": 108.}}, None)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     titles = got(log)
     check("a pause that is told: the Progress message says paused and "
           "resumed, and both notifications may come again",
@@ -623,9 +624,9 @@ async def test_paused_then_failed():
         await tp.start_job(server)
         server.handlers["server:gcode_response"]("notify_pause Clogged")
         await job(server, JobEvent.PAUSED, "paused")
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         await job(server, end, state)
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         titles = got(log)
         if state == "error":
             check("failed: the Error alone, no Print paused after it",
@@ -638,9 +639,9 @@ async def test_paused_then_failed():
     await tp.start_job(server)
     server.handlers["server:gcode_response"]("notify_pause Clogged")
     await job(server, JobEvent.PAUSED, "paused")
-    await asyncio.sleep(.1)
+    await parts.pause(.1)
     await job(server, JobEvent.ERROR, "error")
-    await asyncio.sleep(1.)
+    await parts.pause(1.)
     check("Error turned off: Print paused is still told",
           got(log) == ["paused"], got(log))
 
@@ -654,9 +655,9 @@ async def test_restored_and_limits():
                                "dryer_lost": {"limit": 60}}
     c.reconnect_minutes = 0.
     await c._on_connection_lost()
-    await asyncio.sleep(.2)
+    await parts.pause(.2)
     await c._on_reconnected(700.)
-    await asyncio.sleep(.2)
+    await parts.pause(.2)
     check("Connection restored follows its Connection lost within the "
           "limit", len(got(log)) == 2, got(log))
     await c._send("dryer_lost", "Dryer lost", "x", event={"kind": "lost"})
@@ -719,17 +720,17 @@ async def test_muted_end_and_queue():
                    image="snapshot")
 
     async def slow(*a, **kw):
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         return tp.snapshot_file()
     c._fetch_snapshot = slow
     await tp.start_job(server)
-    await asyncio.sleep(.6)
+    await parts.pause(.6)
     log.clear()
     c._mute_set(True)
     await job(server, JobEvent.COMPLETE, "complete")
     await asyncio.sleep(.05)
     await job(server, JobEvent.STARTED, "printing", filename="Next.gcode")
-    await asyncio.sleep(1.2)
+    await parts.pause(1.2)
     check("its Print complete stays muted while the picture would be "
           "taken", "complete" not in got(log), got(log))
 
@@ -742,17 +743,17 @@ async def test_muted_end_and_queue_bed():
                    image="snapshot")
 
     async def slow():
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         return False
     c._bed_cold = slow
     await tp.start_job(server)
-    await asyncio.sleep(.6)
+    await parts.pause(.6)
     log.clear()
     c._mute_set(True)
     await job(server, JobEvent.COMPLETE, "complete")
     await asyncio.sleep(.05)
     await job(server, JobEvent.STARTED, "printing", filename="Next.gcode")
-    await asyncio.sleep(1.2)
+    await parts.pause(1.2)
     check("its Print complete stays muted while the bed's temperature "
           "is asked for", "complete" not in got(log), got(log))
 
@@ -780,7 +781,7 @@ async def test_cancelled_while_seeding():
     await job(server, JobEvent.CANCELLED, "cancelled", filename="Big.gcode")
     tp.STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
     await job(server, JobEvent.STARTED, "printing", filename="Small.gcode")
-    await asyncio.sleep(.2)
+    await parts.pause(.2)
     active = c._job_active
     gate.set()
     await first
@@ -890,7 +891,7 @@ async def test_trickling_answer():
         check("after 14 attempts at it, a healthy destination is still "
               "sent to", ok is True and time.monotonic() - t < .3,
               (ok, time.monotonic() - t))
-        await asyncio.sleep(1.5)
+        await parts.pause(1.5)
         ok = await asyncio.wait_for(aps[0].async_notify(body="b", title="t"),
                                     5)
         check("...and its own attempt ends, failed, when the answer "
@@ -936,7 +937,7 @@ async def test_dryer_raises():
             failed = []
             try:
                 await tp.start_job(server)
-                await asyncio.sleep(.3)
+                await parts.pause(.3)
                 await c._on_status_update({
                     "box": {"t": 2},
                     "virtual_sdcard": {"file_position": 6500,
@@ -944,7 +945,7 @@ async def test_dryer_raises():
                     "print_stats": {"print_duration": 1200}}, 0.)
             except Exception as e:
                 failed.append(repr(e))
-            await asyncio.sleep(.3)
+            await parts.pause(.3)
             check(f"raising at {'Klipper ready' if mode == 'ready' else 'a status update'}"
                   ": started and 50 % arrive all the same",
                   not failed and got(log) == ["started", "50%"],
@@ -979,7 +980,7 @@ async def test_history_before_the_end():
           sent.get("count") == 1 and sent.get("failed") is False
           and c._sent_last == "complete", sent)
     await c.close()
-    await asyncio.sleep(.2)
+    await parts.pause(.2)
     e = entry_of(c, "U1 complete h1")
     mail = [x for x in (e or {}).get("sends", []) if x["name"] == "Mail"]
     check("Pushraker stopped: the destination that was still tried is in "
@@ -1013,7 +1014,7 @@ async def test_history_written_by_several():
         for i in range(20):
             await c._send("complete", f"U1 several {i}", "x", plain=True,
                           snapshot=picture(), snapshot_ready=True)
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
     finally:
         os.replace = replace
     entries = [e for e in c.history.entries()
@@ -1074,7 +1075,7 @@ async def test_closed_while_put_together():
     await asyncio.sleep(.05)
     await c.close()
     sent = await sending
-    await asyncio.sleep(.1)
+    await parts.pause(.1)
     check("not sent after close()", not sent and not log, (sent, log))
     check("its place in the line given up",
           not c._gates["ntfy:Phone"].waiting)
@@ -1197,7 +1198,7 @@ async def test_destination_changed():
         if what == "removed":
             c.settings["destinations"] = []
         sent = await asyncio.wait_for(sending, 100 / k)
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         e = entry_of(c, "U1 " + what) or {}
         check(f"destination {what}: given up at its next attempt",
               sent is False and tries(old, t0, k, 95) == 0
@@ -1390,7 +1391,7 @@ async def test_long_line():
         and "Without its picture" in str((entry_of(c, last) or {})
                                          .get("sends")), entry_of(c, last))
     await c.close()
-    await asyncio.sleep(.2)
+    await parts.pause(.2)
     check("no pictures left behind", temp_folders() - before == set(),
           len(temp_folders() - before))
 
@@ -1412,7 +1413,7 @@ async def test_burst():
             await asyncio.gather(*(c._send(
                 "complete", f"U1 b{i}", "x", plain=True, snapshot=picture(),
                 snapshot_ready=True) for i in range(n)))
-            await asyncio.sleep(.2)
+            await parts.pause(.2)
             pictured = [bool(e["attach"]) for e in log if e["ok"]]
             # (the first can be on its way before the last take a place)
             check(f"{n} at once: all arrive, {'each' if n == 10 else 'the first %d or so' % pn.BURST_PICTURES} "
@@ -1467,7 +1468,7 @@ async def test_pushraker_error_sent():
         pn.REMINDER.set(({"n": 3}, 3))
         c._pushraker_error("Couldn't send 'x' to Mail", "failed")
     await asyncio.ensure_future(repeat())
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     check("one raised while a repeat was sent isn't dropped with that "
           "repeat", len(got(log)) == 1, log)
 
@@ -1492,18 +1493,18 @@ async def test_object_complete():
         c.complete_objects = "each"
         c._job_filename, c._job_active = "three.gcode", True
         c._object_done("A", "three.gcode")
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         check(f"limit {limit}: the object's status card says that the print "
               "goes on", [x["state"] for x in cards] == ["printing"], cards)
         await c._report_end("complete", dict(
             c._status["print_stats"], state="complete"))
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         check("...the print's own arrives too, its card complete",
               len([e for e in log if e["ok"]]) == 2
               and cards[-1]["state"] == "complete",
               ([e["title"] for e in log], cards))
         c._object_done("B", "three.gcode")
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         check("...and the limit holds between objects",
               len(log) == (2 if limit else 3), [e["title"] for e in log])
 
@@ -1570,10 +1571,10 @@ async def test_dryer_back_limited():
         for _ in range(3):
             a.on = False
             c._track_dryer(w)
-            await asyncio.sleep(.2)
+            await parts.pause(.2)
             a.on = True
             c._track_dryer(w)
-            await asyncio.sleep(.2)
+            await parts.pause(.2)
         check("one not responding, one responding again", len(log) == 2,
               [e["title"] for e in log])
     finally:
@@ -1624,12 +1625,13 @@ async def test_same_boot():
 
 
 async def main():
-    only = sys.argv[1:]
     # (a folder of its own: another program's in /tmp aren't counted)
     tempfile.tempdir = os.path.join(tp.WORK, "tmp")
     os.makedirs(tempfile.tempdir, exist_ok=True)
     for t in [v for name, v in globals().items() if name.startswith("test_")
-              and callable(v) and (not only or name in only)]:
+              and callable(v)]:
+        if not parts.wanted(t.__name__):
+            continue
         try:
             await asyncio.wait_for(t(), 120)
         except BaseException as e:
@@ -1646,4 +1648,5 @@ if __name__ == "__main__":
     print(f"\n{_passes} passed, {_failures} failed")
     # (threads of the trickling server's sends may still be reading)
     sys.stdout.flush()
+    parts.written()
     os._exit(1 if _failures else 0)

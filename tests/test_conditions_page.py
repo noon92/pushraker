@@ -7,7 +7,7 @@
 editor's Conditions (the window Set preview conditions) and Test, at three
 widths. What they do underneath: tests/test_conditions.py.
 
-  python3 tests/test_conditions_page.py [folder for pictures]
+  python3 tests/test_conditions_page.py [--shots=folder]
 
 Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""
@@ -22,6 +22,7 @@ from urllib.parse import unquote_plus
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
 import test_import_page as I  # noqa: E402
 
 P, Q, check, browser, shot = I.P, I.Q, I.check, I.browser, I.shot
@@ -59,7 +60,7 @@ def put(pg, name, value):
         c.select_option(value)
     else:
         c.fill(value)
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
 
 
 def edit(pg, key):
@@ -71,13 +72,13 @@ def edit(pg, key):
 def ready(pg):
     pg.wait_for_function("document.querySelector('#pr-data.open') && "
                          "!document.querySelector('#pr-data.pr-ed-loading')")
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
 
 
 def conditions(pg):
     pg.click("#wi-open")
     pg.wait_for_selector(".wi-row")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
 
 
 def press_test(pg):
@@ -89,12 +90,12 @@ def press_test(pg):
 
 def close(pg):
     pg.click("#pr-data-cancel")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     if pg.locator("#pr-reset.open").count():
         pg.wait_for_function("!document.getElementById('pr-reset-yes')"
                              ".disabled")
         pg.click("#pr-reset-yes")
-        pg.wait_for_timeout(400)
+        settle(pg, 400)
 
 
 def layout(pg, width):
@@ -111,7 +112,7 @@ def layout(pg, width):
           "others are", before == after
           and before > boxes[4][0] - boxes[3][2], boxes)
     pg.mouse.move(1, 1)
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     check("...blue, not Save's green", pg.evaluate(
         "getComputedStyle(document.getElementById('pr-data-test'))"
         ".backgroundColor") == "rgb(79, 195, 247)")
@@ -179,12 +180,12 @@ def flow(pg, width):
           "such as 1h 20m" in row(pg, "Time elapsed").inner_text()
           and "18h 51m" in pg.evaluate(PREVIEW), pg.evaluate(PREVIEW))
     row(pg, "Time elapsed").locator(".wi-was button").click()
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
     check("Back to actual: that one alone", pg.locator(
         ".wi-row.on").count() == 2 and row(pg, "Time elapsed").locator(
         "[data-wi]").input_value() == "18h 51m")
     pg.keyboard.press("Escape")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     check("Escape closes the window, not the editor", not pg.locator(
         "#pr-wi.open").count() and pg.locator("#pr-data.open").count())
     label = pg.inner_text("#wi-lbl")
@@ -204,7 +205,7 @@ def flow(pg, width):
     shot(pg, f"4-sent-{width}")
     conditions(pg)
     pg.click("#wi-reset")
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
     check("Reset: the actual ones again", pg.evaluate(PREVIEW) == actual
           and pg.inner_text("#wi-lbl") == "Preview" and pg.locator(
               "#wi-reset").is_disabled(), pg.evaluate(PREVIEW))
@@ -249,7 +250,7 @@ def custom(pg, width):
     pg.fill("#pr-t-title", "Hot bed")
     pg.fill("#pr-data-text", "{{ job.filaments.materials }}, "
             "{{ event.time.weekday }} {{ event.time }}")
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
     check("false now", "false" in pg.inner_text("#pr-now").lower(),
           pg.inner_text("#pr-now"))
     conditions(pg)
@@ -277,7 +278,7 @@ def custom(pg, width):
     pg.locator("#pr-data-ok").scroll_into_view_if_needed()
     layout(pg, width)
     pg.click("#pr-data-ok")
-    pg.wait_for_timeout(1200)
+    settle(pg, 1200)
     check("Save keeps the notification", not pg.locator(
         "#pr-data.open").count() and name in " ".join(pg.evaluate(I.NAMES)),
         pg.inner_text("#pr-block-pop"))
@@ -291,12 +292,12 @@ def custom(pg, width):
           and "true" in pg.inner_text("#pr-now").lower(),
           (pg.evaluate(PREVIEW), pg.inner_text("#wi-lbl")))
     pg.fill("#pr-data-text", "{{ event.time.weekday }}")
-    pg.wait_for_timeout(1100)
+    settle(pg, 1100)
     check("a text without the materials: one less", "3 set by you" in
           pg.inner_text("#wi-lbl"), pg.inner_text("#wi-lbl"))
     pg.fill("#pr-data-text", "{{ job.filaments.materials }}, "
             "{{ event.time.weekday }} {{ event.time }}")
-    pg.wait_for_timeout(1100)
+    settle(pg, 1100)
     check("...typed back: there again", "4 set by you" in
           pg.inner_text("#wi-lbl"), pg.inner_text("#wi-lbl"))
     close(pg)
@@ -311,7 +312,7 @@ def kept(pg):
     put(pg, "File", "Vase")
     pg.click("#wi-x")
     pg.click("#pr-data-ok")
-    pg.wait_for_timeout(800)
+    settle(pg, 800)
     check("a stock one's Save: unsaved changes, but no red * (it isn't "
           "changed)", pg.evaluate("!!document.getElementById('pr-unsaved')"
                                   ".offsetParent")
@@ -319,7 +320,7 @@ def kept(pg):
           pg.inner_text("[data-tpl='started']"))
     Q.save(pg)
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     I.tab(pg, "stock")
     check("saved: nothing unsaved after a reload, still no *",
           not pg.evaluate("!!document.getElementById('pr-unsaved')"
@@ -330,19 +331,19 @@ def kept(pg):
           and "1 set by you" in pg.inner_text("#wi-lbl"),
           pg.evaluate(PREVIEW))
     pg.click("#pr-data-cancel")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     check("Close: nothing changed, nothing asked", not pg.locator(
         "#pr-data.open, #pr-reset.open").count())
     edit(pg, "started")
     conditions(pg)
     pg.click("#wi-reset")
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
     pg.click("#wi-x")
     pg.click("#pr-data-ok")
-    pg.wait_for_timeout(600)
+    settle(pg, 600)
     Q.save(pg)
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     I.tab(pg, "stock")
     edit(pg, "started")
     check("Reset and saved: gone", "Vase" not in pg.evaluate(PREVIEW)

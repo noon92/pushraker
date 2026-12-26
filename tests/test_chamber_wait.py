@@ -17,6 +17,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 
 pn = tp.pn
@@ -71,7 +72,7 @@ async def printing(c, temp, steps, pos, duration=60., info=None):
             "print_stats": dict({"print_duration": duration + i,
                                  "filament_used": 10. + i},
                                 **({"info": info} if info else {}))}, None)
-        await asyncio.sleep(0.1)
+        await parts.pause(0.1)
     return pos
 
 
@@ -81,7 +82,7 @@ async def test_no_layers():
     # settles at 52 °C while the print runs
     c, log = await chamber_printer()
     await printing(c, 52., 25, 1000)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("printing from the start, the chamber below its target: no "
           "\"waiting\", no \"not heating\"",
           sent(log) == [] and c._ch["phase"] == "done",
@@ -92,13 +93,14 @@ async def test_no_layers():
     c, log = await chamber_printer()
     for temp in (31., 40., 52.):
         await c._on_status_update({HEATER: {"temperature": temp}}, None)
-        await asyncio.sleep(0.25)
+        await parts.pause(0.25)
+    await tp.came(lambda: sent(log), 5.)
     check("a wait is said as before",
           [t for t, _b in sent(log)]
           == ["🌡️ U1 waiting for chamber temperature"], sent(log))
     log.clear()
     await printing(c, 52., 25, 1000)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("...and ends once printing has begun, below target: said once, "
           "no \"not heating\" during the print",
           sent(log) == [("⚠️ U1 timed out waiting for chamber temperature, "
@@ -111,11 +113,11 @@ async def test_no_layers():
     # A purge, then a real wait that stalls: the file isn't read on
     c, log = await chamber_printer()
     await printing(c, 30., 2, 1000)
-    for _ in range(16):
+    for _ in range(32):
         await c._on_status_update({
             HEATER: {"temperature": 31.},
             "print_stats": {"print_duration": 90.}}, None)
-        await asyncio.sleep(0.1)
+        await parts.pause(0.1)
     check("a purge before the wait isn't printing: \"waiting\" and \"not "
           "heating\" still come",
           [t for t, _b in sent(log)]
@@ -126,7 +128,7 @@ async def test_no_layers():
 
     # A slicer that reports layers: only the first layer ends the wait
     c, log = await chamber_printer()
-    await printing(c, 40., 8, 1000,
+    await printing(c, 40., 14, 1000,
                    info={"current_layer": 0, "total_layer": 50})
     check("with a layer count, the wait lasts to the first layer",
           c._ch["phase"] == "waiting"
@@ -145,18 +147,18 @@ async def test_target_off():
         await asyncio.sleep(off_after)
         await c._on_status_update(
             {HEATER: {"target": 0., "temperature": 32.}}, None)
-        await asyncio.sleep(0.6)
+        await parts.pause(0.6)
         for layer in (1, 2):
             await c._on_status_update({"print_stats": {"info": {
                 "current_layer": layer, "total_layer": 50}}}, None)
-        await asyncio.sleep(0.3)
+        await parts.pause(0.3)
         got = (c._ch["phase"], sent(log))
         await close(c)
         return got
     phase, got = await run(0.1)
     check("before the wait was said: nothing is said",
           phase == "done" and got == [], (phase, got))
-    phase, got = await run(0.5)
+    phase, got = await run(1.2)
     check("after it was said: the wait ends, said once",
           phase == "done"
           and [t for t, _b in got]
@@ -167,10 +169,12 @@ async def test_target_off():
 
 
 async def run():
-    pn.CHAMBER_WAIT_MIN = 0.3
-    pn.CHAMBER_STALL_TIME = 1.0
-    pn.CHAMBER_MOVING = 0.15
-    pn.CHAMBER_STILL = 0.3
+    # (far enough apart for a busy computer: seen to be printing after .3 s,
+    # a wait told after .8)
+    pn.CHAMBER_WAIT_MIN = 0.8
+    pn.CHAMBER_STALL_TIME = 2.4
+    pn.CHAMBER_MOVING = 0.3
+    pn.CHAMBER_STILL = 0.5
     for t in (test_no_layers, test_target_off):
         await t()
 

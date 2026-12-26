@@ -8,7 +8,7 @@ third button unless another is chosen) and Stop reminding in a
 notification's editor, and the pages those buttons open. What they stop: tests/test_mute.py, tests/test_pauses.py and
 tests/test_maintenance.py.
 
-  python3 tests/test_press_page.py [folder for pictures]
+  python3 tests/test_press_page.py [--shots=folder]
 
 Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""
@@ -20,6 +20,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "src")]
+from pages import settle  # noqa: E402
 import test_import_page as I  # noqa: E402
 from pushraker import mute as mm  # noqa: E402
 
@@ -51,14 +52,14 @@ def chips(pg):
 
 def edit(pg, key):
     pg.evaluate("k => document.querySelector(`[data-tpl=${k}]`).click()", key)
-    pg.wait_for_timeout(1200)
+    settle(pg, 1200)
 
 
 def close(pg):
     pg.evaluate("() => { const b = [...document.querySelectorAll('button')]"
                 ".find(x => x.offsetParent && x.textContent.trim() === "
                 "'Close'); if (b) b.click(); }")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
 
 
 def test_editor(url, p):
@@ -81,23 +82,23 @@ def test_editor(url, p):
             if Q.SHOTS:
                 pg.locator("#nb-sel").evaluate(
                     "n => n.scrollIntoView({block: 'center'})")
-                pg.wait_for_timeout(300)
+                settle(pg, 300)
                 I.shot(pg, f"show-editor-mute-{width}")
             pg.select_option("#pr-remind", "10")
-            pg.wait_for_timeout(200)
+            settle(pg, 200)
             check("...repeated: Stop reminding", chips(pg)[2] == [
                 "Stop reminding", AT + "stop_reminding"], chips(pg))
             pg.locator("#nb-sel select").nth(0).select_option("stop")
-            pg.wait_for_timeout(200)
+            settle(pg, 200)
             got = [x[0] for x in chips(pg)]
             check("...chosen for another button: not twice", got[0]
                   == "Stop reminding" and got[2] != "Stop reminding", got)
             pg.locator("#nb-sel select").nth(0).select_option("")
-            pg.wait_for_timeout(200)
+            settle(pg, 200)
             if Q.SHOTS:
                 pg.locator("#nb-sel").evaluate(
                     "n => n.scrollIntoView({block: 'center'})")
-                pg.wait_for_timeout(300)
+                settle(pg, 300)
                 I.shot(pg, f"show-editor-stop-{width}")
             check("no errors on the page", not pg.errors, pg.errors)
             pg.close()
@@ -135,19 +136,19 @@ def test_pages(url, p):
             if Q.SHOTS:
                 I.shot(pg, f"show-{kind}-page")
             btn.click()
-            pg.wait_for_timeout(200)
+            settle(pg, 200)
             check("...pressed", asked == [{"key": KEY, kind: True}]
                   and btn.text_content() == undo
                   and state.text_content() == after, asked)
             if Q.SHOTS:
                 I.shot(pg, f"show-{kind}-page-pressed")
             btn.click()
-            pg.wait_for_timeout(200)
+            settle(pg, 200)
             check("...undone at the same place", asked[-1] == {
                 "key": KEY, kind: False} and btn.text_content() == before,
                   asked)
             btn.click()
-            pg.wait_for_timeout(200)
+            settle(pg, 200)
             check("...over meanwhile: said, and no button",
                   not btn.count() and state.is_visible(),
                   state.text_content())

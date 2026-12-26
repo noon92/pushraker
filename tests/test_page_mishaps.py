@@ -19,6 +19,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
 import test_page_saves as S  # noqa: E402
 import test_quiet_page as Q  # noqa: E402
 import test_settings_page as P  # noqa: E402
@@ -36,19 +37,19 @@ UNSAVED = "() => document.getElementById('pr-unsaved').style.display !== 'none'"
 
 def go(pg, pid, wait=1300):
     pg.click(f"[data-printer-dot='{pid}']")
-    pg.wait_for_timeout(wait)
+    settle(pg, wait)
 
 
 def discard(pg):
     pg.click("#pr-close")
     pg.wait_for_selector("#pr-discard-yes:enabled", timeout=9000)
     pg.click("#pr-discard-yes")
-    pg.wait_for_timeout(600)
+    settle(pg, 600)
 
 
 def fresh(pg, url, pid="alpha"):
     pg.goto(url + f"p/{pid}/")
-    pg.wait_for_timeout(2300)
+    settle(pg, 2300)
 
 
 def says(route, body, status=200):
@@ -75,7 +76,7 @@ def test_typed_stays(b, url, errors):
     pg.select_option("#nt-layers", "3")
     pg.fill("#nt-report-interval", "45")
     pg.evaluate("window.PushrakerPage.rowsNow()")
-    pg.wait_for_timeout(800)
+    settle(pg, 800)
     got = pg.evaluate(now), pg.evaluate(UNSAVED), pg.evaluate(
         """() => document.getElementById('nt-driver-hot').closest('tr')
         .classList.contains('nt-chg')""")
@@ -84,19 +85,19 @@ def test_typed_stays(b, url, errors):
     tab(pg, "stock")
     pg.fill("#nt-driver-hot", "")
     pg.evaluate("window.PushrakerPage.rowsNow()")
-    pg.wait_for_timeout(800)
+    settle(pg, 800)
     got = pg.input_value("#nt-driver-hot"), "nt-live-bad" in (
         pg.get_attribute("#nt-driver-hot", "class"))
     check("...an emptied one: still empty, and outlined", got == ("", True),
           got)
     pg.fill("#nt-driver-hot", "90")
     tab(pg, "plugins")
-    pg.wait_for_timeout(600)
+    settle(pg, 600)
     pg.locator(".px-row", has_text="Obico").first.locator(
         "button", has_text="Settings").click()
     pg.click(".px-en .dn-sw")
     pg.click("#pr-danger-yes")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     pg.route(lambda u: u.split("?")[0].endswith("/server/pushraker/config"),
              lambda r: says(r, {"error": {"message": "No space left"}}, 503)
              if r.request.method == "POST" else r.continue_())
@@ -135,11 +136,11 @@ def test_reset_running(b, url, errors):
     pg.locator("#rs-what [data-c=custom]").check()
     pg.wait_for_selector("#rs-yes:enabled", timeout=9000)
     pg.click("#rs-yes")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     pg.evaluate("document.querySelector('#rs-what [data-c=stock]').click()")
     pg.evaluate("document.getElementById('rs-no').click()")
     pg.keyboard.press("Escape")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     got = (pg.is_visible("#rs-modal"), pg.is_disabled("#rs-yes"),
            pg.is_disabled("#rs-no"), pg.inner_text("#rs-yes"))
     check("it says so; Cancel, a tick and Escape do nothing",
@@ -183,7 +184,7 @@ def test_lost_upload_answer(b, url, errors):
             break
     check("the box stays", seen["asked"] > 3 and pg.is_visible("#ds-modal"),
           seen)
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     check("...and shows the identifier",
           pg.is_visible("#ds-code") and pg.inner_text("#ds-code") == "ABC-123")
     pg.close()
@@ -211,11 +212,11 @@ def test_editor_slow(b, url, errors):
     pg = page(b, url, errors)
     pg.evaluate(SLOW, [["/pushraker/codemirror"], 60000])
     pg.evaluate(edit)
-    pg.wait_for_timeout(700)
+    settle(pg, 700)
     check("loading: its placeholder", pg.locator(
         "#pr-data.open.pr-ed-loading").count() == 1)
     pg.keyboard.press("Escape")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     got = pg.is_visible("#pr-data"), pg.evaluate(
         "document.body.classList.contains('pr-locked')")
     check("Escape closes it", got == (False, False), got)
@@ -224,7 +225,7 @@ def test_editor_slow(b, url, errors):
     got = pg.input_value("#pr-t-title")
     check("opened again, no answer ever: usable within seconds",
           bool(got) and pg.is_visible("#pr-data-cancel"), got)
-    pg.wait_for_timeout(8500)       # (the first opening's wait is over)
+    settle(pg, 8500)       # (the first opening's wait is over)
     check("...and it stays open", pg.is_visible("#pr-data-cancel"))
     pg.close()
 
@@ -237,7 +238,7 @@ def test_custom_editor(b, url, errors):
     tab(pg, "custom")
     pg.focus("#nt-example")
     press(pg, "ArrowDown", 2)
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     got = pg.is_visible("#pr-data"), pg.input_value("#nt-example")
     check("Load example, the arrow keys: nothing opens, one is shown",
           not got[0] and got[1], got)
@@ -253,7 +254,7 @@ def test_custom_editor(b, url, errors):
                 ".setSelectionRange(0, 0)")
     pg.evaluate("""() => document.querySelector(
         '#pr-pick [data-expr]:not([data-ph])').click()""")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     got = pg.input_value("#pr-data-text")
     check("a value put before a text that starts with a tag: in braces",
           got.startswith("{{ ") and "}}{% if job.file %}" in got, got)
@@ -265,7 +266,7 @@ def test_custom_editor(b, url, errors):
     pg.click("#nt-add-custom")
     pg.wait_for_selector(ready, timeout=20000)
     pg.fill("#pr-cname", "again")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     got = pg.inner_text("#pr-cname-wrap + .nt-live-msg")
     check("a deleted one's name: said that it is free after saving",
           "until you save" in got, got)
@@ -278,20 +279,20 @@ def test_mouse_and_keys(b, url, errors):
     print("A plugin's Settings, by mouse and by keyboard")
     pg = page(b, url, errors)
     tab(pg, "plugins")
-    pg.wait_for_timeout(700)
+    settle(pg, 700)
 
     def settings():
         pg.locator(".px-row", has_text="Obico").first.locator(
             "button", has_text="Settings").click()
         pg.wait_for_selector("#pr-danger.open")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
     settings()
     box = pg.locator("#pr-danger-title").bounding_box()
     pg.mouse.move(box["x"] + 20, box["y"] + 8)
     pg.mouse.down()
     pg.mouse.move(8, box["y"] + 8, steps=6)
     pg.mouse.up()
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     check("pressed inside, let go outside: still open",
           pg.is_visible("#pr-danger"))
     if not pg.is_visible("#pr-danger"):
@@ -336,7 +337,7 @@ def test_mouse_and_keys(b, url, errors):
     check("...one chosen: Settings is back, and it waits for Save & Apply",
           pg.is_visible("#pr-danger") and pg.is_visible("#pr-unsaved"))
     pg.mouse.click(8, 8)
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     check("a click outside closes it, as before",
           not pg.is_visible("#pr-danger"))
     pg.close()
@@ -356,10 +357,10 @@ def test_dnd_discard(pg, url):
     go(pg, "beta")
     tab(pg, "dnd")
     pg.click("#dn-add")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     pg.fill(".dn-name", "Guests")
     pg.click(".dn-rule .dn-sw")
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
     go(pg, "alpha")
     tab(pg, "general")
     pg.fill("#nt-name", "Alpha 2")
@@ -371,7 +372,7 @@ def test_dnd_discard(pg, url):
     check("still listed", got == 1 and "Guests" in pg.inner_text(
         "#dn-rules"), got)
     pg.click("#dn-add")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     pg.locator(".dn-name:visible").first.fill("Night")
     save(pg)
     got = pg.evaluate(stored)
@@ -396,7 +397,7 @@ def test_fill_in(pg, url):
     pg.evaluate(SLOW, [["/p/alpha/machine/system_info"], 2500])
     pg.click("#rh-fill")
     go(pg, "beta")       # (its General: the tab that is open stays)
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     check("Alpha's addresses don't open on Beta",
           not pg.is_visible("#rh-fill-menu"))
     if pg.is_visible("#rh-fill-menu"):
@@ -422,7 +423,7 @@ def test_late_answer(pg, url):
     pg.evaluate(SLOW, [["/p/alpha/machine/system_info"], 2000])
     pg.click("#rh-fill")
     go(pg, "beta")
-    pg.wait_for_timeout(2000)
+    settle(pg, 2000)
     was = pg.evaluate(CONFIG, "/p/alpha")["name"]
     pg.fill("#nt-name", "Beta 2")
     text = save(pg)
@@ -447,7 +448,7 @@ def test_first_answer_lost(pg, url):
     check("nothing unsaved", lost and not pg.evaluate(UNSAVED))
     pg.fill("#nt-name", "Alpha 3")
     pg.click("#pr-save")
-    pg.wait_for_timeout(800)
+    settle(pg, 800)
     ran = pg.is_visible("#pr-run")
     if ran:
         S.close_run(pg)
@@ -480,7 +481,7 @@ def test_add_next(pg, url):
         for k, v in more.items():
             pg.fill("#hm-" + k, v)
         pg.click("#hm-add")
-        pg.wait_for_timeout(900)
+        settle(pg, 900)
         return pg.evaluate(form), pg.inner_text("#hm-addout")
     first = pg.evaluate("""() => [...document.getElementById('hm-harness')
         .options].find(o => o.dataset.conn === 'moonraker'
@@ -554,7 +555,7 @@ def test_macros_of(pg, url):
     old = True
     fresh(pg, url)
     tab(pg, "general")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     text = pg.inner_text("#mx-status")
     go(pg, "beta")
     got = pg.inner_text("#mx-status"), pg.is_visible("#mx-btn")
@@ -568,11 +569,11 @@ def test_macros_of(pg, url):
     go(pg, "beta", 300)
     pg.click("#mx-btn")
     pg.wait_for_selector("#pr-danger-yes:enabled", timeout=9000)
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     here = pg.evaluate("window.PUSHRAKER_PRINTER")
     calls.clear()
     pg.click("#pr-danger-yes")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     check("Beta answers with Alpha's Remove open: Alpha's page stays",
           here == "alpha", here)
     go(pg, "beta", 4500)
@@ -599,7 +600,7 @@ def test_menu_keys(pg, url):
     check("Tab goes into the menu", "mn-i" in got, got)
     for w in (1280, 360):
         pg.set_viewport_size({"width": w, "height": 740})
-        pg.wait_for_timeout(200)
+        settle(pg, 200)
         shot(pg, f"menu-{w}")
         got = pg.evaluate("""() => { const r = document.querySelector(
             '.st-menu').getBoundingClientRect();

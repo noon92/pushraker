@@ -67,14 +67,7 @@ jobs:
       - run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80
       # All of them, also after one that fails: the last lines name those
       - name: Tests
-        run: |
-          failed=""
-          for t in tests/test_*.py; do
-            echo "::group::$t"
-            timeout 1800 python "$t" || failed="$failed $t"
-            echo "::endgroup::"
-          done
-          if [ -n "$failed" ]; then echo "::error::Failed:$failed"; exit 1; fi
+        run: python tests/run.py --fail-log
       - name: Bespok3d package
         run: sh install/bespok3d/tests/run.sh
       # The official harnesses' and plugins' checksums match their files

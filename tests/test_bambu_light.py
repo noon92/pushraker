@@ -22,6 +22,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 from pushraker import component as pn  # noqa: E402
 from pushraker import extensions, lights, printers  # noqa: E402
@@ -160,7 +161,7 @@ class World:
         await self.until(lambda: self.comp.printer.key == self.key
                          and self.comp._ready_once)
         self.set(on)
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         return self
 
     def set(self, on):
@@ -192,7 +193,7 @@ async def test_plain():
           and not (await w.comp._env()).mmu
           and pn.cfgmod.defaults("A1")["picture_light"] is False)
     path, _t = await w.picture()
-    await asyncio.sleep(.4)
+    await parts.pause(.4)
     check("at No: a picture, and no command for the light", path
           and not p.sent and not any("system" in b for b in p.all), p.all)
     w.set(True)
@@ -202,7 +203,7 @@ async def test_plain():
           and p.sent == [("chamber_light", "on")], (w.seen, p.sent))
     check("...asked for a picture from after the light went on",
           "after" in w.seen[-1][1], w.seen[-1])
-    await asyncio.sleep(.6)
+    await parts.pause(.6)
     check("...then off, once each", p.sent == [
         ("chamber_light", "on"), ("chamber_light", "off")]
         and not is_on(p), p.sent)
@@ -216,12 +217,12 @@ async def test_plain():
     p.report()
     p.sent.clear()
     await w.picture()
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     check("on already: left as it is, nothing sent", not p.sent and is_on(p))
     p.now["chamber_light"] = "flashing"
     p.report()
     await w.picture()
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     check("flashing: left alone too", not p.sent, p.sent)
     p.now["chamber_light"] = "off"
     p.report()
@@ -253,7 +254,7 @@ async def test_troubles():
     w = await World().start(p)
     p.does["chamber_light"] = "refuse"
     path, took = await w.picture()
-    await asyncio.sleep(.4)
+    await parts.pause(.4)
     check("refused: the picture without it, at once", path and took < .15
           and w.seen[-1][0] == {"chamber_light": "off"}
           and len(p.sent) == 1 and w.comp._light._rec is None,
@@ -264,7 +265,7 @@ async def test_troubles():
     await w.picture()
     check("...and asked again for the next", w.seen[-1][0]
           == {"chamber_light": "on"})
-    await asyncio.sleep(.6)
+    await parts.pause(.6)
     p.does["chamber_light"] = "silent"
     p.sent.clear()
     path, took = await w.picture()
@@ -275,13 +276,13 @@ async def test_troubles():
     check("...the next isn't held up again", path and took < .1
           and len(p.sent) == 1, (took, p.sent))
     w.c._light_deaf = w.comp._light_deaf = 0.
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     p.does["chamber_light"] = "late"
     p.sent.clear()
     await w.picture()
     await w.until(lambda: len(p.sent) == 2, 3.)
     p.does.clear()
-    await asyncio.sleep(.8)
+    await parts.pause(.8)
     check("on long after it was asked for: seen, and put back",
           p.sent[0] == ("chamber_light", "on") and not is_on(p), p.sent)
     p.does.clear()
@@ -292,7 +293,7 @@ async def test_troubles():
     w = await World().start(p)
     await w.picture()
     p.does["chamber_light"] = "silent"
-    await asyncio.sleep(.7)
+    await parts.pause(.7)
     check("off not answered: still on", is_on(p))
     p.does.clear()
     check("...tried again until it is off",
@@ -308,15 +309,15 @@ async def test_others():
     async def during(what, quiet=False):
         p.sent.clear()
         async with w.comp._light.on():
-            await asyncio.sleep(.35)
+            await parts.pause(.35)
             what()
-            await asyncio.sleep(.1)
-        await asyncio.sleep(.6)
+            await parts.pause(.1)
+        await parts.pause(.6)
     await during(lambda: p.somebody("on"))
     check("turned on by somebody meanwhile (a command): stays on",
           is_on(p) and p.sent == [("chamber_light", "on")], p.sent)
     p.somebody("off")
-    await asyncio.sleep(.1)
+    await parts.pause(.1)
     await during(lambda: p.somebody("off"))
     check("turned off by somebody: nothing more sent", not is_on(p)
           and p.sent == [("chamber_light", "on")], p.sent)
@@ -335,21 +336,21 @@ async def test_others():
         check("a status from before the command: not believed", lit
               and w.c._light_colors(["chamber_light"]) == [cm.LIT])
         p.report()
-    await asyncio.sleep(.6)
+    await parts.pause(.6)
     check("...put back all the same", not is_on(p) and len(p.sent) == 2,
           p.sent)
     async with w.comp._light.on():
         p.now["chamber_light"] = "off"
         p.report()
-        await asyncio.sleep(.75)
+        await parts.pause(.75)
         check("...but it is when no other came", w.c._light_colors(["chamber_light"])
               == [cm.DARK])
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     # A printer that doesn't say so by itself
     p.reports = False
     p.sent.clear()
     await w.picture()
-    await asyncio.sleep(.8)
+    await parts.pause(.8)
     check("no report after the answers: by the answers", p.sent == [
         ("chamber_light", "on"), ("chamber_light", "off")], p.sent)
     await w.close()
@@ -361,26 +362,26 @@ async def test_two():
     w = await World(H2D, "bambu_h2").start(p)
     await w.picture()
     check("both on", is_on(p) and is_on(p, "chamber_light2"), p.now)
-    await asyncio.sleep(.7)
+    await parts.pause(.7)
     check("both off, the others untouched", p.now == {
         "chamber_light": "off", "chamber_light2": "off",
         "work_light": "on"} and len(p.sent) == 4, p.sent)
     p.somebody("on", "chamber_light2")
-    await asyncio.sleep(.1)
+    await parts.pause(.1)
     p.sent.clear()
     await w.picture()
-    await asyncio.sleep(.7)
+    await parts.pause(.7)
     check("one on already: stays on, only the other switched", p.sent == [
         ("chamber_light", "on"), ("chamber_light", "off")]
         and is_on(p, "chamber_light2"), (p.sent, p.now))
     p.somebody("off", "chamber_light2")
-    await asyncio.sleep(.1)
+    await parts.pause(.1)
     p.does["chamber_light2"] = "refuse"
     p.sent.clear()
     for _ in range(2):
         await w.picture()
         seen = w.seen[-1][0]["chamber_light"]
-        await asyncio.sleep(.7)
+        await parts.pause(.7)
         check("one refused: the other goes on and off", seen == "on"
               and not is_on(p), (p.sent, p.now))
     check("...the refused one asked once", [
@@ -393,10 +394,10 @@ async def test_two():
     p.does["chamber_light2"] = "late"
     await w.picture()
     p.does.clear()
-    await asyncio.sleep(1.)
+    await parts.pause(1.)
     async with w.comp._light.on():
-        await asyncio.sleep(.2)
-    await asyncio.sleep(.7)
+        await parts.pause(.2)
+    await parts.pause(.7)
     check("one on only after its time: off with the other", not is_on(p)
           and not is_on(p, "chamber_light2"), (p.sent, p.now))
     await w.close()
@@ -429,7 +430,7 @@ async def test_print_end():
 
     async def feed(**kw):
         w.c._report({"print": dict(kw, command="push_status", msg=1)})
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
     job = dict(print_type="local", print_error=0, gcode_file="a.gcode",
                subtask_name="a", total_layer_num=75)
     await feed(gcode_state="PREPARE", mc_percent=0, layer_num=0,
@@ -444,13 +445,13 @@ async def test_print_end():
         await feed(mc_percent=99, layer_num=75, mc_remaining_time=2)
         check("the last layer, 2 minutes left: off", not p.sent, p.sent)
         await feed(mc_percent=99, mc_remaining_time=0)
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         check("less than a minute: on ahead", is_on(p), p.sent)
         w.seen.clear()
         await feed(stg_cur=199)
         await w.until(lambda: "complete" in w.sends, 3.)
         await feed(gcode_state="FINISH", mc_percent=100, stg_cur=255)
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         check("over: told, and off again", "complete" in w.sends
               and not is_on(p) and len(p.sent) == 2, (w.sends, p.sent))
     finally:

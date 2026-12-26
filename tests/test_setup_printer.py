@@ -21,6 +21,7 @@ import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_review_core as rc  # noqa: E402
 sys.path.insert(0, os.path.join(HERE, "..", "install"))
 import install as inst  # noqa: E402
@@ -195,7 +196,7 @@ async def test_taken_back():
             selfupdate.load_auto(data)
             selfupdate.auto = False
             loop = asyncio.ensure_future(c._update_loop())
-            await asyncio.sleep(.3)
+            await parts.pause(.3)
             loop.cancel()
         return [e["body"] for e in log]
     script = b"print('\xe2\x9a\xa0\xef\xb8\x8f  Pushraker 0.5.1 didn\\'t "\
@@ -251,7 +252,7 @@ async def test_taken_back():
         with patched(hostmod, TAKEN_BACK_AFTER=0.):
             loop = asyncio.ensure_future(
                 hostmod.Host._update_loop(me))
-            await asyncio.sleep(.1)
+            await parts.pause(.1)
             loop.cancel()
         check("standalone: one printer says it", said == ["b"], said)
     finally:
@@ -347,7 +348,7 @@ async def macros_replaced(**how):
                 await asyncio.sleep(.05)
         kept = await c._macros_noted("kept")
     c._closed = True
-    await asyncio.sleep(.1)
+    await parts.pause(.1)
     return k, err, kept
 
 

@@ -20,6 +20,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 os.environ["PUSHRAKER_PARITY"] = "1"
 import test_pushraker as tp  # noqa: E402
 from pushraker import maintenance as mt  # noqa: E402
@@ -946,7 +947,7 @@ async def run_gap_tests(c, log, gap):
         check(f"due during a print, or just after it ({how}): waits",
               got == [0, 0, 0] and 590 < await c._maint_wait_left() <= 600,
               got)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     ended(599)
     check("...9 minutes and 59 seconds after it, too, and looks again then",
           await look() == 0 and c._maint_in <= 1., c._maint_in)
@@ -1415,7 +1416,7 @@ async def run_printers_tests():
         if len(comps(h)) == 2 and None not in comps(h) and all(
                 c._maint.on for c in comps(h).values()):
             break
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
     check("Pushraker started again: the lists and the counts are there",
           {n: c._maint_view()["grease01"]["count"]
            for n, c in comps(h).items()} == {"Alpha": 0, "Beta": 9})

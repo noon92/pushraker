@@ -25,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIST = "list" in sys.argv[1:]
 sys.argv = sys.argv[:1]
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as T  # noqa: E402  (sets up the stand-in Moonraker)
 
 pn, st = T.pn, T.pn.cfgmod
@@ -91,7 +92,7 @@ async def component(printing=False, **more):
     c = pn.PushNotifications(T.Config(server, dict(name="U1")))
     T.STATE["print_stats"] = T.ps("printing" if printing else "standby")
     await server.handlers["server:klippy_ready"]()
-    await asyncio.sleep(.2)
+    await parts.pause(.2)
     # (one a second at most to ntfy: not what is tested)
     data = dict({
         "enabled": True, "name": "U1", "timezone": "UTC",
@@ -394,7 +395,7 @@ async def test_isolation():
         "repeat": "job", "limit": 5}])
     await server.handlers["job_state:state_changed"](
         T.JobEvent.STARTED, {}, dict(T.STATE["print_stats"]))
-    await asyncio.sleep(1.)
+    await parts.pause(1.)
     del Ntfy.got[:]
     given = {"job.layer": "5000", "job.file": "other", "job.state": "error",
              "event.time": "2027-01-02T03:00",
@@ -435,7 +436,7 @@ async def test_isolation():
     # The limit of "at most one every" isn't used up by the test
     await c._send("custom_mine", "x", "", event={"name": "mine",
                                                  "trigger": "gcode"})
-    await asyncio.sleep(2.5)
+    await parts.pause(2.5)
     check("...and is sent, its limit unused", len(Ntfy.got) == 1
           and message(Ntfy.got[0])[0] == "Mine", Ntfy.got)
 
@@ -539,7 +540,7 @@ async def test_too_soon():
     async def look(temp):
         bed["temperature"], n = temp, len(Ntfy.got)
         await c._custom_check()
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         return [message(m)[0] for m in Ntfy.got[n:]]
 
     async def save(name, when, **more):
@@ -552,13 +553,13 @@ async def test_too_soon():
         check("true: sent", not await look(50) and await look(70) == ["A"])
         check("true again within the minute: not yet",
               not await look(50) and not await look(70))
-        await asyncio.sleep(1.5)
+        await parts.pause(1.5)
         got = [await look(70) for _ in range(3)]
         check("...still true after it: sent then, once",
               got == [["A"], [], []], got)
         await look(50), await look(70)
         check("...over before then: not sent", not await look(50))
-        await asyncio.sleep(1.5)
+        await parts.pause(1.5)
         check("...nor later", not await look(50))
         await save("B", hot + "60", repeat="minutes", repeat_minutes=60)
         await look(50)
@@ -570,7 +571,7 @@ async def test_too_soon():
         check("...still true after it: sent, once", got == [["B"], []], got)
         await save("C", hot + "60", repeat="job")
         await look(50), await look(70), await look(50)
-        await asyncio.sleep(1.5)
+        await parts.pause(1.5)
         got = [await look(70), await look(70)]
         check("once per print job stays once", got == [[], []], got)
         # (4: edited to a condition that is true already)
@@ -581,7 +582,7 @@ async def test_too_soon():
         check("another condition written in its place, true already: isn't "
               "news", got == [[], []], got)
         await look(10)
-        await asyncio.sleep(1.5)
+        await parts.pause(1.5)
         check("...the next time it turns true is", await look(70) == ["D"])
     finally:
         pn.CUSTOM_GAP = gap
@@ -664,7 +665,7 @@ async def test_kept():
         s, st.PLUGIN_ROWS[row]))
     del Ntfy.got[:]
     await c._send("started", "x", "", filename="Real.gcode")
-    await asyncio.sleep(2.5)
+    await parts.pause(2.5)
     check("a real one never reads them", len(Ntfy.got) == 1 and "Only this"
           not in str(message(Ntfy.got[0])), Ntfy.got)
 

@@ -26,6 +26,7 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 sys.path.insert(0, os.path.join(ROOT, "src"))
 import fake_elegoo as fe  # noqa: E402
 
@@ -61,7 +62,7 @@ def events():
 async def told(*want, wait=10.):
     """Exactly these, in this order, and nothing after them."""
     await wait_for(lambda: len(TOLD) >= len(want), wait if want else 0)
-    await asyncio.sleep(1.2)
+    await parts.pause(1.2)
     return events() == list(want)
 
 
@@ -118,6 +119,8 @@ class World:
         self.m["sdcp"].FIND_PORT = 9 if self.cc2 else \
             self.fake.udp_port or 9
         from pushraker.standalone import scan
+        # (not another printer's stand-in on this computer: nothing is at 9)
+        scan.MOONRAKER_PORTS = scan.OCTOPRINT_PORTS = (9,)
         scan.ELEGOO_PORT = 9 if self.cc2 else self.fake.port
         scan.ELEGOO_ASK = tuple((self.m[n].FIND_PORT, self.m[n].FIND)
                                 for n in ("sdcp", "cc2"))
@@ -149,7 +152,7 @@ class World:
         self.p = next(iter(self.host.printers.values()))
         self.c = self.p.component
         await wait_for(lambda: self.c._ready_once or self.fake_off(), 20)
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
 
     def fake_off(self):
         return getattr(self.fake, "off", False)
@@ -165,7 +168,7 @@ class World:
             j = await (await self.client.get("/api/jobs/" + d["job"])).json()
             if j.get("done"):
                 return j
-            await asyncio.sleep(.1)
+            await parts.pause(.1)
         return {}
 
     async def set_up(self):
@@ -216,7 +219,7 @@ class World:
             await self.fake.drop()
             await wait_for(lambda: not cl.connected.is_set(), 10)
         await wait_for(cl.connected.is_set, 20)
-        await asyncio.sleep(.6)
+        await parts.pause(.6)
 
     async def close(self):
         if self.client is not None:
@@ -361,14 +364,14 @@ async def test_cc_whole(w):
     check("started, with the picture of the model", await told("started")
           and "benchy" in TOLD[0][2] and TOLD[0][3], TOLD)
     await f.printing(25)
-    await asyncio.sleep(.8)
+    await parts.pause(.8)
     ps = c._status["print_stats"]
     check("layer, progress, the printer's time left",
           ps["info"] == {"total_layer": 50, "current_layer": 25}
           and abs(c.printer._left - 1800) < 2, (ps, c.printer._left))
     del TOLD[:]
     await f.printing(49)
-    await asyncio.sleep(.8)
+    await parts.pause(.8)
     await f.complete()
     check("complete, once, with a camera picture",
           await told("complete") and TOLD[0][3], TOLD)
@@ -378,7 +381,7 @@ async def test_cc_whole(w):
     await f.push(0, {"Status": 0}, TempOfHotbed=30.)
     check("bed cooled", await told("bed_cooled"), TOLD)
     del TOLD[:]
-    await asyncio.sleep(1.2)
+    await parts.pause(1.2)
     await f.begin("/local/benchy.gcode")
     await f.printing(1)
     check("the same file again is another print, not told as past its "
@@ -403,12 +406,12 @@ async def test_cc_1_4_46(w):
     await f.printing(1)
     check("started", await told("started"), TOLD)
     await f.printing(30)
-    await asyncio.sleep(1.)
+    await parts.pause(1.)
     del TOLD[:]
     await f.complete()
     check("complete, by the printer's record of the print",
           await told("complete"), TOLD)
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     del TOLD[:]
     await f.begin("two.gcode")
     await f.printing(3)
@@ -416,7 +419,7 @@ async def test_cc_1_4_46(w):
     del TOLD[:]
     await f._over(0, 3)
     check("cancelled, by its record", await told("cancelled"), TOLD)
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     del TOLD[:]
     await f.begin("three.gcode")
     await f.printing(3)
@@ -465,7 +468,7 @@ async def test_cc_pauses(w):
     check("...and that it failed, when it is over", await told("error"),
           TOLD)
     del TOLD[:]
-    await asyncio.sleep(1.2)
+    await parts.pause(1.2)
     await f.begin("two.gcode")
     await f.printing(2)
     await told("started")
@@ -519,11 +522,11 @@ async def test_cc_away(w):
           "told", ok and sorted(events()) == ["cancelled", "started"]
           and "two" in dict((t[0], t[2]) for t in TOLD)["cancelled"], TOLD)
     await f.printing(9)
-    await asyncio.sleep(.8)
+    await parts.pause(.8)
     del TOLD[:]
     task = f.info["TaskId"]
     await f.power_cut()
-    await asyncio.sleep(1.)
+    await parts.pause(1.)
     f.off = False
     await wait_for(w.p.client.connected.is_set, 20)
     check("power cut: how the print ended isn't known, so nothing is said "
@@ -533,7 +536,7 @@ async def test_cc_away(w):
                      "CurrentLayer": 10, "TotalLayer": 50,
                      "CurrentTicks": 720, "TotalTicks": 3600,
                      "Progress": 20})
-    await asyncio.sleep(1.5)
+    await parts.pause(1.5)
     check("resumed after it, the same print goes on",
           w.p.client.job is not None and w.p.client.job.task == task
           and not {"complete", "cancelled", "error"} & set(events()), TOLD)
@@ -617,7 +620,7 @@ async def test_cc_connection(w):
     await f.drop()
     ok = await wait_for(lambda: cl.last_error and
                         not cl.connected.is_set(), 10)
-    await asyncio.sleep(1.5)
+    await parts.pause(1.5)
     check("another printer at its address: refused, and said",
           ok and not cl.connected.is_set() and w.p.other(),
           cl.last_error)
@@ -657,7 +660,7 @@ async def test_cc2_whole(w):
     page = await (await w.client.get(f"/p/{w.p.id}/")).text()
     r = await (await w.client.get("/api/printers")).text()
     check("the access code isn't on a page", f.code not in page + r)
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     units = c.printer.mmu_units(c._status)
     check("the Canvas: four slots, the one in use, an empty one",
           len(units) == 1 and units[0]["type"] == "canvas"
@@ -669,7 +672,7 @@ async def test_cc2_whole(w):
     check("started, with the picture of the model",
           await told("started") and TOLD[0][3], TOLD)
     await f.printing(20)
-    await asyncio.sleep(1.)
+    await parts.pause(1.)
     ps = c._status["print_stats"]
     check("the number of layers from the file's details; time left",
           ps["info"] == {"total_layer": 50, "current_layer": 20}
@@ -678,7 +681,7 @@ async def test_cc2_whole(w):
     await f.complete()
     check("complete, once, though its name goes in the same message",
           await told("complete") and "benchy" in TOLD[0][2], TOLD)
-    await asyncio.sleep(1.)
+    await parts.pause(1.)
     del TOLD[:]
     await f.begin("two.gcode")
     await f.printing(4)
@@ -687,7 +690,7 @@ async def test_cc2_whole(w):
     await f.complete(said=False)
     check("a complete that wasn't said: told by the printer's list",
           await told("complete"), TOLD)
-    await asyncio.sleep(1.)
+    await parts.pause(1.)
     del TOLD[:]
     await f.begin("three.gcode")
     await f.printing(4)
@@ -758,7 +761,7 @@ async def test_cc2_away(w):
     await f.begin()
     await f.printing(10)
     await wait_for(lambda: "started" in events())
-    await asyncio.sleep(1.)
+    await parts.pause(1.)
     await w.restart(nothing)
     check("restarted in a print, with an error there from before: nothing "
           "told", await told(), TOLD)
@@ -780,7 +783,7 @@ async def test_cc2_away(w):
     await told("started")
     del TOLD[:]
     await f.power_cut()
-    await asyncio.sleep(1.)
+    await parts.pause(1.)
     await f.broker.start()
     await wait_for(w.p.client.connected.is_set, 20)
     check("a power cut: how it ended isn't known, nothing told",
@@ -806,9 +809,9 @@ async def test_cc2_away(w):
           cl.last_error)
     f.lan, f.broker.password = 1, f.code
     f.serial = "F01OTHER0000001"
-    await asyncio.sleep(1.5)
+    await parts.pause(1.5)
     n = len(f.broker.logins)
-    await asyncio.sleep(3.)
+    await parts.pause(3.)
     check("another printer at its address: the access code never goes "
           "there", len(f.broker.logins) <= n + 1
           and not cl.connected.is_set() and w.p.other(),
@@ -851,7 +854,7 @@ async def test_cc_board(w):
     await f.drop()
     ok = await wait_for(lambda: "serial number" in cl.last_error, 10)
     n = len(f.asked)
-    await asyncio.sleep(2.)
+    await parts.pause(2.)
     check("...not known at all: said in words, and only what it is was asked",
           ok and set(f.asked[n:]) == {1} and not cl.connected.is_set()
           and not f.crashed, (cl.last_error, f.asked[n:]))
@@ -874,15 +877,15 @@ async def test_cc_board(w):
         n = f.asked.count(321)
         for _ in range(3):
             await f.pause()
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             await f.resume()
-            await asyncio.sleep(.5)
+            await parts.pause(.5)
         check("Cmd 321 not answered: not asked again on this connection",
               f.asked.count(321) == n + 1, f.asked.count(321) - n)
         f.no_records = False
         await w.drop()
         await f.pause(45)
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         check("...on the next one it is", f.asked.count(321) > n + 1)
     finally:
         w.m["sdcp"].ASK_TIMEOUT = 6.
@@ -965,16 +968,16 @@ async def test_cc2_forgotten(w):
         t0 = time.monotonic()
         while len(f.broker.logins) == n and time.monotonic() - t0 < 12:
             await f.printing(2)
-            await asyncio.sleep(.2)
+            await parts.pause(.2)
         took = time.monotonic() - t0
         check("noticed though its status keeps coming, and logged in again",
               len(f.broker.logins) > n and took < cc2.QUIET + 2, took)
         check("...by the same name", {x[0] for x in f.broker.logins} == {cid},
               f.broker.logins)
         await wait_for(cl.connected.is_set, 10)
-        await asyncio.sleep(1.5)
+        await parts.pause(1.5)
         f.logged_out.add(cid)
-        await asyncio.sleep(1.4)
+        await parts.pause(1.4)
         await f.complete(said=False)
         check("an end it doesn't say, just then: asked again once "
               "reconnected, and told", await told("complete", wait=15), TOLD)
@@ -1000,7 +1003,7 @@ async def test_cc2_pace(w):
         end = time.monotonic() + 13.
         while time.monotonic() < end:
             await f.printing(3)
-            await asyncio.sleep(.25)
+            await parts.pause(.25)
         at = [t for t, _ in f.sent_to]
         kinds = {k for _, k in f.sent_to}
         close = [c - a for a, c in zip(at, at[2:])]
@@ -1022,7 +1025,7 @@ async def test_cc2_code_kept(w):
     n = len(f.broker.logins)
     await f.drop()
     await wait_for(lambda: not cl.connected.is_set())
-    await asyncio.sleep(5.)
+    await parts.pause(5.)
     check("something at its address that doesn't say which printer it is: "
           "no login", len(f.broker.logins) == n
           and not cl.connected.is_set(), f.broker.logins[n:])
@@ -1228,7 +1231,7 @@ async def test_cc2_details(w):
     await told("started")
     await f.pause(1243)
     await wait_for(lambda: "error" in events())
-    await asyncio.sleep(1.)
+    await parts.pause(1.)
     await w.restart(nothing)
     why = w.c.printer.pause_reason(w.c._status)
     check("why it paused is still known", why and "clogged" in why[0], why)
@@ -1268,7 +1271,7 @@ async def test_adding():
                 r = await (await w.client.post("/api/probe", json={
                     "address": "127.0.0.1"})).json()
                 check("Test: the model, the harness, the way",
-                      r.get("found") and r["kind"] == "elegoo"
+                      r.get("found") and r.get("kind") == "elegoo"
                       and r["model"] == w.p.component.printer.model()
                       and r["harness"] == w.p.component.printer.key
                       and r["way"] == w.p.way(), r)
@@ -1320,13 +1323,13 @@ async def light_test(w, make_state, refuse):
 
     async def later():
         await wait_for(lambda: c._light._rec is None, 4)
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
     await make_state(0)
     await wait_for(lambda: cl._light_now() is False)
     check("the setting is there", c.printer.light() == "elegoo_light"
           and (await c._env()).picture_light, c.printer.light())
     await picture(False)
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     check("at No: no command", f.light_asked == [])
     await picture()
     await later()
@@ -1385,19 +1388,19 @@ async def test_light_first(w):
         c.settings = dict(c.settings, picture_light=True)
         await c._fetch_snapshot(url="printer:camera")
         await wait_for(lambda: c._light._rec is None, 4)
-        await asyncio.sleep(.4)
+        await parts.pause(.4)
         return [bool(x) for x in f.light_asked]
     await f.begin()
     await f.printing(5)
-    await asyncio.sleep(.8)
+    await parts.pause(.8)
     check("in a print: not sent", await picture() == [])
     await f.complete()
     await f.push(0, {"Status": 0})
-    await asyncio.sleep(1.2)
+    await parts.pause(1.2)
     check("nothing prints: sent", await picture() == [True, False])
     await f.begin()
     await f.printing(5)
-    await asyncio.sleep(.8)
+    await parts.pause(.8)
     check("...then in prints too", await picture() == [True, False])
     cl._light_known = None
     check("...also after a restart of Pushraker",
@@ -1422,7 +1425,7 @@ async def test_light_first_time_as_a_print_begins(w):
             f.status["PrintInfo"].update(Status=13, Filename="cube.gcode",
                                          TaskId="t-first")
         await asked(ws, d)
-    await asyncio.sleep(.5)     # (what it heard of the light is old)
+    await parts.pause(.5)     # (what it heard of the light is old)
     f._asked = begins
     try:
         await cl.set_light("", [(0., 0., 0., 1.)])
@@ -1465,7 +1468,7 @@ async def test_light_toggles(w):
 
     async def later():
         await wait_for(lambda: c._light._rec is None, 6)
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
     # (what Pushraker heard last is old: it was on then)
     await c._fetch_snapshot(url="printer:camera")
     await later()
@@ -1495,7 +1498,7 @@ async def test_light_toggles(w):
         if d["Data"]["Cmd"] != 0:
             await asked(ws, d)
     f._asked = deaf
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     try:
         await cl.set_light("", [(0., 0., 0., 0.)])
         said = ""
@@ -1581,7 +1584,7 @@ async def test_cc2_held(w):
     await f.pause(1243)
     await wait_for(cl.connected.is_set, 20)
     await told("paused")
-    await asyncio.sleep(3.)
+    await parts.pause(3.)
     check("a pause by an error from during the drop: told once, with it",
           events() == ["paused"] and "clog" in str(TOLD[0]), TOLD)
     # -- it answers nobody under that name --
@@ -1676,7 +1679,7 @@ async def test_light2_ahead():
             await cl.set_light("", [(0., 0., 0., 1.)])
         except Exception as e:
             how = e
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         check("no turn in time: given up, nothing sent after it",
               isinstance(how, base.RpcError) and cl._mqtt.sent == []
               and time.monotonic() - t < 1.5, (how, cl._mqtt.sent))
@@ -1749,7 +1752,7 @@ def main():
         logging.basicConfig(level=logging.INFO)
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_")]
     for name, fn in tests:
-        if sys.argv[1:] and name not in sys.argv[1:]:
+        if not parts.wanted(name):
             continue
         r = fn()
         if asyncio.iscoroutine(r):

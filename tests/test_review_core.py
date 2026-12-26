@@ -22,6 +22,7 @@ import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 
 pn = tp.pn
@@ -133,7 +134,7 @@ async def at(c, pct, layer, td):
                  print_stats={"print_duration": td, "total_duration": td,
                               "info": {"current_layer": layer,
                                        "total_layer": 100}})
-    await asyncio.sleep(.15)
+    await parts.pause(.15)
 
 
 async def gone(server, state, pct, layer, td, filename="Benchy.gcode",
@@ -165,7 +166,7 @@ async def begin(jobs=None, layer=0, td=5):
     await server.handlers["server:klippy_ready"]()
     await server.handlers["job_state:state_changed"](
         JobEvent.STARTED, {}, tp.STATE["print_stats"])
-    await asyncio.sleep(.2)
+    await parts.pause(.2)
     return server, c, log
 
 
@@ -182,16 +183,16 @@ async def test_paused_while_unreachable():
     check("job.pause is set", c._pause_now is not None, c._pause_now)
     log.clear()
     await gone(server, "paused", 30, 31, 1020)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     check("still paused at the next reconnect: not again", not log,
           titles(log))
     await gone(server, "printing", 31, 32, 1100)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     check("resumed meanwhile: Print resumed, once",
           len(log) == 1 and "resumed" in log[0]["title"], titles(log))
     log.clear()
     await gone(server, "printing", 32, 33, 1110)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     check("printing as before: nothing", not log, titles(log))
 
 
@@ -203,12 +204,12 @@ async def test_passed_while_unreachable():
     log.clear()
     await gone(server, "printing", 70, 60, 3000)
     await at(c, 71, 61, 3010)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     check("nothing for layers and marks long over", not log, titles(log))
     check("time left doesn't start over at the reconnect",
           c._layer1_pd == 0., c._layer1_pd)
     await at(c, 76, 66, 3200)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     check("the next mark is sent", len(log) == 1 and "75" in log[0]["title"],
           titles(log))
 
@@ -218,7 +219,7 @@ async def test_passed_while_unreachable():
     log.clear()
     await gone(server, "printing", 2, 1, 70)
     await at(c, 2, 1, 71)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     check("a drop of seconds: First layer started still sent",
           len(log) == 1, titles(log))
 
@@ -235,7 +236,7 @@ async def test_next_print_while_unreachable():
     await gone(server, "printing", 0, 0, 30, jobs=[
         ("000001", "Benchy.gcode", "completed", 3600, 600),
         ("000002", "Benchy.gcode", "in_progress", 0, 0)])
-    await asyncio.sleep(.4)
+    await parts.pause(.4)
     check("the first print's end is told, with how long ago",
           len(log) == 1 and "complete" in log[0]["title"]
           and "10m ago" in log[0]["body"] and "1h" in log[0]["body"]
@@ -246,12 +247,12 @@ async def test_next_print_while_unreachable():
     log.clear()
     await at(c, 5, 1, 200)
     await at(c, 26, 26, 900)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     got = " ".join(titles(log))
     check("and gets its first layer and progress notifications",
           len(log) == 3 and "25" in got, titles(log))
     await gone(server, "printing", 27, 27, 1000)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     check("a later reconnect in the same print: nothing again",
           len(log) == 3, titles(log))
 
@@ -261,7 +262,7 @@ async def test_next_print_while_unreachable():
     log.clear()
     n = c._job_number
     await gone(server, "printing", 0, 0, 30)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     check("without a job history: a new job, nothing invented about the "
           "old one's end", c._job_number == n + 1 and not log
           and not c._milestones_sent, titles(log))
@@ -288,7 +289,7 @@ async def test_next_print_while_unreachable():
     await gone(server, "complete", 100, 100, 900, filename="Cube.gcode",
                jobs=[("000001", "Benchy.gcode", "completed", 3600, 4000),
                      ("000002", "Cube.gcode", "completed", 900, 60)])
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     got = [(e["title"], e["body"].split("\n")[0]) for e in log]
     check("two prints over: both ends, each once",
           len(got) == 2 and "Benchy" in got[0][1] and "Cube" in got[1][1],
@@ -301,7 +302,7 @@ async def test_next_print_while_unreachable():
     log.clear()
     await gone(server, "standby", 0, 0, 0, filename="", jobs=[
         ("000001", "Benchy.gcode", "klippy_shutdown", 3000, 30)])
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     check("no print there any more, shut down by its history: Error, once",
           len(log) == 1 and "error" in log[0]["title"]
           and "Klipper shut down during the print job." in log[0]["body"]
@@ -314,7 +315,7 @@ async def test_next_print_while_unreachable():
     log.clear()
     n = c._job_number
     await gone(server, "printing", 81, 81, 3050)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     check("the same print: still tracked, nothing sent",
           c._job_number == n and not log, titles(log))
 
@@ -414,10 +415,10 @@ async def timelapse_pause():
     await tp.start_job(server)
     for _ in range(3):
         await pause(server, c, "paused")
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         await pause(server, c, "printing")
-        await asyncio.sleep(.3)
-    await asyncio.sleep(1.2)
+        await parts.pause(.3)
+    await parts.pause(1.2)
     check("neither Print paused nor Print resumed, layer after layer",
           not log, titles(log))
     check("job.pause isn't left set", c._pause_now is None, c._pause_now)
@@ -427,7 +428,7 @@ async def timelapse_pause():
     await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + .3)
     told = titles(log)
     await pause(server, c, "printing")
-    await asyncio.sleep(.4)
+    await parts.pause(.4)
     got = titles(log)
     check("a pause that lasts: Print paused, on time", len(told) == 1
           and "paused" in told[0], told)
@@ -456,7 +457,7 @@ async def timelapse_pause():
     await pause(server, c, "paused")
     await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + .3)
     await pause(server, c, "printing")
-    await asyncio.sleep(.4)
+    await parts.pause(.4)
     check("...a pause that lasted: Print resumed", len(log) == 1,
           titles(log))
 
@@ -473,9 +474,9 @@ async def test_runout_resumed_by_hand():
               "message": "filament runout"}
         c._refill_expected = lambda *a: True
         await pause(server, c, "paused", exception=ex)
-        await asyncio.sleep(.6)
+        await parts.pause(.6)
         await pause(server, c, "printing", exception=ex)
-        await asyncio.sleep(2.5)
+        await parts.pause(2.5)
         got = titles(log)
         check("Print paused, Print resumed, and no Error: paused after it",
               len(got) == 2 and "paused" in got[0] and "resumed" in got[1]
@@ -484,7 +485,7 @@ async def test_runout_resumed_by_hand():
         log.clear()
         ex = dict(ex, index=1)
         await pause(server, c, "paused", exception=ex)
-        await asyncio.sleep(2.6)
+        await parts.pause(2.6)
         got = titles(log)
         check("still paused when the wait is over: the error",
               len(got) == 2 and "Error" in got[1], got)
@@ -499,12 +500,12 @@ async def test_job_pause_after_resume():
     real = c._query
 
     async def slow(objs, *a, **k):
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         return await real(objs, *a, **k)
     c._query = slow
     await pause(server, c, "paused")
     await pause(server, c, "printing")
-    await asyncio.sleep(.8)
+    await parts.pause(.8)
     check("not set again once the print has resumed", c._pause_now is None,
           c._pause_now)
 
@@ -513,7 +514,7 @@ async def test_mark_changed_mid_print():
     print("A progress mark's percentage changed during the print")
     server, c, log = mk(GAP_ROWS)
     await tp.start_job(server)
-    await asyncio.sleep(.2)
+    await parts.pause(.2)
     await at(c, 60, 50, 1000)
     log.clear()
     c.settings = dict(c.settings or {}, progress_values="25,50,55")
@@ -523,7 +524,7 @@ async def test_mark_changed_mid_print():
     c.settings = dict(c.settings, progress_values="25,90,95")
     await at(c, 62, 52, 1020)
     await at(c, 91, 80, 2000)
-    await asyncio.sleep(.2)
+    await parts.pause(.2)
     check("one already sent, raised: sent when the print gets there",
           len(log) == 1 and "90" in log[0]["title"], titles(log))
 
@@ -621,7 +622,7 @@ async def test_shutdown_off_error_on():
     await tp.start_job(server)
     c._klippy_shutdown = lambda: True
     await job(server, JobEvent.ERROR, "error")
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     check("the print's Error is sent", len(log) == 1
           and "error" in log[0]["title"], titles(log))
 
@@ -633,7 +634,7 @@ class Hangs(tp.FakeService):
     async def async_notify(self, body, title, attach=None, notify_type=None):
         if not self.hung:
             self.hung = True
-            await asyncio.sleep(3600)
+            await parts.pause(3600)
         return await super().async_notify(body, title, attach, notify_type)
 
 
@@ -699,7 +700,7 @@ async def test_destination_down_for_minutes():
         t0 = time.monotonic()
         ok = await asyncio.wait_for(c._send("complete", "Complete", "x"), 20)
         took = time.monotonic() - t0
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         check("...and then said to have failed", len(elog) == 2 and
               "print complete' to ntfy" in elog[1]["body"], elog)
         check("given up when the time is over", not ok and 2. < took < 6.,
@@ -751,7 +752,7 @@ async def camera_after_restart(cams, found, choose):
     try:
         s, c = start()
         await s.handlers["server:klippy_ready"]()
-        await asyncio.sleep(.4)
+        await parts.pause(.4)
         config = s.endpoints["/server/pushraker/config"]
         body = dict(await config(tp.WebRequest("GET")))
         body.pop("meta", None)
@@ -765,13 +766,13 @@ async def camera_after_restart(cams, found, choose):
         await config(tp.WebRequest("POST", body))
         out.append(used(c))
         await s.handlers["server:klippy_ready"]()
-        await asyncio.sleep(.6)
+        await parts.pause(.6)
         out.append(used(c))
         for t in list(c._tasks):
             t.cancel()
         s, c = start()
         await s.handlers["server:klippy_ready"]()
-        await asyncio.sleep(.6)
+        await parts.pause(.6)
         out.append(used(c))
         for t in list(c._tasks):
             t.cancel()
@@ -826,7 +827,7 @@ async def test_camera_later():
             if found:
                 c._chosen_cameras = lambda: set(port)
             await s.handlers["server:klippy_ready"]()
-            await asyncio.sleep(.2)
+            await parts.pause(.2)
             check("(not there at Klipper's ready: no camera)",
                   not c.settings.get("camera"), c.settings.get("camera"))
             asked = []
@@ -842,7 +843,7 @@ async def test_camera_later():
                     tp.STATE["print_stats"] = new
                     await c._on_job_event(pn.JobEvent.STARTED,
                                           tp.ps("standby"), new)
-                await asyncio.sleep(.6)
+                await parts.pause(.6)
                 check(f"it is there {how}: used from then on",
                       set(c.env.cameras) == set(port) if found else
                       c.settings.get("camera") == "case",
@@ -941,7 +942,7 @@ async def test_update_pressed_twice():
 
     async def pip(version):
         runs.append(version)
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
 
     async def newest():
         return {"latest": "99.0.0"}
@@ -988,11 +989,11 @@ async def test_harness_chosen_quietly():
     print("A harness chosen on Pushraker > Printer")
     server, c, log = mk(["klipper_restart"])
     await server.handlers["server:klippy_ready"]()
-    await asyncio.sleep(.2)
+    await parts.pause(.2)
     log.clear()
     job = {"lines": []}
     await c._pf_apply("", job)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     check("no Firmware restarted for it", not log and job.get("done"),
           (titles(log), job.get("error")))
 
@@ -1082,7 +1083,7 @@ async def test_save_doesnt_wait_for_klipper():
     c = pn.PushNotifications(tp.Config(server, dict(
         name="A", config_dir=d, data_dir=d)))
     await server.handlers["server:klippy_ready"]()
-    await asyncio.sleep(.2)
+    await parts.pause(.2)
     held = asyncio.Event()
     started = []
 
@@ -1133,20 +1134,20 @@ async def harness_raising(method):
     logging.disable(logging.WARNING)
     try:
         await server.handlers["server:klippy_ready"]()
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         log.clear()
         await tp.start_job(server)
-        await asyncio.sleep(.4)
+        await parts.pause(.4)
         await c._on_status_update({
             "virtual_sdcard": {"file_position": 6500, "progress": .55},
             "print_stats": {"print_duration": 1200}}, 0.)
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         await pause(server, c, "paused")
         await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + .4)
         await pause(server, c, "printing")
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         await job(server, JobEvent.COMPLETE, "complete")
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
     finally:
         pn.printers.detect = real
         logging.disable(quiet)
@@ -1167,9 +1168,10 @@ async def test_harness_method_raises():
 
 
 async def main():
-    only = sys.argv[1:]
     for t in [v for k, v in globals().items() if k.startswith("test_")
-              and callable(v) and (not only or k in only)]:
+              and callable(v)]:
+        if not parts.wanted(t.__name__):
+            continue
         try:
             r = t()
             if asyncio.iscoroutine(r):

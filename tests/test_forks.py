@@ -17,6 +17,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_review_core as rc  # noqa: E402
 
 tp, pn, check = rc.tp, rc.pn, rc.tp.check
@@ -48,7 +49,7 @@ async def test_restarts_itself():
     say(server, *said)
     say(server, "// Klipper state: Disconnect")
     tp.STATE["webhooks"] = {"state": "startup", "state_message": "..."}
-    await asyncio.sleep(3.6)
+    await parts.pause(3.6)
     check("told all the same, with its reason and the print's name",
           bodies(log) == ["Benchy\nLost communication with MCU 'mcu' "
                           "(00-00-004)"], log)
@@ -57,7 +58,7 @@ async def test_restarts_itself():
     c.settle_time = .2
     say(server, "// Klipper state: Shutdown")
     tp.STATE["webhooks"] = {"state": "ready", "state_message": "ready"}
-    await asyncio.sleep(3.6)
+    await parts.pause(3.6)
     check("no print, no reason", bodies(log) == ["Klipper shutdown"], log)
 
     # Klipper itself: it stays shut down, and Moonraker says so
@@ -68,7 +69,7 @@ async def test_restarts_itself():
                             "state_message": "Timer too close\nOnce the"}
     say(server, "// Klipper state: Shutdown")
     await server.handlers["server:klippy_shutdown"]()
-    await asyncio.sleep(3.8)
+    await parts.pause(3.8)
     check("a Klipper that stays shut down: once",
           bodies(log) == ["Benchy\nTimer too close"], log)
 
@@ -78,13 +79,13 @@ async def test_restarts_itself():
     say(server, "// Klipper state: Shutdown")
     c._last_fault_send = time.monotonic() + .01
     tp.STATE["webhooks"] = {"state": "ready"}
-    await asyncio.sleep(3.6)
+    await parts.pause(3.6)
     check("told already with its error code: not again", not log, log)
 
     server, c, log = rc.mk(["error"])
     c.settle_time = .2
     say(server, *said)
-    await asyncio.sleep(3.6)
+    await parts.pause(3.6)
     check("Klipper shutdown turned off: nothing", not log, log)
 
 
@@ -98,7 +99,7 @@ async def test_error_words():
     await rc.job(server, tp.JobEvent.ERROR, "error", message=(
         '{"code":"key22", "msg":"No trigger on y after full movement", '
         '"values":["y"]}'))
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     check("a print's error", bodies(log) == [
         "Benchy\nNo trigger on y after full movement (key22)"], log)
     words = c.printer.error_words
@@ -124,7 +125,7 @@ async def test_cancel_that_pauses():
             say(server, "pushraker_hook cancelled")
         await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + .5)
         await rc.job(server, tp.JobEvent.CANCELLED, "cancelled")
-        await asyncio.sleep(.6)
+        await parts.pause(.6)
         got = rc.titles(log)
         check("one notification: Print canceled"
               + (", by the hook" if hook else ""),

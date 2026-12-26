@@ -21,6 +21,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
+from pages import settle  # noqa: E402
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 SHOTS = next((a[8:] for a in sys.argv[1:] if a.startswith("--shots=")), "")
 sys.argv = [a for a in sys.argv if not a.startswith("--shots=")]
@@ -75,7 +77,7 @@ async def serve():
         await ts.wait_for(lambda: all(p.component._ready_once
                                       for p in host.printers.values()), 20)
         print(str(client.make_url("/")), flush=True)
-        await asyncio.sleep(3600)
+        await parts.pause(3600)
 
 
 if "--serve" in sys.argv:
@@ -93,11 +95,11 @@ def shot(pg, name, sel=""):
         return
     for width in (360, 1280):
         pg.set_viewport_size({"width": width, "height": 900})
-        pg.wait_for_timeout(400)
+        settle(pg, 400)
         if sel:
             pg.locator(sel).first.evaluate(
                 "e => e.scrollIntoView({block: 'center'})")
-            pg.wait_for_timeout(200)
+            settle(pg, 200)
         pg.screenshot(path=os.path.join(SHOTS, f"show-{name}-{width}.png"))
 
 
@@ -108,7 +110,7 @@ def where(pg, url, key=""):
 
 def to(pg, url, pid, tab="general"):
     pg.goto(url + f"p/{pid}/")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     S.tab(pg, tab)
 
 
@@ -171,9 +173,9 @@ def test_dest_name(pg, url):
     print("A destination's name with ' and #")
     to(pg, url, "alpha")
     pg.evaluate("document.querySelector('.ds-add').click()")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     pg.select_option("#ds-type", "email")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     names = pg.evaluate("""['nt-email-port', 'nt-email-security'].map(
         i => document.getElementById(i).getAttribute('aria-label'))""")
     check("Email: the port and the encryption have names",
@@ -181,7 +183,7 @@ def test_dest_name(pg, url):
     pg.fill("#ds-name", "Dad's phone # 2")
     said = S.save(pg)
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     menu = pg.inner_text("#ds-body")
     check("saved, once, as it is", "Destination name" not in said
           and "Dad's phone # 2" in menu, (said, menu))
@@ -202,14 +204,14 @@ def test_added_and_not(pg, url):
         said["model"] = model
         pg.fill("#hm-addr", address)
         pg.click("#hm-test")
-        pg.wait_for_timeout(700)
+        settle(pg, 700)
         check(f"Test: the name of what is there ({model or 'none'})",
               pg.input_value("#hm-name") == model,
               pg.input_value("#hm-name"))
     pg.fill("#hm-name", "Beta")
     said["model"] = "Snapmaker U1"
     pg.click("#hm-test")
-    pg.wait_for_timeout(700)
+    settle(pg, 700)
     check("...a name that was typed stays",
           pg.input_value("#hm-name") == "Beta")
     pg.unroute("**/api/probe")
@@ -219,11 +221,11 @@ def test_added_and_not(pg, url):
     pg.select_option("#hm-pick", "manual")
     pg.fill("#hm-addr", at["prusa"])
     pg.click("#hm-test")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     pg.fill("#hm-name", "Steve")
     pg.fill("#hm-ppass", "Pr1saL1nkPw77")
     pg.click("#hm-add")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     # (its password changes before it is added)
     pg.route("**/api/apply", lambda r: r.continue_(
         post_data=r.request.post_data.replace("Pr1saL1nkPw77", "other")))
@@ -241,7 +243,7 @@ def test_added_and_not(pg, url):
     check("one added, one not", "Beta" in said and "Steve" in said
           and "password" in said, said)
     pg.click("#pr-run-close")
-    pg.wait_for_timeout(3500)
+    settle(pg, 3500)
     S.tab(pg, "printers")
     left = pg.inner_text("#hm-list")
     check("closed: not the browser's own Leave site?", asked == [], asked)

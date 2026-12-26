@@ -21,6 +21,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 import test_review_core as rc  # noqa: E402
 
@@ -72,7 +73,7 @@ async def runout(rows, ptc=None, **waits):
         setattr(pn, k, v)
     tp.STATE["print_task_config"] = ptc or two_spools()
     await tp.start_job(server)
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     log.clear()
     await pause(server, c, "paused", exception=dict(RUNOUT))
     return server, c, log
@@ -87,18 +88,18 @@ async def test_refill():
     try:
         # It works: said at once, then the switch, never an error
         server, c, log = await runout(ROWS, REFILL_WAIT=1., REFILL_MOST=30.)
-        await asyncio.sleep(.4)
+        await parts.pause(.4)
         check("said at once", said(log) == [REFILLING], said(log))
         check("...with the empty spool as its picture",
               log and log[0].get("attach"), log)
         await c._on_status_update(
             {"print_task_config": {"extruder_map_table": [1, 0]}}, 0)
-        await asyncio.sleep(2.)
+        await parts.pause(2.)
         check("begun, and longer than the wait: no error",
               [t for t, _ in said(log)] ==
               ["print paused", "switched to backup spool"], said(log))
         await pause(server, c, "printing", exception=dict(RUNOUT))
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         check("printing again: nothing more",
               len(log) == 2 and c._runout_held is None, said(log))
 
@@ -107,20 +108,20 @@ async def test_refill():
         server, c, log = await runout(ROWS, REFILL_WAIT=1.)
         await c._on_status_update(
             {"machine_state_manager": {"action_code": 131}}, 0)
-        await asyncio.sleep(2.)
+        await parts.pause(2.)
         check("the printer says that it's refilling: no error",
               said(log) == [REFILLING], said(log))
         # ...and nothing comes of it
         pn.REFILL_MOST = 2.
-        await asyncio.sleep(1.2)
+        await parts.pause(1.2)
         check("...but not for ever", [t for t, _ in said(log)] ==
               ["print paused", "Error: paused"], said(log))
 
         # The printer can't: it reports the runout as a fault, only then
         server, c, log = await runout(ROWS, REFILL_WAIT=60., REFILL_MOST=60.)
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         await c._on_exception(dict(RUNOUT))
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         got = said(log)
         check("the printer says that it couldn't: the error at once",
               [t for t, _ in got] == ["print paused", "Error: paused"], got)
@@ -131,17 +132,17 @@ async def test_refill():
         server, c, log = await runout(ROWS)
         await c._on_status_update(
             {"print_task_config": {"extruder_map_table": [1, 0]}}, 0)
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         await c._on_exception({"id": 525, "index": 3, "code": 16, "level": 2,
                                "message": "another feeder"})
-        await asyncio.sleep(.8)
+        await parts.pause(.8)
         check("another toolhead's feeder says nothing about it",
               c._runout_held is not None and "Error: paused" not in
               [t for t, _ in said(log)], said(log))
         log.clear()
         await c._on_exception({"id": 525, "index": 1, "code": 5, "level": 2,
                                "message": "backup feeder timed out"})
-        await asyncio.sleep(.8)
+        await parts.pause(.8)
         got = [(t, b) for t, b in said(log) if t == "Error: paused"]
         check("the backup's feeder: the error, naming that",
               len(got) == 1 and "Toolhead 2 filament feeder loading timed out"
@@ -151,24 +152,24 @@ async def test_refill():
         server, c, log = mk(ROWS)
         tp.STATE["print_task_config"] = two_spools()
         await tp.start_job(server)
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         log.clear()
         await c._on_exception(dict(RUNOUT))
         await pause(server, c, "paused", exception=dict(RUNOUT))
-        await asyncio.sleep(.8)
+        await parts.pause(.8)
         check("refused before the pause was seen: only the error",
               [t for t, _ in said(log)] == ["Error: paused"], said(log))
 
         # No word from the printer at all
         server, c, log = await runout(ROWS, REFILL_WAIT=1.5)
-        await asyncio.sleep(2.5)
+        await parts.pause(2.5)
         check("no refill and no word: the error after the wait",
               [t for t, _ in said(log)] == ["print paused", "Error: paused"],
               said(log))
 
         # Error off: a refill that doesn't come is still said
         server, c, log = await runout(["paused"], REFILL_WAIT=1.)
-        await asyncio.sleep(2.)
+        await parts.pause(2.)
         check("Error off: Print paused says that it couldn't",
               said(log) == [REFILLING, (
                   "print paused", "Why: Filament ran out, couldn't refill from "
@@ -176,7 +177,7 @@ async def test_refill():
 
         # Nothing that would say it: the error at once
         server, c, log = await runout(["error"], REFILL_WAIT=60.)
-        await asyncio.sleep(.8)
+        await parts.pause(.8)
         check("neither Print paused nor Switched to backup spool on: the "
               "error at once", [t for t, _ in said(log)] == ["Error: paused"],
               said(log))
@@ -184,12 +185,12 @@ async def test_refill():
         server, c, log = mk(ROWS)
         tp.STATE["print_task_config"] = two_spools()
         await tp.start_job(server)
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         log.clear()
         c._status["print_stats"]["state"] = "paused"
         await c._on_job_event(JobEvent.PAUSED, {}, tp.ps(
             "paused", exception=dict(RUNOUT)), found=True)
-        await asyncio.sleep(3.6)
+        await parts.pause(3.6)
         check("a runout found when the printer is back: the error at once",
               [t for t, _ in said(log)] == ["Error: paused"], said(log))
         log.clear()
@@ -197,13 +198,13 @@ async def test_refill():
         c._status["machine_state_manager"]["action_code"] = 131
         await c._on_job_event(JobEvent.PAUSED, {}, tp.ps(
             "paused", exception=dict(RUNOUT)), found=True)
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         check("...unless the printer says that it is refilling",
               said(log) == [REFILLING], said(log))
         # No backup spool: the error at once, as ever
         server, c, log = await runout(ROWS, two_spools(
             filament_type=["PLA", "PETG"]))
-        await asyncio.sleep(.8)
+        await parts.pause(.8)
         check("no backup spool: the error at once",
               [t for t, _ in said(log)] == ["Error: paused"], said(log))
         # ...but a new one waiting in the same toolhead's feeder is one
@@ -452,7 +453,7 @@ async def test_webhook_answers():
                                                      "Hook")])
         Program.say, Program.heard = list(say), []
         ok = await c._send("complete", "Complete", "x")
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         return ok, Program.heard, [e["body"] for e in errors]
     try:
         for code in (500, 502, 503, 408, 425, 429):

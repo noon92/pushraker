@@ -25,6 +25,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_standalone as ts  # noqa: E402
 import test_review_standalone as rs  # noqa: E402
 
@@ -129,7 +130,7 @@ class World:
         await wait_for(lambda: c._ready_once or
                        compat.klippy_state(c.server) == "shutdown", 15)
         # (and what it tells at once is on its way)
-        await asyncio.sleep(.6)
+        await parts.pause(.6)
 
     async def stop(self):
         await self.client.close()
@@ -152,7 +153,7 @@ class World:
         del SENT[:]
         await self.fake.drop()
         await wait_for(lambda: seen, 15)
-        await asyncio.sleep(.6)
+        await parts.pause(.6)
 
     async def close(self):
         if self.client is not None:
@@ -175,7 +176,7 @@ def rids():
 async def told(*want, wait=8.):
     """Exactly these, in this order, and nothing after them."""
     await wait_for(lambda: len(SENT) >= len(want), wait if want else 0)
-    await asyncio.sleep(.8)
+    await parts.pause(.8)
     return rids() == list(want)
 
 
@@ -388,7 +389,7 @@ async def test_stopped_while_telling():
             GATE[0] = asyncio.Event()
             del SENT[:]
             await f.update(state="paused", total_duration=40)
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             check("a pause, its notification not out yet: not kept as "
                   "told", not SENT and w.kept()[1].get("told") ==
                   "printing", (SENT, w.kept()[1]))
@@ -401,7 +402,7 @@ async def test_stopped_while_telling():
             GATE[0] = asyncio.Event()
             del SENT[:]
             await f.update(state="printing", total_duration=60)
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             GATE[0] = None
             await w.restart()
             check("the same for a print that was resumed",
@@ -412,7 +413,7 @@ async def test_stopped_while_telling():
             del SENT[:]
             f.ended("error")
             await f.update(state="error", message="Move out of range")
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             GATE[0] = None
             await w.restart()
             check("the same for a print that failed",
@@ -474,7 +475,7 @@ async def test_klipper_shutdown():
             await f.klipper_restarts()
             await wait_for(lambda: "klipper_restart" in rids() or
                            compat.klippy_state(w.c.server) == "ready", 5)
-            await asyncio.sleep(.5)
+            await parts.pause(.5)
 
             async def heater():
                 await f.shut_down("Heater extruder not heating at expected "
@@ -508,7 +509,7 @@ async def test_klipper_shutdown():
             await f.klipper_restarts()
             await wait_for(lambda: compat.klippy_state(w.c.server)
                            == "ready", 5)
-            await asyncio.sleep(.5)
+            await parts.pause(.5)
             await f.begin("0001")
             await wait_for(lambda: "started" in rids(), 5)
             await w.restart(heater)
@@ -523,7 +524,7 @@ async def test_klipper_shutdown():
             del SENT[:]
             await f.klipper_restarts()
             await wait_for(lambda: "klipper_restart" in rids(), 6)
-            await asyncio.sleep(.5)
+            await parts.pause(.5)
             check("Klipper restarted after a shutdown that Pushraker had "
                   "told of before it restarted itself: told once",
                   rids().count("klipper_restart") == 1, SENT)
@@ -602,7 +603,7 @@ async def test_only_what_is_there():
         await w.start()
         await w.fake.begin(1)
         await told("started")
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         other = asked - set(w.fake.objects)
         check("through a print's start, nothing else is asked for",
               asked and not other, other)
@@ -678,7 +679,7 @@ async def test_gone_without_an_end():
                     await w.c._on_remote(event="cancelled")
                 await cleared("cancelled")
                 if first == "the printer":
-                    await asyncio.sleep(.3)
+                    await parts.pause(.3)
                     await w.c._on_remote(event="cancelled")
                 check(f"a CANCEL_PRINT that only clears the file, {first} "
                       "reports it first: Print cancelled, once",
@@ -724,7 +725,7 @@ async def test_gone_without_an_end():
                 await begins()
                 await cleared(status)
                 if want is None:
-                    await asyncio.sleep(5.)
+                    await parts.pause(5.)
                 check(f"...the history says {status}: "
                       f"{want or 'nothing told'}",
                       await told(*([want] if want else [])), SENT)
@@ -758,7 +759,7 @@ async def test_gone_without_an_end():
 
             await begins()
             await cleared(None)
-            await asyncio.sleep(.3)
+            await parts.pause(.3)
             f.ended("cancelled")
             check("the history says so a moment later: Print cancelled",
                   await told("cancelled"), SENT)
@@ -808,7 +809,7 @@ async def test_gone_while_away():
                         await wait_for(
                             lambda: w.kept()[1].get("told") == want, 3)
                     await w.restart(nothing)
-                    await asyncio.sleep(.8)
+                    await parts.pause(.8)
                     check("...and nothing after another restart", not [
                         t for _r, t in SENT if "Not dealt with" not in t],
                         SENT)
@@ -838,7 +839,7 @@ async def test_gone_while_away():
             f.ended("cancelled", ago=300)
             used(f, 40)
             await f.update(state="standby", filename="")
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             await w.stop()
             GATE[0] = None
             del SENT[:]
@@ -1099,20 +1100,20 @@ async def test_maintenance_between_prints():
             await wait_for(lambda: "started" in rids(), 8)
             due(2)
             await w.restart()
-            await asyncio.sleep(1.5)
+            await parts.pause(1.5)
             check("due during a print, Pushraker restarted in it: not told",
                   not count(), SENT)
             f.ended("cancelled")
             await f.update(state="cancelled")
-            await asyncio.sleep(2.)
+            await parts.pause(2.)
             await f.begin("0003")
-            await asyncio.sleep(3.5)
+            await parts.pause(3.5)
             check("the next print began before the gap was over: not told",
                   not count(), SENT)
             f.ended("completed")
             await f.update(state="complete")
             end = time.time()
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             at = w.kept(".pushraker.json")[1]["print_end"]["at"]
             comp.MAINT_GAP = 8.
             await w.restart()
@@ -1125,7 +1126,7 @@ async def test_maintenance_between_prints():
             check("...told when the gap is over, counted from the print's "
                   "end", ok and 8. <= took + .1 and took < 10.5, took)
             await w.restart()
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             check("...once", not count(), SENT)
         finally:
             comp.MAINT_GAP, comp.MAINT_SETTLE, comp.MAINT_EVERY = was
@@ -1152,7 +1153,7 @@ async def test_custom_once_per_print():
             for bed in (20., 60.):
                 f.bed = bed
                 await w.c._custom_check()
-            await asyncio.sleep(.5)
+            await parts.pause(.5)
             return sorted(rids())
         try:
             f.bed = 20.
@@ -1176,7 +1177,7 @@ async def test_custom_once_per_print():
             await told("paused")
             await f.update(state="printing", total_duration=90)
             await wait_for(lambda: "resumed" in rids(), 8)
-            await asyncio.sleep(.3)
+            await parts.pause(.3)
             await w.restart()
             got = await turns_true()
             check("a pause, then a restart: only the one that may come "
@@ -1240,7 +1241,7 @@ async def test_custom_each_time():
     async def look():
         del SENT[:]
         await w.c._custom_check()
-        await asyncio.sleep(.4)
+        await parts.pause(.4)
         return sorted(r for r in rids() if r.startswith("custom"))
 
     def coming(on):
@@ -1354,7 +1355,7 @@ async def test_status_report():
         async def at(minutes, **ps):
             await f.update(print_duration=minutes * 60.,
                            total_duration=minutes * 60. + 60, **ps)
-            await asyncio.sleep(.4)
+            await parts.pause(.4)
             return rids().count("status_report")
 
         def due():
@@ -1472,11 +1473,10 @@ async def test_started_in_a_long_command():
 
 
 async def main():
-    only = sys.argv[1:]
     back = stand_in()
     try:
         for name, t in list(globals().items()):
-            if name.startswith("test_") and (not only or name in only):
+            if name.startswith("test_") and parts.wanted(name):
                 try:
                     await asyncio.wait_for(t(), 120)
                 except BaseException as e:

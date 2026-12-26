@@ -36,6 +36,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 
 import test_macros as tm  # noqa: E402
 from test_macros import MACRO, NEW, check, macro  # noqa: E402
@@ -658,7 +659,7 @@ async def run_follow():
     pn.WRAPS_WATCH, pn.WRAPS_WATCH_SLOW = (.01, .1), .05
     try:
         await c._on_klippy_gone()
-        await asyncio.sleep(.4)
+        await parts.pause(.4)
         await call("printer.restart")
         refused, off[0] = p.error, False
         for _ in range(100):
@@ -1007,11 +1008,11 @@ async def run_plain_ready():
     real, pn.INCLUDES_EVERY = pn.INCLUDES_EVERY, .02
     try:
         await c._wraps_follow()
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         check("under a print: nothing written",
               p.files["printer.cfg"] == was and c._includes_waiting)
         p.state = "complete"
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         check("...and put right once the print is over", not saves(p)
               and not c._includes_waiting, saves(p))
     finally:
