@@ -6,19 +6,22 @@
 Centauri Carbon, 8080 on the Centauri Carbon 2 (NOTICE.md). The printer
 has very few connections for it and lets go of them slowly, so a picture
 is one connection, closed properly, and the live view is one connection
-however many watch. Nothing asks the printer to switch its camera on."""
+however many watch. A Centauri Carbon's camera can be off: it answers then
+and sends no picture until the printer is asked to switch it on (`wake`)."""
 
 from __future__ import annotations
 
 import http.client
 import socket
 import time
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterator, Optional
 
 from .words import T
 
 FRAME_MAX = 8 * 1024 * 1024
 TIMEOUT = 8.
+# One that is on sends about ten pictures a second
+WAKE_AFTER = 2.5
 _START, _END = b"\xff\xd8\xff", b"\xff\xd9"
 
 
@@ -27,8 +30,10 @@ class CameraOff(RuntimeError):
 
 
 def frames(host: str, port: int, stop: Callable[[], bool],
-           timeout: float = TIMEOUT) -> Iterator[bytes]:
-    """Each JPEG as the printer sends it (blocking)."""
+           timeout: float = TIMEOUT,
+           wake: Optional[Callable[[], None]] = None) -> Iterator[bytes]:
+    """Each JPEG as the printer sends it (blocking). `wake`: called once,
+    when none comes; the pictures then come on this same connection."""
     c = http.client.HTTPConnection(host, port, timeout=timeout)
     sock: Any = None
     try:
@@ -46,6 +51,9 @@ def frames(host: str, port: int, stop: Callable[[], bool],
                               status=r.status))
         buf, got = b"", False
         last = time.monotonic()
+        if wake is not None and _silent(sock, min(WAKE_AFTER, timeout)):
+            wake()
+            sock.settimeout(max(1., last + timeout - time.monotonic()))
         while not stop():
             try:
                 part = r.read1(65536)
@@ -84,10 +92,28 @@ def frames(host: str, port: int, stop: Callable[[], bool],
         c.close()
 
 
-def snapshot(host: str, port: int) -> bytes:
+def _silent(sock: Any, seconds: float) -> bool:
+    """Whether nothing more comes for so long. (Only looked at: a read that
+    timed out would spoil the connection.)"""
+    before = sock.gettimeout()
+    sock.settimeout(seconds)
+    try:
+        sock.recv(1, socket.MSG_PEEK)
+        return False
+    except socket.timeout:
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.settimeout(before)
+
+
+def snapshot(host: str, port: int,
+             wake: Optional[Callable[[], None]] = None) -> bytes:
     """One picture (blocking)."""
     end = time.monotonic() + TIMEOUT * 2
-    pictures = frames(host, port, lambda: time.monotonic() > end)
+    pictures = frames(host, port, lambda: time.monotonic() > end,
+                      wake=wake)
     try:
         for jpg in pictures:
             return jpg

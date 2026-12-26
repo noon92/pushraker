@@ -11,9 +11,13 @@ been tested on a real printer yet. If you have one, a
 [diagnostics file](#send-us-a-diagnostics-file) from it helps a lot.
 
 Pushraker reads the printer over your own network, without Elegoo's
-cloud. It never sends the printer a command that changes anything, with
-one exception: the printer's light, which Pushraker switches on and off for
-pictures if you choose that (see [Light for pictures](#light-for-pictures)).
+cloud. It changes only two things on the printer:
+
+- The light, which Pushraker switches on and off for pictures if you choose
+  that (see [Light for pictures](#light-for-pictures)).
+- The camera of a Centauri Carbon or Centauri. If the camera is switched off
+  when Pushraker wants a picture, Pushraker switches it on, as the printer's
+  own web page does. The camera then stays on.
 
 This page is for printers with Elegoo's own firmware. These two go
 another way:
@@ -65,6 +69,9 @@ Centauri Carbon and a Centauri Carbon 2. On a Centauri Carbon, a command that
 the printer's firmware doesn't know can stop the printer's program, and the
 print with it. Nobody has reported that for this command, but try it for the
 first time while no important print is running.
+
+A Centauri Carbon with firmware 1.1.29 refuses to switch its light while it
+prints. Pictures are then taken without the light.
 
 A printer that doesn't report a light doesn't show the setting.
 
