@@ -135,6 +135,40 @@ SPOOLMAN = dict(spoolman_url="http://spoolman:7912",
                 filament_low_percent="0", filament_low_grams="0")
 
 
+async def test_slow_spoolman_after_end():
+    print("Spoolman answers only after the print was cancelled")
+    tp.reset_world()
+    server, c, log = printer(["filament_short"], **SPOOLMAN)
+    one_filament(600., 10, 100.)
+    gate = asyncio.Event()
+    was = tp.Http.get
+
+    async def slow(self, url, enable_cache=False):
+        await gate.wait()
+        return await was(self, url, enable_cache)
+    tp.Http.get = slow
+    try:
+        await tp.start_job(server)
+        await asyncio.sleep(.2)
+        await ended(server, JobEvent.CANCELLED, "cancelled")
+        gate.set()
+        got = await quiet(log, .5)
+    finally:
+        tp.Http.get = was
+    check("no \"not enough filament\" for a print that is over",
+          not [t for t in got if "filament" in t], got)
+    await close(c)
+    # (answered in time: said as ever)
+    tp.reset_world()
+    server, c, log = printer(["filament_short"], **SPOOLMAN)
+    one_filament(600., 10, 100.)
+    await tp.start_job(server)
+    got = await quiet(log, .5)
+    check("...and for one that goes on it is said",
+          [t for t in got if "not enough filament" in t], got)
+    await close(c)
+
+
 async def test_spool_replaced():
     print("Another spool on the toolhead during the print")
     tp.reset_world()
