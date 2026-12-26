@@ -23,6 +23,7 @@ import functools
 import http.client
 import logging
 import re
+import socket
 import threading
 import time
 from contextlib import contextmanager
@@ -30,15 +31,17 @@ from typing import Any, Iterator, Sequence
 
 from requests.adapters import HTTPAdapter
 from requests.exceptions import ConnectionError as AnswerError
+from urllib3.connection import HTTPConnection
 
-from . import arrived
+from . import arrived, within
 
 LIMIT = 64 * 1024
 PIECE = 4096
 # An answer's text, at the very most: a server that sends a byte now and
 # then (an event stream's address) never runs into the read timeout, and
 # would keep its sending thread for ever. Every destination shares a few
-# of those threads
+# of those threads. Its first lines have as long, from when the message is
+# sent (however long that takes: a picture over a slow connection)
 WITHIN = 30.
 # What a server that can't take it now may say with one of these: how long
 # to wait. Apprise doesn't pass it on, so it goes where its messages go
@@ -121,6 +124,25 @@ def _wrap() -> None:
             return answer
         send.pushraker = True       # type: ignore[attr-defined]
         HTTPAdapter.send = send     # type: ignore[method-assign]
+        begin = HTTPConnection.getresponse
+
+        @functools.wraps(begin)
+        def getresponse(self: Any, *args: Any, **kwargs: Any) -> Any:
+            if not getattr(_here, "on", False):
+                return begin(self, *args, **kwargs)
+            with within.Limit(WITHIN) as limit:
+                limit.on(self.sock)
+                try:
+                    answer = begin(self, *args, **kwargs)
+                except (OSError, http.client.HTTPException):
+                    if not limit.late:
+                        raise
+                if limit.late:
+                    # (as a server that says nothing at all; lines cut off
+                    # look like all there were)
+                    raise socket.timeout("timed out")
+                return answer
+        HTTPConnection.getresponse = getresponse    # type: ignore
 
 
 def _cut(answer: Any) -> None:

@@ -2,7 +2,7 @@
   "id": "obico",
   "name": "Obico",
   "type": "software",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "experimental": true,
   "description": "Obico watches prints with AI: a notification for a possible print failure, and one when Obico isn't watching. Self-hosted Obico servers only.",
   "global": true,

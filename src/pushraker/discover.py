@@ -20,10 +20,9 @@ import re
 import socket
 import time
 import urllib.parse
-import urllib.request
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from . import i18n
+from . import i18n, within
 
 CONNECT_TIMEOUT = 0.3
 GET_TIMEOUT = 2.0
@@ -97,7 +96,7 @@ def probe(url: str, timeout: float = GET_TIMEOUT,
         return False
     data, end = b"", time.monotonic() + 2 * timeout
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as r:
+        with within.urlopen(url, timeout, 2 * timeout) as r:
             if r.status != 200:
                 return False
             while len(data) <= max_bytes:
@@ -255,7 +254,7 @@ def page_title(port: int, timeout: float = GET_TIMEOUT,
     if not port_open(url):
         return None
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as r:
+        with within.urlopen(url, timeout, 3 * timeout) as r:
             if r.status != 200 or "html" not in \
                     (r.headers.get("Content-Type") or "").lower():
                 return None

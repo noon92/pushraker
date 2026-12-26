@@ -521,7 +521,9 @@ def fields_tree(obj: str, values: Dict[str, Any], prefix: str = "",
 # Orca/Bambu/Snapmaker Orca and PrusaSlicer write their settings as
 # "; key = value" lines at the end of the file; per-filament values are
 # separated by ";" (strings) or "," (numbers)
-RX_SETTING = re.compile(rb"^; *([a-z_0-9]+) *= *(.*?)\s*$", re.M)
+# (the value to the line's end, trimmed after: trimmed in the expression, a
+# line with many spaces in it took minutes)
+RX_SETTING = re.compile(rb"^; *([a-z_0-9]+) *= *(.*)$", re.M)
 # Orca's bed type names (curr_bed_type) -> the plate temperature setting
 BED_TYPES = {
     "cool plate": "cool_plate_temp", "cool plate (supertack)":
@@ -531,7 +533,7 @@ BED_TYPES = {
 }
 
 
-RX_USED = re.compile(rb"^; *(filament used \[(?:g|mm)\]) *= *(.*?)\s*$", re.M)
+RX_USED = re.compile(rb"^; *(filament used \[(?:g|mm)\]) *= *(.*)$", re.M)
 
 
 def slicer_settings(tail: bytes) -> Dict[str, str]:
@@ -539,10 +541,12 @@ def slicer_settings(tail: bytes) -> Dict[str, str]:
     slicer's per-filament usage ("filament used [g]", "[mm]")."""
     out: Dict[str, str] = {}
     for m in RX_USED.finditer(tail or b""):
-        out[m.group(1).decode()] = m.group(2).decode("utf-8", "replace")
+        out[m.group(1).decode()] = \
+            m.group(2).rstrip().decode("utf-8", "replace")
     for m in RX_SETTING.finditer(tail or b""):
         try:
-            out[m.group(1).decode()] = m.group(2).decode("utf-8", "replace")
+            out[m.group(1).decode()] = \
+                m.group(2).rstrip().decode("utf-8", "replace")
         except Exception:
             continue
     return out

@@ -32,6 +32,10 @@ MOONRAKER_PORTS = (7125, 80, 4408, 4409)
 PROBE_TIMEOUT = 4.
 SCAN_TIMEOUT = 1.5
 SCAN_PARALLEL = 64
+# The most that is read of an answer: a scan asks everything in the network,
+# and a packed answer can be a thousand times what came over it
+ANSWER_MAX = 1024 * 1024
+LONG_MAX = 4 * 1024 * 1024      # (Klipper's objects, its configuration)
 # A network bigger than this is refused (1022 addresses)
 SCAN_MAX_PREFIX = 22
 
@@ -135,6 +139,21 @@ def why_text(e: BaseException) -> str:
     return _why(e)["error"]
 
 
+async def _all_of(r: aiohttp.ClientResponse, most: int) -> bytes:
+    """An answer's whole body, in however many pieces it comes."""
+    out = bytearray()
+    async for piece in r.content.iter_chunked(16384):
+        out += piece
+        if len(out) > most:
+            raise ValueError("too long")
+    return bytes(out)
+
+
+async def _json(r: aiohttp.ClientResponse, most: int = ANSWER_MAX) -> Any:
+    text = (await _all_of(r, most)).decode("utf-8", "replace").strip()
+    return json.loads(text) if text else None
+
+
 async def probe_moonraker(session: aiohttp.ClientSession, address: str,
                           headers: Optional[Dict[str, str]] = None,
                           timeout: float = PROBE_TIMEOUT,
@@ -155,7 +174,7 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
                     # Moonraker's refusal is its JSON error; a router's
                     # sign-in page isn't a printer
                     try:
-                        body = await r.json(content_type=None)
+                        body = await _json(r)
                     except Exception:
                         body = None
                     if not (isinstance(body, dict)
@@ -168,7 +187,7 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
                             "url": base, "login": True,
                             "error_kind": "login",
                             "error": i18n.t("srv.host.probe.login")}
-                data = await r.json(content_type=None)
+                data = await _json(r)
         except Exception as e:
             first = first or _why(e)
             continue
@@ -188,7 +207,7 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
             async with session.get(base + "/printer/objects/list",
                                    headers=headers, timeout=to,
                                    allow_redirects=not headers) as r:
-                objects = list((((await r.json(content_type=None))
+                objects = list((((await _json(r, LONG_MAX))
                                  or {}).get("result") or {})
                                .get("objects") or [])
         except Exception:
@@ -197,7 +216,7 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
             async with session.get(base + "/printer/info", headers=headers,
                                    timeout=to,
                                    allow_redirects=not headers) as r:
-                pi = ((await r.json(content_type=None)) or {}) \
+                pi = ((await _json(r)) or {}) \
                     .get("result") or {}
                 out["hostname"] = pi.get("hostname", "")
                 out["klipper"] = pi.get("software_version", "")
@@ -210,7 +229,7 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
             async with session.get(base + "/server/webcams/list",
                                    headers=headers, timeout=to,
                                    allow_redirects=not headers) as r:
-                cams = (((await r.json(content_type=None)) or {})
+                cams = (((await _json(r)) or {})
                         .get("result") or {}).get("webcams") or []
             if any(str(c.get("stream_url") or "").lower().startswith("rtsp")
                    and not str(c.get("snapshot_url") or "")
@@ -230,7 +249,7 @@ async def probe_moonraker(session: aiohttp.ClientSession, address: str,
                         base + "/printer/objects/query?configfile=settings",
                         headers=headers, timeout=to,
                         allow_redirects=not headers) as r:
-                    st = (((await r.json(content_type=None)) or {})
+                    st = (((await _json(r, LONG_MAX)) or {})
                           .get("result") or {}).get("status") or {}
                 out["model"] = extensions.model_by_config(
                     man, (st.get("configfile") or {}).get("settings")) \
@@ -355,7 +374,8 @@ async def macros_present(session: aiohttp.ClientSession, base: str,
                 timeout=aiohttp.ClientTimeout(total=timeout)) as r:
             if r.status != 200:
                 return False
-            objs = ((await r.json()).get("result") or {}).get("objects") or []
+            objs = ((await _json(r, LONG_MAX)).get("result") or {}
+                    ).get("objects") or []
         if macros.MACRO_OBJECT not in objs:
             return False
         async with session.get(
@@ -363,7 +383,8 @@ async def macros_present(session: aiohttp.ClientSession, base: str,
                 headers=headers, allow_redirects=not headers,
                 timeout=aiohttp.ClientTimeout(total=timeout)) as r:
             if r.status == 200 and macros.STUB_OBJECT not in objs \
-                    and macros.is_stub(await r.text()):
+                    and macros.is_stub((await _all_of(r, ANSWER_MAX)
+                                        ).decode("utf-8", "replace")):
                 return False
         return True
     except Exception:
@@ -640,16 +661,6 @@ ANYCUBIC_MODELS = {"20024": ("kobra3", "Anycubic Kobra 3"),
                    "20029": ("kobra_s1_max", "Anycubic Kobra S1 Max"),
                    "20028": ("kobra4", "Anycubic Kobra 4"),
                    "20030": ("kobra_x", "Anycubic Kobra X")}
-
-
-async def _all_of(r: aiohttp.ClientResponse, most: int) -> bytes:
-    """An answer's whole body, in however many pieces it comes."""
-    out = b""
-    async for piece in r.content.iter_chunked(16384):
-        out += piece
-        if len(out) > most:
-            raise ValueError("too long")
-    return out
 
 
 async def probe_anycubic(session: aiohttp.ClientSession, address: str,
