@@ -1463,8 +1463,10 @@ async def test_camera_off(w):
     # -- the live view --
     w.c.settings["live_camera"] = "bridge"
     r = await w.client.get(f"/p/{w.p.id}/live.mjpeg")
-    got = await asyncio.wait_for(r.content.read(4096), 5)
-    check("the live view switches it on too", b"--frame" in got
+    got, end = b"", time.monotonic() + 5
+    while fe.JPG not in got and time.monotonic() < end:
+        got += await asyncio.wait_for(r.content.read(4096), 5)
+    check("the live view switches it on too", fe.JPG in got
           and f.camera_asked == n + 2, (got[:60], f.camera_asked - n))
     r.close()
     check("nothing else was sent", not f.crashed, f.asked)
@@ -1500,8 +1502,10 @@ async def test_cc2_held(w):
     await wait_for(lambda: not cl.connected.is_set(), 10)
     await f.pause(1243)
     await wait_for(cl.connected.is_set, 20)
+    await told("paused")
+    await asyncio.sleep(3.)
     check("a pause by an error from during the drop: told once, with it",
-          await told("paused") and "clog" in str(TOLD[0]), TOLD)
+          events() == ["paused"] and "clog" in str(TOLD[0]), TOLD)
     # -- it answers nobody under that name --
     w.m["cc2"].ASK_TIMEOUT = 1.
     try:
