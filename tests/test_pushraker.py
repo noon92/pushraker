@@ -9402,6 +9402,12 @@ async def test_print_recovery():
         check("a printer not reached yet: its row is there, and says how to "
               "resume", "power_loss" not in c.printer.rows_unavailable
               and "screen" in c.printer.recovery_resume())
+
+        async def silent(_objects):
+            return {}
+        await c.printer.find_recovery(silent)
+        check("...and stays when the printer didn't answer",
+              "power_loss" not in c.printer.rows_unavailable)
         STATE["print_stats"] = ps("standby", "")
         await c.printer.find_recovery(c._query)
         check("another Creality without it: none", c.printer.recovery == ""
