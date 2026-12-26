@@ -104,6 +104,58 @@ def test_eta_clock_change():
               (pn.tp.fmt_value(got, ""), str(want)))
 
 
+async def test_thumbnails_go():
+    print("Standalone: the thumbnails of old prints")
+    from harnesses.moonraker import shim as ms
+    asked = []
+
+    async def call(method, p):
+        n = p["filename"][:-6]
+        return {"modified": 1, "size": 5, "thumbnails": [
+            {"relative_path": f".thumbs/{n}-{x}.png"} for x in (32, 400)]}
+
+    async def download(path, dest, most):
+        asked.append(path)
+        with open(dest, "wb") as f:
+            f.write(b"x")
+        return True
+    d = tempfile.mkdtemp(dir=tp.WORK)
+    fm = ms.FileManager(types.SimpleNamespace(
+        client=types.SimpleNamespace(call=call, download=download),
+        send_event=lambda *a: None), d)
+    there = os.path.join(d, ".thumbs")
+    for i in range(80):
+        await fm.fetch_metadata(f"part{i}.gcode")
+        # (a second apart, long ago, as their files say)
+        for n in os.listdir(there):
+            if n.startswith(f"part{i}-"):
+                os.utime(os.path.join(there, n), (1e9 + i, 1e9 + i))
+        if i == 60:
+            await fm.fetch_metadata("part45.gcode")     # printed again
+    left = os.listdir(there)
+    check("80 files printed: the newest pictures and details are kept",
+          len(left) <= ms.THUMBS_KEEP and "part79-400.png" in left
+          and "part0-400.png" not in left
+          and len(fm.meta) <= ms.META_KEEP, (len(left), len(fm.meta)))
+    check("...and those of one printed again meanwhile",
+          "part45-400.png" in left, left)
+    os.remove(os.path.join(there, "part79-400.png"))
+    del asked[:]
+    await fm.fetch_metadata("part79.gcode")
+    check("one that is gone is copied again, only that one",
+          len(asked) == 1 and "part79-400.png" in os.listdir(there), asked)
+    del asked[:]
+    await fm.fetch_metadata("part0.gcode")
+    check("an old file printed again has its picture",
+          "part0-400.png" in os.listdir(there), asked)
+    own = ms.FileManager(fm.shim, d, local=True)
+    had = len(os.listdir(there))
+    with patched(ms, THUMBS_KEEP=1):
+        await own.fetch_metadata("new.gcode")
+    check("on the printer, whose own they are: none removed",
+          len(os.listdir(there)) == had)
+
+
 async def test_port_of_links():
     print("The port in notifications' links")
     from aiohttp.test_utils import TestClient, TestServer
