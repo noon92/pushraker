@@ -415,6 +415,73 @@ def test_bypass_gate():
           == [None, None, 3, 0])
 
 
+async def test_end_fails_after_hook():
+    print("PRINT_END fails after the print hook said complete")
+    rows = ("complete", "error", "cancelled")
+    for hook, want in (("complete", ["✅ U1 print complete", "⚠️ U1 error"]),
+                       ("cancelled", ["🚫 U1 print cancelled"])):
+        tp.reset_world()
+        server, c, log = printer(rows)
+        await tp.start_job(server)
+        await tp.came(lambda: c._job_active)
+        await server.remote["pushraker"](event=hook)
+        await tp.came(lambda: log)
+        await ended(server, JobEvent.ERROR, "error",
+                    message="Move out of range")
+        await tp.came(lambda: len(log) >= len(want), 5.)
+        body = log[-1]["body"] if log else ""
+        got = await quiet(log, 1.)
+        check(f"after {hook}: {len(want)} notification(s)", got == want
+              and (hook == "cancelled" or "Move out of range" in body),
+              (got, body))
+        await close(c)
+    server, c, log = printer(rows)
+    tp.reset_world()
+    await tp.start_job(server)
+    await tp.came(lambda: c._job_active)
+    await server.remote["pushraker"](event="complete")
+    await tp.came(lambda: log)
+    await quiet(log)
+    tp.STATE["print_stats"] = tp.ps("error", message="Move out of range")
+    await server.handlers["server:klippy_ready"]()
+    await tp.came(lambda: log, 5.)
+    got = await quiet(log)
+    check("failed while the printer couldn't be reached: told, once",
+          got == ["⚠️ U1 error"], got)
+    await close(c)
+
+
+async def test_restart_during_print_end():
+    print("Pushraker restarts while PRINT_END runs, after the print hook")
+    was, pn.HOOK_RECHECK = pn.HOOK_RECHECK, (.2, .2, .2)
+    try:
+        for reads_on in (False, True):
+            tp.reset_world()
+            server, c, log = printer(["complete"])
+            await tp.start_job(server)
+            await tp.came(lambda: c._job_active)
+            await server.remote["pushraker"](event="complete")
+            await tp.came(lambda: c._print["told"] == "complete")
+            await quiet(log)
+            await close(c)
+            server, c, log = printer(["complete"])
+            await server.handlers["server:klippy_ready"]()
+            await tp.came(lambda: c._job_active)
+            for i in range(12 if reads_on else 0):
+                await c._on_status_update({"virtual_sdcard": {
+                    "file_position": 2000 + i * 5000}}, 0)
+                await asyncio.sleep(.1)
+            await ended(server, JobEvent.COMPLETE, "complete")
+            got = await quiet(log, 1.)
+            check("the hook was a line in the middle of the file: its real "
+                  "end is told" if reads_on else "Print complete isn't told "
+                  "a second time", got == (
+                      ["✅ U1 print complete"] if reads_on else []), got)
+            await close(c)
+    finally:
+        pn.HOOK_RECHECK = was
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):
