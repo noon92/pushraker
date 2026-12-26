@@ -482,8 +482,10 @@ SPOOLMAN_ONLY = ("filament_short", "filament_low")
 # _PUSHRAKER_CANCEL_PRINT)
 HOOK_ROWS = ("complete", "cancelled", "error")
 # Rows the webhook only gets when push or email is on for them (they make
-# the component do something of its own, like checking for updates)
-OPT_IN_ROWS = ("updates",)
+# the component do something of its own, like checking for updates; or they
+# came after notifications had lists of destinations, and are off by
+# default: somebody who ticked a few for a webhook never chose them)
+OPT_IN_ROWS = ("updates", "mmu_humid")
 
 RX_SERVER = re.compile(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?/?")
 RX_TOPIC = re.compile(r"[A-Za-z0-9_\-]{1,64}")
