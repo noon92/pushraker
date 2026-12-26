@@ -8437,7 +8437,11 @@ window.Restore = {
             case 'email':
                 need(has('email_host'), 'nt-email-host', T('dest.js2.missing.email.host'));
                 need(d.email_port >= 1 && d.email_port <= 65535, 'nt-email-port', T('dest.js2.missing.email.port'));
-                need(!has('email_username') || t.email_password || d.has_email_password, 'nt-email-password', T('dest.js2.missing.email.password'));
+                // (a server of one's own may do without a login; Gmail and
+                // the others in the list don't)
+                const login = has('email_username') || Object.values(state.meta.email_presets).some(p => p.host === String(d.email_host || '').trim().toLowerCase());
+                need(!login || has('email_username'), 'nt-email-username', T('dest.js2.missing.email.user'));
+                need(!login || t.email_password || d.has_email_password, 'nt-email-password', T('dest.js2.missing.email.password'));
                 need(has('email_from'), 'nt-email-from', T('dest.js2.missing.email.from'));
                 // To: the destination's own, or this printer's
                 need(has('email_to') || String((typeof chan === 'object' && chan && chan[d.id]) || '').trim()

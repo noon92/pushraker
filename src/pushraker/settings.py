@@ -5298,6 +5298,12 @@ def validate_email(s: Dict[str, Any]) -> List[ConfigError]:
     if s["email_username"] and not RX_EMAIL_USER.fullmatch(
             s["email_username"]):
         bad("email_username", i18n.t("srv.set.mail.user"))
+    if not s["email_username"] and s["email_host"].lower() in (
+            p["host"] for p in EMAIL_PRESETS.values()):
+        # (a server of one's own may do without; these don't)
+        bad("email_username", i18n.t("srv.set.mail.user_missing"))
+        if not s["email_password"]:
+            bad("email_password", i18n.t("srv.set.mail.password"))
     # (whose password it is, only once those are right: a mistyped server
     # doesn't cost the stored one)
     if not found:

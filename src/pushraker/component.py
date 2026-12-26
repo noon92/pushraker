@@ -12412,7 +12412,7 @@ class PushNotifications:
         card = card if not dest.email and dest.channel == "discord" \
             and discord is not None else None
         for n, (shown_title, body, path) in enumerate(msgs, 1):
-            said = body     # for Notification history: the text, not email's page
+            said = body     # for Notification history: not email's page, MQTT's data
             title, body, headers = self._prepare(rid, dest, shown_title,
                                                  body, path, email_card)
             result: Dict[str, Any] = dict(title=shown_title,
@@ -12436,7 +12436,9 @@ class PushNotifications:
             finally:
                 if hist is not None:
                     await self._hist_add(hist, dest, shown_title,
-                                         said if dest.email else body, path,
+                                         said if dest.email or
+                                         dest.channel == "mqtt" else body,
+                                         path,
                                          email_card or card, result)
             if report is not None:
                 report.append(result)

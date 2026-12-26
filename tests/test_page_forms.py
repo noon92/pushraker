@@ -94,7 +94,7 @@ EMPTY = {
     "telegram": ["nt-tg-token"],
     "discord": ["nt-dc-hook"],
     "discord_dm": ["nt-dc-token"],
-    "email": ["nt-email-from", "chan:"],
+    "email": ["nt-email-username", "nt-email-password", "nt-email-from", "chan:"],
     "webhook": ["nt-wh-url"],
     "slack": ["nt-sv-secret", "chan:"],
     "matrix": ["nt-sv-server", "nt-sv-secret", "chan:"],

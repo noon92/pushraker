@@ -2942,6 +2942,13 @@ msgctxt "dest.js2.missing.email.port"
 msgid "Enter the port (1 to 65535)."
 msgstr "lojmIt mI' yIghItlh (rav 1, 'aqroS 65535)."
 
+# Machine translated.
+#. In red: what an Email destination still needs.
+#, fuzzy
+msgctxt "dest.js2.missing.email.user"
+msgid "Enter email username."
+msgstr "QIn pong yIghItlh."
+
 #. In red: what an Email destination still needs.
 # Machine translated.
 #, fuzzy
@@ -18751,6 +18758,13 @@ msgstr "De'wI' QIn lo'wI' pongDaq logh chaw'lu'be'"
 msgctxt "srv.set.mail.password_other"
 msgid "The saved email password was entered for another server or account. Enter it again."
 msgstr "latlh turwI'vaD pagh latlh lo'wI'vaD De'wI' QIn pegh mu' pollu'bogh ghItlhlu'pu'. yIghItlhqa'."
+
+# Machine translated.
+#. An Email destination that uses Gmail, for example.
+#, fuzzy
+msgctxt "srv.set.mail.user_missing"
+msgid "Email username is missing"
+msgstr "QIn pong Dach"
 
 #. Shown when settings can't be saved (settings pages).
 # Machine translated.
