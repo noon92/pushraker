@@ -42,6 +42,9 @@ REQUEST_TIMEOUT = 30.
 # the connection goes on without
 WHO_TIMEOUT = 3.
 CONNECT_TIMEOUT = 20.
+# What Moonraker sent that waits its turn (characters): with more, the
+# connection is closed and made again, rather than memory filled
+WAITING_MAX = 32 * 1024 * 1024
 
 
 class RpcError(Exception):
@@ -129,6 +132,7 @@ class MoonrakerClient:
         self.last_error = ""
         self._task: Optional[asyncio.Task] = None
         self._queue: Any = None
+        self._waiting = 0       # (characters in it)
         self._closing = False
 
     @property
@@ -282,7 +286,7 @@ class MoonrakerClient:
                     max_msg_size=64 * 1024 * 1024), CONNECT_TIMEOUT)
                 async with ws:
                     self._ws = ws
-                    self._queue = asyncio.Queue()
+                    self._queue, self._waiting = asyncio.Queue(), 0
                     worker = asyncio.ensure_future(self._work(self._queue))
                     reader = asyncio.ensure_future(self._read(ws))
                     try:
@@ -430,7 +434,13 @@ class MoonrakerClient:
                 # earlier one
                 args = params if isinstance(params, list) else \
                     ([] if params is None else [params])
-                self._queue.put_nowait((self.notify[method], args))
+                if self._waiting > WAITING_MAX:
+                    log.warning("[pushraker] %s: Moonraker sends more than "
+                                "can be read; connecting again", self.url)
+                    break
+                size = len(msg.data)
+                self._waiting += size
+                self._queue.put_nowait((self.notify[method], args, size))
             elif method in self.remote:
                 kw = params if isinstance(params, dict) else {}
                 asyncio.ensure_future(self._dispatch(
@@ -455,8 +465,10 @@ class MoonrakerClient:
 
     async def _work(self, queue: "asyncio.Queue") -> None:
         while True:
-            fn, args = await queue.get()
+            fn, args, size = await queue.get()
             await self._dispatch(fn, args, {})
+            if queue is self._queue:
+                self._waiting -= size
 
     async def _dispatch(self, fn: Handler, args: list, kw: dict) -> None:
         try:
@@ -497,6 +509,8 @@ class MoonrakerClient:
                 method, self.url + path, headers=self.headers(),
                 timeout=web_client.ClientTimeout(total=REQUEST_TIMEOUT),
                 **kw) as r:
+            if 300 <= r.status < 400:
+                raise RpcError(f"HTTP {r.status}", r.status)
             data = await r.json(content_type=None)
             if r.status >= 400:
                 msg = ((data or {}).get("error") or {}).get("message") \

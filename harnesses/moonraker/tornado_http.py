@@ -29,6 +29,28 @@ from .words import T
 # with more, the sender is held up. A download otherwise piled up in
 # memory as fast as the network gave it (a 200 MB file: 100 MB and more)
 AHEAD = 16
+# The most of an answer read whole into memory (JSON, a configuration
+# file), counted as it is unpacked: 1 MB on the wire can be 1 GB of zeros.
+# Downloads have their own limits
+WHOLE_MAX = 16 * 1024 * 1024
+
+
+def loads(text: str) -> Any:
+    """JSON, its texts fit to be written and sent: a file name that isn't
+    Unicode (one from an old zip) comes as half characters, which no
+    message, file or web request can carry."""
+    data = jsonlib.loads(text)
+    return _whole(data) if "\\ud" in text or "\\uD" in text else data
+
+
+def _whole(x: Any) -> Any:
+    if isinstance(x, str):
+        return x.encode("utf-8", "replace").decode("utf-8")
+    if isinstance(x, list):
+        return [_whole(v) for v in x]
+    if isinstance(x, dict):
+        return {_whole(k): _whole(v) for k, v in x.items()}
+    return x
 
 
 class WSMsgType(enum.Enum):
@@ -122,15 +144,22 @@ class ClientResponse:
                 return
             yield chunk
 
-    async def read(self) -> bytes:
-        return b"".join([c async for c in self._chunks()])
+    async def read(self, most: int = WHOLE_MAX) -> bytes:
+        got: List[bytes] = []
+        size = 0
+        async for c in self._chunks():
+            size += len(c)
+            if size > most:         # (leaving the `with` ends the rest)
+                raise AnswerTooBig(f"an answer of over {most >> 20} MB")
+            got.append(c)
+        return b"".join(got)
 
     async def text(self) -> str:
         return (await self.read()).decode("utf-8", "replace")
 
     async def json(self, content_type: Any = None) -> Any:
         text = (await self.read()).decode("utf-8", "replace").strip()
-        return jsonlib.loads(text) if text else None
+        return loads(text) if text else None
 
 
 class _Request:
@@ -204,8 +233,14 @@ class _Request:
             if q.qsize() >= AHEAD:
                 room.clear()
 
+        # A redirect isn't followed with a key or a login: they would go
+        # along, to whatever address the answer names. Nor is what changes
+        # something
+        secret = {"x-api-key", "authorization"} & {
+            k.lower() for k in self.headers}
         req = httpclient.HTTPRequest(
             self.url, method=self.method, headers=self.headers, body=body,
+            follow_redirects=self.method == "GET" and not secret,
             request_timeout=self.timeout, connect_timeout=20.,
             allow_nonstandard_methods=True,
             header_callback=on_header, streaming_callback=on_chunk)
@@ -319,6 +354,10 @@ class ClientConnectionError(Exception):
     pass
 
 
+class AnswerTooBig(ClientConnectionError):
+    pass
+
+
 class _Left(Exception):
     """Raised into Tornado to stop a transfer nobody reads any more."""
 
@@ -370,7 +409,7 @@ class _Msg:
         self.data = data
 
     def json(self) -> Any:
-        return jsonlib.loads(self.data)
+        return loads(self.data)
 
 
 class ClientWebSocketResponse:

@@ -170,6 +170,378 @@ def test_3mf():
         check("packed so that a small piece has no limit: refused", True)
 
 
+# ---- names that lead out of the printer's folder ----------------------------
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 40
+
+
+class Files:
+    """A printer's files as standalone has them."""
+
+    def __init__(self, root, on_printer=False):
+        self.root, self.on_printer, self.meta = root, on_printer, {}
+
+    def get_directory(self, root="gcodes"):
+        return self.root
+
+    def get_metadata_storage(self):
+        return self.meta
+
+
+def test_places():
+    print("A file the printer names is one in its own folder")
+    top = os.path.join(WORK, "places")
+    root = os.path.join(top, "gcodes")
+    os.makedirs(os.path.join(root, "sub", ".thumbs"))
+    secret = write("places/standalone.json", b'{"token": "x"}')
+    good = write("places/gcodes/sub/a.gcode", b"G28\n")
+    fm = Files(root)
+    check("one in it is found, by any of its names",
+          jobfile.place(fm, "sub/a.gcode") == good
+          and jobfile.place(fm, good) == good)
+    out = ["/dev/zero", "../standalone.json", "sub/../../standalone.json",
+           secret, "", ".", "sub", "missing.gcode", "a\0b", "a\ud800b", None,
+           ["a"]]
+    check("nothing else is", not any(
+        jobfile.place(fm, n, own=own) for n in out for own in (True, False)),
+        [n for n in out if jobfile.place(fm, n, own=True)])
+    check("on the printer itself its own print may be anywhere, a device "
+          "not", jobfile.place(Files(root, True), secret, own=True) == secret
+          and jobfile.place(Files(root, True), secret) is None
+          and jobfile.place(Files(root, True), "/dev/zero", own=True) is None)
+    stick = os.path.join(top, "stick")
+    os.makedirs(stick)
+    write("places/stick/b.gcode", b"G28\n")
+    os.symlink(stick, os.path.join(root, "usb"))
+    check("a USB stick linked into the folder is read as before",
+          jobfile.place(Files(root, True), "usb/b.gcode") ==
+          os.path.join(root, "usb", "b.gcode"))
+
+
+def component(fm):
+    c = types.SimpleNamespace(
+        server=types.SimpleNamespace(lookup_component=lambda _n: fm),
+        _read_meta=lambda name, _fm: fm.meta.get(name, {}),
+        _thumb_lock=threading.Lock(), _thumb_dir=os.path.join(WORK, "th"))
+    for n in ("_thumbnail", "_header_thumbnail", "_is_by_object",
+              "_slicer_settings", "_sliced_at"):
+        setattr(c, n, types.MethodType(getattr(pn.PushNotifications, n), c))
+    c._job_file_here = pn.PushNotifications._job_file_here
+    return c
+
+
+def test_thumbnail_is_a_picture_of_the_printer():
+    print("The render of a print is never another file of this computer")
+    top = os.path.join(WORK, "thumb")
+    root = os.path.join(top, "gcodes")
+    os.makedirs(os.path.join(root, "sub", ".thumbs"))
+    secret = write("thumb/standalone.json", b'{"token": "x"}')
+    outside = write("thumb/other.png", PNG)
+    write("thumb/gcodes/sub/a.gcode", b"G28\n")
+    pic = write("thumb/gcodes/sub/.thumbs/a.png", PNG)
+    write("thumb/gcodes/sub/text.png", b'{"token": "x"}')
+    fm = Files(root)
+    c = component(fm)
+
+    def render(*thumbs_):
+        fm.meta["sub/a.gcode"] = {"thumbnails": list(thumbs_)}
+        return c._thumbnail("sub/a.gcode")
+    check("its own: found", render({"width": 300, "relative_path":
+                                    ".thumbs/a.png"}) == pic)
+    check("a path of this computer, one that leads out, a file that isn't "
+          "a picture: none", not any(render({"width": 9, "relative_path": p})
+                                     for p in (secret, outside,
+                                               "../../standalone.json",
+                                               "../../other.png",
+                                               "text.png")))
+    check("odd kinds of values: the good one is taken", render(
+        1, None, {"relative_path": 7, "width": "w"},
+        {"relative_path": ".thumbs/a.png", "width": "x"}) == pic)
+    took = time.monotonic()
+    check("a print called /dev/zero isn't read",
+          c._is_by_object("/dev/zero") is False
+          and c._is_by_object("../x") is False
+          and c._slicer_settings("/dev/zero") == {}
+          and c._sliced_at("/dev/zero") is None
+          and c._thumbnail("/dev/zero") is None
+          and pn.PushNotifications._gmeta_key("/dev/zero", fm) is None
+          and time.monotonic() - took < 1)
+
+
+# ---- answers that trickle ---------------------------------------------------
+
+@contextlib.contextmanager
+def dribbler(first=b"HTTP/1.1 200 OK\r\nX: "):
+    """A server that never ends its answer: a byte every .2 seconds."""
+    door = socket.create_server(("127.0.0.1", 0))
+    over = threading.Event()
+
+    def one(s):
+        with contextlib.suppress(OSError), s:
+            s.recv(65536)
+            s.sendall(first)
+            while not over.wait(.2):
+                s.sendall(b"a")
+
+    def run():
+        with contextlib.suppress(OSError):
+            while True:
+                threading.Thread(target=one, args=(door.accept()[0],),
+                                 daemon=True).start()
+    threading.Thread(target=run, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{door.getsockname()[1]}"
+    finally:
+        over.set()
+        door.close()
+
+
+BODY = b"HTTP/1.1 200 OK\r\nContent-Length: 9999\r\n\r\n\xff\xd8"
+
+
+def test_camera_that_trickles():
+    print("A camera whose answer trickles")
+    was = pn.SNAPSHOT_TOTAL
+    pn.SNAPSHOT_TOTAL = 1.
+    try:
+        for what, first in (("its first lines", None), ("the picture", BODY)):
+            with dribbler(*([first] if first else [])) as url:
+                got = quick(what, pn.PushNotifications._read_picture,
+                            url + "/snap", most=4)
+                check("...no picture, and why", got[0] is None and
+                      "1" in got[1], got)
+    finally:
+        pn.SNAPSHOT_TOTAL = was
+
+
+# (a TLS greeting that has begun, of 16 KB)
+HELLO = b"\x16\x03\x03\x40\x00\x02\x00\x3f\xfc"
+
+
+def test_files_and_tls_that_trickle():
+    print("An encrypted connection that never gets going")
+    from pushraker import extensions, within
+    bambu = extensions.REGISTRY.module("bambu")
+    bp = sys.modules[bambu.__name__ + ".protocol"]
+
+    def ask(url):
+        with within.urlopen(url, 4, 1) as r:
+            return r.read(10)
+    with dribbler(HELLO) as url:
+        got = quick("https", ask, url.replace("http", "https"), most=4)
+        check("...over in time", isinstance(got, within.TooLong), repr(got))
+    was = bp.FTPS_WITHIN, bp.FTPS_PORT
+    try:
+        with dribbler(HELLO) as url:
+            bp.FTPS_WITHIN, bp.FTPS_PORT = 1., int(url.rpartition(":")[2])
+            got = quick("a Bambu Lab printer's files", bp.ftps, "127.0.0.1",
+                        "code", most=4)
+            check("...over in time", isinstance(got, OSError), repr(got))
+    finally:
+        bp.FTPS_WITHIN, bp.FTPS_PORT = was
+    time.sleep(.1)
+    check("no thread is left", not [
+        t for t in threading.enumerate() if t.name == "pushraker-bambu-files"])
+
+
+def test_destination_that_trickles():
+    print("A destination whose answer trickles")
+    import requests
+    was = answers.WITHIN
+    answers.WITHIN = 1.
+    try:
+        with dribbler() as url, answers.limited():
+            got = quick("the send is over", lambda: requests.post(
+                url, data=b"x", timeout=4), most=4)
+            check("...as one that had no answer",
+                  isinstance(got, requests.exceptions.Timeout), repr(got))
+        with server(lambda h: b"fine") as url, answers.limited():
+            check("one that answers: as ever",
+                  requests.post(url, data=b"x", timeout=4).text == "fine")
+    finally:
+        answers.WITHIN = was
+
+
+async def test_pictures_have_their_own_threads():
+    print("Cameras that hang don't hold up what sends")
+    gate = threading.Event()
+    loop = lowprio.Loop(None)
+    was = lowprio.USE_POOL
+    lowprio.USE_POOL = True
+    shots = []
+    try:
+        shots = [asyncio.ensure_future(loop.take_picture(gate.wait, 20))
+                 for _ in range(20)]
+        await asyncio.sleep(.1)
+        check("another job runs meanwhile", await asyncio.wait_for(
+            loop.run_in_thread(lambda: 1), 3) == 1)
+    finally:
+        gate.set()
+        await asyncio.gather(*shots)
+        lowprio.USE_POOL = was
+
+
+# ---- answers without an end, redirects, odd values --------------------------
+
+@contextlib.contextmanager
+def server(answer, status=200, headers=(), seen=None):
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            self.rfile.read(n)
+            if seen is not None:
+                seen.append(dict(self.headers))
+            body = answer(self)
+            self.send_response(status)
+            for k, v in headers:
+                self.send_header(k, v)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            with contextlib.suppress(OSError):
+                self.wfile.write(body)
+        do_POST = do_DELETE = do_GET
+
+        def log_message(self, *_a):
+            pass
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{s.server_port}"
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def connector():
+    from pushraker import extensions
+    mod = extensions.REGISTRY.module("moonraker")
+    return tuple(sys.modules[f"{mod.__name__}.{n}"] for n in (
+        "client", "shim", "tornado_http"))
+
+
+async def test_packed_answers():
+    print("A small answer that unpacks into a huge one")
+    client, _shim, _web = connector()
+    from pushraker.standalone import scan
+    import aiohttp
+    bomb = gzip.compress(b"0" * (300 << 20), 6)
+    packed = [("Content-Encoding", "gzip"),
+              ("Content-Type", "application/json")]
+    with server(lambda h: bomb, headers=packed) as url:
+        before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        c = client.MoonrakerClient(url)
+        check("the connector refuses it",
+              await c.fetch_text("/x") is None
+              and await c.fetch_bytes("/x") is None)
+        try:
+            await c.http_json("GET", "/x")
+            check("...as JSON too", False)
+        except Exception as e:
+            check("...as JSON too", type(e).__name__ == "AnswerTooBig", e)
+        async with aiohttp.ClientSession() as s:
+            got = await scan.probe_moonraker(s, url)
+            check("the scan too", got["found"] is False, got)
+        await c.close()
+        grown = (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+                 - before) / 1024
+        check("the memory hardly grows", grown < 120, f"{grown:.0f} MB")
+
+
+async def test_key_and_redirects():
+    print("A printer's address that sends on to another")
+    client, _shim, _web = connector()
+    seen = []
+    with server(lambda h: b'{"result": 1}', seen=seen) as there, \
+            server(lambda h: b"", 302, [("Location", there + "/x")]) as url:
+        c = client.MoonrakerClient(url, api_key="PRINTERKEY")
+        try:
+            await c.http_json("GET", "/x")
+            check("the key doesn't go along", False, seen)
+        except client.RpcError as e:
+            check("the key doesn't go along", not seen and e.code == 302, e)
+        await c.close()
+        c = client.MoonrakerClient(url)
+        check("without one it is followed, as before",
+              await c.http_json("GET", "/x") == 1)
+        with contextlib.suppress(client.RpcError):
+            await c.http_json("POST", "/x")
+        check("what changes something never is", len(seen) == 1, seen)
+        await c.close()
+
+
+def test_odd_values():
+    print("Values of the wrong kind in a print's status")
+    _client, shim, web = connector()
+    ps = shim.tidy({"print_stats": {
+        "state": "printing", "filename": ["a"], "print_duration": 10 ** 400,
+        "total_duration": float("inf"), "filament_used": "x", "message": None,
+        "info": {"current_layer": "x", "total_layer": 9}}})["print_stats"]
+    check("only what can be used is left", ps == {
+        "state": "printing", "message": None, "info": {"total_layer": 9}}, ps)
+    good = {"print_stats": {"state": "printing", "filename": "a.gcode",
+                            "print_duration": 1.5, "info": {
+                                "current_layer": None, "total_layer": 3}},
+            "extruder": {"temperature": 20.}}
+    check("a usual one is as it was", shim.tidy(good) == good
+          and shim.tidy({"print_stats": [1], "fan": {}}) == {"fan": {}})
+    check("a name that isn't Unicode can be sent, an emoji stays",
+          web.loads('{"a": "x\\ud800y", "b": "\\ud83d\\ude00"}')
+          == {"a": "x?y", "b": "\U0001f600"})
+    fm = shim.FileManager(None, os.path.join(WORK, "gc"))
+    check("a name no file has: not a file here, and no error",
+          [fm.local(n) for n in ("a\0b", "a\ud800b")] == [None, None])
+
+
+async def test_flood():
+    print("Moonraker sends faster than it can be read")
+    client, _shim, web = connector()
+    c = client.MoonrakerClient("http://127.0.0.1:1")
+
+    async def never(*_a):
+        pass
+    c.notify["notify_x"] = never
+    c._queue = asyncio.Queue()
+    text = '{"method": "notify_x", "params": ["' + "a" * (1 << 20) + '"]}'
+
+    class Ws:
+        n = 0
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            self.n += 1
+            if self.n > 200:
+                raise StopAsyncIteration
+            return web._Msg(web.WSMsgType.TEXT, text)
+    ws = Ws()
+    await c._read(ws)
+    check("the connection is given up at a limit", ws.n < 40, ws.n)
+
+
+async def test_unsendable_name():
+    print("A print whose file name isn't Unicode")
+    _client, shim, _web = connector()
+    got = []
+
+    async def status(st, _t):
+        got.append(st)
+    s = shim.Shim.__new__(shim.Shim)
+    s._filename, s._state, s._ps, s._ept = "", "", {}, None
+    s.files = shim.FileManager(s, os.path.join(WORK, "gc2"))
+    s.client = types.SimpleNamespace(call=None)
+
+    async def none(*_a):
+        pass
+    s.history = s.job_queue = types.SimpleNamespace(refresh=none)
+    s.status_cb, s._job_event = status, none
+    for name in ("a\0b.gcode", "a\ud800b.gcode", "../x.gcode"):
+        await s._on_status({"print_stats": {"state": "printing",
+                                            "filename": name}})
+        s._state = ""
+    check("its start is told all the same", len(got) == 3, got)
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):
