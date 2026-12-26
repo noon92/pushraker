@@ -944,6 +944,43 @@ class Host:
         if self.name_taken(name):
             raise ValueError(i18n.t("srv.host.name_taken", name=name))
 
+    def _new_id(self, name: str, left: bool = True) -> str:
+        """The id a printer added under this name gets: no other printer's,
+        and (left) none that a removed printer's folder is still there
+        for."""
+        base = slug(name)
+        pid, n = base, 2
+        taken = set(self.printers) | {c.get("id")
+                                      for c in self.conf["printers"]}
+        while pid in taken or left and os.path.lexists(
+                os.path.join(self.data_dir, "printers", pid)):
+            pid, n = f"{base}-{n}", n + 1
+        return pid
+
+    async def _removal_finished(self, name: str) -> None:
+        """What a removed printer left under the id this name gives, when
+        its removal stopped halfway (the computer went off, a file couldn't
+        be deleted): the next printer added under that name had its
+        settings, its history and its Do not disturb. Deleted now; what
+        can't be stays, and the new printer gets another id (_new_id)."""
+        pid = self._new_id(name, left=False)
+        folder = os.path.join(self.data_dir, "printers", pid)
+        if not os.path.lexists(folder):
+            return
+        log.info("[pushraker] %s: what a removed printer left is deleted",
+                 folder)
+        loop = asyncio.get_event_loop()
+        try:
+            await loop.run_in_executor(
+                lowprio.POOL, extensions.REGISTRY.hardware_new, pid, None)
+            cfgmod.DestinationStore(self.data_dir).printer_gone(pid)
+            await loop.run_in_executor(lowprio.POOL, macros.forget, pid)
+        except Exception as e:
+            log.info("[pushraker] %s: %s", folder, e)
+        # (not one that another tab added under it meanwhile)
+        if pid == self._new_id(name, left=False):
+            shutil.rmtree(folder, ignore_errors=True)
+
     async def add_printer(self, name: str, url: str,
                           api_key: str = "", username: str = "",
                           password: str = "", harness: str = "",
@@ -963,15 +1000,11 @@ class Host:
             raise ValueError(i18n.t("srv.host.add.no_harness",
                                     name=repr(harness)))
         await self.ensure_connector(name=kind or CONNECTOR)
+        await self._removal_finished(name)
         # (again: another tab may have added it meanwhile. From here on
         # nothing is waited for until it's stored)
         self._check_free(name, url)
-        base = slug(name)
-        pid, n = base, 2
-        taken = set(self.printers) | {c.get("id")
-                                      for c in self.conf["printers"]}
-        while pid in taken:
-            pid, n = f"{base}-{n}", n + 1
+        pid = self._new_id(name)
         conf = {"id": pid, "name": name, "url": url,
                 "api_key": api_key.strip()}
         if username or password:
