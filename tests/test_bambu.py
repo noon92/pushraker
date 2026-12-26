@@ -884,10 +884,27 @@ async def test_jobs(bp, bambu, tmp):
                 "progress_50", "progress_75", "complete"]
         for n in range(2):
             at = len(sent)
+            c._report({"print": dict(
+                command="project_file", result="success", bed_leveling=True,
+                auto_bed_leveling=1 + n, flow_cali=True,
+                extrude_cali_flag=1, vibration_cali=False)})
             await feed(.6, gcode_state="PREPARE", gcode_file="A.gcode.3mf",
-                       subtask_name="A", **fresh)
+                       subtask_name="A", stg=[1, 3], **fresh)
+            ahead = [comp._preprint_line()]
             await feed(.3, gcode_state="RUNNING", layer_num=0,
-                       total_layer_num=75, mc_percent=0)
+                       total_layer_num=75, mc_percent=0,
+                       stg=[2, 4, 3, 14, 54, 1, 8])
+            ahead.append(comp._preprint_line())
+            said = "\n📐 Pre-print calibrations selected: "
+            check(["its calibrations: bed levelling as it was asked for, "
+                   "then the stages the printer announces",
+                   "...levelling left to the printer (auto): not said, nor "
+                   "the last print's stages"][n], ahead == [
+                       [said + "Bed levelling.",
+                        said + "Vibration compensation, Bed levelling, "
+                        "Flow dynamics calibration."],
+                       ["", said + "Vibration compensation, Flow dynamics "
+                        "calibration."]][n], ahead)
             if n:
                 # (an H2S: the last print's layer once more)
                 await feed(.1, layer_num=75)
@@ -1275,14 +1292,21 @@ def test_pause_and_ams(bp, bambu):
     c = client.BambuClient("bambu://127.0.0.1", username=SERIAL,
                            password=CODE)
     c.connected.set()
-    reasons, was = [], None
+    reasons, was, plans = [], None, []
     for p in prints:
         c._report({"print": p})
         b = c._status()["bambu"]
+        if [b["gcode_state"], b["preprint"]] not in plans[-1:]:
+            plans.append([b["gcode_state"], b["preprint"]])
         if b["gcode_state"] != was and b["gcode_state"] == "PAUSE":
             got = pr.pause_reason({"bambu": b})
             reasons.append(got and got[1])
         was = b["gcode_state"]
+    whole = ["vibration", "bed", "flow"]
+    check("...its calibrations: what it was started with, then its stages",
+          [x for x in plans if x[1]] == [["PREPARE", ["bed"]]] + [
+              [s, whole] for s in ("RUNNING", "PAUSE") * 2 + ("RUNNING",)]
+          and plans[-1] == ["FINISH", []], plans)
     check("...its failed load: the error, then a pause of the printer's own "
           "with no reason", reasons == ["print_error", None], reasons)
     check("...one that came with the pause is",

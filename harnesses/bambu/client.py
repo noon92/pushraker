@@ -261,6 +261,10 @@ class Job:
         # The AMS slot of each of the slicer's filaments (spools.py);
         # None: not said
         self.slots: Optional[List[Any]] = None
+        # The stages of its preparation, once the printer announced them,
+        # and what the command that started it asks for (bp.preprint)
+        self.stages: Optional[List[Any]] = None
+        self.options: Optional[Dict[str, Optional[bool]]] = None
 
     def release(self) -> None:
         """Nothing waits for this job any more."""
@@ -397,6 +401,8 @@ class BambuClient:
         # any job's yet (_track_slots)
         self._slots: Optional[List[Any]] = None
         self._slots_at = 0.
+        self._options: Optional[Dict[str, Optional[bool]]] = None
+        self._options_at = 0.
         self._paused_at: Optional[float] = None
         # Connected again: the first full status can be another job's.
         # How things were when last heard of (_lost)
@@ -1214,8 +1220,12 @@ class BambuClient:
         slots = ams_spools.job_slots(p)
         if slots is not None:
             self._slots, self._slots_at = slots, time.monotonic()
+        options = bp.print_options(p)
+        if options is not None:
+            self._options, self._options_at = options, time.monotonic()
         self._track_job(p, was, full)
         self._track_slots(p)
+        self._track_stages(p)
         if self.connected.is_set():
             self._faults(p)
             if self._subscribed:
@@ -1239,6 +1249,22 @@ class BambuClient:
             self._slots = None
         if job.slots is None and state not in BEFORE:
             job.slots = ams_spools.status_slots(p)
+
+    def _track_stages(self, p: Dict[str, Any]) -> None:
+        """What the job's preparation goes through: what the command that
+        started it asks for (said once, just before it begins), and the
+        stages the printer announces as it begins."""
+        job = self.jobs[-1] if self.jobs else None
+        if job is None or job.status != "in_progress":
+            return
+        before = str(self.raw.get("gcode_state") or "") in BEFORE
+        if self._options is not None and (before or job.stages is None):
+            if time.monotonic() - self._options_at <= SLOTS_FOR:
+                job.options = self._options
+            self._options = None
+        # (while it is still being sent, they can be the last job's)
+        if not before and isinstance(p.get("stg"), list) and p["stg"]:
+            job.stages = list(p["stg"])
 
     @staticmethod
     def _hms_key(h: Any) -> Optional[tuple]:
@@ -1657,7 +1683,10 @@ class BambuClient:
                           print_ids=dict(job.ids) if job else {},
                           print_time_known=job is None or job.whole,
                           job_slots=job.slots if job is not None and
-                          job.status == "in_progress" else None),
+                          job.status == "in_progress" else None,
+                          preprint=bp.preprint(job.stages, job.options)
+                          if job is not None and
+                          job.status == "in_progress" else []),
         }
         if "mc_remaining_time" in old:
             out["bambu"]["mc_remaining_time"] = None
