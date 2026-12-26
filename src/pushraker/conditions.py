@@ -100,8 +100,7 @@ _YES_NO = frozenset((
     "after_fault", "bed_cold", "by_object", "loaded", "updated", "security",
     "connected", "active", "alert", "watching", "last", "hot", "exact",
     "ace", "afc", "enough", "refill", "refill_exact", "on", "webhook",
-    "skipped", "idle", "fired", "failed", "push", "email",
-    "cost_shown"))
+    "skipped", "idle", "fired", "failed", "push", "email"))
 
 # Filters whose answer is the value itself, or items of it
 _KEEPS = frozenset(("default", "d", "round", "int", "float", "string",

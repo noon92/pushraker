@@ -7614,6 +7614,8 @@ class PushNotifications:
                         return None
                     return tp.dig(it, rest[1:]) if rest[1:] else it["name"]
                 return tp.dig(q, rest)
+            if head == "cost" and callable(base.get("cost")):
+                base["cost"] = base["cost"]()
             if head == "extruders":
                 names = base.get("extruders")
                 if rest == ["count"]:
@@ -7859,6 +7861,7 @@ class PushNotifications:
             "layer": info.get("current_layer"),
             "layers": info.get("total_layer"),
             "plate": self._job_slicer.get("curr_bed_type") or None,
+            "cost": self._job_cost,     # (as the queue)
             # (worked out when it's asked for: _job_part)
             "queue": lambda: self._queue_values(
                 filename, self._left_seconds(self._time_method())),
@@ -8030,6 +8033,7 @@ class PushNotifications:
                  for n in range(1, len(SAMPLE_QUEUE) + 1)]
         return {"file": SAMPLE_FILE, "progress": 42.3,
                 "layer": 120, "layers": 285, "plate": "Textured PEI Plate",
+                "cost": 1.17,
                 "queue": self._queue_summary(queue, SAMPLE_LEFT, sample=True),
                 "preprint": self._preprint_values(sample=True),
                 "pauses": self._sample_pauses(1),
@@ -8537,6 +8541,7 @@ class PushNotifications:
             leaf("progress"),
             leaf("layer"), leaf("layers"),
             leaf("plate", hint=i18n.t("srv.tree.job.plate")),
+            leaf("cost"),
             n("time", children=[
                 n("remaining", children=remaining),
                 leaf("time.elapsed"),
@@ -20508,17 +20513,21 @@ class PushNotifications:
                 "filament_grams": sum(round(r["grams"]) for r in rows),
                 **costs}
 
-    # -- what a print cost (Print complete, cancelled): cost.py --
+    # -- what a print cost (event.cost, job.cost): cost.py --
 
     def _cost_wanted(self) -> bool:
-        """Whether Spoolman is asked for prices: the line is on, or one of
-        the two notifications was changed to name a cost."""
+        """Whether Spoolman is asked for prices: a notification was
+        changed, or made, to name a cost."""
         s = self.settings or {}
-        own = s.get("templates") or {}
-        return bool(s.get("print_cost")) or any(
-            "cost" in str((own.get(key) or {}).get(text) or "")
-            for key in ("complete", "cancelled")
-            for text in ("title", "contents"))
+        return any("cost" in str(t.get(text) or "") for t in [
+            *(s.get("templates") or {}).values(), *(s.get("custom") or [])]
+            for text in ("title", "contents", "when"))
+
+    def _job_cost(self) -> Optional[float]:
+        """job.cost: of the print so far, or of the one that just ended."""
+        ps = self._status["print_stats"]
+        return self._filament_used(self._job_filename, ps, ps.get(
+            "state") == "complete").get("cost")
 
     async def _cost_watch(self, job: int) -> None:
         """The prices of the spools this print is on, read while it
@@ -20648,19 +20657,14 @@ class PushNotifications:
     def _cost_values(self, filament: Optional[float], power: Optional[float],
                      currency: str) -> Dict[str, Any]:
         whole = None if filament is None else filament + (power or 0.)
-
-        def text(value: Optional[float]) -> Optional[str]:
-            return None if value is None else costmod.shown(value, currency)
         return {
             "cost": None if whole is None else round(whole, 2),
-            "cost_text": text(whole),
+            "cost_text": None if whole is None
+            else costmod.shown(whole, currency),
             "cost_filament": None if filament is None
             else round(filament, 2),
             "cost_electricity": None if power is None else round(power, 2),
-            "cost_electricity_text": text(power),
-            "cost_currency": currency or None,
-            "cost_shown": bool((self.settings or {}).get("print_cost"))
-            and bool(whole)}
+            "cost_currency": currency or None}
 
     def _used_split(self, done: float, planned: Dict[int, float],
                     ratio: Dict[int, float]) -> Dict[int, float]:
@@ -20713,13 +20717,9 @@ class PushNotifications:
         if not event.get("filament_grams"):
             return []
         rows = event["filaments"]
-        power = event.get("cost_electricity_text")
         return [f"Filament used: {event['filament_grams']} g"] + (
             [f"{r['label']}: {r['grams']:.0f} g" for r in rows]
-            if len(rows) > 1 else []) + (
-            [f"Cost: {event['cost_text']}" + (
-                f" (including {power} electricity)" if power else "")]
-            if event.get("cost_shown") else [])
+            if len(rows) > 1 else [])
 
     def _printed_grams(self, filename: str) -> float:
         """What the print has used so far, by its length; infinite when

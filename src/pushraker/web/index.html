@@ -160,7 +160,7 @@
     .nt-mute .btn { flex: none; }
     .nt-mutecodes { margin-bottom: 12px; }
     /* Print cost (General) */
-    .co-on { margin-bottom: 12px; font-size: 13px; }
+    .co-on { margin-bottom: 20px; }
     .co-body { margin-bottom: 20px; max-width: 420px; }
     .co-body .nt-field { margin-bottom: 14px; }
     #co-currency { width: 100px; }
@@ -1448,7 +1448,7 @@
         <div class="mr-msg" id="mr-msg" hidden></div>
         <div class="mr-foot"><button type="button" class="btn btn-secondary" id="mr-add">[[t:gen.maint.add]]</button><a href="#" id="mr-row-link" hidden>[[t:gen.maint.configure]]</a></div>
         <div class="nt-section" id="co-sec">[[t:gen.cost]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.cost.tip]]" aria-label="[[t:gen.cost.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-cost" target="_blank" rel="noopener">[[t:gen.cost.guide]]</a></div>
-        <div class="co-on"><label class="nt-hist-on"><input type="checkbox" id="co-on"> [[t:gen.cost.show]]</label></div>
+        <div class="co-on"><button type="button" class="btn btn-secondary" id="co-open">[[t:gen.cost.open]]</button></div>
         <div class="co-body" id="co-body" hidden>
             <div class="nt-field"><label for="co-currency">[[t:gen.cost.currency]]</label><input class="nt-input" id="co-currency" maxlength="8" autocomplete="off" spellcheck="false" placeholder="€"></div>
             <div class="nt-field"><label id="co-prices-lbl">[[t:gen.cost.prices]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.cost.prices.tip]]" aria-label="[[t:gen.cost.prices.about]]">?</button></label><div id="co-list" role="group" aria-labelledby="co-prices-lbl"></div>
@@ -3563,10 +3563,10 @@ window.Restore = {
         });
         return out.filter(Boolean).join(', ');
     }
-    const coOpen = () => { el('co-body').hidden = !(el('co-on').checked || ['cost_currency', 'cost_per_kg', 'cost_watts', 'cost_kwh'].some(k => state[k])); };
+    // Nothing entered: only a button that opens the boxes
+    const coOpen = on => { el('co-body').hidden = !on; el('co-open').parentNode.hidden = on; };
     el('co-materials').innerHTML = ['PLA', 'PETG', 'ABS', 'ASA', 'TPU', 'PC', 'PVA', 'PLA-CF', 'PETG-CF', 'PA-CF'].map(m => `<option value="${m}"></option>`).join('');
     function renderCost() {
-        el('co-on').checked = !!state.print_cost;
         el('co-currency').value = state.cost_currency || '';
         el('co-watts').value = state.cost_watts || '';
         el('co-kwh').value = state.cost_kwh || '';
@@ -3574,9 +3574,9 @@ window.Restore = {
         const other = rows.find(x => x[0].toLowerCase() === 'other'), named = rows.filter(x => x !== other);
         el('co-list').innerHTML = (named.length ? named : [['', '']]).map(x => coRow(x[0], x[1] || '')).join('')
             + `<div class="co-row"><span id="co-other-lbl">${TH('gen.cost.other')}</span><input class="nt-input co-price" id="co-other" inputmode="decimal" autocomplete="off" aria-labelledby="co-other-lbl" value="${esc(other ? other[1] || '' : '')}"></div>`;
-        coOpen();
+        coOpen(['cost_currency', 'cost_per_kg', 'cost_watts', 'cost_kwh'].some(k => state[k]));
     }
-    el('co-on').addEventListener('change', coOpen);
+    el('co-open').onclick = () => { coOpen(true); el('co-currency').focus(); };
     el('co-add').onclick = () => {
         const last = el('co-other').closest('.co-row');
         last.insertAdjacentHTML('beforebegin', coRow('', ''));
@@ -9264,7 +9264,6 @@ window.Restore = {
             macros_update: el('mx-keep').checked,
             time_left: timeMethod(),
             mute_codes: el('nt-mute-codes-field').style.display === 'none' ? state.mute_codes || '' : el('nt-mute-codes').value.trim(),
-            print_cost: el('co-on').checked,
             cost_currency: el('co-currency').value.trim(),
             cost_per_kg: coPrices(),
             cost_watts: el('co-watts').value.trim(),

@@ -764,7 +764,7 @@ INT_FIELDS = ("layers_complete", "filament_low_percent",
               "maintenance_repeat_times", "countdown")
 BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode",
                "picture_light", "macros_update", "progress_update",
-               "history_enabled", "print_cost")
+               "history_enabled")
 # Destinations: where notifications go, each its own section
 # ([pushraker destination <id>]): a push service, an email account or a
 # webhook. A destination's settings, by kind (the names they had when
@@ -1602,12 +1602,11 @@ def _defaults(name: str) -> Dict[str, Any]:
         # Error codes that send no notification of their own (General ›
         # Mute error codes; pushraker.mute), comma-separated
         "mute_codes": "",
-        # Print cost (General; cost.py): the line in Print complete and
-        # Print cancelled; the currency; the price per kilogram by
+        # Print cost (General; cost.py), for the values event.cost and
+        # job.cost: the currency; the price per kilogram by
         # material where neither Spoolman nor the file has one ("PLA=20,
         # PETG=24.5, other=30"); the printer's average power (W) and the
         # price of a kWh ("" for either: electricity isn't counted)
-        "print_cost": False,
         "cost_currency": "",
         "cost_per_kg": "",
         "cost_watts": "",
