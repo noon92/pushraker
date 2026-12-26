@@ -422,6 +422,11 @@ ERROR_PAGE: "contextvars.ContextVar[Optional[Tuple[str, str]]]" = \
 # While a notification is sent: (its row, the (kind, title, url) of its
 # The Mute this print button's page and, with the running print's key,
 # the address a notification sent now carries in place of it
+# The email thread of the print a notification is about, as it was when that
+# happened ((thread or None,); None: not in a send): its emails can be on
+# their way when the next print has begun
+THREAD: "contextvars.ContextVar[Optional[Tuple[Any]]]" = \
+    contextvars.ContextVar("pushraker_thread", default=None)
 MUTE_PAGE: "contextvars.ContextVar[Optional[Tuple[str, str]]]" = \
     contextvars.ContextVar("pushraker_mute_page", default=None)
 # buttons) where its template set one ({% set button3 = "mmu" %})
@@ -10101,6 +10106,8 @@ class PushNotifications:
         skip: Optional["Destination"] = None,
         plain: bool = False,
         again: bool = False,
+        picture: Optional[Callable[[], Awaitable[Optional[str]]]] = None,
+        of_job: Optional[int] = None,
     ) -> bool:
         """Send one notification to each of its destinations; images are
         optional and never block it. `plain`: the title and text as given,
@@ -10115,10 +10122,17 @@ class PushNotifications:
         gives the camera that long to come up (e.g. right after boot).
         `again`: repeated until dealt with (_remind_run), which keeps to "at
         most one every" itself and never uses it up for the next one.
+        `picture`: takes the snapshot, begun at once when it is to be sent,
+        while its place in the order is kept and its text is made.
+        `of_job`: the print job (_job_number) it is about: once the next
+        one has begun, the text is as given and there is no status card
+        (the job values are the next one's).
         """
         if getattr(self, "_closed", False):
             # (a printer removed, or Pushraker stopping: nothing more)
             return False
+        if of_job is None:
+            THREAD.set((self._thread_for(rid),))
         # A Telegram chat or Discord user not found when saved: looked up
         # again (in the background) each time, until it's found
         if any(d.get("lookup_failed") and d.get("enabled") for d in
@@ -10167,6 +10181,9 @@ class PushNotifications:
         # Take a place in each channel's queue now, before any waiting
         tickets = [self._reserve(f"{d.channel}:{d.name}", rid, d)
                    for d in dests]
+        taking = None if picture is None else \
+            asyncio.ensure_future(picture())
+        past = lambda: of_job is not None and of_job != self._job_number
         try:
             if delay:
                 await asyncio.sleep(delay)
@@ -10177,6 +10194,9 @@ class PushNotifications:
             else:
                 title, body, sets = await self._compose(key, title, body,
                                                         event)
+                if past():
+                    plain = True
+                    title, body = built_title, built(built_body)
             # What the G-code itself added: at the end; what it set wins
             # over the template's
             if append:
@@ -10195,8 +10215,11 @@ class PushNotifications:
                     cbody = self._lines(cbody, append)
                 if self._card_on(key, dict(csets, **given)):
                     card = await self._status_card(rid)
-                if card is None:
-                    ctitle, cbody = title, body
+                if card is None or past():
+                    card, ctitle, cbody = None, title, body
+            if taking is not None:
+                snapshot, snapshot_ready = await taking, True
+                taking = None
             own = dests
             topic, swap, mute, btns, dests = self._with_sets(
                 rid, key, sets, event, own)
@@ -10325,9 +10348,17 @@ class PushNotifications:
                 (d, t, [(title, body, named)], None)
                 for d, t in zip(dests, tickets)], hist, drop, lim), []
         finally:
+            if taking is not None:
+                # (its text failed: nobody gets the picture)
+                taking.add_done_callback(self._picture_unused)
             for t in tickets:
                 await t.gate.done(t.ticket)
         return await going
+
+    def _picture_unused(self, taken: "asyncio.Future[Optional[str]]"
+                        ) -> None:
+        if not taken.cancelled() and taken.exception() is None:
+            self._drop_picture(taken.result())
 
     def _with_sets(self, rid: str, key: str, sets: Dict[str, str],
                    event: Dict[str, Any], dests: List[Destination]
@@ -11205,7 +11236,8 @@ class PushNotifications:
         title as subject. Sent as an HTML card (email_html)
         with the image inline. The headers are set right before each attempt
         (the channel sends one at a time)."""
-        thread = self._thread_for(rid)
+        mine = THREAD.get()
+        thread = self._thread_for(rid) if mine is None else mine[0]
         errors = thread is None and rid == "pushraker_error"
         if thread is None:
             # Not about a print: the printer's one general thread.
@@ -14127,6 +14159,9 @@ class PushNotifications:
                               ended_ago: Any) -> None:
         self._job_done_sent = True
         filename = ps.get("filename") or ""
+        # (the queue can start its next print before this one is sent)
+        job = self._job_number
+        THREAD.set((self._thread_for("complete"),))
         ex = self._live_fault(ps)
         # The print time as the hook saw it (job.time.elapsed)
         self._status["print_stats"].update(
@@ -14180,21 +14215,27 @@ class PushNotifications:
         if ended_ago is not False:
             body = self._lines(body, self._ended_line(ended_ago))
             event = dict(event, **self._ended_event(ended_ago))
-        # Grab the snapshot right away: the hook reports once the toolhead
-        # has lifted, and the stock macro keeps raising it from there
-        snapshot = None
         if self._muted(rid, event):
             # Asked before the picture: while that is taken, the next
             # print of a queue can start, and its mute is another
             self._light_ahead_over()
             await self._mute_skipped(rid, rid, title, body)
             return
-        if row[0] == "snapshot":
-            snapshot = await (self._fetch_snapshot(key=rid, rush=True)
-                              if from_hook else self._fetch_snapshot(key=rid))
-        self._light_ahead_over()
-        await self._send(rid, title, body, snapshot=snapshot,
-                         snapshot_ready=True, event=event)
+
+        async def picture() -> Optional[str]:
+            # Taken right away: the hook reports once the toolhead has
+            # lifted, and the stock macro keeps raising it from there
+            try:
+                return await (
+                    self._fetch_snapshot(key=rid, rush=True)
+                    if from_hook else self._fetch_snapshot(key=rid))
+            finally:
+                self._light_ahead_over()
+        if row[0] != "snapshot":
+            self._light_ahead_over()
+        await self._send(rid, title, body, filename=filename,
+                         picture=picture if row[0] == "snapshot" else None,
+                         event=event, of_job=job)
 
     async def _bed_cold(self) -> bool:
         """Whether Bed cooled won't come because the bed is below its
@@ -22071,6 +22112,7 @@ class PushNotifications:
         header, issues, text_fn, row_fn), split per channel to fit.
         spool_instead: the spool picture where the row would carry the
         camera or the render, unless its template set the image."""
+        THREAD.set((self._thread_for(rid),))
         await self._language_follow()
         row = self.rows.get(rid)
         if row is None:

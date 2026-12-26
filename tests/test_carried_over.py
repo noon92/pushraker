@@ -482,6 +482,57 @@ async def test_restart_during_print_end():
         pn.HOOK_RECHECK = was
 
 
+async def test_queue_starts_next():
+    print("The queue starts its next print while the camera takes the "
+          "last one's picture")
+    tp.reset_world()
+    log = []
+    push, mail = tp.FakeService(log, "ntfy"), tp.FakeService(log, "email")
+    server, c = tp.make({}, {r: [("ntfy", push, False), ("email", mail, True)]
+                             for r in ("started", "complete")})
+    real = c._fetch_snapshot
+
+    async def slow(*a, **k):
+        await asyncio.sleep(1.)
+        return await real(*a, **k)
+    c._fetch_snapshot = slow
+    await tp.start_job(server, "PartA.gcode")
+    await tp.came(lambda: len(log) >= 2)
+    first = [e for e in log if e["channel"] == "email"][0]["headers"]
+    log.clear()
+    await ended(server, JobEvent.COMPLETE, "complete", "PartA.gcode",
+                print_duration=7200)
+    await asyncio.sleep(.02)
+    await ended(server, JobEvent.STARTED, "printing", "PartB.gcode",
+                print_duration=0)
+    await tp.came(lambda: len(log) >= 4)
+    pushed = [e for e in log if e["channel"] == "ntfy"]
+    check("Print complete first", [e["title"] for e in pushed] == [
+        "✅ U1 print complete", "▶️ U1 print started"], titles(log))
+    check("...of its own print, with its picture",
+          pushed[0]["body"].startswith("PartA\nPrint time: 2h 00m")
+          and pushed[0]["attach"], pushed[0])
+    sent = [e for e in log if e["channel"] == "email"]
+    check("...in its own email thread", sent[0]["title"] == "U1: PartA"
+          and sent[0]["headers"]["References"] == first["References"]
+          and "PartB" not in sent[0]["body"]
+          and sent[1]["title"] == "U1: PartB", [e["title"] for e in sent])
+    await close(c)
+
+
+async def test_next_began_before_text():
+    print("The next print has begun before the text is made")
+    tp.reset_world()
+    server, c, log = printer(["complete"])
+    await tp.start_job(server, "PartB.gcode")
+    await tp.came(lambda: c._job_active)
+    await c._send("complete", "Done", "PartA\nPrint time: 2h 00m",
+                  filename="PartA.gcode", of_job=c._job_number - 1)
+    check("as it was given", log and log[0]["body"].startswith(
+        "PartA\nPrint time: 2h 00m"), log)
+    await close(c)
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):
