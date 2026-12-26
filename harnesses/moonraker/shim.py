@@ -509,6 +509,31 @@ async def _screen_only(handler: Callable[..., Any],
     return out
 
 
+# What the plugin reads of the settings: each part's fields (None: as it
+# is). Everything else stays here (topics, accounts, addresses, texts)
+SCREEN_DEST = ("id", "name", "type", "enabled", "ready")
+SCREEN_META = ("version", "spoolman", "summary")
+SCREEN_META_ROW = ("id", "label", "group", "available", "hidden")
+
+
+def _screen_view(view: Any) -> Dict[str, Any]:
+    """The settings as they go through the relay: only what HelixScreen's
+    plugin shows."""
+    def only(d: Any, keys: Any) -> Dict[str, Any]:
+        return {k: d[k] for k in keys if k in d} if isinstance(d, dict) \
+            else {}
+    view = view if isinstance(view, dict) else {}
+    meta = view.get("meta") or {}
+    out = only(view, ("enabled", "notes"))
+    out["rows"] = {k: only(v, SCREEN_ROW_KEYS)
+                   for k, v in (view.get("rows") or {}).items()}
+    out["destinations"] = [only(d, SCREEN_DEST)
+                           for d in view.get("destinations") or []]
+    out["meta"] = dict(only(meta, SCREEN_META), rows=[
+        only(r, SCREEN_META_ROW) for r in meta.get("rows") or []])
+    return out
+
+
 class _Request:
     """Moonraker's WebRequest, for a relayed request."""
 
@@ -680,13 +705,23 @@ class Shim:
                name: str = "") -> Any:
         async def call(params: Any) -> Any:
             args = dict(params) if isinstance(params, dict) else {}
-            if name == "config" and action == "POST":
-                args = await _screen_only(handler, args)
-            elif name == "test":
+            if name == "config":
+                args = await _screen_only(handler, args) \
+                    if action == "POST" else {}
+                return _screen_view(await handler(_Request(action, args)))
+            if name == "mute" and action == "POST" and "mute" not in args:
+                # (another website's form, passed on by an older
+                # Moonraker, comes without: never taken for a yes)
+                raise ServerError('"arguments" must be {"mute": true} or '
+                                  '{"mute": false}', 400)
+            if name == "test":
                 # The saved settings, nothing passed in: whoever reaches
                 # the printer's Moonraker could otherwise send through
                 # the owner's email account to an address of their own
                 args = {}
+                res = await handler(_Request(action, args))
+                # (the lines before the last name each topic and address)
+                return dict(res, lines=list(res.get("lines") or [])[-1:])
             return await handler(_Request(action, args))
         return call
 
