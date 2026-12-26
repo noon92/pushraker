@@ -195,6 +195,14 @@ the method. The default depends on the printer.
   same tab.
 - A [template](templates.md) can use any method, whichever is chosen:
   for example, `job.time.remaining.blend`.
+- Before printing begins, the ETA allows for the time your printer takes
+  to heat up, home and calibrate. Pushraker measures that time on each
+  print. After three prints that start alike (the same calibrations, and
+  a bed about as warm), it uses your printer's own time. There is nothing
+  to set. A print that is paused or canceled before its first layer isn't
+  counted, nor is one that waits for a warm chamber.
+  Printers without Klipper (Bambu Lab, for example) aren't adjusted like
+  this: the time left they report can include the preparation already.
 
 ### Planned pauses
 
@@ -399,6 +407,12 @@ these things on the printer:
   `[include pushraker_wrap.con?]` as the last line. The lines are
   written this way so that Klipper still starts if a file is ever
   missing.
+- Before it changes `printer.cfg`, it copies the file. The copy is in the
+  same folder, and its name ends in `.pushraker-` and the date and time.
+  Pushraker keeps the three newest copies.
+
+If the printer's disk is almost full, Pushraker changes nothing and says
+so. Delete old print files, timelapses or logs, then try again.
 
 Klipper then restarts so that the macros take effect, unless the printer
 is busy or a calibration is waiting to be saved. In that case the macros
@@ -534,7 +548,9 @@ only).
 
 - **Address** is the address you open Pushraker with, without the port.
   Pushraker uses it for links that lead back to Pushraker, such as the
-  Mainsail sidebar link.
+  Mainsail sidebar link. A name entered as the address can also be used to
+  open Pushraker (see
+  [Opening Pushraker by a name of your own](#opening-pushraker-by-a-name-of-your-own)).
 - **Port** is the port of Pushraker's settings page, 4665 unless you
   change it. When Pushraker runs in Docker, the port is set by the
   `docker run` command instead
@@ -543,7 +559,10 @@ only).
   for until you tick **Use a password** and enter one. **Log out** signs
   out every browser. After 5 wrong passwords in a row from one network
   address, each further login from that address is held back a little
-  longer (5 seconds at most), until the right password is entered.
+  longer (5 seconds at most), until the right password is entered. If you
+  open Pushraker through a reverse proxy, set
+  [`trusted_proxies`](install-standalone.md#settings-set-by-hand):
+  otherwise everyone who comes through the proxy counts as one address.
 
 ## Do not disturb
 
@@ -958,6 +977,32 @@ For other questions, ask in the
 on the Snapmaker Discord server. You need to
 [join the server ↗](https://discord.com/invite/snapmaker-official-1086575708903571536)
 before the channel opens.
+
+### Opening Pushraker by a name of your own
+
+Pushraker opens by any IP address, by a name on your own network (such as
+`printer.local` or `printer`), by a Tailscale name, and by any name over
+`https://`. A web page that says **Unknown name** means that you opened
+Pushraker over `http://` by another kind of name, for example
+`printer.example.com`. Pushraker stays closed under such a name until you
+enter it, because a harmful website could otherwise use a name of its own
+to reach Pushraker through your browser.
+
+To use the name:
+
+1. Open Pushraker by its IP address. The **Unknown name** page shows the
+   address when Pushraker knows it.
+2. On a printer, open the printer's **General** tab and enter the name
+   under **Remote access IP or hostname**. The Web UI and Live Camera
+   buttons of notifications then open this name too. With standalone,
+   enter the name under **Pushraker › General › Address**.
+3. Press **Save & Apply**.
+
+On a printer, a name listed under `cors_domains` or `allowed_hosts` in
+`moonraker.conf` works too. With standalone, more names can be listed in
+[`allowed_hosts`](install-standalone.md#settings-set-by-hand).
+Notifications, incoming webhooks, the **Mute this print** button and other
+programs (Home Assistant, for example) work under every name.
 
 ## Diagnostics
 

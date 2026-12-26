@@ -292,14 +292,30 @@ class View:
 
 # ---- filters: pushraker's own (Jinja's own work as in Klipper) --------------
 
+def _nothing(value: Any) -> bool:
+    """Whether there is no value: n/a, or a name that has others under it
+    (job.time.remaining, with .blend) and none of its own now."""
+    return isinstance(value, NA) or isinstance(value, View) and \
+        value._value() is None and value._items(value._path) is None
+
+
+def _default(value: Any, default_value: Any = "", boolean: bool = False
+             ) -> Any:
+    """Jinja's |default, also for a name with others under it."""
+    return default_value if _nothing(value) else \
+        jinja2.filters.do_default(value, default_value, boolean)
+
+
 def _missing_kept(f: Callable[..., Any]) -> Callable[..., Any]:
     """Jinja's |int and |float, for a value that isn't there: n/a (or the
     default, when one is given), not a mistake that loses the
     notification."""
     @functools.wraps(f)
     def run(value: Any, *args: Any, **kwargs: Any) -> Any:
-        if isinstance(value, NA):
-            return args[0] if args else kwargs.get("default", value)
+        if _nothing(value):
+            return args[0] if args else kwargs.get(
+                "default", value if isinstance(value, NA)
+                else NA(name=value._name))
         return f(value, *args, **kwargs)
     return run
 
@@ -1303,6 +1319,23 @@ RX_TAG_LINE = re.compile(
 
 RX_RAW = re.compile(r"\{%-?\s*raw\s*-?%\}")
 RX_ENDRAW = re.compile(r"\{%-?\s*endraw\s*-?%\}")
+# What a line can leave open for the next one, and where that ends
+RX_OPENED = re.compile(r"(?P<raw>" + RX_RAW.pattern + r")|\{[#%{]")
+RX_CLOSED = {"raw": RX_ENDRAW, "{#": re.compile(r"#\}"),
+             "{%": re.compile(r"%\}"), "{{": re.compile(r"\}\}")}
+
+
+def _left_open(line: str, inside: str) -> str:
+    """What is open at the end of a line that began inside `inside`: "raw",
+    "{#" (a comment), "{%", "{{", or "" (plain text)."""
+    at = 0
+    while True:
+        m = (RX_CLOSED[inside] if inside else RX_OPENED).search(line, at)
+        if m is None:
+            return inside
+        at = m.end()
+        inside = "" if inside else "raw" if m.lastgroup == "raw" \
+            else m.group()
 
 
 def _tag_lines(text: str) -> str:
@@ -1311,13 +1344,17 @@ def _tag_lines(text: str) -> str:
     Tags in a line with text keep the line as written."""
     lines = (text or "").split("\n")
     out = []
-    in_raw = False
+    inside = ""
     for i, line in enumerate(lines):
         last = i == len(lines) - 1
+        began, inside = inside, _left_open(line, inside)
+        if began == "{#":
+            # In a comment of several lines: tags in it are only text (a
+            # comment put after one would end the comment there)
+            out.append(line + ("" if last else "\n"))
+            continue
         # {% raw %} ... {% endraw %}: kept exactly as written
-        starts = [m.end() for m in RX_RAW.finditer(line)]
-        ends = [m.end() for m in RX_ENDRAW.finditer(line)]
-        if in_raw or starts:
+        if began == "raw" or RX_RAW.search(line):
             # A line of only {% raw %} / {% endraw %} leaves no blank line:
             # the tag takes the line break before / after it
             only = line.strip()
@@ -1326,9 +1363,6 @@ def _tag_lines(text: str) -> str:
             elif RX_ENDRAW.fullmatch(only) and "-%}" not in only:
                 line = only[:-2].rstrip() + " -%}"
             out.append(line + ("" if last else "\n"))
-            opened = max(starts) if starts else -1
-            closed = max(ends) if ends else -1
-            in_raw = opened > closed if (starts or ends) else in_raw
             continue
         if RX_TAG_LINE.fullmatch(line):
             out.append(line.strip() + ("" if last else "{#\n#}"))
@@ -1370,6 +1404,7 @@ ENV.tests[HOLD_TEST] = _held
 for _name in list(ENV.tests):
     ENV.tests[_name] = _ticked(ENV.tests[_name])
 ENV.filters.update(FILTERS)
+ENV.filters["default"] = ENV.filters["d"] = _default
 for _name in ("int", "float"):
     ENV.filters[_name] = _missing_kept(ENV.filters[_name])
 for _name in list(ENV.filters):

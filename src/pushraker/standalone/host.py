@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import collections
 import configparser
+import contextlib
 import datetime
 import hashlib
 from html import escape as html_escape
@@ -42,13 +43,13 @@ import tempfile
 import threading
 import time
 import zlib
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
 from aiohttp import web
 
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
 from .. import debuglog, diagsend, i18n, livepage, old_defaults, resources
-from .. import door
+from .. import door, wholefile
 from .. import obico as obicomod
 from .. import scrub as scrubmod
 from . import tailscale
@@ -126,6 +127,9 @@ format: 3
 # Names besides the local ones that may open Pushraker (a reverse
 # proxy's), comma-separated
 allowed_hosts:
+# A reverse proxy's IP address (or network), comma-separated: wrong
+# passwords are then counted for each visitor, not for the proxy
+trusted_proxies:
 """
 COOKIE = "pushraker_session"
 SESSION_DAYS = 30
@@ -153,10 +157,9 @@ LIVE = re.compile(r"^/p/[^/]+/live(\.[a-z0-9]+)?$")
 # (and the Diagnostics ready link's file, opened from a phone)
 NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+(/|/live)?|"
                      r"api/diagnostics/file/[\w.-]+)?$")
-# Names this host answers to without being told (pushraker.conf's
-# "allowed_hosts" adds others, e.g. a reverse proxy's): another name is a
-# DNS rebinding page, not the user
-LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal")
+# Links with a key of their own: open under any name
+ANY_NAME = re.compile(r"^/p/[^/]+/server/pushraker/"
+                      r"(hook|mute_print|mute_press)$")
 LOGIN_TRIES = 5            # wrong passwords in a row before logins slow
 LOGIN_SLOW_MAX = 5.0       # the longest a login is held back, seconds
 # Passwords checked at once, every address's together (each check is a
@@ -194,6 +197,34 @@ def login_source(addr: str) -> str:
         if not ip.is_loopback:
             return str(ipaddress.ip_network(f"{ip}/64", strict=False))
     return str(ip)
+
+
+def visitor(remote: str, forwarded: str, proxies: str) -> str:
+    """Who sent a request: its own address, or, from a proxy the owner
+    trusts (pushraker.conf's trusted_proxies), the one that proxy says it
+    was sent from: the last in X-Forwarded-For that isn't a trusted
+    proxy's too (what is before it, anybody can write)."""
+    nets = []
+    for p in re.split(r"[,\s]+", proxies):
+        try:
+            nets.append(ipaddress.ip_network(p, strict=False))
+        except ValueError:
+            pass
+
+    def address(text: str) -> Any:
+        try:
+            ip = ipaddress.ip_address(text.strip().strip("[]"))
+        except ValueError:
+            return None
+        return getattr(ip, "ipv4_mapped", None) or ip
+    who = remote
+    for before in reversed(forwarded.split(",")):
+        ip = address(who)
+        if ip is None or not any(ip in n for n in nets) or \
+                address(before) is None:
+            break
+        who = str(address(before))
+    return who
 
 
 def slug(name: str) -> str:
@@ -376,6 +407,8 @@ class Printer:
         hostlog.PRINTER.set(self.display_name())
         try:
             self.client.start()
+            # (its settings now, whether or not the printer answers)
+            self.component.read_early()
             self.component.remind_restore()
         finally:
             hostlog.PRINTER.set("")
@@ -510,6 +543,7 @@ class Host:
         self.runner: Any = None
         self.site: Any = None
         self.bind = "0.0.0.0"
+        self._streams: Set[Any] = set()     # (live cameras being watched)
         # Check for updates automatically (About), for every printer here
         selfupdate.load_auto(self.data_dir)
         # Notification history: how many every printer keeps
@@ -602,20 +636,29 @@ class Host:
                         self.conf.get("allowed_hosts") or []]
 
     def save(self) -> None:
+        conf = self.conf
+        u = conf.get("universal")
+        if isinstance(u, dict) and isinstance(u.get("rows"), dict):
+            conf = dict(conf, universal=dict(
+                u, rows=cfgmod.mark_rows(
+                    u["rows"], self._dests())))
+        text = json.dumps(conf, indent=1)
+        wholefile.room_here(self.path, len(text))
         tmp = self.path + ".part"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            conf = self.conf
-            u = conf.get("universal")
-            if isinstance(u, dict) and isinstance(u.get("rows"), dict):
-                conf = dict(conf, universal=dict(
-                    u, rows=cfgmod.mark_rows(
-                        u["rows"], self._dests())))
-            json.dump(conf, f, indent=1)
-            # On the disk before it takes the old file's place: a power
-            # cut otherwise left an empty file on some file systems, and
-            # Pushraker didn't start again
-            cfgmod._to_disk(f)
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(text)
+                # On the disk before it takes the old file's place: a power
+                # cut otherwise left an empty file on some file systems, and
+                # Pushraker didn't start again
+                cfgmod._to_disk(f)
+            wholefile.whole_here(tmp, text.encode())
+        except OSError:
+            # (a full disk gets its room back)
+            with contextlib.suppress(OSError):
+                os.remove(tmp)
+            raise
         # The last one that worked, to fall back on (_load)
         # (as private as the file itself: it holds the same keys)
         try:
@@ -661,25 +704,30 @@ class Host:
             None, hash_password, password, pw["salt"]))["hash"]
         return hmac.compare_digest(got, pw["hash"])
 
-    def host_allowed(self, host: str) -> bool:
-        host = host.strip().lower()
-        if host.startswith("["):             # [IPv6]:port
-            name = host[1:host.index("]")] if "]" in host else ""
-        elif host.count(":") == 1:           # name:port
-            name = host.rsplit(":", 1)[0]
-        else:                                # name, or a bare IPv6
-            name = host
-        if not name:
-            return False
-        try:
-            ipaddress.ip_address(name)
-            return True
-        except ValueError:
-            pass
-        if name == "localhost" or "." not in name or \
-                name.endswith(LOCAL_SUFFIXES):
-            return True
-        return name in self.allowed_hosts()
+    def _own_name(self, name: str) -> bool:
+        """Whether the owner has saved this name (door.known_name):
+        Pushraker's Address, allowed_hosts, or a printer's Remote access
+        IP or hostname (one name can lead to several programs here)."""
+        return door.among(name, [
+            self.conf.get("address"), *self.allowed_hosts(),
+            *((getattr(p.component, "settings", None) or {})
+              .get("remote_host") for p in list(self.printers.values()))])
+
+    def _unknown_name(self, request: web.Request) -> web.Response:
+        """The answer to a request under a name that may be a website's:
+        a page that says what to do, or the same for a program."""
+        text = i18n.t("srv.host.door.host",
+                      name=door.shown_name(request.headers))
+        if request.path.startswith("/api/") or "/server/" in request.path:
+            return web.json_response({"error": {"message": text}},
+                                     status=door.UNKNOWN_NAME)
+        # (in a container its own address is of no use to a browser)
+        ip = "" if in_docker() else scan._own_address()
+        port = int(self.conf.get("port") or PORT)
+        return web.Response(
+            text=door.unknown_page(
+                text, f"http://{ip}:{port}{request.path}" if ip else ""),
+            content_type="text/html", status=door.UNKNOWN_NAME)
 
     # -- printers --
 
@@ -1130,6 +1178,7 @@ class Host:
         r.add_get("/p/{pid}/live.why", self.h_live_why)
         r.add_get("/p/{pid}/live.mp4", self.h_live_video)
         app.on_startup.append(self._startup)
+        app.on_shutdown.append(self._end_streams)
         app.on_cleanup.append(self._cleanup)
         return app
 
@@ -1256,6 +1305,23 @@ class Host:
                         u["latest"])
                     break
 
+    async def _end_streams(self, _app: web.Application) -> None:
+        """Pushraker stops: the live cameras end. They never end by
+        themselves, and the stop waits for what is still being answered: a
+        minute, and Docker kills Pushraker after 10 seconds."""
+        for task in list(self._streams):
+            task.cancel()
+
+    @contextlib.contextmanager
+    def _streaming(self) -> Iterator[None]:
+        """This request is one that never ends by itself (_end_streams)."""
+        task = asyncio.current_task()
+        self._streams.add(task)
+        try:
+            yield
+        finally:
+            self._streams.discard(task)
+
     async def _cleanup(self, _app: web.Application) -> None:
         if self._update_task is not None:
             self._update_task.cancel()
@@ -1300,8 +1366,9 @@ class Host:
     @web.middleware
     async def _auth(self, request: web.Request, handler: Any) -> Any:
         hook = bool(HOOK.match(request.path))
-        if not hook and not self.host_allowed(request.host or ""):
-            return web.Response(status=421, text=i18n.t("srv.host.door.host"))
+        if not ANY_NAME.match(request.path) and not door.known_name(
+                request.headers, self._own_name):
+            return self._unknown_name(request)
         if request.method not in door.READS and not hook:
             # Another site's page posting here (CSRF): Pushraker's own
             # page sends its key; without it, browsers say where a
@@ -1383,7 +1450,10 @@ class Host:
         nxt = str(request.query.get("next") or "/")
         if not NEXT_RE.match(nxt):
             nxt = "/"
-        who = login_source(request.remote or "")
+        who = login_source(visitor(
+            request.remote or "",
+            ",".join(request.headers.getall("X-Forwarded-For", [])),
+            self.hand().get("trusted_proxies") or ""))
         wait = self.login_wait(who)
         if wait < 0:
             return self._login_page(request, i18n.t(
@@ -1785,6 +1855,32 @@ class Host:
             request.host or "", str(self.conf.get("address") or ""),
             in_docker())
 
+    def _learn_port(self, request: web.Request) -> None:
+        """The port browsers reach this on (Docker's -p 8080:4665 isn't the
+        port this listens on), for the links in notifications and the
+        sidebar's: seen at the Pushraker address, which those links have.
+        One seen at another address can be an SSH tunnel's or a proxy's: it
+        counts only in Docker, until the page was opened at the Pushraker
+        address (public_port_at), and when it's Pushraker's own port."""
+        seen = browser_port(request.host or "")
+        if not seen or request.headers.get(
+                "X-Forwarded-Proto", "").lower() == "https":
+            return          # (the links are http://)
+        addr = str(self.conf.get("address") or "").lower()
+        there = bool(addr) and \
+            browser_host(request.host or "").lower() == addr
+        if not there:
+            if in_docker():
+                if addr and self.conf.get("public_port_at") == addr:
+                    return
+            elif seen != int(self.conf.get("port") or PORT):
+                return
+        new = dict({"public_port": seen},
+                   **({"public_port_at": addr} if there else {}))
+        if any(self.conf.get(k) != v for k, v in new.items()):
+            self.conf.update(new)
+            self.save()
+
     async def h_printers(self, request: web.Request) -> web.Response:
         if not self.conf.get("address"):
             # The pushraker address, by default: the one this browser used
@@ -1793,12 +1889,7 @@ class Host:
             if guess:
                 self.conf["address"] = guess
                 self.save()
-        # The port browsers reach this on (Docker's -p 8080:4665 isn't the
-        # port this listens on), for the sidebar link
-        seen = browser_port(request.host or "")
-        if seen and seen != self.conf.get("public_port"):
-            self.conf["public_port"] = seen
-            self.save()
+        self._learn_port(request)
         return web.json_response({
             "printers": sorted((p.summary() for p in self.printers.values()),
                                key=lambda x: x["name"].lower()),
@@ -1967,8 +2058,12 @@ class Host:
                 or self._stored_settings(comp))
             out += scrubmod.settings_literals(
                 {"printer_url": conf.get("url")})
+            # (a login is somebody's word: a short one only by itself)
+            login = conf.get("username")
+            if scrubmod.is_name(login):
+                out.append(scrubmod.Word(login))
             out += [str(conf[k]) for k in (
-                "api_key", "username", "password", "access_code", "serial")
+                "api_key", "password", "access_code", "serial")
                 if len(str(conf.get(k) or "")) >= 5
                 and scrubmod.is_name(conf[k])]
             # Another printer that answered at this one's address: what
@@ -4276,7 +4371,8 @@ class Host:
         gen = cam.live_video()
         try:
             try:
-                mime, header = await gen.__anext__()
+                with self._streaming():
+                    mime, header = await gen.__anext__()
             except StopAsyncIteration:
                 raise web.HTTPNotFound(text=str(getattr(
                     cam, "video_error", "")
@@ -4285,9 +4381,10 @@ class Host:
                 "Content-Type": mime, "Cache-Control": "no-store"})
             await resp.prepare(request)
             try:
-                await resp.write(header)
-                async for part in gen:
-                    await resp.write(part)
+                with self._streaming():
+                    await resp.write(header)
+                    async for part in gen:
+                        await resp.write(part)
             except (ConnectionResetError, asyncio.CancelledError):
                 pass
             return resp
@@ -4321,10 +4418,12 @@ class Host:
             "Cache-Control": "no-store"})
         await resp.prepare(request)
         try:
-            async for jpg in cam.live():
-                await resp.write(b"--frame\r\nContent-Type: image/jpeg\r\n"
-                                 b"Content-Length: " + str(len(jpg)).encode()
-                                 + b"\r\n\r\n" + jpg + b"\r\n")
+            with self._streaming():
+                async for jpg in cam.live():
+                    await resp.write(
+                        b"--frame\r\nContent-Type: image/jpeg\r\n"
+                        b"Content-Length: " + str(len(jpg)).encode()
+                        + b"\r\n\r\n" + jpg + b"\r\n")
         except (ConnectionResetError, asyncio.CancelledError):
             pass
         return resp
@@ -4392,6 +4491,9 @@ class Host:
         args: Dict[str, Any] = dict(request.query)
         args.pop("lang", None)      # (_auth's)
         args.pop(door.ARG, None)
+        if path.endswith("/hook"):
+            # (Pushraker just started: its keys are read first)
+            await p.component._settings_early()
         if path.endswith("/hook") and not self.hook_may_send(p, request):
             # The key is checked before the body is read: anyone can
             # reach an incoming webhook, and a body can be 20 MB

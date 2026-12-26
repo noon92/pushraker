@@ -60,6 +60,10 @@ GCODE_KEEP = 3
 # ...and a download that was stopped half-way (its .part file), once it
 # hasn't grown for this long
 PART_KEEP = 3600.
+# ...and this many of the thumbnails (a file has two to five), and of the
+# files' details
+THUMBS_KEEP = 40
+META_KEEP = 50
 # How long a status update with a new print job waits for its metadata
 META_WAIT = 5.
 # Seconds between looks at Klipper's clock
@@ -264,6 +268,7 @@ class JobQueue:
     def __init__(self, shim: "Shim") -> None:
         self.shim = shim
         self.queued_jobs: Dict[str, str] = {}
+        self.queue_state = "ready"
 
     async def refresh(self) -> None:
         try:
@@ -273,6 +278,8 @@ class JobQueue:
             return
         self.queued_jobs = {str(j.get("job_id")): str(j.get("filename"))
                             for j in r.get("queued_jobs") or []}
+        # ("starting": the first of them is the print that begins)
+        self.queue_state = str(r.get("queue_state") or "ready")
 
 
 class UpdateManager:
@@ -365,11 +372,15 @@ class FileManager:
         old = self.meta.get(filename) or {}
         changed = (old.get("modified"), old.get("size")) != (
             meta.get("modified"), meta.get("size"))
+        self.meta.pop(filename, None)       # (the newest last)
         self.meta[filename] = meta
-        if (not changed and old) or self.on_printer:
+        while len(self.meta) > META_KEEP:
+            self.meta.pop(next(iter(self.meta)))
+        if self.on_printer:
             return
+        same = bool(old) and not changed
         dest = self.local(filename)
-        if dest and os.path.isfile(dest) and not keep:
+        if not same and dest and os.path.isfile(dest) and not keep:
             os.remove(dest)         # the old file: fetched again
         folder = os.path.dirname(filename)
         for th in meta.get("thumbnails") or []:
@@ -378,9 +389,38 @@ class FileManager:
             dest = self.local(path) if rel else None
             if dest is None:
                 continue
+            if same and os.path.isfile(dest):
+                try:
+                    os.utime(dest)      # (in use again: among the newest)
+                except OSError:
+                    pass
+                continue
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             await self.shim.client.download(
                 "/server/files/gcodes/" + _quote(path), dest, 4 * 1024 * 1024)
+        if not same:
+            self._prune_thumbs()
+
+    def _prune_thumbs(self) -> None:
+        """The oldest thumbnails go: each new file's stayed until the
+        printer was removed. (Never on the printer, whose own they are.)"""
+        found = []
+        for dirpath, _d, names in os.walk(self.gcodes):
+            if ".thumbs" not in os.path.relpath(
+                    dirpath, self.gcodes).split(os.sep):
+                continue
+            for n in names:
+                p = os.path.join(dirpath, n)
+                try:
+                    found.append((os.path.getmtime(p), p))
+                except OSError:
+                    pass
+        found.sort(reverse=True)
+        for _t, p in found[THUMBS_KEEP:]:
+            try:
+                os.remove(p)
+            except OSError:
+                pass
 
     def fetch_file(self, filename: str) -> None:
         """The G-code itself, in the background (it can be large)."""
@@ -506,6 +546,31 @@ async def _screen_only(handler: Callable[..., Any],
         out["destinations"] = [
             dict(d, enabled=on.get(str(d.get("id")), d.get("enabled")))
             for d in (cur or {}).get("destinations") or []]
+    return out
+
+
+# What the plugin reads of the settings: each part's fields (None: as it
+# is). Everything else stays here (topics, accounts, addresses, texts)
+SCREEN_DEST = ("id", "name", "type", "enabled", "ready")
+SCREEN_META = ("version", "spoolman", "summary")
+SCREEN_META_ROW = ("id", "label", "group", "available", "hidden")
+
+
+def _screen_view(view: Any) -> Dict[str, Any]:
+    """The settings as they go through the relay: only what HelixScreen's
+    plugin shows."""
+    def only(d: Any, keys: Any) -> Dict[str, Any]:
+        return {k: d[k] for k in keys if k in d} if isinstance(d, dict) \
+            else {}
+    view = view if isinstance(view, dict) else {}
+    meta = view.get("meta") or {}
+    out = only(view, ("enabled", "notes"))
+    out["rows"] = {k: only(v, SCREEN_ROW_KEYS)
+                   for k, v in (view.get("rows") or {}).items()}
+    out["destinations"] = [only(d, SCREEN_DEST)
+                           for d in view.get("destinations") or []]
+    out["meta"] = dict(only(meta, SCREEN_META), rows=[
+        only(r, SCREEN_META_ROW) for r in meta.get("rows") or []])
     return out
 
 
@@ -680,13 +745,23 @@ class Shim:
                name: str = "") -> Any:
         async def call(params: Any) -> Any:
             args = dict(params) if isinstance(params, dict) else {}
-            if name == "config" and action == "POST":
-                args = await _screen_only(handler, args)
-            elif name == "test":
+            if name == "config":
+                args = await _screen_only(handler, args) \
+                    if action == "POST" else {}
+                return _screen_view(await handler(_Request(action, args)))
+            if name == "mute" and action == "POST" and "mute" not in args:
+                # (another website's form, passed on by an older
+                # Moonraker, comes without: never taken for a yes)
+                raise ServerError('"arguments" must be {"mute": true} or '
+                                  '{"mute": false}', 400)
+            if name == "test":
                 # The saved settings, nothing passed in: whoever reaches
                 # the printer's Moonraker could otherwise send through
                 # the owner's email account to an address of their own
                 args = {}
+                res = await handler(_Request(action, args))
+                # (the lines before the last name each topic and address)
+                return dict(res, lines=list(res.get("lines") or [])[-1:])
             return await handler(_Request(action, args))
         return call
 

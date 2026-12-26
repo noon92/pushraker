@@ -673,6 +673,8 @@
     .ds-actions { display: flex; gap: 10px; margin: 18px 0 4px; flex-wrap: wrap; }
     .ds-gone-note { color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 12px; }
     .ds-gone-note .btn-undo { margin-inline-start: 10px; }
+    #ds-off-note:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+    #ds-off-note .btn-undo { margin: 0; }
     /* A setting to look at: three brief glows (Enable notifications while
        it's off, Add printer once a found printer is picked) */
     @keyframes pr-flash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px var(--accent); } }
@@ -1483,6 +1485,7 @@
         </div>
         <div id="ds-form">
         <div class="ds-gone-note" id="ds-gone-note" hidden>[[t:dest.removed]] <button type="button" class="btn btn-undo" id="ds-undo">[[t:dest.undo]]</button></div>
+        <div class="ds-gone-note" id="ds-off-note" hidden>[[t:dest.off]] <button type="button" class="btn btn-undo" id="ds-turn-on">[[t:dest.turn_on]]</button></div>
         <div class="nt-grid">
             <div class="nt-field">
                 <label for="ds-type">[[t:dest.type]] <button type="button" class="nt-i pr-info" id="ds-type-info" data-info="" aria-label="[[t:dest.type.about]]" hidden>?</button></label>
@@ -7948,24 +7951,26 @@ window.Restore = {
         }
         return out;
     }
+    // Turned off as a whole: nothing goes to it, whatever is ticked
+    const destOff = d => d.enabled === false;
     function destBadRender() {
         const box = el('pr-dest-bad');
         if (!box) return;
         // (one saved without something it needs, too: a new one still being
         // typed in isn't told so)
-        const bad = dests.filter(d => !d._removed && (d.problem || chanBadIds(d).length || (d._orig && destMissing(d))));
+        const bad = dests.filter(d => !d._removed && (destOff(d) || d.problem || chanBadIds(d).length || (d._orig && destMissing(d))));
         box.style.display = bad.length ? '' : 'none';
         box.replaceChildren(...bad.map(d => {
             const line = document.createElement('div');
             // (its own problem: everywhere; a printer's channel: those printers)
             const missing = d.problem ? '' : destMissing(d);
-            const whole = missing || (d.problem && !chanProblem(d) && !sysProblem(d));
+            const whole = destOff(d) || missing || (d.problem && !chanProblem(d) && !sysProblem(d));
             const who = whole ? [] : (sysProblem(d) ? [T('dest.js2.table.system')] : []).concat(chanBadIds(d).map(id => id === window.PUSHRAKER_PRINTER ? ((state && state.name) || printerName(id)) : printerName(id)));
             const a = document.createElement('a');
             a.role = 'button';
             a.tabIndex = 0;
             a.textContent = T('dest.js2.disabled.check');
-            a.title = d.problem || missing || (who.length ? T('dest.js2.disabled.why', { printers: who.join(', ') }) : '');
+            a.title = d.problem || missing || (destOff(d) ? T('dest.off') : '') || (who.length ? T('dest.js2.disabled.why', { printers: who.join(', ') }) : '');
             // (another printer's channel: its row's box outlined here)
             const go = () => { openDest(d.id); if (d.problem) destProblemOutline(d); else if (missing) destOutline(d); who.forEach(n => chanBad(d.id, n)); };
             a.onclick = go;
@@ -8021,8 +8026,9 @@ window.Restore = {
         el('ds-form').classList.toggle('ds-untyped', !d.type);
         setTypeTip(d.type);
         el('ds-name').value = d.name || '';
-        // On wherever a notification sends to it (each printer's own)
-        el('ds-enabled').checked = true;
+        // On, unless it was turned off on the printer's screen
+        // (HelixScreen's plugin before 1.0.8) or in the settings file
+        el('ds-enabled').checked = !destOff(d);
         // (a push service's limits: email and a webhook have none)
         el('ds-push').hidden = el('ds-type-warn').hidden = k !== 'push';
         el('ds-email').hidden = k !== 'email';
@@ -8084,6 +8090,7 @@ window.Restore = {
         ctls.forEach(c => fieldSnap.set(c, ctlValue(c)));
         fillDest(d, !!d._orig && d._orig.type === d.type);
         el('ds-gone-note').hidden = !d._removed;
+        el('ds-off-note').hidden = !destOff(d) || !!d._removed;
         el('ds-remove').hidden = !!d._removed;
         el('ds-test').disabled = !!d._removed;
         updateProvider();
@@ -8179,8 +8186,9 @@ window.Restore = {
             const badIds = destMissing(d) ? [] : chanBadIds(d);
             // (only the System notifications' own: not red while a printer's go)
             const missing = destMissing(d) || (chanProblem(d) || (sysProblem(d) && segs.some(s => s.used)) ? '' : d.problem) || '';
+            const off = destOff(d);
             segs.forEach(s => { s.bad = badIds.includes(s.id); });
-            const lineKey = d._removed ? '' : missing ? 'off' : segs.map(s => s.bad ? 'x' : s.used === null ? '-' : s.used ? '1' : '0').join('');
+            const lineKey = d._removed ? '' : off ? 'turned off' : missing ? 'off' : segs.map(s => s.bad ? 'x' : s.used === null ? '-' : s.used ? '1' : '0').join('');
             // (className was just set: the line's class again each time)
             b.classList.toggle('ds-line', !!lineKey);
             if (b.dataset.name !== name || b.dataset.line !== lineKey) {
@@ -8189,9 +8197,9 @@ window.Restore = {
                 b.textContent = name;
                 const col = s => s.bad ? '#e5484d' : s.used === null ? '#5c6370' : s.used ? '#4caf50' : '#f2b705';
                 const n = segs.length || 1;
-                b.style.setProperty('--ds-line', missing ? '#e5484d' : 'linear-gradient(to bottom, '
+                b.style.setProperty('--ds-line', off || missing ? '#e5484d' : 'linear-gradient(to bottom, '
                     + segs.map((s, i) => `${col(s)} ${(i * 100 / n).toFixed(2)}% ${((i + 1) * 100 / n).toFixed(2)}%`).join(', ') + ')');
-                b.title = !lineKey ? '' : missing ? T('dest.js2.line.missing') : segs.map(destLineTip).join('\n');
+                b.title = !lineKey ? '' : off ? T('dest.off') : missing ? T('dest.js2.line.missing') : segs.map(destLineTip).join('\n');
             }
         });
         have.forEach(b => b.remove());
@@ -8320,6 +8328,15 @@ window.Restore = {
         loadDest(d);
         renderDestNav();
         stRefresh();
+        markDirty();
+    };
+    el('ds-turn-on').onclick = () => {
+        const d = curDest();
+        if (!d) return;
+        d.enabled = true;
+        loadDest(d);
+        renderDestNav();
+        updateRowDimming();
         markDirty();
     };
     el('ds-test').onclick = () => test(curId);

@@ -143,6 +143,16 @@ msgctxt "bambu.cal.motor"
 msgid "Motor noise calibration"
 msgstr ""
 
+#. A calibration that the printer runs before a print, in a list such as "Bed levelling, Flow dynamics calibration".
+msgctxt "bambu.cal.flow"
+msgid "Flow dynamics calibration"
+msgstr ""
+
+#. A calibration that the printer runs before a print, in a list such as "Bed levelling, Flow dynamics calibration".
+msgctxt "bambu.cal.nozzle_offset"
+msgid "Nozzle offset calibration"
+msgstr ""
+
 #. Why there is no camera picture, in a notification's text and on the camera's page.
 msgctxt "bambu.camera.offline"
 msgid "not connected to printer"
@@ -176,11 +186,6 @@ msgstr ""
 #. Why there is no camera picture, in a notification's text and on the camera's page. {why} is the reason, a few words.
 msgctxt "bambu.camera.no_answer"
 msgid "the camera didn't answer ({why})"
-msgstr ""
-
-#. In place of "AMS slot 2" when the number isn't known: switched from a slot to another.
-msgctxt "bambu.slot.unknown"
-msgid "a slot"
 msgstr ""
 
 #. Switched to backup spool: what took over, when the printer doesn't say which slot.

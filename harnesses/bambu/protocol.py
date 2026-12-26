@@ -81,12 +81,69 @@ STAGES: Dict[int, str] = {
 # doesn't use)
 END_STAGE = 199
 END_GCODE = "M1002 gcode_claim_action : 199 ; pushraker: print done"
+GCODE_STAGE = 30        # a pause the file asked for
 PAUSE_STAGES = {6, 17, 20, 21, 23, 26, 27, 28, 30, 32, 33, 34, 35}
 RUNOUT_STAGES = {6}
 # print_error codes that only say the job was cancelled
 CANCEL_ERRORS = {0x0300400C, 0x0500400E}
+# ...or that it was paused: by somebody, or by a pause in the file. Which of
+# the two a code says can differ between models (printer.pause_errors)
+PAUSE_ERRORS = {0x03008001, 0x03008013}
+NO_FAULT = CANCEL_ERRORS | PAUSE_ERRORS
 # HMS severity (the top 16 bits of an HMS code)
 SEVERITY = {1: "fatal", 2: "serious", 3: "common", 4: "info"}
+
+# The calibrations among the stages a print's preparation goes through
+# (print.stg, which the printer sends as the print begins: an A1 mini,
+# recorded: [2, 4, 3, 14, 54, 1, 8], and it went through each of them). Not
+# homing, heating, cleaning the nozzle or looking the first layer over.
+PREPRINT_STAGES = {1: "bed", 40: "bed", 47: "bed", 48: "bed",
+                   3: "vibration", 8: "flow", 19: "flow", 25: "motor",
+                   39: "nozzle_offset"}
+# ...and what the command that starts a print says of them (project_file):
+# (on or off, how: 0 off, 1 on, 2 the printer decides as it prepares; Bambu
+# Studio's PrintOption::getValueInt)
+PREPRINT_OPTIONS = {"bed": ("bed_leveling", "auto_bed_leveling"),
+                    "flow": ("flow_cali", "extrude_cali_flag"),
+                    "nozzle_offset": (None, "nozzle_offset_cali")}
+
+
+def print_options(p: Dict[str, Any]) -> Optional[Dict[str, Optional[bool]]]:
+    """Which calibrations the command that starts a print asks for: True,
+    False, or None where the printer decides or it doesn't say. None: not
+    that command."""
+    if p.get("command") != "project_file" or \
+            str(p.get("result") or "success").lower() != "success":
+        return None
+    out: Dict[str, Optional[bool]] = {}
+    for name, (switch, how) in PREPRINT_OPTIONS.items():
+        on = p.get(switch) if switch else None
+        mode = p.get(how)
+        if on is False or mode == 0 and on is not True:
+            out[name] = False
+        elif mode in (None, 1):
+            out[name] = True if on is True or mode == 1 else None
+        else:
+            out[name] = None
+    return out
+
+
+def preprint(stages: Optional[Sequence[Any]],
+             options: Optional[Dict[str, Optional[bool]]]) -> List[str]:
+    """The calibrations a print certainly begins with: the stages the
+    printer announced, but for one that it decides about itself ("auto"),
+    which it may skip. Before it announced them: the bed levelling, when
+    the print was started with it."""
+    if stages is None:
+        return ["bed"] if (options or {}).get("bed") else []
+    out: List[str] = []
+    for n in stages:
+        name = PREPRINT_STAGES.get(n) if isinstance(n, int) else None
+        if name and name not in out and \
+                (options is None or options.get(name, True)):
+            out.append(name)
+    return out
+
 
 # A calibration from the printer's menu, named by the stages it runs
 # (machine_state_manager.main_state, see BambuPrinter.calibrations)
@@ -149,7 +206,8 @@ def nozzles(r: Dict[str, Any]) -> List[Tuple[str, float, float]]:
 def active_nozzle(r: Dict[str, Any]) -> str:
     """The nozzle printing (device.extruder.state, bits 4-7: 0 right, 1
     left; checked against prints on each nozzle), as its extruder object;
-    "" on a model with one nozzle."""
+    "" on a model with one nozzle, and while they switch (15: neither is
+    in use, ha-bambulab)."""
     ex = (r.get("device") or {}).get("extruder") \
         if isinstance(r.get("device"), dict) else None
     if not isinstance(ex, dict) or len(ex.get("info") or []) < 2:
@@ -157,6 +215,9 @@ def active_nozzle(r: Dict[str, Any]) -> str:
     try:
         n = (int(ex.get("state")) >> 4) & 0xF
     except (TypeError, ValueError):
+        return ""
+    if str(n) not in [str(e.get("id")) for e in ex["info"]
+                      if isinstance(e, dict)]:
         return ""
     return "extruder" if n == 0 else f"extruder{n}"
 
@@ -262,10 +323,19 @@ def _texts() -> Dict[str, Dict[str, Any]]:
     return _TEXTS
 
 
-def _text(kind: str, code: str) -> str:
+def _text(kind: str, code: str, family: str = "") -> str:
+    """family: the printer's model (MODELS)."""
     v = (_texts().get(kind) or {}).get(code.upper())
     if isinstance(v, dict):
-        # {text: [models it applies to]}: the first is fine for us
+        # {text: [the models it is for]}, none: for all the others. This
+        # model's own, else the general one, else another model's
+        model = family.replace("_", "").upper()
+        for t, models in v.items():
+            if model and model in models:
+                return str(t).strip()
+        for t, models in v.items():
+            if not models:
+                return str(t).strip()
         for t in v:
             return str(t).strip()
     if isinstance(v, str):
@@ -279,9 +349,9 @@ def hms_code(attr: int, code: int) -> str:
     return "HMS_" + "_".join(full[i:i + 4] for i in range(0, 16, 4))
 
 
-def hms_text(attr: int, code: int) -> str:
+def hms_text(attr: int, code: int, family: str = "") -> str:
     return _text("device_hms", "%08X%08X" % (attr & 0xFFFFFFFF,
-                                             code & 0xFFFFFFFF))
+                                             code & 0xFFFFFFFF), family)
 
 
 def error_code(err: int) -> str:
@@ -290,8 +360,8 @@ def error_code(err: int) -> str:
     return h[:4] + "_" + h[4:]
 
 
-def error_text(err: int) -> str:
-    return _text("device_error", "%08X" % (err & 0xFFFFFFFF))
+def error_text(err: int, family: str = "") -> str:
+    return _text("device_error", "%08X" % (err & 0xFFFFFFFF), family)
 
 
 def wiki_url(code: str) -> str:

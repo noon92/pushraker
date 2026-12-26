@@ -94,7 +94,20 @@ fi
 INC="[include plugins/$NAME/$NAME.moonraker.conf]"
 FILE="$CONFIG_DIR/mod_data/plugins.moonraker.conf"
 touch "$FILE"
-grep -qF "$INC" "$FILE" || echo "$INC" >>"$FILE"
+if ! grep -qF "$INC" "$FILE"; then
+    # Beside it, then renamed: a full disk never leaves half a line in it
+    if cp -p "$FILE" "$FILE.new" &&
+            { [ -z "$(tail -c 1 "$FILE")" ] || echo >>"$FILE.new"; } &&
+            echo "$INC" >>"$FILE.new" &&
+            grep -qxF "$INC" "$FILE.new"; then
+        mv "$FILE.new" "$FILE"
+    else
+        rm -f "$FILE.new"
+        echo "$NAME: $FILE couldn't be written, so it was left as it was." \
+            "Is the disk full?"
+        exit 1
+    fi
+fi
 
 # Compile now: the printer takes ~25 s to compile pushraker at Moonraker's
 # first start otherwise
