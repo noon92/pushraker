@@ -4200,7 +4200,7 @@ class PushNotifications:
         # with while they have none (each destination's first)
         out["meta"]["first_channels"] = self.first_channels() \
             if self.first_channels is not None \
-            else dict((self.settings or {}).get("dest_channels") or {})
+            else dict(out.get("dest_channels") or {})
         # Disk almost full's own limit on this printer's disk, and the
         # disk, in MB (None: not known yet)
         out["meta"]["disk_total"] = self._disk_total and int(
