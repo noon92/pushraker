@@ -382,12 +382,18 @@ def describe(pid, argv, proc="/proc"):
                                if v.startswith("~") else v)
         return os.path.normpath(v if os.path.isabs(v)
                                 else os.path.join(cwd, v))
-    d = option(argv, "-d", "--datapath")
+    # (Moonraker's own installer starts "python -m moonraker" and has the
+    # rest in the environment: Moonraker takes these where an option is
+    # missing)
+    m["pythonpath"] = os.pathsep.join(
+        path(x) for x in env.get("PYTHONPATH", "").split(os.pathsep) if x)
+    d = option(argv, "-d", "--datapath") or env.get("MOONRAKER_DATA_PATH")
     m["data_path"] = path(d) if d else os.path.join(home, "printer_data")
-    c = option(argv, "-c", "--configfile")
+    c = option(argv, "-c", "--configfile") or \
+        env.get("MOONRAKER_CONFIG_PATH")
     m["conf"] = path(c) if c else os.path.join(m["data_path"], "config",
                                                "moonraker.conf")
-    lg = option(argv, "-l", "--logfile")
+    lg = option(argv, "-l", "--logfile") or env.get("MOONRAKER_LOG_PATH")
     m["log"] = path(lg) if lg else os.path.join(m["data_path"], "logs",
                                                 "moonraker.log")
     return m
@@ -399,8 +405,13 @@ def components_dir(m, run=None):
     moonraker/components beside server.py), or the installed package's."""
     if m["script"]:
         return os.path.join(os.path.dirname(m["script"]), "components")
-    out = (run or python_run)(m["python"], "import moonraker, os; "
-                              "print(os.path.dirname(moonraker.__file__))")
+    # (from a source folder: Moonraker is only found with the PYTHONPATH it
+    # was started with)
+    env = dict(os.environ, PYTHONPATH=m["pythonpath"]) \
+        if m.get("pythonpath") else None
+    out = (run or (lambda py, code: python_run(py, code, env)))(
+        m["python"], "import moonraker, os; "
+        "print(os.path.dirname(moonraker.__file__))")
     return os.path.join(out.strip(), "components")
 
 
