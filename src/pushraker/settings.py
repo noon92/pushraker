@@ -27,7 +27,7 @@ import re
 import threading
 import urllib.error
 import urllib.request
-from typing import (Any, Callable, Dict, List, Optional, Sequence, Set,
+from typing import (Any, Callable, Collection, Dict, List, Optional, Sequence, Set,
                     Tuple)
 from urllib.parse import quote, urlparse
 
@@ -550,9 +550,11 @@ BUTTON_SLOTS = 3
 # a slot, kept as "first,second,third". Empty: as the Buttons/links tab
 # has that slot. Else what the button opens: one of these, or one of the
 # user's own buttons ("custom:<id>").
-# mute: Mute this print (pushraker.mute), a page of Pushraker's own
+# mute, stop: Mute this print and Stop reminding (pushraker.mute), pages of
+# Pushraker's own. stop is a notification's only (REMIND_KEYS and
+# Maintenance due), never the Buttons/links tab's
 NOTE_BUTTON_KINDS = ("ui", "camera", "error", "spoolman", "mmu", "none",
-                     "mute")
+                     "mute", "stop")
 NOTE_BUTTONS_DEFAULT = "," * (BUTTON_SLOTS - 1)
 RX_NOTE_BUTTON_OWN = re.compile(r"custom:[A-Za-z0-9_-]{1,16}")
 
@@ -695,7 +697,9 @@ def restore_note_buttons(data: Dict[str, Any], parts: Sequence[str],
 RX_BUTTON_NAME = re.compile(r"[\w .()\-&'!/+#]{1,24}")
 # The first is the Web UI (or the maker's app), the second the Live
 # Camera, the fault button the maker's error page. auto (the third's
-# default; only the third has it): the printer's Spoolman, else nothing
+# default; only the third has it): while a print runs, Mute this print
+# (Stop reminding on a notification that is repeated: auto_page), else the
+# printer's Spoolman, else nothing
 DEFAULT_BUTTONS = {"slots": [{"kind": "ui"}, {"kind": "camera"},
                              {"kind": "auto"}],
                    "fault": {"kind": "error"}}
@@ -2205,8 +2209,8 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
     lines.append("# _limit (at most one every N minutes: 1, 2, 3, 5, 10, 20, "
                  "30 or 60; 0: no limit), _buttons (what its three "
                  "buttons open: ui, camera, error,")
-    lines.append("# spoolman, mmu, mute, none or custom:<id>, comma-separated; "
-                 "empty: as in buttons above),")
+    lines.append("# spoolman, mmu, mute, stop, none or custom:<id>, "
+                 "comma-separated; empty: as in buttons above),")
     lines.append("# _remind (paused, error, shutdown: repeated every N "
                  "minutes until dealt with: 5, 10, 15, 30 or 60; 0: not),")
     lines.append("# _conditions (the values set for its preview and Test; "
@@ -5776,10 +5780,11 @@ def button(s: Dict[str, Any], b: Dict[str, str], env: Optional[Env],
         url, name = mmu_link(s, env)
         if url:
             return ("mmu", name, url)
-    elif kind == "mute":
-        url = str(getattr(env, "mute_url", "") or "")
+    elif kind in mutemod.PAGES:
+        url = mutemod.page_url(str(getattr(env, "mute_url", "") or ""), kind)
         if url:
-            return ("mute", i18n.t("srv.set.title.mute"), url)
+            return (kind, i18n.t("srv.set.title.mute") if kind == "mute"
+                    else i18n.t("srv.set.title.stop"), url)
     elif kind == "auto":
         # Spoolman, where the printer has it (an MMU's panel is chosen
         # by name: Automatic doesn't pick it)
@@ -5881,14 +5886,45 @@ def spoolman_link(s: Dict[str, Any], env: Optional[Env]) -> str:
     return url.rstrip("/") + "/"
 
 
+def mutes_row(rid: str) -> bool:
+    """Whether this notification is about a print that is going on, so that
+    Mute this print stops more of its kind (rid: the component's name or
+    the page's). Not the faults and the like, which a muted print still
+    sends, nor a print's end, nor what isn't about a print."""
+    if rid.startswith("custom"):
+        return True
+    base = OPTION_KEYS.get(rid, rid)
+    base = TEMPLATE[base][1] if base in TEMPLATE else base
+    group = ROW[base][6] if base in ROW else ""
+    return base == "macro" or base not in mutemod.END_ROWS + (
+        "calibration", "filament_change", "mmu_humid") and \
+        group in ("print", "filament", "spoolman", "refill", "chamber") \
+        and mutemod.muted_row(rid, group)
+
+
+def auto_page(s: Dict[str, Any], rid: str, live: Collection[str]) -> str:
+    """The page of Pushraker's own that the third button stands for at its
+    default (Automatic) on this notification now: "stop" while it is
+    repeated (that ends what bothers, and the print's end is still told),
+    else "mute" on a running print's; "" for neither (Spoolman). live:
+    the pages that would do something now."""
+    if "stop" in live and rid in REMIND_KEYS and clean_remind(
+            ((s.get("templates") or {}).get(rid) or {}).get("remind")):
+        return "stop"
+    return "mute" if "mute" in live and mutes_row(rid) else ""
+
+
 def button_slots(s: Dict[str, Any], rid: str, env: Optional[Env],
-                 picks: Optional[Dict[int, str]] = None
+                 picks: Optional[Dict[int, str]] = None,
+                 live: Collection[str] = ()
                  ) -> List[Optional[Tuple[str, str, str]]]:
     """A notification's three buttons, each (kind, title, url) or None
     (nothing there): what its template set for that button (picks: {0:
     "mmu"}), else the notification's own choice, else the Buttons/links
     tab's. On a fault the fault button takes the third's place, unless
-    the third was chosen."""
+    the third was chosen. live: what the third can stand for at its
+    default, as it is sent (auto_page); without it, Spoolman, as in the
+    addresses kept for each notification and a webhook's fields."""
     cfg = s.get("buttons") or DEFAULT_BUTTONS
     own = note_buttons(s, OPTION_KEYS.get(rid, rid))
     for i, token in enumerate(own):
@@ -5907,8 +5943,13 @@ def button_slots(s: Dict[str, Any], rid: str, env: Optional[Env],
             out.append(None if own[i] == "none"
                        else button(s, note_button(own[i]), env))
         else:
-            out.append(button(s, slots[i], env, i) if i < len(slots)
-                       else None)
+            b = slots[i] if i < len(slots) else {}
+            page = auto_page(s, rid, live) \
+                if i == BUTTON_SLOTS - 1 and b.get("kind") == "auto" else ""
+            if any(x and x[0] == page for x in out):
+                page = ""           # (on another button already)
+            out.append((button(s, {"kind": page}, env) if page else None)
+                       or button(s, b, env, i))
     last = BUTTON_SLOTS - 1
     if rid in ERROR_ROWS and not own[last]:
         f = button(s, cfg.get("fault") or {}, env, "fault")
@@ -6095,9 +6136,10 @@ def webhook_url(s: Dict[str, Any], rid: str, env: Env) -> str:
         return names.get(t) or re.sub(r"[^a-z0-9]+", "_", t.lower())
     fields: Dict[str, str] = {}
     for kind, title, url in button_items(s, rid, env):
-        if kind == "mute":
-            # (a page to press a button on, good for one print: not a
-            # field for another program, which has /server/pushraker/mute)
+        if kind in mutemod.PAGES:
+            # (a page to press a button on, good for one print or one
+            # reminder: not a field for another program, which has
+            # /server/pushraker/mute)
             continue
         name = field(kind, title)
         if name in WEBHOOK_FIELDS or fields.get(name, url) != url:
@@ -8077,6 +8119,8 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         # Mute this print has a page to open; Mute error codes: this
         # printer's faults have codes (an example of one)
         "mute_button": bool(getattr(env, "mute_url", "")),
+        # The notifications whose third button is Mute this print by default
+        "mute_rows": [k for k in TEMPLATE_KEYS if mutes_row(k)],
         "fault_code": str((getattr(env, "fault_codes", None) or {})
                           .get("example") or ""),
         "progress_marks": list(PROGRESS_MARKS),

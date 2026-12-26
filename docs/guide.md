@@ -203,11 +203,13 @@ A pause that you miss leaves the printer waiting. Pushraker can keep
 reminding you: open **Print paused** on the printer's **Stock
 notifications** tab and choose a time under **Repeat until dealt with**.
 See [Repeat until dealt with](notifications.md#repeat-until-dealt-with).
+A [Stop reminding](#stop-reminding) button can end the repeats.
 
 ## Muting
 
 Pushraker can stay quiet about one print, or about one kind of fault,
-without turning any notification off.
+without turning any notification off. It can also stop the repeats of one
+notification.
 
 ### Mute this print
 
@@ -225,12 +227,13 @@ There are two places to mute a print:
   under **Enable notifications** names the print. Press **Mute this
   print**. The same line then reads "This print is muted", and its
   button is **Unmute**.
-- A notification can carry a **Mute this print** button. Choose it for
-  any of a notification's three buttons, on the printer's
-  [Buttons/links](buttons-links.md#choosing-the-buttons) tab or in the
-  notification's editor. The button opens a small Pushraker page with
-  one button, **Mute this print**; press it to mute, and **Unmute** on
-  the same page to undo it. The link works only for the print the
+- The notifications about a running print have a **Mute this print**
+  button, the third one, unless you chose another button there. It opens
+  a small Pushraker page, and nothing is muted yet: press **Mute this
+  print** on the page to mute, and **Unmute** on the same page to undo
+  it. You can also choose it for another of the three buttons, on the
+  printer's [Buttons/links](buttons-links.md#choosing-the-buttons) tab
+  or in the notification's editor. The link works only for the print the
   notification was about, and it works without logging in (standalone
   with a password).
 
@@ -248,6 +251,33 @@ same request to
 (it needs the login when a password is set), or ask the printer's own
 Moonraker: `POST http://<printer>:7125/server/extensions/request` with
 `{"agent": "pushraker", "method": "post_mute", "arguments": {"mute": true}}`.
+
+### Stop reminding
+
+**Print paused**, **Error** and **Klipper shutdown** can be
+[repeated until dealt with](notifications.md#repeat-until-dealt-with),
+and **Maintenance due** can be
+[repeated](notifications.md#maintenance-due) until the job is done. A
+**Stop reminding** button on these notifications ends the repeats once
+you know about it.
+
+While **Print paused** is set to be repeated, its third button is **Stop
+reminding** in place of **Mute this print**, unless you chose another
+button there. An error keeps its **Error page** button, and
+**Maintenance due** its list of jobs, so for these open the
+notification's editor and choose **Stop reminding (when repeated)** for
+one of the three buttons. The button is on a notification only while the
+notification is set to be repeated. It opens a small Pushraker page. Press **Stop reminding** there, and **Remind me
+again** on the same page to undo it.
+
+- Only the repeats of that one pause, error or maintenance job stop. The
+  next one is sent and repeated as before, and so is another error that
+  comes during the same pause.
+- The printer isn't touched: a paused print stays paused.
+- The link works until the pause, error or job is dealt with.
+
+As with **Mute this print**, opening the link changes nothing by itself,
+and the page works without logging in.
 
 ### Mute error codes
 

@@ -185,6 +185,40 @@ async def test_sending(c, s):
           == got["email"], got.get("ntfy"))
 
 
+async def test_default(c, s):
+    print("The third, unless chosen: Mute this print while one prints")
+    apply(c, s, printer_url="http://u1.home/", rows=dict(
+        s["rows"], started={"enabled": True, "to": ["d1", "d2"]},
+        paused={"enabled": True, "to": ["d1", "d2"]}))
+    c.env.mute_url = c._mute_url()
+    c._status["print_stats"].update(T.ps("printing"))
+    c._print_begin(T.ps("printing"))
+    link = f"{c.env.mute_url}?k={c._mute['key']}"
+    mute = ("Mute this print", link)
+    for rid, parts in (("started", False), ("filament_low", True)):
+        got = await sent(c, rid, parts=parts)
+        check(f"{rid}: this print's link, in ntfy and in the email",
+              got["ntfy"] == [UI, CAM, mute] == got["email"], got)
+    got = await sent(c, "complete")
+    check("the print's end: Spoolman", got["ntfy"] == [UI, CAM, SPOOL]
+          == got["email"], got["ntfy"])
+    c.settings["templates"] = {"started": {"buttons": ",,spoolman"}}
+    got = await sent(c, "started")
+    check("Spoolman chosen: kept", got["ntfy"][2] == SPOOL, got["ntfy"])
+    c.settings["templates"] = {}
+    c._status["print_stats"].update(T.ps("standby"))
+    got = await sent(c, "started")
+    check("nothing prints: Spoolman, no dead button",
+          got["ntfy"] == [UI, CAM, SPOOL] == got["email"], got["ntfy"])
+    c._status["print_stats"].update(T.ps("printing"))
+    c.env.mute_url = ""
+    got = await sent(c, "started")
+    check("no address for the page: Spoolman", got["ntfy"]
+          == [UI, CAM, SPOOL] == got["email"], got["ntfy"])
+    c._status["print_stats"].update(T.ps("standby"))
+    c._mute = None
+
+
 async def test_preview(server, c, s):
     print("The editor's preview")
     apply(c, s)
@@ -294,6 +328,7 @@ async def test_backup(server, c, s):
 async def main():
     server, c, s = await component()
     await test_sending(c, s)
+    await test_default(c, s)
     await test_preview(server, c, s)
     await test_files(server, c, s)
     await test_backup(server, c, s)

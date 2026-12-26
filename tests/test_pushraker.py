@@ -3247,7 +3247,8 @@ async def test_file_mode():
                         "updates_check", "selfupdate", "history", "universal", "do_not_disturb",
                         "mute", "resources")}
           | {"/server/pushraker/page", "/pushraker", "/server/pushraker/hook",
-             "/server/pushraker/mute_print", "/server/pushraker/mute_press"}
+             "/server/pushraker/mute_print", "/server/pushraker/mute_press",
+             "/server/pushraker/stop_reminding"}
           and c.rows == {} and c.store is not None)
     STATE["print_stats"] = ps("standby")
     await server.handlers["server:klippy_ready"]()
