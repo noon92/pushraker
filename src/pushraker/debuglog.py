@@ -34,7 +34,7 @@ import os
 import time
 from typing import Any, Callable, Dict, List, Optional
 
-from . import i18n, old_defaults
+from . import diskroom, i18n, old_defaults
 
 NAME = "pushraker.log"
 STANDARD_BYTES = 5 * 1024 * 1024
@@ -118,6 +118,9 @@ def use_handler(h: logging.handlers.RotatingFileHandler) -> None:
     if handler is not None:
         recording_log.removeHandler(handler)
     handler = h
+    # (nothing written while the disk is almost full: diskroom.py. What
+    # Moonraker or the console logs isn't Pushraker's file)
+    h.addFilter(lambda _r: not diskroom.low(os.path.dirname(h.baseFilename)))
     recording_log.addHandler(h)
     _apply()
 
@@ -184,19 +187,33 @@ def clear() -> int:
     return freed
 
 
+def drop_old() -> int:
+    """The disk is almost full: the log's older file deleted. Bytes
+    freed."""
+    if handler is None:
+        return 0
+    freed = 0
+    handler.acquire()
+    try:
+        for i in range(1, (handler.backupCount or 0) + 1):
+            p = f"{handler.baseFilename}.{i}"
+            try:
+                n = os.path.getsize(p)
+                os.remove(p)
+                freed += n
+            except OSError:
+                pass
+    finally:
+        handler.release()
+    return freed
+
+
 def free_mb() -> int:
     """Free space where the log is kept, in MB (-1: unknown)."""
-    import shutil
-    where = os.path.dirname(handler.baseFilename) if handler is not None \
-        else os.path.dirname(state_file)
-    # (a folder not made yet: the one it will be made in)
-    where = os.path.abspath(where or ".")
-    while not os.path.isdir(where) and os.path.dirname(where) != where:
-        where = os.path.dirname(where)
-    try:
-        return int(shutil.disk_usage(where).free // (1024 * 1024))
-    except (OSError, ValueError):
-        return -1
+    sp = diskroom.read(
+        os.path.dirname(handler.baseFilename) if handler is not None
+        else os.path.dirname(state_file))
+    return int(sp.free // diskroom.MB) if sp else -1
 
 
 def set_mb(mb: Any) -> None:

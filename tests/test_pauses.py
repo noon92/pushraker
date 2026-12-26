@@ -445,6 +445,113 @@ async def test_missed_end():
     await c.close()
 
 
+async def test_stop():
+    print("Stop reminding")
+    server, c, log, _n = service()
+    quick(c, paused={"remind": 5, "buttons": "stop,,"},
+          error={"remind": 5})
+    c.settings["printer_url"] = "http://u1.home/"
+    c.env = pn.cfgmod.Env()
+    c.env.mute_url = c._mute_url()
+    keys = []
+    links = c._links
+
+    def seen(rid, *a, **k):
+        out = links(rid, *a, **k)
+        keys.append((rid, next((u.split("?k=")[1] for t, u in out
+                                if "stop_reminding?k=" in u), "")))
+        return out
+    c._links = seen
+    page = lambda key: c._ep_mute_page(tp.WebRequest(
+        "GET", {"k": key}), kind="stop")
+
+    async def press(key, on=True):
+        try:
+            return await c._ep_mute_press(tp.WebRequest(
+                "POST", {"key": key, "stop": on}))
+        except Exception as e:
+            return getattr(e, "status_code", repr(e))
+    await printing(server)
+    await pause(server)
+    await tp.came(lambda: len(log) >= 2)
+    got = {k for rid, k in keys if rid == "paused"}
+    key = next(iter(got))
+    check("the first one and each repeat carry the same link",
+          len(got) == 1 and len(key) == 32, keys)
+    html = await page(key)
+    had = len(log)
+    await asyncio.sleep(.8)
+    check("opening it shows what it is about, and stops nothing",
+          'id="go"' in html and "Print paused" in html and "Repeat" in html
+          and len(log) > had, html[-300:])
+    check("another key: nothing to press, nothing said", "U1" not in
+          await page("0" * 32) and await press("0" * 32) == 410
+          and await press("") == 410 and not c._remind["stopped"])
+    check("the button stops them", await press(key) == {"on": True})
+    await asyncio.sleep(.2)
+    had = len(log)
+    await asyncio.sleep(.9)
+    check("...no more", len(log) == had, len(log) - had)
+    await c._send("paused", "U1 print paused", "again", event={
+        "kind": "paused"})
+    await asyncio.sleep(.9)
+    check("told of the same pause twice: still sent, still not repeated",
+          len(log) == had + 1, len(log) - had)
+    with open(c._low_path) as f:
+        kept = json.load(f)["remind"]
+    check("kept for a restart", kept["stopped"] and kept["stop"] == key)
+    await press(key, False)
+    await asyncio.sleep(.9)
+    check("Remind me again: they go on", len(log) > had + 1)
+    await press(key)
+    await asyncio.sleep(.2)
+    had = len(log)
+    await c._send("error", "⚠️ U1 Error: AFC", "Lane 1", event={
+        "kind": "AFC", "mmu": "afc", "message": "Lane 1"})
+    await asyncio.sleep(.9)
+    check("another error in that pause: sent, and repeated",
+          len(log) >= had + 2, len(log) - had)
+    await event(server, JobEvent.RESUMED, "printing", "Repeat.gcode")
+    await asyncio.sleep(.2)
+    check("resumed: the link is good for nothing more", await press(key)
+          == 410 and 'id="go"' not in await page(key))
+    await pause(server)
+    await tp.came(lambda: keys[-1][0] == "paused" and keys[-1][1] != key)
+    had = len(log)
+    await asyncio.sleep(.9)
+    check("the next pause is repeated, with a link of its own",
+          len(log) > had and keys[-1][1] not in ("", key), keys[-3:])
+    # Not repeated: no such button
+    quick(c, paused={"buttons": "stop,,"})
+    await event(server, JobEvent.RESUMED, "printing", "Repeat.gcode")
+    await pause(server)
+    del keys[:]
+    await tp.came(lambda: any(r == "paused" for r, _k in keys))
+    check("not repeated: without the button", keys and not any(
+        k for _r, k in keys), keys)
+    await c.close()
+
+
+async def test_stop_after_error():
+    print("Stop reminding on an error, then the pause it causes")
+    server, c, log, _n = service()
+    quick(c, paused={"remind": 5}, error={"remind": 5})
+    await printing(server)
+    c.printer.fault_there = lambda fault, status: True
+    await c._send("error", "⚠️ U1 Error: fault", "HMS", event={
+        "kind": "fault", "fault": {"code": "HMS_1"}})
+    key = c._remind_key("error")
+    await pause(server)
+    await tp.came(lambda: c._remind["key"] == "paused")
+    await c._ep_mute_press(tp.WebRequest("POST", {"key": key, "stop": True}))
+    await asyncio.sleep(.2)
+    had = len(log)
+    await asyncio.sleep(.9)
+    check("the error's link stops the pause's repeats", key
+          and len(log) == had, len(log) - had)
+    await c.close()
+
+
 async def test_most():
     print("The last one")
     was, pn.REMIND_MOST = pn.REMIND_MOST, 3
@@ -689,7 +796,8 @@ def test_standalone_start():
     host.Printer.start(NS(
         display_name=lambda: "U1",
         client=NS(start=lambda: did.append("connects")),
-        component=NS(remind_restore=lambda: did.append("restores"))))
+        component=NS(read_early=lambda: None,
+                     remind_restore=lambda: did.append("restores"))))
     check("each printer's, with its connection",
           did == ["connects", "restores"], did)
 

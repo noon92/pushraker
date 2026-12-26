@@ -57,7 +57,8 @@ jobs:
       # the settings page in a browser (test_settings_page.py, with the
       # runner's own Chrome)
       # pyflakes: test_names.py looks for names that aren't there with it
-      - run: pip install setuptools pyflakes
+      # lupa: test_helixscreen.py runs the screen's own program with it
+      - run: pip install setuptools pyflakes lupa
       - run: pip install -e ".[standalone]" paho-mqtt && (python -c "import sys; sys.exit(sys.version_info < (3, 10))" && pip install aiortc amqtt playwright && python -m playwright install chromium || true)
       # Every test file, and the Bespok3d package's checks
       - name: Tests

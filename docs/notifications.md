@@ -61,17 +61,29 @@ model that the slicer saves in the file).
   the ETA (the time the print is expected to finish). On the Snapmaker
   U1 and the Creality Hi, the ETA allows for the time the printer takes
   to prepare, and is marked as approximate, for example "ETA ~18:20".
+  After a few prints, Pushraker knows how long your own printer takes. See
+  [Time left and ETA](guide.md#time-left-and-eta).
 - If more prints are waiting in Moonraker's job queue, the notification
   says how many remain and how long they take together.
 - If pauses are written into the file, the notification lists them, for
   example "⏸️ Print job contains 3 pauses (layers 12, 40 and 55)." The line under it says about
   when the first one comes. See
   [When a planned pause comes](#when-a-planned-pause-comes).
-- On the Snapmaker U1, the notification lists the pre-print calibrations
-  chosen for the print. On the Creality Hi, it lists the bed mesh
-  when the printer measures the bed for the print: always when the print is
-  started from Fluidd or Pushraker, and as Print Calibration was set when it
-  is sent from Creality Print.
+- If the printer calibrates itself before the print, such as measuring the
+  bed, the notification lists the calibrations that are certain to run, for
+  example "📐 Pre-print calibrations selected: Z tilt, Bed mesh."
+  - On the Snapmaker U1, these are the calibrations chosen for the print.
+  - On printers that run Klipper, Pushraker reads them from the start of the
+    G-code file and from the printer's own start macro (the commands the
+    printer runs before each print). A calibration that the printer only
+    decides on while it prepares isn't listed: a Creality K1, for example,
+    measures the bed only when it finds that the last measurement is off.
+  - On the Creality Hi, a print sent from Creality Print lists the bed mesh
+    when Print Calibration was on.
+  - On Bambu Lab printers, these are the calibrations the printer announces a
+    few seconds after the print starts. If the notification is sent before
+    that, it lists only the bed levelling, when the print was started with it
+    on. Bed levelling and flow calibration set to Auto aren't listed.
 
 ### Pre-print calibrations finished
 
@@ -81,7 +93,8 @@ Many printers run calibrations before a print, such as bed levelling.
   chosen for the print are done, before the printer heats up.
 - On other printers, it is sent when the first layer starts, and lists
   the calibrations that ran and how long each took, for example "Bed
-  mesh (3 min 20 s) done." If no calibration ran, nothing is sent.
+  mesh (3 min 20 s) done." The time is left out when the printer doesn't
+  say when a calibration began. If no calibration ran, nothing is sent.
 
 ### Print paused
 
@@ -449,6 +462,9 @@ done** or how many times. It is **never** unless you change it.
 
 - The repeats of a job end when you press **Done** beside it, delete it, or
   give it more hours, so that it is no longer due.
+- A [**Stop reminding**](guide.md#stop-reminding) button on the
+  notification ends the repeats without starting the count over, until the
+  job is done and due again.
 - A repeat is sent at the time of day of the first notification. If a print is
   running then, or ended less than 10 minutes ago, the repeat waits in the same
   way as the first notification.
@@ -510,6 +526,12 @@ into a multi-material unit run by Happy Hare. Both need their
 [plugin](plugins.md). All four notifications are off until you turn
 them on.
 
+**Drying done** is also for Bambu Lab's AMS 2 Pro and AMS HT, which dry
+the filament inside them. They need no plugin. The notification names the
+AMS: "AMS 2 done drying". The other three aren't listed for them:
+[AMS humidity high](#ams-humidity-high) covers the humidity, and
+**Error** and **Warning** the faults.
+
 | Notification | When it is sent |
 |---|---|
 | 💨 Drying done | When a timed drying cycle ends by itself. A cycle that is stopped early sends nothing |
@@ -558,6 +580,7 @@ you change it.
 | 🛑 Klipper shutdown | When Klipper shuts down: heater, temperature sensor and controller board faults, and the emergency stop | Camera |
 | 🔌 Power loss recovery | After the printer starts, when a print that was interrupted by a power loss can be resumed | Camera |
 | 🌡️ Driver running hot | When a stepper motor driver reaches the temperature limit (105 °C unless you change it) | Camera |
+| 💾 Disk almost full | When little room is left on the printer's disk; standalone, also when little is left on the disk of the computer Pushraker runs on | None |
 | 🔗 Connection lost / restored (off) | Standalone only: when Pushraker hasn't been able to reach the printer for the time you set (10 minutes unless you change it), and when the printer answers again after that | None |
 
 <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="screenshots/ntfy-error-foreign-object.png" /><br>
@@ -599,6 +622,27 @@ Some of them, the TMC2240 and the TMC5160, report their temperature.
 - The notification can be sent at any time, whether or not the printer
   is printing. It is sent again only after the drivers have cooled by
   10 °C, after a pause, or in the next print job.
+
+### Disk almost full
+
+A printer stores its G-code files, timelapse videos and log files on its
+own disk or memory card. When that is full, files can't be uploaded and
+the printer's programs can't save anything.
+
+- The notification says how much room is left and, as far as that is
+  known, what takes the most: timelapses, G-code files and logs.
+- It is sent when less than 2 % of the disk is free: about 140 MB on a
+  printer with a 7 GB disk. On a large disk the limit is 500 MB, and on a
+  disk smaller than 2.5 GB it is 50 MB (or a quarter of the disk, if that
+  is less).
+- It is sent once. When there has been room again and the disk fills up
+  anew, it is sent again.
+- Standalone, Pushraker asks each Klipper printer how much room it has
+  left. Other printers don't say. The disk of the computer Pushraker runs
+  on is watched too, whatever the printer.
+
+What Pushraker itself does when its disk is almost full is in the guide:
+[When the disk is almost full](guide.md#when-the-disk-is-almost-full).
 
 ### Connection lost / restored
 
@@ -670,6 +714,8 @@ every hour. It is off unless you turn it on.
   it, and says how long the printer has waited by then. The last of the
   12 repeats waits until no destination's Do not disturb holds it back.
 - A pause and the error behind it are repeated as one.
+- A [**Stop reminding**](guide.md#stop-reminding) button on the
+  notification ends its repeats from your phone.
 - If **At most one every** is a longer time, the repeats keep to that
   time. A repeat never keeps a new pause or error from being sent.
 - If Pushraker restarts while the printer waits, the repeats go on with
@@ -778,12 +824,13 @@ not disturb** lets only faults and errors through.
 - **When a picture can't be taken,** the notification is still sent, and
   its last line says why there is no picture.
 - **Buttons:** notifications carry **Web UI** and **Live Camera**
-  buttons, and fault notifications also carry an **Error page** button.
+  buttons. The notifications about a running print also carry a **Mute
+  this print** button, and fault notifications an **Error page** button.
   You choose the buttons on each printer's
   [Buttons/links](buttons-links.md) tab.
 - **Mute this print:** the notifications about the print that is
-  running can be stopped from the printer's **General** tab, or from a
-  **Mute this print** button on a notification. Faults still arrive. See
+  running can be stopped from the printer's **General** tab, or from the
+  **Mute this print** button on its notifications. Faults still arrive. See
   [Mute this print](guide.md#mute-this-print).
 - **Long messages:** a notification about spools or filament that is too
   long for the destination is split into several messages. A toolhead's

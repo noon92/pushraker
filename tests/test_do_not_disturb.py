@@ -249,6 +249,11 @@ def test_until():
     check("nothing for one that does nothing", active(
         "daily 22:00-07:00 to=d1; daily 22:00-07:00 off to=-; "
         "daily 22:00-07:00 off on=-") == {"dests": {}, "printers": {}})
+    check("a year no calendar has, typed into the file: a line that can't "
+          "be read, which does nothing", active(
+              "now stay lower to=* on=* until=300000000000; " + night)
+          == active(night) and st.dnd_unread(lines(
+              "now stay lower to=* on=* until=300000000000")), "")
     # The same answer as what decides about a notification, at any minute
     texts = lines(f"{NIGHT}; {SATURDAY}; sun 08:00-08:00 lower; "
                   "wed 18:00-24:00 off")
@@ -394,7 +399,7 @@ def test_lowered():
 
 def test_faults():
     print("Do not disturb: what counts as a fault or error")
-    yes = ["error", "warning", "shutdown", "power_loss", "driver_hot",
+    yes = ["error", "warning", "shutdown", "power_loss", "driver_hot", "disk_full",
            "print_failure", "chamber_fault", "dryer_fault", "reconnected", "pushraker_error"]
     got = [r for r in st.ROW_IDS if r != "macro" and st.dnd_fault(r, "max")]
     check("the stock and system notifications that are", sorted(got)

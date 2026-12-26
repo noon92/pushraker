@@ -109,7 +109,7 @@ stock notification Print complete, with a title of its own:
 | `card` | `true` / `false`: the status card on Discord and in email | `true` |
 | `limit` | at most one every N minutes: `0` (no limit), `1`, `2`, `3`, `5`, `10`, `20`, `30`, `60` | `0` |
 | `remind` | `paused`, `error` and `shutdown` only: repeated every N minutes until dealt with: `0` (not repeated), `5`, `10`, `15`, `30`, `60` | `0` |
-| `buttons` | what each of the three buttons opens, separated by commas: `ui`, `camera`, `error`, `spoolman`, `mmu`, `mute`, `none`, or `custom:` and the name of a custom button. Empty: the button from the Buttons/links tab. For example, `",,mmu"` changes only the third | `",,"` |
+| `buttons` | what each of the three buttons opens, separated by commas: `ui`, `camera`, `error`, `spoolman`, `mmu`, `mute`, `stop`, `none`, or `custom:` and the name of a custom button. Empty: the button from the Buttons/links tab. For example, `",,mmu"` changes only the third | `",,"` |
 | `conditions` | what is set in the editor's [Set preview conditions](templates.md#set-preview-conditions): each value's name and what it is set to, for example `{"job.filaments[].material": "ASA"}`. Used only by the preview and **Test**, never when the notification is sent. `{}`: nothing | `{}` |
 | *the row's own settings* | see below | |
 
@@ -148,6 +148,7 @@ stock notification Print complete, with a title of its own:
 | `shutdown` | Klipper shutdown | |
 | `power_loss` | Power loss recovery | |
 | `driver_hot` | Driver running hot | `driver_temp`: 40 to 150 °C |
+| `disk_full` | Disk almost full | |
 | `print_failure` | Possible print failure (with the Obico plugin) | |
 | `obico_unwatched` | Obico isn't watching this print (with the Obico plugin) | |
 | `printer_on` | Printer on | |
