@@ -1345,6 +1345,246 @@ def test_pause_and_ams(bp, bambu):
           slots())
 
 
+def raw_client(bambu, serial=SERIAL, family=None):
+    """A client that is handed messages; what it reports as a fault is in
+    .told."""
+    client = sys.modules[bambu.__name__ + ".client"]
+    c = client.BambuClient("bambu://127.0.0.1", username=serial,
+                           password=CODE)
+    c.family = c.family if family is None else family
+    c.connected.set()
+    c._prefetch = lambda name: None
+    c.told = []
+    c._call = lambda fn, *a: c.told.append(a[0].get("display"))
+    c.notify["notify_exception_notification"] = lambda *a: None
+    return c
+
+
+def test_answers(bp, bambu):
+    """The printer answers every command on the topic of its status."""
+    print("answers to commands aren't the printer's status")
+
+    def say(c, **kw):
+        c._report({"print": dict(kw, command="push_status")})
+
+    def state(c):
+        st = c._status()
+        return json.dumps([st, c.raw, c.version, c.family, [
+            (j.filename, j.ids, j.status, j.plate) for j in c.jobs]],
+            sort_keys=True, default=str)
+    c = raw_client(bambu)
+    with open(os.path.join(FIX, "bambu-a1mini-cube.jsonl")) as f:
+        full = json.loads(f.readline())["msg"]["print"]
+    c._report({"print": full})
+    c._report({"info": {"command": "get_version", "module": [
+        {"name": "ota", "sw_ver": "1.2", "project_name": "N1"}]}})
+    say(c, gcode_state="PREPARE", gcode_file="A.gcode.3mf",
+        subtask_name="A", task_id="11", print_type="local", cfg="20000")
+    say(c, gcode_state="RUNNING", mc_percent=40, layer_num=9)
+    real = time.time, time.monotonic
+    stop = real[0](), real[1]()
+    mine = {"gcode_state": "FAILED", "print_error": 0x0300800C, "cfg": "0",
+            "subtask_name": "B", "task_id": "99", "subtask_id": "98",
+            "gcode_file": "B.gcode.3mf", "home_flag": 0, "stg_cur": 16,
+            "nozzle_temper": 1, "mc_percent": 1, "layer_num": 1,
+            "plate_idx": 7, "hms": [{"attr": 0x07002000, "code": 0x20001}],
+            "ams": {"ams": [], "tray_now": "3", "ams_exist_bits": "0"},
+            "lights_report": [{"node": "chamber_light", "mode": "on"}],
+            "device": {"ctc": {"info": {"temp": 99}}}, "msg": 0,
+            "ams_mapping": [3], "sw_ver": "9", "reason": "x"}
+    changed = []
+    try:
+        time.time, time.monotonic = lambda: stop[0], lambda: stop[1]
+        was = state(c)
+        kinds = [("print", x) for x in (
+            "project_file", "gcode_file", "gcode_line", "pause", "resume",
+            "stop", "clean_print_error", "print_option", "print_speed",
+            "skip_objects", "calibration", "unload_filament",
+            "ams_change_filament", "ams_control", "ams_user_setting",
+            "ams_filament_setting", "ams_filament_drying", "ams_get_rfid",
+            "extrusion_cali", "extrusion_cali_get", "extrusion_cali_set",
+            "extrusion_cali_sel", "flowrate_cali", "set_airduct",
+            "set_nozzle_temp", "set_bed_temp", "buzzer_ctrl",
+            "something_new")]
+        kinds += [("info", x) for x in ("get_version", "something_new")]
+        kinds += [("system", x) for x in (
+            "get_access_code", "set_accessories", "get_accessories", "sntp",
+            "uiop", "ledctrl", "something_new")]
+        kinds += [("xcam", "xcam_control_set"), ("mc_print", "push_info"),
+                  ("upgrade", "start"), ("upgrade", "get_history"),
+                  ("upgrade", "consistency_confirm"), ("pushing", "pushall"),
+                  ("camera", "ipcam_record_set"),
+                  ("camera", "ipcam_timelapse"), ("update", "name"),
+                  ("event", "client.connected"), ("liveview", "init"),
+                  ("upload", "start")]
+        for kind, command in kinds:
+            for result in ("success", "fail"):
+                c._report({kind: dict(mine, command=command,
+                                      result=result)})
+                if state(c) != was or c.told:
+                    changed.append((kind, command, result, c.told))
+                    was, c.told = state(c), []
+    finally:
+        time.time, time.monotonic = real
+    check("none of them changes anything, whatever is in it", not changed,
+          changed)
+    # The print that a command starts: its ids and plate, from its answer
+    # where the status doesn't say (an A1, until its next full status)
+    c = raw_client(bambu)
+    say(c, gcode_state="FINISH", gcode_file="", subtask_name="Old",
+        task_id="11", subtask_id="12", print_type="cloud")
+    start = {"command": "project_file", "subtask_name": "New",
+             "task_id": "21", "subtask_id": "22", "use_ams": True,
+             "ams_mapping": [2], "param": "Metadata/plate_2.gcode"}
+
+    def begin(result="success"):
+        c._report({"print": dict(start, result=result)})
+        said = c.raw["task_id"]
+        say(c, gcode_state="PREPARE", gcode_file="New.gcode.3mf")
+        return said, c.jobs[-1]
+    said, job = begin()
+    check("the job that a command starts: its ids, plate and slots",
+          said == "11" and (job.ids.get("task_id"), job.ids.get(
+              "subtask_id"), job.plate, job.slots) == ("21", "22", 2,
+                                                       [(0, 2)]),
+          (said, job.ids, job.plate, job.slots))
+    say(c, gcode_state="FINISH", task_id="31", subtask_id="32")
+    _said, job = begin("fail")
+    check("...nothing of a refused one", (job.ids.get("task_id"), job.plate,
+                                          job.slots) == ("31", 0, None),
+          (job.ids, job.plate, job.slots))
+
+
+def test_pause_codes(bp, bambu):
+    """print_error also says pauses that are no error."""
+    print("a pause that somebody made, or the file")
+    from pushraker import printers
+
+    def paused(model="a1_mini", **kw):
+        c = raw_client(bambu, family=model)
+        for st in ("PREPARE", "RUNNING"):
+            c._report({"print": {
+                "gcode_state": st, "gcode_file": "A.gcode.3mf",
+                "print_type": "local", "print_error": 0, "stg_cur": 0}})
+        c._report({"print": dict(kw, gcode_state="PAUSE")})
+        st = c._status()
+        pr = printers.detect(list(st), False)
+        why = pr.pause_reason(st)
+        c._report({"print": {"gcode_state": "FAILED"}})
+        return (st["print_stats"]["exception"], c.told, why and why[1],
+                c.jobs[-1].status)
+    got = [paused(print_error=0x03008001), paused(print_error=0x03008013),
+           paused(stg_cur=30), paused(stg_cur=16)]
+    check("no error, and who did it; ended from there: cancelled",
+          got == [(None, [], who, "cancelled") for who in (
+              "user", "file", "file", "user")], got)
+    check("on an H2S, 0300_8001 is the file's",
+          [paused(m, print_error=0x03008001)[2] for m in ("h2s", "h2d")]
+          == ["file", "user"])
+    bad = paused(print_error=0x0300800C)
+    check("a real error still is one", bad[0] and bad[1] == ["0300_800C"]
+          and bad[2:] == ("print_error", "error"), bad)
+
+
+def test_two_ams(bp, bambu):
+    """Newer models: the unit is in the nozzle's `snow`."""
+    print("two AMS, two nozzles")
+    from pushraker import printers
+
+    def tray(n, left):
+        return {"id": str(n), "tray_type": "PLA", "tray_weight": "1000",
+                "remain": left, "tag_uid": f"A{n}{left}", "state": 11}
+
+    def made(model, state, snow, now="0", **kw):
+        c = raw_client(bambu, family=model)
+        c._report({"print": dict({
+            "gcode_state": "RUNNING", "print_type": "local",
+            "gcode_file": "A.gcode.3mf", "layer_num": 5,
+            "total_layer_num": 50, "home_flag": 0x480,
+            "ams": {"tray_now": now, "ams": [
+                {"id": "0", "info": "40001001", "tray": [tray(0, 4)]},
+                {"id": "1", "info": "40001101", "tray": [tray(0, 80)]}]},
+            "device": {"extruder": {"state": state, "info": [
+                {"id": n, "temp": 27, "snow": x}
+                for n, x in enumerate(snow)]}}}, **kw)})
+        return c
+
+    def used(c):
+        st = c._status()
+        pr = printers.detect(list(st), False)
+        return ([(u["name"], s["number"]) for u in pr.mmu_units(st)
+                 for s in u["slots"] if s["active"]],
+                [(r["unit"], r["left"]) for r in pr.own_spools(st)
+                 if r["active"]])
+    second = ([("AMS 2", 1)], [("1", 800.)])
+    h2d = made("h2d", 0x12, (0xFFFF, 0x100))
+    p2s = made("p2s", 1, (0x100,))
+    check("an H2D and a P2S that print from the second AMS",
+          used(h2d) == used(p2s) == second, (used(h2d), used(p2s)))
+    check("nothing loaded (65535, or 255 on an X1C)",
+          used(made("h2d", 0x12, (0x100, 0xFFFF))) == ([], [])
+          and used(made("x1c", 1, (0xFF,), "255")) == ([], []))
+    p2s._report({"print": {"ams": {"tray_now": "0"}}})
+    same = used(p2s)
+    p2s._report({"print": {"ams": {"tray_now": "255"}}})
+    check("a message with tray_now only: the same slot, then none",
+          same == second and used(p2s) == ([], []), (same, used(p2s)))
+    h2d = made("h2d", 0x12, (0xFFFF, 0x100))
+    tools = []
+    for state in (0x12, 0xF2, 0x02):
+        h2d._report({"print": {"device": {"extruder": {"state": state}}}})
+        tools.append(h2d._status()["toolhead"].get("extruder"))
+    check("a nozzle change: one, none in between",
+          tools == ["extruder1", "extruder1", "extruder"], tools)
+    holders = [{"id": "254", "tray_type": "PETG"},
+               {"id": "255", "tray_type": "TPU"}]
+    spools = [made("h2d", state, snow, "254", vir_slot=holders)._status()
+              .get("external_spool") or {} for state, snow in (
+                  (0x12, (0xFFFF, 0xFE00)), (0x02, (0xFF00, 0xFFFF)),
+                  (0x02, (0x100, 0xFFFF)))]
+    check("the external spool of the nozzle in use, and whether it prints",
+          [(s.get("material"), s.get("active")) for s in spools]
+          == [("PETG", True), ("TPU", True), ("TPU", False)], spools)
+
+
+def test_codes(bp, bambu):
+    """What a code means on this printer."""
+    print("codes: a backup spool, the model's own text")
+    from pushraker import printers
+    def switch(model, code, units):
+        pr = printers.detect(["bambu", "bambu_model " + model], False)
+        pr._last_status = {"bambu": {"ams": {"ams": [
+            {"id": x, "tray": [{"id": "0"}]} for x in units]}}}
+        attr = int(code[:8], 16)
+        row = pr.fault_row({"id": attr, "display": bp.hms_code(
+            attr, int(code[8:], 16))})
+        return row and (row[0], row[1]["from"]["label"])
+    got = [switch("p1s", "0701200000030002", ("0", "1")),
+           switch("h2d", "1802200000030002", ("0", "130")),
+           switch("a1", "1200230000030002", ("0",)),
+           switch("a1", "1201230000030002", ("0", "1")),
+           switch("p1s", "07FF200000030002", ("0",)),
+           switch("p1s", "0701200000030001", ("0", "1"))]
+    check("Switched to backup spool: an AMS, an AMS HT, an AMS Lite; not a "
+          "nozzle's code, nor the runout before it", got == [
+              ("spool_switch", "AMS 2 slot 1"),
+              ("spool_switch", "AMS HT 3 slot 1"),
+              ("spool_switch", "AMS Lite slot 4"),
+              ("spool_switch", "AMS Lite 2 slot 4"), None, None], got)
+
+    # Error texts for the model
+    texts = [bp.error_text(0x07008006, m) for m in ("p1s", "h2d", "")]
+    c = raw_client(bambu, family="p1s")
+    pr = printers.detect(["bambu", "bambu_model p1s"], False)
+    why = pr.pause_reason({"bambu": {"gcode_state": "PAUSE",
+                                     "print_error": 0x07008006}})
+    check("an error's text is the one for this model",
+          ["AMS Setup" in t for t in texts] == [False, True, False]
+          and why[0] == texts[0]
+          and c._error_fault(0x07008006, 2)["message"] == texts[0],
+          (texts, why))
+
+
 async def test_job_file_race(bp, bambu, tmp):
     """The job's file read while the same file is started again: the
     read of the job before is cancelled, and whoever waited for it gets
@@ -1974,6 +2214,10 @@ def main():
     asyncio.run(test_rtsp_live())
     with tempfile.TemporaryDirectory() as race_tmp:
         asyncio.run(as_async(test_pause_and_ams, bp, bambu))
+        asyncio.run(as_async(test_answers, bp, bambu))
+        asyncio.run(as_async(test_pause_codes, bp, bambu))
+        asyncio.run(as_async(test_codes, bp, bambu))
+        asyncio.run(as_async(test_two_ams, bp, bambu))
         asyncio.run(test_jobs(bp, bambu, race_tmp))
         asyncio.run(test_job_file_race(bp, bambu, race_tmp))
         asyncio.run(test_job_file_memory(bp, bambu, race_tmp))

@@ -17363,7 +17363,7 @@ class PushNotifications:
             # unless the printer says why it paused
             try:
                 own = self.printer.pause_reason(self._status)
-                if own and own[1] != "user":
+                if own and own[1] not in ("user", "file"):
                     return None
             except Exception:
                 pass
