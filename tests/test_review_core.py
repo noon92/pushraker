@@ -77,7 +77,7 @@ async def test_full_temp_folder():
     c._fetch_snapshot = types.MethodType(
         pn.PushNotifications._fetch_snapshot, c)
     c.snapshot_url = "http://127.0.0.1:9/snap"
-    c._picture = lambda url: (b"\xff\xd8\xff\xd9", "")
+    c._picture = lambda url, *_: (b"\xff\xd8\xff\xd9", "")
 
     def full(*a, **k):
         raise OSError(errno.ENOSPC, "No space left on device")

@@ -14,7 +14,9 @@ U1 (bambu_no_ams: without one).
 
 The CodeMirror plugin isn't installed at first, and installs from this
 checkout. SERVE_CODEMIRROR=before: left by a version from before it was a
-plugin, and no network. /test/printing?on=1 (on=): the printer prints.
+plugin, and no network. SERVE_TURN=1: the camera "case" is mounted upside
+down and turned in Fluidd, "nozzle" on its side with its video from another
+device (SERVE_PHOTO: its picture). /test/printing?on=1 (on=): the printer prints.
 """
 
 import asyncio
@@ -103,6 +105,11 @@ async def make():
     server.extra_components = {"webcam": T.Webcams([
         T.Webcam("case", f"http://127.0.0.1:{PORT}/webcam/case.jpg", "/webcam/webrtc"),
         T.Webcam("nozzle", f"http://127.0.0.1:{PORT}/webcam/nozzle.jpg", "/webcam2/webrtc")])}
+    if os.environ.get("SERVE_TURN"):
+        case, nozzle = server.extra_components["webcam"].cams
+        case.rotation, nozzle.rotation = 180, 90
+        nozzle.stream_url = "http://10.9.8.7/live"
+        nozzle.service = "mjpegstreamer"
     data = os.path.join(T.WORK, "data")
     os.makedirs(os.path.join(data, "config"), exist_ok=True)
     old = os.environ.get("SERVE_CODEMIRROR") == "before"
@@ -150,9 +157,10 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?")[0]
         if path.startswith("/webcam/"):
-            return self._send(200, open(os.path.join(
-                HERE, "..", "src", "pushraker", "web", "sample-render.jpg"),
-                "rb").read(), "image/jpeg")
+            return self._send(200, open(
+                os.environ.get("SERVE_PHOTO") or os.path.join(
+                    HERE, "..", "src", "pushraker", "web",
+                    "sample-render.jpg"), "rb").read(), "image/jpeg")
         if path == "/test/printing":
             COMP._status.setdefault("print_stats", {})["state"] = \
                 "printing" if self.path.endswith("on=1") else "standby"

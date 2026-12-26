@@ -1373,6 +1373,14 @@
                 <select class="nt-input" id="nt-camera"></select>
                 <div class="nt-warn" id="nt-camera-warn"></div>
             </div>
+            <div class="nt-field" id="nt-turn-field" style="display:none">
+                <label for="nt-turn">[[t:gen.turn]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.turn.tip]]" aria-label="[[t:gen.turn.about]]">?</button></label>
+                <select class="nt-input" id="nt-turn">
+                    <option value="auto">[[t:gen.turn.auto]]</option>
+                    <option value="yes">[[t:gen.turn.yes]]</option>
+                    <option value="no">[[t:gen.turn.no]]</option>
+                </select>
+            </div>
             <div class="nt-field" id="nt-light-field" style="display:none">
                 <label for="nt-light">[[t:gen.light]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.light.tip]]" aria-label="[[t:gen.light.about]]">?</button></label>
                 <select class="nt-input" id="nt-light">
@@ -5687,7 +5695,7 @@ window.Restore = {
     function testPayload() {
         const all = collect(false), out = {}, key = editing.key;
         ['enabled', 'destinations', 'dest_channels', 'name', 'camera', 'printer_url', 'live_camera', 'remote_host', 'buttons', 'plugin_links',
-            'timezone', 'browser_timezone', 'picture_light', 'texts_language'].forEach(k => { if (k in all) out[k] = all[k]; });
+            'timezone', 'browser_timezone', 'picture_light', 'picture_turn', 'texts_language'].forEach(k => { if (k in all) out[k] = all[k]; });
         out.system_channels = Object.assign({}, state.system_channels || {});
         if (isCustom(key)) {
             const c = customById(Number(key.slice(7)));
@@ -5838,7 +5846,7 @@ window.Restore = {
         if (!(id in imgCache)) {
             imgCache[id] = api('/server/pushraker/preview_image', 'POST',
                 { key: t.key, image: kind, camera: cam || '', remaining: t.remaining ? 'true' : 'false',
-                    light: el('nt-light').value === 'yes' ? 'true' : 'false' })
+                    light: el('nt-light').value === 'yes' ? 'true' : 'false', turn: turnSet })
                 .then(r => {
                     if (r && r.image) return r.image;
                     imgWhy[id] = (r && r.error) || T('edit.js1.img.no_picture_why');
@@ -5854,7 +5862,9 @@ window.Restore = {
     function imageSize(t) {
         if (t.image === 'render') return [480, 480];
         const cam = t.camera || el('nt-camera').value;
-        return t.image !== 'camera' || !cam ? null : ((state.meta.cameras || {})[cam] || {}).size || [1280, 720];
+        if (t.image !== 'camera' || !cam) return null;
+        const c = (state.meta.cameras || {})[cam] || {}, size = c.size || [1280, 720];
+        return c.turn && c.turn.side && turns(c) ? [size[1], size[0]] : size;
     }
     const IMAGE_LABELS = { none: TH('edit.js1.img.none'), render: TH('edit.js1.img.render'), camera: TH('edit.js1.img.camera'), graphic: TH('edit.js1.img.graphic') };
     async function renderImages() {
@@ -6779,7 +6789,7 @@ window.Restore = {
         } else cell.append(inp);
     }
     // A setting (its pushraker.conf name) and the field it is set in
-    const FIELD_INPUT = Object.assign({ driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', mmu_humidity: 'nt-mmu-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', maintenance_repeat_days: 'nt-maint-days', maintenance_repeat_times: 'nt-maint-times', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', mute_codes: 'nt-mute-codes', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
+    const FIELD_INPUT = Object.assign({ picture_turn: 'nt-turn', driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', mmu_humidity: 'nt-mmu-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', maintenance_repeat_days: 'nt-maint-days', maintenance_repeat_times: 'nt-maint-times', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', mute_codes: 'nt-mute-codes', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
         server: 'nt-server', email_host: 'nt-email-host', email_from: 'nt-email-from', email_username: 'nt-email-username', email_password: 'nt-email-password',
         gotify_server: 'nt-gt-server', pushover_user: 'nt-po-user', webhook_url: 'nt-wh-url',
         service_server: 'nt-sv-server', service_user: 'nt-sv-user', service_mention: 'nt-sv-mention' });
@@ -7916,9 +7926,30 @@ window.Restore = {
         updateCamera();
     }
 
+    // Flip or rotate pictures: auto (each camera's own default), yes or no.
+    // Shown where a camera is flipped or rotated in Fluidd or Mainsail, as
+    // it is for the default camera
+    let turnSet = 'auto';
+    const turns = c => turnSet === 'auto' ? c.turn.auto : turnSet === 'yes';
+    function turnCamera() {
+        const cams = state.meta.cameras || {}, cam = cams[el('nt-camera').value];
+        return cam && cam.turn ? cam : Object.values(cams).find(c => c.turn);
+    }
+    // Cameras whose own defaults differ: neither Yes nor No says it, so the
+    // list has Automatic then
+    const turnAuto = el('nt-turn').options[0];
+    function turnMixed() {
+        const of = Object.values(state.meta.cameras || {}).filter(c => c.turn);
+        return of.some(c => c.turn.auto) && of.some(c => !c.turn.auto);
+    }
     function updateCamera() {
         const cam = el('nt-camera').value;
         const cams = state.meta.cameras || {};
+        const turned = turnCamera();
+        el('nt-turn-field').style.display = turned ? '' : 'none';
+        const mixed = turnMixed();
+        if (mixed) el('nt-turn').prepend(turnAuto); else turnAuto.remove();
+        if (turned) el('nt-turn').value = mixed ? turnSet : turns(turned) ? 'yes' : 'no';
         el('nt-camera-warn').textContent = !cam ? '' : !cams[cam]
             ? T('gen.js2.camera.warn.missing', { name: cam })
             : !cams[cam].snapshot ? T('gen.js2.camera.warn.nosnapshot', { name: cam }) : '';
@@ -8989,10 +9020,11 @@ window.Restore = {
         el('nt-console').value = data.console || 'all';
         // The light, where the printer has one Pushraker can turn on: beside
         // the camera, on a line of their own
+        turnSet = (data.picture_turn || 'auto').toLowerCase();
         el('nt-light').value = data.picture_light ? 'yes' : 'no';
         el('nt-light-field').style.display = data.meta.picture_light ? '' : 'none';
         el('nt-light-mmu').style.display = data.meta.mmu ? '' : 'none';
-        el('nt-camera-field').classList.toggle('nt-first', !!data.meta.picture_light);
+        el('nt-camera-field').classList.toggle('nt-first', !!data.meta.picture_light || !!turnCamera());
         el('nt-mainsail-link').value = data.mainsail_link === 'shown' ? 'shown' : 'hidden';
         // Klipper's console and Mainsail: not on a Bambu Lab printer
         const klipper = data.meta.klipper !== false;
@@ -9149,8 +9181,14 @@ window.Restore = {
         el('nt-topic-random').onclick = () => { el('nt-topic').value = randomTopic(); };
         el('nt-camera').onchange = updateCamera;
         // The editor's camera pictures are taken again, with or without it
-        el('nt-light').addEventListener('change', () => {
+        const again = () => {
             for (const k of Object.keys(imgCache)) if (k.startsWith('camera:')) delete imgCache[k];
+        };
+        el('nt-light').addEventListener('change', again);
+        el('nt-turn').addEventListener('change', () => {
+            const v = el('nt-turn').value, c = turnCamera();
+            turnSet = !turnMixed() && c && c.turn.auto === (v === 'yes') ? 'auto' : v;
+            again();
         });
         el('nt-enabled').onchange = updateEnabled;
         // "Notifications are disabled · Enable": ticks the box and saves
@@ -9332,6 +9370,7 @@ window.Restore = {
             mainsail_link: el('nt-mainsail-link').value,
             // (kept as it is on a printer that doesn't show it)
             picture_light: el('nt-light').value === 'yes',
+            picture_turn: turnSet,
             browser_timezone: BROWSER_TZ,
             console: el('nt-console').value || 'all',
             rows, templates, texts_language: state.meta.texts_language,

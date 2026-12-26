@@ -2489,7 +2489,7 @@ NO_PART = {
 GENERAL = {"format", "enabled", "remote_host", "camera", "camera_none",
            "name", "timezone", "browser_timezone", "console",
            "external_gcode", "history_enabled", "mainsail_link", "countdown",
-           "picture_light", "macros_update", "mute_codes", "reminders",
+           "picture_light", "picture_turn", "macros_update", "mute_codes", "reminders",
            "time_left", "dest_channels", "system_channels"}
 NO_RESET = {k: "stays with the destinations it is for"
             for k in st.ASSIGNMENT_KEYS}
@@ -2537,7 +2537,7 @@ def everything_set():
         "complete_objects": "once", "filament_low_percent": 20,
         "filament_low_grams": 77, "filament_unknown": False,
         "external_gcode": False, "history_enabled": False,
-        "picture_light": True, "macros_update": False,
+        "picture_light": True, "picture_turn": "no", "macros_update": False,
         "progress_marks": "25,75", "progress_values": "26,51,76",
         "progress_update": True,
         "time_left": "slicer_first_layer", "mainsail_link": "shown",
