@@ -1054,7 +1054,12 @@ def restart_klipper(m):
             "Pushraker's macros when it next starts.")
         return
     try:
-        api(m["port"], "/printer/restart", "POST")
+        # (a Creality with motor boards of its own can't home after
+        # RESTART: harnesses/creality, restart_call)
+        objs = (api(m["port"], "/printer/objects/list") or {}).get(
+            "objects") or []
+        api(m["port"], "/printer/firmware_restart" if "motor_control" in objs
+            else "/printer/restart", "POST")
         say("Klipper restarted to load Pushraker's macros.")
     except (OSError, ValueError):
         warn("Restart Klipper (RESTART in the console) to load "

@@ -239,6 +239,11 @@ class Creality(Printer):
     timelapse = TIMELAPSE
     print_refer = PRINT_REFER
     proc = "/proc"
+    # After RESTART the Hi can't home Y until its boards are reset too ("No
+    # trigger on y after full movement", key22): its X and Y motors have
+    # boards of their own (motor_control). 5 of 5 on a Hi, 26 Dec 2026, and
+    # none after FIRMWARE_RESTART
+    restart_call = "printer.firmware_restart"
     # Its START_PRINT meshes the bed when its variable "prepare" is 0: a
     # print from Fluidd or by Moonraker (gcode_macro.cfg of a Hi)
     status_fields = dict(Printer.status_fields, **{

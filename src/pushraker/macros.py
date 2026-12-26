@@ -663,15 +663,22 @@ async def remove(client: Any, objects: Sequence[str] = (),
     return await status(client, objects, model, own_only)
 
 
-async def restart_if_idle(client: Any) -> bool:
-    """Klipper restarted (RESTART: reloads the config, enough for macros;
-    no need to reset the MCUs) so macros just added take effect, unless
+async def restart(client: Any, printer: Any = None) -> None:
+    """Klipper restarted, so that it reads its settings again: RESTART (no
+    need to reset the MCUs), or what the printer's harness says
+    (Printer.restart_call)."""
+    await client.call(getattr(printer, "restart_call", "")
+                      or "printer.restart")
+
+
+async def restart_if_idle(client: Any, printer: Any = None) -> bool:
+    """Klipper restarted (restart) so macros just added take effect, unless
     the printer is busy: printing or paused, or doing anything at all
     (idle_timeout "Printing": homing, a mesh, heating). Then they wait
     for the next restart. True: restarted."""
     if not await idle(client):
         return False
-    await client.call("printer.restart")
+    await restart(client, printer)
     return True
 
 

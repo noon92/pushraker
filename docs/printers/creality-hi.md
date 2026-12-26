@@ -70,9 +70,15 @@ and chamber temperature.
 - **Camera:** Pushraker uses the Hi's own camera unless you choose
   another, and notifications link to its live view.
 - **Turn on light for pictures** (experimental) turns on the Hi's own
-  light while the camera takes a picture. It hasn't been tested on a Hi
-  yet. See
+  light while the camera takes a picture. The light is weak and points
+  away from the nozzle, so in a dark room the print still can't be seen
+  well. See
   [Turn on light for pictures](../guide.md#turn-on-light-for-pictures).
+- **Restarting Klipper by hand:** use **Firmware restart**, not
+  **Restart**, in Fluidd. After a plain Restart, the Hi can't find its
+  front-to-back position, and the next print stops with "No trigger on
+  y after full movement". A firmware restart, or turning the printer off
+  and on, puts that right. Pushraker uses the firmware restart itself.
 - **If the camera fails,** Pushraker sends the last picture the Hi took
   for its per-layer timelapse instead, and the notification says how
   old the picture is.
