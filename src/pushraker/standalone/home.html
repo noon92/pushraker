@@ -983,6 +983,9 @@ if (el('hm-rs-go')) {
 // ---- printers -----------------------------------------------------------
 async function load() {
     state = await api('/api/printers');
+    // The time of ETAs and Do not disturb, for every printer whose own page
+    // was never saved
+    if (!state.timezone) api('/api/timezone', 'POST', {timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || ''}).catch(() => { /* the next page */ });
     // (in a printer's page, that page says it itself)
     if (!EMBED) {
         el('hm-disk').textContent = state.disk || '';

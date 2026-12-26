@@ -4182,7 +4182,41 @@ class PushNotifications:
     def _in_use(self, s: Dict[str, Any]) -> Dict[str, Any]:
         """Stored settings as they are used: with what this printer fills
         in and nobody chose. self.settings is only ever made with it."""
-        return self._bridged(self._own_camera(s))
+        return self._bridged(self._own_camera(self._own_facts(s)))
+
+    # Standalone: the time zone of the browser its pages are used from (the
+    # host's, for a printer whose own page was never saved), and told of
+    # one saved
+    zone_known: Optional[Callable[[], str]] = None
+    zone_saved: Optional[Callable[[str], None]] = None
+
+    def _own_facts(self, s: Dict[str, Any]) -> Dict[str, Any]:
+        """Standalone: what a save of this printer's own page would store
+        and nobody has yet (it was only ever turned on, or saved, from
+        another printer's page): its address, and the time zone. Without
+        them a notification has no ETA and no links, and Do not disturb
+        goes by the computer's clock, UTC in Docker. The page shows both
+        as if they were stored."""
+        if not s or self._on_printer:
+            return s
+        if not s.get("browser_timezone") and self.zone_known is not None:
+            s["browser_timezone"] = self.zone_known() or ""
+        # (what its links are made of is known once the printer is)
+        if not s.get("remote_host") and self.env.known:
+            s["remote_host"] = cfgmod.link_host(s) or (
+                self._host if cfgmod.remote_host_ok(self._host) else "")
+            cfgmod.derive_links(s, self.env)
+        return s
+
+    def zone_new(self) -> None:
+        """The host has another time zone now: used from here on by a
+        printer with none of its own stored."""
+        async def again() -> None:
+            stored = self._stored()
+            if stored and not stored.get("browser_timezone"):
+                await self._reload("time zone known")
+        if self.settings and self.store is not None and self.store.exists():
+            self._spawn(again())
 
     def _bridged(self, s: Dict[str, Any]) -> Dict[str, Any]:
         """Where the Live Camera is pushraker's camera bridge (standalone,
@@ -4237,6 +4271,8 @@ class PushNotifications:
                 "dest": getattr(e, "dest", "") or ""}
             raise self.server.error(str(e), 400)
         self._save_problem = None
+        if data.get("browser_timezone") and self.zone_saved is not None:
+            self.zone_saved(str(self.settings.get("browser_timezone") or ""))
         with i18n.answer():
             view = await self._view()
         view["notes"] = notes
@@ -4279,7 +4315,7 @@ class PushNotifications:
                 had = said.get(d["id"]) or {}
                 if all(d.get(k) == had.get(k) for k in ("type", "secret")):
                     d["lookup_failed"] = had.get("lookup_failed") or ""
-            return cfgmod.usable(s, self.env)[0]
+            return cfgmod.usable(self._own_facts(s), self.env)[0]
 
     def _put(self, s: Dict[str, Any], own_only: bool = False,
              check: Any = None) -> Dict[str, Any]:

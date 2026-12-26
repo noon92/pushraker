@@ -3725,6 +3725,16 @@ def derive_links(s: Dict[str, Any], env: Optional[Env] = None) -> None:
         s["live_camera"] = root(lc or pu) + cam if cam else ""
 
 
+def link_host(s: Dict[str, Any]) -> str:
+    """The Web UI link's host, "" without one (or its maker's app)."""
+    pu = s.get("printer_url") or ""
+    try:
+        host = "" if not pu or is_app_url(pu) else urlparse(pu).hostname or ""
+    except ValueError:
+        return ""
+    return host if remote_host_ok(host) else ""
+
+
 def migrate_remote(s: Dict[str, Any]) -> None:
     """Settings from before the remote access IP or hostname: it from the
     UI link's host, the Web UI buttons' port and path from the rest; a
