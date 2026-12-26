@@ -24231,8 +24231,8 @@ msgstr "ghItlh wagh"
 # Machine translated.
 #, fuzzy
 msgctxt "gen.cost.tip"
-msgid "For the value event.cost in your own notification texts. The price comes from Spoolman; without one there, from the file (your slicer's filament settings); without one there either, from the list here."
-msgstr "QIn ghItlhmeylIj: event.cost. Spoolman lo'; pagh ghajchugh, teywI' lo'; pagh ghajchugh, naDev tetlh lo'."
+msgid "For the value event.cost in your own notification texts. The price comes from Spoolman; without one there, from the list here; without one there either, from the file (your slicer's filament settings)."
+msgstr "QIn ghItlhmeylIj: event.cost. Spoolman lo'; pagh ghajchugh, naDev tetlh lo'; pagh ghajchugh, teywI' lo'."
 
 #. A printer's General tab: what a screen reader says for the ? button beside "Print cost".
 # Machine translated.
@@ -24273,8 +24273,8 @@ msgstr "SIrgh wagh, wa' kg"
 # Machine translated.
 #, fuzzy
 msgctxt "gen.cost.prices.tip"
-msgid "Used for filament with no price in Spoolman or in the file. Write the material as your slicer does, e.g. PLA or PETG-CF."
-msgstr "Spoolman teywI' ghap wagh Hutlhchugh SIrgh, wagh lo'lu'. Hap pong yIghItlh, slicer rur: PLA, PETG-CF."
+msgid "Used for filament with no price in Spoolman, before the price in the file. Write the material as your slicer does, e.g. PLA or PETG-CF."
+msgstr "Spoolman wagh Hutlhchugh SIrgh, wagh lo'lu'; teywI' wagh nung. Hap pong yIghItlh, slicer rur: PLA, PETG-CF."
 
 #. A printer's General tab, "Print cost": what a screen reader says for the ? button beside "Filament price per kg".
 # Machine translated.
@@ -25519,29 +25519,29 @@ msgstr "Hoch SIrgh ngI' natlhpu'bogh."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.cost"
-msgid "What the print cost: its filament, and electricity when that is set in Print cost. A number. Empty when the price of a filament isn't known."
-msgstr "ghItlh wagh: SIrgh, 'ul je. mI'. SIrgh wagh Sovbe'lu'chugh, chIm."
+msgid "What the print cost: its filament, and electricity when that is set in Print cost. A number. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr "ghItlh wagh: SIrgh, 'ul je. mI'. SIrgh wagh Sovbe'lu'chugh, chIm. SIrgh lo'lu'bogh 'ar Sovbe'lu'chugh, chIm."
 
 #. The notification editor: the ? of a value a template can use (job.cost). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.job_cost"
-msgid "What the print cost so far, or in all once it has ended. A number. Empty when the price of a filament isn't known."
-msgstr "DaH ghItlh wagh, rInchugh Hoch. mI'. SIrgh wagh Sovbe'lu'chugh, chIm."
+msgid "What the print cost so far, or in all once it has ended. A number. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr "DaH ghItlh wagh, rInchugh Hoch. mI'. SIrgh wagh Sovbe'lu'chugh, chIm. SIrgh lo'lu'bogh 'ar Sovbe'lu'chugh, chIm."
 
 #. The notification editor: the ? of a value a template can use (event.cost_text). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.cost_text"
-msgid "What the print cost, with the currency. Empty when the price of a filament isn't known."
-msgstr "ghItlh wagh, Huch Segh je. SIrgh wagh Sovbe'lu'chugh, chIm."
+msgid "What the print cost, with the currency. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr "ghItlh wagh, Huch Segh je. SIrgh wagh Sovbe'lu'chugh, chIm. SIrgh lo'lu'bogh 'ar Sovbe'lu'chugh, chIm."
 
 #. The notification editor: the ? of a value a template can use (event.cost_filament). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.cost_filament"
-msgid "What the filament of the print cost, without electricity. Empty when the price of a filament isn't known."
-msgstr "SIrgh wagh neH, 'ul Hutlh. SIrgh wagh Sovbe'lu'chugh, chIm."
+msgid "What the filament of the print cost, without electricity. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr "SIrgh wagh neH, 'ul Hutlh. SIrgh wagh Sovbe'lu'chugh, chIm. SIrgh lo'lu'bogh 'ar Sovbe'lu'chugh, chIm."
 
 #. The notification editor: the ? of a value a template can use (event.cost_electricity). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.

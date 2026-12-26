@@ -146,6 +146,10 @@ async def test_numbers():
         "", "€", "$", "US$", "₪", "USD")] == [
             "4.20", "4.20 €", "$4.20", "US$4.20", "₪4.20", "4.20 USD"])
     check("...one with nothing smaller", cost.shown(4.2, "JPY") == "4 JPY")
+    check("...¥ is the yuan's too: 0.48 isn't ¥0",
+          cost.shown(.48, "¥") == "¥0.48")
+    check("a kWh for 0.28765, as it is written back",
+          cost.plain_amount(cost.amount("0,28765")) == "0.28765")
     check("120 W for 2 hours at 0.50",
           abs(cost.electricity("120", "0.5", 7200) - .12) < 1e-9)
     check("only one of the two", cost.electricity("120", "", 7200) is None)
@@ -221,11 +225,79 @@ async def test_line():
           and ev["cost_filament"] == .48, ev)
     _g, ev, body = await printed([(None, 8000.)], settings=price,
                                  meta={"filament_price": [50.]})
-    check("the file's price before the typed one", ev["cost"] == 1.2, ev)
+    check("the typed price before the file's", ev["cost"] == .48, ev)
+    _g, ev, body = await printed([(None, 8000.)], settings={
+        "cost_per_kg": "PETG=40"}, meta={"filament_price": [50.]})
+    check("...the file's, for a material that isn't in the list",
+          ev["cost"] == 1.2, ev)
+    _g, ev, body = await printed([(None, 8000.)], settings={
+        "cost_per_kg": "PETG=40, other=10"}, meta={"filament_price": [50.]})
+    check("...but not where Any other is filled in", ev["cost"] == .24, ev)
+    _g, ev, body = await printed([(None, 8000.)], settings={
+        "cost_per_kg": "PLA=0"}, meta={"filament_price": [50.]})
+    check("...a typed 0 is a price", ev["cost_text"] == "0.00", ev)
     _g, ev, body = await printed([(None, 8000.)], settings={
         "cost_per_kg": "nonsense"})
     check("a mistake typed into the settings file: still sent",
           ev["cost"] is None and "24 g" in body, body)
+
+
+async def test_file_read():
+    print("The price in the file, with Print started off")
+    with tempfile.TemporaryDirectory() as d:
+        fm = tp.FileManager
+        real, fm.get_directory = fm.get_directory, lambda self, root="": d
+        name = tp.STATE["print_stats"].get("filename") or "benchy.gcode"
+        for f in {name, tp.ps("printing")["filename"]}:
+            os.makedirs(os.path.dirname(os.path.join(d, f)), exist_ok=True)
+            with open(os.path.join(d, f), "w", encoding="utf-8") as out:
+                out.write("G28\n; filament_cost = 50\n")
+        try:
+            _g, ev, body = await printed([(None, 8000.)], wait=.5)
+        finally:
+            fm.get_directory = real
+        check("known when Print complete is made", ev.get("cost") == 1.2,
+              (ev, body))
+
+
+async def test_plate_materials():
+    print("A Bambu plate names only the filaments it uses")
+    server, c, log = rc.mk(["complete"])
+    c._meta = lambda f, fm=None: {
+        "filament_type": "PETG;PLA", "filament_weights": [0., 10., 20.]}
+    c._job_filename, c._job_slicer = "a.3mf", {}
+    c.settings = dict(st.defaults("U1"), cost_per_kg="PLA=20, PETG=40")
+    got = c._cost_per_gram("a.3mf", [1, 2], {1: 10., 2: 20.})
+    check("each its own material", got == {1: .04, 2: .02}, got)
+
+
+async def test_restarted():
+    print("Pushraker restarted: a condition with job.cost")
+    server, c, log = rc.mk(["complete"])
+    c._custom_before = {"dear": ("job.cost > 10", c._print_id())}
+    c._job_active, c._marks_due = True, False
+    one = {"name": "dear", "when": "job.cost > 10"}
+    text = st.when_template("job.cost > 10")
+    c._cost_coming = True
+    check("the spool's price not here yet: not news when it comes",
+          c._custom_unknown(one, text))
+    c._cost_coming = False
+    check("...here, and false: false", not c._custom_unknown(one, text))
+    http = Http({3: {"price": 30., "initial_weight": 1000.}})
+    real = server.lookup_component
+    server.lookup_component = lambda n, *a: http if n == "http_client" \
+        else type("S", (), {"spool_id": 3})() if n == "spoolman" \
+        else real(n, *a)
+    c.env.spoolman_url, c.settings = "http://spools.test", dict(
+        st.defaults("U1"), **ON)
+    c._cost_coming = True
+    ids = tp.STATE.get("print_task_config")
+    c._status["print_task_config"] = {"filament_spool_id": [3, 0, 0, 0]}
+    task = asyncio.ensure_future(c._cost_watch(c._filament_job))
+    await tp.came(lambda: not c._cost_coming)
+    check("...known once Spoolman has said it", c._cost_prices.get(3) == .03
+          and not c._cost_coming, (c._cost_prices, http.asked, ids))
+    task.cancel()
 
 
 async def test_several():

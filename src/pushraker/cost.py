@@ -8,8 +8,9 @@ The grams are what the print really used (component._filament_used). What
 a gram costs is, for each filament, the first of these that is known:
 
   1. the spool's price in Spoolman, else its filament's
-  2. the price in the file, from the slicer's filament settings
-  3. the price per kilogram typed on the printer's General tab
+  2. the price per kilogram typed on the printer's General tab
+  3. the price in the file, from the slicer's filament settings (last:
+     slicers' own profiles come with prices nobody checked)
 
 Prices are kept per gram here. Nothing here reads a file or the network."""
 
@@ -23,11 +24,13 @@ MATERIALS_MAX = 30
 AMOUNT_MAX = 1e6
 RX_MATERIAL = re.compile(r"[^\s,;=#<>\"][^,;=#<>\"\x00-\x1f]{0,23}")
 RX_CURRENCY = re.compile(r"[^\s\d,;=#<>\"\x00-\x1f]{1,8}")
-RX_AMOUNT = re.compile(r"\d{1,7}(?:[.,]\d{1,4})?")
+# (a kWh can have a price like 0.28765)
+RX_AMOUNT = re.compile(r"\d{1,7}(?:[.,]\d{1,6})?")
 # Written before the amount; any other currency after it
 BEFORE = ("$", "£", "¥", "₹", "₪", "₩", "₱", "₺", "₦")
-# No smaller unit in use
-WHOLE = ("¥", "₩", "JPY", "KRW", "HUF", "FT", "VND", "₫", "IDR", "RP", "CLP")
+# No smaller unit in use (¥ isn't one: it is the yuan's sign too, and a
+# print of 0.48 would be "¥0")
+WHOLE = ("₩", "JPY", "KRW", "HUF", "FT", "VND", "₫", "IDR", "RP", "CLP")
 
 
 def amount(text: Any) -> Optional[float]:
@@ -41,7 +44,7 @@ def amount(text: Any) -> Optional[float]:
 
 def plain_amount(value: float) -> str:
     """A number as the settings file has it: 20, 24.5."""
-    return f"{value:.4f}".rstrip("0").rstrip(".")
+    return f"{value:.6f}".rstrip("0").rstrip(".")
 
 
 def parse_prices(text: Any) -> Tuple[Dict[str, float], List[str]]:

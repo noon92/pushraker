@@ -358,17 +358,24 @@ known:
    filament spools), or of the spool's filament there. Pushraker has to
    know which spool is in use, as for
    [Spool running low](notifications.md#spoolman).
-2. The price in the printed file. OrcaSlicer, PrusaSlicer, Bambu Studio and
+2. The price you enter under **Filament price per kg**. Write the material
+   as your slicer does: a price for PLA isn't used for PLA-CF. **Any
+   other** is the price of every material that isn't in the list. When you
+   fill it in, the price in the file is never used.
+3. The price in the printed file. OrcaSlicer, PrusaSlicer, Bambu Studio and
    Creality Print write the price per kilogram from their filament settings
    into every file. Many of the filament profiles that come with these
    slicers have a price already: check that it is what you pay. Cura
    writes the cost only when its start G-code has the line
-   `; filament cost = {filament_cost}`.
-3. The price you enter under **Filament price per kg**. Write the material
-   as your slicer does: a price for PLA isn't used for PLA-CF. **Any
-   other** is the price of every material that isn't in the list.
+   `; filament cost = {filament_cost}`. The price in PrusaSlicer's
+   `.bgcode` files can't be read.
 
 If the price of one of the filaments isn't known, the cost is empty.
+
+Printers without Klipper, such as Bambu Lab printers, don't say how much
+filament was used. There, the cost of a completed print is that of the
+filament the slicer planned. While a print runs, and when it is cancelled,
+the cost is empty.
 
 **Currency** is written with the cost. Enter the currency that your prices
 in Spoolman and in your slicer are in: Pushraker doesn't convert them. If
