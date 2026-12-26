@@ -119,14 +119,14 @@
    "files": {
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "5db762ebff839cee7557068dc5fd9e4cb7b493f32fc5ac0c4f08c288212998b6",
-    "client.py": "b3cb26d204f795ca531cf0d1d8f292dc8c2188b8f0bcb835d42fe3b79d4fbd5a",
+    "client.py": "a27d7f0ddcfebaf9c323755c05436ddbd787acf30e5ab467977671b9a4fa9d3e",
     "diagnostics.py": "0986cfc1620f1c80893e3116adf7c2fd9946e39a450904f5ab97159150bcb309",
-    "harness.json": "c4142edc431fab2708e56b58300cc2eb2dfc68809a221054ebda02aa7ec4a56a",
+    "harness.json": "bce15dcbc27b9ba22433eebb8ace8496967a5eba67616e00ffbf84be71df8acf",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
-    "locales/tlh.po": "b281b701cf28dfe0c18d45e04dfb98847b2de0be4ccf78933faae4782741ad93",
+    "locales/tlh.po": "8a5ddd4ad936c53bda3badb7ea392c5430345fd705b540a91ac21f219183b371",
     "moonraker.py": "b1bc10aea259f84707fc5fb8dfc018002e815b44b36854cbb5651593927a11f0",
-    "printer.py": "e021993db73b49e49d97c0fcd481d056b74402cd1083658ad26270ef8ddef206",
-    "protocol.py": "a7d0841fff97ec5a5adceb3abb95db987f9339f817f88b97b814e1dec06a1445",
+    "printer.py": "dfa98c94977052b26c8bbc5084c0daf4889efb572b1434dedb21fc4ac6a77981",
+    "protocol.py": "d2200be47bac56c0dc167d48e3590833611bf3d184df5a496e7af9bb2c182240",
     "spools.py": "519ded90eb836f12748bf229206c5570dbdfa782f011df8127dcd339173868e3",
     "words.py": "5e8a4f4c7d196124192230de578aa8abfda84d611ee13af9f108eee42488b9e6"
    },
@@ -134,7 +134,7 @@
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 288910,
+   "size": 294116,
    "standalone_requires": [
     {
      "import": "paho",
@@ -146,7 +146,7 @@
      "bambu.manifest.description": "Bambu Lab chenmoHwI'mey, De'wI' mIrDaq APIchaj lo'taHvIS (MQTT, FTPS, mIllogh qonwI'): rarwI'vam lulo' Bambu chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.8.1"
+   "version": "1.8.2"
   },
   {
    "connector": "bambu",
@@ -369,8 +369,8 @@
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
-    "__init__.py": "9aca71cff6acc11cdca0fa33fa9f48d8b0032ec4546d71afef8ea064821a3861",
-    "harness.json": "ec8b34b713ba8c43da8837cc24d479f2d5dbedb91932191a58d4a34c5fefac82",
+    "__init__.py": "4354b5277cc45a7ff11745fcab30e0cbff40f05c447af51bc6cb0c08eb36f36d",
+    "harness.json": "f6c9efebb50c1e6cc32cf68312d05f6c1521e147716102346feee293fa47de54",
     "locales/tlh.po": "c9fab2b4a7d43bb0cb8d33289e84fe017c8373662d4e65679375d30f6697231a"
    },
    "id": "creality",
@@ -387,7 +387,7 @@
    ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 51149,
+   "size": 51372,
    "standalone_requires": [
     {
      "import": "aiortc",
@@ -399,7 +399,7 @@
      "creality.manifest.description": "Creality Hi: CFS, RFID gho laDwI', mIllogh qonwI' je."
     }
    },
-   "version": "1.0.23"
+   "version": "1.0.24"
   },
   {
    "connector": "elegoo",
