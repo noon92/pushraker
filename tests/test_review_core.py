@@ -768,6 +768,72 @@ async def test_camera_kept_over_a_restart():
               for u, image in got), got)
 
 
+async def test_camera_later():
+    print("A camera that is there only after Klipper (its service starts "
+          "later)")
+    url = "http://127.0.0.1:8081/snap.jpg"
+    cams = [tp.Webcam("case", url, "/webcam/stream")]
+    port = {"Camera (port 8080)": {
+        "snapshot": "http://127.0.0.1:8080/?action=snapshot",
+        "stream": ":8080/?action=stream"}}
+    was = pn.CAMERA_AGAIN
+    try:
+        for how in ("a while later", "as a print starts",
+                    "a chosen one Pushraker finds itself"):
+            pn.CAMERA_AGAIN = (.3,) if how != "as a print starts" else (99,)
+            found = how.startswith("a chosen")
+            tp.reset_world()
+            tp.STATE.pop("print_task_config", None)
+            tp.STATE["print_stats"] = tp.ps("standby")
+            tp.DISCOVERED.clear()
+            tp.BAD_SNAPSHOTS.clear()
+            tp.BAD_SNAPSHOTS.add(url)
+            d = tempfile.mkdtemp(prefix="late_", dir=tp.WORK)
+            s = tp.Server()
+            s.get_event_loop = lambda: YieldingLoop()
+            s.extra_components = {"webcam": SlowWebcams(
+                [] if found else cams)}
+            c = pn.PushNotifications(tp.Config(s, dict(
+                name="P", config_dir=d, data_dir=d)))
+            if found:
+                c._chosen_cameras = lambda: set(port)
+            await s.handlers["server:klippy_ready"]()
+            await asyncio.sleep(.2)
+            check("(not there at Klipper's ready: no camera)",
+                  not c.settings.get("camera"), c.settings.get("camera"))
+            asked = []
+            probe = pn.PROBE_IMAGE
+            pn.PROBE_IMAGE = lambda u, *a, **k: (
+                asked.append(u), probe(u))[1]
+            try:
+                tp.BAD_SNAPSHOTS.clear()
+                if found:
+                    tp.DISCOVERED.update(port)
+                if how == "as a print starts":
+                    new = tp.ps("printing", filename="a.gcode")
+                    tp.STATE["print_stats"] = new
+                    await c._on_job_event(pn.JobEvent.STARTED,
+                                          tp.ps("standby"), new)
+                await asyncio.sleep(.6)
+                check(f"it is there {how}: used from then on",
+                      set(c.env.cameras) == set(port) if found else
+                      c.settings.get("camera") == "case",
+                      (c.settings.get("camera"), c.env.cameras))
+                n = len(asked)
+                tp.BAD_SNAPSHOTS.add(url)
+                await c._cameras_again()
+                check("...and not asked again, busy or not",
+                      len(asked) == n and c.env.cameras, asked)
+            finally:
+                pn.PROBE_IMAGE = probe
+            for t in list(c._tasks):
+                t.cancel()
+    finally:
+        pn.CAMERA_AGAIN = was
+        tp.BAD_SNAPSHOTS.clear()
+        tp.DISCOVERED.clear()
+
+
 async def test_camera_none_not_chosen():
     print("A save from a page that had no camera to offer")
     tp.reset_world()
