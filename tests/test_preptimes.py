@@ -403,12 +403,17 @@ async def test_any_printer():
         await w.begin()
         check("at first: no allowance, as before", w.prep() is None
               and "~" not in (w.log[0]["body"] if w.log else "~"), w.log)
+        check("...nor in the list of values", "job.time.prep" not in
+              json.dumps(w.c._job_tree()))
         await w.at(took - 5)
         await w.at(took, layer=1, printed=20.)
         await w.end()
     await w.begin()
     check("then it has one", w.prep() == 300. and "ETA ~" in
           w.log[0]["body"], (w.prep(), w.log))
+    check("...and the list of values has them from then on", all(
+        f"job.time.{k}" in json.dumps(w.c._job_tree())
+        for k in ("prep", "first_layer")))
     # Its maker's own time left may have the preparation in it already
     w.printer.time_methods = {"own": ("Own", "Own")}
     w.printer.time_default = "own"
