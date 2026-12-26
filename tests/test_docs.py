@@ -119,6 +119,17 @@ def run_facts_tests():
     ntfy = read("docs", "destinations.md")
     check("ntfy: every command for its container runs in it", not re.search(
         r"(?<!exec -it ntfy )\bntfy (user|access|token) ", ntfy))
+    sections = re.split(r"^(##+) (.+)$", ntfy, flags=re.M)
+    steps = {"As a direct message", "In a server channel", "Email",
+             "Home Assistant", "ntfy", "ntfy server", "Telegram", "Webhook",
+             "Bark", "Gotify", "Matrix", "Pushover", "Signal", "Slack",
+             "Other (Apprise address)"}
+    body = dict(zip(sections[2::3], sections[3::3]))
+    unsaved = sorted(n for n in steps
+                     if "**Save & Apply**" not in " ".join(
+                         body.get(n, "").split()))
+    check("destinations: every type's steps end in Save & Apply (Send Test "
+          "saves nothing)", not unsaved, unsaved)
     updates = read("docs", "guide.md")
     check("Updates: an install that never checks has its row",
           "source" not in selfupdate.CHECKABLE
