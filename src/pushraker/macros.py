@@ -651,6 +651,10 @@ async def wrap_sync(client: Any, config: Optional[Dict[str, Any]],
         # Nothing to wrap (its owner put the hooks in by hand, as 0.5.0b2
         # asked): a pattern from before still ends this printer's prints
         cfg = await _printer_cfg(client)
+        if theirs is None and any(line.strip() == WRAP_INCLUDE for line
+                                  in (cfg or "").splitlines()):
+            # (by its plain name Klipper doesn't start without the file)
+            await wholefile.put(client, WRAP_FILE, text.encode())
         last = cfg if cfg is None else "".join(
             WRAP_INCLUDE_PLAIN + "\n" if line.strip() == WRAP_INCLUDE
             else line for line in _righted(client, cfg).splitlines(
