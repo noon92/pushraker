@@ -7006,8 +7006,8 @@ window.Restore = {
             if (v) sysMirror(d.id, '', v);
         }
     }
-    // What was stored when the page was opened, for a save to tell what
-    // was changed here (settings.py: merge_page)
+    // What is stored: without those filled in here, for a save to tell that
+    // another page has given them one since (settings.py: merge_page)
     const sysStored = ch => Object.fromEntries(Object.entries(ch || {}).filter(([id]) => !sysFilled.has(id)));
     // Printers about to be removed whose topic or recipients the System
     // notifications go to, and no other printer has: [destination, printer]
@@ -8623,7 +8623,6 @@ window.Restore = {
     const copyOf = x => JSON.parse(JSON.stringify(x));
     function openedNow(data) {
         const was = copyOf(collect(false));
-        if (was.system_channels) was.system_channels = sysStored(was.system_channels);
         opened = { was, loaded: loadedOf(savedState) };
         openedDests = { was: was.destinations || [], loaded: copyOf(data.destinations || []).map(d => { delete d._orig; return d; }) };
     }
@@ -9234,6 +9233,7 @@ window.Restore = {
         // A copy: the page changes state's rows as they're edited, and
         // Discard goes back to this
         savedState = JSON.parse(JSON.stringify(data));
+        savedState.system_channels = sysStored(data.system_channels);
         el('pr-version').textContent = data.meta.version ? `Pushraker ${data.meta.version}` : '';
         harnessLine();
         el('ab-ver').textContent = data.meta.version || '';
@@ -10191,7 +10191,7 @@ window.Restore = {
                     savedState = Object.assign({}, kept.server);
                     savedState.rows = Object.assign({}, kept.server.rows, sys.rows);
                     savedState.templates = Object.assign({}, kept.server.templates, sys.templates);
-                    savedState.system_channels = sys.channels;
+                    savedState.system_channels = sysStored(sys.channels);
                 }
             }
             // (Add to all / Remove from all, pressed on a destination's tab
@@ -10314,7 +10314,7 @@ window.Restore = {
         // This printer, then every other one with changes (the same
         // destinations for all: they're shared)
         const jobs = meDirty ? [{ id: me, payload, queued, opened: openedFor(opened) }] : [];
-        const uniOpened = openedFor({ was: Object.assign(copyOf(JSON.parse(savedUni || '{}')), { system_channels: sysStored((JSON.parse(savedUni || '{}')).channels) }),
+        const uniOpened = openedFor({ was: Object.assign(copyOf(JSON.parse(savedUni || '{}')), { system_channels: (JSON.parse(savedUni || '{}')).channels || {} }),
             loaded: Object.assign({}, opened.loaded) });
         for (const [id, c] of Object.entries(ctxs)) {
             if (gone.has(id)) continue;

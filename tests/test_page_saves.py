@@ -701,6 +701,24 @@ def test_system_channel(pg, url):
         ident = next(x["id"] for x in d["destinations"]
                      if x["type"] == "mqtt")
         return d["system_channels"].get(ident)
+
+    def elsewhere(topic):
+        """Theirs, stored by another page ("": none)."""
+        pg.evaluate("""async topic => { const d = await (await fetch(
+            '/p/beta/server/pushraker/config')).json(); const rows = {};
+            for (const k of Object.keys(d.result.rows))
+                if (/^pushraker_/.test(k)) rows[k] = d.result.rows[k];
+            const id = d.result.destinations.find(x => x.type === 'mqtt').id;
+            await fetch('/p/beta/server/pushraker/universal', {method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({rows, templates: {},
+                    channels: topic ? {[id]: topic} : {}})}); }""", topic)
+
+    def opened():
+        pg.reload()
+        pg.wait_for_timeout(2500)
+        pg.locator("[data-dest]", has_text="MQTT").click()
+        pg.wait_for_timeout(500)
     pg.click(".ds-add")
     pg.wait_for_timeout(400)
     pg.select_option("#ds-type", "mqtt")
@@ -732,13 +750,7 @@ def test_system_channel(pg, url):
           stored())
     # Stored without one by an older version: filled in, and stored with
     # the next save, whichever it is
-    pg.evaluate("""async () => { const d = await (await fetch(
-        '/p/beta/server/pushraker/config')).json(); const rows = {};
-        for (const k of Object.keys(d.result.rows)) if (/^pushraker_/.test(k))
-            rows[k] = d.result.rows[k];
-        await fetch('/p/beta/server/pushraker/universal', {method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({rows, templates: {}, channels: {}})}); }""")
+    elsewhere("")
     check("(emptied)", not stored(), stored())
     pg.reload()
     pg.wait_for_timeout(2500)
@@ -752,9 +764,25 @@ def test_system_channel(pg, url):
     save(pg)
     check("...and is theirs with the next save", stored() == "home/a2",
           stored())
-    # The printer whose topic they use is removed
-    box("*system").fill("home/a3")
+    elsewhere("")
+    opened()
+    elsewhere("typed/elsewhere")
+    box("Beta").fill("home/b4")
     save(pg)
+    check("filled in here, typed on another page since: that one stays",
+          stored() == "typed/elsewhere", stored())
+    elsewhere("")
+    opened()
+    box("Beta").fill("home/b5")
+    pg.click("#pr-close")
+    pg.wait_for_selector("#pr-discard-yes:enabled", timeout=9000)
+    pg.click("#pr-discard-yes")
+    pg.wait_for_timeout(700)
+    box("Beta").fill("home/b6")
+    save(pg)
+    check("filled in, Discard, then a save: stored", stored() == "home/a3",
+          stored())
+    # The printer whose topic they use is removed
     tab(pg, "printers")
     pg.evaluate("""() => { const r = [...document.querySelectorAll(
         '#hm-list .hm-prow')].find(x => /Alpha/.test(x.innerText));
