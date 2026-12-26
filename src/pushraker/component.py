@@ -20938,7 +20938,8 @@ class PushNotifications:
         src = self._ace_head(ch)
         if src is not None:
             return self._mmu_event("ace", src[0] + 1, src[1] + 1)
-        afc = self.printer.afc_mod if self.printer else None
+        afc = self.printer.afc_mod \
+            if self.printer and not self.printer.toolhead_map else None
         if afc and self._afc_lanes:
             load = (self._status.get(afc.OBJECT) or {}).get("current_load")
             obj = afc.lane_object(self._afc_lanes, load) if load else ""
@@ -23518,7 +23519,9 @@ class PushNotifications:
                     self._spawn(self._afc_switch_alert(obj, to))
             # During a print job every filament change loads and unloads: only
             # what is done outside one counts
+            # (nor where the printer's own feeders say it: the U1)
             elif not busy and "filament_change" in self.rows and \
+                    not self.printer.toolhead_map and \
                     kind in self.filament_change_events:
                 self._spawn(self._afc_change_alert(obj, kind == "loaded"))
 
