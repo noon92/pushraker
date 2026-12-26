@@ -14296,15 +14296,40 @@ class PushNotifications:
     # The progress marks' percentages _milestones_sent goes by
     _milestone_vals: Optional[Dict[int, int]] = None
 
+    # The newest job of a job history that has no list of its ids
+    # (Moonraker since 2024), as last read: _history_id can't wait for it
+    _hist_newest: Any = None
+
+    async def _history_look(self) -> None:
+        """Reads the newest job's id of Moonraker's job history, for
+        _history_id(last=True)."""
+        try:
+            hist = self.server.lookup_component("history", None)
+            if hist is None or \
+                    getattr(hist, "cached_job_ids", None) is not None:
+                return
+            newest = await self._history_newest(hist)
+            if newest is not None:
+                self._hist_newest = newest
+        except Exception as e:
+            logging.debug("[pushraker] job history: %s", i18n.in_english(e))
+
     def _history_id(self, last: bool = False) -> str:
         """The job history's id of the print in progress; `last`: of its
         newest job, for a print that is over. "": not known."""
         try:
             hist = self.server.lookup_component("history", None)
             cur = getattr(hist, "current_job_id", None)
-            if cur is None and last:
-                ids = list(getattr(hist, "cached_job_ids", None) or [])
-                cur = ids[-1] if ids else None
+            if cur is not None:
+                self._hist_newest = cur
+            elif last:
+                ids = getattr(hist, "cached_job_ids", None)
+                if ids is not None:
+                    cur = list(ids)[-1] if ids else None
+                else:
+                    # (Moonraker since 2024 has no list of the ids: the
+                    # newest one as last read, _history_look)
+                    cur = self._hist_newest
             if isinstance(cur, int):
                 # (Moonraker since 2024, on the printer: a number, and
                 # get_job reads a text as hexadecimal)
@@ -14651,8 +14676,7 @@ class PushNotifications:
         to be over, also when the record says it goes on."""
         try:
             hist = self.server.lookup_component("history", None)
-            ids = [str(i) for i in
-                   list(getattr(hist, "cached_job_ids", None) or [])[-5:]]
+            ids = [] if job_id else await self._history_recent(hist, 5)
             for i in [job_id] if job_id else reversed(ids):
                 job = await hist.get_job(i)
                 if isinstance(job, dict) and \
@@ -15074,8 +15098,8 @@ class PushNotifications:
         ago = None
         try:
             hist = self.server.lookup_component("history", None)
-            ids = list(getattr(hist, "cached_job_ids", None) or [])
-            job = await hist.get_job(ids[-1]) if ids else None
+            newest = await self._history_newest(hist)
+            job = await hist.get_job(newest) if newest is not None else None
             if isinstance(job, dict) and job.get("end_time") and \
                     str(job.get("filename") or "") == \
                     str(ps.get("filename") or ""):
@@ -15473,6 +15497,22 @@ class PushNotifications:
             "SELECT job_id FROM job_history ORDER BY job_id DESC LIMIT 1")
         row = await cursor.fetchone()
         return row[0] if row is not None else None
+
+    @staticmethod
+    async def _history_recent(hist: Any, count: int) -> List[Any]:
+        """The ids of the newest `count` jobs in Moonraker's job history,
+        oldest first (for its get_job: a text of the list, a number of the
+        table, which reads a text as hexadecimal)."""
+        ids = getattr(hist, "cached_job_ids", None)
+        if ids is not None:
+            return [str(i) for i in list(ids)[-count:]]
+        table = getattr(hist, "history_table", None)
+        if table is None:
+            return []
+        cursor = await table.execute(
+            "SELECT job_id FROM job_history ORDER BY job_id DESC LIMIT ?",
+            (int(count),))
+        return [row[0] for row in await cursor.fetchall()][::-1]
 
     async def _resume_bed_watch(self) -> None:
         """After Moonraker restarted (an update, a crash) the bed watch of a
@@ -17861,6 +17901,7 @@ class PushNotifications:
         # (standalone): told once, here
         # ...or while Pushraker restarted: the print it followed before, by
         # its record on disk, compared the same way
+        await self._history_look()
         kept = self._kept_print(ps)
         if kept is not None:
             before = kept
@@ -21123,10 +21164,10 @@ class PushNotifications:
         """The file of the print job Moonraker's history started last."""
         try:
             hist = self.server.lookup_component("history")
-            ids = list(getattr(hist, "cached_job_ids", []) or [])
-            if not ids:
+            newest = await self._history_newest(hist)
+            if newest is None:
                 return ""
-            job = await hist.get_job(ids[-1])
+            job = await hist.get_job(newest)
             return os.path.basename(str((job or {}).get("filename") or ""))
         except Exception as e:
             logging.info("[pushraker] job history: %s", i18n.in_english(e))
