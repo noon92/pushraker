@@ -343,6 +343,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - Anything that takes more than a few seconds (a scan, gathering
   diagnostics) shows a progress bar and a percentage, never "this can
   take a minute".
+- **The diagnostics file is ready** (decided 26 Dec): with About open then,
+  whether it stayed open or was opened again, the download starts by itself;
+  a banner says so on every tab, until it is closed or used.
 - A text box and a drop-down side by side are the same height and level.
 - **A user name and its password belong together** (decided 26 Dec): on a
   line of their own, the user name left, the password right. On a phone the
