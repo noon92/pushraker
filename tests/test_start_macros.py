@@ -250,6 +250,40 @@ def test_reading():
                                "VARIABLE=on VALUE=0"},
         "gcode_macro mesh": {"gcode": gate}}, fresh=True)
     check("...set by something that runs beside it", got == [], got)
+    # The owner's own homing ([homing_override]) is G-code like any other
+    none = "{% if not printer.bed_mesh.profile_name %}\n" \
+        "BED_MESH_CALIBRATE\n{% endif %}"
+    for name, home, more, want in (
+            ("homing that loads the saved mesh through a macro",
+             "G28 X\nAFTER_HOME", {"gcode_macro after_home": {
+                 "gcode": "BED_MESH_PROFILE LOAD=default"}}, []),
+            ("homing that does nothing of the kind",
+             "G28 X\nAFTER_HOME", {"gcode_macro after_home": {
+                 "gcode": "G1 Z10"}}, [MESH])):
+        got = one("G28\nMESH", more=dict(more, **{
+            "homing_override": {"gcode": home},
+            "gcode_macro mesh": {"gcode": none}}), fresh=True,
+            status={"bed_mesh": {"profile_name": ""}})
+        check(name, got == want, got)
+    for fresh in (True, False):
+        got = one("G28\nMESH", more={
+            "gcode_macro V": {"variable_on": "1", "gcode": ""},
+            "homing_override": {"gcode": "G28 X\nSET_GCODE_VARIABLE "
+                                "MACRO=V VARIABLE=on VALUE=0"},
+            "gcode_macro mesh": {"gcode": gate}}, fresh=fresh)
+        check("homing that sets the switch" + ("" if fresh else
+              ", perhaps begun already"), got == [], got)
+    # A macro run again and again is taken apart once
+    was, parsed = sm._ENV.parse, []
+    sm._ENV.parse = lambda text, *a, **k: (parsed.append(1),
+                                           was(text, *a, **k))[1]
+    try:
+        got = one("{% for i in range(30) %}\nMESH\n{% endfor %}", more={
+            "gcode_macro mesh": {"gcode": "BED_MESH_CALIBRATE"}})
+    finally:
+        sm._ENV.parse = was
+    check("a macro run 30 times: read once", got == [MESH] and
+          len(parsed) == 2, (got, len(parsed)))
 
 
 class Loose(float):

@@ -284,10 +284,10 @@ class Macros:
         self.objects = set(objects)
         self.sections = {str(k).lower() for k in config}
         # (a homing of the owner's own can load one too)
-        self.homes = any(
-            str(k).lower() == "homing_override" and isinstance(v, dict)
-            and "BED_MESH" in str(v.get("gcode") or "").upper()
-            for k, v in config.items())
+        home = "\n".join(
+            str(v.get("gcode") or "") for k, v in config.items()
+            if str(k).lower() == "homing_override" and isinstance(v, dict))
+        self.homes = "BED_MESH" in home.upper()
         self._ends = {c: name for c, (name, obj) in COMMANDS.items()
                       if obj in self.objects}
         self._ends.update({c.upper(): n for c, n in (commands or {}).items()})
@@ -342,6 +342,10 @@ class Macros:
             if key not in keep:
                 m.text = ""
         self._macros, self._keep = macros, keep
+        # What homing changes besides: the owner's own homing sets
+        # variables and runs macros like any other G-code
+        self._home: Set[Change] = _changes(home) | self._changed_by(
+            w.upper() for w in RX_WORD.findall(home))
         # The configuration's sections those read
         texts = " ".join(macros[k].text for k in keep).lower()
         self.config: Dict[str, Dict[str, Any]] = {
@@ -408,6 +412,8 @@ class Macros:
                 kind, key = self._what(name)
                 if kind == "macro" and key in self._macros:
                     out |= self._macros[key].changes
+                elif key in HOMING:
+                    out |= getattr(self, "_home", set())
         return out
 
     def of_use(self) -> bool:
@@ -468,6 +474,8 @@ class _Run:
     def __init__(self, macros: Macros, state: State) -> None:
         self.m = macros
         self.steps = 0
+        # Each macro's text is taken apart once, however often it runs
+        self._trees: Dict[str, Optional[nodes.Template]] = {}
 
     # ---- G-code lines
 
@@ -580,6 +588,8 @@ class _Run:
         if key in HOMING:
             if self.m.homes:
                 state.change("bed_mesh", "profile_name")
+            for obj, name in self.m._home:
+                state.change(obj, name)
             return []
         if key in self.m._ends:
             name = self.m._ends[key]
@@ -645,7 +655,12 @@ class _Run:
         for v in m.variables:
             scope[v] = state.get(section, v)
         try:
-            tree = _ENV.parse(m.text)
+            if key not in self._trees:
+                self._trees[key] = None     # (one that can't be: once)
+                self._trees[key] = _ENV.parse(m.text)
+            tree = self._trees[key]
+            if tree is None:
+                raise Lost(command)
             out: List[Any] = []
             self.body(tree.body, scope, out, state)
         except (Lost, jinja2.TemplateError):
