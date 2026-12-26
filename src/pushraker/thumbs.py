@@ -25,7 +25,7 @@ from typing import List, Optional, Tuple
 
 HEADER_BYTES = 1024 * 1024      # thumbnails sit at the top of the file
 RX_BEGIN = re.compile(
-    rb";\s*thumbnail(?:_(PNG|JPG|JPEG))?\s+begin\s+(\d+)\s*x\s*(\d+)",
+    rb";\s*thumbnail(?:_(PNG|JPG|JPEG))?\s+begin\s+(\d{1,6})\s*x\s*(\d{1,6})",
     re.I)
 RX_END = re.compile(rb";\s*thumbnail(?:_\w+)?\s+end", re.I)
 PNG = b"\x89PNG\r\n\x1a\n"

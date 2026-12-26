@@ -278,7 +278,7 @@ def uncovered(config: Dict[str, Any], wraps: Sequence[Sequence[str]]
     return ["end"]
 
 
-RX_INCLUDE = re.compile(r"\[include\s+([^\]]+)\]")
+RX_INCLUDE = re.compile(r"\[include\s+([^\s\]][^\]]*)\]")
 
 
 def _loads(line: str) -> bool:
@@ -433,9 +433,9 @@ async def _write_cfg(client: Any, text: str) -> None:
 
 # What an owner's own macros call for the picture (the names from before
 # version 3 too)
-RX_CALLS = (re.compile(r"^\s*(_PUSHRAKER_PRINT_END|_PRINT_END_NTFY)\b",
+RX_CALLS = (re.compile(r"^[ \t]*(_PUSHRAKER_PRINT_END|_PRINT_END_NTFY)\b",
                        re.I | re.M),
-            re.compile(r"^\s*(_PUSHRAKER_CANCEL_PRINT|_CANCEL_PRINT_NTFY)\b",
+            re.compile(r"^[ \t]*(_PUSHRAKER_CANCEL_PRINT|_CANCEL_PRINT_NTFY)\b",
                        re.I | re.M))
 RX_OWN_MACRO = re.compile(r"gcode_macro (_pushraker_|_ntfy_|\w+_ntfy$)", re.I)
 
