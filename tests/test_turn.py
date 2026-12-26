@@ -150,6 +150,14 @@ def test_loss():
         (10 ** 8, -1), (1000, -1), (10 ** 8, 5), (10 ** 8, 500))]
     check("too many pixels, or too little memory: only the note",
           said == [1, 3, 3, 1], said)
+    back = without("_by_jpegtran")
+    junk = data[:20] + b"\0\0" + data[20:]        # (Pillow reads over it)
+    check("...also where only Pillow can tell its size",
+          turn._frame(junk)[:2] == (0, 0)
+          and turn.turned(junk, 3) != junk
+          and turn.turned(junk, 3, 1000) == junk
+          and turn.turned(junk, 3, 10 ** 8, 9) == junk)
+    back()
     odd = (b"\xff\xd8", b"\xff\xd8\xff", data[:300], data[:-900],
            b"\xff\xd8\xff\xe1\0\x02" * 9, b"\xff\xd8\xff\xc0\0\x04ab",
            b"\xff\xd8" + b"\xff" * 99, b"GIF89a", b"")
@@ -171,7 +179,44 @@ class Cam(BaseHTTPRequestHandler):
 def webcam(name, snapshot, stream, h=False, v=False, r=0):
     c = tp.Webcam(name, snapshot, stream)
     c.flip_horizontal, c.flip_vertical, c.rotation = h, v, r
+    c.service = "mjpegstreamer"
     return c
+
+
+async def test_changed():
+    print("Two cameras with one address; a camera changed later")
+    tp.reset_world()
+    cams = [webcam("plain", "http://cam/a", "http://cam/s"),
+            webcam("turned", "http://cam/a", "http://cam/s", r=180),
+            webcam("adaptive", "http://cam/q", "http://10.9.8.7/live",
+                   r=180)]
+    cams[2].service = "mjpegstreamer-adaptive"
+    os.makedirs(os.path.join(tp.WORK, "data", "config"), exist_ok=True)
+    server = tp.Server()
+    server.extra_components = {"webcam": tp.Webcams(cams)}
+    probe, pn.PROBE_IMAGE = pn.PROBE_IMAGE, lambda url: True
+    c = pn.PushNotifications(tp.Config(server, dict(name="U1")))
+    c._read_picture = lambda url: (jpeg(scene()), "")
+    tp.STATE["print_stats"] = tp.ps("standby")
+    try:
+        await server.handlers["server:klippy_ready"]()
+        await asyncio.sleep(.3)
+        used = []
+        for name in ("plain", "turned"):
+            c.settings["camera"] = name
+            used.append(c._turn_of("http://cam/a"))
+        check("each as it is turned itself, by the one in use",
+              used == [1, 3], used)
+        check("adaptive: its video is the snapshot, whatever the stream",
+              c._turn_of("http://cam/q") == 3)
+        # In Fluidd, during a print, with Pushraker's page closed
+        cams[2].rotation = 90
+        server.extra_components["webcam"] = tp.Webcams(cams)
+        await server.handlers["webcam:webcams_changed"]({"webcams": []})
+        check("turned another way in Fluidd: known at once",
+              c._turn_of("http://cam/q") == 6)
+    finally:
+        pn.PROBE_IMAGE = probe
 
 
 async def test_printer():
@@ -214,6 +259,9 @@ async def test_printer():
         c.settings["picture_turn"] = "yes"
         check("Yes: each one", right("elsewhere", (0, 0, 180))
               and right("plain", up))
+        c.settings["picture_turn"] = "Yes"
+        check("...written by hand with a capital too",
+              right("elsewhere", (0, 0, 180)))
         check("the page's choice, not saved yet", right("down", up, "no"))
         c.settings["picture_turn"] = "auto"
         path = c._fetch_snapshot_sync(url=c.env.cameras["down"]["snapshot"])
@@ -284,7 +332,7 @@ def test_same_source():
           + [False] * 4, got)
 
 
-def test_standalone():
+async def test_standalone():
     print("Standalone: what the printer's Moonraker and OctoPrint say")
     shim, octo = (importlib.import_module(
         pn.extensions.REGISTRY.module(h).__name__ + "." + name)
@@ -293,6 +341,12 @@ def test_standalone():
                              "rotation": 270})
     check("Moonraker's", turn.of_camera(cam) == turn.way(0, 1, 270)
           and turn.of_camera(shim.Webcam(None, {"name": "x"})) == 1)
+    told = []
+    fake = importlib.import_module("types").SimpleNamespace(
+        handlers={"webcam:webcams_changed": [told.append]})
+    fake.send_event = lambda n, *a: shim.Shim.send_event(fake, n, *a)
+    await shim.Shim._on_webcams(fake, {"webcams": []})
+    check("a camera changed there is passed on", told == [{"webcams": []}])
     cams = octo.cameras({"webcams": [{
         "name": "cam", "flipH": True, "flipV": False, "rotate90": True,
         "compat": {"snapshot": "/s.jpg", "stream": "/v"}}]}, "http://o")
@@ -320,7 +374,7 @@ def test_standalone():
 
 async def main():
     for t in (test_ways, test_note_first, test_loss, test_same_source,
-              test_printer, test_standalone):
+              test_changed, test_printer, test_standalone):
         r = t()
         if asyncio.iscoroutine(r):
             await asyncio.wait_for(r, 60)

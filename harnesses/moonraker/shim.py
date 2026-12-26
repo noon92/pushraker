@@ -673,6 +673,7 @@ class Shim:
             "notify_klippy_disconnected": self._on_disconnected,
             "notify_status_update": self._on_status,
             "notify_gcode_response": self._on_gcode,
+            "notify_webcams_changed": self._on_webcams,
             # The U1's Moonraker passes its coded faults on to API clients
             # (exception_manager: register_notification)
             "notify_exception_notification": self._on_exception,
@@ -936,6 +937,11 @@ class Shim:
             await self._on_shutdown(found=True)
         else:
             self.conn.state = KlippyState.STARTUP
+
+    async def _on_webcams(self, *args: Any) -> None:
+        # (not waited for: the cameras are asked for, and the printer's
+        # status goes on meanwhile)
+        self.send_event("webcam:webcams_changed", *args)
 
     async def _on_ready(self, reconnect: bool = False) -> None:
         # (another printer at its address, known by its size now: that

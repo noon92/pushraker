@@ -2126,6 +2126,9 @@ class PushNotifications:
         # ...and a job's file, downloaded after the job started
         self.server.register_event_handler(
             "pushraker:file_ready", self._on_file_ready)
+        # A camera added, changed or turned in Fluidd or Mainsail
+        self.server.register_event_handler(
+            "webcam:webcams_changed", self._on_webcams_changed)
         self.server.register_remote_method(REMOTE_METHOD, self._on_remote)
         self.server.register_remote_method(OLD_REMOTE_METHOD, self._on_remote)
         self.server.register_event_handler(
@@ -3044,7 +3047,7 @@ class PushNotifications:
     async def _env(self) -> cfgmod.Env:
         """What the printer offers right now."""
         cams: Dict[str, Dict[str, Any]] = {}
-        turns: Dict[str, Tuple[int, bool]] = {}
+        turns: Dict[str, List[Tuple[str, int, bool]]] = {}
         try:
             wc = self.server.lookup_component("webcam", None)
             if wc is not None:
@@ -3076,7 +3079,8 @@ class PushNotifications:
                         if way != 1:
                             cams[f"{name} (RTSP)"].update(
                                 turn=way, turn_fits=True)
-                            turns.setdefault(url, (way, True))
+                        turns.setdefault(url, []).append(
+                            (f"{name} (RTSP)", way, True))
                         continue
                     if bad or (str(name) not in chosen and not rtsp_url
                                and str(getattr(cam, "service", "") or "")
@@ -3105,7 +3109,7 @@ class PushNotifications:
                         snap = stream if "://" in stream else \
                             f"http://{discover.netloc(self._host)}/" + stream.lstrip("/")
                     cams[str(name)] = {"snapshot": snap, "stream": stream}
-                    way = turn.of_camera(cam)
+                    way, fits = turn.of_camera(cam), True
                     if way != 1:
                         # Flipped or rotated in Fluidd or Mainsail
                         live = stream if not stream or "://" in stream else \
@@ -3113,9 +3117,13 @@ class PushNotifications:
                             + stream.lstrip("/")
                         live = await self.eventloop.run_in_thread(
                             discover.local_url, live, self._host)
-                        fits = not live or turn.same_source(snap, live)
+                        # ("adaptive": what they show, and what was set
+                        # right by eye, is the snapshot itself)
+                        fits = not live or turn.same_source(snap, live) or \
+                            str(getattr(cam, "service", "") or "").lower() \
+                            == "mjpegstreamer-adaptive"
                         cams[str(name)].update(turn=way, turn_fits=fits)
-                        turns.setdefault(snap, (way, fits))
+                    turns.setdefault(snap, []).append((str(name), way, fits))
                     if rtsp and snap != stream:
                         # Its RTSP stream too, as a source of its own (the
                         # FFmpeg plugin reads it): chosen where preferred
@@ -3125,7 +3133,8 @@ class PushNotifications:
                         if way != 1:
                             cams[f"{name} (RTSP)"].update(
                                 turn=way, turn_fits=True)
-                            turns.setdefault(stream, (way, True))
+                        turns.setdefault(stream, []).append(
+                            (f"{name} (RTSP)", way, True))
                 # (kept while the printer can't be asked: a picture is taken
                 # by its address then too)
                 self._turns = turns
@@ -9883,14 +9892,19 @@ class PushNotifications:
                                else max(0, free - bootguard.MIN_FREE_MB))
         return data, why
 
-    # The cameras' addresses -> how Fluidd and Mainsail turn them, and
-    # whether their pictures surely need the same (turn.same_source)
-    _turns: Dict[str, Tuple[int, bool]] = {}
+    # The cameras' addresses -> each camera with it: its name, how Fluidd and
+    # Mainsail turn it, and whether its pictures surely need the same
+    # (turn.same_source)
+    _turns: Dict[str, List[Tuple[str, int, bool]]] = {}
 
     def _turn_of(self, url: str, turning: str = "") -> int:
-        way, fits = self._turns.get(url, (1, False))
-        want = turning or str((self.settings or {}).get("picture_turn")
-                              or "auto")
+        named = self._turns.get(url) or [("", 1, False)]
+        # Two cameras with one address, turned differently: the one in use
+        used = self._chosen_cameras() if len(named) > 1 else ()
+        _name, way, fits = next((t for t in named if t[0] in used), named[0])
+        # (lower case: "Yes" written by hand)
+        want = (turning or str((self.settings or {}).get("picture_turn")
+                               or "auto")).lower()
         return way if want == "yes" or want == "auto" and fits else 1
 
     # ---- how wide and high each camera's picture is ----------------------
@@ -17447,6 +17461,16 @@ class PushNotifications:
                 out.add(str(tpl["camera"]))
         out.discard("")
         return out
+
+    async def _on_webcams_changed(self, *_a: Any) -> None:
+        """Moonraker's cameras changed: known by the next picture, not only
+        once the page is opened or Klipper restarts."""
+        if self._ready_once and self.settings and \
+                not getattr(self, "_closed", False):
+            try:
+                await self._reload("cameras changed")
+            except Exception as e:
+                logging.warning("[pushraker] webcams: %s", i18n.in_english(e))
 
     async def _check_webcams(self) -> None:
         """Moonraker's webcams whose snapshot address gives no JPEG or PNG
