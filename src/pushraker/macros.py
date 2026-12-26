@@ -48,9 +48,17 @@ MACRO_OBJECT = "gcode_macro _NTFY_HOOKS"
 # PRINT_END that still calls one would stop at an unknown command (the
 # rest of it not run) if they were gone
 STUB_HEAD = "# Pushraker's macros, removed"
+# One more in them that nothing calls: Klipper has it once it runs the
+# stand-ins. Without it, the macros Klipper has are the removed ones still,
+# until it restarts (_not_restarted)
+STUB_OBJECT = "gcode_macro _PUSHRAKER_REMOVED"
 STUB = f"""{STUB_HEAD}: these do nothing, so your own macros that
 # still call them keep working. Take those calls out, then delete this
 # file and its [include] in printer.cfg.
+
+[{STUB_OBJECT}]
+gcode:
+    {{% set nothing = 0 %}}
 
 [gcode_macro _PUSHRAKER_PRINT_END]
 gcode:
@@ -316,6 +324,22 @@ def is_stub(text: Optional[str]) -> bool:
     return (text or "").startswith(STUB_HEAD)
 
 
+async def _not_restarted(client: Any, stub: str, objs: Sequence[str]) -> bool:
+    """Whether Klipper, which has Pushraker's macros, still has the removed
+    ones: the stand-ins (stub, the file's text) are there and it hasn't
+    restarted since. Told by the printer itself, as whoever removed them may
+    be gone: the printer removed from Pushraker and added again, Pushraker
+    restarted, or another Pushraker."""
+    if f"[{STUB_OBJECT}]" in stub:
+        return STUB_OBJECT not in objs
+    # Stand-ins an earlier version left: by what Klipper runs (not known
+    # under a print: then taken as another copy)
+    config = await klipper_config(client)
+    return config is not None and not any(
+        "set nothing = 0" in str((v or {}).get("gcode") or "")
+        for k, v in config.items() if RX_OWN_MACRO.match(k))
+
+
 RX_MACRO_VERSION = re.compile(r"^# pushraker macros version: (\d+)\s*$", re.M)
 
 
@@ -432,12 +456,12 @@ async def status(client: Any, objects: Sequence[str] = (),
         ours = f.read()
     theirs = await client.fetch_text(
         "/server/files/config/" + MACRO_FILE)
-    stub = is_stub(theirs)
+    stub, left = is_stub(theirs), theirs
     if stub:
         theirs = None           # removed: nothing of Pushraker's to keep
     cfg = await _printer_cfg(client)
-    included = not stub and bool(cfg) and any(
-        _loads(line) for line in cfg.splitlines())
+    loads = bool(cfg) and any(_loads(line) for line in cfg.splitlines())
+    included = not stub and loads
     # Klipper has them, not from the file added here: the printer's
     # own (paxx's U1 firmware, pushraker installed on the printer)
     try:
@@ -450,7 +474,9 @@ async def status(client: Any, objects: Sequence[str] = (),
     removed = bool(getattr(client, "macros_removed", False))
     elsewhere = not own_only and not removed \
         and MACRO_OBJECT in set(objs) \
-        and not (theirs is not None and included)
+        and not (theirs is not None and included) \
+        and not (stub and loads
+                 and await _not_restarted(client, left, objs))
     # Macros Klipper has that report through the console line (version
     # 2, pushraker 0.4.6 and newer: they have via_console); older ones
     # only reach a pushraker installed on the printer

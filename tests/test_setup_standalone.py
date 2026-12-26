@@ -15,6 +15,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -121,6 +122,202 @@ async def test_macro_notes_gone():
                   got == {"other": 2}, got)
         finally:
             reg.install_dir = was
+            await client.close()
+            await srv.close()
+
+
+class Klipper(rs.Printer):
+    """A printer whose Klipper has the macros it read when it last started,
+    whatever the files say since (and says its configuration as it was
+    then)."""
+    FIRMWARE = ""               # macros of its firmware's own
+
+    def __init__(self):
+        super().__init__()
+        self.plain = list(self.objects)
+        self.files["config/printer.cfg"] = (
+            b"[printer]\n\n[gcode_macro PRINT_END]\ngcode:\n    G28\n")
+        self.starts = 0
+        self.klipper_starts()
+
+    def klipper_starts(self):
+        def text(name):
+            return self.files.get("config/" + name, b"").decode()
+        cfg = text("printer.cfg")
+        read = self.FIRMWARE + cfg
+        for name in ("pushraker.cfg", "pushraker_wrap.conf"):
+            if f"[include {name[:-1]}?]" in cfg:
+                read += "\n" + text(name)
+        self.config = {}
+        for part in re.split(r"^(?=\[)", read, flags=re.M):
+            m = re.match(r"\[(gcode_macro \w+)\]", part)
+            if m:
+                got = self.config[m[1]] = {"gcode": part}
+                r = re.search(r"^rename_existing: (\S+)", part, re.M)
+                if r:
+                    got["rename_existing"] = r[1]
+        self.objects = self.plain + list(self.config)
+        self.starts += 1
+
+    async def answer(self, method, params):
+        r = await super().answer(method, params)
+        asked = params.get("objects") or {}
+        if method == "printer.objects.query":
+            if "config" in (asked.get("configfile") or ()):
+                r["status"]["configfile"]["config"] = self.config
+            hooks = self.config.get("gcode_macro _NTFY_HOOKS")
+            if hooks and "gcode_macro _NTFY_HOOKS" in asked:
+                m = re.search(r"^variable_version: (\d+)", hooks["gcode"],
+                              re.M)
+                r["status"]["gcode_macro _NTFY_HOOKS"] = {
+                    "via_console": 1, "version": int(m[1]) if m else 0}
+        return r
+
+    def running(self):
+        return "gcode_macro _NTFY_HOOKS" in self.objects
+
+    def has(self):
+        return "[gcode_macro _NTFY_HOOKS]" in self.files.get(
+            "config/pushraker.cfg", b"").decode()
+
+
+async def add(client, srv):
+    """A printer added as onboarding does, with yes to its macros: whether
+    it was asked, its line of the report, the console."""
+    address = f"127.0.0.1:{srv.port}"
+    d = await (await client.post("/api/probe",
+                                 json={"address": address})).json()
+    r = await client.post("/api/apply", json={"printers": [
+        {"name": "Alpha", "address": address, "macros": True}]})
+    job = (await r.json())["job"]
+    for _ in range(200):
+        j = await (await client.get("/api/jobs/" + job)).json()
+        if j["done"]:
+            break
+        await asyncio.sleep(.05)
+    return not d["macros_present"], j["result"][0], j["lines"]
+
+
+async def test_added_again():
+    print("A printer removed and added again at once: its macros")
+    from pushraker import macros
+    for how in ("idle", "printing", "stand-ins of an earlier version"):
+        with tempfile.TemporaryDirectory() as data:
+            fake = Klipper()
+            srv, host, client, p = await rs.standalone(fake, data)
+            try:
+                await client.post(f"/api/printers/{p.id}/macros")
+                check(f"{how}: the macros are in", fake.has() and fake.running())
+                if how == "printing":
+                    fake.ps["state"] = fake.state = "printing"
+                r = await client.delete(f"/api/printers/{p.id}")
+                check("...removed: the stand-ins, Klipper has the macros "
+                      "still", r.status == 200 and not fake.has()
+                      and fake.running(), await r.text())
+                if how.startswith("stand"):
+                    text = fake.files["config/pushraker.cfg"].decode()
+                    fake.files["config/pushraker.cfg"] = text.replace(
+                        f"[{macros.STUB_OBJECT}]\ngcode:\n"
+                        "    {% set nothing = 0 %}\n\n", "").encode()
+                    check("(as it left them)", macros.STUB_OBJECT not in
+                          fake.files["config/pushraker.cfg"].decode())
+                n = fake.starts
+                asked, item, said = await add(client, srv)
+                check("...added again: asked about, and the macros are "
+                      "there", asked and item["macros"] == "installed"
+                      and fake.has() and "Macros added" in said,
+                      (asked, item, said))
+                pid = item["id"]
+                if how == "printing":
+                    check("...Klipper isn't restarted under a print",
+                          fake.starts == n)
+                    fake.ps["state"] = fake.state = "standby"
+                    fake.klipper_starts()
+                else:
+                    check("...Klipper restarted for them",
+                          fake.starts == n + 1)
+                st = await (await client.get(
+                    f"/api/printers/{pid}/macros")).json()
+                check("...and in effect", fake.running() and st["file"]
+                      and st["included"] and st["loaded"]
+                      and not st["elsewhere"], st)
+            finally:
+                await client.close()
+                await srv.close()
+
+
+async def test_removed_then_restarts():
+    print("The macros removed, and what the page is told afterwards")
+    from pushraker import macros
+    with tempfile.TemporaryDirectory() as data:
+        fake = Klipper()
+        srv, host, client, p = await rs.standalone(fake, data)
+        url = f"/api/printers/{p.id}/macros"
+
+        async def told():
+            return await (await client.get(url)).json()
+        try:
+            await client.post(url)
+            await client.delete(url)
+            # (Pushraker connects again: a ready without a new Klipper)
+            await p.component._on_klippy_ready()
+            st = await told()
+            check("Pushraker connected again, Klipper not restarted: not "
+                  "taken for another Pushraker's (Add macros is there)",
+                  fake.running() and not st["elsewhere"] and st["stub"]
+                  and not st["file"], st)
+            fake.klipper_starts()
+            st = await told()
+            check("...nor once Klipper runs the stand-ins",
+                  not fake.running() and not st["elsewhere"], st)
+            # A firmware with the macros put on it since
+            fake.FIRMWARE = "[gcode_macro _NTFY_HOOKS]\ngcode:\n    M117\n"
+            fake.klipper_starts()
+            r = await client.post(url)
+            st = await told()
+            check("a firmware's own beside the stand-ins: no second copy",
+                  st["elsewhere"] and r.status != 200 and not fake.has(), st)
+            old = fake.files["config/pushraker.cfg"].decode().replace(
+                f"[{macros.STUB_OBJECT}]\n", "[gcode_macro _PUSHRAKER_X]\n")
+            fake.files["config/pushraker.cfg"] = old.encode()
+            fake.klipper_starts()
+            st = await told()
+            check("...with stand-ins of an earlier version too",
+                  st["elsewhere"], st)
+        finally:
+            await client.close()
+            await srv.close()
+
+
+async def test_there_but_not_running():
+    print("A printer added whose macros are there, but not in Klipper")
+    with tempfile.TemporaryDirectory() as data:
+        fake = Klipper()
+        srv, host, client, p = await rs.standalone(fake, data)
+        try:
+            await client.post(f"/api/printers/{p.id}/macros")
+            # The file is there, printer.cfg doesn't include it any more
+            cfg = fake.files["config/printer.cfg"]
+            fake.files["config/printer.cfg"] = cfg.replace(
+                b"[include pushraker.cf?]\n", b"")
+            fake.klipper_starts()
+            # (removed from Pushraker, the macros left on it)
+            await host.remove_printer(p.id, unhook=False)
+            _a, item, said = await add(client, srv)
+            check("their include is gone: written again, not \"already on "
+                  "this printer\"", item["macros"] == "installed"
+                  and fake.running(), (item, said))
+            # File and include there, Klipper started before them
+            files = dict(fake.files)
+            fake.files["config/pushraker.cfg"] = b""
+            fake.klipper_starts()
+            fake.files.update(files)
+            await host.remove_printer(item["id"], unhook=False)
+            _a, item, said = await add(client, srv)
+            check("Klipper hasn't restarted since they were added: it is "
+                  "now", item["macros"] == "present" and fake.running(),
+                  (item, said))
+        finally:
             await client.close()
             await srv.close()
 
