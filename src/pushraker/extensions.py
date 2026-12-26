@@ -422,6 +422,13 @@ class Registry:
                 shutil.rmtree(d + ".old", ignore_errors=True)
                 logging.info("[pushraker] plugin %s: no longer part of "
                              "Pushraker, removed", ext_id)
+            if install_dir and not self.installed(ext_id):
+                # Its password and settings with it (another's plugin of
+                # that name keeps its own)
+                try:
+                    self._forget_versions(ext_id)
+                except OSError as e:
+                    logging.info("[pushraker] plugin %s: %s", ext_id, e)
         for base in (install_dir, self._third_dir()):
             try:
                 for name in os.listdir(base or ""):

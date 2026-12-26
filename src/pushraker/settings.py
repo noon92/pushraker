@@ -823,6 +823,10 @@ DEST_EMAIL_FIELDS = ("email_host", "email_security", "email_username",
 DEST_STRING_FIELDS = DEST_PUSH_FIELDS + DEST_EMAIL_FIELDS
 # In pushraker.secrets, never in pushraker.conf or a backup
 SECRET_FIELDS = ("secret", "email_password", "webhook_url")
+# What one of them is entered for (merge_page)
+SECRET_BESIDE = ("type", "server", "auth", "username", "gotify_server",
+                 "service_server", "service_user", "email_host",
+                 "email_port", "email_security", "email_username")
 SECRET_SCOPES = ("secret_for", "email_password_for")
 DEST_FIELDS = DEST_STRING_FIELDS + ("email_port",) + SECRET_FIELDS \
     + SECRET_SCOPES
@@ -4534,7 +4538,16 @@ def merge_page(data: Dict[str, Any],
             new.append(there)
         data["custom"] = out + json.loads(json.dumps(new))
     if isinstance(raw, list) and isinstance(was.get("destinations"), list):
+        # A token or password typed here is for the server and account it
+        # stands beside on this page, never for one put there elsewhere
+        # since
+        typed = {id(d): {k: d[k] for k in SECRET_BESIDE if k in d}
+                 for d in raw if isinstance(d, dict)
+                 and any(str(d.get(k) or "").strip() for k in SECRET_FIELDS)}
         out, new = merged(raw, "destinations", "id")
+        for d in out:
+            if id(d) in typed:
+                d.update(typed[id(d)])
         names = {str(d["name"]).lower() for d in new}
         taken = names | {str(d.get("name")).lower() for d in out
                          if isinstance(d, dict)}
@@ -4722,6 +4735,11 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
                     d["secret_for"] = ""    # set once the service is known
                 if key == "email_password":
                     d["email_password_for"] = ""
+        if dtype in services.OPEN and not d["service_user"] and \
+                not str(item.get("secret") or "").strip():
+            # (its user name was emptied: a login no longer needed. The
+            # page can't empty the password, which it isn't given)
+            d["secret"] = d["secret_for"] = ""
         if not any(e.dest == ident for e in found):
             try:
                 out.append(_check_destination(d, old or d, s))

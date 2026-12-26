@@ -58,6 +58,25 @@ async def main():
         check("no space before the ellipsis; a megabyte is 20000",
               t3 == "t" * 249 + "\u2026" and len(m3) == 20000,
               (t3[-3:], len(m3)))
+        s["custom"] = [{"name": "Door", "enabled": True, "to": ["d1"],
+                        "when": "", "title": "x", "contents": "y"}]
+        await c._save(s)
+        events = []
+
+        async def send(rid, *a, event=None, **more):
+            events.append(event)
+            return True
+        c._send = send
+        await c._ep_hook(Request("POST", {
+            "key": key, "notification": "Door", "values": {
+                "file": "f" * 10 ** 6, "n": 3, "fault": {
+                    "code": "c" * 10 ** 6}, "all": ["a" * 10 ** 6]}}))
+        await tp.came(lambda: events, 5.)
+        e = events[0]
+        check("a custom notification's values: each text cut the same",
+              [len(x) for x in (e["file"], e["fault"]["code"],
+                                e["all"][0])] == [20000] * 3
+              and e["n"] == 3, {k: len(str(v)) for k, v in e.items()})
     finally:
         await c.close()
 

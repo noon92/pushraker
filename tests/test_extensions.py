@@ -1393,6 +1393,25 @@ def test_retired():
         check("BMCU-Klipper's is taken off, and nothing else",
               sorted(os.listdir(home)) == ["afc", "mine"]
               and "bmcu" not in reg.plugin_ids(), os.listdir(home))
+        reg._save_secrets({"home_assistant": {"password": "made-up-1"},
+                           "obico": {"token": "made-up-2"}})
+        ex.Registry(dev=False).configure(home)
+        check("a removed plugin's password goes too, another's stays",
+              reg._secrets() == {"obico": {"token": "made-up-2"}},
+              reg._secrets())
+        reg._save_secrets({"home_assistant": {"password": "made-up-1"}})
+        own = os.path.join(home, "third_party", "home_assistant")
+        os.makedirs(own)
+        with open(os.path.join(own, "__init__.py"), "w"):
+            pass
+        with open(os.path.join(own, "plugin.json"), "w") as f:
+            f.write('{"id": "home_assistant", "name": "x"}')
+        other = ex.Registry(dev=False)
+        other.configure(home)
+        check("...someone else's plugin of that name keeps its own",
+              other.installed("home_assistant")
+              and other.secret("home_assistant", "password") == "made-up-1",
+              (other.installed("home_assistant"), other._secrets()))
     # An update still being tried: the version before, put back, has it
     # (pip's copy beside the package, and install.py's lib.old)
     here, seen = ex.HERE, []

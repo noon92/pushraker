@@ -426,12 +426,17 @@ MQTT_FIELDS = ("event", "printer", "title", "message", "priority", "time",
 def _mqtt(job: Job) -> None:
     """The notification as JSON (component._mqtt_text; Send Test's is its
     text), and its picture before it, on a topic of its own."""
+    more = ""
     try:
-        got = json.loads(job.body)
+        got, end = json.JSONDecoder().raw_decode(job.body)
+        more = job.body[end:]
     except ValueError:
         got = None
     if not isinstance(got, dict):
         got = {"event": "test", "title": job.title, "message": job.body}
+    elif more.strip():
+        # (sent again without its picture: a line that says so, put after)
+        got["message"] = str(got.get("message") or "") + more
     shot = mqtt.picture(job.picture)
     got.update(printer=job.group, priority=job.prio,
                picture=f"{job.to}/picture" if shot else None)
