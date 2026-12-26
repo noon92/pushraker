@@ -12,7 +12,7 @@ page explains how destinations work and how to set up each type.
 [Discord](#discord) · [Email](#email) ·
 [Home Assistant](#home-assistant) · [ntfy](#ntfy) ·
 [Telegram](#telegram) · [Webhook](#webhook) · [Bark](#bark) ·
-[Gotify](#gotify) · [Matrix](#matrix) · [Pushover](#pushover) ·
+[Gotify](#gotify) · [Matrix](#matrix) · [MQTT](#mqtt) · [Pushover](#pushover) ·
 [Signal](#signal) · [Slack](#slack) ·
 [Other](#other-apprise-address) ·
 [Priority](#priority) · [Do not disturb](#do-not-disturb) ·
@@ -70,9 +70,9 @@ errors everywhere and progress reports to one quiet place.
 - **Channel** is where one printer's notifications arrive on a
   destination, so that each printer can have its own. For ntfy it is the
   topic, and for email it is the recipients; both are required. Slack,
-  Matrix, Signal and Home Assistant need one too; each one's section
-  below says what to enter. For Telegram it is another chat, and for Discord direct messages another
-  user; both are optional. The channel is set in the same two tables.
+  Matrix, MQTT, Signal and Home Assistant need one too; each one's section
+  below says what to enter. For Telegram it is another chat, and for
+  Discord direct messages another user; both are optional. The channel is set in the same two tables.
 - **System notifications** are Pushraker's own: its errors, its updates,
   newly detected hardware, and diagnostics files that are ready to
   download. They belong to no printer, and have a line of their own at the
@@ -90,7 +90,7 @@ errors everywhere and progress reports to one quiet place.
 | [Discord](#discord), direct message | A Discord bot of your own | You |
 | [Discord](#discord), server channel | A webhook for the channel | Everyone in the channel |
 | [Email](#email) | Any email account that can send through SMTP | The addresses you enter |
-| [Home Assistant](#home-assistant) | Home Assistant, with its app on your phone | You |
+| [Home Assistant](#home-assistant) | Home Assistant. For notifications on your phone, its app too | You |
 | [ntfy](#ntfy), public server | Nothing to set up: choose a topic and subscribe to it in the ntfy app | **Anyone** who knows or guesses the topic |
 | [ntfy](#ntfy-server), self-hosted server | An ntfy server of your own | Only you |
 | [Telegram](#telegram) | A Telegram bot of your own, which takes about a minute to make | You, or a group you choose |
@@ -98,6 +98,7 @@ errors everywhere and progress reports to one quiet place.
 | [Bark](#bark) | An iPhone with the Bark app. Bark shows text only, no pictures from a printer | You |
 | [Gotify](#gotify) | A Gotify server of your own. Gotify shows text only, no pictures | Only you |
 | [Matrix](#matrix) | A Matrix account for Pushraker, on a public or a self-hosted server | Everyone in the room, and whoever runs the server |
+| [MQTT](#mqtt) | An MQTT broker of your own | Every program that may read the broker's messages |
 | [Pushover](#pushover) | A Pushover account and its app (a one-time purchase after a 30-day trial) | Only you |
 | [Signal](#signal) | A small self-hosted server, signal-cli-rest-api, linked to a Signal account | The recipients you enter |
 | [Slack](#slack) | A Slack workspace (the free plan is enough) and an app that you create in it | Everyone in the channel |
@@ -205,24 +206,29 @@ readable:
 
 [Home Assistant ↗](https://www.home-assistant.io) is free, self-hosted
 software for home automation. With this destination, notifications arrive
-in Home Assistant's own phone app. To use a notification in an automation
-instead (for example, to flash a lamp when a print fails), use the
-[Home Assistant plugin](plugins.md#home-assistant) or a
-[webhook](#webhook).
+in Home Assistant's phone app, or in the **Notifications** panel of Home
+Assistant's own web page. To use a notification in an automation instead
+(for example, to flash a lamp when a print fails), use an [MQTT](#mqtt)
+destination.
 
-1. Install the Home Assistant app on your phone and sign in to your Home
-   Assistant.
+1. For notifications on your phone, install the Home Assistant app and sign
+   in to your Home Assistant. The **Notifications** panel needs nothing
+   installed.
 2. In Home Assistant, open your profile, then **Security**. Under
    **Long-lived access tokens**, press **Create token**. For pictures, the
    account must be an administrator.
 3. In Pushraker, add a destination, set its **Type** to **Home
    Assistant**, enter Home Assistant's address in **Server URL** (for
    example, `http://homeassistant.local:8123`) and paste the token.
-4. In Home Assistant, open **Developer tools > Actions** and type
-   `notify`. Your phone's action is called `notify.mobile_app_` followed by
-   the phone's name. Enter it in the printer's **Notify action** in the
-   **Destinations** table. Press **Send Test**, then **Save & Apply**.
+4. For the **Notifications** panel, enter `persistent_notification` in the
+   printer's **Notify action** in the **Destinations** table. For your phone,
+   open **Developer tools > Actions** in Home Assistant and type `notify`.
+   Your phone's action is called `notify.mobile_app_` followed by the
+   phone's name. Enter that as the **Notify action**.
+5. Press **Send Test**, then **Save & Apply**.
 
+- The **Notifications** panel shows the text and the buttons' links, but no
+  pictures.
 - **Pictures** are saved in Home Assistant's media folder, under ten names
   that are used in turn, so they don't fill it. Away from home, the phone
   must be able to reach Home Assistant to show them.
@@ -515,6 +521,90 @@ apps don't alert you about by default.
 message in the room, copy its link (it starts with `https://matrix.to/`)
 and enter the link in **Room**.
 
+## MQTT
+
+[MQTT ↗](https://mqtt.org) is a way for programs and devices to pass
+messages to each other. A program called a broker takes in every message and
+hands it to whoever listens to its topic, which is a name such as
+`pushraker/martha`. With this destination, each notification is published on
+your own broker as data. Home Assistant, Node-RED, or a program you wrote can
+then do what you like with it, for example turn a lamp red when a print
+pauses.
+
+1. You need a broker, for example Mosquitto. In Home Assistant, you can
+   install one under **Settings > Apps > Install app > Mosquitto broker**.
+2. In Pushraker, add a destination and set its **Type** to **MQTT**. In
+   **MQTT broker**, enter the broker's address, for example `192.168.1.30`.
+3. If your broker needs a login, enter the **User name** and **Password**.
+   The Mosquitto broker in Home Assistant accepts the name and password of
+   any Home Assistant user.
+4. Enter a **Topic** for each printer in the **Destinations** table, for
+   example `pushraker/martha`. Press **Send Test**, then **Save & Apply**.
+
+A message is JSON data. For example:
+
+```json
+{
+  "event": "paused",
+  "printer": "Martha",
+  "title": "⏸️ Martha paused",
+  "message": "Benchy\nFilament ran out",
+  "priority": "high",
+  "time": "2026-12-26T18:04:11+02:00",
+  "state": "paused",
+  "file": "Benchy",
+  "progress": 42,
+  "layer": 101,
+  "layers": 240,
+  "eta": "2026-12-26T19:30:00+02:00",
+  "reason": "Filament ran out",
+  "code": null,
+  "picture": "pushraker/martha/picture"
+}
+```
+
+- `event` says which notification it is. The names are those in
+  [Notification files](notification-files.md#a-stock-notifications-settings).
+  **Send Test** sends `test`.
+- `state` is what the printer was doing when the notification was sent:
+  `idle`, `printing`, `paused`, `complete`, `cancelled`, `error` or
+  `offline`. It isn't updated between notifications.
+- `file`, `progress`, `layer`, `layers` and `eta` are about the print that
+  is running. `code` is an error's code. A value that isn't known or
+  doesn't apply is `null`.
+- `picture` is the topic where the notification's picture was published, just
+  before the message. It is the picture file itself (JPEG or PNG).
+- Messages aren't retained: the broker doesn't keep the last one for a
+  program that connects later.
+- For an encrypted connection, start the address with `mqtts://`. The
+  computer or printer that Pushraker runs on must trust the broker's
+  certificate.
+- Pushraker only publishes. Nothing can be controlled through this
+  destination. To send notifications from another program through
+  Pushraker, see [Incoming notifications](incoming.md).
+
+This automation in Home Assistant turns a lamp red when a print pauses or
+fails. Home Assistant's **MQTT** integration must be set up. Open
+**Settings > Automations & scenes**, create an automation, choose **Edit in
+YAML** in its menu, and paste this. Replace the topic and `light.desk` with
+your own.
+
+```yaml
+alias: Red lamp when a print needs me
+triggers:
+  - trigger: mqtt
+    topic: pushraker/martha
+conditions:
+  - condition: template
+    value_template: "{{ trigger.payload_json.event in ['paused', 'error'] }}"
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.desk
+    data:
+      color_name: red
+```
+
 ## Pushover
 
 [Pushover ↗](https://pushover.net) is a commercial push notification
@@ -670,6 +760,7 @@ alerts you. Each destination treats priorities in its own way:
 - **Slack** mentions whoever is set in **Mention (optional)** with High
   and Max.
 - **Signal** has no priorities.
+- **MQTT** messages say which priority the notification has.
 
 ## Do not disturb
 

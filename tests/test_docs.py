@@ -124,7 +124,7 @@ def run_facts_tests():
              "discord": "In a server channel", "email": "Email",
              "homeassistant": "Home Assistant", "ntfy": "ntfy",
              "telegram": "Telegram", "webhook": "Webhook", "bark": "Bark",
-             "gotify": "Gotify", "matrix": "Matrix", "pushover": "Pushover",
+             "gotify": "Gotify", "matrix": "Matrix", "mqtt": "MQTT", "pushover": "Pushover",
              "signal": "Signal", "slack": "Slack",
              "apprise": "Other (Apprise address)"}
     check("destinations: every type has its section",

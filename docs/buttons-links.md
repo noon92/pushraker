@@ -132,6 +132,7 @@ Not every destination can show buttons.
 | Signal, Other (Apprise address) | As addresses under the notification's text |
 | Telegram, Discord, Gotify | As links in the notification's text. Telegram ignores an address without a dot in its name, such as `http://u1` |
 | Webhook | As fields in the data |
+| MQTT | Not included |
 
 On an iPhone, Bambu Handy may show an "unsupported link" error when the
 **Handy app** button opens it. This is a limitation of Bambu Lab's app

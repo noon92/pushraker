@@ -17361,7 +17361,7 @@ msgstr ""
 
 #. The ? in the Channel column of the Destinations table. The name of an action in Home Assistant.
 msgctxt "srv.svc.chan.homeassistant.tip"
-msgid "The phone's notify action in Home Assistant, such as mobile_app_my_phone."
+msgid "The phone's notify action in Home Assistant, such as mobile_app_my_phone. For Home Assistant's own Notifications panel: persistent_notification."
 msgstr ""
 
 #. The ? beside a destination's Type: what the service is and what it costs.
@@ -17381,7 +17381,7 @@ msgstr ""
 
 #. The ? beside a destination's Type: what the service is and what it costs.
 msgctxt "srv.svc.tip.homeassistant"
-msgid "Home Assistant: free and open source, self-hosted. Notifications arrive in its phone app."
+msgid "Home Assistant: free and open source, self-hosted. Notifications arrive in its phone app, or in its own Notifications panel."
 msgstr ""
 
 #. The ? beside a destination's Type: what the service is and what it costs.
@@ -20319,56 +20319,6 @@ msgctxt "srv.file.damaged_copy"
 msgid "{file} was only partly written, and the text from before couldn't be put back. Before you restart the printer, copy the text of {copy} into {file}"
 msgstr ""
 
-#. A tick box in a plugin's Settings, shown when the broker's certificate isn't one that this computer knows.
-msgctxt "plug.connect.trust"
-msgid "Trust this certificate"
-msgstr ""
-
-#. The Home Assistant plugin's Settings, beside Connect: the MQTT broker answers.
-msgctxt "srv.hass.connected"
-msgid "Connected"
-msgstr ""
-
-#. The Home Assistant plugin, on the Plugins page: its password isn't stored (after a restore, or for a new broker).
-msgctxt "srv.hass.no_password"
-msgid "Not connected: enter the password."
-msgstr ""
-
-#. The Home Assistant plugin's Settings, beside Connect: the plugin is turned off.
-msgctxt "srv.hass.off"
-msgid "The plugin is disabled."
-msgstr ""
-
-#. The Home Assistant plugin's Settings, beside Connect: a user name was typed and no password.
-msgctxt "srv.hass.type_password"
-msgid "Enter the password."
-msgstr ""
-
-#. In Home Assistant, why the printer needs attention: Pushraker lost the connection to it during a print.
-msgctxt "srv.hass.lost"
-msgid "Connection lost during a print"
-msgstr ""
-
-#. In Home Assistant, why the printer needs attention: Klipper, the printer's software, stopped.
-msgctxt "srv.hass.shutdown"
-msgid "Klipper shutdown"
-msgstr ""
-
-#. In Home Assistant, why the printer needs attention: the print paused where its file asks for it.
-msgctxt "srv.hass.planned"
-msgid "Planned pause"
-msgstr ""
-
-#. In Home Assistant, why the printer needs attention: the print is paused, the reason isn't known.
-msgctxt "srv.hass.paused"
-msgid "Print paused"
-msgstr ""
-
-#. In Home Assistant, why the printer needs attention: the print failed, the reason isn't known.
-msgctxt "srv.hass.failed"
-msgid "Print failed"
-msgstr ""
-
 #. Custom notifications, Load example: a line of the drop-down.
 msgctxt "srv.example.week_cost"
 msgid "Every Sunday: what the week's prints cost"
@@ -20437,4 +20387,149 @@ msgstr ""
 #. In red beside the box of "Disk almost full". {size}: a number.
 msgctxt "save.js2.live.disk"
 msgid "MB or %, at least {size} MB."
+msgstr ""
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.login"
+msgid "the broker doesn't accept the user name and password"
+msgstr ""
+
+#. Why a notification couldn't be sent; follows the service's name and a colon, or is in brackets.
+msgctxt "srv.svc.why.certificate"
+msgid "this computer doesn't trust the broker's certificate"
+msgstr ""
+
+#. In red, when an MQTT destination's address is wrong.
+msgctxt "srv.svc.bad.broker"
+msgid "Enter the MQTT broker's address, for example 192.168.1.30."
+msgstr ""
+
+#. In red, when an MQTT destination's user name or password can't be one.
+msgctxt "srv.svc.bad.login"
+msgid "A user name or password can't have that in it."
+msgstr ""
+
+#. In red, when an MQTT destination has a password and no user name.
+msgctxt "srv.svc.bad.login.user"
+msgid "Enter the user name that the password belongs to."
+msgstr ""
+
+#. In red, when an MQTT topic is wrong. + and # are characters.
+msgctxt "srv.svc.bad.channel.mqtt"
+msgid "A topic can't have + or # in it, or start or end with /."
+msgstr ""
+
+#. The Channel column of the Destinations table: what goes in the box. MQTT's own term.
+msgctxt "srv.svc.chan.mqtt"
+msgid "Topic"
+msgstr ""
+
+#. The ? in the Channel column of the Destinations table.
+msgctxt "srv.svc.chan.mqtt.tip"
+msgid "The topic this printer's notifications are published to, such as pushraker/my-printer. Pictures go to the same topic with /picture at its end."
+msgstr ""
+
+#. A destination's tab: the ? beside its Type. MQTT, Home Assistant and Node-RED are names.
+msgctxt "srv.svc.tip.mqtt"
+msgid "MQTT: each notification as data on your own MQTT broker, for Home Assistant, Node-RED or your own programs."
+msgstr ""
+
+#. A destination's tab: label of a box. The MQTT broker's address.
+msgctxt "srv.svc.broker"
+msgid "MQTT broker"
+msgstr ""
+
+#. A destination's tab: label of a box.
+msgctxt "srv.svc.user.mqtt"
+msgid "User name"
+msgstr ""
+
+#. A destination's tab: the ? beside User name.
+msgctxt "srv.svc.user.mqtt.tip"
+msgid "Leave the user name and password empty if your broker needs none."
+msgstr ""
+
+#. A destination's tab: label of a box.
+msgctxt "srv.svc.secret.mqtt"
+msgid "Password"
+msgstr ""
+
+#. A new destination's tab: the title of the card at the top, until the destination is set up. It opens the guide. {type}: Bark, Email, Telegram...
+msgctxt "dest.start.title"
+msgid "{type} configuration guide"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.ntfy"
+msgid "Free, open-source app for push notifications"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.gotify"
+msgid "Free, self-hosted server for push notifications, with an Android app"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.pushover"
+msgid "An app for push notifications that you buy once"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.telegram"
+msgid "Free messaging app. Your own bot sends you the notifications"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.discord_dm"
+msgid "Free chat app. Your own bot sends you direct messages"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.discord"
+msgid "Free chat app. Notifications arrive in a channel on your server"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.email"
+msgid "Notifications are sent from your own email account"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.webhook"
+msgid "Sends each notification as data to a web address of yours"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.slack"
+msgid "Chat app for teams, with a free plan. Notifications arrive in a channel"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.matrix"
+msgid "Free, open network for chat. Notifications arrive in a room"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.signal"
+msgid "Free, private messaging app. Needs a small server of your own"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.homeassistant"
+msgid "Free, self-hosted home automation. Notifications arrive in its app or on its web page"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.mqtt"
+msgid "How programs and smart home devices pass messages to each other, through a broker of yours"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.bark"
+msgid "Free, open-source iPhone app for push notifications"
+msgstr ""
+
+#. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
+msgctxt "dest.start.apprise"
+msgid "Reaches many other services, each by an address of its own"
 msgstr ""

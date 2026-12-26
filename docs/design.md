@@ -275,6 +275,11 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   user might not understand gets one. A tab a new user hasn't set up yet
   gets the big getting-started card until it's set up, then just the
   small link.
+  A **new destination** has the big card at the top of its tab ("Bark
+  configuration guide", a few words on what Bark is, Guide ›) in place of
+  the small link, until it is saved with everything it needs; then the small
+  link is back (decided 26 Dec). A new type needs its few words
+  (`TYPE_STARTS`).
   The notification editor has it right of the notification's name, at the
   top of its window (decided 25 Dec). A link goes to the section about the
   thing it stands beside, not to the top of a page that has one. In the
