@@ -10403,6 +10403,13 @@ window.Restore = {
             if (!o.page || JSON.stringify(o.page) === o.saved) delete others[id];
             else goneIds.forEach(x => { delete o.page.dest_channels[x]; });
         }
+        // (a printer's page kept, that couldn't be saved: the destinations
+        // it goes back to are those stored now. Discard there took one just
+        // added off the page, though it was stored and sent to)
+        if (destsStored) for (const c of Object.values(ctxs)) {
+            c.server.destinations = copyOf(openedDests.loaded);
+            try { c.saved = JSON.stringify(Object.assign(JSON.parse(c.saved), { destinations: collect(false).destinations })); } catch (e) { /* as it was */ }
+        }
         const dirtyIds = dirtyPrinters();
         for (const [id, c] of Object.entries(ctxs)) {
             if (!dirtyIds.includes(id)) delete ctxs[id];
