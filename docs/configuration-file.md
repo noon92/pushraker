@@ -8,6 +8,56 @@ This page describes the file for those who want to edit settings by
 hand, copy them between printers, or change the few settings that
 aren't on the settings page.
 
+- [Settings set by hand](#settings-set-by-hand) (standalone only): the ones
+  that aren't on the settings page
+- [Where the file is, and how it is read](#where-the-file-is)
+- [Defaults](#defaults): why a line starts with `#`
+- [An example](#an-example) of the whole file
+- [Notifications](#notifications)
+- [Custom notifications](#custom-notifications)
+- [Other notification services](#other-notification-services)
+
+To go back to an older version of Pushraker with its settings, see
+[Go back to an older version](updates.md#going-back-to-an-older-version).
+
+## Settings set by hand
+
+Three of Pushraker's settings aren't on the settings page. They are set
+in a file, `pushraker.conf`, in Pushraker's data folder
+(`~/pushraker-data` with pip, the
+`pushraker-data` volume with Docker). Pushraker reads the file whenever
+a setting is used, so no restart is needed.
+
+```ini
+[pushraker]
+# countdown: 3        # seconds before a confirmation's red button works (Reset, Remove, Restore); 0: none
+allowed_hosts: pushraker.example.com   # names besides the local ones that may open Pushraker (a reverse proxy's), comma-separated
+trusted_proxies: 192.168.1.5            # a reverse proxy's IP address, comma-separated
+```
+
+- `countdown` is the number of seconds you must wait before the red
+  button in a confirmation window (Reset, Remove, Restore) can be
+  pressed. The default is 3. To change it, delete the `#` and the space
+  after it, and write another number (0 to 60). With 0 there is no wait.
+- `allowed_hosts` lists more names under which Pushraker's settings page
+  may be opened. You need it only when you open Pushraker by several
+  names of your own: for one name, enter it under **Pushraker › General ›
+  Address** (see
+  [Opening Pushraker by a name of your own](tailscale.md#opening-pushraker-by-a-name-of-your-own)).
+- `trusted_proxies` is for a reverse proxy, a web server through which you
+  open Pushraker. Write the proxy's IP address, or its network (for
+  example `172.17.0.0/16`), as Pushraker sees it. Pushraker holds logins
+  back after 5 wrong passwords from one address. Without this setting,
+  everyone who comes through the proxy counts as one address, so somebody
+  else's wrong passwords can keep you from logging in. With it, each
+  visitor is counted separately. The proxy must send the
+  `X-Forwarded-For` header, which most do.
+
+The file `standalone.json` in the data folder is Pushraker's own record
+of the printers and the password. Don't edit it.
+
+## Where the file is
+
 - When Pushraker is installed on a printer, the file is
   `printer_data/config/pushraker.conf`. It is a plain INI file: sections
   in square brackets, and one `name: value` setting on each line.
@@ -48,7 +98,7 @@ folder (written `<data>` below):
   `<data>/destinations.secrets`.
 - The `countdown` setting, which applies to every printer, is in
   `<data>/pushraker.conf`. See
-  [Settings set by hand](install-standalone.md#settings-set-by-hand).
+  [Settings set by hand](#settings-set-by-hand).
 
 ## Defaults
 
@@ -272,7 +322,7 @@ notification's name followed by one of these endings:
 
 ## Custom notifications
 
-Each [custom notification](templates.md#custom-notifications) is a
+Each [custom notification](custom-notifications.md) is a
 section of its own, named `[pushraker custom <name>]`:
 
 ```ini
@@ -298,40 +348,6 @@ contents: Bed {{ printer.heater_bed.temperature|round|int }}°C
 [A custom notification's settings](notification-files.md#a-custom-notifications-settings)
 explains each value.
 
-## Going back to an older version
-
-An older version of Pushraker can't read everything in a newer version's
-settings files. Pushraker therefore keeps a copy of each file as it was, the
-first time a newer version saves an older version's settings. The copies are
-in the same folders as the files:
-
-- `pushraker.conf.before-upgrade`, beside `pushraker.conf`
-- `pushraker.secrets.before-upgrade`, beside `pushraker.secrets`. It holds
-  your tokens and passwords. A printer without any of its own has no such
-  copy.
-
-To go back to the older version:
-
-1. Install the older version. With the one-command installer on a printer,
-   add `--version` and its number after the command. The installer restarts
-   Moonraker itself.
-2. Stop Pushraker if it runs standalone.
-3. Delete `pushraker.conf`, and `pushraker.secrets` if it has a copy.
-4. Rename the copies to `pushraker.conf` and `pushraker.secrets`.
-5. Restart Moonraker, or start Pushraker again.
-
-Changes you made after the upgrade aren't in the copies.
-
-Standalone, each printer has its own copies. The destinations, which all
-printers share, have two more in Pushraker's data folder:
-`destinations.conf.before-upgrade` and
-`destinations.secrets.before-upgrade`. Do steps 3 and 4 for every file that
-has a copy.
-
-When an update that you install on a printer doesn't work, Pushraker goes
-back to the version before by itself, and puts the copies that the update
-made back too.
-
 ## Other notification services
 
 Pushraker reaches a service that has no destination type of its own through
@@ -339,3 +355,8 @@ Pushraker reaches a service that has no destination type of its own through
 Pushraker is installed on a printer, Moonraker's own
 [`[notifier]` ↗](https://moonraker.readthedocs.io/en/latest/configuration/#notifier)
 section can send notifications to them. It is separate from Pushraker.
+
+<a id="going-back-to-an-older-version"></a>
+
+Going back to an older version has moved to
+[Updates](updates.md#going-back-to-an-older-version).

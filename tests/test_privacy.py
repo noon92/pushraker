@@ -625,7 +625,7 @@ def test_backup_says_so():
     held = url in json.dumps(st.backup(s, "1", ""))
     said = []
     for path in (("src", "pushraker", "locales", "pushraker.pot"),
-                 ("docs", "guide.md")):
+                 ("docs", "backup.md")):
         with open(os.path.join(HERE, "..", *path), encoding="utf-8") as f:
             said.append(" ".join(f.read().split()))
     check("a backup holds the buttons' addresses as typed; the page, the "

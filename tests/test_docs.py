@@ -175,7 +175,7 @@ def run_facts_tests():
           "destination's is", asked == ["new"]
           and "doesn't make Pushraker look for the group" in body["Telegram"],
           asked)
-    updates = read("docs", "guide.md")
+    updates = read("docs", "updates.md")
     check("Updates: an install that never checks has its row",
           "source" not in selfupdate.CHECKABLE
           and "| A plugin of Zmod, Kiln OS or the FLSUN T1 |" in updates)
@@ -316,8 +316,9 @@ def run_printer_lists_tests(found):
     print("Docs: the lists of printers are what the harnesses say")
     check("every harness has its name here", set(found) == set(NAMED),
           sorted(set(found) ^ set(NAMED)))
-    guide = read("docs", "guide.md")
-    light = between(guide, "| Printer | The light |\n|---|---|\n", "\n\n")
+    quiet = read("docs", "quiet.md")
+    general = read("docs", "printer-settings.md")
+    light = between(general, "| Printer | The light |\n|---|---|\n", "\n\n")
     light = " / ".join(re.findall(r"\| ([^|]+) \| [^|]+ \|(?: |$)", light))
 
     def has_light(p):
@@ -333,14 +334,15 @@ def run_printer_lists_tests(found):
             "on printers whose maker has such a page:", "If you have"),
          lambda p: bool(p.maintenance_url or p.maintenance_urls)),
         ("Mute error codes", between(
-            guide, "Some printers give faults a code:", "On these printers"),
+            quiet, "Some printers give faults a code:", "On these printers"),
          lambda p: bool(p.fault_code_example)),
         ("the light table", light, has_light),
         ("printers without macros", between(
-            guide, "its macros are\nbuilt in.", "don't use macros"),
+            read("docs", "print-end-macros.md"),
+            "Printers\nwithout Klipper", "don't use macros"),
          lambda p: not p.klipper),
         ("maintenance hours without history", between(
-            guide, "clearing that history changes nothing.", "don't give"),
+            general, "clearing that history changes nothing.", "don't give"),
          lambda p: not p.klipper),
     )
     for title, text, has in lists:
@@ -348,7 +350,7 @@ def run_printer_lists_tests(found):
                  for i, p in found.items()
                  if i in NAMED and has(p) != bool(re.search(NAMED[i], text))}
         check(title, bool(text) and not wrong, wrong or "not found")
-    codes = between(guide, "### Mute error codes", "## Maintenance")
+    codes = quiet.split("\n## Mute error codes\n")[1]
     missing = {i: p.fault_code_example for i, p in found.items()
                if p.fault_code_example
                and f"`{p.fault_code_example}`" not in codes}
@@ -402,10 +404,11 @@ def run_printer_lists_tests(found):
               and not wrong, wrong or got)
     # Mute this print through the printer's Moonraker: standalone is never
     # "pushraker" there (that name is the printer's own)
+    incoming = read("docs", "incoming.md")
     check("Mute this print: standalone's name on the printer's Moonraker",
-          '"agent": "pushraker"' not in guide
-          and "/server/extensions/list" in guide
-          and "`pushraker-`" in guide)
+          '"agent": "pushraker"' not in incoming
+          and "/server/extensions/list" in incoming
+          and "`pushraker-`" in incoming)
 
 
 def run_mute_tests():
@@ -420,7 +423,7 @@ def run_mute_tests():
             "reconnected": "lost connection"}
     passes = {r[0] for r in settings.ROWS
               if r[6] == "fault" or r[0] in mute.PASS_ROWS}
-    text = between(read("docs", "guide.md"), "Faults still arrive:",
+    text = between(read("docs", "quiet.md"), "Faults still arrive:",
                    "own notifications (its errors")
     missing = sorted(r for r in passes
                      if r not in said or said[r] not in text)
