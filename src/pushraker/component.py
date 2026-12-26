@@ -2139,9 +2139,11 @@ class PushNotifications:
             # opened on a phone that isn't signed in)
             try:
                 compat.register_page(self.server, MUTE_PAGE_ENDPOINT,
-                                     self._own_errors(self._ep_mute_page))
+                                     self._own_errors(self._ep_mute_page,
+                                                      any_name=True))
                 compat.register_open(self.server, MUTE_PRESS_ENDPOINT,
-                                     self._own_errors(self._ep_mute_press))
+                                     self._own_errors(self._ep_mute_press,
+                                                      any_name=True))
             except Exception as e:
                 logging.error("[pushraker] mute this print's page: %s",
                               i18n.in_english(e))
@@ -2164,12 +2166,46 @@ class PushNotifications:
             self._spawn(self._maint_watch())
             self._retire()
 
+    def _own_name(self, name: str) -> bool:
+        """Whether the owner has saved this name for the printer: Remote
+        access IP or hostname, the Web UI's address, or moonraker.conf."""
+        s = self.settings or {}
+        ui = s.get("printer_url") or ""
+        return door.among(name, (
+            s.get("remote_host"), "" if cfgmod.is_app_url(ui) else ui)) or \
+            compat.trusts_name(getattr(self.server, "host", None)
+                               or self.server, name)
+
+    def _unknown_name(self, web_request: Any = None,
+                      page: bool = False) -> str:
+        """On a printer: what to answer a request made under a name that
+        may be a website's (door.known_name), as a page or as a sentence;
+        "" for every other. Standalone, host.py has looked already."""
+        req = door.came_from(web_request) if self._on_printer else None
+        if req is None or door.known_name(req.headers, self._own_name):
+            return ""
+        text = i18n.t("srv.host.door.host.printer",
+                      name=door.shown_name(req.headers))
+        if not page:
+            return text
+        ip = _lan_ip()
+        port = re.search(r":\d+$", str(req.headers.get("Host") or ""))
+        return door.unknown_page(text, "http://%s%s%s" % (
+            ip, port.group() if port else "",
+            getattr(req, "path", "") or PAGE_ENDPOINT) if ip else "")
+
     async def _ep_live_page(self, web_request: Any) -> str:
         """The camera bridge's page, on the printer's own Pushraker."""
+        refused = self._unknown_name(web_request, page=True)
+        if refused:
+            return refused
         return livepage.page(self.name, pictures=False)
 
     async def _ep_live_why(self, web_request: Any) -> str:
         """Why the camera bridge has no video (for its page)."""
+        refused = self._unknown_name(web_request)
+        if refused:
+            return refused
         cam = self.bridge()
         if cam is None:
             return i18n.t("srv.cmp.live.no_rtsp")
@@ -2182,6 +2218,9 @@ class PushNotifications:
     async def _live_video_open(self) -> Any:
         """The camera's video for the bridge's page: its type and its
         pieces as they come. LookupError with the reason when none."""
+        refused = self._unknown_name()
+        if refused:
+            raise LookupError(refused)
         cam = self.bridge()
         if cam is None:
             raise LookupError(i18n.t("srv.cmp.live.none"))
@@ -2207,6 +2246,9 @@ class PushNotifications:
         low-priority thread, never on Moonraker's event loop, and kept:
         made again when the page, its texts or the language changed (a
         package upgrade without a Moonraker restart)."""
+        refused = self._unknown_name(web_request, page=True)
+        if refused:
+            return refused
         try:
             args = dict(web_request.get_args() or {})
         except Exception:
@@ -19246,12 +19288,13 @@ class PushNotifications:
                                 "duration": took,
                                 "resume": info["resume"]})
 
-    def _own_errors(self, handler: Callable[..., Any]
-                    ) -> Callable[..., Any]:
+    def _own_errors(self, handler: Callable[..., Any],
+                    any_name: bool = False) -> Callable[..., Any]:
         """An endpoint whose every error is Moonraker's own kind, with
         what went wrong in it: any other exception reaches the page as a
         bare "Internal Server Error" (and Moonraker logs a traceback as
-        its own fault)."""
+        its own fault). any_name: answers whatever name the printer was
+        opened by (a link with a key of its own)."""
         kind = type(self.server.error("", 500))
 
         @functools.wraps(handler)
@@ -19267,6 +19310,10 @@ class PushNotifications:
                     # over the web already, and the rest is the
                     # connector's (HelixScreen through the printer's
                     # Moonraker), whatever its version calls a request
+                    refused = "" if any_name else \
+                        self._unknown_name(web_request)
+                    if refused:
+                        raise self.server.error(refused, door.UNKNOWN_NAME)
                     ours = door.allowed(web_request)    # (takes the key out)
                     if self._on_printer and not ours:
                         raise self.server.error(

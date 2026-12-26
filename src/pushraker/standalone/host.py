@@ -154,10 +154,9 @@ LIVE = re.compile(r"^/p/[^/]+/live(\.[a-z0-9]+)?$")
 # (and the Diagnostics ready link's file, opened from a phone)
 NEXT_RE = re.compile(r"^/(p/[a-z0-9_-]+(/|/live)?|"
                      r"api/diagnostics/file/[\w.-]+)?$")
-# Names this host answers to without being told (pushraker.conf's
-# "allowed_hosts" adds others, e.g. a reverse proxy's): another name is a
-# DNS rebinding page, not the user
-LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal")
+# Links with a key of their own: open under any name
+ANY_NAME = re.compile(r"^/p/[^/]+/server/pushraker/"
+                      r"(hook|mute_print|mute_press)$")
 LOGIN_TRIES = 5            # wrong passwords in a row before logins slow
 LOGIN_SLOW_MAX = 5.0       # the longest a login is held back, seconds
 # Passwords checked at once, every address's together (each check is a
@@ -690,25 +689,30 @@ class Host:
             None, hash_password, password, pw["salt"]))["hash"]
         return hmac.compare_digest(got, pw["hash"])
 
-    def host_allowed(self, host: str) -> bool:
-        host = host.strip().lower()
-        if host.startswith("["):             # [IPv6]:port
-            name = host[1:host.index("]")] if "]" in host else ""
-        elif host.count(":") == 1:           # name:port
-            name = host.rsplit(":", 1)[0]
-        else:                                # name, or a bare IPv6
-            name = host
-        if not name:
-            return False
-        try:
-            ipaddress.ip_address(name)
-            return True
-        except ValueError:
-            pass
-        if name == "localhost" or "." not in name or \
-                name.endswith(LOCAL_SUFFIXES):
-            return True
-        return name in self.allowed_hosts()
+    def _own_name(self, name: str) -> bool:
+        """Whether the owner has saved this name (door.known_name):
+        Pushraker's Address, allowed_hosts, or a printer's Remote access
+        IP or hostname (one name can lead to several programs here)."""
+        return door.among(name, [
+            self.conf.get("address"), *self.allowed_hosts(),
+            *((getattr(p.component, "settings", None) or {})
+              .get("remote_host") for p in list(self.printers.values()))])
+
+    def _unknown_name(self, request: web.Request) -> web.Response:
+        """The answer to a request under a name that may be a website's:
+        a page that says what to do, or the same for a program."""
+        text = i18n.t("srv.host.door.host",
+                      name=door.shown_name(request.headers))
+        if request.path.startswith("/api/") or "/server/" in request.path:
+            return web.json_response({"error": {"message": text}},
+                                     status=door.UNKNOWN_NAME)
+        # (in a container its own address is of no use to a browser)
+        ip = "" if in_docker() else scan._own_address()
+        port = int(self.conf.get("port") or PORT)
+        return web.Response(
+            text=door.unknown_page(
+                text, f"http://{ip}:{port}{request.path}" if ip else ""),
+            content_type="text/html", status=door.UNKNOWN_NAME)
 
     # -- printers --
 
@@ -1329,8 +1333,9 @@ class Host:
     @web.middleware
     async def _auth(self, request: web.Request, handler: Any) -> Any:
         hook = bool(HOOK.match(request.path))
-        if not hook and not self.host_allowed(request.host or ""):
-            return web.Response(status=421, text=i18n.t("srv.host.door.host"))
+        if not ANY_NAME.match(request.path) and not door.known_name(
+                request.headers, self._own_name):
+            return self._unknown_name(request)
         if request.method not in door.READS and not hook:
             # Another site's page posting here (CSRF): Pushraker's own
             # page sends its key; without it, browsers say where a
