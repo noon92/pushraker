@@ -700,6 +700,29 @@ async def test_muted_end_and_queue():
           "taken", "complete" not in got(log), got(log))
 
 
+async def test_muted_end_and_queue_bed():
+    print("A muted print ends, the next one starts while the bed is asked")
+    scaled(1.)
+    log = []
+    server, c = mk(["started", "complete"], {"Phone": Svc(log, "ntfy")},
+                   image="snapshot")
+
+    async def slow():
+        await asyncio.sleep(.3)
+        return False
+    c._bed_cold = slow
+    await tp.start_job(server)
+    await asyncio.sleep(.6)
+    log.clear()
+    c._mute_set(True)
+    await job(server, JobEvent.COMPLETE, "complete")
+    await asyncio.sleep(.05)
+    await job(server, JobEvent.STARTED, "printing", filename="Next.gcode")
+    await asyncio.sleep(1.2)
+    check("its Print complete stays muted while the bed's temperature "
+          "is asked for", "complete" not in got(log), got(log))
+
+
 async def test_cancelled_while_seeding():
     print("Cancelled during its set-up, the next print started at once")
     scaled(1.)
