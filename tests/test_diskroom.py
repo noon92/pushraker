@@ -450,6 +450,32 @@ async def test_from_standalone():
     await c2._disk_look()
     check("G-code files on a disk of their own: that one too",
           c2._disk is not None and c2._disk.free == 40 * MB, c2._disk)
+    log3 = []
+    c3 = component({"disk_full": [("ntfy", tp.FakeService(log3, "ntfy"),
+                                   False)]})
+    c3._on_printer, c3._ready_once = False, True
+    c3._disk_path = os.path.join(tempfile.mkdtemp(dir=tp.WORK), "told")
+    c3.server.client = Client(answers)
+
+    async def look3(state="standby"):
+        c3._status["print_stats"]["state"] = state
+        c3._disk_far_last = -1e9
+        await c3._disk_look()
+    await look3()
+    await look3("printing")
+    check("their own disk, during a print (not asked then): still almost "
+          "full", c3._disk is not None and len(log3) == 1, log3)
+    await look3("complete")
+    check("and not told again after each print", len(log3) == 1, log3)
+    answers[(get, "gcodes")] = usage(65 * MB, 3 << 30)
+    await look3()
+    answers[(get, "gcodes")] = usage(60 * MB, 3 << 30)
+    await look3()
+    check("a little room on it (under a quarter above the limit): it "
+          "doesn't flip", len(log3) == 1, log3)
+    answers[(get, "gcodes")] = usage(1 << 30, 3 << 30)
+    await look3()
+    check("room on it again: over", c3._disk is None)
     c.printer.klipper = False
     c.server.client.asked.clear()
     await look()
