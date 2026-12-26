@@ -2895,9 +2895,9 @@ def test_language_texts(p):
             pg.wait_for_timeout(700)
 
         def edit():
-            pg.evaluate("""() => { document.querySelector(
-                '[data-tpl="complete"]').click(); }""")
-            pg.wait_for_timeout(1800)
+            # (once its preview is drawn: under its placeholder for longer
+            # than a fixed wait on a busy computer)
+            open_editor(pg, "complete")
         pg.goto(url + "p/alpha/?klingon")
         pg.wait_for_timeout(2500)
         if pg.locator("[data-a=agree]").count():

@@ -4930,7 +4930,7 @@ window.Restore = {
         if (catalogues[key]) return catalogues[key];
         const asked = window.PUSHRAKER_PRINTER;
         try {
-            const r = await api('/server/pushraker/objects?key=' + encodeURIComponent(key));
+            const r = await inTime(api('/server/pushraker/objects?key=' + encodeURIComponent(key)), 8);
             // (another printer opened meanwhile: not kept as its values)
             if (asked !== window.PUSHRAKER_PRINTER) return (r && r.categories) || [];
             catalogues[key] = (r && r.categories) || [];
@@ -6029,7 +6029,8 @@ window.Restore = {
         if (!isCustom(key)) editing.priority = (state.rows[key] || {}).priority || 'default';
         delete imgCache['camera:' + (editing.camera || el('nt-camera').value)];
         el('pr-data-title').textContent = mmuWord(meta.label);
-        el('pr-prev-in').innerHTML = '';
+        // (one that takes longer than the editor waits for: not an empty box)
+        el('pr-prev-in').innerHTML = `<div class="mini-spin" role="img" aria-label="${TH('edit.loading')}"></div>`;
         nbSet = [];
         // Until everything in it is ready: a placeholder at full size, not
         // the window appearing in parts
@@ -6042,23 +6043,37 @@ window.Restore = {
         previewOf = '';
         // (its text and the picture's room, or no answer for too long)
         const drawn = new Promise(r => { previewDrawn = r; });
+        // (Escape closes it meanwhile, and another can be opened)
+        const mine = editing;
         try {
             await cmRefresh();
+            if (editing !== mine) return;
             await mountEditor();
+            if (editing !== mine) return;
             fillEditor();
             activeField = isCustom(key) && !editing.when ? 'when' : 'contents';
-            await renderPicker(await loadCatalogue(catKey(key)));
+            const values = await loadCatalogue(catKey(key));
+            if (editing !== mine) return;
+            await renderPicker(values);
+            if (editing !== mine) return;
             clearTimeout(previewTimer);
             preview();
             await Promise.race([drawn, new Promise(r => setTimeout(r, 1500))]);
         } finally {
-            previewDrawn = null;
-            el('pr-data').classList.remove('pr-ed-loading');
+            if (editing === mine || !editing) {
+                previewDrawn = null;
+                el('pr-data').classList.remove('pr-ed-loading');
+            }
         }
+        if (editing !== mine) return;
         // From the top (a new one: on its name)
         el('pr-data').querySelector('.pr-modal-box').scrollTop = 0;
         if (isCustom(key) && !editing.name) el('pr-cname').focus({ preventScroll: true });
     }
+    // Escape while it loads (its Close can't be seen yet)
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !e.defaultPrevented && el('pr-data').matches('.open.pr-ed-loading')) closeEditor();
+    });
     // Closed however it is (Save, Close, Delete): the window with it
     new MutationObserver(() => {
         if (!el('pr-data').classList.contains('open') && wiOpen()) wiShut();
@@ -6269,8 +6284,11 @@ window.Restore = {
     // the contents. Managed in the list of plugins; from here it is only
     // installed or turned on (the link above Contents, gone once it is)
     let cmStatus = null;
+    // The editor waits for these: not for ever, when the connection is gone
+    // (each does without its answer, and is asked again next time)
+    const inTime = (p, seconds) => Promise.race([p, new Promise((ok, no) => setTimeout(no, seconds * 1000, new Error('no answer')))]);
     async function cmRefresh() {
-        try { cmStatus = await api('/server/pushraker/codemirror'); } catch (e) { cmStatus = null; }
+        try { cmStatus = await inTime(api('/server/pushraker/codemirror'), 8); } catch (e) { cmStatus = null; }
         const to = !cmStatus || cmStatus.installed ? '' : cmStatus.off ? 'enable' : 'install';
         el('pr-cm-link').textContent = to === 'enable' ? T('edit.js1.cm.enable') : T('edit.js1.cm.install');
         el('pr-cm-tool').style.display = to ? '' : 'none';
@@ -6280,7 +6298,7 @@ window.Restore = {
     async function cmLoad() {
         if (window.PushrakerCM) return true;
         try {
-            const r = await api('/server/pushraker/codemirror_js');
+            const r = await inTime(api('/server/pushraker/codemirror_js'), 20);
             if (!r || !r.js) return false;
             const url = URL.createObjectURL(new Blob([r.js], { type: 'text/javascript' }));
             await new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = url; sc.onload = ok; sc.onerror = bad; document.head.append(sc); });
