@@ -126,8 +126,9 @@ def load(path: str) -> Optional[Dict[str, Any]]:
                     chamber=data.get("chamber") is True,
                     **({LOOKS: True} if data.get(LOOKS) is True else {}),
                     told=data["told"] if data.get("told") in TOLD else None)
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        return None
+    except (OSError, ValueError, TypeError, KeyError, AttributeError,
+            OverflowError, RecursionError):
+        return None     # (a number too long for a float, brackets too deep)
 
 
 def save(path: str, rec: Optional[Dict[str, Any]]) -> None:
