@@ -269,6 +269,19 @@ async def test_standalone_variants():
               await told("started", "error") and STOPPED in SENT[1][1],
               SENT)
 
+    async def no_history_soon_back(w):
+        w.fake.jobs = []
+        await play(w, "restart-plain-now-now",
+                   upto="notify_klippy_disconnected")
+        w.fake.jobs = []
+        was, pn.GONE_LOOKS = pn.GONE_LOOKS, (0., .1, .2)
+        await w.fake.klipper_restarts()
+        ok = await told("started", "error", "klipper_restart")
+        pn.GONE_LOOKS = was
+        check("Klipper restarted in a print and is back at once, and no "
+              "job history says so: Error",
+              ok and STOPPED in SENT[1][1], SENT)
+
     async def ended_well(w):
         await play(w, "restart-plain-now-now",
                    upto="notify_klippy_disconnected")
@@ -301,6 +314,30 @@ async def test_standalone_variants():
         await f.update(state="cancelled")
         check("a wrong command typed in the console, later a cancel: Print "
               "cancelled", await told("started", "cancelled"), SENT)
+
+    async def typed_long_line(w):
+        f = w.fake
+        await play(w, "restart-plain-now-now",
+                   upto="notify_klippy_disconnected")
+        await f.push("notify_status_update", [{"virtual_sdcard": {
+            "file_position": 700}}, 0.])
+        await f.push("notify_gcode_response",
+                     ["!! Extrude below minimum temp"])
+        # (the file stands on M109, and is one line further only when
+        # that has heated up)
+        was, pn.FAILED_STALE = pn.FAILED_STALE, .05
+        await asyncio.sleep(.2)
+        await f.push("notify_status_update", [{"virtual_sdcard": {
+            "file_position": 800}}, 0.])
+        await asyncio.sleep(.1)
+        pn.FAILED_STALE = was
+        await f.push("notify_gcode_response", ["pushraker_hook cancelled"])
+        await asyncio.sleep(.2)
+        f.ended("cancelled")
+        await f.update(state="cancelled")
+        check("a wrong command typed while the file waits on one long "
+              "line, the file one line further, a cancel: Print cancelled",
+              await told("started", "cancelled"), SENT)
 
     async def paused_first(w):
         f = w.fake
@@ -347,7 +384,9 @@ async def test_standalone_variants():
 
     for one in (no_hook, no_hook_cancel, stays_down, shut_off,
                 moonraker_stops, paused_heard_first, no_history,
-                ended_well, typed, paused_first, cancel_fails, end_fails):
+                no_history_soon_back,
+                ended_well, typed, typed_long_line, paused_first, cancel_fails,
+                end_fails):
         with tempfile.TemporaryDirectory() as data:
             await world(tr.World(data), one)
 
