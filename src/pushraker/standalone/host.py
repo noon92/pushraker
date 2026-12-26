@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import collections
 import configparser
+import contextlib
 import datetime
 import hashlib
 from html import escape as html_escape
@@ -42,7 +43,7 @@ import tempfile
 import threading
 import time
 import zlib
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
 from aiohttp import web
 
@@ -508,6 +509,7 @@ class Host:
         self.runner: Any = None
         self.site: Any = None
         self.bind = "0.0.0.0"
+        self._streams: Set[Any] = set()     # (live cameras being watched)
         # Check for updates automatically (About), for every printer here
         selfupdate.load_auto(self.data_dir)
         # Notification history: how many every printer keeps
@@ -1128,6 +1130,7 @@ class Host:
         r.add_get("/p/{pid}/live.why", self.h_live_why)
         r.add_get("/p/{pid}/live.mp4", self.h_live_video)
         app.on_startup.append(self._startup)
+        app.on_shutdown.append(self._end_streams)
         app.on_cleanup.append(self._cleanup)
         return app
 
@@ -1253,6 +1256,23 @@ class Host:
                         lowprio.POOL, reg.mark_notified, u["id"],
                         u["latest"])
                     break
+
+    async def _end_streams(self, _app: web.Application) -> None:
+        """Pushraker stops: the live cameras end. They never end by
+        themselves, and the stop waits for what is still being answered: a
+        minute, and Docker kills Pushraker after 10 seconds."""
+        for task in list(self._streams):
+            task.cancel()
+
+    @contextlib.contextmanager
+    def _streaming(self) -> Iterator[None]:
+        """This request is one that never ends by itself (_end_streams)."""
+        task = asyncio.current_task()
+        self._streams.add(task)
+        try:
+            yield
+        finally:
+            self._streams.discard(task)
 
     async def _cleanup(self, _app: web.Application) -> None:
         if self._update_task is not None:
@@ -4287,7 +4307,8 @@ class Host:
         gen = cam.live_video()
         try:
             try:
-                mime, header = await gen.__anext__()
+                with self._streaming():
+                    mime, header = await gen.__anext__()
             except StopAsyncIteration:
                 raise web.HTTPNotFound(text=str(getattr(
                     cam, "video_error", "")
@@ -4296,9 +4317,10 @@ class Host:
                 "Content-Type": mime, "Cache-Control": "no-store"})
             await resp.prepare(request)
             try:
-                await resp.write(header)
-                async for part in gen:
-                    await resp.write(part)
+                with self._streaming():
+                    await resp.write(header)
+                    async for part in gen:
+                        await resp.write(part)
             except (ConnectionResetError, asyncio.CancelledError):
                 pass
             return resp
@@ -4332,10 +4354,12 @@ class Host:
             "Cache-Control": "no-store"})
         await resp.prepare(request)
         try:
-            async for jpg in cam.live():
-                await resp.write(b"--frame\r\nContent-Type: image/jpeg\r\n"
-                                 b"Content-Length: " + str(len(jpg)).encode()
-                                 + b"\r\n\r\n" + jpg + b"\r\n")
+            with self._streaming():
+                async for jpg in cam.live():
+                    await resp.write(
+                        b"--frame\r\nContent-Type: image/jpeg\r\n"
+                        b"Content-Length: " + str(len(jpg)).encode()
+                        + b"\r\n\r\n" + jpg + b"\r\n")
         except (ConnectionResetError, asyncio.CancelledError):
             pass
         return resp
