@@ -779,6 +779,53 @@ async def run_repeat_component_tests():
         got += await hours(5)
         check("the first one held back past the day of its repeat: once to "
               "each", sorted(x[3] for x in got) == ["desk", "phone"], got)
+        # Stop reminding
+        sent = []
+        pages = c._own_pages
+        c._own_pages = lambda e: sent.append(e.get("_stop")) or pages(e)
+
+        async def press(key, on=True):
+            try:
+                return await c._ep_mute_press(tp.WebRequest(
+                    "POST", {"key": key, "stop": on}))
+            except Exception as e:
+                return getattr(e, "status_code", repr(e))
+        c._maint.done("grease01")
+        c._maint.total += 300 * 3600
+        await hours(24 * 3, 1200)
+        key = sent[0] if sent else ""
+        check("the first one and its repeat have one key", len(key) == 32
+              and set(sent) == {key} and len(sent) >= 2, sent)
+        html = await c._ep_mute_page(tp.WebRequest("GET", {"k": key}),
+                                     kind="stop")
+        check("its page names the job", 'id="go"' in html and "Grease" in html
+              and not c._maint.marks["grease01"]["stopped"], html[-300:])
+        check("the button stops the repeats", await press(key)
+              == {"on": True} and await press("0" * 32) == 410)
+        c._maint = mt.Counter(c._maint.path)
+        c._maint_follow()
+        got = await hours(24 * 5, 1200)
+        check("...no more, after a restart too", got == [], got)
+        c._maint.total += 700 * 3600        # (Fans, never told of it)
+        c._maint.done("fans0001")
+        c._maint.total += late["every"] * 3600
+        got = await hours(24 * 3, 1200)
+        check("another job that comes due is told, and repeated alone",
+              len(got) >= 4 and all("Fans" in x[4] and "Grease" not in x[4]
+                                    for x in got), got)
+        c._maint.done("fans0001")
+        await press(key, False)
+        got = await hours(24 * 3, 1200)
+        check("Remind me again: repeated again", got and all(
+            "Grease" in x[4] for x in got), got)
+        await press(key)
+        c._maint.done("grease01")
+        check("done: the link is over", await press(key) == 410)
+        c._maint.total += 300 * 3600
+        got = await hours(24 * 3, 1200)
+        check("due again: told and repeated, the old link over",
+              len(got) >= 4 and await press(key) == 410, got)
+        c._own_pages = pages
         c.settings["maintenance_repeat_days"] = 0
         got = await hours(24 * 5, 1200)
         check("never again: no more", got == [], got)

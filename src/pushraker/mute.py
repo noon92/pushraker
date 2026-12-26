@@ -2,8 +2,9 @@
 # SPDX-PackageHomePage: https://github.com/noon92/pushraker
 # SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
 
-"""Muting: one print ("Mute this print"), and error codes a printer's
-owner doesn't want to hear of (General › Mute error codes).
+"""Muting: one print ("Mute this print"), the repeats of one notification
+("Stop reminding"), and error codes a printer's owner doesn't want to hear
+of (General › Mute error codes).
 
 Mute this print: nothing more about the print that is running, until it
 has ended; the faults (PASS_GROUPS, PASS_ROWS) and Pushraker's own
@@ -14,6 +15,11 @@ button holds it, so the link is good for that print and for whoever got
 the notification, and for nothing afterwards. Opening the link only
 shows a page (services open links themselves, for previews): the button
 on the page mutes, with a POST.
+
+Stop reminding: a notification that is repeated until dealt with, and
+Maintenance due's repeats. What it is about has a key of its own, as a
+print has; it is good until that is dealt with. The first notification is
+never held back, and neither is the next one about something else.
 
 Mute error codes: codes as a user meets them ("0002-0532-0000-0002" on a
 Snapmaker U1; "HMS_0300_0100_0001_0007", "0300-0100-0001-0007" or
@@ -44,6 +50,10 @@ MUTED_ROWS = ("macro",)
 # After the print: its own end is the last that isn't told
 END_ROWS = ("complete", "cancelled", "bed_cooled")
 
+# The buttons that open a page with one button of its own, and the page's
+# name beside mute_print's address (settings.Env.mute_url)
+PAGES = {"mute": "mute_print", "stop": "stop_reminding"}
+
 RX_KEY = re.compile(r"[0-9a-f]{32}")
 CODE_MAX = 40          # a code's length as typed
 CODES_MAX = 100        # how many
@@ -60,6 +70,12 @@ def muted_row(rid: str, group: str, webhook: bool = False) -> bool:
     if rid.startswith("custom_"):
         return True
     return group not in PASS_GROUPS
+
+
+def page_url(mute_url: str, kind: str) -> str:
+    """A button's page, from Mute this print's ("" without that)."""
+    return mute_url.rsplit("/", 1)[0] + "/" + PAGES[kind] \
+        if mute_url else ""
 
 
 # ---- error codes ---------------------------------------------------------
@@ -170,7 +186,7 @@ def save(path: str, state: Optional[Dict[str, Any]]) -> None:
         pass
 
 
-# ---- the page a Mute this print button opens ---------------------------
+# ---- the pages these buttons open --------------------------------------
 
 PAGE = (
     "<!doctype html><html lang=\"__LANG__\" dir=\"__DIR__\"><head>"
@@ -207,30 +223,32 @@ PAGE = (
 # what the server answers.
 SCRIPT = r"""<script>
 (function () {
-  var W = __WORDS__, key = __KEY__, muted = __MUTED__;
+  var W = __WORDS__, key = __KEY__, on = __ON__, what = __WHAT__;
   var btn = document.getElementById('go'), state = document.getElementById('state'),
       err = document.getElementById('err'), note = document.getElementById('note');
   function draw() {
-    state.textContent = muted ? W.muted : '';
-    state.hidden = !muted;
-    btn.textContent = muted ? W.unmute : W.mute;
-    btn.classList.toggle('off', muted);
-    note.textContent = muted ? W.faults : W.what;
+    state.textContent = on ? W.done : '';
+    state.hidden = !on;
+    btn.textContent = on ? W.undo : W.press;
+    btn.classList.toggle('off', on);
+    note.textContent = on ? W.still : W.what;
   }
   function over() {
     btn.remove(); state.hidden = false; state.textContent = W.over; note.textContent = '';
   }
   btn.onclick = function () {
     btn.disabled = true; err.textContent = '';
+    var ask = { key: key };
+    ask[what] = !on;
     fetch('mute_press', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ key: key, mute: !muted }) })
+                          body: JSON.stringify(ask) })
       .then(function (r) { return r.json().then(function (j) { return [r, j]; }); })
       .then(function (x) {
         var res = x[1] && (x[1].result || x[1]);
         btn.disabled = false;
         if (x[0].status === 410) return over();
-        if (!x[0].ok || !res || typeof res.muted !== 'boolean') throw new Error();
-        muted = res.muted; draw();
+        if (!x[0].ok || !res || typeof res.on !== 'boolean') throw new Error();
+        on = res.on; draw();
       }).catch(function () { btn.disabled = false; err.textContent = W.failed; });
   };
   draw();
@@ -256,31 +274,49 @@ def _js(value: Any) -> str:
         ">", "\\u003e").replace("&", "\\u0026")
 
 
-def page(printer: str, filename: str, key: str, muted: bool) -> str:
-    """The page for a print that is running: its one button."""
-    words = {"mute": i18n.t("srv.mute.page.mute"),
-             "unmute": i18n.t("srv.mute.page.unmute"),
-             "muted": i18n.t("srv.mute.page.muted"),
-             "what": i18n.t("srv.mute.page.what"),
-             "faults": i18n.t("srv.mute.page.faults"),
-             "over": i18n.t("srv.mute.page.over"),
-             "failed": i18n.t("srv.mute.page.failed")}
+def _words(kind: str) -> Dict[str, str]:
+    """A page's texts: press (its title and button), done (said once it is
+    pressed), undo (the button then), what (what pressing does), still
+    (what comes all the same, once pressed), over."""
+    failed = i18n.t("srv.mute.page.failed")
+    if kind == "stop":
+        return {"press": i18n.t("srv.stop.page.stop"),
+                "undo": i18n.t("srv.stop.page.undo"),
+                "done": i18n.t("srv.stop.page.done"),
+                "what": i18n.t("srv.stop.page.what"),
+                "still": i18n.t("srv.stop.page.still"),
+                "over": i18n.t("srv.stop.page.over"), "failed": failed}
+    return {"press": i18n.t("srv.mute.page.mute"),
+            "undo": i18n.t("srv.mute.page.unmute"),
+            "done": i18n.t("srv.mute.page.muted"),
+            "what": i18n.t("srv.mute.page.what"),
+            "still": i18n.t("srv.mute.page.faults"),
+            "over": i18n.t("srv.mute.page.over"), "failed": failed}
+
+
+def page(printer: str, about: str, key: str, on: bool,
+         kind: str = "mute") -> str:
+    """The page for what is still going on: its one button. about: the
+    print's file, or what the reminders are about; on: pressed already;
+    kind: which of PAGES."""
+    words = _words(kind)
     body = (f"<h1>{html_escape(printer)}</h1>"
-            f"<p class=\"file\">{html_escape(filename)}</p>"
+            f"<p class=\"file\">{html_escape(about)}</p>"
             "<p class=\"state\" id=\"state\" hidden></p>"
             "<button type=\"button\" class=\"btn\" id=\"go\"></button>"
             "<p class=\"note\" id=\"note\"></p>"
             "<p class=\"err\" id=\"err\" role=\"alert\"></p>")
     script = (SCRIPT.replace("__WORDS__", _js(words))
-              .replace("__KEY__", _js(key))
-              .replace("__MUTED__", "true" if muted else "false"))
-    return _doc(i18n.t("srv.mute.page.mute"), body, script)
+              .replace("__KEY__", _js(key)).replace("__WHAT__", _js(kind))
+              .replace("__ON__", "true" if on else "false"))
+    return _doc(words["press"], body, script)
 
 
-def page_over() -> str:
-    """The page for a link whose print has ended (or that never was
-    one): nothing to press, and nothing about the printer (whoever
-    opens it has no key)."""
-    return _doc(i18n.t("srv.mute.page.mute"),
+def page_over(kind: str = "mute") -> str:
+    """The page for a link whose print has ended, or whose reminders are
+    over (or that never was one): nothing to press, and nothing about the
+    printer (whoever opens it has no key)."""
+    words = _words(kind)
+    return _doc(words["press"],
                 "<h1>Pushraker</h1><p class=\"state\">"
-                f"{html_escape(i18n.t('srv.mute.page.over'))}</p>")
+                f"{html_escape(words['over'])}</p>")

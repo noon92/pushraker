@@ -5693,6 +5693,18 @@ window.Restore = {
         const title = b.kind === 'mmu' && !btMeta.mmu_ui ? '' : btTitle(b, slot), url = title ? btUrl(b, slot) : '';
         return url ? { title, url } : null;
     }
+    // Whether the notification open in the editor is sent again until it is
+    // dealt with (or done), as the page has it now
+    const nbRepeated = key => key === 'maintenance' ? Number((el('nt-maint-days') || {}).value || state.maintenance_repeat_days) > 0
+        : REMIND_KEYS.includes(key) && !!editing && Number(editing.remind) > 0;
+    // What the third stands for at its default (settings.auto_page), shown
+    // as while a print runs. others: the first two (never the same twice)
+    const nbAuto = (key, others) => {
+        const kind = nbRepeated(key) && key !== 'maintenance' ? 'stop'
+            : isCustom(key) || (state.meta.mute_rows || []).includes(key) ? 'mute' : '';
+        if (kind && btMeta.mute_url && !others.includes(kind)) return { kind };
+        return btHasSpoolman() ? { kind: 'spoolman' } : { kind: 'none' };
+    };
     // The three (settings.button_slots): what the template set, else the
     // choice here, else Buttons/links'; on a fault the fault button takes
     // the third's place unless the third was chosen
@@ -5701,10 +5713,11 @@ window.Restore = {
         (set || []).forEach((name, i) => {
             const low = String(name || '').toLowerCase();
             const c = nbCustoms(key).find(x => x.name.toLowerCase() === low);
-            const x = ['ui', 'camera', 'error', 'spoolman', 'mmu', 'none', 'mute'].includes(low) ? low : c ? 'custom:' + c.id : '';
+            const x = ['ui', 'camera', 'error', 'spoolman', 'mmu', 'none', 'mute', 'stop'].includes(low) ? low : c ? 'custom:' + c.id : '';
             if (x === 'none' || (x && nbItem(nbButton(x)))) own[i] = x;
         });
-        const out = own.map((x, i) => x ? nbItem(nbButton(x)) : nbItem(bt.slots[i], i));
+        // (Stop reminding: only on a notification that is repeated)
+        const out = own.map((x, i) => x === 'stop' && !nbRepeated(key) ? null : x ? nbItem(nbButton(x)) : nbItem(i === 2 && bt.slots[2].kind === 'auto' ? nbAuto(key, own.slice(0, 2).map((y, j) => y || bt.slots[j].kind)) : bt.slots[i], i));
         if (['error', 'warning', 'shutdown'].includes(key) && !own[2]) {
             const f = nbItem(bt.fault, 'fault');
             if (f && !out.some(x => x && x.url === f.url)) {
@@ -5728,7 +5741,7 @@ window.Restore = {
         const own = nbTokens(editing.buttons, editing.key);
         editing.buttons = own.join(',');
         el('nb-sel').innerHTML = own.map((cur, i) => {
-            const o = btChoices(cur, nbCustoms(editing.key));
+            const o = btChoices(cur, nbCustoms(editing.key), editing.key);
             return `<select class="nt-input" data-nb="${i}" aria-label="${TH('edit.js1.nb.button', { number: i + 1 })}">${[['', T('edit.js1.nb.default')], ...o.filter(x => x[0] !== 'none'), ...o.filter(x => x[0] === 'none')].map(([v, l]) =>
                 `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
         }).join('');
@@ -5913,7 +5926,7 @@ window.Restore = {
     el('pr-limit').onchange = () => { if (editing) { editing.limit = Number(el('pr-limit').value); touched.add('limit'); } };
     wireTips(el('pr-cardwrap'));
     wireTips(document.querySelector('.pr-limitwrap'));
-    el('pr-remind').onchange = () => { if (editing) { editing.remind = Number(el('pr-remind').value); touched.add('remind'); } };
+    el('pr-remind').onchange = () => { if (editing) { editing.remind = Number(el('pr-remind').value); touched.add('remind'); nbChips(); } };
     wireTips(el('pr-remindwrap'));
 
     function fillEditor() {
@@ -6282,7 +6295,7 @@ window.Restore = {
             return { from: word.from, options, validFor: /^\w*$/ };
         }
         if (setVal) {
-            options = (SET_VALUES[setVal[1]] || ['ui', 'camera', 'error', 'spoolman', 'mmu', 'mute', 'none', ...bt.custom.map(c => c.name).filter(Boolean)]).map((x, i) => ({ label: x, type: 'constant', boost: -i }));
+            options = (SET_VALUES[setVal[1]] || ['ui', 'camera', 'error', 'spoolman', 'mmu', 'mute', 'stop', 'none', ...bt.custom.map(c => c.name).filter(Boolean)]).map((x, i) => ({ label: x, type: 'constant', boost: -i }));
             return { from: word.from, options, validFor: /^\w*$/ };
         }
         if (/\|\s?$/.test(before)) options = FILTERS.map(f => ({ label: f, type: 'function' }));
@@ -7014,7 +7027,8 @@ window.Restore = {
     const btCustom = id => bt.custom.find(c => c.id === id);
     // What a button can open on this printer: [value, name] (cur: chosen
     // now, listed even when the printer no longer has it)
-    function btChoices(cur, own) {
+    // key: the notification whose button it is (none: the Buttons/links tab)
+    function btChoices(cur, own, key) {
         const app = (btMeta.app_urls || []).find(a => a.default);
         const o = [['none', T('btn.js2.choice.none')], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', btCamChoice()]];
         if (btMeta.error_page || cur === 'error') o.push(['error', T('btn.js2.choice.error')]);
@@ -7022,6 +7036,8 @@ window.Restore = {
         if (btMeta.mmu_ui || cur === 'mmu') o.push(['mmu', btMmuName()]);
         // Mute this print: a page of Pushraker's own (where its address is known)
         if (btMeta.mute_url || cur === 'mute') o.push(['mute', T('btn.js2.name.mute')]);
+        // Stop reminding: only the notifications that can be repeated
+        if ((btMeta.mute_url && (key === 'maintenance' || REMIND_KEYS.includes(key))) || cur === 'stop') o.push(['stop', T('btn.js2.choice.stop')]);
         // The user's own buttons (Button/link URLs), once named
         own.forEach(c => { if (c.name || cur === 'custom:' + c.id) o.push(['custom:' + c.id, c.name || T('btn.js2.choice.custom')]); });
         return o;
@@ -7035,18 +7051,19 @@ window.Restore = {
         if (slot === 2 || cur === 'auto') o.push(['auto', T('btn.js2.choice.auto')]);
         return o.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
     }
-    // Automatic: the third button's, Spoolman where the printer has it
+    // Automatic: the third button's, shown as while a print runs (Mute this
+    // print; else Spoolman where the printer has it)
     // (saved in another place from before: what it stood for there)
     function btAutoName(slot) {
         if (slot === 0) return btUiName();
         if (slot === 1) return btCamName();
         if (slot === 'fault') return btMeta.error_page ? T('btn.js2.name.error.auto') : '';
-        return btHasSpoolman() ? 'Spoolman' : '';
+        return btMeta.mute_url ? T('btn.js2.name.mute') : btHasSpoolman() ? 'Spoolman' : '';
     }
     function btTitle(b, slot) {
         if (b.kind === 'auto') return btAutoName(slot);
         if (b.kind === 'custom') return (btCustom(b.id) || {}).name || T('btn.js2.name.custom');
-        return { none: '', ui: btUiName(), camera: btCamName(), error: btMeta.error_page ? T('btn.js2.name.error') : '', spoolman: 'Spoolman', mmu: btMmuName(), mute: btMeta.mute_url ? T('btn.js2.name.mute') : '' }[b.kind] || '';
+        return { none: '', ui: btUiName(), camera: btCamName(), error: btMeta.error_page ? T('btn.js2.name.error') : '', spoolman: 'Spoolman', mmu: btMmuName(), mute: btMeta.mute_url ? T('btn.js2.name.mute') : '', stop: btMeta.mute_url ? T('btn.js2.name.stop') : '' }[b.kind] || '';
     }
     // What each kind of button opens, as the page has it now (Button/link
     // URLs, saved or not); "" nothing
@@ -7061,10 +7078,12 @@ window.Restore = {
         if (kind === 'spoolman') return btHasSpoolman() ? bu.spoolman : '';
         if (kind === 'error') return btMeta.error_index_url || '';
         if (kind === 'mute') return (btMeta.mute && btMeta.mute.link) || btMeta.mute_url || '';
+        // (mute.PAGES, beside it)
+        if (kind === 'stop') return (btMeta.mute_url || '').replace(/\/mute_print$/, '/stop_reminding');
         return '';
     }
     function btUrl(b, slot) {
-        const kind = b.kind === 'auto' ? (BT_AUTO[slot] || 'spoolman') : b.kind;
+        const kind = b.kind === 'auto' ? (BT_AUTO[slot] || (slot === 2 && btMeta.mute_url ? 'mute' : 'spoolman')) : b.kind;
         const url = kind === 'custom' ? ((btCustom(b.id) || {}).url || '') : buUrlOf(kind);
         return buLink(url);
     }

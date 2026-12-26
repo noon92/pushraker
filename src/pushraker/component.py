@@ -419,11 +419,15 @@ FAULT_ROWS = ("error", "warning", "shutdown")
 # the Error page button (_links, _at_priority)
 ERROR_PAGE: "contextvars.ContextVar[Optional[Tuple[str, str]]]" = \
     contextvars.ContextVar("pushraker_error_page", default=None)
-# While a notification is sent: (its row, the (kind, title, url) of its
-# The Mute this print button's page and, with the running print's key,
-# the address a notification sent now carries in place of it
-MUTE_PAGE: "contextvars.ContextVar[Optional[Tuple[str, str]]]" = \
+# The pages of Pushraker's own that a notification's buttons open (Mute
+# this print, Stop reminding: mute.PAGES), by their kind:
+# the page and, with the key of what it is about, the address a
+# notification sent now carries in place of it. One that would only say
+# that it is over isn't in it, and gets no button (_no_page)
+Pages = Dict[str, Tuple[str, str]]
+MUTE_PAGE: "contextvars.ContextVar[Optional[Pages]]" = \
     contextvars.ContextVar("pushraker_mute_page", default=None)
+# While a notification is sent: (its row, the (kind, title, url) of its
 # buttons) where its template set one ({% set button3 = "mmu" %})
 NOTE_BUTTONS: "contextvars.ContextVar[Optional[Tuple[str, List[Any]]]]" = \
     contextvars.ContextVar("pushraker_note_buttons", default=None)
@@ -569,6 +573,9 @@ HOOK_ENDPOINT = "/server/pushraker/hook"
 # Mute this print: the page its button opens, and what the page's own
 # button posts to (beside it, so the page asks for "mute_press")
 MUTE_PAGE_ENDPOINT = "/server/pushraker/mute_print"
+# ...and that of Stop reminding, with the same button
+MUTE_PAGE_ENDPOINTS = {k: f"/server/pushraker/{p}"
+                       for k, p in mutemod.PAGES.items()}
 MUTE_PRESS_ENDPOINT = "/server/pushraker/mute_press"
 # A picture another program sends with a notification (base64): at most this
 # big, decoded
@@ -2133,13 +2140,17 @@ class PushNotifications:
             except Exception as e:
                 logging.info("[pushraker] short page address %s: %s",
                              PAGE_SHORT, i18n.in_english(e))
-            # Mute this print, from a notification's button: its page,
-            # and the page's one button. The print's key in the link is
+            # Mute this print, Stop reminding, from a
+            # notification's button: its page, and the page's one button.
+            # The print's (or the reminder's) key in the link is
             # the only lock, as an incoming webhook's is (the link is
             # opened on a phone that isn't signed in)
             try:
-                compat.register_page(self.server, MUTE_PAGE_ENDPOINT,
-                                     self._own_errors(self._ep_mute_page))
+                for kind, page in MUTE_PAGE_ENDPOINTS.items():
+                    compat.register_page(
+                        self.server, page, self._own_errors(
+                            functools.partial(self._ep_mute_page,
+                                              kind=kind)))
                 compat.register_open(self.server, MUTE_PRESS_ENDPOINT,
                                      self._own_errors(self._ep_mute_press))
             except Exception as e:
@@ -6993,6 +7004,7 @@ class PushNotifications:
         if what is not None and what.at is not None:
             at = what.at
         ev.pop("_ids", None)            # (Maintenance due's own)
+        ev.pop("_stop", None)           # (Stop reminding's key)
         ev.pop("_got", None)
         ev.pop("_held", None)
         ev.pop("_nobody", None)
@@ -10148,6 +10160,8 @@ class PushNotifications:
                 return False
         # event.time: this moment, even when the sending waits
         event = dict(event or {}, _at=time.time())
+        if key in cfgmod.REMIND_KEYS:
+            event["_stop"] = self._remind_key(key)
         await self._parity(key, title, body, event)
         image, dests = row
         if skip is not None:
@@ -10325,26 +10339,27 @@ class PushNotifications:
     def _with_sets(self, rid: str, key: str, sets: Dict[str, str],
                    event: Dict[str, Any], dests: List[Destination]
                    ) -> Tuple[str, Optional[Tuple[str, str]],
-                              Optional[Tuple[str, str]],
+                              Pages,
                               Optional[List[Tuple[str, str, str]]],
                               List[Destination]]:
         """What its template set and the print it is about make of a
         notification's destinations: (topic, the fault's own page, the
-        Mute this print link, the buttons, the destinations with them)."""
+        links of its buttons' own pages, the buttons, the destinations with
+        them)."""
         topic = sets.get("topic") or self._template(key).get("topic") \
             or ""
         swap = self._error_swap(rid, event)
         ERROR_PAGE.set(swap)
-        # (the Mute this print button: this print's own link)
-        mute = self._mute_swap()
+        # (the Mute this print button and such: this print's own link)
+        mute = self._own_pages(event)
         MUTE_PAGE.set(mute)
-        btns = self._set_buttons(rid, sets)
+        live = self._live_pages(mute, event)
+        btns = self._set_buttons(rid, sets, live)
         if rid == "maintenance":
             btns = self._maint_button(event, sets, btns)
         elif rid in obicomod.ROWS:
             btns = self._obico_button(rid, event, sets, btns)
-        if mute is None:
-            btns = self._no_mute(rid, btns)
+        btns = self._no_page(rid, btns, mute, live)
         if sets.get("priority") or topic or swap or mute or \
                 btns is not None:
             dests = self._at_priority(rid, dests, sets.get("priority"),
@@ -10655,6 +10670,7 @@ class PushNotifications:
             return
         now = time.monotonic()
         since, n, was = now, 0, self._remind
+        stop, stopped = mutemod.new_key(), False
         ago = event.get("ended_ago")
         if isinstance(ago, (int, float)):
             since -= float(ago)
@@ -10666,12 +10682,24 @@ class PushNotifications:
             if was["about"] == about == "pause" and \
                     was["print"] == self._print_id():
                 since, n = was["since"], was["n"]   # told of twice
+            if was["print"] == self._print_id() and not was["stopped"]:
+                # (an error, then the pause it causes: the first one's
+                # Stop reminding still stops them)
+                stop = was["stop"]
+            elif was["about"] == about == "pause" and \
+                    was["print"] == self._print_id() and \
+                    was["key"] == key and (key == "paused"
+                                           or was["body"] == built(body)):
+                # (stopped, and told of the same again. Another fault in
+                # that pause is news, and is repeated)
+                stop, stopped = was["stop"], True
         self._remind_go({
             "key": key, "about": about, "since": since, "last": now, "n": n,
             "title": title, "body": built(body), "filename": filename,
             "event": event, "every": self._remind_every(key),
             "file": str(self._status["print_stats"].get("filename") or ""),
-            "print": self._print_id(), "place": None, "seen": now})
+            "print": self._print_id(), "place": None, "seen": now,
+            "stop": stop, "stopped": stopped})
 
     def _remind_go(self, c: Dict[str, Any]) -> None:
         c.setdefault("due", c["last"] + c["every"])
@@ -10750,7 +10778,8 @@ class PushNotifications:
             now = time.monotonic()
             on = self._remind_on(c, self._status, False)
             if on is False or on and (c["place"] is None or
-                                      c["every"] and now >= c["due"]):
+                                      c["every"] and not c["stopped"]
+                                      and now >= c["due"]):
                 # (asked, before anything is sent or given up)
                 on = self._remind_on(c, await self._query({
                     "print_stats": ["state", "filename", "info"],
@@ -10770,7 +10799,9 @@ class PushNotifications:
                     c["last"] + every, now + REMIND_RESTART)
                 c["every"] = every
                 self._remind_keep()
-            if not every or now < c["due"]:
+            if not every or c["stopped"] or now < c["due"]:
+                # (stopped: only followed until it is over, so that being
+                # told of the same pause twice doesn't begin them again)
                 continue
             held = self._dnd_holds(c["key"])
             if self._muted(c["key"], c["event"]) or held and (
@@ -10825,7 +10856,7 @@ class PushNotifications:
         waits as it did (asked, as _remind_run does before it gives
         up)."""
         if c is self._remind:
-            return n == c["n"]
+            return n == c["n"] and not c["stopped"]
         if not c.get("ended") or n != c["n"] or self._remind is not None:
             return False
         on = self._remind_on(c, self._status, False)
@@ -10834,6 +10865,44 @@ class PushNotifications:
                 "print_stats": ["state", "filename", "info"],
                 "virtual_sdcard": ["file_position"]}), False)
         return on is not False
+
+    def _remind_key(self, key: str) -> str:
+        """The key of a notification's Stop reminding button; "" while it
+        isn't repeated (or this is the last one)."""
+        c = self._remind
+        return c["stop"] if c is not None and c["key"] == key and \
+            c["n"] < REMIND_MOST and self._remind_every(key) else ""
+
+    def _stop_for(self, key: Any) -> Optional[Tuple[
+            str, bool, Callable[[bool], None]]]:
+        """What a Stop reminding link's key is about, while that still
+        waits: (what it is, whether its repeats are stopped, what stops
+        them or lets them go on). None: it is over, or never was."""
+        key = str(key or "")
+        if not mutemod.RX_KEY.fullmatch(key):
+            return None
+        c = self._remind
+        if c is not None and self._remind_every(c["key"]) and \
+                hmac.compare_digest(str(c["stop"]).encode(), key.encode()):
+            def press(on: bool) -> None:
+                c["stopped"] = on
+                c["due"] = time.monotonic() + c["every"]
+                self._remind_keep()
+            return " · ".join(x for x in (
+                cfgmod.row_label(c["key"]), shown(c["file"]))
+                if x), c["stopped"], press
+        if not int((self.settings or {}).get("maintenance_repeat_days")
+                   or 0) or "maintenance" not in self.rows:
+            return None
+        due = self._maint.stop_for(key, self._maint_items())
+        if not due:
+            return None
+
+        def press_due(on: bool) -> None:
+            self._maint.stop(due, on)
+            self._maint_save()
+        return ", ".join(i["name"] for i in due), \
+            self._maint.stopped(due), press_due
 
     def _remind_unwanted(self, key: str) -> None:
         """Its template didn't want it sent: nothing to repeat."""
@@ -10872,6 +10941,9 @@ class PushNotifications:
             c = {k: kept[k] for k in (
                 "key", "about", "n", "title", "body", "filename", "event",
                 "every", "file", "print", "place")}
+            # (none kept by a version from before Stop reminding)
+            c.update(stop=str(kept.get("stop") or mutemod.new_key()),
+                     stopped=kept.get("stopped") is True)
             c.update(since=min(now, float(kept["since"]) - wall),
                      last=min(now, float(kept["last"]) - wall), seen=now)
             c["due"] = max(c["last"] + float(c["every"]),
@@ -10922,8 +10994,8 @@ class PushNotifications:
             page = ""
         return (index, page) if page and page != index else None
 
-    def _set_buttons(self, rid: str, sets: Dict[str, str]
-                     ) -> Optional[List[Tuple[str, str, str]]]:
+    def _set_buttons(self, rid: str, sets: Dict[str, str],
+                     live: Set[str]) -> Optional[List[Tuple[str, str, str]]]:
         """The (kind, title, url) of a notification's buttons where its
         template set one, over the editor's choice (None: it set none);
         kept for the links in the text (_links)."""
@@ -10932,7 +11004,7 @@ class PushNotifications:
         items = None
         if picks:
             items = [x for x in cfgmod.button_slots(
-                self.settings or {}, rid, self.env, picks) if x]
+                self.settings or {}, rid, self.env, picks, live) if x]
         NOTE_BUTTONS.set(None if items is None else (rid, items))
         return items
 
@@ -10941,7 +11013,7 @@ class PushNotifications:
                      topic: str = "",
                      swap: Optional[Tuple[str, str]] = None,
                      buttons: Optional[List[Tuple[str, str, str]]] = None,
-                     mute: Optional[Tuple[str, str]] = None
+                     mute: Optional[Pages] = None
                      ) -> List[Destination]:
         """The push destinations of a row at the priority and topic a
         template or the editor set, with the buttons a template set
@@ -10961,9 +11033,9 @@ class PushNotifications:
         if buttons is not None:
             urls = [cfgmod.with_buttons(u, buttons) for u in urls]
         # A fault's own page in place of the error list, and the Mute
-        # this print page with the running print's key (the button's
-        # address as written, and percent-encoded in a query)
-        for old, new in (x for x in (swap, mute) if x):
+        # this print page (and such) with the running print's key (the
+        # button's address as written, and percent-encoded in a query)
+        for old, new in (x for x in (swap, *(mute or {}).values()) if x):
             urls = [cfgmod.swap_address(u, old, new) for u in urls]
         if topic:
             moved = [cfgmod.with_topic(u, topic) for u in urls]
@@ -11102,19 +11174,20 @@ class PushNotifications:
     def _as_sent(self, rid: str, prio: Optional[str], topic: str,
                  swap: Optional[Tuple[str, str]],
                  buttons: Optional[List[Tuple[str, str, str]]],
-                 mute: Optional[Tuple[str, str]],
+                 mute: Pages,
                  event: Dict[str, Any], dest: Destination) -> Destination:
         """One of the row's destinations as they are now (_dest_now), with
-        what its template set, its own Mute this print link and its Do not
-        disturb, as when the notification was put together."""
+        what its template set, its own Mute this print link (and such) and
+        its Do not disturb, as when the notification was put together."""
         own = (self.rows.get(rid) or ("", []))[1]
         at = next((i for i, d in enumerate(own) if d is dest), None)
         if at is None:
             return dest
         base = getattr(self.env, "mute_url", "") if self.env else ""
-        if mute is not None:
-            # (this print's key, at the page's address as it is now)
-            mute = (base, base + mute[1][len(mute[0]):]) if base else None
+        # (this print's key, at the page's address as it is now)
+        mute = {k: (now, now + new[len(old):]) for k, (old, new)
+                in mute.items() for now in [mutemod.page_url(base, k)]
+                if now}
         moved = own
         if prio or topic or swap or mute or buttons is not None:
             moved = self._at_priority(rid, own, prio, topic, swap, buttons,
@@ -11361,9 +11434,8 @@ class PushNotifications:
         swap = ERROR_PAGE.get()
         if swap and rid in FAULT_ROWS:
             out = [(t, swap[1] if u == swap[0] else u) for t, u in out]
-        mute = MUTE_PAGE.get()
-        if mute:
-            out = [(t, mute[1] if u == mute[0] else u) for t, u in out]
+        own_pages = dict((MUTE_PAGE.get() or {}).values())
+        out = [(t, own_pages.get(u, u)) for t, u in out]
         if rid == "updates" and changes:
             # What each update changes (on GitHub), as Mainsail links it
             out.extend((i18n.t("srv.cmp.updates.changes", name=u["name"]),
@@ -12225,14 +12297,14 @@ class PushNotifications:
             sign, text, _colour = discord.CARD_STATES["paused"] \
                 if discord is not None else ("⏸️", "srv.cmp.card.paused", 0)
             body = self._lines(f"{sign} {i18n.t(text)}", body)
-        btns = self._set_buttons(LIVE_ROW, sets)
         topic = sets.get("topic") or \
             self._template("progress").get("topic") or ""
         rec["topic"] = topic if str(topic).isdecimal() else ""
-        mute = self._mute_swap()
+        mute = self._own_pages(event)
         MUTE_PAGE.set(mute)
-        if mute is None:
-            btns = self._no_mute(LIVE_ROW, btns)
+        live = self._live_pages(mute, event)
+        btns = self._no_page(LIVE_ROW, self._set_buttons(
+            LIVE_ROW, sets, live), mute, live)
         if sets.get("priority") or topic or mute or btns is not None:
             dests = self._at_priority(LIVE_ROW, dests, sets.get("priority"),
                                       topic, None, btns, mute)
@@ -18072,6 +18144,10 @@ class PushNotifications:
                 "waiting": max(t["waiting"] for t in tasks),
                 "last": not every or bool(most) and all(
                     t["repeats"] >= most for t in tasks)}
+        if every and not (event.get("repeat") or {}).get("last"):
+            # (told again until it is done: the Stop reminding button)
+            event["_stop"] = self._maint.stop_key(due)
+            self._maint_save()
         held: List[str] = []
         got = await self._send(
             "maintenance", self._title("maintenance"),
@@ -18382,18 +18458,47 @@ class PushNotifications:
             return None
         return (base, f"{base}?k={m['key']}")
 
-    def _no_mute(self, rid: str,
-                 btns: Optional[List[Tuple[str, str, str]]]
-                 ) -> Optional[List[Tuple[str, str, str]]]:
+    def _own_pages(self, event: Optional[Dict[str, Any]]) -> Pages:
+        """The pages of Pushraker's own that a notification sent now can
+        open (MUTE_PAGE): the running print's, and Stop reminding's when
+        the notification is one that is repeated (event._stop)."""
+        out: Pages = {}
+        mute = self._mute_swap()
+        if mute is not None:
+            out["mute"] = mute
+        stop = mutemod.page_url(getattr(self.env, "mute_url", "")
+                                if self.env else "", "stop")
+        key = (event or {}).get("_stop")
+        if stop and key:
+            out["stop"] = (stop, f"{stop}?k={key}")
+        return out
+
+    @staticmethod
+    def _live_pages(pages: Pages,
+                    event: Optional[Dict[str, Any]]) -> Set[str]:
+        """Which of these pages the third button can stand for by itself.
+        (An incoming webhook's notification isn't the print's: muting the
+        print doesn't stop it.)"""
+        return {k for k in pages
+                if k != "mute" or not (event or {}).get("webhook")}
+
+    def _no_page(self, rid: str,
+                 btns: Optional[List[Tuple[str, str, str]]], pages: Pages,
+                 live: Set[str]) -> Optional[List[Tuple[str, str, str]]]:
         """A notification's buttons (btns: the ones its template set, None:
-        none set) while nothing prints: without Mute this print, whose page
-        would only say that the print has ended."""
+        none set) without those whose page would only say that it is over:
+        Mute this print while nothing prints, Stop reminding on a
+        notification that isn't repeated. live: _live_pages, for what the
+        third stands for at its default (settings.auto_page)."""
         if self.env is None or not getattr(self.env, "mute_url", ""):
             return btns
-        items = cfgmod.button_items(self.settings or {}, rid, self.env) \
+        was = cfgmod.button_items(self.settings or {}, rid, self.env)
+        items = [x for x in cfgmod.button_slots(
+            self.settings or {}, rid, self.env, None, live) if x] \
             if btns is None else btns
-        left = [x for x in items if x[0] != "mute"]
-        if len(left) == len(items):
+        left = [x for x in items
+                if x[0] not in mutemod.PAGES or x[0] in pages]
+        if left == (was if btns is None else btns):
             return btns
         NOTE_BUTTONS.set((rid, left))
         return left
@@ -18473,31 +18578,51 @@ class PushNotifications:
         a phone shortcut's."""
         if web_request.get_action() == "POST":
             want = (web_request.get_args() or {}).get("mute", True)
-            on = str(want).strip().lower() not in ("false", "0", "no", "off")
-            if not self._mute_set(on):
+            if not self._mute_set(self._yes(want)):
                 raise self.server.error(i18n.t("srv.mute.none"), 409)
         return self._mute_view()
 
-    async def _ep_mute_page(self, web_request: Any) -> str:
-        """GET /server/pushraker/mute_print?k=<the print's key>: the page
-        a notification's Mute this print button opens. Opening it changes
-        nothing (services fetch a link by themselves, for a preview)."""
-        m = self._mute_for((web_request.get_args() or {}).get("k"))
+    @staticmethod
+    def _yes(v: Any) -> bool:
+        return str(v).strip().lower() not in ("false", "0", "no", "off")
+
+    async def _ep_mute_page(self, web_request: Any,
+                            kind: str = "mute") -> str:
+        """GET /server/pushraker/mute_print?k=<the print's key> (or
+        stop_reminding with the reminder's): the page a
+        notification's button opens. Opening it changes nothing (services
+        fetch a link by themselves, for a preview)."""
+        key = (web_request.get_args() or {}).get("k")
+        if kind == "stop":
+            what = self._stop_for(key)
+            return mutemod.page_over(kind) if what is None else \
+                mutemod.page(self.name, what[0], str(key), what[1], kind)
+        m = self._mute_for(key)
         if m is None:
-            return mutemod.page_over()
+            return mutemod.page_over(kind)
         return mutemod.page(self.name, shown(str(m.get("file") or "")),
                             str(m["key"]), bool(m.get("muted")))
 
     async def _ep_mute_press(self, web_request: Any) -> Dict[str, Any]:
-        """POST /server/pushraker/mute_press {key, mute}: the page's
-        button. 410 when the key isn't the running print's."""
+        """POST /server/pushraker/mute_press {key, mute} (or stop, in
+        place of mute): the page's button. 410 when the key isn't
+        the running print's (the reminder's: it was dealt with)."""
         args = web_request.get_args() or {}
+        if "stop" in args:
+            what = self._stop_for(args.get("key"))
+            if what is None:
+                raise self.server.error(i18n.t("srv.stop.page.over"), 410)
+            on = self._yes(args["stop"])
+            what[2](on)
+            logging.info("[pushraker] %s: reminders %s (%s)", self.name,
+                         "stopped" if on else "go on", what[0])
+            return {"on": on}
         m = self._mute_for(args.get("key"))
         if m is None:
             raise self.server.error(i18n.t("srv.mute.page.over"), 410)
         self._mute_set(args.get("mute") is not False
                        and str(args.get("mute")).lower() != "false")
-        return {"muted": bool(m.get("muted"))}
+        return {"muted": bool(m.get("muted")), "on": bool(m.get("muted"))}
 
     def _mute_for(self, key: Any) -> Optional[Dict[str, Any]]:
         """The running print's mute when `key` is its key (compared in
@@ -21953,6 +22078,8 @@ class PushNotifications:
             quiet: Dict[int, str] = {}
             # (when it happened: one moment for every destination)
             when = dict(event or {}, _at=time.time())
+            if rid in cfgmod.REMIND_KEYS:
+                when["_stop"] = self._remind_key(rid)
             for d in dests:
                 prio: Optional[str] = None
                 d_topic = ""
@@ -22024,11 +22151,11 @@ class PushNotifications:
                 # The priority and topic a template set, for this
                 # destination
                 topic = d_topic or self._template(rid).get("topic") or ""
-                btns = self._set_buttons(rid, picked_by)
-                mute = self._mute_swap()
+                mute = self._own_pages(when)
                 MUTE_PAGE.set(mute)
-                if mute is None:
-                    btns = self._no_mute(rid, btns)
+                live = self._live_pages(mute, when)
+                btns = self._no_page(rid, self._set_buttons(
+                    rid, picked_by, live), mute, live)
                 # (asked of the whole row: the addresses are kept one a
                 # push destination, in their order)
                 moved = self._at_priority(rid, dests, prio, topic, None,

@@ -284,6 +284,81 @@ async def test_mute_print():
     forget()
 
 
+def test_stop_button():
+    print("Stop reminding, as a button")
+    s = st.defaults()
+    env = st.Env(mute_url="http://host:7130/p/u1/server/pushraker/mute_print")
+    s["templates"] = {"paused": {"buttons": "ui,mute,stop"}}
+    items = {k: (t, u) for k, t, u in st.button_items(s, "paused", env)}
+    base = "http://host:7130/p/u1/server/pushraker/"
+    check("it opens its own page", items.get("stop") == (
+        "Stop reminding", base + "stop_reminding"), items)
+    slots = {"slots": [{"kind": "stop"}, {"kind": "camera"},
+                       {"kind": "none"}], "fault": {"kind": "none"},
+             "custom": []}
+    try:
+        st.validate({"buttons": slots}, st.defaults(), env)
+        check("not for every notification (Buttons/links)", False)
+    except st.ConfigError:
+        check("not for every notification (Buttons/links)", True)
+    s["webhook_url"] = "http://ha/hook"
+    check("not a webhook's field", "stop_reminding" not in
+          st.webhook_url(s, "paused", env))
+    over = mm.page_over("stop")
+    check("reminders that are over: nothing to press",
+          'id="go"' not in over and "reminders are over" in over)
+
+
+def test_third():
+    print("The third button, unless chosen")
+    s = st.defaults()
+    env = st.Env(mute_url="http://host:7130/p/u1/server/pushraker/mute_print",
+                 spoolman_url="http://sp:7912")
+    env.error_index_url = "http://maker/errors"
+
+    def third(rid, live=("mute",), s=s, env=env):
+        x = st.button_slots(s, rid, env, None, live)[2]
+        return x and x[0]
+    during = ("started", "paused", "resumed", "upcoming_pause",
+              "layer_started", "first_layer", "progress", "progress_50",
+              "status_report", "preprint_done", "filament_low",
+              "filament_short", "spool_switch", "chamber_waiting",
+              "macro_default", "custom_mine")
+    check("while a print runs: Mute this print", all(
+        third(r) == "mute" for r in during),
+        [r for r in during if third(r) != "mute"])
+    apart = ("complete", "cancelled", "bed_cooled", "maintenance", "updates",
+             "dryer_done", "driver_hot", "chamber_fault", "mmu_humid",
+             "printer_on", "filament_change")
+    check("its end, faults, and what isn't the print's: Spoolman", all(
+        third(r) == "spoolman" for r in apart),
+        [r for r in apart if third(r) != "spoolman"])
+    check("nothing prints: Spoolman", all(
+        third(r, ()) == "spoolman" for r in during))
+    check("an error: the maker's page", third("error") == "error")
+    check("Pushraker's address isn't known: Spoolman",
+          third("started", env=st.Env(spoolman_url="http://sp:7912"))
+          == "spoolman")
+    rem = dict(s, templates={"paused": {"remind": 10}})
+    check("repeated: Stop reminding; its last time: Mute this print",
+          third("paused", ("mute", "stop"), rem) == "stop"
+          and third("paused", ("mute",), rem) == "mute"
+          and third("paused", ("mute", "stop")) == "mute")
+    own = dict(s, templates={"started": {"buttons": ",,spoolman"},
+                             "paused": {"buttons": "mute,,"}})
+    check("chosen: that one", third("started", s=own) == "spoolman")
+    check("...on another button already: not twice",
+          third("paused", s=own) == "spoolman")
+    tab = dict(s, buttons=dict(s.get("buttons") or st.DEFAULT_BUTTONS,
+                               slots=[{"kind": "ui"}, {"kind": "camera"},
+                                      {"kind": "spoolman"}]))
+    check("...on the Buttons/links tab too", third("started", s=tab)
+          == "spoolman")
+    s["webhook_url"] = "http://ha/hook"
+    check("a webhook keeps its spoolman field", ":spoolman=" in
+          st.webhook_url(s, "started", env))
+
+
 async def test_power_loss():
     print("Mute this print over a power loss, and an answer that is lost")
     for muted in (True, False):
@@ -472,7 +547,8 @@ async def test_endpoints():
     press = eps[pn.MUTE_PRESS_ENDPOINT]
     check("nothing printing: said so, and refused",
           (await get(Request("GET", {}))) == {
-              "printing": False, "muted": False, "file": "", "link": ""}
+              "printing": False, "muted": False,
+              "file": "", "link": ""}
           and (await refused(get(Request("POST", {"mute": True}))))
           .startswith("409"))
     tp.STATE["print_stats"] = tp.ps("printing")
@@ -483,7 +559,8 @@ async def test_endpoints():
     c.env.mute_url = c._mute_url()
     view = await get(Request("GET", {}))
     check("printing: the print's own link",
-          view == {"printing": True, "muted": False, "file": "Benchy",
+          view == {"printing": True, "muted": False,
+                   "file": "Benchy",
                    "link": "http://u1.home/server/pushraker/mute_print?k="
                    + key}, view)
     html = await page(Request("GET", {"k": key}))
@@ -499,10 +576,10 @@ async def test_endpoints():
                                                 "mute": True}))))
           .startswith("410") and not c._mute["muted"])
     r = await press(Request("POST", {"key": key, "mute": True}))
-    check("the page's button mutes", r == {"muted": True}
+    check("the page's button mutes", r == {"muted": True, "on": True}
           and c._mute["muted"])
     r = await press(Request("POST", {"key": key, "mute": False}))
-    check("...and unmutes at the same place", r == {"muted": False}
+    check("...and unmutes at the same place", r == {"muted": False, "on": False}
           and not c._mute["muted"])
     r = await get(Request("POST", {"mute": True}))
     check("another program mutes without the key, behind the login",

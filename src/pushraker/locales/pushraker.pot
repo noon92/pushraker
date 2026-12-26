@@ -4968,9 +4968,9 @@ msgctxt "edit.js1.set.button_hint"
 msgid "what it opens"
 msgstr ""
 
-#. Notification editor, the list of objects: the ? tooltip beside "button1". ui, camera, error, spoolman, mmu, mute and none are typed as they are: don't translate them. {number}: 1, 2 or 3.
+#. Notification editor, the list of objects: the ? tooltip beside "button1". ui, camera, error, spoolman, mmu, mute, stop and none are typed as they are: don't translate them. {number}: 1, 2 or 3.
 msgctxt "edit.js1.set.button"
-msgid "What button {number} opens: ui, camera, error, spoolman, mmu, mute, none, or a custom button's name."
+msgid "What button {number} opens: ui, camera, error, spoolman, mmu, mute, stop, none, or a custom button's name."
 msgstr ""
 
 #. Notification editor, the list of objects: small text beside "timezone". ETA: when the print will be done.
@@ -5605,7 +5605,7 @@ msgstr ""
 
 #. The ? beside Button 3: what Automatic, a choice in its list, does.
 msgctxt "btn.js2.auto.tip"
-msgid "Automatic: changes by notification."
+msgid "Automatic: Mute this print while a print runs, Stop reminding on a notification that is repeated, the maker's error page on an error. Otherwise Spoolman, if you use it."
 msgstr ""
 
 #. For screen readers: the ? button beside Button 3.
@@ -17265,6 +17265,11 @@ msgctxt "srv.set.title.mute"
 msgid "Mute this print"
 msgstr ""
 
+#. A button of a notification that is repeated until somebody deals with it: opens a page of Pushraker's own with one button that stops the repeats.
+msgctxt "srv.set.title.stop"
+msgid "Stop reminding"
+msgstr ""
+
 #. Shown when settings can't be saved (settings pages): a printer's General tab, the box "Mute error codes". {code}: what was typed that isn't an error code. {example}: an error code of this printer.
 msgctxt "srv.set.mute_codes.bad"
 msgid "“{code}” isn't an error code. Example: {example}"
@@ -17313,6 +17318,36 @@ msgstr ""
 #. The page a notification's "Mute this print" button opens: the button was pressed and Pushraker didn't answer.
 msgctxt "srv.mute.page.failed"
 msgid "Couldn't reach Pushraker. Try again."
+msgstr ""
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): its title and its one button.
+msgctxt "srv.stop.page.stop"
+msgid "Stop reminding"
+msgstr ""
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): its button once it was pressed: the notification is repeated again.
+msgctxt "srv.stop.page.undo"
+msgid "Remind me again"
+msgstr ""
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): said once it was pressed.
+msgctxt "srv.stop.page.done"
+msgid "Reminders stopped."
+msgstr ""
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): under the button, what pressing it does.
+msgctxt "srv.stop.page.what"
+msgid "This notification isn't repeated any more. Others still arrive."
+msgstr ""
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): under the button, once it was pressed.
+msgctxt "srv.stop.page.still"
+msgid "Other notifications still arrive."
+msgstr ""
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): said when what it reminded of was dealt with, or it was repeated for the last time.
+msgctxt "srv.stop.page.over"
+msgid "These reminders are over."
 msgstr ""
 
 #. A printer's General tab: label of a box to type error codes in. Faults with these codes send no notification.
@@ -17368,6 +17403,16 @@ msgstr ""
 #. Buttons/links and the notification editor: the name of a notification's button that opens Pushraker's page for muting the print that is running.
 msgctxt "btn.js2.name.mute"
 msgid "Mute this print"
+msgstr ""
+
+#. The notification editor: the name of a notification's button that opens Pushraker's page for stopping its repeats.
+msgctxt "btn.js2.name.stop"
+msgid "Stop reminding"
+msgstr ""
+
+#. The notification editor, a button's drop-down: the "Stop reminding" button, which is on the notification only while it is set to be repeated.
+msgctxt "btn.js2.choice.stop"
+msgid "Stop reminding (when repeated)"
 msgstr ""
 
 #. Notification history: a small mark on a notification that wasn't sent because its print was muted.
