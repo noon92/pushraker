@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mqtt_broker  # noqa: E402
 import test_pushraker as tp  # noqa: E402
-from pushraker import i18n, mqtt, services, servicesend  # noqa: E402
+from pushraker import i18n, mqtt, scrub, services, servicesend  # noqa: E402
 
 pn, st = tp.pn, tp.pn.cfgmod
 apprise = pn.apprise
@@ -121,6 +121,21 @@ def test_settings():
           [(f["key"], f["optional"]) for f in d["fields"]] == [
               ("service_server", False), ("service_user", True),
               ("secret", True)], d)
+
+
+def test_private():
+    print("Its login and topic in a log or a diagnostics file")
+    s = dict(st.defaults("U1"), dest_channels={"d1": "casa/printer7"})
+    s["destinations"] = [dest("broker.example.net", service_user="maker7x",
+                              secret="ab,cd,ef,9", service_channel="casa")]
+    s["destinations"].append(dest("h", service_user="abcdefgh"))
+    known = scrub.settings_literals(s)
+    line = "maker7x abcdefgh ab,cd,ef,9 broker.example.net casa/printer7"
+    out = scrub.scrub_text(line, known)
+    check("user name, password, broker and topic are taken out",
+          not any(x in out for x in line.split()), out)
+    out = scrub.scrub_data(s["destinations"][0], known)
+    check("...and by their names", "casa" not in str(out), out)
 
 
 def test_send():
@@ -258,6 +273,7 @@ async def test_from_a_print():
 
 def main():
     test_settings()
+    test_private()
     test_send()
     asyncio.run(test_from_a_print())
     print(f"\n{_passes} passed, {_failures} failed")
