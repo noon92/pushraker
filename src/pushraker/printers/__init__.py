@@ -368,9 +368,10 @@ class Printer:
             self.rows_unavailable = tuple(
                 r for r in self.rows_unavailable if r != "preprint_done")
         # AFC (plugins/afc): loads and unloads, backup lanes (infinite
-        # spool), for a printer without a toolhead map of its own
-        afc = extensions.active("afc", self.objects) \
-            if not self.toolhead_map else None
+        # spool). With a toolhead map of its own (the U1) only the backup
+        # lanes: its feeders tell loads and unloads, and its map which
+        # spool is on which toolhead
+        afc = extensions.active("afc", self.objects)
         self.afc_mod = afc
         self.afc_lanes = afc.lanes(self.objects) if afc else []
         self.afc = afc.Tracker(self.afc_lanes) if self.afc_lanes else None

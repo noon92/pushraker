@@ -321,6 +321,13 @@ PART_AGE = 3600.
 AS_INSTALLED = ".installed.json"
 
 
+def _no_net(e: BaseException) -> Any:
+    """Why a download failed, for people: no internet has its own words
+    (a server that answers with an error says what)."""
+    return i18n.t("srv.ext.no_net") if isinstance(
+        e, OSError) and not isinstance(e, urllib.error.HTTPError) else e
+
+
 class Registry:
     """What's installed, what's needed, and the loaded modules. One per
     process: the code is the same whichever printer uses it."""
@@ -852,9 +859,9 @@ class Registry:
                     if e.code == 404:
                         log.debug("not there (404): %s", url)
                         continue
-                    raise RuntimeError(i18n.t("srv.ext.failed", why=e)) from None
+                    raise RuntimeError(i18n.t("srv.ext.failed", why=_no_net(e))) from None
                 except Exception as e:
-                    raise RuntimeError(i18n.t("srv.ext.failed", why=e)) from None
+                    raise RuntimeError(i18n.t("srv.ext.failed", why=_no_net(e))) from None
                 if hashlib.sha256(body).hexdigest() == digest:
                     data = body
                     break
@@ -932,7 +939,7 @@ class Registry:
                     url, timeout=TIMEOUT * 4) as r:
                 body = r.read(MAX_BUILD + 1)
         except Exception as e:
-            raise RuntimeError(i18n.t("srv.ext.failed", why=e)) from None
+            raise RuntimeError(i18n.t("srv.ext.failed", why=_no_net(e))) from None
         out = self._unpacked(ext_id, entry, b, body)
         lines.append(i18n.t("srv.ext.build", name=name,
                             computer=build_name(key)))
@@ -1211,7 +1218,7 @@ class Registry:
             with opener(src, timeout=TIMEOUT) as r:
                 blob = r.read(MAX_REPO_BYTES + 1)
         except Exception as e:
-            raise RuntimeError(i18n.t("srv.ext.failed", why=e)) from None
+            raise RuntimeError(i18n.t("srv.ext.failed", why=_no_net(e))) from None
         if len(blob) > MAX_REPO_BYTES:
             raise RuntimeError(i18n.t("srv.ext.repo.big"))
         return self._install_third(blob, _safe_extract,
@@ -1393,7 +1400,7 @@ class Registry:
                     url, timeout=TIMEOUT) as r:
                 raw = r.read(MAX_CATALOG + 1)
         except Exception as e:
-            raise RuntimeError(i18n.t("srv.ext.check.failed", why=e)) from None
+            raise RuntimeError(i18n.t("srv.ext.check.failed", why=_no_net(e))) from None
         if len(raw) > MAX_CATALOG:
             raise RuntimeError(i18n.t("srv.ext.check.large"))
         try:
@@ -1466,7 +1473,7 @@ class Registry:
                     url, timeout=TIMEOUT) as r:
                 raw = r.read(MAX_HISTORY + 1)
         except Exception as e:
-            raise RuntimeError(i18n.t("srv.ext.versions.failed", why=e)) from None
+            raise RuntimeError(i18n.t("srv.ext.versions.failed", why=_no_net(e))) from None
         if len(raw) > MAX_HISTORY:
             raise RuntimeError(i18n.t("srv.ext.versions.large"))
         try:

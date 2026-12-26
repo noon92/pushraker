@@ -806,7 +806,8 @@ DEST_POPULAR = ("discord", "discord_dm", "email", "homeassistant", "ntfy",
                 "telegram", "webhook")
 DEST_SECTION = "pushraker destination "
 RX_DEST_ID = re.compile(r"[a-z0-9]{1,16}")
-RX_DEST_NAME = re.compile(r"[\w .()@+\-]{1,32}")
+# (as a printer's: "Dad's phone", "Phone #2")
+RX_DEST_NAME = re.compile(f"[^{NAME_NOT}]{{1,32}}")
 MAX_DESTINATIONS = 20
 # Where each kind of destination sends a printer's notifications: set per
 # printer (dest_channels); the kinds not here have none of their own
@@ -2298,7 +2299,7 @@ def destination_lines(dests: List[Dict[str, Any]]) -> List[str]:
     for d in dests:
         kind = dest_kind(d["type"])
         lines += ["", f"[{DEST_SECTION}{d['id']}]",
-                  f"type: {d['type']}", f"name: {d['name']}",
+                  f"type: {d['type']}", f"name: {name_line(d['name'])}",
                   f"enabled: {'true' if d['enabled'] else 'false'}"]
         keys = DEST_PUSH_FIELDS if kind == "push" else \
             DEST_EMAIL_FIELDS + ("email_port",) if kind == "email" else ()
@@ -2425,7 +2426,7 @@ def parse_destinations(cfg: Any) -> List[Dict[str, Any]]:
     for ident, name in _dest_sections(cfg).items():
         sec = cfg[name]
         dtype = plain(sec.get("type")).lower()
-        d = new_destination(dtype, ident, plain(sec.get("name"), "name"))
+        d = new_destination(dtype, ident, plain_name(sec.get("name")))
         d["enabled"] = truthy(plain(sec.get("enabled", "true")))
         if dtype == "ntfy" and "topic" not in sec:
             d["topic"] = OLD_TOPIC
@@ -3723,6 +3724,16 @@ def derive_links(s: Dict[str, Any], env: Optional[Env] = None) -> None:
     elif lc != "bridge":
         cam = _slot_path(s, "camera")
         s["live_camera"] = root(lc or pu) + cam if cam else ""
+
+
+def link_host(s: Dict[str, Any]) -> str:
+    """The Web UI link's host, "" without one (or its maker's app)."""
+    pu = s.get("printer_url") or ""
+    try:
+        host = "" if not pu or is_app_url(pu) else urlparse(pu).hostname or ""
+    except ValueError:
+        return ""
+    return host if remote_host_ok(host) else ""
 
 
 def migrate_remote(s: Dict[str, Any]) -> None:
