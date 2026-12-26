@@ -35,6 +35,7 @@ from . import examples, i18n, old_defaults, services
 from . import mute as mutemod
 from . import maintenance
 from . import updates as updmod
+from . import versions
 
 PROVIDERS = ["ntfy", "gotify", "pushover", "telegram", "discord",
              "discord_dm", *services.TYPES, services.OTHER]
@@ -3928,14 +3929,20 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                 r.get("to") is not None:
             # The shape from before destinations (push on/off, email
             # on/off; HelixScreen's plugin) over a row with its own list:
-            # off is off everywhere, push off keeps the email accounts, on
-            # keeps its own list (a row without one follows the flags)
-            if not r["enabled"]:
-                r["to"] = [d["id"] for d in s.get("destinations") or []
-                           if dest_kind(d["type"]) == "email"] \
-                    if r["email"] else []
-            elif not r.get("to"):
-                r["to"] = None
+            # email is its email accounts, push all the others. Off takes
+            # out all of that kind; on keeps the ones it has, else adds
+            # every one
+            kinds = {d["id"]: dest_kind(d["type"])
+                     for d in s.get("destinations") or []}
+            for given, mail in (("enabled", False), ("email", True)):
+                if given not in row:
+                    continue
+                mine = [i for i, k in kinds.items()
+                        if (k == "email") is mail]
+                if not row[given]:
+                    r["to"] = [i for i in r["to"] if i not in mine]
+                elif not any(i in mine for i in r["to"]):
+                    r["to"] = r["to"] + mine
     if "dest_channels" in data:
         s["dest_channels"] = clean_channels(data["dest_channels"])
     if "system_channels" in data:
@@ -6295,7 +6302,8 @@ def backup_knows(printer: Dict[str, Any], version: str = "") -> List[str]:
     if isinstance(bt, dict) and (bt.get("urls") or bt.get("custom")):
         # (24 Dec's: a notification's own buttons are from then too)
         knows.add("urls")
-    if _version_key(version) >= (0, 5) or "limit" in knows:
+    if versions.order(version) >= versions.key("0.5.0.dev0") or \
+            "limit" in knows:
         knows.add("limit")
     if s.get("custom_kept") is not None:
         knows.add("custom_kept")
@@ -7031,11 +7039,6 @@ def _an(word: str) -> str:
     return "_an" if word[:1].lower() in "aeiou" else ""
 
 
-def _version_key(v: str) -> Tuple[int, ...]:
-    # 0.3.7.1+multiprinter: the local part doesn't count
-    return tuple(int(x) for x in re.findall(r"\d+", v.split("+")[0])) or (0,)
-
-
 def restore_notes(data: Any, version: str, model: str,
                   hidden_rows: Sequence[str] = ()) -> List[str]:
     """The Restore dialog's lines for a backup file (see RESTORE_NOTES):
@@ -7050,7 +7053,7 @@ def restore_notes(data: Any, version: str, model: str,
         out.append(i18n.t(RESTORE_NOTES["unknown"]))
     else:
         theirs = str(frm.get("pushraker") or "")
-        a, b = _version_key(theirs), _version_key(version)
+        a, b = versions.order(theirs), versions.order(version)
         if theirs and a != b:
             out.append(i18n.t(RESTORE_NOTES["older" if a < b else "newer"],
                               version=theirs.split("+")[0]))
@@ -7427,7 +7430,7 @@ def import_notes(data: Any, version: str, model: str) -> List[str]:
     if not isinstance(frm, dict):
         return out
     theirs = str(frm.get("pushraker") or "")
-    a, b = _version_key(theirs), _version_key(version)
+    a, b = versions.order(theirs), versions.order(version)
     if theirs and a != b:
         out.append(i18n.t(IMPORT_NOTES["older" if a < b else "newer"],
                           version=theirs.split("+")[0]))

@@ -17,10 +17,13 @@ harness, not in the component.
 """
 
 from __future__ import annotations
+import logging
 import re
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from .. import dryers, extensions, preprint
+
+log = logging.getLogger(__name__)
 
 
 class Frame(bytes):
@@ -340,16 +343,24 @@ class Printer:
             mod = extensions.active(ext_id, self.objects)
             if mod is None or not hasattr(mod, "mmu_units"):
                 continue
+            # (one that fails is left out: without a printer nothing is
+            # watched, and no notification is ever sent)
+            try:
+                wants = dict(mod.mmu_fields(self.objects) or {})
+                fields = dict(self.status_fields)
+                for obj, f in wants.items():
+                    if f is None or fields.get(obj, []) is None:
+                        fields[obj] = None
+                    else:
+                        fields[obj] = list(dict.fromkeys(
+                            list(fields.get(obj, [])) + list(f)))
+            except Exception:
+                log.exception("[pushraker] the %s plugin failed, and is "
+                              "left out", ext_id)
+                continue
             self.mmu_mods.append(mod)
             if hasattr(mod, "tool_spools"):
-                self.mmu_fed |= set(mod.mmu_fields(self.objects) or {})
-            fields = dict(self.status_fields)
-            for obj, f in (mod.mmu_fields(self.objects) or {}).items():
-                if f is None or fields.get(obj, []) is None:
-                    fields[obj] = None
-                else:
-                    fields[obj] = list(dict.fromkeys(
-                        list(fields.get(obj, [])) + list(f)))
+                self.mmu_fed |= set(wants)
             self.status_fields = fields
         # Not enough filament, Spool running low: with several toolheads
         # and no toolhead map, only where an MMU's software says which
@@ -444,6 +455,8 @@ class Printer:
     # sensors are neither the chamber's heater nor the printer's runout
     # sensor
     mmu_heaters: Tuple[str, ...] = ()
+    # What mmu_machine said then
+    mmu_setup: Dict[str, Any] = {}
     MMU_SENSORS = ("mmu_", "filament_tension", "filament_compression")
 
     async def find_mmu(self, query: Any) -> None:
@@ -457,6 +470,17 @@ class Printer:
             str(v["filament_heater"]) for k, v in st.items()
             if k.startswith("unit_") and isinstance(v, dict)
             and v.get("filament_heater")}))
+        self.mmu_setup = {"mmu_machine": st}
+
+    def find_dryers(self) -> List[Any]:
+        """The printer's dryers (pushraker.dryers), once find_mmu has asked:
+        their rows are then there too."""
+        found = dryers.find(self.objects, self.mmu_setup)
+        if found:
+            self.rows_unavailable = tuple(
+                r for r in self.rows_unavailable
+                if r not in dryers.DRYER_ROWS)
+        return found
 
     def chamber_heaters(self) -> List[str]:
         """The heaters that set a chamber target (M141/M191): every
