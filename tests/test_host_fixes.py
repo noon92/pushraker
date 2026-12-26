@@ -135,6 +135,58 @@ async def test_port_of_links():
           "opened at", got == [8080, 8090], got)
 
 
+async def test_stop_with_camera():
+    print("Pushraker stopped with a camera page open")
+    import aiohttp
+    from aiohttp import web
+    from pushraker.standalone import host as hm
+    ended = []
+
+    class Cam:
+        async def live(self):
+            try:
+                while True:
+                    yield b"\xff\xd8\xff" + b"x" * 2000
+                    await asyncio.sleep(.1)
+            finally:
+                ended.append("pictures")
+
+        async def live_video(self):
+            try:
+                yield "video/mp4", b"head"
+                while True:
+                    yield b"part"
+                    await asyncio.sleep(.1)
+            finally:
+                ended.append("video")
+    with tempfile.TemporaryDirectory() as d:
+        host = hm.Host(d)
+        host._printer = lambda request: None
+        host._bridge = lambda p: Cam()
+        runner = web.AppRunner(host.app())
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]
+        async with aiohttp.ClientSession() as s:
+            open_ = [await s.get(f"http://127.0.0.1:{port}/p/a/{x}")
+                     for x in ("live.mjpeg", "live.mp4")]
+            for r in open_:
+                await r.content.read(4)
+            t = time.monotonic()
+            stop = asyncio.ensure_future(runner.cleanup())
+            await asyncio.wait([stop], timeout=8)
+            took = time.monotonic() - t
+            check("it stops at once (Docker kills it after 10 seconds)",
+                  stop.done() and took < 5, took)
+            check("...and the cameras are let go",
+                  sorted(ended) == ["pictures", "video"]
+                  and not host._streams, ended)
+            for r in open_:
+                r.close()
+        stop.cancel()
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):
