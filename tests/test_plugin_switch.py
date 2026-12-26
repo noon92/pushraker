@@ -11,10 +11,15 @@ stand-in Moonraker.
 """
 
 import asyncio
+import hashlib
 import json
 import os
+import shutil
 import sys
 import tempfile
+import threading
+import time
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -121,6 +126,69 @@ def test_ffmpeg():
     check("no picture, and why", data is None and "FFmpeg plugin" in why, why)
     REG.set_enabled("ffmpeg", True)
     check("on again: loaded afresh", REG.module("ffmpeg")._OFF == [False])
+
+
+def test_ffmpeg_ends():
+    print("FFmpeg's live video, while the plugin changes")
+    here = os.path.dirname(HERE)
+    if os.name == "nt":
+        print("  skip  a stand-in program (a shell script)")
+        return
+    for what in ("uninstalled", "updated", "an update that fails",
+                 "turned off"):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = os.path.join(tmp, "ffmpeg")
+            shutil.copytree(os.path.join(here, "plugins", "ffmpeg"), home)
+            os.makedirs(os.path.join(home, "bin"))
+            prog = os.path.join(home, "bin", "ffmpeg")
+            with open(prog, "w") as f:
+                f.write("#!/bin/sh\nwhile :; do echo x; sleep 0.1; done\n")
+            os.chmod(prog, 0o755)
+            reg = pn.extensions.Registry(tmp, dev=False)
+            reg.configure(tmp)
+            entry = dict(reg.catalog["ffmpeg"], files={}, builds=None)
+            reg.catalog["ffmpeg"] = entry
+            for n, _d, names in os.walk(home):
+                for x in names:
+                    with open(os.path.join(n, x), "rb") as f:
+                        data = f.read()
+                    entry["files"][os.path.relpath(os.path.join(n, x), home)
+                                   ] = hashlib.sha256(data).hexdigest()
+            mod, alive, got = reg.module("ffmpeg"), [0.], []
+
+            def watch():
+                for piece in mod._stream([], lambda: False, 20., "", alive):
+                    got.append(piece)
+                    alive[0] = time.monotonic()
+                got.append(None)
+            t = threading.Thread(target=watch, daemon=True)
+            t.start()
+            end = time.monotonic() + 10
+            while not got and time.monotonic() < end:
+                time.sleep(0.05)
+            running = list(mod._RUNNING)
+            if what == "uninstalled":
+                reg.remove("ffmpeg")
+            elif what == "turned off":
+                reg.set_enabled("ffmpeg", False)
+            elif what == "updated":
+                reg.put("ffmpeg", {"__init__.py": b"NEW = 1\n"})
+            else:
+                with mock.patch.object(reg, "_write",
+                                       side_effect=OSError("disk full")):
+                    try:
+                        reg.put("ffmpeg", {})
+                    except OSError:
+                        pass
+            ended = [p.poll() is not None for p in running]
+            t.join(5)
+            check(f"{what}: the program has ended by then, and the video",
+                  bool(got) and ended == [True] and got[-1] is None,
+                  (len(got), ended))
+            if what == "an update that fails":
+                now = reg.module("ffmpeg")
+                check("...and the version that stays works", now is not None
+                      and now is not mod and now._OFF == [False], now)
 
 
 async def test_changed_rows():
@@ -239,6 +307,7 @@ async def main():
     test_which()
     await test_switch()
     test_ffmpeg()
+    test_ffmpeg_ends()
     await test_changed_rows()
     await test_uninstalled_rows()
 

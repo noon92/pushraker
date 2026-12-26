@@ -283,12 +283,15 @@ def run_lift():
     end = macro("PRINT_END", END, "PARK", "HEATERS_OFF")
     for what, set_up, to in (
             ("in the middle", {}, 35.),
-            ("near the top", {"z": 260.}, 265.),
+            ("near the top: no room taken from the printer's own macro",
+             {"z": 215.}, 215.),
+            ("lower, only as far as leaves that room", {"z": 200.}, 210.),
             ("at the top", {"z": 268.}, 268.),
             ("a delta, under its cone", {"cone": 200., "z": 100.}, 115.),
-            ("a delta, near its cone", {"cone": 200., "z": 190.}, 199.),
+            ("a delta, 60 mm under its cone", {"cone": 200., "z": 130.}, 140.),
+            ("a delta, near its cone", {"cone": 200., "z": 190.}, 190.),
             ("a delta, in its cone", {"cone": 200., "z": 200.}, 200.),
-            ("after G92 Z0 near the top", {"z": 262., "shift": 262.}, 265.),
+            ("after G92 Z0 near the top", {"z": 200., "shift": 200.}, 210.),
             ("with a Z offset", {"z": 100., "shift": -2.5}, 115.),
             ("in relative mode", {"relative": True}, 35.)):
         k = on(Klipper(NEW, end))
@@ -341,7 +344,7 @@ def run_cancel_ends():
 def run_mixes():
     check("the version Klipper is asked for is the file's",
           Klipper(NEW).vars["_NTFY_HOOKS"]["version"]
-          == macros.macro_version(NEW) == 5)
+          == macros.macro_version(NEW) == 6)
     old_end = macro("PRINT_END", OLD_END, "PARK", "HEATERS_OFF")
     old_cancel = macro("CANCEL_PRINT", OLD_CANCEL, "PARK", "HEATERS_OFF")
     done = (["pushraker_hook complete"], 1, True)
@@ -405,7 +408,7 @@ def run_mixes():
     check("macros removed: both sets of names do nothing, PRINT_END and "
           "CANCEL_PRINT run to their end", got == [([], 0, True)] * 2, got)
     called = set(re.findall(r"^\[gcode_macro (\S+)\]", NEW, re.M))
-    check("...every macro meant for owners has one", set(k.bodies)
+    check("...every macro meant for owners has one", set(k.bodies) - {"_PUSHRAKER_REMOVED"}
           - {"PRINT_END", "CANCEL_PRINT"} == {
               END, CANCEL, PAUSE, OLD_END, OLD_CANCEL, OLD_PAUSE} <= called)
 

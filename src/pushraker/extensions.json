@@ -119,22 +119,22 @@
    "files": {
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "5db762ebff839cee7557068dc5fd9e4cb7b493f32fc5ac0c4f08c288212998b6",
-    "client.py": "b3cb26d204f795ca531cf0d1d8f292dc8c2188b8f0bcb835d42fe3b79d4fbd5a",
+    "client.py": "077babf3020530c66aa397d20438a6805e9a2c2ce8df1e14f94525cea6c35e68",
     "diagnostics.py": "0986cfc1620f1c80893e3116adf7c2fd9946e39a450904f5ab97159150bcb309",
-    "harness.json": "c4142edc431fab2708e56b58300cc2eb2dfc68809a221054ebda02aa7ec4a56a",
+    "harness.json": "bce15dcbc27b9ba22433eebb8ace8496967a5eba67616e00ffbf84be71df8acf",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
-    "locales/tlh.po": "b281b701cf28dfe0c18d45e04dfb98847b2de0be4ccf78933faae4782741ad93",
+    "locales/tlh.po": "aa8ee3b46a3fe4c5f1f5698efdd9289096c02be3ccd55a2626819ac1a0881c19",
     "moonraker.py": "b1bc10aea259f84707fc5fb8dfc018002e815b44b36854cbb5651593927a11f0",
-    "printer.py": "e021993db73b49e49d97c0fcd481d056b74402cd1083658ad26270ef8ddef206",
-    "protocol.py": "a7d0841fff97ec5a5adceb3abb95db987f9339f817f88b97b814e1dec06a1445",
-    "spools.py": "519ded90eb836f12748bf229206c5570dbdfa782f011df8127dcd339173868e3",
+    "printer.py": "bbb690bd8749661eef9711b203e1757d248c1bdfbdb3c30bca4e800bceaa6a54",
+    "protocol.py": "23f73f0d2461d55aad2379c9cee24c80180259328f9fbb8bccbe157bf365cb92",
+    "spools.py": "d5078f94932623933fa985921832aa125d89b1e8228cdf0f8e0d33d3de7bb9a0",
     "words.py": "5e8a4f4c7d196124192230de578aa8abfda84d611ee13af9f108eee42488b9e6"
    },
    "id": "bambu",
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 288910,
+   "size": 301779,
    "standalone_requires": [
     {
      "import": "paho",
@@ -146,7 +146,7 @@
      "bambu.manifest.description": "Bambu Lab chenmoHwI'mey, De'wI' mIrDaq APIchaj lo'taHvIS (MQTT, FTPS, mIllogh qonwI'): rarwI'vam lulo' Bambu chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.8.1"
+   "version": "1.8.2"
   },
   {
    "connector": "bambu",
@@ -191,8 +191,8 @@
    "connector": "bambu",
    "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {
-    "__init__.py": "97fe3a2be92c4c0eba295ca2e6cfce824d71193268370d3e081e0b569738745c",
-    "harness.json": "a9a4c98cf540cbe1d5cd934a00953fc444f59dd3e82376892e7577d429956f38",
+    "__init__.py": "2eec01f3b1bcb94fa09245bab3ce04da82e4c8d0c9473e4d9d5895a4b81163e3",
+    "harness.json": "60fc93565db9210850081589880538ec4cfb8571c769e8abc747047299a803b7",
     "locales/tlh.po": "14245d38c70ad58f8c880399024d5b056f5b9b8a587e5b970164a11648b1bcac"
    },
    "hardware": [
@@ -216,13 +216,13 @@
     "spool_switch",
     "warning"
    ],
-   "size": 5976,
+   "size": 6284,
    "translations": {
     "tlh": {
      "bambu_h2.manifest.description": "Bambu Lab H2D, H2D Pro, H2S, H2C je, AMS ghajchugh pagh ghajbe'chugh: Dotlh, HMS Qaghmey, H2D cha' 'ochmey (nIH 'och, poS 'och), pa' Hat, mIllogh qonwI' (FFmpeg chelwI' lo'lu'), Qu' mIllogh mach je."
     }
    },
-   "version": "1.0.7"
+   "version": "1.0.8"
   },
   {
    "connector": "bambu",
@@ -369,8 +369,8 @@
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
-    "__init__.py": "92878b30f8af0bafce6238400edf1d627937ff9e8d99a01b450811e2f5d408d3",
-    "harness.json": "31646d5043a0f2ad3f5438f097ea7d2fbcdb889880ce01400749800315929253",
+    "__init__.py": "d4dac801f0d725b4d5f3f550710ff5f4ee92e60b42eb161bc60d259235dc0865",
+    "harness.json": "a6462d29812a37f55f663902c4f1cf9dfc449adab9fa7268b2e394476626b2f5",
     "locales/tlh.po": "c9fab2b4a7d43bb0cb8d33289e84fe017c8373662d4e65679375d30f6697231a"
    },
    "id": "creality",
@@ -387,7 +387,7 @@
    ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 50149,
+   "size": 51632,
    "standalone_requires": [
     {
      "import": "aiortc",
@@ -399,7 +399,7 @@
      "creality.manifest.description": "Creality Hi: CFS, RFID gho laDwI', mIllogh qonwI' je."
     }
    },
-   "version": "1.0.21"
+   "version": "1.0.25"
   },
   {
    "connector": "elegoo",
@@ -412,24 +412,24 @@
     "cc2.py": "bf50038bd15bc73d11b9bfde62c76c24e83f46600e574289d1b7c91bf0eb88b5",
     "codes.py": "39d94dd8e91970fbdb675f3776b8227a3255afaefee4b0132679553ed8639398",
     "diagnostics.py": "98672a00c92f498e4169311ea2d869a746ea29b7d902bce49aa237953ff6e95a",
-    "harness.json": "392951952fbe3a925af35c5caa380cb7f5e1bdb35c355f306f08e6310a239710",
+    "harness.json": "87253c4309b883c26cd6eb0a2133b4820c5d28cfd45cf9bb69da1f902b7ea4e4",
     "moonraker.py": "0cfb49e49eccc0a0037831ace9cda6dca918a73997f9b708598aa59abcf7cc79",
     "printer.py": "293bc7cbdcad3bd0334435f56af8389d5940eff4716c65c4043c12892149545a",
-    "sdcp.py": "3966287b9025b594ba938636d1bb4d268d49e759f41fa331d9302aac91c58315",
+    "sdcp.py": "01726a94bab9aedee9d0866c14ca9f1dd292ba7654a0e3df805fa17fb9858b06",
     "words.py": "536585aac19a1a461b7ce5dd083ae5f0a603e709c71b50af3ccb2397f66d0344"
    },
    "id": "elegoo",
    "kind": "harness",
    "name": "Elegoo",
    "rows": [],
-   "size": 142827,
+   "size": 144853,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.1.0"
+   "version": "1.1.1"
   },
   {
    "connector": "elegoo",
@@ -675,13 +675,13 @@
    "description": "Klipper printers, through Moonraker: the connector the printer harnesses run on.",
    "files": {
     "__init__.py": "b0f29c6820059b46e7cf1071195e9b65de6cf30b7f2ebaf9ec55b732531e34ce",
-    "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
+    "api_check.py": "816586b1620b7d67751237b5ff201533dc3356945eb87fe42c5ca730e4d160a0",
     "client.py": "179986f221c45ded1af236e91761b725e8f6b8df347768e6df5bc2bf31c81a8e",
-    "diagnostics.py": "50f9110ec5e532ea7d4d2ffa2a7c0c599eab01162b70e0f9f731e690e57be775",
-    "harness.json": "f809ad1efde4630475054d56cad18650a2889de3f776b0ca5b04602e23a73663",
+    "diagnostics.py": "5d1acd19235d740f6cd8f223b7a15a7025dbd5e18c0b0e844dbd00c3469058ba",
+    "harness.json": "a17751d988e21606f3bc24cdb514f1e829576fa76e455ea14048439b221f5dad",
     "locales/tlh.po": "b9d09a19d2139966d969c0cbbb2514d63a632f65ff7e302418383e4696851410",
-    "pushraker.cfg": "85a886e4c8602c332f557a915e4b8baea4f1cd646c687ec2dce733fa0613d053",
-    "shim.py": "a3821d516978c0cb7ab31f29ca6ca16933f3b1349a112859186fa77044c0caa9",
+    "pushraker.cfg": "dad5785971b511e9aab1b81bc795bae8134333ab3ab2a2e918943f02b4b5303c",
+    "shim.py": "159ca898b8234273ac4801a4ddd7db110f2e86ed8e28c2cd80e60b6cb05cce59",
     "tornado_http.py": "c8199f532b9761545580341432462ac5048d9cb112ba4556d0ef0608c4107314",
     "words.py": "1e76ac049d0f9d9c38b9cd19a0bdffec53a27c8918fdcc52c4e4b975808b9423"
    },
@@ -689,7 +689,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 148994,
+   "size": 152900,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -697,7 +697,7 @@
      "moonraker.manifest.description": "Klipper chenmoHwI'mey, Moonraker lo'taHvIS: rarwI'vam lulo' chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.6.33"
+   "version": "1.6.35"
   },
   {
    "connector": "moonraker",
@@ -777,9 +777,9 @@
    "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",
    "docs": "plugins.md#multiace",
    "files": {
-    "__init__.py": "8891137039b16aa690462a9bdae87d9db83131554531039e2e4a6d973970cfc5",
+    "__init__.py": "7147a254b6c500b5321559b63deb2909ecfdef63724efdee1294bf9254b9aee1",
     "locales/tlh.po": "9987c13c905d024f23690eef9767e79ac2e7e2cae53432ba5a1ae158488ff6be",
-    "plugin.json": "e49dfb95c9c0f999a5de94886f6b1681d98715d484d3bc83b3e87ff77b52f84c"
+    "plugin.json": "8c54f7152abe58d4f383c4ce0529c2253b8695a51a57ccd01bf02d32c7e9a59a"
    },
    "id": "ace",
    "kind": "plugin",
@@ -790,7 +790,7 @@
    },
    "name": "multiACE",
    "rows": [],
-   "size": 15268,
+   "size": 16372,
    "translations": {
     "tlh": {
      "ace.manifest.description": "Snapmaker U1 extended firmwareDaq Anycubic ACE 'ay'mey (multiACE): ghuHmoHwI'meyDaq lanmeH Daqmeychaj lucha'lu'."
@@ -798,15 +798,15 @@
    },
    "type": "hardware",
    "url": "https://github.com/decay71/multiACE",
-   "version": "1.2.3"
+   "version": "1.2.4"
   },
   {
    "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
    "docs": "plugins.md#afc",
    "files": {
-    "__init__.py": "c9346b948fa78d3d35553e5f1ff3f5f0e5528d663bc1a125c9de18ffbc462942",
+    "__init__.py": "462e449bb0cd353d5598015100d7daf6aee0e4e724d4c74e69ce07a98c70886c",
     "locales/tlh.po": "74468023da0184a7331b01f469f0d8aef3021c140489d0a3dfc0c50678630b76",
-    "plugin.json": "87d93acdacfaf34fdd803c174993a3e7e230b529444f38635dc0d4f4185a5557"
+    "plugin.json": "1973e86ec0cff00d6ce93afa645939426e593a6295dd53c068d7dcbd9626ed43"
    },
    "id": "afc",
    "kind": "plugin",
@@ -820,7 +820,7 @@
     "filament_change",
     "spool_switch"
    ],
-   "size": 20026,
+   "size": 21163,
    "translations": {
     "tlh": {
      "afc.manifest.description": "AFC (Box Turtle, latlh je): ghuHmoHwI'meyDaq Hemey lulanlu'bogh, Hemey lulellu'bogh, qa'choHbogh qa'meH Hemey je lucha'lu'."
@@ -828,7 +828,7 @@
    },
    "type": "hardware",
    "url": "https://github.com/AFCProject/AFC-Klipper-Add-On",
-   "version": "1.2.4"
+   "version": "1.2.5"
   },
   {
    "description": "BMCU through BMCU-Klipper: its channels (material, colour, tool, loaded or empty) in notifications' texts.",
@@ -972,9 +972,9 @@
    "description": "Pictures and live video from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
    "docs": "plugins.md#ffmpeg",
    "files": {
-    "__init__.py": "9482dd644aa5b2e6e82d1be7c27f939bab8002829b94b8f31230f42fa366dc6b",
+    "__init__.py": "d351b45573414c25e655bfd35d119d92f8365f2fd1598ab47a9940ffbda076d3",
     "locales/tlh.po": "34d8481018c8f03e7217a8c1eb7f0a61b0cb03a0031cd1c835bb4a4d94bdf195",
-    "plugin.json": "71e8e6fe1d9256d1c94f9965867577191f5b0cd0499bfe9137eb68a7244c47b1"
+    "plugin.json": "f5e5b7a255fe9c43e1ba0f03cdb81094d0bcb08154d73cf1b650a077aebd1144"
    },
    "global": true,
    "id": "ffmpeg",
@@ -987,7 +987,7 @@
    "name": "FFmpeg",
    "release": "ffmpeg-7.1.1-3",
    "rows": [],
-   "size": 25902,
+   "size": 26305,
    "translations": {
     "tlh": {
      "ffmpeg.manifest.description": "RTSP neH nobbogh mIllogh qonwI'meyvo' mIlloghmey, DaH vIHbogh mIlloghmey je (Bambu Lab X1, H2, P2, latlh je). Hoch chenmoHwI'vaD wa' yap."
@@ -995,15 +995,15 @@
    },
    "type": "software",
    "url": "https://ffmpeg.org",
-   "version": "1.2.10"
+   "version": "1.2.11"
   },
   {
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
    "docs": "plugins.md#happy-hare",
    "files": {
-    "__init__.py": "1d574298627ce5333f89d982eacf511e808c9c3b4cd1aede57eac8b794ee5890",
+    "__init__.py": "14f249abd4be712b5a6699f0c733f42d6a360fef7d2c72018753014d08c92cd9",
     "locales/tlh.po": "c4618b1887b80f6407de2f8c7165a56ab55fb7edd537c85a6b289e1349d6ae71",
-    "plugin.json": "47a7a51b28b1f7e318edcc345b97a7e26c4506e458b231324f723b6d646ab84b"
+    "plugin.json": "d1dcfc2c8cd573623b44aca3d36b1eb377f27390b453f2a0ecb7d4cff96cf74e"
    },
    "id": "happy_hare",
    "kind": "plugin",
@@ -1015,7 +1015,7 @@
    },
    "name": "Happy Hare",
    "rows": [],
-   "size": 13378,
+   "size": 14849,
    "translations": {
     "tlh": {
      "happy_hare.manifest.description": "MMUmey SeHbogh Happy Hare (Qidi Box, ERCF, Tradrack, latlh je): ghuHmoHwI'meyDaq lanmeH Daqmeychaj, QaDmoHwI'meychaj je (rInpu' QaDmoHghach, yIQqu' muD)."
@@ -1023,16 +1023,16 @@
    },
    "type": "hardware",
    "url": "https://github.com/moggieuk/Happy-Hare",
-   "version": "1.3.4"
+   "version": "1.3.5"
   },
   {
    "description": "Pushraker's settings on the printer's screen, for printers with HelixScreen.",
    "docs": "plugins.md#helixscreen",
    "files": {
     "__init__.py": "b3034fc61a53cedff38cf2c56fa7d347fc5c023235b94855818736ee462e64dd",
-    "locales/tlh.po": "5c5701a625e508283a504fd516535bf1960ef497f05cc184cf04fefa080e7dda",
-    "plugin.json": "6e560c807c0fdade33a12d6525e4fc5e67a45b11f9eeb30b59c8c5e78cea94d0",
-    "screen/main.lua": "a4ef61bb067ccf560e5f4c99e173be05362034be381e16f058ddef6e9b04a857",
+    "locales/tlh.po": "e9e7f227e44b89667d5f9b1c698264d77d7193b1df93ac01020dbd6b762d4d7a",
+    "plugin.json": "01b2f656cecbf6e037f60b70ad0831359ededbd8d75857c5174b63ba2a95f436",
+    "screen/main.lua": "1ba70db44373e76812ee9c0d61a39346a03751aeeac335a7a1fb43a213d5a4db",
     "screen/manifest.json": "12b5f2799a64b46854b703839f82e1d84c07bb45bcaf2557de5c2a0c44e60e17",
     "screen/ui/pushraker__choose.xml": "3a35e966044a466b26b03fe997f0e23e759dab299f9d17d780b02ec284437a13",
     "screen/ui/pushraker__page.xml": "2b567a4579212bda2ec2b5553b09681e462c5370bfff361b2465e4c073232145",
@@ -1044,7 +1044,7 @@
    "match": {},
    "name": "HelixScreen",
    "rows": [],
-   "size": 50138,
+   "size": 51734,
    "translations": {
     "tlh": {
      "helixscreen.manifest.description": "chenmoHwI' HaStaDaq Pushraker SeHlaw, HelixScreen ghajbogh chenmoHwI'meyvaD.",
@@ -1053,7 +1053,7 @@
    },
    "type": "software",
    "url": "https://github.com/prestonbrown/helixscreen",
-   "version": "1.0.7"
+   "version": "1.0.8"
   },
   {
    "description": "Obico watches prints with AI: a notification for a possible print failure, and one when Obico isn't watching. Self-hosted Obico servers only.",

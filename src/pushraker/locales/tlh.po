@@ -3106,6 +3106,20 @@ msgctxt "dest.first.add"
 msgid "Add destination"
 msgstr "ghoch yIchel"
 
+#. In red at the top of a destination's tab when it was turned off as a whole (on the printer's own screen, by an earlier version); also a tooltip. A Turn on button follows.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.off"
+msgid "Turned off: nothing is sent to this destination"
+msgstr "chu'Ha'lu'pu': ghochvamDaq pagh ngeHlu'"
+
+#. A destination's tab: a button after "Turned off: nothing is sent to this destination".
+# Machine translated.
+#, fuzzy
+msgctxt "dest.turn_on"
+msgid "Turn on"
+msgstr "yIchu'"
+
 #. A destination's tab, at the top once Remove destination was pressed: it goes when Save & Apply is pressed. An Undo button follows.
 # Machine translated.
 #, fuzzy
@@ -16582,12 +16596,26 @@ msgctxt "srv.host.added.helixscreen.long"
 msgid "HelixScreen plugin"
 msgstr "HelixScreen chelwI'"
 
-#. Standalone, the only words on the page when Pushraker is opened by a name it doesn't know. allowed_hosts is a setting in the file pushraker.conf.
+#. The heading of the page shown when Pushraker is opened by a name (in the browser's address bar) it doesn't know.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.door.host.title"
+msgid "Unknown name"
+msgstr "pong Sovbe'lu'bogh"
+
+#. Standalone, the words on the page when Pushraker is opened by a name it doesn't know, and an error message. {name}: that name, for example pushraker.example.com. An address to open follows it. Address is a setting's label.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.host.door.host"
-msgid "Unknown host name: add it to allowed_hosts in pushraker.conf"
-msgstr "De'wI' pong Sovlu'be': pushraker.confDaq allowed_hostsDaq yIchel"
+msgid "Pushraker doesn't know the name {name}, and stays closed under it to keep other websites out. To use this name, open Pushraker by its IP address, enter {name} under Pushraker › General › Address, then press Save & Apply."
+msgstr "{name} pong Sovbe' Pushraker, vaj SoQtaH. pongvam Dalo'meH, IP mI' yIlo'taHvIS Pushraker yIpoSmoH, Pushraker › General › AddressDaq {name} yIghItlh, ngugh Save & Apply yI'uy."
+
+#. On a printer, the words on the page when Pushraker is opened by a name it doesn't know, and an error message. {name}: that name, for example printer.example.com. An address to open follows it. Remote access IP or hostname is a setting's label.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.door.host.printer"
+msgid "Pushraker doesn't know the name {name}, and stays closed under it to keep other websites out. To use this name, open Pushraker by the printer's IP address, enter {name} in the printer's General tab under Remote access IP or hostname, then press Save & Apply."
+msgstr "{name} pong Sovbe' Pushraker, vaj SoQtaH. pongvam Dalo'meH, IP mI' yIlo'taHvIS Pushraker yIpoSmoH, General › Remote access IP or hostnameDaq {name} yIghItlh, ngugh Save & Apply yI'uy."
 
 #. Standalone, an error message: another website tried to change something in Pushraker.
 # Machine translated.
@@ -21142,6 +21170,13 @@ msgctxt "srv.cmp.unsent"
 msgid "Couldn't send {title} to {destination}"
 msgstr "{destination}vaD {title} ngeHlaHbe'"
 
+#. In the notification "Pushraker errors": {title} is a notification's title, in quotes; {destination} has several recipients (email addresses, for example), and some of them got the notification. The reason follows after a colon.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.unsent_some"
+msgid "{title} didn't reach everyone at {destination}"
+msgstr "{destination}Daq Hochvetlh SIchbe' {title}"
+
 #. In the notification "Pushraker errors": {title} is a notification's title, in quotes; the reason follows after a colon. Pushraker is still trying to send it.
 # Machine translated.
 #, fuzzy
@@ -24647,6 +24682,20 @@ msgctxt "srv.about.prep"
 msgid "Roughly how long the printer still needs to heat up, home and calibrate before it starts printing. Empty once it is printing."
 msgstr "tagh pa' tujmoHmeH lISmeH je poH, chaq. chenmoHchoHDI', chIm."
 
+#. The notification editor: the ? of a value a template can use (job.time.prep_took). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.prep_took"
+msgid "How long the printer took to heat up, home and calibrate before this print, up to its first layer. Waits and pauses in that time count. Empty until the first layer starts. Also empty when Pushraker didn't see all of it."
+msgstr "chenmoHpa' jan, tujmoHmeH lISmeH je poH lo'pu'bogh. chenmoHchoHpa', chIm. Hoch leghbe'chugh Pushraker, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.time.prep_usual). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.prep_usual"
+msgid "How long the printer usually takes to heat up, home and calibrate before a print like this one: the same calibrations, and a bed about as warm. Empty until three such prints were measured."
+msgstr "chenmoHpa' jan, tujmoHmeH lISmeH je poH lo' motlh. wej chenmoHghach rur juvlu'pa', chIm."
+
 #. The notification editor: the ? of a value a template can use (job.time.first_layer). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
 #, fuzzy
@@ -25155,8 +25204,8 @@ msgstr "DaH yevghach QIn. QIn Hutlhchugh, chIm. yevbe'chugh, chIm."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.preprint"
-msgid "The calibrations chosen for before this print, for example Bed levelling. Empty when none were chosen. Also empty on a printer that doesn't report them."
-msgstr "chenmoHpa' lISmeH mIwmey wIvlu'pu'bogh. pagh wIvlu'chugh, chIm. ja'be'chugh jan, chIm."
+msgid "The calibrations that will run before this print, for example Bed levelling. Empty when none is certain to run."
+msgstr "chenmoHpa' lISmeH mIwmey qaSbejbogh. pagh qaSbejchugh, chIm."
 
 #. The notification editor: the ? of a value a template can use (job.preprint.*.enabled). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
@@ -26303,8 +26352,8 @@ msgstr "Quad Replenish chu'lu'pu'chugh, HIja'. ACEDaq 'oHbe'chugh tlhegh, chIm."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.q_where"
-msgid "Where Quad Replenish looks for a matching spool, for example ACE 1. Empty when the spool isn't in an ACE."
-msgstr "Quad Replenish nejmeH Daq, ACE 1 rur. ACEDaq 'oHbe'chugh tlhegh, chIm."
+msgid "Where Quad Replenish looks for a matching spool, for example ACE 1. Empty when the spool isn't in an ACE. Empty when the filament in one of the slots isn't known."
+msgstr "Quad Replenish nejmeH Daq, ACE 1 rur. ACEDaq 'oHbe'chugh tlhegh, chIm. ACEDaq tlhegh Sovlu'be'chugh, chIm."
 
 #. The notification editor: the ? of a value a template can use (event.issues[].blockers). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
@@ -27299,3 +27348,87 @@ msgstr "ghu' waHlu'bogh: poll, layer, tool, object, excluded, progress, console.
 msgctxt "srv.about.r_name"
 msgid "A notification of Pushraker's. Yes when it goes anywhere."
 msgstr "Pushraker ghuH."
+
+#. The notification Pushraker errors: Pushraker wanted to update its macros (small Klipper programs) on a printer by itself and couldn't. The reason follows, after a colon.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.macros.unwritten"
+msgid "Pushraker's macros on this printer couldn't be updated"
+msgstr "chenmoHwIvam Pushraker macros choHlaHbe'lu'"
+
+#. An error: a file on a printer wasn't changed. {file} is its name, such as printer.cfg. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.room"
+msgid "The printer's disk is almost full, so {file} wasn't changed. Delete old print files, timelapses or logs, then try again"
+msgstr "tebchu'lu'pu' chenmoHwI' De' polmeH jan, vaj {file} choHbe'lu'. ngo'bogh De' yIteq, ghIq yInIDqa'"
+
+#. An error: one of Pushraker's own files wasn't saved. {file} is its name. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.room_here"
+msgid "The disk is full, so {file} wasn't saved. Make some room, then try again"
+msgstr "tebchu'lu'pu' De' polmeH jan, vaj {file} polbe'lu'. logh yIchenmoH, ghIq yInIDqa'"
+
+#. The reason in srv.file.unchanged, in brackets: less of the file arrived than was sent.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.short"
+msgid "it wasn't written whole"
+msgstr "naQbe' ghItlhlu'pu'bogh De'"
+
+#. An error: a file couldn't be changed. {file} is its name, such as printer.cfg; {why} the reason. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.unchanged"
+msgid "{file} couldn't be written ({why}), so it was left as it was"
+msgstr "{file} ghItlhlaHbe'lu' ({why}), vaj choHbe'lu'"
+
+#. An error: {file}, such as printer.cfg, was changed by the user or another program just when Pushraker wanted to change it. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.changed"
+msgid "{file} was changed by something else at the same moment, so Pushraker left it as it is. Try again"
+msgstr "{file} choHtaH latlh, vaj choHbe' Pushraker. yInIDqa'"
+
+#. An error: {file} is a file on the printer, such as printer.cfg. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.unread"
+msgid "{file} couldn't be read from the printer, so it wasn't changed"
+msgstr "chenmoHwI'vo' {file} laDlaHbe'lu', vaj choHbe'lu'"
+
+#. An error: {file} is a file on the printer, such as printer.cfg. It is whole, either way. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.gone"
+msgid "The printer stopped answering while {file} was being changed. Try again when it answers"
+msgstr "{file} choHlu'taHvIS jangHa'choH chenmoHwI'. jangDI' yInIDqa'"
+
+#. An error: {file} is a file on the printer, such as printer.cfg, and may be incomplete now. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.half"
+msgid "The printer stopped answering while {file} was being written. Check that {file} is complete before you restart the printer"
+msgstr "{file} ghItlhlu'taHvIS jangHa'choH chenmoHwI'. chenmoHwI' Dataghqa'pa', naQ'a' {file} 'e' yI'ol"
+
+#. An error: {file} is a file on the printer, such as printer.cfg. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.back"
+msgid "{file} was only partly written, so the text from before was put back"
+msgstr "naQbe'taHvIS {file} ghItlhlu'pu', vaj De' ngo' cherqa'lu'"
+
+#. An error: {file} is a file on the printer, such as printer.cfg, and is incomplete now. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.damaged"
+msgid "{file} was only partly written, and the text from before couldn't be put back. Repair {file} before you restart the printer"
+msgstr "naQbe'taHvIS {file} ghItlhlu'pu', 'ej De' ngo' cherqa'laHbe'lu'. chenmoHwI' Dataghqa'pa' {file} yItI'"
+
+#. An error: {file} is a file on the printer, such as printer.cfg, and is incomplete now; {copy} is the file with its text from before. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.damaged_copy"
+msgid "{file} was only partly written, and the text from before couldn't be put back. Before you restart the printer, copy the text of {copy} into {file}"
+msgstr "naQbe'taHvIS {file} ghItlhlu'pu', 'ej De' ngo' cherqa'laHbe'lu'. chenmoHwI' Dataghqa'pa' {file}Daq {copy} De' yIlan"

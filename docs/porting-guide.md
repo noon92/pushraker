@@ -161,7 +161,7 @@ Two sources. Use the first when you can; add the second for an install on the pr
 
 ### 3.1 Pushraker's own diagnostics (no SSH)
 
-Where Pushraker already talks to the printer (on it without a harness, or standalone from another computer: Add printer needs only the printer's IP address), the owner opens **Pushraker › About › Download diagnostics** and sends you the .zip. It is gathered over Moonraker's API, changes nothing on the printer, and is scrubbed by `pushraker.scrub` (`tests/test_scrub.py` lists what goes and what stays): anything that looks like an IP or MAC address, e-mail address, phone number, card or bank account number, password, key, token, chat id, notification address, self-hosted server name, serial number or user name in a folder path, whatever its field is called; Wi-Fi and host names; commented-out secrets. Dates, decimals, bed meshes, G-code, versions and object, macro and file names stay, as ports need them. The scrubbing isn't perfect: the owner is told to use caution when sharing it.
+Where Pushraker already talks to the printer (on it without a harness, or standalone from another computer: Add printer needs only the printer's IP address), the owner opens **Pushraker › About › Download diagnostics** and sends you the .zip. It is gathered over Moonraker's API, changes nothing on the printer, and is scrubbed by `pushraker.scrub` (`tests/test_scrub.py` lists what goes and what stays; `tests/test_planted.py` puts a made-up secret in every setting and file, and names the place of one that is still there): anything that looks like an IP or MAC address, e-mail address, phone number, card or bank account number, password, key, token, chat id, notification address, self-hosted server name, serial number or user name in a folder path, whatever its field is called; Wi-Fi and host names; commented-out secrets; in an address, every part of the path and every value that isn't one of the words cameras and services use (`/live/<key>/snap.jpg` becomes `/live/<removed>/snap.jpg`). Dates, decimals, bed meshes, G-code, versions and object, macro and file names stay, as ports need them. The scrubbing isn't perfect: the owner is told to use caution when sharing it.
 
 In it (`harnesses/moonraker/diagnostics.py`):
 
@@ -594,11 +594,22 @@ def model(self, hostname=""):
 
 - Generic (default): `bed_mesh`/`z_tilt`/`quad_gantry_level` present and the harness declares none → reported at the first layer.
 - A maker's program that calibrates before the print starts (Creality's, for prints from its app): follow its console lines in `preprint_console(line)`, and return what ran from `preprint_before()`, with its seconds. *Print started* lists it.
-- A start macro that decides by something Klipper shows (the Creality Hi: `START_PRINT`'s variable `prepare`): `preprint_ahead(status)` returns what it is going to run (`"Bed mesh"`, `"Z tilt"`, `"Gantry level"`), with the object in `status_fields`. *Print started* then lists it; what really ran, and how long it took, is still watched.
+- *Print started* lists what certainly runs, on every Klipper printer with the generic watch: `startmacro.py` reads the top of the job's file and the macros as Klipper loaded them (once for each start of Klipper, never under a print), and follows them the way Klipper runs them. A condition it can't tell is followed both ways, and only what comes either way is listed. A harness adds only what the text can't show:
+  - `preprint_known(status)`: what the start macro reads and also changes itself, as it was when the print began (the Creality Hi: `START_PRINT`'s variable `prepare`), with the object in `status_fields`.
+  - `preprint_commands = {"G29.0": "Bed mesh"}`: the maker's own commands that certainly calibrate. Never one that only checks whether it has to (`CX_PRINT_LEVELING_CALIBRATION` of the K1).
+  - `preprint_ahead(status)`: where the macros can't be read. With `preprint_follow = True` it is asked again until layer 1, and its names are shown as they are (Bambu Lab's announced stages).
+  - A new printer's real macros go into `tests/fixtures/start-macros.json`, with what they run in `tests/test_start_macros.py`. A list with something false in it is worse than none.
+- `preprint_homing = ("Z tilt",)`: which of the generic watch's steps (`"Bed mesh"`, `"Z tilt"`, `"Gantry level"`) are part of homing on this printer. They are left out of both notifications, and *Pre-print calibrations complete* isn't sent when nothing else ran. The Creality Hi lines up its Z motors each time it homes, and says so in the words of Klipper's Z tilt.
 - After `preprint_before()` said that a print was prepared, its ETA allows for `prep_minutes_after` instead of `prep_minutes`.
 - A vendor that announces the job's calibrations: `preprint_calibrations = {<flag in a status object>: "<name>"}` and `preprint_codes = {<action code>: (<flag>, <toolhead or None>)}`, as in `harnesses/snapmaker_u1/__init__.py`. They are then also listed in *Print started*.
 
-#### 5.8.0 Error texts
+#### 5.8.0 Restarting Klipper
+
+`restart_call`: how Pushraker restarts Klipper so that it reads new macros: `"printer.restart"` (the default), or `"printer.firmware_restart"` for a printer that can't home after a RESTART (the Creality Hi). Try it on the real printer: restart, then home.
+
+`plain_include`: True for a printer whose Klipper can't save its configuration while `printer.cfg` includes a file by a pattern (Creality's `CXSAVE_CONFIG`). Pushraker then includes its files by their plain names. Try it on the real printer: add the macros, then run the command its start macro saves with.
+
+#### 5.8.0b Error texts
 
 `error_words(text)`: the printer's own error text as people should read it, for a printer that wraps it in something else (Creality's Klipper: JSON).
 
@@ -614,7 +625,20 @@ to the minute; the notification shows it with "~". *Print started* says
 has a `prep_steps` time (none chosen: `prep_minutes` alone), and only
 on a harness that can tell which calibrations a job chose
 (`preprint_calibrations`). A harness with no timings, or one that
-can't tell, still works: the line is simply left out. Measure;
+can't tell, still works: the line is simply left out.
+
+These numbers are for a printer's first prints. Pushraker measures each
+print from its start to its first layer (`preptimes.py`, kept in
+`prep.json`) and uses the middle one of the last five like the print that
+starts: the same calibrations, a bed about as far from its temperature.
+It needs three of them, and where the harness has a time of its own, they
+must agree and have been clearly closer than it. A harness without
+`prep_minutes` gets an estimate that way too, unless its default time
+left is the printer's own, which may include the preparation already.
+A printer without Klipper never gets one: its own time left may have the
+preparation in it (6 of 10 minutes in a small cube from Bambu Studio).
+What is measured needs the first layer: `print_stats.info.current_layer`,
+or layer markers in the file. `prep_minutes` still matters. Measure;
 don't guess:
 
 1. Get a diagnostics file from a session with several prints: one with
@@ -678,7 +702,7 @@ pre-print calibration there.
 | `error_index_url`, `error_page(code)`, `error_index(model)` | the maker's page of error codes, its page for one code, and its page for one model when a harness covers several (the Error page button) |
 | `maintenance_url`, `maintenance_urls` | the maker's own page about looking after the printer (greasing, belts, screws): the **Maintenance guide** button of the Maintenance due notification. One address for the harness, or `{model: address}` where the models' pages differ, the model as `model()` names it; a model that isn't in it has `maintenance_url`, and with neither there is no such button. Data only, in the harness, never in a connector. An `https://` page of the maker's official site or wiki, in English, that you have opened: never a shop or a video |
 | `recovery_kind()`, `interrupted_print()`, `RESUME`, `recovery_resume()` | a firmware's own power-loss recovery: which one is there, its record of the interrupted print, and how to resume (`harnesses/flashforge`, `harnesses/flsun_t1`). `find_recovery()` calls `recovery_kind()` at Klippy ready, unless `power_loss_env_paths` is set |
-| `chamber_heaters()`, `runout_sensors()`; `find_mmu()`, `mmu_heaters` | which heaters and filament sensors are the printer's own, not an MMU's. Override `chamber_heaters()` when a `heater_generic` isn't the chamber's (`harnesses/elegoo_neptune4`) |
+| `chamber_heaters()`, `runout_sensors()`; `find_mmu()`, `mmu_heaters`, `mmu_setup`, `find_dryers()` | which heaters and filament sensors are the printer's own, not an MMU's; `find_dryers()`: the filament dryers, an MMU's by the names `mmu_setup` has. Override `chamber_heaters()` when a `heater_generic` isn't the chamber's (`harnesses/elegoo_neptune4`) |
 | `find_model()` | the model, read from Klipper's settings at connect, where the manifest has `model_by` |
 | `app_urls` | the maker's phone app as a choice for the first button (Bambu Handy) |
 | `own_addresses()` | on the printer: network addresses that Moonraker leaves out of its list (Tailscale) |
@@ -738,7 +762,7 @@ A request that is merely built proves nothing.
 ```sh
 python3 tests/test_pushraker.py      # the component against a stand-in Moonraker (also runs test_settings.py, test_install.py)
 python3 tests/test_settings.py
-python3 tests/test_creality_camera.py; python3 tests/test_preprint.py; python3 tests/test_discover.py; python3 tests/test_ntfy.py
+python3 tests/test_creality_camera.py; python3 tests/test_preprint.py; python3 tests/test_start_macros.py; python3 tests/test_discover.py; python3 tests/test_ntfy.py
 python3 tests/test_values.py         # also: the generated values docs match the Objects tree
 python3 tests/gen_values.py          # after changing what the Objects tree offers: regenerate them
 python3 tests/serve_page.py 7813     # the settings page in a browser, no printer
@@ -916,15 +940,15 @@ is (the connector's `FALLBACK`, `printers.detect`). A harness
 
 | What | How |
 |---|---|
-| Status | MQTT over TLS on 8883, user `bblp`, password the LAN access code; subscribe `device/<serial>/report`. The A1/P1 send a full status only when asked (`{"pushing": {"command": "pushall"}}` on `device/<serial>/request`), then only what changed: merge. Ask again every few minutes. |
+| Status | MQTT over TLS on 8883, user `bblp`, password the LAN access code; subscribe `device/<serial>/report`. The A1/P1 send a full status only when asked (`{"pushing": {"command": "pushall"}}` on `device/<serial>/request`), then only what changed: merge. Ask again every few minutes. The printer also answers every command there, whoever sent it, as `print` with that `command` and its fields (`project_file` has a `cfg` of the slicer's): only `push_status`, or no `command`, is its status. |
 | Serial number | The TLS certificate on 8883 is issued by "BBL CA" to the serial number: read without logging in (`scan.probe_bambu`). Its first three characters are the model (`protocol.MODELS`). |
 | TLS | Cap at TLS 1.2: a TLS 1.3 hello with a post-quantum key share (Python 3.14's OpenSSL) didn't fit through a WireGuard tunnel. The certificate isn't checked (Bambu's CA, CN = serial). |
 | State | `print.gcode_state`: IDLE, PREPARE, RUNNING, PAUSE, FINISH, FAILED. A cancel is FAILED with `print_error` 0x0300400C ("The task was canceled"), cleared a few seconds later. After a power cycle, FAILED becomes IDLE. |
 | Stage | `print.stg_cur` (`protocol.STAGES`; set by Bambu's own G-code, `M1002 gcode_claim_action : <n>`): 2 heatbed preheating, 4 changing filament, 3 vibration compensation, 14 cleaning nozzle, 54 waiting for the bed, 1 bed levelling, 8 extrusion calibration, 0 printing, 6 paused for a runout, 22 unloading, 255 idle. A pause from the screen kept stage 0. |
-| Errors | `print.hms`: a list of {attr, code}; the code `HMS_<attr hex>_<code hex>` in groups of 4; severity = code >> 16 (1 fatal, 2 serious, 3 common, 4 info). `print.print_error`: one number, written `XXXX_XXXX`. Texts: `hms_en.json.gz` (ha-bambulab, MIT). |
-| Runout with a matching spool | `HMS_1200_2300_0003_0001` ("…filament has run out. Purging the old filament…") then `…_0003_0002` ("…automatically switched to the slot with the same filament"): no pause. Runout at the end-of-print unload: `HMS_1200_2200_0003_0001`, no pause either. |
+| Errors | `print.hms`: a list of {attr, code}; the code `HMS_<attr hex>_<code hex>` in groups of 4; severity = code >> 16 (1 fatal, 2 serious, 3 common, 4 info). `print.print_error`: one number, written `XXXX_XXXX`. Texts: `hms_en.json.gz` (ha-bambulab, MIT), some of them for certain models only. Not errors: 0300_8001, paused by the user, and 0300_8013, paused by the file (`protocol.PAUSE_ERRORS`; on an H2S 0300_8001 is the file's, by Bambuddy: `pause_errors` in its harness). |
+| Runout with a matching spool | `HMS_1200_2300_0003_0001` ("…filament has run out. Purging the old filament…") then `…_0003_0002` ("…automatically switched to the slot with the same filament"): no pause. 12 is an AMS Lite, 07 an AMS, 18 an AMS HT; then the unit, and the slot. Runout at the end-of-print unload: `HMS_1200_2200_0003_0001`, no pause either. |
 | Failed load | `print_error` 0x12008006 ("Unable to feed filament into the extruder…"), PAUSE. |
-| AMS | `print.ams.ams[].tray[]`: `tray_type`, `tray_color` (RRGGBBAA), `remain` (% of `tray_weight` grams, whole numbers, only with RFID spools: `tag_uid` not all zeros; others say 100, 0 or -1, and 0 with a tag means not measured), `remain_g` (newer firmware: grams), `tray_now` (255 = none; else unit × 4 + tray). A BMCU reports itself as an AMS Lite. `hw_switch_state`: the toolhead's filament sensor. |
+| AMS | `print.ams.ams[].tray[]`: `tray_type`, `tray_color` (RRGGBBAA), `remain` (% of `tray_weight` grams, whole numbers, only with RFID spools: `tag_uid` not all zeros; others say 100, 0 or -1, and 0 with a tag means not measured), `remain_g` (newer firmware: grams), `tray_now` (255 = none; else unit × 4 + tray). Newer models: `device.extruder.info[].snow` for each nozzle, unit × 256 + tray (65535 = none; units 254 and 255 the spool holders, listed in `vir_slot`), and `tray_now` is only the tray (Bambu Studio, Bambuddy; not seen on a printer here). `device.extruder.state`, bits 4 to 7: the nozzle in use, 15 while they switch. A BMCU reports itself as an AMS Lite. `hw_switch_state`: the toolhead's filament sensor. |
 | AMS amounts (from Bambu Studio's source, not seen on a printer) | Good only with "Update remaining capacity" on: `home_flag` bit 7, `cfg` bit 17 on newer firmware. A unit's `info` (hex), bits 30 and 31: 1 accurate, 0 a coarse estimate; Bambu Studio compares only accurate ones with a print's need, 5 % either way. `state` bits 5 to 7: still being read. |
 | Which slot a print uses | `ams_mapping` in the `project_file` command that starts it, repeated once on the report topic: by slicer filament, unit × 4 + tray, -1 unused, 16 to 23 an AMS HT. Newer firmware also has `mapping` in the status: unit × 256 + tray, 65535 unused. |
 | Job file | Implicit FTPS on 990 (`bblp` + access code; data connections reuse the control connection's TLS session). The job is `print.gcode_file` (e.g. `Cube.gcode.3mf`) at the SD card's top level; `/cache` holds plate G-code. A `.gcode.3mf` has `Metadata/plate_N.gcode`, `plate_N.png`, `slice_info.config` (prediction, weight, filament used per slot, objects). |
