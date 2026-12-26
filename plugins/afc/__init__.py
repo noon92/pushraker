@@ -40,7 +40,7 @@ LANE_PREFIXES = ("AFC_lane ", "AFC_stepper ")
 EXTRUDER_PREFIX = "AFC_extruder "
 FIELDS = ["current_load", "message", "error_state"]
 LANE_FIELDS = ["status", "map", "current_map", "extruder", "material", "color",
-               "spool_id", "weight", "unit", "load", "prep"]
+               "spool_id", "weight", "unit", "load", "prep", "tool_loaded"]
 INFINITE = "Infinite Runout"
 # The rows AFC makes available
 ROWS = ("filament_change", "spool_switch")
@@ -125,6 +125,7 @@ class Tracker:
         the lane that ran out), and the loaded lane changing."""
         out: List[Change] = []
         load = (status.get(OBJECT) or {}).get("current_load") or None
+        before = dict(self._seen)
         for obj in self.lanes:
             now = status.get(obj) or {}
             was = self._seen.get(obj) or {}
@@ -134,9 +135,16 @@ class Tracker:
                 out.append(("switch", lane_object(self.lanes, load), obj))
         old, self._load = self._load, load
         if load != old:
-            out.append(("loaded", lane_object(self.lanes, load), "")
-                       if load is not None else
-                       ("unloaded", lane_object(self.lanes, old), ""))
+            # current_load is the lane in the active toolhead, and None
+            # while Klipper isn't ready (a shutdown): a lane that was in
+            # its toolhead before, or still is, wasn't loaded or unloaded
+            # (tool_loaded; not known: as current_load says)
+            obj = lane_object(self.lanes, load if load is not None else old)
+            if load is not None:
+                if (before.get(obj) or {}).get("tool_loaded") is not True:
+                    out.append(("loaded", obj, ""))
+            elif (status.get(obj) or {}).get("tool_loaded") is not True:
+                out.append(("unloaded", obj, ""))
         return out
 
 
