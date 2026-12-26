@@ -370,8 +370,7 @@ def test_disk_limit(b, url, errors):
     disk = {}
 
     def config(route):
-        if route.request.method != "GET":
-            return route.continue_()
+        # (a save's answer too)
         got = route.fetch()
         d = got.json()
         if "meta" in (d.get("result") or {}):
@@ -420,7 +419,12 @@ def test_disk_limit(b, url, errors):
               (typed, ran, stored(), pg.input_value(box)))
     pg.set_viewport_size({"width": 375, "height": 812})
     wide = pg.evaluate("document.scrollingElement.scrollWidth - innerWidth")
-    check("...on a phone, nothing wider than the screen", wide <= 0, wide)
+    cut = pg.evaluate("""() => { const m = document.querySelector(
+        '#nt-disk-full + .nt-live-msg'), t = m.closest('td');
+        return [...m.getClientRects()].some(r => r.right > t
+            .getBoundingClientRect().right || r.left < 0); }""")
+    check("...on a phone, nothing wider than the screen, and what is wrong "
+          "is said in full", wide <= 0 and not cut, (wide, cut))
     pg.set_viewport_size({"width": 1280, "height": 900})
     pg.fill(box, "5 %")
     save(pg)
