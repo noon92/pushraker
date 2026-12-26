@@ -611,9 +611,10 @@ See [Mute error codes](guide.md#mute-error-codes).
 
 - The notification carries a picture of the print as the camera sees it
   after the printer starts.
-- On Flashforge printers with the Zmod or Kiln OS firmware and on the
-  FLSUN T1, it also gives the height the print reached and says how to
-  resume.
+- It also gives the height the print reached, how long it had printed, and
+  how to resume. On the Snapmaker U1, the height and the time are known only
+  to Pushraker standalone, which goes on running when the printer has no
+  power. Otherwise they are left out.
 - When a recovered print continues, Pushraker sends "▶️ Resumed after
   power loss" instead of **Print started**.
 
@@ -650,10 +651,11 @@ the printer's programs can't save anything.
 
 - The notification says how much room is left and, as far as that is
   known, what takes the most: timelapses, G-code files and logs.
-- It is sent when less than 2 % of the disk is free: about 140 MB on a
-  printer with a 7 GB disk. On a large disk the limit is 500 MB, and on a
-  disk smaller than 2.5 GB it is 50 MB (or a quarter of the disk, if that
-  is less).
+- The line under its name sets the limit for the printer's disk: **Under
+  ... MB free**. It starts at 2 % of the disk, for example 140 MB on a
+  printer with a 7 GB disk. On a large disk it starts at 500 MB, and on a
+  disk smaller than 2.5 GB at 50 MB (or a quarter of the disk, if that is
+  less). It can be raised for an earlier warning, but not lowered.
 - It is sent once. When there has been room again and the disk fills up
   anew, it is sent again.
 - Standalone, Pushraker asks each Klipper printer how much room it has

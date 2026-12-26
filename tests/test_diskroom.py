@@ -169,6 +169,25 @@ async def test_only_as_much_as_needed():
             pn.histmod.MB = pn.histmod.MB_DEFAULT
 
 
+async def test_own_limit():
+    """Disk almost full: a higher limit of the user's own"""
+    with disk(DATA, 64):
+        tp.reset_world()
+        log = []
+        c = component({"disk_full": [("ntfy", tp.FakeService(log, "ntfy"),
+                                      False)]})
+        fill(DATA, 30 * MB)
+        await c._disk_look()
+        check("30 of 64 MB free, automatic: nothing", not log, log)
+        c.disk_full_mb = 50.
+        await c._disk_look()
+        await c._disk_look()
+        check("told under 50 MB: once", len(log) == 1, log)
+        check("...and nothing of Pushraker's stops: the history goes on",
+              log and "notification history" not in log[0]["body"]
+              and not c.disk_low() and not c._disk_view(), log)
+
+
 async def test_told_once():
     """Disk almost full: once, until there is room again"""
     with disk(DATA, 64):

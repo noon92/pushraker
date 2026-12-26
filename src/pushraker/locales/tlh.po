@@ -27050,8 +27050,8 @@ msgstr "HoS lujDI' Qu' poH. Sovbe'chugh jan, chIm."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.pl_resume"
-msgid "How to resume the print on this printer. Empty when its screen offers it."
-msgstr "Qu' taHqa'moHmeH mIw. HaSta nobchugh, chIm."
+msgid "How to resume the print on this printer."
+msgstr "Qu' taHqa'moHmeH mIw."
 
 #. The notification editor: the ? of a value a template can use (event.paused). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
@@ -28510,3 +28510,17 @@ msgstr "7 jaj Qav rInpu'bogh ghItlhmey 'ar, qIllu'bogh lujbogh je."
 msgctxt "srv.about.mc_week_unknown"
 msgid "How many prints of the last 7 days have no known cost. The price of a filament wasn't known, or how much of it was used."
 msgstr "7 jaj Qav ghItlhmey'e' wagh Sovbe'lu'bogh 'ar. SIrgh wagh Sovbe'lu', lo'lu'bogh 'ar Sovbe'lu' joq."
+
+#. Stock notifications: a line under the notification "Disk almost full". {size}: a box with a number and MB.
+# Machine translated.
+#, fuzzy
+msgctxt "stock.js1.disk.under"
+msgid "Under {size} free"
+msgstr "{size} chIm law'be'chugh"
+
+#. Shown when settings can't be saved (settings pages): it starts with the notification's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.disk_full_mb"
+msgid "Disk almost full: the limit must be 50 MB or more"
+msgstr "Disk almost full: 50 MB pagh law' yIghItlh"

@@ -148,7 +148,7 @@ stock notification Print complete, with a title of its own:
 | `shutdown` | Klipper shutdown | |
 | `power_loss` | Power loss recovery | |
 | `driver_hot` | Driver running hot | `driver_temp`: 40 to 150 °C |
-| `disk_full` | Disk almost full | |
+| `disk_full` | Disk almost full | `disk_full_mb`: 50 or more, or `0` (automatic) |
 | `print_failure` | Possible print failure (with the Obico plugin) | |
 | `obico_unwatched` | Obico isn't watching this print (with the Obico plugin) | |
 | `printer_on` | Printer on | |

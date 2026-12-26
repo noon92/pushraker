@@ -112,6 +112,11 @@ class SnapmakerU1(Printer):
         "/home/lava/printer_data/klippy/pl_print_file_env.json",
         "/home/lava/printer_data/config/snapmaker/pl_print_file_env.json",
     )
+
+    def recovery_resume(self) -> str:
+        return T("snapmaker_u1.resume",
+                 "Resume is available on the touchscreen.")
+
     toolhead_map = True
     # Chosen on the screen when a print job starts (print_task_config.py);
     # while each runs, machine_state_manager's action_code is BED_PREHEATING

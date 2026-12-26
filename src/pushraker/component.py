@@ -1001,6 +1001,7 @@ LIMITED = "at most one every"
 LIMIT_MOST = 60. * max(cfgmod.LIMITS)
 # (power_loss_env_paths: printers.py)
 PL_WAIT_TIME = 60.
+PL_LOOK = 30.           # s: how far the print is, for a power loss
 BOOT_WINDOW = 600.
 # Seconds between tries at a harness or plugin that couldn't be downloaded
 EXT_RETRY = (60, 120, 300, 600, 1800, 3600, 3600, 3600)
@@ -2731,6 +2732,8 @@ class PushNotifications:
         self.dryer_humidity: float = num("dryer_humidity", 40., 10., 90.)
         # MMU humidity high: a unit at or over this (%RH), not drying
         self.mmu_humidity: float = num("mmu_humidity", 40., 10., 90.)
+        # Disk almost full: told under this many MB (0: diskroom.limit)
+        self.disk_full_mb: float = num("disk_full_mb", 0., 0., 1e6)
         # Bed cooled: below this after a print ends (the row: bed_cooled)
         self.bed_cool: float = num(
             "bed_cool_temp", BED_COOL_DEFAULT, 20., 100.)
@@ -4195,6 +4198,11 @@ class PushNotifications:
         # Mute this print: its button's page, and the print running now
         out["meta"]["mute_url"] = self._mute_url()
         out["meta"]["mute"] = self._mute_view()
+        # Disk almost full's own limit on this printer's disk, in MB
+        # (None: not known yet)
+        out["meta"]["disk_auto"] = (
+            int(diskroom.limit(self._disk_total) // diskroom.MB)
+            if self._disk_total else None)
         out["meta"]["bridge"] = self.bridge() is not None
         out["meta"]["bridge_url"] = self._bridge_url()
         # The camera chosen only sends RTSP (no page of its own to open)
@@ -9484,8 +9492,7 @@ class PushNotifications:
             return used if key == "complete" else {
                 "kind": "cancelled", "file": file, **used}
         if key == "power_loss":
-            if self.printer.recovery:
-                # Zmod, Kiln OS, the FLSUN T1: their own recovery
+            if self.printer.recovery_resume():
                 return {"file": file, "z": "12.40", "duration": "1h 05m",
                         "resume": self.printer.recovery_resume()}
             return {"file": file}
@@ -14452,6 +14459,10 @@ class PushNotifications:
                 ps.get("state") not in ("printing", "paused"):
             return
         self._print_seen = now
+        if self.printer.power_loss_env_paths and not self._on_printer and \
+                now - self._pl_looked >= PL_LOOK:
+            self._pl_looked = now
+            self._spawn(self._pl_look(dict(ps)))
         f = self._print_facts(ps)
         if f["file"] != self._print["file"]:
             return
@@ -21178,12 +21189,40 @@ class PushNotifications:
         self._pl_file = filename
         if self._pl_told():
             return
-        details = "Print interrupted by power loss. " \
-            "Resume is available on the touchscreen."
+        # How far it was, when Pushraker followed it until then (standalone:
+        # the printer's own record only names the file)
+        seen = self._pl_seen if self._pl_seen.get("file") == filename else {}
+        z = "%.2f" % seen["z"] if seen.get("z") is not None else ""
+        took = format_duration(seen["printed"]) \
+            if seen.get("printed") else ""
+        resume = self.printer.recovery_resume()
+        details = "Print interrupted by power loss" + \
+            (f" at Z {z} mm" if z else "") + \
+            (f" after {took}" if took else "") + ". " + (
+                resume or "Resume is available on the touchscreen.")
         await self._send("power_loss", self._title("power_loss"),
                          f"{shown(filename)}\n{details}" if filename else details,
                          camera_wait=PL_CAMERA_WAIT,
-                         event={"file": shown(filename)})
+                         event={"file": shown(filename), "z": z,
+                                "duration": took, "resume": resume})
+
+    # The print as last seen, for a power loss: file, printed (seconds), z
+    _pl_seen: Dict[str, Any] = {}
+    _pl_looked = -1e9
+
+    async def _pl_look(self, ps: Dict[str, Any]) -> None:
+        """How far the print is, every PL_LOOK: standalone only, which is
+        still there after the printer's power is not."""
+        now = {"file": os.path.basename(str(ps.get("filename") or "")),
+               "printed": float(ps.get("print_duration") or 0.), "z": None}
+        try:
+            got = await self._query({"gcode_move": ["gcode_position"]})
+            now["z"] = float(got["gcode_move"]["gcode_position"][2])
+        except Exception:
+            pass            # (not known: left out)
+        if now["z"] is None and self._pl_seen.get("file") == now["file"]:
+            return          # (no answer: the power may just have gone)
+        self._pl_seen = now
 
     async def _remote_pl_file(self) -> str:
         """Standalone: the power-loss record's file, for records kept in
@@ -22097,6 +22136,9 @@ class PushNotifications:
             return await handler(web_request)
         return run
 
+    # The size of this printer's disk (None: not looked at yet)
+    _disk_total: Optional[int] = None
+
     def disk_low(self) -> bool:
         """Whether this printer's disk is almost full, as last seen."""
         return diskroom.low() if self._on_printer else self._disk is not None
@@ -22141,11 +22183,16 @@ class PushNotifications:
             low = diskroom.is_low(sp, self._disk is not None)
         if sp is None:
             return
+        self._disk_total = sp.total
+        # (told earlier than that, when a higher limit was chosen: what
+        # Pushraker writes still goes by its own)
+        near = low or sp.free < self.disk_full_mb * diskroom.MB * (
+            diskroom.BACK if self._disk_told else 1)
         if low and self._disk is None:
             logging.warning("[pushraker] %s: disk almost full, %s left",
                             self.name, diskroom.size_text(sp.free))
         self._disk = sp if low else None
-        if not low:
+        if not near:
             if self._disk_told or await run(os.path.exists, self._disk_path):
                 await run(self._disk_note, self._disk_path, False)
             self._disk_told, self._disk_next = False, 0.
@@ -22293,7 +22340,8 @@ class PushNotifications:
         if "disk_full" not in self.rows:
             return False
         ev = self._disk_event(sp, fills, computer,
-                              computer or self._on_printer)
+                              computer or self._on_printer
+                              and diskroom.low())
         return bool(await self._send(
             "disk_full", self._title("disk_full_computer" if computer
                                      else "disk_full"),

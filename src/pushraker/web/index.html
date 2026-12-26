@@ -3427,18 +3427,21 @@ window.Restore = {
                     `<option value="${v}"${v === byObject[1] ? ' selected' : ''}>${t}</option>`).join('')}</select>` })}<span class="nt-needs" data-needs="${byObject[0]}"${byObject[1] === 'each' ? '' : ' style="display:none"'}>. ${TH('stock.js1.each.needs')}</span></span>`
                 : '';
             const driver = meta.id === 'driver_hot'
-                ? `<span class="nt-sub">${slots(TH('stock.js1.driver_over'), { degrees: `<input class="nt-input nt-layer nt-deg" id="nt-driver-hot" type="number" min="40" max="150" inputmode="numeric" value="${esc(state.driver_temp)}"> °C` })}</span>`
+                ? `<span class="nt-sub">${slots(TH('stock.js1.driver_over'), { degrees: `<input class="nt-input nt-layer nt-deg" id="nt-driver-hot" style="width:48px" type="number" min="40" max="150" inputmode="numeric" value="${esc(state.driver_temp)}"> °C` })}</span>`
                 : '';
             const bed = meta.id === 'bed_cooled'
                 ? `<span class="nt-sub">${slots(TH('stock.js1.bed_below'), { degrees: `<span style="white-space:nowrap"><input class="nt-input nt-layer nt-deg" id="nt-bed-cool" type="number" min="20" max="100" inputmode="numeric" value="${esc(state.bed_cool_temp)}"> °C</span>` })}</span>`
                 : '';
             const recon = meta.id === 'reconnected'
-                ? `<span class="nt-sub">${slots(TH('stock.js1.unreachable'), { minutes: `<input class="nt-input nt-layer nt-deg" id="nt-reconnect" type="number" min="1" max="1440" inputmode="numeric" value="${esc(state.reconnect_minutes)}">` })}</span>`
+                ? `<span class="nt-sub">${slots(TH('stock.js1.unreachable'), { minutes: `<input class="nt-input nt-layer nt-deg" id="nt-reconnect" style="width:54px" type="number" min="1" max="1440" inputmode="numeric" value="${esc(state.reconnect_minutes)}">` })}</span>`
                 : '';
             const dryer = meta.id === 'dryer_humid'
                 ? `<span class="nt-sub">${slots(TH('stock.js1.dryer.humid'), { percent: `<input class="nt-input nt-layer nt-deg" id="nt-dryer-humidity" type="number" min="10" max="90" inputmode="numeric" value="${esc(state.dryer_humidity)}">` })}</span>`
                 : meta.id === 'mmu_humid'
                 ? `<span class="nt-sub">${slots(TH('stock.js1.mmu.humid'), { percent: `<input class="nt-input nt-layer nt-deg" id="nt-mmu-humidity" type="number" min="10" max="90" inputmode="numeric" value="${esc(state.mmu_humidity)}">` })}${(state.meta.spool_notes || {})['mmu_humid.tip'] ? infoButton(state.meta.spool_notes['mmu_humid.tip']) : ''}</span>`
+                : '';
+            const disk = meta.id === 'disk_full'
+                ? `<span class="nt-sub">${slots(TH('stock.js1.disk.under'), { size: `<span style="white-space:nowrap"><input class="nt-input nt-layer nt-deg" id="nt-disk-full" style="width:64px" type="number" min="${esc(state.meta.disk_auto || 50)}" max="1000000" inputmode="numeric" value="${esc(diskShown())}"> MB</span>` })}</span>`
                 : '';
             const upcoming = meta.id === 'upcoming_pause' && state.meta.pause_by_time
                 ? `<span class="nt-sub">${TH('stock.js1.upcoming.time')}</span>`
@@ -3451,7 +3454,7 @@ window.Restore = {
                     `<label class="nt-pm"><input type="checkbox" id="nt-pm-${m}"${progressMarks().includes(m) ? ' checked' : ''} aria-label="${TH('stock.js1.progress.mark', { percent: m })}"><input class="nt-input nt-layer nt-deg" id="nt-pv-${m}" type="number" min="1" max="99" inputmode="numeric" value="${esc(progressValues()[m])}" aria-label="${TH('stock.js1.progress.percent')}"> %</label>`).join('')}</span>${state.meta.one_message ? `<span class="nt-sub"><label><input type="checkbox" id="nt-progress-update"${state.progress_update ? ' checked' : ''}> ${TH('stock.js1.progress.update')}</label> ${infoButton(T('stock.js1.progress.update_tip'))}</span>` : ''}`
                 : '';
             const report = meta.id === 'status_report'
-                ? `<span class="nt-sub">${slots(TH('stock.js1.report_every'), { minutes: `<input class="nt-input nt-layer nt-deg" id="nt-report-interval" type="number" min="5" max="720" inputmode="numeric" value="${esc(state.report_interval)}">` })}</span>`
+                ? `<span class="nt-sub">${slots(TH('stock.js1.report_every'), { minutes: `<input class="nt-input nt-layer nt-deg" id="nt-report-interval" style="width:48px" type="number" min="5" max="720" inputmode="numeric" value="${esc(state.report_interval)}">` })}</span>`
                 : '';
             // Software updates: when Moonraker's update manager is checked
             const updDays = [['daily', T('stock.js1.updates.daily')], ['weekdays', T('stock.js1.updates.weekdays')], ['weekends', T('stock.js1.updates.weekends')]];
@@ -3471,7 +3474,7 @@ window.Restore = {
             // (the words beside the list are the notification's name)
             const layerName = layer && slots(TH('stock.js1.layer.name').replace(/\{layer\}|[^\s{][^{]*[^\s{]|[^\s{]/g, m => m === '{layer}' ? m : `<span class="nt-name">${m}</span>`), { layer });
             return html + `<tr data-row="${meta.id}">
-                <td><div class="nt-cell"><span class="nt-icon">${meta.icon}</span>${layer ? layerName : `<span class="nt-name">${esc(mmuWord(meta.label))}</span>${infoButton(ROW_TIPS[meta.id])}`}${objects}${marks}${driver}${bed}${recon}${dryer}${upcoming}${report}${updates}${calib}</div></td>
+                <td><div class="nt-cell"><span class="nt-icon">${meta.icon}</span>${layer ? layerName : `<span class="nt-name">${esc(mmuWord(meta.label))}</span>${infoButton(ROW_TIPS[meta.id])}`}${objects}${marks}${driver}${bed}${recon}${dryer}${disk}${upcoming}${report}${updates}${calib}</div></td>
                 <td class="nt-data"><span class="nt-dim">${editButton(meta.id)}</span></td>
                 <td class="nt-c nt-col-push" data-st="${meta.id}"></td>
             </tr>`;
@@ -6884,7 +6887,13 @@ window.Restore = {
         } else cell.append(inp);
     }
     // A setting (its pushraker.conf name) and the field it is set in
-    const FIELD_INPUT = Object.assign({ picture_turn: 'nt-turn', driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', mmu_humidity: 'nt-mmu-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', maintenance_repeat_days: 'nt-maint-days', maintenance_repeat_times: 'nt-maint-times', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', mute_codes: 'nt-mute-codes', cost_currency: 'co-currency', cost_watts: 'co-watts', cost_kwh: 'co-kwh', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
+    // Disk almost full: the box shows the limit that is used. 0 is stored
+    // for this disk's own (2 % of it), which nothing goes below.
+    const diskAuto = () => state.meta.disk_auto || 500;
+    const diskShown = () => Math.max(state.disk_full_mb || 0, diskAuto());
+    const diskTyped = mb => mb === diskShown() ? state.disk_full_mb
+        : mb === diskAuto() ? 0 : mb;
+    const FIELD_INPUT = Object.assign({ picture_turn: 'nt-turn', driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', mmu_humidity: 'nt-mmu-humidity', disk_full_mb: 'nt-disk-full', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', maintenance_repeat_days: 'nt-maint-days', maintenance_repeat_times: 'nt-maint-times', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', mute_codes: 'nt-mute-codes', cost_currency: 'co-currency', cost_watts: 'co-watts', cost_kwh: 'co-kwh', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
         server: 'nt-server', email_host: 'nt-email-host', email_from: 'nt-email-from', email_username: 'nt-email-username', email_password: 'nt-email-password',
         gotify_server: 'nt-gt-server', pushover_user: 'nt-po-user', webhook_url: 'nt-wh-url',
         service_server: 'nt-sv-server', service_user: 'nt-sv-user', service_mention: 'nt-sv-mention' });
@@ -9482,6 +9491,7 @@ window.Restore = {
             reconnect_minutes: el('nt-reconnect') ? parseInt(el('nt-reconnect').value, 10) || 10 : state.reconnect_minutes,
             dryer_humidity: el('nt-dryer-humidity') ? parseInt(el('nt-dryer-humidity').value, 10) || 40 : state.dryer_humidity,
             mmu_humidity: el('nt-mmu-humidity') ? parseInt(el('nt-mmu-humidity').value, 10) || 40 : state.mmu_humidity,
+            disk_full_mb: el('nt-disk-full') ? diskTyped(parseInt(el('nt-disk-full').value, 10)) : state.disk_full_mb,
             upcoming_pause_layers: el('nt-upcoming-layers') ? parseInt(el('nt-upcoming-layers').value, 10) || 3 : state.upcoming_pause_layers,
             report_interval: el('nt-report-interval') ? parseInt(el('nt-report-interval').value, 10) || 30 : state.report_interval,
             maintenance_repeat_days: el('nt-maint-days') ? Number(el('nt-maint-days').value) : state.maintenance_repeat_days,

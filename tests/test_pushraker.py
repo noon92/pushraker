@@ -1178,6 +1178,7 @@ async def test_send_errors():
           bodies)
 
     log.clear()
+    pn._ERRORS_SEEN.clear()     # (more than the 5 an hour were sent above)
     for v in ("p", "q"):
         logging.error("[pushraker] the same line: %s", v)
     await asyncio.sleep(0.3)
@@ -8975,6 +8976,33 @@ async def test_more_notifications():
           log and log[-1]["title"] == "🔌 U1 power loss"
           and log[-1]["body"].startswith("Big_part\nPrint interrupted"),
           log and log[-1])
+    check("...and how to resume it; how far it was isn't known here",
+          "Resume is available on the touchscreen." in log[-1]["body"]
+          and " at Z" not in log[-1]["body"]
+          and " after" not in log[-1]["body"], log[-1]["body"])
+    # Standalone: it saw how far the print was until then
+    log.clear()
+    STATE["gcode_move"] = {"gcode_position": [1., 2., 12.4, 0.]}
+    await c._pl_look({"filename": "sub/Big_part.gcode",
+                      "print_duration": 3900.})
+    STATE["gcode_move"] = {}
+    await c._pl_look({"filename": "sub/Big_part.gcode",
+                      "print_duration": 3930.})
+    c._pl_file = ""
+    was_told, c._pl_told = c._pl_told, lambda: False
+    await c._check_power_loss()
+    c._pl_told = was_told
+    check("...the height and the print time, as last seen", log and
+          "at Z 12.40 mm after 1h 05m. Resume is available on the "
+          "touchscreen." in log[-1]["body"], log and log[-1]["body"])
+    log.clear()
+    with open(env, "w") as f:
+        json.dump({"file_path": "/home/lava/gcodes/Other.gcode"}, f)
+    c._pl_told = lambda: False
+    await c._check_power_loss()
+    c._pl_told = was_told
+    check("...not another print's", log and " at Z" not in log[-1]["body"],
+          log and log[-1]["body"])
     # Looked for only when nothing is printing: Moonraker restarted soon
     # after the printer was switched on, during a print job, isn't a
     # power loss (Zmod's record is there during every print job)
