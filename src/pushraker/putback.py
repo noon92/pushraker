@@ -31,6 +31,7 @@ Python's own modules only, and nothing of Pushraker's: this runs over
 either version, and over half of one.
 """
 
+import errno
 import logging
 import os
 import shutil
@@ -122,8 +123,9 @@ def written(folder):
                 with open(os.path.join(top, n), "rb") as f:
                     try:
                         os.fsync(f.fileno())
-                    except PermissionError:
-                        pass        # (Windows: not opened for writing)
+                    except OSError:
+                        if os.name != "nt":     # (not opened for writing)
+                            raise
             _on_disk(top)
     _on_disk(folder)
 
@@ -245,9 +247,11 @@ def hold(kept):
     f = open(os.path.join(kept, "lock"), "r+")
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        f.close()
-        return None
+    except OSError as e:
+        if e.errno in (errno.EAGAIN, errno.EACCES):
+            f.close()
+            return None
+        # (a disk without locks: as if it were free)
     try:
         f.truncate(0)
         f.write("%d\n" % os.getpid())
@@ -261,7 +265,7 @@ def _holders(kept):
     """The processes that have it: Moonraker's, and pip's."""
     try:
         with open(os.path.join(kept, "lock")) as f:
-            return [int(n) for n in f.read().split()]
+            return [n for n in map(int, f.read().split()) if n > 1]
     except (OSError, ValueError):
         return []
 
@@ -508,6 +512,10 @@ def load(config, real):
             # on with the version that ran: so do its files
             trial.fails(getattr(sys.modules.get(PACKAGE + ".start"),
                                 "UNLOADED", None) or "")
+            # (it is loaded already: told now)
+            told = sys.modules.get(PACKAGE + ".selfupdate")
+            if told is not None:
+                told.load_auto(os.path.dirname(told.tried_file))
         else:
             trial.loaded(part)
     except Exception as e:

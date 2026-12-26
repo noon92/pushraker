@@ -84,6 +84,10 @@ def moonraker(root, data):
         cut_at(int(os.environ["CUT"]))
     if os.environ.get("FULL"):
         disk_full()
+    if os.environ.get("NO_LINKS"):
+        def no_link(*a, **k):
+            raise PermissionError(1, "Operation not permitted")
+        os.link = no_link
 
     def say(**kw):
         print("@" + json.dumps(kw), flush=True)
@@ -628,6 +632,23 @@ def run_power(p):
     del p.env["PYTHONPATH"]
 
 
+def run_copies(p):
+    print("a disk without hard links")
+    p.fresh()
+    p.boot(NO_LINKS="1")
+    p.update("7.0", "can't be imported in Moonraker")
+    kept = os.path.join(p.site, "pushraker.before", "pushraker")
+    there = sorted(os.listdir(kept))
+    p.off()
+    said = p.boot()
+    check("the version before is copied, and put back", said.get("runs")
+          == "1.0" and "component.py" in there and "__pycache__" not in
+          [n for n in there if os.path.isdir(os.path.join(kept, n))
+           and os.listdir(os.path.join(kept, n))]
+          and p.there() == ("1.0", True, []), (said, there, p.there()))
+    p.stop()
+
+
 def run_full(p):
     print("a full disk")
     p.fresh()
@@ -678,7 +699,7 @@ def run_others(p):
 def main(python):
     p = Printer(python)
     try:
-        for part in (run_works, run_broken, run_power, run_full,
+        for part in (run_works, run_broken, run_power, run_copies, run_full,
                      run_others):
             if not os.environ.get("ONLY") or part.__name__ in \
                     os.environ["ONLY"]:
