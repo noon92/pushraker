@@ -264,6 +264,9 @@ BLEND_ABOVE = 0.3
 # How fast the print goes, for when its next pause comes: half trusted
 # after this much of it (_pace)
 PACE_TRUST = 600.
+# Upcoming pause where the printer says how long it is until then
+# (_pause_by_time), in seconds
+PAUSE_AHEAD = 300.
 # The preview's sample print job (when none is running): a Benchy, with as
 # many filaments and loaded toolheads as a token asks for
 SAMPLE_FILAMENTS = [
@@ -2833,6 +2836,8 @@ class PushNotifications:
         # Pauses in the print job's file (jobfile.py) and the ones
         # already reported, by index
         self._job_pauses = jobfile.Pauses()
+        # _pause_by_time: (the print, the time left when last seen, told)
+        self._pause_soon: Tuple[int, Optional[float], bool] = (-1, None, False)
         self._pauses_seen: Set[int] = set()
         self._obj_cur: Optional[str] = None
         self._obj_start: Dict[str, int] = {}
@@ -3911,6 +3916,8 @@ class PushNotifications:
         # Klipper's own things (macros, its console, Mainsail, HelixScreen):
         # not on a printer of another kind (Bambu Lab)
         out["meta"]["klipper"] = bool(getattr(self.printer, "klipper", True))
+        out["meta"]["pause_by_time"] = bool(getattr(
+            self.printer, "pause_by_time", False))
         out["meta"]["mmu_word"] = str(getattr(self.printer, "mmu_word", "MMU"))
         # The maker's app, offered by the UI link's Fill in
         out["meta"]["app_urls"] = list(getattr(self.printer, "app_urls",
@@ -17058,6 +17065,8 @@ class PushNotifications:
         filename = ps.get("filename") or ""
         if "upcoming_pause" in self.rows and self._job_pauses:
             self._upcoming_pause(filename)
+        if getattr(self.printer, "pause_by_time", False):
+            self._pause_by_time(filename, ps)
         if self._by_object and not self._objects():
             # No EXCLUDE_OBJECT markers (label objects off): nothing to
             # track per object, so it's reported like a by-layer job
@@ -17672,6 +17681,33 @@ class PushNotifications:
                 event={"layer": layer, "layers_left": left,
                        "layers_before": self.upcoming_layers,
                        "pause": {"number": i + 1, "layer": at}}))
+
+    def _pause_by_time(self, filename: str, ps: Dict[str, Any]) -> None:
+        """Upcoming pause where the printer says how long it is until then,
+        and no layers (Prusa): once for each, PAUSE_AHEAD before it."""
+        left = self.printer.pause_ahead(self._status)
+        job, was = self._pause_soon[:2]
+        if job != self._job_number:
+            # A print that was going on when Pushraker started has had it
+            # (told, or not on then)
+            told = left is not None and left <= PAUSE_AHEAD and float(
+                ps.get("print_duration") or 0.) > 60.
+        else:
+            # (the next one: later than the one that was told)
+            told = self._pause_soon[2] and left is not None and \
+                left <= PAUSE_AHEAD + 60. and \
+                (was is None or left < was + 90.)
+        due = not told and left is not None and 0. < left <= PAUSE_AHEAD
+        self._pause_soon = (self._job_number, left, told or due)
+        if not due or left is None or "upcoming_pause" not in self.rows:
+            return
+        n = max(1, round(left / 60.))
+        minutes = f"{n} minute" + ("" if n == 1 else "s")
+        self._spawn(self._send(
+            "upcoming_pause", self._title("upcoming_pause", left=minutes),
+            self._lines(shown(filename), "Upcoming pause or filament change "
+                        f"in about {minutes}."),
+            event={"minutes_left": n, "pause": {}}))
 
     def _pause_skipped(self) -> None:
         """Klipper refused a pause because the nozzle was inside an
