@@ -1907,6 +1907,7 @@
 <div class="pr-actions">
     <div class="pr-off-all" id="pr-off-all" style="display:none"><span id="pr-off-text">[[t:save.disabled]]</span><a id="pr-enable" role="button" tabindex="0">[[t:save.disabled.enable]]</a></div>
     <div class="pr-off-all" id="pr-none" style="display:none"></div>
+    <div class="pr-off-all" id="pr-disk" role="status" style="display:none"></div>
     <div class="pr-off-all pr-dest-bad" id="pr-dest-bad" style="display:none"></div>
     <div class="pr-unsaved" id="pr-unsaved" style="display:none">[[t:save.unsaved]]</div>
     <span class="pr-save-wrap">
@@ -3273,6 +3274,7 @@ window.Restore = {
     async function rowsNow() {
         const now = await api('/server/pushraker/config');
         state.meta = now.meta;
+        diskLine();
         renderRows();
         renderCustomRows();
     }
@@ -8790,9 +8792,17 @@ window.Restore = {
             : hn.name ? hn.name + (hn.version ? ' ' + hn.version : '') : '';
     }
     let savedState = null;
+    // The disk almost full (the printer's, or the computer's Pushraker runs
+    // on): in red above the buttons, on every tab
+    function diskLine() {
+        const lines = (state && state.meta && state.meta.disk) || [];
+        el('pr-disk').textContent = lines.join(' ');
+        el('pr-disk').style.display = lines.length ? '' : 'none';
+    }
     function render(data) {
         state = data;
         chanBadSet.clear();
+        diskLine();
         // A copy: the page changes state's rows as they're edited, and
         // Discard goes back to this
         savedState = JSON.parse(JSON.stringify(data));

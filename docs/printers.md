@@ -59,6 +59,7 @@ table yet), [Bambu Lab printers](printers/bambu-lab.md),
 | Driver running hot | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ ¹³ | ✅ ¹³ | ➖ | ➖ | ➖ |
 | **Faults** | | | | | | | | | | |
 | Error, Klipper shutdown | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³² |
+| Disk almost full ³³ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ |
 | Error codes and warnings | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ✅ ³⁰ | ➖ |
 | Power loss recovery | ✅ | ➖ | ➖ | ✅ ¹⁴ | ✅ | ➖ | ➖ | ➖ ² | ➖ | ➖ |
 | **Printer** | | | | | | | | | | |
@@ -105,5 +106,7 @@ table yet), [Bambu Lab printers](printers/bambu-lab.md),
 ³⁰ The codes of Elegoo's wiki on the Centauri Carbon 2 and Centauri 2; on the Centauri Carbon, the reason a print paused or failed.  
 ³¹ Not for a print from the printer's own SD card. See [Marlin printers](printers/marlin.md#what-works).  
 ³² The printer's own errors, for example thermal runaway. Klipper shutdown is for Klipper printers.
+
+³³ Of the printer's own disk. Standalone, the notification also tells you when the disk of the computer Pushraker runs on is almost full, with any printer.
 
 To install Pushraker, see [Installation](installation.md).

@@ -45,6 +45,15 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   deletes keeps Klipper from starting, so Pushraker takes that wrapper
   out and restarts Klipper as soon as it sees Klipper's error, and the
   line above their include in printer.cfg says what to delete by hand.
+- **A disk that is almost full is left alone** (decided 26 Dec;
+  diskroom.py is the one place that knows the room and the limit).
+  Nothing is written that can wait: history, pictures, logs, diagnostics,
+  downloads, updates, macros, copies. Notifications go out from memory.
+  On a printer Pushraker first deletes what is its own, the notification
+  history last and oldest first, never a file of the user's. **Disk almost
+  full** says it once (a fault, Max, on by default), and so does the page.
+  Anything new that writes asks `diskroom.low()` or `need()` first;
+  settings that can't be saved say so, and nothing is half written.
 - **Errors say what happened**, on the printer as standalone (Moonraker's
   own error kind, never "Internal Server Error").
 - Anything new that reads files, the network or the printer in bulk is

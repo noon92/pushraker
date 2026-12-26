@@ -47,6 +47,7 @@ Which notifications a printer can send, and which template values have data on i
 | Klipper shutdown (`shutdown`) | ✅ | ✅ | ✅ |
 | Power loss recovery (`power_loss`) | ✅ | ❌ | ❌ |
 | Driver running hot (`driver_hot`) | ✅ | ❌ | ❌ |
+| Disk almost full (`disk_full`) | ✅ | ✅ | ✅ |
 | Possible print failure (`print_failure`) | ✅ | ✅ | ✅ |
 | Connection lost / restored (`reconnected`) | ✅ | ✅ | ✅ |
 | Pushraker errors (`pushraker_error`) | ✅ | ✅ | ✅ |
