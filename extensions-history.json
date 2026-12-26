@@ -7663,7 +7663,7 @@
    "version": "1.3.0"
   },
   {
-   "commit": "5ff8ea46f1981dcfae4fcb192e4fdfc9b9e53a77",
+   "commit": "47fb68fcee4d03d78e1861609ab51e71f1f2744f",
    "description": "Pushraker's settings on the printer's screen, for printers with HelixScreen.",
    "docs": "plugins.md#helixscreen",
    "files": {

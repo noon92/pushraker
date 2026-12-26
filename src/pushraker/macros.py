@@ -48,7 +48,7 @@ MACRO_OBJECT = "gcode_macro _NTFY_HOOKS"
 # PRINT_END that still calls one would stop at an unknown command (the
 # rest of it not run) if they were gone
 # (always main's: the file stays on the printer longer than this version)
-BY_HAND = extensions.DOCS_MAIN + "guide.md#removing-by-hand"
+BY_HAND = extensions.DOCS_MAIN + "docs/guide.md#removing-by-hand"
 STUB_HEAD = "# Pushraker's macros, removed"
 # One more in them that nothing calls: Klipper has it once it runs the
 # stand-ins. Without it, the macros Klipper has are the removed ones still,

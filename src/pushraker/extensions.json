@@ -9,7 +9,7 @@
     "__init__.py": "b0ac1d3c9cb41020076ec17e2534b39f73c090ee4d3e3ef50066b6aeab46cbec",
     "aes.py": "5b8d8b0c0eb4312e66e55bf61928e7b6faa13c376c5d3fec10e35b1994c04672",
     "camera.py": "29e6dbbf43a9af3a2350cadb436925c041d4c81f7667e7f75fc3ed62e633956c",
-    "client.py": "d10dbbb7037bb6309e05c05353ca086c0c601f1ec7656878f2060a9100160114",
+    "client.py": "66287452dbae46f42726a1e809f56c15fafcaf60a126efb7bdd5e14f1690354a",
     "diagnostics.py": "37947f0311f75a67d020971474acfc5f3bb65b4fadbe797ac426a17e04d04825",
     "harness.json": "448f3f20d403d35f11376d7d64958be64e5f330b93b9f00744ae2a686b044283",
     "moonraker.py": "35a9eee26cb0326ef34831b6daefa568ee1358f79f638ec38c329c96e9308384",
@@ -21,7 +21,7 @@
    "kind": "harness",
    "name": "Anycubic",
    "rows": [],
-   "size": 119661,
+   "size": 120269,
    "standalone_requires": [
     {
      "import": "paho",
@@ -127,14 +127,14 @@
     "moonraker.py": "b1bc10aea259f84707fc5fb8dfc018002e815b44b36854cbb5651593927a11f0",
     "printer.py": "34352f63f0719bfee399ecfa25a391ac186ef9fb083b966cfdd3bd5688942f0e",
     "protocol.py": "f82f714f4dd984bf5f644e1cc26e27ff65be6e1cd5d9c6130c7fa9a18fa5ae03",
-    "spools.py": "55f86479a0d61c927fd103533bcc68a8464d43018372ffbdb311190eae4f6ea4",
+    "spools.py": "d8c29abb9fa66835af31275978b1695197b97ae52ed34512786a0e81448b11ac",
     "words.py": "5e8a4f4c7d196124192230de578aa8abfda84d611ee13af9f108eee42488b9e6"
    },
    "id": "bambu",
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 309329,
+   "size": 309605,
    "standalone_requires": [
     {
      "import": "paho",
@@ -1116,7 +1116,7 @@
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
    "docs": "plugins.md#happy-hare",
    "files": {
-    "__init__.py": "14f249abd4be712b5a6699f0c733f42d6a360fef7d2c72018753014d08c92cd9",
+    "__init__.py": "eea4b17a9c76473c3ca9ad4ec26dbc23cd9a09400e4911e2101d2d90fb27f7f4",
     "locales/tlh.po": "c4618b1887b80f6407de2f8c7165a56ab55fb7edd537c85a6b289e1349d6ae71",
     "plugin.json": "7d9a3be300d7ceafd1e3b0d3b429511265b65fe4ff9e12194fe9e30e5ba6231c"
    },
@@ -1130,7 +1130,7 @@
    },
    "name": "Happy Hare",
    "rows": [],
-   "size": 14849,
+   "size": 14919,
    "translations": {
     "tlh": {
      "happy_hare.manifest.description": "MMUmey SeHbogh Happy Hare (Qidi Box, ERCF, Tradrack, latlh je): ghuHmoHwI'meyDaq lanmeH Daqmeychaj, QaDmoHwI'meychaj je (rInpu' QaDmoHghach, yIQqu' muD)."
