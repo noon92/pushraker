@@ -423,6 +423,9 @@ async def test_stopped_while_telling():
             await w.close()
 
 
+TIMER = "MCU 'mcu' shutdown: Timer too close"
+
+
 async def test_klipper_shutdown():
     print("Klipper shuts down while nobody listens")
     from pushraker import compat
@@ -483,6 +486,24 @@ async def test_klipper_shutdown():
             await w.drop()
             check("...once", not [t for r, t in SENT
                                   if "Shut down for" not in t], SENT)
+
+            await f.klipper_restarts()
+            await wait_for(lambda: compat.klippy_state(w.c.server)
+                           == "ready", 5)
+            await asyncio.sleep(.5)
+            await f.begin("0000")
+            await wait_for(lambda: "started" in rids(), 5)
+            del SENT[:]
+            # (as Moonraker passes it on: the print's state first)
+            f.klippy, f.message = "shutdown", TIMER
+            await f.update(state="error", message=TIMER)
+            await f.push("notify_klippy_shutdown", [])
+            await wait_for(lambda: SENT, 5)
+            await asyncio.sleep(2.5)        # (when the shutdown is looked at)
+            check("a shutdown that fails the print: told once, as the "
+                  "shutdown, with the print", "error" not in rids() and
+                  [TIMER in t and "benchy" in t for r, t in SENT
+                   if "Shut down for" not in t] == [True], SENT)
 
             await f.klipper_restarts()
             await wait_for(lambda: compat.klippy_state(w.c.server)
