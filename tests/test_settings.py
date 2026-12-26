@@ -789,10 +789,13 @@ def run_hidden_rows_tests():
     store.save(store.load())
     text = open(store.settings_path).read()
     check("the settings file lists them, off",
-          "\nwarning: off, max, no_email, unchanged=max\n" in text, text[-400:])
+          "\nwarning: off, max, no_email, "
+          "unchanged=off+max\n" in text, text[-400:])
     with open(store.settings_path, "w") as f:
-        f.write(text.replace("\nwarning: off, max, no_email, unchanged=max\n",
-                             "\nwarning: on, max, no_email, unchanged=max\n"))
+        f.write(text.replace("\nwarning: off, max, no_email, "
+                             "unchanged=off+max\n",
+                             "\nwarning: on, max, no_email, "
+                             "unchanged=off+max\n"))
     edited = store.load()
     meta = {m["id"]: m for m in st.public_view(edited, env, False, "0")
             ["meta"]["rows"]}
@@ -4142,7 +4145,56 @@ def run_channels_of_tests():
           st.channels_of(s))
 
 
+def run_available_later_tests():
+    print("A notification the printer couldn't send, and now can")
+
+    def lines(store):
+        with open(store.settings_path) as f:
+            return [ln.strip() for ln in f if ln.startswith("power_loss:")]
+
+    def stored(to, unavailable, fmt=None, newly=()):
+        """Saved from the page (every notification with its destinations)
+        while the printer can't send it; read again when it can."""
+        with tempfile.TemporaryDirectory() as d:
+            store = st.Store(d, d, "Hi")
+            store.unavailable = unavailable
+            s = store.load()
+            s["destinations"] = [dict(st.new_destination("ntfy", "n1"),
+                                      server="https://n.example")]
+            for r in s["rows"].values():
+                r["to"] = ["n1"] if r["enabled"] else []
+            s["rows"]["power_loss"].update(to=to, enabled=bool(to))
+            store.save(s)
+            still = store.load()["rows"]["power_loss"]["enabled"]
+            if fmt:
+                # (as a version from before format 3 wrote it)
+                with open(store.settings_path) as f:
+                    text = f.read()
+                with open(store.settings_path, "w") as f:
+                    f.write(re.sub(r"(?m), unchanged=.*$", "", text).replace(
+                        f"format: {st.SETTINGS_FORMAT}", f"format: {fmt}"))
+            store.unavailable, store.newly = (), newly
+            s = store.load()
+            r = s["rows"]["power_loss"]
+            return still, r["enabled"], st.row_to(s, r, "power_loss")
+    got = stored([], ("power_loss",))
+    check("saved while it wasn't on the page: on, as its default, once it is",
+          got == (False, True, ["n1"]), got)
+    got = stored([], ())
+    check("turned off on the page: stays off", got == (False, False, []), got)
+    got = stored(["n1"], ("power_loss",))
+    check("turned on by hand all the same: stays on", got[1:]
+          == (True, ["n1"]), got)
+    got = stored([], ("power_loss",), 2, ("power_loss",))
+    check("from 0.5.0b2, on a printer that learned it since: on",
+          got[1:] == (True, ["n1"]), got)
+    got = stored([], ("power_loss",), 2)
+    check("...on another printer, off is a choice", got[1:]
+          == (False, []), got)
+
+
 if __name__ == "__main__":
+    run_available_later_tests()
     run_damaged_secrets_tests()
     run_read_error_tests()
     run_shared_disk_full_tests()

@@ -176,6 +176,9 @@ class Printer:
     # (the page leaves them out): touchscreen calibrations, the toolhead
     # map's filament sensing and refills, an MMU, power-loss recovery,
     # coded warnings
+    # Rows it couldn't send in 0.5.0b2 and before: off in those versions'
+    # settings, and nobody's choice
+    rows_newly: Sequence[str] = ()
     rows_unavailable: Sequence[str] = ("calibration", "filament_change",
                                        "spool_switch", "slot_empty",
                                        "power_loss", "warning",

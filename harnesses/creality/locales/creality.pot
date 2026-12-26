@@ -10,7 +10,7 @@ msgstr ""
 
 #. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
 msgctxt "creality.manifest.description"
-msgid "Creality Hi: the CFS, the RFID spool reader and the camera."
+msgid "Creality Hi: the RFID spool reader, the camera, the light and power loss recovery."
 msgstr ""
 
 #. Added to the age of a camera picture that wasn't taken just now: the printer takes its own while printing.

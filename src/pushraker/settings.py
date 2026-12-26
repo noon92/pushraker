@@ -1833,17 +1833,32 @@ def _old_words(r: Dict[str, Any], old: Any,
                      s, rid)
 
 
+def never_offered(s: Dict[str, Any], rid: str,
+                  unavailable: Sequence[str]) -> bool:
+    """A notification this printer can't send now, and which is off: the
+    page doesn't show it, so nobody turned it off. Stored as its default,
+    to be on once the printer can (a plugin, new hardware, a harness that
+    learned it): with the destinations' list a save gives every one of
+    them, it stayed off for good."""
+    r = s["rows"][rid]
+    return rid in unavailable and not r.get("enabled") and not r.get("to")
+
+
 def _follow_old_lists(s: Dict[str, Any], sec: Any,
-                      fresh: Dict[str, Any]) -> None:
+                      fresh: Dict[str, Any],
+                      newly: Sequence[str] = ()) -> None:
     """The rest of parse_section for a file from before format 3, once the
     destinations are read: a notification with a list of them, on or off
-    by a default that is another now. fresh: the rows of a new install."""
+    by a default that is another now. fresh: the rows of a new install.
+    newly: those that this printer couldn't send in those versions."""
     if _format_of(sec) >= 3:
         return
     for rid in ROW_IDS:
         row = s["rows"][rid]
         if sec.get(rid) and row.get("to") is not None:
             words = _old_words(row, old_defaults.ROWS.get(rid), s, rid)
+            if rid in newly and not row["to"]:
+                words = ["off"]
             follow_row(row, [w for w in words if w in ("on", "off")],
                        row_default(rid), bool(fresh[rid]["enabled"])
                        or not ROW[rid][3])
@@ -2065,8 +2080,11 @@ def _setting(key: str, text: Any, default: bool) -> str:
 
 
 def _row_line(r: Dict[str, Any], base: Dict[str, Any],
-              s: Dict[str, Any], rid: str = "") -> str:
+              s: Dict[str, Any], rid: str = "", never: bool = False) -> str:
+    """never: nobody was offered it, so its "off" is the default's."""
     same = unchanged(r, base, s, rid)
+    if never and "off" not in same:
+        same = ["off"] + [w for w in same if w != "on"]
     # (with an empty list it is off: "on" with one is typed by hand)
     on = r["enabled"] and r.get("to") != []
     return f"{'on' if on else 'off'}, {r['priority']}, " \
@@ -2219,9 +2237,11 @@ CONF_NAME = "pushraker.conf"
 SECRETS_NAME = "pushraker.secrets"
 
 
-def section_lines(s: Dict[str, Any]) -> List[str]:
+def section_lines(s: Dict[str, Any],
+                  unavailable: Sequence[str] = ()) -> List[str]:
     """pushraker.conf as written: every setting on its own line, the
-    rows as on|off, priority, image|no_image, email|no_email."""
+    rows as on|off, priority, image|no_image, email|no_email.
+    unavailable: the notifications this printer can't send now."""
     base = _defaults("Printer")
     lines = [
         f"[{SECTION}]",
@@ -2259,8 +2279,9 @@ def section_lines(s: Dict[str, Any]) -> List[str]:
               "email|no_email, to=<destination ids, joined by +>,",
               "# unchanged=<what in the line is its default, and follows it>"]
     for rid in ROW_IDS:
-        lines.append(f"{rid}: " + _row_line(s["rows"][rid],
-                                            row_default(rid), s, rid))
+        lines.append(f"{rid}: " + _row_line(
+            s["rows"][rid], row_default(rid), s, rid,
+            never_offered(s, rid, unavailable)))
     lines.append("# Each destination's channel for this printer (topic, "
                  "recipients, chat), by id")
     lines.append("dest_channels: " + json.dumps(
@@ -3220,6 +3241,8 @@ class Store(_Files):
         # Rows the printer can't produce (set once it is known): they start
         # off when there is no settings file yet
         self.unavailable: Sequence[str] = ()
+        # (those among the others that it couldn't before settings format 3)
+        self.newly: Sequence[str] = ()
         self._stamp: Any = None
         # Why the last load failed: nothing is saved until one works
         self._unread: Optional[OSError] = None
@@ -3326,7 +3349,7 @@ class Store(_Files):
             s["destinations"] = dests
         if cfg.has_section(SECTION):
             _follow_old_lists(s, cfg[SECTION], defaults(
-                self.default_name, self.unavailable)["rows"])
+                self.default_name, self.unavailable)["rows"], self.newly)
         s["hooks"] = clean_hooks(secrets.get(HOOKS_KEY))
         return s
 
@@ -3355,7 +3378,7 @@ class Store(_Files):
                 ids.add(d["id"])
         if s.get("hooks"):
             secrets[HOOKS_KEY] = json.dumps(s["hooks"])
-        _save_files(self, section_lines(s),
+        _save_files(self, section_lines(s, self.unavailable),
                     secrets, ids, forget)
         self._stamp = self.stamp()
 
