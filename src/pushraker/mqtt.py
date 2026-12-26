@@ -60,6 +60,9 @@ def address(text: Any) -> str:
     if not scheme or at.username or at.password or port == 0 or \
             at.path or at.query or not RX_HOST.fullmatch(host):
         return ""
+    if ":" not in host and not all(
+            0 < len(part) < 64 for part in host.rstrip(".").split(".")):
+        return ""               # (192.168..30: Python can't look it up)
     if port == 8883:
         scheme = "mqtts"
     host = f"[{host}]" if ":" in host else host
