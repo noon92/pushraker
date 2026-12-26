@@ -3609,6 +3609,20 @@ msgctxt "dest.email.server"
 msgid "SMTP server and port"
 msgstr "SMTP turwI' lojmIt je"
 
+#. Read out by screen readers: the small box beside the mail server's name.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.email.port"
+msgid "Port"
+msgstr "lojmIt"
+
+#. Read out by screen readers: the list with STARTTLS, SSL/TLS and None below the mail server.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.email.security"
+msgid "Encryption"
+msgstr "pegh mIw"
+
 #. An email destination: how the connection to the mail server is encrypted. STARTTLS is a technical name.
 # Machine translated.
 #, fuzzy
@@ -4724,6 +4738,97 @@ msgstr "De'wI' mIrlIjDaq chenmoHwI'vam Daq. lojmIt 7125 lo'be'chugh MoonrakerDaj
 msgctxt "gen.addr.about"
 msgid "About"
 msgstr "De'"
+
+#. Read out by screen readers: the round ? button beside the box for the printer's access code, API key or password.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.login.about"
+msgid "About"
+msgstr "De'"
+
+#. A printer's General tab (standalone): inside the empty box for the printer's access code, API key or password: one is saved, and stays if the box is left empty.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.login.saved"
+msgid "Saved (leave empty to keep)"
+msgstr "pollu'ta' (chImchugh, pollu'taH)"
+
+#. A printer's General tab (standalone): label of the box for another access code of a Bambu Lab or Elegoo printer.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.login.code"
+msgid "Access code"
+msgstr "'elmeH ngoq"
+
+#. The tooltip of the ? beside Access code, for a Bambu Lab printer. The menus are on the printer's screen: use the words shown there in your language.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.login.code.tip"
+msgid "Type the new one if the printer's access code changed. On the printer's screen: Settings › Network (A1, P1) or Settings › LAN Only (X1)."
+msgstr "choHlu'chugh 'elmeH ngoq, chu' yIghItlh. chenmoHwI' HaStaDaq: Settings › Network (A1, P1), Settings › LAN Only (X1) ghap."
+
+#. The tooltip of the ? beside Access code, for an Elegoo Centauri printer.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.login.cc2.tip"
+msgid "Type the new one if the printer's access code changed. It is on the printer's screen, in its network settings."
+msgstr "choHlu'chugh 'elmeH ngoq, chu' yIghItlh. chenmoHwI' HaStaDaq, network settings."
+
+#. A printer's General tab (standalone): label of the box for another API key of OctoPrint.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.login.octoprint"
+msgid "OctoPrint API key"
+msgstr "OctoPrint API ngaQHa'moHwI'"
+
+#. The tooltip of the ? beside OctoPrint API key. Settings, Application Keys and Generate are what OctoPrint's page says.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.login.octoprint.tip"
+msgid "Type the new one if the key was changed or deleted. In OctoPrint, open Settings › Application Keys, enter pushraker and press Generate."
+msgstr "choHlu'chugh ngaQHa'moHwI', chu' yIghItlh. OctoPrintDaq Settings › Application Keys yIpoSmoH, pushraker yIghItlh, Generate yI'uy."
+
+#. A printer's General tab (standalone): label of the box for another PrusaLink password. PrusaLink is the web server in a Prusa printer.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.login.prusa"
+msgid "PrusaLink password"
+msgstr "PrusaLink ngoq"
+
+#. The tooltip of the ? beside PrusaLink password. The menus are what the printer's screen says.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.login.prusa.tip"
+msgid "Type the new one if the password changed. On the printer's screen: Settings › Network › PrusaLink › Password."
+msgstr "choHlu'chugh ngoq, chu' yIghItlh. chenmoHwI' HaStaDaq: Settings › Network › PrusaLink › Password."
+
+#. A printer's General tab (standalone): label of the box for another API key of a Klipper printer.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.login.key"
+msgid "API key"
+msgstr "API ngaQHa'moHwI'"
+
+#. The tooltip of the ? beside API key. Fluidd and Mainsail are web interfaces of printers: use the words their menus show in your language.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.login.key.tip"
+msgid "Type the new one if the printer's API key changed. In Fluidd or Mainsail: Settings › Authorization."
+msgstr "choHlu'chugh API ngaQHa'moHwI', chu' yIghItlh. FluiddDaq MainsailDaq ghap: Settings › Authorization."
+
+#. A printer's General tab (standalone): label of the box for another password of the user Pushraker logs in to the printer as.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.login.user"
+msgid "Password"
+msgstr "pegh mu'"
+
+#. The tooltip of the ? beside Password.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.js2.login.user.tip"
+msgid "Type the new one if the password of the user Pushraker logs in to this printer as was changed."
+msgstr "choHlu'chugh lo'wI' pegh mu', chu' yIghItlh."
 
 #. A printer's General tab: label of the list of printer models. A harness is what Pushraker knows about one model.
 # Machine translated.
@@ -17765,6 +17870,76 @@ msgctxt "srv.host.printer.address.taken"
 msgid "{name} is already at {address}"
 msgstr "{address} lo'taH {name}"
 
+#. Save & Apply (standalone), after another access code, API key or password was typed on a printer's General tab: this printer isn't of a kind that has one.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.printer.login.none"
+msgid "This printer has no access code or password in Pushraker"
+msgstr "PushrakerDaq pegh mu' ghajbe' chenmoHwI'vam"
+
+#. Save & Apply (standalone), after another access code, API key or password was typed on a printer's General tab: what was typed can't be one. The printer's name and a colon stand before it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.printer.login.bad"
+msgid "Too short, too long, or with a space in it"
+msgstr "tlhoy run, tlhoy tIq, logh ghaj ghap"
+
+#. Save & Apply (standalone), after another access code, API key or password was typed on a printer's General tab: a Bambu Lab or Elegoo printer refused it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.printer.login.code"
+msgid "The printer refused this access code"
+msgstr "'elmeH ngoqvam lajQo' chenmoHwI'"
+
+#. Save & Apply (standalone), after another access code, API key or password was typed on a printer's General tab: a Prusa printer refused it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.printer.login.prusa"
+msgid "The printer refused this password"
+msgstr "ngoqvam lajQo' chenmoHwI'"
+
+#. Save & Apply (standalone), after another access code, API key or password was typed on a printer's General tab: OctoPrint refused it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.printer.login.octoprint"
+msgid "OctoPrint refused this API key"
+msgstr "API ngaQHa'moHwI'vam lajQo' OctoPrint"
+
+#. Save & Apply (standalone), after another access code, API key or password was typed on a printer's General tab: a Klipper printer refused it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.printer.login.key"
+msgid "The printer refused this API key"
+msgstr "API ngaQHa'moHwI'vam lajQo' chenmoHwI'"
+
+#. Save & Apply (standalone), after another access code, API key or password was typed on a printer's General tab: a Klipper printer refused the user's password.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.printer.login.user"
+msgid "The printer refused this password"
+msgstr "pegh mu'vam lajQo' chenmoHwI'"
+
+#. Save & Apply (standalone), after another access code, API key or password was typed on a printer's General tab: the printer accepted it.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.printer.login.connected"
+msgid "Connected"
+msgstr "rarlu'ta'"
+
+#. Save & Apply (standalone), after another access code, API key or password was typed on a printer's General tab: it is saved, but the printer doesn't answer. {error} says why.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.printer.login.waiting"
+msgid "Saved, not connected yet: {error}"
+msgstr "pollu'ta', 'ach wej rarlu': {error}"
+
+#. {error} in “Saved, not connected yet: {error}” when there is no answer at all yet.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.host.printer.login.trying"
+msgid "still trying"
+msgstr "nIDtaH"
+
 #. Standalone, a printer's General tab (red text) and a Pushraker error: its address now belongs to another printer. {address} is an IP address.
 # Machine translated.
 #, fuzzy
@@ -18182,8 +18357,8 @@ msgstr "lughbe' ghoch"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.set.dest.name"
-msgid "Destination name: up to 32 letters, digits, spaces and . _ - ( ) @ +"
-msgstr "ghoch pong: 'aqroS 32: ngutlhmey, mI'mey, loghmey, . _ - ( ) @ + je"
+msgid "Destination name: up to 32 characters"
+msgstr "ghoch pong: 'aqroS 32 ngutlhmey"
 
 #. Shown when settings can't be saved (settings pages).
 # Machine translated.
@@ -20398,6 +20573,13 @@ msgstr "Pushraker {pushraker} Segh chu' ghap poQ {name} {version}"
 msgctxt "srv.ext.versions.failed"
 msgid "Couldn't get the versions: {why}"
 msgstr "Seghmey SuqlaHbe': {why}"
+
+#. {why} in “Download failed: {why}”, “Couldn't check: {why}” and “Couldn't get the versions: {why}”.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.ext.no_net"
+msgid "no internet, or GitHub doesn't answer"
+msgstr "Internet tu'lu'be', jangbe' GitHub ghap"
 
 #. A line or an error in the window of Plugins and harnesses, or while a printer is added.
 # Machine translated.
