@@ -7,10 +7,18 @@ works on it. Pushraker runs on the Hi's stock firmware.
 
 ## Install
 
-1. Turn on root access in the printer's settings. Root access lets you
-   log in to the printer over SSH, which is a way to type commands on
-   the printer from your computer.
-2. Log in over SSH as the user `root`, and run:
+1. On the printer's screen, open **Settings › Network** and write down the
+   printer's IP address, for example `192.168.1.20`.
+2. On the printer's screen, open **Settings › Root account information**
+   and turn on root access. Write down the password shown there. Root
+   access lets you log in to the printer over SSH, which is a way to type
+   commands on the printer from your computer.
+3. On your computer, open Terminal (Mac or Linux) or PowerShell (Windows).
+   Type `ssh root@` followed by the printer's IP address, for example
+   `ssh root@192.168.1.20`, and press Enter. If you are asked whether to
+   continue connecting, type `yes`. Then type the password. Nothing is
+   shown while you type it.
+4. Copy this command, paste it and press Enter:
 
    ```sh
    python3 -c "import urllib.request as u; exec(u.urlopen('https://raw.githubusercontent.com/noon92/pushraker/main/install/install.py').read())"

@@ -532,7 +532,7 @@ def test_home_page(p):
                     d.innerHTML = html; said = d.textContent; });
             return said; }""")
         check("the macros are an offer, which says what changes", asked ==
-              "Pushraker can add macros to Voron: a picture is then taken "
+              "Pushraker can add macros to Martha: a picture is then taken "
               "at the start of its print-end and cancel macros, before the "
               "print head parks. Printer may restart. Learn more", asked)
         if SHOTS:

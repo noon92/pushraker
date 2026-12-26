@@ -5,13 +5,13 @@ The printer reports an abnormal state; check the screen.
 {% if event.calibration.next %}
 {{ event.calibration.next }} starts next.
 {% else %}
-Printer is idle.
+Printer idle.
 {% endif %}
 {% else %}
 {{ event.calibration.name }}
 {% if event.calibration.waiting_for == "brush" %}
 Brush the nozzle of {{ event.calibration.extruder|toolhead("Toolhead #") }}, then tap the screen.
 {% else %}
-The screen is waiting for you.
+Screen waiting for you.
 {% endif %}
 {% endif %}
