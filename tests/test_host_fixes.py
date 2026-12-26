@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""What the review of 26 Dec 2026 found around many printers, starts and
+stops, clocks and files left behind, each with the case that went wrong.
+
+  python3 tests/test_host_fixes.py [test_name ...]     (needs aiohttp)
+"""
+
+import asyncio
+import datetime
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import types
+from zoneinfo import ZoneInfo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
+import test_pushraker as tp  # noqa: E402
+import test_core_fixes as cf  # noqa: E402
+
+pn, check, patched = tp.pn, cf.check, cf.patched
+
+
+async def test_lost_for_good():
+    print("A printer that drops again within the hour, and stays off")
+    tp.reset_world()
+    log = []
+    server, c = tp.make({}, {"reconnected": [
+        ("ntfy", tp.FakeService(log, "ntfy"), False)]})
+    c.reconnect_minutes = .1 / 60
+    texts = []
+    real = c._send
+
+    async def send(rid, title, body, **k):
+        texts.append((k["event"]["kind"], float(k["event"]["down"])))
+        return await real(rid, title, body, **k)
+    c._send = send
+    with patched(pn, LOST_EVERY_MINUTES=1.5 / 60):
+        await c._on_connection_lost()
+        await asyncio.sleep(.4)
+        await c._on_reconnected(.4)
+        await c._on_connection_lost()
+        await asyncio.sleep(.4)
+        check("the second time: not sent while the limit lasts",
+              [k for k, _ in texts] == ["lost", "restored"], texts)
+        await asyncio.sleep(1.4)
+        check("...sent once it is over, with the whole time without an "
+              "answer", [k for k, _ in texts] == [
+                  "lost", "restored", "lost"] and texts[-1][1] > .9, texts)
+        await c._on_reconnected(2.)
+        await asyncio.sleep(.2)
+        check("...and then its Connection restored",
+              [k for k, _ in texts][3:] == ["restored"], texts)
+        del texts[:]
+        await c._on_connection_lost()
+        await asyncio.sleep(.4)
+        await c._on_reconnected(.4)
+        await asyncio.sleep(1.5)
+        check("back before the limit is over: nothing", not texts, texts)
+
+
+def test_comments_over_lines():
+    print("A template's comment over several lines, with tags in it")
+    for text, want in (
+            ("{# off for now:\n{% if job.x %}\n#}\nHello", "Hello"),
+            ("Hi\n{#\n{% if job.x %}\nLayer 3\n{% endif %}\n#}\nBye",
+             "Hi\n\nBye"),
+            ("{#\n{% raw %}\n#}\n{% if 1 %}\nHello\n{% endif %}\nBye",
+             "Hello\nBye"),
+            # (not a comment: in a text, or kept as written)
+            ("{{ '{#' }}\n{% if 1 %}\nHello\n{% endif %}\nBye",
+             "{#\nHello\nBye"),
+            ("{% set x =\n '{#' %}\n{% if 1 %}\nHello\n{% endif %}\nBye",
+             "\nHello\nBye"),
+            ("a\n{% raw %}\n{#\n{% endraw %}\n{% if 1 %}\nb\n{% endif %}\nc",
+             "a\n{#\nb\nc")):
+        try:
+            got = pn.jj.render(text, {})
+        except Exception as e:
+            got = repr(e)
+        check(f"{text!r}", got.strip() == want.strip(), got)
+
+
+def test_eta_clock_change():
+    print("An ETA over the night the clock changes")
+    for zone, utc in (("Europe/Warsaw", "2027-03-27 21:00"),
+                      ("Europe/Warsaw", "2027-10-30 20:00"),
+                      ("America/New_York", "2027-03-14 02:00")):
+        tz = ZoneInfo(zone)
+        now = datetime.datetime.fromisoformat(utc + ":00+00:00").timestamp()
+        me = types.SimpleNamespace(_zone=lambda: tz, _wall=lambda: now)
+        got = pn.PushNotifications._eta(me, 36000)
+        want = datetime.datetime.fromtimestamp(now + 36000, tz)
+        check(f"{zone}, {utc}: ten hours later",
+              pn.tp.fmt_value(got, "") == f"+1d {want:%H:%M}",
+              (pn.tp.fmt_value(got, ""), str(want)))
+
+
+async def test_thumbnails_go():
+    print("Standalone: the thumbnails of old prints")
+    from harnesses.moonraker import shim as ms
+    asked = []
+
+    async def call(method, p):
+        n = p["filename"][:-6]
+        return {"modified": 1, "size": 5, "thumbnails": [
+            {"relative_path": f".thumbs/{n}-{x}.png"} for x in (32, 400)]}
+
+    async def download(path, dest, most):
+        asked.append(path)
+        with open(dest, "wb") as f:
+            f.write(b"x")
+        return True
+    d = tempfile.mkdtemp(dir=tp.WORK)
+    fm = ms.FileManager(types.SimpleNamespace(
+        client=types.SimpleNamespace(call=call, download=download),
+        send_event=lambda *a: None), d)
+    there = os.path.join(d, ".thumbs")
+    for i in range(80):
+        await fm.fetch_metadata(f"part{i}.gcode")
+        # (a second apart, long ago, as their files say)
+        for n in os.listdir(there):
+            if n.startswith(f"part{i}-"):
+                os.utime(os.path.join(there, n), (1e9 + i, 1e9 + i))
+        if i == 60:
+            await fm.fetch_metadata("part45.gcode")     # printed again
+    left = os.listdir(there)
+    check("80 files printed: the newest pictures and details are kept",
+          len(left) <= ms.THUMBS_KEEP and "part79-400.png" in left
+          and "part0-400.png" not in left
+          and len(fm.meta) <= ms.META_KEEP, (len(left), len(fm.meta)))
+    check("...and those of one printed again meanwhile",
+          "part45-400.png" in left, left)
+    os.remove(os.path.join(there, "part79-400.png"))
+    del asked[:]
+    await fm.fetch_metadata("part79.gcode")
+    check("one that is gone is copied again, only that one",
+          len(asked) == 1 and "part79-400.png" in os.listdir(there), asked)
+    del asked[:]
+    await fm.fetch_metadata("part0.gcode")
+    check("an old file printed again has its picture",
+          "part0-400.png" in os.listdir(there), asked)
+    own = ms.FileManager(fm.shim, d, local=True)
+    had = len(os.listdir(there))
+    with patched(ms, THUMBS_KEEP=1):
+        await own.fetch_metadata("new.gcode")
+    check("on the printer, whose own they are: none removed",
+          len(os.listdir(there)) == had)
+
+
+async def test_port_of_links():
+    print("The port in notifications' links")
+    from aiohttp.test_utils import TestClient, TestServer
+    from pushraker.standalone import host as hm
+
+    async def opened(docker, *at, conf=None, bind=None):
+        """The links' port after the page was opened at each of these."""
+        with tempfile.TemporaryDirectory() as d, \
+                patched(hm, in_docker=lambda: docker):
+            host = hm.Host(d)
+            host.conf.update(conf or {})
+            c = TestClient(TestServer(host.app()))
+            await c.start_server()
+            ports = []
+            for one in at:
+                one, _, proto = one.partition(" ")
+                await c.get("/api/printers", headers=dict(
+                    {"Host": one},
+                    **({"X-Forwarded-Proto": proto} if proto else {})))
+                ports.append(int(host.page_url("a").split(":")[2]
+                                 .split("/")[0]))
+            await c.close()
+            return ports
+    here = {"address": "192.168.7.5"}
+    got = await opened(False, "192.168.7.5:4665", "localhost:9000",
+                       "192.168.7.5")
+    check("opened once through an SSH tunnel: the links stay",
+          got == [4665] * 3, got)
+    got = await opened(False, "192.168.7.5:8443 https", conf=here)
+    check("...or behind an https proxy", got == [4665], got)
+    got = await opened(False, "pi.local:4665",
+                       conf=dict(here, public_port=9000))
+    check("a tunnel's port saved by an earlier version: put right",
+          got == [4665], got)
+    got = await opened(False, "192.168.7.5:8080", conf=here)
+    check("another port at the Pushraker address: that one", got == [8080],
+          got)
+    got = await opened(True, "192.168.7.5:8080", "localhost:9000",
+                       "192.168.7.5:8090")
+    check("Docker's -p 8080:4665: 8080, a tunnel changes nothing, another "
+          "-p does", got == [8080, 8080, 8090], got)
+    got = await opened(True, "localhost:8080", "nas.local:8090", conf=here)
+    check("Docker, never opened at the Pushraker address: the port it was "
+          "opened at", got == [8080, 8090], got)
+
+
+async def test_stop_with_camera():
+    print("Pushraker stopped with a camera page open")
+    import aiohttp
+    from aiohttp import web
+    from pushraker.standalone import host as hm
+    ended = []
+
+    class Cam:
+        async def live(self):
+            try:
+                while True:
+                    yield b"\xff\xd8\xff" + b"x" * 2000
+                    await asyncio.sleep(.1)
+            finally:
+                ended.append("pictures")
+
+        async def live_video(self):
+            try:
+                yield "video/mp4", b"head"
+                while True:
+                    yield b"part"
+                    await asyncio.sleep(.1)
+            finally:
+                ended.append("video")
+    with tempfile.TemporaryDirectory() as d:
+        host = hm.Host(d)
+        host._printer = lambda request: None
+        host._bridge = lambda p: Cam()
+        runner = web.AppRunner(host.app())
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]
+        async with aiohttp.ClientSession() as s:
+            open_ = [await s.get(f"http://127.0.0.1:{port}/p/a/{x}")
+                     for x in ("live.mjpeg", "live.mp4")]
+            for r in open_:
+                await r.content.read(4)
+            t = time.monotonic()
+            stop = asyncio.ensure_future(runner.cleanup())
+            await asyncio.wait([stop], timeout=8)
+            took = time.monotonic() - t
+            check("it stops at once (Docker kills it after 10 seconds)",
+                  stop.done() and took < 5, took)
+            check("...and the cameras are let go",
+                  sorted(ended) == ["pictures", "video"]
+                  and not host._streams, ended)
+            for r in open_:
+                r.close()
+        stop.cancel()
+
+
+def test_starts_without_pwd():
+    print("Standalone on a computer without Unix users (Windows)")
+    r = subprocess.run([sys.executable, "-c", (
+        "import sys; sys.modules['pwd'] = None\n"
+        "sys.path.insert(0, sys.argv[1])\n"
+        "from pushraker.standalone import owner, host\n"
+        "print(owner.become('.'))"), os.path.join(HERE, "..", "src")],
+        capture_output=True, text=True, timeout=60,
+        env={k: v for k, v in os.environ.items()
+             if k != "PUSHRAKER_DOCKER"})
+    check("it is loaded, and stays the user it is",
+          r.stdout.strip() == "None", r.stderr[-300:])
+
+
+async def main():
+    only = sys.argv[1:]
+    for name, t in list(globals().items()):
+        if not name.startswith("test_") or not callable(t) or \
+                (only and name not in only):
+            continue
+        try:
+            r = t()
+            if asyncio.iscoroutine(r):
+                await asyncio.wait_for(r, 60)
+        except BaseException as e:
+            if os.environ.get("TRACE"):
+                import traceback
+                traceback.print_exc()
+            check(name, False, repr(e))
+    shutil.rmtree(tp.WORK, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+    print(f"\n{cf._passes} passed, {cf._failures} failed")
+    sys.exit(1 if cf._failures else 0)
