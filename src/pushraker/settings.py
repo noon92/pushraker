@@ -4759,9 +4759,11 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
                 if key == "email_password":
                     d["email_password_for"] = ""
         if dtype in services.OPEN and not d["service_user"] and \
+                old and old.get("service_user") and \
                 not str(item.get("secret") or "").strip():
             # (its user name was emptied: a login no longer needed. The
-            # page can't empty the password, which it isn't given)
+            # page can't empty the password, which it isn't given. One
+            # that never had its user name keeps waiting for it)
             d["secret"] = d["secret_for"] = ""
         if not any(e.dest == ident for e in found):
             try:

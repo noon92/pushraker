@@ -2274,6 +2274,11 @@ window.Fields = (function () {
     // text: '' takes it away. at: what it goes under, where that isn't the
     // field's own line. html: the text is HTML
     function say(field, text, at, html) {
+        if (field.dataset.chanDest !== undefined) {
+            if (text) tableSaid.set(field, text); else tableSaid.delete(field);
+            table(field.closest('table'));
+            return;
+        }
         let m = said.get(field);
         if (!text) { if (m) { m.remove(); said.delete(field); field.removeAttribute('aria-describedby'); } return; }
         if (!m) {
@@ -2293,6 +2298,37 @@ window.Fields = (function () {
             }
         }
         if (html) m.innerHTML = text; else m.textContent = text;
+    }
+    // The boxes in a table of printers or destinations (topics, recipients):
+    // only outlined there; what is wrong is said under the whole table, a
+    // line for each text, with the names of the rows it is about (decided
+    // 26 Dec: under each box it was ugly)
+    const tableSaid = new WeakMap();
+    function table(t) {
+        if (!t) return;
+        const by = new Map(), fields = [...t.querySelectorAll('input[data-chan-dest]')];
+        fields.forEach(f => {
+            const text = tableSaid.get(f);
+            f.removeAttribute('aria-describedby');
+            if (text) by.set(text, (by.get(text) || []).concat(f));
+        });
+        let box = t.nextElementSibling;
+        if (!box || !box.classList.contains('dt-said')) {
+            if (!by.size) return;
+            box = document.createElement('div');
+            box.className = 'dt-said';
+            t.after(box);
+        }
+        box.textContent = '';
+        by.forEach((of, text) => {
+            const m = document.createElement('div');
+            m.className = 'nt-live-msg';
+            m.id = 'fld-' + ++ids;
+            m.textContent = (fields.length > 1 ? of.map(f => f.closest('tr').cells[0].textContent.trim()).join(', ') + ': ' : '') + text;
+            of.forEach(f => f.setAttribute('aria-describedby', m.id));
+            box.append(m);
+        });
+        if (!by.size) box.remove();
     }
     const show = (field, text, at) => { field.classList.toggle('nt-live-bad', !!text); say(field, text, at); };
     // Wrong until it is changed (still(): whether it is wrong yet, where
@@ -2326,7 +2362,7 @@ window.Fields = (function () {
         try { box.focus({ preventScroll: true }); } catch (e) { /* not focusable */ }
         return true;
     }
-    return { mark, say, clear, all, go };
+    return { mark, say, clear, all, go, table };
 })();
 // Onboarding a printer (docs/design.md): whenever a printer is added
 // (Add printer, Restore before the first printer, Restore's Create new
@@ -7204,6 +7240,7 @@ window.Restore = {
             nameCells(tr, 'gd-n' + i);
             t.tBodies[0].append(tr);
         });
+        Fields.table(t);
         wireTips(t);
     }
     // A destination's tab: each printer, how many notifications, channel
@@ -7257,6 +7294,7 @@ window.Restore = {
             nameCells(tr, 'dp-nsys');
             t.tBodies[0].append(gap, tr);
         }
+        Fields.table(t);
         wireTips(t);
         dpNudge();
     }
