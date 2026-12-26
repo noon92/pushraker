@@ -496,6 +496,13 @@ msgctxt "about.js1.run.text"
 msgid "Pushraker restarts. The printer's web interface reconnects in about a minute."
 msgstr "taghqa'lu' Pushraker. tugh rarqa' chenmoHwI' Web UI; wa' tup poH loSlu'."
 
+#. Text of the window that asks before Pushraker is updated, when it runs on a computer of its own and not on a printer.
+# Machine translated.
+#, fuzzy
+msgctxt "about.js1.run.text_alone"
+msgid "Pushraker restarts and is back in about a minute."
+msgstr "taghqa' Pushraker. cheghpa', chaq wa' tup bIloS."
+
 #. Button of the window that asks before Pushraker is updated.
 # Machine translated.
 #, fuzzy
@@ -13532,6 +13539,20 @@ msgstr "waHlI'…"
 msgctxt "home.add.nothing"
 msgid "No printer there"
 msgstr "pa' chenmoHwI' tu'lu'be'"
+
+#. Add printer, in red under the API key: the printer refused it.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.wrong.key"
+msgid "Wrong API key"
+msgstr "muj API key"
+
+#. Add printer, in red under the password: the printer refused the login.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.wrong.login"
+msgid "Wrong user name or password"
+msgstr "muj pong mu'wIj ghap"
 
 #. Standalone, Pushraker › Printers tab, Add a printer: the printer refused without them.
 # Machine translated.

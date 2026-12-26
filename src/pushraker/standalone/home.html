@@ -1529,7 +1529,8 @@ el('hm-add').onclick = async () => {
         // A user without its password, or the other way round; neither, and
         // no key: the first of the two ways, with both said
         const user = el('hm-user').value.trim(), pass = el('hm-pass').value;
-        if (el('hm-key').value.trim() || (user && pass)) return addMsg(TH('home.add.need.login'));
+        if (el('hm-key').value.trim()) { addOk(['hm-key', T('home.add.wrong.key')]); return; }
+        if (user && pass) { addOk(['hm-pass', T('home.add.wrong.login')]); return; }
         addOk(!user && !pass && ['hm-key', T('home.add.need.login')], !user && pass && ['hm-user', T('home.add.need.user')], user && !pass && ['hm-pass', T('home.add.need.pass')]);
         return;
     }

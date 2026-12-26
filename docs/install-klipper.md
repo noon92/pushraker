@@ -389,14 +389,17 @@ Pushraker's settings page is served by Moonraker, on Moonraker's port. It
 can also be opened at the address of Mainsail or Fluidd, as
 `http://<printer>/notifications/`. For that, the web server on the printer
 (nginx) needs a few lines of configuration.
-`python -m pushraker install` can write them, and uninstalling removes them
-again. The one-command installer has no options for this.
+With Pushraker installed with pip,
+`~/moonraker-env/bin/python -m pushraker install` can write them, and
+uninstalling removes them again. The one-command installer has no options
+for this.
 
-- Run `python -m pushraker install --page-include-dir <folder>` to write
-  the lines into a folder whose files your Fluidd or Mainsail server
+- Run
+  `~/moonraker-env/bin/python -m pushraker install --page-include-dir <folder>`
+  to write the lines into a folder whose files your Fluidd or Mainsail server
   already includes.
-- Run `python -m pushraker install --page-port 81` to give the page a
-  server of its own, on port 81 in this example. Use this when the web
+- Run `~/moonraker-env/bin/python -m pushraker install --page-port 81` to
+  give the page a server of its own, on port 81 in this example. Use this when the web
   interface's server can't reach Moonraker.
 
 You can also add the lines by hand, to the server in nginx's configuration
@@ -424,11 +427,11 @@ has the details.
 When a printer is first set up, Pushraker downloads the harness for the
 printer's model. On a printer that can't reach the internet, install the
 harness ahead of time, while the printer still has a connection. For
-example, for the Snapmaker U1:
+example, for the Snapmaker U1, with Pushraker installed with pip:
 
 ```sh
-python -m pushraker extensions install snapmaker_u1
-python -m pushraker extensions list
+~/moonraker-env/bin/python -m pushraker extensions install snapmaker_u1
+~/moonraker-env/bin/python -m pushraker extensions list
 ```
 
 The second command lists the harnesses and plugins that are installed.

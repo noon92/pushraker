@@ -15,6 +15,7 @@ against what the printer reports), or why it can't connect.
 from __future__ import annotations
 
 import asyncio
+import errno
 import hashlib
 import ipaddress
 import json
@@ -132,6 +133,12 @@ def _why(e: BaseException) -> Dict[str, str]:
         if isinstance(getattr(e, "os_error", None), socket.gaierror):
             return {"error_kind": "not_found",
                     "error": i18n.t("srv.host.probe.name")}
+        return {"error_kind": "refused",
+                "error": i18n.t("srv.host.probe.refused")}
+    if isinstance(e, ConnectionError) or isinstance(e, OSError) and \
+            e.errno in (errno.EHOSTUNREACH, errno.ENETUNREACH,
+                        errno.EHOSTDOWN, errno.ETIMEDOUT):
+        # (by a printer's own client: nothing around the system's error)
         return {"error_kind": "refused",
                 "error": i18n.t("srv.host.probe.refused")}
     return {"error_kind": "error", "error": s}
