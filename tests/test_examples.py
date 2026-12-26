@@ -14,6 +14,7 @@ import asyncio
 import datetime
 import os
 import sys
+import textwrap
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -43,7 +44,9 @@ class Print:
                   grams="10.00, 12.00",
                   chamber=CAVITY, clock=NOON):
         T.reset_world()
-        e = example(ident, chamber)["set"]
+        # (ident: an example's, or a notification as the page saves it)
+        e = ident if isinstance(ident, dict) else example(
+            ident, chamber)["set"]
         self.log, self.at = [], clock
         T.META.update(estimated_time=minutes * 60., filament_type=material,
                       layer_count=400)
@@ -249,6 +252,74 @@ async def test_times():
     p.at = MORNING
     await p.go(5 * MINUTE)
     check("...one still printing at 7: not sent", not p.log, p.log)
+
+
+def docs_example(page, after, n=0):
+    """The n-th Jinja block below a line of a page, its indent off."""
+    with open(os.path.join(os.path.dirname(HERE), "docs", page),
+              encoding="utf-8") as f:
+        text = f.read().split(after)[1]
+    block = text.split("```jinja\n")[n + 1].split("```")[0]
+    return textwrap.dedent(block).strip()
+
+
+async def test_petg_example():
+    print("The docs' example: PETG and longer than three hours")
+    at = "\n### For example: PETG and longer than three hours\n"
+    when, title, contents = (
+        docs_example("custom-notifications.md", at, n) for n in range(3))
+    note = {"name": "Long_petg", "when": when, "title": title,
+            "contents": contents, "repeat": "job"}
+    hour = 60
+    for what, material, grams, minutes, sent in (
+            ("PETG, 4 hours", "PETG", "50.00", 4 * hour, 1),
+            ("PLA and PETG, 4 hours", "PLA;PETG", "10.00, 12.00",
+             4 * hour, 1),
+            ("PETG, 2 hours", "PETG", "50.00", 2 * hour, 0),
+            ("PETG, 3 hours to the second", "PETG", "50.00", 3 * hour, 0),
+            ("PLA, 4 hours", "PLA", "50.00", 4 * hour, 0),
+            ("PETG-CF, 4 hours", "PETG-CF", "50.00", 4 * hour, 0),
+            ("no estimate", "PETG", "50.00", 0, 0)):
+        p = await Print().new(note, minutes=minutes, material=material,
+                              grams=grams)
+        p.of = p.of or 4. * hour * MINUTE
+        await p.start()
+        await p.go(5 * MINUTE)
+        await p.event(T.JobEvent.PAUSED, "paused")
+        await p.go(5 * MINUTE)
+        await p.event(T.JobEvent.RESUMED, "printing")
+        await p.go(5 * MINUTE)
+        if sent:
+            await once(what, p, "U1: a long PETG print started",
+                       ("Benchy, about 4h", "ETA"))
+        else:
+            check(f"{what}: not sent", not p.log, p.log)
+    only = dict(note, when=when + " and job.filaments.count == 1")
+    for material, grams, sent in (("PETG", "50.00", 1),
+                                  ("PLA;PETG", "10.00, 12.00", 0)):
+        p = await Print().new(only, minutes=240, material=material,
+                              grams=grams)
+        await p.start()
+        await p.go(MINUTE)
+        check(f"...with one filament only, {material}: {sent}",
+              len(p.log) == sent, p.log)
+    # At its end; and a text that keeps itself from being sent
+    ends = dict(note, when=when.replace('"printing"', '"complete"'))
+    text = docs_example("templates.md", "**Only for some prints.**")
+    keeps = dict(note, when='job.state == "complete"',
+                 contents=text + "\nDone")
+    for what, n in (("at the end", ends), ("its own text decides", keeps)):
+        for material, minutes, sent in (("PETG", 240, 1), ("PETG", 120, 0),
+                                        ("PLA", 240, 0)):
+            p = await Print().new(n, minutes=minutes, material=material,
+                                  grams="50.00")
+            await p.start()
+            await p.go(MINUTE)
+            check(f"{what}: nothing while it prints", not p.log, p.log)
+            await p.end()
+            await p.go(MINUTE)
+            check(f"...{material}, {minutes // 60} hours, complete: {sent}",
+                  len(p.log) == sent, p.log)
 
 
 async def test_week_cost():
@@ -517,6 +588,7 @@ def test_list():
 async def run():
     await test_layers()
     await test_times()
+    await test_petg_example()
     await test_week_cost()
     await test_lasting()
     await test_asa()
