@@ -15,6 +15,7 @@ second (scaled()); the times checked are in real seconds.
 
 import asyncio
 import datetime
+import json
 import logging
 import os
 import re
@@ -1412,6 +1413,146 @@ async def test_pushraker_error_sent():
     check("one raised while a repeat was sent isn't dropped with that "
           "repeat", len(got(log)) == 1, log)
 
+
+
+async def test_object_complete():
+    print("Print by object: one object complete, then the print")
+    for limit in (0, 10):
+        log, cards = [], []
+        server, c = mk(["complete"], {"Chat": Svc(log, "discord")})
+        c.settings["templates"] = {"complete": {"limit": limit}}
+        card = c._status_card
+
+        async def keep(*a, **k):
+            cards.append(await card(*a, **k))
+            return cards[-1]
+        c._status_card = keep
+        tp.STATE["print_stats"] = tp.ps("printing", filename="three.gcode")
+        c._status["print_stats"].update(tp.STATE["print_stats"])
+        c._status["exclude_object"].update(
+            objects=[{"name": n} for n in "ABC"], current_object="B")
+        c.complete_objects = "each"
+        c._job_filename, c._job_active = "three.gcode", True
+        c._object_done("A", "three.gcode")
+        await asyncio.sleep(.3)
+        check(f"limit {limit}: the object's status card says that the print "
+              "goes on", [x["state"] for x in cards] == ["printing"], cards)
+        await c._report_end("complete", dict(
+            c._status["print_stats"], state="complete"))
+        await asyncio.sleep(.3)
+        check("...the print's own arrives too, its card complete",
+              len([e for e in log if e["ok"]]) == 2
+              and cards[-1]["state"] == "complete",
+              ([e["title"] for e in log], cards))
+        c._object_done("B", "three.gcode")
+        await asyncio.sleep(.3)
+        check("...and the limit holds between objects",
+              len(log) == (2 if limit else 3), [e["title"] for e in log])
+
+
+async def test_limit_after_restart():
+    print("At most one every, over a restart of Pushraker")
+    log = []
+    server, c = mk(["paused"], {"Phone": Svc(log, "ntfy")})
+    c.settings["templates"] = {"paused": {"limit": 60}}
+    path = c._low_path = os.path.join(tp.WORK, "limits.json")
+    await c._send("paused", "First", "x", plain=True)
+
+    async def restarted():
+        _, new = tp.make({}, {})
+        new.settings, new.rows, new._low_path = c.settings, c.rows, path
+        await new._send("paused", "Next", "x", plain=True)
+    await restarted()
+    check("one within the limit isn't sent after it", got(log) == ["First"],
+          got(log))
+    with open(path) as f:
+        kept = json.load(f)
+    kept["limits"] = {k: v - 3601 for k, v in kept["limits"].items()}
+    with open(path, "w") as f:
+        json.dump(kept, f)
+    await restarted()
+    check("...one after the limit is", got(log) == ["First", "Next"],
+          got(log))
+
+
+async def test_dryer_back_limited():
+    print("A dryer that keeps dropping, with At most one every")
+    was = pn.dryers.LOST_WAIT, pn.dryers.reading
+    pn.dryers.LOST_WAIT, pn.dryers.reading = .03, lambda ad, status: {}
+
+    class Adapter:
+        name, on = "Dryer", True
+
+        def connected(self, status):
+            return self.on
+
+        def chambers(self, status):
+            return {}
+
+        def error(self, status):
+            return ""
+    try:
+        log = []
+        server, c = mk(["dryer_lost"], {"Phone": Svc(log, "ntfy")})
+        c.settings["templates"] = {"dryer_lost": {"limit": 60}}
+        a = Adapter()
+        w = pn.dryers.DryerWatch(a)
+        c._dryers = [w]
+        c._track_dryer(w)
+        for _ in range(3):
+            a.on = False
+            c._track_dryer(w)
+            await asyncio.sleep(.2)
+            a.on = True
+            c._track_dryer(w)
+            await asyncio.sleep(.2)
+        check("one not responding, one responding again", len(log) == 2,
+              [e["title"] for e in log])
+    finally:
+        pn.dryers.LOST_WAIT, pn.dryers.reading = was
+
+
+async def test_bed_first_look():
+    print("Bed cooled, the first look unanswered")
+    was, pn.BED_COOL_POLL = pn.BED_COOL_POLL, .02
+    try:
+        for bed in (True, False):
+            log, n = [], [0]
+            server, c = mk(["bed_cooled"], {"Phone": Svc(log, "ntfy")})
+            c.printer.objects = {"heater_bed": {}} if bed else {"fan": {}}
+
+            async def query(objects):
+                n[0] += 1
+                if n[0] == 1 or not bed:
+                    return {}
+                return {"heater_bed": {
+                    "temperature": 60. if n[0] < 5 else 30.}}
+            c._query = query
+            await asyncio.wait_for(c._watch_bed("complete", "a.gcode"), 5)
+            check("told once it has cooled" if bed else
+                  "a printer without a heated bed: looked once",
+                  (len(log), n[0]) == ((1, 5) if bed else (0, 1)),
+                  (len(log), n))
+    finally:
+        pn.BED_COOL_POLL = was
+
+
+async def test_same_boot():
+    print("Printer on, after Pushraker was restarted beside the printer")
+    log = []
+    server, c = mk(["printer_on"], {"Phone": Svc(log, "ntfy")})
+    c._low_path = os.path.join(tp.WORK, "boots.json")
+    c._uptime = lambda: 100.
+    for boot in ("1700000000", "1700000001", "1700000400"):
+        c._boot_id = lambda boot=boot: boot
+        told = c._pl_told()
+        await c._check_printer_on()
+        want = {"1700000000": (1, False), "1700000001": (1, True),
+                "1700000400": (2, False)}[boot]
+        check(f"boot {boot}", (len(log), told) == want, (len(log), told))
+    check("a printer's own boot ID is compared as it is",
+          not pn.same_boot("a1b2", "a1b3") and pn.same_boot("a1", "a1")
+          and not pn.same_boot("1700000000", ""))
 
 
 async def main():

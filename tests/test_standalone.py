@@ -1714,7 +1714,8 @@ async def run_tests():
             check("a page opened before the update (no key) at this "
                   "address: let in", r.status == 200, r.status)
             r = await client.get("/api/printers",
-                                 headers={"Host": "evil.example"})
+                                 headers={"Host": "evil.example",
+                                          "Accept-Language": "en"})
             check("a host name that isn't this machine's (DNS rebinding): "
                   "refused", r.status == 421)
             r = await client.get("/api/printers",
@@ -1729,7 +1730,8 @@ async def run_tests():
                         .replace("# countdown: 3", "countdown: 0"))
             os.utime(host.hand_path, (time.time() + 5, time.time() + 5))
             r = await client.get("/api/printers",
-                                 headers={"Host": "evil.example"})
+                                 headers={"Host": "evil.example",
+                                          "Accept-Language": "en"})
             check("pushraker.conf: a name in allowed_hosts is let in, and "
                   "the countdown read (0: none), without a restart",
                   r.status == 200 and host.countdown() == 0
@@ -3633,7 +3635,8 @@ OWN_LEFT_OUT = {
     "api_key": "a password", "username": "goes with its password",
     "agent": "this install's own name on the printers",
     "agreed": "the no-warranty notice: read again on a new install",
-    "public_port": "seen from the browser", "detected": "seen from the printer",
+    "public_port": "seen from the browser",
+    "public_port_at": "seen from the browser", "detected": "seen from the printer",
     "added": "what is on the printers now",
     "renamed": "its name setting, which is in the backup",
     "identity": "the printer's own numbers, read again from it",
@@ -3642,6 +3645,7 @@ OWN_LEFT_OUT = {
     "tailscale_routes": "what this computer advertises now",
     "countdown": "typed in pushraker.conf by hand, never reset",
     "allowed_hosts": "typed in pushraker.conf by hand, never reset",
+    "trusted_proxies": "typed in pushraker.conf by hand, never reset",
     "connection": "not kept", "printers": "each has its own entry",
 }
 # The same for the plugins' _updates.json
