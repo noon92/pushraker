@@ -853,7 +853,7 @@ function confirmBox(title, text, yesText, extra, green, leftLink, noLabel) {
         const box = el('cf'), yes = el('cf-yes'), no = el('cf-no');
         const row = yes.parentElement;
         row.querySelectorAll('.pr-left').forEach(x => x.remove());
-        if (leftLink) { leftLink.classList.add('pr-left'); row.prepend(leftLink); }
+        if (leftLink) { leftLink.classList.add('pr-left'); leftLink.tabIndex = 0; row.prepend(leftLink); }
         yes.className = 'btn ' + (green ? 'btn-keep' : 'btn-discard');
         no.className = 'btn ' + (green || noLabel ? 'btn-secondary' : 'btn-keep');
         no.textContent = noLabel || (green ? T('home.confirm.cancel') : T('home.confirm.keep'));
@@ -1914,7 +1914,7 @@ async function pxGear(x) {
     const rmDraw = () => {
         rm.innerHTML = gone ? `${TH('home.px.set.gone')} · <a role="button" tabindex="0">${TH('home.px.set.gone.undo')}</a>` : `<a role="button" tabindex="0">${TH('home.px.set.gone.go', {name: x.name})}</a>`;
         rm.classList.toggle('gone', gone);
-        rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); };
+        rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); rm.querySelector('a').focus(); };
     };
     rmDraw();
     // The plugin's own settings (its manifest's options)
