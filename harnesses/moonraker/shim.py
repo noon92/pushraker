@@ -60,6 +60,10 @@ GCODE_KEEP = 3
 # ...and a download that was stopped half-way (its .part file), once it
 # hasn't grown for this long
 PART_KEEP = 3600.
+# ...and this many of the thumbnails (a file has two to five), and of the
+# files' details
+THUMBS_KEEP = 40
+META_KEEP = 50
 # How long a status update with a new print job waits for its metadata
 META_WAIT = 5.
 # Seconds between looks at Klipper's clock
@@ -365,11 +369,15 @@ class FileManager:
         old = self.meta.get(filename) or {}
         changed = (old.get("modified"), old.get("size")) != (
             meta.get("modified"), meta.get("size"))
+        self.meta.pop(filename, None)       # (the newest last)
         self.meta[filename] = meta
-        if (not changed and old) or self.on_printer:
+        while len(self.meta) > META_KEEP:
+            self.meta.pop(next(iter(self.meta)))
+        if self.on_printer:
             return
+        same = bool(old) and not changed
         dest = self.local(filename)
-        if dest and os.path.isfile(dest) and not keep:
+        if not same and dest and os.path.isfile(dest) and not keep:
             os.remove(dest)         # the old file: fetched again
         folder = os.path.dirname(filename)
         for th in meta.get("thumbnails") or []:
@@ -378,9 +386,38 @@ class FileManager:
             dest = self.local(path) if rel else None
             if dest is None:
                 continue
+            if same and os.path.isfile(dest):
+                try:
+                    os.utime(dest)      # (in use again: among the newest)
+                except OSError:
+                    pass
+                continue
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             await self.shim.client.download(
                 "/server/files/gcodes/" + _quote(path), dest, 4 * 1024 * 1024)
+        if not same:
+            self._prune_thumbs()
+
+    def _prune_thumbs(self) -> None:
+        """The oldest thumbnails go: each new file's stayed until the
+        printer was removed. (Never on the printer, whose own they are.)"""
+        found = []
+        for dirpath, _d, names in os.walk(self.gcodes):
+            if ".thumbs" not in os.path.relpath(
+                    dirpath, self.gcodes).split(os.sep):
+                continue
+            for n in names:
+                p = os.path.join(dirpath, n)
+                try:
+                    found.append((os.path.getmtime(p), p))
+                except OSError:
+                    pass
+        found.sort(reverse=True)
+        for _t, p in found[THUMBS_KEEP:]:
+            try:
+                os.remove(p)
+            except OSError:
+                pass
 
     def fetch_file(self, filename: str) -> None:
         """The G-code itself, in the background (it can be large)."""

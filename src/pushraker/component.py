@@ -3155,7 +3155,10 @@ class PushNotifications:
         await self._history_own()
         self._maint_follow()
         logging.info("[pushraker] settings applied (%s)", i18n.in_english(why))
-        await self._push_hooks()
+        # (not waited for: Klipper runs it after the command it is in. At
+        # Klipper's ready, the print was looked at only after its start
+        # macro's minutes of heating, and a pause meanwhile never told)
+        self._spawn(self._push_hooks())
 
     # (said once that the settings can't be read, until they can)
     _unread_said = False
@@ -7889,8 +7892,11 @@ class PushNotifications:
         tz = self._zone()
         if left is None or (tz is None and not sample):
             return None
-        now = datetime.datetime.fromtimestamp(self._wall(), tz)
-        at = now + datetime.timedelta(seconds=max(0., left))
+        # (not now + left: on a zone's own times that is by the clock on the
+        # wall, an hour off over a night the clock changes)
+        wall = self._wall()
+        now = datetime.datetime.fromtimestamp(wall, tz)
+        at = datetime.datetime.fromtimestamp(wall + max(0., left), tz)
         return tp.Clock(at, (at.date() - now.date()).days)
 
     def _clock_at(self, at: Optional[Any],
@@ -18812,26 +18818,35 @@ class PushNotifications:
 
     async def _connection_lost(self) -> None:
         wait = self.reconnect_minutes * 60
-        since = time.time()
+        since, began = time.time(), time.monotonic()
         await asyncio.sleep(wait)
-        self._lost_task = None
         self._low_load()
-        if "reconnected" not in self.rows or self._lost_kept is not None:
-            # (or sent before Pushraker restarted, and no answer since)
-            return
-        # At most one Connection lost an hour by default (the
-        # notification's own "at most one every N minutes" if it has one):
-        # a printer that keeps dropping doesn't send one each time
-        try:
-            every = int(self._template("reconnected").get("limit") or 0) \
-                or LOST_EVERY_MINUTES
-        except (TypeError, ValueError):
-            every = LOST_EVERY_MINUTES
-        last = self._lost_sent_at
-        if last is not None and time.monotonic() - last < every * 60:
+        while True:
+            if "reconnected" not in self.rows or \
+                    self._lost_kept is not None:
+                # (or sent before Pushraker restarted, and no answer since)
+                self._lost_task = None
+                return
+            # At most one Connection lost an hour by default (the
+            # notification's own "at most one every N minutes" if it has
+            # one): a printer that keeps dropping doesn't send one each
+            # time. One that is still away when that time is over is told
+            # then: the last thing said of it was that it is back
+            try:
+                every = int(self._template("reconnected").get("limit")
+                            or 0) or LOST_EVERY_MINUTES
+            except (TypeError, ValueError):
+                every = LOST_EVERY_MINUTES
+            last = self._lost_sent_at
+            ago = every * 60. if last is None else time.monotonic() - last
+            if ago >= every * 60:
+                break
             logging.info("[pushraker] Connection lost: not sent, sent %d s "
-                         "ago", int(time.monotonic() - last))
-            return
+                         "ago", int(ago))
+            await asyncio.sleep(every * 60 - ago)
+            wait = time.monotonic() - began
+        # (from here on an answer doesn't stop it: it is being sent)
+        self._lost_task = None
         up = self._lost_priority()
         down = format_duration(wait)
         # (said before the send, which can take a while: a printer that

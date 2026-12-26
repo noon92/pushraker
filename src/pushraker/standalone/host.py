@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import collections
 import configparser
+import contextlib
 import datetime
 import hashlib
 from html import escape as html_escape
@@ -42,7 +43,7 @@ import tempfile
 import threading
 import time
 import zlib
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
 from aiohttp import web
 
@@ -538,6 +539,7 @@ class Host:
         self.runner: Any = None
         self.site: Any = None
         self.bind = "0.0.0.0"
+        self._streams: Set[Any] = set()     # (live cameras being watched)
         # Check for updates automatically (About), for every printer here
         selfupdate.load_auto(self.data_dir)
         # Notification history: how many every printer keeps
@@ -1163,6 +1165,7 @@ class Host:
         r.add_get("/p/{pid}/live.why", self.h_live_why)
         r.add_get("/p/{pid}/live.mp4", self.h_live_video)
         app.on_startup.append(self._startup)
+        app.on_shutdown.append(self._end_streams)
         app.on_cleanup.append(self._cleanup)
         return app
 
@@ -1288,6 +1291,23 @@ class Host:
                         lowprio.POOL, reg.mark_notified, u["id"],
                         u["latest"])
                     break
+
+    async def _end_streams(self, _app: web.Application) -> None:
+        """Pushraker stops: the live cameras end. They never end by
+        themselves, and the stop waits for what is still being answered: a
+        minute, and Docker kills Pushraker after 10 seconds."""
+        for task in list(self._streams):
+            task.cancel()
+
+    @contextlib.contextmanager
+    def _streaming(self) -> Iterator[None]:
+        """This request is one that never ends by itself (_end_streams)."""
+        task = asyncio.current_task()
+        self._streams.add(task)
+        try:
+            yield
+        finally:
+            self._streams.discard(task)
 
     async def _cleanup(self, _app: web.Application) -> None:
         if self._update_task is not None:
@@ -1822,6 +1842,32 @@ class Host:
             request.host or "", str(self.conf.get("address") or ""),
             in_docker())
 
+    def _learn_port(self, request: web.Request) -> None:
+        """The port browsers reach this on (Docker's -p 8080:4665 isn't the
+        port this listens on), for the links in notifications and the
+        sidebar's: seen at the Pushraker address, which those links have.
+        One seen at another address can be an SSH tunnel's or a proxy's: it
+        counts only in Docker, until the page was opened at the Pushraker
+        address (public_port_at), and when it's Pushraker's own port."""
+        seen = browser_port(request.host or "")
+        if not seen or request.headers.get(
+                "X-Forwarded-Proto", "").lower() == "https":
+            return          # (the links are http://)
+        addr = str(self.conf.get("address") or "").lower()
+        there = bool(addr) and \
+            browser_host(request.host or "").lower() == addr
+        if not there:
+            if in_docker():
+                if addr and self.conf.get("public_port_at") == addr:
+                    return
+            elif seen != int(self.conf.get("port") or PORT):
+                return
+        new = dict({"public_port": seen},
+                   **({"public_port_at": addr} if there else {}))
+        if any(self.conf.get(k) != v for k, v in new.items()):
+            self.conf.update(new)
+            self.save()
+
     async def h_printers(self, request: web.Request) -> web.Response:
         if not self.conf.get("address"):
             # The pushraker address, by default: the one this browser used
@@ -1830,12 +1876,7 @@ class Host:
             if guess:
                 self.conf["address"] = guess
                 self.save()
-        # The port browsers reach this on (Docker's -p 8080:4665 isn't the
-        # port this listens on), for the sidebar link
-        seen = browser_port(request.host or "")
-        if seen and seen != self.conf.get("public_port"):
-            self.conf["public_port"] = seen
-            self.save()
+        self._learn_port(request)
         return web.json_response({
             "printers": sorted((p.summary() for p in self.printers.values()),
                                key=lambda x: x["name"].lower()),
@@ -4317,7 +4358,8 @@ class Host:
         gen = cam.live_video()
         try:
             try:
-                mime, header = await gen.__anext__()
+                with self._streaming():
+                    mime, header = await gen.__anext__()
             except StopAsyncIteration:
                 raise web.HTTPNotFound(text=str(getattr(
                     cam, "video_error", "")
@@ -4326,9 +4368,10 @@ class Host:
                 "Content-Type": mime, "Cache-Control": "no-store"})
             await resp.prepare(request)
             try:
-                await resp.write(header)
-                async for part in gen:
-                    await resp.write(part)
+                with self._streaming():
+                    await resp.write(header)
+                    async for part in gen:
+                        await resp.write(part)
             except (ConnectionResetError, asyncio.CancelledError):
                 pass
             return resp
@@ -4362,10 +4405,12 @@ class Host:
             "Cache-Control": "no-store"})
         await resp.prepare(request)
         try:
-            async for jpg in cam.live():
-                await resp.write(b"--frame\r\nContent-Type: image/jpeg\r\n"
-                                 b"Content-Length: " + str(len(jpg)).encode()
-                                 + b"\r\n\r\n" + jpg + b"\r\n")
+            with self._streaming():
+                async for jpg in cam.live():
+                    await resp.write(
+                        b"--frame\r\nContent-Type: image/jpeg\r\n"
+                        b"Content-Length: " + str(len(jpg)).encode()
+                        + b"\r\n\r\n" + jpg + b"\r\n")
         except (ConnectionResetError, asyncio.CancelledError):
             pass
         return resp
