@@ -98,7 +98,7 @@ class BambuPrinter(Printer):
     status_fields = dict(Printer.status_fields, bambu=[
         "stg_cur", "print_error", "hms", "mc_remaining_time",
         "gcode_state", "stage", "ams", "vt_tray", "home_flag", "pause_hms",
-        "cfg", "job_slots", "print_ids", "print_time_known"],
+        "cfg", "slot_now", "job_slots", "print_ids", "print_time_known"],
         ams_humidity=["units"])
     humidity_object = "ams_humidity"
     # What Bambu's own people call it
@@ -161,10 +161,7 @@ class BambuPrinter(Printer):
         from pushraker import mmu
         b = status.get("bambu") or {}
         ams = b.get("ams") or {}
-        try:
-            now = int(ams.get("tray_now"))
-        except (TypeError, ValueError):
-            now = 255
+        now = spools.in_use(b)
         try:
             # The printer's "AMS auto refill" setting (home_flag bit 10)
             refill = bool(int(b.get("home_flag")) & 0x400)
@@ -176,8 +173,7 @@ class BambuPrinter(Printer):
                 uid = int(u.get("id"))
             except (TypeError, ValueError):
                 continue
-            # An AMS HT: one spool, its unit 128 to 135, which is also
-            # what tray_now says for it
+            # An AMS HT: one spool, its unit 128 to 135
             ht = 128 <= uid <= 135
             kind, n = ("AMS HT", uid - 127) if ht else \
                 (self.ams_name, uid + 1)
@@ -189,8 +185,7 @@ class BambuPrinter(Printer):
                 except (TypeError, ValueError):
                     continue
                 slots.append(self._slot(mmu, name, tid + 1, t,
-                                        now == (uid if ht else
-                                                uid * 4 + tid)))
+                                        now == (uid, 0 if ht else tid)))
             out.append(dict(mmu.unit("ams", str(uid), name, kind,
                                      slots), auto_refill=refill))
         # The spool on the printer's own holder: printer.external_spool
