@@ -32,6 +32,8 @@ RESPOND PREFIX=notify MSG="Print ejection complete || Ejected {printer.print_sta
 RESPOND PREFIX=notify MSG="Print ejection failed || Plate still occupied || max"
 ```
 
+- The first example belongs in a macro: Klipper fills in
+  `{printer.print_stats.filename}` only there.
 - Klipper only has the `RESPOND` command when `printer.cfg` has a
   `[respond]` section. If the console answers "Unknown command", add a
   line with `[respond]` to `printer.cfg` and restart Klipper.

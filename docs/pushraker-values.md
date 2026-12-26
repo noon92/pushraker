@@ -133,6 +133,8 @@ printers need no plugin: their AMS is `ams` (`mmu.ams['0']`). The spool
 on the printer's own holder isn't an MMU: `printer.external_spool`
 (`.status`, `.material`, `.color`, `.brand`, `.grams`, `.active`), with or
 without an AMS.
+A BMCU with BMCU-Klipper and its plugin is `bmcu`. Elegoo's Canvas is
+`canvas`, and an Anycubic Kobra's ACE is `ace`; neither needs a plugin.
 
 - One, by its own identifier: `mmu.happy_hare.unit0`, `mmu.afc.Turtle_1`,
   `mmu.ace['1']`.
