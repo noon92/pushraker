@@ -328,6 +328,51 @@ async def test_update_behind_answer():
           st == {} and seen[-1] == "paused", seen)
 
 
+async def test_two_subscriptions_at_once():
+    print("Two subscriptions asked at once, the first one's answer last")
+    from harnesses.moonraker.shim import Shim
+    slow = asyncio.Event()
+    asked = []
+
+    class Client:
+        notify, remote, requests = {}, {}, {}
+        remote_missing = set()
+        tap = on_connect = on_disconnect = None
+        connected = asyncio.Event()
+
+        async def call(self, method, params=None, timeout=30.):
+            if method == "printer.objects.subscribe":
+                asked.append(1)
+                if len(asked) == 1:
+                    await slow.wait()
+                return {"status": {"print_stats": {
+                    "state": "standby", "filename": ""}}}
+            return {}
+
+    shim = Shim("p", Client(), tempfile.mkdtemp(dir=tp.WORK), host=object())
+    seen = []
+
+    async def update(status, _t):
+        seen.append(status["print_stats"]["state"])
+
+    async def ready():
+        st = await shim.components["klippy_apis"].subscribe_objects(
+            {"print_stats": None}, update)
+        seen.append(st["print_stats"]["state"])
+    first = asyncio.ensure_future(ready())
+    await asyncio.sleep(.01)
+    await ready()               # (a plugin installed just then: _repick)
+    behind = asyncio.ensure_future(shim._on_status(
+        {"print_stats": {"state": "printing"}}, 1.))
+    await asyncio.sleep(.05)
+    slow.set()
+    await first
+    await asyncio.wait_for(behind, 5)
+    check("the update waits for the first one's answer too",
+          seen == ["standby", "standby", "printing"]
+          and shim._answering is None, seen)
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):
