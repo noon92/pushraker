@@ -409,7 +409,7 @@
     "__init__.py": "4e1d4a6863f1e50e57a02d9045a25ac634b716c011af9ff244f716bcc77a39f4",
     "base.py": "80411b9bd33e687ebbec69b4bb43d42f4b3127edcb72f6187bcd100e0ebabcf5",
     "camera.py": "aea75692ba80a0af7c13dc798f591a4577e030f2e4a378942194433c7d2b9f0d",
-    "cc2.py": "aba10544610ecc535e4795fffc10e1f594f4380abc1f620fd9bd68addb8f34e6",
+    "cc2.py": "a985b3e47bfc5a0137e0a566ac008945700cc3d8587ea8e41c6d02550833f480",
     "codes.py": "39d94dd8e91970fbdb675f3776b8227a3255afaefee4b0132679553ed8639398",
     "diagnostics.py": "98672a00c92f498e4169311ea2d869a746ea29b7d902bce49aa237953ff6e95a",
     "harness.json": "87253c4309b883c26cd6eb0a2133b4820c5d28cfd45cf9bb69da1f902b7ea4e4",
@@ -422,7 +422,7 @@
    "kind": "harness",
    "name": "Elegoo",
    "rows": [],
-   "size": 150706,
+   "size": 151032,
    "standalone_requires": [
     {
      "import": "paho",

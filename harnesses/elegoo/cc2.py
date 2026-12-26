@@ -224,7 +224,13 @@ class Cc2Client(ElegooBase):
         self._followed = True
         self._fault_at = {}
         self._looks.clear()
+        had = self.jobs[-1].faults if self.jobs else None
         await self._follow(look(self.raw))
+        job = self.jobs[-1] if self.jobs else None
+        fault = self._job_fault(job) if job is not None and \
+            job.faults != had else None
+        if fault is not None:       # (told with its pause or its end)
+            self._faults.add(fault["code"])
 
     def _listens(self) -> bool:
         """Whether anything takes connections on the printer's port
