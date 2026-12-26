@@ -2865,7 +2865,7 @@ class PushNotifications:
         self._job_slicer: Dict[str, str] = {}
         # The file's M73 R lines (byte offset -> minutes remaining), for the
         # m73 method; the print time when layer 1 began (first_layer)
-        self._job_m73: List[Tuple[int, float]] = []
+        self._job_m73 = jobfile.Marks()
         # The searches of the job's file (jobfile.py), begun when something
         # needs them: what was searched for -> its task
         self._job_read: Dict[str, "asyncio.Future[Any]"] = {}
@@ -12904,17 +12904,8 @@ class PushNotifications:
         pos = self._status["virtual_sdcard"].get("file_position")
         if not marks or pos is None:
             return None
-        pos = int(pos)
-        before = None
-        for off, mins in marks:
-            if off <= pos:
-                before = (off, mins)
-            else:
-                if before is None:
-                    return mins * 60.
-                frac = (pos - before[0]) / max(1, off - before[0])
-                return (before[1] + (mins - before[1]) * frac) * 60.
-        return before[1] * 60. if before else None
+        left = marks.at(int(pos))
+        return None if left is None else left * 60.
 
     def _filament_total(self, filename: str) -> float:
         try:
@@ -17292,7 +17283,7 @@ class PushNotifications:
         self._job_file_stop.set()
         self._job_file_stop = threading.Event()
         self._job_file, self._job_read = None, {}
-        self._job_m73, self._job_pauses = [], jobfile.Pauses()
+        self._job_m73, self._job_pauses = jobfile.Marks(), jobfile.Pauses()
         self._upcoming_sent = set()
         run = self.eventloop.run_in_thread
         if not self._on_printer:

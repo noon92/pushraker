@@ -122,7 +122,7 @@ def _gcode(path: str, part: str) -> Tuple[str, bool]:
     """(text, whole?): the job's G-code (`part` of the 3MF at `path`), or
     its start, filament changes and end when it is very large, read line
     by line."""
-    with zipfile.ZipFile(path) as z, z.open(part) as raw:
+    with zipfile.ZipFile(path) as z, bp._open(z, part) as raw:
         if z.getinfo(part).file_size <= GCODE_MAX:
             return raw.read().decode("utf-8", "replace"), True
         out: List[str] = []

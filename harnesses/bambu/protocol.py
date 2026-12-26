@@ -549,17 +549,55 @@ def download(host: str, code: str, name: str, dest: str,
 
 # ---- a sliced .gcode.3mf -------------------------------------------------
 
+# The slice information is read tag by tag, each cut to this length: a
+# search over the whole of it, for an end that isn't there, goes over it
+# again from every beginning (a file of 600 bytes took hours)
+TAG_MAX = 4096
+RX_ATTR = re.compile(r'\s{0,99}([\w:.-]{1,60})="([^"]*)"')
+
+
+def _tags(xml: str, tag: str) -> List[Dict[str, str]]:
+    """The attributes of each <tag ...> in it."""
+    out = []
+    for piece in xml.split(f"<{tag} ")[1:]:
+        found: Dict[str, str] = {}
+        at = 0
+        while True:         # (one after the other: a value may have a >)
+            m = RX_ATTR.match(piece, at, TAG_MAX)
+            if m is None:
+                break
+            found[m.group(1)] = m.group(2)
+            at = m.end()
+        out.append(found)
+    return out
+
+
 def _meta_values(xml: str, tag: str) -> Dict[str, str]:
-    return dict(re.findall(r'<%s key="([^"]+)" value="([^"]*)"' % tag, xml))
+    return {a["key"]: a["value"] for a in _tags(xml, tag)
+            if a.get("key") and "value" in a}
 
 
 # The most of a 3MF's small parts read into memory (its thumbnail, its
 # slice information); a bigger one is left out
 PART_MAX = 8 * 1024 * 1024
+INFO_MAX = 1024 * 1024
 
 
-def _part(z: zipfile.ZipFile, name: str) -> Optional[bytes]:
-    return z.read(name) if z.getinfo(name).file_size <= PART_MAX else None
+def _open(z: zipfile.ZipFile, name: str) -> Any:
+    """A part of a 3MF. Stored or deflated, as every slicer writes them:
+    the other kinds unpack without a limit for each read."""
+    if z.getinfo(name).compress_type not in (zipfile.ZIP_STORED,
+                                             zipfile.ZIP_DEFLATED):
+        raise ValueError("a part packed in an unknown way")
+    return z.open(name)
+
+
+def _part(z: zipfile.ZipFile, name: str,
+          most: int = PART_MAX) -> Optional[bytes]:
+    if z.getinfo(name).file_size > most:
+        return None
+    with _open(z, name) as f:
+        return f.read()
 
 
 def extract(path: str, part: str, dest: str, limit: int) -> bool:
@@ -571,7 +609,7 @@ def extract(path: str, part: str, dest: str, limit: int) -> bool:
         with zipfile.ZipFile(path) as z:
             if z.getinfo(part).file_size > limit:
                 return False
-            with z.open(part) as src, open(tmp, "wb") as out:
+            with _open(z, part) as src, open(tmp, "wb") as out:
                 while True:
                     piece = src.read(65536)
                     if not piece:
@@ -592,7 +630,7 @@ def extract(path: str, part: str, dest: str, limit: int) -> bool:
 def plate_in(name: str) -> int:
     """The plate in a job's gcode_file when that is the plate's G-code
     itself (/data/Metadata/plate_2.gcode: 2), else 0."""
-    m = re.search(r"(?i)(?:^|/)metadata/plate_(\d+)\.gcode$", name)
+    m = re.search(r"(?i)(?:^|/)metadata/plate_(\d{1,4})\.gcode$", name)
     return int(m.group(1)) if m else 0
 
 
@@ -609,12 +647,12 @@ def plates(path: str) -> Dict[int, int]:
     out: Dict[int, int] = {}
     with zipfile.ZipFile(path) as z:
         for n in z.namelist():
-            m = re.fullmatch(r"Metadata/plate_(\d+)\.gcode", n)
+            m = re.fullmatch(r"Metadata/plate_(\d{1,4})\.gcode", n)
             if not m:
                 continue
-            with z.open(n) as start:
+            with _open(z, n) as start:
                 head = start.read(4096).decode("utf-8", "replace")
-            layers = re.search(r"total layer number: (\d+)", head)
+            layers = re.search(r"total layer number: (\d{1,7})", head)
             out[int(m.group(1))] = int(layers.group(1)) if layers else 0
     return out
 
@@ -631,14 +669,14 @@ def read_3mf(path: str, plate: int = 0) -> Dict[str, Any]:
         names = z.namelist()
         if not plate:
             gc = sorted(n for n in names
-                        if re.fullmatch(r"Metadata/plate_\d+\.gcode", n))
+                        if re.fullmatch(r"Metadata/plate_\d{1,4}\.gcode", n))
             plate = int(re.search(r"\d+", gc[0]).group()) if gc else 1
         out["plate"] = plate
         g = f"Metadata/plate_{plate}.gcode"
         head = ""
         if g in names:
             out["gcode"] = g
-            with z.open(g) as start:
+            with _open(z, g) as start:
                 head = start.read(4096).decode("utf-8", "replace")
         for t in (f"Metadata/plate_{plate}.png",
                   f"Metadata/plate_no_light_{plate}.png"):
@@ -647,10 +685,11 @@ def read_3mf(path: str, plate: int = 0) -> Dict[str, Any]:
                 break
         meta: Dict[str, Any] = {}
         if "Metadata/slice_info.config" in names:
-            xml = (_part(z, "Metadata/slice_info.config") or b"").decode(
+            xml = (_part(z, "Metadata/slice_info.config", INFO_MAX) or b"").decode(
                 "utf-8", "replace")
             # The plate's own block
-            blocks = re.findall(r"<plate>(.*?)</plate>", xml, re.S)
+            blocks = [b.partition("</plate>")[0]
+                      for b in xml.split("<plate>")[1:]]
             blk = ""
             for b in blocks:
                 if _meta_values(b, "metadata").get("index") == str(plate):
@@ -669,8 +708,7 @@ def read_3mf(path: str, plate: int = 0) -> Dict[str, Any]:
             used_m = 0.
             grams: Dict[int, float] = {}
             fils = []
-            for attrs in re.findall(r"<filament ([^>]*)/>", blk):
-                a = dict(re.findall(r'(\w+)="([^"]*)"', attrs))
+            for a in _tags(blk, "filament"):
                 try:
                     used_m += float(a.get("used_m") or 0)
                 except ValueError:
@@ -696,15 +734,16 @@ def read_3mf(path: str, plate: int = 0) -> Dict[str, Any]:
                 meta["filament_type"] = ";".join(a.get("type", "")
                                                  for a in fils)
                 meta["filament_colors"] = [a.get("color", "") for a in fils]
-            out["objects"] = re.findall(r'<object [^>]*name="([^"]*)"', blk)
+            out["objects"] = [
+                a["name"] for a in _tags(blk, "object") if "name" in a]
             out["filaments"] = fils
-        m = re.search(r"generated by (\S+) (\S+)", head)
+        m = re.search(r"generated by (\S{1,80}) (\S{1,80})", head)
         if m:
             meta["slicer"], meta["slicer_version"] = m.group(1), m.group(2)
-        m = re.search(r"total layer number: (\d+)", head)
+        m = re.search(r"total layer number: (\d{1,7})", head)
         if m:
             meta["layer_count"] = int(m.group(1))
-        m = re.search(r"max_z_height: ([\d.]+)", head)
+        m = re.search(r"max_z_height: (\d{1,6}(?:\.\d{0,9})?)", head)
         if m:
             meta["object_height"] = float(m.group(1))
         out["meta"] = meta
