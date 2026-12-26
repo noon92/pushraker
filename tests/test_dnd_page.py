@@ -21,6 +21,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 from pages import settle  # noqa: E402
 import test_quiet_page as Q  # noqa: E402
 
@@ -660,8 +661,10 @@ def main():
                 print(f"skipped: no Chrome or Chromium ({e})")
                 P.must_run()
                 return
-            test_tab(url, p)
-            test_standalone(p)
+            if parts.wanted("test_tab"):
+                test_tab(url, p)
+            if parts.wanted("test_standalone"):
+                test_standalone(p)
     finally:
         srv.terminate()
         srv.wait(10)

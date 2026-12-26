@@ -1648,4 +1648,5 @@ if __name__ == "__main__":
     print(f"\n{_passes} passed, {_failures} failed")
     # (threads of the trickling server's sends may still be reading)
     sys.stdout.flush()
+    parts.written()
     os._exit(1 if _failures else 0)

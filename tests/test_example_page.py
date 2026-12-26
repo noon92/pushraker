@@ -17,6 +17,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 from pages import settle  # noqa: E402
 import test_import_page as I  # noqa: E402
 
@@ -153,6 +154,8 @@ def main():
         P.must_run()
         return
     for kind, test in (("", test_u1), ("bambu", test_p1s)):
+        if not parts.wanted(test.__name__):
+            continue
         srv = subprocess.Popen(
             [sys.executable, os.path.join(HERE, "serve_page.py"),
              str(P.free_port())], env=dict(os.environ, SERVE_PRINTER=kind),

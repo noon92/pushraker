@@ -1168,9 +1168,10 @@ async def test_harness_method_raises():
 
 
 async def main():
-    only = sys.argv[1:]
     for t in [v for k, v in globals().items() if k.startswith("test_")
-              and callable(v) and (not only or k in only)]:
+              and callable(v)]:
+        if not parts.wanted(t.__name__):
+            continue
         try:
             r = t()
             if asyncio.iscoroutine(r):

@@ -718,7 +718,14 @@ def test_windows():
     # (not os.name itself: tempfile and pathlib read it too)
     windows = mock.Mock(wraps=os)
     windows.name = "nt"
+    # (a Pushraker of its own to update: the version before is kept beside
+    # it, and this one's folder is the other tests' too)
+    here = os.path.join(tmp, "site", "pushraker")
+    os.makedirs(here)
+    with open(os.path.join(here, "__init__.py"), "w") as f:
+        f.write('__version__ = "0.0.1"\n')
     with mock.patch.object(lowprio, "os", windows), \
+            mock.patch.object(selfupdate, "package_dir", lambda: here), \
             mock.patch.object(subprocess, "run", run):
         got = reg.requirements_for("creality", [], force=True)
         check("a harness's Python package is installed",

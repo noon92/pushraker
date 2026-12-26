@@ -427,6 +427,8 @@ def main():
                  (test_windows, test_objects, test_under_bar, test_printer)),
                 ([os.path.abspath(__file__), "--standalone"],
                  (test_long_names,))):
+            if not any(parts.named(t.__name__) for t in tests):
+                continue
             srv = subprocess.Popen([sys.executable] + args,
                                    stdout=subprocess.PIPE,
                                    stderr=subprocess.DEVNULL, text=True)
@@ -434,7 +436,8 @@ def main():
                 url = srv.stdout.readline().strip()
                 time.sleep(0.5)
                 for t in tests:
-                    t(b, url)
+                    if parts.wanted(t.__name__):
+                        t(b, url)
             finally:
                 srv.terminate()
                 srv.wait(10)

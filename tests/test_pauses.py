@@ -788,7 +788,7 @@ async def test_restart():
         await parts.pause(.2)
         early = len(log)
         await server.handlers["server:klippy_ready"]()
-        await asyncio.sleep(wait)
+        await parts.pause(wait)
         out = early, list(log), c._remind
         await c.close()
         return out

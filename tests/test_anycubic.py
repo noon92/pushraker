@@ -107,7 +107,10 @@ class World:
             (cm, "INFO_PRINTING"), (cm, "UNITS_EVERY"), (cm, "GONE"),
             (cm, "LEAVE"), (cm, "SILENT"), (cm, "LEAVE_MAX"),
             (cm, "TAKEN_MAX"), (cm, "STEADY"), (cm, "NEVER_MAX"),
+            (scan, "MOONRAKER_PORTS"), (scan, "OCTOPRINT_PORTS"),
             (comp, "PAUSE_SNAPSHOT_DELAY"))}
+        # (not another printer's stand-in on this computer: nothing is at 9)
+        scan.MOONRAKER_PORTS = scan.OCTOPRINT_PORTS = (9,)
         cm.INFO_EVERY = cm.INFO_PRINTING = .4
         cm.UNITS_EVERY, cm.GONE, cm.LEAVE, cm.SILENT = 1., 1.2, .8, 6.
         cm.LEAVE_MAX = cm.TAKEN_MAX = cm.NEVER_MAX = 3.
@@ -214,7 +217,7 @@ class World:
         """Exactly these arrived (by the start of their titles), and
         nothing after them. They are taken."""
         await until(lambda: len(self.got) >= len(want), wait if want else 0)
-        await asyncio.sleep(after)
+        await parts.pause(after)
         got, self.got = self.got, []
         ok = len(got) == len(want) and all(
             w.lower() in t.lower() for w, (t, _b) in zip(want, got))
@@ -851,7 +854,10 @@ async def test_left_alone(tmp):
         async def visit(r, w, port=port):
             came.append(port)
             w.close()
-        doors.append(await asyncio.start_server(visit, here, port))
+        try:
+            doors.append(await asyncio.start_server(visit, here, port))
+        except OSError:
+            print(f"  (something here has port {port}: not watched)")
     async with World(tmp, address=here, model_id="20028",
                      name="Anycubic Kobra 4") as w:
         await w.start()

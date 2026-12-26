@@ -450,7 +450,7 @@ async def told(log, n, more):
     A fixed wait instead took a late one for a missing one, and let it
     land in the next check's log."""
     await came(lambda: len(log) >= n)
-    await asyncio.sleep(more)
+    await parts.pause(more)
 
 
 def push_dest(provider="ntfy", **kw):

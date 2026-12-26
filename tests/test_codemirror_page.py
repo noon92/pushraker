@@ -360,6 +360,8 @@ def main():
                 (page, {"SERVE_CODEMIRROR": "before"}, test_upgraded, ()),
                 ([os.path.abspath(__file__), "--standalone"],
                  {"CM_PRINTING": flag}, test_standalone, (flag,))):
+            if not parts.wanted(test.__name__):
+                continue
             srv = subprocess.Popen(
                 [sys.executable] + args + (
                     [str(P.free_port())] if args is page else []),

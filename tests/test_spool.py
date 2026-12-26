@@ -84,7 +84,7 @@ async def start(server, wait=0.4, used=0.):
     tp.STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
     await server.handlers["job_state:state_changed"](
         tp.JobEvent.STARTED, {}, tp.STATE["print_stats"])
-    await asyncio.sleep(wait)
+    await parts.pause(wait)
 
 
 async def end(server, c):
