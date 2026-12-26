@@ -625,6 +625,16 @@ async def wrap_sync(client: Any, config: Optional[Dict[str, Any]],
             cfg, WRAP_INCLUDE_PLAIN if _plain(client) else WRAP_INCLUDE))
         if last != cfg:
             await _write_cfg(client, last, cfg)
+    elif _plain(client) and not must:
+        # Nothing to wrap (its owner put the hooks in by hand, as 0.5.0b2
+        # asked): a pattern from before still ends this printer's prints
+        cfg = await _printer_cfg(client)
+        last = cfg if cfg is None else "".join(
+            WRAP_INCLUDE_PLAIN + "\n" if line.strip() == WRAP_INCLUDE
+            else line for line in _righted(client, cfg).splitlines(
+                keepends=True))
+        if last != cfg:
+            await _write_cfg(client, last, cfg)
     return want
 
 
@@ -819,10 +829,29 @@ async def restart_if_idle(client: Any, printer: Any = None) -> bool:
     the printer is busy: printing or paused, or doing anything at all
     (idle_timeout "Printing": homing, a mesh, heating). Then they wait
     for the next restart. True: restarted."""
-    if not await idle(client):
+    if not await idle(client) or await _heating(client):
         return False
     await restart(client, printer)
     return True
+
+
+async def _heating(client: Any) -> bool:
+    """Whether a heater has a target (a bed warming up before a print,
+    which idle_timeout doesn't count): a restart turns it off."""
+    try:
+        st = await client.call("printer.objects.query", {
+            "objects": {"heaters": ["available_heaters"]}})
+        heaters = (((st or {}).get("status") or {}).get("heaters")
+                   or {}).get("available_heaters") or []
+        if not heaters:
+            return False
+        st = await client.call("printer.objects.query", {
+            "objects": {str(h): ["target"] for h in heaters}})
+        status = (st or {}).get("status") or {}
+        return any((status.get(str(h)) or {}).get("target")
+                   for h in heaters)
+    except Exception:
+        return False            # (not said: as before)
 
 
 async def idle(client: Any) -> bool:
@@ -830,12 +859,16 @@ async def idle(client: Any) -> bool:
     waiting for SAVE_CONFIG, which a restart loses (restart_if_idle)."""
     st = await client.call("printer.objects.query", {
         "objects": {"print_stats": ["state"], "idle_timeout": ["state"],
-                    "configfile": ["save_config_pending"]}})
+                    "configfile": ["save_config_pending"],
+                    "manual_probe": ["is_active"]}})
     status = (st or {}).get("status") or {}
+    # (manual_probe: the nozzle's height being set by hand, between its
+    # steps, when Klipper is otherwise at rest)
     return (status.get("print_stats") or {}).get("state") not in (
         "printing", "paused") \
         and (status.get("idle_timeout") or {}).get("state") != "Printing" \
-        and not (status.get("configfile") or {}).get("save_config_pending")
+        and not (status.get("configfile") or {}).get("save_config_pending") \
+        and not (status.get("manual_probe") or {}).get("is_active")
 
 
 async def printing(client: Any) -> bool:

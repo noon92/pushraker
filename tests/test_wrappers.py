@@ -888,6 +888,27 @@ async def run_plain():
         check(f"{name} deleted by hand: put back, and Klipper starts",
               got == name and old.klipper is not None, (got, info, old.error))
         old.files[name] = gone
+    # ...and one whose owner put the hook into END_PRINT by hand, as 0.5.0b2
+    # asked: nothing to wrap
+    hand = Printer(**{"printer.cfg": (
+        "[printer]\n" + macro("END_PRINT", "_PUSHRAKER_PRINT_END", "PARK")
+        + "\n[include pushraker.cf?]\n"
+        + "\n#*# <---------------------- SAVE_CONFIG ----\n#*# [mesh]\n"),
+        "pushraker.cfg": NEW})
+    hand.plain_include = True
+    check("a pattern, and the hooks put in by hand: it can't save",
+          saves(hand).startswith("can't open pushraker.cf")
+          and macros.wants(hand.klipper.config) == [], saves(hand))
+    await macros.wrap_sync(hand, hand.klipper.config)
+    cfg = hand.files["printer.cfg"].decode()
+    hand.start()
+    check("...put right the next time Klipper is ready, with no wrappers",
+          not saves(hand) and cfg.count("[include") == 1 and "[mesh]" in cfg
+          and hand.klipper is not None
+          and "printer.cfg" in hand.uploads, (cfg, hand.error))
+    hand.uploads.clear()
+    await macros.wrap_sync(hand, hand.klipper.config)
+    check("...and nothing written again", hand.uploads == [], hand.uploads)
     await macros.remove(old)
     old.start()
     check("Remove macros: it can save and start",
