@@ -20795,14 +20795,18 @@ class PushNotifications:
                 if (t in tools if tools is not None
                     else u["active"] or t in watch["track"])}
 
-    def _known_need(self, filename: str, key: int, t: Dict[str, Any],
+    def _known_need(self, filename: str, keys: Sequence[int],
                     watch: Dict[str, Any]) -> float:
-        """Grams the rest of the print job needs of this tool's spool; 0
-        when that can't be measured. With one spool for the whole job:
-        the file's weight, less the part of its length Klipper has
-        printed. Else less what Spoolman says the tool's spools lost
-        since the start, when they were read from the start."""
-        grams = watch["grams"].get(key) or 0.
+        """Grams the rest of the print job needs of the spool behind these
+        tools (an MMU's slot can stand for several); 0 when that can't be
+        measured. With one spool for the whole job: the file's weight,
+        less the part of its length Klipper has printed. Else less what
+        Spoolman says the tools' spools lost since the start, when they
+        were read from the start."""
+        track = watch["track"]
+        if not watch["single"]:
+            keys = [k for k in keys if track[k]["measured"]]
+        grams = sum(watch["grams"].get(k) or 0. for k in keys)
         if not grams or self._job_progress0 > RECOVERY_MIN_PROGRESS:
             return 0.
         if watch["single"]:
@@ -20811,12 +20815,14 @@ class PushNotifications:
                 done = float(self._status["print_stats"].get(
                     "filament_used") or 0.)
                 return grams * min(1., max(0., 1. - done / length))
-        if not t["measured"]:
-            return 0.
+            keys = [k for k in keys if track[k]["measured"]]
+            if not keys:
+                return 0.
         used = self._used()
         if used is None:
             return 0.
-        return max(0., grams - sum(used.get(sid, 0.) for sid in t["spools"]))
+        return max(0., grams - sum(used.get(sid, 0.) for sid in set().union(
+            *(track[k]["spools"] for k in keys))))
 
     async def _check_known(self, filename: str, watch: Dict[str, Any],
                            first: bool, check_start: bool) -> None:
@@ -20866,8 +20872,14 @@ class PushNotifications:
         for key, (spool, remaining) in read.items():
             t, u = track[key], units[key]
             sid, ch = t["sid"], u["ch"]
+            # Several tools on one spool (a lane or gate that stands for
+            # them all): looked at once, for what they need together
+            same = [key] if watch["own"] else [
+                k for k in read if track[k]["sid"] == sid]
+            if same[0] != key:
+                continue
             where = {"mmu": u["mmu"]} if "mmu" in u else {}
-            need = self._known_need(filename, key, t, watch)
+            need = self._known_need(filename, same, watch)
             if watch["own"] and not (spool or {})["own"]["exact"]:
                 need = 0.       # (a rough amount: nothing to compare)
             # A spool's first check in a print job watched from its start
@@ -20891,11 +20903,14 @@ class PushNotifications:
             if first and not check_start:
                 # Watched from partway (Pushraker started during the print
                 # job): what was so before isn't said again
-                t["ranks"][sid] = rank
+                for k in same:
+                    track[k]["ranks"][sid] = rank
             # Only when it got worse than already reported; then it isn't
             # also reported as running low
-            if rank > t["ranks"].get(sid, 0) and short_on:
-                t["ranks"][sid] = rank
+            if rank > max(track[k]["ranks"].get(sid, 0) for k in same) \
+                    and short_on:
+                for k in same:
+                    track[k]["ranks"][sid] = rank
                 it = await self._issue({}, ch, sid, spool, remaining, need,
                                        {ch: need})
                 it.update(where)
