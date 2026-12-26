@@ -885,6 +885,7 @@ RX_DND_BY = re.compile(r"(?:^|,)by(\d)(?=,|$)")
 DND_NAME = 60               # letters
 DND_HOURS = 24 * 30         # the most
 DND_ON = -1                 # "until": on, without an end
+DND_LATEST = 4102444800     # the latest "until" (the year 2100)
 RX_DND_RULE = re.compile(
     r"(?:now\s+(?:(?P<hours>\d+(?:\.\d+)?)h|stay)"
     r"|(?P<days>\S+)\s+(?P<from>\d{1,2}:\d{2})\s*-\s*(?P<to>\d{1,2}:\d{2}))"
@@ -966,6 +967,8 @@ def _dnd_rule(r: Any) -> Optional[Dict[str, Any]]:
             return None
         by = RX_DND_BY.search(does)
         over = (m["until"] or "").lower()
+        if over.isdecimal() and int(over) > DND_LATEST:
+            return None         # (no date a calendar here has)
         r = {"days": m["days"], "from": m["from"], "to": m["to"],
              **{w: True for w in does.split(",") if w in DND_WHAT},
              "dests": m["dests"], "printers": m["printers"],
@@ -3419,10 +3422,13 @@ def check_updates(s: Dict[str, Any]) -> None:
     s["update_ignore"] = ", ".join(names)
 
 
-def check_mute_codes(s: Dict[str, Any], env: Optional[Env]) -> None:
+def check_mute_codes(s: Dict[str, Any], env: Optional[Env],
+                     stored: bool = False) -> None:
     """Mute error codes: each as this printer writes its codes (its
     harness's fault_code_pattern), tidied; ConfigError naming the first
-    that isn't a code."""
+    that isn't a code. stored: they are as stored before."""
+    if stored and env is not None and not env.known:
+        return          # (how this printer writes them isn't known now)
     fc = getattr(env, "fault_codes", None) or {}
     codes, bad = mutemod.parse_codes(s.get("mute_codes"),
                                      str(fc.get("pattern") or ""))
@@ -3825,9 +3831,9 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             try:
                 s[key] = int(data[key] or 0)
             except (TypeError, ValueError, OverflowError):
-                raise ConfigError(i18n.t("srv.set.filament_numbers"), "filament_low_percent")
+                raise ConfigError(i18n.t("srv.set.filament_numbers"), key)
         if not lo <= s[key] <= hi:
-            raise ConfigError(i18n.t("srv.set.filament_range"), "filament_low_percent")
+            raise ConfigError(i18n.t("srv.set.filament_range"), key)
     if "layers_complete" in data:
         try:
             s["layers_complete"] = int(data["layers_complete"])
@@ -4013,7 +4019,8 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         raise ConfigError(i18n.t("srv.set.telegram_topics",
                                  names=", ".join(bad)), "topic")
     check_updates(s)
-    check_mute_codes(s, env)
+    check_mute_codes(s, env, bool(data.get(AS_STORED)) or s["mute_codes"]
+                     == current.get("mute_codes"))
     if s["time_left"] == "first_layer":       # 0.3.1's name
         s["time_left"] = "slicer_first_layer"
     if env is not None and not env.known and (
@@ -4024,12 +4031,13 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     elif env is not None:
         if s["time_left"] and env.time_methods and \
                 s["time_left"] not in {m["id"] for m in env.time_methods}:
-            raise ConfigError(i18n.t("srv.set.time_left"))
+            raise ConfigError(i18n.t("srv.set.time_left"), "time_left")
         if s["time_left"] == env.time_default:
             s["time_left"] = ""          # the printer's default: follow it
     marks = [m.strip() for m in s["progress_marks"].split(",") if m.strip()]
     if any(m not in ("25", "50", "75") for m in marks):
-        raise ConfigError(i18n.t("srv.set.progress_marks"))
+        raise ConfigError(i18n.t("srv.set.progress_marks"),
+                          "progress_marks")
     s["progress_marks"] = ",".join(
         str(m) for m in PROGRESS_MARKS if str(m) in marks)
     vals = [v.strip() for v in str(s.get("progress_values") or
@@ -4042,9 +4050,9 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
 
     for key in STRING_FIELDS:
         if RX_CONTROL.search(s[key]):
-            raise ConfigError(i18n.t("srv.set.control", setting=key))
+            raise ConfigError(i18n.t("srv.set.control", setting=key), key)
     if not RX_CAMERA.fullmatch(s["camera"]):
-        raise ConfigError(i18n.t("srv.set.camera"))
+        raise ConfigError(i18n.t("srv.set.camera"), "camera")
     if s["layers_complete"] not in (1, 2, 3):
         raise ConfigError(i18n.t("srv.set.layer"), "layers_complete")
     s["console"] = s["console"].lower() or "all"
@@ -4053,23 +4061,25 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                           "console")
     for key in ("first_layer_objects", "complete_objects"):
         if s[key] not in ("each", "once"):
-            raise ConfigError(i18n.t("srv.set.by_object"))
+            raise ConfigError(i18n.t("srv.set.by_object"), key)
     if not s["mainsail_link"]:
         s["mainsail_link"] = "hidden"
     if s["mainsail_link"] not in ("shown", "hidden"):
         raise ConfigError(i18n.t("srv.set.mainsail"),
                           "mainsail_link")
-    events = [e for e in s["filament_change_events"].split(",") if e]
+    events = [e.strip() for e in s["filament_change_events"].split(",")
+              if e.strip()]
     if any(e not in ("loaded", "unloaded") for e in events):
-        raise ConfigError(i18n.t("srv.set.filament_events"))
+        raise ConfigError(i18n.t("srv.set.filament_events"),
+                          "filament_change_events")
     s["filament_change_events"] = ",".join(events)
     if not RX_NAME.fullmatch(s["name"]):
         raise ConfigError(i18n.t("srv.set.name"), "name")
     if not s["timezone"]:
         s["timezone"] = "browser"
-    if not RX_TIMEZONE.fullmatch(s["timezone"]) or \
-            not RX_TIMEZONE.fullmatch(s["browser_timezone"]):
-        raise ConfigError(i18n.t("srv.set.timezone"))
+    for key in ("timezone", "browser_timezone"):
+        if not RX_TIMEZONE.fullmatch(s[key]):
+            raise ConfigError(i18n.t("srv.set.timezone"), key)
     s["remote_host"] = (s.get("remote_host") or "").strip()
     if s["remote_host"] and not remote_host_ok(s["remote_host"]):
         raise ConfigError(i18n.t("srv.set.remote_host"), "remote_host")
@@ -4094,7 +4104,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     s["plugin_links"] = clean_plugin_links(s.get("plugin_links") or {})
     if s["printer_url"] and not RX_PRINTER_URL.fullmatch(s["printer_url"]) \
             and not is_app_url(s["printer_url"]):
-        raise ConfigError(i18n.t("srv.set.ui_link"))
+        raise ConfigError(i18n.t("srv.set.ui_link"), "printer_url")
     lc = s.get("live_camera") or ""
     if lc and lc != "bridge" and not (RX_PRINTER_URL.fullmatch(lc)
                                       and _port_ok(lc)):
@@ -4107,7 +4117,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                                   and not 0 < u.port < 65536):
                 raise ValueError("host or port")
         except ValueError:
-            raise ConfigError(i18n.t("srv.set.ui_link"))
+            raise ConfigError(i18n.t("srv.set.ui_link"), "printer_url")
     if not data.get(WHOLE):
         _follow_ui_host(current.get("printer_url") or "", s, current)
     if "destinations" in data:
@@ -5601,7 +5611,8 @@ def usable(s: Dict[str, Any], env: Optional[Env] = None
     out = json.loads(json.dumps(s))
     follow_ui(out, env)
     fixes: List[Dict[str, Any]] = []
-    base = _defaults(str(out.get("name") or "Printer"))
+    # (a name that can't be used: as much of it as can)
+    base = _defaults(clean_name(out.get("name")) or "Printer")
     for _ in range(40):
         pb = stored_problem(out, env)
         if not pb["message"]:

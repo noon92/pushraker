@@ -405,6 +405,8 @@ class Printer:
         hostlog.PRINTER.set(self.display_name())
         try:
             self.client.start()
+            # (its settings now, whether or not the printer answers)
+            self.component.read_early()
             self.component.remind_restore()
         finally:
             hostlog.PRINTER.set("")
@@ -4478,6 +4480,9 @@ class Host:
         args: Dict[str, Any] = dict(request.query)
         args.pop("lang", None)      # (_auth's)
         args.pop(door.ARG, None)
+        if path.endswith("/hook"):
+            # (Pushraker just started: its keys are read first)
+            await p.component._settings_early()
         if path.endswith("/hook") and not self.hook_may_send(p, request):
             # The key is checked before the body is read: anyone can
             # reach an incoming webhook, and a body can be 20 MB

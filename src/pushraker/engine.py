@@ -292,14 +292,30 @@ class View:
 
 # ---- filters: pushraker's own (Jinja's own work as in Klipper) --------------
 
+def _nothing(value: Any) -> bool:
+    """Whether there is no value: n/a, or a name that has others under it
+    (job.time.remaining, with .blend) and none of its own now."""
+    return isinstance(value, NA) or isinstance(value, View) and \
+        value._value() is None and value._items(value._path) is None
+
+
+def _default(value: Any, default_value: Any = "", boolean: bool = False
+             ) -> Any:
+    """Jinja's |default, also for a name with others under it."""
+    return default_value if _nothing(value) else \
+        jinja2.filters.do_default(value, default_value, boolean)
+
+
 def _missing_kept(f: Callable[..., Any]) -> Callable[..., Any]:
     """Jinja's |int and |float, for a value that isn't there: n/a (or the
     default, when one is given), not a mistake that loses the
     notification."""
     @functools.wraps(f)
     def run(value: Any, *args: Any, **kwargs: Any) -> Any:
-        if isinstance(value, NA):
-            return args[0] if args else kwargs.get("default", value)
+        if _nothing(value):
+            return args[0] if args else kwargs.get(
+                "default", value if isinstance(value, NA)
+                else NA(name=value._name))
         return f(value, *args, **kwargs)
     return run
 
@@ -1388,6 +1404,7 @@ ENV.tests[HOLD_TEST] = _held
 for _name in list(ENV.tests):
     ENV.tests[_name] = _ticked(ENV.tests[_name])
 ENV.filters.update(FILTERS)
+ENV.filters["default"] = ENV.filters["d"] = _default
 for _name in ("int", "float"):
     ENV.filters[_name] = _missing_kept(ENV.filters[_name])
 for _name in list(ENV.filters):
