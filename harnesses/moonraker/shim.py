@@ -303,8 +303,10 @@ class History:
             return
         jobs = r.get("jobs") or []
         self.cached_job_ids = [str(j.get("job_id")) for j in reversed(jobs)]
-        cur = next((j for j in jobs if j.get("status") == "in_progress"),
-                   None)
+        # (only the newest can be: one lost in a power cut stays "in_progress"
+        # for good, below the print that went on with it as a new job)
+        cur = jobs[0] if jobs and jobs[0].get("status") == "in_progress" \
+            else None
         self.current_job = Job(cur.get("start_time")) if cur else None
         # (which print this is, after a time the printer couldn't be
         # reached: the component compares it)
