@@ -379,8 +379,14 @@ SCRIPT = """<script>
         };
         return (key === null ? ask(where, init) : Promise.resolve()).then(send).then(function (r) {
             /* (started again since, with a new key: read once more) */
-            if (r.status !== 428 && r.status !== 403) return r;
-            return ask(where, init).then(send);
+            if (r.status === 428 || r.status === 403) return ask(where, init).then(send);
+            /* (on a printer the page asks for an error as an answer,
+               ?errors=said: the refusal is in it) */
+            if (r.status !== 200 || !/[?&]errors=said(&|$)/.test(input)) return r;
+            return r.clone().json().then(function (d) {
+                var e = d && d.result && d.result.pushraker_error;
+                return e && e.code === 428 ? ask(where, init).then(send) : r;
+            }, function () { return r; });
         });
     };
 })();
