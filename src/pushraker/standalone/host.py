@@ -624,7 +624,9 @@ class Host:
 
     def _load(self) -> Dict[str, Any]:
         try:
-            with open(self.path, encoding="utf-8") as f:
+            # (utf-8-sig: saved by Notepad, it starts with a mark that
+            # isn't damage)
+            with open(self.path, encoding="utf-8-sig") as f:
                 conf = json.load(f)
         except FileNotFoundError:
             conf = {}
@@ -733,12 +735,18 @@ class Host:
                 bak = self.path + ".bak"
                 with open(self.path, "rb") as src:
                     data = src.read()
+                # A damaged file never takes the good copy's place: this
+                # save stopped before its end (a second power cut) left
+                # neither, and Pushraker didn't start again
+                if not isinstance(json.loads(data.decode("utf-8-sig")),
+                                  dict):
+                    raise ValueError
                 bfd = os.open(bak, os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
                               0o600)
                 with os.fdopen(bfd, "wb") as dst:
                     dst.write(data)
                 os.chmod(bak, 0o600)
-        except OSError:
+        except (OSError, ValueError):
             pass
         os.replace(tmp, self.path)
 
