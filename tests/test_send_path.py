@@ -1523,6 +1523,16 @@ async def test_limit_after_restart():
     await restarted()
     check("one within the limit isn't sent after it", got(log) == ["First"],
           got(log))
+    # (kept rounded up, the time was ahead of the clock for up to 50 ms and
+    # one read back that soon was dropped as a clock set back)
+    off = time.time() - time.monotonic()
+    wall = int(time.time()) - 5 + .07
+    c._last_sent["paused"] = wall - off
+    c._low_save()
+    with open(path) as f:
+        saved = json.load(f)["limits"]["paused"]
+    check("...its time is never kept ahead of when it was sent",
+          wall - .11 < saved <= wall + .005, (saved, wall))
     with open(path) as f:
         kept = json.load(f)
     kept["limits"] = {k: v - 3601 for k, v in kept["limits"].items()}

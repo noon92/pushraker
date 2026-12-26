@@ -21740,8 +21740,9 @@ class PushNotifications:
             if self._lost_sent is not None:
                 state["lost_sent"] = self._lost_sent
             # "At most one every": by the clock, as long as a limit can be
-            limits = {k: round(time.time() - (time.monotonic() - at), 1)
-                      for k, at in self._last_sent.items()
+            # (never rounded up: a time ahead of the clock isn't read back)
+            limits = {k: int((time.time() - (time.monotonic() - at)) * 10)
+                      / 10. for k, at in self._last_sent.items()
                       if time.monotonic() - at < LIMIT_MOST}
             if limits:
                 state["limits"] = limits
