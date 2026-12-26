@@ -20548,3 +20548,13 @@ msgstr ""
 msgctxt "save.sys.back"
 msgid "Go back"
 msgstr ""
+
+#. On the printer, Install another version: the first line of the drop-down list.
+msgctxt "plug.js1.ver.pick"
+msgid "Choose a version…"
+msgstr ""
+
+#. Standalone, Install another version: the first line of the drop-down list.
+msgctxt "home.ver.pick"
+msgid "Choose a version…"
+msgstr ""

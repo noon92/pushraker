@@ -9399,9 +9399,13 @@ async def test_print_recovery():
         cr = _ext("creality")
         c.printer = cr.PRINTER(["print_stats", "box"])
         c.printer.plr_wait = 3.
+        check("a printer not reached yet: its row is there, and says how to "
+              "resume", "power_loss" not in c.printer.rows_unavailable
+              and "screen" in c.printer.recovery_resume())
         STATE["print_stats"] = ps("standby", "")
         await c.printer.find_recovery(c._query)
-        check("another Creality without it: none", c.printer.recovery == "",
+        check("another Creality without it: none", c.printer.recovery == ""
+              and "power_loss" in c.printer.rows_unavailable,
               c.printer.recovery)
         STATE["print_stats"]["power_loss"] = 0
         await c.printer.find_recovery(c._query)

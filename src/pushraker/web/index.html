@@ -279,8 +279,7 @@
     .px-add-row .btn { flex: 0 0 auto; }
     .px-gear-btns .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .pr-buttons .pr-left { margin-inline-end: auto; align-self: center; font-size: 13px; cursor: pointer; }
-    .px-ver-list label { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid #3a3a3a; }
-    .px-ver-list small { color: var(--muted); }
+    .px-ver-list select { width: 100%; margin-bottom: 12px; }
     .px-tag.custom { background: #3b2d4a; color: #d4b3ff; }
     .px-gear-rm a { color: var(--error); cursor: pointer; }
     .px-gear-rm.gone a { color: var(--accent); }
@@ -4772,18 +4771,25 @@ window.Restore = {
         box.append(rm);
         // Far left: Install another version (ours); someone else's in
         // place of ours: back to Pushraker's release
-        let other = null, wantOther = false;
+        let other = null, wantOther = false, versions = null;
         if (!x.third_party || x.custom) {
             other = document.createElement('a');
             other.role = 'button';
             other.textContent = x.custom ? T('plug.js1.gear.revert') : T('plug.js1.gear.other_version');
-            other.onclick = () => { wantOther = true; document.getElementById('pr-danger-no').click(); };
+            other.onclick = async () => {
+                if (wantOther) return;
+                wantOther = true;
+                if (!x.custom) versions = await pxVersionsOf(x.id);
+                // (closed meanwhile: not opened again)
+                if (!other.isConnected || !el('pr-danger').classList.contains('open')) { wantOther = false; return; }
+                document.getElementById('pr-danger-no').click();
+            };
         }
         const ok = await confirmDanger(`${x.name}${x.version ? ' ' + x.version : ''}`, '', T('plug.js1.gear.done'), box, true, other);
         // Install another version opens over Settings; Settings comes back
         if (wantOther) {
             if (x.custom) { pxRevertP(x, false); return; }
-            await pxVersionsP(x, false);
+            await pxVersionsP(x, false, versions);
             return pxGearP(x);
         }
         if (!ok) { pxRender(pxLast); return; }
@@ -4838,27 +4844,35 @@ window.Restore = {
     };
     // Install another version (an earlier one of ours), held there until
     // "Back to the newest"; at Save & Apply
-    async function pxVersionsP(x, harness) {
-        let d;
-        try { d = await api('/server/pushraker/extensions', 'POST', { action: 'versions', id: x.id }); }
-        catch (e) { d = { versions: [], error: String(e.message || e) }; }
+    // (read while Settings is still open: its window is then replaced at once)
+    const pxVersionsOf = id => api('/server/pushraker/extensions', 'POST', { action: 'versions', id })
+        .catch(e => ({ versions: [], error: String(e.message || e) }));
+    async function pxVersionsP(x, harness, known) {
+        const d = known || await pxVersionsOf(x.id);
         const box = document.createElement('div');
         box.className = 'px-ver-list';
         if (d.error) box.innerHTML = `<p style="color:var(--error)">${esc(d.error)}</p>`;
         else if (!(d.versions || []).length) box.innerHTML = '<p>' + TH('plug.js1.ver.none') + '</p>';
-        if (x.held) box.innerHTML += '<label><input type="radio" name="pv" value=""><span>' + TH('plug.js1.ver.newest') + '</span><small>' + TH('plug.js1.ver.newest_sub') + '</small></label>';
+        const sel = document.createElement('select');
+        sel.className = 'nt-input';
+        sel.setAttribute('aria-label', T('plug.js1.ver.pick'));
+        const opt = (value, text, off) => { const o = new Option(text, value); o.disabled = !!off; sel.append(o); };
+        opt('-', T('plug.js1.ver.pick'), true);
+        if (x.held) opt('', T('plug.js1.ver.newest') + ' · ' + T('plug.js1.ver.newest_sub'));
         for (const v of d.versions || []) {
-            const why = !v.ok ? slots(TH('plug.js1.ver.needs'), { version: esc(v.requires) }) : v.current ? TH('plug.js1.ver.installed') : v.made_for ? slots(TH('plug.js1.ver.released'), { version: esc(v.made_for) }) : '';
-            box.innerHTML += `<label><input type="radio" name="pv" value="${esc(v.version)}"${v.current || !v.ok ? ' disabled' : ''}><span>${esc(v.version)}</span><small>${why}</small></label>`;
+            const why = !v.ok ? T('plug.js1.ver.needs', { version: v.requires }) : v.current ? T('plug.js1.ver.installed') : v.made_for ? T('plug.js1.ver.released', { version: v.made_for }) : '';
+            opt(v.version, v.version + (why ? ' · ' + why : ''), v.current || !v.ok);
         }
-        box.innerHTML += '<p class="px-ver-note">' + TH('plug.js1.ver.note') + '</p>';
+        sel.value = '-';
+        if (sel.options.length > 1) box.append(sel);
+        box.insertAdjacentHTML('beforeend', '<p class="px-ver-note">' + TH('plug.js1.ver.note') + '</p>');
         const go = confirmDanger(T('plug.js1.ver.title', { name: x.name }), '', T('plug.js1.ver.yes'), box, true);
         // (nothing chosen: nothing to install)
         el('pr-danger-yes').disabled = true;
         box.onchange = () => { el('pr-danger-yes').disabled = false; };
         if (!await go) return;
-        const pick = box.querySelector('input[name="pv"]:checked');
-        if (!pick) return;
+        const pick = sel;
+        if (sel.value === '-') return;
         // (one version change for it at a time: an earlier one goes)
         queued.filter(q => q.kind === 'plugin' && q.id === x.id && ['version', 'release', 'update', 'revert'].includes(q.action)).forEach(unqueue);
         queue(pick.value ? { kind: 'plugin', action: 'version', id: x.id, name: x.name, version: pick.value, harness }
