@@ -97,7 +97,7 @@ pictures and buttons, which are free, and more.
 | [Discord](#discord), direct message | A Discord bot of your own | You |
 | [Discord](#discord), server channel | A webhook for the channel | Everyone in the channel |
 | [Email](#email) | Any email account that can send through SMTP | The addresses you enter |
-| [Home Assistant](#home-assistant) | Home Assistant. For notifications on your phone, its app too | You |
+| [Home Assistant](#home-assistant) | Home Assistant, with its app on your phone | You |
 | [ntfy](#ntfy), public server | Nothing to set up: choose a topic and subscribe to it in the ntfy app | **Anyone** who knows or guesses the topic |
 | [ntfy](#ntfy-server), self-hosted server | An ntfy server of your own | Only you |
 | [Telegram](#telegram) | A Telegram bot of your own, which takes about a minute to make | You, or a group you choose |
@@ -213,29 +213,24 @@ readable:
 
 [Home Assistant ↗](https://www.home-assistant.io) is free, self-hosted
 software for home automation. With this destination, notifications arrive
-in Home Assistant's phone app, or in the **Notifications** panel of Home
-Assistant's own web page. To use a notification in an automation instead
+in Home Assistant's phone app. To use a notification in an automation instead
 (for example, to flash a lamp when a print fails), use an [MQTT](#mqtt)
 destination.
 
-1. For notifications on your phone, install the Home Assistant app and sign
-   in to your Home Assistant. The **Notifications** panel needs nothing
-   installed.
+1. Install the Home Assistant app on your phone and sign in to your Home
+   Assistant.
 2. In Home Assistant, open your profile, then **Security**. Under
    **Long-lived access tokens**, press **Create token**. For pictures, the
    account must be an administrator.
 3. In Pushraker, add a destination, set its **Type** to **Home
    Assistant**, enter Home Assistant's address in **Server URL** (for
    example, `http://homeassistant.local:8123`) and paste the token.
-4. For the **Notifications** panel, enter `persistent_notification` in the
-   printer's **Notify action** in the **Destinations** table. For your phone,
-   open **Developer tools > Actions** in Home Assistant and type `notify`.
-   Your phone's action is called `notify.mobile_app_` followed by the
-   phone's name. Enter that as the **Notify action**.
+4. In Home Assistant, open **Developer tools > Actions** and type
+   `notify`. Your phone's action is called `notify.mobile_app_` followed by
+   the phone's name. Enter it in the printer's **Notify action** in the
+   **Destinations** table.
 5. Press **Send Test**, then **Save & Apply**.
 
-- The **Notifications** panel shows the text and the buttons' links, but no
-  pictures.
 - **Pictures** are saved in Home Assistant's media folder, under ten names
   that are used in turn, so they don't fill it. Away from home, the phone
   must be able to reach Home Assistant to show them.
