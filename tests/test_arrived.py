@@ -225,6 +225,24 @@ async def test_mail_picture_refused():
           and len(m.asked) == 4, (sent, m.asked))
 
 
+async def test_mail_busy_keeps_picture():
+    print("Email with a picture, the server says: try again later")
+    scaled(K)
+    n = [0]
+
+    def data(a, t):
+        n[0] += 1
+        return "451 4.7.1 Please try again later" if n[0] == 1 else None
+    m = Mail(data=data)
+    c = mail(["complete"], m, GOOD, image="snapshot")
+    sent = await c._send("complete", "U1 complete", "x", plain=True,
+                         snapshot=tp.snapshot_file(), snapshot_ready=True)
+    await asyncio.sleep(.3)
+    got = m.to(GOOD)
+    check("one email, with its picture", sent is True and len(got) == 1
+          and b"image/jpeg" in got[0], (sent, len(got), n))
+
+
 async def test_mail_slow_server():
     print("A mail server that confirms late")
     scaled(K)
