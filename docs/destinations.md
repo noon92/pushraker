@@ -74,8 +74,9 @@ errors everywhere and progress reports to one quiet place.
   below says what to enter. For Telegram it is another chat, and for Discord direct messages another
   user; both are optional. The channel is set in the same two tables.
 - **System notifications** are Pushraker's own: its errors, its updates,
-  newly detected hardware and **Diagnostics ready**. They belong to no
-  printer, and have a line of their own at the end of the table on a destination's tab. Their
+  newly detected hardware, and diagnostics files that are ready to
+  download. They belong to no printer, and have a line of their own at the
+  end of the table on a destination's tab. Their
   **Channel** is optional: when it is empty, they go to a printer's. If
   their channel is wrong, only the system notifications stop; the printers'
   notifications are still sent to the destination.
@@ -162,11 +163,15 @@ The recipients are set for each printer, in the **Channel** column of
 the **Destinations** table on the printer's **General** tab. Enter up to
 5 addresses, separated by commas.
 
-To add an email destination, press **+ Add destination**, set **Type** to
-**Email** and choose your provider under **Email provider**. Fill in the
-username and password that the table below names, and enter the
-recipients in the printer's **Channel**. Press **Send Test**, then
-**Save & Apply**.
+1. In Pushraker, add a destination, set its **Type** to **Email**, and
+   choose your provider under **Email provider**.
+2. Fill in **Username** and **Password**. The table below says what to
+   enter for each provider. For a provider that isn't in the list, choose
+   **Other (SMTP)** and also fill in **SMTP server and port**.
+3. In **From**, enter the address that the emails are sent from. With
+   Gmail, this is your Gmail address.
+4. Enter the recipients in the printer's **Channel**.
+5. Press **Send Test**, then **Save & Apply**.
 
 | Provider | Server | Username | Password |
 |---|---|---|---|
@@ -371,8 +376,12 @@ ID in the printer's **Channel** for the destination (the
 **Destinations** table on the printer's **General** tab).
 
 **To send to a group instead,** add the bot to the group and send any
-message in the group. Then delete the number in the printer's
-**Channel**, if there is one, and press **Save & Apply**.
+message in the group before you press **Save & Apply** for the first time.
+Pushraker chooses the chat that the bot received its latest message from.
+Once the destination is saved with your own chat, emptying **Channel**
+doesn't make Pushraker look for the group. Enter the group's ID in
+**Channel**, or add another Telegram destination with the same token after
+you have sent a message in the group.
 
 ## Webhook
 
