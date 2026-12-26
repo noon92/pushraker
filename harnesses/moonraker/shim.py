@@ -1161,6 +1161,14 @@ class Shim:
                 await r
         else:
             await self.emit("server:status_update", status)
+        if ps.get("state") == "error" and \
+                self.conn.state == KlippyState.READY:
+            # A shutdown that failed the print: Moonraker passes the print's
+            # state on first, and one notification tells of both
+            got = await self.components["klippy_apis"].query_objects(
+                {"webhooks": ["state"]}, default={})
+            if (got.get("webhooks") or {}).get("state") == "shutdown":
+                self.conn.state = KlippyState.SHUTDOWN
         await self._job_event(prev, dict(self._ps))
 
     async def _job_event(self, prev: Dict[str, Any],
