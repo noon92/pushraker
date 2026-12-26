@@ -1345,6 +1345,41 @@ async def test_light(w):
     await light_test(w, state, refuse)
 
 
+@world(fe.CentauriCarbon)
+async def test_light_first(w):
+    """Centauri Carbon: the light's first command with a firmware"""
+    from pushraker import lights
+    f, c, cl = w.fake, w.c, w.p.client
+    lights.EXPOSURE, lights.LINGER = .05, .1
+
+    async def picture():
+        f.light_asked.clear()
+        await f.push(LightStatus={"SecondLight": 0, "RgbLight": [0, 0, 0]})
+        await wait_for(lambda: cl._light_now() is False)
+        c.settings = dict(c.settings, picture_light=True)
+        await c._fetch_snapshot(url="printer:camera")
+        await wait_for(lambda: c._light._rec is None, 4)
+        await asyncio.sleep(.4)
+        return [bool(x) for x in f.light_asked]
+    await f.begin()
+    await f.printing(5)
+    await asyncio.sleep(.8)
+    check("in a print: not sent", await picture() == [])
+    await f.complete()
+    await f.push(0, {"Status": 0})
+    await asyncio.sleep(1.2)
+    check("nothing prints: sent", await picture() == [True, False])
+    await f.begin()
+    await f.printing(5)
+    await asyncio.sleep(.8)
+    check("...then in prints too", await picture() == [True, False])
+    cl._light_known = None
+    check("...also after a restart of Pushraker",
+          await picture() == [True, False])
+    cl.firmware = "V9.9.9"
+    check("another firmware: not in a print again", await picture() == [])
+
+
 @world(fe.Centauri2)
 async def test_light2(w):
     """Centauri Carbon 2: its light for pictures"""

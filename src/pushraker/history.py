@@ -13,7 +13,8 @@ nothing is stored). How many are kept is Pushraker's, for every printer
 (Pushraker › General): KEEP, kept in <folder>/history_keep (load_keep;
 standalone: the host's data folder). On a printer both limits have a
 ceiling (CAP); standalone has none (uncapped()). Blocking file work:
-call from a thread.
+call from a thread. Nothing is added while the disk is almost full
+(diskroom.py); on a printer the oldest then make room (make_room).
 
 Each entry's folder also holds an empty file named rid.<its rid>, so a
 page of the history is chosen (by whose it is, later by notification)
@@ -40,7 +41,7 @@ import time
 import weakref
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import i18n, old_defaults
+from . import diskroom, i18n, old_defaults
 
 # How many each printer keeps (0: none), and at most how many MB (each
 # printer's, pictures included), whichever is less. On a printer: at
@@ -223,6 +224,22 @@ def totals() -> Dict[str, int]:
 def clear_all() -> None:
     for h in _each():
         h.clear()
+
+
+# The newest that a full disk never takes: a few hundred KB
+ROOM_KEEPS = 5
+
+
+def make_room(enough: Callable[[], bool]) -> int:
+    """The disk is almost full: the oldest notifications deleted, one at a
+    time, until there is enough room or only the newest few are left. How
+    many went."""
+    gone = 0
+    for h in _each():
+        gone += h.make_room(enough)
+    return gone
+
+
 RX_ID = re.compile(r"^\d{13}-\d{3}$")
 RX_RID = re.compile(r"[A-Za-z0-9_.-]{1,80}")
 PER_PAGE_MAX = 60
@@ -320,7 +337,8 @@ class Entry:
             if path in self._pics:
                 return self._pics[path]
             try:
-                if os.path.getsize(path) > PICTURE_MAX:
+                if os.path.getsize(path) > PICTURE_MAX or \
+                        diskroom.low(self.history.folder):
                     return ""
                 os.makedirs(self.folder, exist_ok=True)
                 ext = os.path.splitext(path)[1].lower()
@@ -381,7 +399,8 @@ class History:
 
     def start(self, rid: str, key: str, label: str, title: str, body: str,
               links: List[Any], test: bool = False) -> Optional[Entry]:
-        if not self.on or (not self.own and rid not in SYSTEM_ROWS):
+        if not self.on or (not self.own and rid not in SYSTEM_ROWS) or \
+                diskroom.low(self.folder):
             return None
         entry = Entry(self, rid, key, label, title, body,
                       [[str(a), str(b)] for a, b in links], test)
@@ -399,6 +418,10 @@ class History:
             with self._lock:
                 self._open.discard(entry)
         if not self.on:
+            return
+        if diskroom.low(self.folder):
+            # (the disk filled up while it was being sent)
+            shutil.rmtree(entry.folder, ignore_errors=True)
             return
         with entry.writing:
             data = dict(entry.data)
@@ -452,6 +475,19 @@ class History:
             known.pop(ids[-1], None)
             shutil.rmtree(os.path.join(self.folder, ids.pop()),
                           ignore_errors=True)
+
+    def make_room(self, enough: Callable[[], bool]) -> int:
+        with self._lock:
+            sending = {e.id for e in self._open}
+        gone = 0
+        for ident in reversed(self._ids()[ROOM_KEEPS:]):
+            if enough():
+                break
+            if ident not in sending:
+                shutil.rmtree(os.path.join(self.folder, ident),
+                              ignore_errors=True)
+                gone += 1
+        return gone
 
     def set_keep(self, keep: int) -> None:
         self.keep = clamp_keep(keep)

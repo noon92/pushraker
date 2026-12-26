@@ -166,10 +166,10 @@ OLD_TEXTS: Dict[str, Dict[str, Tuple[str, ...]]] = {
         "title": (
             "2579de4dfb6c55a0",),
         "contents": (
-            "77e495aa4b8e4b62", "cdfb831d8e91e3d1",)},
+            "77e495aa4b8e4b62", "cdfb831d8e91e3d1", "f72e824d6740b02d")},
     "filament_short": {
         "contents": (
-            "24dadf8556404f0c", "b69ae89886da6af4",)},
+            "24dadf8556404f0c", "b69ae89886da6af4", "edd8676caf389a2c")},
     "first_layer": {
         "contents": (
             "5d0e0ecf532db5f1",)},
@@ -213,10 +213,10 @@ OLD_TEXTS: Dict[str, Dict[str, Tuple[str, ...]]] = {
         "title": (
             "4dd8d77fd8c68417",),
         "contents": (
-            "2630c5c621ff4e86",)},
+            "2630c5c621ff4e86", "7df740f1c20995e0")},
     "spool_switch": {
         "contents": (
-            "a0d3febb98ce94db",)},
+            "a0d3febb98ce94db", "27f47b638f2d37f4")},
     "started": {
         "title": (
             "a01ca81f6b9f1c05",),

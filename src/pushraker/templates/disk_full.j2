@@ -1,0 +1,9 @@
+{# What is left, then what fills the disk as far as it is known: event.fills, the largest first. event.computer: the disk of the computer Pushraker runs on, not the printer's #}
+{{ event.free }} of {{ event.total }} left.
+{% for f in event.fills %}
+{{ f.name }}: {{ f.size }}
+{% endfor %}
+Delete files you no longer need.
+{% if event.history_off %}
+Until there is room, no notification history is kept.
+{% endif %}

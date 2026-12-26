@@ -38,14 +38,15 @@ have one. The drop-downs have these choices:
 | MMU | The web page of the printer's multi-material unit, for units that have one (a BMCU with BMCU-Klipper, or multiACE). This choice is offered only when the unit's [plugin](plugins.md#a-plugin-with-its-own-web-page) is installed and added to the printer, and Pushraker found the unit's page or you entered its address under [Button/link URLs](#buttonlink-urls) |
 | Mute this print | A small Pushraker page with one button, which stops the notifications about the print that is running ([Mute this print](guide.md#mute-this-print)). This choice is offered when Pushraker has an address for the page: on the printer, the address of the Web UI button; with standalone, Pushraker's own address (**Pushraker › General**) |
 | A custom button's name | A button of your own, added under [Button/link URLs](#custom-buttons) |
-| Automatic | Offered for button 3 only. The button opens Spoolman when Spoolman is set up in the printer's Moonraker, and is left out otherwise |
+| Automatic | Offered for button 3 only. On a notification about a running print the button is **Mute this print**, or **Stop reminding** if **Print paused** is set to be [repeated](notifications.md#repeat-until-dealt-with) (also **Error** and **Klipper shutdown**, on a printer without an MFG error page). On every other notification, for example Print complete, and when Pushraker has no address for its page, the button opens Spoolman if Spoolman is set up in the printer's Moonraker, and is left out otherwise |
 
 The **Fault** button is shown only on errors, warnings and shutdowns. It
 comes after your other buttons. When all three buttons are in use, it
 takes the place of button 3.
 
 A notification can also have buttons of its own, chosen
-[in its editor](templates.md#buttons).
+[in its editor](templates.md#buttons). Notifications that can be repeated
+have one more choice there, [Stop reminding](guide.md#stop-reminding).
 
 ## Button/link URLs
 

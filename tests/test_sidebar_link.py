@@ -47,6 +47,16 @@ async def test_sidebar_link():
                 raise RuntimeError("not connected to Moonraker")
             return (200, files[path]) if path in files else (404, "")
 
+        async def fetch_bytes(self, path):
+            got = None if self.down else files.get(path)
+            return None if got is None else got.encode()
+
+        async def call(self, method, params=None):
+            if method != "server.files.move":
+                raise RuntimeError("no such folder")
+            files["/server/files/" + params["dest"]] = files.pop(
+                "/server/files/" + params["source"])
+
         async def upload(self, root, name, data, path=""):
             files[f"/server/files/{root}/{path}/{name}"] = data.decode()
 

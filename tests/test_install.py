@@ -39,13 +39,14 @@ def check(name, ok, detail=""):
         print(f"  FAIL  {name}" + (f": {detail}" if detail else ""))
 
 
-def fake_process(proc, pid, argv, home="/root", cgroup="", cwd="/"):
+def fake_process(proc, pid, argv, home="/root", cgroup="", cwd="/", **env):
     d = os.path.join(proc, str(pid))
     os.makedirs(d)
     with open(os.path.join(d, "cmdline"), "wb") as f:
         f.write(b"\0".join(a.encode() for a in argv) + b"\0")
     with open(os.path.join(d, "environ"), "wb") as f:
-        f.write(f"HOME={home}\0PATH=/usr/bin\0".encode())
+        f.write(("".join(f"{k}={v}\0" for k, v in env.items())
+                 + f"HOME={home}\0PATH=/usr/bin\0").encode())
     with open(os.path.join(d, "cgroup"), "w") as f:
         f.write(cgroup)
     os.symlink(cwd, os.path.join(d, "cwd"))
@@ -127,7 +128,8 @@ def run_install_tests():
     src = open(os.path.join(ROOT, "install.py"), encoding="utf-8").read()
     try:
         ast.parse(src, "install.py", feature_version=(3, 7))
-        ast.parse(inst.LOADER.replace("@FOLDER@", "'x'"), "loader",
+        ast.parse(inst.LOADER.replace("@FOLDER@", "'x'").replace(
+            "@FILES@", "['x']"), "loader",
                   feature_version=(3, 7))
         ok = True
     except SyntaxError as e:
@@ -261,6 +263,36 @@ def run_install_tests():
                               "moonraker\n")
           == "/opt/venv/lib/python3.11/site-packages/moonraker/components"
           and m["data_path"] == "/home/u/printer_data")
+
+    # ...as Moonraker's own installer sets it up (scripts/
+    # install-moonraker.sh): everything else in the environment
+    src = os.path.join(work, "moonraker-src")
+    os.makedirs(os.path.join(src, "moonraker"))
+    open(os.path.join(src, "moonraker", "__init__.py"), "w").close()
+    for name, env, want in (
+            ("one", {}, ("/home/u/printer_data",
+                         "/home/u/printer_data/config/moonraker.conf",
+                         "/home/u/printer_data/logs/moonraker.log")),
+            ("a second one, by MOONRAKER_DATA_PATH",
+             {"MOONRAKER_DATA_PATH": "/home/u/printer_1_data"},
+             ("/home/u/printer_1_data",
+              "/home/u/printer_1_data/config/moonraker.conf",
+              "/home/u/printer_1_data/logs/moonraker.log")),
+            ("its config and log by name",
+             {"MOONRAKER_CONFIG_PATH": "/etc/m.conf",
+              "MOONRAKER_LOG_PATH": "/var/log/m.log"},
+             ("/home/u/printer_data", "/etc/m.conf", "/var/log/m.log"))):
+        proc4 = tempfile.mkdtemp(dir=work)
+        fake_process(proc4, 78, [sys.executable, "-m", "moonraker"],
+                     home="/home/u", PYTHONPATH=src, **env)
+        m = inst.describe(*inst.moonraker_processes(proc4)[0], proc=proc4)
+        try:
+            got = inst.components_dir(m)
+        except inst.Stop as e:
+            got = str(e)
+        check(f"Moonraker's own installer, {name}: found, with its own "
+              "files", got == os.path.join(src, "moonraker", "components")
+              and (m["data_path"], m["conf"], m["log"]) == want, (got, m))
 
     # The floor, worded exactly
     m = {"python": "/x/python"}

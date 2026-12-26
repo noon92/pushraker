@@ -673,6 +673,8 @@
     .ds-actions { display: flex; gap: 10px; margin: 18px 0 4px; flex-wrap: wrap; }
     .ds-gone-note { color: #ff6b6b; font-weight: 600; font-size: 14px; margin: 0 0 12px; }
     .ds-gone-note .btn-undo { margin-inline-start: 10px; }
+    #ds-off-note:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+    #ds-off-note .btn-undo { margin: 0; }
     /* A setting to look at: three brief glows (Enable notifications while
        it's off, Add printer once a found printer is picked) */
     @keyframes pr-flash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px var(--accent); } }
@@ -1490,6 +1492,7 @@
         </div>
         <div id="ds-form">
         <div class="ds-gone-note" id="ds-gone-note" hidden>[[t:dest.removed]] <button type="button" class="btn btn-undo" id="ds-undo">[[t:dest.undo]]</button></div>
+        <div class="ds-gone-note" id="ds-off-note" hidden>[[t:dest.off]] <button type="button" class="btn btn-undo" id="ds-turn-on">[[t:dest.turn_on]]</button></div>
         <div class="nt-grid">
             <div class="nt-field">
                 <label for="ds-type">[[t:dest.type]] <button type="button" class="nt-i pr-info" id="ds-type-info" data-info="" aria-label="[[t:dest.type.about]]" hidden>?</button></label>
@@ -1914,6 +1917,7 @@
 <div class="pr-actions">
     <div class="pr-off-all" id="pr-off-all" style="display:none"><span id="pr-off-text">[[t:save.disabled]]</span><a id="pr-enable" role="button" tabindex="0">[[t:save.disabled.enable]]</a></div>
     <div class="pr-off-all" id="pr-none" style="display:none"></div>
+    <div class="pr-off-all" id="pr-disk" role="status" style="display:none"></div>
     <div class="pr-off-all pr-dest-bad" id="pr-dest-bad" style="display:none"></div>
     <div class="pr-unsaved" id="pr-unsaved" style="display:none">[[t:save.unsaved]]</div>
     <span class="pr-save-wrap">
@@ -3280,6 +3284,7 @@ window.Restore = {
     async function rowsNow() {
         const now = await api('/server/pushraker/config');
         state.meta = now.meta;
+        diskLine();
         renderRows();
         renderCustomRows();
     }
@@ -5700,6 +5705,18 @@ window.Restore = {
         const title = b.kind === 'mmu' && !btMeta.mmu_ui ? '' : btTitle(b, slot), url = title ? btUrl(b, slot) : '';
         return url ? { title, url } : null;
     }
+    // Whether the notification open in the editor is sent again until it is
+    // dealt with (or done), as the page has it now
+    const nbRepeated = key => key === 'maintenance' ? Number((el('nt-maint-days') || {}).value || state.maintenance_repeat_days) > 0
+        : REMIND_KEYS.includes(key) && !!editing && Number(editing.remind) > 0;
+    // What the third stands for at its default (settings.auto_page), shown
+    // as while a print runs. others: the first two (never the same twice)
+    const nbAuto = (key, others) => {
+        const kind = nbRepeated(key) && key !== 'maintenance' ? 'stop'
+            : isCustom(key) || (state.meta.mute_rows || []).includes(key) ? 'mute' : '';
+        if (kind && btMeta.mute_url && !others.includes(kind)) return { kind };
+        return btHasSpoolman() ? { kind: 'spoolman' } : { kind: 'none' };
+    };
     // The three (settings.button_slots): what the template set, else the
     // choice here, else Buttons/links'; on a fault the fault button takes
     // the third's place unless the third was chosen
@@ -5708,10 +5725,11 @@ window.Restore = {
         (set || []).forEach((name, i) => {
             const low = String(name || '').toLowerCase();
             const c = nbCustoms(key).find(x => x.name.toLowerCase() === low);
-            const x = ['ui', 'camera', 'error', 'spoolman', 'mmu', 'none', 'mute'].includes(low) ? low : c ? 'custom:' + c.id : '';
+            const x = ['ui', 'camera', 'error', 'spoolman', 'mmu', 'none', 'mute', 'stop'].includes(low) ? low : c ? 'custom:' + c.id : '';
             if (x === 'none' || (x && nbItem(nbButton(x)))) own[i] = x;
         });
-        const out = own.map((x, i) => x ? nbItem(nbButton(x)) : nbItem(bt.slots[i], i));
+        // (Stop reminding: only on a notification that is repeated)
+        const out = own.map((x, i) => x === 'stop' && !nbRepeated(key) ? null : x ? nbItem(nbButton(x)) : nbItem(i === 2 && bt.slots[2].kind === 'auto' ? nbAuto(key, own.slice(0, 2).map((y, j) => y || bt.slots[j].kind)) : bt.slots[i], i));
         if (['error', 'warning', 'shutdown'].includes(key) && !own[2]) {
             const f = nbItem(bt.fault, 'fault');
             if (f && !out.some(x => x && x.url === f.url)) {
@@ -5735,7 +5753,7 @@ window.Restore = {
         const own = nbTokens(editing.buttons, editing.key);
         editing.buttons = own.join(',');
         el('nb-sel').innerHTML = own.map((cur, i) => {
-            const o = btChoices(cur, nbCustoms(editing.key));
+            const o = btChoices(cur, nbCustoms(editing.key), editing.key);
             return `<select class="nt-input" data-nb="${i}" aria-label="${TH('edit.js1.nb.button', { number: i + 1 })}">${[['', T('edit.js1.nb.default')], ...o.filter(x => x[0] !== 'none'), ...o.filter(x => x[0] === 'none')].map(([v, l]) =>
                 `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
         }).join('');
@@ -5922,7 +5940,7 @@ window.Restore = {
     el('pr-limit').onchange = () => { if (editing) { editing.limit = Number(el('pr-limit').value); touched.add('limit'); } };
     wireTips(el('pr-cardwrap'));
     wireTips(document.querySelector('.pr-limitwrap'));
-    el('pr-remind').onchange = () => { if (editing) { editing.remind = Number(el('pr-remind').value); touched.add('remind'); } };
+    el('pr-remind').onchange = () => { if (editing) { editing.remind = Number(el('pr-remind').value); touched.add('remind'); nbChips(); } };
     wireTips(el('pr-remindwrap'));
 
     function fillEditor() {
@@ -6291,7 +6309,7 @@ window.Restore = {
             return { from: word.from, options, validFor: /^\w*$/ };
         }
         if (setVal) {
-            options = (SET_VALUES[setVal[1]] || ['ui', 'camera', 'error', 'spoolman', 'mmu', 'mute', 'none', ...bt.custom.map(c => c.name).filter(Boolean)]).map((x, i) => ({ label: x, type: 'constant', boost: -i }));
+            options = (SET_VALUES[setVal[1]] || ['ui', 'camera', 'error', 'spoolman', 'mmu', 'mute', 'stop', 'none', ...bt.custom.map(c => c.name).filter(Boolean)]).map((x, i) => ({ label: x, type: 'constant', boost: -i }));
             return { from: word.from, options, validFor: /^\w*$/ };
         }
         if (/\|\s?$/.test(before)) options = FILTERS.map(f => ({ label: f, type: 'function' }));
@@ -7023,7 +7041,8 @@ window.Restore = {
     const btCustom = id => bt.custom.find(c => c.id === id);
     // What a button can open on this printer: [value, name] (cur: chosen
     // now, listed even when the printer no longer has it)
-    function btChoices(cur, own) {
+    // key: the notification whose button it is (none: the Buttons/links tab)
+    function btChoices(cur, own, key) {
         const app = (btMeta.app_urls || []).find(a => a.default);
         const o = [['none', T('btn.js2.choice.none')], ['ui', app ? (app.menu || btUiName()) : btUiName()], ['camera', btCamChoice()]];
         if (btMeta.error_page || cur === 'error') o.push(['error', T('btn.js2.choice.error')]);
@@ -7031,6 +7050,8 @@ window.Restore = {
         if (btMeta.mmu_ui || cur === 'mmu') o.push(['mmu', btMmuName()]);
         // Mute this print: a page of Pushraker's own (where its address is known)
         if (btMeta.mute_url || cur === 'mute') o.push(['mute', T('btn.js2.name.mute')]);
+        // Stop reminding: only the notifications that can be repeated
+        if ((btMeta.mute_url && (key === 'maintenance' || REMIND_KEYS.includes(key))) || cur === 'stop') o.push(['stop', T('btn.js2.choice.stop')]);
         // The user's own buttons (Button/link URLs), once named
         own.forEach(c => { if (c.name || cur === 'custom:' + c.id) o.push(['custom:' + c.id, c.name || T('btn.js2.choice.custom')]); });
         return o;
@@ -7044,18 +7065,19 @@ window.Restore = {
         if (slot === 2 || cur === 'auto') o.push(['auto', T('btn.js2.choice.auto')]);
         return o.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
     }
-    // Automatic: the third button's, Spoolman where the printer has it
+    // Automatic: the third button's, shown as while a print runs (Mute this
+    // print; else Spoolman where the printer has it)
     // (saved in another place from before: what it stood for there)
     function btAutoName(slot) {
         if (slot === 0) return btUiName();
         if (slot === 1) return btCamName();
         if (slot === 'fault') return btMeta.error_page ? T('btn.js2.name.error.auto') : '';
-        return btHasSpoolman() ? 'Spoolman' : '';
+        return btMeta.mute_url ? T('btn.js2.name.mute') : btHasSpoolman() ? 'Spoolman' : '';
     }
     function btTitle(b, slot) {
         if (b.kind === 'auto') return btAutoName(slot);
         if (b.kind === 'custom') return (btCustom(b.id) || {}).name || T('btn.js2.name.custom');
-        return { none: '', ui: btUiName(), camera: btCamName(), error: btMeta.error_page ? T('btn.js2.name.error') : '', spoolman: 'Spoolman', mmu: btMmuName(), mute: btMeta.mute_url ? T('btn.js2.name.mute') : '' }[b.kind] || '';
+        return { none: '', ui: btUiName(), camera: btCamName(), error: btMeta.error_page ? T('btn.js2.name.error') : '', spoolman: 'Spoolman', mmu: btMmuName(), mute: btMeta.mute_url ? T('btn.js2.name.mute') : '', stop: btMeta.mute_url ? T('btn.js2.name.stop') : '' }[b.kind] || '';
     }
     // What each kind of button opens, as the page has it now (Button/link
     // URLs, saved or not); "" nothing
@@ -7070,10 +7092,12 @@ window.Restore = {
         if (kind === 'spoolman') return btHasSpoolman() ? bu.spoolman : '';
         if (kind === 'error') return btMeta.error_index_url || '';
         if (kind === 'mute') return (btMeta.mute && btMeta.mute.link) || btMeta.mute_url || '';
+        // (mute.PAGES, beside it)
+        if (kind === 'stop') return (btMeta.mute_url || '').replace(/\/mute_print$/, '/stop_reminding');
         return '';
     }
     function btUrl(b, slot) {
-        const kind = b.kind === 'auto' ? (BT_AUTO[slot] || 'spoolman') : b.kind;
+        const kind = b.kind === 'auto' ? (BT_AUTO[slot] || (slot === 2 && btMeta.mute_url ? 'mute' : 'spoolman')) : b.kind;
         const url = kind === 'custom' ? ((btCustom(b.id) || {}).url || '') : buUrlOf(kind);
         return buLink(url);
     }
@@ -7950,24 +7974,26 @@ window.Restore = {
         }
         return out;
     }
+    // Turned off as a whole: nothing goes to it, whatever is ticked
+    const destOff = d => d.enabled === false;
     function destBadRender() {
         const box = el('pr-dest-bad');
         if (!box) return;
         // (one saved without something it needs, too: a new one still being
         // typed in isn't told so)
-        const bad = dests.filter(d => !d._removed && (d.problem || chanBadIds(d).length || (d._orig && destMissing(d))));
+        const bad = dests.filter(d => !d._removed && (destOff(d) || d.problem || chanBadIds(d).length || (d._orig && destMissing(d))));
         box.style.display = bad.length ? '' : 'none';
         box.replaceChildren(...bad.map(d => {
             const line = document.createElement('div');
             // (its own problem: everywhere; a printer's channel: those printers)
             const missing = d.problem ? '' : destMissing(d);
-            const whole = missing || (d.problem && !chanProblem(d) && !sysProblem(d));
+            const whole = destOff(d) || missing || (d.problem && !chanProblem(d) && !sysProblem(d));
             const who = whole ? [] : (sysProblem(d) ? [T('dest.js2.table.system')] : []).concat(chanBadIds(d).map(id => id === window.PUSHRAKER_PRINTER ? ((state && state.name) || printerName(id)) : printerName(id)));
             const a = document.createElement('a');
             a.role = 'button';
             a.tabIndex = 0;
             a.textContent = T('dest.js2.disabled.check');
-            a.title = d.problem || missing || (who.length ? T('dest.js2.disabled.why', { printers: who.join(', ') }) : '');
+            a.title = d.problem || missing || (destOff(d) ? T('dest.off') : '') || (who.length ? T('dest.js2.disabled.why', { printers: who.join(', ') }) : '');
             // (another printer's channel: its row's box outlined here)
             const go = () => { openDest(d.id); if (d.problem) destProblemOutline(d); else if (missing) destOutline(d); who.forEach(n => chanBad(d.id, n)); };
             a.onclick = go;
@@ -8023,8 +8049,9 @@ window.Restore = {
         el('ds-form').classList.toggle('ds-untyped', !d.type);
         setTypeTip(d.type);
         el('ds-name').value = d.name || '';
-        // On wherever a notification sends to it (each printer's own)
-        el('ds-enabled').checked = true;
+        // On, unless it was turned off on the printer's screen
+        // (HelixScreen's plugin before 1.0.8) or in the settings file
+        el('ds-enabled').checked = !destOff(d);
         // (a push service's limits: email and a webhook have none)
         el('ds-push').hidden = el('ds-type-warn').hidden = k !== 'push';
         el('ds-email').hidden = k !== 'email';
@@ -8086,6 +8113,7 @@ window.Restore = {
         ctls.forEach(c => fieldSnap.set(c, ctlValue(c)));
         fillDest(d, !!d._orig && d._orig.type === d.type);
         el('ds-gone-note').hidden = !d._removed;
+        el('ds-off-note').hidden = !destOff(d) || !!d._removed;
         el('ds-remove').hidden = !!d._removed;
         el('ds-test').disabled = !!d._removed;
         updateProvider();
@@ -8181,8 +8209,9 @@ window.Restore = {
             const badIds = destMissing(d) ? [] : chanBadIds(d);
             // (only the System notifications' own: not red while a printer's go)
             const missing = destMissing(d) || (chanProblem(d) || (sysProblem(d) && segs.some(s => s.used)) ? '' : d.problem) || '';
+            const off = destOff(d);
             segs.forEach(s => { s.bad = badIds.includes(s.id); });
-            const lineKey = d._removed ? '' : missing ? 'off' : segs.map(s => s.bad ? 'x' : s.used === null ? '-' : s.used ? '1' : '0').join('');
+            const lineKey = d._removed ? '' : off ? 'turned off' : missing ? 'off' : segs.map(s => s.bad ? 'x' : s.used === null ? '-' : s.used ? '1' : '0').join('');
             // (className was just set: the line's class again each time)
             b.classList.toggle('ds-line', !!lineKey);
             if (b.dataset.name !== name || b.dataset.line !== lineKey) {
@@ -8191,9 +8220,9 @@ window.Restore = {
                 b.textContent = name;
                 const col = s => s.bad ? '#e5484d' : s.used === null ? '#5c6370' : s.used ? '#4caf50' : '#f2b705';
                 const n = segs.length || 1;
-                b.style.setProperty('--ds-line', missing ? '#e5484d' : 'linear-gradient(to bottom, '
+                b.style.setProperty('--ds-line', off || missing ? '#e5484d' : 'linear-gradient(to bottom, '
                     + segs.map((s, i) => `${col(s)} ${(i * 100 / n).toFixed(2)}% ${((i + 1) * 100 / n).toFixed(2)}%`).join(', ') + ')');
-                b.title = !lineKey ? '' : missing ? T('dest.js2.line.missing') : segs.map(destLineTip).join('\n');
+                b.title = !lineKey ? '' : off ? T('dest.off') : missing ? T('dest.js2.line.missing') : segs.map(destLineTip).join('\n');
             }
         });
         have.forEach(b => b.remove());
@@ -8322,6 +8351,15 @@ window.Restore = {
         loadDest(d);
         renderDestNav();
         stRefresh();
+        markDirty();
+    };
+    el('ds-turn-on').onclick = () => {
+        const d = curDest();
+        if (!d) return;
+        d.enabled = true;
+        loadDest(d);
+        renderDestNav();
+        updateRowDimming();
         markDirty();
     };
     el('ds-test').onclick = () => test(curId);
@@ -8811,9 +8849,17 @@ window.Restore = {
             : hn.name ? hn.name + (hn.version ? ' ' + hn.version : '') : '';
     }
     let savedState = null;
+    // The disk almost full (the printer's, or the computer's Pushraker runs
+    // on): in red above the buttons, on every tab
+    function diskLine() {
+        const lines = (state && state.meta && state.meta.disk) || [];
+        el('pr-disk').textContent = lines.join(' ');
+        el('pr-disk').style.display = lines.length ? '' : 'none';
+    }
     function render(data) {
         state = data;
         chanBadSet.clear();
+        diskLine();
         // A copy: the page changes state's rows as they're edited, and
         // Discard goes back to this
         savedState = JSON.parse(JSON.stringify(data));
@@ -9518,6 +9564,13 @@ window.Restore = {
     // about (window.Onboard asks), then doing what was said yes to
     async function pfOnboardInfo(name, model, macros) {
         const info = { name, model, macros };
+        if (macros) {
+            // (the printer has them: a firmware's, a printer plugin's)
+            try {
+                const m = await mxCall();
+                if (m.elsewhere || (m.file && m.included)) info.macros = false;
+            } catch (e) { /* asked */ }
+        }
         try {
             const d = await api('/server/pushraker/extensions');
             info.plugins = (d.extensions || []).filter(x => x.kind === 'plugin' && !x.installed && !x.third_party && x.needed && x.id !== 'helixscreen')

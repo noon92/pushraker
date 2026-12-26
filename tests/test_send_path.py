@@ -867,7 +867,7 @@ async def test_dryer_raises():
                 raise KeyError("humidity")
             return {}
     find = pn.dryers.find
-    pn.dryers.find = lambda objs: [Adapter()]
+    pn.dryers.find = lambda *_args: [Adapter()]
     try:
         for mode in ("ready", "update"):
             Adapter.mode, Adapter.n = mode, 0
@@ -1221,7 +1221,7 @@ async def test_saved_while_retried():
         base, key = c._mute_url(), "a" * 32
         c.env.mute_url = base
         c._mute_swap = lambda: (base, base + "?k=" + key)
-        c._set_buttons = lambda rid, sets: [
+        c._set_buttons = lambda rid, sets, live: [
             ("mute", "Mute this print", base)]
         if template:
             compose = c._compose

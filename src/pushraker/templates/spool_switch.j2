@@ -10,7 +10,9 @@ To {{ event.to.label }}.
 {% endfor %}
 {% elif event.quad_replenish.on %}
 Quad Replenish is on.
+{% if event.quad_replenish.where %}
 No matching slot on {{ event.quad_replenish.where }}: the print job will pause when it runs out.
+{% endif %}
 {% elif event.quad_replenish %}
 Quad Replenish is off: the print job will pause when it runs out.
 {% endif %}

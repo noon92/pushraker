@@ -17,10 +17,13 @@ harness, not in the component.
 """
 
 from __future__ import annotations
+import logging
 import re
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from .. import dryers, extensions, preprint
+
+log = logging.getLogger(__name__)
 
 
 class Frame(bytes):
@@ -33,6 +36,11 @@ class Frame(bytes):
         obj = super().__new__(cls, data)
         obj.taken = taken
         return obj
+
+
+RX_ERROR_JSON = re.compile(r'\{"code"\s*:\s*"(key\d+)"?\s*,\s*"msg"\s*:\s*"'
+                           r'((?:[^"\\]|\\.)*)"')
+RX_ERROR_INFO = re.compile(r"error_info:(\S+)\s+(\S.*?)\s*$")
 
 
 class Printer:
@@ -207,6 +215,11 @@ class Printer:
     # can't home after one: then "printer.firmware_restart"
     restart_call = "printer.restart"
 
+    # What Klipper says in the console ("!! ...") when a print is being
+    # canceled, on a firmware that pauses the print for a moment first: that
+    # is no pause to tell of
+    cancel_errors: Sequence[str] = ()
+
     # printer.cfg includes Pushraker's files by their plain names, not by a
     # pattern: for a printer whose Klipper can't save its configuration
     # with a pattern in it (macros.INCLUDE_PLAIN)
@@ -214,8 +227,25 @@ class Printer:
 
     def error_words(self, text: str) -> str:
         """The printer's own error text as people should read it, on a
-        printer that wraps it in something else (the Hi: JSON)."""
-        return text
+        printer that wraps it in something else. Creality's Klipper, on
+        every printer of theirs (the K1s and the Ender-3 V3 KE have no
+        harness): {"code": "key22", "msg": "No trigger on y after full
+        movement", "values": ["y"]}, now and then with a quote missing."""
+        m = RX_ERROR_JSON.match(text.strip())
+        if not m or not m.group(2).strip():
+            return text
+        # (its first line, the code after it: a shutdown has advice below)
+        lines = m.group(2).replace("\\n", "\n").strip().split("\n")
+        lines[0] = f"{lines[0].strip()} ({m.group(1)})"
+        return "\n".join(lines)
+
+    def shutdown_said(self, line: str) -> str:
+        """Why Klipper shuts down, from a console line just before
+        "Klipper state: Shutdown"; "" for any other line. FLSUN's Klipper
+        (rotate_logger.py): "error_info:00-00-004  Lost communication
+        with MCU 'mcu'"."""
+        m = RX_ERROR_INFO.match(line)
+        return f"{m.group(2)} ({m.group(1)})" if m else ""
 
     def preprint_console(self, line: str) -> None:
         """Each line of the printer's console, on a printer whose
@@ -228,12 +258,33 @@ class Printer:
         wasn't prepared like that, so preprint_ahead is asked."""
         return None
 
+    # The maker's own G-code commands that certainly run a calibration, for
+    # the reading of the start macro (pushraker.startmacro): {"G29.0":
+    # preprint.BED_MESH}. One that only checks whether it has to isn't one
+    preprint_commands: Dict[str, str] = {}
+    # The steps preprint.py knows (preprint.BED_MESH, Z_TILT, GANTRY) that are
+    # part of homing on this printer, so no calibration: neither listed when
+    # the print starts nor told when it is prepared
+    preprint_homing: Sequence[str] = ()
+    # What the printer is going to do before the print can change (or only
+    # be known) after Print started's place was taken: preprint_ahead is
+    # asked again with each update until layer 1 (Bambu Lab's stages)
+    preprint_follow = False
+
+    def preprint_known(self, status: Dict[str, Dict[str, Any]]
+                       ) -> Dict[str, Dict[str, Any]]:
+        """What the start macro reads that it also changes itself, as it
+        was when the print that starts now began, where the harness knows
+        it: {"gcode_macro START_PRINT": {"prepare": 0}}."""
+        return {}
+
     def preprint_ahead(self, status: Dict[str, Dict[str, Any]]
                        ) -> List[str]:
-        """The calibrations the printer's own start macro will run in the
-        print that starts now, where that can be told: preprint.BED_MESH,
-        Z_TILT, GANTRY. For Print started; what ran is watched all the
-        same (generic_preprint)."""
+        """The calibrations the print that starts now will run, where the
+        harness can tell and Pushraker couldn't read the start macro
+        (pushraker.startmacro): preprint.BED_MESH, Z_TILT, GANTRY, or a
+        name in words. For Print started; what ran is watched all the same
+        (generic_preprint)."""
         return []
 
     def light(self) -> str:
@@ -340,16 +391,24 @@ class Printer:
             mod = extensions.active(ext_id, self.objects)
             if mod is None or not hasattr(mod, "mmu_units"):
                 continue
+            # (one that fails is left out: without a printer nothing is
+            # watched, and no notification is ever sent)
+            try:
+                wants = dict(mod.mmu_fields(self.objects) or {})
+                fields = dict(self.status_fields)
+                for obj, f in wants.items():
+                    if f is None or fields.get(obj, []) is None:
+                        fields[obj] = None
+                    else:
+                        fields[obj] = list(dict.fromkeys(
+                            list(fields.get(obj, [])) + list(f)))
+            except Exception:
+                log.exception("[pushraker] the %s plugin failed, and is "
+                              "left out", ext_id)
+                continue
             self.mmu_mods.append(mod)
             if hasattr(mod, "tool_spools"):
-                self.mmu_fed |= set(mod.mmu_fields(self.objects) or {})
-            fields = dict(self.status_fields)
-            for obj, f in (mod.mmu_fields(self.objects) or {}).items():
-                if f is None or fields.get(obj, []) is None:
-                    fields[obj] = None
-                else:
-                    fields[obj] = list(dict.fromkeys(
-                        list(fields.get(obj, [])) + list(f)))
+                self.mmu_fed |= set(wants)
             self.status_fields = fields
         # Not enough filament, Spool running low: with several toolheads
         # and no toolhead map, only where an MMU's software says which
@@ -380,11 +439,11 @@ class Printer:
         if self.humidity_object not in self.objects:
             self.rows_unavailable = tuple(self.rows_unavailable) + (
                 "mmu_humid",)
-        # A filament dryer (pushraker.dryers): its rows only with one
-        if not dryers.find(self.objects):
-            self.rows_unavailable = tuple(self.rows_unavailable) + tuple(
-                r for r in dryers.DRYER_ROWS
-                if r not in self.rows_unavailable)
+        # A filament dryer (pushraker.dryers): only the rows one can give
+        dry = dryers.rows(dryers.find(self.objects) + dryers.own(self))
+        self.rows_unavailable = tuple(self.rows_unavailable) + tuple(
+            r for r in dryers.DRYER_ROWS
+            if r not in dry and r not in self.rows_unavailable)
 
     @property
     def ace_mod(self) -> Any:
@@ -429,6 +488,12 @@ class Printer:
     def mmu_humidity(self, status: Dict[str, Any]) -> List[Dict[str, Any]]:
         return []
 
+    def own_dryers(self) -> List[Any]:
+        """The filament dryers that are the printer's own (an MMU that
+        dries), by self.objects: adapters as pushraker.dryers.find has
+        them. For the Dryer notifications."""
+        return []
+
     def spool_notes(self, status: Dict[str, Any]) -> Dict[str, str]:
         """With own_spools: what each of the two notifications needs, for
         its row on the page ({"filament_low": a few words,
@@ -444,6 +509,8 @@ class Printer:
     # sensors are neither the chamber's heater nor the printer's runout
     # sensor
     mmu_heaters: Tuple[str, ...] = ()
+    # What mmu_machine said then
+    mmu_setup: Dict[str, Any] = {}
     MMU_SENSORS = ("mmu_", "filament_tension", "filament_compression")
 
     async def find_mmu(self, query: Any) -> None:
@@ -457,6 +524,16 @@ class Printer:
             str(v["filament_heater"]) for k, v in st.items()
             if k.startswith("unit_") and isinstance(v, dict)
             and v.get("filament_heater")}))
+        self.mmu_setup = {"mmu_machine": st}
+
+    def find_dryers(self) -> List[Any]:
+        """The printer's dryers (pushraker.dryers), once find_mmu has asked:
+        their rows are then there too."""
+        found = dryers.find(self.objects, self.mmu_setup) + dryers.own(self)
+        there = dryers.rows(found)
+        self.rows_unavailable = tuple(
+            r for r in self.rows_unavailable if r not in there)
+        return found
 
     def chamber_heaters(self) -> List[str]:
         """The heaters that set a chamber target (M141/M191): every

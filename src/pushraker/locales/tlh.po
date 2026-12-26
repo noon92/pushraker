@@ -3106,6 +3106,20 @@ msgctxt "dest.first.add"
 msgid "Add destination"
 msgstr "ghoch yIchel"
 
+#. In red at the top of a destination's tab when it was turned off as a whole (on the printer's own screen, by an earlier version); also a tooltip. A Turn on button follows.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.off"
+msgid "Turned off: nothing is sent to this destination"
+msgstr "chu'Ha'lu'pu': ghochvamDaq pagh ngeHlu'"
+
+#. A destination's tab: a button after "Turned off: nothing is sent to this destination".
+# Machine translated.
+#, fuzzy
+msgctxt "dest.turn_on"
+msgid "Turn on"
+msgstr "yIchu'"
+
 #. A destination's tab, at the top once Remove destination was pressed: it goes when Save & Apply is pressed. An Undo button follows.
 # Machine translated.
 #, fuzzy
@@ -6959,12 +6973,12 @@ msgctxt "edit.js1.set.button_hint"
 msgid "what it opens"
 msgstr "Doch poSmoHbogh"
 
-#. Notification editor, the list of objects: the ? tooltip beside "button1". ui, camera, error, spoolman, mmu, mute and none are typed as they are: don't translate them. {number}: 1, 2 or 3.
+#. Notification editor, the list of objects: the ? tooltip beside "button1". ui, camera, error, spoolman, mmu, mute, stop and none are typed as they are: don't translate them. {number}: 1, 2 or 3.
 # Machine translated.
 #, fuzzy
 msgctxt "edit.js1.set.button"
-msgid "What button {number} opens: ui, camera, error, spoolman, mmu, mute, none, or a custom button's name."
-msgstr "Doch poSmoHbogh leQ {number}: ui, camera, error, spoolman, mmu, mute, none, leQ le' pong ghap."
+msgid "What button {number} opens: ui, camera, error, spoolman, mmu, mute, stop, none, or a custom button's name."
+msgstr "Doch poSmoHbogh leQ {number}: ui, camera, error, spoolman, mmu, mute, stop, none, leQ le' pong ghap."
 
 #. Notification editor, the list of objects: small text beside "timezone". ETA: when the print will be done.
 # Machine translated.
@@ -7852,8 +7866,8 @@ msgstr "leQ"
 # Machine translated.
 #, fuzzy
 msgctxt "btn.js2.auto.tip"
-msgid "Automatic: changes by notification."
-msgstr "nIteb: choHDI' ghuHmoHwI', choH leQ."
+msgid "Automatic: Mute this print while printing, else Spoolman."
+msgstr "nIteb wIv: chenmoHtaHvIS jan, chenmoHghach yItamHa'moH; latlh ghu'mey, Spoolman."
 
 #. For screen readers: the ? button beside Button 3.
 # Machine translated.
@@ -14977,6 +14991,41 @@ msgctxt "srv.tpl.driver_hot.driver"
 msgid "{driver} driver: {temperature} °C"
 msgstr "{driver} QuQ SeHwI': {temperature} °C"
 
+#. Default text of the notification "Disk almost full": its title. {name} is the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.disk_full.title"
+msgid "💾 {name} disk almost full"
+msgstr "💾 {name}: tebchoH De' polmeH jan"
+
+#. Default text of the notification "Disk almost full": its title when it is about the computer Pushraker runs on, not a printer.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.disk_full.title_computer"
+msgid "💾 Pushraker's computer: disk almost full"
+msgstr "💾 Pushraker De'wI': tebchoH De' polmeH jan"
+
+#. Default text of the notification "Disk almost full": how much room is left. {free} and {total} are sizes, such as 96 MB and 6.9 GB.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.disk_full.left"
+msgid "{free} of {total} left."
+msgstr "{total} naQ; {free} chuv."
+
+#. Default text of the notification "Disk almost full": what to do.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.disk_full.delete"
+msgid "Delete files you no longer need."
+msgstr "teywI'mey DapoQbe'bogh yIQaw'."
+
+#. Default text of the notification "Disk almost full": what Pushraker doesn't do meanwhile. Notification history is a tab's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.disk_full.history"
+msgid "Until there is room, no notification history is kept."
+msgstr "logh tu'lu'pa', QIn qun pollu'be'."
+
 #. Default text of the notification "Drying done" (a filament dryer): its title. {name} is the printer's name, {dryer} the dryer's, {chamber} which of its chambers.
 # Machine translated.
 #, fuzzy
@@ -18825,6 +18874,83 @@ msgctxt "srv.cmp.diag.disk"
 msgid "Not now: the printer has only {free} MB of disk free (diagnostics need {need})"
 msgstr "DaH chaw'lu'be': jengva'Daq {free} MB chIm neH ghaj chenmoHwI' ({need} poQ pojmeH De')"
 
+#. An error on the settings pages: something that needs room (a plugin, an update, a diagnostics file) wasn't started. {free} is a size, such as 96 MB.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.wait"
+msgid "Disk almost full: only {free} left. Delete some files first."
+msgstr "tebchoH De' polmeH jan: {free} neH chuv. wa'DIch teywI'mey tIQaw'."
+
+#. The same, for a printer's disk, when Pushraker's macros can't be added to it. {printer} is the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.wait_printer"
+msgid "{printer}: disk almost full, only {free} left. Delete some files first."
+msgstr "{printer}: tebchoH De' polmeH jan, {free} neH chuv. wa'DIch teywI'mey tIQaw'."
+
+#. An error on the settings pages: the settings weren't saved. What was typed is still on the page.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.not_saved"
+msgid "The disk is full: nothing was saved. Delete some files, then save again."
+msgstr "teb De' polmeH jan: pagh pollu'ta'. teywI'mey tIQaw', ghIq yIpolqa'."
+
+#. Why something couldn't be saved; in the middle of a sentence, after a colon.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.full"
+msgid "the disk is full"
+msgstr "teb De' polmeH jan"
+
+#. In the notification Disk almost full: what fills the disk, before a size (Timelapses: 4.1 GB). Videos of finished prints.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.timelapses"
+msgid "Timelapses"
+msgstr "poH mIllogh HaSta"
+
+#. The same: the files that are printed.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.gcodes"
+msgid "G-code files"
+msgstr "G-code teywI'mey"
+
+#. The same: log files.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.logs"
+msgid "Logs"
+msgstr "QonoSmey"
+
+#. In red above Save & Apply, on the printer's own page. {free} is a size, such as 96 MB.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.page_printer"
+msgid "Disk almost full: {free} left. No notification history is kept until there is room."
+msgstr "tebchoH De' polmeH jan: {free} chuv. logh tu'lu'pa', QIn qun pollu'be'."
+
+#. The same, for the computer Pushraker runs on.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.page_computer"
+msgid "The disk of Pushraker's computer is almost full: {free} left. No notification history is kept until there is room."
+msgstr "tebchoH Pushraker De'wI' De' polmeH jan: {free} chuv. logh tu'lu'pa', QIn qun pollu'be'."
+
+#. The same, for a printer's disk. {printer} is the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.page_far"
+msgid "{printer}: disk almost full, {free} left."
+msgstr "{printer}: tebchoH De' polmeH jan, {free} chuv."
+
+#. After one of the three before it: not even settings can be saved.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.page_saving"
+msgid "Settings can't be saved."
+msgstr "SeHlaw pollaHbe'lu'."
+
 #. An error on the settings pages: a part of Pushraker is missing.
 # Machine translated.
 #, fuzzy
@@ -20532,6 +20658,13 @@ msgstr "HoS chIllu'pu'DI' taHqa'meH mIw"
 msgctxt "srv.row.driver_hot"
 msgid "Driver running hot"
 msgstr "tujqu' QuQ SeHwI'"
+
+#. Name of a notification, in the lists of notifications and in messages about it: the printer's storage (its disk or memory card) is almost full.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.row.disk_full"
+msgid "Disk almost full"
+msgstr "tebchoH De' polmeH jan"
 
 #. Name of a notification, in the lists of notifications and in messages about it.
 # Machine translated.
@@ -24129,6 +24262,13 @@ msgctxt "srv.set.title.mute"
 msgid "Mute this print"
 msgstr "chenmoHghachvam yItamHa'moH"
 
+#. A button of a notification that is repeated until somebody deals with it: opens a page of Pushraker's own with one button that stops the repeats.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.title.stop"
+msgid "Stop reminding"
+msgstr "qawmoHghach yImevmoH"
+
 #. Shown when settings can't be saved (settings pages): a printer's General tab, the box "Mute error codes". {code}: what was typed that isn't an error code. {example}: an error code of this printer.
 # Machine translated.
 #, fuzzy
@@ -24198,6 +24338,48 @@ msgstr "rInpu' chenmoHghachvam."
 msgctxt "srv.mute.page.failed"
 msgid "Couldn't reach Pushraker. Try again."
 msgstr "Pushraker SIchlaHbe'. yInIDqa'."
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): its title and its one button.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.stop.page.stop"
+msgid "Stop reminding"
+msgstr "qawmoHghach yImevmoH"
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): its button once it was pressed: the notification is repeated again.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.stop.page.undo"
+msgid "Remind me again"
+msgstr "jIHvaD yIqawmoHqa'"
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): said once it was pressed.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.stop.page.done"
+msgid "Reminders stopped."
+msgstr "mevmoHlu'pu' qawmoHghach."
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): under the button, what pressing it does.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.stop.page.what"
+msgid "This notification isn't repeated any more. Others still arrive."
+msgstr "QInvam ngeHqa'be'lu'. latlh QInmey ngeHlu'taH."
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): under the button, once it was pressed.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.stop.page.still"
+msgid "Other notifications still arrive."
+msgstr "latlh QInmey ngeHlu'taH."
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): said when what it reminded of was dealt with, or it was repeated for the last time.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.stop.page.over"
+msgid "These reminders are over."
+msgstr "rInpu' qawmoHghachvam."
 
 #. A printer's General tab: label of a box to type error codes in. Faults with these codes send no notification.
 # Machine translated.
@@ -24275,6 +24457,20 @@ msgstr "Qagh QInmey ngeHlu'taH."
 msgctxt "btn.js2.name.mute"
 msgid "Mute this print"
 msgstr "chenmoHghachvam yItamHa'moH"
+
+#. The notification editor: the name of a notification's button that opens Pushraker's page for stopping its repeats.
+# Machine translated.
+#, fuzzy
+msgctxt "btn.js2.name.stop"
+msgid "Stop reminding"
+msgstr "qawmoHghach yImevmoH"
+
+#. The notification editor, a button's drop-down: the "Stop reminding" button, which is on the notification only while it is set to be repeated.
+# Machine translated.
+#, fuzzy
+msgctxt "btn.js2.choice.stop"
+msgid "Stop reminding (when repeated)"
+msgstr "qawmoHghach yImevmoH (ngeHqa'lu'DI')"
 
 #. Notification history: a small mark on a notification that wasn't sent because its print was muted.
 # Machine translated.
@@ -24688,6 +24884,20 @@ msgstr "rInDI' Qu' poH. wa'leS: +1d. tagh pa', qeqmeH poH chel. poH mIch Sovbe'l
 msgctxt "srv.about.prep"
 msgid "Roughly how long the printer still needs to heat up, home and calibrate before it starts printing. Empty once it is printing."
 msgstr "tagh pa' tujmoHmeH lISmeH je poH, chaq. chenmoHchoHDI', chIm."
+
+#. The notification editor: the ? of a value a template can use (job.time.prep_took). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.prep_took"
+msgid "How long the printer took to heat up, home and calibrate before this print, up to its first layer. Waits and pauses in that time count. Empty until the first layer starts. Also empty when Pushraker didn't see all of it."
+msgstr "chenmoHpa' jan, tujmoHmeH lISmeH je poH lo'pu'bogh. chenmoHchoHpa', chIm. Hoch leghbe'chugh Pushraker, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.time.prep_usual). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.prep_usual"
+msgid "How long the printer usually takes to heat up, home and calibrate before a print like this one: the same calibrations, and a bed about as warm. Empty until three such prints were measured."
+msgstr "chenmoHpa' jan, tujmoHmeH lISmeH je poH lo' motlh. wej chenmoHghach rur juvlu'pa', chIm."
 
 #. The notification editor: the ? of a value a template can use (job.time.first_layer). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
@@ -25197,8 +25407,8 @@ msgstr "DaH yevghach QIn. QIn Hutlhchugh, chIm. yevbe'chugh, chIm."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.preprint"
-msgid "The calibrations chosen for before this print, for example Bed levelling. Empty when none were chosen. Also empty on a printer that doesn't report them."
-msgstr "chenmoHpa' lISmeH mIwmey wIvlu'pu'bogh. pagh wIvlu'chugh, chIm. ja'be'chugh jan, chIm."
+msgid "The calibrations that will run before this print, for example Bed levelling. Empty when none is certain to run."
+msgstr "chenmoHpa' lISmeH mIwmey qaSbejbogh. pagh qaSbejchugh, chIm."
 
 #. The notification editor: the ? of a value a template can use (job.preprint.*.enabled). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
@@ -25738,6 +25948,62 @@ msgstr "bIrchoHmeH raS poH."
 msgctxt "srv.about.hot_limit"
 msgid "The temperature a motor driver has to reach for this notification, in °C."
 msgstr "jonta' SeHwI' Hat veH, °C."
+
+#. The notification editor: the ? of a value a template can use (event.free). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_free"
+msgid "How much room is left on the disk, for example 96 MB."
+msgstr "De' polmeH janDaq logh chuv, 96 MB rur."
+
+#. The notification editor: the ? of a value a template can use (event.free_mb). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_free_mb"
+msgid "How much room is left on the disk, in MB, as a number."
+msgstr "De' polmeH janDaq logh chuv, MB, mI'."
+
+#. The notification editor: the ? of a value a template can use (disk_full:event.total). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_total"
+msgid "The size of the whole disk, for example 7.0 GB."
+msgstr "De' polmeH jan naQ tIn, 7.0 GB rur."
+
+#. The notification editor: the ? of a value a template can use (event.computer). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_computer"
+msgid "Yes when it is the disk of the computer Pushraker runs on, and not the printer's."
+msgstr "HIja' Pushraker De'wI' De' polmeH jan 'oHchugh, 'ej 'oHbe'chugh nenHom jan De' polmeH jan'e'."
+
+#. The notification editor: the ? of a value a template can use (event.history_off). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_history"
+msgid "Yes when no notification history is kept until there is room."
+msgstr "HIja' logh tu'lu'pa' QIn qun pollu'be'chugh."
+
+#. The notification editor: the ? of a value a template can use (event.fills). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_fills"
+msgid "What fills the disk, each with its name and its size, the largest first. For a loop. Empty when that isn't known."
+msgstr "De' polmeH jan tebbogh Dochmey, wa' pong, wa' tIn je, wa'DIch tInwI''e'. Sovlu'be'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.fills[].name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_name"
+msgid "What it is: timelapses, G-code files or logs."
+msgstr "nuq 'oH: poH mIllogh HaSta, G-code teywI'mey, QonoSmey ghap."
+
+#. The notification editor: the ? of a value a template can use (event.fills[].size). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_size"
+msgid "How much room these files take, for example 4.1 GB."
+msgstr "teywI'mey logh, 4.1 GB rur."
 
 #. The notification editor: the ? of a value a template can use (event.drivers). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
@@ -26345,8 +26611,8 @@ msgstr "Quad Replenish chu'lu'pu'chugh, HIja'. ACEDaq 'oHbe'chugh tlhegh, chIm."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.q_where"
-msgid "Where Quad Replenish looks for a matching spool, for example ACE 1. Empty when the spool isn't in an ACE."
-msgstr "Quad Replenish nejmeH Daq, ACE 1 rur. ACEDaq 'oHbe'chugh tlhegh, chIm."
+msgid "Where Quad Replenish looks for a matching spool, for example ACE 1. Empty when the spool isn't in an ACE. Empty when the filament in one of the slots isn't known."
+msgstr "Quad Replenish nejmeH Daq, ACE 1 rur. ACEDaq 'oHbe'chugh tlhegh, chIm. ACEDaq tlhegh Sovlu'be'chugh, chIm."
 
 #. The notification editor: the ? of a value a template can use (event.issues[].blockers). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
@@ -27341,3 +27607,87 @@ msgstr "ghu' waHlu'bogh: poll, layer, tool, object, excluded, progress, console.
 msgctxt "srv.about.r_name"
 msgid "A notification of Pushraker's. Yes when it goes anywhere."
 msgstr "Pushraker ghuH."
+
+#. The notification Pushraker errors: Pushraker wanted to update its macros (small Klipper programs) on a printer by itself and couldn't. The reason follows, after a colon.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.macros.unwritten"
+msgid "Pushraker's macros on this printer couldn't be updated"
+msgstr "chenmoHwIvam Pushraker macros choHlaHbe'lu'"
+
+#. An error: a file on a printer wasn't changed. {file} is its name, such as printer.cfg. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.room"
+msgid "The printer's disk is almost full, so {file} wasn't changed. Delete old print files, timelapses or logs, then try again"
+msgstr "tebchu'lu'pu' chenmoHwI' De' polmeH jan, vaj {file} choHbe'lu'. ngo'bogh De' yIteq, ghIq yInIDqa'"
+
+#. An error: one of Pushraker's own files wasn't saved. {file} is its name. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.room_here"
+msgid "The disk is full, so {file} wasn't saved. Make some room, then try again"
+msgstr "tebchu'lu'pu' De' polmeH jan, vaj {file} polbe'lu'. logh yIchenmoH, ghIq yInIDqa'"
+
+#. The reason in srv.file.unchanged, in brackets: less of the file arrived than was sent.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.short"
+msgid "it wasn't written whole"
+msgstr "naQbe' ghItlhlu'pu'bogh De'"
+
+#. An error: a file couldn't be changed. {file} is its name, such as printer.cfg; {why} the reason. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.unchanged"
+msgid "{file} couldn't be written ({why}), so it was left as it was"
+msgstr "{file} ghItlhlaHbe'lu' ({why}), vaj choHbe'lu'"
+
+#. An error: {file}, such as printer.cfg, was changed by the user or another program just when Pushraker wanted to change it. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.changed"
+msgid "{file} was changed by something else at the same moment, so Pushraker left it as it is. Try again"
+msgstr "{file} choHtaH latlh, vaj choHbe' Pushraker. yInIDqa'"
+
+#. An error: {file} is a file on the printer, such as printer.cfg. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.unread"
+msgid "{file} couldn't be read from the printer, so it wasn't changed"
+msgstr "chenmoHwI'vo' {file} laDlaHbe'lu', vaj choHbe'lu'"
+
+#. An error: {file} is a file on the printer, such as printer.cfg. It is whole, either way. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.gone"
+msgid "The printer stopped answering while {file} was being changed. Try again when it answers"
+msgstr "{file} choHlu'taHvIS jangHa'choH chenmoHwI'. jangDI' yInIDqa'"
+
+#. An error: {file} is a file on the printer, such as printer.cfg, and may be incomplete now. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.half"
+msgid "The printer stopped answering while {file} was being written. Check that {file} is complete before you restart the printer"
+msgstr "{file} ghItlhlu'taHvIS jangHa'choH chenmoHwI'. chenmoHwI' Dataghqa'pa', naQ'a' {file} 'e' yI'ol"
+
+#. An error: {file} is a file on the printer, such as printer.cfg. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.back"
+msgid "{file} was only partly written, so the text from before was put back"
+msgstr "naQbe'taHvIS {file} ghItlhlu'pu', vaj De' ngo' cherqa'lu'"
+
+#. An error: {file} is a file on the printer, such as printer.cfg, and is incomplete now. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.damaged"
+msgid "{file} was only partly written, and the text from before couldn't be put back. Repair {file} before you restart the printer"
+msgstr "naQbe'taHvIS {file} ghItlhlu'pu', 'ej De' ngo' cherqa'laHbe'lu'. chenmoHwI' Dataghqa'pa' {file} yItI'"
+
+#. An error: {file} is a file on the printer, such as printer.cfg, and is incomplete now; {copy} is the file with its text from before. No full stop at the end.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.file.damaged_copy"
+msgid "{file} was only partly written, and the text from before couldn't be put back. Before you restart the printer, copy the text of {copy} into {file}"
+msgstr "naQbe'taHvIS {file} ghItlhlu'pu', 'ej De' ngo' cherqa'laHbe'lu'. chenmoHwI' Dataghqa'pa' {file}Daq {copy} De' yIlan"
