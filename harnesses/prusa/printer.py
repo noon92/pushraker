@@ -25,7 +25,8 @@ class PrusaPrinter(Printer):
     # (PrusaLink has no camera, lib/WUI/link_content/prusa_link_api_v1.cpp;
     # the Live Camera button can open an address the owner types)
     finds_cameras = False
-    web_ports = (80,)
+    # (its page is known, web_page: nothing is asked that isn't in NOTICE.md)
+    web_ports = ()
     # What PrusaLink doesn't say: layers, calibrations (BUSY, as anything
     # else), loads and unloads, an MMU's slots, spools. A power cut is told
     # by the pause or the warning after it, not from a record. No Klipper to

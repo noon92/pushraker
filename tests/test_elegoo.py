@@ -388,7 +388,7 @@ async def test_cc_whole(w):
           c._status["print_stats"])
     check("no camera server or web page looked for where its own programs "
           "are", c.printer.finds_cameras is False
-          and c.printer.web_ports == (80,) and c._cams_checked)
+          and c.printer.web_ports == () and c._cams_checked)
     check("one connection to the printer, the camera's let go",
           len(f.sockets) == 1 and f.camera_open == 0,
           (len(f.sockets), f.camera_open))
