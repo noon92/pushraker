@@ -13908,6 +13908,8 @@ class PushNotifications:
                 progress >= RECOVERY_MIN_PROGRESS and (
                     float(ps.get("print_duration") or 0.) > RECOVERY_MIN_TIME
                     or progress >= RECOVERY_SURE_PROGRESS)
+            # (another printer's firmware: its harness knows)
+            recovered = recovered or self.printer.went_on(ps)
             if recovered:
                 self._print_goes_on(was, was_mute)
             self._thread_start(filename, recovered)
@@ -13915,7 +13917,6 @@ class PushNotifications:
             self._preprint_seed(recovered)
             self._prep_try(self._prep_begin, ps, filename, recovered)
             if recovered:
-                # Snapmaker resumes a power-loss print as a new job
                 left = self._time_left()
                 self._spawn(self._send(
                     "resumed", self._title("recovered"),

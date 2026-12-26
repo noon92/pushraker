@@ -600,7 +600,8 @@ See [Mute error codes](quiet.md#mute-error-codes).
   to Pushraker standalone, which goes on running when the printer has no
   power. Otherwise they are left out.
 - When a recovered print continues, Pushraker sends "▶️ Resumed after
-  power loss" instead of **Print started**.
+  power loss" instead of **Print started**. It is sent where **Print
+  resumed** is.
 
 ### A print job that is lost
 

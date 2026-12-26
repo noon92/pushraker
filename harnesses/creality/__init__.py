@@ -86,6 +86,8 @@ TIMELAPSE = "/mnt/UDISK/timelapse/main_output.h264"
 PLR_RECORD = ("/mnt/UDISK/creality/userdata/config/print_file_name.json",
               "/usr/data/creality/userdata/config/print_file_name.json")
 PLR_WAIT = 90.
+# (more print time than a new print has as it starts, seconds)
+PLR_WENT_ON = 5.
 PRINT_REFER = "/mnt/UDISK/creality/userdata/config/user_print_refer.json"
 # Creality's master-server turns the frames into the timelapse video when a
 # print ends (`ffmpeg -framerate 15 -i main_output.h264 -vcodec copy ...
@@ -332,6 +334,13 @@ class Creality(Printer):
 
     async def recovery_kind(self, query: Any) -> str:
         return "" if await self._power_loss(query) is None else "creality"
+
+    def went_on(self, print_stats: Dict[str, Any]) -> bool:
+        """Gone on with, the print starts with the print time it had, and
+        power_loss is still 1 then (0 two minutes later: recorded on a Hi,
+        26 Dec 2026); a new print starts at 0 s."""
+        return bool(print_stats.get("power_loss")) and \
+            float(print_stats.get("print_duration") or 0.) > PLR_WENT_ON
 
     async def interrupted_print(self, query: Any
                                 ) -> Optional[Dict[str, Any]]:
