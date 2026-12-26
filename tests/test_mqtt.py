@@ -341,6 +341,57 @@ async def test_print_it_is_about():
         check("an incoming notification is \"macro\"",
               got["event"] == "macro", got)
     finally:
+        b.stop()
+
+
+async def test_without_picture():
+    print("A picture that doesn't get there")
+    b = mqtt_broker.Broker()
+    tp.reset_world()
+    server, c = tp.make({"timezone": "Asia/Tokyo"}, {})
+    ap = apprise.Apprise()
+    ap.add(url(dest(b.address), "max"))
+    d = pn.Destination("mqtt", ap, False, "MQTT")
+    c.rows["paused"] = ("snapshot", [d])
+    shot = os.path.join(tempfile.mkdtemp(), "shot.jpg")
+    with open(shot, "wb") as f:
+        f.write(JPEG)
+
+    async def image(*a, **k):
+        return shot
+    c._image = image
+    real, tries = mqtt.send, []
+
+    def send(*a):
+        tries.append(len(a[3]))
+        if len(a[3]) > 1:       # (as long as it comes with its picture)
+            raise OSError("cut off")
+        real(*a)
+    was, pn.SEND_RETRY_DELAYS = pn.SEND_RETRY_DELAYS, (.01, .01, .01, .01)
+    mqtt.send = send
+    try:
+        ok = await c._send("paused", "U1 paused", "Out of filament",
+                           event={"reason": "Filament ran out"})
+        await tp.came(lambda: b.messages, 5.)
+        got = json.loads(b.of("u1")[-1])
+        check("sent without it, and still the same data", ok
+              and got["event"] == "paused" and got["picture"] is None
+              and "Filament ran out" in got["message"]
+              and got["reason"] == "Filament ran out", (tries, got))
+        del tries[:], b.messages[:]
+        # (the send's own picture is deleted once it is done with)
+        shot = os.path.join(tempfile.mkdtemp(), "test.jpg")
+        with open(shot, "wb") as f:
+            f.write(JPEG)
+        sent = await c._test_out(ap, "mqtt", pn.AppriseLog.tag(ap), "Test",
+                                 json.dumps({"event": "paused",
+                                             "message": "Out"}), shot, [])
+        await tp.came(lambda: b.messages, 5.)
+        got = json.loads(b.of("u1")[-1])
+        check("Send Test without it too", sent[0] and tries == [2, 1]
+              and got["event"] == "paused" and got["message"] == "Out", got)
+    finally:
+        mqtt.send, pn.SEND_RETRY_DELAYS = real, was
         await c.close()
         b.stop()
 
@@ -351,6 +402,7 @@ def main():
     test_send()
     asyncio.run(test_from_a_print())
     asyncio.run(test_print_it_is_about())
+    asyncio.run(test_without_picture())
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0
 
