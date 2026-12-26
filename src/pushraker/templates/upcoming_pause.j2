@@ -1,7 +1,7 @@
 {{ job.file }}
 {% if event.pause.skipped %}
 {% if event.pause.layer %}The pause at layer {{ event.pause.layer }}{% else %}A pause{% endif %} didn't happen: the printer can't pause while the nozzle is inside an excluded object.
-The print carries on.
+Print continuing.
 {% else %}
 {# Sent this many layers before each pause written into the print job's file (set under the notification) #}
 Upcoming pause{% if job.pauses.count > 1 %} {{ event.pause.number }} of {{ job.pauses.count }}{% endif %} at layer {{ event.pause.layer }}, in {{ event.layers_left }} layer{% if event.layers_left != 1 %}s{% endif %}.

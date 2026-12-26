@@ -1033,7 +1033,7 @@ event, or, when nobody watched, from the file's record; a print with neither
 is told as an error, never as complete. No redirect is followed with the key
 or the login.
 
-The serial port itself isn't used (decided 25 Dec), neither over USB nor over
+The serial port itself isn't used, neither over USB nor over
 a Wi-Fi module (ESP3D, ESP-Link): opening a USB port restarts many boards, and
 questions to a printer that waits for somebody fill its receive buffer.
 Pushraker never sends anything to ports 23 and 2323, where such a module has
