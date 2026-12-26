@@ -829,7 +829,7 @@ DEST_FIELDS = DEST_STRING_FIELDS + ("email_port",) + SECRET_FIELDS \
 DEST_TYPES = PROVIDERS + ["email", "webhook"]
 # A group of their own at the top of the page's list (dest_types)
 DEST_POPULAR = ("discord", "discord_dm", "email", "homeassistant", "ntfy",
-                "telegram", "webhook")
+                "telegram")
 DEST_SECTION = "pushraker destination "
 RX_DEST_ID = re.compile(r"[a-z0-9]{1,16}")
 # (as a printer's: "Dad's phone", "Phone #2")

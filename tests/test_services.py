@@ -587,10 +587,10 @@ def t_settings():
           "the one for everything else last",
           [t["type"] for t in meta["dest_types"]] == [
               "discord_dm", "discord", "email", "homeassistant", "ntfy",
-              "telegram", "webhook", "bark", "gotify", "matrix",
-              "mqtt", "pushover", "signal", "slack", "apprise"]
+              "telegram", "bark", "gotify", "matrix",
+              "mqtt", "pushover", "signal", "slack", "webhook", "apprise"]
           and [t["popular"] for t in meta["dest_types"]]
-          == [True] * 7 + [False] * 8
+          == [True] * 6 + [False] * 9
           and {t["type"] for t in meta["dest_types"]} == set(st.DEST_TYPES),
           meta["dest_types"])
     check("the page has a form for each",
