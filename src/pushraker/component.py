@@ -1700,6 +1700,15 @@ class AppriseLog(logging.Handler):
         return rest
 
 
+def same_boot(a: str, b: str) -> bool:
+    """Whether two boot IDs are one boot's. Off the printer the ID is the
+    second it booted in, worked out from its uptime and this computer's
+    clock: after a restart of Pushraker it can be a little off."""
+    if a.isdigit() and b.isdigit():
+        return abs(int(a) - int(b)) < 60
+    return a == b
+
+
 PRIORITY_NAMES = ("min", "low", "default", "high", "max")
 # {% set button1 = ... %} in a template, one a button
 SET_BUTTONS = tuple(f"button{n + 1}" for n in range(cfgmod.BUTTON_SLOTS))
@@ -19128,7 +19137,7 @@ class PushNotifications:
         bid = self._boot_id()
         self._low_load()
         if bid:
-            if bid == self._boot_seen:
+            if same_boot(bid, self._boot_seen):
                 return
             self._boot_seen = bid
             self._low_save()
@@ -19150,7 +19159,7 @@ class PushNotifications:
         self._low_load()
         if not bid:
             return False
-        if bid == self._pl_boot:
+        if same_boot(bid, self._pl_boot):
             self._skip("power_loss", "already sent since this boot")
             return True
         self._pl_boot = bid
