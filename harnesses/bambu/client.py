@@ -137,6 +137,15 @@ def _full_status(p: Dict[str, Any]) -> bool:
                                   or len(p) >= FULL_FIELDS)
 
 
+def _is_status(p: Dict[str, Any]) -> bool:
+    """Whether this `print` message is the printer's status. The printer
+    also answers every command there, whoever sent it, with the command's
+    own fields (project_file's `cfg` is the slicer's, clean_print_error's
+    `print_error` the one to clear): those are never its status. Old
+    firmware's status has no `command`."""
+    return p.get("command") in (None, "push_status")
+
+
 def _bits(v: Any) -> Optional[int]:
     try:
         return int(v, 16) if isinstance(v, str) else int(v)
@@ -340,6 +349,11 @@ class BambuClient:
         self._vcond = asyncio.Condition()
         self.video_error = ""
         self._frame_cond = asyncio.Condition()
+        # The nozzle in use, on a printer with two (kept while they
+        # switch), and whether the AMS slot named for each nozzle is older
+        # than tray_now (spools.slot_now)
+        self._nozzle = ""
+        self._snow_old = False
         # The last stage seen (stg_cur), for the end-of-print marker
         self._stage = -1
         self.requests: Dict[str, Callable[[Any], Awaitable[Any]]] = {}
@@ -403,6 +417,10 @@ class BambuClient:
         self._slots_at = 0.
         self._options: Optional[Dict[str, Optional[bool]]] = None
         self._options_at = 0.
+        # What else that command said of its print, for the job it starts
+        # (_new_job)
+        self._start: Dict[str, Any] = {}
+        self._start_at = 0.
         self._paused_at: Optional[float] = None
         # Connected again: the first full status can be another job's.
         # How things were when last heard of (_lost)
@@ -1182,7 +1200,8 @@ class BambuClient:
         self._heard = time.monotonic()
         self._heard_at = time.time()
         info = body.get("info")
-        if isinstance(info, dict) and info.get("command") == "get_version":
+        if isinstance(info, dict) and info.get("command") == "get_version" \
+                and info.get("module"):
             self.version = {str(m.get("name")): m.get("sw_ver")
                             for m in info.get("module") or []
                             if isinstance(m, dict)}
@@ -1196,6 +1215,9 @@ class BambuClient:
             self._light_answer(led)
         p = body.get("print")
         if not isinstance(p, dict):
+            return
+        if not _is_status(p):
+            self._start_said(p)
             return
         self._light_report(p.get("lights_report"))
         was = {k: self.raw.get(k) for k in PROGRESS}
@@ -1211,7 +1233,16 @@ class BambuClient:
         if "print_error" in p and \
                 _num(p["print_error"]) != _num(self.raw.get("print_error")):
             self._error_at = now
+        # (a new value is newer than the starting command's)
+        for k in [k for k in self._start
+                  if k in p and p[k] != self.raw.get(k)]:
+            del self._start[k]
         _merge(self.raw, p)
+        self._nozzle = bp.active_nozzle(self.raw) or self._nozzle
+        if ams_spools.names_slot(p):
+            self._snow_old = False
+        elif isinstance(ams, dict) and "tray_now" in ams:
+            self._snow_old = True
         if isinstance(p.get("hms"), list):
             self._hms_at = {k: self._hms_at.get(k, now)
                             for k in map(self._hms_key, p["hms"]) if k}
@@ -1220,9 +1251,6 @@ class BambuClient:
         slots = ams_spools.job_slots(p)
         if slots is not None:
             self._slots, self._slots_at = slots, time.monotonic()
-        options = bp.print_options(p)
-        if options is not None:
-            self._options, self._options_at = options, time.monotonic()
         self._track_job(p, was, full)
         self._track_slots(p)
         self._track_stages(p)
@@ -1231,6 +1259,26 @@ class BambuClient:
             if self._subscribed:
                 self._push_changes()
             self._end_marker()
+
+    def _start_said(self, p: Dict[str, Any]) -> None:
+        """The printer's answer to the command that starts a print: what it
+        says of that print, by name, for the job it starts. Nothing of a
+        refused one."""
+        if p.get("command") != "project_file" or \
+                str(p.get("result") or "success").lower() != "success":
+            return
+        now = time.monotonic()
+        slots = ams_spools.job_slots(p)
+        if slots is not None:
+            self._slots, self._slots_at = slots, now
+        options = bp.print_options(p)
+        if options is not None:
+            self._options, self._options_at = options, now
+        self._start = {k: p[k] for k in (
+            "project_id", "task_id", "subtask_id", "subtask_name") if k in p}
+        self._start["plate_idx"] = int(_num(p.get("plate_idx"))) or \
+            bp.plate_in(str(p.get("param") or ""))
+        self._start_at = now
 
     def _track_slots(self, p: Dict[str, Any]) -> None:
         """Which AMS slots the job prints from. The command that started
@@ -1340,6 +1388,13 @@ class BambuClient:
                  was: Dict[str, Any]) -> Job:
         r = self.raw
         state = str(r.get("gcode_state") or "")
+        # What the command that started it said, where the status doesn't
+        # (an A1 sends its ids only with its next full status)
+        start, self._start = self._start, {}
+        if time.monotonic() - self._start_at > SLOTS_FOR:
+            start = {}
+        plate = start.pop("plate_idx", 0)
+        r.update((k, v) for k, v in start.items() if k not in p)
         # (the one before is over, and how it ended nobody saw: said to be
         # nothing, rather than an error)
         if self.jobs and self.jobs[-1].status == "in_progress":
@@ -1363,7 +1418,7 @@ class BambuClient:
         # first (from Bambu's cloud; gcode_file_prepare_percent). A
         # percentage from before this job says nothing
         pct = p.get("gcode_file_prepare_percent")
-        job.plate = int(_num(p.get("plate_idx")))
+        job.plate = int(_num(p.get("plate_idx"))) or plate
         if state not in BEFORE:
             job.release()
         elif _num(pct) >= 99 or (
@@ -1512,7 +1567,7 @@ class BambuClient:
             # (idle after a time nobody saw it, switched off maybe)
             "" if state == "IDLE" and unseen else
             "cancelled" if state == "IDLE" or not err or
-            err in bp.CANCEL_ERRORS else "error")
+            err in bp.NO_FAULT else "error")
         if unseen:
             self._end_unseen(job, now, status)
         else:
@@ -1556,7 +1611,8 @@ class BambuClient:
                 if key in self._hms_seen or cb is None:
                     continue
                 sev = (code >> 16) & 0xFFFF
-                text = bp.hms_text(attr, code) or _no_description()
+                text = bp.hms_text(attr, code, self.family) or \
+                    _no_description()
                 self._call(cb, {
                     "id": attr, "index": 0, "code": code,
                     "level": 2 if sev in (1, 2) else 1,
@@ -1566,16 +1622,16 @@ class BambuClient:
         if "print_error" in p:
             err = int(_num(p.get("print_error")))
             if err and err != self._error_seen and cb is not None and \
-                    err not in bp.CANCEL_ERRORS:
+                    err not in bp.NO_FAULT:
                 paused = self.raw.get("gcode_state") in ("PAUSE", "FAILED")
                 self._call(cb, self._error_fault(err, 2 if paused else 1))
             self._error_seen = err
 
-    @staticmethod
-    def _error_fault(err: int, level: int) -> Dict[str, Any]:
+    def _error_fault(self, err: int, level: int) -> Dict[str, Any]:
         return {"id": err >> 16, "index": 1, "code": err & 0xFFFF,
                 "level": level, "display": bp.error_code(err),
-                "message": bp.error_text(err) or _no_description()}
+                "message": bp.error_text(err, self.family) or
+                _no_description()}
 
     def _call(self, fn: Handler, *args: Any) -> None:
         """In order, one at a time (as MoonrakerClient): a new print waits
@@ -1617,7 +1673,7 @@ class BambuClient:
             if job is not None and job.status in ("cancelled", "error"):
                 state, err = job.status, job.error
             else:
-                state = "cancelled" if not err or err in bp.CANCEL_ERRORS \
+                state = "cancelled" if not err or err in bp.NO_FAULT \
                     else "error"
         if job is None and state in ("complete", "cancelled", "error"):
             state = "standby"       # nothing this connection saw ended
@@ -1634,8 +1690,8 @@ class BambuClient:
         layer = 0 if "layer_num" in old else int(_num(r.get("layer_num")))
         total = 0 if gs in BEFORE else int(_num(r.get("total_layer_num")))
         msg, fault = "", None
-        if err and err not in bp.CANCEL_ERRORS and state in ("paused", "error"):
-            msg = bp.error_text(err) or bp.error_code(err)
+        if err and err not in bp.NO_FAULT and state in ("paused", "error"):
+            msg = bp.error_text(err, self.family) or bp.error_code(err)
             # The fault behind the pause or the end, as the component
             # knows it: told with it, not a second time by itself. Not one
             # that was there long before the pause. A print that fails
@@ -1646,6 +1702,10 @@ class BambuClient:
                     job is None or err != job.pause_error:
                 fault = self._error_fault(err, 2)
         printing = state in ("printing", "paused")
+        # The AMS slot in use
+        nozzle = int(self._nozzle[len("extruder"):] or 0) \
+            if self._nozzle else None
+        slot = ams_spools.slot_now(r, nozzle, self._snow_old)
         ft = _num(meta.get("filament_total"))
         out: Dict[str, Dict[str, Any]] = {
             "webhooks": {"state": "ready", "state_message": "Printer is ready"},
@@ -1682,6 +1742,7 @@ class BambuClient:
                           pause_hms=self._pause_hms(),
                           print_ids=dict(job.ids) if job else {},
                           print_time_known=job is None or job.whole,
+                          slot_now=list(slot) if slot else None,
                           job_slots=job.slots if job is not None and
                           job.status == "in_progress" else None,
                           preprint=bp.preprint(job.stages, job.options)
@@ -1711,9 +1772,8 @@ class BambuClient:
         for name, temp, target in bp.nozzles(r):
             out[name] = {"temperature": temp, "target": target,
                          "power": 0., "can_extrude": True}
-        active = bp.active_nozzle(r)
-        if active:
-            out["toolhead"]["extruder"] = active
+        if self._nozzle:
+            out["toolhead"]["extruder"] = self._nozzle
         # A camera that's RTSP only (X1/H2/P2): what offers the FFmpeg
         # plugin; liveview "on" or "off" as the printer reports it
         rtsp = bp.rtsp_state(r)
@@ -1734,10 +1794,11 @@ class BambuClient:
         if damp:
             out["ams_humidity"] = {"units": damp}
         # The spool on the printer's own holder, with or without an AMS
-        vt = r.get("vt_tray")
+        # (one for each nozzle: that of the nozzle in use)
+        vt = r.get("vt_tray") or ams_spools.holder(r, nozzle)
         if isinstance(vt, dict) and vt:
             out["external_spool"] = _external_spool(
-                vt, str((r.get("ams") or {}).get("tray_now")) == "254")
+                vt, slot is not None and slot[0] in ams_spools.HOLDERS)
         return out
 
     def _pause_hms(self) -> List[Dict[str, int]]:

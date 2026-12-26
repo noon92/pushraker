@@ -28,7 +28,6 @@ none of this applies.
 from __future__ import annotations
 
 import os
-import pwd
 from typing import Optional, Tuple
 
 # (tailscale.SOCKET, not imported: that brings aiohttp in before the change)
@@ -76,6 +75,7 @@ def become(data_dir: str, port: int = 0) -> Optional[int]:
     who = owner(data_dir, port)
     if who is None:
         return None
+    import pwd              # (Windows has none)
     uid, gid = who
     try:
         home = pwd.getpwuid(uid).pw_dir

@@ -86,6 +86,8 @@ def tool_gate(status: Dict[str, Any], tool: Any) -> Optional[int]:
     """The gate a slicer tool is mapped to (ttg_map), or None."""
     try:
         t = int(tool)
+        if t < 0:
+            return None     # (-1: not known, -2: the bypass)
         g = int((status.get("mmu") or {}).get("ttg_map")[t])
     except (TypeError, ValueError, IndexError, KeyError):
         return None
