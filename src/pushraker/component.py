@@ -4250,8 +4250,12 @@ class PushNotifications:
             s["browser_timezone"] = self.zone_known() or ""
         # (what its links are made of is known once the printer is)
         if not s.get("remote_host") and self.env.known:
-            s["remote_host"] = cfgmod.link_host(s) or (
-                self._host if cfgmod.remote_host_ok(self._host) else "")
+            # (only one a phone can open: not 127.0.0.1, localhost or a
+            # Docker name, which a notification's links would open on
+            # the phone itself)
+            s["remote_host"] = next((h for h in (
+                cfgmod.link_host(s), self._host)
+                if h and cfgmod.phone_host_ok(h)), "")
             cfgmod.derive_links(s, self.env)
         return s
 
