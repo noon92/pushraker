@@ -18165,6 +18165,8 @@ class PushNotifications:
                 await self._reload("cameras changed")
             except Exception as e:
                 logging.warning("[pushraker] webcams: %s", i18n.in_english(e))
+            # one that gave no picture may be the one just put right
+            await self._cameras_again()
 
     async def _check_webcams(self, only: Optional[Set[str]] = None) -> None:
         """Moonraker's webcams whose snapshot address gives no JPEG or PNG
