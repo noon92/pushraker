@@ -256,10 +256,65 @@ async def test_from_a_print():
         b.stop()
 
 
+async def test_print_it_is_about():
+    print("The print a message is about")
+    b = mqtt_broker.Broker()
+    tp.reset_world()
+    server, c = tp.make({}, {})
+    ap = apprise.Apprise()
+    ap.add(url(dest(b.address)))
+    for rid in ("complete", "progress_50", "macro_high"):
+        c.rows[rid] = ("", [pn.Destination("mqtt", ap, False, "MQTT")])
+
+    def world(state, name, done, layer):
+        tp.STATE["print_stats"] = tp.ps(
+            state, name, print_duration=600., total_duration=700.,
+            info={"current_layer": layer, "total_layer": 240})
+        tp.STATE["virtual_sdcard"] = {"file_position": 1, "progress": done,
+                                      "file_size": 100}
+        c._status["print_stats"].update(tp.STATE["print_stats"])
+        c._status["virtual_sdcard"] = dict(tp.STATE["virtual_sdcard"])
+        c._job_filename = name
+
+    async def said(rid, **kw):
+        n = len(b.messages)
+        await c._send(rid, "T", "text", **kw)
+        await tp.came(lambda: len(b.messages) > n, 5.)
+        return json.loads(b.of("u1")[-1])
+    try:
+        c._job_number = 1
+        world("complete", "A.gcode", 1., 240)
+        got = await said("complete", filename="A.gcode", of_job=1)
+        check("Print complete names its file", got["file"] == "A", got)
+        check("no time zone set: the time has one all the same",
+              datetime.datetime.fromisoformat(got["time"]).tzinfo
+              is not None, got["time"])
+
+        async def next_began():
+            # (the queue's next print, while the camera takes its time)
+            c._job_number = 2
+            world("printing", "B.gcode", .02, 1)
+        got = await said("complete", filename="A.gcode", of_job=1,
+                         picture=next_began)
+        check("the queue's next print has begun: none of its values",
+              got["file"] == "A" and [got[k] for k in (
+                  "progress", "layer", "layers", "eta")] == [None] * 4, got)
+        got = await said("progress_50")
+        check("a progress mark is \"progress\"", got["event"] == "progress"
+              and got["file"] == "B" and got["layer"] == 1, got)
+        got = await said("macro_high")
+        check("an incoming notification is \"macro\"",
+              got["event"] == "macro", got)
+    finally:
+        await c.close()
+        b.stop()
+
+
 def main():
     test_settings()
     test_send()
     asyncio.run(test_from_a_print())
+    asyncio.run(test_print_it_is_about())
     print(f"\n{_passes} passed, {_failures} failed")
     return 1 if _failures else 0
 

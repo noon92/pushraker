@@ -10079,10 +10079,15 @@ class PushNotifications:
             return None
         return ex
 
-    def _facts(self, event: Dict[str, Any]) -> Dict[str, Any]:
+    def _facts(self, event: Dict[str, Any], filename: str = "",
+               over: bool = False) -> Dict[str, Any]:
         """What a notification sent as data says besides its text: the
-        printer's state and the print, at this moment. Never raises."""
-        now = datetime.datetime.now(self.tz)
+        printer's state and the print, at this moment. Never raises.
+        filename: the print's it is about, where that is known; over: the
+        printer has another print by now, whose progress isn't its."""
+        # (reckoned in UTC: _clock)
+        utc = datetime.datetime.now(datetime.timezone.utc)
+        now = utc.astimezone(self.tz)
         out: Dict[str, Any] = {"time": now.isoformat(timespec="seconds")}
         try:
             state = self._ps_state() or ""
@@ -10091,7 +10096,7 @@ class PushNotifications:
             out["state"] = "offline" if klipper == "disconnected" else \
                 "error" if klipper in ("shutdown", "error") else \
                 {"standby": "idle"}.get(state, state) or None
-            read = self._job_values() if self._busy() else None
+            read = self._job_values() if self._busy() and not over else None
 
             def v(*path: str) -> Any:
                 try:
@@ -10102,14 +10107,15 @@ class PushNotifications:
                     return None
             done, left = v("progress"), v("time", "remaining")
             out.update(
-                file=str(event.get("file") or "") or v("file"),
+                file=str(event.get("file") or "") or shown(filename)
+                or v("file"),
                 progress=int(done) if isinstance(done, (int, float))
                 else None,
                 layer=v("layer"), layers=v("layers"))
             if left is not None:
-                out["eta"] = (now + datetime.timedelta(seconds=float(
-                    left) + float(v("time", "prep") or 0.))).isoformat(
-                        timespec="seconds")
+                out["eta"] = (utc + datetime.timedelta(seconds=float(
+                    left) + float(v("time", "prep") or 0.))).astimezone(
+                        self.tz).isoformat(timespec="seconds")
             fault = event.get("fault")
             out["reason"] = str(event.get("reason") or "") or None
             out["code"] = str(fault["code"]) if isinstance(
@@ -11063,7 +11069,7 @@ class PushNotifications:
                 self._dnd_log(rid, dests[i], what)
             # The destinations a template named (or left out), by name
             keep = self._picked(dests, sets)
-            FACTS.set(self._facts(event))
+            FACTS.set(self._facts(event, filename, plain or past()))
             held: List[Tuple[Destination, str]] = []
             if keep is not None or quiet:
                 left = [i for i, d in enumerate(dests)
@@ -12102,7 +12108,9 @@ class PushNotifications:
                 discord.link(t, u)
                 for t, u in self._links(rid, False) + rest))
         elif dest.channel == "mqtt":
-            body = json.dumps(dict(FACTS.get() or {}, event=rid,
+            # (by the notification's one name: not progress_50)
+            body = json.dumps(dict(FACTS.get() or {},
+                                   event=cfgmod.OPTION_KEYS.get(rid, rid),
                                    title=title, message=body),
                               ensure_ascii=False)
         elif dest.channel in services.TEXT_LINKS:
