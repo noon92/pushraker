@@ -191,6 +191,18 @@ async def test_own_limit():
               and not c.disk_low() and not c._disk_view(), log)
 
 
+def test_room_again():
+    """A limit so high that a quarter more is never there"""
+    check("90 % chosen: an empty disk is room again",
+          dr.under(dr.Space(80, 100), "90%", True)
+          and not dr.under(dr.Space(99, 100), "90%", True))
+    check("5 %: room again at 6.25 %",
+          dr.under(dr.Space(62, 1000), "5%", True)
+          and not dr.under(dr.Space(63, 1000), "5%", True))
+    check("a disk that says nothing of its size isn't full",
+          not dr.under(dr.Space(0, 0), "800"))
+
+
 async def test_told_once():
     """Disk almost full: once, until there is room again"""
     with disk(DATA, 64):
@@ -498,6 +510,26 @@ async def test_from_standalone():
     answers[(get, "gcodes")] = usage(1 << 30, 3 << 30)
     await look3()
     check("room on it again: over", c3._disk is None)
+    log3.clear()
+    c3.disk_limit = "2000"
+    answers[(get, "config")] = usage(5 << 30)
+    await look3()
+    check("the user's own limit goes for their disk too",
+          len(log3) == 1 and "1.0 GB of 3.0 GB" in log3[0]["body"]
+          and c3._disk is None and not c3.disk_low(), log3)
+    await look3("printing")
+    await look3("complete")
+    answers[(get, "gcodes")] = usage(2200 * MB, 3 << 30)
+    await look3()
+    answers[(get, "gcodes")] = usage(1900 * MB, 3 << 30)
+    await look3()
+    check("...not again after a print, nor for a little room",
+          len(log3) == 1, log3)
+    answers[(get, "gcodes")] = usage(2900 * MB, 3 << 30)
+    await look3()
+    answers[(get, "gcodes")] = usage(1900 * MB, 3 << 30)
+    await look3()
+    check("...but once there has been room", len(log3) == 2, log3)
     c.printer.klipper = False
     c.server.client.asked.clear()
     await look()

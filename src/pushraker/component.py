@@ -2029,8 +2029,9 @@ class PushNotifications:
         self._disk_next = 0.
         self._disk_far_last = -1e9
         self._disk_apart: Optional[bool] = None
-        # (the G-code files' own disk was the one almost full: _disk_far)
-        self._disk_files_low = False
+        # (the G-code files' own disk, while it is the one almost full:
+        # _disk_far)
+        self._disk_files: Optional[diskroom.Space] = None
         self._disk_path = os.path.join(data_path, "pushraker", "disk_told")
         if self._on_printer:
             diskroom.home(os.path.join(data_path, "pushraker"))
@@ -22205,9 +22206,7 @@ class PushNotifications:
         self._disk_total = sp.total
         # (told earlier than that, when a higher limit was chosen: what
         # Pushraker writes still goes by its own)
-        near = low or sp.free < diskroom.chosen(
-            self.disk_limit, sp.total) * (
-            diskroom.BACK if self._disk_told else 1)
+        near = low or diskroom.under(sp, self.disk_limit, self._disk_told)
         if low and self._disk is None:
             logging.warning("[pushraker] %s: disk almost full, %s left",
                             self.name, diskroom.size_text(sp.free))
@@ -22298,17 +22297,28 @@ class PushNotifications:
             # (their disk, almost full when last asked, can't be asked
             # during a print: as it was, not "room again" and, after the
             # print, told a second time)
-            return self._disk if self._disk_files_low and \
-                self._disk is not None else sp
+            other = self._disk_files
+            return sp if other is None else self._disk_fuller(sp, other)
         other = await ask("gcodes")
         if other is not None:
             self._disk_apart = sp is not None and other.total != sp.total
             # (room again only a quarter above the limit, as everywhere)
-            self._disk_files_low = bool(self._disk_apart) and \
-                diskroom.is_low(other, self._disk_files_low)
-            if sp is None or self._disk_files_low and \
-                    not diskroom.is_low(sp):
-                sp = other
+            was = self._disk_files is not None
+            self._disk_files = other if self._disk_apart and (
+                diskroom.is_low(other, was) or diskroom.under(
+                    other, self.disk_limit, was)) else None
+            if sp is None or self._disk_files is not None:
+                sp = self._disk_fuller(sp, other)
+        return sp
+
+    def _disk_fuller(self, sp: Optional[diskroom.Space],
+                     files: diskroom.Space) -> diskroom.Space:
+        """The configuration's disk, or the G-code files' own, which is
+        short of room: that one, unless the other is as short."""
+        if sp is None or not diskroom.is_low(sp) and (
+                diskroom.is_low(files, True) or
+                not diskroom.under(sp, self.disk_limit)):
+            return files
         return sp
 
     async def _disk_fills(self) -> Dict[str, int]:
