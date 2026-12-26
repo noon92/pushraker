@@ -792,7 +792,7 @@ STRING_FIELDS = ("printer_url", "live_camera", "remote_host",
 INT_FIELDS = ("layers_complete", "filament_low_percent",
               "filament_low_grams", "driver_temp", "report_interval",
               "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity",
-              "mmu_humidity",
+              "mmu_humidity", "disk_full_mb",
               "reconnect_minutes", "maintenance_repeat_days",
               "maintenance_repeat_times", "countdown")
 BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode",
@@ -1632,6 +1632,7 @@ def _defaults(name: str) -> Dict[str, Any]:
         "report_interval": 30,  # minutes of print time between status reports
         "dryer_humidity": 40,   # %RH in a dryer chamber (row: dryer_humid)
         "mmu_humidity": 40,     # %RH in an MMU (row: mmu_humid)
+        "disk_full_mb": 0,      # MB free (row: disk_full); 0: automatic
         # Software updates: when to check (times, days, in the time zone
         # above), whether to repeat what was already reported (changes:
         # only when something new turns up; always), and the update
@@ -3992,6 +3993,13 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             raise ConfigError(i18n.t("srv.set.mmu_humidity"), "mmu_humidity")
     if not 10 <= s["mmu_humidity"] <= 90:
         raise ConfigError(i18n.t("srv.set.mmu_humidity"), "mmu_humidity")
+    if "disk_full_mb" in data:
+        try:
+            s["disk_full_mb"] = int(data["disk_full_mb"] or 0)
+        except (TypeError, ValueError, OverflowError):
+            raise ConfigError(i18n.t("srv.set.disk_full_mb"), "disk_full_mb")
+    if not (s["disk_full_mb"] == 0 or 50 <= s["disk_full_mb"] <= 1000000):
+        raise ConfigError(i18n.t("srv.set.disk_full_mb"), "disk_full_mb")
     if "upcoming_pause_layers" in data:
         try:
             s["upcoming_pause_layers"] = int(data["upcoming_pause_layers"])
@@ -6347,6 +6355,7 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                "upcoming_pause_layers", "maintenance_repeat_days",
                "maintenance_repeat_times",
                "report_interval", "dryer_humidity", "mmu_humidity",
+               "disk_full_mb",
                "update_times",
                "update_days", "update_notify", "update_ignore"), ()),
     "custom": (("custom", "custom_kept"), ()),
@@ -7257,6 +7266,7 @@ ROW_OPTIONS: Dict[str, Tuple[str, ...]] = {
     "maintenance": ("maintenance_repeat_days", "maintenance_repeat_times"),
     "dryer_humid": ("dryer_humidity",),
     "mmu_humid": ("mmu_humidity",),
+    "disk_full": ("disk_full_mb",),
     "filament_low": ("filament_low_percent", "filament_low_grams"),
     "filament_short": ("filament_unknown",),
     "filament_change": ("filament_change_events",),
@@ -7888,6 +7898,8 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
         out["dryer_humidity"] = str(s["dryer_humidity"])
     if "mmu_humid" in rows:
         out["mmu_humidity"] = str(s["mmu_humidity"])
+    if "disk_full" in rows:
+        out["disk_full_mb"] = str(s["disk_full_mb"])
     if "updates" in rows:
         for key in ROW_OPTIONS["updates"]:
             out[key] = s[key]

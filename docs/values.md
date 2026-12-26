@@ -134,7 +134,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.down` | duration | `42m` | How long the printer couldn't be reached. In: `reconnected`. |
 | `event.drivers` | list |  | The printer's motor drivers, each with its name, its temperature and whether it is too hot. For a loop. Each item has: `name`, `temperature`, `hot`. In: `driver_hot`. |
 | `event.dryer` |  | `VDS` | The name of the filament dryer. In: `dryer_done`, `dryer_fault`, `dryer_humid`, `dryer_lost`. |
-| `event.duration` |  | `2m` | How long the filament change took. Empty while it has only begun. In: `mmu_change`. |
+| `event.duration` |  | `2m` | In `mmu_change`: How long the filament change took. Empty while it has only begun. <br>In `power_loss`: How long the print had been running when the power was cut. Empty when the printer doesn't know. |
 | `event.error` |  | `it reports a communication fault` | Why the dryer doesn't answer. Empty when that isn't known. In: `dryer_lost`. |
 | `event.extruder` |  | `extruder` | In `filament_change`: The toolhead the filament was loaded into or unloaded from. Empty when the printer doesn't say. <br>In `slot_empty`: The toolhead that the slot feeds. Empty when the spool isn't in a multi-material unit. |
 | `event.fault` |  | `over temperature` | What the dryer says is wrong. In: `dryer_fault`. |
@@ -206,6 +206,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.repeat.last` |  |  | Yes in the last repeat: after it the notification isn't sent again. Empty the first time it is sent. In: `error`, `maintenance`, `paused`, `shutdown`. |
 | `event.repeat.number` |  |  | How many times this notification has been repeated, because nobody has dealt with it yet. Empty the first time it is sent. In: `error`, `maintenance`, `paused`, `shutdown`. |
 | `event.repeat.waiting` | duration |  | In `error`, `paused`, `shutdown`: How long the printer has been waiting for somebody. Empty the first time the notification is sent. <br>In `maintenance`: How long ago the first notification about it was sent. Empty the first time. |
+| `event.resume` |  | `Resume is available on the touchscreen.` | How to resume the print on this printer. In: `power_loss`. |
 | `event.score` | number | `0.72` | How much the print looks like a failure to Obico: 0 is fine, 1 is failed. Empty while Obico isn't watching the print. In: `print_failure`. |
 | `event.seconds` |  | `30` | In `dryer_lost`: How many seconds the dryer hasn't answered. <br>In `mmu_change`: How many seconds the filament change took. Empty while it has only begun. |
 | `event.security` |  | `no` | Yes when the update fixes a security problem. In: `pushraker_update`. |
@@ -245,6 +246,7 @@ What the notification is about; which ones a notification has is listed under ea
 | `event.version` |  | `0.5.1` | The new version. In: `pushraker_update`. |
 | `event.webhook` |  | `no` | Yes when it came through an incoming webhook, no when it came from G-code. In: `macro`. |
 | `event.what` |  | `Couldn't send 'Print started' to ntfy` | In `pushraker_error`: What Pushraker couldn't do. <br>In `pushraker_update`: What the update is for: Pushraker, or the name of a plugin or harness. |
+| `event.z` |  | `12.40` | The height the print had reached when the power was cut, in mm. Empty when the printer doesn't know. In: `power_loss`. |
 
 ## Toolheads (`extruders.*`, `printer.extruder*.*`)
 

@@ -2544,7 +2544,7 @@ def everything_set():
         "driver_temp": 99, "bed_cool_temp": 33, "reconnect_minutes": 7,
         "maintenance_repeat_days": 3, "maintenance_repeat_times": 4,
         "countdown": 9, "upcoming_pause_layers": 5, "report_interval": 45,
-        "dryer_humidity": 22, "mmu_humidity": 23, "update_times": "07:15", "update_days": "mon",
+        "dryer_humidity": 22, "mmu_humidity": 23, "disk_full_mb": 700, "update_times": "07:15", "update_days": "mon",
         "update_notify": "always", "update_ignore": "klipper",
         "mute_codes": "0002-0532-0000-0002",
         "cost_currency": "₪", "cost_per_kg": "PLA=20",
