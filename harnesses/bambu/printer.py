@@ -89,9 +89,10 @@ class BambuPrinter(Printer):
     name = "Bambu Lab printer"
     model_name = "Bambu Lab printer"
     klipper = False
+    web_ports = ()          # (it has no web page to look for)
     # No touchscreen calibrations, toolhead map, power-loss record or
     # per-toolhead preprint flags pushraker reads (yet); coded warnings
-    # do exist (HMS)
+    # do exist (HMS). No Klipper to shut down: what stops it is an error
     # The HMS code list; a fault with an HMS code links its own page
     error_index_url = "https://wiki.bambulab.com/en/hms/home"
 
@@ -110,7 +111,7 @@ class BambuPrinter(Printer):
         {"menu": "Bambu Handy", "button": "Handy app",
          "url": "bambulab://bbl/home", "default": True},)
     rows_unavailable = ("filament_change", "slot_empty",
-                        "power_loss", "preprint_done")
+                        "power_loss", "preprint_done", "shutdown")
     # Calibrations from the printer's menu (Settings › Calibration), as the
     # client reports them in machine_state_manager (protocol.CAL_STAGES)
     calibrations = Words(lambda: {

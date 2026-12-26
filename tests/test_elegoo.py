@@ -258,6 +258,11 @@ def test_codes():
           and codes.reason_text(0) == "")
     check("every code of the Centauri Carbon 2 marked as from one source "
           "has words", all(codes.error_text(n) for n in codes.ONE_SOURCE))
+    huge = json.loads("1" + "0" * 400)
+    check("a number too big to be one stops nothing",
+          sdcp.look({"PrintInfo": {"CurrentTicks": huge}}).printed == 0.
+          and cc2.look({"print_status": {"print_duration": huge}}
+                       ).printed == 0.)
     check("a code that isn't known", codes.error_text(4242) == ""
           and codes.error_fault(4242)["message"] == "No description known")
     check("Elegoo's page only where one is known",
@@ -383,7 +388,7 @@ async def test_cc_whole(w):
           c._status["print_stats"])
     check("no camera server or web page looked for where its own programs "
           "are", c.printer.finds_cameras is False
-          and c.printer.web_ports == (80,) and c._cams_checked)
+          and c.printer.web_ports == () and c._cams_checked)
     check("one connection to the printer, the camera's let go",
           len(f.sockets) == 1 and f.camera_open == 0,
           (len(f.sockets), f.camera_open))

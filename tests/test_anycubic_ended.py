@@ -21,4 +21,15 @@ print("info stopping, same task:",len(k.jobs),k.jobs[-1].running,k.jobs[-1].stat
 assert len(k.jobs)==1, "phantom"
 k._follow({"state":"busy","project":dict(p,taskid="8")})
 assert len(k.jobs)==2 and k.jobs[-1].running, "same file again is a new print"
+# Started at the printer: it has no number of its own (lan: "-1")
+q=dict(p,taskid="-1")
+k._step({"state":"stoped","action":"stop","code":10601},dict(p,taskid="8"))
+k.jobs=[]
+k._follow({"state":"busy","project":q})
+k._step({"state":"stoped","action":"stop","code":10601},dict(q))
+for late in (dict(q,state="stopping"),q):
+    k._follow({"state":"busy","project":late})
+    assert len(k.jobs)==1, "phantom, of a print without a number"
+k._follow({"state":"busy","project":dict(q,progress=0)})
+assert len(k.jobs)==2 and k.jobs[-1].running, "begun again, from 0 %"
 print("ok")

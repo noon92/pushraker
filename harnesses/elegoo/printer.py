@@ -27,14 +27,18 @@ class ElegooPrinter(Printer):
     # (its camera is known, and has very few places: on a Centauri Carbon 2
     # it is on 8080, where a camera server would be looked for)
     finds_cameras = False
-    web_ports = (80,)
+    # (which model has a web page is known, and nothing is asked that isn't
+    # in NOTICE.md)
+    web_ports = ()
     # (its own calibrations, loads and unloads, and the question after a
     # power cut aren't told apart yet: nobody recorded them. A pause in the
     # file can't be announced: the printer doesn't give the file away while
-    # it prints. No Klipper to shut down)
+    # it prints. It says of no spool how much is left on it. No Klipper to
+    # shut down)
     rows_unavailable = ("calibration", "filament_change", "spool_switch",
                         "slot_empty", "power_loss", "preprint_done",
-                        "upcoming_pause", "shutdown")
+                        "upcoming_pause", "filament_short", "filament_low",
+                        "shutdown")
     hidden_objects = tuple("elegoo_model " + k for k, _n in
                            MODELS.values()) + (
         "elegoo_model unknown", "elegoo_canvas", CHAMBER, LIGHT)
