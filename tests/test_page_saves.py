@@ -907,6 +907,15 @@ def test_system_channel(pg, url):
           "nothing counts as changed", box("*system").input_value()
           == "home/a2" and not pg.is_visible("#pr-unsaved"),
           box("*system").input_value())
+    # (what Discard goes back to is what is stored: it is still to store)
+    box("Alpha").fill("home/a9")
+    pg.click("#pr-close")
+    pg.wait_for_selector("#pr-discard-yes:enabled", timeout=9000)
+    pg.click("#pr-discard-yes")
+    pg.wait_for_timeout(700)
+    check("...the same after Discard", box("*system").input_value()
+          == "home/a2" and not pg.is_visible("#pr-unsaved"),
+          box("*system").input_value())
     box("Alpha").fill("home/a3")
     save(pg)
     check("...and is theirs with the next save", stored() == "home/a2",
