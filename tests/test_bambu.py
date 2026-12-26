@@ -1455,6 +1455,37 @@ def test_answers(bp, bambu):
           (job.ids, job.plate, job.slots))
 
 
+def test_pause_codes(bp, bambu):
+    """print_error also says pauses that are no error."""
+    print("a pause that somebody made, or the file")
+    from pushraker import printers
+
+    def paused(model="a1_mini", **kw):
+        c = raw_client(bambu, family=model)
+        for st in ("PREPARE", "RUNNING"):
+            c._report({"print": {
+                "gcode_state": st, "gcode_file": "A.gcode.3mf",
+                "print_type": "local", "print_error": 0, "stg_cur": 0}})
+        c._report({"print": dict(kw, gcode_state="PAUSE")})
+        st = c._status()
+        pr = printers.detect(list(st), False)
+        why = pr.pause_reason(st)
+        c._report({"print": {"gcode_state": "FAILED"}})
+        return (st["print_stats"]["exception"], c.told, why and why[1],
+                c.jobs[-1].status)
+    got = [paused(print_error=0x03008001), paused(print_error=0x03008013),
+           paused(stg_cur=30), paused(stg_cur=16)]
+    check("no error, and who did it; ended from there: cancelled",
+          got == [(None, [], who, "cancelled") for who in (
+              "user", "file", "file", "user")], got)
+    check("on an H2S, 0300_8001 is the file's",
+          [paused(m, print_error=0x03008001)[2] for m in ("h2s", "h2d")]
+          == ["file", "user"])
+    bad = paused(print_error=0x0300800C)
+    check("a real error still is one", bad[0] and bad[1] == ["0300_800C"]
+          and bad[2:] == ("print_error", "error"), bad)
+
+
 def test_two_ams(bp, bambu):
     """Newer models: the unit is in the nozzle's `snow`."""
     print("two AMS, two nozzles")
@@ -1514,6 +1545,44 @@ def test_two_ams(bp, bambu):
     check("the external spool of the nozzle in use, and whether it prints",
           [(s.get("material"), s.get("active")) for s in spools]
           == [("PETG", True), ("TPU", True), ("TPU", False)], spools)
+
+
+def test_codes(bp, bambu):
+    """What a code means on this printer."""
+    print("codes: a backup spool, the model's own text")
+    from pushraker import printers
+    def switch(model, code, units):
+        pr = printers.detect(["bambu", "bambu_model " + model], False)
+        pr._last_status = {"bambu": {"ams": {"ams": [
+            {"id": x, "tray": [{"id": "0"}]} for x in units]}}}
+        attr = int(code[:8], 16)
+        row = pr.fault_row({"id": attr, "display": bp.hms_code(
+            attr, int(code[8:], 16))})
+        return row and (row[0], row[1]["from"]["label"])
+    got = [switch("p1s", "0701200000030002", ("0", "1")),
+           switch("h2d", "1802200000030002", ("0", "130")),
+           switch("a1", "1200230000030002", ("0",)),
+           switch("a1", "1201230000030002", ("0", "1")),
+           switch("p1s", "07FF200000030002", ("0",)),
+           switch("p1s", "0701200000030001", ("0", "1"))]
+    check("Switched to backup spool: an AMS, an AMS HT, an AMS Lite; not a "
+          "nozzle's code, nor the runout before it", got == [
+              ("spool_switch", "AMS 2 slot 1"),
+              ("spool_switch", "AMS HT 3 slot 1"),
+              ("spool_switch", "AMS Lite slot 4"),
+              ("spool_switch", "AMS Lite 2 slot 4"), None, None], got)
+
+    # Error texts for the model
+    texts = [bp.error_text(0x07008006, m) for m in ("p1s", "h2d", "")]
+    c = raw_client(bambu, family="p1s")
+    pr = printers.detect(["bambu", "bambu_model p1s"], False)
+    why = pr.pause_reason({"bambu": {"gcode_state": "PAUSE",
+                                     "print_error": 0x07008006}})
+    check("an error's text is the one for this model",
+          ["AMS Setup" in t for t in texts] == [False, True, False]
+          and why[0] == texts[0]
+          and c._error_fault(0x07008006, 2)["message"] == texts[0],
+          (texts, why))
 
 
 async def test_job_file_race(bp, bambu, tmp):
@@ -2146,6 +2215,8 @@ def main():
     with tempfile.TemporaryDirectory() as race_tmp:
         asyncio.run(as_async(test_pause_and_ams, bp, bambu))
         asyncio.run(as_async(test_answers, bp, bambu))
+        asyncio.run(as_async(test_pause_codes, bp, bambu))
+        asyncio.run(as_async(test_codes, bp, bambu))
         asyncio.run(as_async(test_two_ams, bp, bambu))
         asyncio.run(test_jobs(bp, bambu, race_tmp))
         asyncio.run(test_job_file_race(bp, bambu, race_tmp))

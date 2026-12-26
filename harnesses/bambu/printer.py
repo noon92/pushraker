@@ -14,6 +14,7 @@ sensor) is in that model's harness."""
 
 from __future__ import annotations
 
+import re
 from functools import partial
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -36,13 +37,19 @@ PAUSES = {
     27: partial(T, "bambu.pause.fan", "Heatbreak fan speed low"),
     28: partial(T, "bambu.pause.chamber",
                 "Chamber temperature control error"),
-    30: partial(T, "bambu.pause.gcode", "Paused by g-code"),
+    protocol.GCODE_STAGE: partial(T, "bambu.pause.gcode",
+                                  "Paused by g-code"),
     32: partial(T, "bambu.pause.covered",
                 "Nozzle filament covered detected"),
     33: partial(T, "bambu.pause.cutter", "Cutter error"),
     34: partial(T, "bambu.pause.first_layer", "First layer error"),
     35: partial(T, "bambu.pause.clog", "Nozzle clog"),
 }
+
+
+# An AMS spool that ran out, another taken over: the module (07 an AMS, 12 an
+# AMS Lite, 18 an AMS HT), its unit, the slot
+SWITCHED = re.compile(r"HMS_(07|12|18)0([0-7])_2([0-3])00_0003_0002")
 
 
 class BambuPrinter(Printer):
@@ -86,6 +93,11 @@ class BambuPrinter(Printer):
                                    + list(protocol.PRODUCTS.values())})) \
         + ("bambu_model unknown", "rtsp_camera", "ams_humidity",
            protocol.CHAMBER_OBJECT) + protocol.LIGHTS_OBJECTS
+    # Who paused it, by the print_error that says only that
+    # (protocol.PAUSE_ERRORS): "user", or "file" for a pause in the file
+    pause_errors = {0x03008001: "user", 0x03008013: "file"}
+    # The model (protocol.MODELS), for its own error texts
+    family = ""
     # What its AMS is called on this model
     ams_name = "AMS"
     time_methods = Words(lambda: {
@@ -111,9 +123,11 @@ class BambuPrinter(Printer):
         for key, label in protocol.MODELS.values():
             if "bambu_model " + key in self.objects:
                 self.model_name = self.name = label
+                self.family = key
         for key, label in protocol.PRODUCTS.values():
             if "bambu_model " + key in self.objects:
                 self.model_name = self.name = label
+                self.family = key
 
     @classmethod
     def matches(cls, objects: Any) -> bool:
@@ -267,20 +281,19 @@ class BambuPrinter(Printer):
                   ) -> Optional[Tuple[str, Dict[str, Any]]]:
         # AMS: "AMS Lite A Slot4 filament has run out and automatically
         # switched to the slot with the same filament"
-        # (HMS_1200_2300_0003_0002: the slot is the attr's 0x0F00 + 1)
-        code = str(excep.get("display") or "")
-        if not (code.startswith("HMS_12") and code.endswith("_0003_0002")):
+        # (HMS_1200_2300_0003_0002)
+        m = SWITCHED.fullmatch(str(excep.get("display") or ""))
+        if not m:
             return None
-        try:
-            n = ((int(excep.get("id") or 0) >> 8) & 0xF) + 1
-        except (TypeError, ValueError):
-            n = 0
+        ht, uid, n = m[1] == "18", int(m[2]), int(m[3]) + 1
         units = self.mmu_units(self._last_status)
+        name = next((u["name"] for u in units
+                     if u["id"] == str(uid + 128 if ht else uid)),
+                    "AMS HT" if ht else self.ams_name)
         to = next((s for u in units for s in u["slots"] if s["active"]),
                   None)
         return "spool_switch", {
-            "from": {"label": f"{self.ams_name} {T('bambu.slot', 'slot')} {n}"
-                     if n else T("bambu.slot.unknown", "a slot")},
+            "from": {"label": f"{name} {T('bambu.slot', 'slot')} {n}"},
             "to": to or {"label": T("bambu.slot.same", "the slot with the "
                                     "same filament")}}
 
@@ -300,16 +313,21 @@ class BambuPrinter(Printer):
             err = int(b.get("print_error") or 0)
         except (TypeError, ValueError):
             err = 0
-        if err and bp is not None and err not in bp.CANCEL_ERRORS:
-            return bp.error_text(err) or bp.error_code(err), "print_error"
-        if bp is not None and stg in bp.PAUSE_STAGES:
+        if err and err not in bp.NO_FAULT:
+            return bp.error_text(err, self.family) or bp.error_code(err), \
+                "print_error"
+        who = self.pause_errors.get(err)
+        if stg == bp.GCODE_STAGE or (
+                who == "file" and stg not in bp.PAUSE_STAGES):
+            return PAUSES[bp.GCODE_STAGE](), "file"
+        if stg in bp.PAUSE_STAGES:
             return PAUSES[stg](), "printer"
         # (only what came with the pause: an AMS can say for days that its
         # humidity sensor failed)
-        for h in b.get("pause_hms") or []:
+        for h in (b.get("pause_hms") or []) if who != "user" else []:
             try:
-                text = bp.hms_text(int(h["attr"]), int(h["code"])) \
-                    if bp else ""
+                text = bp.hms_text(int(h["attr"]), int(h["code"]),
+                                   self.family)
             except (KeyError, TypeError, ValueError):
                 text = ""
             if text:
@@ -318,7 +336,7 @@ class BambuPrinter(Printer):
         # file asked for is told apart before this. In any other stage the
         # printer doesn't say why (an A1 mini, for a moment, as filament is
         # loaded again after a failed load)
-        if stg == USER_STAGE:
+        if stg == USER_STAGE or who == "user":
             return T("bambu.pause.user",
                      "Paused on the printer or in Bambu's app"), "user"
         return None
