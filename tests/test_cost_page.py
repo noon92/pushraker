@@ -96,6 +96,16 @@ def test_page(url, p):
               stored(pg) == want and pg.locator(PRICES).first.evaluate(
                   "n => n.classList.contains('nt-live-bad')"), stored(pg))
         shot(pg, "cost-refused-1280")
+        # (refused while another tab is open)
+        pg.locator("#co-list .co-name").first.fill("PETG")
+        pg.locator(PRICES).first.fill("dear")
+        I.tab(pg, "stock")
+        Q.save(pg)
+        pg.wait_for_timeout(500)
+        check("...from another tab: its tab opens, the box in view",
+              pg.locator(PRICES).first.is_visible() and pg.evaluate(
+                  "document.activeElement.classList.contains('co-price')")
+              and stored(pg) == want)
         check("no errors on the page", not pg.errors, pg.errors)
         pg.close()
     finally:

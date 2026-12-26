@@ -1603,10 +1603,10 @@ def _defaults(name: str) -> Dict[str, Any]:
         # Mute error codes; pushraker.mute), comma-separated
         "mute_codes": "",
         # Print cost (General; cost.py), for the values event.cost and
-        # job.cost: the currency; the price per kilogram by
-        # material where neither Spoolman nor the file has one ("PLA=20,
-        # PETG=24.5, other=30"); the printer's average power (W) and the
-        # price of a kWh ("" for either: electricity isn't counted)
+        # job.cost: the currency; the price per kilogram by material where
+        # Spoolman has none, before the file's ("PLA=20, PETG=24.5,
+        # other=30"); the printer's average power (W) and the price of a
+        # kWh ("" for either: electricity isn't counted)
         "cost_currency": "",
         "cost_per_kg": "",
         "cost_watts": "",

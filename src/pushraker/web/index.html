@@ -6783,7 +6783,7 @@ window.Restore = {
             if (!name && !p.value.trim()) return;
             const bad = [];
             if (n && (!name || seen.has(name) || name === 'other')) bad.push(n);
-            if ((n || p.value.trim()) && !/^\d{1,7}([.,]\d{1,4})?$/.test(p.value.trim())) bad.push(p);
+            if ((n || p.value.trim()) && !/^\d{1,7}([.,]\d{1,6})?$/.test(p.value.trim())) bad.push(p);
             seen.add(name);
             bad.forEach(i => { i.classList.add('nt-live-bad'); i.addEventListener('input', () => i.classList.remove('nt-live-bad'), { once: true }); });
         });

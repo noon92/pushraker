@@ -2752,6 +2752,7 @@ class PushNotifications:
         self._cost_spools: Dict[int, int] = {}
         self._cost_prices: Dict[int, Optional[float]] = {}
         self._cost_currency = ""
+        self._cost_coming = False   # a price can still come from Spoolman
         self._switched_to: Set[int] = set() # channels refilled from
         self._job_ptc: Dict[str, Any] = {}  # print_task_config at start
         # Filament still needed is measured, not estimated: the slicer's
@@ -14879,6 +14880,10 @@ class PushNotifications:
         if all(root != "job" or path and path[0] in JOB_LIVE
                for root, path in jj.chains(text)):
             return False
+        if self._cost_coming and any(
+                root == "job" and path[:1] == ["cost"]
+                for root, path in jj.chains(text)):
+            return True             # (its spools' prices aren't)
         files = self.server.lookup_component("file_manager", None)
         coming = getattr(files, "coming", None)
         return self._files_reading > 0 or \
@@ -17261,6 +17266,10 @@ class PushNotifications:
         self._job_sliced = await run(self._sliced_at, filename)
         self._job_slicer = await run(self._slicer_settings, filename)
         if filename:
+            # (Print complete makes its values before any text is made:
+            # the file's weights and prices have to be known by then)
+            with contextlib.suppress(Exception):
+                await run(self._read_meta, filename)
             stop = self._job_file_stop
             # (in a thread: every text is parsed, the first time)
             needs = await run(self._file_needs, self._file_texts())
@@ -19761,7 +19770,9 @@ class PushNotifications:
             self._filament_job, filename, progress, check_start))
         self._cost_spools, self._cost_prices = {}, {}
         self._cost_currency = ""
-        if self.env.spoolman_url and not self._knows_spools():
+        self._cost_coming = bool(self.env.spoolman_url) and \
+            not self._knows_spools()
+        if self._cost_coming:
             self._spawn(self._cost_watch(self._filament_job))
 
     async def _spool(self, spool_id: int, base: str = ""
@@ -20982,6 +20993,12 @@ class PushNotifications:
             except Exception as e:
                 logging.warning("[pushraker] print cost: %s",
                                 i18n.in_english(e))
+            if job != self._filament_job:
+                return
+            self._cost_coming = any(
+                sid not in self._cost_prices and
+                asked.get(sid, 0) < COST_ASKS
+                for sid in self._cost_spools.values())
             await asyncio.sleep(FILAMENT_POLL)
             if job != self._filament_job or not self._job_active:
                 return
@@ -21038,6 +21055,10 @@ class PushNotifications:
         kinds = meta.get("filament_type") or []
         if isinstance(kinds, str):
             kinds = tp.split_values(kinds)
+        if len(kinds) == len(listed) and max(listed, default=0) >= len(kinds):
+            # Bambu's plate names only the filaments it uses
+            at = dict(zip(sorted(listed), kinds))
+            kinds = [at.get(i, "") for i in range(max(at) + 1)]
         fils = {f["index"]: f for f in self._filaments()} if mine else {}
         prices = costmod.parse_prices(s.get("cost_per_kg"))[0]
 
@@ -21048,12 +21069,12 @@ class PushNotifications:
                     self._cost_spools.get(-1, 0) if len(planned) <= 1 else 0)
             price = self._cost_prices.get(sid)
             if price is None:
-                price = costmod.of_file(meta, t, planned)
-            if price is None:
                 material = (fils.get(t) or {}).get("material") or (
                     kinds[t] if t < len(kinds) else
                     kinds[0] if len(kinds) == 1 else "")
                 price = costmod.typed(prices, material)
+            if price is None:
+                price = costmod.of_file(meta, t, planned)
             return price
 
         def same(which: Iterable[int]) -> Optional[float]:
