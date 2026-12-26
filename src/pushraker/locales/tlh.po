@@ -20749,6 +20749,27 @@ msgctxt "srv.upd.back.security"
 msgid "The security update to {version} didn't work, so {current} is back"
 msgstr "Qapbe' {version} Hung chu'moHghach, vaj cheghpu' {current}"
 
+#. Why an update of Pushraker didn't work: after srv.upd.failed, or after srv.upd.back and ": ".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.upd.why.cut"
+msgid "The printer was switched off or restarted during the update"
+msgstr "chu'moHtaHvIS, chu'Ha'lu' pagh taghqa'lu' QonwI'"
+
+#. As srv.upd.why.cut. Three minutes: how long the new version has to run before it stays.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.upd.why.early"
+msgid "The printer stopped or was switched off before the new version had run for 3 minutes"
+msgstr "wej tup Qappu'pa' chu'wI', mev pagh chu'Ha'lu' QonwI'"
+
+#. As srv.upd.why.cut. Moonraker is the program on the printer that runs Pushraker.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.upd.why.hung"
+msgid "Moonraker, the printer's server, stopped answering"
+msgstr "jangbe'choH Moonraker, QonwI' turwI'"
+
 #. On About, under Updates: an update of Pushraker is downloaded, and Moonraker (the program on the printer that runs Pushraker) has not restarted since.
 # Machine translated.
 #, fuzzy
