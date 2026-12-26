@@ -71,7 +71,7 @@ table yet), [Bambu Lab printers](printers/bambu-lab.md),
 | Camera picture | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²³ | ✅ | ✅ ³¹ |
 | Live Camera link | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²⁰ ²³ | ✅ ²⁰ | ✅ ³¹ |
 | Model preview | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³¹ |
-| Turn on light for pictures | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³⁶ | ➖ | ✅ | ✅ ³⁴ | ➖ |
+| Turn on light for pictures | ✅ | ✅ ³⁶ | ✅ ³⁶ | ✅ ³⁶ | ✅ ³⁶ | ✅ ³⁶ ³⁷ | ➖ | ✅ ³⁶ | ✅ ³⁴ ³⁶ | ➖ |
 | Picture before the printer parks | ✅ | ➖ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁹ | ➖ | ➖ |
 | Time left and ETA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | On the printer's screen | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ➖ | ➖ | ➖ |
@@ -111,6 +111,7 @@ table yet), [Bambu Lab printers](printers/bambu-lab.md),
 ³³ Standalone only.  
 ³⁴ Only if the printer reports a light.  
 ³⁵ Needs an AMS that measures humidity, which the AMS Lite doesn't. Anycubic Kobra printers have the same notification, named **ACE humidity high**, for an ACE that reports its humidity.  
-³⁶ With OpenNept4une. See [Turn on light for pictures](guide.md#turn-on-light-for-pictures), which also says which of these were tested.
+³⁶ Experimental: it hasn't been tested on this kind of printer yet. See [Turn on light for pictures](guide.md#turn-on-light-for-pictures).  
+³⁷ Needs OpenNept4une, a community firmware for the Neptune 4 printers.
 
 To install Pushraker, see [Installation](installation.md).
