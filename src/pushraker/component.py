@@ -15313,6 +15313,9 @@ class PushNotifications:
         self._status["print_stats"].update(
             {k: ps[k] for k in ("print_duration",) if k in ps})
         used = self._filament_used(filename, ps, event == "complete")
+        # Mute this print, asked before anything is waited for: meanwhile
+        # the next print of a queue can start, and its mute is another
+        muted = event == "complete" and self._muted("complete", None)
         if event == "complete":
             rid, title = "complete", self._title("complete")
             took = self._print_time(ps)
@@ -15323,8 +15326,8 @@ class PushNotifications:
                 self._queue_line(filename, starting=False))
             # (a bed that is cool already gets no Bed cooled: not
             # announced then. event.bed_cold, for the template)
-            cold = await self._bed_cold()
-            via = "" if cold else self._bed_cooled_via()
+            cold = False if muted else await self._bed_cold()
+            via = "" if cold or muted else self._bed_cooled_via()
             if via:
                 body += f"\n\nNotification will be sent via {via} when " \
                     "bed has cooled"
@@ -15367,7 +15370,7 @@ class PushNotifications:
         if ended_ago is not False:
             body = self._lines(body, self._ended_line(ended_ago))
             event = dict(event, **self._ended_event(ended_ago))
-        if self._muted(rid, event):
+        if muted or self._muted(rid, event):
             # Asked before the picture: while that is taken, the next
             # print of a queue can start, and its mute is another
             self._light_ahead_over()
