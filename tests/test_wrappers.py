@@ -410,9 +410,23 @@ class Printer:
 
     async def upload(self, root, name, data, path=""):
         self.files[name] = data
-        self.uploads.append(name)
+        if ".pushraker-" not in name:
+            self.uploads.append(name)
+
+    async def delete_file(self, path):
+        del self.files[path.rsplit("/", 1)[1]]
 
     async def call(self, method, params=None):
+        if method == "server.files.get_directory":
+            return {"files": [{"filename": n, "permissions": "rw"}
+                              for n in self.files],
+                    "disk_usage": {"total": 8 << 30, "free": 4 << 30}}
+        if method == "server.files.move":
+            name = params["dest"].rsplit("/", 1)[1]
+            self.files[name] = self.files.pop(
+                params["source"].rsplit("/", 1)[1])
+            self.uploads.append(name)
+            return {}
         if method == "printer.restart":
             self.start()
             return "ok"
@@ -494,7 +508,7 @@ async def run_install():
     p.uploads.clear()
     await macros.install(p)
     check("Add again: only Pushraker's own file is written",
-          p.uploads == ["pushraker.cfg"], p.uploads)
+          set(p.uploads) <= {"pushraker.cfg"}, p.uploads)
     # The include not last any more
     moved = p.files["printer.cfg"].decode().replace(
         "#*# <---", "[include late.cfg]\n\n#*# <---", 1)

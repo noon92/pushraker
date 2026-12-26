@@ -16,7 +16,6 @@ file manager never serves it), as Moonraker does with its own secrets.
 from __future__ import annotations
 import configparser
 import datetime
-import errno
 import hashlib
 import io
 import ipaddress
@@ -31,10 +30,11 @@ from typing import (Any, Callable, Dict, List, Optional, Sequence, Set,
                     Tuple)
 from urllib.parse import quote, urlparse
 
-from . import examples, i18n, old_defaults, services
+from . import examples, i18n, old_defaults, services, wholefile
 from . import mute as mutemod
 from . import maintenance
 from . import updates as updmod
+from .wholefile import to_disk as _to_disk
 
 PROVIDERS = ["ntfy", "gotify", "pushover", "telegram", "discord",
              "discord_dm", *services.TYPES, services.OTHER]
@@ -2680,19 +2680,6 @@ def _copies_of(paths: Sequence[str]) -> List[str]:
     return out
 
 
-def _to_disk(f: Any) -> None:
-    """What was written, on the disk itself. OSError: the disk is full or
-    failing, so it isn't; a file system that can't do this is passed
-    over."""
-    f.flush()
-    try:
-        os.fsync(f.fileno())
-    except OSError as e:
-        if e.errno in (errno.ENOSPC, errno.EIO,
-                       getattr(errno, "EDQUOT", errno.ENOSPC)):
-            raise
-
-
 def _keep_copy(path: str, to: str, mode: int = 0) -> None:
     """A copy with the same permissions (or `mode`, a secrets file's) and
     owner; whole or not at all."""
@@ -3258,16 +3245,18 @@ class Store(_Files):
             except OSError:
                 pass
             return
+        data = text.encode("utf-8", "surrogateescape")
         try:
             with open(path, "rb") as had:
-                same = had.read() == text.encode("utf-8", "surrogateescape") \
+                same = had.read() == data \
                     and os.fstat(had.fileno()).st_mode & 0o777 == mode
-        except (OSError, UnicodeEncodeError):
+        except OSError:
             same = False
         if same:
             # (as it is already: nothing for the disk to do, and no other
             # printer reads it again)
             return
+        wholefile.room_here(path, len(data))
         tmp = path + ".tmp"
         try:
             fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
@@ -3278,6 +3267,7 @@ class Store(_Files):
                 # (on the disk before it replaces the old file: a power cut
                 # otherwise could leave an empty settings file)
                 _to_disk(f)
+            wholefile.whole_here(tmp, data)
         except OSError:
             # (the good file stays; a full disk gets its room back)
             try:
