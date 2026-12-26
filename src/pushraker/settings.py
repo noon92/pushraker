@@ -3083,9 +3083,10 @@ def _decode(raw: bytes, errors: str) -> str:
     return text.replace("\0", "").replace("\r\n", "\n").replace("\r", "\n")
 
 
-def _parse_ini(text: str) -> Tuple[configparser.RawConfigParser, bool]:
+def _parse_ini(text: str, settings: bool = True
+               ) -> Tuple[configparser.RawConfigParser, bool]:
     """As much of an INI text as can be read, and whether that is all of
-    it (comments aside)."""
+    it (comments aside). settings: not a secrets file (_unfold)."""
     cfg = configparser.RawConfigParser(strict=False, interpolation=None)
     # (a section's name with a space before it reads as more of the value
     # above, and its settings as the section's above)
@@ -3099,7 +3100,29 @@ def _parse_ini(text: str) -> Tuple[configparser.RawConfigParser, bool]:
         cfg.read_string(text[first.start():] if first else "")
     except configparser.Error:
         whole = False       # a line that isn't a setting: the rest is kept
+    if settings and cfg.has_section(SECTION):
+        _unfold(cfg[SECTION])
     return cfg, whole
+
+
+RX_FOLDED = re.compile(r"([a-z][a-z0-9_]*)[ \t]*[:=][ \t]*(.*)")
+
+
+def _unfold(sec: Any) -> None:
+    """[pushraker]'s settings typed with a space before them: each reads
+    as more of the value above (so both were at their defaults, and the
+    next save wrote those). They are settings of their own when every
+    such line is one; a value over several lines stays as it is."""
+    for key, value in list(sec.items()):
+        first, *more = str(value or "").split("\n")
+        found = [RX_FOLDED.fullmatch(ln.strip()) for ln in more]
+        if not more or not all(found) or any(
+                m.group(1) in sec for m in found if m):
+            continue
+        sec[key] = first
+        for m in found:
+            if m:
+                sec[m.group(1)] = m.group(2)
 
 
 def read_ini(path: str) -> configparser.RawConfigParser:
@@ -3370,7 +3393,7 @@ def _parse_secrets(text: str, section: str) -> Tuple[Dict[str, str], bool]:
                     if isinstance(sec, dict) else {}), True
     except ValueError:
         pass
-    cfg, whole = _parse_ini(text)
+    cfg, whole = _parse_ini(text, False)
     if not cfg.has_section(section):
         return {}, whole and not any(cfg[x] for x in cfg.sections())
     out = {}
