@@ -113,11 +113,21 @@ async def test_real_retry_times():
     out = subprocess.run([sys.executable, "-c", (
         "import sys; sys.path[:0] = %r; import pushraker.component as p; "
         "print(p.SEND_RETRY_DELAYS, p.STATUS_EXPIRY, p.INTERNET_WAIT, "
-        "p.SEND_GAP, p.HOOK_RECHECK)") % [T.WORK, T.SRC]],
+        "p.SEND_GAP, p.HOOK_RECHECK); "
+        "print(p.CHAMBER_WAIT_MIN, p.CHAMBER_STALL_TIME, "
+        "p.dryers.LOST_WAIT, p.dryers.HUMID_HOLD, p.PAUSE_SNAPSHOT_DELAY); "
+        "print(p.bootguard.TRIPS, p.bootguard.STABLE, "
+        "p.bootguard.MIN_FREE_MB)") % [T.WORK, T.SRC]],
         stdout=subprocess.PIPE, text=True).stdout.strip()
+    out, waits, guard = (out.splitlines() + [""] * 3)[:3]
     check("five attempts over a minute; status ones for 5 minutes; the "
           "internet for 10; ntfy 2 s apart", out ==
           "(6, 10, 14, 30) 300.0 600.0 {'ntfy': 2.0} (10.0, 20.0, 60.0)", out)
+    check("a chamber wait counts after 30 s, no rise is told after 10 "
+          "minutes; a dryer lost for 30 s, humid for 1 minute; a pause's "
+          "picture after 3 s", waits == "30.0 600.0 30.0 60.0 3.0", waits)
+    check("paused after 3 starts that didn't last 90 s; nothing heavy "
+          "with under 120 MB free", guard == "3 90.0 120", guard)
 
 
 async def test_error_through_the_other_ntfy():
@@ -627,6 +637,74 @@ async def test_restart_when_idle():
         got = await macros.idle(c)
         check(f"{what}: " + ("may restart" if want else "not"),
               got is want, got)
+    for state, want in (("printing", True), ("paused", True),
+                        ("standby", False), ("complete", False)):
+        c.status = {"print_stats": {"state": state}}
+        got = await macros.printing(c)
+        check(f"{state}: the macros' files " + (
+            "wait for the print's end" if want else "may be written"),
+            got is want, got)
+    for probing in (False, True):
+        c.status = {"print_stats": {"state": "standby"},
+                    "idle_timeout": {"state": "Idle"},
+                    "configfile": {"save_config_pending": False},
+                    "toolhead": {"homed_axes": ""},
+                    "heaters": {"available_heaters": []},
+                    "manual_probe": {"is_active": probing}}
+        got = await macros.nothing_to_lose(c)
+        check("a restart nobody asked for: " + (
+            "not while the nozzle's height is being set by hand" if probing
+            else "with nothing to lose"), got is not probing, got)
+
+
+class ConfigFolder:
+    """A printer's config folder. One that isn't in it can't be read."""
+
+    def __init__(self, **files):
+        self.files, self.written = files, []
+
+    async def fetch_bytes(self, path):
+        return self.files.get(path.rsplit("/", 1)[1])
+
+    async def fetch_text(self, path):
+        raw = await self.fetch_bytes(path)
+        return None if raw is None else raw.decode()
+
+    async def upload(self, root, name, data, path=""):
+        self.files[name] = data
+        self.written.append(name)
+
+    async def call(self, method, params=None):
+        if method == "printer.objects.list":
+            return {"objects": []}
+        return {"status": {"print_stats": {"state": "standby"}}}
+
+
+async def test_printer_cfg_unreadable():
+    """printer.cfg that can't be read is never written"""
+    from pushraker import macros
+    for what, change in (
+            ("Add macros", macros.install), ("Remove macros", macros.remove),
+            ("the wrappers", lambda c: macros.wrap_sync(
+                c, None, only=[("print_end", "PRINT_END")]))):
+        c = ConfigFolder()
+        said = await refused(change(c))
+        check(f"{what}: said, and it isn't written", "printer.cfg" in said
+              and "printer.cfg" not in c.written, (said, c.written))
+
+
+async def test_macros_put_back():
+    """The older macros go back only over Pushraker's own new ones"""
+    from pushraker import macros
+    mine = b"[gcode_macro MINE]\ngcode:\n"
+    c = ConfigFolder(**{macros.MACRO_FILE: mine})
+    got = await macros.put_back(c, "# old", "# new")
+    check("changed by somebody since: left as it is", got is False
+          and c.files == {macros.MACRO_FILE: mine}, (got, c.files))
+    c = ConfigFolder(**{macros.MACRO_FILE: b"# new"})
+    got = await macros.put_back(c, "# old", "# new")
+    check("not changed: the older ones are back", got is True
+          and c.files == {macros.MACRO_FILE: b"# old"}, (got, c.files))
 
 
 # -- on a printer: nothing heavy or destructive under a print --
