@@ -1,0 +1,594 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-PackageHomePage: https://github.com/noon92/pushraker
+# SPDX-FileCopyrightText: Copyright (c) 2026 @noon92
+
+"""The settings pages in a real browser, when something goes wrong on the
+way: an answer that is slow or lost, another printer opened meanwhile, a
+window left by the keyboard or the mouse.
+
+    python3 tests/test_page_mishaps.py [part of a test's name]
+
+Needs Playwright and a Chrome or Chromium, as test_settings_page.py does;
+skipped, and said so, without them."""
+
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_page_saves as S  # noqa: E402
+import test_quiet_page as Q  # noqa: E402
+import test_settings_page as P  # noqa: E402
+from test_page_saves import CONFIG, page, save, tab  # noqa: E402
+from test_settings_page import check  # noqa: E402
+
+# Requests whose address and body have these words wait so many ms
+SLOW = """([words, ms]) => { const f = window.fetch;
+    window.fetch = (u, o) => words.every(w => (String(u) + ' '
+        + ((o || {}).method || 'GET') + ' ' + ((o || {}).body || ''))
+        .includes(w)) ? new Promise(r => setTimeout(r, ms))
+        .then(() => f(u, o)) : f(u, o); }"""
+UNSAVED = "() => document.getElementById('pr-unsaved').style.display !== 'none'"
+
+
+def go(pg, pid, wait=1300):
+    pg.click(f"[data-printer-dot='{pid}']")
+    pg.wait_for_timeout(wait)
+
+
+def discard(pg):
+    pg.click("#pr-close")
+    pg.wait_for_selector("#pr-discard-yes:enabled", timeout=9000)
+    pg.click("#pr-discard-yes")
+    pg.wait_for_timeout(600)
+
+
+def fresh(pg, url, pid="alpha"):
+    pg.goto(url + f"p/{pid}/")
+    pg.wait_for_timeout(2300)
+
+
+def says(route, body, status=200):
+    route.fulfill(status=status, json=body)
+
+
+def press(pg, key, times=1):
+    for _ in range(times):
+        pg.keyboard.press(key)
+        pg.wait_for_timeout(120)
+
+
+# ---- on a printer --------------------------------------------------------
+def test_typed_stays(b, url, errors):
+    """What is typed on Stock notifications, when the rows are drawn
+    again: after Obico's Connect, and after a save that failed."""
+    print("Numbers typed on Stock notifications, the rows drawn again")
+    pg = page(b, url, errors)
+    now = """() => ['nt-driver-hot', 'nt-layers', 'nt-report-interval']
+        .map(i => document.getElementById(i).value)"""
+    typed = ["90", "3", "45"]
+    tab(pg, "stock")
+    pg.fill("#nt-driver-hot", "90")
+    pg.select_option("#nt-layers", "3")
+    pg.fill("#nt-report-interval", "45")
+    pg.evaluate("window.PushrakerPage.rowsNow()")
+    pg.wait_for_timeout(800)
+    got = pg.evaluate(now), pg.evaluate(UNSAVED), pg.evaluate(
+        """() => document.getElementById('nt-driver-hot').closest('tr')
+        .classList.contains('nt-chg')""")
+    check("read again (Connect): as typed, unsaved, its row marked",
+          got == (typed, True, True), got)
+    tab(pg, "stock")
+    pg.fill("#nt-driver-hot", "")
+    pg.evaluate("window.PushrakerPage.rowsNow()")
+    pg.wait_for_timeout(800)
+    got = pg.input_value("#nt-driver-hot"), "nt-live-bad" in (
+        pg.get_attribute("#nt-driver-hot", "class"))
+    check("...an emptied one: still empty, and outlined", got == ("", True),
+          got)
+    pg.fill("#nt-driver-hot", "90")
+    tab(pg, "plugins")
+    pg.wait_for_timeout(600)
+    pg.locator(".px-row", has_text="Obico").first.locator(
+        "button", has_text="Settings").click()
+    pg.click(".px-en .dn-sw")
+    pg.click("#pr-danger-yes")
+    pg.wait_for_timeout(400)
+    pg.route(lambda u: u.split("?")[0].endswith("/server/pushraker/config"),
+             lambda r: says(r, {"error": {"message": "No space left"}}, 503)
+             if r.request.method == "POST" else r.continue_())
+    text = save(pg)
+    pg.unroute_all()
+    got = pg.evaluate(now)
+    check("a save refused, a plugin's switch with it: as typed",
+          "No space left" in text and got == typed, (text, got))
+    text = save(pg)
+    got = pg.evaluate(CONFIG, "")
+    check("...saved again: that is what is stored",
+          (got["driver_temp"], got["layers_complete"], got["report_interval"])
+          == (90, 3, 45), text)
+    pg.close()
+
+
+def test_reset_running(b, url, errors):
+    """The Reset window while the reset runs."""
+    print("Reset, while it runs")
+    pg = page(b, url, errors)
+    tab(pg, "backup")
+    pg.evaluate(SLOW, [["reset_now"], 3000])
+    pg.click("#rs-open")
+    pg.wait_for_selector("#rs-modal.open")
+    pg.locator("#rs-what [data-c=custom]").check()
+    pg.wait_for_selector("#rs-yes:enabled", timeout=9000)
+    pg.click("#rs-yes")
+    pg.wait_for_timeout(300)
+    pg.evaluate("document.querySelector('#rs-what [data-c=stock]').click()")
+    pg.evaluate("document.getElementById('rs-no').click()")
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(200)
+    got = (pg.is_visible("#rs-modal"), pg.is_disabled("#rs-yes"),
+           pg.is_disabled("#rs-no"), pg.inner_text("#rs-yes"))
+    check("it says so; Cancel, a tick and Escape do nothing",
+          got == (True, True, True, "Resetting…"), got)
+    pg.wait_for_selector("#bk-done.open", timeout=9000)
+    check("...then Reset complete, the window gone",
+          not pg.is_visible("#rs-modal"))
+    pg.close()
+
+
+def test_lost_upload_answer(b, url, errors):
+    """Send to Pushraker team: one answer about the upload lost."""
+    print("Send to Pushraker team, one answer lost")
+    pg = page(b, url, errors)
+    seen = {"sent": 0, "asked": 0}
+
+    def diag(route):
+        act = json.loads(route.request.post_data or "{}").get("action")
+        seen["sent"] += act == "send"
+        if act == "file":
+            if seen["sent"]:
+                seen["asked"] += 1
+                if seen["asked"] in (2, 3):
+                    return route.abort()
+            f = {"name": "x.zip", "path": "/x", "size": 1e6, "until": 2e9,
+                 "can_send": True, "upload": {"running": True, "percent": 40}
+                 if seen["sent"] else None}
+            if seen["asked"] > 5:
+                f["code"] = "ABC-123"
+            return says(route, {"result": {"file": f}})
+        return says(route, {"result": {}})
+    pg.route("**/server/pushraker/diagnostics", diag)
+    tab(pg, "about")
+    pg.wait_for_selector("#ab-send:visible")
+    pg.click("#ab-send")
+    pg.wait_for_selector("#ds-send:enabled", timeout=9000)
+    pg.click("#ds-send")
+    for _ in range(20):
+        pg.wait_for_timeout(400)
+        if seen["asked"] > 3 or not pg.is_visible("#ds-modal"):
+            break
+    check("the box stays", seen["asked"] > 3 and pg.is_visible("#ds-modal"),
+          seen)
+    pg.wait_for_timeout(2500)
+    check("...and shows the identifier",
+          pg.is_visible("#ds-code") and pg.inner_text("#ds-code") == "ABC-123")
+    pg.close()
+
+
+def test_editor_slow(b, url, errors):
+    """The editor, when its preview or its other parts are slow."""
+    print("The editor on a slow connection")
+    pg = page(b, url, errors)
+    edit = "document.querySelector('[data-tpl=\"complete\"]').click()"
+    pg.evaluate(SLOW, [["/preview"], 4000])
+    pg.evaluate(edit)
+    pg.wait_for_selector("#pr-data.open:not(.pr-ed-loading)", timeout=20000)
+    for w in (1280, 360):
+        pg.set_viewport_size({"width": w, "height": 740})
+        spin = pg.locator("#pr-prev-in .mini-spin")
+        got = spin.count() and spin.bounding_box()
+        check(f"no preview yet: a wheel, not an empty box ({w} px)",
+              bool(got) and got["width"] > 20, got)
+        shot(pg, f"preview-{w}")
+    pg.wait_for_selector("#pr-prev .pr-pt", timeout=15000)
+    check("...then the preview", not pg.locator("#pr-prev-in .mini-spin")
+          .count() or "Print" in pg.inner_text("#pr-prev-in"))
+    pg.close()
+    pg = page(b, url, errors)
+    pg.evaluate(SLOW, [["/pushraker/codemirror"], 60000])
+    pg.evaluate(edit)
+    pg.wait_for_timeout(700)
+    check("loading: its placeholder", pg.locator(
+        "#pr-data.open.pr-ed-loading").count() == 1)
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(300)
+    got = pg.is_visible("#pr-data"), pg.evaluate(
+        "document.body.classList.contains('pr-locked')")
+    check("Escape closes it", got == (False, False), got)
+    pg.evaluate(edit)
+    pg.wait_for_selector("#pr-data.open:not(.pr-ed-loading)", timeout=20000)
+    got = pg.input_value("#pr-t-title")
+    check("opened again, no answer ever: usable within seconds",
+          bool(got) and pg.is_visible("#pr-data-cancel"), got)
+    pg.wait_for_timeout(8500)       # (the first opening's wait is over)
+    check("...and it stays open", pg.is_visible("#pr-data-cancel"))
+    pg.close()
+
+
+def test_custom_editor(b, url, errors):
+    """Load example by keyboard; a value put before a text that starts
+    with a tag; a deleted one's name."""
+    print("Custom notifications: by keyboard, and a name still taken")
+    pg = page(b, url, errors)
+    tab(pg, "custom")
+    pg.focus("#nt-example")
+    press(pg, "ArrowDown", 2)
+    pg.wait_for_timeout(500)
+    got = pg.is_visible("#pr-data"), pg.input_value("#nt-example")
+    check("Load example, the arrow keys: nothing opens, one is shown",
+          not got[0] and got[1], got)
+    press(pg, "Enter")
+    ready = "#pr-data.open:not(.pr-ed-loading)"
+    pg.wait_for_selector(ready, timeout=20000)
+    name = pg.input_value("#pr-cname")
+    check("...Enter: that one, in the editor", bool(name), name)
+    pg.fill("#pr-cname", "again")
+    pg.fill("#pr-data-text", "{% if job.file %}printing{% endif %}")
+    pg.focus("#pr-data-text")
+    pg.evaluate("document.getElementById('pr-data-text')"
+                ".setSelectionRange(0, 0)")
+    pg.evaluate("""() => document.querySelector(
+        '#pr-pick [data-expr]:not([data-ph])').click()""")
+    pg.wait_for_timeout(300)
+    got = pg.input_value("#pr-data-text")
+    check("a value put before a text that starts with a tag: in braces",
+          got.startswith("{{ ") and "}}{% if job.file %}" in got, got)
+    pg.fill("#pr-data-text", "Hello")
+    pg.click("#pr-data-ok")
+    pg.wait_for_selector("#pr-data.open", state="hidden", timeout=9000)
+    save(pg)
+    pg.locator("#nt-crows [data-cdel]:visible").last.click()
+    pg.click("#nt-add-custom")
+    pg.wait_for_selector(ready, timeout=20000)
+    pg.fill("#pr-cname", "again")
+    pg.wait_for_timeout(1500)
+    got = pg.inner_text("#pr-data-err")
+    check("a deleted one's name: said that it is free after saving",
+          "until you save" in got, got)
+    pg.close()
+
+
+def test_mouse_and_keys(b, url, errors):
+    """A plugin's Settings: text selected past the window's edge, and
+    Uninstall and Install another version by keyboard."""
+    print("A plugin's Settings, by mouse and by keyboard")
+    pg = page(b, url, errors)
+    tab(pg, "plugins")
+    pg.wait_for_timeout(700)
+
+    def settings():
+        pg.locator(".px-row", has_text="Obico").first.locator(
+            "button", has_text="Settings").click()
+        pg.wait_for_selector("#pr-danger.open")
+        pg.wait_for_timeout(300)
+    settings()
+    box = pg.locator("#pr-danger-title").bounding_box()
+    pg.mouse.move(box["x"] + 20, box["y"] + 8)
+    pg.mouse.down()
+    pg.mouse.move(8, box["y"] + 8, steps=6)
+    pg.mouse.up()
+    pg.wait_for_timeout(300)
+    check("pressed inside, let go outside: still open",
+          pg.is_visible("#pr-danger"))
+    if not pg.is_visible("#pr-danger"):
+        settings()
+    pg.focus(".px-gear-rm a")
+    was = pg.inner_text(".px-gear-rm")
+    press(pg, "Enter")
+    gone = pg.inner_text(".px-gear-rm")
+    press(pg, "Space")
+    check("Uninstall: Enter, and Space takes it back",
+          gone != was and pg.inner_text(".px-gear-rm") == was, (was, gone))
+    stops = []
+    for _ in range(14):
+        press(pg, "Tab")
+        stops.append(pg.evaluate("document.activeElement.className"))
+    check("Tab stops at Install another version",
+          any("pr-left" in x for x in stops), stops)
+    pg.mouse.click(8, 8)
+    pg.wait_for_timeout(300)
+    check("a click outside closes it, as before",
+          not pg.is_visible("#pr-danger"))
+    pg.close()
+
+
+def shot(pg, name):
+    out = os.environ.get("PICTURES")
+    if out:
+        pg.screenshot(path=os.path.join(out, name + ".png"))
+
+
+# ---- standalone, two printers --------------------------------------------
+def test_dnd_discard(pg, url):
+    """Do not disturb turned on from Beta's page, then Discard on Alpha's."""
+    print("Standalone: Do not disturb, and Discard on another printer's page")
+    fresh(pg, url)
+    go(pg, "beta")
+    tab(pg, "dnd")
+    pg.click("#dn-add")
+    pg.wait_for_timeout(300)
+    pg.fill(".dn-name", "Guests")
+    pg.click(".dn-rule .dn-sw")
+    pg.wait_for_timeout(900)
+    go(pg, "alpha")
+    tab(pg, "general")
+    pg.fill("#nt-name", "Alpha 2")
+    discard(pg)
+    tab(pg, "dnd")
+    got = pg.locator(".dn-rule").count()
+    stored = """() => fetch('/p/alpha/server/pushraker/do_not_disturb')
+        .then(r => r.json()).then(d => d.result.times)"""
+    check("still listed", got == 1 and "Guests" in pg.inner_text(
+        "#dn-rules"), got)
+    pg.click("#dn-add")
+    pg.wait_for_timeout(200)
+    pg.locator(".dn-name:visible").first.fill("Night")
+    save(pg)
+    got = pg.evaluate(stored)
+    check("...another added and saved: both stored",
+          "Guests" in str(got) and "Night" in str(got), got)
+
+
+def test_fill_in(pg, url):
+    """Fill in, its answer after another printer was opened."""
+    print("Standalone: Fill in, another printer opened meanwhile")
+
+    asked = []
+
+    def info(route):
+        asked.append(route.request.url)
+        ip = "10.0.0.11" if "/p/alpha/" in route.request.url else "10.0.0.22"
+        says(route, {"result": {"system_info": {"network": {"eth0": {
+            "ip_addresses": [{"family": "ipv4", "address": ip}]}}}}})
+    pg.route("**/machine/system_info*", info)
+    fresh(pg, url)
+    tab(pg, "general")
+    pg.evaluate(SLOW, [["/p/alpha/machine/system_info"], 2500])
+    pg.click("#rh-fill")
+    go(pg, "beta")       # (its General: the tab that is open stays)
+    pg.wait_for_timeout(2500)
+    check("Alpha's addresses don't open on Beta",
+          not pg.is_visible("#rh-fill-menu"))
+    if pg.is_visible("#rh-fill-menu"):
+        pg.click("#rh-fill")
+    asked.clear()
+    pg.click("#rh-fill")
+    for _ in range(10):
+        pg.wait_for_timeout(400)
+        if pg.is_visible("#rh-fill-menu"):
+            break
+    got = pg.inner_text("#rh-fill-menu")
+    check("...pressed there: Beta's own",
+          "10.0.0.22" in got and "10.0.0.11" not in got, (got, asked))
+    pg.unroute_all()
+
+
+def test_late_answer(pg, url):
+    """A printer's slow answer, come once another printer's page is open:
+    what is saved there is that printer's."""
+    print("Standalone: a slow answer for the printer just left")
+    fresh(pg, url)
+    tab(pg, "general")
+    pg.evaluate(SLOW, [["/p/alpha/machine/system_info"], 2000])
+    pg.click("#rh-fill")
+    go(pg, "beta")
+    pg.wait_for_timeout(2000)
+    was = pg.evaluate(CONFIG, "/p/alpha")["name"]
+    pg.fill("#nt-name", "Beta 2")
+    text = save(pg)
+    got = [pg.evaluate(CONFIG, "/p/" + x)["name"] for x in ("alpha", "beta")]
+    check("saved on Beta's page: stored in Beta, Alpha as it was",
+          got == [was, "Beta 2"], (got, text))
+
+
+def test_first_answer_lost(pg, url):
+    """Pushraker's own settings not read as the page opens."""
+    print("Standalone: Pushraker's settings unread at first")
+    lost = []
+
+    def once(route):
+        if not lost:
+            lost.append(1)
+            return route.abort()
+        route.continue_()
+    pg.route(lambda u: u.split("?")[0].endswith("/api/printers"), once)
+    fresh(pg, url)
+    tab(pg, "general")
+    check("nothing unsaved", lost and not pg.evaluate(UNSAVED))
+    pg.fill("#nt-name", "Alpha 3")
+    pg.click("#pr-save")
+    pg.wait_for_timeout(800)
+    ran = pg.is_visible("#pr-run")
+    if ran:
+        S.close_run(pg)
+    got = pg.evaluate(CONFIG, "/p/alpha")["name"]
+    check("a printer's setting can be saved", ran and got == "Alpha 3",
+          (got, pg.inner_text("#pr-status")))
+    fresh_port = "document.getElementById('hm-port').value"
+    pg.wait_for_function(fresh_port, timeout=9000)
+    check("...and they are read again", int(pg.evaluate(fresh_port)) > 0)
+    pg.unroute_all()
+
+
+def test_add_next(pg, url):
+    """Printers added one after another: what was chosen for one isn't
+    the next one's; and the job's answer lost once."""
+    print("Standalone: Add printer, one after another")
+    fresh(pg, url)
+    tab(pg, "printers")
+    pg.route("**/api/probe*", lambda r: says(r, {
+        "found": True, "model": "Voron 2.4", "harness": "",
+        "macros_present": True, "plugins": []}))
+    form = """() => [document.getElementById('hm-kind').value,
+        document.getElementById('hm-harness').value]"""
+
+    def add(ip, name, harness="", **more):
+        if harness:
+            pg.select_option("#hm-harness", harness)
+        pg.fill("#hm-addr", ip)
+        pg.fill("#hm-name", name)
+        for k, v in more.items():
+            pg.fill("#hm-" + k, v)
+        pg.click("#hm-add")
+        pg.wait_for_timeout(900)
+        return pg.evaluate(form), pg.inner_text("#hm-addout")
+    first = pg.evaluate("""() => [...document.getElementById('hm-harness')
+        .options].find(o => o.dataset.conn === 'moonraker'
+        && !['', 'moonraker'].includes(o.value)).value""")
+    got = add("10.0.0.7", "One", first)
+    check("a harness chosen for one: the next one's is detected",
+          got[0] == ["", ""], got)
+    got = add("10.0.0.5", "Lab", "bambu", serial="01P00A000000001",
+              code="12345678")
+    check("after a Bambu Lab printer: the form as new", got[0] == ["", ""],
+          got)
+    got = add("10.0.0.6", "Octo", "marlin", okey="k" * 32)
+    check("after OctoPrint: the form as new", got[0] == ["", ""], got)
+    got = add("10.0.0.8", "Two")
+    check("a Klipper printer then: no serial number asked for",
+          "serial" not in got[1].lower(), got)
+    sent, asked = [], []
+
+    def apply(route):
+        sent.append(json.loads(route.request.post_data))
+        says(route, {"job": "j1"})
+
+    def job(route):
+        asked.append(1)
+        if len(asked) == 2:
+            return route.abort()
+        done = len(asked) > 3
+        says(route, {"lines": ["working"], "done": done, "result": [
+            {"name": q["name"], "ok": False, "error": "test"}
+            for q in sent[0]["printers"]] if done else None})
+    pg.route("**/api/apply", apply)
+    pg.route("**/api/jobs/j1", job)
+    pg.click("#pr-save")
+    for _ in range(12):
+        pg.wait_for_timeout(800)
+        if sent and pg.is_enabled("#pr-run-close"):
+            break
+        for q in ("#hm-mq-no", "#pr-modal-no"):
+            if pg.is_visible(q):
+                pg.click(q)
+    got = {q["name"]: q["harness"] for q in sent[0]["printers"]} \
+        if sent else {}
+    check("sent with it: each its own harness", got == {
+        "One": first, "Lab": "bambu", "Octo": "marlin", "Two": ""}, got)
+    text = S.close_run(pg)
+    check("one answer about it lost: asked again until it was done",
+          len(asked) == 4 and "Failed to fetch" not in text,
+          (len(asked), text))
+    asked.clear()
+    got = pg.evaluate("""() => window.Onboard.add([{ kind: 'marlin',
+        name: 'R', address: '10.0.0.9' }], async () => false, () => {})
+        .then(r => r.length, e => String(e))""")
+    check("...Restore's list too", got == len(sent[0]["printers"]), got)
+    pg.unroute_all()
+
+
+def test_macros_of(pg, url):
+    """Print-end macros, with another printer opened meanwhile."""
+    print("Standalone: Print-end macros, and the other printer")
+    calls = []
+    base = {"file": True, "included": True, "current": True, "version": 6,
+            "printer_version": 6, "compare": "same"}
+
+    def macros(route):
+        pid = route.request.url.split("/api/printers/")[1].split("/")[0]
+        calls.append((route.request.method, pid))
+        says(route, base if pid == "beta" else dict(
+            base, current=False, printer_version=2, compare="older")
+            if old else base)
+    pg.route("**/api/printers/*/macros", macros)
+    old = True
+    fresh(pg, url)
+    tab(pg, "general")
+    pg.wait_for_timeout(500)
+    text = pg.inner_text("#mx-status")
+    go(pg, "beta")
+    got = pg.inner_text("#mx-status"), pg.is_visible("#mx-btn")
+    check("Alpha's are old: said on Alpha's page, not on Beta's",
+          text and got == ("", True), (text, got))
+    old = False
+    fresh(pg, url)
+    tab(pg, "general")
+    pg.evaluate(SLOW, [["/p/beta/server/pushraker/config", "GET"], 3000])
+    pg.evaluate(SLOW, [["/api/printers/alpha/macros", "DELETE"], 2500])
+    go(pg, "beta", 300)
+    pg.click("#mx-btn")
+    pg.wait_for_selector("#pr-danger-yes:enabled", timeout=9000)
+    pg.wait_for_timeout(1500)
+    here = pg.evaluate("window.PUSHRAKER_PRINTER")
+    calls.clear()
+    pg.click("#pr-danger-yes")
+    pg.wait_for_timeout(200)
+    check("Beta answers with Alpha's Remove open: Alpha's page stays",
+          here == "alpha", here)
+    go(pg, "beta", 4500)
+    got = pg.evaluate("window.PUSHRAKER_PRINTER"), pg.inner_text(
+        "#mx-status"), pg.is_enabled("#mx-btn")
+    check("...confirmed: Alpha's are removed",
+          [c for c in calls if c[0] == "DELETE"] == [("DELETE", "alpha")],
+          calls)
+    check("...and Beta, opened before it was done, says nothing of it",
+          got == ("beta", "", True), got)
+    pg.unroute_all()
+
+
+def test_menu_keys(pg, url):
+    """Add to all / Remove from all by keyboard."""
+    print("Standalone: a destination's printers, by keyboard")
+    fresh(pg, url)
+    Q.add_dest(pg, "ntfy", "Phone")
+    b = pg.locator("#dp-table .st-btn").first
+    b.focus()
+    press(pg, "Enter")
+    press(pg, "Tab")
+    got = pg.evaluate("document.activeElement.className")
+    check("Tab goes into the menu", "mn-i" in got, got)
+    for w in (1280, 360):
+        pg.set_viewport_size({"width": w, "height": 740})
+        pg.wait_for_timeout(200)
+        shot(pg, f"menu-{w}")
+        got = pg.evaluate("""() => { const r = document.querySelector(
+            '.st-menu').getBoundingClientRect();
+            return [r.left >= 0, r.right <= innerWidth]; }""")
+        check(f"...which fits ({w} px)", got == [True, True], got)
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    press(pg, "Escape")
+    got = pg.locator(".st-menu").count(), pg.evaluate(
+        "document.activeElement.className")
+    check("Escape closes it, back on its button",
+          got == (0, "st-btn"), got)
+    press(pg, "Enter")
+    press(pg, "Tab")
+    press(pg, "Enter")
+    got = pg.locator("#dp-table .st-btn").first.inner_text()
+    check("Enter on Add to all adds them", got.startswith("All"), got)
+    discard(pg)
+
+
+ONE = (test_typed_stays, test_reset_running, test_lost_upload_answer,
+       test_editor_slow, test_custom_editor, test_mouse_and_keys)
+TWO = (test_first_answer_lost, test_dnd_discard, test_late_answer,
+       test_fill_in, test_add_next, test_macros_of, test_menu_keys)
+
+
+if __name__ == "__main__":
+    S.ONE, S.TWO = ONE, TWO
+    S.main()
+    print(f"\n{P._passes} passed, {P._failures} failed")
+    sys.exit(1 if P._failures else 0)
