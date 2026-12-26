@@ -1345,6 +1345,116 @@ def test_pause_and_ams(bp, bambu):
           slots())
 
 
+def raw_client(bambu, serial=SERIAL, family=None):
+    """A client that is handed messages; what it reports as a fault is in
+    .told."""
+    client = sys.modules[bambu.__name__ + ".client"]
+    c = client.BambuClient("bambu://127.0.0.1", username=serial,
+                           password=CODE)
+    c.family = c.family if family is None else family
+    c.connected.set()
+    c._prefetch = lambda name: None
+    c.told = []
+    c._call = lambda fn, *a: c.told.append(a[0].get("display"))
+    c.notify["notify_exception_notification"] = lambda *a: None
+    return c
+
+
+def test_answers(bp, bambu):
+    """The printer answers every command on the topic of its status."""
+    print("answers to commands aren't the printer's status")
+
+    def say(c, **kw):
+        c._report({"print": dict(kw, command="push_status")})
+
+    def state(c):
+        st = c._status()
+        return json.dumps([st, c.raw, c.version, c.family, [
+            (j.filename, j.ids, j.status, j.plate) for j in c.jobs]],
+            sort_keys=True, default=str)
+    c = raw_client(bambu)
+    with open(os.path.join(FIX, "bambu-a1mini-cube.jsonl")) as f:
+        full = json.loads(f.readline())["msg"]["print"]
+    c._report({"print": full})
+    c._report({"info": {"command": "get_version", "module": [
+        {"name": "ota", "sw_ver": "1.2", "project_name": "N1"}]}})
+    say(c, gcode_state="PREPARE", gcode_file="A.gcode.3mf",
+        subtask_name="A", task_id="11", print_type="local", cfg="20000")
+    say(c, gcode_state="RUNNING", mc_percent=40, layer_num=9)
+    real = time.time, time.monotonic
+    stop = real[0](), real[1]()
+    mine = {"gcode_state": "FAILED", "print_error": 0x0300800C, "cfg": "0",
+            "subtask_name": "B", "task_id": "99", "subtask_id": "98",
+            "gcode_file": "B.gcode.3mf", "home_flag": 0, "stg_cur": 16,
+            "nozzle_temper": 1, "mc_percent": 1, "layer_num": 1,
+            "plate_idx": 7, "hms": [{"attr": 0x07002000, "code": 0x20001}],
+            "ams": {"ams": [], "tray_now": "3", "ams_exist_bits": "0"},
+            "lights_report": [{"node": "chamber_light", "mode": "on"}],
+            "device": {"ctc": {"info": {"temp": 99}}}, "msg": 0,
+            "ams_mapping": [3], "sw_ver": "9", "reason": "x"}
+    changed = []
+    try:
+        time.time, time.monotonic = lambda: stop[0], lambda: stop[1]
+        was = state(c)
+        kinds = [("print", x) for x in (
+            "project_file", "gcode_file", "gcode_line", "pause", "resume",
+            "stop", "clean_print_error", "print_option", "print_speed",
+            "skip_objects", "calibration", "unload_filament",
+            "ams_change_filament", "ams_control", "ams_user_setting",
+            "ams_filament_setting", "ams_filament_drying", "ams_get_rfid",
+            "extrusion_cali", "extrusion_cali_get", "extrusion_cali_set",
+            "extrusion_cali_sel", "flowrate_cali", "set_airduct",
+            "set_nozzle_temp", "set_bed_temp", "buzzer_ctrl",
+            "something_new")]
+        kinds += [("info", x) for x in ("get_version", "something_new")]
+        kinds += [("system", x) for x in (
+            "get_access_code", "set_accessories", "get_accessories", "sntp",
+            "uiop", "ledctrl", "something_new")]
+        kinds += [("xcam", "xcam_control_set"), ("mc_print", "push_info"),
+                  ("upgrade", "start"), ("upgrade", "get_history"),
+                  ("upgrade", "consistency_confirm"), ("pushing", "pushall"),
+                  ("camera", "ipcam_record_set"),
+                  ("camera", "ipcam_timelapse"), ("update", "name"),
+                  ("event", "client.connected"), ("liveview", "init"),
+                  ("upload", "start")]
+        for kind, command in kinds:
+            for result in ("success", "fail"):
+                c._report({kind: dict(mine, command=command,
+                                      result=result)})
+                if state(c) != was or c.told:
+                    changed.append((kind, command, result, c.told))
+                    was, c.told = state(c), []
+    finally:
+        time.time, time.monotonic = real
+    check("none of them changes anything, whatever is in it", not changed,
+          changed)
+    # The print that a command starts: its ids and plate, from its answer
+    # where the status doesn't say (an A1, until its next full status)
+    c = raw_client(bambu)
+    say(c, gcode_state="FINISH", gcode_file="", subtask_name="Old",
+        task_id="11", subtask_id="12", print_type="cloud")
+    start = {"command": "project_file", "subtask_name": "New",
+             "task_id": "21", "subtask_id": "22", "use_ams": True,
+             "ams_mapping": [2], "param": "Metadata/plate_2.gcode"}
+
+    def begin(result="success"):
+        c._report({"print": dict(start, result=result)})
+        said = c.raw["task_id"]
+        say(c, gcode_state="PREPARE", gcode_file="New.gcode.3mf")
+        return said, c.jobs[-1]
+    said, job = begin()
+    check("the job that a command starts: its ids, plate and slots",
+          said == "11" and (job.ids.get("task_id"), job.ids.get(
+              "subtask_id"), job.plate, job.slots) == ("21", "22", 2,
+                                                       [(0, 2)]),
+          (said, job.ids, job.plate, job.slots))
+    say(c, gcode_state="FINISH", task_id="31", subtask_id="32")
+    _said, job = begin("fail")
+    check("...nothing of a refused one", (job.ids.get("task_id"), job.plate,
+                                          job.slots) == ("31", 0, None),
+          (job.ids, job.plate, job.slots))
+
+
 async def test_job_file_race(bp, bambu, tmp):
     """The job's file read while the same file is started again: the
     read of the job before is cancelled, and whoever waited for it gets
@@ -1974,6 +2084,7 @@ def main():
     asyncio.run(test_rtsp_live())
     with tempfile.TemporaryDirectory() as race_tmp:
         asyncio.run(as_async(test_pause_and_ams, bp, bambu))
+        asyncio.run(as_async(test_answers, bp, bambu))
         asyncio.run(test_jobs(bp, bambu, race_tmp))
         asyncio.run(test_job_file_race(bp, bambu, race_tmp))
         asyncio.run(test_job_file_memory(bp, bambu, race_tmp))

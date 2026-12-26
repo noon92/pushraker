@@ -6716,6 +6716,45 @@
     }
    },
    "version": "1.0.22"
+  },
+  {
+   "commit": "4d00ecaa10bcb34cc88a848203c7f1fefc6dd224",
+   "connector": "bambu",
+   "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
+   "files": {
+    "__init__.py": "2eec01f3b1bcb94fa09245bab3ce04da82e4c8d0c9473e4d9d5895a4b81163e3",
+    "harness.json": "60fc93565db9210850081589880538ec4cfb8571c769e8abc747047299a803b7",
+    "locales/tlh.po": "14245d38c70ad58f8c880399024d5b056f5b9b8a587e5b970164a11648b1bcac"
+   },
+   "hardware": [
+    "rtsp_camera"
+   ],
+   "id": "bambu_h2",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Bambu Lab",
+   "match": {
+    "objects_any": [
+     "bambu_model h2d",
+     "bambu_model h2d_pro",
+     "bambu_model h2s",
+     "bambu_model h2c"
+    ]
+   },
+   "models": [],
+   "name": "Bambu Lab H2D / H2S",
+   "rows": [
+    "calibration",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 6284,
+   "translations": {
+    "tlh": {
+     "bambu_h2.manifest.description": "Bambu Lab H2D, H2D Pro, H2S, H2C je, AMS ghajchugh pagh ghajbe'chugh: Dotlh, HMS Qaghmey, H2D cha' 'ochmey (nIH 'och, poS 'och), pa' Hat, mIllogh qonwI' (FFmpeg chelwI' lo'lu'), Qu' mIllogh mach je."
+    }
+   },
+   "version": "1.0.8"
   }
  ]
 }
