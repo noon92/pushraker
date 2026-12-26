@@ -1193,7 +1193,13 @@ def main():
         if want and t.__name__ not in want:
             continue
         with tempfile.TemporaryDirectory() as tmp:
-            asyncio.run(t(tmp))
+            # (another program's files in /tmp aren't counted)
+            tempfile.tempdir = os.path.join(tmp, "tmp")
+            os.mkdir(tempfile.tempdir)
+            try:
+                asyncio.run(t(tmp))
+            finally:
+                tempfile.tempdir = None
 
 
 if __name__ == "__main__":
