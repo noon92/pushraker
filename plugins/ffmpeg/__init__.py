@@ -336,7 +336,8 @@ def _stream(args: List[str], stop: Any, timeout: float,
                         del notes[:-40]
         except (OSError, ValueError):
             pass
-    threading.Thread(target=listen, daemon=True).start()
+    heard = threading.Thread(target=listen, daemon=True)
+    heard.start()
     # Watched from beside the read below, which waits on the camera:
     # nothing for `timeout` seconds, or nobody watching any more, ends
     # FFmpeg (and with it the read)
@@ -372,6 +373,9 @@ def _stream(args: List[str], stop: Any, timeout: float,
             raise RuntimeError(_wrong_build())
         if code == -_SIGKILL:
             raise RuntimeError(_stopped())
+        # (FFmpeg has ended: its last words may still be on their way
+        # to `said`, and they are the reason)
+        heard.join(2.)
         raise RuntimeError(_why(b"".join(said), secret, args))
     finally:
         if proc.poll() is None:
