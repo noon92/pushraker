@@ -1203,9 +1203,9 @@
    "docs": "plugins.md#home-assistant",
    "experimental": true,
    "files": {
-    "__init__.py": "657fc911db314cf512c7df0e26a4aa841e58a2b014015e07b5d6088085ef4ec4",
+    "__init__.py": "bb8dc8c71fa302dd58eb0b776f3a5579d5d71e6d6185d44cefb65bf1d778b602",
     "locales/tlh.po": "2e071551e7c3bccf716a7d7ba19c4e46688e9b2eb4884fb880d9212c575d881a",
-    "plugin.json": "95583dc0901eb66c8fe4929fffa9ebe7ad360bfb0396a6b8d35b72f2679d0599"
+    "plugin.json": "f2efcc674f6b16e8243ea3f1c05282d683731271aec56ca6f9533dee0e9ff65b"
    },
    "global": true,
    "id": "home_assistant",
@@ -1243,7 +1243,7 @@
    ],
    "requires_pushraker": "0.5.0b2",
    "rows": [],
-   "size": 28495,
+   "size": 29004,
    "translations": {
     "tlh": {
      "home_assistant.manifest.description": "Home Assistant-Daq chenmoHwI'meylIj, MQTT broker lo'lu'taHvIS: Qu' Dotlh, qImnISlu'bogh Doch, Hoch ghuHmoHghach je.",
@@ -1257,7 +1257,7 @@
    },
    "type": "software",
    "url": "https://www.home-assistant.io",
-   "version": "1.0.0"
+   "version": "1.0.1"
   },
   {
    "description": "Obico watches prints with AI: a notification for a possible print failure, and one when Obico isn't watching. Self-hosted Obico servers only.",
