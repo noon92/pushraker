@@ -4195,6 +4195,12 @@ async def test_nothing_stops():
                        for p in (a, b)):
                     break
                 await asyncio.sleep(.1)
+            # (at Klipper's ready the settings are read once more: until
+            # that is over, a page may get them before they are checked,
+            # with no destination marked)
+            await wait_for(lambda: all(
+                host.printers[p].component._ready_applied
+                for p in (a, b)), 20)
             for p in (a, b):
                 await call(p, "config")
             check("restarted: Alpha's all go, Pushraker's too",
