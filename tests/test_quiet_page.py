@@ -329,7 +329,7 @@ def test_history(url, p):
                   "held": "off", "tries": 0, "at": now, "log": []},
                  {"name": "Phone", "type": "ntfy", "ok": True, "tries": 1,
                   "at": now, "log": []}]}]
-        pg.route("**/server/pushraker/history?*", lambda r: r.fulfill(json={
+        pg.route("**/server/pushraker/history*", lambda r: r.fulfill(json={
             "result": {"entries": entries, "page": 0, "pages": 1,
                        "count": 2, "size": 10, "keep": 27, "mb": 5,
                        "counts": {"own": 2}, "totals": {"count": 2,

@@ -170,7 +170,7 @@ def test_lost_upload_answer(b, url, errors):
                 f["code"] = "ABC-123"
             return says(route, {"result": {"file": f}})
         return says(route, {"result": {}})
-    pg.route("**/server/pushraker/diagnostics", diag)
+    pg.route("**/server/pushraker/diagnostics*", diag)
     tab(pg, "about")
     pg.wait_for_selector("#ab-send:visible")
     pg.click("#ab-send")
