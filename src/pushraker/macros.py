@@ -638,6 +638,53 @@ async def wrap_sync(client: Any, config: Optional[Dict[str, Any]],
     return want
 
 
+async def includes_plain(client: Any) -> bool:
+    """A printer that can't save its configuration with a pattern in an
+    include (_plain): Pushraker's two includes in printer.cfg by their
+    files' plain names, whatever else is so (the macros removed, Keep
+    macros up to date off, wrappers their owner changed). An include whose
+    file isn't there loaded nothing, and goes: by its plain name Klipper
+    wouldn't start. Klipper reads the same files before and after, so it
+    needn't restart, and nothing comes back that its owner removed. True:
+    printer.cfg was written."""
+    if not _plain(client):
+        return False
+    cfg = await _printer_cfg(client)
+    lines = (cfg or "").splitlines(keepends=True)
+    macro = [i for i, line in enumerate(lines)
+             if line.strip().startswith(_wrong(client))]
+    wrap = [i for i, line in enumerate(lines)
+            if line.strip() == WRAP_INCLUDE]
+    if not macro and not wrap:
+        return False
+    for at, name, plain in ((macro, MACRO_FILE, INCLUDE_PLAIN),
+                            (wrap, WRAP_FILE, WRAP_INCLUDE_PLAIN)):
+        there = bool(at) and await _file_there(client, name) is not None
+        for i in at:
+            lines[i] = plain + "\n" if there else ""
+            if not there and i and lines[i - 1].startswith(
+                    "# pushraker's macros (added from"):
+                lines[i - 1] = ""       # (install's line above it)
+        if at and not there and name == WRAP_FILE:
+            # (its note: "keep this line the last one")
+            lines = ["" if line.strip() in WRAP_NOTE.splitlines() else line
+                     for line in lines]
+    await _write_cfg(client, "".join(lines), cfg)
+    return True
+
+
+async def at_rest(client: Any) -> bool:
+    """Klipper says that nothing prints and that it does nothing else.
+    What it doesn't say counts as busy."""
+    st = await client.call("printer.objects.query", {
+        "objects": {"print_stats": ["state"], "idle_timeout": ["state"]}})
+    status = (st or {}).get("status") or {}
+    return (status.get("print_stats") or {}).get("state") in (
+        "standby", "complete", "cancelled", "error") \
+        and (status.get("idle_timeout") or {}).get("state") in (
+            "Idle", "Ready")
+
+
 RX_MISSING = re.compile(r"Include file '(?:[^']*/)?(%s|%s)' does not exist" % (
     re.escape(MACRO_FILE), re.escape(WRAP_FILE)))
 
