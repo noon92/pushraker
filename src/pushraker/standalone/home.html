@@ -112,7 +112,7 @@
 </head>
 <body>
 <div class="container">
-<h1><span>Pushraker</span><small><a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#standalone-off-the-printer" target="_blank" rel="noopener">[[t:home.head.help]]</a><span id="ver"></span></small></h1>
+<h1><span>Pushraker</span><small><a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener">[[t:home.head.help]]</a><span id="ver"></span></small></h1>
 <div class="card">
 <div class="nt">
 <div class="tb-shell">
@@ -126,12 +126,12 @@
     <div class="tb-panel" data-panel="printers">
         <div class="hm-sec">
             <div class="nt-section">[[t:home.printers.title]]</div>
-            <a class="tb-guide" id="hm-ad-guide" href="https://github.com/noon92/pushraker/blob/main/docs/install-standalone.md#adding-your-printers" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>[[t:home.printers.guide.title]]</b><small>[[t:home.printers.guide.text]]</small></span><span class="tb-go">[[t:home.printers.guide.go]]</span></a>
+            <a class="tb-guide" id="hm-ad-guide" href="https://github.com/noon92/pushraker/blob/main/docs/manage-printers.md#adding-a-printer" target="_blank" rel="noopener" style="display:none"><span class="tb-gi">📖</span><span><b>[[t:home.printers.guide.title]]</b><small>[[t:home.printers.guide.text]]</small></span><span class="tb-go">[[t:home.printers.guide.go]]</span></a>
             <div id="hm-list"><div class="pr-loading">[[t:home.printers.loading]]</div></div>
         </div>
 
         <div class="hm-sec" id="hm-new">
-            <div class="nt-section">[[t:home.add.title]]<a class="nt-guide" id="hm-ad-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/install-standalone.md#adding-your-printers" target="_blank" rel="noopener">[[t:home.add.guide]]</a></div>
+            <div class="nt-section">[[t:home.add.title]]<a class="nt-guide" id="hm-ad-guide-small" href="https://github.com/noon92/pushraker/blob/main/docs/manage-printers.md#adding-a-printer" target="_blank" rel="noopener">[[t:home.add.guide]]</a></div>
             <div class="hm-row">
                 <select class="nt-input hm-narrow" id="hm-pick" aria-label="[[t:home.add.pick]]"><option value="manual">[[t:home.add.pick.manual]]</option></select>
                 <input class="nt-input hm-narrow" id="hm-range" aria-label="[[t:home.add.range]]" placeholder="192.168.1.0/24" hidden>
@@ -203,7 +203,7 @@
              restored on the first one's page (Backup & Reset is a printer
              page's once there is one) -->
         <div class="hm-sec" id="hm-rs" hidden>
-            <div class="nt-section">[[t:home.restore.title]]<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#restoring-a-backup" target="_blank" rel="noopener">[[t:home.restore.guide]]</a></div>
+            <div class="nt-section">[[t:home.restore.title]]<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/backup.md#restoring-a-backup" target="_blank" rel="noopener">[[t:home.restore.guide]]</a></div>
             <button type="button" class="btn btn-secondary" id="hm-rs-go">[[t:home.restore.go]]</button>
             <input type="file" id="hm-rs-file" accept=".json,application/json" style="display:none">
             <span class="bk-status" id="hm-rs-status"></span>
@@ -213,7 +213,7 @@
     <div class="tb-panel" data-panel="hm-info" style="display:none">
         <div class="nt-section">[[t:home.about.title]]</div>
         <p class="ab-p"><b>Pushraker</b> <span id="hm-info-ver"></span> · <a href="https://github.com/noon92/pushraker" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/noon92/pushraker/blob/main/docs/guide.md" target="_blank" rel="noopener">[[t:home.about.guide]]</a> · <a href="https://ko-fi.com/noon_" target="_blank" rel="noopener">[[t:home.about.kofi]]</a></p>
-        <div class="nt-section" style="margin-top:24px">[[t:home.updates.title]]<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#updates" target="_blank" rel="noopener">[[t:home.updates.guide]]</a></div>
+        <div class="nt-section" style="margin-top:24px">[[t:home.updates.title]]<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/updates.md" target="_blank" rel="noopener">[[t:home.updates.guide]]</a></div>
         <div class="bk-row up-row"><button type="button" class="btn btn-secondary" id="hm-up-check" hidden>[[t:home.updates.check]]</button><button type="button" class="btn btn-secondary" id="hm-up-go" hidden></button><span class="bk-status" id="hm-up-status"></span><progress id="hm-up-bar" max="100" value="0" hidden></progress></div>
         <p class="ab-p" id="hm-up-text" hidden></p>
         <pre class="up-cmd" id="hm-up-cmd" hidden></pre>
@@ -383,7 +383,7 @@ function around(id, text) {
 around('ts-s3', T('home.ts.step.test'));
 around('ts-s4', T('home.ts.step.links'));
 const HARNESS_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/porting-guide.md';
-const REMOVE_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/guide.md#removing-a-printer';
+const REMOVE_GUIDE = 'https://github.com/noon92/pushraker/blob/main/docs/manage-printers.md#removing-by-hand';
 // Removing a printer, in its own dialog: does it answer, then each thing
 // pushraker added there taken off (each at most step_timeout s). Stops at
 // the first that fails; the user then cancels, tries again or removes
@@ -927,12 +927,7 @@ if (el('hm-rs-go')) {
             for (let n = 2; names.has(name.toLowerCase()); n++) name = `${p.name.slice(0, 56)} ${n}`;
             names.add(name.toLowerCase());
             at.push(c.i);
-            todo.push(p.connector === 'bambu'
-                ? {kind: 'bambu', name, model: p.model || '', address: p.address, serial: p.serial, access_code: c.code, harness: p.harness || ''}
-                : p.connector === 'elegoo' ? {kind: 'elegoo', way: p.way || '', name, model: p.model || '', address: p.address, serial: p.serial || '', access_code: c.code || '', harness: p.harness || ''}
-                : p.connector === 'marlin' ? {kind: 'marlin', way: p.way || '', name, model: p.model || '', address: p.address, api_key: c.code, harness: p.harness || ''}
-                : p.connector === 'prusa' ? {kind: 'prusa', name, model: p.model || '', address: p.address, prusa_password: c.code, harness: p.harness || ''}
-                : Object.assign(p.connector === 'anycubic' ? {kind: 'anycubic'} : {}, {name, model: p.model || '', address: p.address, harness: p.harness || ''}));
+            todo.push(Restore.body(p, name, c));
         }
         if (!todo.length) { say(T('home.restore.none')); return; }
         const run = el('run'), con = el('con');

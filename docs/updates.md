@@ -1,0 +1,122 @@
+[Pushraker](../README.md) › [Guide](guide.md) › Updates
+
+# Updates
+
+This page explains how to update Pushraker, and what to do when a new
+version doesn't work.
+
+- [How to update](#how-to-update), by the way Pushraker was installed
+- [How Pushraker tells you about a new version](#new-versions)
+- [When an update fails](#when-an-update-fails)
+  - [The power went out during an update](#power-out) (standalone with pip)
+- [Go back to an older version](#going-back-to-an-older-version)
+
+Plugins and harnesses are updated separately; see
+[Updating plugins and harnesses](plugins.md#updating-plugins-and-harnesses).
+
+## How to update
+
+Open **Pushraker › About**. **Updates** shows whether a newer version of
+Pushraker is available. How you update depends on how Pushraker was
+installed:
+
+| Installed with | How to update |
+|---|---|
+| A plugin of Zmod, Kiln OS or the FLSUN T1 | Update Pushraker under **Software Updates** in Mainsail or Fluidd. |
+| Bespok3d | Update Pushraker in the Bespok3d app. |
+| Docker | Run `docker rm -f pushraker`, then the two [install commands](install-standalone.md#with-docker), with the same options as the first time. The commands shown under **Pushraker › About** are the ones for Linux, without any options you added. |
+| pip, or the one-command installer | Press **Update to** followed by the version number. Updating isn't possible while the printer is printing. |
+| The Snapmaker U1's extended firmware | Pushraker is updated with the firmware. Pushraker doesn't check for updates. |
+
+Updating restarts Pushraker. When Pushraker is installed on a printer,
+the printer's web interface reconnects after about a minute. Your
+settings are kept.
+
+Standalone with pip, you can also update in a terminal: run
+`~/pushraker-env/bin/pip install --upgrade "pushraker[standalone]"`, then
+restart Pushraker (as a service: `sudo systemctl restart pushraker`).
+
+<a id="new-versions"></a>
+
+## How Pushraker tells you about a new version
+
+- With **Check for updates automatically** ticked (it is ticked unless
+  you clear it), Pushraker checks once a day. You can also press **Check
+  for updates**. Pushraker doesn't check for its own updates where the
+  printer's firmware or **Software Updates** updates it; the table above
+  shows which those are.
+- If you have a beta version, Pushraker also tells you about newer betas.
+  If you have a finished version, it tells you only about finished ones.
+- When a newer version is found, a banner appears at the top of the
+  settings page and the
+  [Pushraker updates](notifications.md#pushraker) notification is sent.
+- Closing the banner skips that version. The banner returns for the next
+  version, or when you press **Check for updates**.
+
+## When an update fails
+
+If the new version doesn't work after you press **Update to**, Pushraker
+goes back to the version you had and sends a **Pushraker errors**
+notification that says why. On a printer, leave the printer switched on
+for 3 minutes after an update: if it is switched off at the wall earlier,
+Pushraker also goes back to the version you had. You can then update
+again.
+
+<a id="power-out"></a>
+
+### The power went out during an update
+
+This is for standalone with pip, when Pushraker no longer starts. Copy this
+whole command and run it. It puts back the version you had, which Pushraker
+keeps in the folder `pushraker.before` until the new version works. Then
+start Pushraker again.
+
+```sh
+cd ~/pushraker-env/lib/python3*/site-packages && \
+ls pushraker.before/pushraker/__main__.py && \
+find . -maxdepth 1 \( -name pushraker -o -name 'pushraker-*.dist-info' \) \
+    -exec rm -rf {} + && \
+mv pushraker.before/pushraker* . && \
+rm -rf pushraker.before
+```
+
+If the command answers "No such file or directory", there is no version
+to put back. Run `python3 -m venv --clear ~/pushraker-env`, then the
+install command in [With pip](install-standalone.md#with-pip). Your settings
+are kept.
+
+<a id="going-back-to-an-older-version"></a>
+
+## Go back to an older version
+
+An older version of Pushraker can't read everything in a newer version's
+settings files. Pushraker therefore keeps a copy of each file as it was, the
+first time a newer version saves an older version's settings. The copies are
+in the same folders as the files:
+
+- `pushraker.conf.before-upgrade`, beside `pushraker.conf`
+- `pushraker.secrets.before-upgrade`, beside `pushraker.secrets`. It holds
+  your tokens and passwords. A printer without any of its own has no such
+  copy.
+
+To go back to the older version:
+
+1. Install the older version. With the one-command installer on a printer,
+   add `--version` and its number after the command. The installer restarts
+   Moonraker itself.
+2. Stop Pushraker if it runs standalone.
+3. Delete `pushraker.conf`, and `pushraker.secrets` if it has a copy.
+4. Rename the copies to `pushraker.conf` and `pushraker.secrets`.
+5. Restart Moonraker, or start Pushraker again.
+
+Changes you made after the upgrade aren't in the copies.
+
+Standalone, each printer has its own copies. The destinations, which all
+printers share, have two more in Pushraker's data folder:
+`destinations.conf.before-upgrade` and
+`destinations.secrets.before-upgrade`. Do steps 3 and 4 for every file that
+has a copy.
+
+When an update that you install on a printer doesn't work, Pushraker goes
+back to the version before by itself, and puts the copies that the update
+made back too.
