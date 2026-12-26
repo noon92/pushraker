@@ -1593,6 +1593,22 @@ async def test_cc2_held(w):
 
 
 @world(fe.Centauri2)
+async def test_cc2_name_taken(w):
+    """Centauri Carbon 2: "already registered" under a name never asked
+    under before is another program's place: a new name, not theirs"""
+    f, cl = w.fake, w.p.client
+    await f.begin()
+    await wait_for(cl.connected.is_set, 20)
+    cl._cid = "1_PC_0001"
+    f.held.add("1_PC_0001")
+    await f.drop()
+    await wait_for(lambda: not cl.connected.is_set(), 10)
+    check("another program's name is left to it",
+          await wait_for(cl.connected.is_set, 30)
+          and cl._cid != "1_PC_0001", (cl.last_error, cl._cid))
+
+
+@world(fe.Centauri2)
 async def test_light2(w):
     """Centauri Carbon 2: its light for pictures"""
     async def state(on):
