@@ -157,3 +157,10 @@ msgstr "mIllogh mughlaHbe' ffmpeg ({why})"
 msgctxt "creality.camera.decode"
 msgid "ffmpeg couldn't decode the frame"
 msgstr "mIllogh mughlaHbe' ffmpeg"
+
+#. Power loss recovery: how to go on with the print.
+# Machine translated.
+#, fuzzy
+msgctxt "creality.resume"
+msgid "The printer's screen offers to resume it."
+msgstr "jan HaSta: ghItlh yItaHmoH."

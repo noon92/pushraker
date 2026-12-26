@@ -70,8 +70,12 @@ errors, camera pictures, the model preview and the time left all work.
 [Features by printer](../printers.md) has the full list.
 
 These aren't available on the Hi: filament loaded and unloaded, error
-codes, manual calibrations, power loss recovery, drivers running hot
-and chamber temperature.
+codes, manual calibrations, drivers running hot and chamber
+temperature.
+
+**Power loss recovery** is experimental on the Hi: it hasn't been seen on a
+real power cut yet. It needs the Hi's own power loss recovery, which is
+turned on or off on the printer's screen.
 
 ## Good to know
 

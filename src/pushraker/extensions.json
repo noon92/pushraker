@@ -369,9 +369,9 @@
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
-    "__init__.py": "333039458043666ef870947edc831947f3afe243c5a29b002d329bca49b826a8",
-    "harness.json": "8dee7013598f0198284619e62e7feb5be5af2313c1e15e18716299d2919ea506",
-    "locales/tlh.po": "c9fab2b4a7d43bb0cb8d33289e84fe017c8373662d4e65679375d30f6697231a"
+    "__init__.py": "4fd07d3a8f2819d7240fc986837a3bb6e8216332ad45706c8e3085070fff47f6",
+    "harness.json": "ff347a9068c89c13a17518effd901782832a168eb1afa86ea104a84966cd28a0",
+    "locales/tlh.po": "18e32ae956a93de7ac45460bff3576d8d5335ee345af4fb0b8e093b43f85d029"
    },
    "id": "creality",
    "kind": "harness",
@@ -387,7 +387,7 @@
    ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 51866,
+   "size": 54289,
    "standalone_requires": [
     {
      "import": "aiortc",
@@ -399,7 +399,7 @@
      "creality.manifest.description": "Creality Hi: CFS, RFID gho laDwI', mIllogh qonwI' je."
     }
    },
-   "version": "1.0.27"
+   "version": "1.0.28"
   },
   {
    "connector": "elegoo",

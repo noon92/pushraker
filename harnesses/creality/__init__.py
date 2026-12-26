@@ -82,6 +82,10 @@ LIVE_STREAM = ":8000/"
 TIMELAPSE = "/mnt/UDISK/timelapse/main_output.h264"
 # delay_image.switch: Creality's timelapse on (1) or off (0); read by its
 # Klipper (virtual_sdcard.get_delay_photography_info) for every capture
+# Power loss recovery (Creality.interrupted_print)
+PLR_RECORD = ("/mnt/UDISK/creality/userdata/config/print_file_name.json",
+              "/usr/data/creality/userdata/config/print_file_name.json")
+PLR_WAIT = 90.
 PRINT_REFER = "/mnt/UDISK/creality/userdata/config/user_print_refer.json"
 # Creality's master-server turns the frames into the timelapse video when a
 # print ends (`ffmpeg -framerate 15 -i main_output.h264 -vcodec copy ...
@@ -309,6 +313,48 @@ class Creality(Printer):
         as a comment."""
         return {o: {"prepare": v["prepare"]} for o, v in status.items()
                 if o == "gcode_macro START_PRINT" and "prepare" in (v or {})}
+
+    # Its own power loss recovery (klippy/extras of Creality's Hi_Klipper):
+    # during a print, while the setting on its screen is on, Klipper writes
+    # PLR_RECORD (virtual_sdcard.py, gcode_move.recordPrintFileName: the file
+    # and the print time, no height). Once it is on again, the printer's
+    # program asks Klipper whether there is a print to go on with
+    # (pause_resume/check_continue_print_state): then print_stats.power_loss
+    # is 1, until the user has answered on the screen
+    RESUME = Words(lambda: {"creality": T(
+        "creality.resume", "The printer's screen offers to resume it.")})
+    plr_wait = PLR_WAIT
+
+    async def _power_loss(self, query: Any) -> Any:
+        res = await query({"print_stats": ["power_loss"]})
+        return (res.get("print_stats") or {}).get("power_loss")
+
+    async def recovery_kind(self, query: Any) -> str:
+        return "" if await self._power_loss(query) is None else "creality"
+
+    async def interrupted_print(self, query: Any
+                                ) -> Optional[Dict[str, Any]]:
+        until = time.monotonic() + self.plr_wait
+        while not await self._power_loss(query):
+            if time.monotonic() >= until:
+                return None
+            await asyncio.sleep(1.)
+
+        def read() -> Dict[str, Any]:
+            for path in PLR_RECORD:
+                try:
+                    with open(path, encoding="utf-8") as f:
+                        got = json.load(f)
+                    return got if isinstance(got, dict) else {}
+                except (OSError, ValueError):
+                    pass
+            return {}           # (not on the printer)
+        rec = await asyncio.get_running_loop().run_in_executor(None, read)
+        took = rec.get("last_print_duration")
+        return {"file": os.path.basename(str(rec.get("file_path") or "")),
+                "z": None,
+                "duration": float(took) if isinstance(took, (int, float))
+                else None, "resume": self.recovery_resume()}
 
     # Turn on light for pictures (light_read, light_set)
     picture_light = "creality_light"

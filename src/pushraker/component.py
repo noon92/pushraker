@@ -14459,7 +14459,7 @@ class PushNotifications:
                 ps.get("state") not in ("printing", "paused"):
             return
         self._print_seen = now
-        if self.printer.power_loss_env_paths and not self._on_printer and \
+        if self._recovers() and not self._on_printer and \
                 now - self._pl_looked >= PL_LOOK:
             self._pl_looked = now
             self._spawn(self._pl_look(dict(ps)))
@@ -21199,7 +21199,7 @@ class PushNotifications:
         details = "Print interrupted by power loss or a crash" + \
             (f" at Z {z} mm" if z else "") + \
             (f" after {took}" if took else "") + \
-            f". {resume} Don't move the bed or the toolhead first." \
+            f". {resume} Avoid moving the bed or toolhead." \
             if resume else "Print interrupted by power loss. " \
             "Resume is available on the touchscreen."
         await self._send("power_loss", self._title("power_loss"),
@@ -21277,6 +21277,15 @@ class PushNotifications:
         if not info or "power_loss" not in self.rows:
             return
         filename = info["file"]
+        if not filename and not self._on_printer:
+            # (the Creality Hi: its record can't be read from elsewhere)
+            filename = await self._last_job_file()
+        # What the record doesn't have: as last seen (standalone)
+        seen = self._pl_seen if self._pl_seen.get("file") == filename else {}
+        if info.get("z") is None:
+            info["z"] = seen.get("z")
+        if not info.get("duration"):
+            info["duration"] = seen.get("printed")
         self._pl_file = filename
         if self._pl_told():
             return
@@ -21286,7 +21295,7 @@ class PushNotifications:
         details = "Print interrupted by power loss or a crash" + \
             (f" at Z {z} mm" if z else "") + \
             (f" after {took}" if took else "") + \
-            f". {info['resume']} Don't move the bed or the toolhead first."
+            f". {info['resume']} Avoid moving the bed or toolhead."
         await self._send("power_loss", self._title("power_loss"),
                          f"{shown(filename)}\n{details}" if filename
                          else details,

@@ -11462,7 +11462,7 @@ msgstr ""
 
 #. Default text of the notification "Power loss recovery": {where} and {when} are empty or one of the two texts after this one, with a space before it. {resume} is a sentence saying how to resume.
 msgctxt "srv.tpl.power_loss.how"
-msgid "Print interrupted by power loss or a crash{where}{when}. {resume} Don't move the bed or the toolhead first."
+msgid "Print interrupted by power loss or a crash{where}{when}. {resume} Avoid moving the bed or toolhead."
 msgstr ""
 
 #. Default text of the notification "Power loss recovery": {where} in "Print interrupted by power loss or a crash…": the height it stopped at.
