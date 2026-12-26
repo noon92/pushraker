@@ -418,7 +418,11 @@
     .bk-mrow .bk-red:empty { display: none; }
     .bk-code label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
     .bk-code input { width: 12ch; }
-    .bk-code label + label { margin-top: 6px; }
+    /* A user name and its password: on one line, their names above them */
+    .bk-code[data-muser]:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+    .bk-code[data-muser] label { flex-direction: column; align-items: stretch; gap: 4px; }
+    .bk-code[data-muser] input { width: 100%; }
+    .bk-code[data-muser] small { grid-column: 1 / -1; margin-top: 0; }
     .bk-code small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
     .bk-mrow small { display: block; color: var(--muted); font-size: 12px; }
     .bk-mrow .bk-red { grid-column: 1 / -1; margin: 0; font-size: 13px; }
@@ -1013,7 +1017,7 @@
         .card { padding: 10px; }
     }
     @media (max-width: 600px) {
-        .nt-grid { grid-template-columns: 1fr; }
+        .nt-grid, .bk-code[data-muser]:not([hidden]) { grid-template-columns: 1fr; }
         .nt-table { min-width: 0; font-size: 13px; }
         .nt-table td { padding: 8px 3px; }
         .nt-table td:first-child { padding-inline-start: 8px; }
@@ -8059,6 +8063,8 @@ window.Restore = {
             info.dataset.guide = type;
             input.placeholder = key === 'secret' && savedSecret(type) ? T('dest.svc.saved') : f.example;
         });
+        // A user name with a password (MQTT): the two on a line of their own
+        el('nt-sv-user').closest('.nt-field').classList.toggle('nt-first', !el('nt-sv-secret').closest('.nt-field').hidden);
     }
 
     // What the server found wrong with it as it is saved (a service this
