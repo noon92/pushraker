@@ -686,6 +686,100 @@ def test_discard_kept(pg, url):
     pg.wait_for_timeout(500)
 
 
+def test_system_channel(pg, url):
+    """The System notifications' topic: filled in with the first printer's
+    while empty, their own once saved; asked about when that printer goes."""
+    print("Standalone: the System notifications' own topic")
+    pg.goto(url + "p/alpha/")
+    pg.wait_for_timeout(2500)
+
+    def box(of):
+        return pg.locator(f"#dp-table input[data-chan-of='{of}']")
+
+    def stored():
+        d = pg.evaluate(CONFIG, "/p/beta")
+        ident = next(x["id"] for x in d["destinations"]
+                     if x["type"] == "mqtt")
+        return d["system_channels"].get(ident)
+    pg.click(".ds-add")
+    pg.wait_for_timeout(400)
+    pg.select_option("#ds-type", "mqtt")
+    pg.fill("#nt-sv-server", "192.0.2.9")
+    box("Beta").press_sequentially("home/beta")
+    check("the first topic entered fills theirs in, letter by letter",
+          box("*system").input_value() == "home/beta",
+          box("*system").input_value())
+    box("Alpha").fill("home/alpha")
+    check("...the second doesn't", box("*system").input_value()
+          == "home/beta", box("*system").input_value())
+    save(pg)
+    check("saved as their own", stored() == "home/beta", stored())
+    box("Beta").fill("home/other")
+    check("a printer's changed later: theirs stays",
+          box("*system").input_value() == "home/beta",
+          box("*system").input_value())
+    save(pg)
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    pg.locator("[data-dest]", has_text="MQTT").click()
+    pg.wait_for_timeout(500)
+    check("...also saved and opened again", stored() == "home/beta"
+          and box("*system").input_value() == "home/beta", stored())
+    box("*system").fill("mine")
+    box("Alpha").fill("home/a2")
+    save(pg)
+    check("what was typed there is never overwritten", stored() == "mine",
+          stored())
+    # Stored without one by an older version: filled in, and stored with
+    # the next save, whichever it is
+    pg.evaluate("""async () => { const d = await (await fetch(
+        '/p/beta/server/pushraker/config')).json(); const rows = {};
+        for (const k of Object.keys(d.result.rows)) if (/^pushraker_/.test(k))
+            rows[k] = d.result.rows[k];
+        await fetch('/p/beta/server/pushraker/universal', {method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({rows, templates: {}, channels: {}})}); }""")
+    check("(emptied)", not stored(), stored())
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    pg.locator("[data-dest]", has_text="MQTT").click()
+    pg.wait_for_timeout(500)
+    check("one an older version left empty: the first printer's is shown, "
+          "nothing counts as changed", box("*system").input_value()
+          == "home/a2" and not pg.is_visible("#pr-unsaved"),
+          box("*system").input_value())
+    box("Alpha").fill("home/a3")
+    save(pg)
+    check("...and is theirs with the next save", stored() == "home/a2",
+          stored())
+    # The printer whose topic they use is removed
+    box("*system").fill("home/a3")
+    save(pg)
+    tab(pg, "printers")
+    pg.evaluate("""() => { const r = [...document.querySelectorAll(
+        '#hm-list .hm-prow')].find(x => /Alpha/.test(x.innerText));
+        r.querySelector('[data-rm]').click(); }""")
+    pg.click("#pr-save")
+    pg.wait_for_selector("#pr-danger-yes:enabled", timeout=9000)
+    pg.click("#pr-danger-yes")
+    pg.wait_for_timeout(400)
+    asked = pg.inner_text("#pr-danger")
+    check("asked where they should go, with the destination and its topic",
+          "System notifications" in asked and "MQTT" in asked
+          and "Alpha" in asked
+          and pg.input_value(".sy-list input") == "home/a3", asked)
+    pg.click("#pr-danger-no")
+    pg.wait_for_timeout(400)
+    check("Go back: nothing is saved", stored() == "home/a3"
+          and pg.is_visible("#pr-unsaved"), stored())
+    # (left as the next test expects it: no destination)
+    pg.evaluate("""fetch('/p/beta/server/pushraker/config', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({destinations: []})})""")
+    pg.wait_for_timeout(500)
+    pg.once("dialog", lambda d: d.accept())
+
+
 def test_removed_with_destination(pg, url):
     """The open printer removed in the save that changes a destination
     (last of these tests: a printer is gone after it)."""
@@ -763,7 +857,8 @@ def test_removed_with_destination(pg, url):
 ONE = (test_start_card, test_email_port, test_hours, test_jobs, test_minutes, test_late_answers,
        test_camera_again)
 TWO = (test_status, test_macros_wait, test_webhooks, test_reset_unread, test_tailscale_list,
-       test_discard_kept, test_removed_with_destination)
+       test_discard_kept, test_system_channel,
+       test_removed_with_destination)
 
 
 def run(tests, p, args, one):

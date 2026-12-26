@@ -882,14 +882,17 @@ class Host:
 
     def first_channels(self) -> Dict[str, Any]:
         """Each destination's topic or recipients for the first printer
-        added: what a reset gives Pushraker's own notifications."""
+        added that has one: what a reset gives Pushraker's own
+        notifications, and what they are filled in with while empty."""
+        out: Dict[str, Any] = {}
         for p in self.printers.values():
             comp = getattr(p, "component", None)
             ch = (getattr(comp, "settings", None) or {}).get(
                 "dest_channels") if comp is not None else None
-            if isinstance(ch, dict):
-                return dict(ch)
-        return {}
+            for k, v in ch.items() if isinstance(ch, dict) else ():
+                if v:
+                    out.setdefault(k, v)
+        return out
 
     async def set_universal(self, u: Dict[str, Any]) -> None:
         """Pushraker's own notifications (Pushraker › General): one

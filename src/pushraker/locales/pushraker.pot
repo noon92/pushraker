@@ -6636,7 +6636,7 @@ msgstr ""
 
 #. The box "Restore this backup?": before a text box, for a Klipper printer that is added again and wants a user's login.
 msgctxt "backup.in.user"
-msgid "User name"
+msgid "Username"
 msgstr ""
 
 #. What that text box is, for screen readers. {printer} is the printer's name.
@@ -8338,7 +8338,7 @@ msgstr ""
 
 #. Standalone, Pushraker › Printers tab: label of the text box for the user name of the printer's web interface.
 msgctxt "home.add.user"
-msgid "User name"
+msgid "Username"
 msgstr ""
 
 #. Standalone, Pushraker › Printers tab: label of the text box for the password of the printer's web interface.
@@ -20431,7 +20431,7 @@ msgstr ""
 
 #. A destination's tab: label of a box.
 msgctxt "srv.svc.user.mqtt"
-msgid "User name"
+msgid "Username"
 msgstr ""
 
 #. A destination's tab: the ? beside User name.
@@ -20522,4 +20522,29 @@ msgstr ""
 #. A new destination's tab: the line under "... configuration guide" on the card, what the service is. As short as possible.
 msgctxt "dest.start.apprise"
 msgid "Reaches many other services, each by an address of its own"
+msgstr ""
+
+#. Standalone, a window after Save & Apply: a printer is being removed, and Pushraker's own notifications go to its topic.
+msgctxt "save.sys.title"
+msgid "⚠️ Check where System notifications go"
+msgstr ""
+
+#. The same window. System notifications: Pushraker's own (its errors and updates).
+msgctxt "save.sys.text"
+msgid "System notifications still use the channel of a printer that you are removing. Change it if you won't look there any more."
+msgstr ""
+
+#. The same window, above a box: {channel}: Topic, Recipients, Channel... {printer}: the printer that is being removed.
+msgctxt "save.sys.now"
+msgid "{channel} of {printer}"
+msgstr ""
+
+#. The same window: the button that goes on with the save.
+msgctxt "save.sys.go"
+msgid "Continue"
+msgstr ""
+
+#. The same window: the button that saves nothing.
+msgctxt "save.sys.back"
+msgid "Go back"
 msgstr ""

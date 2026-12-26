@@ -320,6 +320,10 @@
     .tb-main { flex: 1; min-width: 0; }
     .tb-panel > .nt-section:first-child { margin-top: 0; }
     .tb-guide { display: flex; align-items: center; gap: 12px; background: var(--item); border: 1px solid var(--accent); border-radius: 8px; padding: 12px 14px; margin: 8px 0 14px; text-decoration: none; color: var(--text); }
+    .sy-list { margin-bottom: 18px; }
+    .sy-list label { display: block; margin-top: 12px; }
+    .sy-list b { color: #fff; }
+    .sy-list small { display: block; color: var(--muted); margin: 1px 0 4px; }
     .tb-guide[hidden] { display: none; }
     .tb-guide b { display: block; color: #fff; }
     .tb-guide small { color: var(--muted); font-size: 12px; }
@@ -6857,11 +6861,7 @@ window.Restore = {
         const optional = CHANNEL_OPTIONAL.includes(d.type);
         inp.setAttribute('aria-label', placeholder || label);
         inp.placeholder = optional ? T('dest.js2.chan.optional') : (placeholder || label);
-        // (the System notifications have none of their own: this printer's,
-        // which is what is used; it isn't theirs until it is changed)
-        const own = !pg.sys || !!pg.chan[d.id];
-        inp.value = pg.chan[d.id] || (own ? '' : chan[d.id] || '');
-        const shown = inp.value;
+        inp.value = pg.chan[d.id] || '';
         inp.spellcheck = false;
         inp.autocomplete = 'off';
         if (d.type === 'email') { inp.type = 'email'; inp.multiple = true; inp.name = 'email'; inp.autocomplete = 'email'; ['data-1p-ignore', 'data-bwignore'].forEach(a => inp.setAttribute(a, '')); inp.setAttribute('data-lpignore', 'true'); inp.setAttribute('data-form-type', 'other'); }
@@ -6871,9 +6871,10 @@ window.Restore = {
         if (chanBadSet.has(d.id + '|' + inp.dataset.chanOf) || chanSavedBad(pg, d, inp.value)) inp.classList.add('nt-live-bad');
         inp.oninput = () => {
             const v = inp.value.trim();
-            if (pg.sys && (!v || (!own && v === shown))) delete pg.chan[d.id];
+            if (pg.sys && !v) delete pg.chan[d.id];
             else pg.chan[d.id] = v;
-            if (pg.live && !pg.sys && !(state.system_channels || {})[d.id]) document.querySelectorAll('input[data-chan-of="*system"]').forEach(i => { if (i.dataset.chanDest === d.id) i.value = v; });
+            if (pg.sys) delete sysFollow[d.id];
+            else sysMirror(d.id, pg.name || '', v);
             inp.classList.remove('nt-live-bad'); chanBadSet.delete(d.id + '|' + inp.dataset.chanOf); markDirty(); renderDestNav();
         };
         if ((optional || svcOf(d.type).channel_tip) && !placeholder) {
@@ -6957,6 +6958,79 @@ window.Restore = {
             bad.forEach(i => { i.classList.add('nt-live-bad'); i.addEventListener('input', () => i.classList.remove('nt-live-bad'), { once: true }); });
         });
     }
+    // The System notifications' topic or recipients (decided 26 Dec): an
+    // empty one is filled in with the first that is entered for a printer,
+    // while that is being typed; from then on it is their own, whatever
+    // becomes of the printer's. What an older version left empty (it went
+    // to a printer's) is filled in here too, and stored with the next save
+    let sysFollow = {};                 // destination: whose box fills it
+    const sysFilled = new Set();        // filled in here, not stored yet
+    const sysChans = () => state.system_channels || (state.system_channels = {});
+    function sysMirror(id, of, v) {
+        const ch = sysChans();
+        if (ch[id] && sysFollow[id] !== of) return;
+        if (v) { ch[id] = v; sysFollow[id] = of; } else { delete ch[id]; delete sysFollow[id]; }
+        document.querySelectorAll('input[data-chan-of="*system"]').forEach(i => {
+            if (i.dataset.chanDest !== id) return;
+            i.value = v;
+            if (v) i.classList.remove('nt-live-bad');
+        });
+        if (v) chanBadSet.delete(id + '|*system');
+    }
+    // (as it is opened)
+    function sysFill(data) {
+        if (!data._opened) { sysFollow = {}; sysFilled.clear(); }
+        const first = (data.meta || {}).first_channels || {}, ch = data.system_channels || (data.system_channels = {});
+        (data.destinations || []).forEach(d => { if (!ch[d.id] && first[d.id] && !data._opened) { ch[d.id] = first[d.id]; sysFilled.add(d.id); } });
+    }
+    // (before a save: one that was emptied)
+    function sysFillSave(gone) {
+        const ch = sysChans();
+        for (const d of dests.filter(x => !x._removed && !ch[x.id])) {
+            const pids = window.PUSHRAKER_PRINTER ? (window.PUSHRAKER_PRINTERS || []).map(x => x.id).filter(x => !gone.has(x)) : [''];
+            const v = pids.map(p => String((((pageOf(p) || {}).chan) || {})[d.id] || '').trim()).find(Boolean);
+            if (v) sysMirror(d.id, '', v);
+        }
+    }
+    // What was stored when the page was opened, for a save to tell what
+    // was changed here (settings.py: merge_page)
+    const sysStored = ch => Object.fromEntries(Object.entries(ch || {}).filter(([id]) => !sysFilled.has(id)));
+    // Printers about to be removed whose topic or recipients the System
+    // notifications go to, and no other printer has: [destination, printer]
+    function sysOrphans(gone) {
+        const all = (window.PUSHRAKER_PRINTERS || []).map(x => x.id), left = all.filter(x => !gone.has(x));
+        if (!gone.size || !left.length) return [];
+        const at = (pid, d) => String((((pageOf(pid) || {}).chan) || {})[d.id] || '').trim();
+        return dests.filter(d => !d._removed && UNIVERSAL_ROWS.some(k => state.rows[k] && toOf(k).includes(d.id))).map(d => {
+            const v = String(sysChans()[d.id] || '').trim();
+            const whose = v && all.find(p => gone.has(p) && at(p, d) === v);
+            return whose && !left.some(p => at(p, d) === v) ? [d, printerName(whose)] : null;
+        }).filter(Boolean);
+    }
+    // ...asked about before they are removed, each with its box
+    async function sysOrphansAsk(gone) {
+        const list = sysOrphans(gone);
+        if (!list.length) return true;
+        const wrap = document.createElement('div');
+        wrap.className = 'sy-list';
+        const boxes = list.map(([d, printer]) => {
+            const l = document.createElement('label'), b = document.createElement('b'), s = document.createElement('small'), i = document.createElement('input');
+            b.textContent = d.name;
+            s.textContent = T('save.sys.now', { channel: (state.meta.channel_labels || {})[d.type] || T('dest.js2.chan.word'), printer });
+            i.className = 'nt-input';
+            i.value = sysChans()[d.id];
+            i.spellcheck = false;
+            i.autocomplete = 'off';
+            l.append(b, s, i);
+            wrap.append(l);
+            return [d, i];
+        });
+        if (!await confirmDanger(T('save.sys.title'), T('save.sys.text'), T('save.sys.go'), wrap, true, null, T('save.sys.back'))) return false;
+        boxes.forEach(([d, i]) => { const v = i.value.trim(); delete sysFollow[d.id]; if (v) sysChans()[d.id] = v; else delete sysChans()[d.id]; });
+        sysFillSave(gone);
+        dpRender();
+        return true;
+    }
     // A missing topic or recipient outlined, wherever its field is shown
     // (and when it is drawn again: its tab opened later), until it's typed in
     const chanBadSet = new Set();
@@ -6964,7 +7038,7 @@ window.Restore = {
     // (standalone: any printer's, whichever page is open)
     function chanSavedBad(pg, d, value) {
         if (!window.PUSHRAKER_PRINTER) return false;
-        if (pg.sys) return sysProblem(d) && value === String((savedState.system_channels || {})[d.id] || (savedState.dest_channels || {})[d.id] || '');
+        if (pg.sys) return sysProblem(d) && value === String((savedState.system_channels || {})[d.id] || '');
         return chanBadIds(d).some(id => {
             const me = id === window.PUSHRAKER_PRINTER;
             const src = me ? savedState : ctxs[id] ? ctxs[id].server : (others[id] || {}).data;
@@ -6999,7 +7073,7 @@ window.Restore = {
                 if (!String(pg.chan[d.id] || '').trim()) { chanBad(d.id, pg.name || ''); first = first || (pg.name ? T('dest.js2.chan.missing', { destination: d.name, channel: label, printer: pg.name }) : T('dest.js2.chan.missing.this', { destination: d.name, channel: label })); }
             }
             const sys = UNIVERSAL_ROWS.some(k => state.rows[k] && rowTr(k) && toOf(k).includes(d.id));
-            if (sys && !String((state.system_channels || {})[d.id] || chan[d.id] || '').trim()) { chanBad(d.id, '*system'); first = first || T('dest.js2.chan.missing.system', { destination: d.name, channel: label }); }
+            if (sys && !String((state.system_channels || {})[d.id] || '').trim()) { chanBad(d.id, '*system'); first = first || T('dest.js2.chan.missing.system', { destination: d.name, channel: label }); }
         }
         return first;
     }
@@ -8535,6 +8609,7 @@ window.Restore = {
     const copyOf = x => JSON.parse(JSON.stringify(x));
     function openedNow(data) {
         const was = copyOf(collect(false));
+        if (was.system_channels) was.system_channels = sysStored(was.system_channels);
         opened = { was, loaded: loadedOf(savedState) };
         openedDests = { was: was.destinations || [], loaded: copyOf(data.destinations || []).map(d => { delete d._orig; return d; }) };
     }
@@ -9138,6 +9213,7 @@ window.Restore = {
         el('pr-disk').style.display = lines.length ? '' : 'none';
     }
     function render(data) {
+        sysFill(data);
         state = data;
         chanBadSet.clear();
         diskLine();
@@ -10175,9 +10251,8 @@ window.Restore = {
         // A destination added now: every printer's page read first (its
         // notifications are ticked on each: destDefaults)
         if (window.PUSHRAKER_PRINTER && dests.some(d => !d._orig && !d._removed && d.type)) await othersBusy;
-        const dbg = dbgChanged(), pf = pfChanged(), upa = upAutoChanged(), hk = hkChanged(), uni = uniChanged(), dn = dnChanged() ? dnTimes() : null;
+        const dbg = dbgChanged(), pf = pfChanged(), upa = upAutoChanged(), hk = hkChanged(), dn = dnChanged() ? dnTimes() : null;
         if (hk && hkBad()) { showError(T('save.js2.outlined')); el(el('hk-keep').classList.contains('nt-bad') ? 'hk-keep' : 'hk-mb').focus(); return; }
-        const uniBody = uni ? uniPayload() : null;
         let payload;
         // Pushraker's own changes (standalone: printers, plugins, port,
         // password), this printer's, and every other printer's kept
@@ -10209,6 +10284,9 @@ window.Restore = {
         // Save & Apply behind the countdown, Go back saves nothing
         // (decided 21 Dec: confirmed here, never when queued)
         if (!await saveWarnings(home ? H : null)) return;
+        if (!await sysOrphansAsk(gone)) return;
+        sysFillSave(gone);
+        const uni = uniChanged() || (SA && sysFilled.size > 0), uniBody = uni ? uniPayload() : null;
         const plugged = queued.some(q => q.kind === 'plugin') || !!(home && H.pluginsWait && H.pluginsWait());
         try { payload = collect(meDirty); } catch (e) { showError(e.message); return; }
         // A destination added or changed: after the save, notifications
@@ -10222,7 +10300,7 @@ window.Restore = {
         // This printer, then every other one with changes (the same
         // destinations for all: they're shared)
         const jobs = meDirty ? [{ id: me, payload, queued, opened: openedFor(opened) }] : [];
-        const uniOpened = openedFor({ was: Object.assign(copyOf(JSON.parse(savedUni || '{}')), { system_channels: (JSON.parse(savedUni || '{}')).channels || {} }),
+        const uniOpened = openedFor({ was: Object.assign(copyOf(JSON.parse(savedUni || '{}')), { system_channels: sysStored((JSON.parse(savedUni || '{}')).channels) }),
             loaded: Object.assign({}, opened.loaded) });
         for (const [id, c] of Object.entries(ctxs)) {
             if (gone.has(id)) continue;
@@ -10423,6 +10501,8 @@ window.Restore = {
                 // the System notifications as they were)
                 await api('/server/pushraker/universal', 'POST', Object.assign({ page: uniOpened }, uniBody));
                 savedUni = JSON.stringify(uniBody);
+                sysFilled.clear();
+                sysFollow = {};
                 lines.push('++ ' + T('save.js2.system.saved'));
                 // The page, with them as saved now. Something else failed
                 // (its unsaved edits stay on the page): what the page

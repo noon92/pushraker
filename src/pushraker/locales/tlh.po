@@ -9280,7 +9280,7 @@ msgstr "Fluidd pagh Mainsail: Settings › Authorization. lIngpu'bogh teywI'Daq 
 # Machine translated.
 #, fuzzy
 msgctxt "backup.in.user"
-msgid "User name"
+msgid "Username"
 msgstr "lo'wI' pong"
 
 #. What that text box is, for screen readers. {printer} is the printer's name.
@@ -11657,7 +11657,7 @@ msgstr "poQchugh neH chenmoHwI'. FluiddDaq MainsailDaq ghap: Settings › Author
 # Machine translated.
 #, fuzzy
 msgctxt "home.add.user"
-msgid "User name"
+msgid "Username"
 msgstr "lo'wI' pong"
 
 #. Standalone, Pushraker › Printers tab: label of the text box for the password of the printer's web interface.
@@ -28543,7 +28543,7 @@ msgstr "MQTT broker"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.user.mqtt"
-msgid "User name"
+msgid "Username"
 msgstr "pong"
 
 #. A destination's tab: the ? beside User name.
@@ -28671,3 +28671,38 @@ msgstr "bark Qu'"
 msgctxt "dest.start.apprise"
 msgid "Reaches many other services, each by an address of its own"
 msgstr "apprise Qu'"
+
+#. Standalone, a window after Save & Apply: a printer is being removed, and Pushraker's own notifications go to its topic.
+# Machine translated.
+#, fuzzy
+msgctxt "save.sys.title"
+msgid "⚠️ Check where System notifications go"
+msgstr "⚠️ System notifications ngu'"
+
+#. The same window. System notifications: Pushraker's own (its errors and updates).
+# Machine translated.
+#, fuzzy
+msgctxt "save.sys.text"
+msgid "System notifications still use the channel of a printer that you are removing. Change it if you won't look there any more."
+msgstr "System notifications: jan Dateqbogh."
+
+#. The same window, above a box: {channel}: Topic, Recipients, Channel... {printer}: the printer that is being removed.
+# Machine translated.
+#, fuzzy
+msgctxt "save.sys.now"
+msgid "{channel} of {printer}"
+msgstr "{printer} {channel}"
+
+#. The same window: the button that goes on with the save.
+# Machine translated.
+#, fuzzy
+msgctxt "save.sys.go"
+msgid "Continue"
+msgstr "yItaH"
+
+#. The same window: the button that saves nothing.
+# Machine translated.
+#, fuzzy
+msgctxt "save.sys.back"
+msgid "Go back"
+msgstr "yIchegh"

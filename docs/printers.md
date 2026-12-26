@@ -64,7 +64,7 @@ table yet), [Bambu Lab printers](printers/bambu-lab.md),
 | Error, Klipper shutdown | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³² | ➖ ⁴¹ |
 | Disk almost full ³⁹ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ |
 | Error codes and warnings | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ✅ ³⁰ | ➖ | ➖ ⁴¹ |
-| Power loss recovery | ✅ | ➖ | ➖ | ✅ ¹⁴ | ✅ | ➖ | ➖ | ➖ ² | ➖ | ➖ | ➖ ⁴² |
+| Power loss recovery | ✅ | ✅ ⁴⁴ | ➖ | ✅ ¹⁴ | ✅ | ➖ | ➖ | ➖ ² | ➖ | ➖ | ➖ ⁴² |
 | Connection lost / restored | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ |
 | **Printer** | | | | | | | | | | | |
 | Printer on, Firmware restarted | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² | ➖ | ➖ | ➖ |
@@ -121,6 +121,7 @@ table yet), [Bambu Lab printers](printers/bambu-lab.md),
 ⁴⁰ **Upcoming pause** works, by time: 5 minutes before a pause or filament change, if the printer's firmware is 6.1.3 or newer. The printer doesn't tell other programs its layers.  
 ⁴¹ A Prusa printer only says that it needs attention, not why. Pushraker sends that as a **Warning**.  
 ⁴² Told by **Print paused**, **Warning** or **Error** instead. See [Prusa printers](printers/prusa.md#what-works).  
-⁴³ The printer has no camera that Pushraker can read. The **Live Camera** button can open an address of your own.
+⁴³ The printer has no camera that Pushraker can read. The **Live Camera** button can open an address of your own.  
+⁴⁴ Experimental: not seen on a real power cut yet. It needs the Hi's own power loss recovery, which is turned on or off on its screen.
 
 To install Pushraker, see [Installation](installation.md).

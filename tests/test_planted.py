@@ -102,6 +102,7 @@ OPEN = {"camera": "which of the printer's webcams, by its name",
         "cost_per_kg": "prices by material", "cost_watts": "a number",
         "cost_kwh": "a number",
         "lookup_failed": "written by Pushraker: why a look-up failed",
+        "disk_limit": "a number or a percentage: nothing else is kept",
         "secret_for": "written by Pushraker: the service a secret is for",
         "email_password_for": "written by Pushraker: the same for an email's"}
 

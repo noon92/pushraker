@@ -182,8 +182,8 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Destinations:** each its own tab and settings; any number of each
   kind. Removing one waits for Save & Apply (struck out, Undo).
 - **Destination types, in every list** (decided 25 Dec): the popular
-  ones first (Discord, Email, Home Assistant, ntfy, Telegram, Webhook),
-  then the rest, each alphabetical; **Other** always last. A type's limit
+  ones first (Discord, Email, Home Assistant, ntfy, Telegram; Webhook is
+  under More, 26 Dec), then the rest, each alphabetical; **Other** always last. A type's limit
   ("Text only: Bark can't be sent a picture from a printer.") is in red
   directly under the Type drop-down. Rocket.Chat, Mattermost and
   Pushbullet aren't offered (decided 25 Dec).
@@ -218,6 +218,12 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   are on by default for their kind (decided 25 Dec), not one kept for a
   few things. Templates pick by name:
   `{% set destinations = [...] %}`, `{% set skip = [...] %}`.
+- **System notifications' channel is their own** (decided 26 Dec): while it
+  is empty, it is filled in with the first one entered for a printer, as
+  that is typed. Once saved, it follows no printer any more, and what the
+  user entered is never overwritten. Removing a printer whose channel they
+  use, when no other printer has the same: a box of its own at Save & Apply
+  lists those destinations, each with its channel to change.
 - **A new destination starts with the stock notifications that are on
   by default** (decided 25 Dec), on every printer (by email: the ones
   email has by default), ticked on the page as soon as its type is

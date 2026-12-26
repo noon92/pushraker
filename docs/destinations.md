@@ -11,9 +11,9 @@ page explains how destinations work and how to set up each type.
 [Choosing a destination](#choosing-a-destination) ·
 [Discord](#discord) · [Email](#email) ·
 [Home Assistant](#home-assistant) · [ntfy](#ntfy) ·
-[Telegram](#telegram) · [Webhook](#webhook) · [Bark](#bark) ·
+[Telegram](#telegram) · [Bark](#bark) ·
 [Gotify](#gotify) · [Matrix](#matrix) · [MQTT](#mqtt) · [Pushover](#pushover) ·
-[Signal](#signal) · [Slack](#slack) ·
+[Signal](#signal) · [Slack](#slack) · [Webhook](#webhook) ·
 [Other](#other-apprise-address) ·
 [Priority](#priority) · [Do not disturb](#do-not-disturb) ·
 [Status card](#status-card) · [Keeping it safe](#keeping-it-safe)
@@ -72,14 +72,18 @@ errors everywhere and progress reports to one quiet place.
   topic, and for email it is the recipients; both are required. Slack,
   Matrix, MQTT, Signal and Home Assistant need one too; each one's section
   below says what to enter. For Telegram it is another chat, and for
-  Discord direct messages another user; both are optional. The channel is set in the same two tables.
+  Discord direct messages another user; both are optional. The channel is
+  set in the same two tables.
 - **System notifications** are Pushraker's own: its errors, its updates,
   newly detected hardware, and diagnostics files that are ready to
   download. They belong to no printer, and have a line of their own at the
-  end of the table on a destination's tab. Their
-  **Channel** is optional: when it is empty, they go to a printer's. If
-  their channel is wrong, only the system notifications stop; the printers'
-  notifications are still sent to the destination.
+  end of the table on a destination's tab. When you enter the first
+  printer's channel, Pushraker fills in the same one for them if theirs is
+  empty. After you save, it is their own: changing or removing a printer's
+  channel doesn't change it. When you remove a printer whose channel they
+  use, Pushraker asks you where they should go. If their channel is wrong,
+  only the system notifications stop; the printers' notifications are still
+  sent to the destination.
 - A notification's template can also choose its destinations; see
   [Priority, topic, image](templates.md#priority-topic-image).
 
@@ -94,7 +98,6 @@ errors everywhere and progress reports to one quiet place.
 | [ntfy](#ntfy), public server | Nothing to set up: choose a topic and subscribe to it in the ntfy app | **Anyone** who knows or guesses the topic |
 | [ntfy](#ntfy-server), self-hosted server | An ntfy server of your own | Only you |
 | [Telegram](#telegram) | A Telegram bot of your own, which takes about a minute to make | You, or a group you choose |
-| [Webhook](#webhook) | An address of your own that accepts data | Your own software |
 | [Bark](#bark) | An iPhone with the Bark app. Bark shows text only, no pictures from a printer | You |
 | [Gotify](#gotify) | A Gotify server of your own. Gotify shows text only, no pictures | Only you |
 | [Matrix](#matrix) | A Matrix account for Pushraker, on a public or a self-hosted server | Everyone in the room, and whoever runs the server |
@@ -102,6 +105,7 @@ errors everywhere and progress reports to one quiet place.
 | [Pushover](#pushover) | A Pushover account and its app (a one-time purchase after a 30-day trial) | Only you |
 | [Signal](#signal) | A small self-hosted server, signal-cli-rest-api, linked to a Signal account | The recipients you enter |
 | [Slack](#slack) | A Slack workspace (the free plan is enough) and an app that you create in it | Everyone in the channel |
+| [Webhook](#webhook) | An address of your own that accepts data | Your own software |
 
 <img width="340" alt="Print complete in the ntfy app, with the snapshot taken before the printer parks" src="screenshots/ntfy-complete.png" /><br>
 <sub>The Print complete notification in the ntfy app</sub>
@@ -390,46 +394,6 @@ doesn't make Pushraker look for the group. Enter the group's ID in
 **Channel**, or add another Telegram destination with the same token after
 you have sent a message in the group.
 
-## Webhook
-
-A webhook destination is for your own software: home automation such as
-Home Assistant, automation tools such as Node-RED and n8n, or a script
-you wrote. Add a destination, set its **Type** to **Webhook**, and paste
-your software's address into **Webhook URL**. Press **Send Test**, then
-**Save & Apply**.
-
-Pushraker sends each notification you ticked for the destination to that
-address, as an HTTP POST request with JSON data. For example:
-
-```json
-{
-  "version": "1.0",
-  "title": "✅ U1 print complete",
-  "message": "Benchy\nPrint time: 1h 12m",
-  "type": "success",
-  "event": "complete",
-  "printer": "U1",
-  "web_ui": "http://u1/",
-  "live_camera": "http://u1/webcam/webrtc",
-  "attachments": [{"filename": "snapshot.jpg", "mimetype": "image/jpeg", "base64": "..."}]
-}
-```
-
-- `type` is `info`, `success`, `warning` or `failure`.
-- `event` says which notification was sent: `started`, `paused`,
-  `complete`, `error` and so on. A notification sent with **Send Test**
-  has `test`. One sent with **Test** in its editor has its own name,
-  as the notification it is a test of.
-- `attachments` holds the notification's picture, encoded as base64.
-- Your software should answer with a status from 200 to 299. After an
-  answer that may pass (408, 425, 429, or one that begins with 5),
-  Pushraker [tries again](notifications.md#sending-and-retries)
-  for up to 10 minutes. After any other error, such as 401 or 404,
-  it doesn't, and **Pushraker errors** reports it.
-
-To send notifications in the other direction, from your software
-through Pushraker, see [Incoming notifications](incoming.md).
-
 ## Bark
 
 [Bark ↗](https://github.com/Finb/Bark) is a free, open-source app that
@@ -535,7 +499,7 @@ pauses.
    install one under **Settings > Apps > Install app > Mosquitto broker**.
 2. In Pushraker, add a destination and set its **Type** to **MQTT**. In
    **MQTT broker**, enter the broker's address, for example `192.168.1.30`.
-3. If your broker needs a login, enter the **User name** and **Password**.
+3. If your broker needs a login, enter the **Username** and **Password**.
    The Mosquitto broker in Home Assistant accepts the name and password of
    any Home Assistant user.
 4. Enter a **Topic** for each printer in the **Destinations** table, for
@@ -703,6 +667,46 @@ mentions you. To be alerted, do one of these:
 message in Slack (**⋮ > Copy link**) and enter the link in **Channel ID**
 instead of the ID. Notifications then arrive as replies to that message.
 Slack only alerts you about replies in threads that you follow.
+
+## Webhook
+
+A webhook destination is for your own software: home automation such as
+Home Assistant, automation tools such as Node-RED and n8n, or a script
+you wrote. Add a destination, set its **Type** to **Webhook**, and paste
+your software's address into **Webhook URL**. Press **Send Test**, then
+**Save & Apply**.
+
+Pushraker sends each notification you ticked for the destination to that
+address, as an HTTP POST request with JSON data. For example:
+
+```json
+{
+  "version": "1.0",
+  "title": "✅ U1 print complete",
+  "message": "Benchy\nPrint time: 1h 12m",
+  "type": "success",
+  "event": "complete",
+  "printer": "U1",
+  "web_ui": "http://u1/",
+  "live_camera": "http://u1/webcam/webrtc",
+  "attachments": [{"filename": "snapshot.jpg", "mimetype": "image/jpeg", "base64": "..."}]
+}
+```
+
+- `type` is `info`, `success`, `warning` or `failure`.
+- `event` says which notification was sent: `started`, `paused`,
+  `complete`, `error` and so on. A notification sent with **Send Test**
+  has `test`. One sent with **Test** in its editor has its own name,
+  as the notification it is a test of.
+- `attachments` holds the notification's picture, encoded as base64.
+- Your software should answer with a status from 200 to 299. After an
+  answer that may pass (408, 425, 429, or one that begins with 5),
+  Pushraker [tries again](notifications.md#sending-and-retries)
+  for up to 10 minutes. After any other error, such as 401 or 404,
+  it doesn't, and **Pushraker errors** reports it.
+
+To send notifications in the other direction, from your software
+through Pushraker, see [Incoming notifications](incoming.md).
 
 ## Other (Apprise address)
 
