@@ -887,11 +887,9 @@ class Host:
         out: Dict[str, Any] = {}
         for p in self.printers.values():
             comp = getattr(p, "component", None)
-            ch = (getattr(comp, "settings", None) or {}).get(
-                "dest_channels") if comp is not None else None
-            for k, v in ch.items() if isinstance(ch, dict) else ():
-                if v:
-                    out.setdefault(k, v)
+            for k, v in cfgmod.channels_of(
+                    getattr(comp, "settings", None) or {}).items():
+                out.setdefault(k, v)
         return out
 
     async def set_universal(self, u: Dict[str, Any]) -> None:

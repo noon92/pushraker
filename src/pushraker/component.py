@@ -3648,7 +3648,7 @@ class PushNotifications:
             # printer): never left blank
             first = self.first_channels() \
                 if self.first_channels is not None \
-                else now.get("dest_channels")
+                else cfgmod.channels_of(now)
             chans = dict(first or {})
             fresh = cfgmod.defaults(self.store.default_name,
                                     self.store.unavailable)
@@ -4199,7 +4199,7 @@ class PushNotifications:
         # with while they have none (each destination's first)
         out["meta"]["first_channels"] = self.first_channels() \
             if self.first_channels is not None \
-            else dict((self.settings or {}).get("dest_channels") or {})
+            else cfgmod.channels_of(self.settings or {})
         # Disk almost full's own limit on this printer's disk, and the
         # disk, in MB (None: not known yet)
         out["meta"]["disk_total"] = self._disk_total and int(

@@ -3651,6 +3651,19 @@ def _here(channels: Any, dests: Any) -> Dict[str, str]:
     return {k: v for k, v in (channels or {}).items() if k in ids}
 
 
+def channels_of(s: Dict[str, Any]) -> Dict[str, str]:
+    """Each destination's channel for this printer that has one: the
+    printer's, or (from before each printer had its own) the
+    destination's."""
+    out: Dict[str, str] = {}
+    for d in s.get("destinations") or []:
+        field = CHANNEL_FIELD.get(d["type"])
+        got = str(view(s, d).get(field) or "") if field else ""
+        if got:
+            out[d["id"]] = got
+    return out
+
+
 def _system_here(channels: Any, dests: Any) -> Dict[str, str]:
     """The system notifications' own channels, as they are kept: an empty
     one is none of their own, so the printer's is used."""
