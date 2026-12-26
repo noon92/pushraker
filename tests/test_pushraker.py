@@ -8314,6 +8314,35 @@ async def test_print_by_object():
     check("a by-layer print job ignores the object markers",
           not c._by_object and [t for t, _ in sent]
           == ["first layer started", "2nd layer complete"], sent)
+    # The printer couldn't be reached while an object's first layers
+    # went by: over, as in a by-layer print (_mark_past)
+    log = []
+    ntfy = FakeService(log, "ntfy")
+    server, c = make({"first_layer_objects": "each"},
+                     {"first_layer": [("ntfy", ntfy, False)]})
+    await start_job(server, "Assembly.gcode")
+    STATE["print_stats"]["info"] = {"current_layer": 1}
+    await c._on_status_update(
+        {"print_stats": {"info": {"current_layer": 1}},
+         "exclude_object": {"current_object": objects[0]}}, 0)
+    STATE["print_stats"]["info"] = {"current_layer": 50}
+    c._status["print_stats"]["info"] = {"current_layer": 50}
+    c._mark_past()
+    await c._on_status_update(
+        {"virtual_sdcard": {"file_position": 3000}}, 0)
+    await asyncio.sleep(0.3)
+    check("an object's first layers passed while the printer couldn't "
+          "be reached aren't told late", log == [],
+          [e["title"] for e in log])
+    STATE["print_stats"]["info"] = {"current_layer": 85}
+    await c._on_status_update(
+        {"print_stats": {"info": {"current_layer": 82}},
+         "exclude_object": {"current_object": objects[1]}}, 0)
+    await c._on_status_update(
+        {"print_stats": {"info": {"current_layer": 85}}}, 0)
+    await came(lambda: len(log) >= 1)
+    check("the next object's are", len(log) == 1
+          and "Object 2 of 3" in log[0]["body"], log)
 
 
 async def test_no_secrets_in_logs():
