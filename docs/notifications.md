@@ -369,9 +369,9 @@ the spool's own weight.
 This notification says when the air in a Bambu Lab AMS is damp, for
 example "AMS 1 humidity 45 %", so that you can replace the desiccant (the
 bags that keep the air dry) or dry it. It is off until you turn it on.
-On an Anycubic Kobra printer with an ACE, Anycubic's multi-spool unit,
-it is named **ACE humidity high** and works the same way, if the ACE
-reports its humidity.
+On an Anycubic Kobra printer, this notification is named **ACE humidity
+high**, after the ACE, Anycubic's multi-spool unit. It works the same way
+for an ACE that reports its humidity.
 
 - The limit is 40 % unless you change it.
 - An older AMS, or one with older firmware, gives a letter from A (dry)

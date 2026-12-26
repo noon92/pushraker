@@ -94,7 +94,7 @@ lists what each one has.
 | Power loss recovery | `.file`; some printers: `.z`, `.duration`, `.resume` |
 | Bed cooled | `.kind`, `.file`, `.limit`, `.temperature`, `.cooled_in` |
 | Chamber | `.chamber.temperature` `.target`; faults: `.kind` `.stalled` |
-| MMU (AMS) humidity high | `.unit`, `.humidity` (%), `.level` (without a percentage), `.limit` |
+| AMS humidity high, or ACE humidity high | `.unit`, `.humidity` (%), `.level` (without a percentage), `.limit` |
 | Dryer | `.dryer`, `.chamber`, `.temperature`, `.humidity`, `.left`, `.fault`, `.fault_code` |
 | Filament loaded / unloaded | `.loaded`, `.extruder`, `.filament.name` `.grams_left` |
 | Not enough filament, Spool running low | `.count`, `.issues` (each: `extruder`, `name`, `grams_left`, `grams_needed`, `status`, …) |
@@ -128,13 +128,13 @@ When the notification was set off. `{{ event.time }}` is the clock time
 ## MMU
 
 `mmu.*`: each MMU (multi-material unit) with its plugin installed:
-multiACE (`ace`), AFC (`afc`), Happy Hare (`happy_hare`). Bambu Lab
-printers need no plugin: their AMS is `ams` (`mmu.ams['0']`). The spool
+multiACE (`ace`), AFC (`afc`), Happy Hare (`happy_hare`) and BMCU-Klipper
+(`bmcu`). Three need no plugin: a Bambu Lab printer's AMS is `ams`
+(`mmu.ams['0']`), an Anycubic Kobra's ACE is `ace`, and the Canvas,
+Elegoo's four-spool unit, is `canvas`. The spool
 on the printer's own holder isn't an MMU: `printer.external_spool`
 (`.status`, `.material`, `.color`, `.brand`, `.grams`, `.active`), with or
 without an AMS.
-A BMCU with BMCU-Klipper and its plugin is `bmcu`. Elegoo's Canvas is
-`canvas`, and an Anycubic Kobra's ACE is `ace`; neither needs a plugin.
 
 - One, by its own identifier: `mmu.happy_hare.unit0`, `mmu.afc.Turtle_1`,
   `mmu.ace['1']`.

@@ -212,7 +212,7 @@ people see most. The file is nearly in this order already.
 | Order | Keys that start with | What they are |
 |---|---|---|
 | 1 | Anything but `srv.` (`general.`, `stock.`, `dest.`, `gen.`, `home.` and others) | The settings pages: almost half of the words. The first texts of the file are among them, and so are the last few |
-| 2 | `srv.row.` and `srv.tpl.` | The notifications' names, and the texts of the notifications Pushraker sends to people's phones. About 1,400 words |
+| 2 | `srv.row.` and `srv.tpl.` | The notifications' names, and the texts of the notifications Pushraker sends to people's phones. About 1,600 words |
 | 3 | The rest of `srv.` | Messages and errors, emails, and explanations in the notification editor |
 | 4 | The files of [harnesses and plugins](#harnesses-and-plugins), if you want to | Descriptions, and the errors of each printer model and add-on. Begin with the ones you use |
 
