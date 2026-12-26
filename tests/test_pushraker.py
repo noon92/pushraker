@@ -9383,8 +9383,8 @@ async def test_print_recovery():
               log and log[-1]["title"] == "🔌 U1 power loss"
               and log[-1]["body"] == "Big_part\nPrint interrupted by power "
               "loss or a crash at Z 12.40 mm. Resume it with "
-              "RESUME_INTERRUPTED CONFIRM=1. Don't move the bed or the "
-              "toolhead first.", log and log[-1])
+              "RESUME_INTERRUPTED CONFIRM=1. Avoid moving the bed or "
+              "toolhead.", log and log[-1])
         # Once for each time the printer is switched on: the record is
         # still there when Moonraker restarts
         log.clear()
@@ -9394,6 +9394,41 @@ async def test_print_recovery():
         await c._check_interrupted()
         check("...the next power loss is told", len(log) == 1, log)
         STATE.pop("ad5x_resume")
+        # The Creality Hi: print_stats.power_loss, 1 once its screen asks
+        set_boot(100., "boot-hi")
+        cr = _ext("creality")
+        c.printer = cr.PRINTER(["print_stats", "box"])
+        c.printer.plr_wait = 3.
+        STATE["print_stats"] = ps("standby", "")
+        await c.printer.find_recovery(c._query)
+        check("another Creality without it: none", c.printer.recovery == "",
+              c.printer.recovery)
+        STATE["print_stats"]["power_loss"] = 0
+        await c.printer.find_recovery(c._query)
+        check("Creality Hi: found by print_stats.power_loss, the row "
+              "available", c.printer.recovery == "creality"
+              and "power_loss" not in c.printer.rows_unavailable)
+        real_plr = cr.PLR_RECORD
+        cr.PLR_RECORD = (os.path.join(WORK, "print_file_name.json"),)
+        with open(cr.PLR_RECORD[0], "w") as f:
+            json.dump({"file_path": "/mnt/UDISK/printer_data/gcodes/"
+                       "Boat.gcode", "last_print_duration": 3900.4}, f)
+        log.clear()
+        c.printer.plr_wait = .1
+        await c._check_interrupted()
+        check("...nothing when its screen has nothing to resume", not log,
+              log)
+        c.printer.plr_wait = 5.
+        task = asyncio.ensure_future(c._check_interrupted())
+        await asyncio.sleep(.2)
+        STATE["print_stats"]["power_loss"] = 1
+        await task
+        check("...told once the screen asks: the file, the print time, how "
+              "to resume", log and log[-1]["body"] == "Boat\nPrint "
+              "interrupted by power loss or a crash after 1h 05m. The "
+              "printer's screen offers to resume it. Avoid moving the bed "
+              "or toolhead.", log and log[-1])
+        cr.PLR_RECORD = real_plr
         set_boot(100., "boot-3")
         # The FLSUN T1: was_interrupted in save_variables
         c.printer = FlsunT1(["print_stats", "save_variables",
@@ -9413,8 +9448,8 @@ async def test_print_recovery():
         check("...the file, the height, the print time and the screen",
               log and log[-1]["body"] == "Vase\nPrint interrupted by power "
               "loss or a crash at Z 50.12 mm after 1h 05m. The printer's "
-              "screen offers to resume it. Don't move the bed or the "
-              "toolhead first.", log and log[-1])
+              "screen offers to resume it. Avoid moving the bed or "
+              "toolhead.", log and log[-1])
         STATE.pop("save_variables")
         set_boot(100., "boot-4")
         # Zmod: its mod_data folder, the record only after a cut-off print
@@ -9434,8 +9469,8 @@ async def test_print_recovery():
         check("...the file, the height and ZRESTORE",
               log and log[-1]["body"] == "Cube\nPrint interrupted by power "
               "loss or a crash at Z 3.20 mm. Resume it with ZRESTORE (or "
-              "the prompt on the screen). Don't move the bed or the "
-              "toolhead first.", log and log[-1])
+              "the prompt on the screen). Avoid moving the bed or "
+              "toolhead.", log and log[-1])
         with open(rc.ZMOD_RESTORE, "w") as f:
             f.write("not json")
         log.clear()

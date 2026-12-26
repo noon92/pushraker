@@ -16018,7 +16018,7 @@ msgstr "🔌 {name}: HoS chIllu'ta'"
 # Machine translated.
 #, fuzzy
 msgctxt "srv.tpl.power_loss.how"
-msgid "Print interrupted by power loss or a crash{where}{when}. {resume} Don't move the bed or the toolhead first."
+msgid "Print interrupted by power loss or a crash{where}{when}. {resume} Avoid moving the bed or toolhead."
 msgstr "HoS chIllu'pu'mo' pagh Qaghmo' mevpu' Qu'{where}{when}. {resume} wa'DIch raS nach joq yIvIHmoHQo'."
 
 #. Default text of the notification "Power loss recovery": {where} in "Print interrupted by power loss or a crash…": the height it stopped at.
