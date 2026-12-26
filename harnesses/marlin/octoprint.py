@@ -208,6 +208,13 @@ class OctoPrintClient(MarlinBase):
                     e if isinstance(e, RpcError) else why(e)))
             finally:
                 self._rejoined = True
+                # A cancelled print's end still held: told while there is
+                # a connection to tell it over. Pushraker stopping: left
+                # running, and its next start finds out how it ended
+                if self._closing and self._held is not None:
+                    self._held.cancel()
+                    self._held = None
+                self._cancel_told()
                 await self._down()
             if self._closing:
                 break
