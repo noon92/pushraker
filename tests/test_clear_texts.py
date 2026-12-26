@@ -248,7 +248,7 @@ def test_printer_page(p):
               "printer_version": 4, "running": 4, "compare": "",
               "elsewhere": False, "called": False, "missing": ["end"],
               "wraps": ["CANCEL_PRINT"], "wrap_wanted": ["CANCEL_PRINT"]}
-        pg.route("**/server/pushraker/macros", lambda r: r.fulfill(
+        pg.route("**/server/pushraker/macros*", lambda r: r.fulfill(
             json={"result": mx}))
 
         def extensions(r):
@@ -258,7 +258,7 @@ def test_printer_page(p):
                     x.update(installed=True, ok=True, third_party=False,
                              needed=False, matchable=True)
             r.fulfill(json=got)
-        pg.route("**/server/pushraker/extensions", extensions)
+        pg.route("**/server/pushraker/extensions*", extensions)
         opened(pg, url)
 
         # An update that was taken back while nobody looked: About says so

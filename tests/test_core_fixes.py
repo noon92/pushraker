@@ -806,6 +806,39 @@ async def test_request_language():
           seen[1] == en and seen[2] == ({}, en), seen[1:])
 
 
+async def test_errors_said():
+    print("?errors=said: an error's own text, whatever Moonraker does with "
+          "errors")
+    tp.reset_world()
+    server = tp.Server()
+    c = pn.PushNotifications(tp.Config(server, dict(name="M")))
+    seen = []
+
+    async def handler(req):
+        seen.append(dict(req.get_args()))
+        if req.get_args().get("x") == "own":
+            raise server.error("The disk is full", 507)
+        raise OSError("gone")
+    run = c._own_errors(handler)
+    got = [await run(Request("POST", {"errors": "said", "x": x}))
+           for x in ("own", "other")]
+    check("the page is told what went wrong", got == [
+        {"pushraker_error": {"code": 507, "message": "The disk is full"}},
+        {"pushraker_error": {"code": 500, "message": "OSError: gone"}}], got)
+    check("...the endpoint never sees that it was asked",
+          seen == [{"x": "own"}, {"x": "other"}], seen)
+    for where, args in (("not asked", {"x": "own"}),
+                        ("standalone", {"x": "own", "errors": "said"})):
+        c._on_printer = where != "standalone"
+        try:
+            await run(Request("POST", args))
+            said = None
+        except server.error as e:
+            said = (e.status_code, str(e))
+        check(f"{where}: an error as before",
+              said == (507, "The disk is full"), said)
+
+
 def test_paused_page():
     print("The paused page")
     page = pn.PAUSED_PAGE
