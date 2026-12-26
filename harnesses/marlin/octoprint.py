@@ -98,6 +98,9 @@ class OctoPrintClient(MarlinBase):
         self.cur: Dict[str, Any] = {}       # the last "current", merged
         self._offset = 0.           # OctoPrint's clock minus this one's
         self._error = ""            # the last Error event's text
+        # The printer's error for which OctoPrint cancels the print: said
+        # with PrintCancelling only
+        self._cancel_error = ""
         self._why_user = False      # paused by somebody in OctoPrint
         # A "current" can be older than the event before it: whether the
         # print that began was seen running, whether the one that ended
@@ -525,7 +528,7 @@ class OctoPrintClient(MarlinBase):
                 # print, by the id it was told with
                 self._failed, self._begun_at = False, time.monotonic()
             else:
-                self._error = ""
+                self._error = self._cancel_error = ""
                 job = Job(path, str(p.get("origin") or "local"))
                 job.known = known
                 self._waited_at, self._why_user = None, False
@@ -534,9 +537,12 @@ class OctoPrintClient(MarlinBase):
         elif kind == "PrintDone":
             self._took(p)
             self._over("completed")
+        elif kind == "PrintCancelling":
+            self._cancel_error = clean(p.get("firmwareError") or "", 300)
         elif kind == "PrintCancelled":
             self._took(p)
-            fw = str(p.get("firmwareError") or "")
+            fw = str(p.get("firmwareError") or "") or self._cancel_error
+            self._cancel_error = ""
             self._over("error" if fw else "cancelled", self._explained(fw))
         elif kind == "PrintFailed":
             self._took(p)
