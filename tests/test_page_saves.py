@@ -586,6 +586,83 @@ def test_camera_again(b, url, errors):
     pg.close()
 
 
+def versions_closed(pg, url, path, wrap):
+    """A plugin's Settings closed while Install another version waits for
+    its list: it stays closed, and what was changed in it isn't lost."""
+    def versions(route):
+        if (route.request.post_data_json or {}).get("action") != "versions":
+            return route.continue_()
+        held.append(route)
+    held = []
+    listed = {"versions": [{"version": "0.0.1", "ok": True}], "error": ""}
+    pg.evaluate("""() => document.querySelector(['hm-plugins', 'plugins']
+        .map(t => `.tb-tab[data-tab='${t}']`).join()).click()""")
+    pg.wait_for_timeout(700)
+
+    def press(text):
+        pg.locator(".px-row:visible", has_text="CodeMirror").locator(
+            "button", has_text=text).first.click()
+        pg.wait_for_timeout(400)
+    if pg.locator(".px-row:visible", has_text="CodeMirror").locator(
+            "button", has_text="Settings").count() == 0:
+        press("Install")
+        save(pg)
+        pg.wait_for_timeout(1000)
+    pg.route(path, versions)
+    for how in ("Done", "Escape"):
+        held.clear()
+        press("Settings")
+        pg.click("#pr-danger-extra .px-gear-auto input")
+        pg.focus(".pr-left")
+        pg.keyboard.press("Enter")
+        pg.wait_for_timeout(300)
+        if how == "Done":
+            pg.click("#pr-danger-yes")
+        else:
+            pg.keyboard.press("Escape")
+        pg.wait_for_timeout(300)
+        for n in range(2):          # (when it was asked for twice)
+            for r in held[n:n + 1]:
+                r.fulfill(json={"result": listed} if wrap else listed)
+            pg.wait_for_timeout(700)
+        pg.wait_for_timeout(500)
+        got = (len(held), pg.locator("#pr-danger.open").count(),
+               pg.is_visible("#pr-unsaved"))
+        check(f"closed with {how} meanwhile: no window opens, and what was "
+              f"changed {'waits' if how == 'Done' else 'does not wait'} for "
+              "Save & Apply", got == (1, 0, how == "Done"), got)
+        for _ in range(3):
+            if pg.locator("#pr-danger.open").count():
+                pg.keyboard.press("Escape")
+                pg.wait_for_timeout(300)
+        if pg.is_visible("#pr-unsaved"):
+            pg.click("#pr-close")
+            pg.wait_for_selector("#pr-discard-yes:enabled", timeout=9000)
+            pg.click("#pr-discard-yes")
+            pg.wait_for_timeout(500)
+    # Left open: the list takes its place
+    held.clear()
+    press("Settings")
+    pg.click(".pr-left")
+    pg.wait_for_timeout(300)
+    for r in held:
+        r.fulfill(json={"result": listed} if wrap else listed)
+    pg.wait_for_timeout(500)
+    check("left open: the versions take its place",
+          pg.is_visible(".px-ver-list select"))
+    pg.unroute_all()
+    pg.click("#pr-danger-no")
+    pg.wait_for_timeout(400)
+    pg.click("#pr-danger-no")
+
+
+def test_versions_closed(b, url, errors):
+    print("Install another version, Settings closed before its list is there")
+    pg = page(b, url, errors)
+    versions_closed(pg, url, "**/server/pushraker/extensions*", True)
+    pg.close()
+
+
 # ---- standalone, two printers --------------------------------------------
 def test_status(pg, url):
     """A printer that was off when the page was loaded."""
@@ -760,6 +837,14 @@ def test_discard_kept(pg, url):
     pg.wait_for_timeout(500)
 
 
+def test_versions_closed_too(pg, url):
+    print("Standalone: Install another version, Settings closed before its "
+          "list is there")
+    pg.goto(url + "p/alpha/")
+    pg.wait_for_timeout(2500)
+    versions_closed(pg, url, "**/api/plugins*", False)
+
+
 def test_system_channel(pg, url):
     """The System notifications' topic: filled in with the first printer's
     while empty, their own once saved; asked about when that printer goes."""
@@ -930,9 +1015,9 @@ def test_removed_with_destination(pg, url):
 
 ONE = (test_start_card, test_email_port, test_hours, test_jobs, test_minutes,
        test_disk_limit, test_late_answers,
-       test_camera_again)
+       test_camera_again, test_versions_closed)
 TWO = (test_status, test_macros_wait, test_webhooks, test_reset_unread, test_tailscale_list,
-       test_discard_kept, test_system_channel,
+       test_discard_kept, test_versions_closed_too, test_system_channel,
        test_removed_with_destination)
 
 

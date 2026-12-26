@@ -2004,18 +2004,19 @@ async function pxGear(x) {
     if (!x.third_party) box.append(auto);
     box.append(rm);
     // Install another version: far left of the buttons (ours only)
-    let other = null, wantOther = false, versions = null;
+    let other = null, asked = false, wantOther = false, versions = null;
     if (!x.third_party || x.custom) {
         other = document.createElement('a');
         other.role = 'button';
         other.textContent = x.custom ? T('home.px.set.revert') : T('home.px.set.other');
         other.onclick = async () => {
-            if (wantOther) return;
-            wantOther = true;
+            if (asked) return;
+            asked = true;
             if (!x.custom) versions = await pxVersionsOf(x.id);
             const own = el('cf-no') && el('cf').classList.contains('open');
             // (closed meanwhile: not opened again)
-            if (!other.isConnected || !(own || document.getElementById('pr-danger').classList.contains('open'))) { wantOther = false; return; }
+            if (!other.isConnected || !(own || document.getElementById('pr-danger').classList.contains('open'))) return;
+            wantOther = true;
             (own ? el('cf-no') : document.getElementById('pr-danger-no')).click();
         };
     }

@@ -4771,17 +4771,18 @@ window.Restore = {
         box.append(rm);
         // Far left: Install another version (ours); someone else's in
         // place of ours: back to Pushraker's release
-        let other = null, wantOther = false, versions = null;
+        let other = null, asked = false, wantOther = false, versions = null;
         if (!x.third_party || x.custom) {
             other = document.createElement('a');
             other.role = 'button';
             other.textContent = x.custom ? T('plug.js1.gear.revert') : T('plug.js1.gear.other_version');
             other.onclick = async () => {
-                if (wantOther) return;
-                wantOther = true;
+                if (asked) return;
+                asked = true;
                 if (!x.custom) versions = await pxVersionsOf(x.id);
                 // (closed meanwhile: not opened again)
-                if (!other.isConnected || !el('pr-danger').classList.contains('open')) { wantOther = false; return; }
+                if (!other.isConnected || !el('pr-danger').classList.contains('open')) return;
+                wantOther = true;
                 document.getElementById('pr-danger-no').click();
             };
         }
