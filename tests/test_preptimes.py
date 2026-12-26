@@ -476,6 +476,9 @@ async def test_hi():
     print("Creality Hi: by what its start macro is going to do")
     hi = tp._ext("creality").Creality(["bed_mesh"])
     hi.key = "creality"
+    # (its start macro isn't read here: what reading it says)
+    hi.preprint_ahead = lambda status: [] if tp.STATE[
+        "gcode_macro START_PRINT"]["prepare"] else ["Bed mesh"]
     w = World(hi)
     tp.STATE["gcode_macro START_PRINT"] = {"prepare": 0}
     await w.whole(600.)
