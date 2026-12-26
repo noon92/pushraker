@@ -63,8 +63,9 @@ msgstr "<b>ta Qav chenmoHlu'pu'bogh</b>"
 #. About tab: list of what a diagnostics file holds. Klipper is the printer's firmware: don't translate. Keep <b> and </b>.
 # Machine translated.
 #, fuzzy
+#| msgid "<b>The printer's state:</b> every Klipper value, versions, print history, system info"
 msgctxt "about.diag.has.state"
-msgid "<b>The printer's state:</b> every Klipper value, versions, print history, system info"
+msgid "<b>The printer's state:</b> every value the printer reports, versions, print history, system info"
 msgstr "<b>chenmoHwI' Dotlh:</b> Hoch Klipper De', Seghmey, Qu' qun, pat De'"
 
 #. About tab: list of what a diagnostics file holds. Keep <b> and </b>.
@@ -105,8 +106,9 @@ msgstr "⚠️ chaq nuv ngu'laHbogh De' ngaStaH."
 #. About tab: how Download diagnostics works.
 # Machine translated.
 #, fuzzy
+#| msgid "Runs in the background. When it's ready, its link is sent and shown here, for 24 hours."
 msgctxt "about.diag.background"
-msgid "Runs in the background. When it's ready, its link is sent and shown here, for 24 hours."
+msgid "The file is made in the background. When the file is ready, its link is sent and shown here, for 24 hours."
 msgstr "So'taHvIS Qap. rInDI', rar ngeHlu' 'ej naDev cha'lu', qaStaHvIS 24 rep."
 
 #. About tab: a checkbox for Download diagnostics.
@@ -931,15 +933,17 @@ msgstr "{percent} % SIchDI' pagh juSDI', QaDmoHbe'taHvIS"
 #. Stock notifications: when a filament dryer's "finished" notification is sent.
 # Machine translated.
 #, fuzzy
+#| msgid "A timed dry that ended by itself (one stopped early isn't sent)"
 msgctxt "stock.js1.dryer.done"
-msgid "A timed dry that ended by itself (one stopped early isn't sent)"
+msgid "A timed dry that ended by itself. One stopped early isn't sent."
 msgstr "nIteb rInDI' QaDmoHmeH poH cherlu'bogh (mevlu'chugh, ngeHlu'be')"
 
 #. Stock notifications: when the notification about a filament dryer that doesn't answer is sent.
 # Machine translated.
 #, fuzzy
+#| msgid "No answer for 30 s, and when it answers again"
 msgctxt "stock.js1.dryer.lost"
-msgid "No answer for 30 s, and when it answers again"
+msgid "No answer for 30 seconds, and when the dryer answers again."
 msgstr "30 lup jangbe'chugh, jangqa'DI' je"
 
 #. Stock notifications: when the notification about a coming pause is sent. {count}: a list to choose a number (1 to 10).
@@ -1015,8 +1019,9 @@ msgstr "{times} {days} 'ollu'"
 #. Stock notifications, Software updates: the ? tooltip after "Check at". Moonraker is the printer's own server program; [update_manager] and moonraker.conf are names in its settings file: don't translate them.
 # Machine translated.
 #, fuzzy
+#| msgid "Moonraker's update manager is checked at these times (comma-separated), never while printing. Needs [update_manager] in moonraker.conf."
 msgctxt "stock.js1.updates.check_tip"
-msgid "Moonraker's update manager is checked at these times (comma-separated), never while printing. Needs [update_manager] in moonraker.conf."
+msgid "Times of day, separated by commas. Nothing is checked while printing. The printer needs an update manager: [update_manager] in moonraker.conf."
 msgstr "repmeyvam Moonraker chu'moHghach SeHwI' 'ollu' (chevmeH ',' yIlo'); chenmoHtaHvIS, not 'ollu'. moonraker.confDaq [update_manager] tu'nISlu'."
 
 #. Stock notifications, Software updates: a line of settings. {when}: a list ("when something new turns up" or "at every check").
@@ -1071,15 +1076,17 @@ msgstr "'olmeH SeHlaw pollu'pu'bogh lo'. Dochmey tu'bogh ngeH, pagh choHlu'pu'ch
 #. Stock notifications: a line under the calibration notification: when it is sent.
 # Machine translated.
 #, fuzzy
+#| msgid "Notifies when complete, failed or requires user intervention"
 msgctxt "stock.js1.sub.calibration"
-msgid "Notifies when complete, failed or requires user intervention"
+msgid "When a calibration is complete, failed or needs you."
 msgstr "rInta'DI', lujta'DI', lo'wI' QaH poQDI' joq ghuHmoH"
 
 #. Stock notifications: a line under the notification for calibrations done before a print.
 # Machine translated.
 #, fuzzy
+#| msgid "The calibrations chosen when the print job started"
 msgctxt "stock.js1.sub.preprint"
-msgid "The calibrations chosen when the print job started"
+msgid "The calibrations chosen when the print job started."
 msgstr "Qu' taghlu'DI' lISmeH mIwmey luwIvlu'bogh"
 
 #. Stock notifications, Filament change: a tick box: send when filament was loaded.
@@ -1099,29 +1106,33 @@ msgstr "lellu'ta'"
 #. Stock notifications: a line under a notification: when it is sent. The chamber is the inside of the printer.
 # Machine translated.
 #, fuzzy
+#| msgid "When a print job waits for a target chamber temperature"
 msgctxt "stock.js1.sub.chamber_wait"
-msgid "When a print job waits for a target chamber temperature"
+msgid "When a print job waits for a target chamber temperature."
 msgstr "pa' Hat DoS loSDI' Qu'"
 
 #. Stock notifications: a line under the chamber heater's notification: what it is sent for.
 # Machine translated.
 #, fuzzy
+#| msgid "Timed out, turned off, not heating, chamber heater faults"
 msgctxt "stock.js1.sub.chamber_fault"
-msgid "Timed out, turned off, not heating, chamber heater faults"
+msgid "Timed out, turned off, not heating, or a fault of the chamber heater."
 msgstr "poH natlhta', chu'Ha'lu'pu', tujchoHbe', pa' tujmoHwI' Duy'mey"
 
 #. Stock notifications: a line under the notification for a switch to another spool. multiACE and Quad Replenish are product names: don't translate.
 # Machine translated.
 #, fuzzy
+#| msgid "The printer's refill from another toolhead, or multiACE's Quad Replenish from another slot"
 msgctxt "stock.js1.sub.spool_switch"
-msgid "The printer's refill from another toolhead, or multiACE's Quad Replenish from another slot"
+msgid "The printer's refill from another toolhead, or multiACE's Quad Replenish from another slot."
 msgstr "latlh chenmoHwI' nachvo' SIrgh tlhapqa' chenmoHwI', pagh latlh lanmeH Daqvo' SIrgh tlhap multiACE Quad Replenish"
 
 #. Stock notifications: a line under the notification for an empty slot. multiACE is a product name: don't translate.
 # Machine translated.
 #, fuzzy
+#| msgid "multiACE only: the slot feeding a toolhead ran out; the toolhead prints what is left in the filament path"
 msgctxt "stock.js1.sub.slot_empty"
-msgid "multiACE only: the slot feeding a toolhead ran out; the toolhead prints what is left in the filament path"
+msgid "multiACE only: the slot feeding a toolhead ran out. The toolhead prints what is left in the filament path."
 msgstr "multiACE neH: Dorpu' chenmoHwI' nach je'bogh lanmeH Daq SIrgh; SIrgh HeDaq SIrgh chuvbogh lo'taH nach"
 
 #. Stock notifications tab, under "Maintenance due": {list} is a link, "Maintenance reminders" (a section of the General tab).
@@ -1192,8 +1203,9 @@ msgstr "rapbogh jaj repvetlh ghuHmoHwI' ngeHqa'lu'; chenmoHtaHvIS, ngeHbe'lu'. Q
 #. Stock notifications: a line under the notification for a paused print.
 # Machine translated.
 #, fuzzy
+#| msgid "A pause the print job's file asks for is sent at the highest priority (set in its template)"
 msgctxt "stock.js1.sub.paused"
-msgid "A pause the print job's file asks for is sent at the highest priority (set in its template)"
+msgid "A pause the print job's file asks for is sent at the highest priority (set in the template)."
 msgstr "yev 'e' poQchugh Qu' ta, potlh patlh jenqu' lo'lu' (chovnatlhDajDaq cherlu')"
 
 #. Stock notifications: the name of a notification. {layer}: a small list to choose 1st, 2nd or 3rd.
@@ -1276,8 +1288,9 @@ msgstr "Dorlaw' SIrgh gho: ghuHmoH chuvDI'"
 #. The tooltip of the ? beside "Spool running low: alert when a spool is down to". Spoolman is a program that keeps track of spools: don't translate.
 # Machine translated.
 #, fuzzy
+#| msgid "Needs Spoolman to know how much filament each spool has left."
 msgctxt "stock.spool.percent.tip"
-msgid "Needs Spoolman to know how much filament each spool has left."
+msgid "Needs Spoolman to know how much filament each spool has left. 0 turns this off."
 msgstr "Hoch SIrgh ghoDaq SIrgh chuvbogh SovmeH, Spoolman poQ."
 
 #. Read out by screen readers: the round ? button beside "Spool running low: alert when a spool is down to".
@@ -1294,13 +1307,6 @@ msgctxt "stock.spool.percent_unit"
 msgid "% of a full spool"
 msgstr "% SIrgh gho buy'vo'"
 
-#. Stock notifications tab, under the box for the percentage of a spool: typing 0 turns that alert off.
-# Machine translated.
-#, fuzzy
-msgctxt "stock.spool.percent_off"
-msgid "0 turns this off."
-msgstr "0 ghItlhlu'chugh, chu'Ha'lu'."
-
 #. Stock notifications tab: label of the second number box of "Spool running low: alert when a spool is down to". The words "g, whichever comes first" follow the box.
 # Machine translated.
 #, fuzzy
@@ -1315,7 +1321,7 @@ msgctxt "stock.spool.grams_unit"
 msgid "g, whichever comes first"
 msgstr "g, qaSchu'DI' wa'DIch"
 
-#. Stock notifications tab, under the box for the grams of a spool: typing 0 turns that alert off.
+#. Stock notifications tab, the ? beside the box for the grams of a spool: typing 0 turns that alert off.
 # Machine translated.
 #, fuzzy
 msgctxt "stock.spool.grams_off"
@@ -1325,9 +1331,17 @@ msgstr "0 ghItlhlu'chugh, chu'Ha'lu'."
 #. Stock notifications tab: a check box. Spoolman is a program that keeps track of spools: don't translate.
 # Machine translated.
 #, fuzzy
+#| msgid "At print start, warn about a loaded spool that Spoolman shows at 0 g. Turn off if you don't track spool weights in Spoolman"
 msgctxt "stock.spool.unknown"
-msgid "At print start, warn about a loaded spool that Spoolman shows at 0 g. Turn off if you don't track spool weights in Spoolman"
-msgstr "Qu' taghlu'DI', chenmoHwI'Daq SIrgh gho lanlu'pu'chugh 'ej 0 g 'angchugh Spoolman, ghuHmoH. SpoolmanDaq SIrgh gho 'ugh DaqonmoHbe'chugh, yIchu'Ha'"
+msgid "At print start, warn about a loaded spool that Spoolman shows at 0 g"
+msgstr "Qu' taghlu'DI', chenmoHwI'Daq SIrgh gho lanlu'pu'chugh 'ej 0 g 'angchugh Spoolman, ghuHmoH"
+
+#. Stock notifications tab, the ? beside the check box above. Spoolman is a program that keeps track of spools: don't translate.
+# Machine translated.
+#, fuzzy
+msgctxt "stock.spool.unknown.tip"
+msgid "Turn this off if you don't track spool weights in Spoolman."
+msgstr "SpoolmanDaq SIrgh gho 'ugh DaqonmoHbe'chugh, yIchu'Ha'."
 
 #. Software updates' Check now: it is looking.
 # Machine translated.
@@ -1509,15 +1523,17 @@ msgstr "⚠️ Pushraker {name} qa'meH Dochvam Dajom'a'?"
 #. Text of the window "Replace…?". {name}: the plugin's name. Revert is a button in the plugin's Settings.
 # Machine translated.
 #, fuzzy
+#| msgid "It has the same id as Pushraker's own {name} and takes its place. Pushraker doesn't check or update it. Revert it to bring Pushraker's own back."
 msgctxt "save.js1.replace.text_installed"
-msgid "It has the same id as Pushraker's own {name} and takes its place. Pushraker doesn't check or update it. Revert it to bring Pushraker's own back."
+msgid "This plugin has the same id as Pushraker's own {name} and takes its place. Pushraker doesn't check or update this plugin. Revert brings Pushraker's own back."
 msgstr "rap ngu'meH pongDaj, Pushraker {name} ngu'meH pong je, 'ej Pushraker {name} qa'. 'olbe' Pushraker 'ej chu'moHbe'. Pushraker {name} DaneHqa'chugh, Pushraker Segh yIcherqa'."
 
 #. Text of the window "Install this in place of…?". {name}: the plugin's name. Revert is a button in the plugin's Settings.
 # Machine translated.
 #, fuzzy
+#| msgid "It has the same id as Pushraker's own {name}, which isn't installed here. This one would be used wherever that one is needed. Pushraker doesn't check or update it. Revert it to bring Pushraker's own back."
 msgctxt "save.js1.replace.text_absent"
-msgid "It has the same id as Pushraker's own {name}, which isn't installed here. This one would be used wherever that one is needed. Pushraker doesn't check or update it. Revert it to bring Pushraker's own back."
+msgid "This plugin has the same id as Pushraker's own {name}, which isn't installed here, and would be used wherever {name} is needed. Pushraker doesn't check or update this plugin. Revert brings Pushraker's own back."
 msgstr "rap ngu'meH pongDaj, Pushraker {name} ngu'meH pong je, 'ach naDev Pushraker {name} jomlu'be'. Pushraker {name} poQlu'DI', chelwI'vam lo'lu'. 'olbe' Pushraker 'ej chu'moHbe'. Pushraker {name} DaneHqa'chugh, Pushraker Segh yIcherqa'."
 
 #. Button of the window "Replace…?": installs someone else's plugin.
@@ -1845,9 +1861,10 @@ msgstr "⚠️ pollu'be'."
 #. In that window, a red line: {names} is a list of the {n} notifications' names. A Telegram topic is a thread in a group.
 # Machine translated.
 #, fuzzy
+#| msgid "The push service is Telegram, but this notification has a topic from before the switch that Telegram can't use: {names}."
 msgctxt "save.js2.topics.which"
-msgid "The push service is Telegram, but this notification has a topic from before the switch that Telegram can't use: {names}."
-msgid_plural "The push service is Telegram, but these notifications have topics from before the switch that Telegram can't use: {names}."
+msgid "The destination is Telegram, but this notification has a topic from before the switch that Telegram can't use: {names}."
+msgid_plural "The destination is Telegram, but these notifications have topics from before the switch that Telegram can't use: {names}."
 msgstr[0] "DaH ghuHmoHwI'mey ngeH Telegram, 'ach ghuHmoHwI'meyvam qechmey ngo' lo'laHbe' Telegram: {names}."
 
 #. In that window, a red line. Edit is a button's name, Topic ID a box's.
@@ -2510,12 +2527,13 @@ msgctxt "dest.js2.menu.choose"
 msgid "Choose…"
 msgstr "yIwIv…"
 
-#. Inside an empty text box that may stay empty. {what} is what goes in it, e.g. "Telegram chat ID".
+#. In an empty box of a destination's table (Telegram's chat, a Discord user), whose column is headed with what it is: it can be left empty.
 # Machine translated.
 #, fuzzy
+#| msgid "{what} (optional)"
 msgctxt "dest.js2.chan.optional"
-msgid "{what} (optional)"
-msgstr "{what} (poQlu'be')"
+msgid "optional"
+msgstr "poQlu'be'"
 
 #. In "{destination}: {channel} for {printer} is missing", when the kind of channel has no name of its own.
 # Machine translated.
@@ -2744,8 +2762,9 @@ msgstr "pollu'ta' (chImchugh, pollu'taH)"
 #. A box asked before using the public ntfy server. Random is a button's name.
 # Machine translated.
 #, fuzzy
+#| msgid "ntfy.sh is a public server. Anyone who knows or guesses your topic can read your notifications, including camera images, model previews and file names.\n\nIt is fine for testing. For everyday use, setting up your own ntfy server is a good idea. On the public server, use a long random topic (the Random button creates one)."
 msgctxt "dest.js2.public.warning"
-msgid "ntfy.sh is a public server. Anyone who knows or guesses your topic can read your notifications, including camera images, model previews and file names.\n\nIt is fine for testing. For everyday use, setting up your own ntfy server is a good idea. On the public server, use a long random topic (the Random button creates one)."
+msgid "ntfy.sh is a public server. Anyone who knows or guesses your topic can read your notifications, including camera images, model previews and file names.\n\nIt is fine for testing. For everyday use, setting up your own ntfy server is a good idea. On the public server, use a long random topic (one is filled in for you)."
 msgstr "turwI' poS 'oH ntfy.sh'e'. qechlIj Sovchugh pagh loychugh vay', ghuHmoHwI'meylIj laDlaH; mIllogh qonwI' mIlloghmey, Doch nungbogh mIlloghmey, ta pongmey je leghlaH.\n\nwaHmeH QaQ. Hoch jaj Dalo'chugh, ntfy turwI'lIj yIcher: bIval. turwI' poSDaq qech tIq mIS yIlo' (qech mIS chenmoH leQ «yImISmoH»)."
 
 #. The title of a box asked before using the public ntfy server.
@@ -3540,13 +3559,6 @@ msgctxt "dest.webhook.hint"
 msgid "For Home Assistant, Node-RED, n8n or your own scripts."
 msgstr "Home Assistant, Node-RED, n8n, ngoqDe'lIj ghapvaD."
 
-#. A webhook destination: label above what is sent.
-# Machine translated.
-#, fuzzy
-msgctxt "dest.webhook.sent"
-msgid "What is sent"
-msgstr "De' ngeHlu'bogh"
-
 #. A webhook destination, "What is sent": the start of a sentence. The names of the values follow: title, message, type. POST and JSON are technical words.
 # Machine translated.
 #, fuzzy
@@ -3557,8 +3569,9 @@ msgstr "Hoch ghuHmoHwI' ngeHlu' (POST, JSON):"
 #. A webhook destination, "What is sent": in brackets after the value named event: "complete" is one of its values (leave it as it is); a program picks the notifications it wants by it. The comma goes on with the list.
 # Machine translated.
 #, fuzzy
+#| msgid "(e.g. complete; use it to pick),"
 msgctxt "dest.webhook.sent.event"
-msgid "(e.g. complete; use it to pick),"
+msgid "(for example complete),"
 msgstr "(ghantoH: complete; wIvmeH yIlo'),"
 
 #. A webhook destination, "What is sent": the end of the list, after the value named printer (so it starts with a comma). The value's name, attachments, follows.
@@ -3676,8 +3689,9 @@ msgstr "yInuQQo'"
 #. Pushraker's Do not disturb tab: the tooltip of the ? beside the heading.
 # Machine translated.
 #, fuzzy
+#| msgid "While one is on, notifications are sent at a lower priority, or not at all. What isn't sent isn't sent later either. A schedule's times are in each printer's time zone."
 msgctxt "dnd.tip"
-msgid "While one is on, notifications are sent at a lower priority, or not at all. What isn't sent isn't sent later either. A schedule's times are in each printer's time zone."
+msgid "While one is on, notifications are sent at a lower priority, or not at all. A schedule goes by each printer's time zone."
 msgstr "poHmeyvam, ghuHmoHwI'mey potlh patlh nup ngeHlu' pagh ngeHlu'be'; ghIq not ngeHlu'. Hoch prInter poH mIch lo'lu'."
 
 #. Read out by screen readers: the round ? button beside \"Do not disturb\".
@@ -4692,8 +4706,9 @@ msgstr "IP Daq"
 #. The tooltip of the ? beside "IP address". Moonraker is the printer's own server program: don't translate. ":port" is typed after the address, such as :7125; "port" may be translated.
 # Machine translated.
 #, fuzzy
+#| msgid "Where this printer is on your network. Add :port if its Moonraker isn't on 7125."
 msgctxt "gen.addr.tip"
-msgid "Where this printer is on your network. Add :port if its Moonraker isn't on 7125."
+msgid "This printer's address on your network. If the printer's Moonraker (the program Pushraker gets its data from) isn't on port 7125, add a colon and the port."
 msgstr "De'wI' mIrlIjDaq chenmoHwI'vam Daq. lojmIt 7125 lo'be'chugh MoonrakerDaj, :lojmIt yIchel."
 
 #. Read out by screen readers: the round ? button beside "IP address".
@@ -4713,8 +4728,9 @@ msgstr "chenmoHwI' ngaq"
 #. The tooltip of the ? beside "Printer harness". Save & Apply is the green button at the bottom.
 # Machine translated.
 #, fuzzy
+#| msgid "What Pushraker knows about this model. Changed on Save & Apply: the printer reconnects with it, its settings kept."
 msgctxt "gen.harness.tip"
-msgid "What Pushraker knows about this model. Changed on Save & Apply: the printer reconnects with it, its settings kept."
+msgid "What Pushraker knows about this model. After Save & Apply, the printer reconnects with the harness chosen and keeps its settings."
 msgstr "chenmoHwI' Seghvam: Pushraker Sov. Dapol 'ej Dalo'DI' choH: ngaq lo'taHvIS rarqa' chenmoHwI', 'ej SeHlawDaj pollu'."
 
 #. Read out by screen readers: the round ? button beside "Printer harness".
@@ -5407,8 +5423,9 @@ msgstr "'elbogh webhookmey"
 #. The tooltip of the ? beside "Incoming webhooks". Leave event.source and gcode as they are: they are code. Home Assistant and Obico are product names.
 # Machine translated.
 #, fuzzy
+#| msgid "A secret URL for each program that may send notifications (Home Assistant, Obico, a script). Give the program its URL; delete it to shut the program out. In a template, event.source is its name (gcode for G-code)."
 msgctxt "gen.incoming.hooks.tip"
-msgid "A secret URL for each program that may send notifications (Home Assistant, Obico, a script). Give the program its URL; delete it to shut the program out. In a template, event.source is its name (gcode for G-code)."
+msgid "A secret URL for each program that may send notifications (Home Assistant, Obico, a script). Give the program its URL; delete the URL to shut the program out. In a template, event.source is the program's name (gcode for G-code)."
 msgstr "ghuHmoHwI'mey ngeHlaHbogh Hoch ngoqDe'vaD Daq pegh (Home Assistant, Obico, script ghap). ngoqDe'vaD DaqDaj yInob; ngoqDe' DabotmeH, Daq yIQaw'. chovnatlhDaq ngoqDe' pong 'oH event.source'e' (G-codevaD gcode)."
 
 #. Read out by screen readers: the round ? button beside "Incoming webhooks".
@@ -8278,8 +8295,9 @@ msgstr "qun"
 #. The tooltip of the ? beside "History".
 # Machine translated.
 #, fuzzy
+#| msgid "The last notifications this printer sent, newest first, with what each destination got and how its send went. Kept with Pushraker's settings; never sent anywhere."
 msgctxt "hist.title.tip"
-msgid "The last notifications this printer sent, newest first, with what each destination got and how its send went. Kept with Pushraker's settings; never sent anywhere."
+msgid "The last notifications this printer sent, newest first, with what each destination got and how its send went. Kept with Pushraker's settings."
 msgstr "ghuHmoHwI'mey Qav ngeHpu'bogh chenmoHwI'vam; wa'DIch chu'qu'bogh ghuHmoHwI' cha'lu'. De' Hevpu'bogh Hoch ghoch cha'lu', ngeHtaHghach Dotlh je. Pushraker SeHlaw tlhejtaHvIS pollu'; not latlh DaqDaq ngeHlu'."
 
 #. Read out by screen readers: the round ? button beside "History".
@@ -9751,8 +9769,9 @@ msgstr "qun yIQaw'"
 #. Pushraker › General, under "Notification history" when none are kept (0).
 # Machine translated.
 #, fuzzy
+#| msgid "Pushraker's log still records when each notification was sent and to where, not what it said."
 msgctxt "own.history.off"
-msgid "Pushraker's log still records when each notification was sent and to where, not what it said."
+msgid "Pushraker's log still records when each notification was sent and to where."
 msgstr "Hoch ghuHmoHwI' ngeHlu'DI', poH ghoch je qontaH Pushraker QonoS, 'ach QIn qonbe'."
 
 #. Pushraker › General: section heading.
@@ -9946,19 +9965,12 @@ msgctxt "setup.add.title"
 msgid "Adding printer {name}"
 msgstr "chenmoHwI' {name} chellI'"
 
-#. The questions asked when a printer is added: macros are small programs on the printer. Parks: moves out of the way when a print ends. {printer} is the printer's model, or "This printer" (setup.add.this_printer).
+#. The questions asked when a printer is added: macros are small programs on the printer. Parks: moves out of the way when a print ends. {printer} is the printer's name.
 # Machine translated.
 #, fuzzy
 msgctxt "setup.add.macros"
 msgid "Pushraker can add macros to {printer}: a picture is then taken at the start of its print-end and cancel macros, before the print head parks. Printer may restart."
 msgstr "{printer}Daq ra' mIrmey chellaH Pushraker: ghIq Dor ra' mIr qIl ra' mIr je taghDaq mIllogh qonlu', mejpa' nach. chaq taghqa'lu' chenmoHwI'."
-
-#. The questions asked when a printer is added: in place of the printer's model when it isn't known, at the start of "… requires added macros".
-# Machine translated.
-#, fuzzy
-msgctxt "setup.add.this_printer"
-msgid "This printer"
-msgstr "chenmoHwI'vam"
 
 #. The questions asked when a printer is added: the link to the guide after the one about macros.
 # Machine translated.
@@ -10257,8 +10269,9 @@ msgstr "chenmoHwI'vam"
 #. In place of the settings, above a box for the key: the printer's software (Moonraker) asks for an API key. Fluidd is a printer web page; the words in brackets are its menus.
 # Machine translated.
 #, fuzzy
+#| msgid "Moonraker's authorization is on and this browser isn't a trusted client. Paste an API key (Fluidd: Settings > Authorization > API key):"
 msgctxt "setup.js2.key.text"
-msgid "Moonraker's authorization is on and this browser isn't a trusted client. Paste an API key (Fluidd: Settings > Authorization > API key):"
+msgid "This printer's Moonraker asks for a login. Paste an API key (Fluidd: Settings > Authorization > API key):"
 msgstr "chaw' poQ Moonraker 'ej browservam voqbe'. API ngaQHa'moHwI' yIlan (Fluidd: Settings > Authorization > API key):"
 
 #. A button beside that box.
@@ -10278,8 +10291,9 @@ msgstr "SeHlaw lI'lI'…"
 #. In place of the settings. {error} is why. Moonraker is the printer's software, moonraker.conf its settings file and [pushraker] a line in it.
 # Machine translated.
 #, fuzzy
+#| msgid "Could not load the settings from Moonraker: {error}. Is the Pushraker component enabled ([pushraker] in moonraker.conf)?"
 msgctxt "setup.js2.load.failed"
-msgid "Could not load the settings from Moonraker: {error}. Is the Pushraker component enabled ([pushraker] in moonraker.conf)?"
+msgid "Could not load the settings: {error}. Check that Pushraker is installed on the printer ([pushraker] in moonraker.conf)."
 msgstr "Moonrakervo' SeHlaw lI'laHbe': {error}. Pushraker 'ay' chu'lu''a' (moonraker.confDaq [pushraker])?"
 
 #. Plugins and harnesses tab: heading. A plugin supports extra hardware; a harness supports one printer model.
@@ -11248,8 +11262,9 @@ msgstr "OctoPrint API ngaQHa'moHwI'"
 #. Add a printer (standalone), a printer that runs Marlin: the ? of that text box. Settings, Application Keys and Generate are what OctoPrint's page says, in English.
 # Machine translated.
 #, fuzzy
+#| msgid "In OctoPrint, open Settings › Application Keys, enter pushraker and press Generate. Pushraker only reads: it never sends the printer a command."
 msgctxt "home.add.octoprint.key.tip"
-msgid "In OctoPrint, open Settings › Application Keys, enter pushraker and press Generate. Pushraker only reads: it never sends the printer a command."
+msgid "In OctoPrint, open Settings › Application Keys, enter pushraker and press Generate."
 msgstr "OctoPrintDaq Settings › Application Keys yIpoSmoH, pushraker yIghItlh, Generate yI'uy. laD neH Pushraker: chenmoHwI'vaD not ra' ngeH."
 
 #. Add a printer (standalone), a printer that runs Marlin: after Test connection.
@@ -11332,8 +11347,9 @@ msgstr "'elmeH ngoq"
 #. Standalone, Pushraker › Printers tab: the explanation behind the ? beside Access code. The menus are on a Bambu Lab printer's screen: use the words shown there in your language. A1, P1 and X1 are models.
 # Machine translated.
 #, fuzzy
+#| msgid "On the printer's screen: Settings › Network (A1, P1) or Settings › LAN Only (X1). Pushraker only reads the printer, except for turning on its light for pictures if you choose that."
 msgctxt "home.add.code.tip"
-msgid "On the printer's screen: Settings › Network (A1, P1) or Settings › LAN Only (X1). Pushraker only reads the printer, except for turning on its light for pictures if you choose that."
+msgid "On the printer's screen: Settings › Network (A1, P1) or Settings › LAN Only (X1)."
 msgstr "chenmoHwI' HaStaDaq: Settings › Network (A1, P1), Settings › LAN Only (X1) ghap. chenmoHwI' laD neH Pushraker, 'ach mIlloghmeyvaD wovmoHwI'Daj chu'laH DawIvchugh."
 
 #. Add a printer (standalone), an Elegoo Centauri printer: the ? of the text box Access code. LAN Only is what the printer's screen says, in English.
@@ -12207,8 +12223,9 @@ msgstr "De'wI'vamDaq Tailscale {version} tu'lu'."
 #. Standalone, Pushraker › Tailscale tab: a sentence after the state line: Tailscale is too old.
 # Machine translated.
 #, fuzzy
+#| msgid "Update it to 1.102.3 or newer first."
 msgctxt "home.ts.status.old"
-msgid "Update it to 1.102.3 or newer first."
+msgid "Update Tailscale to 1.102.3 or newer first."
 msgstr "wa'DIch yIchu'moH: Segh 1.102.3 Segh chu' ghap poQlu'."
 
 #. Standalone, Pushraker › Tailscale tab: a sentence after the state line. MagicDNS is the name of a Tailscale setting.
@@ -16965,15 +16982,17 @@ msgstr "{address}Daq {model} tu'lu'ta'"
 #. Standalone, a line of the console while a printer is added: Klipper is a printer firmware; a harness is the part of Pushraker that knows a printer model. {address} is the printer's address, {name} the harness the user chose.
 # Machine translated.
 #, fuzzy
+#| msgid "Found a Klipper printer at {address}: no printer harness for this model; using {name}"
 msgctxt "srv.host.add.unknown.using"
-msgid "Found a Klipper printer at {address}: no printer harness for this model; using {name}"
+msgid "Found a Klipper printer at {address}. Harness: {name}"
 msgstr "{address}Daq Klipper chenmoHwI' tu'lu'ta': chenmoHwI' Seghvam ngaq tu'lu'be'; {name} lo'lu'"
 
 #. Standalone, a line of the console while a printer is added: Klipper is a printer firmware; a harness is the part of Pushraker that knows a printer model. {address} is the printer's address.
 # Machine translated.
 #, fuzzy
+#| msgid "Found a Klipper printer at {address}: no printer harness for this model"
 msgctxt "srv.host.add.unknown"
-msgid "Found a Klipper printer at {address}: no printer harness for this model"
+msgid "Found a Klipper printer at {address}. No harness for this model."
 msgstr "{address}Daq Klipper chenmoHwI' tu'lu'ta': chenmoHwI' Seghvam ngaq tu'lu'be'"
 
 #. Standalone, a line of the console while a printer is added: a harness is the part of Pushraker that knows a printer model. {name} is its name; {size} is empty, or a space and the size in brackets, such as “ (62 KB)”.
@@ -19507,8 +19526,9 @@ msgstr "HIja' / ghobe'"
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: about the values under pushraker. Moonraker is the printer's software.
 # Machine translated.
 #, fuzzy
+#| msgid "pushraker's settings, and what each notification sent since Pushraker started (Moonraker restarting resets them)."
 msgctxt "srv.tree.pushraker.tip"
-msgid "pushraker's settings, and what each notification sent since Pushraker started (Moonraker restarting resets them)."
+msgid "Pushraker's settings, and what each notification sent since Pushraker started (Moonraker restarting resets them)."
 msgstr "pushraker SeHlaw; taghpu'DI' Pushraker, ghuHmoHwI'mey lungeHlu'pu'bogh De' je (taghqa'DI' Moonraker, De'vam Qaw'lu')."
 
 #. The notification editor's Objects list (values a template can use), next to or in the ? of a value: a list of destinations' names.
@@ -19822,8 +19842,9 @@ msgstr "{seconds} lup juSpu' vumtaHghach poQlu'bogh (tlhoy nI''a' bavmeH mIw?)"
 #. A mistake in a notification's template, shown in the notification editor: a loop repeats a part of a template.
 # Machine translated.
 #, fuzzy
+#| msgid "a template may read up to {max} of pushraker's values (a loop reading the same one?)"
 msgctxt "srv.tmpl.looks"
-msgid "a template may read up to {max} of pushraker's values (a loop reading the same one?)"
+msgid "a template may read up to {max} of Pushraker's values (a loop reading the same one?)"
 msgstr "'aqroS {max}logh pushraker De' laDlaH chovnatlh (De' rap laDtaH'a' bavmeH mIw?)"
 
 #. A mistake in a notification's template, shown in the notification editor.
@@ -21453,8 +21474,9 @@ msgstr "taghtaHvIS Pushraker, mevpu' Moonraker; {times}logh qaSqa'. taghlaHtaHme
 #. The page shown while Pushraker is paused: why.
 # Machine translated.
 #, fuzzy
+#| msgid "Pushraker is downloading what it needs (it needs the internet once). When that's done, turn it back on."
 msgctxt "srv.paused.download"
-msgid "Pushraker is downloading what it needs (it needs the internet once). When that's done, turn it back on."
+msgid "Pushraker is downloading what it needs (this needs the internet once). When the download is done, turn Pushraker back on."
 msgstr "Dochmey poQbogh lI'lI' Pushraker (wa'logh Internet poQ). rInDI', yIchu'qa'."
 
 #. The page shown while Pushraker is paused.
@@ -24349,8 +24371,9 @@ msgstr "Qagh ngoqmey tamHa'moH"
 #. A printer's General tab, "Mute error codes": the explanation that opens from its ? button.
 # Machine translated.
 #, fuzzy
+#| msgid "Faults with these codes send no notification of their own. If a muted code pauses or cancels the print, that is still sent. Separate codes with commas."
 msgctxt "gen.mute_codes.tip"
-msgid "Faults with these codes send no notification of their own. If a muted code pauses or cancels the print, that is still sent. Separate codes with commas."
+msgid "Faults with these codes send no notification of their own. If a muted code pauses or cancels the print, the pause or cancel is still sent. Separate codes with commas."
 msgstr "ngoqmeyvam ghajbogh Qaghmey: QIn ngeHbe'. yev pagh mev chenmoHghach 'e' qaSmoHchugh ngoq, QIn ngeHlu'taH. ngoqmey chevmeH ',' yIlo'."
 
 #. A printer's General tab: what a screen reader says for the ? button beside "Mute error codes".
@@ -25385,8 +25408,9 @@ msgstr "lISmeH mIwvam poH, chaq. wIvlu'be'pu'chugh, chIm."
 #. The notification editor: the ? of a value a template can use (job.preprint.*.toolheads). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
 #, fuzzy
+#| msgid "The toolheads this calibration is done for, for example T2, T3. Empty when it wasn't chosen."
 msgctxt "srv.about.pre_tools"
-msgid "The toolheads this calibration is done for, for example T2, T3. Empty when it wasn't chosen."
+msgid "The toolheads this calibration is done for, as in G-code: T0 is toolhead 1. For example T2, T3. Empty when it wasn't chosen."
 msgstr "lISmeH mIwvam nachmey, T2 T3 rur. wIvlu'be'pu'chugh, chIm."
 
 #. The notification editor: the ? of a value a template can use (event.time). Words of the template language and values in quotes or after a colon stay in English.
@@ -25490,8 +25514,9 @@ msgstr "ghuHvam pong."
 #. The notification editor: the ? of a value a template can use (event.trigger). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
 #, fuzzy
+#| msgid "What had this custom notification sent: condition, gcode, or when its condition was checked (layer, tool, object, excluded, progress or console)."
 msgctxt "srv.about.e_trigger"
-msgid "What had this custom notification sent: condition, gcode, or when its condition was checked (layer, tool, object, excluded, progress or console)."
+msgid "What had this custom notification sent: condition, gcode, or when the condition was checked (layer, tool, object, excluded, progress or console)."
 msgstr "ghuHvam ngeHmoHbogh meq: condition, gcode, layer, tool, object, excluded, progress, console."
 
 #. The notification editor: the ? of a value a template can use (event.unseen). Words of the template language and values in quotes or after a colon stay in English.
@@ -25861,15 +25886,17 @@ msgstr "wa'DIch ghuH ngeHlu'pu'bogh poH. wa'DIch: chIm."
 #. The notification editor: the ? of a value a template can use (event.tasks[].repeats). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
 #, fuzzy
+#| msgid "How many times you were reminded of each one again. 0 the first time."
 msgctxt "srv.about.mt_repeats"
-msgid "How many times you were reminded of each one again. 0 the first time."
+msgid "How many times you were reminded of each job again. 0 the first time."
 msgstr "ghuHqa'moHlu'pu'bogh mI'. wa'DIch: 0."
 
 #. The notification editor: the ? of a value a template can use (event.tasks[].waiting). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
 #, fuzzy
+#| msgid "How long ago you were first notified of each one."
 msgctxt "srv.about.mt_since"
-msgid "How long ago you were first notified of each one."
+msgid "How long ago the first notification about each job was sent. Empty the first time."
 msgstr "wa'DIch ghuHmoHlu'pu'bogh poH."
 
 #. The notification editor: the ? of a value a template can use (event.repeat.last). Words of the template language and values in quotes or after a colon stay in English.
@@ -26722,15 +26749,17 @@ msgstr "leHmeH qawmoHwI' pongmey."
 #. The notification editor: the ? of a value a template can use (event.tasks[].printed). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
 #, fuzzy
+#| msgid "How many hours have been printed since each one was last done."
 msgctxt "srv.about.mt_printed"
-msgid "How many hours have been printed since each one was last done."
+msgid "How many hours have been printed since each job was last done."
 msgstr "leHlu'pu'DI' chenmoHmeH rep mI'."
 
 #. The notification editor: the ? of a value a template can use (event.tasks[].every). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
 #, fuzzy
+#| msgid "After how many hours of printing each one is due."
 msgctxt "srv.about.mt_every"
-msgid "After how many hours of printing each one is due."
+msgid "After how many hours of printing each job is due."
 msgstr "leHmeH qawmoHwI' rep mI'."
 
 #. The notification editor: the ? of a value a template can use (updates:event.count). Words of the template language and values in quotes or after a colon stay in English.
