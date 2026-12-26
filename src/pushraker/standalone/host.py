@@ -1912,6 +1912,14 @@ class Host:
             p = self.printers[p.id]
             if r["url"] != p.conf["url"]:
                 conf, was = p.conf, dict(p.conf)
+                # Its links (remote access IP or hostname) on its old
+                # address: on the new one, or they open the old
+                links = self._settings_of(p)
+                old_host = scan.host_of(was["url"]).lower()
+                new_host = scan.host_of(r["url"])
+                moved = bool(old_host) and new_host.lower() != old_host \
+                    and str(links.get("remote_host") or cfgmod.link_host(
+                        links)).strip().strip("[]").lower() == old_host
                 conf["url"] = r["url"]
                 Identity.forget(conf)
                 await p.close()
@@ -1929,6 +1937,13 @@ class Host:
                         {"error": {"message": str(e) or type(e).__name__}},
                         status=500)
                 self.save()
+                if moved:
+                    try:
+                        await self.printers[p.id].component._ep_config(
+                            Request("POST", {"remote_host": new_host}))
+                    except Exception:
+                        # (the address is changed all the same)
+                        logging.exception("[pushraker] remote_host")
         return web.json_response({"address": scan.host_of(r["url"]),
                                   "url": r["url"]})
 

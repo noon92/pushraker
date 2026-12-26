@@ -556,6 +556,65 @@ async def test_address_kind():
               r.status == 400, r.status)
 
 
+async def test_address_links():
+    print("A printer's new address: its links follow it")
+    async with World() as w:
+        pid, _e = await w.add("Alpha")
+        status, r = await w.post(pid, {"remote_host": "127.0.0.1"})
+        check("links on the printer's address: stored", status == 200
+              and w.stored(pid).get("remote_host") == "127.0.0.1", r)
+        # (the same printer, answering at another address)
+        there = TestServer(w.fakes[0].app(), host="127.0.0.2")
+        await there.start_server()
+        try:
+            r = await w.client.post(
+                f"/api/printers/{pid}/address",
+                json={"address": f"127.0.0.2:{there.port}"})
+            got = w.stored(pid)
+            check("the address changed: its links open the new one, not "
+                  "the old", r.status == 200
+                  and got.get("remote_host") == "127.0.0.2"
+                  and "//127.0.0.2" in str(got.get("printer_url")),
+                  (r.status, got.get("remote_host"), got.get("printer_url")))
+            await w.post(pid, {"remote_host": "printer.example.com"})
+            r = await w.client.post(f"/api/printers/{pid}/address",
+                                    json={"address": w.address()})
+            check("links on a name of the owner's: left as they are",
+                  r.status == 200 and w.stored(pid).get("remote_host")
+                  == "printer.example.com", (r.status, w.stored(pid).get(
+                      "remote_host")))
+        finally:
+            await there.close()
+
+
+async def test_links_a_phone_opens():
+    print("An address nobody chose: only one a phone can open")
+    async with World() as w:
+        pid, _e = await w.add("Alpha")
+        comp = w.comp(pid)
+
+        def filled(host, **s):
+            comp._host = host
+            return comp._own_facts(dict({"name": "Alpha"}, **s)).get(
+                "remote_host")
+        was = comp._host
+        try:
+            got = {h: filled(h) for h in (
+                "127.0.0.1", "localhost", "::1", "moonraker",
+                "host.docker.internal", "192.168.1.50", "voron.local")}
+            check("this computer's own address, or a Docker name: not "
+                  "filled in (links that open nothing on a phone)",
+                  [h for h, v in got.items() if v] == [
+                      "192.168.1.50", "voron.local"], got)
+            check("...nor from a link on such an address", not filled(
+                "127.0.0.1", printer_url="http://localhost:7125/"),
+                filled("127.0.0.1", printer_url="http://localhost:7125/"))
+            check("one that was chosen: kept", filled(
+                "192.168.1.50", remote_host="localhost") == "localhost")
+        finally:
+            comp._host = was
+
+
 def zipped(version, ext_id="mine_t"):
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w") as z:
@@ -1003,6 +1062,7 @@ async def test_on_the_page():
 
 TESTS = [test_name_kept, test_name_sent, test_name_added, test_time_left,
          test_camera_restored, test_added_once, test_address_kind,
+         test_address_links, test_links_a_phone_opens,
          test_third_party_again, test_last_destination,
          test_everything_while_off, test_on_the_page]
 
