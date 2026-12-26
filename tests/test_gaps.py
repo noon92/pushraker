@@ -277,6 +277,25 @@ async def test_shutdown_told_once():
           len(log) == 1, [e["title"] for e in log])
 
 
+async def test_shutdown_after_another_fault():
+    s, c, log = await job(("shutdown", "error", "warning"))
+    await start_job(s)
+    ex = {"level": 1, "id": 5, "index": 0, "code": 3,
+          "message": "Filament tangle suspected"}
+    await s.handlers["snapmaker:exception_notification"](ex)
+    await asyncio.sleep(c.settle_time + 1.5)
+    told = len(log)
+    STATE["webhooks"] = {"state": "shutdown",
+                         "state_message": "MCU 'mcu' shutdown: Timer too close"}
+    await s.handlers["server:klippy_shutdown"]()
+    await asyncio.sleep(c.settle_time + 2.8)
+    check("a shutdown without a code, seconds after a warning that was "
+          "told: told too", told == 1 and len(log) == 2
+          and "Timer too close" in log[-1]["body"],
+          [(e["title"], e["body"]) for e in log])
+    STATE.pop("webhooks", None)
+
+
 async def test_small_file_is_not_a_recovery():
     s, c, log = await job(("started", "resumed"))
     c.printer = T._ext("snapmaker_u1").SnapmakerU1([])
