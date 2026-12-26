@@ -33,6 +33,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import urllib.request
 from typing import Any, Dict, Optional, Tuple
 
@@ -155,6 +156,9 @@ def load_auto(folder: str) -> None:
     back_due = _back_said = False
     tried_file = os.path.join(folder, "update_tried")
     tried, _undone = _read_tried(), ""
+    if method() == "pip":
+        threading.Thread(target=putback.tidy, daemon=True, args=(
+            os.path.dirname(package_dir()),)).start()
     told_file = os.path.join(folder, putback.TOLD_FILE)
     told = os.environ.pop(putback.TOLD, "") or _read_told()
     if told:

@@ -558,11 +558,13 @@ def run_power(p):
         first = p.boot()
         p.stop()
         second = p.boot()
+        until = time.monotonic() + 3
+        while p.there()[2] and time.monotonic() < until:
+            time.sleep(.05)
         p.stop()
         v = first.get("runs")
-        left = [x for x in p.there()[2] if not x.endswith((".tmp", ".gone"))]
         ok = v in ("1.0", "4.0") and second.get("runs") == v and \
-            p.there()[:2] == (v, True) and not left
+            p.there() == (v, True, [])
         if not ok:
             check(f"{what}, step {n}: a version that works",
                   False, (first, second, p.there(), p.logged()))
