@@ -431,7 +431,7 @@ browser on the network gets to it. Pick the first row the survey allows:
 | a | **The web UI's address**: `http://<printer>/server/pushraker/page` | a port in `page_ports` answers `/server/info` with Moonraker's JSON (its nginx passes `/server/` on) | nothing |
 | b | **A location in the web UI's own nginx server**: `http://<printer>/notifications/` | (a) works, and that server includes a folder you may write (`page_dirs`: writable, survives a firmware update) | `--page-include-dir <folder>` |
 | c | **A server of its own** on a free port: `http://<printer>:81/notifications/` (also passes `/server/`, `/machine/`, `/printer/`, `/access/`, `/websocket` to Moonraker) | no port passes `/server/` (or the web UI's nginx is in the firmware), nginx is installed, and nginx.conf includes a folder you may write | `--page-port <port> [--page-conf-dir <folder>] [--nginx-test …] [--nginx-reload …]` |
-| d | **Moonraker's own port**: `http://<printer>:7125/server/pushraker/page` | Moonraker listens on 0.0.0.0 (`ports`) and `[authorization]` trusts the browser's network (or the user enters an API key on the page) | nothing |
+| d | **Moonraker's own port**: `http://<printer>:7125/pushraker` | Moonraker listens on 0.0.0.0 (`ports`) and `[authorization]` trusts the browser's network (or the user enters an API key on the page) | nothing |
 | – | none of these | no nginx you may change, Moonraker on 127.0.0.1 only | not supported without a web server: report it |
 
 The `--page-*` and `--nginx-*` options belong to `python -m pushraker
@@ -541,6 +541,7 @@ def adjust_status(self, data, status):
 ### 5.4 Rows: `rows_unavailable`, `missing_rows()`
 
 - `rows_unavailable`: rows the printer can never produce (left off the page, off by default). The generic default lists the U1-only ones; set `()` when your harness produces all.
+- `rows_newly`: those that your harness couldn't produce in 0.5.0b2 and before and now can. They are off in those versions' settings without anybody's choice, so an upgrade takes them as never changed.
 - `missing_rows()` hides rows for absent hardware from the object list (chamber, drivers, bed). Override only for vendor hardware the generic table can't see; never change saved settings.
 
 ```python

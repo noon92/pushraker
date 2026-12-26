@@ -296,10 +296,13 @@ sudo systemctl restart moonraker klipper
 
 ## 3. Open the settings page
 
-In a browser, open `http://<printer>:7125/server/pushraker/page`, with the
+In a browser, open `http://<printer>:7125/pushraker`, with the
 printer's IP address in place of `<printer>`, for example
-`http://192.168.1.20:7125/server/pushraker/page`. 7125 is the port that
+`http://192.168.1.20:7125/pushraker`. 7125 is the port that
 Moonraker usually uses.
+
+If that page doesn't open, use the longer address of the same page,
+`http://<printer>:7125/server/pushraker/page`.
 
 **Next:** [get your first notification](guide.md#setup).
 

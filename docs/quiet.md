@@ -24,7 +24,11 @@ printers.
 
 ### Set it up
 
-Press **➕ Add new**. A **name** is optional. Under **Starts**, choose:
+A new install has one already, **Do not disturb for 8 hours**, turned off.
+While it is on, only faults and errors are sent, and after 8 hours it turns
+itself off. You can change it or delete it.
+
+To add your own, press **➕ Add new**. A **name** is optional. Under **Starts**, choose:
 
 - **When I turn it on.** Do not disturb begins when you turn its switch
   on. It lasts for the number of hours that you set, or **Until I turn it

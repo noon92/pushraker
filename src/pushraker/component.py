@@ -20963,8 +20963,30 @@ class PushNotifications:
 
     async def pushraker_update(self, info: Dict[str, Any]) -> bool:
         """Pushraker updates: a newer release than this one, not notified
-        before. Default priority; high for a security update (its
-        template). True when it went out."""
+        before. True when it went out. A security update goes to every
+        destination, email accounts too, whichever this notification has
+        (decided 26 Dec); not when it is off."""
+        row = "pushraker_update"
+        if not info.get("security") or row not in self.rows or \
+                not self.settings:
+            return await self._pushraker_update(info)
+        mine = self.rows
+        try:
+            s = json.loads(json.dumps(self.settings))
+            s["rows"][row]["to"] = [d["id"] for d in s["destinations"]]
+            everywhere = self._as_edited(s, row)[0].rows[row]
+            self.rows = wide = dict(mine, **{row: everywhere})
+        except Exception:
+            logging.exception("[pushraker] a security update's destinations")
+            return await self._pushraker_update(info)
+        try:
+            return await self._pushraker_update(info)
+        finally:
+            if self.rows is wide:       # (not settings saved meanwhile)
+                self.rows = mine
+
+    async def _pushraker_update(self, info: Dict[str, Any]) -> bool:
+        """Default priority; high for a security update (its template)."""
         new = str(info.get("latest") or "")
         if not new or not selfupdate.newer(new) or \
                 "pushraker_update" not in self.rows:

@@ -22,29 +22,33 @@ phone, an email account or a program of your own.
 
 ## Choosing a destination
 
-**Not sure?** These show pictures, on an iPhone and on Android:
+**Not sure?** These three are recommended. All are free, work on an iPhone,
+on Android and on a computer, and show pictures:
 
-- **Telegram** is free, needs no server of your own, and only you see the
-  chat.
-- **Pushover** needs no server either, and a fault always makes a sound. It
-  is a one-time purchase after a 30-day trial.
-- **ntfy** is free and shows buttons. On its public server, anyone who
-  guesses your topic can read your notifications; on a server of your own,
-  only you can.
-- **Home Assistant**, if you already run it, shows notifications in its
-  phone app, with buttons.
+- **Discord, direct message** also shows a status card. Only you see the
+  messages. You make a Discord bot for it, which this page explains step by
+  step.
+- **ntfy** has buttons. It is the quickest to set up. On its public server,
+  anyone who guesses your topic can read your notifications; on a server of
+  your own, only you can.
+- **Email** is best for what still matters hours later. It has buttons and a
+  status card, but a phone alerts you to an email less than to an app's
+  notification.
+
+If you already run **Home Assistant**, its phone app shows notifications too,
+with buttons.
 
 | | iPhone | Android | Computer | Pictures | Buttons | Status card | Channel for each printer | Self-hosted |
 |---|---|---|---|---|---|---|---|---|
 | [Bark](#bark) | ✅ | ➖ | ➖ | ➖ | ➖ ¹ | ➖ | ➖ | ✅ |
-| [Discord](#as-a-direct-message), direct message | ✅ | ✅ | ✅ | ✅ | 3 links | ✅ | ✅ | ➖ |
-| [Discord](#in-a-server-channel), server channel | ✅ | ✅ | ✅ | ✅ | 3 links | ✅ | ➖ | ➖ |
-| [Email](#email) | ✅ | ✅ | ✅ | ✅ | 3 buttons | ✅ | ✅ | ✅ |
+| **[Discord, direct message](#as-a-direct-message) (recommended)** | ✅ | ✅ | ✅ | ✅ | 3 links | ✅ | ✅ | ➖ |
+| [Discord, server channel](#in-a-server-channel) | ✅ | ✅ | ✅ | ✅ | 3 links | ✅ | ➖ | ➖ |
+| **[Email](#email) (recommended)** | ✅ | ✅ | ✅ | ✅ | 3 buttons | ✅ | ✅ | ✅ |
 | [Gotify](#gotify) | ➖ ² | ✅ | ✅ | ➖ | 3 links | ➖ | ➖ | ✅ |
 | [Home Assistant](#home-assistant) | ✅ | ✅ | Mac | ✅ ³ | 3 buttons | ➖ | ✅ | ✅ |
 | [Matrix](#matrix) | ✅ | ✅ | ✅ | ✅ | 3 links | ➖ | ✅ | ✅ |
 | [MQTT](#mqtt) | ➖ ⁴ | ➖ ⁴ | ➖ ⁴ | As data | ➖ | ➖ | ✅ | ✅ |
-| [ntfy](#ntfy) | ✅ | ✅ | ✅ | ✅ ⁵ | 3 buttons | ➖ | ✅ | ✅ |
+| **[ntfy](#ntfy) (recommended)** | ✅ | ✅ | ✅ | ✅ ⁵ | 3 buttons | ➖ | ✅ | ✅ |
 | [Pushover](#pushover) | ✅ | ✅ | ✅ | ✅ | 1 button | ➖ | ➖ | ➖ |
 | [Signal](#signal) | ✅ | ✅ | ✅ | ✅ | 3 addresses | ➖ | ✅ | ✅ ⁶ |
 | [Slack](#slack) | ✅ | ✅ | ✅ | ✅ ⁷ | 3 links | ➖ | ✅ | ➖ |
@@ -793,9 +797,10 @@ for example two ntfy servers and an email account.
 
 A destination that you add starts with the stock notifications that are
 on by default, for every printer, and with Pushraker's own system
-notifications. An email account starts with the ones that are sent by
-email by default: the faults, **Power loss recovery** and **Not enough
-filament**. The table on the destination's tab shows how many
+notifications. An email account starts with fewer: what still matters hours
+later, such as faults and **Print complete**. A webhook and an MQTT broker
+start with every notification.
+[Notifications](notifications.md) says which are on by default. The table on the destination's tab shows how many
 notifications of each printer go to the destination; you can change
 them before you press **Save & Apply**, and at any time later.
 

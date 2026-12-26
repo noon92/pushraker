@@ -26,6 +26,7 @@ import test_pushraker as tp  # noqa: E402
 import test_review_core as rc  # noqa: E402
 
 pn, JobEvent = tp.pn, tp.JobEvent
+st = pn.cfgmod
 mk, pause = rc.mk, rc.pause
 _passes = _failures = 0
 
@@ -402,6 +403,47 @@ async def test_updates_held():
                   ["A", "B", "Mail"])
         finally:
             pn.compat.update_status = status
+    finally:
+        su.notified_file = was
+
+
+async def test_security_update():
+    print("A security update goes to every destination")
+    tp.reset_world()
+    server, c = tp.make({}, {})
+    s = st.defaults("U1")
+    s.update(enabled=True, destinations=[
+        dict(st.new_destination("ntfy", "n1"), name="Phone",
+             server="https://n.example"),
+        dict(st.new_destination("email", "e1"), name="Mail",
+             email_host="mail.example", email_from="a@example.com"),
+        dict(st.new_destination("ntfy", "n2"), name="Tablet",
+             server="https://n.example")],
+        dest_channels={"n1": "a", "n2": "b", "e1": "b@example.com"})
+    s["rows"]["pushraker_update"].update(to=["n1"], enabled=True)
+    c.env, c.settings = st.Env(), s
+    c._apply_options(st.render_options(s, c.env))
+    went = []
+
+    async def send(rid, *a, **k):
+        went.append(sorted(d.name for d in c.rows[rid][1]))
+        return True
+    c._send = send
+    su = pn.selfupdate
+    was, su.notified_file = su.notified_file, os.path.join(
+        tempfile.mkdtemp(), "notified")
+    try:
+        await c.pushraker_update({"latest": "99.0.0"})
+        await c.pushraker_update({"latest": "99.0.1", "security": True})
+        await c.pushraker_update({"latest": "99.0.2"})
+        check("an ordinary one where it is ticked, a security update "
+              "everywhere, email too, and then as before", went == [
+                  ["Phone"], ["Mail", "Phone", "Tablet"], ["Phone"]], went)
+        s["rows"]["pushraker_update"].update(to=[], enabled=False)
+        c._apply_options(st.render_options(s, c.env))
+        del went[:]
+        await c.pushraker_update({"latest": "99.0.3", "security": True})
+        check("turned off: not even that", went == [], went)
     finally:
         su.notified_file = was
 

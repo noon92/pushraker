@@ -84,6 +84,20 @@ def goes(s, by_name):
     return {r: sorted(is_[x] for x in to) for r, to in out.items()}
 
 
+def followed(s, by_name, sent):
+    """Where each one goes now: as that version sent it, or where its
+    default sends it today when it went where that version's default did."""
+    was, now = json.loads(json.dumps(s)), json.loads(json.dumps(s))
+    for rid, (on, _prio, mail) in st.old_defaults.ROWS.items():
+        was["rows"][rid].update(enabled=on, email=mail, to=None)
+        now["rows"][rid].update(st.row_default(rid), to=None)
+    was, now = goes(was, by_name), goes(now, by_name)
+    # (Software updates: the only one a webhook didn't get by default)
+    was["updates"] = []
+    return {r: now[r] if r in st.old_defaults.ROWS and sorted(v) == was[r]
+            else sorted(v) for r, v in sent.items()}
+
+
 # Settings somebody changed since: other lists, topics, addresses, texts
 def changed(file):
     """...with the destinations of the file, each with what a backup never
@@ -132,11 +146,11 @@ async def test_backups():
             s = c.store.now()
             to = goes(s, beta)
             # (one of 0.4's that the webhook always got is chosen now)
-            want = {r: sorted(x for x in v if beta or x != "webhook"
-                              or r not in st.OPT_IN_ROWS)
-                    for r, v in sent["to"].items() if r in to}
+            want = followed(s, beta, {r: v for r, v in sent["to"].items()
+                                      if r in to})
             bad = differs(to, want)
-            check(f"{tag} on {where}: each notification goes where it went",
+            check(f"{tag} on {where}: each notification goes where it went, "
+                  "or by today's default",
                   not bad and len(want) > 25, bad)
             check("...every destination on, notifications on",
                   s["enabled"] and len(s["destinations"]) == (

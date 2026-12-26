@@ -201,16 +201,16 @@ def run_settings_tests():
     bad(dict(provider="ntfy", server="https://ntfy.sh", topic="short"),
         "rejects a short topic on the public server")
     bad(dict(provider="telegram", secret="nope"), "rejects a bad bot token")
-    # Dryer rows: off by default; the humidity limit 10 to 90 %, sent to
+    # Dryer rows: on by default; the humidity limit 10 to 90 %, sent to
     # the component only with Dryer humidity high on
     d = fresh()
-    check("Dryer rows: off by default, humidity limit 40 %",
-          all(not d["rows"][r]["enabled"] for r in
+    check("Dryer rows: on by default, humidity limit 40 %",
+          all(d["rows"][r]["enabled"] for r in
               ("dryer_done", "dryer_fault", "dryer_lost", "dryer_humid"))
           and d["dryer_humidity"] == 40, d["dryer_humidity"])
     bad(dict(dryer_humidity=95), "Dryer humidity high: rejects 95 %")
     bad(dict(dryer_humidity="wet"), "...and a word")
-    check("MMU humidity high: off, 40 %", not d["rows"]["mmu_humid"]["enabled"]
+    check("MMU humidity high: on, 40 %", d["rows"]["mmu_humid"]["enabled"]
           and d["mmu_humidity"] == 40)
     bad(dict(mmu_humidity=95), "...rejects 95 %")
     bad(dict(mmu_humidity="wet"), "...and a word")
@@ -231,7 +231,8 @@ def run_settings_tests():
           and "mmu_humid" in mh, mh)
     check("...not with it off", "dryer_humidity" not in st.render_options(
         st.validate(dict(enabled=True, provider="ntfy",
-                         server="https://ntfy.example.com", topic="u1"),
+                         server="https://ntfy.example.com", topic="u1",
+                         rows={"dryer_humid": {"enabled": False}}),
                     fresh(), ENV), ENV))
     check("...and exported with its notification",
           st.ROW_OPTIONS.get("dryer_humid") == ("dryer_humidity",))

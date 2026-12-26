@@ -369,7 +369,8 @@ def test_dnd_discard(pg, url):
     got = pg.locator(".dn-rule").count()
     stored = """() => fetch('/p/alpha/server/pushraker/do_not_disturb')
         .then(r => r.json()).then(d => d.result.times)"""
-    check("still listed", got == 1 and "Guests" in pg.inner_text(
+    # (and the one a new install has)
+    check("still listed", got == 2 and "Guests" in pg.inner_text(
         "#dn-rules"), got)
     pg.click("#dn-add")
     settle(pg, 200)

@@ -103,13 +103,12 @@ def run_new_notifications():
     for when in ("loaded", "saved and loaded again"):
         s = store.load()
         got = [r for r, to in st.all_to(s) if "d2" in to]
-        off = [r for r in got if r in st.ROW and not st.ROW[r][3]]
-        check(f"{when}: none that is off by default goes to the webhook",
-              not off and {"complete", "error"} <= set(got), got)
+        chosen = [r for r in OFF_THEN if r in got]
+        check(f"{when}: what was turned off for the webhook stays off, the "
+              "ones that came since go to it (its default is every one)",
+              not chosen and {"complete", "error", "mmu_humid"} <= set(got),
+              (chosen, got))
         store.save(s)
-    extra = {r for r in st.ROW_IDS if not st.ROW[r][3]} - OFF_THEN
-    check("every later one that is off by default is in OPT_IN_ROWS",
-          extra <= set(st.OPT_IN_ROWS), extra - set(st.OPT_IN_ROWS))
 
 
 def run_power_cut():

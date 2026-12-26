@@ -425,9 +425,20 @@ def test_file():
         s = st.defaults("U1")
         s["destinations"] = [phone, st.new_destination("email", "e")]
         store.save(s)
-        with open(store.settings_path, encoding="utf-8") as f:
-            check("none: nothing about it in the file",
-                  "disturb" not in f.read())
+        first = [x for x in store.load()["do_not_disturb"]]
+        check("a new install: one that is there already, turned off: only "
+              "faults and errors, for 8 hours", first == [
+                  "now 8h faults to=* on=* id=first "
+                  "name=Do not disturb for 8 hours"]
+              and not any(st._dnd_on(r, datetime.datetime.now())
+                          for r in st.dnd_rules(first)), first)
+        store.save(dict(s, do_not_disturb=[]))
+        check("...deleted: it doesn't come back",
+              store.load()["do_not_disturb"] == [])
+        os.remove(store.settings_path)
+        store.look_again()
+        check("...nor is it missing in a file from before it",
+              store.load()["do_not_disturb"] == first)
         s["do_not_disturb"] = both
         store.save(s)
         with open(store.settings_path, encoding="utf-8") as f:
@@ -482,8 +493,8 @@ def test_file():
         check("...a printer removed", shared.load_all()[1]
               == [both[0], SATURDAY + " to=n on=-"])
         shared.save([], forget=True)
-        check("...a reset of the destinations: gone with them",
-              shared.load_all() == ([], []))
+        check("...a reset of the destinations: as in a new install",
+              shared.load_all() == ([], first))
     file = st.backup_file(
         [st.backup_printer(s, "1", "U1", list(st.BACKUP_PARTS))],
         st.backup_destinations(s), "1", "", quiet={
@@ -507,8 +518,8 @@ def test_file():
                                     "printers": {}}
           and "do_not_disturb" not in got["destinations"][0], got)
     out, _, _ = st.reset(s, st.defaults("U1"), ["destinations"])
-    check("Reset, Destinations: gone with them",
-          out["destinations"] == [] and out["do_not_disturb"] == [])
+    check("Reset, Destinations: as in a new install",
+          out["destinations"] == [] and out["do_not_disturb"] == first)
     out, _, _ = st.reset(s, st.defaults("U1"), ["general"])
     check("...a printer's General: as it is",
           out["do_not_disturb"] == s["do_not_disturb"])
