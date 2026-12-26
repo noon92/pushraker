@@ -14,7 +14,8 @@ tested on its own (tests/test_pushraker.py, test_dryer).
 
 The adapters come from plugins (find): the Flashforge VDS through ff-vds
 (plugins/ff_vds), the Qidi Box's dryer through Happy Hare
-(plugins/happy_hare).
+(plugins/happy_hare). A printer whose own MMU dries (a Bambu Lab AMS 2
+Pro or AMS HT) has its adapters in its harness (Printer.own_dryers).
 """
 
 import time
@@ -61,7 +62,8 @@ def find(objects: Sequence[str]) -> List[Any]:
     the main object's status), chambers(st) -> {chamber name ("" for a
     dryer with one): {drying, paused, minutes, temperature, humidity,
     faults: [(fault, code)], finished (True: the dryer says it ended by
-    itself)}}, connected(st) (True / False / None), error(st)."""
+    itself)}}, connected(st) (True / False / None), error(st); and rows,
+    the notifications it can give, when not all of DRYER_ROWS."""
     from . import extensions
     out: List[Any] = []
     for ext_id in extensions.REGISTRY.plugin_ids():
@@ -72,6 +74,20 @@ def find(objects: Sequence[str]) -> List[Any]:
             except Exception:
                 continue
     return out
+
+
+def own(printer: Any) -> List[Any]:
+    """The printer's own dryers (Printer.own_dryers), as find()'s."""
+    try:
+        return list(printer.own_dryers())
+    except Exception:
+        return []
+
+
+def rows(adapters: Sequence[Any]) -> List[str]:
+    """The Dryer notifications these can give."""
+    return [r for r in DRYER_ROWS
+            if any(r in getattr(a, "rows", DRYER_ROWS) for a in adapters)]
 
 
 def subscriptions(adapter: Any) -> Dict[str, Any]:

@@ -16167,7 +16167,8 @@ class PushNotifications:
                 self._status.setdefault(obj, {})
         with extensions.excluding(self._plugins_off()):
             self._dryers = [dryers.DryerWatch(a)
-                            for a in dryers.find(objs)]
+                            for a in dryers.find(objs)
+                            + dryers.own(self.printer)]
         for w in self._dryers:
             for obj in dryers.subscriptions(w.adapter):
                 self._status.setdefault(obj, {})

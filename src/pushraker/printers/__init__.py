@@ -375,11 +375,11 @@ class Printer:
         if self.humidity_object not in self.objects:
             self.rows_unavailable = tuple(self.rows_unavailable) + (
                 "mmu_humid",)
-        # A filament dryer (pushraker.dryers): its rows only with one
-        if not dryers.find(self.objects):
-            self.rows_unavailable = tuple(self.rows_unavailable) + tuple(
-                r for r in dryers.DRYER_ROWS
-                if r not in self.rows_unavailable)
+        # A filament dryer (pushraker.dryers): only the rows one can give
+        dry = dryers.rows(dryers.find(self.objects) + dryers.own(self))
+        self.rows_unavailable = tuple(self.rows_unavailable) + tuple(
+            r for r in dryers.DRYER_ROWS
+            if r not in dry and r not in self.rows_unavailable)
 
     @property
     def ace_mod(self) -> Any:
@@ -422,6 +422,12 @@ class Printer:
     humidity_object = ""
 
     def mmu_humidity(self, status: Dict[str, Any]) -> List[Dict[str, Any]]:
+        return []
+
+    def own_dryers(self) -> List[Any]:
+        """The filament dryers that are the printer's own (an MMU that
+        dries), by self.objects: adapters as pushraker.dryers.find has
+        them. For the Dryer notifications."""
         return []
 
     def spool_notes(self, status: Dict[str, Any]) -> Dict[str, str]:

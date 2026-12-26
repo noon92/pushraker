@@ -537,6 +537,61 @@ async def test_humidity_sent():
               pn.printers.detect(objs).rows_unavailable)
 
 
+async def test_dryer_done():
+    print("Drying done, an AMS's")
+
+    def units(left, other=0, kind="1003"):
+        return {"ams": [
+            {"id": "0", "info": "1001", "tray": [], "humidity": "4"},
+            {"id": "1", "info": kind, "tray": [], "humidity": "4",
+             "humidity_raw": "18", "temp": "55.3", "dry_time": left},
+            {"id": "128", "info": "1004", "tray": [], "humidity": "4",
+             "temp": "60.0", "dry_time": other}], "tray_now": "255"}
+
+    def objects(a):
+        return dict({"bambu": state(a)}, **sp.dryers({"ams": a}))
+    check("only the AMS that can dry", sorted(objects(units(0))) == [
+        "ams_dryer 1", "ams_dryer 128", "bambu"], objects(units(0)))
+    check("...by its number too, or by drying", sorted(sp.dryers({"ams": {
+        "ams": [{"id": "0"}, {"id": "129"}, {"id": "2", "dry_time": 9},
+                {"id": "3", "info": "junk", "dry_time": "x"}]}})) == [
+                    "ams_dryer 129", "ams_dryer 2"])
+
+    async def run_through(*readings):
+        tp.reset_world()
+        del tp.STATE["print_task_config"]
+        log = []
+        tp.STATE.update(objects(readings[0]),
+                        **{"bambu_model h2d": {"name": "Bambu Lab H2D"}})
+        server, c = tp.make({}, {"dryer_done": [
+            ("ntfy", tp.FakeService(log, "ntfy"), False)]})
+        await server.handlers["server:klippy_ready"]()
+        for a in readings[1:]:
+            tp.STATE.update(objects(a))
+            await c._on_status_update(objects(a), 0.)
+            await asyncio.sleep(.1)
+        gone = set(c.printer.rows_unavailable)
+        await end(c)
+        return sent(log), gone
+    out, gone = await run_through(units(3), units(2), units(1), units(0),
+                                  units(0))
+    check("it ran out: once, with the AMS, its temperature and humidity",
+          out == [("💨 U1 AMS 2 done drying", "55 °C, 18 % humidity.")], out)
+    check("the notification is offered, and no other of a dryer's",
+          "dryer_done" not in gone and {"dryer_fault", "dryer_lost",
+                                        "dryer_humid"} <= gone, gone)
+    out, _ = await run_through(units(300), units(299), units(0))
+    check("stopped early: nothing", out == [], out)
+    out, _ = await run_through(units(0), units(0))
+    check("not drying: nothing", out == [], out)
+    out, _ = await run_through(units(200, 2), units(199, 1), units(198, 0))
+    check("two of them: the one that is done", out == [
+        ("💨 U1 AMS HT 1 done drying", "60 °C.")], out)
+    old = pn.printers.detect(["bambu", "bambu_model p1s", "ams_humidity"])
+    check("an AMS that can't dry: not offered",
+          "dryer_done" in old.rows_unavailable)
+
+
 async def test_whole_way():
     """The printer's messages, its file, the real host and component."""
     print("From the printer's messages to the notification")
@@ -691,7 +746,8 @@ def test_browser():
 async def run():
     pn.FILAMENT_POLL = POLL
     for t in (test_short, test_refill, test_low, test_spoolman_too,
-              test_page, test_humidity_sent, test_whole_way):
+              test_page, test_humidity_sent, test_dryer_done,
+              test_whole_way):
         await t()
 
 

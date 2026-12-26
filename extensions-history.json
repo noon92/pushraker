@@ -6680,7 +6680,7 @@
    "version": "1.0.21"
   },
   {
-   "commit": "5f9f60d7ef28165c43d1e59b0124512d4d547388",
+   "commit": "ce36bf70c218371ad7c51a168e835cb26ed073fb",
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
