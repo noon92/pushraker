@@ -138,6 +138,15 @@ def test_setting():
             text = f.read()
         check("at its default: a comment",
               re.search(r"(?m)^# mute_codes:", text) is not None, text[:600])
+    short = st.Env(fault_codes={"example": "123", "pattern": "[0-9]{3,4}"})
+    had = st.usable(dict(s, mute_codes="123, 456"), short)[0]
+    out, fixes, why = st.usable(had, st.Env(known=False))
+    check("a printer whose codes are short, its harness not here yet: the "
+          "muted codes stay", out["mute_codes"] == "123, 456" and not fixes
+          and not why, (out["mute_codes"], fixes, why))
+    check("...also in a save meanwhile", st.validate(
+        {"console": "none"}, had, st.Env(known=False))["mute_codes"]
+        == "123, 456")
     view = st.public_view(v, env, False, "1")
     check("the page is told this printer's faults have codes",
           view["meta"]["fault_code"] == "HMS_0300_0100_0001_0007"
