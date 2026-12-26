@@ -19647,7 +19647,9 @@ class PushNotifications:
                 seconds, time.time() - since, self.reconnect_minutes * 60),
                 since))
         elif announced and seconds >= self.reconnect_minutes * 60:
-            await self._send_restored(seconds, since)
+            # (never waited for: the printer isn't looked at before this
+            # returns, and a send can take minutes)
+            self._spawn(self._send_restored(seconds, since))
         else:
             self._lost_keep(None)
 
