@@ -62,13 +62,7 @@ jobs:
       - run: pip install -e ".[standalone]" paho-mqtt && (python -c "import sys; sys.exit(sys.version_info < (3, 10))" && pip install aiortc amqtt playwright && python -m playwright install chromium || true)
       # Every test file, and the Bespok3d package's checks
       - name: Tests
-        run: |
-          set -e
-          for t in tests/test_*.py; do
-            echo "::group::$t"
-            python "$t"
-            echo "::endgroup::"
-          done
+        run: python tests/run.py --fail-log
       - name: Bespok3d package
         run: sh install/bespok3d/tests/run.sh
       # The official harnesses' and plugins' checksums match their files

@@ -782,6 +782,10 @@ async def test_own_gcode():
     await c._fetch_snapshot()
     check("at No: nothing sent", not tp.GCODE, tp.GCODE)
     await c.close()
+    # (the command that never took hold is still written down, for the next
+    # start: not for the next test's printer)
+    if os.path.exists(c._light_path):
+        os.remove(c._light_path)
     pn.LIGHT_PIN_WAIT, pn.LIGHT_PIN_LOOK = real
 
 
