@@ -3133,8 +3133,9 @@ def _parse_ini(text: str, settings: bool = True
         cfg.read_string(text[first.start():] if first else "")
     except configparser.Error:
         whole = False       # a line that isn't a setting: the rest is kept
-    if settings and cfg.has_section(SECTION):
-        _unfold(cfg[SECTION])
+    for name in cfg.sections() if settings else ():
+        if name == SECTION or name.startswith(DEST_SECTION):
+            _unfold(cfg[name])
     return cfg, whole
 
 
@@ -3142,15 +3143,22 @@ RX_FOLDED = re.compile(r"([a-z][a-z0-9_]*)[ \t]*[:=][ \t]*(.*)")
 
 
 def _unfold(sec: Any) -> None:
-    """[pushraker]'s settings typed with a space before them: each reads
-    as more of the value above (so both were at their defaults, and the
-    next save wrote those). They are settings of their own when every
-    such line is one; a value over several lines stays as it is."""
+    """[pushraker]'s settings, and a destination's, typed with a space
+    before them: each reads as more of the value above (so both were at
+    their defaults, and the next save wrote those; a destination's address
+    was another one, and its token dropped). They are settings of their own
+    when every such line is one; a value over several lines stays as it is,
+    a notification's text too ("time: {{ time.total }}" is a line of it)."""
+    ours = {f"{k}_{f}" for k in TEMPLATE_KEYS for f in TEMPLATE_FIELDS} | {
+        k for k in BOOL_FIELDS + STRING_FIELDS + INT_FIELDS if "_" in k}
     for key, value in list(sec.items()):
         first, *more = str(value or "").split("\n")
         found = [RX_FOLDED.fullmatch(ln.strip()) for ln in more]
         if not more or not all(found) or any(
                 m.group(1) in sec for m in found if m):
+            continue
+        if key.endswith(("_title", "_contents")) and not all(
+                m.group(1) in ours for m in found if m):
             continue
         sec[key] = first
         for m in found:

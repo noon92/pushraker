@@ -4081,6 +4081,35 @@ def run_review_25dec_tests():
               s["destinations"][1])
 
 
+def run_folded_tests():
+    print("Lines with a space before them in the settings file")
+    text = "{{ job.file }}\n  time: {{ time.total }}\n  state: done"
+    own = st._parse_ini(f"[pushraker]\nformat: 3\ncomplete_contents: {text}\n"
+                        "started_contents: Hi\n  driver_temp: 99\n")[0]
+    s = st.parse_section(own["pushraker"], st.defaults("U1"))
+    check("a notification's text over several lines keeps them all, also "
+          "when each looks like a setting",
+          s["templates"]["complete"]["contents"].split("\n")
+          == [x.strip() for x in text.split("\n")], s["templates"])
+    check("...a real setting after a text is one", s["driver_temp"] == 99
+          and s["templates"]["started"]["contents"] == "Hi", s["templates"])
+    with tempfile.TemporaryDirectory() as d:
+        store = st.Store(d, d, "U1")
+        with open(store.settings_path, "w") as f:
+            f.write("[pushraker]\nformat: 3\n[pushraker destination m1]\n"
+                    "type: mqtt\nname: Broker\nservice_server: 192.0.2.9\n"
+                    "  service_user: me\n  enabled: true\n")
+        with open(store.secrets_path, "w") as f:
+            f.write("[pushraker]\nm1.secret = pw\n"
+                    "m1.secret_for = mqtt|192.0.2.9\n")
+        store.save(store.load())
+        got = store.load()["destinations"][0]
+        check("a destination's setting with a space before it is read, and "
+              "its address and password stay",
+              (got["service_server"], got["service_user"], got["secret"])
+              == ("192.0.2.9", "me", "pw"), got)
+
+
 if __name__ == "__main__":
     run_damaged_secrets_tests()
     run_read_error_tests()
@@ -4089,6 +4118,7 @@ if __name__ == "__main__":
     run_kept_destination_tests()
     run_going_back_tests()
     run_two_pages_tests()
+    run_folded_tests()
     run_last_review_tests()
     run_many_damaged_files_tests()
     run_every_setting_tests()
