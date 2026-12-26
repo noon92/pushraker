@@ -369,7 +369,7 @@
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
-    "__init__.py": "43fe8ca671dc977cc32ecdfe1127f0a5a381a769ea23a1c696f3984acca8ed65",
+    "__init__.py": "809f7069dbfeca7acbd8520f59804eeb6d62dacc313c869a8f27f8fd54fe316f",
     "harness.json": "39691384a893c64316d7f5c899f90a1c20bd348e90327cd4465563cb590c3eaf",
     "locales/tlh.po": "c9fab2b4a7d43bb0cb8d33289e84fe017c8373662d4e65679375d30f6697231a"
    },
@@ -387,7 +387,7 @@
    ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 50454,
+   "size": 50908,
    "standalone_requires": [
     {
      "import": "aiortc",
@@ -675,7 +675,7 @@
    "description": "Klipper printers, through Moonraker: the connector the printer harnesses run on.",
    "files": {
     "__init__.py": "b0f29c6820059b46e7cf1071195e9b65de6cf30b7f2ebaf9ec55b732531e34ce",
-    "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
+    "api_check.py": "816586b1620b7d67751237b5ff201533dc3356945eb87fe42c5ca730e4d160a0",
     "client.py": "8b9c386fca6dcb2afcdb92781798794b06053c5b1bb596442ab6744a87f840c9",
     "diagnostics.py": "50f9110ec5e532ea7d4d2ffa2a7c0c599eab01162b70e0f9f731e690e57be775",
     "harness.json": "949e8fdc22aa11b9f40f1bf651bd2b93a9f121b37ae05b4cb876f1cf17c86cbf",
@@ -689,7 +689,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 150010,
+   "size": 149977,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
