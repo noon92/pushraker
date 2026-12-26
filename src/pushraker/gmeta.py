@@ -60,7 +60,8 @@ def numbers(text: str) -> List[float]:
             n = float(part.strip())
         except ValueError:
             continue
-        if math.isfinite(n):        # ("inf" is a number to float)
+        # ("inf" is a number to float, and two of 1e308 sum to it)
+        if math.isfinite(n) and abs(n) < 1e15:
             out.append(n)
     return out
 
