@@ -655,8 +655,26 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - The term is "self-hosted", not "host it yourself". A printer is
   "tested" whoever tested it.
 - Every printer with a harness has one page, `docs/printers/<printer>.md`:
-  Install (every way), What works, Good to know. `docs/installation.md`
-  lists them. The Beginner's guide opens with Setup.
+  Install, What works, What doesn't, Good to know. The steps that are the
+  same on every Klipper printer are on `docs/install-klipper.md`, with a
+  part for each printer; a printer's page only has what is done on that
+  printer. `docs/installation.md` lists the printers' pages. The Beginner's
+  guide opens with Setup.
+- **One subject, one place** (decided 26 Dec). Never two pages or sections
+  about the same thing under two names ("Adding printers" and "Adding your
+  printers"). The second place gets a link.
+- **An index a person can use** (decided 26 Dec): a page longer than about
+  two screens has one right after its first sentences, as a bulleted list
+  with a line for each group and its sections beside or under it. Never one
+  line with twenty links, and never an important link nine paragraphs down.
+- **Comparisons are easy to find** (decided 26 Dec): Compare printers is
+  linked near the top of the README; the comparison of destinations is at
+  the top of the destinations page, above everything else. Printers,
+  services and models are in alphabetical order everywhere, "Other" last. A
+  comparison covers features (pictures, buttons, custom notifications…), not
+  only notifications.
+- **What concerns one service goes in that service's section,** not in a
+  general list at the end of the page (decided 26 Dec).
 - Every doc under docs/ but this one starts with a breadcrumb line above
   its title: `[Pushraker](../README.md) › [Guide](guide.md) › Page`,
   following the guide's tree (a printer's page sits under Installation).
@@ -711,8 +729,8 @@ must make sense to them on its own.
 - **Don't tell the reader what the screen already shows** (the download
   size is shown; it needn't be described) or what any reader would
   assume (a plugin offered for a printer is added to that printer).
-- **No lists of bare links.** A contents line near the top, linking the
-  page's sections, is fine; a row of links with no context is not.
+- **No lists of bare links.** The index near the top of a page is fine
+  (see Docs above); a row of links with no context is not.
 - **Name things fully:** "a newer version of Pushraker", not "a newer
   Pushraker".
 - **Prefer the short, direct phrasing:** "You can also press **Check
