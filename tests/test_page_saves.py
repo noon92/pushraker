@@ -868,6 +868,16 @@ def test_system_channel(pg, url):
     check("the first topic entered fills theirs in, letter by letter",
           box("*system").input_value() == "home/beta",
           box("*system").input_value())
+    # Another printer opened before it is saved: it still follows
+    pg.click("[data-printer-dot='beta']")
+    pg.wait_for_timeout(1500)
+    pg.locator("[data-dest]", has_text="MQTT").click()
+    pg.wait_for_timeout(500)
+    box("Beta").fill("home/bet")
+    check("...also corrected after another printer was opened",
+          box("*system").input_value() == "home/bet",
+          box("*system").input_value())
+    box("Beta").fill("home/beta")
     box("Alpha").fill("home/alpha")
     check("...the second doesn't", box("*system").input_value()
           == "home/beta", box("*system").input_value())
