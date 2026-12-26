@@ -128,7 +128,8 @@ def run_install_tests():
     src = open(os.path.join(ROOT, "install.py"), encoding="utf-8").read()
     try:
         ast.parse(src, "install.py", feature_version=(3, 7))
-        ast.parse(inst.LOADER.replace("@FOLDER@", "'x'"), "loader",
+        ast.parse(inst.LOADER.replace("@FOLDER@", "'x'").replace(
+            "@FILES@", "['x']"), "loader",
                   feature_version=(3, 7))
         ok = True
     except SyntaxError as e:

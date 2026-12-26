@@ -434,6 +434,7 @@ async def collect(client: Any, extra: Dict[str, Any], version: str,
         try:
             files = await client.http_json("GET",
                                            "/server/files/list?root=logs")
+            files = [f for f in files or [] if not _not_a_log(f.get("path"))]
             total = 0
             since = time.time() - LOG_DAYS * 86400
             old = [f for f in files or []
@@ -576,6 +577,15 @@ def _api_check(url: str, headers: Dict[str, str]) -> str:
                                   bad else f"{len(bad)} problem(s): "
                                   + "; ".join(bad)))
     return "\n".join(ac.lines) + "\n"
+
+
+def _not_a_log(name: Any) -> bool:
+    """A file in the logs folder that isn't one: Pushraker's own last
+    diagnostics file (it is kept there to be downloaded) or the one being
+    made, or any other archive. Read as text it is unreadable, and large."""
+    base = os.path.basename(str(name or "")).lower()
+    return base.startswith("pushraker-diagnostics-") or \
+        base.endswith((".zip", ".part", ".tar", ".tgz", ".7z", ".tar.gz"))
 
 
 def _debug_log(name: Any) -> str:

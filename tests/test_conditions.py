@@ -528,6 +528,90 @@ async def test_sends():
           all(x.startswith("Send Test: ") for x in labels), labels[:4])
 
 
+async def test_too_soon():
+    print("A condition true again too soon after the last one")
+    gap, pn.CUSTOM_GAP = pn.CUSTOM_GAP, 1.5
+    server, c, data = await component()
+    c._custom_sleep = lambda: 999
+    bed = T.STATE["heater_bed"]
+    hot = "printer.heater_bed.temperature > "
+
+    async def look(temp):
+        bed["temperature"], n = temp, len(Ntfy.got)
+        await c._custom_check()
+        await asyncio.sleep(.3)
+        return [message(m)[0] for m in Ntfy.got[n:]]
+
+    async def save(name, when, **more):
+        r = await call(server, "config", **dict(data, custom=[dict({
+            "name": name, "when": when, "title": name, "contents": "x",
+            "to": ["d1"], "image": "none"}, **more)]))
+        assert "error" not in r, r
+    try:
+        await save("A", hot + "60")
+        check("true: sent", not await look(50) and await look(70) == ["A"])
+        check("true again within the minute: not yet",
+              not await look(50) and not await look(70))
+        await asyncio.sleep(1.5)
+        got = [await look(70) for _ in range(3)]
+        check("...still true after it: sent then, once",
+              got == [["A"], [], []], got)
+        await look(50), await look(70)
+        check("...over before then: not sent", not await look(50))
+        await asyncio.sleep(1.5)
+        check("...nor later", not await look(50))
+        await save("B", hot + "60", repeat="minutes", repeat_minutes=60)
+        await look(50)
+        check("at most every 60 minutes: sent", await look(70) == ["B"])
+        await look(50)
+        check("...true again: not within the hour", not await look(70))
+        c._custom_sent["B"] -= 3601
+        got = [await look(70), await look(70)]
+        check("...still true after it: sent, once", got == [["B"], []], got)
+        await save("C", hot + "60", repeat="job")
+        await look(50), await look(70), await look(50)
+        await asyncio.sleep(1.5)
+        got = [await look(70), await look(70)]
+        check("once per print job stays once", got == [[], []], got)
+        # (4: edited to a condition that is true already)
+        await save("D", hot + "100")
+        await look(70)
+        await save("D", hot + "20")
+        got = [await look(70), await look(70)]
+        check("another condition written in its place, true already: isn't "
+              "news", got == [[], []], got)
+        await look(10)
+        await asyncio.sleep(1.5)
+        check("...the next time it turns true is", await look(70) == ["D"])
+    finally:
+        pn.CUSTOM_GAP = gap
+
+
+def test_no_value():
+    print("job.time.remaining and the like, without a value")
+    jj, tpl = pn.jj, pn.tp
+
+    def said(text, value=None):
+        view = jj.View(
+            lambda p: value if p == ["time", "remaining"] else None,
+            lambda p: p in (["time"], ["time", "remaining"], ["queue"]),
+            lambda p: [] if p == ["queue"] else None, [], "job")
+        return jj.render(text, {"job": view, "event": {}, "printer": {}})
+    rem = "job.time.remaining"
+    got = [said(t) for t in (
+        '{{ %s|default("unknown") }}' % rem, '{{ %s|d("unknown") }}' % rem,
+        "{{ %s|int }}" % rem, "{{ %s|int(5) }}" % rem,
+        "{%% if %s|int < 600 %%}soon{%% endif %%}" % rem,
+        "{{ job.queue|default([1])|length }}")]
+    check("|default gives its text, |int stays n/a, which isn't less than "
+          "anything", got == ["unknown", "unknown", "n/a", "5", "", "0"],
+          got)
+    got = [said(t, tpl.Duration(300)) for t in (
+        '{{ %s|default("unknown") }}' % rem, "{{ %s|int }}" % rem,
+        "{%% if %s|int < 600 %%}soon{%% endif %%}" % rem)]
+    check("...with one, as before", got == ["5m", "300", "soon"], got)
+
+
 async def test_kept():
     print("Saved with the notification")
     server, c, data = await component()
@@ -662,6 +746,8 @@ async def main():
         await test_limits()
         await test_isolation()
         await test_sends()
+        await test_too_soon()
+        test_no_value()
         await test_kept()
         await test_card()
     print(f"\n{_passes} passed, {_failures} failed")

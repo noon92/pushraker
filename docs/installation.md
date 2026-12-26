@@ -21,6 +21,7 @@ Each printer has its own page with the steps:
 | [Elegoo Neptune 4 Pro, Plus, Max](printers/elegoo-neptune-4.md) | With pip, or one command over SSH |
 | [Bambu Lab A1, A1 mini, P1, X1, H2, X2D, P2S](printers/bambu-lab.md) | Standalone only |
 | [Elegoo Centauri Carbon, Centauri, Centauri Carbon 2, Centauri 2](printers/elegoo-centauri.md) (experimental) | Standalone only |
+| [Anycubic Kobra 3, S1, 4, X](printers/anycubic-kobra.md) (experimental) | Standalone only |
 | [Printers that run Marlin](printers/marlin.md) (experimental) | Standalone only, through OctoPrint |
 | [Other Klipper printers](printers/other-klipper.md) | With pip, or one command over SSH |
 | [Standalone](install-standalone.md) | On another computer, for any of the printers above, with Docker or pip |

@@ -27,7 +27,7 @@ from urllib.parse import quote
 
 import requests
 
-from . import answers, compat, i18n
+from . import answers, arrived, compat, i18n
 from .services import (CAUSES, LABELS, NO_PICTURE, SCHEMA,
                        _slack_escape, matrix_room, people, slack_channel)
 
@@ -248,7 +248,11 @@ def _matrix(job: Job) -> None:
         if not address:
             raise Fail("odd")
 
-    def put(content: Dict[str, Any]) -> None:
+    def put(name: str, content: Dict[str, Any]) -> None:
+        # (its ID the same at every attempt: a room takes it once, also
+        # when it was the answer that got lost)
+        sent = arrived.current()
+        ident_ = sent.ident(f"{room} {name}") if sent else uuid.uuid4().hex
         if thread:
             content["m.relates_to"] = {
                 "rel_type": "m.thread", "event_id": thread,
@@ -256,7 +260,7 @@ def _matrix(job: Job) -> None:
                 "m.in_reply_to": {"event_id": thread}}
         try:
             ask("PUT", f"client/v3/rooms/{quote(ident, safe='')}/send/"
-                f"m.room.message/{uuid.uuid4().hex}", json=content)
+                f"m.room.message/{ident_}", json=content)
         except Fail:
             _rooms.pop(known, None)     # (left, or removed from it)
             raise
@@ -264,7 +268,7 @@ def _matrix(job: Job) -> None:
     rich = "<br>".join(x for x in (
         f"<b>{html.escape(title, quote=False)}</b>" if title else "",
         job.body.replace("\n", "<br>")) if x)
-    put({
+    put("text", {
         # An app gives a notice no sound: the quiet priorities
         "msgtype": "m.notice" if job.prio in ("min", "low") else "m.text",
         "body": "\n".join(x for x in (title, plain(job.body)) if x),
@@ -272,9 +276,10 @@ def _matrix(job: Job) -> None:
     if address and job.picture:
         name = os.path.basename(job.picture)
         try:
-            put({"msgtype": "m.image", "body": name, "url": address,
-                 "info": {"mimetype": _mime(job.picture),
-                          "size": os.path.getsize(job.picture)}})
+            put("picture", {"msgtype": "m.image", "body": name,
+                            "url": address,
+                            "info": {"mimetype": _mime(job.picture),
+                                     "size": os.path.getsize(job.picture)}})
         except (Fail, requests.RequestException) as e:
             # The text is there: not all of it again for the picture
             log.warning("Matrix: %s (%s)", NO_PICTURE, e.said if isinstance(
@@ -288,7 +293,8 @@ def plain(text: str) -> str:
 
 
 def _signal(job: Job) -> None:
-    """signal-cli-rest-api: POST /v2/send."""
+    """signal-cli-rest-api: POST /v2/send. (One person or group a call:
+    _apart.)"""
     msg: Dict[str, Any] = {
         "number": job.who, "recipients": people(job.to),
         "message": "\n".join(x for x in (job.title, job.body) if x)}
@@ -420,6 +426,48 @@ def deliver(job: Job) -> None:
     send_it(job)
 
 
+# A failure that is the same for every recipient: the others aren't asked
+SAME_FOR_ALL = ("number", "moved", "odd", "busy")
+
+
+def _apart(job: Job) -> None:
+    """A message to several people or groups, each their own: signal-cli
+    sends nothing to anybody when one of them is unknown to Signal. Who has
+    it isn't sent it again at the next attempt, nor is one who can never
+    get it."""
+    sent = arrived.current()
+    done = sent.done if sent else set()
+    record = sent.record if sent else arrived.Record()
+    record.apart = True
+    asked = sent.asked if sent else {}
+    fails: List[Exception] = []
+    # (one that had no answer last time comes last: it can take a minute)
+    for who in sorted(people(job.to), key=lambda x: asked.get(x, 0)):
+        if ("to", who) in done or who in record.missed:
+            continue
+        asked[who] = asked.get(who, 0) + 1
+        try:
+            deliver(job._replace(to=who))
+        except Fail as e:
+            fails.append(e)
+            if e.cause in SAME_FOR_ALL or not e.cause and e.code >= 500:
+                break
+            if not e.again:
+                record.missed[who] = i18n.t(
+                    CAUSES[e.cause], i18n.ENGLISH) if e.cause else str(e.code)
+        except requests.RequestException as e:
+            fails.append(e)
+            break
+        else:
+            done.add(("to", who))
+            record.arrived = True
+    # What another attempt may put right first; else why it can't be
+    for e in sorted(fails, key=lambda e: isinstance(e, Fail) and not e.again):
+        raise e
+    if record.missed and not record.arrived:
+        raise Fail("recipient")
+
+
 @compat.sender(SCHEMA, "Pushraker")
 def send(body: str, title: str, notify_type: Any, attach: Any,
          meta: Dict[str, Any], *args: Any, **kwargs: Any) -> bool:
@@ -438,7 +486,10 @@ def send(body: str, title: str, notify_type: Any, attach: Any,
               q.get("group") or "", buttons, title or "", body or "",
               _picture(attach))
     try:
-        deliver(job)
+        if kind == "signal" and len(people(job.to)) > 1:
+            _apart(job)
+        else:
+            deliver(job)
         return True
     except requests.RequestException as e:
         log.warning("%s: %s", label, _why(e))
