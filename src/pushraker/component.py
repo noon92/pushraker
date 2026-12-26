@@ -16519,6 +16519,11 @@ class PushNotifications:
         # Power loss recovery row available)
         await self.printer.find_recovery(self._query)
         await self.printer.find_model(self._query)
+        # An MMU's dryers, by the names it gives (makes their rows
+        # available)
+        await self.printer.find_mmu(self._query)
+        with extensions.excluding(self._plugins_off()):
+            found_dryers = self.printer.find_dryers()
         self._status_seen = False
         try:
             info = await kapis.get_klippy_info()
@@ -16567,7 +16572,6 @@ class PushNotifications:
             self._status.setdefault(obj, {})
         # multiACE: its plugin (plugins/ace) reads it
         self._ace_on = self.printer.ace_mod is not None
-        await self.printer.find_mmu(self._query)
         # The MMU's web panel: where it answers, looked for in the
         # background (never holding up Klipper's ready)
         self._mmu_ui_found = []
@@ -16619,9 +16623,7 @@ class PushNotifications:
                    if self._ch_device else {}))
             for obj in chamber:
                 self._status.setdefault(obj, {})
-        with extensions.excluding(self._plugins_off()):
-            self._dryers = [dryers.DryerWatch(a)
-                            for a in dryers.find(objs)]
+        self._dryers = [dryers.DryerWatch(a) for a in found_dryers]
         for w in self._dryers:
             for obj in dryers.subscriptions(w.adapter):
                 self._status.setdefault(obj, {})
@@ -21331,14 +21333,18 @@ class PushNotifications:
                 if (t in tools if tools is not None
                     else u["active"] or t in watch["track"])}
 
-    def _known_need(self, filename: str, key: int, t: Dict[str, Any],
+    def _known_need(self, filename: str, keys: Sequence[int],
                     watch: Dict[str, Any]) -> float:
-        """Grams the rest of the print job needs of this tool's spool; 0
-        when that can't be measured. With one spool for the whole job:
-        the file's weight, less the part of its length Klipper has
-        printed. Else less what Spoolman says the tool's spools lost
-        since the start, when they were read from the start."""
-        grams = watch["grams"].get(key) or 0.
+        """Grams the rest of the print job needs of the spool behind these
+        tools (an MMU's slot can stand for several); 0 when that can't be
+        measured. With one spool for the whole job: the file's weight,
+        less the part of its length Klipper has printed. Else less what
+        Spoolman says the tools' spools lost since the start, when they
+        were read from the start."""
+        track = watch["track"]
+        if not watch["single"]:
+            keys = [k for k in keys if track[k]["measured"]]
+        grams = sum(watch["grams"].get(k) or 0. for k in keys)
         if not grams or self._job_progress0 > RECOVERY_MIN_PROGRESS:
             return 0.
         if watch["single"]:
@@ -21347,12 +21353,14 @@ class PushNotifications:
                 done = float(self._status["print_stats"].get(
                     "filament_used") or 0.)
                 return grams * min(1., max(0., 1. - done / length))
-        if not t["measured"]:
-            return 0.
+            keys = [k for k in keys if track[k]["measured"]]
+            if not keys:
+                return 0.
         used = self._used()
         if used is None:
             return 0.
-        return max(0., grams - sum(used.get(sid, 0.) for sid in t["spools"]))
+        return max(0., grams - sum(used.get(sid, 0.) for sid in set().union(
+            *(track[k]["spools"] for k in keys))))
 
     async def _check_known(self, filename: str, watch: Dict[str, Any],
                            first: bool, check_start: bool) -> None:
@@ -21402,8 +21410,14 @@ class PushNotifications:
         for key, (spool, remaining) in read.items():
             t, u = track[key], units[key]
             sid, ch = t["sid"], u["ch"]
+            # Several tools on one spool (a lane or gate that stands for
+            # them all): looked at once, for what they need together
+            same = [key] if watch["own"] else [
+                k for k in read if track[k]["sid"] == sid]
+            if same[0] != key:
+                continue
             where = {"mmu": u["mmu"]} if "mmu" in u else {}
-            need = self._known_need(filename, key, t, watch)
+            need = self._known_need(filename, same, watch)
             if watch["own"] and not (spool or {})["own"]["exact"]:
                 need = 0.       # (a rough amount: nothing to compare)
             # A spool's first check in a print job watched from its start
@@ -21427,11 +21441,14 @@ class PushNotifications:
             if first and not check_start:
                 # Watched from partway (Pushraker started during the print
                 # job): what was so before isn't said again
-                t["ranks"][sid] = rank
+                for k in same:
+                    track[k]["ranks"][sid] = rank
             # Only when it got worse than already reported; then it isn't
             # also reported as running low
-            if rank > t["ranks"].get(sid, 0) and short_on:
-                t["ranks"][sid] = rank
+            if rank > max(track[k]["ranks"].get(sid, 0) for k in same) \
+                    and short_on:
+                for k in same:
+                    track[k]["ranks"][sid] = rank
                 it = await self._issue({}, ch, sid, spool, remaining, need,
                                        {ch: need})
                 it.update(where)
@@ -21738,20 +21755,25 @@ class PushNotifications:
 
     def _ace_none_lines(self, ch: int) -> List[str]:
         """Why Quad Replenish has nothing for head `ch` (an ACE-fed head
-        only)."""
+        only); only that it is on when it could have (a slot whose
+        filament the ACE doesn't tell)."""
         qr = self._qr_event(ch)
         if qr is None:
             return []
         if not qr["on"]:
             return [i18n.t("srv.pic.quad_off")]
-        return [i18n.t("srv.pic.quad_on"),
-                i18n.t("srv.pic.no_slot", where=qr["where"])]
+        return [i18n.t("srv.pic.quad_on")] + (
+            [i18n.t("srv.pic.no_slot", where=qr["where"])]
+            if qr["where"] else [])
 
     def _qr_event(self, ch: int) -> Optional[Dict[str, Any]]:
         """event.*.quad_replenish for an ACE-fed head: on, and where it
-        looks for a matching slot ("ACE 1", or "the other ACEs")."""
+        looks for a matching slot ("ACE 1", or "the other ACEs"; empty
+        when it isn't known whether one matches)."""
         m = self.printer.ace_mod
-        return m.quad_replenish(self._ace(), ch) if m else None
+        qr = m.quad_replenish(self._ace(), ch) if m else None
+        return qr and {"on": qr["on"], "where": None if qr["on"]
+                       and qr.get("unsure") else qr["where"]}
 
     def _next_event(self, ch: int) -> List[Dict[str, Any]]:
         """The slots Quad Replenish would load next for head `ch`."""
@@ -21965,7 +21987,8 @@ class PushNotifications:
                     "exact match."
                     for n, b in enumerate(self._ace_backups(ch))]
         none = self._ace_none_lines(ch)
-        if none:
+        qr = self._qr_event(ch)
+        if none and not (qr and qr["on"] and not qr["where"]):
             none[-1] = none[-1].rstrip(".") + f": {runs_out}"
         return none
 

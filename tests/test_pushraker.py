@@ -2363,6 +2363,7 @@ async def test_ace():
     c._status["print_stats"]["state"] = "printing"
     STATE["ace"]["aces"][0]["slots"][2]["status"] = "empty"
     STATE["ace"]["aces"][0]["slots"][1]["status"] = "empty"
+    STATE["ace"]["aces"][0]["slots"][0]["status"] = "empty"
     await c._on_status_update({"ace": {"aces": STATE["ace"]["aces"]}}, 0)
     await asyncio.sleep(0.5)
     body = log[0]["body"] if log else ""

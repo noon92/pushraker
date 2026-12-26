@@ -332,8 +332,8 @@ licence.
 [HelixScreen ↗](https://github.com/prestonbrown/helixscreen) is a
 touchscreen app for Klipper printers. With this plugin (and HelixScreen
 1.1.0 or newer), you can change Pushraker's main settings from the
-printer's touchscreen: which notifications are on, their priority, and
-which destinations get them. You can also send a test notification.
+printer's touchscreen: which notifications are sent, their priority, and
+whether each one is sent by email. You can also send a test notification.
 
 1. Install the plugin.
 2. The plugin's **Settings** button pulses. Press **Settings**, then
