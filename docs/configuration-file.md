@@ -79,9 +79,9 @@ Some lines hold more than one setting:
   changed to `high`, and `on` is the default. You don't need to edit
   `unchanged=` when you change a line by hand: a part you change no longer
   matches it, and counts as changed. `on` or `off` there means that you
-  never changed which destinations the notification goes to. A notification
-  that is off by default still goes to a webhook, so its line can start with
-  `on` and have `unchanged=off`.
+  never changed which destinations the notification goes to. Most
+  notifications that are off by default still go to a webhook, so such a
+  line can start with `on` and have `unchanged=off`.
 - In `buttons`, a button whose `kind` is `auto` opens its default.
 
 A few settings have no default to follow, because they describe your own
@@ -306,14 +306,25 @@ in the same folders as the files:
 
 To go back to the older version:
 
-1. Stop Moonraker, or stop Pushraker if it runs standalone.
-2. Install the older version.
+1. Install the older version. With the one-command installer on a printer,
+   add `--version` and its number after the command. The installer restarts
+   Moonraker itself.
+2. Stop Pushraker if it runs standalone.
 3. Delete `pushraker.conf`, and `pushraker.secrets` if it has a copy.
 4. Rename the copies to `pushraker.conf` and `pushraker.secrets`.
-5. Start Moonraker or Pushraker again.
+5. Restart Moonraker, or start Pushraker again.
 
-Changes you made after the upgrade aren't in the copies. Standalone, each
-printer has its own copies.
+Changes you made after the upgrade aren't in the copies.
+
+Standalone, each printer has its own copies. The destinations, which all
+printers share, have two more in Pushraker's data folder:
+`destinations.conf.before-upgrade` and
+`destinations.secrets.before-upgrade`. Do steps 3 and 4 for every file that
+has a copy.
+
+When an update that you install on a printer doesn't work, Pushraker goes
+back to the version before by itself, and puts the copies that the update
+made back too.
 
 ## Other notification services
 
