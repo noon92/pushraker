@@ -10630,7 +10630,7 @@ msgctxt "plug.link.change"
 msgid "Change"
 msgstr "yIchoH"
 
-#. The banner at the top of the page about hardware found: used where the printer's name isn't known, as {printers} in "{printers} has hardware the BMCU plugin supports…".
+#. The banner at the top of the page about hardware found: used where the printer's name isn't known, as {printers} in "{printers} has hardware the AFC plugin supports…".
 # Machine translated.
 #, fuzzy
 msgctxt "plug.js1.banner.here"

@@ -130,8 +130,7 @@ When the notification was set off. `{{ event.time }}` is the clock time
 ## MMU
 
 `mmu.*`: each MMU (multi-material unit) with its plugin installed:
-multiACE (`ace`), AFC (`afc`), Happy Hare (`happy_hare`) and BMCU-Klipper
-(`bmcu`). Three need no plugin: a Bambu Lab printer's AMS is `ams`
+multiACE (`ace`), AFC (`afc`) and Happy Hare (`happy_hare`). Three need no plugin: a Bambu Lab printer's AMS is `ams`
 (`mmu.ams['0']`), an Anycubic Kobra's ACE is `ace`, and the Canvas,
 Elegoo's four-spool unit, is `canvas`. The spool
 on the printer's own holder isn't an MMU: `printer.external_spool`
@@ -142,12 +141,11 @@ without an AMS.
   `mmu.ace['1']`.
 - All: `mmu.list`, `mmu.count`.
 - Each: `.name`, `.model`, `.slot_count`, `.active_slot`, `.slots`,
-  `.slot_word` (what that system calls a slot: `channel` for a BMCU,
-  `lane` for AFC, `gate` for Happy Hare, `slot` for the AMS and the ACE).
+  `.slot_word` (what that system calls a slot: `lane` for AFC, `gate` for Happy Hare, `slot` for the AMS and the ACE).
   Bambu's AMS also: `.auto_refill` (the printer's AMS auto refill
   setting).
 - Each slot: `.number` (counting from 1), `.label` (in the system's own
-  word and numbering: "bmcu0 channel 2", "Turtle_1 lane 1", "QIDI-0 gate
+  word and numbering: "Turtle_1 lane 1", "QIDI-0 gate
   0" as Happy Hare counts gates from 0), `.status` (`loaded`, `ready`, `empty`,
   `unknown`), `.material`, `.color`, `.vendor`, `.name`, `.spool_id`,
   `.grams_left`, `.active`. On Bambu printers `.grams_left` only for

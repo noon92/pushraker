@@ -1292,17 +1292,17 @@ async def run_tests():
             # Onboarding: an installed plugin said yes to is added to the
             # printer (on for it), in its part of the console
             pa = host.printers["apply-one"]
-            host.conf["plugins_off"] = {"apply-one": ["bmcu"]}
+            host.conf["plugins_off"] = {"apply-one": ["happy_hare"]}
             was_inst = hostmod.extensions.REGISTRY.installed
-            hostmod.extensions.REGISTRY.installed = lambda i: i == "bmcu" or was_inst(i)
+            hostmod.extensions.REGISTRY.installed = lambda i: i == "happy_hare" or was_inst(i)
             said, item = [], {}
             try:
-                await host._onboard(pa, {"plugins": ["bmcu"]}, said.append,
+                await host._onboard(pa, {"plugins": ["happy_hare"]}, said.append,
                                     item)
             finally:
                 hostmod.extensions.REGISTRY.installed = was_inst
             check("onboarding: an installed plugin said yes to is added to "
-                  "the new printer", "bmcu" not in host.conf["plugins_off"]
+                  "the new printer", "happy_hare" not in host.conf["plugins_off"]
                   ["apply-one"] and any("added to" in l for l in said),
                   (host.conf["plugins_off"], said))
             # The printer prints: said, and handed to _repick all the
@@ -1312,10 +1312,10 @@ async def run_tests():
             pa.component._repick = lambda: calls.append(1) \
                 or asyncio.sleep(0)
             pa.component._busy = lambda: True
-            hostmod.extensions.REGISTRY.installed = lambda i: i == "bmcu" \
+            hostmod.extensions.REGISTRY.installed = lambda i: i == "happy_hare" \
                 or was_inst(i)
             try:
-                await host._onboard(pa, {"plugins": ["bmcu"]}, said2.append,
+                await host._onboard(pa, {"plugins": ["happy_hare"]}, said2.append,
                                     {})
             finally:
                 hostmod.extensions.REGISTRY.installed = was_inst
@@ -1330,12 +1330,12 @@ async def run_tests():
                 hostmod.extensions.REGISTRY.install
             put, said3, item3 = [], [], {}
             hostmod.extensions.REGISTRY.installed = lambda i: \
-                i not in ("bmcu", "helixscreen") and was_inst(i)
+                i not in ("happy_hare", "helixscreen") and was_inst(i)
             hostmod.extensions.REGISTRY.install = \
                 lambda i, lines=None: put.append(i)
             other.component._busy = lambda: True
             try:
-                await host._onboard(pa, {"plugins": ["bmcu"],
+                await host._onboard(pa, {"plugins": ["happy_hare"],
                                          "helixscreen": True},
                                     said3.append, item3)
             finally:
@@ -2404,27 +2404,27 @@ async def test_plugin_printers():
             # or put on from Settings)
             offs = host.conf.get("plugins_off") or {}
             check("plugins installed before a printer is added aren't added "
-                  "to it", all("bmcu" in offs.get(i, []) for i in (ida, idb))
+                  "to it", all("happy_hare" in offs.get(i, []) for i in (ida, idb))
                   and all("helixscreen" not in offs.get(i, [])
                           for i in (ida, idb)), offs)
             # (from here, as for printers added before: on everywhere)
             host.conf["plugins_off"] = {}
             r = await client.post("/api/plugins", json={
-                "action": "printers", "id": "bmcu", "uninstall": [ida]})
+                "action": "printers", "id": "happy_hare", "uninstall": [ida]})
             j = await r.json()
             check("⚙️: saved", not j["error"] and host.conf["plugins_off"]
-                  == {ida: ["bmcu"]}, j)
-            row = next(x for x in j["plugins"] if x["id"] == "bmcu")
+                  == {ida: ["happy_hare"]}, j)
+            row = next(x for x in j["plugins"] if x["id"] == "happy_hare")
             check("...each printer listed, on or off",
                   {p["name"]: p["on"] for p in row["printers"]}
                   == {"Alpha": False, "Beta": True}, row["printers"])
             a = host.printers[ida].component
             b = host.printers[idb].component
-            objs = ["bmcu", "print_stats"]
+            objs = ["mmu", "mmu_machine", "print_stats"]
             with exmod.excluding(a._plugins_off()):
-                off_a = exmod.active("bmcu", objs)
+                off_a = exmod.active("happy_hare", objs)
             with exmod.excluding(b._plugins_off()):
-                on_b = exmod.active("bmcu", objs)
+                on_b = exmod.active("happy_hare", objs)
             check("...not used on the one turned off, used on the other",
                   off_a is None and on_b is not None)
             # About: memory and storage
@@ -2489,36 +2489,36 @@ async def test_plugin_printers():
             check("...not while a printer prints",
                   "printing" in (j2["error"] or "") and not calls, j2["error"])
             r = await client.post("/api/plugins", json={
-                "action": "auto", "id": "bmcu", "on": True})
+                "action": "auto", "id": "happy_hare", "on": True})
             check("...a setting with no code change: no printer reloaded",
                   not calls)
             was_mods = getattr(a.printer, "mmu_mods", None)
             a.printer.mmu_mods = [types.SimpleNamespace(
-                __name__="pushraker_ext_bmcu",
-                MMU_UI=[{"name": "BMCU", "port": 8291, "path": "/"}])]
+                __name__="pushraker_ext_happy_hare",
+                MMU_UI=[{"name": "Box", "port": 8291, "path": "/"}])]
             r = await client.post("/api/plugins", json={
-                "action": "link", "id": "bmcu", "printer": ida,
-                "url": "http://10.0.0.40/bmcu"})
+                "action": "link", "id": "happy_hare", "printer": ida,
+                "url": "http://10.0.0.40/box"})
             jl = await r.json()
             check("...a plugin's link for one printer: saved while it "
                   "prints, nothing reloaded", not jl.get("error") and not calls
                   and a.settings.get("plugin_links") == {
-                      "bmcu": "http://10.0.0.40/bmcu"}, jl.get("error"))
+                      "happy_hare": "http://10.0.0.40/box"}, jl.get("error"))
             r = await client.get("/api/plugins")
             bm = [x for x in (await r.json())["plugins"]
-                  if x["id"] == "bmcu"][0]
+                  if x["id"] == "happy_hare"][0]
             mine = [p for p in bm["printers"] if p["id"] == ida][0]
             check("...listed under that printer",
                   (mine.get("link") or {}).get("typed")
-                  == "http://10.0.0.40/bmcu", mine)
+                  == "http://10.0.0.40/box", mine)
             await client.post("/api/plugins", json={
-                "action": "link", "id": "bmcu", "printer": ida, "url": ""})
+                "action": "link", "id": "happy_hare", "printer": ida, "url": ""})
             check("...back to the default", not a.settings.get("plugin_links"))
             # Taken off that printer: its link there goes with it
             await client.post("/api/plugins", json={
-                "action": "link", "id": "bmcu", "printer": ida,
-                "url": "http://10.0.0.40/bmcu"})
-            await host._forget_plugin("bmcu", [ida])
+                "action": "link", "id": "happy_hare", "printer": ida,
+                "url": "http://10.0.0.40/box"})
+            await host._forget_plugin("happy_hare", [ida])
             check("a plugin taken off a printer (or uninstalled): its "
                   "typed link there goes", not a.settings.get("plugin_links"))
             # Reset › Destinations, through Pushraker itself (it works
@@ -2537,26 +2537,27 @@ async def test_plugin_printers():
             a._busy = lambda: False
             del a._repick
             r = await client.post("/api/plugins", json={
-                "action": "printers", "id": "bmcu", "install": [ida]})
+                "action": "printers", "id": "happy_hare", "install": [ida]})
             j3 = await r.json()
             check("...never installed where its hardware isn't seen",
                   "hardware not detected" in (j3["error"] or "")
-                  and "bmcu" in host.conf["plugins_off"][ida],
+                  and "happy_hare" in host.conf["plugins_off"][ida],
                   j3["error"])
-            a.printer.objects = list(a.printer.objects) + ["bmcu"]
+            a.printer.objects = list(a.printer.objects) + [
+                "mmu", "mmu_machine"]
             got = hostmod.extensions.REGISTRY.suggestions(
                 list(a.printer.objects), False)
             check("a printer added with hardware for an installed plugin: "
                   "offered (to add, not install)",
-                  any(x["id"] == "bmcu" and x["installed"] for x in got), got)
+                  any(x["id"] == "happy_hare" and x["installed"] for x in got), got)
             r = await client.post("/api/plugins", json={
-                "action": "printers", "id": "bmcu", "install": [ida]})
+                "action": "printers", "id": "happy_hare", "install": [ida]})
             j4 = await r.json()
             check("...added where it is, and the console says so",
                   any("added to Alpha" in l for l in j4["lines"]),
                   j4["lines"])
             check("...all back on", not any(
-                "bmcu" in v for v in (host.conf.get("plugins_off") or {})
+                "happy_hare" in v for v in (host.conf.get("plugins_off") or {})
                 .values()), host.conf.get("plugins_off"))
         finally:
             await client.close()
@@ -3407,8 +3408,8 @@ async def test_mmu_typed():
     button and its line are still there."""
     from types import SimpleNamespace
     from pushraker.component import PushNotifications as PN
-    mod = SimpleNamespace(MMU_UI=[{"name": "BMCU", "port": 8291,
-                                   "path": "/"}], __name__="x.bmcu")
+    mod = SimpleNamespace(MMU_UI=[{"name": "Box", "port": 8291,
+                                   "path": "/"}], __name__="x.happy_hare")
     me = SimpleNamespace(_mmu_ui_found=[], settings={"plugin_links": {}},
                          printer=SimpleNamespace(mmu_mods=[mod]))
     import pushraker.component as compmod

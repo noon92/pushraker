@@ -799,59 +799,59 @@ async def test_hardware_found():
     reg = pn.extensions.REGISTRY
     was_dir = reg.install_dir
     reg.install_dir = tempfile.mkdtemp()
-    found = [{"id": "bmcu", "name": "BMCU-Klipper", "installed": False}]
+    found = [{"id": "happy_hare", "name": "Happy Hare", "installed": False}]
     real = reg.suggestions
     try:
-        reg.suggestions = lambda objs, on=True: [] if "bmcu" not in objs \
+        reg.suggestions = lambda objs, on=True: [] if "happy_hare" not in objs \
             else found
         await c._hardware_check(["toolhead"])
         await c._hardware_check(["toolhead"])
         await asyncio.sleep(0.2)
         check("a printer seen the first time: only remembered (onboarding "
               "asked about it)", not log, log)
-        await c._hardware_check(["toolhead", "bmcu"])
+        await c._hardware_check(["toolhead", "happy_hare"])
         await asyncio.sleep(0.3)
         got = [(e["title"], e["body"]) for e in log if e["ok"]]
         check("hardware newly seen whose plugin isn't on: one notification, "
               "its plugin named", len(got) == 1
               and "new supported hardware detected" in got[0][0]
-              and "BMCU-Klipper plugin supports" in got[0][1], got)
+              and "Happy Hare plugin supports" in got[0][1], got)
         log.clear()
-        await c._hardware_check(["toolhead", "bmcu"])
+        await c._hardware_check(["toolhead", "happy_hare"])
         await asyncio.sleep(0.2)
         check("...not again while it stays", not log, log)
         await c._hardware_check([])
         await asyncio.sleep(0.2)
         check("...objects not read: nothing said, nothing forgotten",
-              not log and reg.hardware_new("printer", ["bmcu"]) == [], log)
+              not log and reg.hardware_new("printer", ["happy_hare"]) == [], log)
         found[0]["installed"] = True
         await c._hardware_check(["toolhead"])
-        await c._hardware_check(["toolhead", "bmcu"])
+        await c._hardware_check(["toolhead", "happy_hare"])
         await asyncio.sleep(0.2)
         check("...gone and back with its plugin on: nothing to say",
               not log, log)
         # Removed from this printer on purpose: its hardware coming back
         # stays quiet; put back, it's reported again
         found[0]["installed"] = False
-        reg.hardware_decline("printer", "bmcu", True)
+        reg.hardware_decline("printer", "happy_hare", True)
         await c._hardware_check(["toolhead"])
-        await c._hardware_check(["toolhead", "bmcu"])
+        await c._hardware_check(["toolhead", "happy_hare"])
         await asyncio.sleep(0.2)
         check("a plugin removed on purpose: its hardware coming back stays "
               "quiet", not log, log)
-        reg.hardware_decline("printer", "bmcu", False)
+        reg.hardware_decline("printer", "happy_hare", False)
         # Two found together: one notification naming both
-        found[:] = [{"id": "bmcu", "name": "BMCU-Klipper",
+        found[:] = [{"id": "happy_hare", "name": "Happy Hare",
                      "installed": False},
                     {"id": "afc", "name": "AFC", "installed": False}]
-        reg.suggestions = lambda objs, on=True: [] if "bmcu" not in objs \
+        reg.suggestions = lambda objs, on=True: [] if "happy_hare" not in objs \
             else found
         await c._hardware_check(["toolhead"])
-        await c._hardware_check(["toolhead", "bmcu"])
+        await c._hardware_check(["toolhead", "happy_hare"])
         await asyncio.sleep(0.3)
         got = [e["body"] for e in log if e["ok"]]
         check("two found together: one notification, both named",
-              len(got) == 1 and "BMCU-Klipper and AFC plugins support"
+              len(got) == 1 and "Happy Hare and AFC plugins support"
               in got[0], got)
     finally:
         reg.suggestions = real
@@ -2166,7 +2166,7 @@ BROWN = [0x7A, 0x4A, 0x1E]
 
 
 async def test_bmcu_errors():
-    print("BMCU-Klipper: a new error is notified once; the one there at "
+    print("A BMCU run by AFC: a new error is notified once; the one there at "
           "start isn't")
     reset_world()
     log = []
@@ -2174,54 +2174,75 @@ async def test_bmcu_errors():
     server, c = make({}, {"error": [("ntfy", ntfy, False)]})
     import importlib.util
     spec = importlib.util.spec_from_file_location(
-        "bmcu_t", os.path.join(HERE, "..", "plugins", "bmcu", "__init__.py"))
-    bmcu = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(bmcu)
-    c.printer.mmu_mods = [bmcu]
+        "afc_b", os.path.join(HERE, "..", "plugins", "afc", "__init__.py"))
+    afc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(afc)
+    c.printer.mmu_mods = [afc]
     c.settle_time = 0.05
-    old = {"code": "DEVICE_RESET", "device": "bmcu0", "channel": -1,
-           "details": "BMCU restarted while one or more Channel routes "
-                      "were active"}
-    c._status["bmcu"] = {"last_error": old}
-    await c._on_status_update({"bmcu": {"last_error": old}}, 0)
+
+    async def says(text, **more):
+        now = dict({"message": {"message": text, "type": "error"},
+                    "error_state": True}, **more)
+        c._status["AFC"] = now
+        await c._on_status_update({"AFC": now}, 0)
+    await says("lane1 BMCU not connected (/dev/serial/by-id/x)")
     await asyncio.sleep(0.2)
     check("the error already there at start: not notified", log == [], log)
-    new = {"code": "BMCUError", "device": "bmcu0", "channel": 1,
-           "phase": "PRECHECK", "details": "bmcu0 Channel 2 encoder failed",
-           "evidence": {"buffer_pct": 49}}
-    c._status["bmcu"]["last_error"] = new
-    await c._on_status_update({"bmcu": {"last_error": new}}, 0)
+    met = ("lane3 BMCU feed for lane3 met resistance after 1210mm before "
+           "reaching the toolhead sensor, check the filament path between "
+           "the BMCU and the toolhead")
+    await says(met)
     await asyncio.sleep(2.4)
-    check("a new one: Error, naming the channel, in plain words",
-          len(log) == 1 and "Error: BMCU" in log[0]["title"]
-          and "bmcu0 channel 2: the encoder saw no filament moving"
-          in log[0]["body"], log)
-    again = dict(new, evidence={"buffer_pct": 50})
-    c._status["bmcu"]["last_error"] = again
-    await c._on_status_update({"bmcu": {"last_error": again}}, 0)
+    check("a new one: Error, naming the lane, in plain words",
+          len(log) == 1 and "Error: AFC" in log[0]["title"]
+          and "lane3: the filament met resistance before it reached the "
+          "toolhead" in log[0]["body"], log)
+    await says(met, current_load=None)
     await asyncio.sleep(2.4)
-    check("...the same error again (other evidence): once", len(log) == 1)
-    # The U1 raises the same error on its screen: one notification, the
-    # BMCU's words
-    route = {"code": "SNAPMAKER_TOOL_CHANGE_FAILED", "device": "",
-             "channel": -1, "phase": "TOOL_CHANGE",
-             "details": "u1_head0 has an UNCERTAIN BMCU route: bmcu0 Channel 4"}
-    c._status["bmcu"]["last_error"] = route
-    await c._on_status_update({"bmcu": {"last_error": route}}, 0)
+    check("...the same error again (something else changed): once",
+          len(log) == 1)
+    # The U1 raises the same error on its screen: one notification, in
+    # plain words
+    full = ("lane1 e0 is already occupied by lane4 (BMCU channel 4 reads "
+            "LOADED); unload that route before loading another lane.")
+    await says(full)
     await server.handlers["snapmaker:exception_notification"](
-        {"level": 2, "id": 522, "index": 0, "code": 0,
-         "message": route["details"]})
+        {"level": 2, "id": 522, "index": 0, "code": 0, "message": full})
     await asyncio.sleep(2.6)
-    check("a print refused at its start, in plain words",
-          "the BMCU feeds toolhead 1" in (bmcu.plain_text(
-              "T0 cannot use native U1 Head 1: owner is bmcu (BMCU route "
-              "journal owns the shared path)") or "")
-          and bmcu.plain_text("Inner fan fault detected") is None)
     check("an MMU error the U1 also raises: sent once",
           len(log) == 2, [e["body"] for e in log])
-    check("...in the BMCU's words",
-          "bmcu0 channel 4: the BMCU doesn't know whether this channel is"
-          " loaded" in log[-1]["body"], log[-1]["body"])
+    check("...in plain words", "Unload lane4 first." in log[-1]["body"],
+          log[-1]["body"])
+    for text, want in (
+            ("lane1 BMCU channel 1 buffer is not calibrated, run "
+             "AFC_BMCU_CALIBRATE_BUFFER UNIT=BMCU_1 LANE=lane1 first",
+             "lane1: the buffer of BMCU channel 1 isn't"),
+            ("lane2 no filament in BMCU channel 2", "lane2: there is no"),
+            ("lane1 Filament did not reach the toolhead sensor after 2600mm "
+             "for lane1 and met no resistance: the filament is not moving",
+             "lane1: the filament didn't reach"),
+            ("BMCU BMCU_1: tip past the merger of lane3, lane4, retract "
+             "before loading lane1 (see the prompt)",
+             "The filament of lane3, lane4 is in the way"),
+            ("lane1 filament of lane1 did not return to BMCU channel 1 after "
+             "a 1170mm pull-back, check whether", "lane1: the filament "
+             "didn't come back"),
+            ("lane1 filament of lane1 is still detected at the toolhead "
+             "sensor after retracting", "lane1: unloading failed"),
+            ("BMCU BMCU_1: lane3 does not get its filament to extruder: the "
+             "buffer stayed low (buffer 12%). It ran out, is held at",
+             "lane3: the filament isn't moving to the toolhead"),
+            ("lane1 BMCU feed failed for lane1: timeout",
+             "lane1 BMCU feed failed for lane1: timeout"),
+            ("BMCU BMCU_1: could not resume following the extruder for "
+             "lane1 after the reconnect: no answer", "BMCU BMCU_1: could")):
+        got = afc.console_error("!! " + text)
+        check(f"{text[:44]}…: told", got is not None
+              and got["message"].startswith(want), got)
+    for text in ("Unknown command: AFC_BMCU_STATUSS",
+                 "UNIT must be a BMCU unit", "Inner fan fault detected"):
+        check(f"{text}: no failure of the BMCU's",
+              afc.console_error("!! " + text) is None)
     for t in list(c._tasks):
         t.cancel()
 
@@ -3615,29 +3636,29 @@ async def test_file_mode():
     # Settings still has the link)
     was_mods = getattr(c.printer, "mmu_mods", None)
     c.printer.mmu_mods = [types.SimpleNamespace(
-        __name__="pushraker_ext_bmcu",
-        MMU_UI=[{"name": "BMCU", "port": 8291, "path": "/"}])]
+        __name__="pushraker_ext_happy_hare",
+        MMU_UI=[{"name": "Box", "port": 8291, "path": "/"}])]
     c._mmu_ui_found = []
     c.env.mmu_ui = []
     r = await c._ep_extensions(WebRequest("GET", {}))
     check("extensions endpoint: each plugin's web page listed (default)",
-          set(r["links"].get("bmcu") or {}) == {"default", "name", "typed"}
-          and r["links"]["bmcu"]["typed"] == ""
-          and r["links"]["bmcu"]["name"] == "MMU"
-          and ":8291/" in r["links"]["bmcu"]["default"], r.get("links"))
+          set(r["links"].get("happy_hare") or {}) == {"default", "name", "typed"}
+          and r["links"]["happy_hare"]["typed"] == ""
+          and r["links"]["happy_hare"]["name"] == "MMU"
+          and ":8291/" in r["links"]["happy_hare"]["default"], r.get("links"))
     r = await c._ep_extensions(WebRequest("POST", {
-        "action": "link", "id": "bmcu", "url": "http://10.0.0.40/bmcu"}))
+        "action": "link", "id": "happy_hare", "url": "http://10.0.0.40/box"}))
     check("extensions endpoint: a typed link saved and used",
-          not r["error"] and r["links"]["bmcu"]["typed"]
-          == "http://10.0.0.40/bmcu", r.get("error"))
+          not r["error"] and r["links"]["happy_hare"]["typed"]
+          == "http://10.0.0.40/box", r.get("error"))
     r = await c._ep_extensions(WebRequest("POST", {
-        "action": "link", "id": "bmcu", "url": "javascript:x"}))
+        "action": "link", "id": "happy_hare", "url": "javascript:x"}))
     check("extensions endpoint: a link that isn't one refused",
           "link must look like" in (r["error"] or ""), r.get("error"))
     r = await c._ep_extensions(WebRequest("POST", {
-        "action": "link", "id": "bmcu", "url": ""}))
+        "action": "link", "id": "happy_hare", "url": ""}))
     check("extensions endpoint: back to the default",
-          not r["error"] and r["links"]["bmcu"]["typed"] == ""
+          not r["error"] and r["links"]["happy_hare"]["typed"] == ""
           and not c.settings.get("plugin_links"), r.get("error"))
     c._mmu_ui_found = []
     c.env.mmu_ui = []
@@ -4258,7 +4279,7 @@ async def test_file_mode():
                             "url": "http://10.0.0.9:9000/"}]}
         before_bt = json.loads(json.dumps(c.settings["buttons"]))
         await c._save(dict(c.settings, buttons=full,
-                           plugin_links={"bmcu": "http://10.0.0.9:8291/"}))
+                           plugin_links={"happy_hare": "http://10.0.0.9:8291/"}))
         had = (c.settings["buttons"].get("custom"),
                c.settings.get("plugin_links"))
         await ep(WebRequest("POST", {"how": "reset_now",
@@ -4306,7 +4327,7 @@ async def test_file_mode():
               c.settings["buttons"])
         gen = {"name": "x", "model": "", "parts": ["general"],
                "settings": {"bed_cool_temp": 44, "plugin_links": {
-                   "bmcu": "http://10.0.0.9:8299/"}}}
+                   "happy_hare": "http://10.0.0.9:8299/"}}}
         rdg = pn.cfgmod.backup_read({"pushraker_backup": 2,
                                      "printers": [gen]})
         await ep(WebRequest("POST", {"how": "apply", "printer": gen,
@@ -4315,14 +4336,14 @@ async def test_file_mode():
               "was General's: read as General only, and General restores "
               "the address", rdg["printers"][0]["parts"] == ["general"]
               and c.settings.get("plugin_links")
-              == {"bmcu": "http://10.0.0.9:8299/"},
+              == {"happy_hare": "http://10.0.0.9:8299/"},
               (rdg["printers"][0]["parts"], c.settings.get("plugin_links")))
         # General alone, from a file with another remote access name:
         # the buttons are this printer's own, and follow the name
         await c._save(pn.cfgmod.whole_buttons(dict(
             c.settings, remote_host="10.0.0.9",
             printer_url="http://10.0.0.9/", buttons=full,
-            plugin_links={"bmcu": "http://10.0.0.9:8291/"})))
+            plugin_links={"happy_hare": "http://10.0.0.9:8291/"})))
         gen2 = {"name": "x", "model": "", "parts": ["general", "buttons"],
                 "settings": {"remote_host": "u1.tail1234.ts.net",
                              "printer_url": "http://u1.tail1234.ts.net/",
@@ -9266,7 +9287,7 @@ async def test_repick_waits():
         saved = []
         reg.set_auto = lambda *a: saved.append(a)
         out = await c._ep_extensions(types.SimpleNamespace(
-            get_args=lambda: {"action": "auto", "id": "bmcu", "on": True},
+            get_args=lambda: {"action": "auto", "id": "happy_hare", "on": True},
             get_action=lambda: "POST"))
         check("a plugin's settings saved: the printer isn't picked again",
               saved and not out.get("error") and not picked,

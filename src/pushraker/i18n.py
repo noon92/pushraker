@@ -748,13 +748,13 @@ def _counted(forms: List[str], rule: str, values: Dict[str, Any]) -> str:
 # older or newer than the one it was made with. So its texts come with it:
 # <its folder>/locales/<its id>.pot (the English source, for translators
 # and tools/locales.py) and one <language>.po per language, keys starting
-# with its id ("bmcu.offline"). Its code has each text's English beside
+# with its id ("afc.offline"). Its code has each text's English beside
 # its key, and that is what is said when there is no translation, no
 # locales folder, or a language file that can't be read:
 #
-#     T = i18n.extension("bmcu")
-#     T("bmcu.offline", "The BMCU went offline.")
-#     T("bmcu.tries", "{n} try", "{n} tries", n=3)
+#     T = i18n.extension("afc")
+#     T("afc.offline", "AFC went offline.")
+#     T("afc.tries", "{n} try", "{n} tries", n=3)
 #
 # On a Pushraker from before this the import fails, and the plugin uses a
 # few lines of its own instead (docs/writing-plugins.md).

@@ -138,15 +138,15 @@ async def test_plugin_link():
     await a._save({"enabled": True, "provider": "ntfy",
                    "server": "https://ntfy.example.com", "topic": "new"})
     want = [d["id"] for d in a.store.shared.load()]
-    await b.set_plugin_link("bmcu", "http://192.0.2.9:8291/")
+    await b.set_plugin_link("happy_hare", "http://192.0.2.9:8291/")
     got = a.store.shared.load()
     check("the destinations another printer's page saved since stay",
           want and [d["id"] for d in got] == want, (want, got))
     check("...and the link is saved", b.store.load()["plugin_links"]
-          == {"bmcu": "http://192.0.2.9:8291/"},
+          == {"happy_hare": "http://192.0.2.9:8291/"},
           b.store.load().get("plugin_links"))
     c = printer("C", shared)
-    said = await refused(c.set_plugin_link("bmcu", "http://192.0.2.9/"))
+    said = await refused(c.set_plugin_link("happy_hare", "http://192.0.2.9/"))
     check("a printer whose settings were never read: saved too",
           said == "" and c.store.load()["plugin_links"], said)
 
@@ -611,8 +611,8 @@ async def test_restart_said():
     reg = pn.extensions.REGISTRY
     with patched(reg, set_auto=lambda *a: None, set_option=lambda *a: None,
                  check_updates=lambda *a: None):
-        for args in ({"action": "auto", "id": "bmcu", "on": True},
-                     {"action": "option", "id": "bmcu", "key": "k"},
+        for args in ({"action": "auto", "id": "happy_hare", "on": True},
+                     {"action": "option", "id": "happy_hare", "key": "k"},
                      {"action": "check"}):
             r = await c._ep_extensions(Request("POST", args))
             check(f"{args['action']}: no restart asked for",
@@ -966,7 +966,7 @@ async def test_saves_at_once():
         async def meanwhile():
             await a._ep_hooks(Request("POST", {"add": "door"}))
             await a._save({"driver_temp": 77})
-            await b.set_plugin_link("bmcu", "http://192.0.2.9/")
+            await b.set_plugin_link("happy_hare", "http://192.0.2.9/")
         with patched(st, dest_lookups=found), patched(
                 pn.lowprio.Loop, run_in_thread=slow(meanwhile)):
             notes = await a._save({"enabled": True, "destinations": [tg],
@@ -985,7 +985,7 @@ async def test_saves_at_once():
               (got["report_interval"], notes, got["destinations"]))
         if shares:
             check("...another printer's own setting too", b.store.load()[
-                "plugin_links"] == {"bmcu": "http://192.0.2.9/"})
+                "plugin_links"] == {"happy_hare": "http://192.0.2.9/"})
 
             async def others():
                 await b._save({"destinations": [

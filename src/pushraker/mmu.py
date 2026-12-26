@@ -43,8 +43,8 @@ def slot(unit_name: str, number: Any, status: str = "unknown",
          active: bool = False, word: str = "slot",
          label_number: Any = None) -> Dict[str, Any]:
     """One slot in the shared shape (empty strings and unknown numbers
-    tidied up). word: what the system's own docs call one ("channel" for
-    a BMCU, "lane" for AFC, "gate" for Happy Hare); label_number: the
+    tidied up). word: what the system's own docs call one ("lane"
+    for AFC, "gate" for Happy Hare); label_number: the
     number its docs and screens use, when that isn't `number` (Happy
     Hare's gates count from 0)."""
     material = str(material or "").strip()
@@ -80,8 +80,7 @@ def unit(type_: str, id_: str, name: str, model: str,
          slots: List[Dict[str, Any]], word: str = "slot") -> Dict[str, Any]:
     active = next((s["number"] for s in slots if s["active"]), None)
     return {"type": type_, "id": str(id_), "name": name, "model": model,
-            # What this system calls a slot: "channel" (BMCU), "lane"
-            # (AFC), "gate" (Happy Hare), "slot" (AMS, ACE)
+            # What this system calls a slot: "lane" (AFC), "gate" (Happy Hare), "slot" (AMS, ACE)
             "slot_word": word,
             "slot_count": len(slots), "active_slot": active,
             "slots": slots}

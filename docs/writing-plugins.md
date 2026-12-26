@@ -143,8 +143,8 @@ logs. Use its own words where they're written for people, its docs'
 where they aren't, and write them yourself where neither is: what
 happened, where, what to do.
 
-- `mmu_error(status)`: errors the MMU keeps in its status (BMCU-Klipper's
-  `last_error`).
+- `mmu_error(status)`: errors the MMU keeps in its status (AFC's
+  `message`).
 - `plain_text(text)`: words for an error text the MMU writes elsewhere (a
   pause reason, a fault on the printer's screen, the console); None when
   the text isn't the MMU's.

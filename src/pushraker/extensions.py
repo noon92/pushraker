@@ -98,6 +98,9 @@ UPDATES_FILE = "_updates.json"
 # plugins, outside printer_data/config, as pushraker.secrets is
 SECRETS_FILE = "_plugins.secrets"
 # Ids that can't be an extension's (folders of the install folder)
+# Official plugins there are no longer, taken off an installation that
+# still has them. bmcu (BMCU-Klipper): the BMCU is AFC's now
+RETIRED = ("bmcu",)
 RESERVED = {"third_party"}
 # A third-party repository's files, unpacked, at most
 MAX_UNPACKED = 20 * 1024 * 1024
@@ -399,6 +402,15 @@ class Registry:
             sys.path.append(lib)
 
     def _leftovers(self, install_dir: str) -> None:
+        for ext_id in RETIRED:
+            # A plugin there is no longer: its files would only lie there
+            d = os.path.join(install_dir or "", ext_id)
+            if install_dir and os.path.isdir(d) and \
+                    ext_id not in self.bundled:
+                shutil.rmtree(d, ignore_errors=True)
+                shutil.rmtree(d + ".old", ignore_errors=True)
+                logging.info("[pushraker] plugin %s: no longer part of "
+                             "Pushraker, removed", ext_id)
         for base in (install_dir, self._third_dir()):
             try:
                 for name in os.listdir(base or ""):

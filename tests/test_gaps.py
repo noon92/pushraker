@@ -845,7 +845,7 @@ async def test_plugins_while_printing():
         with patched(ex, REGISTRY=reg):
             for action in changes:
                 out = await c._ep_extensions(Request("POST", {
-                    "action": action, "id": "bmcu", "version": "1"}))
+                    "action": action, "id": "happy_hare", "version": "1"}))
                 got[action] = str(out.get("error") or "")
         check(f"{state}: every change refused, nothing done",
               not done and all(v == pn.i18n.t("srv.cmp.ext.printing")

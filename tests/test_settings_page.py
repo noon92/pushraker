@@ -624,7 +624,7 @@ def test_buttons_hardware(pg, errors):
         res["meta"].update(
             bridge=True, bridge_url="http://192.168.1.20:4665/p/u1/live",
             mmu_ui="MMU", mmu_link={
-                "plugin": "bmcu", "name": "MMU", "typed": "",
+                "plugin": "happy_hare", "name": "MMU", "typed": "",
                 "default": "http://" + (res.get("remote_host")
                                         or "127.0.0.1") + ":8291/"},
             spoolman=True, spoolman_default="http://192.0.2.199:7912/",
@@ -724,7 +724,7 @@ def test_buttons_hardware(pg, errors):
           and d.get("live_camera") == "http://192.0.2.60:8080/stream"
           and d.get("plugin_links") == {
               "other": "http://10.0.0.9/x",
-              "bmcu": f"http://{host}:8292/"},
+              "happy_hare": f"http://{host}:8292/"},
           [d.get("buttons"), d.get("live_camera"), d.get("plugin_links")])
     pg.unroute(config)
     check("...with no script error", len(errors) == before, errors[before:])
@@ -900,13 +900,13 @@ def test_buttons_review(pg, errors):
                                            d.get("live_camera")])
     # Emptied boxes
     load(dict(off, mmu_ui="MMU", mmu_link={
-        "plugin": "bmcu", "name": "MMU", "typed": "",
+        "plugin": "happy_hare", "name": "MMU", "typed": "",
         "default": f"http://{host()}:8291/"}, spoolman=True,
         spoolman_default="http://192.0.2.199:7912/",
         spoolman_link="http://192.0.2.199:7912/"),
         dict(plain, urls={"ui": ":4408/"},
              slots=plain["slots"][:2] + [{"kind": "spoolman"}]),
-        {"bmcu": f"http://{host()}:8292/x", "other": "http://10.0.0.9/x"})
+        {"happy_hare": f"http://{host()}:8292/x", "other": "http://10.0.0.9/x"})
     was = pg.input_value("#bu-mmu")
     pg.fill("#bu-ui", "")
     pg.fill("#bu-mmu", "")
@@ -1134,7 +1134,7 @@ def test_note_buttons(pg, errors):
             camera_auto="http://192.168.1.5/webcam/", mmu_ui="MMU",
             # (there once the printer's address is known)
             mute_url="http://192.168.1.5/server/pushraker/mute",
-            mmu_link={"plugin": "bmcu", "name": "MMU", "typed": "",
+            mmu_link={"plugin": "happy_hare", "name": "MMU", "typed": "",
                       "default": mmu})
         res["buttons"] = {"slots": [{"kind": "ui"}, {"kind": "camera"},
                                     {"kind": "auto"}],

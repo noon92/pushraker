@@ -5956,7 +5956,7 @@ def mmu_link(s: Dict[str, Any], env: Optional[Env]) -> Tuple[str, str]:
 
 def mmu_place(s: Dict[str, Any], env: Optional[Env]) -> Tuple[str, str]:
     """(url, the unit's own name) of this printer's MMU's web panel: on a
-    port of its own (BMCU's 8291), or a path on the printer's web page
+    port of its own (multiACE's 7126), or a path on the printer's web page
     (multiACE's /multiace/), at the remote access IP or hostname; ("", "")
     without one."""
     pu = s.get("printer_url") or ""

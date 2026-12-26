@@ -195,16 +195,18 @@ def outbox(sent):
         return Answer()
 
     class SMTP:
+        sock = None
+
         def __init__(self, *_a, **_k):
             pass
 
+        # (a method of the class, as smtplib's: arrived.py looks at it)
+        def sendmail(self, *a, **_k):
+            sent.append(("mail", a[2], {}))
+            return {}
+
         def __getattr__(self, what):
-            def fn(*a, **_k):
-                if what == "sendmail":
-                    sent.append(("mail", a[2], {}))
-                    return {}
-                return 250, b"ok"
-            return fn
+            return lambda *_a, **_k: (250, b"ok")
     old = (requests.post, requests.request, smtplib.SMTP, smtplib.SMTP_SSL)
     requests.post = post
     requests.request = lambda _m, url, **kw: post(url, **kw)
@@ -352,7 +354,8 @@ async def test_name_added():
 def u1(fake):
     fake.objects = fake.objects + ["print_task_config",
                                    "machine_state_manager",
-                                   "filament_feed left", "bmcu"]
+                                   "filament_feed left", "mmu",
+                                   "mmu_machine"]
 
 
 def conf_lines(w, pid):
@@ -820,14 +823,14 @@ async def test_everything_while_off():
                   cut and not left, (sorted(cut)[:9], sorted(left)))
         off = ["plugins_off", "plugin_links"]
         await run("a plugin taken off", off, host("/api/plugins", {
-            "action": "printers", "id": "bmcu", "uninstall": [pid]}))
+            "action": "printers", "id": "happy_hare", "uninstall": [pid]}))
         got = await run("...added again: refused, its hardware isn't seen",
                         [], host("/api/plugins", {
-                            "action": "printers", "id": "bmcu",
+                            "action": "printers", "id": "happy_hare",
                             "install": [pid]}))
         check("...and said", "not detected" in str(got[1]), got)
         await run("a plugin's own setting", [], host("/api/plugins", {
-            "action": "auto", "id": "bmcu", "on": True}))
+            "action": "auto", "id": "happy_hare", "on": True}))
         await run("a new address where nothing answers", [], host(
             f"/api/printers/{pid}/address", {"address": "127.0.0.1:9"}))
         for how in ("add", "remove"):
@@ -937,14 +940,14 @@ async def test_on_the_page():
         w.host.conf["agreed"] = "2026-12-25 00:00:00"
         w.host.save()
         await w.post(a, {"time_left": "blend", "driver_temp": 77})
-        await w.plugins(action="link", id="bmcu", printer=a,
-                        url="http://10.0.0.4/bmcu")
+        await w.plugins(action="link", id="happy_hare", printer=a,
+                        url="http://10.0.0.4/box")
         each = [(await w.post(p, {"how": "export", "parts": list(
             st.BACKUP_PARTS)}, "backup"))[1]["printer"] for p in (a, z)]
         _s, r = await w.post(a, {
             "how": "bundle", "printers": each, "destinations": [],
             "pushraker": {"plugins": {"harnesses": [], "plugins": [{
-                "id": "bmcu", "name": "BMCU-Klipper", "kind": "plugin",
+                "id": "happy_hare", "name": "Happy Hare", "kind": "plugin",
                 "third_party": False, "uploaded": False, "held": False,
                 "version": "", "source": "", "build": "", "auto": None,
                 "options": {}, "on": ["Martha #1", "R&D's <b>"],
@@ -998,12 +1001,12 @@ async def test_on_the_page():
         await restore_on_page(w, pg, bundle)
         said = await console(pg)
         check("Restore, one printer off: its plugin and the plugin's "
-              "address stay", "bmcu" not in (w.host.conf.get(
+              "address stay", "happy_hare" not in (w.host.conf.get(
                   "plugins_off") or {}).get(a, []) and w.stored(a)[
-                      "plugin_links"] == {"bmcu": "http://10.0.0.4/bmcu"},
+                      "plugin_links"] == {"happy_hare": "http://10.0.0.4/box"},
               (w.host.conf.get("plugins_off"), said))
         # On neither here, both on in the backup
-        w.host.conf["plugins_off"] = {a: ["bmcu"], z: ["bmcu"]}
+        w.host.conf["plugins_off"] = {a: ["happy_hare"], z: ["happy_hare"]}
         await pg.goto(url("/"))
         await pg.goto(url(f"/p/{a}/#backup"))
         await settled(pg)
@@ -1011,7 +1014,7 @@ async def test_on_the_page():
         said = await console(pg)
         check("...added to the one that's on; the console names the one it "
               "couldn't be added to", w.host.conf["plugins_off"]
-              == {a: ["bmcu"]} and "not added to Martha #1," in said,
+              == {a: ["happy_hare"]} and "not added to Martha #1," in said,
               (w.host.conf["plugins_off"], said))
         errors = [x for x in pg.seen if not x.startswith("http")]
         check("no script error", not errors, errors)
