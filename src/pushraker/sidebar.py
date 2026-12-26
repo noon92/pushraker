@@ -23,7 +23,7 @@ import os
 import subprocess
 from typing import Any, List
 
-from . import lowprio
+from . import lowprio, wholefile
 
 # The page the link opens (component.PAGE_ENDPOINT); the entry is found
 # again by it
@@ -143,11 +143,8 @@ def apply(config_dir: str, want: bool) -> str:
         return ""
     try:
         if new:
-            tmp = navi + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(new, f, indent=2)
-                f.write("\n")
-            os.replace(tmp, navi)
+            wholefile.put_here(navi, (json.dumps(new, indent=2)
+                                      + "\n").encode())
         else:
             os.remove(navi)
         if repo and want:

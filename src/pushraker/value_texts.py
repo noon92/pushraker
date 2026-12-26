@@ -32,6 +32,8 @@ ABOUT: Dict[str, str] = {
     "job.time.estimated": "srv.about.estimated",
     "job.time.eta": "srv.about.eta",
     "job.time.prep": "srv.about.prep",
+    "job.time.prep_took": "srv.about.prep_took",
+    "job.time.prep_usual": "srv.about.prep_usual",
     "job.time.first_layer": "srv.about.first_layer",
     "job.time.started": "srv.about.started",
     "job.time.sliced": "srv.about.sliced",

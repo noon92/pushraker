@@ -17,7 +17,7 @@ import signal
 import subprocess
 import threading
 import time
-from typing import Any, Iterator, List, Optional
+from typing import Any, Iterator, List, Optional, Set
 
 try:
     from pushraker.i18n import extension
@@ -273,12 +273,21 @@ def _why(stderr: bytes, secret: str, args: Any = ()) -> str:
     return last[:200]
 
 
-# The plugin was turned off (Settings › Enable plugin): what runs ends
+# The plugin was turned off (Settings › Enable plugin), uninstalled or is
+# being replaced by another version: what runs ends
 _OFF = [False]
+_RUNNING: Set[Any] = set()
 
 
 def turned_off() -> None:
+    """Ended when this returns: Windows can't delete a program that runs."""
     _OFF[0] = True
+    for proc in list(_RUNNING):
+        try:
+            proc.kill()
+            proc.wait(5.)
+        except (OSError, subprocess.SubprocessError):
+            pass
 
 
 def _stream(args: List[str], stop: Any, timeout: float,
@@ -306,6 +315,7 @@ def _stream(args: List[str], stop: Any, timeout: float,
         if e.errno in (errno.ENOEXEC, errno.EACCES, errno.ENOENT):
             raise RuntimeError(_wrong_build())
         raise RuntimeError(_not_started(e))
+    _RUNNING.add(proc)
     # FFmpeg's own words, read as they come (a full pipe would stop it)
     said: List[bytes] = []
 
@@ -341,7 +351,9 @@ def _stream(args: List[str], stop: Any, timeout: float,
             elif not stop():
                 continue
             proc.kill()
-            return
+            break
+        proc.wait()
+        _RUNNING.discard(proc)
     threading.Thread(target=watch, daemon=True).start()
     try:
         while not stop():

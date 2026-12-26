@@ -16,7 +16,6 @@ file manager never serves it), as Moonraker does with its own secrets.
 from __future__ import annotations
 import configparser
 import datetime
-import errno
 import hashlib
 import io
 import ipaddress
@@ -31,11 +30,13 @@ from typing import (Any, Callable, Dict, List, Optional, Sequence, Set,
                     Tuple)
 from urllib.parse import quote, urlparse
 
-from . import examples, i18n, old_defaults, services
+from . import examples, i18n, old_defaults, services, wholefile
 from . import mute as mutemod
 from . import cost as costmod
 from . import maintenance
 from . import updates as updmod
+from . import versions
+from .wholefile import to_disk as _to_disk
 
 PROVIDERS = ["ntfy", "gotify", "pushover", "telegram", "discord",
              "discord_dm", *services.TYPES, services.OTHER]
@@ -483,8 +484,10 @@ SPOOLMAN_ONLY = ("filament_short", "filament_low")
 # _PUSHRAKER_CANCEL_PRINT)
 HOOK_ROWS = ("complete", "cancelled", "error")
 # Rows the webhook only gets when push or email is on for them (they make
-# the component do something of its own, like checking for updates)
-OPT_IN_ROWS = ("updates",)
+# the component do something of its own, like checking for updates; or they
+# came after notifications had lists of destinations, and are off by
+# default: somebody who ticked a few for a webhook never chose them)
+OPT_IN_ROWS = ("updates", "mmu_humid")
 
 RX_SERVER = re.compile(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?/?")
 RX_TOPIC = re.compile(r"[A-Za-z0-9_\-]{1,64}")
@@ -885,6 +888,7 @@ RX_DND_BY = re.compile(r"(?:^|,)by(\d)(?=,|$)")
 DND_NAME = 60               # letters
 DND_HOURS = 24 * 30         # the most
 DND_ON = -1                 # "until": on, without an end
+DND_LATEST = 4102444800     # the latest "until" (the year 2100)
 RX_DND_RULE = re.compile(
     r"(?:now\s+(?:(?P<hours>\d+(?:\.\d+)?)h|stay)"
     r"|(?P<days>\S+)\s+(?P<from>\d{1,2}:\d{2})\s*-\s*(?P<to>\d{1,2}:\d{2}))"
@@ -966,6 +970,8 @@ def _dnd_rule(r: Any) -> Optional[Dict[str, Any]]:
             return None
         by = RX_DND_BY.search(does)
         over = (m["until"] or "").lower()
+        if over.isdecimal() and int(over) > DND_LATEST:
+            return None         # (no date a calendar here has)
         r = {"days": m["days"], "from": m["from"], "to": m["to"],
              **{w: True for w in does.split(",") if w in DND_WHAT},
              "dests": m["dests"], "printers": m["printers"],
@@ -2457,6 +2463,17 @@ def dest_secrets(d: Dict[str, Any]) -> Dict[str, str]:
     return out
 
 
+def legacy_secrets(secrets: Dict[str, str]) -> Dict[str, str]:
+    """The secrets from before destinations, for migrate_destinations. Also
+    by the names they get as destinations: the power went in the middle of
+    the first save, after the secrets and before the settings."""
+    ids = {"email_password": "email", "email_password_for": "email",
+           "webhook_url": "webhook"}
+    out = {k: secrets.get(k) or secrets.get(f"{ids.get(k, 'push')}.{k}")
+           for k in SECRET_FIELDS + SECRET_SCOPES}
+    return {k: v for k, v in out.items() if v}
+
+
 def fill_secrets(dests: List[Dict[str, Any]], secrets: Dict[str, str],
                  legacy: bool = False) -> None:
     """The secrets for each destination; a migrated one (legacy) takes the
@@ -2691,19 +2708,6 @@ def _copies_of(paths: Sequence[str]) -> List[str]:
     return out
 
 
-def _to_disk(f: Any) -> None:
-    """What was written, on the disk itself. OSError: the disk is full or
-    failing, so it isn't; a file system that can't do this is passed
-    over."""
-    f.flush()
-    try:
-        os.fsync(f.fileno())
-    except OSError as e:
-        if e.errno in (errno.ENOSPC, errno.EIO,
-                       getattr(errno, "EDQUOT", errno.ENOSPC)):
-            raise
-
-
 def _keep_copy(path: str, to: str, mode: int = 0) -> None:
     """A copy with the same permissions (or `mode`, a secrets file's) and
     owner; whole or not at all."""
@@ -2798,7 +2802,7 @@ def _save_files(files: _Files, lines: List[str],
         # next save, of a whole file again, would drop them)
         _keep_unread(settings_path, raw)
         _keep_unread(secrets_path, raw_secrets, 0o600)
-    if cfg.has_section(SECTION) and _format(cfg) < SETTINGS_FORMAT and \
+    if _format(cfg) < SETTINGS_FORMAT and \
             not os.path.exists(settings_path + BEFORE_UPGRADE):
         # (the settings' copy last: it says both are made)
         if raw_secrets and not os.path.exists(secrets_path + BEFORE_UPGRADE):
@@ -2827,8 +2831,12 @@ def _format_of(sec: Any) -> int:
 
 
 def _format(cfg: Any) -> int:
-    return _format_of(cfg[SECTION]) if cfg.has_section(SECTION) \
-        else SETTINGS_FORMAT
+    """A settings file's format; standalone's file of the destinations has
+    no [pushraker]: the oldest of theirs."""
+    if cfg.has_section(SECTION):
+        return _format_of(cfg[SECTION])
+    return min([_format_of(cfg[x]) for x in _dest_sections(cfg).values()]
+               + [SETTINGS_FORMAT])
 
 
 def _secrets_text(secrets: Dict[str, str]) -> str:
@@ -3185,8 +3193,7 @@ class Store(_Files):
             own = parse_destinations(cfg)
             quiet = dnd_read(cfg, own)
             if not own:
-                legacy.update({k: secrets[k] for k in SECRET_FIELDS
-                               + SECRET_SCOPES if secrets.get(k)})
+                legacy.update(legacy_secrets(secrets))
                 own = migrate_destinations(legacy)
             fill_secrets(own, secrets, legacy=not parse_destinations(cfg))
             if own:
@@ -3203,8 +3210,7 @@ class Store(_Files):
             old = not dests and not any(
                 n.startswith(DEST_SECTION) for n in cfg.sections())
             if old:
-                legacy.update({k: secrets[k] for k in SECRET_FIELDS
-                               + SECRET_SCOPES if secrets.get(k)})
+                legacy.update(legacy_secrets(secrets))
                 dests = migrate_destinations(legacy)
             fill_secrets(dests, secrets, legacy=old)
             s["destinations"] = dests
@@ -3269,16 +3275,18 @@ class Store(_Files):
             except OSError:
                 pass
             return
+        data = text.encode("utf-8", "surrogateescape")
         try:
             with open(path, "rb") as had:
-                same = had.read() == text.encode("utf-8", "surrogateescape") \
+                same = had.read() == data \
                     and os.fstat(had.fileno()).st_mode & 0o777 == mode
-        except (OSError, UnicodeEncodeError):
+        except OSError:
             same = False
         if same:
             # (as it is already: nothing for the disk to do, and no other
             # printer reads it again)
             return
+        wholefile.room_here(path, len(data))
         tmp = path + ".tmp"
         try:
             fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
@@ -3289,6 +3297,7 @@ class Store(_Files):
                 # (on the disk before it replaces the old file: a power cut
                 # otherwise could leave an empty settings file)
                 _to_disk(f)
+            wholefile.whole_here(tmp, data)
         except OSError:
             # (the good file stays; a full disk gets its room back)
             try:
@@ -3415,10 +3424,13 @@ def check_updates(s: Dict[str, Any]) -> None:
     s["update_ignore"] = ", ".join(names)
 
 
-def check_mute_codes(s: Dict[str, Any], env: Optional[Env]) -> None:
+def check_mute_codes(s: Dict[str, Any], env: Optional[Env],
+                     stored: bool = False) -> None:
     """Mute error codes: each as this printer writes its codes (its
     harness's fault_code_pattern), tidied; ConfigError naming the first
-    that isn't a code."""
+    that isn't a code. stored: they are as stored before."""
+    if stored and env is not None and not env.known:
+        return          # (how this printer writes them isn't known now)
     fc = getattr(env, "fault_codes", None) or {}
     codes, bad = mutemod.parse_codes(s.get("mute_codes"),
                                      str(fc.get("pattern") or ""))
@@ -3844,9 +3856,9 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             try:
                 s[key] = int(data[key] or 0)
             except (TypeError, ValueError, OverflowError):
-                raise ConfigError(i18n.t("srv.set.filament_numbers"), "filament_low_percent")
+                raise ConfigError(i18n.t("srv.set.filament_numbers"), key)
         if not lo <= s[key] <= hi:
-            raise ConfigError(i18n.t("srv.set.filament_range"), "filament_low_percent")
+            raise ConfigError(i18n.t("srv.set.filament_range"), key)
     if "layers_complete" in data:
         try:
             s["layers_complete"] = int(data["layers_complete"])
@@ -3941,14 +3953,20 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                 r.get("to") is not None:
             # The shape from before destinations (push on/off, email
             # on/off; HelixScreen's plugin) over a row with its own list:
-            # off is off everywhere, push off keeps the email accounts, on
-            # keeps its own list (a row without one follows the flags)
-            if not r["enabled"]:
-                r["to"] = [d["id"] for d in s.get("destinations") or []
-                           if dest_kind(d["type"]) == "email"] \
-                    if r["email"] else []
-            elif not r.get("to"):
-                r["to"] = None
+            # email is its email accounts, push all the others. Off takes
+            # out all of that kind; on keeps the ones it has, else adds
+            # every one
+            kinds = {d["id"]: dest_kind(d["type"])
+                     for d in s.get("destinations") or []}
+            for given, mail in (("enabled", False), ("email", True)):
+                if given not in row:
+                    continue
+                mine = [i for i, k in kinds.items()
+                        if (k == "email") is mail]
+                if not row[given]:
+                    r["to"] = [i for i in r["to"] if i not in mine]
+                elif not any(i in mine for i in r["to"]):
+                    r["to"] = r["to"] + mine
     if "dest_channels" in data:
         s["dest_channels"] = clean_channels(data["dest_channels"])
     if "system_channels" in data:
@@ -4032,7 +4050,8 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
         raise ConfigError(i18n.t("srv.set.telegram_topics",
                                  names=", ".join(bad)), "topic")
     check_updates(s)
-    check_mute_codes(s, env)
+    check_mute_codes(s, env, bool(data.get(AS_STORED)) or s["mute_codes"]
+                     == current.get("mute_codes"))
     check_cost(s)
     if s["time_left"] == "first_layer":       # 0.3.1's name
         s["time_left"] = "slicer_first_layer"
@@ -4044,12 +4063,13 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     elif env is not None:
         if s["time_left"] and env.time_methods and \
                 s["time_left"] not in {m["id"] for m in env.time_methods}:
-            raise ConfigError(i18n.t("srv.set.time_left"))
+            raise ConfigError(i18n.t("srv.set.time_left"), "time_left")
         if s["time_left"] == env.time_default:
             s["time_left"] = ""          # the printer's default: follow it
     marks = [m.strip() for m in s["progress_marks"].split(",") if m.strip()]
     if any(m not in ("25", "50", "75") for m in marks):
-        raise ConfigError(i18n.t("srv.set.progress_marks"))
+        raise ConfigError(i18n.t("srv.set.progress_marks"),
+                          "progress_marks")
     s["progress_marks"] = ",".join(
         str(m) for m in PROGRESS_MARKS if str(m) in marks)
     vals = [v.strip() for v in str(s.get("progress_values") or
@@ -4062,9 +4082,9 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
 
     for key in STRING_FIELDS:
         if RX_CONTROL.search(s[key]):
-            raise ConfigError(i18n.t("srv.set.control", setting=key))
+            raise ConfigError(i18n.t("srv.set.control", setting=key), key)
     if not RX_CAMERA.fullmatch(s["camera"]):
-        raise ConfigError(i18n.t("srv.set.camera"))
+        raise ConfigError(i18n.t("srv.set.camera"), "camera")
     if s["layers_complete"] not in (1, 2, 3):
         raise ConfigError(i18n.t("srv.set.layer"), "layers_complete")
     s["console"] = s["console"].lower() or "all"
@@ -4073,23 +4093,25 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                           "console")
     for key in ("first_layer_objects", "complete_objects"):
         if s[key] not in ("each", "once"):
-            raise ConfigError(i18n.t("srv.set.by_object"))
+            raise ConfigError(i18n.t("srv.set.by_object"), key)
     if not s["mainsail_link"]:
         s["mainsail_link"] = "hidden"
     if s["mainsail_link"] not in ("shown", "hidden"):
         raise ConfigError(i18n.t("srv.set.mainsail"),
                           "mainsail_link")
-    events = [e for e in s["filament_change_events"].split(",") if e]
+    events = [e.strip() for e in s["filament_change_events"].split(",")
+              if e.strip()]
     if any(e not in ("loaded", "unloaded") for e in events):
-        raise ConfigError(i18n.t("srv.set.filament_events"))
+        raise ConfigError(i18n.t("srv.set.filament_events"),
+                          "filament_change_events")
     s["filament_change_events"] = ",".join(events)
     if not RX_NAME.fullmatch(s["name"]):
         raise ConfigError(i18n.t("srv.set.name"), "name")
     if not s["timezone"]:
         s["timezone"] = "browser"
-    if not RX_TIMEZONE.fullmatch(s["timezone"]) or \
-            not RX_TIMEZONE.fullmatch(s["browser_timezone"]):
-        raise ConfigError(i18n.t("srv.set.timezone"))
+    for key in ("timezone", "browser_timezone"):
+        if not RX_TIMEZONE.fullmatch(s[key]):
+            raise ConfigError(i18n.t("srv.set.timezone"), key)
     s["remote_host"] = (s.get("remote_host") or "").strip()
     if s["remote_host"] and not remote_host_ok(s["remote_host"]):
         raise ConfigError(i18n.t("srv.set.remote_host"), "remote_host")
@@ -4114,7 +4136,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     s["plugin_links"] = clean_plugin_links(s.get("plugin_links") or {})
     if s["printer_url"] and not RX_PRINTER_URL.fullmatch(s["printer_url"]) \
             and not is_app_url(s["printer_url"]):
-        raise ConfigError(i18n.t("srv.set.ui_link"))
+        raise ConfigError(i18n.t("srv.set.ui_link"), "printer_url")
     lc = s.get("live_camera") or ""
     if lc and lc != "bridge" and not (RX_PRINTER_URL.fullmatch(lc)
                                       and _port_ok(lc)):
@@ -4127,7 +4149,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                                   and not 0 < u.port < 65536):
                 raise ValueError("host or port")
         except ValueError:
-            raise ConfigError(i18n.t("srv.set.ui_link"))
+            raise ConfigError(i18n.t("srv.set.ui_link"), "printer_url")
     if not data.get(WHOLE):
         _follow_ui_host(current.get("printer_url") or "", s, current)
     if "destinations" in data:
@@ -5621,7 +5643,8 @@ def usable(s: Dict[str, Any], env: Optional[Env] = None
     out = json.loads(json.dumps(s))
     follow_ui(out, env)
     fixes: List[Dict[str, Any]] = []
-    base = _defaults(str(out.get("name") or "Printer"))
+    # (a name that can't be used: as much of it as can)
+    base = _defaults(clean_name(out.get("name")) or "Printer")
     for _ in range(40):
         pb = stored_problem(out, env)
         if not pb["message"]:
@@ -6304,7 +6327,8 @@ def backup_knows(printer: Dict[str, Any], version: str = "") -> List[str]:
     if isinstance(bt, dict) and (bt.get("urls") or bt.get("custom")):
         # (24 Dec's: a notification's own buttons are from then too)
         knows.add("urls")
-    if _version_key(version) >= (0, 5) or "limit" in knows:
+    if versions.order(version) >= versions.key("0.5.0.dev0") or \
+            "limit" in knows:
         knows.add("limit")
     if s.get("custom_kept") is not None:
         knows.add("custom_kept")
@@ -6834,9 +6858,16 @@ def _backup_own(own: Any, dests: Any = None) -> Optional[Dict[str, Any]]:
         for k, t in out["system"]["templates"].items():
             if isinstance(t, dict):
                 # What the backup has at its default says so (whole_notes)
+                known = strs(sysn.get("knows"))
+                if "knows" not in sysn:
+                    # (0.5's betas wrote a changed one out whole: a text
+                    # that was only the default then is today's)
+                    known = [f for f, were in old_defaults.OLD_TEXTS.get(
+                        k, {}).items() if isinstance(t.get(f), str)
+                        and old_defaults.old_text(t[f]) in were]
+                    t = {f: v for f, v in t.items() if f not in known}
                 out["system"]["templates"][k] = dict(
-                    {f: None for f in strs(sysn.get("knows"))
-                     if f in TEMPLATE_FIELDS},
+                    {f: None for f in known if f in TEMPLATE_FIELDS},
                     **_in_language(t, str(sysn.get("texts_language") or "")))
         if isinstance(sysn.get("channels"), dict):
             out["system"]["channels"] = {
@@ -7033,11 +7064,6 @@ def _an(word: str) -> str:
     return "_an" if word[:1].lower() in "aeiou" else ""
 
 
-def _version_key(v: str) -> Tuple[int, ...]:
-    # 0.3.7.1+multiprinter: the local part doesn't count
-    return tuple(int(x) for x in re.findall(r"\d+", v.split("+")[0])) or (0,)
-
-
 def restore_notes(data: Any, version: str, model: str,
                   hidden_rows: Sequence[str] = ()) -> List[str]:
     """The Restore dialog's lines for a backup file (see RESTORE_NOTES):
@@ -7052,7 +7078,7 @@ def restore_notes(data: Any, version: str, model: str,
         out.append(i18n.t(RESTORE_NOTES["unknown"]))
     else:
         theirs = str(frm.get("pushraker") or "")
-        a, b = _version_key(theirs), _version_key(version)
+        a, b = versions.order(theirs), versions.order(version)
         if theirs and a != b:
             out.append(i18n.t(RESTORE_NOTES["older" if a < b else "newer"],
                               version=theirs.split("+")[0]))
@@ -7429,7 +7455,7 @@ def import_notes(data: Any, version: str, model: str) -> List[str]:
     if not isinstance(frm, dict):
         return out
     theirs = str(frm.get("pushraker") or "")
-    a, b = _version_key(theirs), _version_key(version)
+    a, b = versions.order(theirs), versions.order(version)
     if theirs and a != b:
         out.append(i18n.t(IMPORT_NOTES["older" if a < b else "newer"],
                           version=theirs.split("+")[0]))

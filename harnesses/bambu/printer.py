@@ -86,6 +86,21 @@ class BambuPrinter(Printer):
         3: T("bambu.cal.motor", "Motor noise calibration")})
     msm_idle = 0
     msm_abnormal = 7
+    # The calibrations a print begins with (protocol.preprint): the printer
+    # announces them a few seconds after the print began
+    preprint_follow = True
+
+    def preprint_ahead(self, status: Dict[str, Dict[str, Any]]
+                       ) -> List[str]:
+        words = {
+            "bed": T("bambu.cal.bed", "Bed levelling"),
+            "vibration": T("bambu.cal.vibration", "Vibration compensation"),
+            "motor": T("bambu.cal.motor", "Motor noise calibration"),
+            "flow": T("bambu.cal.flow", "Flow dynamics calibration"),
+            "nozzle_offset": T("bambu.cal.nozzle_offset",
+                               "Nozzle offset calibration")}
+        return [words[x] for x in (status.get("bambu") or {}).get(
+            "preprint") or [] if x in words]
     # (the chamber temperature too: only a harness whose model has a
     # real chamber sensor shows it)
     hidden_objects = tuple(sorted({"bambu_model " + k for k, _n in
@@ -110,7 +125,8 @@ class BambuPrinter(Printer):
     status_fields = dict(Printer.status_fields, bambu=[
         "stg_cur", "print_error", "hms", "mc_remaining_time",
         "gcode_state", "stage", "ams", "vt_tray", "home_flag", "pause_hms",
-        "cfg", "slot_now", "job_slots", "print_ids", "print_time_known"],
+        "cfg", "slot_now", "job_slots", "print_ids", "print_time_known",
+        "preprint"],
         ams_humidity=["units"])
     humidity_object = "ams_humidity"
     # What Bambu's own people call it

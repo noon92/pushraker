@@ -91,7 +91,8 @@ _NUMBERS = frozenset((
     "heater_temperature", "previous_layer", "layers_left", "part", "parts",
     "filament_grams", "total", "printed", "every", "level", "z",
     "cost", "cost_filament", "cost_electricity"))
-_SPANS = frozenset(("elapsed", "estimated", "prep", "first_layer", "left",
+_SPANS = frozenset(("elapsed", "estimated", "prep", "prep_took",
+                    "prep_usual", "first_layer", "left",
                     "down", "ended_ago", "started_ago", "waiting", "stalled",
                     "ago", "kept"))
 _CLOCKS = frozenset(("eta", "started", "sliced"))
