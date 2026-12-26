@@ -9,7 +9,7 @@ def main():
     calls = []
     async def reload(why): calls.append("reload")
     async def again(): calls.append("again")
-    me = types.SimpleNamespace(_ready_once=True, settings={}, _closed=False,
+    me = types.SimpleNamespace(_ready_once=True, settings={"a": 1}, _closed=False,
                                _reload=reload, _cameras_again=again)
     asyncio.run(cls._on_webcams_changed(me))
     assert calls == ["reload", "again"], calls
