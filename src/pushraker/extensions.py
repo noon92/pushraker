@@ -51,7 +51,8 @@ from types import ModuleType
 from typing import (Any, Callable, Dict, Iterable, Iterator, List, Optional,
                     Sequence, Set, Tuple)
 
-from . import __version__, diskroom, i18n
+from . import __version__, diskroom, i18n, versions, wholefile
+from .versions import newer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CATALOG_FILE = os.path.join(HERE, "extensions.json")
@@ -222,16 +223,16 @@ def catalog_ref(path: str = CATALOG_FILE) -> str:
         return ""
 
 
-def _vkey(v: Any) -> Tuple[int, ...]:
-    """A version's numbers ("1.2.0", "0.5.0.dev3", "0.5.0+test2"), to
-    compare."""
-    return tuple(int(x) for x in re.findall(r"\d+", str(v).split("+")[0]
-                                            .split(".dev")[0])[:4])
-
-
-def newer(a: Any, b: Any) -> bool:
-    """Version a is newer than b."""
-    return _vkey(a) > _vkey(b)
+def _for_this_python(folder: str) -> bool:
+    """Whether the compiled parts of the packages in a folder (if any) are
+    for the Python that runs: "...cpython-312-...so", "...cp312-...pyd"."""
+    ours = "%d%d" % sys.version_info[:2]
+    for _at, _dirs, names in os.walk(folder):
+        for name in names:
+            m = re.search(r"\.(?:cpython-|cp)(\d+)[\w-]*\.(?:so|pyd)$", name)
+            if m:
+                return m.group(1) == ours
+    return True
 
 
 def load_catalog(path: str = CATALOG_FILE) -> Dict[str, Dict[str, Any]]:
@@ -344,6 +345,8 @@ class Registry:
         # The plugins turned off (Settings › Enable plugin); None: not read
         self._disabled: Optional[Set[str]] = None
         self._failed: Dict[str, str] = {}
+        # pylib()'s first folder: whether this Python can use it
+        self._pylib_fits: Dict[str, bool] = {}
         # Installed for an earlier version, and this version's copy isn't
         # here yet (offline after an upgrade): used meanwhile
         self._stale: Dict[str, bool] = {}
@@ -410,9 +413,17 @@ class Registry:
     def pylib(self) -> Optional[str]:
         """Where Python packages a harness needs off the printer go
         (standalone_requires); kept with the harnesses, so they outlast a
-        new Docker container."""
-        return os.path.join(self.install_dir, "_python") \
-            if self.install_dir else None
+        new Docker container. Their compiled parts are for one version of
+        Python: after an upgrade of it they go in a folder of its own,
+        where they are installed again."""
+        if not self.install_dir:
+            return None
+        first = os.path.join(self.install_dir, "_python")
+        if first not in self._pylib_fits:
+            self._pylib_fits[first] = _for_this_python(first)
+        own = first + "-%d.%d" % sys.version_info[:2]
+        return first if self._pylib_fits[first] and \
+            not os.path.isdir(own) else own
 
     def _official_dir(self, ext_id: str) -> Optional[str]:
         return os.path.join(self.install_dir, ext_id) \
@@ -801,11 +812,10 @@ class Registry:
                lines: List[str]) -> None:
         """Downloaded files put in place, under the registry's lock."""
         with self._lock:
-            self._write(self._official_dir(ext_id), got)
+            self._replace(ext_id, self._official_dir(ext_id), got)
             if program is not None:
                 os.chmod(os.path.join(self._official_dir(ext_id) or "",
                                       program[0]), 0o755)
-            self.forget(ext_id)
             self._stale.pop(ext_id, None)
         # (with its version: the same line ends an update)
         lines.append(i18n.t("srv.ext.installed", name=(
@@ -975,19 +985,36 @@ class Registry:
                     f") isn't in {source_dir}") from None
             program = self._unpacked(ext_id, entry, b, body)
             got[program[0]] = program[1]
-        self._write(self._official_dir(ext_id), got)
+        self._replace(ext_id, self._official_dir(ext_id), got)
         if program is not None:
             os.chmod(os.path.join(self._official_dir(ext_id) or "",
                                   program[0]), 0o755)
-        self.forget(ext_id)
 
     def put(self, ext_id: str, files: Dict[str, bytes]) -> None:
         """An official extension from files that are here already, with
         their checksums (AS_INSTALLED): an earlier version of it."""
         with self._lock:
             self._set_declined(ext_id, False)
-            self._write(self._official_dir(ext_id), files)
-            self.forget(ext_id)
+            self._replace(ext_id, self._official_dir(ext_id), files)
+
+    def _stop(self, ext_id: str) -> None:
+        """What a plugin still runs ends (FFmpeg's live video): it is
+        turned off, uninstalled or replaced. forget() has to follow."""
+        stop = getattr(self._modules.get(ext_id), "turned_off", None)
+        if stop is not None:
+            try:
+                stop()
+            except Exception:
+                log.exception("[pushraker] ending what %s runs", ext_id)
+
+    def _replace(self, ext_id: str, dest: Optional[str],
+                 files: Dict[str, bytes]) -> None:
+        """An extension's files put in place of those that are there."""
+        self._stop(ext_id)
+        try:
+            self._write(dest, files)
+        finally:
+            self.forget(ext_id)     # (loaded afresh, the old ones too)
 
     def _write(self, dest: Optional[str], files: Dict[str, bytes]) -> None:
         if not dest:
@@ -1154,6 +1181,10 @@ class Registry:
                 if lib not in sys.path:
                     sys.path.append(lib)
                 done.append(spec)
+                first = os.path.join(self.install_dir, "_python")
+                if not self._pylib_fits.get(first, True):
+                    # (what the Python before used)
+                    shutil.rmtree(first, ignore_errors=True)
                 lines.append(i18n.t("srv.ext.need_done", name=spec))
                 log.info("[pushraker] installed %s for %s", spec, ext_id)
             else:
@@ -1253,8 +1284,7 @@ class Registry:
                             files[rel] = f.read()
                 files[".source.json"] = json.dumps(dict(
                     source, installed=int(time.time()))).encode()
-                self._write(os.path.join(base, ext_id), files)
-                self.forget(ext_id)
+                self._replace(ext_id, os.path.join(base, ext_id), files)
                 installed.append(ext_id)
             return installed
 
@@ -1292,7 +1322,8 @@ class Registry:
         """This Pushraker is new enough for a plugin's entry."""
         need = str(entry.get("requires_pushraker") or "")
         try:
-            return not need or not newer(need, self.version)
+            return not need or versions.key(need) <= versions.key(
+                self.version)
         except ValueError:
             return False
 
@@ -1460,7 +1491,7 @@ class Registry:
                         "ok": self.compatible(v),
                         "current": str(v.get("version")) == now
                         and not self.custom(ext_id)})
-        out.sort(key=lambda v: _vkey(v["version"]), reverse=True)
+        out.sort(key=lambda v: versions.order(v["version"]), reverse=True)
         return out
 
     def install_version(self, ext_id: str, version: str,
@@ -1590,11 +1621,8 @@ class Registry:
             st["disabled"] = off if on else off + [ext_id]
             self._save_state(st)
             self._disabled = None
-        # (what it still runs ends: FFmpeg's live video)
-        stop = None if on else getattr(self._modules.get(ext_id),
-                                       "turned_off", None)
-        if stop is not None:
-            stop()
+        if not on:
+            self._stop(ext_id)
         self.forget(ext_id)
 
     def options(self, ext_id: str) -> Dict[str, Any]:
@@ -1631,6 +1659,7 @@ class Registry:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(all_, f)
+            wholefile.to_disk(f)
         os.replace(tmp, path)
 
     def set_option(self, ext_id: str, key: str, value: Any) -> None:
@@ -1731,22 +1760,32 @@ class Registry:
             return
         if self.custom(ext_id):
             # Someone else's version: gone, Pushraker's own back
-            shutil.rmtree((self._third_dir(ext_id) or "") + ".old",
-                          ignore_errors=True)
-            shutil.rmtree(self._third_dir(ext_id) or "")
-            self.forget(ext_id)
+            self._stop(ext_id)
+            try:
+                shutil.rmtree((self._third_dir(ext_id) or "") + ".old",
+                              ignore_errors=True)
+                shutil.rmtree(self._third_dir(ext_id) or "")
+            finally:
+                self.forget(ext_id)
+            if not self.installed(ext_id):
+                # (ours was never here: nothing is left to have the
+                # settings and the token it was given)
+                self._forget_versions(ext_id)
             return
         if (self.catalog.get(ext_id) or {}).get("kind") == "plugin":
             self._set_declined(ext_id, True)
+        self._stop(ext_id)
         self._forget_versions(ext_id)
-        for d in self.former.pop(ext_id, ()):
-            shutil.rmtree(d, ignore_errors=True)
-        for d in (self._official_dir(ext_id), self._third_dir(ext_id)):
-            if d and ext_id and ID_RE.match(ext_id):
-                shutil.rmtree(d + ".old", ignore_errors=True)
-                if os.path.isdir(d):
-                    shutil.rmtree(d)
-        self.forget(ext_id)
+        try:
+            for d in self.former.pop(ext_id, ()):
+                shutil.rmtree(d, ignore_errors=True)
+            for d in (self._official_dir(ext_id), self._third_dir(ext_id)):
+                if d and ext_id and ID_RE.match(ext_id):
+                    shutil.rmtree(d + ".old", ignore_errors=True)
+                    if os.path.isdir(d):
+                        shutil.rmtree(d)
+        finally:
+            self.forget(ext_id)
 
     # -- loading --
 

@@ -7,7 +7,7 @@ without a toolhead map of its own: what changed on its Klipper objects.
 
 AFC exposes an `AFC` object (current_load: the lane loaded into the
 toolhead, or None) and one object per lane (AFC_lane, AFC_stepper in older
-releases: status, map: the tool it stands for, extruder, material, color,
+releases: status, map: the tools it stands for, extruder, material, color,
 spool_id, weight: grams left). What its lanes do is read from its objects,
 never its messages: a backup lane taking over (infinite spool) shows as
 that lane's status, Infinite Runout, while AFC swaps.
@@ -35,8 +35,11 @@ except ImportError:
 
 OBJECT = "AFC"
 LANE_PREFIXES = ("AFC_lane ", "AFC_stepper ")
+# A lane's extruder is the name of one of these; which of the printer's
+# toolheads that is, it says itself (extruder_name)
+EXTRUDER_PREFIX = "AFC_extruder "
 FIELDS = ["current_load", "message", "error_state"]
-LANE_FIELDS = ["status", "map", "extruder", "material", "color",
+LANE_FIELDS = ["status", "map", "current_map", "extruder", "material", "color",
                "spool_id", "weight", "unit", "load", "prep"]
 INFINITE = "Infinite Runout"
 # The rows AFC makes available
@@ -79,15 +82,27 @@ def label(status: Status, obj: str, name: Optional[str] = None) -> str:
     """A lane as AFC names it, with the tool it stands for: "lane2
     (T1)"."""
     text = short(obj) if obj else str(name or T("afc.lane.unknown", "a lane"))
-    tool = (status.get(obj) or {}).get("map") if obj else None
-    if isinstance(tool, (list, tuple)):
-        tool = ", ".join(str(x) for x in tool if x)
+    tool = ", ".join(mapped((status.get(obj) or {}).get("map"))) \
+        if obj else ""
     return f"{text} ({tool})" if tool else text
 
 
+def mapped(value: Any) -> List[str]:
+    """A lane's map as the tools it stands for (["T1", "T2"]): a list since
+    AFC's release of 15 August 2026, one name before it; AFC's own file
+    joins several with commas, and "NONE" is none."""
+    names = value if isinstance(value, (list, tuple)) \
+        else str(value or "").split(",")
+    out = [str(x or "").strip() for x in names]
+    return list(dict.fromkeys(x for x in out if x and x.upper() != "NONE"))
+
+
 def extruder(status: Status, obj: str) -> str:
-    """The extruder the lane feeds, "" when not known."""
-    return str((status.get(obj) or {}).get("extruder") or "")
+    """The printer's extruder the lane feeds, "" when not known. AFC can
+    have its own name for one (e1), and says which it is."""
+    name = str((status.get(obj) or {}).get("extruder") or "")
+    own = status.get(EXTRUDER_PREFIX + name) or {}
+    return str(own.get("extruder_name") or name)
 
 
 class Tracker:
@@ -131,7 +146,11 @@ MMU_TYPE = "afc"
 
 def mmu_fields(objects: Sequence[str]) -> Dict[str, List[str]]:
     lane_objs = lanes(objects)
-    return status_fields(lane_objs) if lane_objs else {}
+    if not lane_objs:
+        return {}
+    return {**status_fields(lane_objs),
+            **{o: ["extruder_name"] for o in objects
+               if o.startswith(EXTRUDER_PREFIX)}}
 
 
 def mmu_units(status: Status, objects: Sequence[str]
@@ -162,31 +181,36 @@ def tool_spools(status: Status, objects: Sequence[str]
                 ) -> List[Dict[str, Any]]:
     """For Not enough filament and Spool running low: the Spoolman spool
     behind each of the slicer's tools, as AFC has it now. A lane's map
-    (T1) is the tool it stands for, and its spool_id the spool on it
-    (None: no spool chosen). unit and slot are mmu_units' own. A tool
+    (T1, or several) is what it stands for, and its spool_id the spool on
+    it (None: no spool chosen). Of a loaded lane's several tools, the one
+    printing is its current_map. unit and slot are mmu_units' own. A tool
     two lanes claim is left out: which spool it prints from isn't
     known."""
     load = (status.get(OBJECT) or {}).get("current_load") or None
     out: Dict[int, Optional[Dict[str, Any]]] = {}
     for obj in lanes(objects):
         st = status.get(obj) or {}
-        m = re.fullmatch(r"T(\d+)", str(st.get("map") or "").strip())
-        if not m:
-            continue
-        tool, name = int(m.group(1)), short(obj)
-        if tool in out:
-            out[tool] = None
-            continue
+        name, tools = short(obj), mapped(st.get("map"))
+        now = str(st.get("current_map") or "").strip()
         try:
             sid: Optional[int] = int(st.get("spool_id"))
         except (TypeError, ValueError):
             sid = None
-        out[tool] = {
-            "tool": tool, "spool_id": sid if sid and sid > 0 else None,
-            "extruder": str(st.get("extruder") or ""),
-            "unit": str(st.get("unit") or "AFC").split(":")[0],
-            "slot": name,
-            "active": load is not None and load in (obj, name)}
+        for t in tools:
+            m = re.fullmatch(r"T(\d+)", t)
+            if not m:
+                continue
+            tool = int(m.group(1))
+            if tool in out:
+                out[tool] = None
+                continue
+            out[tool] = {
+                "tool": tool, "spool_id": sid if sid and sid > 0 else None,
+                "extruder": extruder(status, obj),
+                "unit": str(st.get("unit") or "AFC").split(":")[0],
+                "slot": name,
+                "active": load is not None and load in (obj, name)
+                and (now not in tools or t == now)}
     return [row for _tool, row in sorted(out.items()) if row]
 
 

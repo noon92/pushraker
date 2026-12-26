@@ -13,6 +13,8 @@ screen, no printer.
   printer as server.pushraker.*, off it relayed through Moonraker), and
   lists the notifications from get_config's meta.rows (so new ones show up)
 - main.lua compiles (when luac5.4 is on the PATH)
+- each tap on a notification or destination does what it says, main.lua and
+  pushraker's own settings together (when Python has lupa)
 - plugins/helixscreen lists the screen plugin's files (what the settings
   page adds to the printer); install never adds it by itself; uninstall
   takes pushraker's copy out and leaves a hand-made folder alone
@@ -36,6 +38,7 @@ ROOT = os.path.join(HERE, "..")
 SRC = os.path.join(ROOT, "src")
 sys.path.insert(0, SRC)
 from pushraker import __main__ as cli  # noqa: E402
+from pushraker import settings as st  # noqa: E402
 
 PLUGIN = os.path.join(ROOT, "plugins", "helixscreen", "screen")
 
@@ -169,6 +172,181 @@ def test_lua_compiles():
     check("main.lua compiles", r.returncode == 0, r.stderr.strip())
 
 
+class Server:
+    """pushraker's settings behind the screen: what main.lua's calls get."""
+
+    def __init__(self, *types, hidden=()):
+        self.env = st.Env(name="U1")
+        self.s = st.defaults("U1")
+        dests, channels = [], {}
+        for n, t in enumerate(types):
+            d = st.new_destination(t, f"d{n}", f"{t} {n}")
+            d.update({"ntfy": dict(server="https://ntfy.sh"),
+                      "email": dict(email_host="h.example",
+                                    email_from="a@example.com"),
+                      "webhook": dict(webhook_url="https://example.com/x")}[t])
+            channels[d["id"]] = {"ntfy": "abcdefghijklmnop",
+                                 "email": "b@example.com"}.get(t, "")
+            dests.append(d)
+        self.post({"enabled": True, "destinations": dests,
+                   "dest_channels": channels})
+
+    def post(self, data):
+        self.s = st.validate(data, self.s, self.env)
+
+    def go_to(self, *ids):
+        self.post({"rows": {"complete": {"to": list(ids)}}})
+
+    def to(self):
+        return sorted(st.row_to(self.s, self.s["rows"]["complete"],
+                                "complete"))
+
+    def config(self):
+        return dict(st.shown(self.s), meta={"rows": [
+            {"id": "complete", "label": "Print complete", "group": "print",
+             "available": True, "hidden": False}]})
+
+
+HELIX = """
+local made = {tables = {}, toasts = {}}
+local function subject() return {set = function() end} end
+helix = {
+    subject = {int = subject, string = subject},
+    ui = {
+        table = function(name, spec)
+            local t = {spec = spec, rows = {}}
+            t.set_rows = function(_, rows) t.rows = rows end
+            made.tables[name] = t
+            return t
+        end,
+        overlay = function(_, o)
+            return {is_open = function() return true end,
+                    close = function() if o.on_close then o.on_close() end end}
+        end,
+        toast = function(text) made.toasts[#made.toasts + 1] = text end,
+        confirm = function() end,
+        on = function(name, f) made[name] = f end,
+    },
+    timer = {after = function() end, every = function() end},
+    moonraker = {call = function(method, params)
+        return ask(method, params)
+    end},
+}
+return made
+"""
+
+
+def screen(server):
+    """main.lua on a stand-in for HelixScreen: (what a table shows: {key:
+    (its cells)}, a tap on a row of one, its toasts)."""
+    import lupa
+    lua = lupa.LuaRuntime(unpack_returned_tuples=True)
+
+    def table(v):
+        if isinstance(v, dict):
+            return lua.table_from({k: table(x) for k, x in v.items()})
+        if isinstance(v, (list, tuple)):
+            return lua.table_from([table(x) for x in v])
+        return v
+
+    def plain(v):
+        if lupa.lua_type(v) != "table":
+            return v
+        d = {k: plain(x) for k, x in v.items()}
+        return [d[k] for k in sorted(d)] if d and all(
+            isinstance(k, int) for k in d) else d
+
+    def ask(method, params=None):
+        if method.endswith("post_config"):
+            server.post(plain(params))
+        return table(server.config())
+    lua.globals().ask = ask
+    made = lua.execute(HELIX)
+    lua.execute(read(PLUGIN, "main.lua"))
+    made["open"]()
+
+    def rows(name):
+        return {r["key"]: tuple(r[i] for i in (1, 2, 3) if r[i] is not None)
+                for r in made.tables[name].rows.values()}
+
+    def tap(name, key):
+        made.tables[name].spec.on_activate(key)
+    return rows, tap, made.toasts
+
+
+def test_taps():
+    try:
+        import lupa  # noqa: F401
+    except ImportError:
+        print("  skip  main.lua's taps (no lupa)")
+        return
+    # d0 and d1 push, d2 email, d3 a webhook: (it goes to, the option
+    # tapped) -> it goes to, and what the screen then shows
+    all_ = ["d0", "d1", "d2", "d3"]
+    for start, option, want, shows in (
+            (["d0", "d2"], "email:off", ["d0"], ("On", "Off")),
+            (["d0", "d2"], "off", ["d2"], ("Off", "On")),
+            (["d0"], "email:on", ["d0", "d2"], ("On", "On")),
+            (["d0"], "off", [], ("Off", "Off")),
+            (["d0"], "p:high", ["d0"], ("On, high", "Off")),
+            (["d2"], "email:off", [], ("Off", "Off")),
+            (["d2"], "p:default", all_, ("On", "On")),
+            ([], "p:default", ["d0", "d1", "d3"], ("On", "Off")),
+            ([], "email:on", ["d2"], ("Off", "On")),
+            (["d3"], "email:on", ["d2", "d3"], ("On", "On")),
+            (all_, "email:off", ["d0", "d1", "d3"], ("On", "Off")),
+            (all_, "off", ["d2"], ("Off", "On"))):
+        server = Server("ntfy", "ntfy", "email", "webhook")
+        server.go_to(*start)
+        rows, tap, _toasts = screen(server)
+        tap("events", "complete")
+        tap("options", option)
+        got = (server.to(), rows("events")["complete"][1:])
+        check(f"{'+'.join(start) or 'nowhere'}, {option}: "
+              f"{'+'.join(want) or 'nowhere'}, and shown so",
+              got == (want, shows), got)
+
+    server = Server("email")
+    server.go_to("d0")
+    rows, tap, _toasts = screen(server)
+    tap("events", "complete")
+    check("only an email account: nothing said or offered about push",
+          rows("events")["complete"][1:] == ("-", "On")
+          and sorted(rows("options")) == ["email:off", "email:on"],
+          (rows("events"), rows("options")))
+    server = Server("webhook")
+    server.go_to("d0")
+    rows, tap, _toasts = screen(server)
+    tap("events", "complete")
+    tap("options", "off")
+    was = server.to()
+    tap("events", "complete")
+    tap("options", "p:default")
+    check("only a webhook: off and on", (was, server.to()) == ([], ["d0"]),
+          (was, server.to()))
+
+    # A destination: only whether it is set up
+    server = Server("ntfy", "ntfy")
+    rows, tap, toasts = screen(server)
+    before = dict(rows("options"))
+    tap("general", "dest:d0")
+    check("a destination that is set up says so, and has no switch",
+          rows("general")["dest:d0"][1] == "Set up"
+          and dict(rows("options")) == before and len(toasts) == 1
+          and all(d["enabled"] for d in server.s["destinations"]),
+          rows("general"))
+    dests = st.shown(server.s)["destinations"]
+    dests[0]["enabled"] = False
+    server.post({"destinations": dests})
+    rows, tap, _toasts = screen(server)
+    off = rows("general")["dest:d0"][1]
+    tap("general", "dest:d0")
+    tap("options", "on")
+    check("one the screen before turned off: shown, and turned on again",
+          off == "Off" and rows("general")["dest:d0"][1] == "Set up"
+          and all(d["enabled"] for d in server.s["destinations"]), off)
+
+
 def run(*args):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -234,7 +412,7 @@ def test_agent():
 def run_helixscreen_tests():
     print("HelixScreen plugin")
     for t in (test_manifest, test_ui, test_methods, test_lua_compiles,
-              test_install, test_agent):
+              test_taps, test_install, test_agent):
         t()
 
 
