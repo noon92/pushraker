@@ -713,6 +713,22 @@ async def test_power_loss_recovery():
         os.unlink(saved.name)
 
 
+async def test_power_loss_next_print():
+    print("another print is started before it is known whether the printer "
+          "can go on with the lost one")
+    UP[0], AsksLater.asks = 5000., False
+    p = OnPrinter("powercut-plain-now-now", AsksLater)
+    await p.play()
+    await asyncio.sleep(.2)
+    await p.status({"print_stats": {"state": "printing",
+                                    "filename": "next.gcode"}})
+    ok = await p.told("started", "error", "started")
+    await asyncio.sleep(1.)
+    check("the lost print is an Error, once, and the next one started",
+          ok and len(p.got()) == 3 and "powercut" in p.got()[1][1]
+          and "next" in p.got()[2][1], p.got())
+
+
 async def main():
     only_these = sys.argv[1:]
     back = tr.stand_in()
