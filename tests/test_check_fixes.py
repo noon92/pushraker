@@ -330,6 +330,48 @@ async def test_new_code():
                     await p.close()
 
 
+async def test_removal_stopped_halfway():
+    """A printer whose removal stopped before its folder was deleted (the
+    computer went off): the next printer added under its name is a new one"""
+    from pushraker.standalone import host as hostmod
+    async with gs.standalone() as (host, client, alpha):
+        await ts.wait_for(alpha.client.connected.is_set, 10)
+        cur = await config(client, alpha)
+        await config(client, alpha, **dict(cur, enabled=False,
+                                           remote_host="10.9.8.7"))
+        folder = os.path.join(host.data_dir, "printers", alpha.id)
+        real, hostmod.shutil.rmtree = hostmod.shutil.rmtree, \
+            lambda *a, **k: None
+        try:
+            await host.remove_printer(alpha.id)
+        finally:
+            hostmod.shutil.rmtree = real
+        check("(the removed printer's folder is still there)",
+              os.path.isdir(folder) and not host.conf["printers"])
+        srv, p = await second(client, host, "Alpha")
+        try:
+            await ts.wait_for(p.client.connected.is_set, 10)
+            s = await config(client, p)
+            check("its settings aren't the removed printer's",
+                  p.id == "alpha" and s.get("remote_host") != "10.9.8.7",
+                  (p.id, s.get("remote_host")))
+            # One that can't be deleted: left alone, under another id
+            await host.remove_printer(p.id)
+            os.makedirs(os.path.join(folder, "config"))
+            hostmod.shutil.rmtree = lambda *a, **k: None
+            try:
+                srv2, p = await second(client, host, "Alpha")
+            finally:
+                hostmod.shutil.rmtree = real
+            check("a folder that can't be deleted isn't the new printer's",
+                  p.id == "alpha-2", p.id)
+            await srv2.close()
+        finally:
+            for q in list(host.printers.values()):
+                await q.close()
+            await srv.close()
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):
