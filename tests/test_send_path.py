@@ -245,7 +245,8 @@ async def test_refused_text():
 
         def rule(*a):
             state["n"] += 1
-            return "" if state["n"] > 2 else "450 mailbox busy"
+            return "" if state["n"] > 2 else \
+                "Socket Exception: (450, b'mailbox busy')"  # (Apprise's words)
         server, c = mk(["paused"], {"D": Svc(log, channel, rule)})
         sent = await c._send("paused", "Paused", "x")
         check(f"{channel}: a 4xx is tried again", sent is True
@@ -1557,6 +1558,9 @@ async def test_same_boot():
 
 async def main():
     only = sys.argv[1:]
+    # (a folder of its own: another program's in /tmp aren't counted)
+    tempfile.tempdir = os.path.join(tp.WORK, "tmp")
+    os.makedirs(tempfile.tempdir, exist_ok=True)
     for t in [v for name, v in globals().items() if name.startswith("test_")
               and callable(v) and (not only or name in only)]:
         try:

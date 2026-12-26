@@ -485,10 +485,15 @@ async def test_webhook_answers():
         gap = heard[1][0] - heard[0][0] if len(heard) > 1 else 0
         check("...or after a date", ok and 1. <= gap < 4., (ok, gap))
         pn.SEND_LATER_FOR = 1.
-        ok, heard, errors = await send((503, "86400"))
+        try:
+            # (a limit of its own: it would sleep for the day)
+            ok, heard, errors = await asyncio.wait_for(
+                send((503, "86400")), 10)
+        except asyncio.TimeoutError:
+            ok, heard = False, Program.heard
         gap = heard[1][0] - heard[0][0] if len(heard) > 1 else 0
         check("...asked to wait a day: no longer than it is tried",
-              ok and gap < 1.5, (ok, gap))
+              ok and len(heard) == 2 and gap < 1.5, (ok, heard))
         ok, heard, errors = await send((503, "soon"))
         check("...something that is neither: as without it", ok and
               len(heard) == 2, (ok, heard))

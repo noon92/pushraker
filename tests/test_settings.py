@@ -3809,13 +3809,15 @@ def run_damaged_file_tests():
             got = one.load()
             said = dict(one.damaged)
             looks(one)          # (never copies a damaged one)
+            if keep and any(_get(p + st.LAST) != good[p] for p in paths):
+                copied.append(os.path.basename(path))
             one.save(got)
             after = st.Store(d, d, "U1")
             left = b"".join(_get(f) for f in store.copies() + list(paths)
                             if os.path.exists(f))
             return (whole(got), said, whole(after.load()), after.damaged,
                     all(t in left for t in (b"tk_one1",)))
-        bad, lost, n = [], [], 0
+        bad, lost, copied, n = [], [], [], 0
         for path in paths:
             raw, name = good[path], os.path.basename(path)
             cuts = [b"", b"\0" * len(raw), raw[:9], raw[:len(raw) // 2]
@@ -3835,6 +3837,8 @@ def run_damaged_file_tests():
         check(f"empty, NUL bytes, cut at every line end ({n} tries): the "
               "last settings that worked, after a restart or not, said, "
               "and whole again after a save", not bad and n > 100, bad[:2])
+        check("...the damaged file is never copied over that copy",
+              not copied, copied[:5])
         check("...with no copy yet: said, and the tokens still there after "
               "a save", not lost, lost[:2])
 
@@ -3916,8 +3920,9 @@ def run_damaged_file_tests():
                 "saved" if saved else "said, and the files stay"),
                 (not said and b"name: New" in now[0]) if saved else (
                     said and now == was), (said, now[0][:80]))
-        check("...nothing half written left behind", not [
-            f for f in os.listdir(d) if f.endswith(".tmp")], os.listdir(d))
+            check("...nothing half written left behind", not [
+                f for f in os.listdir(d) if f.endswith(".tmp")],
+                os.listdir(d))
     logging.disable(logging.NOTSET)
 
 
