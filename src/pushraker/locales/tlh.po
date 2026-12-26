@@ -24224,7 +24224,7 @@ msgstr "mI'mey (Sep mI' yIghItlh), lo'wI' pongmey, ghom mI'mey ghap; chevmeH ','
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.chan.homeassistant.tip"
-msgid "The phone's notify action in Home Assistant, such as mobile_app_my_phone. For Home Assistant's own Notifications panel: persistent_notification."
+msgid "The phone's notify action in Home Assistant, such as mobile_app_my_phone."
 msgstr "Home AssistantDaq ghogh HablI' ghuHmoHmeH Qu', mobile_app_my_phone rur."
 
 #. The ? beside a destination's Type: what the service is and what it costs.
@@ -24252,7 +24252,7 @@ msgstr "Signal: Huch poQbe'. signal-cli-rest-api poQ: turwI' mach DaSeHbogh, Sig
 # Machine translated.
 #, fuzzy
 msgctxt "srv.svc.tip.homeassistant"
-msgid "Home Assistant: free and open source, self-hosted. Notifications arrive in its phone app, or in its own Notifications panel."
+msgid "Home Assistant: free and open source, self-hosted. Notifications arrive in its phone app."
 msgstr "Home Assistant: Huch poQbe', Hal poS ghaj, turwI' DaSeHbogh lo'. ghogh HablI' ngoqDe'DajDaq paw ghuHmoHwI'mey."
 
 #. The ? beside a destination's Type: what the service is and what it costs.

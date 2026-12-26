@@ -17351,7 +17351,7 @@ msgstr ""
 
 #. The ? in the Channel column of the Destinations table. The name of an action in Home Assistant.
 msgctxt "srv.svc.chan.homeassistant.tip"
-msgid "The phone's notify action in Home Assistant, such as mobile_app_my_phone. For Home Assistant's own Notifications panel: persistent_notification."
+msgid "The phone's notify action in Home Assistant, such as mobile_app_my_phone."
 msgstr ""
 
 #. The ? beside a destination's Type: what the service is and what it costs.
@@ -17371,7 +17371,7 @@ msgstr ""
 
 #. The ? beside a destination's Type: what the service is and what it costs.
 msgctxt "srv.svc.tip.homeassistant"
-msgid "Home Assistant: free and open source, self-hosted. Notifications arrive in its phone app, or in its own Notifications panel."
+msgid "Home Assistant: free and open source, self-hosted. Notifications arrive in its phone app."
 msgstr ""
 
 #. The ? beside a destination's Type: what the service is and what it costs.
