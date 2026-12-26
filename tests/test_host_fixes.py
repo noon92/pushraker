@@ -89,6 +89,21 @@ def test_comments_over_lines():
         check(f"{text!r}", got.strip() == want.strip(), got)
 
 
+def test_eta_clock_change():
+    print("An ETA over the night the clock changes")
+    for zone, utc in (("Europe/Warsaw", "2027-03-27 21:00"),
+                      ("Europe/Warsaw", "2027-10-30 20:00"),
+                      ("America/New_York", "2027-03-14 02:00")):
+        tz = ZoneInfo(zone)
+        now = datetime.datetime.fromisoformat(utc + ":00+00:00").timestamp()
+        me = types.SimpleNamespace(_zone=lambda: tz, _wall=lambda: now)
+        got = pn.PushNotifications._eta(me, 36000)
+        want = datetime.datetime.fromtimestamp(now + 36000, tz)
+        check(f"{zone}, {utc}: ten hours later",
+              pn.tp.fmt_value(got, "") == f"+1d {want:%H:%M}",
+              (pn.tp.fmt_value(got, ""), str(want)))
+
+
 async def test_port_of_links():
     print("The port in notifications' links")
     from aiohttp.test_utils import TestClient, TestServer
