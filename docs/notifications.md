@@ -858,10 +858,12 @@ meant for looking into a notification that arrived late or not at all.
   report a fault or an error, or not at all:
   [Do not disturb](guide.md#do-not-disturb). A notification
   that isn't sent for that reason is never sent later, and
-  **Pushraker › History** says so beside the destination. There are two
+  **Pushraker › History** says so beside the destination. There are three
   exceptions: [Repeat until dealt with](#repeat-until-dealt-with) sends
-  one repeat once that time is over, and
-  [Maintenance due](#maintenance-due) is sent then.
+  one repeat once that time is over,
+  [Maintenance due](#maintenance-due) is sent then, and
+  **Software updates** and **Pushraker updates** are sent at the next
+  check for updates.
 - **Giving up.** When the last attempt has failed, the console shows the
   reason and **Pushraker errors** reports it.
 - **A repeat that is out of date** isn't sent: one whose pause or error
