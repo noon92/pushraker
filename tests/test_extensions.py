@@ -1375,6 +1375,36 @@ def test_builds():
           ex.build_key() in ex.BUILD_NAMES)
 
 
+def test_written_before_replacing():
+    """Every file of an install is on the disk (fsync) before its folder
+    takes the place of the version that was there."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        reg = ex.Registry(tmp, dev=False, catalog={})
+        dest = os.path.join(tmp, "x")
+        synced, order = [], []
+        real_fsync, real_replace = os.fsync, os.replace
+        def fsync(fd):
+            synced.append(fd)
+            order.append("sync")
+            return real_fsync(fd)
+        def replace(a, b):
+            order.append("rename")
+            return real_replace(a, b)
+        os.fsync, os.replace = fsync, replace
+        try:
+            reg._write(dest, {"__init__.py": b"1", "a/b.py": b"2"})
+            reg._write(dest, {"__init__.py": b"3", "a/b.py": b"4"})
+        finally:
+            os.fsync, os.replace = real_fsync, real_replace
+        check("an install's files are on the disk before they replace "
+              "the earlier version (a power cut just after an update)",
+              len(synced) == 4 and order[:2] == ["sync", "sync"]
+              and "rename" not in order[:2]
+              and order[-3:-1] != ["sync", "sync"]
+              and open(os.path.join(dest, "a", "b.py"), "rb").read() == b"4")
+
+
 if __name__ == "__main__":
     run_tests()
     test_builds()
@@ -1385,5 +1415,6 @@ if __name__ == "__main__":
     test_build_keys()
     test_plugin_options()
     test_earlier_copy()
+    test_written_before_replacing()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

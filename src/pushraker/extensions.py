@@ -1039,6 +1039,12 @@ class Registry:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, "wb") as f:
                     f.write(data)
+                    # On the disk before it replaces the version that was
+                    # there: a printer switched off seconds after an update
+                    # otherwise comes back with empty files and no earlier
+                    # version to fall back on
+                    f.flush()
+                    os.fsync(f.fileno())
             old = dest + ".old"
             self._put_back(dest)
             shutil.rmtree(old, ignore_errors=True)
