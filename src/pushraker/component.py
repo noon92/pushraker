@@ -14681,6 +14681,8 @@ class PushNotifications:
             job = None
         elif job is not None and not told:
             job = self._lost_job(job)
+        if job is not None:
+            self._cost_gone(old, job)
         self._onemsg_end({"completed": "complete", "cancelled": "cancelled"}
                          .get(str((job or {}).get("status")), "ended"), job)
         if told and (job or {}).get("status") != "error":
@@ -14907,6 +14909,7 @@ class PushNotifications:
         if resumable and "power_loss" in self.rows:
             self._print_gone()
             return
+        self._cost_gone(was[1], was[2])
         self._onemsg_end("error", was[2])
         self._tell("error", self._report_gone(was[1], was[2]))
         self._print_over()
@@ -14931,6 +14934,7 @@ class PushNotifications:
             return True
         state = {"completed": "complete"}.get(
             str(job["status"]), str(job["status"]))
+        self._cost_gone(self._job_filename, job)
         self._onemsg_end(state, job)
         if (self._mute or {}).get("muted") and state != "error":
             self._skip(state, "that print was muted")
@@ -22917,12 +22921,22 @@ class PushNotifications:
             used = self._filament_used(filename, ps, complete)
             if self._costs.add(filename, used.get("cost"),
                                str(used.get("cost_currency") or ""),
-                               time.time() - (ago or 0.)) and \
+                               ago=ago or 0.) and \
                     not (self._on_printer and diskroom.low()):
                 self._costs.save()
         except Exception as e:
             # (never the reason that a print's end isn't told)
             logging.warning("[pushraker] print cost: %s", i18n.in_english(e))
+
+    def _cost_gone(self, filename: str, job: Dict[str, Any]) -> None:
+        """The same for a print that ended unseen and isn't the printer's
+        last any more: by its job history record."""
+        try:
+            ago = max(0., time.time() - float(job["end_time"]))
+        except (KeyError, TypeError, ValueError):
+            ago = 0.
+        self._cost_note(dict(job, filename=filename),
+                        job.get("status") == "completed", ago)
 
     def _job_cost(self) -> Optional[float]:
         """job.cost: of the print so far, or of the one that just ended."""

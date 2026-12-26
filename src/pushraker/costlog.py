@@ -46,13 +46,14 @@ class CostLog:
         return self._rows
 
     def add(self, file: str, cost: Optional[float], currency: str = "",
-            now: Optional[float] = None) -> bool:
-        """A print ended. False: it was here already."""
+            now: Optional[float] = None, ago: float = 0.) -> bool:
+        """A print ended, `ago` seconds before now. False: it was here
+        already."""
         now = time.time() if now is None else now
-        rows = self.rows()
-        if any(r[1] == file and abs(now - r[0]) < SAME for r in rows):
+        ended, rows = now - ago, self.rows()
+        if any(r[1] == file and abs(ended - r[0]) < SAME for r in rows):
             return False
-        rows.append([round(now, 1), file, cost])
+        rows.append([round(ended, 1), file, cost])
         # (one from after now: the clock was wrong then)
         rows[:] = [r for r in rows if now - WEEK <= r[0] <= now + SAME][
             -MOST:]
