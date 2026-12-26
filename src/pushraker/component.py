@@ -259,7 +259,8 @@ STOPPED_LOOKS = (.5, 2., 8.)
 # read on since: that error ended it (_failed_with)
 FAILED_FOR = 180.
 # Where the file is comes a quarter of a second late: within these seconds
-# of an error the place can still be of the lines before it (_failed_look)
+# of an error the place can still be of the lines before it (_failed_look).
+# By this clock, or by Klipper's when the update itself came late
 FAILED_STALE = 2.
 # The end state that didn't get through: again after these seconds
 LIVE_END_RETRY = (60., 300., 1800., 7200.)
@@ -15546,7 +15547,8 @@ class PushNotifications:
     # ---- exceptions ----------------------------------------------------
 
     # The error Klipper wrote in a print that was printing: [its text, where
-    # the file was then, when, whether an update after it has told where].
+    # the file was then, when, whether an update after it has told where,
+    # Klipper's time of the last update before it].
     # mainsail.cfg and
     # fluidd.cfg set [virtual_sdcard] on_error_gcode: CANCEL_PRINT, and a
     # print that fails then ends as cancelled, its error said nowhere else.
@@ -15562,18 +15564,28 @@ class PushNotifications:
         return by[0] if by is not None and \
             time.monotonic() - by[2] < FAILED_FOR else ""
 
-    def _failed_look(self, data: Dict[str, Any]) -> None:
+    # Klipper's time of the last status update, where it says
+    _status_at = 0.
+
+    def _failed_look(self, data: Dict[str, Any],
+                     at: Optional[float] = None) -> None:
         """A status update: whether the file is read on after an error.
         Klipper stops reading a file at the line that failed, so only an
         update right after the error can still tell of the lines before
         it. The file further on later than that, or twice: that error
-        was of a command somebody typed, and the print goes on."""
+        was of a command somebody typed, and the print goes on. `at`:
+        Klipper's time of the update: one that Klipper sent right after
+        the error but that got here late (a slow network, a busy printer)
+        is still the one right after it."""
         pos = (data.get("virtual_sdcard") or {}).get("file_position")
         by = self._stopped_by
+        self._status_at = at if isinstance(at, (int, float)) and \
+            at > 0. else 0.
         if by is None or not isinstance(pos, int) or self._job_done_sent:
             return
-        if by[1] is None or (not by[3] and pos > by[1] and
-                             time.monotonic() - by[2] < FAILED_STALE):
+        if by[1] is None or (not by[3] and pos > by[1] and (
+                time.monotonic() - by[2] < FAILED_STALE or
+                by[4] and 0. <= self._status_at - by[4] < FAILED_STALE)):
             # (the first can still be of the lines before the error)
             by[1], by[3] = pos, True
         elif pos > by[1]:
@@ -15621,7 +15633,7 @@ class PushNotifications:
                             "file_position")
                         self._stopped_by = [
                             said, at if isinstance(at, int) else None,
-                            time.monotonic(), False]
+                            time.monotonic(), False, self._status_at]
             if line.startswith(HOOK_PREFIX):
                 if line[len(HOOK_PREFIX):].strip() == "cancelled":
                     self._hook_in = self._print_id()
@@ -18196,7 +18208,7 @@ class PushNotifications:
         if self._pp_follow:
             self._preprint_follow()
         ps = self._status["print_stats"]
-        self._failed_look(data)
+        self._failed_look(data, _eventtime)
         if "print_task_config" in data and self._job_active:
             self._check_spool_switch()
         idle = (data.get("idle_timeout") or {}).get("state")
