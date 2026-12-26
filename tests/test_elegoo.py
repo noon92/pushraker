@@ -1402,6 +1402,44 @@ async def test_light_first(w):
 
 
 @world(lambda: fe.CentauriCarbon(pushes=False))
+async def test_light_first_time_as_a_print_begins(w):
+    """Centauri Carbon: a print begins while the light is asked after, for
+    the first command with this firmware"""
+    f, cl = w.fake, w.p.client
+    w.m["sdcp"].POLL = w.m["sdcp"].POLL_IDLE = 30.
+    f.status["LightStatus"]["SecondLight"] = 0
+    cl._light_known = ""
+    asked = f._asked
+
+    async def begins(ws, d):
+        if d["Data"]["Cmd"] == 0:
+            f.status["CurrentStatus"] = [1]
+            f.status["PrintInfo"].update(Status=13, Filename="cube.gcode",
+                                         TaskId="t-first")
+        await asked(ws, d)
+    await asyncio.sleep(.5)     # (what it heard of the light is old)
+    f._asked = begins
+    try:
+        await cl.set_light("", [(0., 0., 0., 1.)])
+        said = ""
+    except cl.call.__globals__["RpcError"] as e:
+        said = str(e)
+    f._asked = asked
+    check("no command into the print", "not tried" in said
+          and f.light_asked == [], (said, f.light_asked))
+    cl.connected.clear()
+    f.status["CurrentStatus"] = [0]
+    try:
+        await cl.set_light("", [(0., 0., 0., 1.)])
+        said = ""
+    except cl.call.__globals__["RpcError"] as e:
+        said = str(e)
+    cl.connected.set()
+    check("nor while what it knows is from before a drop", "not tried"
+          in said and f.light_asked == [], (said, f.light_asked))
+
+
+@world(lambda: fe.CentauriCarbon(pushes=False))
 async def test_light_toggles(w):
     """Centauri Carbon 1.1.46: the light's command switches over, whatever
     value is sent"""

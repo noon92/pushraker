@@ -413,13 +413,8 @@ class SdcpClient(ElegooBase):
         with it. So the light's first one with each firmware is only sent
         while the printer says that it is idle; once that firmware has done
         it, in prints too (kept in light.json)."""
-        if self._light_known is None:
-            self._light_known = self._light_read()
-        known = bool(self.firmware) and self._light_known == self.firmware
-        if not known and (self.job is not None or self._last is None
-                          or not self._last.idle):
-            raise RpcError("not tried with this firmware yet, which waits "
-                           "until nothing prints")
+        known = self._light_tried()
+        self._light_first()
         self._light_sent = False
         await super().set_light(name, want)
         if self._light_sent and not known and self.firmware:
@@ -433,6 +428,23 @@ class SdcpClient(ElegooBase):
                            self._path("light.json"))
             except OSError as e:        # (tried once more after a restart)
                 log.info("[pushraker] %s: light.json: %s", self.host, e)
+
+    def _light_tried(self) -> bool:
+        if self._light_known is None:
+            self._light_known = self._light_read()
+        return bool(self.firmware) and self._light_known == self.firmware
+
+    def _light_first(self) -> None:
+        """Raises where the light's command would be this firmware's first
+        and the printer isn't idle: by what was followed, and by the newest
+        status too (a print can begin while the light is asked after)."""
+        if self._light_tried():
+            return
+        last, newest = self._last, look(self.raw)
+        if not self.connected.is_set() or self.job is not None or \
+                last is None or not last.idle or not newest.idle:
+            raise RpcError("not tried with this firmware yet, which waits "
+                           "until nothing prints")
 
     def _light_read(self) -> str:
         try:
@@ -472,6 +484,7 @@ class SdcpClient(ElegooBase):
             raise RpcError("the printer reports no light")
         if now == on:
             return
+        self._light_first()     # (asked again: that took a moment)
         await self._change(CHANGE, {"LightStatus": {
             "SecondLight": on, "RgbLight": [0, 0, 0]}}, LIGHT_TIMEOUT)
         for wait in (0., .5):
