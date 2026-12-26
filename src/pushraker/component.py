@@ -17423,13 +17423,16 @@ class PushNotifications:
         if not found:
             # (at once: whoever restarts Klipper in the next seconds takes
             # its words, and the print, away)
+            at = time.monotonic()
             begun = dict(self._status["print_stats"])
             self._shutdown_begins(begun)
             first = await self._query({"webhooks": None})
             first["print_stats"] = begun
             await asyncio.sleep(self.settle_time + 2.)
-            if time.monotonic() - self._last_fault_send \
-                    < self.settle_time + 10.:
+            # (told since it began, a second's slack for an event that
+            # overtook this one: a fault told before that, a warning say,
+            # said nothing of the shutdown)
+            if self._last_fault_send >= at - 1.:
                 self._skip("shutdown", "already reported with its error code")
                 if not self._job_done_sent:
                     # (that was a fault before the shutdown: the print's
