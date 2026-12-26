@@ -6811,9 +6811,16 @@ def _backup_own(own: Any, dests: Any = None) -> Optional[Dict[str, Any]]:
             if isinstance(t, dict):
                 # What the backup has at its default says so (whole_notes)
                 out["system"]["templates"][k] = dict(
-                    {f: None for f in strs(sysn.get("knows"))
-                     if f in TEMPLATE_FIELDS},
+                    {f: None for f in known if f in TEMPLATE_FIELDS},
                     **_in_language(t, str(sysn.get("texts_language") or "")))
+                known = strs(sysn.get("knows"))
+                if "knows" not in sysn:
+                    # (0.5's betas wrote a changed one out whole: a text
+                    # that was only the default then is today's)
+                    known = [f for f, were in old_defaults.OLD_TEXTS.get(
+                        k, {}).items() if isinstance(t.get(f), str)
+                        and old_defaults.old_text(t[f]) in were]
+                    t = {f: v for f, v in t.items() if f not in known}
         if isinstance(sysn.get("channels"), dict):
             out["system"]["channels"] = {
                 k: v for k, v in sysn["channels"].items()
