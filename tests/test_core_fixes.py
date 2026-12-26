@@ -224,6 +224,86 @@ def test_start_asks_no_text():
           "read then)", not asked, asked)
 
 
+async def test_error_before_the_loop():
+    print("A Moonraker that makes its components before its loop runs")
+    tp.reset_world()
+    got, was = [], logging.root.manager.disable
+
+    async def later(c):
+        await c.component_init()
+        c._pushraker_error = lambda *a, **k: got.append(a[0])
+        c.rows = {pn.ERROR_ROW: ("none", [])}
+        logging.disable(logging.NOTSET)
+        t = threading.Thread(target=logging.error,
+                             args=("[pushraker] from a thread",))
+        t.start()
+        t.join()
+        logging.disable(was)
+        await asyncio.sleep(.1)
+        await c.close()
+
+    def moonraker():
+        # (a thread of its own: no loop runs in it yet)
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        server = tp.Server()
+        server.get_event_loop = lambda: types.SimpleNamespace(
+            create_task=loop.create_task,
+            run_in_thread=lambda f, *a: loop.run_in_executor(None, f, *a))
+        loop.run_until_complete(later(
+            pn.PushNotifications(tp.Config(server, dict(name="A")))))
+        loop.close()
+    had, pn.ErrorLog.installed = pn.ErrorLog.installed, None
+    try:
+        t = threading.Thread(target=moonraker)
+        t.start()
+        while t.is_alive():
+            await asyncio.sleep(.05)
+    finally:
+        logging.getLogger().removeHandler(pn.ErrorLog.installed)
+        pn.ErrorLog.installed = had
+    check("an error first logged from a thread is reported",
+          got == ["from a thread"], got)
+
+
+async def test_error_page_follows():
+    print("The maker's error page: the printer's as it is now")
+
+    class Maker(pn.printers.Printer):
+        error_index_url = "https://wiki.maker-a.example/errors"
+
+    class ByModel(pn.printers.Printer):
+        which = ""
+
+        def error_index(self, _model):
+            return "https://wiki.example/" + self.which
+    tp.reset_world()
+    c = pn.PushNotifications(tp.Config(tp.Server(), dict(name="A")))
+    await c._on_klippy_ready()
+    await c._save({"enabled": True, "destinations": [{
+        "id": "d1", "name": "ntfy", "type": "ntfy", "enabled": True,
+        "server": "http://127.0.0.1:9", "topic": "t1"}]})
+    got = []
+    model = ByModel([])
+    for p, which in ((Maker([]), ""), (model, "a"), (model, "b"),
+                     (pn.printers.Printer([]), "")):
+        c.printer, model.which = p, which
+        await c._reload("another")
+        got.append((c.error_index_url, c.env.error_index_url))
+    check("another harness, another model, none: each its own",
+          [a for a, _ in got] == [Maker.error_index_url,
+                                  "https://wiki.example/a",
+                                  "https://wiki.example/b", ""]
+          and all(a == b for a, b in got), got)
+    await c.close()
+    c = pn.PushNotifications(tp.Config(tp.Server(), dict(
+        name="A", error_index_url="https://mine.example/")))
+    await c._on_klippy_ready()
+    check("...moonraker.conf's own goes before it",
+          c.error_index_url == "https://mine.example/", c.error_index_url)
+    await c.close()
+
+
 async def test_ffmpeg_detected():
     print("FFmpeg, on a printer's own Pushraker")
     tp.reset_world()
