@@ -2070,8 +2070,8 @@ def test_mac_findings(p):
         check("...and said above the buttons, with the link to it",
               "check configuration" in pg.inner_text("#pr-dest-bad"),
               pg.inner_text("#pr-dest-bad"))
-        # The System notifications have no topic of their own: this
-        # printer's shown, and not made theirs by a save
+        # The System notifications' topic: filled in with the first
+        # printer's, theirs once it is saved
         sent = []
         pg.on("request", lambda r: sent.append((r.url, r.post_data_json))
               if r.method == "POST" and ("/config" in r.url
@@ -2084,13 +2084,13 @@ def test_mac_findings(p):
         pg.fill(his, "alphas2")
         then = pg.input_value(theirs)
         pg.fill(theirs, "x")
-        pg.fill(theirs, "alphas2")
-        pg.fill(theirs, "")
+        pg.fill(theirs, "alphas")
         pg.fill(his, "alphas")
         pg.wait_for_timeout(200)
-        check("System notifications' topic: the printer's while none is "
-              "typed, and follows it", (first, then, pg.input_value(theirs))
-              == ("alphas", "alphas2", "alphas")
+        check("System notifications' topic: filled in with the printer's, "
+              "and once saved it stays", (first, then,
+                                          pg.input_value(theirs))
+              == ("alphas", "alphas", "alphas")
               and not pg.is_visible("#pr-unsaved"),
               (first, then, pg.input_value(theirs)))
         pg.fill(theirs, "pushrakers")
@@ -2109,8 +2109,9 @@ def test_mac_findings(p):
         pg.click("[data-dest]")
         pg.wait_for_timeout(500)
         uni = [b for u, b in sent if "/universal" in u]
-        check("...emptied: the printer's again", was == "pushrakers"
-              and uni and uni[-1]["channels"] == {}
+        check("...emptied: filled in with the printer's again",
+              was == "pushrakers" and uni
+              and list(uni[-1]["channels"].values()) == ["alphas"]
               and pg.input_value(theirs) == "alphas",
               (was, uni[-1:], pg.input_value(theirs)))
         tab("general")

@@ -413,6 +413,84 @@ def test_minutes(b, url, errors):
     pg.close()
 
 
+def test_disk_limit(b, url, errors):
+    """Disk almost full's limit: one it can't be is said and outlined, and
+    isn't replaced; a very small disk's own is right as it is."""
+    print("Disk almost full: a limit it can't be")
+    disk = {}
+
+    def config(route):
+        # (a save's answer too)
+        got = route.fetch()
+        d = got.json()
+        if "meta" in (d.get("result") or {}):
+            d["result"]["meta"].update(disk)
+        route.fulfill(response=got, json=d)
+    box = "#nt-disk-full"
+
+    def opened(auto, total):
+        disk.update(disk_auto=auto, disk_total=total)
+        pg = page(b, "about:blank", errors)
+        pg.route("**/server/pushraker/config*", config)
+        pg.goto(url)
+        pg.wait_for_timeout(2500)
+        if pg.locator("[data-a=agree]").count():
+            pg.click("[data-a=agree]")
+            pg.wait_for_timeout(1200)
+        tab(pg, "stock")
+        return pg
+
+    def stored():
+        return pg.evaluate(CONFIG, "")["disk_limit"]
+    pg = opened(32, 128)
+    was = pg.input_value(box)
+    tab(pg, "general")
+    pg.fill("#nt-name", "Small")
+    pg.click("#pr-save")
+    pg.wait_for_timeout(700)
+    ran = pg.locator("#pr-run.open").count()
+    check("a disk of 128 MB: its own limit, 32 MB, keeps nothing from being "
+          "saved", was == "32 MB" and ran, (was, ran))
+    if ran:
+        close_run(pg)
+    pg.close()
+    pg = opened(500, 30000)
+    for text in ("abc", "", "100", "1%", "95%"):
+        pg.fill(box, text)
+        typed = "nt-live-bad" in pg.get_attribute(box, "class")
+        pg.click("#pr-save")
+        pg.wait_for_timeout(700)
+        ran = pg.locator("#pr-run.open").count()
+        if ran:
+            close_run(pg)
+        check(f"{text or 'empty'}: outlined as it is typed, not saved, and "
+              "still in its box", typed and not ran and not stored()
+              and pg.input_value(box) == text,
+              (typed, ran, stored(), pg.input_value(box)))
+    pg.set_viewport_size({"width": 375, "height": 812})
+    wide = pg.evaluate("document.scrollingElement.scrollWidth - innerWidth")
+    cut = pg.evaluate("""() => { const m = document.querySelector(
+        '#nt-disk-full + .nt-live-msg'), t = m.closest('td');
+        return [...m.getClientRects()].some(r => r.right > t
+            .getBoundingClientRect().right || r.left < 0); }""")
+    check("...on a phone, nothing wider than the screen, and what is wrong "
+          "is said in full", wide <= 0 and not cut, (wide, cut))
+    pg.set_viewport_size({"width": 1280, "height": 900})
+    pg.fill(box, "5 %")
+    save(pg)
+    check("one it can be is saved", stored() == "5%"
+          and pg.input_value(box) == "5%", (stored(), pg.input_value(box)))
+    pg.close()
+    # (the printer's disk not seen yet: what was chosen is shown)
+    pg = opened(None, None)
+    pg.fill(box, "60")
+    save(pg)
+    check("the disk's size not known yet: the box shows what is saved",
+          stored() == "60" and pg.input_value(box) == "60 MB",
+          (stored(), pg.input_value(box)))
+    pg.close()
+
+
 def test_late_answers(b, url, errors):
     """History, its pictures and the editor's: an answer that comes late
     isn't shown as another's."""
@@ -559,6 +637,83 @@ def test_camera_again(b, url, errors):
               before[:-1] == after[:-1] and before[-1] == [1, 0]
               and after[-1] == [0, 1], (before, after))
         P.close_editor(pg)
+    pg.close()
+
+
+def versions_closed(pg, url, path, wrap):
+    """A plugin's Settings closed while Install another version waits for
+    its list: it stays closed, and what was changed in it isn't lost."""
+    def versions(route):
+        if (route.request.post_data_json or {}).get("action") != "versions":
+            return route.continue_()
+        held.append(route)
+    held = []
+    listed = {"versions": [{"version": "0.0.1", "ok": True}], "error": ""}
+    pg.evaluate("""() => document.querySelector(['hm-plugins', 'plugins']
+        .map(t => `.tb-tab[data-tab='${t}']`).join()).click()""")
+    pg.wait_for_timeout(700)
+
+    def press(text):
+        pg.locator(".px-row:visible", has_text="CodeMirror").locator(
+            "button", has_text=text).first.click()
+        pg.wait_for_timeout(400)
+    if pg.locator(".px-row:visible", has_text="CodeMirror").locator(
+            "button", has_text="Settings").count() == 0:
+        press("Install")
+        save(pg)
+        pg.wait_for_timeout(1000)
+    pg.route(path, versions)
+    for how in ("Done", "Escape"):
+        held.clear()
+        press("Settings")
+        pg.click("#pr-danger-extra .px-gear-auto input")
+        pg.focus(".pr-left")
+        pg.keyboard.press("Enter")
+        pg.wait_for_timeout(300)
+        if how == "Done":
+            pg.click("#pr-danger-yes")
+        else:
+            pg.keyboard.press("Escape")
+        pg.wait_for_timeout(300)
+        for n in range(2):          # (when it was asked for twice)
+            for r in held[n:n + 1]:
+                r.fulfill(json={"result": listed} if wrap else listed)
+            pg.wait_for_timeout(700)
+        pg.wait_for_timeout(500)
+        got = (len(held), pg.locator("#pr-danger.open").count(),
+               pg.is_visible("#pr-unsaved"))
+        check(f"closed with {how} meanwhile: no window opens, and what was "
+              f"changed {'waits' if how == 'Done' else 'does not wait'} for "
+              "Save & Apply", got == (1, 0, how == "Done"), got)
+        for _ in range(3):
+            if pg.locator("#pr-danger.open").count():
+                pg.keyboard.press("Escape")
+                pg.wait_for_timeout(300)
+        if pg.is_visible("#pr-unsaved"):
+            pg.click("#pr-close")
+            pg.wait_for_selector("#pr-discard-yes:enabled", timeout=9000)
+            pg.click("#pr-discard-yes")
+            pg.wait_for_timeout(500)
+    # Left open: the list takes its place
+    held.clear()
+    press("Settings")
+    pg.click(".pr-left")
+    pg.wait_for_timeout(300)
+    for r in held:
+        r.fulfill(json={"result": listed} if wrap else listed)
+    pg.wait_for_timeout(500)
+    check("left open: the versions take its place",
+          pg.is_visible(".px-ver-list select"))
+    pg.unroute_all()
+    pg.click("#pr-danger-no")
+    pg.wait_for_timeout(400)
+    pg.click("#pr-danger-no")
+
+
+def test_versions_closed(b, url, errors):
+    print("Install another version, Settings closed before its list is there")
+    pg = page(b, url, errors)
+    versions_closed(pg, url, "**/server/pushraker/extensions*", True)
     pg.close()
 
 
@@ -736,6 +891,14 @@ def test_discard_kept(pg, url):
     pg.wait_for_timeout(500)
 
 
+def test_versions_closed_too(pg, url):
+    print("Standalone: Install another version, Settings closed before its "
+          "list is there")
+    pg.goto(url + "p/alpha/")
+    pg.wait_for_timeout(2500)
+    versions_closed(pg, url, "**/api/plugins*", False)
+
+
 def test_system_channel(pg, url):
     """The System notifications' topic: filled in with the first printer's
     while empty, their own once saved; asked about when that printer goes."""
@@ -777,6 +940,16 @@ def test_system_channel(pg, url):
     check("the first topic entered fills theirs in, letter by letter",
           box("*system").input_value() == "home/beta",
           box("*system").input_value())
+    # Another printer opened before it is saved: it still follows
+    pg.click("[data-printer-dot='beta']")
+    pg.wait_for_timeout(1500)
+    pg.locator("[data-dest]", has_text="MQTT").click()
+    pg.wait_for_timeout(500)
+    box("Beta").fill("home/bet")
+    check("...also corrected after another printer was opened",
+          box("*system").input_value() == "home/bet",
+          box("*system").input_value())
+    box("Beta").fill("home/beta")
     box("Alpha").fill("home/alpha")
     check("...the second doesn't", box("*system").input_value()
           == "home/beta", box("*system").input_value())
@@ -808,6 +981,15 @@ def test_system_channel(pg, url):
     pg.wait_for_timeout(500)
     check("one an older version left empty: the first printer's is shown, "
           "nothing counts as changed", box("*system").input_value()
+          == "home/a2" and not pg.is_visible("#pr-unsaved"),
+          box("*system").input_value())
+    # (what Discard goes back to is what is stored: it is still to store)
+    box("Alpha").fill("home/a9")
+    pg.click("#pr-close")
+    pg.wait_for_selector("#pr-discard-yes:enabled", timeout=9000)
+    pg.click("#pr-discard-yes")
+    pg.wait_for_timeout(700)
+    check("...the same after Discard", box("*system").input_value()
           == "home/a2" and not pg.is_visible("#pr-unsaved"),
           box("*system").input_value())
     box("Alpha").fill("home/a3")
@@ -932,10 +1114,11 @@ def test_removed_with_destination(pg, url):
           and "HTTP" not in own + said, (got, own, said))
 
 
-ONE = (test_start_card, test_disk_stored, test_email_port, test_hours, test_jobs, test_minutes, test_late_answers,
-       test_camera_again)
+ONE = (test_start_card, test_disk_stored, test_email_port, test_hours,
+       test_jobs, test_minutes, test_disk_limit, test_late_answers,
+       test_camera_again, test_versions_closed)
 TWO = (test_status, test_macros_wait, test_webhooks, test_reset_unread, test_tailscale_list,
-       test_discard_kept, test_system_channel,
+       test_discard_kept, test_versions_closed_too, test_system_channel,
        test_removed_with_destination)
 
 
