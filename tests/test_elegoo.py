@@ -81,7 +81,7 @@ def quicker(m):
     m["base"].RECONNECT_MAX = 1.
     m["base"].LATE = 1.
     m["sdcp"].POLL = m["sdcp"].POLL_IDLE = .6
-    m["sdcp"].WHO_WAIT = .5
+    m["sdcp"].WHO_WAIT = m["sdcp"].WHO_ANSWER = .5
     m["cc2"].SPACING = .1
     m["cc2"].RUNOUT_ALONE = 1.
     m["cc2"].WHOLE_EVERY = 5.
@@ -840,15 +840,23 @@ async def test_cc_board(w):
     check("paused, it doesn't say who it is: asked by the id it had",
           cl.connected.is_set() and not f.crashed and 1 in f.asked, f.asked)
     # -- its id isn't known, and it doesn't say it --
-    f.silent, had = True, cl.serial
+    f.silent = f.mute = True
+    had = cl.serial
     cl.serial = ""
     await f.drop()
     ok = await wait_for(lambda: "serial number" in cl.last_error, 10)
     n = len(f.asked)
     await asyncio.sleep(2.)
-    check("...not known at all: said in words, and nothing sent",
-          ok and len(f.asked) == n and not cl.connected.is_set(),
-          (cl.last_error, f.asked[n:]))
+    check("...not known at all: said in words, and only what it is was asked",
+          ok and set(f.asked[n:]) == {1} and not cl.connected.is_set()
+          and not f.crashed, (cl.last_error, f.asked[n:]))
+    f.mute = False
+    check("...asked as its own web page asks, with an empty id: connected",
+          await wait_for(cl.connected.is_set, 15) and cl.serial == had
+          and not f.crashed, cl.last_error)
+    f.mute, cl.serial = True, ""
+    await f.drop()
+    await wait_for(lambda: "serial number" in cl.last_error, 10)
     await f.answer_udp()
     w.m["sdcp"].FIND_PORT = f.udp_port
     check("...asked over UDP, connected", await wait_for(
@@ -876,17 +884,20 @@ async def test_cc_board(w):
 
 
 async def test_scan_asks_nothing():
-    """A scan and Test send a Centauri Carbon nothing over its WebSocket"""
+    """A scan and Test ask a Centauri Carbon only what it is, and only one
+    that doesn't say so by itself"""
     print((test_scan_asks_nothing.__doc__ or "").strip())
     import aiohttp
     from pushraker.standalone import scan
+    wait = scan.ELEGOO_ANSWER
     old = scan.ELEGOO_PORT, scan.ELEGOO_ASK, scan.ELEGOO_LISTEN, \
         scan.ANNOUNCE_WAIT, scan.PROBERS
     f = fe.CentauriCarbon()
     f.address = "127.0.9.1"
     await f.start()
     try:
-        scan.ELEGOO_PORT, scan.ELEGOO_LISTEN = f.port, 1.
+        scan.ELEGOO_PORT, scan.ELEGOO_LISTEN = f.port, .6
+        scan.ELEGOO_ANSWER = .6
         scan.ELEGOO_ASK = ((9, b"M99999"),)
         scan.ANNOUNCE_WAIT = 0.
         scan.PROBERS = [("elegoo", scan.probe_elegoo)]
@@ -899,8 +910,17 @@ async def test_scan_asks_nothing():
                   and f.asked == [], (got, f.asked))
             f.silent = True
             r = await scan.probe_elegoo(s, "127.0.9.1")
-            check("one that says nothing isn't asked", not r.get("found")
-                  and f.asked == [] and not f.crashed, (r, f.asked))
+            check("one that says nothing (1.4.49, idle) is asked what it "
+                  "is: found", r.get("found") and r["serial"] == fe.BOARD
+                  and f.asked == [1] and not f.crashed, (r, f.asked))
+            got = await scan.scan(s, "127.0.9.0/30")
+            check("a scan too, by the same question",
+                  [x["address"] for x in got] == ["127.0.9.1"]
+                  and f.asked == [1, 1] and not f.crashed, (got, f.asked))
+            f.mute = True
+            r = await scan.probe_elegoo(s, "127.0.9.1")
+            check("no answer: not found, nothing else asked",
+                  not r.get("found") and f.asked == [1, 1, 1], (r, f.asked))
             f.silent, f.model = False, "Saturn 4 Ultra"
             await f.answer_udp()
             scan.ELEGOO_ASK = ((f.udp_port, b"M99999"),)
@@ -916,6 +936,7 @@ async def test_scan_asks_nothing():
     finally:
         scan.ELEGOO_PORT, scan.ELEGOO_ASK, scan.ELEGOO_LISTEN, \
             scan.ANNOUNCE_WAIT, scan.PROBERS = old
+        scan.ELEGOO_ANSWER = wait
         await f.close()
 
 
@@ -1378,6 +1399,159 @@ async def test_light_first(w):
           await picture() == [True, False])
     cl.firmware = "V9.9.9"
     check("another firmware: not in a print again", await picture() == [])
+
+
+@world(lambda: fe.CentauriCarbon(pushes=False))
+async def test_light_toggles(w):
+    """Centauri Carbon 1.1.46: the light's command switches over, whatever
+    value is sent"""
+    from pushraker import lights
+    f, c = w.fake, w.c
+    lights.EXPOSURE, lights.LINGER = .2, .6
+    w.m["sdcp"].POLL = w.m["sdcp"].POLL_IDLE = 30.
+    f.light_toggles = True
+    light = f.status["LightStatus"]
+    light["SecondLight"] = 0
+    seen = []
+
+    def shot(*_a, **_k):
+        seen.append(f.status["LightStatus"]["SecondLight"])
+        return None, "none"
+    c.printer.snapshot = shot
+    c.settings = dict(c.settings, picture_light=True)
+
+    async def later():
+        await wait_for(lambda: c._light._rec is None, 6)
+        await asyncio.sleep(.5)
+    # (what Pushraker heard last is old: it was on then)
+    await c._fetch_snapshot(url="printer:camera")
+    await later()
+    check("off, though last heard of as on: on for the picture, then off",
+          seen == [1] and f.light_asked == [True, False]
+          and not f.status["LightStatus"]["SecondLight"],
+          (seen, f.light_asked, f.status["LightStatus"]))
+    f.light_asked.clear()
+    await c._fetch_snapshot(url="printer:camera")
+    f.status["LightStatus"]["SecondLight"] = 0
+    await later()
+    check("switched off at the printer meanwhile: it stays off",
+          f.light_asked == [True]
+          and not f.status["LightStatus"]["SecondLight"], f.light_asked)
+    f.light_asked.clear()
+    f.status["LightStatus"]["SecondLight"] = 1
+    await c._fetch_snapshot(url="printer:camera")
+    await later()
+    check("switched on at the printer a moment ago: left on",
+          f.light_asked == [] and f.status["LightStatus"]["SecondLight"],
+          f.light_asked)
+    w.m["sdcp"].LIGHT_TIMEOUT = .5
+    cl = w.p.client
+    asked = f._asked
+
+    async def deaf(ws, d):
+        if d["Data"]["Cmd"] != 0:
+            await asked(ws, d)
+    f._asked = deaf
+    await asyncio.sleep(.5)
+    try:
+        await cl.set_light("", [(0., 0., 0., 0.)])
+        said = ""
+    except cl.call.__globals__["RpcError"] as e:
+        said = str(e)
+    f._asked = asked
+    check("it doesn't say how the light is: no command", said
+          and f.light_asked == [], (said, f.light_asked))
+
+
+@world(fe.CentauriCarbon)
+async def test_camera_off(w):
+    """Centauri Carbon: its camera is off (after a power cycle, or closed on
+    its web page)"""
+    f, cl = w.fake, w.p.client
+    w.m["camera"].WAKE_AFTER = .5
+    loop = asyncio.get_running_loop()
+
+    async def picture():
+        t = time.monotonic()
+        jpg, why = await loop.run_in_executor(
+            None, w.c.printer.snapshot, "camera", {})
+        return jpg == fe.JPG, why, time.monotonic() - t
+    ok, why, _t = await picture()
+    check("on: not asked for", ok and f.camera_asked == 0, why)
+    for n in (1, 2):
+        f.camera_off, total = True, f.camera_total
+        ok, why, took = await picture()
+        check("off: switched on once, and the picture comes, on one "
+              "connection", ok and f.camera_asked == n and took < 2.
+              and f.camera_total == total + 1, (why, f.camera_asked, took))
+    # -- it can't be switched on --
+    w.m["camera"].TIMEOUT = 1.5
+    w.m["camera"].frames.__defaults__ = (1.5, None)
+    f.camera_off, f.camera_ack = True, 1
+    n = f.camera_asked
+    for _ in range(2):
+        ok, why, took = await picture()
+    check("refused: no later than before, and not asked for each picture",
+          not ok and "no picture" in why and took < 2.5
+          and f.camera_asked == n + 1, (why, took, f.camera_asked - n))
+    f.camera_ack, cl._camera_asked = 0, float("-inf")
+    # -- the live view --
+    w.c.settings["live_camera"] = "bridge"
+    r = await w.client.get(f"/p/{w.p.id}/live.mjpeg")
+    got, end = b"", time.monotonic() + 5
+    while fe.JPG not in got and time.monotonic() < end:
+        got += await asyncio.wait_for(r.content.read(4096), 5)
+    check("the live view switches it on too", fe.JPG in got
+          and f.camera_asked == n + 2, (got[:60], f.camera_asked - n))
+    r.close()
+    check("nothing else was sent", not f.crashed, f.asked)
+
+
+@world(fe.Centauri2)
+async def test_cc2_held(w):
+    """Centauri Carbon 2: after a drop it says "already registered" to the
+    name it knows"""
+    f, cl = w.fake, w.p.client
+    await f.begin()
+    await f.printing(3)
+    await told("started")
+    f.holds, name, t = True, cl._cid, time.monotonic()
+    await w.drop()
+    check("connected again at once, under its name", cl.connected.is_set()
+          and cl._cid == name and time.monotonic() - t < 5
+          and "refused" not in cl.last_error,
+          (cl.last_error, time.monotonic() - t))
+    check("...nothing told", await told("started"), TOLD)
+    del TOLD[:]
+    # -- an error that comes during the drop --
+    await f.drop()
+    await wait_for(lambda: not cl.connected.is_set(), 10)
+    f.push({"exception_status": [2002]})
+    await wait_for(cl.connected.is_set, 20)
+    check("an error from during the drop is told, once",
+          await told("warning"), TOLD)
+    del TOLD[:]
+    await w.drop()
+    check("...not again after the next one", await told(), TOLD)
+    await f.drop()
+    await wait_for(lambda: not cl.connected.is_set(), 10)
+    await f.pause(1243)
+    await wait_for(cl.connected.is_set, 20)
+    await told("paused")
+    await asyncio.sleep(3.)
+    check("a pause by an error from during the drop: told once, with it",
+          events() == ["paused"] and "clog" in str(TOLD[0]), TOLD)
+    # -- it answers nobody under that name --
+    w.m["cc2"].ASK_TIMEOUT = 1.
+    try:
+        f.deaf.add(name)
+        await f.drop()
+        await wait_for(lambda: not cl.connected.is_set(), 10)
+        check("no answer under the old name: a new one",
+              await wait_for(cl.connected.is_set, 20) and cl._cid != name,
+              (cl.last_error, cl._cid))
+    finally:
+        w.m["cc2"].ASK_TIMEOUT = 10.
 
 
 @world(fe.Centauri2)
