@@ -56,6 +56,12 @@ KLIPPER_INCLUDE_AS = "pushraker.cf?"
 # Earlier includes, replaced: the plain name (before 0.5), and one that
 # Klipper on Python 3.9 or older skipped (macros.OLD_INCLUDE)
 KLIPPER_INCLUDE_OLD = (KLIPPER_INCLUDE, "pushraker.cf[g]")
+# ...but the plain name stays where it is, and is the one added, on a
+# printer whose own saving of the configuration opens a pattern as a
+# file's name (macros.INCLUDE_PLAIN: a Creality Hi or K2, where every
+# print started from Fluidd then ends). Such a printer's printer.cfg has
+# one of these
+KLIPPER_PLAIN_SIGNS = ("include box.cfg", "box", "filament_rack")
 SHIM = '''# pushraker: Moonraker loads components from this folder; this file hands
 # over to the installed package. Written by `python -m pushraker install`.
 # While an update is being tried, the version before is in BEFORE, and is
@@ -327,6 +333,36 @@ def drop_section(conf: str, section: str, owner: str,
     return write(conf, text, owner=owner, copy=copy)
 
 
+def klipper_include_as(printer_cfg: str) -> str:
+    """The name printer.cfg includes the macros by. One that works and is
+    there already is kept (the plain name was put there for a Creality, by
+    Pushraker on the printer, or by an install before 0.5): of the two,
+    the plain one on a Creality. None there: the plain name on a Creality
+    (KLIPPER_PLAIN_SIGNS), else the pattern."""
+    lines = read_lines(printer_cfg)
+    plain = any(is_header(ln, sign) for ln in lines
+                for sign in KLIPPER_PLAIN_SIGNS)
+    forms = (KLIPPER_INCLUDE, KLIPPER_INCLUDE_AS) if plain \
+        else (KLIPPER_INCLUDE_AS, KLIPPER_INCLUDE)
+    for form in forms:
+        if any(is_header(ln, f"include {form}") for ln in lines):
+            return form
+    return forms[0]
+
+
+def include_macros(printer_cfg: str, owner: str) -> bool:
+    """printer.cfg includes the macros once, by klipper_include_as; the
+    other forms go. True: the file was written."""
+    name = klipper_include_as(printer_cfg)
+    wrote = False
+    for other in (KLIPPER_INCLUDE_AS,) + KLIPPER_INCLUDE_OLD:
+        if other != name and drop_section(
+                printer_cfg, f"include {other}", owner, copy=True):
+            wrote = True
+    return ensure_section(printer_cfg, f"include {name}",
+                          f"[include {name}]\n", owner, copy=True) or wrote
+
+
 def macro_file() -> str:
     """The Moonraker connector's macro file (harnesses/moonraker/
     pushraker.cfg). From a checkout, its own copy; installed, the
@@ -485,16 +521,11 @@ def cmd_install(a: argparse.Namespace) -> int:
         if not why and write(p["klipper_include"], macros, owner=a.owner):
             changed.append(p["klipper_include"])
         if not a.klipper_include_dir:
-            if not any(is_header(ln, f"include {KLIPPER_INCLUDE_AS}")
+            name = klipper_include_as(p["printer_cfg"])
+            if not any(is_header(ln, f"include {name}")
                        for ln in read_lines(p["printer_cfg"])):
                 backup(p["printer_cfg"], a.backup)
-            for old in KLIPPER_INCLUDE_OLD:
-                drop_section(p["printer_cfg"], f"include {old}", a.owner,
-                             copy=True)
-            if ensure_section(p["printer_cfg"],
-                              f"include {KLIPPER_INCLUDE_AS}",
-                              f"[include {KLIPPER_INCLUDE_AS}]\n", a.owner,
-                              copy=True):
+            if include_macros(p["printer_cfg"], a.owner):
                 changed.append(p["printer_cfg"])
     store = p["store"]
     if not store.exists():
@@ -582,13 +613,8 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
             if drop_section(p["moonraker_conf"], section, a.owner):
                 removed.append(f"[{section}] in {p['moonraker_conf']}")
     if stubbed and not a.klipper_include_dir:
-        # The stand-ins stay included, by the pattern
-        for old in KLIPPER_INCLUDE_OLD:
-            drop_section(p["printer_cfg"], f"include {old}", a.owner,
-                         copy=True)
-        ensure_section(p["printer_cfg"], f"include {KLIPPER_INCLUDE_AS}",
-                       f"[include {KLIPPER_INCLUDE_AS}]\n", a.owner,
-                       copy=True)
+        # The stand-ins stay included, as they were (klipper_include_as)
+        include_macros(p["printer_cfg"], a.owner)
     else:
         for inc in (KLIPPER_INCLUDE_AS,) + KLIPPER_INCLUDE_OLD:
             if not a.klipper_include_dir and drop_section(
