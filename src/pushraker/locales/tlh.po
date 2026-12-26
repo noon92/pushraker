@@ -9256,44 +9256,60 @@ msgid "On the printer's screen: Settings › Network › PrusaLink. It isn't in 
 msgstr "jIH: Settings › Network › PrusaLink. lIngpu'bogh teywI'Daq tu'lu'be'."
 
 #. The box "Restore this backup?": before a text box, for a Klipper printer that is added again and wants an API key.
+# Machine translated.
+#, fuzzy
 msgctxt "backup.in.key"
 msgid "API key"
-msgstr ""
+msgstr "API ngoqDe'"
 
 #. What that text box is, for screen readers. {printer} is the printer's name.
+# Machine translated.
+#, fuzzy
 msgctxt "backup.in.key.box"
 msgid "{printer}: API key"
-msgstr ""
+msgstr "{printer}: API ngoqDe'"
 
 #. Under that text box. Fluidd and Mainsail are programs; Settings and Authorization are the names of their menus.
+# Machine translated.
+#, fuzzy
 msgctxt "backup.in.key.note"
 msgid "In Fluidd or Mainsail: Settings › Authorization. It isn't in a backup."
-msgstr ""
+msgstr "Fluidd pagh Mainsail: Settings › Authorization. lIngpu'bogh teywI'Daq tu'lu'be'."
 
 #. The box "Restore this backup?": before a text box, for a Klipper printer that is added again and wants a user's login.
+# Machine translated.
+#, fuzzy
 msgctxt "backup.in.user"
 msgid "User name"
-msgstr ""
+msgstr "lo'wI' pong"
 
 #. What that text box is, for screen readers. {printer} is the printer's name.
+# Machine translated.
+#, fuzzy
 msgctxt "backup.in.user.box"
 msgid "{printer}: user name"
-msgstr ""
+msgstr "{printer}: lo'wI' pong"
 
 #. Before the text box under User name.
+# Machine translated.
+#, fuzzy
 msgctxt "backup.in.pass"
 msgid "Password"
-msgstr ""
+msgstr "ngoq mu'"
 
 #. What that text box is, for screen readers. {printer} is the printer's name.
+# Machine translated.
+#, fuzzy
 msgctxt "backup.in.pass.box"
 msgid "{printer}: password"
-msgstr ""
+msgstr "{printer}: ngoq mu'"
 
 #. Under the two text boxes User name and Password. Fluidd and Mainsail are programs.
+# Machine translated.
+#, fuzzy
 msgctxt "backup.in.user.note"
 msgid "The printer's login in Fluidd or Mainsail. It isn't in a backup."
-msgstr ""
+msgstr "Fluidd pagh Mainsail: jan 'elmeH pong ngoq je. lIngpu'bogh teywI'Daq tu'lu'be'."
 
 #. The box "Restore this backup?": in red above the buttons. A ⚠️ comes before it.
 # Machine translated.

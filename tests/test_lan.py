@@ -527,6 +527,7 @@ async def test_unsendable_name():
     async def status(st, _t):
         got.append(st)
     s = shim.Shim.__new__(shim.Shim)
+    s._answering = None
     s._filename, s._state, s._ps, s._ept = "", "", {}, None
     s.files = shim.FileManager(s, os.path.join(WORK, "gc2"))
     s.client = types.SimpleNamespace(call=None)

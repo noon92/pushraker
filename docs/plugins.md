@@ -172,6 +172,8 @@ With this plugin, each ACE's slots appear in notifications, and a slot
 that runs out is named. When multiACE pauses a print (for example, an
 ACE disconnected), the notification says why and what to do.
 
+<a id="bmcu-klipper"></a>
+
 ### AFC
 
 AFC ([Automated Filament Control ↗](https://github.com/AFCProject/AFC-Klipper-Add-On))
