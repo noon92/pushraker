@@ -12201,6 +12201,9 @@ window.Restore = {
         if (hkSaved !== null) { el('hk-keep').value = String(hkSaved); if (hkMbSaved) el('hk-mb').value = String(hkMbSaved); hiOffNote(); hkBad(); el('hk-mb-wrap').style.display = hkSaved === 0 ? 'none' : ''; el('hk-warn').style.display = 'none'; }
         if (pfSaved !== null) el('pf-harness').value = pfSaved;
         dnLoad(null);
+        // (every printer's, not this page's: as it is stored now, not as it
+        // was when this printer's page was read)
+        if (savedState && dnSaved !== null) savedState.do_not_disturb = JSON.parse(dnSaved);
         render(savedState || state);
         // (a field outlined before is as it was saved)
         document.querySelectorAll(LIVE).forEach(i => { if (i.classList.contains('nt-live-bad')) liveCheck(i); });
