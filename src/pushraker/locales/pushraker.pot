@@ -15155,6 +15155,11 @@ msgctxt "srv.cmp.unsent"
 msgid "Couldn't send {title} to {destination}"
 msgstr ""
 
+#. In the notification "Pushraker errors": {title} is a notification's title, in quotes; {destination} has several recipients (email addresses, for example), and some of them got the notification. The reason follows after a colon.
+msgctxt "srv.cmp.unsent_some"
+msgid "{title} didn't reach everyone at {destination}"
+msgstr ""
+
 #. In the notification "Pushraker errors": {title} is a notification's title, in quotes; the reason follows after a colon. Pushraker is still trying to send it.
 msgctxt "srv.cmp.not_yet"
 msgid "{title} hasn't reached {destination} yet"
