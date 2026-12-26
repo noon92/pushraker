@@ -300,6 +300,11 @@ async def test_week_cost():
     finally:
         costlog.time = was
     log = costlog.CostLog(path + ".none")
+    late = costlog.CostLog(path + ".none")
+    late.add("a", 1., now=1e9)
+    late.add("b", 2., now=1e9 + 60, ago=3600.)
+    check("one that ended an hour ago, told only now: those since stay",
+          late.values(now=1e9 + 60)["week"] == 3., late.rows())
     check("an end told twice is one print", log.add("a", 1., now=1e9)
           and not log.add("a", 1., now=1e9 + 60) and len(log.rows()) == 1)
     with open(path, "w") as f:

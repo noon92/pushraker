@@ -832,6 +832,52 @@ async def test_gone_while_away():
             await w.close()
 
 
+async def test_week_cost_while_away():
+    print("a print that ended while Pushraker was away is among the week's")
+    from pushraker import component as comp
+    cls = comp.PushNotifications
+    was = cls._cost_wanted
+    cls._cost_wanted = lambda self: True
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        f = w.fake
+
+        def ended():
+            return [round((time.time() - r[0]) / 60) for r in
+                    w.c._costs.rows()]
+        try:
+            await w.start()
+            await f.begin("0001")
+            assert await told("started"), SENT
+
+            async def next_one():
+                f.ended("completed", ago=600)
+                f.jobs.insert(0, dict(job("0002", "in_progress"),
+                                      start_time=time.time() - 300))
+                f.ps = dict(f.ps, print_duration=5, total_duration=5)
+            await w.drop(next_one)
+            await wait_for(lambda: "complete" in rids(), 8)
+            check("the connection lost, another print by then: counted, at "
+                  "its own time", ended() == [10], (ended(), SENT))
+
+            async def gone():
+                f.ended("klippy_disconnect", ago=300)
+                f.ps = dict(f.ps, state="standby", filename="",
+                            print_duration=0, total_duration=0)
+            await w.restart(gone)
+            await wait_for(lambda: "error" in rids(), 8)
+            check("gone from the printer after a restart: counted too",
+                  ended() == [10, 5], (ended(), SENT))
+
+            async def nothing():
+                pass
+            await w.restart(nothing)
+            check("...once", ended() == [10, 5], ended())
+        finally:
+            cls._cost_wanted = was
+            await w.close()
+
+
 async def test_cold_bed():
     print("Print complete on a bed that is cool already")
     with tempfile.TemporaryDirectory() as data:
