@@ -137,6 +137,15 @@ def _full_status(p: Dict[str, Any]) -> bool:
                                   or len(p) >= FULL_FIELDS)
 
 
+def _is_status(p: Dict[str, Any]) -> bool:
+    """Whether this `print` message is the printer's status. The printer
+    also answers every command there, whoever sent it, with the command's
+    own fields (project_file's `cfg` is the slicer's, clean_print_error's
+    `print_error` the one to clear): those are never its status. Old
+    firmware's status has no `command`."""
+    return p.get("command") in (None, "push_status")
+
+
 def _bits(v: Any) -> Optional[int]:
     try:
         return int(v, 16) if isinstance(v, str) else int(v)
@@ -397,6 +406,10 @@ class BambuClient:
         # any job's yet (_track_slots)
         self._slots: Optional[List[Any]] = None
         self._slots_at = 0.
+        # What else that command said of its print, for the job it starts
+        # (_new_job)
+        self._start: Dict[str, Any] = {}
+        self._start_at = 0.
         self._paused_at: Optional[float] = None
         # Connected again: the first full status can be another job's.
         # How things were when last heard of (_lost)
@@ -1176,7 +1189,8 @@ class BambuClient:
         self._heard = time.monotonic()
         self._heard_at = time.time()
         info = body.get("info")
-        if isinstance(info, dict) and info.get("command") == "get_version":
+        if isinstance(info, dict) and info.get("command") == "get_version" \
+                and info.get("module"):
             self.version = {str(m.get("name")): m.get("sw_ver")
                             for m in info.get("module") or []
                             if isinstance(m, dict)}
@@ -1190,6 +1204,9 @@ class BambuClient:
             self._light_answer(led)
         p = body.get("print")
         if not isinstance(p, dict):
+            return
+        if not _is_status(p):
+            self._start_said(p)
             return
         self._light_report(p.get("lights_report"))
         was = {k: self.raw.get(k) for k in PROGRESS}
@@ -1205,6 +1222,10 @@ class BambuClient:
         if "print_error" in p and \
                 _num(p["print_error"]) != _num(self.raw.get("print_error")):
             self._error_at = now
+        # (a new value is newer than the starting command's)
+        for k in [k for k in self._start
+                  if k in p and p[k] != self.raw.get(k)]:
+            del self._start[k]
         _merge(self.raw, p)
         if isinstance(p.get("hms"), list):
             self._hms_at = {k: self._hms_at.get(k, now)
@@ -1221,6 +1242,23 @@ class BambuClient:
             if self._subscribed:
                 self._push_changes()
             self._end_marker()
+
+    def _start_said(self, p: Dict[str, Any]) -> None:
+        """The printer's answer to the command that starts a print: what it
+        says of that print, by name, for the job it starts. Nothing of a
+        refused one."""
+        if p.get("command") != "project_file" or \
+                str(p.get("result") or "success").lower() != "success":
+            return
+        now = time.monotonic()
+        slots = ams_spools.job_slots(p)
+        if slots is not None:
+            self._slots, self._slots_at = slots, now
+        self._start = {k: p[k] for k in (
+            "project_id", "task_id", "subtask_id", "subtask_name") if k in p}
+        self._start["plate_idx"] = int(_num(p.get("plate_idx"))) or \
+            bp.plate_in(str(p.get("param") or ""))
+        self._start_at = now
 
     def _track_slots(self, p: Dict[str, Any]) -> None:
         """Which AMS slots the job prints from. The command that started
@@ -1314,6 +1352,13 @@ class BambuClient:
                  was: Dict[str, Any]) -> Job:
         r = self.raw
         state = str(r.get("gcode_state") or "")
+        # What the command that started it said, where the status doesn't
+        # (an A1 sends its ids only with its next full status)
+        start, self._start = self._start, {}
+        if time.monotonic() - self._start_at > SLOTS_FOR:
+            start = {}
+        plate = start.pop("plate_idx", 0)
+        r.update((k, v) for k, v in start.items() if k not in p)
         # (the one before is over, and how it ended nobody saw: said to be
         # nothing, rather than an error)
         if self.jobs and self.jobs[-1].status == "in_progress":
@@ -1337,7 +1382,7 @@ class BambuClient:
         # first (from Bambu's cloud; gcode_file_prepare_percent). A
         # percentage from before this job says nothing
         pct = p.get("gcode_file_prepare_percent")
-        job.plate = int(_num(p.get("plate_idx")))
+        job.plate = int(_num(p.get("plate_idx"))) or plate
         if state not in BEFORE:
             job.release()
         elif _num(pct) >= 99 or (
