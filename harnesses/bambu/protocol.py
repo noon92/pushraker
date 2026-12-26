@@ -88,6 +88,58 @@ CANCEL_ERRORS = {0x0300400C, 0x0500400E}
 # HMS severity (the top 16 bits of an HMS code)
 SEVERITY = {1: "fatal", 2: "serious", 3: "common", 4: "info"}
 
+# The calibrations among the stages a print's preparation goes through
+# (print.stg, which the printer sends as the print begins: an A1 mini,
+# recorded: [2, 4, 3, 14, 54, 1, 8], and it went through each of them). Not
+# homing, heating, cleaning the nozzle or looking the first layer over.
+PREPRINT_STAGES = {1: "bed", 40: "bed", 47: "bed", 48: "bed",
+                   3: "vibration", 8: "flow", 19: "flow", 25: "motor",
+                   39: "nozzle_offset"}
+# ...and what the command that starts a print says of them (project_file):
+# (on or off, how: 0 off, 1 on, 2 the printer decides as it prepares; Bambu
+# Studio's PrintOption::getValueInt)
+PREPRINT_OPTIONS = {"bed": ("bed_leveling", "auto_bed_leveling"),
+                    "flow": ("flow_cali", "extrude_cali_flag"),
+                    "nozzle_offset": (None, "nozzle_offset_cali")}
+
+
+def print_options(p: Dict[str, Any]) -> Optional[Dict[str, Optional[bool]]]:
+    """Which calibrations the command that starts a print asks for: True,
+    False, or None where the printer decides or it doesn't say. None: not
+    that command."""
+    if p.get("command") != "project_file" or \
+            str(p.get("result") or "success").lower() != "success":
+        return None
+    out: Dict[str, Optional[bool]] = {}
+    for name, (switch, how) in PREPRINT_OPTIONS.items():
+        on = p.get(switch) if switch else None
+        mode = p.get(how)
+        if on is False or mode == 0 and on is not True:
+            out[name] = False
+        elif mode in (None, 1):
+            out[name] = True if on is True or mode == 1 else None
+        else:
+            out[name] = None
+    return out
+
+
+def preprint(stages: Optional[Sequence[Any]],
+             options: Optional[Dict[str, Optional[bool]]]) -> List[str]:
+    """The calibrations a print certainly begins with: the stages the
+    printer announced, but for one that it decides about itself ("auto"),
+    which it may skip. Before it announced them: the bed levelling, when
+    the print was started with it."""
+    if stages is None:
+        return ["bed"] if (options or {}).get("bed") else []
+    out: List[str] = []
+    for n in stages:
+        name = PREPRINT_STAGES.get(n) if isinstance(n, int) else None
+        if name and name not in out and \
+                (options is None or options.get(name, True)):
+            out.append(name)
+    return out
+
+
 # A calibration from the printer's menu, named by the stages it runs
 # (machine_state_manager.main_state, see BambuPrinter.calibrations)
 CAL_STAGES = {1: 1, 9: 1, 3: 2, 25: 3}

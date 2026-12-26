@@ -200,6 +200,20 @@ msgctxt "bambu.cal.motor"
 msgid "Motor noise calibration"
 msgstr "QuQ wab lughmoHghach"
 
+#. A calibration that the printer runs before a print, in a list such as "Bed levelling, Flow dynamics calibration".
+# Machine translated.
+#, fuzzy
+msgctxt "bambu.cal.flow"
+msgid "Flow dynamics calibration"
+msgstr "vIHtaHghach lughmoHghach"
+
+#. A calibration that the printer runs before a print, in a list such as "Bed levelling, Flow dynamics calibration".
+# Machine translated.
+#, fuzzy
+msgctxt "bambu.cal.nozzle_offset"
+msgid "Nozzle offset calibration"
+msgstr "'aH Daq lughmoHghach"
+
 #. Why there is no camera picture, in a notification's text and on the camera's page.
 # Machine translated.
 #, fuzzy
