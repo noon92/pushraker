@@ -90,6 +90,23 @@ def link(name: str, url: str) -> str:
     return f"[{escape(name)}]({url.replace(')', '%29').replace(' ', '%20')})"
 
 
+def with_links(text: str, links: str) -> str:
+    """The text (escaped already) and its links under it, within an
+    embed's limit: escaping makes a text longer (a \\ before each _ of a
+    file name), and what was over was cut off the end, the links first.
+    The text is shortened instead, at a line's end where one is near."""
+    tail = "\n\n" + links if links else ""
+    if len(text) + len(tail) <= TEXT_MAX:
+        return text + tail
+    cut = text[:max(0, TEXT_MAX - len(tail) - 1)]
+    line = cut.rfind("\n")
+    if line > len(cut) - 300:
+        cut = cut[:line]
+    elif (len(cut) - len(cut.rstrip("\\"))) % 2:
+        cut = cut[:-1]          # (not half of an escaped character)
+    return cut.rstrip() + "…" + tail
+
+
 def _why(e: Exception) -> str:
     """A failed request, without its URL: requests puts the URL (which
     holds the webhook token) in the exception's text, so only the kind of
