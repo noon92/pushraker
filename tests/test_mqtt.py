@@ -285,6 +285,41 @@ async def test_from_a_print():
                   got["eta"] is None or got["eta"].endswith("+09:00")), got)
         check("...and its text", got["title"] == "⏸️ U1 print paused"
               and got["message"].startswith("sub/Big part"), got)
+        # The print-end macros tell it while Klipper still says "printing"
+        c._status["print_stats"].update(state="printing")
+        for rid, event, state in (("complete", {"object": "Lid"}, "printing"),
+                                  ("complete", {}, "complete"),
+                                  ("cancelled", {}, "cancelled")):
+            c.rows[rid] = c.rows["paused"]
+            n = len(b.messages)
+            await c._send(rid, "x", "Big part", event=event)
+            await tp.came(lambda: len(b.messages) > n, 5.)
+            got = json.loads(b.of("u1")[-1])
+            check(f"{rid} {event or ''}: {state}, and only a print that runs "
+                  "has a layer and an ETA", got["event"] == rid
+                  and got["state"] == state and got["file"]
+                  and (got["layer"] is None) == (got["progress"] is None)
+                  == (state != "printing")
+                  and (state == "printing" or got["eta"] is None), got)
+        # (Klipper shows the end before it is sent: its file all the same)
+        c._status["print_stats"].update(state="complete")
+        n = len(b.messages)
+        await c._send("complete", "x", "Big part")
+        await tp.came(lambda: len(b.messages) > n, 5.)
+        got = json.loads(b.of("u1")[-1])
+        check("...sent a moment later: with the file too", got["file"]
+              == "sub/Big part" and got["state"] == "complete", got)
+        c._status["print_stats"].update(state="printing")
+        for rid, name in (("progress_25", "progress"),
+                          ("macro_high", "macro"),
+                          ("custom_progress_25", "custom_progress_25")):
+            c.rows[rid] = c.rows["paused"]
+            n = len(b.messages)
+            await c._send(rid, "x", "Big part")
+            await tp.came(lambda: len(b.messages) > n, 5.)
+            got = json.loads(b.of("u1")[-1])["event"]
+            check(f"{rid}: the event is {name}, as the docs have it",
+                  got == name, got)
         check("the broker saw nothing wrong", not b.wrong, b.wrong)
     finally:
         await c.close()

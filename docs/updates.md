@@ -47,6 +47,11 @@ restart Pushraker (as a service: `sudo systemctl restart pushraker`).
   shows which those are.
 - If you have a beta version, Pushraker also tells you about newer betas.
   If you have a finished version, it tells you only about finished ones.
+  Versions 0.5.0b1 and 0.5.0b2 don't find newer betas. Update them by hand
+  once: with pip, run the command that installed Pushraker again with
+  `--upgrade --pre` after `pip install`; with the one-command installer, add
+  `--version` and the number of the new version after the command. Then
+  restart Pushraker.
 - When a newer version is found, a banner appears at the top of the
   settings page and the
   [Pushraker updates](notifications.md#pushraker) notification is sent.

@@ -214,9 +214,10 @@ def test_types_and_banner(url, p):
         check("two groups, each by name, Other last", groups == [
             ["Popular", ["Discord (direct message)",
                          "Discord (server channel)", "Email",
-                         "Home Assistant", "ntfy", "Telegram", "Webhook"]],
-            ["More", ["Bark", "Gotify", "Matrix", "Pushover",
-                      "Signal", "Slack", "Other (Apprise address)"]]], groups)
+                         "Home Assistant", "ntfy", "Telegram"]],
+            ["More", ["Bark", "Gotify", "Matrix", "MQTT", "Pushover",
+                      "Signal", "Slack", "Webhook",
+                      "Other (Apprise address)"]]], groups)
         gap = """() => { const w = document.querySelector(
             '#nt-provider-hint .nt-public');
             return w && w.checkVisibility() ? [w.textContent,

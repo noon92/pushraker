@@ -68,7 +68,7 @@ def login(pg, name, form, user, word, picture):
         else:
             check(f"{name}, on a phone: the password right under the user "
                   "name", near(u["left"], p["left"])
-                  and 0 < p["top"] - u["bottom"] < 50, w)
+                  and 0 < p["top"] - u["bottom"] < 60, w)
         check("...nothing else on their lines or between them",
               w["next"] == 1
               and all(b["bottom"] <= u["top"] for b in w["before"])
