@@ -547,13 +547,13 @@ def _pip_run(version: str, extra: str, held: Any = None) -> None:
     """held: the copy's lock (putback.hold), which pip has too, with its
     process number in it: a start after Moonraker was killed ends a pip
     that is still at work."""
-    how = lowprio.started()
+    how: Dict[str, Any] = dict(**lowprio.started())
     if held is not None:
         def first() -> None:
             lowprio.preexec()
             os.write(held.fileno(), b"%d\n" % os.getpid())
-        how = {"preexec_fn": first, "start_new_session": True,
-               "pass_fds": (held.fileno(),)}
+        how.update(preexec_fn=first, start_new_session=True,
+                   pass_fds=(held.fileno(),))
     r = subprocess.run(
         [sys.executable, "-m", "pip", "install", "--upgrade",
          "--disable-pip-version-check", f"pushraker{extra}=={version}"],
