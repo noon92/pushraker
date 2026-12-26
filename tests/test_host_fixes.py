@@ -67,6 +67,28 @@ async def test_lost_for_good():
         check("back before the limit is over: nothing", not texts, texts)
 
 
+def test_comments_over_lines():
+    print("A template's comment over several lines, with tags in it")
+    for text, want in (
+            ("{# off for now:\n{% if job.x %}\n#}\nHello", "Hello"),
+            ("Hi\n{#\n{% if job.x %}\nLayer 3\n{% endif %}\n#}\nBye",
+             "Hi\n\nBye"),
+            ("{#\n{% raw %}\n#}\n{% if 1 %}\nHello\n{% endif %}\nBye",
+             "Hello\nBye"),
+            # (not a comment: in a text, or kept as written)
+            ("{{ '{#' }}\n{% if 1 %}\nHello\n{% endif %}\nBye",
+             "{#\nHello\nBye"),
+            ("{% set x =\n '{#' %}\n{% if 1 %}\nHello\n{% endif %}\nBye",
+             "\nHello\nBye"),
+            ("a\n{% raw %}\n{#\n{% endraw %}\n{% if 1 %}\nb\n{% endif %}\nc",
+             "a\n{#\nb\nc")):
+        try:
+            got = pn.jj.render(text, {})
+        except Exception as e:
+            got = repr(e)
+        check(f"{text!r}", got.strip() == want.strip(), got)
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):
