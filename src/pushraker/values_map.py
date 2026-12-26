@@ -22,6 +22,8 @@ VALUES: Dict[str, Tuple[str, ...]] = {
     'event.cooled_in': ('creality', 'generic', 'snapmaker_u1'),
     'event.cost': ('creality', 'generic', 'snapmaker_u1'),
     'event.cost_currency': ('creality', 'generic', 'snapmaker_u1'),
+    'event.cost_electricity': ('creality', 'generic', 'snapmaker_u1'),
+    'event.cost_electricity_text': ('creality', 'generic', 'snapmaker_u1'),
     'event.cost_filament': ('creality', 'generic', 'snapmaker_u1'),
     'event.cost_shown': ('creality', 'generic', 'snapmaker_u1'),
     'event.cost_text': ('creality', 'generic', 'snapmaker_u1'),
