@@ -1541,7 +1541,7 @@ class BambuClient:
             # (idle after a time nobody saw it, switched off maybe)
             "" if state == "IDLE" and unseen else
             "cancelled" if state == "IDLE" or not err or
-            err in bp.CANCEL_ERRORS else "error")
+            err in bp.NO_FAULT else "error")
         if unseen:
             self._end_unseen(job, now, status)
         else:
@@ -1585,7 +1585,8 @@ class BambuClient:
                 if key in self._hms_seen or cb is None:
                     continue
                 sev = (code >> 16) & 0xFFFF
-                text = bp.hms_text(attr, code) or _no_description()
+                text = bp.hms_text(attr, code, self.family) or \
+                    _no_description()
                 self._call(cb, {
                     "id": attr, "index": 0, "code": code,
                     "level": 2 if sev in (1, 2) else 1,
@@ -1595,16 +1596,16 @@ class BambuClient:
         if "print_error" in p:
             err = int(_num(p.get("print_error")))
             if err and err != self._error_seen and cb is not None and \
-                    err not in bp.CANCEL_ERRORS:
+                    err not in bp.NO_FAULT:
                 paused = self.raw.get("gcode_state") in ("PAUSE", "FAILED")
                 self._call(cb, self._error_fault(err, 2 if paused else 1))
             self._error_seen = err
 
-    @staticmethod
-    def _error_fault(err: int, level: int) -> Dict[str, Any]:
+    def _error_fault(self, err: int, level: int) -> Dict[str, Any]:
         return {"id": err >> 16, "index": 1, "code": err & 0xFFFF,
                 "level": level, "display": bp.error_code(err),
-                "message": bp.error_text(err) or _no_description()}
+                "message": bp.error_text(err, self.family) or
+                _no_description()}
 
     def _call(self, fn: Handler, *args: Any) -> None:
         """In order, one at a time (as MoonrakerClient): a new print waits
@@ -1646,7 +1647,7 @@ class BambuClient:
             if job is not None and job.status in ("cancelled", "error"):
                 state, err = job.status, job.error
             else:
-                state = "cancelled" if not err or err in bp.CANCEL_ERRORS \
+                state = "cancelled" if not err or err in bp.NO_FAULT \
                     else "error"
         if job is None and state in ("complete", "cancelled", "error"):
             state = "standby"       # nothing this connection saw ended
@@ -1663,8 +1664,8 @@ class BambuClient:
         layer = 0 if "layer_num" in old else int(_num(r.get("layer_num")))
         total = 0 if gs in BEFORE else int(_num(r.get("total_layer_num")))
         msg, fault = "", None
-        if err and err not in bp.CANCEL_ERRORS and state in ("paused", "error"):
-            msg = bp.error_text(err) or bp.error_code(err)
+        if err and err not in bp.NO_FAULT and state in ("paused", "error"):
+            msg = bp.error_text(err, self.family) or bp.error_code(err)
             # The fault behind the pause or the end, as the component
             # knows it: told with it, not a second time by itself. Not one
             # that was there long before the pause. A print that fails

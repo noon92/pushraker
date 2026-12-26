@@ -81,10 +81,15 @@ STAGES: Dict[int, str] = {
 # doesn't use)
 END_STAGE = 199
 END_GCODE = "M1002 gcode_claim_action : 199 ; pushraker: print done"
+GCODE_STAGE = 30        # a pause the file asked for
 PAUSE_STAGES = {6, 17, 20, 21, 23, 26, 27, 28, 30, 32, 33, 34, 35}
 RUNOUT_STAGES = {6}
 # print_error codes that only say the job was cancelled
 CANCEL_ERRORS = {0x0300400C, 0x0500400E}
+# ...or that it was paused: by somebody, or by a pause in the file. Which of
+# the two a code says can differ between models (printer.pause_errors)
+PAUSE_ERRORS = {0x03008001, 0x03008013}
+NO_FAULT = CANCEL_ERRORS | PAUSE_ERRORS
 # HMS severity (the top 16 bits of an HMS code)
 SEVERITY = {1: "fatal", 2: "serious", 3: "common", 4: "info"}
 
@@ -266,10 +271,19 @@ def _texts() -> Dict[str, Dict[str, Any]]:
     return _TEXTS
 
 
-def _text(kind: str, code: str) -> str:
+def _text(kind: str, code: str, family: str = "") -> str:
+    """family: the printer's model (MODELS)."""
     v = (_texts().get(kind) or {}).get(code.upper())
     if isinstance(v, dict):
-        # {text: [models it applies to]}: the first is fine for us
+        # {text: [the models it is for]}, none: for all the others. This
+        # model's own, else the general one, else another model's
+        model = family.replace("_", "").upper()
+        for t, models in v.items():
+            if model and model in models:
+                return str(t).strip()
+        for t, models in v.items():
+            if not models:
+                return str(t).strip()
         for t in v:
             return str(t).strip()
     if isinstance(v, str):
@@ -283,9 +297,9 @@ def hms_code(attr: int, code: int) -> str:
     return "HMS_" + "_".join(full[i:i + 4] for i in range(0, 16, 4))
 
 
-def hms_text(attr: int, code: int) -> str:
+def hms_text(attr: int, code: int, family: str = "") -> str:
     return _text("device_hms", "%08X%08X" % (attr & 0xFFFFFFFF,
-                                             code & 0xFFFFFFFF))
+                                             code & 0xFFFFFFFF), family)
 
 
 def error_code(err: int) -> str:
@@ -294,8 +308,8 @@ def error_code(err: int) -> str:
     return h[:4] + "_" + h[4:]
 
 
-def error_text(err: int) -> str:
-    return _text("device_error", "%08X" % (err & 0xFFFFFFFF))
+def error_text(err: int, family: str = "") -> str:
+    return _text("device_error", "%08X" % (err & 0xFFFFFFFF), family)
 
 
 def wiki_url(code: str) -> str:
