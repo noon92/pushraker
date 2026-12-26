@@ -1014,11 +1014,10 @@ def run_installer_tests():
     with contextlib.redirect_stdout(_io.StringIO()):
         cli.main(["uninstall"] + args)
     from pushraker import macros as _mac
-    check("uninstall: the macros become do-nothing stand-ins, included by "
-          "the pattern (a missing file never stops Klipper)",
+    check("uninstall: the macros become do-nothing stand-ins, included as "
+          "they were (the plain name: a Creality can't have the pattern)",
           _mac.is_stub(open(mfile).read())
-          and "[include pushraker.cf?]" in open(pcfg).read()
-          and "[include pushraker.cfg]" not in open(pcfg).read(),
+          and open(pcfg).read() == "[printer]\n[include pushraker.cfg]\n",
           open(pcfg).read())
     check("uninstall: the Mainsail sidebar link goes, other links stay",
           _json.load(open(navi)) == [other], open(navi).read())
