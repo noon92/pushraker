@@ -13,6 +13,18 @@ that imitates a printer. Nobody has tried it on a real printer yet. If
 you have one of these printers, you can help: see
 [Send us a diagnostics file](#send-us-a-diagnostics-file).
 
+- [Which printers work](#which-printers-work)
+- [LAN mode](#lan-mode): read this first
+- [Install](#install)
+- [What should work](#what-should-work) and
+  [what doesn't](#what-doesnt-work)
+- [Good to know](#good-to-know)
+- [Printers with Rinkhals](#printers-with-rinkhals), a community add-on to
+  the firmware
+- [Send us a diagnostics file](#send-us-a-diagnostics-file)
+
+## Which printers work
+
 | Printer | Works with Pushraker |
 |---|---|
 | Kobra 3, Kobra 3 V2, Kobra 3 Max | Experimental, in LAN mode |
@@ -49,20 +61,15 @@ printer's screen. The names can differ a little between models.
 
 ## Install
 
-Nothing is installed on the printer. Pushraker runs standalone, on
-another computer on the same network as the printer. First
-[install Pushraker standalone](../install-standalone.md), with Docker
-or pip.
+Pushraker runs on another computer on the same network as the printer, and
+nothing is installed on the printer.
 
-1. Turn on [LAN mode](#lan-mode) on the printer.
-2. On Pushraker's **Printers** tab, under **Add a printer**, press
-   **Scan** and choose the printer under **Found printers…**. If the
-   printer isn't found, choose **Manually enter IP address**, type the
-   printer's IP address and press **Test**.
-3. Press **Add printer**, then **Save & Apply**.
+1. [Install Pushraker on another computer](../install-standalone.md).
+2. Turn on [LAN mode](#lan-mode) on the printer.
+3. [Add the printer to Pushraker](../manage-printers.md#adding-a-printer). You
+   don't need a password or a code.
 
-You don't need a password or a code. Next,
-[set up Pushraker](../guide.md).
+Next, [get your first notification](../guide.md#setup).
 
 ## What should work
 
@@ -129,7 +136,7 @@ You don't need a password or a code. Next,
   and Kobra 3 Max don't show the setting, because it isn't known which
   light they have. It has no effect as long as Pushraker can't take camera
   pictures, as on the Kobra 3 and Kobra S1. See
-  [Turn on light for pictures](../guide.md#turn-on-light-for-pictures).
+  [Turn on light for pictures](../printer-settings.md#turn-on-light-for-pictures).
 
 ## Printers with Rinkhals
 

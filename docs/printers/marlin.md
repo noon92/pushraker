@@ -5,7 +5,7 @@
 Marlin is the firmware (the program inside the printer) of many 3D printers,
 for example most of Creality's Ender 3 models. These printers have no network
 connection of their own, so Pushraker reaches them through
-[OctoPrint](https://octoprint.org/), a free program that runs the printer
+[OctoPrint ↗](https://octoprint.org/), a free program that runs the printer
 over its USB cable. OctoPrint can run on the same computer as Pushraker. A
 printer that only has a Wi-Fi module (ESP3D, ESP-Link) isn't supported.
 
@@ -15,19 +15,23 @@ simulated motors and heaters, but not on a printer yet. If you have one, please
 
 ## Install
 
-1. [Install OctoPrint](https://octoprint.org/download/) and connect your
-   printer to it, as OctoPrint's own pages explain. Then
-   [install Pushraker standalone](../install-standalone.md).
-2. In Pushraker, open **Pushraker › Printers**. Press **Scan** and choose
-   **OctoPrint** under **Found printers…**, or enter OctoPrint's address with
-   its port, for example `http://192.168.1.50:5000`, and press **Test**.
+Pushraker and OctoPrint run on a computer, or on two computers on the same
+network. Nothing is installed on the printer.
+
+1. [Install OctoPrint ↗](https://octoprint.org/download/) and connect your
+   printer to it, as OctoPrint's own pages explain.
+2. [Install Pushraker on another computer](../install-standalone.md). It
+   can be the computer that OctoPrint runs on.
 3. In OctoPrint, open **Settings › Application Keys**, enter `pushraker`, and
-   press **Generate**. Copy the key into **OctoPrint API key** in Pushraker.
-4. Press **Add printer**, then **Save & Apply**.
+   press **Generate**. Copy the key.
+4. [Add the printer to Pushraker](../manage-printers.md#adding-a-printer). Choose
+   **OctoPrint** under **Found printers…**, or enter OctoPrint's address with
+   its port, for example `http://192.168.1.50:5000`. Paste the key into
+   **OctoPrint API key**.
 
 Pushraker only reads: it never sends the printer a command through OctoPrint.
 
-Next, [set up Pushraker](../guide.md).
+Next, [get your first notification](../guide.md#setup).
 
 ## What works
 

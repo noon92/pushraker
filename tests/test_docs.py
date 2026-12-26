@@ -91,7 +91,7 @@ def run_pages_tests():
 
 def run_facts_tests():
     print("Docs: what they say is what the program has")
-    other = read("docs", "printers", "other-klipper.md")
+    other = read("docs", "install-klipper.md")
     block = re.search(r"```nginx\n(.*?)```", other, re.S)
     check("nginx's lines by hand are the ones install writes",
           block is not None and block.group(1) == webpage.page_location(),
@@ -350,28 +350,45 @@ def run_printer_lists_tests(found):
     missing = [i for i, n in NAMED.items() if not re.search(n, table)]
     check("installation.md: a row for every harness's printer", not missing,
           missing)
-    # Features by printer: the rows that differ by printer
+    # Compare printers: rows that a harness's own settings decide
     columns = {
         "Snapmaker U1": ["snapmaker_u1"], "Creality Hi": ["creality"],
-        "Qidi Q2": ["qidi"], "Flashforge (Zmod, Kiln OS)": ["flashforge"],
+        "Qidi Q2": ["qidi"], "Flashforge": ["flashforge"],
         "FLSUN T1": ["flsun_t1"], "Elegoo Neptune 4": ["elegoo_neptune4"],
-        "Other Klipper": [], "Marlin": ["marlin_generic"],
+        "Other Klipper printers": [], "Marlin": ["marlin_generic"],
         "Elegoo Centauri": ["elegoo_centauri", "elegoo_centauri2"],
+        "Anycubic Kobra": [i for i in found if i.startswith("anycubic_")],
         "Prusa": [i for i in found if i.startswith("prusa_")],
         "Bambu Lab": [i for i in found if i.startswith("bambu_")]}
-    lines = read("docs", "printers.md").split("\n")
-
-    def cells(start):
-        line = next((x for x in lines if x.startswith(start)), "")
-        return [c.strip() for c in line.split("|")[2:-1]]
-
-    head = cells("| | ")
-    for row, has in (("Turn on light for pictures", has_light),
-                     ("AMS humidity high", lambda p: bool(p.humidity_object))):
-        got = cells(f"| {row} |")
-        wrong = [c for c, cell in zip(head, got) if cell.startswith("✅")
-                 != any(has(found[i]) for i in columns.get(c, []))]
-        check(f"Features by printer: {row}",
+    check("Compare printers: every harness is in a column",
+          sorted(sum(columns.values(), [])) == sorted(found),
+          sorted(set(found) - set(sum(columns.values(), []))))
+    # {row: (its table's columns, its cells)}
+    rows, head = {}, []
+    for line in read("docs", "printers.md").split("\n"):
+        if not line.startswith("| "):
+            continue
+        first, *got = [c.strip() for c in line.split("|")[1:-1]]
+        if not first:
+            head = [re.sub(r"\[([^]]+)\]\([^)]*\)", r"\1", c) for c in got]
+        else:
+            rows[first] = (head, got)
+    for row, has in (
+            ("Turn on light for pictures", has_light),
+            ("AMS or ACE humidity high", lambda p: bool(p.humidity_object)),
+            ("On the printer itself", lambda p: p.klipper),
+            ("**MFG error page** button", lambda p: bool(
+                p.error_index_url or hasattr(p, "error_index"))),
+            ("**Maintenance guide** button", lambda p: bool(
+                p.maintenance_url or p.maintenance_urls)),
+            ("Mute error codes", lambda p: bool(p.fault_code_example))):
+        head, got = rows.get(row, ([], []))
+        # (other Klipper printers have no harness: Klipper's own is ✅)
+        wrong = [c for c, cell in zip(head, got) if cell.startswith(
+            ("✅", "🔌")) != (any(has(found[i]) for i in columns.get(c, []))
+                            or (c, row) == ("Other Klipper printers",
+                                            "On the printer itself"))]
+        check(f"Compare printers: {row}",
               len(got) == len(head) and set(head) == set(columns)
               and not wrong, wrong or got)
     # Mute this print through the printer's Moonraker: standalone is never
