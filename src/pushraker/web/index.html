@@ -4236,8 +4236,8 @@ window.Restore = {
         else if (replace) el('mx-status').textContent = m.compare === 'newer' ? T('gen.js1.macros.has_newer', vers)
             : m.compare !== 'older' ? T('gen.js1.macros.has_other', vers)
             : m.printer_version ? T('gen.js1.macros.has_older', vers) : T('gen.js1.macros.has_unnumbered', vers);
-        // The file is new, Klipper still runs the ones from before it
-        else if (on && m.running != null && m.running < m.version && !el('mx-status').textContent) el('mx-status').textContent = T('gen.js1.macros.waits');
+        // The file is new, Klipper has none, or still the ones from before it
+        else if (on && (m.loaded === false || m.running != null && m.running < m.version) && !el('mx-status').textContent) el('mx-status').textContent = T('gen.js1.macros.waits');
         b.textContent = replace ? T('gen.js1.macros.replace') : on ? T('gen.js1.macros.remove') : T('gen.js1.macros.add');
         b.onclick = async () => {
             const remove = on && !replace;

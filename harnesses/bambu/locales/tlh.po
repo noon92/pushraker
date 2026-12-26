@@ -249,13 +249,6 @@ msgctxt "bambu.camera.no_answer"
 msgid "the camera didn't answer ({why})"
 msgstr "jangbe' mIllogh qonwI' ({why})"
 
-#. In place of "AMS slot 2" when the number isn't known: switched from a slot to another.
-# Machine translated.
-#, fuzzy
-msgctxt "bambu.slot.unknown"
-msgid "a slot"
-msgstr "lanmeH Daq"
-
 #. Switched to backup spool: what took over, when the printer doesn't say which slot.
 # Machine translated.
 #, fuzzy

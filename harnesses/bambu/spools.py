@@ -94,6 +94,87 @@ def status_slots(p: Dict[str, Any]) -> Optional[List[
     return out
 
 
+# The spool holders, where an AMS unit's number would be: 255 the right
+# nozzle's, 254 the left's (ha-bambulab), or the only one's (tray_now)
+HOLDERS = (254, 255)
+
+
+def _extruder(b: Dict[str, Any], nozzle: Optional[int]) -> Dict[str, Any]:
+    """device.extruder.info's entry for this nozzle (None: of a printer
+    with one)."""
+    device = b.get("device")
+    ex = device.get("extruder") if isinstance(device, dict) else None
+    info = ex.get("info") if isinstance(ex, dict) else None
+    info = [e for e in info if isinstance(e, dict)] \
+        if isinstance(info, list) else []
+    if nozzle is None:
+        return info[0] if len(info) == 1 else {}
+    return next((e for e in info if _int(e.get("id")) == nozzle), {})
+
+
+def names_slot(p: Dict[str, Any]) -> bool:
+    """Whether this message says which slot each nozzle prints from."""
+    device = p.get("device")
+    ex = device.get("extruder") if isinstance(device, dict) else None
+    info = ex.get("info") if isinstance(ex, dict) else None
+    return isinstance(info, list) and any(
+        isinstance(e, dict) and "snow" in e for e in info)
+
+
+def slot_now(b: Dict[str, Any], nozzle: Optional[int] = None,
+             old: bool = False) -> Optional[Tuple[int, int]]:
+    """(AMS unit, slot) in use; unit 254 or 255: a spool holder. None:
+    none, or not known. nozzle: the one in use, on a printer with two.
+
+    Newer models name it for each nozzle (device.extruder.info's `snow`:
+    unit * 256 + slot), and their tray_now is only the slot, whatever the
+    unit (Bambu Studio; Bambuddy on an H2D and a P2S). On the others it is
+    unit * 4 + slot. old: tray_now came after the last `snow`, which then
+    counts only while the two agree (Bambuddy)."""
+    ams = b.get("ams") or {}
+    now = _int(ams.get("tray_now"))
+    snow = _int(_extruder(b, nozzle).get("snow"))
+    if snow is None and names_slot(b):
+        return None     # (of two nozzles, which is in use isn't said yet)
+    if snow is not None:
+        unit, slot = snow >> 8, snow & 0xFF
+        there = snow >= 0 and slot != 0xFF
+        if not old or now is None:
+            return (unit, slot) if there else None
+        if now not in HOLDERS:
+            if there and unit not in HOLDERS and now in (
+                    slot, unit if 128 <= unit <= 135 else unit * 4 + slot):
+                return unit, slot
+            units = [_int(u.get("id")) for u in ams.get("ams") or []]
+            if len(units) != 1 or units[0] is None or \
+                    not 0 <= now < 4 or units[0] >= 128:
+                return None
+            return units[0], now
+    if now is None or now < 0 or now == 255:
+        return None
+    if now == 254 or 128 <= now <= 135:
+        return now, 0
+    return now // 4, now % 4
+
+
+def in_use(b: Dict[str, Any]) -> Optional[Tuple[int, int]]:
+    """slot_now, as the client has worked it out."""
+    if "slot_now" not in b:
+        return slot_now(b)
+    said = b["slot_now"]
+    return (said[0], said[1]) if said else None
+
+
+def holder(b: Dict[str, Any], nozzle: Optional[int]) -> Dict[str, Any]:
+    """The spool holder of the nozzle in use, on a model with `vir_slot`
+    for `vt_tray`."""
+    there = [t for t in b.get("vir_slot") or [] if isinstance(t, dict)
+             and _int(t.get("id")) in HOLDERS]
+    if nozzle is None:
+        return there[0] if len(there) == 1 else {}
+    return next((t for t in there if _int(t.get("id")) == 255 - nozzle), {})
+
+
 def measuring(b: Dict[str, Any]) -> bool:
     """Whether "Update remaining capacity" is on."""
     said = (b.get("ams") or {}).get("calibrate_remain_flag")
@@ -184,7 +265,7 @@ def rows(b: Dict[str, Any], nozzles: int, printing: bool
     print's."""
     ams = b.get("ams") or {}
     slots = [tuple(x) if x else None for x in b.get("job_slots") or []]
-    now, on = _int(ams.get("tray_now")), measuring(b)
+    now, on = in_use(b), measuring(b)
     refill = refilling(b)
     out: List[Dict[str, Any]] = []
     same: Dict[int, Tuple[Any, ...]] = {}
@@ -216,7 +297,7 @@ def rows(b: Dict[str, Any], nozzles: int, printing: bool
                 "tools": [i for i, s in enumerate(slots)
                           if s == (uid, tid)],
                 "active": printing and now == (
-                    uid if 128 <= uid <= 135 else key),
+                    uid, 0 if 128 <= uid <= 135 else tid),
                 "left": left, "full": full,
                 "exact": info >> 30 & 3 == 1, "tolerance": TOLERANCE,
                 "vendor": "Bambu Lab" if tagged(t) else "",

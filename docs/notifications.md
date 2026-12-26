@@ -237,7 +237,7 @@ them need extra hardware or software; the table says which.
 | 🧵 Spool running low | With Spoolman or a Bambu Lab AMS: when a spool is down to a percentage or weight you set | Spool |
 | 🔄 Switched to backup spool | When the printer continues from another spool during a print | Spools |
 | 🧵 Spool in MMU ran out | With multiACE: when the slot feeding a toolhead runs out | Spools |
-| 💧 AMS humidity high | With a Bambu Lab AMS that measures humidity: when it reaches the limit you set. Off until you turn it on | None |
+| 💧 AMS humidity high, or ACE humidity high | With a Bambu Lab AMS or an Anycubic ACE that measures humidity: when it reaches the limit you set. Off until you turn it on | None |
 
 The spool pictures are drawn by Pushraker: each spool in the filament's
 colour, filled to show how much is left, and marked in red, orange or
@@ -369,6 +369,9 @@ the spool's own weight.
 This notification says when the air in a Bambu Lab AMS is damp, for
 example "AMS 1 humidity 45 %", so that you can replace the desiccant (the
 bags that keep the air dry) or dry it. It is off until you turn it on.
+On an Anycubic Kobra printer, this notification is named **ACE humidity
+high**, after the ACE, Anycubic's multi-spool unit. It works the same way
+for an ACE that reports its humidity.
 
 - The limit is 40 % unless you change it.
 - An older AMS, or one with older firmware, gives a letter from A (dry)
@@ -472,7 +475,7 @@ maker's own web page about maintenance, such as greasing and tightening belts.
 It takes the place of **Live Camera**, on printers whose maker has such a page:
 the Snapmaker U1, the Creality Hi, Bambu Lab printers, the Qidi Q2, the Elegoo
 Neptune 4 Pro, Plus and Max, the Flashforge AD5X, Adventurer 5M and Creator 5,
-and the FLSUN T1 and T1 Pro. If you have chosen another second button, on the
+the FLSUN T1 and T1 Pro, and the Anycubic Kobra 3, S1, 4 and X. If you have chosen another second button, on the
 [Buttons/links tab](buttons-links.md) or in the notification's
 [editor](templates.md#buttons), yours stays.
 
@@ -567,7 +570,8 @@ touchscreen. The notification carries the same code and text, for
 example `0002-0532-0000-0001: Possible Foreign Object Detected on Print
 Bed`. An **Error page** button opens Snapmaker's list of
 [U1 error codes ↗](https://wiki.snapmaker.com/en/snapmaker_u1/troubleshooting/u1_error_codes).
-Bambu Lab printers also send their own fault codes and text.
+Bambu Lab printers, Anycubic Kobra printers, and Elegoo's Centauri Carbon 2
+and Centauri 2 also send fault codes of their own.
 
 A fault you don't want to hear about can be muted by its code: enter the
 code under **Mute error codes** on the printer's **General** tab. A
@@ -604,8 +608,9 @@ Some of them, the TMC2240 and the TMC5160, report their temperature.
   `{% set priority = event.lost_priority %}`.
 - In a template, `event.kind` is `lost` or `restored`.
 - "Lost" is sent at most once an hour, unless you set another time
-  under **At most one every** in the notification's editor. "Restored"
-  is sent only after a "lost" that was sent.
+  under **At most one every** in the notification's editor. If Pushraker
+  still can't reach the printer when that time is over, "lost" is sent
+  then. "Restored" is sent only after a "lost" that was sent.
 
 ### While Pushraker was away
 
@@ -780,8 +785,11 @@ not disturb** lets only faults and errors through.
   running can be stopped from the printer's **General** tab, or from a
   **Mute this print** button on a notification. Faults still arrive. See
   [Mute this print](guide.md#mute-this-print).
-- **Long messages** are split into several to fit the destination's
-  limit. A toolhead's lines are never split across two messages.
+- **Long messages:** a notification about spools or filament that is too
+  long for the destination is split into several messages. A toolhead's
+  lines are never split across two messages. Any other text that is too
+  long for a push service is cut, and ends with "…". A destination of the
+  type **Other** gets a long text in several messages instead.
 - **A picture that a service refuses** never holds the text up. Slack,
   Matrix, Signal and Home Assistant then get the text at once, and
   **History** shows no picture for that destination.
@@ -811,9 +819,16 @@ meant for looking into a notification that arrived late or not at all.
   4xx error to the text alone, for example because a Telegram topic was
   deleted) isn't retried, so that the destination's later notifications
   don't wait behind it. The same applies to a webhook. Email is tried
-  again, because there such an answer can mean "later". When the server
-  refuses a notification with its picture, the text is sent again at once
-  without the picture.
+  again after an answer that begins with 4, because a mail server means
+  "later" by it; an answer that begins with 5 means "never", and isn't
+  retried. When the server refuses a notification with its picture, the
+  text is sent again at once without the picture.
+- **Several recipients.** When some recipients of an email or a Signal
+  message have a notification and others don't, only the others are tried
+  again, and later notifications don't wait for them. If a recipient never
+  gets the notification, for example because the mail server doesn't know
+  the address, **History** says who and why, and **Pushraker errors** says
+  that the notification didn't reach everyone.
 - **A server that says when to try again** (the answers 429, 408, 425
   and those that begin with 5, with a `Retry-After` header) is given that
   long before the next attempt, but no longer than Pushraker keeps trying.
@@ -854,10 +869,12 @@ meant for looking into a notification that arrived late or not at all.
   report a fault or an error, or not at all:
   [Do not disturb](guide.md#do-not-disturb). A notification
   that isn't sent for that reason is never sent later, and
-  **Pushraker › History** says so beside the destination. There are two
+  **Pushraker › History** says so beside the destination. There are three
   exceptions: [Repeat until dealt with](#repeat-until-dealt-with) sends
-  one repeat once that time is over, and
-  [Maintenance due](#maintenance-due) is sent then.
+  one repeat once that time is over,
+  [Maintenance due](#maintenance-due) is sent then, and
+  **Software updates** and **Pushraker updates** are sent at the next
+  check for updates.
 - **Giving up.** When the last attempt has failed, the console shows the
   reason and **Pushraker errors** reports it.
 - **A repeat that is out of date** isn't sent: one whose pause or error
