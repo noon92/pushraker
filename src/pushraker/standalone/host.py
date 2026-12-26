@@ -1965,8 +1965,12 @@ class Host:
                 or self._stored_settings(comp))
             out += scrubmod.settings_literals(
                 {"printer_url": conf.get("url")})
+            # (a login is somebody's word: a short one only by itself)
+            login = conf.get("username")
+            if scrubmod.is_name(login):
+                out.append(scrubmod.Word(login))
             out += [str(conf[k]) for k in (
-                "api_key", "username", "password", "access_code", "serial")
+                "api_key", "password", "access_code", "serial")
                 if len(str(conf.get(k) or "")) >= 5
                 and scrubmod.is_name(conf[k])]
             # Another printer that answered at this one's address: what
