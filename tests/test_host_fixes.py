@@ -254,6 +254,20 @@ async def test_stop_with_camera():
         stop.cancel()
 
 
+def test_starts_without_pwd():
+    print("Standalone on a computer without Unix users (Windows)")
+    r = subprocess.run([sys.executable, "-c", (
+        "import sys; sys.modules['pwd'] = None\n"
+        "sys.path.insert(0, sys.argv[1])\n"
+        "from pushraker.standalone import owner, host\n"
+        "print(owner.become('.'))"), os.path.join(HERE, "..", "src")],
+        capture_output=True, text=True, timeout=60,
+        env={k: v for k, v in os.environ.items()
+             if k != "PUSHRAKER_DOCKER"})
+    check("it is loaded, and stays the user it is",
+          r.stdout.strip() == "None", r.stderr[-300:])
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):
