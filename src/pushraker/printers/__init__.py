@@ -207,6 +207,11 @@ class Printer:
     # can't home after one: then "printer.firmware_restart"
     restart_call = "printer.restart"
 
+    # printer.cfg includes Pushraker's files by their plain names, not by a
+    # pattern: for a printer whose Klipper can't save its configuration
+    # with a pattern in it (macros.INCLUDE_PLAIN)
+    plain_include = False
+
     def error_words(self, text: str) -> str:
         """The printer's own error text as people should read it, on a
         printer that wraps it in something else (the Hi: JSON)."""

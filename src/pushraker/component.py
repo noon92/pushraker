@@ -4442,6 +4442,15 @@ class PushNotifications:
                 f"have {event['current']}.", how),
             event=event)
 
+    def _client_told(self) -> None:
+        """What macros.py has to know of the printer (it only has the
+        connection)."""
+        try:
+            self.server.client.plain_include = bool(
+                getattr(self.printer, "plain_include", False))
+        except AttributeError:
+            pass                # (a stand-in, or none)
+
     def _macros_look(self) -> None:
         """Klipper's first ready since Pushraker started: its macros,
         brought up to date where they are an earlier version."""
@@ -4547,9 +4556,15 @@ class PushNotifications:
             return ""
         if state != "error":
             return None
+        self._client_told()
         command = await macros.heal(client, info)
         if not command:
             return ""
+        if command in (macros.MACRO_FILE, macros.WRAP_FILE):
+            logging.info("[pushraker] %s: Klipper couldn't start without "
+                         "%s: put back", self.name, command)
+            await macros.restart(client, self.printer)
+            return command
         logging.info("[pushraker] %s: Klipper couldn't start without %s: "
                      "its wrapper is out", self.name, command)
         try:
@@ -16062,6 +16077,7 @@ class PushNotifications:
             self.printer = guarded(printers.detect(
                 objs, self._on_printer,
                 self._harness if chosen else "moonraker"))
+        self._client_told()
         if not self._on_printer:
             self.printer.remote_host = self._host
         self._printer_known = not self._ext_missing(objs)

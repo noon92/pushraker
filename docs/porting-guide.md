@@ -602,6 +602,8 @@ def model(self, hostname=""):
 
 `restart_call`: how Pushraker restarts Klipper so that it reads new macros: `"printer.restart"` (the default), or `"printer.firmware_restart"` for a printer that can't home after a RESTART (the Creality Hi). Try it on the real printer: restart, then home.
 
+`plain_include`: True for a printer whose Klipper can't save its configuration while `printer.cfg` includes a file by a pattern (Creality's `CXSAVE_CONFIG`). Pushraker then includes its files by their plain names. Try it on the real printer: add the macros, then run the command its start macro saves with.
+
 #### 5.8.0b Error texts
 
 `error_words(text)`: the printer's own error text as people should read it, for a printer that wraps it in something else (Creality's Klipper: JSON).
