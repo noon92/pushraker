@@ -159,6 +159,14 @@
     .nt-mute small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
     .nt-mute .btn { flex: none; }
     .nt-mutecodes { margin-bottom: 12px; }
+    /* Print cost (General) */
+    .co-on { margin-bottom: 20px; }
+    .co-body { margin-bottom: 20px; max-width: 420px; }
+    .co-body .nt-field { margin-bottom: 14px; }
+    #co-currency { width: 100px; }
+    .co-row { display: grid; grid-template-columns: minmax(0, 1fr) 100px 26px; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 13px; }
+    .co-row .nt-x { margin: 0; }
+    .co-power { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; align-items: end; }
     .nt-mutecodes .nt-warn { margin-top: 4px; }
     .hi-code { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 16px 8px; font-size: 13px; }
     .hi-code code { background: var(--item); padding: 3px 8px; border-radius: 4px; font-size: 13px; user-select: all; }
@@ -1455,6 +1463,16 @@
         <div class="mr-list" id="mr-list"></div>
         <div class="mr-msg" id="mr-msg" hidden></div>
         <div class="mr-foot"><button type="button" class="btn btn-secondary" id="mr-add">[[t:gen.maint.add]]</button><a href="#" id="mr-row-link" hidden>[[t:gen.maint.configure]]</a></div>
+        <div class="nt-section" id="co-sec">[[t:gen.cost]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.cost.tip]]" aria-label="[[t:gen.cost.about]]">?</button><a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/guide.md#print-cost" target="_blank" rel="noopener">[[t:gen.cost.guide]]</a></div>
+        <div class="co-on"><button type="button" class="btn btn-secondary" id="co-open">[[t:gen.cost.open]]</button></div>
+        <div class="co-body" id="co-body" hidden>
+            <div class="nt-field"><label for="co-currency">[[t:gen.cost.currency]]</label><input class="nt-input" id="co-currency" maxlength="8" autocomplete="off" spellcheck="false" placeholder="€"></div>
+            <div class="nt-field"><label id="co-prices-lbl">[[t:gen.cost.prices]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.cost.prices.tip]]" aria-label="[[t:gen.cost.prices.about]]">?</button></label><div id="co-list" role="group" aria-labelledby="co-prices-lbl"></div>
+                <datalist id="co-materials"></datalist>
+                <button type="button" class="btn btn-secondary nt-hook-btn" id="co-add">[[t:gen.cost.add]]</button></div>
+            <div class="co-power"><div class="nt-field"><label for="co-watts">[[t:gen.cost.watts]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.cost.watts.tip]]" aria-label="[[t:gen.cost.watts.about]]">?</button></label><input class="nt-input" id="co-watts" inputmode="decimal" autocomplete="off"></div>
+                <div class="nt-field"><label for="co-kwh">[[t:gen.cost.kwh]]</label><input class="nt-input" id="co-kwh" inputmode="decimal" autocomplete="off"></div></div>
+        </div>
         <div class="nt-section">[[t:gen.incoming]]<a class="nt-guide" href="https://github.com/noon92/pushraker/blob/main/docs/incoming.md" target="_blank" rel="noopener">[[t:gen.incoming.guide]]</a></div>
         <div class="nt-ext" id="nt-ext">
             <label class="nt-chk"><input type="checkbox" id="nt-ext-gcode" checked> [[t:gen.incoming.gcode]] <button type="button" class="nt-i pr-info" data-info='[[t:gen.incoming.gcode.tip]]' aria-label="[[t:gen.incoming.gcode.about]]">?</button></label>
@@ -3580,6 +3598,47 @@ window.Restore = {
         el('nt-mute-codes-warn').textContent = '';
     }
     el('nt-mute-codes').addEventListener('input', () => { el('nt-mute-codes-warn').textContent = ''; });
+
+    // ---- Print cost ---------------------------------------------------------
+    // The prices are one setting ("PLA=20, PETG=24.5, other=30": cost.py),
+    // a line each here, any other material's last. What isn't a price is
+    // said by the server when saving
+    const coRow = (name, price) => `<div class="co-row"><input class="nt-input co-name" list="co-materials" maxlength="24" autocomplete="off" spellcheck="false" aria-label="${TH('gen.cost.material')}" value="${esc(name)}"><input class="nt-input co-price" inputmode="decimal" autocomplete="off" aria-label="${TH('gen.cost.price')}" value="${esc(price)}"><button type="button" class="nt-x" aria-label="${TH('gen.cost.remove')}">✕</button></div>`;
+    function coPrices() {
+        const said = v => v.trim().replace(/[,;=#<>"]+/g, ' ').trim();
+        const out = [...el('co-list').querySelectorAll('.co-row')].map(r => {
+            const n = r.querySelector('.co-name'), price = r.querySelector('.co-price').value.trim().replace(',', '.').replace(/[,=]/g, ' ');
+            const name = n ? said(n.value) : 'other';
+            return price || (n && name) ? `${name}=${price}` : '';
+        });
+        return out.filter(Boolean).join(', ');
+    }
+    // Nothing entered: only a button that opens the boxes
+    const coOpen = on => { el('co-body').hidden = !on; el('co-open').parentNode.hidden = on; };
+    el('co-materials').innerHTML = ['PLA', 'PETG', 'ABS', 'ASA', 'TPU', 'PC', 'PVA', 'PLA-CF', 'PETG-CF', 'PA-CF'].map(m => `<option value="${m}"></option>`).join('');
+    function renderCost() {
+        el('co-currency').value = state.cost_currency || '';
+        el('co-watts').value = state.cost_watts || '';
+        el('co-kwh').value = state.cost_kwh || '';
+        const rows = String(state.cost_per_kg || '').split(',').map(x => x.split('=').map(v => v.trim())).filter(x => x[0] || x[1]);
+        const other = rows.find(x => x[0].toLowerCase() === 'other'), named = rows.filter(x => x !== other);
+        el('co-list').innerHTML = (named.length ? named : [['', '']]).map(x => coRow(x[0], x[1] || '')).join('')
+            + `<div class="co-row"><span id="co-other-lbl">${TH('gen.cost.other')}</span><input class="nt-input co-price" id="co-other" inputmode="decimal" autocomplete="off" aria-labelledby="co-other-lbl" value="${esc(other ? other[1] || '' : '')}"></div>`;
+        coOpen(['cost_currency', 'cost_per_kg', 'cost_watts', 'cost_kwh'].some(k => state[k]));
+    }
+    el('co-open').onclick = () => { coOpen(true); el('co-currency').focus(); };
+    el('co-add').onclick = () => {
+        const last = el('co-other').closest('.co-row');
+        last.insertAdjacentHTML('beforebegin', coRow('', ''));
+        last.previousElementSibling.querySelector('.co-name').focus();
+    };
+    el('co-list').addEventListener('click', e => {
+        const x = e.target.closest('.nt-x');
+        if (!x) return;
+        x.closest('.co-row').remove();
+        el('co-add').focus();
+        markDirty();
+    });
 
     // ---- Mute this print ----------------------------------------------------
     // Under Enable notifications while a print runs. Its button acts at
@@ -6789,7 +6848,7 @@ window.Restore = {
         } else cell.append(inp);
     }
     // A setting (its pushraker.conf name) and the field it is set in
-    const FIELD_INPUT = Object.assign({ picture_turn: 'nt-turn', driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', mmu_humidity: 'nt-mmu-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', maintenance_repeat_days: 'nt-maint-days', maintenance_repeat_times: 'nt-maint-times', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', mute_codes: 'nt-mute-codes', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
+    const FIELD_INPUT = Object.assign({ picture_turn: 'nt-turn', driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', mmu_humidity: 'nt-mmu-humidity', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', maintenance_repeat_days: 'nt-maint-days', maintenance_repeat_times: 'nt-maint-times', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', mute_codes: 'nt-mute-codes', cost_currency: 'co-currency', cost_watts: 'co-watts', cost_kwh: 'co-kwh', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
         server: 'nt-server', email_host: 'nt-email-host', email_from: 'nt-email-from', email_username: 'nt-email-username', email_password: 'nt-email-password',
         gotify_server: 'nt-gt-server', pushover_user: 'nt-po-user', webhook_url: 'nt-wh-url',
         service_server: 'nt-sv-server', service_user: 'nt-sv-user', service_mention: 'nt-sv-mention' });
@@ -6816,8 +6875,28 @@ window.Restore = {
             return;
         }
         outlineInput(FIELD_INPUT[pb.field]);
+        if (pb.field === 'cost_per_kg') coBad();
+        // (its tab, whichever is open; the box in view behind the console)
+        if (pb.field.startsWith('cost_')) {
+            coOpen(true);
+            const box = [...el('co-body').querySelectorAll('.nt-live-bad')][0];
+            goToSetting('general', box ? '#' + (box.id || 'co-list') : '#co-body');
+        }
         // (Mute error codes: which one isn't a code, under the box)
         if (pb.field === 'mute_codes' && el('nt-mute-codes-warn')) el('nt-mute-codes-warn').textContent = pb.message || '';
+    }
+    // Print cost: the boxes that hold no material or no price
+    function coBad() {
+        const seen = new Set();
+        el('co-list').querySelectorAll('.co-row').forEach(r => {
+            const n = r.querySelector('.co-name'), p = r.querySelector('.co-price'), name = n ? n.value.trim().toLowerCase() : 'other';
+            if (!name && !p.value.trim()) return;
+            const bad = [];
+            if (n && (!name || seen.has(name) || name === 'other')) bad.push(n);
+            if ((n || p.value.trim()) && !/^\d{1,7}([.,]\d{1,6})?$/.test(p.value.trim())) bad.push(p);
+            seen.add(name);
+            bad.forEach(i => { i.classList.add('nt-live-bad'); i.addEventListener('input', () => i.classList.remove('nt-live-bad'), { once: true }); });
+        });
     }
     // A missing topic or recipient outlined, wherever its field is shown
     // (and when it is drawn again: its tab opened later), until it's typed in
@@ -9099,6 +9178,7 @@ window.Restore = {
         cmRefresh();
         renderTimeMethods();
         renderMuteCodes();
+        renderCost();
         el('mp-btn').disabled = false;      // (pressed on another printer's page)
         mpShow(data.meta.mute);
         renderCameras();
@@ -9360,6 +9440,10 @@ window.Restore = {
             macros_update: el('mx-keep').checked,
             time_left: timeMethod(),
             mute_codes: el('nt-mute-codes-field').style.display === 'none' ? state.mute_codes || '' : el('nt-mute-codes').value.trim(),
+            cost_currency: el('co-currency').value.trim(),
+            cost_per_kg: coPrices(),
+            cost_watts: el('co-watts').value.trim(),
+            cost_kwh: el('co-kwh').value.trim(),
             progress_marks: (state.meta.progress_marks || [25, 50, 75]).some(m => el('nt-pm-' + m))
                 ? (state.meta.progress_marks || [25, 50, 75]).filter(m => el('nt-pm-' + m) && el('nt-pm-' + m).checked).join(',')
                 : progressMarks().join(','),

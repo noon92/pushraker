@@ -24330,6 +24330,41 @@ msgctxt "srv.set.mute_codes.many"
 msgid "Mute error codes: at most {max} codes"
 msgstr "Qagh ngoqmey tamHa'moHlu'bogh: {max} ngoqmey neH"
 
+#. Shown when settings can't be saved (settings pages): a printer's General tab, "Print cost": the box "Currency".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.cost.currency"
+msgid "Currency: a sign or up to 8 letters, without spaces"
+msgstr "Huch Segh: Degh, 8 ngutlhmey ghap, logh Hutlh"
+
+#. Shown when settings can't be saved (settings pages): a printer's General tab, "Print cost": a line of "Filament price per kg". {entry}: what was typed there.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.cost.price"
+msgid "Filament price per kg: “{entry}” needs a material, once in the list, and a price"
+msgstr "SIrgh wagh: “{entry}”: wa'logh Hap pong, wagh je yIghItlh"
+
+#. Shown when settings can't be saved (settings pages): a printer's General tab, "Print cost": too many lines in "Filament price per kg". {most}: a number.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.cost.many"
+msgid "Filament price per kg: at most {most} materials"
+msgstr "SIrgh wagh: {most} Hapmey neH"
+
+#. Shown when settings can't be saved (settings pages): a printer's General tab, "Print cost": the box "Average power (W)".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.cost.watts"
+msgid "Average power must be a number of watts"
+msgstr "'ul HoS motlh: mI' (W) yIghItlh"
+
+#. Shown when settings can't be saved (settings pages): a printer's General tab, "Print cost": the box "Electricity price per kWh".
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.cost.kwh"
+msgid "Electricity price per kWh must be a number"
+msgstr "'ul wagh, wa' kWh: mI' yIghItlh"
+
 #. Answer to a program that asked to mute the running print when the printer isn't printing.
 # Machine translated.
 #, fuzzy
@@ -24456,6 +24491,132 @@ msgstr "Qagh ngoqmey tamHa'moH: De'"
 msgctxt "gen.js1.mute_codes.eg"
 msgid "e.g. {code}"
 msgstr "chovnatlh: {code}"
+
+#. A printer's General tab: heading of the settings for what a print costs.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost"
+msgid "Print cost"
+msgstr "ghItlh wagh"
+
+#. A printer's General tab, "Print cost": the explanation that opens from its ? button. Spoolman is a program's name.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.tip"
+msgid "For the value event.cost in your own notification texts. The price comes from Spoolman; without one there, from the list here; without one there either, from the file (your slicer's filament settings)."
+msgstr "QIn ghItlhmeylIj: event.cost. Spoolman lo'; pagh ghajchugh, naDev tetlh lo'; pagh ghajchugh, teywI' lo'."
+
+#. A printer's General tab: what a screen reader says for the ? button beside "Print cost".
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.about"
+msgid "About Print cost"
+msgstr "ghItlh wagh: De'"
+
+#. A printer's General tab, "Print cost": a small link to the guide.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.guide"
+msgid "Guide"
+msgstr "DevwI'"
+
+#. A printer's General tab, "Print cost": a button that opens the boxes for prices.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.open"
+msgid "Enter prices"
+msgstr "waghmey yIghItlh"
+
+#. A printer's General tab, "Print cost": label of a small box for a currency's sign or letters (€, USD).
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.currency"
+msgid "Currency"
+msgstr "Huch Segh"
+
+#. A printer's General tab, "Print cost": label of a list: a material and its price on each line.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.prices"
+msgid "Filament price per kg"
+msgstr "SIrgh wagh, wa' kg"
+
+#. A printer's General tab, "Print cost": the explanation that opens from the ? button of "Filament price per kg".
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.prices.tip"
+msgid "Used for filament with no price in Spoolman, before the price in the file. Write the material as your slicer does, e.g. PLA or PETG-CF."
+msgstr "Spoolman wagh Hutlhchugh SIrgh, wagh lo'lu'; teywI' wagh nung. Hap pong yIghItlh, slicer rur: PLA, PETG-CF."
+
+#. A printer's General tab, "Print cost": what a screen reader says for the ? button beside "Filament price per kg".
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.prices.about"
+msgid "About Filament price per kg"
+msgstr "SIrgh wagh, wa' kg: De'"
+
+#. A printer's General tab, "Print cost": a button that adds a line to the list of prices.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.add"
+msgid "+ Add material"
+msgstr "+ Hap yIchel"
+
+#. A printer's General tab, "Print cost": what a screen reader says for a box with a material's name (PLA).
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.material"
+msgid "Material"
+msgstr "Hap"
+
+#. A printer's General tab, "Print cost": what a screen reader says for a box with a price per kilogram.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.price"
+msgid "Price per kg"
+msgstr "wagh, wa' kg"
+
+#. A printer's General tab, "Print cost": what a screen reader says for the ✕ button that takes a line off the list of prices.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.remove"
+msgid "Remove material"
+msgstr "Hap yIteq"
+
+#. A printer's General tab, "Print cost": the last line of the list of prices: any material that isn't in the list.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.other"
+msgid "Any other"
+msgstr "latlh"
+
+#. A printer's General tab, "Print cost": label of a box for a number of watts.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.watts"
+msgid "Average power (W)"
+msgstr "'ul HoS motlh (W)"
+
+#. A printer's General tab, "Print cost": the explanation that opens from the ? button of "Average power (W)".
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.watts.tip"
+msgid "How much electricity the printer uses on average while it prints. A plug with a power meter shows it. Leave empty to count the filament only."
+msgstr "ghItlhtaHvIS jan, 'ul natlhbogh. 'ul juvwI' yIlo'. chImchugh, SIrgh neH toghlu'."
+
+#. A printer's General tab, "Print cost": what a screen reader says for the ? button beside "Average power (W)".
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.watts.about"
+msgid "About Average power"
+msgstr "'ul HoS motlh: De'"
+
+#. A printer's General tab, "Print cost": label of a box for the price of a kilowatt-hour of electricity.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.kwh"
+msgid "Electricity price per kWh"
+msgstr "'ul wagh, wa' kWh"
 
 #. A printer's General tab, while it prints: a line under "Enable notifications", beside the button "Mute this print". {file}: the name of the file being printed.
 # Machine translated.
@@ -25655,6 +25816,55 @@ msgstr "SIrghmey natlhpu'bogh pongmey."
 msgctxt "srv.about.used_each"
 msgid "How many grams the print used of each filament."
 msgstr "Hoch SIrgh ngI' natlhpu'bogh."
+
+#. The notification editor: the ? of a value a template can use (event.cost). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cost"
+msgid "What the print cost: its filament, and electricity when that is set in Print cost. A number. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr "ghItlh wagh: SIrgh, 'ul je. mI'. SIrgh wagh Sovbe'lu'chugh, chIm. SIrgh lo'lu'bogh 'ar Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (job.cost). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.job_cost"
+msgid "What the print cost so far, or in all once it has ended. A number. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr "DaH ghItlh wagh, rInchugh Hoch. mI'. SIrgh wagh Sovbe'lu'chugh, chIm. SIrgh lo'lu'bogh 'ar Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.cost_text). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cost_text"
+msgid "What the print cost, with the currency. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr "ghItlh wagh, Huch Segh je. SIrgh wagh Sovbe'lu'chugh, chIm. SIrgh lo'lu'bogh 'ar Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.cost_filament). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cost_filament"
+msgid "What the filament of the print cost, without electricity. Empty when the price of a filament isn't known. Empty when it isn't known how much filament was used."
+msgstr "SIrgh wagh neH, 'ul Hutlh. SIrgh wagh Sovbe'lu'chugh, chIm. SIrgh lo'lu'bogh 'ar Sovbe'lu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.cost_electricity). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cost_power"
+msgid "What the electricity of the print cost. Empty when electricity isn't set up in Print cost."
+msgstr "'ul wagh. 'ul lajbe'chugh Print cost, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.cost_currency). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cost_currency"
+msgid "The currency set in Print cost, else the one chosen in Spoolman. Empty when neither is set."
+msgstr "Huch Segh: Print cost, Spoolman ghap. pagh wIvlu'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.filaments[].cost). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.cost_each"
+msgid "What the filament used of this one cost. A number. Empty when its price isn't known."
+msgstr "SIrghvam wagh. mI'. wagh Sovbe'lu'chugh, chIm."
 
 #. The notification editor: the ? of a value a template can use (event.object, event.object.name). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
