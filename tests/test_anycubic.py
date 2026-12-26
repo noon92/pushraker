@@ -1045,6 +1045,42 @@ async def test_endless_camera(tmp):
         ff.PROGRAM, ff.program, camera.TIMEOUT = was
 
 
+async def test_clock_set(tmp):
+    print("the computer's clock is set during a print")
+    real, at = (time.time, cm._steady), [1.79e9, 500.]
+
+    def go(s):
+        at[0] += s
+        at[1] += s
+    try:
+        time.time, cm._steady = lambda: at[0], lambda: at[1]
+        for name, by in (("isn't touched", 0.), ("is set 10 hours forward",
+                         36000.), ("is set 2 hours back", -7200.)):
+            c = cm.AnycubicClient("127.0.0.1")
+            c._rejoin = False
+
+            def say(state, **data):
+                c._message("a/b/v1/printer/public/20025/x/print/report", {
+                    "type": "print", "action": "start", "state": state,
+                    "code": 200, "data": dict(
+                        {"filename": "cube.gcode.3mf"}, **data)})
+            say("printing", progress=1)
+            go(1800)
+            at[0] += by
+            say("printing", progress=50)
+            mid = c._status()["print_stats"]
+            go(1800)
+            say("finished", progress=100)
+            go(900)
+            end, rec = c._status()["print_stats"], c.jobs[-1].record(at[0])
+            check(f"it {name}: an hour of printing is an hour",
+                  [round(x[k]) for x in (mid, end, rec) for k in (
+                      "print_duration", "total_duration")]
+                  == [1800] * 2 + [3600] * 4, (mid, end, rec))
+    finally:
+        time.time, cm._steady = real
+
+
 async def test_memory(tmp):
     print("a flood from the printer's address")
     import tracemalloc

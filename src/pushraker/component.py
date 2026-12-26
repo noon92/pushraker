@@ -466,6 +466,8 @@ REMINDER: "contextvars.ContextVar[Optional[Tuple[Dict[str, Any], int]]]" = \
     contextvars.ContextVar("pushraker_reminder", default=None)
 # ...how often that is looked at, and how many times it is repeated at most
 REMIND_POLL = 5.
+# The computer's clock moved by more than this (seconds): it was set
+CLOCK_SET = 60.
 # ...and how often a print's end or pause looks whether the fault behind
 # it has been sent, before it counts as told (_tell)
 TOLD_POLL = .5
@@ -936,6 +938,9 @@ PL_WAIT_TIME = 60.
 BOOT_WINDOW = 600.
 # Seconds between tries at a harness or plugin that couldn't be downloaded
 EXT_RETRY = (60, 120, 300, 600, 1800, 3600, 3600, 3600)
+# A camera that wasn't there yet at Klipper's ready (its own service starts
+# later): looked for again after these seconds, and as a print starts
+CAMERA_AGAIN = (60, 240, 600)
 EXT_WAIT = 10.      # seconds Klipper ready waits for their download, at most
 # A harness or plugin that arrived during a print waits for its end: looked
 # for this often, twice in a row without a print
@@ -2773,6 +2778,8 @@ class PushNotifications:
         # (_remind_begin), and as kept for a restart of Pushraker
         self._remind: Optional[Dict[str, Any]] = None
         self._remind_kept: Optional[Dict[str, Any]] = None
+        # The clock less time.monotonic() as that was kept
+        self._remind_wall = time.time() - time.monotonic()
         self._pause_at: Any = None      # the file position it paused at
         # The last of the file's pauses it came to, by index (-1: none yet)
         self._pause_last = -1
@@ -2864,6 +2871,8 @@ class PushNotifications:
         self._found_cams: Dict[str, Dict[str, str]] = {}
         # Moonraker webcams whose snapshot gave no picture at Klippy ready
         self._bad_webcams: Set[str] = set()
+        self._cams_gen = 0              # (counts Klippy readies)
+        self._cams_again = False        # (_cameras_again is at it)
         # Each notification's last send, for its "at most one every"
         self._last_sent: Dict[str, float] = {}
         # Progress as one message that is updated: each print's record, when
@@ -11279,6 +11288,9 @@ class PushNotifications:
                 # and no setting read isn't "not repeated")
                 continue
             now = time.monotonic()
+            if abs(time.time() - now - self._remind_wall) > CLOCK_SET:
+                # (what is kept goes by the clock, which was set)
+                self._remind_keep()
             on = self._remind_on(c, self._status, False)
             if on is False or on and (c["place"] is None or
                                       c["every"] and not c["stopped"]
@@ -11423,7 +11435,7 @@ class PushNotifications:
         """For a restart of Pushraker, only while it is repeated."""
         c, kept = self._remind, None
         if c is not None and c["every"]:
-            wall = time.time() - time.monotonic()
+            wall = self._remind_wall = time.time() - time.monotonic()
             kept = dict(c, since=c["since"] + wall, last=c["last"] + wall)
             try:
                 kept = json.loads(json.dumps(kept))
@@ -13507,6 +13519,8 @@ class PushNotifications:
                     "started", self._title("started"),
                     self._started_text(filename),
                     filename=filename))
+            # (behind it, never waited for)
+            self._spawn(self._cameras_again())
             # After the started notification has taken its place in the
             # queues, so filament warnings always arrive after it
             self._start_filament_watch(filename, progress, check_start=True)
@@ -13539,7 +13553,6 @@ class PushNotifications:
                 self._tell("paused",
                            self._unplanned_pause(filename, rec=rec))
         elif job_event == JobEvent.RESUMED:
-            self._print_told("printing")
             rec, self._pause_rec = self._pause_rec, None
             if rec is not None:
                 rec["over"] = True
@@ -13551,7 +13564,7 @@ class PushNotifications:
             self._status["print_stats"].update(
                 {k: ps[k] for k in ("print_duration",) if k in ps})
             left = self._time_left()
-            self._spawn(self._resumed(
+            self._tell("printing", self._resumed(
                 rec, self._title("resumed"),
                 lambda: self._lines(shown(filename), left,
                                     self._next_pause_line())))
@@ -17420,12 +17433,14 @@ class PushNotifications:
         out.discard("")
         return out
 
-    async def _check_webcams(self) -> None:
+    async def _check_webcams(self, only: Optional[Set[str]] = None) -> None:
         """Moonraker's webcams whose snapshot address gives no JPEG or PNG
-        (the same probe as discovery), once per Klippy ready: not offered
+        (the same probe as discovery), at each Klippy ready: not offered
         (_env). Only an explicit snapshot address is asked; one made from a
-        stream (an MJPEG stream's first frame) is left alone."""
+        stream (an MJPEG stream's first frame) is left alone. `only`: the
+        ones that gave none before (_cameras_again)."""
         bad: Set[str] = set()
+        gen = self._cams_gen
         try:
             wc = self.server.lookup_component("webcam", None)
             found = wc.get_webcams() if wc is not None else {}
@@ -17433,7 +17448,8 @@ class PushNotifications:
                 found = await found
             for name, cam in dict(found).items():
                 snap = str(getattr(cam, "snapshot_url", "") or "")
-                if not snap or not getattr(cam, "enabled", True):
+                if not snap or not getattr(cam, "enabled", True) or \
+                        only is not None and str(name) not in only:
                     continue
                 try:
                     url = await cam.get_snapshot_url(convert_local=False)
@@ -17447,15 +17463,66 @@ class PushNotifications:
         except Exception as e:
             logging.warning("[pushraker] webcam check: %s", i18n.in_english(e))
             return
+        if gen != self._cams_gen:
+            return                      # (Klipper's next ready asks anew)
         self._bad_webcams = bad
-        if bad:
+        if bad and only is None:
             logging.info("[pushraker] webcams with no snapshot picture, not "
                          "offered unless chosen: %s", ", ".join(sorted(bad)))
+
+    def _cameras_away(self) -> bool:
+        """Whether a camera gave no picture when last looked at, or one
+        that is chosen wasn't found."""
+        return getattr(self, "_cams_checked", False) and bool(
+            self._bad_webcams or self.printer.finds_cameras and
+            self._chosen_cameras() - set(self.env.cameras))
+
+    async def _cameras_again(self) -> None:
+        """The cameras that were away, looked for once more; used from now
+        on when they are there. The others aren't asked: one that is busy
+        just now would be left out."""
+        if self._cams_again or not self._cameras_away():
+            return
+        self._cams_again, gen = True, self._cams_gen
+        try:
+            gone, was = set(self._bad_webcams), dict(self._found_cams)
+            if gone:
+                await self._check_webcams(gone)
+            if self.printer.finds_cameras and \
+                    self._chosen_cameras() - set(self.env.cameras):
+                known = [c.get("snapshot", "") for c in
+                         (await self._env()).cameras.values()]
+                found = await self.eventloop.run_in_thread(functools.partial(
+                    FIND_CAMERAS, known, **(
+                        {} if self._on_printer else {"host": self._host})))
+                if gen == self._cams_gen:
+                    self._found_cams = dict(was, **found)
+            if gen != self._cams_gen:
+                return
+            if self._bad_webcams != gone or self._found_cams != was:
+                logging.info("[pushraker] cameras there now: %s", ", ".join(
+                    sorted((gone - self._bad_webcams) |
+                           (set(self._found_cams) - set(was)))))
+                await self._reload("cameras found")
+        except Exception as e:
+            logging.warning("[pushraker] camera discovery: %s",
+                            i18n.in_english(e))
+        finally:
+            self._cams_again = False
+
+    async def _cameras_later(self) -> None:
+        gen = self._cams_gen
+        for delay in CAMERA_AGAIN:
+            await asyncio.sleep(delay)
+            if gen != self._cams_gen or not self._cameras_away():
+                return
+            await self._cameras_again()
 
     async def _discover_cameras(self) -> None:
         """Camera servers Moonraker doesn't know (pushraker.discover), once
         per Klippy ready: they appear in the camera choices; none is ever
         chosen for the user."""
+        self._cams_gen += 1
         self._found_cams = {}
         self._cams_checked = False
         await self._check_webcams()
@@ -17488,6 +17555,8 @@ class PushNotifications:
                 # camera somebody chose, or the default one, gave no
                 # pictures until the next save
                 await self._reload("cameras found")
+        if self._cameras_away():
+            self._spawn(self._cameras_later())
         await self._discover_web_pages()
 
     async def _discover_web_pages(self) -> None:
@@ -19676,7 +19745,9 @@ class PushNotifications:
                 seconds, time.time() - since, self.reconnect_minutes * 60),
                 since))
         elif announced and seconds >= self.reconnect_minutes * 60:
-            await self._send_restored(seconds, since)
+            # (never waited for: the printer isn't looked at before this
+            # returns, and a send can take minutes)
+            self._spawn(self._send_restored(seconds, since))
         else:
             self._lost_keep(None)
 
