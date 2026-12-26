@@ -8478,6 +8478,7 @@ async def test_preprint_generic():
     await c._on_status_update({"bed_mesh": {"profile_name": ""}}, 0)
     c._on_gcode_response("// probe at 10.000,10.000 is z=0.12")
     c._on_gcode_response("// Mesh Bed Leveling Complete")
+    c._on_gcode_response("// probe at 10.000,10.000 is z=0.12")
     c._on_gcode_response("// Making the following Z adjustments:")
     c._on_gcode_response("// Retries: 1/5 Probed points range: 0.0010 "
                          "tolerance: 0.0075")
@@ -8574,7 +8575,11 @@ async def test_preprint_ahead():
               (c.printer.key, text))
         if not listed:
             continue
-        # START_PRINT sets it back while it runs; what ran is still timed
+        # START_PRINT sets it back while it runs; what ran is still timed.
+        # (Its Z motors lined up, by homing: no calibration)
+        c._on_gcode_response("// ZDOWN end")
+        c._on_gcode_response("// Making the following Z adjustments:\n"
+                             "// stepper_z = 0.000000")
         await c._on_status_update({"bed_mesh": {"profile_name": ""}}, 0)
         c._on_gcode_response("// Mesh Bed Leveling Complete")
         STATE["print_stats"]["info"] = {"current_layer": 1}
@@ -8582,8 +8587,19 @@ async def test_preprint_ahead():
             {"print_stats": {"info": {"current_layer": 1}}}, 0)
         await came(lambda: len(log) > 1, 5)
         check("...and at the first layer what ran, with its time",
-              [e for e in log[1:] if "Bed mesh (0 s) done." in e["body"]],
+              [e for e in log[1:] if "\nBed mesh (0 s) done." in e["body"]],
               [e["body"] for e in log[1:]])
+        # The same without a mesh: nothing to tell
+        c, log = await prints(name, "G28", dict(mesh, box={}, z_tilt={
+            "applied": False}))
+        c._on_gcode_response("// Making the following Z adjustments:\n"
+                             "// stepper_z = 0.000000")
+        STATE["print_stats"]["info"] = {"current_layer": 1}
+        await c._on_status_update(
+            {"print_stats": {"info": {"current_layer": 1}}}, 0)
+        await asyncio.sleep(.3)
+        check("...the Z alignment of its homing alone: no notification",
+              len(log) == 1 and c._pp_sent, [e["title"] for e in log])
 
     # A Qidi's own bed levelling switch, asked for as the print starts; and
     # a printer without a harness

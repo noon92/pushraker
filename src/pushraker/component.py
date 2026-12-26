@@ -17485,15 +17485,17 @@ class PushNotifications:
             # What runs isn't known in advance: watched until layer 1
             before = self.printer.preprint_before()
             self._pp_before = before is not None
-            self._ppw = preprint.PreprintWatch(self.printer.objects,
-                                               before=before or ())
+            homing = self.printer.preprint_homing
+            self._ppw = preprint.PreprintWatch(
+                self.printer.objects, before=before or (), homing=homing)
             self._pp_sent = False
             # (but for what ran before the job, or what the start macro
             # certainly runs: read, or known by the harness)
             self._pp_names = [preprint.said(x) for x in (
                 [name for name, secs in before] if before is not None
                 else self._start_ahead if self._start_ahead is not None
-                else self.printer.preprint_ahead(self._status))]
+                else self.printer.preprint_ahead(self._status))
+                if x not in homing]
             return
         cal = self.printer.preprint_calibrations
         if self._pp_follow:
@@ -17614,7 +17616,8 @@ class PushNotifications:
         if ahead is not None and ppw is not None and self._ppw is ppw \
                 and not self._pp_sent:
             self._start_ahead = ahead
-            self._pp_names = [preprint.said(x) for x in ahead]
+            self._pp_names = [preprint.said(x) for x in ahead
+                              if x not in self.printer.preprint_homing]
 
     def _preprint_line(self) -> str:
         if not self._pp_names:

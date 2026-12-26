@@ -599,6 +599,7 @@ def model(self, hostname=""):
   - `preprint_commands = {"G29.0": "Bed mesh"}`: the maker's own commands that certainly calibrate. Never one that only checks whether it has to (`CX_PRINT_LEVELING_CALIBRATION` of the K1).
   - `preprint_ahead(status)`: where the macros can't be read. With `preprint_follow = True` it is asked again until layer 1, and its names are shown as they are (Bambu Lab's announced stages).
   - A new printer's real macros go into `tests/fixtures/start-macros.json`, with what they run in `tests/test_start_macros.py`. A list with something false in it is worse than none.
+- `preprint_homing = ("Z tilt",)`: which of the generic watch's steps (`"Bed mesh"`, `"Z tilt"`, `"Gantry level"`) are part of homing on this printer. They are left out of both notifications, and *Pre-print calibrations complete* isn't sent when nothing else ran. The Creality Hi lines up its Z motors each time it homes, and says so in the words of Klipper's Z tilt.
 - After `preprint_before()` said that a print was prepared, its ETA allows for `prep_minutes_after` instead of `prep_minutes`.
 - A vendor that announces the job's calibrations: `preprint_calibrations = {<flag in a status object>: "<name>"}` and `preprint_codes = {<action code>: (<flag>, <toolhead or None>)}`, as in `harnesses/snapmaker_u1/__init__.py`. They are then also listed in *Print started*.
 

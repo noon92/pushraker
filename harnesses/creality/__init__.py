@@ -250,6 +250,10 @@ class Creality(Printer):
     # Hi's and the K2's) opens each [include] of printer.cfg by the name as it
     # is written. A print on a Hi ended by it, 26 Dec 2026
     plain_include = True
+    # The Hi lines its two Z motors up as part of homing (z_align.py, ZDOWN),
+    # and ends it with the line of Klipper's Z tilt, "Making the following Z
+    # adjustments": no calibration (decided by the owner, 26 Dec 2026)
+    preprint_homing = ("Z tilt",)
     # The Hi's START_PRINT meshes the bed when its variable "prepare" is 0:
     # a print from Fluidd or by Moonraker (gcode_macro.cfg of a Hi)
     status_fields = dict(Printer.status_fields, **{
