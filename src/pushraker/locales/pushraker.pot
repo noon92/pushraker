@@ -18312,12 +18312,12 @@ msgstr ""
 
 #. The notification editor: the ? of a value a template can use (event.cost_electricity). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.cost_power"
-msgid "What the electricity of the print cost. Empty when the power or its price isn't set in Print cost."
+msgid "What the electricity of the print cost. Empty when electricity isn't set up in Print cost."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (event.cost_electricity_text). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.cost_power_text"
-msgid "What the electricity of the print cost, with the currency. Empty when the power or its price isn't set in Print cost."
+msgid "What the electricity of the print cost, with the currency. Empty when electricity isn't set up in Print cost."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (event.cost_currency). Words of the template language and values in quotes or after a colon stay in English.

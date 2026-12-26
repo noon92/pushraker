@@ -25533,15 +25533,15 @@ msgstr "SIrgh wagh neH, 'ul Hutlh. SIrgh wagh Sovbe'lu'chugh, chIm."
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.cost_power"
-msgid "What the electricity of the print cost. Empty when the power or its price isn't set in Print cost."
-msgstr "'ul wagh. HoS wagh ghap Hutlhchugh Print cost, chIm."
+msgid "What the electricity of the print cost. Empty when electricity isn't set up in Print cost."
+msgstr "'ul wagh. 'ul lajbe'chugh Print cost, chIm."
 
 #. The notification editor: the ? of a value a template can use (event.cost_electricity_text). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.cost_power_text"
-msgid "What the electricity of the print cost, with the currency. Empty when the power or its price isn't set in Print cost."
-msgstr "'ul wagh, Huch Segh je. HoS wagh ghap Hutlhchugh Print cost, chIm."
+msgid "What the electricity of the print cost, with the currency. Empty when electricity isn't set up in Print cost."
+msgstr "'ul wagh, Huch Segh je. 'ul lajbe'chugh Print cost, chIm."
 
 #. The notification editor: the ? of a value a template can use (event.cost_currency). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.

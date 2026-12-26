@@ -1452,7 +1452,7 @@
         <div class="co-body" id="co-body" hidden>
             <div class="nt-field"><label for="co-currency">[[t:gen.cost.currency]]</label><input class="nt-input" id="co-currency" maxlength="8" autocomplete="off" spellcheck="false" placeholder="€"></div>
             <div class="nt-field"><label id="co-prices-lbl">[[t:gen.cost.prices]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.cost.prices.tip]]" aria-label="[[t:gen.cost.prices.about]]">?</button></label><div id="co-list" role="group" aria-labelledby="co-prices-lbl"></div>
-                <datalist id="co-materials"><option>PLA</option><option>PETG</option><option>ABS</option><option>ASA</option><option>TPU</option><option>PC</option><option>PA-CF</option><option>PLA-CF</option><option>PETG-CF</option><option>PVA</option></datalist>
+                <datalist id="co-materials"></datalist>
                 <button type="button" class="btn btn-secondary nt-hook-btn" id="co-add">[[t:gen.cost.add]]</button></div>
             <div class="co-power"><div class="nt-field"><label for="co-watts">[[t:gen.cost.watts]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.cost.watts.tip]]" aria-label="[[t:gen.cost.watts.about]]">?</button></label><input class="nt-input" id="co-watts" inputmode="decimal" autocomplete="off"></div>
                 <div class="nt-field"><label for="co-kwh">[[t:gen.cost.kwh]]</label><input class="nt-input" id="co-kwh" inputmode="decimal" autocomplete="off"></div></div>
@@ -3564,6 +3564,7 @@ window.Restore = {
         return out.filter(Boolean).join(', ');
     }
     const coOpen = () => { el('co-body').hidden = !(el('co-on').checked || ['cost_currency', 'cost_per_kg', 'cost_watts', 'cost_kwh'].some(k => state[k])); };
+    el('co-materials').innerHTML = ['PLA', 'PETG', 'ABS', 'ASA', 'TPU', 'PC', 'PVA', 'PLA-CF', 'PETG-CF', 'PA-CF'].map(m => `<option value="${m}"></option>`).join('');
     function renderCost() {
         el('co-on').checked = !!state.print_cost;
         el('co-currency').value = state.cost_currency || '';
