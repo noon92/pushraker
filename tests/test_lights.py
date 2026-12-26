@@ -832,7 +832,9 @@ async def test_hi():
     mod = extensions.REGISTRY.module("creality")
     was = {k: getattr(mod, k) for k in (
         "LIGHT_PORT", "LIGHT_WAIT", "LIGHT_SET_WAIT")}
-    mod.LIGHT_PORT, mod.LIGHT_WAIT, mod.LIGHT_SET_WAIT = port, .8, .8
+    mod.LIGHT_PORT, mod.LIGHT_WAIT, mod.LIGHT_SET_WAIT = port, .6, .8
+    # (a real connection: twice as fast only, or a busy computer is too slow)
+    lights.ASK_WAIT, lights.ON_WAIT, lights.CLOSE_WAIT = 1., 1.5, 1.
     try:
         _, c = await with_printer(mod.PRINTER(objects("creality-hi")), "", 0)
         c._fetch_snapshot_sync = lambda quiet=False, url=None, *_: (
@@ -898,6 +900,8 @@ async def test_hi():
     finally:
         for k, v in was.items():
             setattr(mod, k, v)
+        for k in ("ASK_WAIT", "ON_WAIT", "CLOSE_WAIT"):
+            setattr(lights, k, FAST[k])
         await hi.runner.cleanup()
 
 

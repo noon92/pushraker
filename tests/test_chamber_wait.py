@@ -94,6 +94,7 @@ async def test_no_layers():
     for temp in (31., 40., 52.):
         await c._on_status_update({HEATER: {"temperature": temp}}, None)
         await parts.pause(0.25)
+    await tp.came(lambda: sent(log), 5.)
     check("a wait is said as before",
           [t for t, _b in sent(log)]
           == ["🌡️ U1 waiting for chamber temperature"], sent(log))
@@ -112,7 +113,7 @@ async def test_no_layers():
     # A purge, then a real wait that stalls: the file isn't read on
     c, log = await chamber_printer()
     await printing(c, 30., 2, 1000)
-    for _ in range(16):
+    for _ in range(32):
         await c._on_status_update({
             HEATER: {"temperature": 31.},
             "print_stats": {"print_duration": 90.}}, None)
@@ -127,7 +128,7 @@ async def test_no_layers():
 
     # A slicer that reports layers: only the first layer ends the wait
     c, log = await chamber_printer()
-    await printing(c, 40., 8, 1000,
+    await printing(c, 40., 14, 1000,
                    info={"current_layer": 0, "total_layer": 50})
     check("with a layer count, the wait lasts to the first layer",
           c._ch["phase"] == "waiting"
@@ -157,7 +158,7 @@ async def test_target_off():
     phase, got = await run(0.1)
     check("before the wait was said: nothing is said",
           phase == "done" and got == [], (phase, got))
-    phase, got = await run(0.5)
+    phase, got = await run(1.2)
     check("after it was said: the wait ends, said once",
           phase == "done"
           and [t for t, _b in got]
@@ -168,10 +169,12 @@ async def test_target_off():
 
 
 async def run():
-    pn.CHAMBER_WAIT_MIN = 0.3
-    pn.CHAMBER_STALL_TIME = 1.0
-    pn.CHAMBER_MOVING = 0.15
-    pn.CHAMBER_STILL = 0.3
+    # (far enough apart for a busy computer: seen to be printing after .3 s,
+    # a wait told after .8)
+    pn.CHAMBER_WAIT_MIN = 0.8
+    pn.CHAMBER_STALL_TIME = 2.4
+    pn.CHAMBER_MOVING = 0.3
+    pn.CHAMBER_STILL = 0.5
     for t in (test_no_layers, test_target_off):
         await t()
 

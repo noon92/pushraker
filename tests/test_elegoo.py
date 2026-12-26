@@ -119,6 +119,8 @@ class World:
         self.m["sdcp"].FIND_PORT = 9 if self.cc2 else \
             self.fake.udp_port or 9
         from pushraker.standalone import scan
+        # (not another printer's stand-in on this computer: nothing is at 9)
+        scan.MOONRAKER_PORTS = scan.OCTOPRINT_PORTS = (9,)
         scan.ELEGOO_PORT = 9 if self.cc2 else self.fake.port
         scan.ELEGOO_ASK = tuple((self.m[n].FIND_PORT, self.m[n].FIND)
                                 for n in ("sdcp", "cc2"))

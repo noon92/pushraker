@@ -56,7 +56,7 @@ def wanted(name):
 
 
 @atexit.register
-def _write():
+def written():
     _over()
     if _times_to and _took:
         with open(_times_to, "w") as f:

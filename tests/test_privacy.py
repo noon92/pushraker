@@ -30,6 +30,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
+import parts  # noqa: E402
 from pushraker import scrub as S  # noqa: E402
 
 for _name in ("moonraker", "bambu"):
@@ -755,16 +756,17 @@ def test_speed():
 
 
 if __name__ == "__main__":
-    for one in [int(x) for x in sys.argv[1:]] or SEEDS:
-        test_klipper(one)
-        test_bambu(one)
-        test_history(one)
-        test_host_log(one)
-    test_host_log_before_any_printer_answers()
-    test_photos()
-    test_backup_says_so()
-    test_kept()
-    if not sys.argv[1:]:
-        test_speed()
+    # (other seeds: python3 tests/test_privacy.py 4 5)
+    seeds = [int(x) for x in sys.argv[1:] if x.isdigit()]
+    for one in seeds or SEEDS:
+        if seeds or parts.wanted(f"seed-{one}"):
+            test_klipper(one)
+            test_bambu(one)
+            test_history(one)
+            test_host_log(one)
+    for t in (test_host_log_before_any_printer_answers, test_photos,
+              test_backup_says_so, test_kept, test_speed):
+        if parts.wanted(t.__name__):
+            t()
     print(f"{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

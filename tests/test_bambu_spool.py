@@ -232,7 +232,7 @@ async def start(server, wait=.4, **kw):
     tp.STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
     await server.handlers["job_state:state_changed"](
         tp.JobEvent.STARTED, {}, tp.STATE["print_stats"])
-    await asyncio.sleep(wait)
+    await parts.pause(wait)
 
 
 async def said(*a, wait=.4, **kw):
@@ -485,7 +485,7 @@ async def test_humidity_sent():
             if row and out:
                 c.rows["mmu_humid"], row = row, None
             await c._on_status_update(objects(units), 0.)
-            await asyncio.sleep(wait)
+            await parts.pause(wait)
             out.append(sent(log)[before:])
         available = "mmu_humid" not in c.printer.rows_unavailable
         await end(c)

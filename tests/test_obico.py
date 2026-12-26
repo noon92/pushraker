@@ -1106,15 +1106,15 @@ async def test_score():
 
 async def main():
     await over(world()[1])          # (where the plugins' settings go)
-    test_reading()
-    test_hostile()
-    test_settings()
-    test_which()
+    for t in (test_reading, test_hostile, test_settings, test_which):
+        if parts.wanted(t.__name__):
+            t()
     for t in (test_alerts, test_pause, test_slow, test_away, test_unwatched,
               test_restart_same_print, test_two, test_adopted, test_connect,
               test_disabled, test_shown, test_button,
               test_score):
-        await t()
+        if parts.wanted(t.__name__):
+            await t()
     REG._forget_versions("obico")
 
 
