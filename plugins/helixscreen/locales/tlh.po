@@ -257,6 +257,13 @@ msgctxt "helixscreen.screen.not_set_up"
 msgid "Not set up"
 msgstr "cherlu'be'"
 
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. Beside a destination that has its address and password.
+# Machine translated.
+#, fuzzy
+msgctxt "helixscreen.screen.set_up"
+msgid "Set up"
+msgstr "cherlu'pu'"
+
 #. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The row that turns every notification on or off.
 # Machine translated.
 #, fuzzy
@@ -485,7 +492,7 @@ msgctxt "helixscreen.screen.dest.this"
 msgid "this destination"
 msgstr "ghochvam"
 
-#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. Over On and Off for one destination.
+#. On the printer's own screen (HelixScreen). Keep it short: the screen is small. Shown when a destination that is set up is tapped.
 # Machine translated.
 #, fuzzy
 msgctxt "helixscreen.screen.dest.text"
@@ -510,8 +517,8 @@ msgstr "waHmeH ghuH ngeHlu''a'?"
 # Machine translated.
 #, fuzzy
 msgctxt "helixscreen.screen.test.ask.text"
-msgid "pushraker sends one to every destination that is on, with a camera picture if it has one."
-msgstr "ghoch chu'lu'bogh HochvaD wa' ngeH pushraker; mIllogh qonwI' mIllogh ghajchugh, chel."
+msgid "pushraker sends one to every destination that is set up, with a camera picture if it has one."
+msgstr "ghoch cherlu'bogh HochvaD wa' ngeH pushraker; mIllogh qonwI' mIllogh ghajchugh, chel."
 
 #. On the printer's own screen (HelixScreen). Keep it short: the screen is small. The button that sends the test.
 # Machine translated.

@@ -508,6 +508,26 @@ def test_status(pg, url):
           "no answer" not in on[0] and on[0] and not on[1], on)
 
 
+def test_macros_wait(pg, url):
+    """Macros in the printer's folder, Klipper not restarted since."""
+    print("Standalone: macros added that Klipper hasn't got yet")
+    m = {"file": True, "included": True, "current": True, "compare": "",
+         "version": 5, "printer_version": 5, "elsewhere": False,
+         "old_include": False, "running": None, "console": True,
+         "wraps": [], "wrap_wanted": [], "missing": []}
+    said = []
+    for loaded in (False, True):
+        pg.route("**/api/printers/alpha/macros", lambda r: r.fulfill(
+            json=dict(m, loaded=loaded, running=5 if loaded else None)))
+        pg.goto(url + "p/alpha/")
+        pg.wait_for_timeout(2500)
+        said.append((pg.inner_text("#mx-status"), pg.inner_text("#mx-btn")))
+        pg.unroute_all()
+    check("said on the General tab, and only until it has them",
+          said == [("Takes effect when Klipper restarts.", "Remove macros"),
+                   ("", "Remove macros")], said)
+
+
 def test_webhooks(pg, url):
     """Incoming webhooks: a printer's own only."""
     print("Standalone: incoming webhooks, another printer opened")
@@ -667,7 +687,7 @@ def test_removed_with_destination(pg, url):
 
 ONE = (test_email_port, test_hours, test_jobs, test_minutes, test_late_answers,
        test_camera_again)
-TWO = (test_status, test_webhooks, test_reset_unread, test_tailscale_list,
+TWO = (test_status, test_macros_wait, test_webhooks, test_reset_unread, test_tailscale_list,
        test_removed_with_destination)
 
 

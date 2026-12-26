@@ -38,6 +38,7 @@ templates written with them, but aren't offered any more.
 | `job.time.estimated` | The slicer's estimate |
 | `job.time.eta` | When it should finish |
 | `job.time.prep` | Before printing begins: the printer's preparation still to come (an estimate, added to the ETA) |
+| `job.time.prep_took` `.prep_usual` | How long the printer's preparation took for this print, up to its first layer; how long it usually takes for a print like this one |
 | `job.time.first_layer` | Print started: time to the first layer, only when all of the preparation can be estimated |
 | `job.time.started` `.sliced` | When it was started; when it was sliced |
 | `job.filaments` | The job's filaments: a list, or `.names` `.materials` `.colors` `.grams` `.count` `.total_grams` |
@@ -94,7 +95,7 @@ lists what each one has.
 | Power loss recovery | `.file`; some printers: `.z`, `.duration`, `.resume` |
 | Bed cooled | `.kind`, `.file`, `.limit`, `.temperature`, `.cooled_in` |
 | Chamber | `.chamber.temperature` `.target`; faults: `.kind` `.stalled` |
-| MMU (AMS) humidity high | `.unit`, `.humidity` (%), `.level` (without a percentage), `.limit` |
+| AMS humidity high, or ACE humidity high | `.unit`, `.humidity` (%), `.level` (without a percentage), `.limit` |
 | Dryer | `.dryer`, `.chamber`, `.temperature`, `.humidity`, `.left`, `.fault`, `.fault_code` |
 | Filament loaded / unloaded | `.loaded`, `.extruder`, `.filament.name` `.grams_left` |
 | Not enough filament, Spool running low | `.count`, `.issues` (each: `extruder`, `name`, `grams_left`, `grams_needed`, `status`, …) |
@@ -128,8 +129,10 @@ When the notification was set off. `{{ event.time }}` is the clock time
 ## MMU
 
 `mmu.*`: each MMU (multi-material unit) with its plugin installed:
-multiACE (`ace`), AFC (`afc`), Happy Hare (`happy_hare`). Bambu Lab
-printers need no plugin: their AMS is `ams` (`mmu.ams['0']`). The spool
+multiACE (`ace`), AFC (`afc`), Happy Hare (`happy_hare`) and BMCU-Klipper
+(`bmcu`). Three need no plugin: a Bambu Lab printer's AMS is `ams`
+(`mmu.ams['0']`), an Anycubic Kobra's ACE is `ace`, and the Canvas,
+Elegoo's four-spool unit, is `canvas`. The spool
 on the printer's own holder isn't an MMU: `printer.external_spool`
 (`.status`, `.material`, `.color`, `.brand`, `.grams`, `.active`), with or
 without an AMS.

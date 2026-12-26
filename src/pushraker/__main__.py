@@ -34,7 +34,7 @@ from typing import List, Optional
 
 from . import __version__, putback
 from . import settings as cfgmod
-from . import sidebar
+from . import sidebar, wholefile
 from . import webpage
 
 SHIM_NAME = "pushraker.py"
@@ -185,9 +185,10 @@ def parse(argv: List[str]) -> argparse.Namespace:
 
 
 def write(path: str, text: str, mode: int = 0o644,
-          owner: str = "") -> bool:
+          owner: str = "", copy: bool = False) -> bool:
     """Write if different; returns whether it changed. Files take the
-    owner of their directory unless --owner says otherwise."""
+    owner of their directory unless --owner says otherwise. Whole or not
+    at all (wholefile.NotWritten); copy: one from before is kept."""
     try:
         with open(path, encoding="utf-8", errors="surrogateescape") as f:
             if f.read() == text:
@@ -195,7 +196,6 @@ def write(path: str, text: str, mode: int = 0o644,
     except OSError:
         pass
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
     # A file that's there keeps its own permissions (a printer.cfg made
     # private stays private)
     # (only where the caller asked for nothing special)
@@ -204,20 +204,10 @@ def write(path: str, text: str, mode: int = 0o644,
             mode = os.stat(path).st_mode & 0o777
     except OSError:
         pass
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
     # Bytes that aren't UTF-8 (read_lines) go back as they were
-    with os.fdopen(fd, "w", encoding="utf-8",
-                   errors="surrogateescape") as f:
-        f.write(text)
-        # (on the disk before it replaces printer.cfg or moonraker.conf)
-        f.flush()
-        try:
-            os.fsync(f.fileno())
-        except OSError:
-            pass
-    os.chmod(tmp, mode)
-    chown(tmp, owner, os.path.dirname(path))
-    os.replace(tmp, path)
+    wholefile.put_here(
+        path, text.encode("utf-8", "surrogateescape"), mode, copy,
+        lambda new: chown(new, owner, os.path.dirname(path)))
     return True
 
 
@@ -242,7 +232,9 @@ def backup(path: str, suffix: str) -> None:
     """A copy of a file about to change, once: an earlier copy is the
     original, never overwritten."""
     if suffix and os.path.isfile(path) and not os.path.exists(path + suffix):
-        shutil.copy2(path, path + suffix)
+        with open(path, "rb") as f:
+            wholefile.put_here(path + suffix, f.read(),
+                               ready=lambda new: shutil.copystat(path, new))
         print(f"Backed up {path} to {path + suffix}")
 
 
@@ -285,7 +277,8 @@ def is_header(line: str, section: str) -> bool:
         f"[{section}]".lower().replace(" ", "")
 
 
-def ensure_section(conf: str, section: str, text: str, owner: str) -> bool:
+def ensure_section(conf: str, section: str, text: str, owner: str,
+                   copy: bool = False) -> bool:
     """Add a section to a config file if it has none: before Klipper's
     SAVE_CONFIG block when there is one (Klipper refuses anything after
     that header and drops the saved calibration), else at the end."""
@@ -302,10 +295,11 @@ def ensure_section(conf: str, section: str, text: str, owner: str) -> bool:
         before += "\n"
     after = "".join(lines[at:])
     return write(conf, before + block + ("\n" + after if after else ""),
-                 owner=owner)
+                 owner=owner, copy=copy)
 
 
-def drop_section(conf: str, section: str, owner: str) -> bool:
+def drop_section(conf: str, section: str, owner: str,
+                 copy: bool = False) -> bool:
     """Remove a section from a config file: an [include ...] is its one
     line; anything else runs to the next header or Klipper's SAVE_CONFIG
     block."""
@@ -330,7 +324,7 @@ def drop_section(conf: str, section: str, owner: str) -> bool:
     text = "".join(out)
     if text == "".join(lines):
         return False
-    return write(conf, text, owner=owner)
+    return write(conf, text, owner=owner, copy=copy)
 
 
 def macro_file() -> str:
@@ -495,10 +489,12 @@ def cmd_install(a: argparse.Namespace) -> int:
                        for ln in read_lines(p["printer_cfg"])):
                 backup(p["printer_cfg"], a.backup)
             for old in KLIPPER_INCLUDE_OLD:
-                drop_section(p["printer_cfg"], f"include {old}", a.owner)
+                drop_section(p["printer_cfg"], f"include {old}", a.owner,
+                             copy=True)
             if ensure_section(p["printer_cfg"],
                               f"include {KLIPPER_INCLUDE_AS}",
-                              f"[include {KLIPPER_INCLUDE_AS}]\n", a.owner):
+                              f"[include {KLIPPER_INCLUDE_AS}]\n", a.owner,
+                              copy=True):
                 changed.append(p["printer_cfg"])
     store = p["store"]
     if not store.exists():
@@ -588,13 +584,15 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
     if stubbed and not a.klipper_include_dir:
         # The stand-ins stay included, by the pattern
         for old in KLIPPER_INCLUDE_OLD:
-            drop_section(p["printer_cfg"], f"include {old}", a.owner)
+            drop_section(p["printer_cfg"], f"include {old}", a.owner,
+                         copy=True)
         ensure_section(p["printer_cfg"], f"include {KLIPPER_INCLUDE_AS}",
-                       f"[include {KLIPPER_INCLUDE_AS}]\n", a.owner)
+                       f"[include {KLIPPER_INCLUDE_AS}]\n", a.owner,
+                       copy=True)
     else:
         for inc in (KLIPPER_INCLUDE_AS,) + KLIPPER_INCLUDE_OLD:
             if not a.klipper_include_dir and drop_section(
-                    p["printer_cfg"], f"include {inc}", a.owner):
+                    p["printer_cfg"], f"include {inc}", a.owner, copy=True):
                 removed.append(f"[include {inc}] in {p['printer_cfg']}")
     # Mainsail's sidebar link (sidebar.py)
     try:
@@ -738,8 +736,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     if argv[:1] == ["standalone"]:
         return cmd_standalone(argv[1:])
     a = parse(argv)
-    return {"install": cmd_install, "uninstall": cmd_uninstall,
-            "status": cmd_status}[a.command](a)
+    try:
+        return {"install": cmd_install, "uninstall": cmd_uninstall,
+                "status": cmd_status}[a.command](a)
+    except wholefile.NotWritten as e:
+        # (stderr: the FLSUN T1's sync.sh shows only that when it fails)
+        print(f"ERROR: {e}.", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

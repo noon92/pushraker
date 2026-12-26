@@ -253,6 +253,34 @@ def run_wrapped():
           and k.ran[-1] == "HEATERS_OFF", k.lines)
 
 
+def run_room():
+    print("A tall print: the printer's own macro lifts too, without looking")
+    lifts = (macro("PRINT_END", "G91", "G1 Z50", "G90", "HEATERS_OFF")
+             + macro("CANCEL_PRINT", "PRINT_END").replace(
+                 "gcode:", "rename_existing: BASE_CANCEL_PRINT\ngcode:"))
+    for what, cone in (("", None), ("a delta, ", 200.)):
+        bad, lifted = [], 0
+        for command, state in (("PRINT_END", "printing"),
+                               ("CANCEL_PRINT", "printing"),
+                               ("CANCEL_PRINT", "paused")):
+            for z in range(20, 271 if cone is None else 201, 5):
+                ends = []
+                for texts in ((lifts,), (lifts, NEW, BOTH)):
+                    k = on(*texts)
+                    k.z, k.cone, k.state = float(z), cone, state
+                    try:
+                        k.run(command)
+                    except tm.OutOfRange:
+                        pass
+                    ends.append("HEATERS_OFF" in k.ran)
+                lifted += k.z > z + 50
+                if ends[0] != ends[1]:
+                    bad.append((command, state, z))
+        check(what + "it ends with Pushraker's lift before it wherever it "
+              "ends without, printing or paused", not bad and lifted > 50,
+              (bad, lifted))
+
+
 def run_refused():
     print("What Klipper refuses, and what the wrappers' file is")
     try:
@@ -382,9 +410,23 @@ class Printer:
 
     async def upload(self, root, name, data, path=""):
         self.files[name] = data
-        self.uploads.append(name)
+        if ".pushraker-" not in name:
+            self.uploads.append(name)
+
+    async def delete_file(self, path):
+        del self.files[path.rsplit("/", 1)[1]]
 
     async def call(self, method, params=None):
+        if method == "server.files.get_directory":
+            return {"files": [{"filename": n, "permissions": "rw"}
+                              for n in self.files],
+                    "disk_usage": {"total": 8 << 30, "free": 4 << 30}}
+        if method == "server.files.move":
+            name = params["dest"].rsplit("/", 1)[1]
+            self.files[name] = self.files.pop(
+                params["source"].rsplit("/", 1)[1])
+            self.uploads.append(name)
+            return {}
         if method == "printer.restart":
             self.start()
             return "ok"
@@ -466,7 +508,7 @@ async def run_install():
     p.uploads.clear()
     await macros.install(p)
     check("Add again: only Pushraker's own file is written",
-          p.uploads == ["pushraker.cfg"], p.uploads)
+          set(p.uploads) <= {"pushraker.cfg"}, p.uploads)
     # The include not last any more
     moved = p.files["printer.cfg"].decode().replace(
         "#*# <---", "[include late.cfg]\n\n#*# <---", 1)
@@ -658,6 +700,12 @@ async def run_follow():
           and p.ends("END_PRINT") == ["pushraker_hook complete",
                                       "echo: end [] 0"],
           (p.files["pushraker_wrap.conf"], p.restarts - n, p.error))
+    p.state = "complete"
+    after = await macros.nothing_to_lose(p)
+    p.state = "standby"
+    check("a print has ended since Klipper started (a delayed G-code of its "
+          "end can be waiting): not restarted unasked; nothing printed: it "
+          "can be", not after and await macros.nothing_to_lose(p))
     n, p.uploads = p.restarts, []
     await c._wraps_follow()
     check("...looked at again: nothing written, no restart",
@@ -711,11 +759,70 @@ async def run_follow():
     del pn
 
 
+async def run_plain():
+    """Creality's Klipper opens each include of printer.cfg by the name as
+    it is written when it saves its configuration (CXSAVE_CONFIG, in the
+    Hi's START_PRINT): a pattern there ends the print."""
+    print("A printer whose Klipper can't save with a pattern in an include")
+
+    def saves(p):
+        """get_additional_included_config and the open after it"""
+        for line in p.files["printer.cfg"].decode().splitlines():
+            m = RX_INCLUDE.match(line.strip())
+            if m and m.group(1) not in p.files:
+                return f"can't open {m.group(1)}"
+        return ""
+    own = ("[printer]\n" + macro("END_PRINT", "PARK", "HEATERS_OFF")
+           + "\n#*# <---------------------- SAVE_CONFIG ----\n#*# [mesh]\n")
+    p = Printer(**{"printer.cfg": own})
+    p.plain_include = True
+    await macros.install(p)
+    p.start()
+    cfg = p.files["printer.cfg"].decode()
+    check("Add macros: the files' plain names, and it can save",
+          "[include pushraker.cfg]" in cfg and not saves(p)
+          and "[include pushraker_wrap.conf]" in cfg and "?" not in cfg
+          and p.klipper is not None, (saves(p), cfg, p.error))
+    st = await macros.status(p, [])
+    check("...seen as there", st["included"] and st["wrap_included"]
+          and not st["old_include"], st)
+    p.uploads.clear()
+    await macros.wrap_sync(p, p.klipper.config)
+    check("...and nothing written again", p.uploads == [], p.uploads)
+    # As every Pushraker before this one left it
+    old = Printer(**{"printer.cfg": own})
+    await macros.install(old)
+    old.start()
+    check("a pattern there: it can't save (as on the Hi)",
+          saves(old) == "can't open pushraker.cf?", saves(old))
+    old.plain_include = True
+    await macros.wrap_sync(old, old.klipper.config)
+    cfg = old.files["printer.cfg"].decode()
+    check("...put right the next time Klipper is ready",
+          not saves(old) and cfg.count("[include") == 2
+          and "[mesh]" in cfg, cfg)
+    old.start()
+    check("...and Klipper starts with it", old.klipper is not None, old.error)
+    for name in (macros.MACRO_FILE, macros.WRAP_FILE):
+        gone = old.files.pop(name)
+        old.start()
+        info = await old.call("printer.info")
+        got = await macros.heal(old, info)
+        old.start()
+        check(f"{name} deleted by hand: put back, and Klipper starts",
+              got == name and old.klipper is not None, (got, info, old.error))
+        old.files[name] = gone
+    await macros.remove(old)
+    old.start()
+    check("Remove macros: it can save and start",
+          not saves(old) and old.klipper is not None, old.error)
+
+
 def run_versions():
     print("The macros' version")
     import hashlib
-    check("version 5, known (kept up to date from here on)",
-          macros.macro_version(NEW) == 5 and hashlib.sha256(
+    check("version 6, known (kept up to date from here on)",
+          macros.macro_version(NEW) == 6 and hashlib.sha256(
               macros._body(NEW).encode()).hexdigest() in macros.KNOWN)
     check("the wrappers' file isn't the macros' file: what differs from "
           "printer to printer never makes pushraker.cfg look edited",
@@ -729,10 +836,12 @@ def run_versions():
 if __name__ == "__main__":
     extensions.REGISTRY  # (the package's macros: macros.install reads them)
     run_wrapped()
+    run_room()
     run_refused()
     run_wants()
     asyncio.run(run_install())
     asyncio.run(run_follow())
+    asyncio.run(run_plain())
     run_versions()
     print(f"\n{tm._passes} passed, {tm._failures} failed")
     sys.exit(1 if tm._failures else 0)

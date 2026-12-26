@@ -195,6 +195,8 @@ Which notifications a printer can send, and which template values have data on i
 | `job.time.eta` | ✅ | ✅ | ✅ |
 | `job.time.first_layer` | ✅ | ❌ | ❌ |
 | `job.time.prep` | ✅ | ✅ | ❌ |
+| `job.time.prep_took` | ✅ | ✅ | ✅ |
+| `job.time.prep_usual` | ✅ | ✅ | ✅ |
 | `job.time.remaining.blend` | ✅ | ✅ | ✅ |
 | `job.time.remaining.default` | ✅ | ✅ | ✅ |
 | `job.time.remaining.filament` | ✅ | ✅ | ✅ |
