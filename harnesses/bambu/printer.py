@@ -52,6 +52,39 @@ PAUSES = {
 SWITCHED = re.compile(r"HMS_(07|12|18)0([0-7])_2([0-3])00_0003_0002")
 
 
+class AmsDryer:
+    """An AMS that dries filament (AMS 2 Pro, AMS HT), as pushraker.dryers
+    has a dryer: one chamber, and only when it is done. (How damp it is:
+    AMS humidity high, for every AMS; its faults are the printer's.)"""
+    rows = ("dryer_done",)
+
+    def __init__(self, printer: "BambuPrinter", uid: int) -> None:
+        self.printer, self.id = printer, str(uid)
+        self.object = spools.dryer_object(uid)
+        self.fields = ["minutes", "temperature", "humidity"]
+        self.name = printer.ams_name
+
+    def view(self, status: Dict[str, Any]) -> Dict[str, Any]:
+        # (named as everywhere else: "AMS 2", "AMS HT")
+        self.name = next((u["name"] for u in self.printer.mmu_units(status)
+                          if u["id"] == self.id), self.name)
+        return status.get(self.object) or {}
+
+    def chambers(self, st: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+        if st.get("minutes") is None:
+            return {}
+        return {"": {"drying": st["minutes"] > 0, "paused": False,
+                     "minutes": st["minutes"],
+                     "temperature": st.get("temperature"),
+                     "humidity": st.get("humidity"), "faults": []}}
+
+    def connected(self, st: Dict[str, Any]) -> Optional[bool]:
+        return None
+
+    def error(self, st: Dict[str, Any]) -> str:
+        return ""
+
+
 class BambuPrinter(Printer):
     name = "Bambu Lab printer"
     model_name = "Bambu Lab printer"
@@ -107,7 +140,8 @@ class BambuPrinter(Printer):
                                    list(protocol.MODELS.values())
                                    + list(protocol.PRODUCTS.values())})) \
         + ("bambu_model unknown", "rtsp_camera", "ams_humidity",
-           protocol.CHAMBER_OBJECT) + protocol.LIGHTS_OBJECTS
+           protocol.CHAMBER_OBJECT) + protocol.LIGHTS_OBJECTS \
+        + tuple(spools.dryer_object(n) for n in spools.DRYERS)
     # Who paused it, by the print_error that says only that
     # (protocol.PAUSE_ERRORS): "user", or "file" for a pause in the file
     pause_errors = {0x03008001: "user", 0x03008013: "file"}
@@ -253,6 +287,10 @@ class BambuPrinter(Printer):
                  "drying": u["drying"]}
                 for u in (status.get("ams_humidity") or {}).get("units")
                 or []]
+
+    def own_dryers(self) -> List[Any]:
+        return [AmsDryer(self, n) for n in spools.DRYERS
+                if spools.dryer_object(n) in self.objects]
 
     def own_spools(self, status: Dict[str, Any]) -> List[Dict[str, Any]]:
         """What the AMS says is left on its spools (spools.py)."""

@@ -6938,12 +6938,12 @@ msgctxt "edit.js1.set.button_hint"
 msgid "what it opens"
 msgstr "Doch poSmoHbogh"
 
-#. Notification editor, the list of objects: the ? tooltip beside "button1". ui, camera, error, spoolman, mmu, mute and none are typed as they are: don't translate them. {number}: 1, 2 or 3.
+#. Notification editor, the list of objects: the ? tooltip beside "button1". ui, camera, error, spoolman, mmu, mute, stop and none are typed as they are: don't translate them. {number}: 1, 2 or 3.
 # Machine translated.
 #, fuzzy
 msgctxt "edit.js1.set.button"
-msgid "What button {number} opens: ui, camera, error, spoolman, mmu, mute, none, or a custom button's name."
-msgstr "Doch poSmoHbogh leQ {number}: ui, camera, error, spoolman, mmu, mute, none, leQ le' pong ghap."
+msgid "What button {number} opens: ui, camera, error, spoolman, mmu, mute, stop, none, or a custom button's name."
+msgstr "Doch poSmoHbogh leQ {number}: ui, camera, error, spoolman, mmu, mute, stop, none, leQ le' pong ghap."
 
 #. Notification editor, the list of objects: small text beside "timezone". ETA: when the print will be done.
 # Machine translated.
@@ -7831,8 +7831,8 @@ msgstr "leQ"
 # Machine translated.
 #, fuzzy
 msgctxt "btn.js2.auto.tip"
-msgid "Automatic: changes by notification."
-msgstr "nIteb: choHDI' ghuHmoHwI', choH leQ."
+msgid "Automatic: Mute this print while printing, else Spoolman."
+msgstr "nIteb wIv: chenmoHtaHvIS jan, chenmoHghach yItamHa'moH; latlh ghu'mey, Spoolman."
 
 #. For screen readers: the ? button beside Button 3.
 # Machine translated.
@@ -24220,6 +24220,13 @@ msgctxt "srv.set.title.mute"
 msgid "Mute this print"
 msgstr "chenmoHghachvam yItamHa'moH"
 
+#. A button of a notification that is repeated until somebody deals with it: opens a page of Pushraker's own with one button that stops the repeats.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.set.title.stop"
+msgid "Stop reminding"
+msgstr "qawmoHghach yImevmoH"
+
 #. Shown when settings can't be saved (settings pages): a printer's General tab, the box "Mute error codes". {code}: what was typed that isn't an error code. {example}: an error code of this printer.
 # Machine translated.
 #, fuzzy
@@ -24289,6 +24296,48 @@ msgstr "rInpu' chenmoHghachvam."
 msgctxt "srv.mute.page.failed"
 msgid "Couldn't reach Pushraker. Try again."
 msgstr "Pushraker SIchlaHbe'. yInIDqa'."
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): its title and its one button.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.stop.page.stop"
+msgid "Stop reminding"
+msgstr "qawmoHghach yImevmoH"
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): its button once it was pressed: the notification is repeated again.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.stop.page.undo"
+msgid "Remind me again"
+msgstr "jIHvaD yIqawmoHqa'"
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): said once it was pressed.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.stop.page.done"
+msgid "Reminders stopped."
+msgstr "mevmoHlu'pu' qawmoHghach."
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): under the button, what pressing it does.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.stop.page.what"
+msgid "This notification isn't repeated any more. Others still arrive."
+msgstr "QInvam ngeHqa'be'lu'. latlh QInmey ngeHlu'taH."
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): under the button, once it was pressed.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.stop.page.still"
+msgid "Other notifications still arrive."
+msgstr "latlh QInmey ngeHlu'taH."
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): said when what it reminded of was dealt with, or it was repeated for the last time.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.stop.page.over"
+msgid "These reminders are over."
+msgstr "rInpu' qawmoHghachvam."
 
 #. A printer's General tab: label of a box to type error codes in. Faults with these codes send no notification.
 # Machine translated.
@@ -24366,6 +24415,20 @@ msgstr "Qagh QInmey ngeHlu'taH."
 msgctxt "btn.js2.name.mute"
 msgid "Mute this print"
 msgstr "chenmoHghachvam yItamHa'moH"
+
+#. The notification editor: the name of a notification's button that opens Pushraker's page for stopping its repeats.
+# Machine translated.
+#, fuzzy
+msgctxt "btn.js2.name.stop"
+msgid "Stop reminding"
+msgstr "qawmoHghach yImevmoH"
+
+#. The notification editor, a button's drop-down: the "Stop reminding" button, which is on the notification only while it is set to be repeated.
+# Machine translated.
+#, fuzzy
+msgctxt "btn.js2.choice.stop"
+msgid "Stop reminding (when repeated)"
+msgstr "qawmoHghach yImevmoH (ngeHqa'lu'DI')"
 
 #. Notification history: a small mark on a notification that wasn't sent because its print was muted.
 # Machine translated.

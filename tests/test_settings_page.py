@@ -232,7 +232,8 @@ def test_buttons_tab(pg, errors, url):
           and links[1][0] == "A" and links[1][1].startswith("https://wiki."),
           links)
     check("...the tooltips: button 3's and Fault's, a few words each",
-          tips == ["", "", "Automatic: changes by notification.",
+          tips == ["", "", "Automatic: Mute this print while "
+                   "printing, else Spoolman.",
                    "Replaces button 3."], tips)
     text = pg.inner_text(".tb-panel[data-panel='buttons']")
     check("...Button/link URLs under them, with the link to the printer's "
@@ -903,7 +904,8 @@ def test_buttons_review(pg, errors):
         "default": f"http://{host()}:8291/"}, spoolman=True,
         spoolman_default="http://192.168.0.199:7912/",
         spoolman_link="http://192.168.0.199:7912/"),
-        dict(plain, urls={"ui": ":4408/"}),
+        dict(plain, urls={"ui": ":4408/"},
+             slots=plain["slots"][:2] + [{"kind": "spoolman"}]),
         {"bmcu": f"http://{host()}:8292/x", "other": "http://10.0.0.9/x"})
     was = pg.input_value("#bu-mmu")
     pg.fill("#bu-ui", "")

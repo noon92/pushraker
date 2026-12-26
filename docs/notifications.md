@@ -462,6 +462,9 @@ done** or how many times. It is **never** unless you change it.
 
 - The repeats of a job end when you press **Done** beside it, delete it, or
   give it more hours, so that it is no longer due.
+- A [**Stop reminding**](guide.md#stop-reminding) button on the
+  notification ends the repeats without starting the count over, until the
+  job is done and due again.
 - A repeat is sent at the time of day of the first notification. If a print is
   running then, or ended less than 10 minutes ago, the repeat waits in the same
   way as the first notification.
@@ -522,6 +525,12 @@ the Flashforge VDS (through
 into a multi-material unit run by Happy Hare. Both need their
 [plugin](plugins.md). All four notifications are off until you turn
 them on.
+
+**Drying done** is also for Bambu Lab's AMS 2 Pro and AMS HT, which dry
+the filament inside them. They need no plugin. The notification names the
+AMS: "AMS 2 done drying". The other three aren't listed for them:
+[AMS humidity high](#ams-humidity-high) covers the humidity, and
+**Error** and **Warning** the faults.
 
 | Notification | When it is sent |
 |---|---|
@@ -705,6 +714,8 @@ every hour. It is off unless you turn it on.
   it, and says how long the printer has waited by then. The last of the
   12 repeats waits until no destination's Do not disturb holds it back.
 - A pause and the error behind it are repeated as one.
+- A [**Stop reminding**](guide.md#stop-reminding) button on the
+  notification ends its repeats from your phone.
 - If **At most one every** is a longer time, the repeats keep to that
   time. A repeat never keeps a new pause or error from being sent.
 - If Pushraker restarts while the printer waits, the repeats go on with
@@ -813,12 +824,13 @@ not disturb** lets only faults and errors through.
 - **When a picture can't be taken,** the notification is still sent, and
   its last line says why there is no picture.
 - **Buttons:** notifications carry **Web UI** and **Live Camera**
-  buttons, and fault notifications also carry an **Error page** button.
+  buttons. The notifications about a running print also carry a **Mute
+  this print** button, and fault notifications an **Error page** button.
   You choose the buttons on each printer's
   [Buttons/links](buttons-links.md) tab.
 - **Mute this print:** the notifications about the print that is
-  running can be stopped from the printer's **General** tab, or from a
-  **Mute this print** button on a notification. Faults still arrive. See
+  running can be stopped from the printer's **General** tab, or from the
+  **Mute this print** button on its notifications. Faults still arrive. See
   [Mute this print](guide.md#mute-this-print).
 - **Long messages:** a notification about spools or filament that is too
   long for the destination is split into several messages. A toolhead's
