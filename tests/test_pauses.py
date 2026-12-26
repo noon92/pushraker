@@ -18,6 +18,7 @@ import re
 import shutil
 import sys
 import time
+import types
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -723,6 +724,35 @@ def test_bambu_fault():
     check("an HMS code, a print error: while the printer lists them", [
         p.fault_there({"code": x}, s) for s in (status, {"bambu": {}})
         for x in codes] == [True, True, False, False])
+
+
+async def test_clock_set():
+    print("The computer's clock is set while a pause is repeated, then "
+          "Pushraker restarts")
+    server, c, log, ntfy = service()
+    # (turned on, but none due during this test)
+    c.settings = dict(pn.cfgmod.defaults("U1"),
+                      templates={"paused": {"remind": 5}})
+    await printing(server)
+    await pause(server)
+    await asyncio.sleep(.2)
+    real, ahead = pn.time, [0.]
+    pn.time = types.SimpleNamespace(**{
+        k: getattr(time, k) for k in dir(time) if k[0] != "_"})
+    pn.time.time = lambda: time.time() + ahead[0]
+    try:
+        for ahead[0] in (7200., -7200.):
+            await asyncio.sleep(.2)
+            with open(c._low_path) as f:
+                kept = json.load(f)["remind"]
+            check(f"set by {ahead[0] / 3600:+.0f} hours: what is kept for a "
+                  "restart says how long it has really waited",
+                  0 <= pn.time.time() - kept["since"] < 30
+                  and 0 <= pn.time.time() - kept["last"] < 30,
+                  pn.time.time() - kept["since"])
+    finally:
+        pn.time = real
+    await c.close()
 
 
 async def test_restart():

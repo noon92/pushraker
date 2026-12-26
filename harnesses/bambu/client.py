@@ -227,6 +227,22 @@ def _external_spool(t: Dict[str, Any], active: bool) -> Dict[str, Any]:
             "brand": str(t.get("tray_sub_brands") or ""),
             "grams": grams, "active": active}
 
+# The computer's clock set by more than this (seconds) is taken out of what a
+# print has taken (a Raspberry Pi has no clock of its own: hours off until
+# the network has set it)
+CLOCK_SET = 60.
+
+
+def _steady() -> float:
+    """Seconds that setting the clock doesn't change, and that go on while
+    the computer sleeps (time.monotonic stands still then). Where there is
+    no such count (not Linux), the clock itself."""
+    try:
+        return time.clock_gettime(time.CLOCK_BOOTTIME)
+    except (AttributeError, OSError):
+        return time.time()
+
+
 def _num(v: Any, default: float = 0.) -> float:
     try:
         return float(v)
@@ -245,6 +261,7 @@ class Job:
         self.status = "in_progress"
         self.printing_since: Optional[float] = None
         self.printed = 0.            # seconds in RUNNING, not paused
+        self.moved = 0.              # by how much the clock was set meanwhile
         # Whether all of it was seen, so that `printed` is its print time;
         # and whether its end was, so that `end` is when it ended
         self.whole = True
@@ -284,12 +301,15 @@ class Job:
         extra = now - self.printing_since if self.printing_since else 0.
         return self.printed + extra
 
+    def total(self, now: float) -> float:
+        return (self.end or now) - self.start - self.moved
+
     def record(self, now: float) -> Dict[str, Any]:
         end = self.end or now
         return {"job_id": self.id, "filename": self.filename,
                 "status": self.status, "start_time": self.start,
                 "end_time": self.end if self.end_seen else None,
-                "total_duration": end - self.start,
+                "total_duration": self.total(end),
                 "print_duration": self.print_duration(end),
                 "print_time_known": self.whole,
                 "filament_used": 0., "metadata": dict(self.meta),
@@ -377,6 +397,7 @@ class BambuClient:
         self._heard = 0.
         # (the same by the clock, which goes on while this machine sleeps)
         self._heard_at = 0.
+        self._clock = time.time() - _steady()   # (_now)
         self._full = asyncio.Event()
         self._sent: Dict[str, Dict[str, Any]] = {}
         self._subscribed = False
@@ -509,11 +530,11 @@ class BambuClient:
             return {"webcams": []}
         if method == "server.history.list":
             limit = int(p.get("limit") or 50)
-            now = time.time()
+            now = self._now()
             jobs = [j.record(now) for j in reversed(self.jobs)][:limit]
             return {"count": len(jobs), "jobs": jobs}
         if method == "server.history.get_job":
-            now = time.time()
+            now = self._now()
             for j in self.jobs:
                 if j.id == p.get("uid"):
                     return {"job": j.record(now)}
@@ -1198,7 +1219,7 @@ class BambuClient:
     def _report(self, body: Dict[str, Any]) -> None:
         """One message from the printer (in the event loop)."""
         self._heard = time.monotonic()
-        self._heard_at = time.time()
+        self._heard_at = self._now()
         info = body.get("info")
         if isinstance(info, dict) and info.get("command") == "get_version" \
                 and info.get("module"):
@@ -1469,9 +1490,26 @@ class BambuClient:
         return pct < was["pct"] and (
             layer < was["layer"] or was["pct"] - pct >= 5)
 
+    def _now(self) -> float:
+        """The time. When the clock was set since the last look, what the
+        running print is timed by is moved along with it."""
+        now = time.time()
+        off = now - _steady()
+        by = off - self._clock
+        if abs(by) >= CLOCK_SET:
+            self._clock = off
+            job = self.jobs[-1] if self.jobs else None
+            if job is not None and job.status == "in_progress":
+                job.moved += by
+                if job.printing_since:
+                    job.printing_since += by
+            self._heard_at += by
+            self._before["at"] += by
+        return now
+
     def _track_job(self, p: Dict[str, Any], was: Dict[str, Any],
                    full: bool) -> None:
-        r, now = self.raw, time.time()
+        r, now = self.raw, self._now()
         state = str(r.get("gcode_state") or "")
         job = self.jobs[-1] if self.jobs else None
         running = job is not None and job.status == "in_progress"
@@ -1660,7 +1698,7 @@ class BambuClient:
 
     def _status(self) -> Dict[str, Dict[str, Any]]:
         r = self.raw
-        now = time.time()
+        now = self._now()
         gs = str(r.get("gcode_state") or "IDLE")
         job = self.jobs[-1] if self.jobs else None
         err = int(_num(r.get("print_error")))
@@ -1713,7 +1751,7 @@ class BambuClient:
                 "state": state, "filename": filename,
                 "print_duration": round(job.print_duration(now), 1)
                 if job else 0.,
-                "total_duration": round((job.end or now) - job.start, 1)
+                "total_duration": round(job.total(now), 1)
                 if job else 0.,
                 "filament_used": round(ft * pct, 1) if ft else 0.,
                 "message": msg, "exception": fault,
