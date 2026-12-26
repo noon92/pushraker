@@ -7,7 +7,7 @@
 editor's Conditions (the window Set preview conditions) and Test, at three
 widths. What they do underneath: tests/test_conditions.py.
 
-  python3 tests/test_conditions_page.py [folder for pictures]
+  python3 tests/test_conditions_page.py [--shots=folder]
 
 Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""
