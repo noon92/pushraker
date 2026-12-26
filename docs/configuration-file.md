@@ -116,6 +116,7 @@ printer_url: http://100.64.0.10:8123/   # made from remote_host and the Web UI b
 camera: case                 # a camera name from the page; none: no camera; empty: the printer's own, if it has one
 name: U1
 # picture_light: false         # the printer's light at 100% while a picture is taken, then back as it was: true | false
+# picture_turn: auto           # a camera flipped or rotated in Fluidd, Mainsail or OctoPrint: its pictures too: auto (yes, where the picture and the video come from one address) | yes | no
 # macros_update: true          # Pushraker's macros on this printer brought up to date when Pushraker starts: true | false
 # layers_complete: 2
 # driver_temp: 105             # °C, X or Y stepper driver
@@ -130,6 +131,10 @@ name: U1
 # update_notify: changes       # changes: only when something new turns up; always
 # update_ignore:               # update manager entries left out, e.g. system, mainsail
 # mute_codes:                  # error codes that send no notification of their own, e.g. 0002-0532-0000-0002, 0003-0523-0000-0001 (Mute error codes)
+# cost_currency:               # Print cost: written with the cost, e.g. € or USD; empty: the one chosen in Spoolman, if any
+# cost_per_kg:                 # prices per kilogram where Spoolman has none; used before the price in the file, e.g. PLA=20, PETG=24.5, other=30
+# cost_watts:                  # the printer's average power while printing, in watts; empty: electricity isn't counted
+# cost_kwh:                    # the price of a kilowatt-hour of electricity
 # When printing by object: each | once
 # first_layer_objects: each
 # complete_objects: each

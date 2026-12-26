@@ -1,0 +1,164 @@
+msgid ""
+msgstr ""
+"X-Language-Name: English\n"
+"X-Language-Name-English: English\n"
+"Project-Id-Version: pushraker home_assistant\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. The Home Assistant plugin. Beside Connect: what was typed can't be an address.
+msgctxt "home_assistant.error.address"
+msgid "{address} isn't a broker's address. For example: 192.168.1.30"
+msgstr ""
+
+#. The Home Assistant plugin. Beside Connect: the user name or password has a line break or is far too long.
+msgctxt "home_assistant.error.login_form"
+msgid "A user name or password can't have that in it."
+msgstr ""
+
+#. The Home Assistant plugin. Beside Connect: {server} is the broker's address.
+msgctxt "home_assistant.error.silent"
+msgid "{server} doesn't answer."
+msgstr ""
+
+#. The Home Assistant plugin. Beside Connect: {host} is the name that was typed.
+msgctxt "home_assistant.error.name"
+msgid "No computer named {host} was found."
+msgstr ""
+
+#. The Home Assistant plugin. Beside Connect: {server} is the broker's address.
+msgctxt "home_assistant.error.no_tls"
+msgid "{server} answers, but not with an encrypted connection."
+msgstr ""
+
+#. The Home Assistant plugin. Beside Connect: {server} is the broker's address.
+msgctxt "home_assistant.error.away"
+msgid "Couldn't reach {server}."
+msgstr ""
+
+#. The Home Assistant plugin. Beside Connect: {server} is the broker's address.
+msgctxt "home_assistant.error.answer"
+msgid "{server} answers, but not as an MQTT broker does."
+msgstr ""
+
+#. The Home Assistant plugin. Beside Connect: {server} is the broker's address.
+msgctxt "home_assistant.error.login"
+msgid "{server} doesn't accept this user name and password."
+msgstr ""
+
+#. The Home Assistant plugin. Beside Connect: no user name was typed. {server} is the broker's address.
+msgctxt "home_assistant.error.no_login"
+msgid "{server} wants a user name and password."
+msgstr ""
+
+#. The Home Assistant plugin. Beside Connect: {server} is the broker's address.
+msgctxt "home_assistant.error.cert_changed"
+msgid "{server} shows another certificate than the one you trusted."
+msgstr ""
+
+#. The Home Assistant plugin. Beside Connect, above the tick box Trust this certificate: {server} is the broker's address.
+msgctxt "home_assistant.error.cert"
+msgid "{server} has a certificate that this computer can't confirm."
+msgstr ""
+
+#. The Home Assistant plugin. The name of a value of the printer's in Home Assistant.
+msgctxt "home_assistant.entity.status"
+msgid "Status"
+msgstr ""
+
+#. The Home Assistant plugin. The name of a value of the printer's in Home Assistant.
+msgctxt "home_assistant.entity.attention"
+msgid "Needs attention"
+msgstr ""
+
+#. The Home Assistant plugin. The name of a value of the printer's in Home Assistant.
+msgctxt "home_assistant.entity.reason"
+msgid "Attention reason"
+msgstr ""
+
+#. The Home Assistant plugin. The name of a value of the printer's in Home Assistant.
+msgctxt "home_assistant.entity.progress"
+msgid "Progress"
+msgstr ""
+
+#. The Home Assistant plugin. The name of a value of the printer's in Home Assistant.
+msgctxt "home_assistant.entity.eta"
+msgid "ETA"
+msgstr ""
+
+#. The Home Assistant plugin. The name of a value of the printer's in Home Assistant.
+msgctxt "home_assistant.entity.next_pause"
+msgid "Next planned pause"
+msgstr ""
+
+#. The Home Assistant plugin. The name of a value of the printer's in Home Assistant.
+msgctxt "home_assistant.entity.layer"
+msgid "Layer"
+msgstr ""
+
+#. The Home Assistant plugin. The name of a value of the printer's in Home Assistant.
+msgctxt "home_assistant.entity.layers"
+msgid "Total layers"
+msgstr ""
+
+#. The Home Assistant plugin. The name of a value of the printer's in Home Assistant.
+msgctxt "home_assistant.entity.file"
+msgid "File"
+msgstr ""
+
+#. The Home Assistant plugin. The name of a value of the printer's in Home Assistant.
+msgctxt "home_assistant.entity.filament_short"
+msgid "Not enough filament"
+msgstr ""
+
+#. The Home Assistant plugin. The name of a value of the printer's in Home Assistant.
+msgctxt "home_assistant.entity.maintenance"
+msgid "Maintenance due"
+msgstr ""
+
+#. The Home Assistant plugin. The name of a value of the printer's in Home Assistant.
+msgctxt "home_assistant.entity.notification"
+msgid "Notification"
+msgstr ""
+
+#. The Home Assistant plugin. The name of a value of the printer's in Home Assistant.
+msgctxt "home_assistant.entity.picture"
+msgid "Picture"
+msgstr ""
+
+#. The Home Assistant plugin. The plugin's description, on the Plugins page.
+msgctxt "home_assistant.manifest.description"
+msgid "Your printers in Home Assistant, through its MQTT broker: print state, what needs attention, and every notification as an event."
+msgstr ""
+
+#. The Home Assistant plugin. Beside Installed: what is left to do.
+msgctxt "home_assistant.manifest.installed_note"
+msgid "Settings: connect it to your MQTT broker"
+msgstr ""
+
+#. The Home Assistant plugin. A setting's name.
+msgctxt "home_assistant.manifest.options.server.label"
+msgid "MQTT broker"
+msgstr ""
+
+#. The Home Assistant plugin. The setting's explanation.
+msgctxt "home_assistant.manifest.options.server.info"
+msgid "The program that passes messages to Home Assistant. With Home Assistant's Mosquitto broker app, it is Home Assistant's own address."
+msgstr ""
+
+#. The Home Assistant plugin. A setting's name.
+msgctxt "home_assistant.manifest.options.user.label"
+msgid "User name"
+msgstr ""
+
+#. The Home Assistant plugin. The setting's explanation.
+msgctxt "home_assistant.manifest.options.user.info"
+msgid "With the Mosquitto broker app: a Home Assistant user's name. Empty when the broker needs none."
+msgstr ""
+
+#. The Home Assistant plugin. A setting's name.
+msgctxt "home_assistant.manifest.options.password.label"
+msgid "Password"
+msgstr ""

@@ -633,7 +633,7 @@ async def world(on=True, has=False, rows=("complete",)):
     c.snapshot_url = "http://127.0.0.1/cam.jpg"
     c.seen = []
 
-    def shot(quiet=False, url=None):
+    def shot(quiet=False, url=None, *_):
         c.seen.append(tuple(tp.STATE["led cavity_led"]["color_data"][0]))
         return tp.snapshot_file()
     c._fetch_snapshot_sync = shot
@@ -678,7 +678,7 @@ async def test_pin():
                     mode["late"], tp.STATE[name].update,
                     {"value": float(text.rsplit("=", 1)[1])})
         tp.Klippy.run_gcode = run_gcode
-        c._fetch_snapshot_sync = lambda quiet=False, url=None: (
+        c._fetch_snapshot_sync = lambda quiet=False, url=None, *_: (
             c.seen.append(tp.STATE[name]["value"]), tp.snapshot_file())[1]
         t = time.monotonic()
         await c._fetch_snapshot()
@@ -749,7 +749,7 @@ async def test_own_gcode():
             if does["it"]:
                 tp.STATE[name] = {"value": int(text[-1])}
     tp.Klippy.run_gcode = run_gcode
-    c._fetch_snapshot_sync = lambda quiet=False, url=None: (
+    c._fetch_snapshot_sync = lambda quiet=False, url=None, *_: (
         c.seen.append(tp.STATE[name]["value"]), tp.snapshot_file())[1]
     sent = lambda: [x for x in tp.GCODE if x]
     await c._fetch_snapshot()
@@ -834,7 +834,7 @@ async def test_hi():
     mod.LIGHT_PORT, mod.LIGHT_WAIT, mod.LIGHT_SET_WAIT = port, .15, .2
     try:
         _, c = await with_printer(mod.PRINTER(objects("creality-hi")), "", 0)
-        c._fetch_snapshot_sync = lambda quiet=False, url=None: (
+        c._fetch_snapshot_sync = lambda quiet=False, url=None, *_: (
             c.seen.append(hi.on), tp.snapshot_file())[1]
         c.settings["picture_light"] = False
         await c._fetch_snapshot()
@@ -961,7 +961,7 @@ async def test_component():
           and len(server.client.sent) == n and c.seen[-1] == OFF, asked)
     # The editor, with the page's setting not saved yet
     c.settings["picture_light"] = False
-    c._snapshot_why = lambda url: (c._fetch_snapshot_sync(url=url), "")
+    c._snapshot_why = lambda url, *_: (c._fetch_snapshot_sync(url=url), "")
     ask = dict(key="complete", image="camera")
     got = await c._ep_preview_image(tp.WebRequest(
         "POST", dict(ask, light="true")))
@@ -1153,7 +1153,7 @@ async def test_camera_wait():
         server, c, log = await world()
         n = [0]
 
-        def shot(quiet=False, url=None):
+        def shot(quiet=False, url=None, *_):
             n[0] += 1
             return tp.snapshot_file() if n[0] == 4 else                 pn.SnapshotProblem("", "not up")
         c._fetch_snapshot_sync = shot
@@ -1248,7 +1248,7 @@ async def test_restart_picture():
                                     "before": [list(OFF)],
                                     "set": [list(FULL)], "sure": True})
 
-        def shot(quiet=False, url=None):
+        def shot(quiet=False, url=None, *_):
             time.sleep(.2)
             c.seen.append(led())
             return tp.snapshot_file()

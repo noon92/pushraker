@@ -1,0 +1,42 @@
+{
+  "id": "home_assistant",
+  "name": "Home Assistant",
+  "type": "software",
+  "version": "1.0.0",
+  "experimental": true,
+  "description": "Your printers in Home Assistant, through its MQTT broker: print state, what needs attention, and every notification as an event.",
+  "global": true,
+  "match": {},
+  "requires_pushraker": "0.5.0b2",
+  "options": [
+    {
+      "id": "server",
+      "type": "address",
+      "default": "",
+      "label": "MQTT broker",
+      "example": "192.168.1.30",
+      "info": "The program that passes messages to Home Assistant. With Home Assistant's Mosquitto broker app, it is Home Assistant's own address."
+    },
+    {
+      "id": "user",
+      "type": "login",
+      "default": "",
+      "label": "User name",
+      "info": "With the Mosquitto broker app: a Home Assistant user's name. Empty when the broker needs none."
+    },
+    {
+      "id": "password",
+      "type": "secret",
+      "default": "",
+      "label": "Password"
+    },
+    {
+      "id": "certificate",
+      "type": "own",
+      "default": ""
+    }
+  ],
+  "installed_note": "Settings: connect it to your MQTT broker",
+  "url": "https://www.home-assistant.io",
+  "docs": "plugins.md#home-assistant"
+}

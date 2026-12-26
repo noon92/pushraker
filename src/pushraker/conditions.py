@@ -89,7 +89,8 @@ _NUMBERS = frozenset((
     "limit", "seconds", "score", "excluded", "remaining", "total_grams",
     "nozzle_temperature", "nozzle_diameter", "bed_temperature",
     "heater_temperature", "previous_layer", "layers_left", "part", "parts",
-    "filament_grams", "total", "printed", "every", "level", "z"))
+    "filament_grams", "total", "printed", "every", "level", "z",
+    "cost", "cost_filament", "cost_electricity"))
 _SPANS = frozenset(("elapsed", "estimated", "prep", "prep_took",
                     "prep_usual", "first_layer", "left",
                     "down", "ended_ago", "started_ago", "waiting", "stalled",

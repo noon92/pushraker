@@ -32,6 +32,7 @@ from urllib.parse import quote, urlparse
 
 from . import examples, i18n, old_defaults, services, wholefile
 from . import mute as mutemod
+from . import cost as costmod
 from . import maintenance
 from . import updates as updmod
 from . import versions
@@ -57,6 +58,7 @@ AUTH_MODES = ["none", "token", "basic"]
 # ("Sent notification ..."), only the failures (lines starting "!!"), or
 # nothing
 CONSOLE_MODES = ("all", "failures", "none")
+PICTURE_TURNS = ("auto", "yes", "no")
 
 # id, label, icon, default push, default priority, image ("render",
 # "snapshot", "spool" (drawn spool picture) or None), group, default email
@@ -767,8 +769,9 @@ STRING_FIELDS = ("printer_url", "live_camera", "remote_host",
                  "filament_change_events",
                  "complete_objects",
                  "progress_marks", "progress_values", "time_left", "console",
-                 "mainsail_link", "update_times", "update_days",
-                 "update_notify", "update_ignore", "mute_codes")
+                 "mainsail_link", "picture_turn", "update_times", "update_days",
+                 "update_notify", "update_ignore", "mute_codes",
+                 "cost_currency", "cost_per_kg", "cost_watts", "cost_kwh")
 INT_FIELDS = ("layers_complete", "filament_low_percent",
               "filament_low_grams", "driver_temp", "report_interval",
               "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity",
@@ -1552,6 +1555,9 @@ def _defaults(name: str) -> Dict[str, Any]:
         # The printer's light on while its camera takes a picture for a
         # notification, then as it was (lights.py)
         "picture_light": False,
+        # A camera flipped or rotated in Fluidd or Mainsail: its pictures
+        # too. auto: where they surely come as its video does (turn.py)
+        "picture_turn": "auto",
         "name": name,
         # "browser": the time zone of the browser the page was last saved
         # from (browser_timezone); or a time zone of its own
@@ -1619,6 +1625,15 @@ def _defaults(name: str) -> Dict[str, Any]:
         # Error codes that send no notification of their own (General ›
         # Mute error codes; pushraker.mute), comma-separated
         "mute_codes": "",
+        # Print cost (General; cost.py), for the values event.cost and
+        # job.cost: the currency; the price per kilogram by material where
+        # Spoolman has none, before the file's ("PLA=20, PETG=24.5,
+        # other=30"); the printer's average power (W) and the price of a
+        # kWh ("" for either: electricity isn't counted)
+        "cost_currency": "",
+        "cost_per_kg": "",
+        "cost_watts": "",
+        "cost_kwh": "",
         "rows": {r[0]: {"enabled": r[3], "priority": r[4],
                         "email": r[7], "to": None}
                  for r in ROWS},
@@ -3447,6 +3462,29 @@ def check_mute_codes(s: Dict[str, Any], env: Optional[Env],
     s["mute_codes"] = ", ".join(codes)
 
 
+def check_cost(s: Dict[str, Any]) -> None:
+    """Print cost: each as cost.py reads it, written one way."""
+    if s["cost_currency"] and not costmod.RX_CURRENCY.fullmatch(
+            s["cost_currency"]):
+        raise ConfigError(i18n.t("srv.set.cost.currency"), "cost_currency")
+    prices, bad = costmod.parse_prices(s["cost_per_kg"])
+    if bad:
+        raise ConfigError(i18n.t("srv.set.cost.price",
+                                 entry=bad[0].replace("=", " ").strip()),
+                          "cost_per_kg")
+    if len(prices) > costmod.MATERIALS_MAX:
+        raise ConfigError(i18n.t("srv.set.cost.many",
+                                 most=costmod.MATERIALS_MAX), "cost_per_kg")
+    s["cost_per_kg"] = costmod.prices_text(prices)
+    for key in ("cost_watts", "cost_kwh"):
+        value = costmod.amount(s[key] or 0)
+        if value is None:
+            raise ConfigError(
+                i18n.t("srv.set.cost.watts") if key == "cost_watts"
+                else i18n.t("srv.set.cost.kwh"), key)
+        s[key] = costmod.plain_amount(value) if value else ""
+
+
 def _port_ok(url: str) -> bool:
     """An address's port, if it has one, is 1 to 65535."""
     try:
@@ -4031,6 +4069,7 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     check_updates(s)
     check_mute_codes(s, env, bool(data.get(AS_STORED)) or s["mute_codes"]
                      == current.get("mute_codes"))
+    check_cost(s)
     if s["time_left"] == "first_layer":       # 0.3.1's name
         s["time_left"] = "slicer_first_layer"
     if env is not None and not env.known and (
@@ -4069,6 +4108,9 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if s["console"] not in CONSOLE_MODES:
         raise ConfigError(i18n.t("srv.set.console"),
                           "console")
+    s["picture_turn"] = s["picture_turn"].lower() or "auto"
+    if s["picture_turn"] not in PICTURE_TURNS:
+        raise ConfigError(i18n.t("srv.set.turn"), "picture_turn")
     for key in ("first_layer_objects", "complete_objects"):
         if s[key] not in ("each", "once"):
             raise ConfigError(i18n.t("srv.set.by_object"), key)

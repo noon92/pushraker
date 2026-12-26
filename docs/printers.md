@@ -8,8 +8,9 @@ The rows of the table are notifications and other features;
 columns are the printers Pushraker has a harness for (a harness is the
 part of Pushraker that knows one printer model), and "Other Klipper"
 for every other printer that runs Klipper and Moonraker. The Marlin
-column covers every printer that runs Marlin; support for these printers
-is experimental.
+column covers every printer that runs Marlin, and the Prusa column every
+Prusa model that Pushraker has a harness for; support for these printers is
+experimental.
 
 In the table, ✅ means the feature works on that printer, and ➖ means it
 doesn't. A small number after ✅ or ➖ refers to a note under the table,
@@ -30,52 +31,53 @@ and what to know about that printer:
 [Elegoo Centauri](printers/elegoo-centauri.md) (experimental),
 [Anycubic Kobra](printers/anycubic-kobra.md) (experimental; not in the
 table yet), [Bambu Lab printers](printers/bambu-lab.md),
+[Prusa](printers/prusa.md) (experimental),
 [printers that run Marlin](printers/marlin.md) (experimental) and
 [other Klipper printers](printers/other-klipper.md).
 
-| | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge (Zmod, Kiln OS) | FLSUN T1 | Elegoo Neptune 4 | Other Klipper | Bambu Lab | Elegoo Centauri | Marlin |
-|---|---|---|---|---|---|---|---|---|---|---|
-| **Where Pushraker runs** | | | | | | | | | | |
-| On the printer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ |
-| Standalone | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Print job** | | | | | | | | | | |
-| Started, paused, resumed, complete, cancelled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Progress, status report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| First layer, layer complete, upcoming pause | ✅ | ✅ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ | ✅ ²⁷ | ✅ ³¹ |
-| Pre-print calibrations finished | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² | ➖ | ➖ |
-| Bed cooled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Manual calibrations | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ ²¹ | ➖ | ➖ |
-| Incoming webhooks | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| From G-code and macros | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ³ | ➖ | ➖ |
-| **Filament** | | | | | | | | | | |
-| Not enough filament, spool running low | ✅ ²⁵ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁶ | ➖ | ➖ |
-| Filament loaded / unloaded | ✅ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ➖ | ➖ | ➖ |
-| Switched to backup spool | ✅ | ➖ | ➖ | ✅ ⁴ | ➖ | ✅ ⁴ | ✅ ⁴ | ✅ ⁵ | ➖ | ➖ |
-| Spool in MMU ran out | ✅ ⁶ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| MMU slots in templates | ✅ ⁶ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ✅ ⁵ | ✅ ²⁸ | ➖ |
-| AMS humidity high | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ ³⁵ | ➖ | ➖ |
-| **Hardware** | | | | | | | | | | |
-| Chamber temperature | ✅ ⁹ | ➖ | ✅ | ✅ ¹⁰ | ➖ | ✅ ⁹ | ✅ ⁹ | ➖ ²² | ➖ ²⁹ | ➖ |
-| Dryer | ➖ | ➖ | ✅ ⁷ | ✅ ¹¹ | ➖ | ✅ ¹² | ✅ ¹² | ✅ ³⁸ | ➖ | ➖ |
-| Driver running hot | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ ¹³ | ✅ ¹³ | ➖ | ➖ | ➖ |
-| **Faults** | | | | | | | | | | |
-| Error, Klipper shutdown | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³² |
-| Disk almost full ³³ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ |
-| Error codes and warnings | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ✅ ³⁰ | ➖ |
-| Power loss recovery | ✅ | ➖ | ➖ | ✅ ¹⁴ | ✅ | ➖ | ➖ | ➖ ² | ➖ | ➖ |
-| Connection lost / restored | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ |
-| **Printer** | | | | | | | | | | |
-| Printer on, Firmware restarted | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² | ➖ | ➖ |
-| Maintenance due | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Software updates | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ➖ | ➖ | ➖ |
-| **Pictures and links** | | | | | | | | | | |
-| Camera picture | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²³ | ✅ | ✅ ³¹ |
-| Live Camera link | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²⁰ ²³ | ✅ ²⁰ | ✅ ³¹ |
-| Model preview | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³¹ |
-| Turn on light for pictures | ✅ | ✅ ³⁶ | ✅ ³⁶ | ✅ ³⁶ | ✅ ³⁶ | ✅ ³⁶ ³⁷ | ➖ | ✅ ³⁶ | ✅ ³⁴ ³⁶ | ➖ |
-| Picture before the printer parks | ✅ | ➖ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁹ | ➖ | ➖ |
-| Time left and ETA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| On the printer's screen | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ➖ | ➖ | ➖ |
+| | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge (Zmod, Kiln OS) | FLSUN T1 | Elegoo Neptune 4 | Other Klipper | Bambu Lab | Elegoo Centauri | Marlin | Prusa |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **Where Pushraker runs** | | | | | | | | | | | |
+| On the printer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ |
+| Standalone | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Print job** | | | | | | | | | | | |
+| Started, paused, resumed, complete, cancelled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Progress, status report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| First layer, layer complete, upcoming pause | ✅ | ✅ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ | ✅ ²⁷ | ✅ ³¹ | ➖ ⁴⁰ |
+| Pre-print calibrations finished | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² | ➖ | ➖ | ➖ |
+| Bed cooled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Manual calibrations | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ ²¹ | ➖ | ➖ | ➖ |
+| Incoming webhooks | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| From G-code and macros | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ³ | ➖ | ➖ | ➖ |
+| **Filament** | | | | | | | | | | | |
+| Not enough filament, spool running low | ✅ ²⁵ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁶ | ➖ | ➖ | ➖ |
+| Filament loaded / unloaded | ✅ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ➖ | ➖ | ➖ | ➖ |
+| Switched to backup spool | ✅ | ➖ | ➖ | ✅ ⁴ | ➖ | ✅ ⁴ | ✅ ⁴ | ✅ ⁵ | ➖ | ➖ | ➖ |
+| Spool in MMU ran out | ✅ ⁶ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| MMU slots in templates | ✅ ⁶ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ✅ ⁵ | ✅ ²⁸ | ➖ | ➖ |
+| AMS humidity high | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ ³⁵ | ➖ | ➖ | ➖ |
+| **Hardware** | | | | | | | | | | | |
+| Chamber temperature | ✅ ⁹ | ➖ | ✅ | ✅ ¹⁰ | ➖ | ✅ ⁹ | ✅ ⁹ | ➖ ²² | ➖ ²⁹ | ➖ | ➖ |
+| Dryer | ➖ | ➖ | ✅ ⁷ | ✅ ¹¹ | ➖ | ✅ ¹² | ✅ ¹² | ✅ ³⁸ | ➖ | ➖ | ➖ |
+| Driver running hot | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ ¹³ | ✅ ¹³ | ➖ | ➖ | ➖ | ➖ |
+| **Faults** | | | | | | | | | | | |
+| Error, Klipper shutdown | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³² | ➖ ⁴¹ |
+| Disk almost full ³⁹ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ |
+| Error codes and warnings | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ✅ ³⁰ | ➖ | ➖ ⁴¹ |
+| Power loss recovery | ✅ | ➖ | ➖ | ✅ ¹⁴ | ✅ | ➖ | ➖ | ➖ ² | ➖ | ➖ | ➖ ⁴² |
+| Connection lost / restored | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ |
+| **Printer** | | | | | | | | | | | |
+| Printer on, Firmware restarted | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² | ➖ | ➖ | ➖ |
+| Maintenance due | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Software updates | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ➖ | ➖ | ➖ | ➖ |
+| **Pictures and links** | | | | | | | | | | | |
+| Camera picture | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²³ | ✅ | ✅ ³¹ | ➖ ⁴³ |
+| Live Camera link | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²⁰ ²³ | ✅ ²⁰ | ✅ ³¹ | ➖ ⁴³ |
+| Model preview | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³¹ | ✅ |
+| Turn on light for pictures | ✅ | ✅ ³⁶ | ✅ ³⁶ | ✅ ³⁶ | ✅ ³⁶ | ✅ ³⁶ ³⁷ | ➖ | ✅ ³⁶ | ✅ ³⁴ ³⁶ | ➖ | ➖ |
+| Picture before the printer parks | ✅ | ➖ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁹ | ➖ | ➖ | ➖ |
+| Time left and ETA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| On the printer's screen | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ➖ | ➖ | ➖ | ➖ |
 
 ¹ Needs layer information in the file, which the slicer writes as `SET_PRINT_STATS_INFO` commands.  
 ² Not available on Bambu Lab printers.  
@@ -114,8 +116,11 @@ table yet), [Bambu Lab printers](printers/bambu-lab.md),
 ³⁵ Needs an AMS that measures humidity, which the AMS Lite doesn't. Anycubic Kobra printers have the same notification, named **ACE humidity high**, for an ACE that reports its humidity.  
 ³⁶ Experimental: it hasn't been tested on this kind of printer yet. See [Turn on light for pictures](guide.md#turn-on-light-for-pictures).  
 ³⁷ Needs OpenNept4une, a community firmware for the Neptune 4 printers.  
-³⁸ Only **Drying done**, for an AMS 2 Pro or AMS HT.
-
-³³ Of the printer's own disk. Standalone, the notification also tells you when the disk of the computer Pushraker runs on is almost full, with any printer.
+³⁸ Only **Drying done**, for an AMS 2 Pro or AMS HT.  
+³⁹ Of the printer's own disk. Standalone, the notification also tells you when the disk of the computer Pushraker runs on is almost full, with any printer.  
+⁴⁰ **Upcoming pause** works, by time: 5 minutes before a pause or filament change, if the printer's firmware is 6.1.3 or newer. The printer doesn't tell other programs its layers.  
+⁴¹ A Prusa printer only says that it needs attention, not why. Pushraker sends that as a **Warning**.  
+⁴² Told by **Print paused**, **Warning** or **Error** instead. See [Prusa printers](printers/prusa.md#what-works).  
+⁴³ The printer has no camera that Pushraker can read. The **Live Camera** button can open an address of your own.
 
 To install Pushraker, see [Installation](installation.md).

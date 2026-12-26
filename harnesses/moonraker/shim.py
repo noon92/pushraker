@@ -242,6 +242,10 @@ class Webcam:
         self.stream_url = str(d.get("stream_url") or "")
         self.enabled = bool(d.get("enabled", True))
         self.service = str(d.get("service") or "")
+        # How Fluidd and Mainsail turn it (pushraker/turn.py)
+        self.flip_horizontal = bool(d.get("flip_horizontal"))
+        self.flip_vertical = bool(d.get("flip_vertical"))
+        self.rotation = d.get("rotation") or 0
 
     async def get_snapshot_url(self, convert_local: bool = False) -> str:
         return self.shim.absolute(self.snapshot_url)
@@ -591,6 +595,7 @@ async def _screen_only(handler: Callable[..., Any],
 # What the plugin reads of the settings: each part's fields (None: as it
 # is). Everything else stays here (topics, accounts, addresses, texts)
 SCREEN_DEST = ("id", "name", "type", "enabled", "ready")
+SCREEN_ROW = SCREEN_ROW_KEYS + ("to",)      # (to: its destinations' ids)
 SCREEN_META = ("version", "spoolman", "summary")
 SCREEN_META_ROW = ("id", "label", "group", "available", "hidden")
 
@@ -604,7 +609,7 @@ def _screen_view(view: Any) -> Dict[str, Any]:
     view = view if isinstance(view, dict) else {}
     meta = view.get("meta") or {}
     out = only(view, ("enabled", "notes"))
-    out["rows"] = {k: only(v, SCREEN_ROW_KEYS)
+    out["rows"] = {k: only(v, SCREEN_ROW)
                    for k, v in (view.get("rows") or {}).items()}
     out["destinations"] = [only(d, SCREEN_DEST)
                            for d in view.get("destinations") or []]
@@ -711,6 +716,7 @@ class Shim:
             "notify_klippy_disconnected": self._on_disconnected,
             "notify_status_update": self._on_status,
             "notify_gcode_response": self._on_gcode,
+            "notify_webcams_changed": self._on_webcams,
             # The U1's Moonraker passes its coded faults on to API clients
             # (exception_manager: register_notification)
             "notify_exception_notification": self._on_exception,
@@ -974,6 +980,11 @@ class Shim:
             await self._on_shutdown(found=True)
         else:
             self.conn.state = KlippyState.STARTUP
+
+    async def _on_webcams(self, *args: Any) -> None:
+        # (not waited for: the cameras are asked for, and the printer's
+        # status goes on meanwhile)
+        self.send_event("webcam:webcams_changed", *args)
 
     async def _on_ready(self, reconnect: bool = False) -> None:
         # (another printer at its address, known by its size now: that

@@ -58,7 +58,8 @@ def values(texts, rnd):
         if not isinstance(at.get(path[-1]), dict):
             # (what is counted is a whole number)
             at[path[-1]] = rnd.choice([0, 1, 2, 5]) if path[-1] in (
-                "count", "excluded", "remaining", "layers_left") else one()
+                "count", "excluded", "remaining", "layers_left",
+                "minutes_left") else one()
     for t in texts:
         for root, path in engine.chains(t):
             if path:
