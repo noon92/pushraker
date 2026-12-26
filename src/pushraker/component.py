@@ -8015,6 +8015,18 @@ class PushNotifications:
             logging.warning("[pushraker] preparation time: %s",
                             i18n.in_english(e))
 
+    def _prep_kind(self) -> str:
+        """What this print's start is like: the printer and the
+        calibrations it runs (each per-toolhead one with how many)."""
+        tools = self._preprint_per_tool()
+        chosen = [f for f, _ in self._prep_chosen()]
+        return "|".join(
+            [getattr(self.printer, "key", "") or "klipper"]
+            + (["prepared"] if self._pp_before else [])
+            + sorted(set(self._pp_known))
+            + sorted(f"{f}:{chosen.count(f)}" if f in tools else str(f)
+                     for f in set(chosen)))
+
     def _prep_begin(self, ps: Dict[str, Any], filename: str,
                     recovered: bool) -> None:
         """At the print job's start, its calibrations known: what it is
@@ -8022,20 +8034,12 @@ class PushNotifications:
         self._prep_job = None
         if recovered or not self._job_active or self._prep_layer1():
             return
-        # (each per-toolhead calibration with how many toolheads)
-        tools = self._preprint_per_tool()
-        chosen = [f for f, _ in self._prep_chosen()]
-        what = [getattr(self.printer, "key", "") or "klipper"] + (
-            ["prepared"] if self._pp_before else []) + sorted(
-                set(self._pp_known)) + sorted(
-                f"{f}:{chosen.count(f)}" if f in tools else str(f)
-                for f in set(chosen))
         try:
             target = preptimes.number(self._meta(filename).get(
                 "first_layer_bed_temp")) or None
         except Exception:
             target = None
-        like = {"what": "|".join(what), "bed": self._prep_bed,
+        like = {"what": self._prep_kind(), "bed": self._prep_bed,
                 "target": target}
         began = preptimes.number(ps.get("total_duration")) or 0.
         self._prep_job = {
@@ -17985,8 +17989,12 @@ class PushNotifications:
         if ahead is not None and ppw is not None and self._ppw is ppw \
                 and not self._pp_sent:
             self._start_ahead = ahead
-            self._pp_names = [preprint.said(x) for x in ahead
+            self._pp_known = [x for x in ahead
                               if x not in self.printer.preprint_homing]
+            self._pp_names = [preprint.said(x) for x in self._pp_known]
+            if self._prep_job is not None:
+                # (kept with the prints that start like it)
+                self._prep_job["like"]["what"] = self._prep_kind()
 
     def _preprint_line(self) -> str:
         if not self._pp_names:
