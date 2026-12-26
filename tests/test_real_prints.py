@@ -417,6 +417,63 @@ async def test_standalone_variants():
 
 # ---- on the printer ------------------------------------------------------
 
+class AsksLater(pn.printers.Printer):
+    """The Creality Hi: whether it can go on with the print is known only
+    once its own program has asked (`asks`), `wait` s at most."""
+    asks, wait = False, 1.2
+    looks = [0, 0]      # begun, ended with nothing
+
+    async def recovery_kind(self, _query):
+        return "creality"
+
+    async def interrupted_print(self, _query):
+        end = time.monotonic() + self.wait
+        self.looks[0] += 1
+        while not AsksLater.asks:
+            if time.monotonic() >= end:
+                self.looks[1] += 1
+                return None
+            await asyncio.sleep(.05)
+        return {"file": "powercut.gcode", "resume": "Screen."}
+
+
+async def test_power_loss_twice_standalone():
+    print("the power goes again before the printer has asked")
+    detect, more = pn.printers.detect, list(tr.MORE)
+    pn.printers.detect = lambda objs, *_a, **_k: AsksLater(objs)
+    tr.MORE[:] = ["power_loss"]
+
+    def twice(asks, want):
+        async def one(w):
+            # (the look at Pushraker's own start is over)
+            await tr.wait_for(lambda: AsksLater.looks[0] ==
+                              AsksLater.looks[1], 5)
+            AsksLater.wait, n = 4., AsksLater.looks[0]
+            await play(w, "powercut-plain-now-now")
+            await tr.wait_for(lambda: AsksLater.looks[0] > n, 10)
+            # (as if it had been on for a while)
+            w.c.server._uptime = 80.
+            w.fake.uptime, w.fake.ept, w.fake.klippy = 10., .5, "startup"
+            await w.fake.drop()
+            await tr.wait_for(lambda: AsksLater.looks[1] > n, 10)
+            await asyncio.sleep(.5)
+            check("...nothing said while it is off", rids() == ["started"],
+                  SENT)
+            w.fake.klippy, AsksLater.asks = "ready", asks
+            await w.fake.push("notify_klippy_ready", [])
+            check(f"then it {'asks' if asks else 'does not ask'}: {want}, "
+                  "once", await tr.told("started", want), SENT)
+        return one
+    try:
+        for asks, want in ((True, "power_loss"), (False, "error")):
+            AsksLater.asks, AsksLater.wait = False, 1.2
+            with tempfile.TemporaryDirectory() as data:
+                await world(tr.World(data), twice(asks, want))
+    finally:
+        pn.printers.detect, tr.MORE[:] = detect, more
+        AsksLater.asks, AsksLater.wait = False, 1.2
+
+
 class Hist:
     """Moonraker's history component (`numbers`: since 2024 the current
     job's id is a number, and get_job reads a text as hexadecimal)."""
