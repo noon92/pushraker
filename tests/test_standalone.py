@@ -85,6 +85,17 @@ class FakeMoonraker:
         self.login = False
         self.relayed = {}
 
+    @property
+    def uptime(self):
+        """Seconds since the printer was switched on. It runs on, as a
+        printer's does: one that stood still was a printer switched off
+        and on, half a minute after it was last asked."""
+        return self._up + time.monotonic() - self._up_at
+
+    @uptime.setter
+    def uptime(self, seconds):
+        self._up, self._up_at = seconds, time.monotonic()
+
     def app(self):
         app = web.Application()
         app.router.add_get("/websocket", self.h_ws)
@@ -466,6 +477,13 @@ async def languages_test(client, host, hostmod, pid):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def data_folder():
+    """A Pushraker's data folder, for one test. (A thread still at a last
+    note, the hardware seen say, when all is closed can write it while the
+    folder is being deleted: that ended the whole file's run.)"""
+    return tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+
+
 async def wait_for(cond, timeout=5.0):
     end = asyncio.get_event_loop().time() + timeout
     while asyncio.get_event_loop().time() < end:
@@ -494,7 +512,7 @@ async def run_tests():
     for m in more:
         await m.start_server()
     maddr2, maddr3, maddr4 = (f"127.0.0.1:{m.port}" for m in more)
-    with tempfile.TemporaryDirectory() as data:
+    with data_folder() as data:
         from pushraker import extensions as exmod
         exmod.REGISTRY.install_dir = None
         host = hostmod.Host(data)
@@ -765,7 +783,7 @@ async def run_tests():
             check("power loss: the record's file read through the file API",
                   got == "box.gcode", got)
             check("the printer's uptime, from Moonraker",
-                  110 < (p.component._uptime() or 0) < 200)
+                  abs((p.component._uptime() or 0) - fake.uptime) < 10)
             r = await client.get("/p/u1-martha/")
             page = await r.text()
             check("its settings page, with its address prefix",
@@ -1020,13 +1038,18 @@ async def run_tests():
                 fake.state = state
                 comp.settings = dict(comp.settings or {}, macros_update=on)
                 task = asyncio.ensure_future(comp._macros_keep_up())
-                await asyncio.sleep(.3)
+                if state == "printing":
+                    # (it looks again and again: seen to have looked twice)
+                    await wait_for(lambda: task.done() or fake.calls.count(
+                        "printer.objects.list") >= 3, 30)
+                else:
+                    await asyncio.wait({task}, timeout=30)
                 there = fake.files["config/pushraker.cfg"].decode()
                 got = (_hm.macro_version(there) == v
                        and _hm._body(there) == _hm._body(ours),
                        "printer.restart" in fake.calls, task.done())
                 fake.state = "standby"
-                await asyncio.wait_for(task, 5)
+                await asyncio.wait_for(task, 30)
                 return got
             _km.KNOWN = seen_known | {_hl.sha256(
                 _hm._body(old).encode()).hexdigest()}
@@ -1162,9 +1185,11 @@ async def run_tests():
                 errors.clear()
                 await looked(old)
                 fake.klipper_error = "mcu 'mcu': Unable to connect"
-                await asyncio.sleep(.3)
+                fake.calls.clear()
+                seen_it = await wait_for(lambda: fake.calls.count(
+                    "printer.info") >= 3, 30)
                 check("another error of Klipper's: the macros aren't touched",
-                      not errors and kept() and _hm.macro_version(
+                      seen_it and not errors and kept() and _hm.macro_version(
                           fake.files["config/pushraker.cfg"].decode()) == v)
                 fake.refuses, fake.homed = "", ""
                 fake.klipper_starts()
@@ -1959,7 +1984,7 @@ async def test_on_printer():
     fake.no_remote = True
     msrv = TestServer(fake.app())
     await msrv.start_server()
-    with tempfile.TemporaryDirectory() as data:
+    with data_folder() as data:
         os.makedirs(os.path.join(data, "gcodes"))
         with open(os.path.join(data, "gcodes", "keep.gcode"), "w") as f:
             f.write("G28\n")
@@ -2178,7 +2203,7 @@ async def test_stop_with_upload():
     """Pushraker stopped while a diagnostics file is being sent."""
     from pushraker import diagsend
     from pushraker.standalone import host as hostmod
-    with tempfile.TemporaryDirectory() as data:
+    with data_folder() as data:
         host = hostmod.Host(data)
         up = diagsend.Upload()
         up.begin()
@@ -2201,7 +2226,7 @@ async def test_port_move():
         with socket.socket() as so:
             so.bind(("127.0.0.1", 0))
             return so.getsockname()[1]
-    with tempfile.TemporaryDirectory() as data:
+    with data_folder() as data:
         old, new = free(), free()
         while new == old or new < 1024:
             new = free()
@@ -2315,7 +2340,7 @@ async def test_universal_rows():
     ma, mb = TestServer(fa.app()), TestServer(fb.app())
     await ma.start_server()
     await mb.start_server()
-    with tempfile.TemporaryDirectory() as data:
+    with data_folder() as data:
         exmod.REGISTRY.install_dir = None
         host = hostmod.Host(data)
         client = TestClient(TestServer(host.app()))
@@ -2389,7 +2414,7 @@ async def test_plugin_printers():
     ma, mb = TestServer(fa.app()), TestServer(fb.app())
     await ma.start_server()
     await mb.start_server()
-    with tempfile.TemporaryDirectory() as data:
+    with data_folder() as data:
         exmod.REGISTRY.install_dir = None
         host = hostmod.Host(data)
         client = TestClient(TestServer(host.app()))
@@ -2636,7 +2661,7 @@ async def test_tailscale():
     fake = FakeMoonraker()
     msrv = TestServer(fake.app())
     await msrv.start_server()
-    with tempfile.TemporaryDirectory() as data:
+    with data_folder() as data:
         sock = os.path.join(data, "ts.sock")
         runner = web.AppRunner(tsapp)
         await runner.setup()
@@ -2777,7 +2802,7 @@ async def test_diagnostics():
     fake.mtimes["logs/crowsnest.log.2026-10-01"] = time.time() - 40 * 86400
     msrv = TestServer(fake.app())
     await msrv.start_server()
-    with tempfile.TemporaryDirectory() as data:
+    with data_folder() as data:
         exmod.REGISTRY.install_dir = None
         host = hostmod.Host(data)
         client = TestClient(TestServer(host.app()))
@@ -3178,7 +3203,7 @@ async def test_unwritable_folder():
         port = s.getsockname()[1]
     env = {k: v for k, v in os.environ.items()
            if not k.lower().endswith("_proxy")}
-    with tempfile.TemporaryDirectory() as data:
+    with data_folder() as data:
         r = await asyncio.get_running_loop().run_in_executor(
             None, lambda: subprocess.run(
                 [sys.executable, "-c", UNWRITABLE,
@@ -3198,7 +3223,7 @@ async def test_odd_names_and_addresses():
     fake = FakeMoonraker()
     msrv = TestServer(fake.app())
     await msrv.start_server()
-    with tempfile.TemporaryDirectory() as data:
+    with data_folder() as data:
         exmod.REGISTRY.install_dir = None
         host = hostmod.Host(data)
         client = TestClient(TestServer(host.app()))
@@ -3315,7 +3340,7 @@ async def test_rtsp_bridge():
                      "stream_url": "rtsp://u:pw@192.168.1.9:8554/live"}]
     msrv = TestServer(fake.app())
     await msrv.start_server()
-    with tempfile.TemporaryDirectory() as data:
+    with data_folder() as data:
         exmod.REGISTRY.install_dir = None
         host = hostmod.Host(data)
         client = TestClient(TestServer(host.app()))
@@ -3326,6 +3351,11 @@ async def test_rtsp_bridge():
             p = next(iter(host.printers.values()))
             c = p.component
             c.page_url = lambda: "http://10.0.0.9:4665/p/cam/"
+            # (added is said once connected; its cameras come a moment
+            # later, and the settings are read again for them)
+            check("its camera is found", await wait_for(
+                lambda: getattr(c, "_cams_checked", False)
+                and (c.settings or {}).get("camera"), 30))
             # (as at a start: no settings and no cameras known yet)
             c.settings, c.env, c._rtsp_live = {}, cfgmod.Env(), None
             await c._reload("test")
@@ -3747,7 +3777,7 @@ async def test_everything_back():
     ma, mb = TestServer(fa.app()), TestServer(fb.app())
     await ma.start_server()
     await mb.start_server()
-    with tempfile.TemporaryDirectory() as data:
+    with data_folder() as data:
         exmod.REGISTRY.install_dir = None
         host = hostmod.Host(data)
         client = TestClient(TestServer(host.app()))
@@ -3803,6 +3833,11 @@ async def test_everything_back():
                 _st, j = await add_printer(
                     client, address=f"127.0.0.1:{m.port}", name=n)
                 pids.append(j["result"]["id"])
+            # (added is said once connected; which notifications the
+            # printer can't have, off from then on, is known a moment later)
+            check("each printer looked at", await wait_for(lambda: all(
+                host.printers[p].component.store.unavailable
+                for p in pids), 30))
             clean = {p: now(p) for p in pids}
             want = everything_set()
             for k in ("hooks", "camera", "camera_none", "system_channels"):
@@ -4000,7 +4035,7 @@ async def test_nothing_stops():
             raise st.ConfigError(st.i18n.t("srv.set.lookup.telegram_start"))
         return ""
     st.telegram_find_chat = no_chat
-    with tempfile.TemporaryDirectory() as data:
+    with data_folder() as data:
         exmod.REGISTRY.install_dir = None
         host = hostmod.Host(data)
         client = TestClient(TestServer(host.app()))
@@ -4214,7 +4249,7 @@ async def test_ffmpeg_detected():
     msrv, other = TestServer(fake.app()), TestServer(FakeMoonraker().app())
     await msrv.start_server()
     await other.start_server()
-    with tempfile.TemporaryDirectory() as data:
+    with data_folder() as data:
         exmod.REGISTRY.install_dir = None
         host = hostmod.Host(data)
         client = TestClient(TestServer(host.app()))
