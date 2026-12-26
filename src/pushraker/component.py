@@ -4453,6 +4453,15 @@ class PushNotifications:
                 f"have {event['current']}.", how),
             event=event)
 
+    def _client_told(self) -> None:
+        """What macros.py has to know of the printer (it only has the
+        connection)."""
+        try:
+            self.server.client.plain_include = bool(
+                getattr(self.printer, "plain_include", False))
+        except AttributeError:
+            pass                # (a stand-in, or none)
+
     def _macros_look(self) -> None:
         """Klipper's first ready since Pushraker started: its macros,
         brought up to date where they are an earlier version."""
@@ -4558,9 +4567,15 @@ class PushNotifications:
             return ""
         if state != "error":
             return None
+        self._client_told()
         command = await macros.heal(client, info)
         if not command:
             return ""
+        if command in (macros.MACRO_FILE, macros.WRAP_FILE):
+            logging.info("[pushraker] %s: Klipper couldn't start without "
+                         "%s: put back", self.name, command)
+            await macros.restart(client, self.printer)
+            return command
         logging.info("[pushraker] %s: Klipper couldn't start without %s: "
                      "its wrapper is out", self.name, command)
         try:
@@ -4570,7 +4585,9 @@ class PushNotifications:
                          self.name, i18n.in_english(e))
         self._pushraker_error(
             i18n.t("srv.cmp.macros.unwrapped", macro=command),
-            macros.blamed_line(info), mine=True)
+            self.printer.error_words(
+                str((info or {}).get("state_message") or "").strip()).split(
+                    "\n")[0].strip(), mine=True)
         return command
 
     async def _macros_keep_up(self) -> None:
@@ -16041,6 +16058,10 @@ class PushNotifications:
             return
         ps = state.get("print_stats") or {}
         msg = self._shutdown_line(wh)
+        # (what was told is kept as Klipper wrote it)
+        words = self.printer.error_words(
+            str(wh.get("state_message") or "").strip()).split("\n")[0].strip() \
+            or msg
         if found:
             self._low_load()
             was = self._klipper_told
@@ -16056,9 +16077,9 @@ class PushNotifications:
             if ps.get("state") in ("printing", "paused") else ""
         self._last_fault_send = time.monotonic()
         await self._send("shutdown", self._title("shutdown"),
-                         f"{shown(filename)}\n{msg}" if filename else msg,
+                         f"{shown(filename)}\n{words}" if filename else words,
                          event={"kind": "shutdown", "file": shown(filename),
-                                "message": msg})
+                                "message": words})
         self._klipper_keep("shutdown", msg)
 
     # ---- print progress ------------------------------------------------
@@ -16128,6 +16149,7 @@ class PushNotifications:
             self.printer = guarded(printers.detect(
                 objs, self._on_printer,
                 self._harness if chosen else "moonraker"))
+        self._client_told()
         if not self._on_printer:
             self.printer.remote_host = self._host
         self._printer_known = not self._ext_missing(objs)

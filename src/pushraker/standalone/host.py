@@ -2905,6 +2905,7 @@ class Host:
                     say(i18n.t("srv.host.add.failed", error=item["error"]))
                     report.append(item)
                     continue
+                restart = False
                 if b.get("macros"):
                     say(i18n.t("srv.host.macros.adding"))
                     try:
@@ -2912,10 +2913,16 @@ class Host:
                             raise RuntimeError(i18n.t(
                                 "srv.host.macros.offline"))
                         st = await self.macro_status(p)
-                        if st["elsewhere"] or st["current"]:
+                        if st["elsewhere"] or (
+                                st["current"] and st["included"]
+                                and not st["old_include"]):
                             item["macros"] = "present"
+                            # (there, but Klipper hasn't got them yet)
+                            restart = not st["elsewhere"] and (
+                                not st["loaded"] or st["running"] is not None
+                                and st["running"] < st["version"])
                             say(i18n.t("srv.host.macros.present"))
-                        elif st["file"]:
+                        elif st["file"] and not st["current"]:
                             # Never replaced without being asked: the
                             # General tab offers it
                             item["macros"] = st["compare"]
@@ -2927,6 +2934,7 @@ class Host:
                         else:
                             got = await self.macro_install(p, restart=False)
                             item["macros"] = "installed"
+                            restart = True
                             say(i18n.t("srv.host.macros.added"))
                             # (only a printer with no macro for the end
                             # of a print: nothing Pushraker can run before)
@@ -2940,7 +2948,7 @@ class Host:
                                    error=item["macros"][8:]))
                 # Onboarding's other answers (asked before it was added)
                 await self._onboard(p, b, say, item)
-                if item["macros"] == "installed":
+                if restart:
                     # Last: Klipper restarted, the macros in effect
                     try:
                         say(i18n.t("srv.host.klipper.restart")

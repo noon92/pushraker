@@ -43,8 +43,10 @@ Next, [set up Pushraker](../guide.md).
 | Model preview | ✅ ¹ |
 
 ¹ Not for a print from the printer's own SD card.  
-² The webcam that is set up in OctoPrint. If no picture arrives, enter the
-camera's address on the printer's **General** tab, under **Camera**.
+² The webcam that is set up in OctoPrint. If no picture arrives, check the
+webcam's address in OctoPrint's settings, then choose the camera under
+**Default camera** on the printer's **General** tab, and press
+**Save & Apply**.
 
 - If OctoPrint stops during a print, the print has ended, and Pushraker sends
   an error.
