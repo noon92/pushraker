@@ -50,10 +50,13 @@ def _num(v: Any) -> Optional[float]:
         return None
 
 
-def find(objects: Sequence[str]) -> List[Any]:
+def find(objects: Sequence[str],
+         status: Optional[Dict[str, Any]] = None) -> List[Any]:
     """The dryers this printer has: each plugin that knows a dryer
     (dryer_adapters(objects) -> adapters; plugins/ff_vds, the Qidi Box's in
-    plugins/happy_hare) gives one adapter per dryer.
+    plugins/happy_hare) gives one adapter per dryer. status: what the
+    printer said of its own set-up (mmu_machine), once it's known, for a
+    plugin whose dryer_adapters takes it (DRYERS_BY_STATUS).
 
     An adapter: name (said in notifications), object (its main Klipper
     object), objects ({object: fields} to subscribe to; default {object:
@@ -68,7 +71,10 @@ def find(objects: Sequence[str]) -> List[Any]:
         mod = extensions.active(ext_id, objects)
         if mod is not None and hasattr(mod, "dryer_adapters"):
             try:
-                out += list(mod.dryer_adapters(objects))
+                out += list(
+                    mod.dryer_adapters(objects, status) if status and
+                    getattr(mod, "DRYERS_BY_STATUS", False)
+                    else mod.dryer_adapters(objects))
             except Exception:
                 continue
     return out

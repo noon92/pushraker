@@ -282,7 +282,8 @@ def t_send():
     m = GOT[-1]["json"]
     import base64
     check("Signal: both recipients, the picture, the address in the text",
-          m["recipients"] == ["+15550000002", "group.ZmFrZWZha2U="]
+          [g["json"]["recipients"] for g in GOT]
+          == [["+15550000002"], ["group.ZmFrZWZha2U="]]
           and base64.b64decode(m["base64_attachments"][0]) == DATA
           and m["message"].endswith(f"line 2\n\nWeb UI: {WEB}"), m)
 

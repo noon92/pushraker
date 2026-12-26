@@ -31,6 +31,8 @@ from typing import Any, Iterator, Sequence
 from requests.adapters import HTTPAdapter
 from requests.exceptions import ConnectionError as AnswerError
 
+from . import arrived
+
 LIMIT = 64 * 1024
 PIECE = 4096
 # An answer's text, at the very most: a server that sends a byte now and
@@ -106,11 +108,16 @@ def _wrap() -> None:
         def send(self: Any, request: Any, *args: Any, **kwargs: Any) -> Any:
             if not getattr(_here, "on", False):
                 return real(self, request, *args, **kwargs)
+            # (a message that arrived at an earlier attempt: not again)
+            key, answer = arrived.before(request)
+            if answer is not None:
+                return answer
             # Not packed: a small answer could unpack into a huge one
             request.headers["Accept-Encoding"] = "identity"
             answer = real(self, request, *args, **kwargs)
             _say_wait(answer)
             _cut(answer)
+            arrived.after(key, answer)
             return answer
         send.pushraker = True       # type: ignore[attr-defined]
         HTTPAdapter.send = send     # type: ignore[method-assign]

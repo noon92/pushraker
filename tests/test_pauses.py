@@ -330,6 +330,15 @@ async def test_bambu():
     got = minutes(log[-1]["body"])
     check("...and the second is next", got is not None and got < 4,
           (got, log[-1]["body"]))
+    # (why it paused, as the printer says it)
+    at = {}
+    for who in ("user", "file", "printer"):
+        c._pauses_seen = set()
+        c.printer.pause_reason = lambda status, who=who: ("Why", who)
+        at[who] = c._file_pause(None)
+    check("the file's pause at this layer, unless the printer says that "
+          "something went wrong", at == {
+              "user": 1, "file": 1, "printer": None}, at)
     await c.close()
 
 
@@ -680,7 +689,8 @@ def test_standalone_start():
     host.Printer.start(NS(
         display_name=lambda: "U1",
         client=NS(start=lambda: did.append("connects")),
-        component=NS(remind_restore=lambda: did.append("restores"))))
+        component=NS(read_early=lambda: None,
+                     remind_restore=lambda: did.append("restores"))))
     check("each printer's, with its connection",
           did == ["connects", "restores"], did)
 

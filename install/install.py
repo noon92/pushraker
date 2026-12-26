@@ -110,10 +110,16 @@ import sys
 import threading
 
 FOLDER = @FOLDER@
+# Pushraker's secrets and settings
+FILES = @FILES@
 LIB = os.path.join(FOLDER, "lib")
 NEW, OLD, BAD = LIB + ".new", LIB + ".old", LIB + ".bad"
 STATE = os.path.join(FOLDER, "update-state")
 PROVEN = 180.
+# In lib.old: whether the settings had a copy when the update began
+BEGAN = "update-began"
+# What Pushraker calls the copy its first save after an update keeps
+COPY = ".before-upgrade"
 
 
 def state():
@@ -158,6 +164,24 @@ def put_state(word):
     on_disk()
 
 
+def settings_back():
+    """The settings as the version before left them, when the update kept a
+    copy of them at its first save: it can't read all of the update's.
+    Whether they were."""
+    try:
+        with open(os.path.join(OLD, BEGAN)) as f:
+            if f.read() != "no copy" or not os.path.exists(FILES[-1] + COPY):
+                return False
+        # (the settings last: a power cut in between, and the next start
+        # does the rest)
+        for path in FILES:
+            if os.path.exists(path + COPY):
+                os.replace(path + COPY, path)
+        return True
+    except OSError:
+        return False
+
+
 def undo(why="The printer restarted before the update had run for 3 "
          "minutes."):
     """The version before, back in place. why (a text or what was raised):
@@ -169,6 +193,9 @@ def undo(why="The printer restarted before the update had run for 3 "
         why = " ".join(why.split())[:300]
     except Exception:
         why = ""
+    if settings_back():
+        why = (why + " The settings are as they were before the update."
+               ).strip()
     if os.path.isdir(OLD):
         if os.path.isdir(LIB):
             shutil.rmtree(BAD, ignore_errors=True)
@@ -208,6 +235,9 @@ def settle():
         shutil.rmtree(OLD, ignore_errors=True)
         if os.path.exists(OLD):
             raise OSError(OLD + " is in the way")
+        with open(os.path.join(LIB, BEGAN), "w") as f:
+            f.write("a copy" if os.path.exists(FILES[-1] + COPY)
+                    else "no copy")
         put_state("trying")
         try:
             os.rename(LIB, OLD)
@@ -801,6 +831,39 @@ def run_cli(m, command, args, lib=""):
                    f"(exit {r.returncode}).")
 
 
+def put_whole(path, text, st):
+    """A file written whole or not at all (a full disk, the power going):
+    beside it, on the disk, read back, then renamed over it. st: the
+    os.stat whose mode and owner it gets."""
+    data = text.encode("utf-8", "surrogateescape")
+    tmp = path + ".tmp"
+    try:
+        disk = os.statvfs(os.path.dirname(os.path.abspath(path)))
+        free = disk.f_bfree if os.geteuid() == 0 else disk.f_bavail
+        if disk.f_blocks and free * disk.f_frsize < len(data):
+            raise OSError("the disk is full")
+        with open(tmp, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        with open(tmp, "rb") as f:
+            if f.read() != data:
+                raise OSError("it wasn't written whole")
+        os.chmod(tmp, st.st_mode & 0o777)
+        try:
+            os.chown(tmp, st.st_uid, st.st_gid)
+        except OSError:
+            pass
+        os.replace(tmp, path)
+    except OSError as e:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise Stop(f"{path} couldn't be written "
+                   f"({e.strerror or e}), so it was left as it was.")
+
+
 def remove_by_hand(m):
     """Uninstall without the package (its folder already gone): the
     component file, and the [pushraker] section of moonraker.conf."""
@@ -828,12 +891,10 @@ def remove_by_hand(m):
         if not skip:
             out.append(ln)
     if out != lines:
+        st = os.stat(m["conf"])
         if not os.path.exists(m["conf"] + BACKUP):
-            shutil.copy2(m["conf"], m["conf"] + BACKUP)
-        with open(m["conf"] + ".tmp", "w", encoding="utf-8",
-                  errors="surrogateescape") as f:
-            f.write("".join(out))
-        os.replace(m["conf"] + ".tmp", m["conf"])
+            put_whole(m["conf"] + BACKUP, "".join(lines), st)
+        put_whole(m["conf"], "".join(out), st)
         say(f"  Removed [pushraker] from {m['conf']}")
 
 
@@ -1077,10 +1138,22 @@ def restart_klipper(m):
              "pushraker's macros.")
 
 
+def settings_files(m):
+    """Pushraker's secrets and settings (pushraker/compat.py, config_dir:
+    beside moonraker.conf when that is in the data path)."""
+    data, here = m["data_path"], os.path.dirname(m["conf"])
+    top = os.path.realpath(data)
+    if os.path.commonpath([os.path.realpath(here), top]) != top:
+        here = os.path.join(data, "config")
+    return [os.path.join(data, "pushraker.secrets"),
+            os.path.join(here, "pushraker.conf")]
+
+
 def loader(m):
     """components/pushraker.py's text for this install, and its functions
     (install.py uses the same)."""
-    text = LOADER.replace("@FOLDER@", repr(m["install_dir"]))
+    text = LOADER.replace("@FOLDER@", repr(m["install_dir"])).replace(
+        "@FILES@", repr(settings_files(m)))
     names = {}
     exec(compile(text, "pushraker-loader", "exec"), names)
     return text, names
@@ -1090,16 +1163,7 @@ def write_loader(m, text):
     path = os.path.join(m["components"], "pushraker.py")
     # (python -m pushraker install wrote one there: its mode and owner)
     st = os.stat(path if os.path.exists(path) else m["conf"])
-    with open(path + ".tmp", "w", encoding="utf-8") as f:
-        f.write(text)
-        f.flush()
-        os.fsync(f.fileno())
-    os.chmod(path + ".tmp", st.st_mode & 0o777)
-    try:
-        os.chown(path + ".tmp", st.st_uid, st.st_gid)
-    except OSError:
-        pass
-    os.replace(path + ".tmp", path)
+    put_whole(path, text, st)
 
 
 def owned_by_moonraker(m):
