@@ -1450,6 +1450,31 @@ async def test_object_complete():
               len(log) == (2 if limit else 3), [e["title"] for e in log])
 
 
+async def test_limit_after_restart():
+    print("At most one every, over a restart of Pushraker")
+    log = []
+    server, c = mk(["paused"], {"Phone": Svc(log, "ntfy")})
+    c.settings["templates"] = {"paused": {"limit": 60}}
+    path = c._low_path = os.path.join(tp.WORK, "limits.json")
+    await c._send("paused", "First", "x", plain=True)
+
+    async def restarted():
+        _, new = tp.make({}, {})
+        new.settings, new.rows, new._low_path = c.settings, c.rows, path
+        await new._send("paused", "Next", "x", plain=True)
+    await restarted()
+    check("one within the limit isn't sent after it", got(log) == ["First"],
+          got(log))
+    with open(path) as f:
+        kept = json.load(f)
+    kept["limits"] = {k: v - 3601 for k, v in kept["limits"].items()}
+    with open(path, "w") as f:
+        json.dump(kept, f)
+    await restarted()
+    check("...one after the limit is", got(log) == ["First", "Next"],
+          got(log))
+
+
 async def main():
     only = sys.argv[1:]
     for t in [v for name, v in globals().items() if name.startswith("test_")
