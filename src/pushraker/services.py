@@ -364,54 +364,59 @@ def check_address(address: str) -> str:
 
 def problem(v: Dict[str, Any], server_ok: Callable[[str], bool]
             ) -> Optional[Tuple[str, str]]:
-    """What's wrong with a destination's settings: (text, field), or None.
-    v: settings.view; tidied in place."""
+    """The first of what's wrong with a destination's settings, or None."""
+    return next(iter(problems(v, server_ok)), None)
+
+
+def problems(v: Dict[str, Any], server_ok: Callable[[str], bool]
+             ) -> List[Tuple[str, str]]:
+    """All that's wrong with a destination's settings, one a field: (text,
+    field). v: settings.view; tidied in place."""
     t = v["provider"]
     if t == OTHER:
         why = check_address(v["secret"]) if v["secret"] else \
             i18n.t("srv.svc.other.shape")
-        return (why, "secret") if why else None
+        return [(why, "secret")] if why else []
+    out: List[Tuple[str, str]] = []
     label = LABELS[t]
     v["service_server"] = v["service_server"].rstrip("/")
     if t == "mqtt":
         at = mqtt.address(v["service_server"])
-        if not at:
-            return i18n.t("srv.svc.bad.broker"), "service_server"
-        v["service_server"] = at
+        if at:
+            v["service_server"] = at
+        else:
+            out.append((i18n.t("srv.svc.bad.broker"), "service_server"))
         for key in ("service_user", "secret"):
             if not RX_LOGIN.fullmatch(v[key]):
-                return i18n.t("srv.svc.bad.login"), key
+                out.append((i18n.t("srv.svc.bad.login"), key))
         if v["secret"] and not v["service_user"]:
-            return i18n.t("srv.svc.bad.login.user"), "service_user"
-        if v["service_channel"] and not channel_ok(t, v["service_channel"]):
-            return channel_problem(t), "service_channel"
-        return None
-    if t in SERVERS and not (t in PUBLIC and not v["service_server"]) \
+            out.append((i18n.t("srv.svc.bad.login.user"), "service_user"))
+    elif t in SERVERS and not (t in PUBLIC and not v["service_server"]) \
             and not server_ok(v["service_server"]):
-        return i18n.t("srv.svc.bad.server", service=label,
-                      example=EXAMPLES[t]), "service_server"
+        out.append((i18n.t("srv.svc.bad.server", service=label,
+                           example=EXAMPLES[t]), "service_server"))
     if t in USERS:
         if t == "signal":
             v["service_user"] = re.sub(r"[\s().-]", "", v["service_user"])
         if not RX_USER[t].fullmatch(v["service_user"]):
-            return (i18n.t("srv.svc.bad.number") if t == "signal" else
-                    i18n.t("srv.svc.bad.user", service=label)), \
-                "service_user"
-    if t in SECRETS and not RX_SECRET[t].fullmatch(v["secret"]):
-        return {
+            out.append((i18n.t("srv.svc.bad.number") if t == "signal" else
+                        i18n.t("srv.svc.bad.user", service=label),
+                        "service_user"))
+    if t in RX_SECRET and not RX_SECRET[t].fullmatch(v["secret"]):
+        out.append(({
             "slack": lambda: i18n.t("srv.svc.bad.slack"),
             "bark": lambda: i18n.t("srv.svc.bad.bark")}.get(
-                t, lambda: i18n.t("srv.svc.bad.token", service=label))(), \
-            "secret"
+                t, lambda: i18n.t("srv.svc.bad.token", service=label))(),
+            "secret"))
     if t in MENTIONS:
         v["service_mention"] = v["service_mention"].lstrip("@")
         if not RX_MENTION[t].fullmatch(v["service_mention"]):
-            return i18n.t("srv.svc.bad.mention", service=label), \
-                "service_mention"
+            out.append((i18n.t("srv.svc.bad.mention", service=label),
+                        "service_mention"))
     if t in CHANNELS and v["service_channel"] and \
             not channel_ok(t, v["service_channel"]):
-        return channel_problem(t), "service_channel"
-    return None
+        out.append((channel_problem(t), "service_channel"))
+    return out
 
 
 def channel_problem(t: str) -> str:

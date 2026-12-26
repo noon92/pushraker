@@ -1396,11 +1396,30 @@ class SecretsNotRestored(OSError):
 
 class ConfigError(Exception):
     """A setting that can't be used; `field`: which (its pushraker.conf
-    name), when it's one."""
+    name), when it's one. `every`: all of them, this one first."""
 
     def __init__(self, message: str, field: str = "") -> None:
         super().__init__(message)
         self.field = field
+        self.dest = ""              # (whose field it is: a destination's)
+        self.every: List["ConfigError"] = [self]
+
+
+def refuse(found: List["ConfigError"]) -> None:
+    """Raises the first of what is wrong, with all of them in it."""
+    if found:
+        found[0].every = list(found)
+        raise found[0]
+
+
+def problem_list(found: List["ConfigError"]) -> List[Dict[str, str]]:
+    """What is wrong, as the page is given it: once for each field."""
+    out: Dict[Tuple[str, str], Dict[str, str]] = {}
+    for e in found:
+        out.setdefault((e.dest, e.field), dict(
+            {"field": e.field, "message": str(e)},
+            **({"dest": e.dest} if e.dest else {})))
+    return list(out.values())
 
 
 class Env:
@@ -3521,25 +3540,29 @@ def check_mute_codes(s: Dict[str, Any], env: Optional[Env],
 
 def check_cost(s: Dict[str, Any]) -> None:
     """Print cost: each as cost.py reads it, written one way."""
+    found: List[ConfigError] = []
     if s["cost_currency"] and not costmod.RX_CURRENCY.fullmatch(
             s["cost_currency"]):
-        raise ConfigError(i18n.t("srv.set.cost.currency"), "cost_currency")
+        found.append(ConfigError(i18n.t("srv.set.cost.currency"),
+                                 "cost_currency"))
     prices, bad = costmod.parse_prices(s["cost_per_kg"])
     if bad:
-        raise ConfigError(i18n.t("srv.set.cost.price",
-                                 entry=bad[0].replace("=", " ").strip()),
-                          "cost_per_kg")
+        found.append(ConfigError(i18n.t(
+            "srv.set.cost.price", entry=bad[0].replace("=", " ").strip()),
+            "cost_per_kg"))
     if len(prices) > costmod.MATERIALS_MAX:
-        raise ConfigError(i18n.t("srv.set.cost.many",
-                                 most=costmod.MATERIALS_MAX), "cost_per_kg")
+        found.append(ConfigError(i18n.t(
+            "srv.set.cost.many", most=costmod.MATERIALS_MAX), "cost_per_kg"))
     s["cost_per_kg"] = costmod.prices_text(prices)
     for key in ("cost_watts", "cost_kwh"):
         value = costmod.amount(s[key] or 0)
         if value is None:
-            raise ConfigError(
+            found.append(ConfigError(
                 i18n.t("srv.set.cost.watts") if key == "cost_watts"
-                else i18n.t("srv.set.cost.kwh"), key)
+                else i18n.t("srv.set.cost.kwh"), key))
+            continue
         s[key] = costmod.plain_amount(value) if value else ""
+    refuse(found)
 
 
 def _port_ok(url: str) -> bool:
@@ -4139,10 +4162,21 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if bad:
         raise ConfigError(i18n.t("srv.set.telegram_topics",
                                  names=", ".join(bad)), "topic")
-    check_updates(s)
-    check_mute_codes(s, env, bool(data.get(AS_STORED)) or s["mute_codes"]
-                     == current.get("mute_codes"))
-    check_cost(s)
+    # (what is typed freely: all that is wrong in it is said at once, with
+    # the destinations' below)
+    refused: List[ConfigError] = []
+
+    def tried(check: Callable[[], Any]) -> Any:
+        try:
+            return check()
+        except ConfigError as e:
+            refused.extend(e.every)
+            return None
+    tried(lambda: check_updates(s))
+    tried(lambda: check_mute_codes(
+        s, env, bool(data.get(AS_STORED)) or s["mute_codes"]
+        == current.get("mute_codes")))
+    tried(lambda: check_cost(s))
     if s["time_left"] == "first_layer":       # 0.3.1's name
         s["time_left"] = "slicer_first_layer"
     if env is not None and not env.known and (
@@ -4246,12 +4280,13 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     if not data.get(WHOLE):
         _follow_ui_host(current.get("printer_url") or "", s, current)
     if "destinations" in data:
-        s["destinations"] = validate_destinations(
-            data["destinations"], current.get("destinations") or [], s)
+        s["destinations"] = tried(lambda: validate_destinations(
+            data["destinations"], current.get("destinations") or [], s)) or []
     else:
         # The stored ones, checked again (a stored problem shows)
         s["destinations"] = [_check_destination(
             d, d, s) for d in s.get("destinations") or []]
+    refuse(refused)
     _sync_to(s)
     # A removed destination's topics and recipients go with it (the next
     # one added may get its id)
@@ -4268,13 +4303,16 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
     # that isn't right stops only them (view)
     wrong: Dict[str, str] = {}
     for d in s["destinations"]:
-        if s["system_channels"].get(d["id"]) and not d.get("problem"):
-            wrong[d["id"]] = _check_destination(d, d, ss).get("problem") or ""
+        if s["system_channels"].get(d["id"]):
+            wrong[d["id"]] = next(
+                (p["message"] for p in _check_destination(d, d, ss).get(
+                    "problems") or [] if p["field"] == CHANNEL_FIELD.get(
+                        d["type"])), "")
     for d in s["destinations"]:
         field = CHANNEL_FIELD.get(d["type"]) \
             if d["type"] in CHANNEL_REQUIRED else None
-        # (one that's off, or has a problem already, isn't sent to)
-        if not field or not d["enabled"] or d.get("problem"):
+        # (one that's off isn't sent to)
+        if not field or not d["enabled"]:
             continue
         # Used by a notification of this printer's: its channel here;
         # only by the system notifications: theirs will do
@@ -4287,27 +4325,26 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
                           and rid not in env.rows_missing))]
         own = [r for r in users if r not in UNIVERSAL_ROWS]
         if own and not str(view(s, d).get(field) or "").strip():
-            _mark(d, i18n.t("srv.svc.missing", printer=s["name"],
+            _also(d, i18n.t("srv.svc.missing", printer=s["name"],
                             channel=services.channel_labels()[d["type"]])
                   if d["type"] in services.CHANNELS else i18n.t(
                 {"ntfy": "srv.set.missing.topic",
                  "email": "srv.set.missing.recipients"}[d["type"]],
                 printer=s["name"]), field, missing=not wrong.get(d["id"]))
-            continue
         # By a system notification: theirs, or with none set the
         # printer's (the page is shown that one, and asks for one)
         system = [r for r in users if r in UNIVERSAL_ROWS]
         theirs = str(view(ss, d).get(field) or "").strip()
         if (system or (users and not own)) and not theirs:
-            _mark(d, i18n.t("srv.svc.missing.system",
+            _also(d, i18n.t("srv.svc.missing.system",
                             channel=services.channel_labels()[d["type"]])
                   if d["type"] in services.CHANNELS else i18n.t(
                 {"ntfy": "srv.set.missing.system_topic",
                  "email": "srv.set.missing.system_recipients"}[d["type"]]),
                 "system_channels")
     for d in s["destinations"]:
-        if wrong.get(d["id"]) and not d.get("problem"):
-            _mark(d, wrong[d["id"]], "system_channels")
+        if wrong.get(d["id"]):
+            _also(d, wrong[d["id"]], "system_channels")
     # (one that isn't fully set up, or that nothing goes to yet, is saved
     # as it is: only none at all, or none on, is refused)
     if s["enabled"] and not any(d["enabled"] for d in s["destinations"]):
@@ -4627,6 +4664,7 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
     cur = {d["id"]: d for d in current}
     out: List[Dict[str, Any]] = []
     names: Set[str] = set()
+    found: List[ConfigError] = []
     for item in raw:
         if not isinstance(item, dict):
             raise ConfigError(i18n.t("srv.set.dest.invalid"))
@@ -4643,11 +4681,11 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
         name = str(item.get("name") or "").strip() or \
             new_destination(dtype, ident)["name"]
         if not RX_DEST_NAME.fullmatch(name):
-            raise _dest_error(d, i18n.t("srv.set.dest.name"), "name",
-                              named=False)
-        if name.lower() in names:
-            raise _dest_error(d, i18n.t("srv.set.dest.name_twice", name=name),
-                              "name", named=False)
+            found.append(_dest_error(d, i18n.t("srv.set.dest.name"), "name",
+                                     named=False))
+        elif name.lower() in names:
+            found.append(_dest_error(d, i18n.t(
+                "srv.set.dest.name_twice", name=name), "name", named=False))
         names.add(name.lower())
         d["name"] = name
         d["enabled"] = bool(item.get("enabled", True))
@@ -4658,16 +4696,17 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
                 # settings of its own there, a # after a space a comment
                 # (the value cut off at it, its password then dropped)
                 if RX_CONTROL.search(d[key]):
-                    raise _dest_error(d, i18n.t("srv.set.dest.control",
-                                                setting=key), key)
-                if plain(d[key], key) != d[key]:
-                    raise _dest_error(d, i18n.t("srv.set.dest.hash"), key)
+                    found.append(_dest_error(d, i18n.t(
+                        "srv.set.dest.control", setting=key), key))
+                elif plain(d[key], key) != d[key]:
+                    found.append(_dest_error(
+                        d, i18n.t("srv.set.dest.hash"), key))
         if "email_port" in item:
             try:
                 d["email_port"] = int(item["email_port"])
             except (TypeError, ValueError, OverflowError):
-                raise _dest_error(d, i18n.t("srv.set.dest.port_number"),
-                                  "email_port")
+                found.append(_dest_error(d, i18n.t("srv.set.dest.port_number"),
+                                         "email_port"))
         # A reset: the stored token, password or webhook URL dropped (one
         # typed is kept)
         for key in item.get("forget") or []:
@@ -4683,22 +4722,41 @@ def validate_destinations(raw: Any, current: List[Dict[str, Any]],
                     d["secret_for"] = ""    # set once the service is known
                 if key == "email_password":
                     d["email_password_for"] = ""
-        out.append(_check_destination(d, old or d, s))
+        if not any(e.dest == ident for e in found):
+            try:
+                out.append(_check_destination(d, old or d, s))
+            except ConfigError as e:
+                found.append(e)
+    refuse(found)
     return out
 
 
-PROBLEM_KEYS = ("problem", "problem_field", "problem_missing")
+# problem and problem_field: the first one; problems: every one of them
+# ({"field", "message"}), for the page to outline them all
+PROBLEM_KEYS = ("problem", "problem_field", "problem_missing", "problems")
 
 
 def _mark(d: Dict[str, Any], message: str, field: str,
           missing: bool = False) -> None:
     """A destination's problem: kept, and not sent to until fixed.
     missing: only that this printer has no channel for it. What has one
-    (the system notifications, with their own) still goes there."""
+    (the system notifications, with their own) still goes there. Those of
+    its other fields stay in the list."""
+    others = [p for p in d.get("problems") or [] if p["field"] != field]
     _unmark(d)
     d["problem"], d["problem_field"] = message, field
+    d["problems"] = [{"field": field, "message": message}] + others
     if missing:
         d["problem_missing"] = True
+
+
+def _also(d: Dict[str, Any], message: str, field: str,
+          missing: bool = False) -> None:
+    """One more: behind the first, when the destination has one already."""
+    if not d.get("problem"):
+        _mark(d, message, field, missing)
+    elif all(p["field"] != field for p in d["problems"]):
+        d["problems"].append({"field": field, "message": message})
 
 
 def _unmark(d: Dict[str, Any]) -> None:
@@ -4754,7 +4812,9 @@ def mark_problems(s: Dict[str, Any], env: Optional[Env] = None
             except (ConfigError, KeyError, TypeError, ValueError) as e:
                 got["destinations"].append(dict(
                     id=d.get("id"), problem=str(e),
-                    problem_field=getattr(e, "field", "") or ""))
+                    problem_field=getattr(e, "field", "") or "",
+                    problems=[{"field": getattr(e, "field", "") or "",
+                               "message": str(e)}]))
     marked = {d["id"]: d for d in got.get("destinations") or []}
     for d in s.get("destinations") or []:
         g = marked.get(d["id"]) or {}
@@ -4774,7 +4834,7 @@ def _dest_error(d: Dict[str, Any], message: str, field: str = "",
     name = d.get("name") or i18n.t("srv.set.dest.unnamed")
     e = ConfigError(f"{name}: {message}"
                     if named else message, field)
-    e.dest = d.get("id", "")       # type: ignore[attr-defined]
+    e.dest = d.get("id", "")
     return e
 
 
@@ -4808,9 +4868,9 @@ def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
                        s: Dict[str, Any]) -> Dict[str, Any]:
     """One destination's settings checked, as they would be sent (on or
     off: an empty one that's off is fine). One that doesn't pass is kept
-    as it is, with its problem ("problem", "problem_field"): it isn't
-    sent to until that's fixed (the page outlines the field). Control
-    characters are refused."""
+    as it is, with what is wrong with it (PROBLEM_KEYS): it isn't sent to
+    until that's fixed (the page outlines every field). Control characters
+    are refused."""
     d = json.loads(json.dumps(d))
     _unmark(d)
     prev = dict(prev)
@@ -4823,13 +4883,8 @@ def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
         v[field] = {"topic": "unused-channel-check",
                     "email_to": "unused@example.com"}.get(field, "")
     kept = json.loads(json.dumps(d))
-    try:
-        _check_view(d, v, view(dict(s, enabled=True), prev))
-    except ConfigError as e:
-        if getattr(e, "hard", False):
-            if getattr(e, "dest", None):
-                raise
-            raise _dest_error(d, str(e), getattr(e, "field", ""))
+    found = _check_view(d, v, view(dict(s, enabled=True), prev))
+    if found:
         d = kept
         # Kept as typed, but never a password in a field that isn't a
         # secret's (these go to pushraker.conf and into backups): a
@@ -4852,12 +4907,19 @@ def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
         # One typed in this save: tied to the service and server it was
         # typed for, as on a save that passes (a later save that moves the
         # server must never send it there)
-        if d.get("secret") and not d.get("secret_for"):
-            d["secret_for"] = secret_scope(v)
-        if d.get("email_password") and not d.get("email_password_for"):
+        # (no server typed yet: it is for the one that is still to be filled
+        # in, and isn't asked for again then)
+        scope = secret_scope(v)
+        if d.get("secret") and not d.get("secret_for") and \
+                not scope.endswith("|"):
+            d["secret_for"] = scope
+        if d.get("email_password") and not d.get("email_password_for") and \
+                v["email_host"]:
             d["email_password_for"] = email_scope(v)
-        d["problem"] = str(e)
-        d["problem_field"] = getattr(e, "field", "") or ""
+        problems = problem_list(found)
+        d["problem"] = problems[0]["message"]
+        d["problem_field"] = problems[0]["field"]
+        d["problems"] = problems
     if field:
         # The printer's channel stays the printer's
         d[field] = own if own is not None else DEST_DEFAULTS[field]
@@ -4865,14 +4927,17 @@ def _check_destination(d: Dict[str, Any], prev: Dict[str, Any],
 
 
 def _check_view(d: Dict[str, Any], v: Dict[str, Any],
-                cv: Dict[str, Any]) -> None:
+                cv: Dict[str, Any]) -> List[ConfigError]:
     """The checks for one destination (v: the settings as it sees them;
-    cv: as it was saved). What it fixes goes back into d."""
+    cv: as it was saved): all that is wrong with it. Nothing: what was
+    tidied goes back into d."""
+    found: List[ConfigError] = []
+
+    def bad(key: str, field: str) -> None:
+        found.append(ConfigError(i18n.t(key), field))
     for key in DEST_STRING_FIELDS + SECRET_FIELDS:
         if RX_CONTROL.search(str(v[key])):
-            e = ConfigError(i18n.t("srv.set.dest.control", setting=key))
-            e.hard = True       # type: ignore[attr-defined]
-            raise e
+            raise _dest_error(d, i18n.t("srv.set.dest.control", setting=key))
     v["server"] = v["server"].rstrip("/")
     v["email_password"] = v["email_password"].strip()
     # The push secret is one field for every service (ntfy token or
@@ -4893,12 +4958,11 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
     if v["secret"] and was not in ("", scope):
         v["secret"] = ""
         if v["push_enabled"]:
-            raise ConfigError(
-                i18n.t("srv.set.dest.secret_other"), "secret")
+            bad("srv.set.dest.secret_other", "secret")
     v["secret_for"] = scope if v["secret"] else ""
     if v["auth"] not in AUTH_MODES:
-        raise ConfigError(i18n.t("srv.set.dest.auth"), "auth")
-    validate_email(v)
+        bad("srv.set.dest.auth", "auth")
+    found += validate_email(v)
     if v["webhook_enabled"]:
         try:
             u = urlparse(v["webhook_url"])
@@ -4907,78 +4971,78 @@ def _check_view(d: Dict[str, Any], v: Dict[str, Any],
         except ValueError:
             ok = False
         if not ok:
-            raise ConfigError(i18n.t("srv.set.dest.webhook"), "webhook_url")
+            bad("srv.set.dest.webhook", "webhook_url")
     if not v["push_enabled"]:
         pass
     elif v["provider"] == "ntfy":
         if v["enabled"] or v["server"]:
             if not RX_SERVER.fullmatch(v["server"]):
-                raise ConfigError(
-                    i18n.t("srv.set.dest.ntfy_server"), "server")
-            if not _port_ok(v["server"]):
-                raise ConfigError(i18n.t("srv.set.dest.ntfy_port"), "server")
+                bad("srv.set.dest.ntfy_server", "server")
+            elif not _port_ok(v["server"]):
+                bad("srv.set.dest.ntfy_port", "server")
             if not RX_TOPIC.fullmatch(v["topic"]):
-                raise ConfigError(i18n.t("srv.set.dest.ntfy_topic"), "topic")
-            if is_public(v["server"]) and len(v["topic"]) < 16:
-                raise ConfigError(i18n.t("srv.set.dest.ntfy_public"), "topic")
+                bad("srv.set.dest.ntfy_topic", "topic")
+            elif is_public(v["server"]) and len(v["topic"]) < 16:
+                bad("srv.set.dest.ntfy_public", "topic")
         if v["auth"] == "token":
             if not RX_TOKEN.fullmatch(v["secret"]):
-                raise ConfigError(i18n.t("srv.set.dest.ntfy_token"), "secret")
+                bad("srv.set.dest.ntfy_token", "secret")
         elif v["auth"] == "basic":
             if not RX_USER.fullmatch(v["username"]):
-                raise ConfigError(i18n.t("srv.set.dest.ntfy_user"), "username")
+                bad("srv.set.dest.ntfy_user", "username")
             if not v["secret"] or v["secret"] != v["secret"].strip():
-                raise ConfigError(i18n.t("srv.set.dest.ntfy_password"), "secret")
-        if v["auth"] != "basic":
+                bad("srv.set.dest.ntfy_password", "secret")
+        if not found and v["auth"] != "basic":
             v["username"] = ""
-        if v["auth"] == "none":
+        if not found and v["auth"] == "none":
             v["secret"] = ""
     elif v["provider"] == "gotify":
         if v["enabled"] or v["gotify_server"]:
-            if not RX_GOTIFY_SERVER.fullmatch(v["gotify_server"]):
-                raise ConfigError(i18n.t("srv.set.dest.gotify_server"), "gotify_server")
             try:
                 urlparse(v["gotify_server"]).port
+                if not RX_GOTIFY_SERVER.fullmatch(v["gotify_server"]):
+                    bad("srv.set.dest.gotify_server", "gotify_server")
             except ValueError:
-                raise ConfigError(i18n.t("srv.set.dest.gotify_port"), "gotify_server")
+                bad("srv.set.dest.gotify_port", "gotify_server")
         if v["enabled"] or v["secret"]:
             if not RX_GOTIFY_TOKEN.fullmatch(v["secret"]):
-                raise ConfigError(i18n.t("srv.set.dest.gotify_token"), "secret")
+                bad("srv.set.dest.gotify_token", "secret")
     elif v["provider"] == "telegram":
         if v["enabled"] or v["secret"]:
             if not RX_TELEGRAM_TOKEN.fullmatch(v["secret"]):
-                raise ConfigError(i18n.t("srv.set.dest.telegram_token"), "secret")
+                bad("srv.set.dest.telegram_token", "secret")
         if v["telegram_chat"] and \
                 not RX_TELEGRAM_CHAT.fullmatch(v["telegram_chat"]):
-            raise ConfigError(i18n.t("srv.set.dest.telegram_chat"), "telegram_chat")
+            bad("srv.set.dest.telegram_chat", "telegram_chat")
     elif v["provider"] == "discord":
         if v["enabled"] or v["secret"]:
             if not RX_DISCORD_WEBHOOK.fullmatch(v["secret"]):
-                raise ConfigError(i18n.t("srv.set.dest.discord_webhook"), "secret")
+                bad("srv.set.dest.discord_webhook", "secret")
         if not RX_DISCORD_MENTION.fullmatch(v["discord_mention"]):
-            raise ConfigError(i18n.t("srv.set.dest.discord_mention"), "discord_mention")
+            bad("srv.set.dest.discord_mention", "discord_mention")
     elif v["provider"] == "discord_dm":
         if v["enabled"] or v["secret"]:
             if not RX_DISCORD_TOKEN.fullmatch(v["secret"]):
-                raise ConfigError(i18n.t("srv.set.dest.discord_token"), "secret")
+                bad("srv.set.dest.discord_token", "secret")
         if v["discord_user"] and not RX_DISCORD_ID.fullmatch(
                 v["discord_user"]):
-            raise ConfigError(i18n.t("srv.set.dest.discord_user"), "discord_user")
+            bad("srv.set.dest.discord_user", "discord_user")
     elif v["provider"] in LABELLED_SERVICES:
         if v["enabled"] or v["secret"] or v["service_server"]:
-            wrong = services.problem(v, _server_ok)
-            if wrong:
-                raise ConfigError(*wrong)
+            found += [ConfigError(*p)
+                      for p in services.problems(v, _server_ok)]
     else:
         if v["enabled"] or v["pushover_user"]:
             if not RX_PUSHOVER_KEY.fullmatch(v["pushover_user"]):
-                raise ConfigError(i18n.t("srv.set.dest.pushover_user"), "pushover_user")
+                bad("srv.set.dest.pushover_user", "pushover_user")
             if not RX_PUSHOVER_KEY.fullmatch(v["secret"]):
-                raise ConfigError(i18n.t("srv.set.dest.pushover_token"), "secret")
+                bad("srv.set.dest.pushover_token", "secret")
         if not RX_PUSHOVER_DEVICE.fullmatch(v["pushover_device"]):
-            raise ConfigError(i18n.t("srv.set.dest.pushover_device"), "pushover_device")
-    for key in DEST_FIELDS:
-        d[key] = v[key]
+            bad("srv.set.dest.pushover_device", "pushover_device")
+    if not found:
+        for key in DEST_FIELDS:
+            d[key] = v[key]
+    return found
 
 
 LABELLED_SERVICES = (*services.TYPES, services.OTHER)
@@ -5171,39 +5235,49 @@ def recipients(s: Dict[str, Any]) -> List[str]:
     return [a.strip() for a in s["email_to"].split(",") if a.strip()]
 
 
-def validate_email(s: Dict[str, Any]) -> None:
+def validate_email(s: Dict[str, Any]) -> List[ConfigError]:
+    """What is wrong with an email account's settings; tidied in place."""
+    found: List[ConfigError] = []
+
+    def bad(field: str, text: str) -> None:
+        found.append(ConfigError(text, field))
     # Only when email is on: the form always sends its preset server, and
     # half-filled email settings must not block saving push settings.
     if not s["email_enabled"]:
-        return
+        return found
     if s["email_security"] not in EMAIL_SECURITY:
-        raise ConfigError(i18n.t("srv.set.mail.security"), "email_security")
+        bad("email_security", i18n.t("srv.set.mail.security"))
     if not 1 <= s["email_port"] <= 65535:
-        raise ConfigError(i18n.t("srv.set.mail.port"), "email_port")
+        bad("email_port", i18n.t("srv.set.mail.port"))
     if not RX_HOST.fullmatch(s["email_host"]):
-        raise ConfigError(i18n.t("srv.set.mail.host"), "email_host")
+        bad("email_host", i18n.t("srv.set.mail.host"))
     if s["email_username"] and not RX_EMAIL_USER.fullmatch(
             s["email_username"]):
-        raise ConfigError(i18n.t("srv.set.mail.user"), "email_username")
-    scope = email_scope(s)
-    if s["email_password"] and s.get("email_password_for", "") \
-            not in ("", scope):
-        s["email_password"] = ""
-        raise ConfigError(
-            i18n.t("srv.set.mail.password_other"), "email_password")
-    s["email_password_for"] = scope if s["email_password"] else ""
+        bad("email_username", i18n.t("srv.set.mail.user"))
+    # (whose password it is, only once those are right: a mistyped server
+    # doesn't cost the stored one)
+    if not found:
+        scope = email_scope(s)
+        if s["email_password"] and s.get("email_password_for", "") \
+                not in ("", scope):
+            s["email_password"] = ""
+            bad("email_password", i18n.t("srv.set.mail.password_other"))
+        s["email_password_for"] = scope if s["email_password"] else ""
     if s["email_username"] and not s["email_password"]:
-        raise ConfigError(i18n.t("srv.set.mail.password"), "email_password")
+        bad("email_password", i18n.t("srv.set.mail.password"))
     if not RX_EMAIL.fullmatch(s["email_from"]):
-        raise ConfigError(i18n.t("srv.set.mail.from"), "email_from")
+        bad("email_from", i18n.t("srv.set.mail.from"))
     to = recipients(s)
     if not to or len(to) > MAX_RECIPIENTS or \
             not all(RX_EMAIL.fullmatch(a) for a in to):
-        raise ConfigError(i18n.t("srv.set.mail.to", max=MAX_RECIPIENTS), "email_to")
+        bad("email_to", i18n.t("srv.set.mail.to", max=MAX_RECIPIENTS))
+    if found:
+        return found
     s["email_to"] = ", ".join(to)
     if not s["email_username"]:
         s["email_password"] = ""
         s["email_password_for"] = ""
+    return found
 
 
 def is_public(server: str) -> bool:
@@ -8209,7 +8283,11 @@ def dest_lookups(s: Dict[str, Any]) -> List[str]:
             continue
         d["lookup_failed"] = ""
         if not theirs:
+            left = [p for p in d.get("problems") or []
+                    if p["field"] == "system_channels"]
             _unmark(d)
+            for p in left:
+                _mark(d, p["message"], p["field"])
         if not had:
             # (what was found; one of this printer's own stays its own)
             d[field] = v[field]

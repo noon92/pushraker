@@ -4345,7 +4345,9 @@ class PushNotifications:
         except cfgmod.ConfigError as e:
             self._save_problem = {
                 "message": str(e), "field": getattr(e, "field", "") or "",
-                "dest": getattr(e, "dest", "") or ""}
+                "dest": getattr(e, "dest", "") or "",
+                # (every one of them: the page outlines them all)
+                "problems": cfgmod.problem_list(e.every)}
             raise self.server.error(str(e), 400)
         self._save_problem = None
         if data.get("browser_timezone") and self.zone_saved is not None:
@@ -9337,7 +9339,8 @@ class PushNotifications:
         """The editor's Preview: a notification's title and contents
         rendered with the printer's live values, a sample print job when
         none is running, and a sample of what the notification is about.
-        A mistake comes back as error (where and what), not raised.
+        A mistake comes back as error (where and what), not raised;
+        errors: one for each field that has one.
         values: also the values it uses (values), for Set preview conditions; conditions:
         those the user set there, for this preview only."""
         args = dict(web_request.get_args())
@@ -9360,6 +9363,7 @@ class PushNotifications:
         contents = cfgmod.clean_text(args.get("contents", ""),
                                      cfgmod.CONTENTS_MAX)
         out: Dict[str, Any] = {"title": "", "text": "", "error": None,
+                               "errors": [],
                                "live_job": self._job_active or self._busy(),
                                "placeholders": jj.placeholders(title)
                                + jj.placeholders(contents)}
@@ -9413,6 +9417,7 @@ class PushNotifications:
             except jj.TemplateError as e:
                 out["error"] = {"field": "when",
                                 "message": cfgmod.when_error(str(e), when)}
+                out["errors"].append(out["error"])
             out["placeholders"] += jj.unfilled(when)[:1]
         # What the template set its buttons to, for the preview's (""
         # nothing): by name, as the page may have buttons not saved yet
@@ -9440,6 +9445,7 @@ class PushNotifications:
             except jj.TemplateError as e:
                 out["error"] = {"field": "title" if field == "title"
                                 else "contents", "message": str(e)}
+                out["errors"].append(out["error"])
         sets = (by or self)._taken(took["title"], took["text"])
         # (the picture the template chose, for the preview's)
         out.update({k: sets[k] for k in ("image", "camera") if k in sets})

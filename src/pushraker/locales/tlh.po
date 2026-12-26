@@ -1753,6 +1753,13 @@ msgctxt "save.js2.live.name"
 msgid "Up to 60 characters"
 msgstr "'aqroS 60: ngutlhmey"
 
+#. In red under a destination's name.
+# Machine translated.
+#, fuzzy
+msgctxt "save.js2.live.dest.twice"
+msgid "Another destination has this name."
+msgstr "pongvam ghaj latlh Daq."
+
 #. In red under the box for the printer's remote access address.
 # Machine translated.
 #, fuzzy
@@ -1834,8 +1841,8 @@ msgstr "{printer}: {error}"
 # Machine translated.
 #, fuzzy
 msgctxt "save.js2.outlined"
-msgid "Not saved: fix the setting outlined in red."
-msgstr "pollu'be': HeH Doq ghajbogh SeHlaw yIlughmoH."
+msgid "Not saved: fix what is outlined in red."
+msgstr "pollu'be': Hoch HeH Doq yIlughmoH."
 
 #. The title of the window Save & Apply runs in, when it stops because of Telegram topics.
 # Machine translated.
@@ -2354,8 +2361,8 @@ msgstr "choHmey luwoDlu'ta'"
 # Machine translated.
 #, fuzzy
 msgctxt "save.js2.switch.outlined"
-msgid "Fix the setting outlined in red first."
-msgstr "wa'DIch HeH Doq ghajbogh SeHlaw yIlughmoH."
+msgid "Fix what is outlined in red first."
+msgstr "wa'DIch Hoch HeH Doq yIlughmoH."
 
 #. In red after the box for the times of day that software updates are looked for: what it must look like (24-hour times).
 # Machine translated.
@@ -2542,26 +2549,12 @@ msgctxt "dest.js2.chan.word"
 msgid "Channel"
 msgstr "HevwI'"
 
-#. An error: {destination} is a destination's name, {channel} what is missing (e.g. "Topic", "Recipients"), {printer} a printer's name.
+#. In red under an empty box in the table of printers. {channel} is what goes in it (e.g. \"Topic\", \"Recipients\").
 # Machine translated.
 #, fuzzy
-msgctxt "dest.js2.chan.missing"
-msgid "{destination}: {channel} for {printer} is missing."
-msgstr "{destination}: {printer}vaD {channel} tu'lu'be'."
-
-#. An error, the printer has no name: {destination} is a destination's name, {channel} what is missing (e.g. "Topic", "Recipients").
-# Machine translated.
-#, fuzzy
-msgctxt "dest.js2.chan.missing.this"
-msgid "{destination}: {channel} for this printer is missing."
-msgstr "{destination}: chenmoHwI'vamvaD {channel} tu'lu'be'."
-
-#. An error. System notifications are Pushraker's own (its errors and updates). {destination} is a destination's name, {channel} what is missing (e.g. "Topic").
-# Machine translated.
-#, fuzzy
-msgctxt "dest.js2.chan.missing.system"
-msgid "{destination}: {channel} for System notifications is missing."
-msgstr "{destination}: pat ghuHmoHwI'meyvaD {channel} tu'lu'be'."
+msgctxt "dest.js2.chan.fill"
+msgid "Fill in {channel}."
+msgstr "{channel} yIghItlh."
 
 #. A destination's tab, table of printers: column heading over the printers' names.
 # Machine translated.
@@ -2864,6 +2857,13 @@ msgstr "ntfy turwI' Daq yIghItlh."
 msgctxt "dest.js2.missing.token"
 msgid "Enter the access token."
 msgstr "'elmeH ngoq yIghItlh."
+
+#. In red: what an ntfy destination still needs.
+# Machine translated.
+#, fuzzy
+msgctxt "dest.js2.missing.username"
+msgid "Enter the username."
+msgstr "lo'wI' pong yIghItlh."
 
 #. In red: what an ntfy destination still needs.
 # Machine translated.
@@ -8912,6 +8912,13 @@ msgctxt "backup.out.to"
 msgid "Send to"
 msgstr "ngeHmeH ghoch"
 
+#. In red under the box for the address a backup is emailed to.
+# Machine translated.
+#, fuzzy
+msgctxt "backup.out.need_to"
+msgid "Enter an email address."
+msgstr "QIn Daq yIghItlh."
+
 #. The box "Back up settings": the green button.
 # Machine translated.
 #, fuzzy
@@ -9198,6 +9205,20 @@ msgstr "chenmoHwI' chu' yIchel"
 msgctxt "backup.in.code"
 msgid "Access code"
 msgstr "'elmeH ngoq"
+
+#. In red under an access code, key, user name or password, in the window that restores a backup.
+# Machine translated.
+#, fuzzy
+msgctxt "backup.in.need"
+msgid "Needed to add this printer."
+msgstr "chenmoHwI'vam chellu'meH poQlu'."
+
+#. In red under an access code, key, user name or password, in the window that restores a backup.
+# Machine translated.
+#, fuzzy
+msgctxt "backup.in.odd"
+msgid "Not valid."
+msgstr "lughbe'."
 
 #. The box "Restore this backup?": read out by screen readers: the box for a printer's access code. {printer} is its name.
 # Machine translated.
@@ -11856,6 +11877,13 @@ msgctxt "home.logging.size"
 msgid "Maximum log size:"
 msgstr "QonoS 'aqroS:"
 
+#. In red under the box for the maximum size of the debug log, in MB.
+# Machine translated.
+#, fuzzy
+msgctxt "home.logging.size.bad"
+msgid "Must be 10 to 5000."
+msgstr "10–5000 'oHnIS mI''e'."
+
 #. Standalone, Pushraker › About tab: megabytes, after the box for the debug log's largest size.
 # Machine translated.
 #, fuzzy
@@ -13462,6 +13490,20 @@ msgstr "pa' chenmoHwI' tu'lu'be'"
 msgctxt "home.add.need.login"
 msgid "This printer needs authentication: an API key, or a user name and password"
 msgstr "'olmeH De' poQ chenmoHwI'vam: API ngaQHa'moHwI', lo'wI' pong pegh mu' je ghap"
+
+#. In red under a box, in Add printer.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.need.user"
+msgid "Enter the user name"
+msgstr "lo'wI' pong yIghItlh"
+
+#. In red under a box, in Add printer.
+# Machine translated.
+#, fuzzy
+msgctxt "home.add.need.pass"
+msgid "Enter the password"
+msgstr "pegh mu' yIghItlh"
 
 #. Standalone, Pushraker › Printers tab, Add a printer: a printer at this address is in the list. {name} is its name there.
 # Machine translated.
@@ -24998,6 +25040,41 @@ msgctxt "gen.cost.other"
 msgid "Any other"
 msgstr "latlh"
 
+#. In red under a box of Print cost.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.need.currency"
+msgid "A sign or up to 8 letters, no spaces."
+msgstr "Degh, 8 ngutlh joq; chIm lo'Qo'."
+
+#. In red under a box of Print cost.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.need.material"
+msgid "Enter the material."
+msgstr "Hap yIghItlh."
+
+#. In red under a box of Print cost. The material is in the list already.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.need.once"
+msgid "This material is in the list already."
+msgstr "tetlhDaq tu'lu'pu' Hapvam."
+
+#. In red under a box of Print cost.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.need.price"
+msgid "Enter the price: a number."
+msgstr "wagh yIghItlh: mI'."
+
+#. In red under a box of Print cost.
+# Machine translated.
+#, fuzzy
+msgctxt "gen.cost.need.number"
+msgid "Must be a number."
+msgstr "mI' 'oHnIS."
+
 #. A printer's General tab, "Print cost": label of a box for a number of watts.
 # Machine translated.
 #, fuzzy
@@ -25361,6 +25438,20 @@ msgstr "yIrarqa'"
 msgctxt "plug.connect.busy"
 msgid "Connecting…"
 msgstr "rarlI'…"
+
+#. In red under a box in a plugin's Settings (Obico).
+# Machine translated.
+#, fuzzy
+msgctxt "plug.connect.need.server"
+msgid "Enter the server's address."
+msgstr "turwI' Daq yIghItlh."
+
+#. In red under a box in a plugin's Settings (Obico).
+# Machine translated.
+#, fuzzy
+msgctxt "plug.connect.need.token"
+msgid "Enter the access token."
+msgstr "'elmeH ngoq yI'el."
 
 #. A tick box under the server's address: the server runs on the computer that Pushraker runs on.
 # Machine translated.

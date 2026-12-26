@@ -87,6 +87,7 @@ async ([src, line]) => {
   const type = (s, v) => { q(s).value = v; q(s).dispatchEvent(new Event('input', { bubbles: true })); };
   out.boxes = [0, 1, 2].map(i => { const b = q(`[data-mc="${i}"]`); return b ? !b.hidden && b.querySelectorAll('input').length : 0; });
   out.empty = yes.disabled;
+  out.said = [...document.querySelectorAll('.nt-live-bad')].map(i => (document.getElementById(i.getAttribute('aria-describedby')) || {}).textContent);
   type('[data-code="0"]', ' abc123 ');
   out.keyOnly = yes.disabled;
   type('[data-user="1"]', 'printuser');
@@ -108,9 +109,11 @@ def test_window_asks():
         print("  skip  the restore window: no Playwright")
         return
     m = re.search(r"\nwindow\.Restore = \{\n.*?\n\};\n", PAGE, re.S)
+    # (how it says what is missing: every form's one way)
+    fields = re.search(r"\nwindow\.Fields = .*?\n\}\)\(\);\n", PAGE, re.S)
     line = test_backup_names_the_kind()
     check("window.Restore in the page", bool(m))
-    if not m or not line:
+    if not m or not line or not fields:
         return
     with sync_playwright() as pw:
         try:
@@ -126,7 +129,7 @@ def test_window_asks():
         pg = b.new_page()
         errors = []
         pg.on("pageerror", lambda e: errors.append(str(e)))
-        out = pg.evaluate(JS, [m.group(0), line])
+        out = pg.evaluate(JS, [fields.group(0) + m.group(0), line])
         b.close()
     check("no script error", not errors, errors)
     check("a backup says a printer has an API key, not which",
@@ -140,6 +143,8 @@ def test_window_asks():
           out["marlin"])
     check("an API key box, a name and a password box, none for an old "
           "backup", out["boxes"] == [1, 2, 0], out["boxes"])
+    check("...every one that is needed is outlined, with its text",
+          out["said"] == ["backup.in.need"] * 3, out["said"])
     check("Restore waits for the logins", out["empty"] and out["keyOnly"]
           and out["noPassword"] and not out["all"],
           [out[k] for k in ("empty", "keyOnly", "noPassword", "all")])

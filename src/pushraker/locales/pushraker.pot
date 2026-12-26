@@ -1245,6 +1245,11 @@ msgctxt "save.js2.live.name"
 msgid "Up to 60 characters"
 msgstr ""
 
+#. In red under a destination's name.
+msgctxt "save.js2.live.dest.twice"
+msgid "Another destination has this name."
+msgstr ""
+
 #. In red under the box for the printer's remote access address.
 msgctxt "save.js2.live.host"
 msgid "Enter the printer's IP or hostname."
@@ -1302,7 +1307,7 @@ msgstr ""
 
 #. An error at Save & Apply: a box somewhere on the page has a red outline.
 msgctxt "save.js2.outlined"
-msgid "Not saved: fix the setting outlined in red."
+msgid "Not saved: fix what is outlined in red."
 msgstr ""
 
 #. The title of the window Save & Apply runs in, when it stops because of Telegram topics.
@@ -1683,7 +1688,7 @@ msgstr ""
 
 #. Several printers on one page: another printer was chosen in the menu, but a box on this printer's page holds something that can't be saved; the box is outlined in red and comes into view.
 msgctxt "save.js2.switch.outlined"
-msgid "Fix the setting outlined in red first."
+msgid "Fix what is outlined in red first."
 msgstr ""
 
 #. In red after the box for the times of day that software updates are looked for: what it must look like (24-hour times).
@@ -1820,19 +1825,9 @@ msgctxt "dest.js2.chan.word"
 msgid "Channel"
 msgstr ""
 
-#. An error: {destination} is a destination's name, {channel} what is missing (e.g. "Topic", "Recipients"), {printer} a printer's name.
-msgctxt "dest.js2.chan.missing"
-msgid "{destination}: {channel} for {printer} is missing."
-msgstr ""
-
-#. An error, the printer has no name: {destination} is a destination's name, {channel} what is missing (e.g. "Topic", "Recipients").
-msgctxt "dest.js2.chan.missing.this"
-msgid "{destination}: {channel} for this printer is missing."
-msgstr ""
-
-#. An error. System notifications are Pushraker's own (its errors and updates). {destination} is a destination's name, {channel} what is missing (e.g. "Topic").
-msgctxt "dest.js2.chan.missing.system"
-msgid "{destination}: {channel} for System notifications is missing."
+#. In red under an empty box in the table of printers. {channel} is what goes in it (e.g. \"Topic\", \"Recipients\").
+msgctxt "dest.js2.chan.fill"
+msgid "Fill in {channel}."
 msgstr ""
 
 #. A destination's tab, table of printers: column heading over the printers' names.
@@ -2048,6 +2043,11 @@ msgstr ""
 #. In red: what an ntfy destination still needs.
 msgctxt "dest.js2.missing.token"
 msgid "Enter the access token."
+msgstr ""
+
+#. In red: what an ntfy destination still needs.
+msgctxt "dest.js2.missing.username"
+msgid "Enter the username."
 msgstr ""
 
 #. In red: what an ntfy destination still needs.
@@ -6374,6 +6374,11 @@ msgctxt "backup.out.to"
 msgid "Send to"
 msgstr ""
 
+#. In red under the box for the address a backup is emailed to.
+msgctxt "backup.out.need_to"
+msgid "Enter an email address."
+msgstr ""
+
 #. The box "Back up settings": the green button.
 msgctxt "backup.out.go"
 msgid "Download"
@@ -6577,6 +6582,16 @@ msgstr ""
 #. The box "Restore this backup?": for a Bambu Lab printer added again: label of the box for the printer's access code.
 msgctxt "backup.in.code"
 msgid "Access code"
+msgstr ""
+
+#. In red under an access code, key, user name or password, in the window that restores a backup.
+msgctxt "backup.in.need"
+msgid "Needed to add this printer."
+msgstr ""
+
+#. In red under an access code, key, user name or password, in the window that restores a backup.
+msgctxt "backup.in.odd"
+msgid "Not valid."
 msgstr ""
 
 #. The box "Restore this backup?": read out by screen readers: the box for a printer's access code. {printer} is its name.
@@ -8481,6 +8496,11 @@ msgctxt "home.logging.size"
 msgid "Maximum log size:"
 msgstr ""
 
+#. In red under the box for the maximum size of the debug log, in MB.
+msgctxt "home.logging.size.bad"
+msgid "Must be 10 to 5000."
+msgstr ""
+
 #. Standalone, Pushraker › About tab: megabytes, after the box for the debug log's largest size.
 msgctxt "home.logging.mb"
 msgid "MB"
@@ -9639,6 +9659,16 @@ msgstr ""
 #. Standalone, Pushraker › Printers tab, Add a printer: the printer refused without them.
 msgctxt "home.add.need.login"
 msgid "This printer needs authentication: an API key, or a user name and password"
+msgstr ""
+
+#. In red under a box, in Add printer.
+msgctxt "home.add.need.user"
+msgid "Enter the user name"
+msgstr ""
+
+#. In red under a box, in Add printer.
+msgctxt "home.add.need.pass"
+msgid "Enter the password"
 msgstr ""
 
 #. Standalone, Pushraker › Printers tab, Add a printer: a printer at this address is in the list. {name} is its name there.
@@ -17904,6 +17934,31 @@ msgctxt "gen.cost.other"
 msgid "Any other"
 msgstr ""
 
+#. In red under a box of Print cost.
+msgctxt "gen.cost.need.currency"
+msgid "A sign or up to 8 letters, no spaces."
+msgstr ""
+
+#. In red under a box of Print cost.
+msgctxt "gen.cost.need.material"
+msgid "Enter the material."
+msgstr ""
+
+#. In red under a box of Print cost. The material is in the list already.
+msgctxt "gen.cost.need.once"
+msgid "This material is in the list already."
+msgstr ""
+
+#. In red under a box of Print cost.
+msgctxt "gen.cost.need.price"
+msgid "Enter the price: a number."
+msgstr ""
+
+#. In red under a box of Print cost.
+msgctxt "gen.cost.need.number"
+msgid "Must be a number."
+msgstr ""
+
 #. A printer's General tab, "Print cost": label of a box for a number of watts.
 msgctxt "gen.cost.watts"
 msgid "Average power (W)"
@@ -18162,6 +18217,16 @@ msgstr ""
 #. Beside the button, while it connects.
 msgctxt "plug.connect.busy"
 msgid "Connecting…"
+msgstr ""
+
+#. In red under a box in a plugin's Settings (Obico).
+msgctxt "plug.connect.need.server"
+msgid "Enter the server's address."
+msgstr ""
+
+#. In red under a box in a plugin's Settings (Obico).
+msgctxt "plug.connect.need.token"
+msgid "Enter the access token."
 msgstr ""
 
 #. A tick box under the server's address: the server runs on the computer that Pushraker runs on.
