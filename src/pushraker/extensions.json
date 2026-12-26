@@ -9,9 +9,9 @@
     "__init__.py": "b0ac1d3c9cb41020076ec17e2534b39f73c090ee4d3e3ef50066b6aeab46cbec",
     "aes.py": "5b8d8b0c0eb4312e66e55bf61928e7b6faa13c376c5d3fec10e35b1994c04672",
     "camera.py": "29e6dbbf43a9af3a2350cadb436925c041d4c81f7667e7f75fc3ed62e633956c",
-    "client.py": "43517cf966da4472bbba951f89debe1c1b0b0bc41ee3dc3636efcd44f937c73c",
+    "client.py": "5a3f78d283392c024aea17ed3e315328d7ee4a8406fad949596a8e6c17df459e",
     "diagnostics.py": "37947f0311f75a67d020971474acfc5f3bb65b4fadbe797ac426a17e04d04825",
-    "harness.json": "7be1df31949f472e2a021865313708b311338fbe5b8fafc417f82e44bc82362d",
+    "harness.json": "c138c447a38f103f2510467d1cef9ededce8c07574e7a6c79b57e5891218fae3",
     "moonraker.py": "35a9eee26cb0326ef34831b6daefa568ee1358f79f638ec38c329c96e9308384",
     "printer.py": "7f9cbe8ff58a03b9c5a5fd691d67589efd4c6ba695f7f3fd9973d2efa86d5346",
     "protocol.py": "4ea4a35b61b72c379069c2e8cd5b4cedfe10a7fbbf385c8a3122343a5e0ac6c5",
@@ -21,14 +21,14 @@
    "kind": "harness",
    "name": "Anycubic",
    "rows": [],
-   "size": 116858,
+   "size": 118237,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.1.0"
+   "version": "1.1.1"
   },
   {
    "connector": "anycubic",
@@ -119,9 +119,9 @@
    "files": {
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "5db762ebff839cee7557068dc5fd9e4cb7b493f32fc5ac0c4f08c288212998b6",
-    "client.py": "d80b07678dff2f0246244e859dd0bcec5b8624626fcf340e0b99dcc6cbaa46cf",
+    "client.py": "bec5fff68dc6a69935d74a1bf4747b2fde26ddd26194e412f2a5219defab3830",
     "diagnostics.py": "0986cfc1620f1c80893e3116adf7c2fd9946e39a450904f5ab97159150bcb309",
-    "harness.json": "92451af5f907c1f4ad87fe3eba48290ce0f5c5dc02e57a4e7ad69b6307c59f0f",
+    "harness.json": "171a44aff1b2cf6f28c0c9a9422d8251f0255ada5e1ab06ef1c78699d6a2917e",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "locales/tlh.po": "aa8ee3b46a3fe4c5f1f5698efdd9289096c02be3ccd55a2626819ac1a0881c19",
     "moonraker.py": "b1bc10aea259f84707fc5fb8dfc018002e815b44b36854cbb5651593927a11f0",
@@ -134,7 +134,7 @@
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 304751,
+   "size": 306167,
    "standalone_requires": [
     {
      "import": "paho",
@@ -146,7 +146,7 @@
      "bambu.manifest.description": "Bambu Lab chenmoHwI'mey, De'wI' mIrDaq APIchaj lo'taHvIS (MQTT, FTPS, mIllogh qonwI'): rarwI'vam lulo' Bambu chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.8.3"
+   "version": "1.8.4"
   },
   {
    "connector": "bambu",
@@ -678,10 +678,10 @@
     "api_check.py": "816586b1620b7d67751237b5ff201533dc3356945eb87fe42c5ca730e4d160a0",
     "client.py": "8b9c386fca6dcb2afcdb92781798794b06053c5b1bb596442ab6744a87f840c9",
     "diagnostics.py": "5d1acd19235d740f6cd8f223b7a15a7025dbd5e18c0b0e844dbd00c3469058ba",
-    "harness.json": "140a0748e1d6d567d82fac78871d962a81ffdfc60da729f7c914768a164248ef",
+    "harness.json": "d9870ce719e4d21b1260ab01bdf0d483dbe76c8d2293e3487f8dbacfdd0a66fa",
     "locales/tlh.po": "b9d09a19d2139966d969c0cbbb2514d63a632f65ff7e302418383e4696851410",
     "pushraker.cfg": "1983d86e0ee33bf71072230dd2a81edf99e9d10c90197ca1140f67745f5a7a89",
-    "shim.py": "159ca898b8234273ac4801a4ddd7db110f2e86ed8e28c2cd80e60b6cb05cce59",
+    "shim.py": "5407b32b03cd308698351885045af7016e8105253386e781bdc2b088bf98002a",
     "tornado_http.py": "c8199f532b9761545580341432462ac5048d9cb112ba4556d0ef0608c4107314",
     "words.py": "1e76ac049d0f9d9c38b9cd19a0bdffec53a27c8918fdcc52c4e4b975808b9423"
    },
@@ -689,7 +689,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 153769,
+   "size": 154597,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -697,7 +697,7 @@
      "moonraker.manifest.description": "Klipper chenmoHwI'mey, Moonraker lo'taHvIS: rarwI'vam lulo' chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.6.37"
+   "version": "1.6.38"
   },
   {
    "connector": "moonraker",
