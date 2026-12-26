@@ -1243,7 +1243,7 @@ async def run_tests():
             # The printer has them already (its firmware's): never a
             # second copy
             # (Klipper runs the stand-ins now)
-            fake.objects.append(_hm.STUB_OBJECT)
+            fake.objects.append("gcode_macro _PUSHRAKER_REMOVED")
             r = await client.get("/api/printers/u1-martha/macros")
             m2 = await r.json()
             r = await client.post("/api/printers/u1-martha/macros")
@@ -1253,7 +1253,7 @@ async def run_tests():
                   and _mac.is_stub(fake.files["config/pushraker.cfg"]
                                    .decode()), m2)
             fake.objects.remove("gcode_macro _NTFY_HOOKS")
-            fake.objects.remove(_hm.STUB_OBJECT)
+            fake.objects.remove("gcode_macro _PUSHRAKER_REMOVED")
             m = removed
             kept = [x for x in fake.files["config/printer.cfg"]
                     .decode().splitlines() if x.strip()]
