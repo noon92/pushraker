@@ -438,11 +438,67 @@ async def test_gone():
     b2.stop()
 
 
+async def test_off_then_uninstalled():
+    print("Turned off, then uninstalled")
+    b, (_server, c, _log) = fake.Broker(), world()
+    await linked(b, c)
+    REG.set_enabled(ID, False)
+    await hs.LINK.refresh()
+    await tp.came(lambda: b.kept("/status") == b"offline", 5)
+    check("turned off: there, but offline", b.kept("/config"))
+    was, REG.installed = REG.installed, lambda i: i != ID and was(i)
+    try:
+        await hs.LINK.refresh()
+    finally:
+        REG.installed = was
+        REG.set_enabled(ID, True)
+    await asyncio.sleep(.3)
+    check("uninstalled after that: nothing left at the broker",
+          not b.retained, b.retained.keys())
+    check("...nor here", not os.path.exists(hs.LINK._file()))
+    check("no packet was wrong", not b.wrong, b.wrong)
+    await over(c)
+    b.stop()
+
+
+async def test_flood():
+    print("A broker that never stops answering")
+    b, (_server, c, _log) = fake.Broker(), world()
+    got = await linked(b, c)
+    client = hs.LINK.client
+    check("connected", got.get("ok") and b.conns, got)
+    late, last = 0., time.monotonic()
+    junk = b"\xd0\x00" * 200000        # (answers to pings never sent)
+
+    conn = b.conns[-1]
+
+    def pour():
+        try:
+            for _ in range(20):
+                conn.sendall(junk)
+        except OSError:
+            pass
+    pouring = asyncio.get_running_loop().run_in_executor(None, pour)
+    until = time.monotonic() + 1.5
+    while time.monotonic() < until:
+        await asyncio.sleep(.01)
+        late = max(late, time.monotonic() - last - .01)
+        last = time.monotonic()
+    check("that connection is given up", client.over.is_set())
+    check("everything else went on meanwhile", late < .2, late)
+    b.cut()
+    await pouring
+    await tp.came(lambda: hs.LINK.connected, 5)
+    check("...and it is connected to again", hs.LINK.connected)
+    await over(c)
+    b.stop()
+
+
 async def main():
     await over(world()[1])          # (where the plugins' settings go)
     test_settings()
     for t in (test_connect, test_tls, test_values, test_not_sent, test_slow,
-              test_gone):
+              test_gone, test_off_then_uninstalled, test_flood):
         await t()
     fresh()
 

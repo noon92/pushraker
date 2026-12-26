@@ -2,7 +2,7 @@
   "id": "home_assistant",
   "name": "Home Assistant",
   "type": "software",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "experimental": true,
   "description": "Your printers in Home Assistant, through its MQTT broker: print state, what needs attention, and every notification as an event.",
   "global": true,
