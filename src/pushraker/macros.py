@@ -346,10 +346,26 @@ def wrapping(config: Dict[str, Any]) -> list:
             and _is_wrapper(v)]
 
 
+async def _file_there(client: Any, name: str) -> Optional[str]:
+    """A file of the config folder as text; None only where the printer
+    says that there is none. No answer, or any other one, raises: what
+    follows would write over an owner's file, or give up on Klipper."""
+    path = "/server/files/config/" + name
+    if not hasattr(client, "fetch"):        # (an earlier connector's)
+        return await client.fetch_text(path)
+    try:
+        status, text = await client.fetch(path)
+    except Exception as e:
+        raise RuntimeError(f"Couldn't read {name}: {e}") from e
+    if status not in (200, 404):
+        raise RuntimeError(f"Couldn't read {name}: HTTP {status}")
+    return text if status == 200 else None
+
+
 async def put_back(client: Any, text: str, new: str) -> bool:
     """The macros from before an update, in place of the new ones (not of
     anything else: then False). Their include is as it was."""
-    theirs = await client.fetch_text("/server/files/config/" + MACRO_FILE)
+    theirs = await _file_there(client, MACRO_FILE)
     if theirs is None or _body(theirs) != _body(new):
         return False
     await client.upload("config", MACRO_FILE, text.encode())
@@ -520,7 +536,7 @@ async def wrap_sync(client: Any, config: Optional[Dict[str, Any]],
     pairs. Returns the pairs in the file afterwards; None when the file is
     left alone (its owner changed it). Nothing is written that is there
     already. In effect when Klipper restarts."""
-    theirs = await client.fetch_text("/server/files/config/" + WRAP_FILE)
+    theirs = await _file_there(client, WRAP_FILE)
     have = wrapped_in(theirs)
     if have is None:
         return None
@@ -550,8 +566,7 @@ async def heal(client: Any, info: Optional[Dict[str, Any]]) -> str:
     said = str((info or {}).get("state_message") or "")
     if (info or {}).get("state") != "error" or not said:
         return ""
-    have = wrapped_in(await client.fetch_text(
-        "/server/files/config/" + WRAP_FILE))
+    have = wrapped_in(await _file_there(client, WRAP_FILE))
     if not have:
         return ""
     gone = RX_GONE.search(said)
