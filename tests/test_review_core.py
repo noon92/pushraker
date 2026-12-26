@@ -238,9 +238,11 @@ async def test_next_print_while_unreachable():
         ("000002", "Benchy.gcode", "in_progress", 0, 0)])
     await parts.pause(.4)
     check("the first print's end is told, with how long ago",
-          len(log) == 1 and "complete" in log[0]["title"]
+          len(log) == 2 and "complete" in log[0]["title"]
           and "10m ago" in log[0]["body"] and "1h" in log[0]["body"]
           and not log[0]["attach"], log)
+    check("...and the next one's start, though it is the same file",
+          "started" in log[1]["title"], titles(log))
     check("the next print is a new job", c._job_number == n + 1
           and c._job_active and not c._milestones_sent
           and not c._first_layer_sent, (c._job_number, c._milestones_sent))
