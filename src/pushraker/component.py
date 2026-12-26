@@ -8034,6 +8034,11 @@ class PushNotifications:
         job = self._prep_job
         if job is None or job["learned"] is None:
             return None
+        # (without Klipper the time left is the printer's own, which may
+        # have the preparation in it: Bambu Studio counts 6 of the 10
+        # minutes of a small cube for it)
+        if not self.printer.klipper:
+            return None
         # (the printer's own time left: it may have its preparation in it,
         # unless the harness says to add that)
         if not self.printer.prep_minutes and \
@@ -8855,7 +8860,7 @@ class PushNotifications:
                leaf("queue.next.eta"),
                leaf("queue.next.grams"), leaf("queue.next.meters"),
                leaf("queue.next.materials")]
-        measured = self._prep_times.known(
+        measured = self.printer.klipper and self._prep_times.known(
             getattr(self.printer, "key", "") or "klipper")
         return [
             leaf("file"),

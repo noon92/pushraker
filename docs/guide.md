@@ -201,6 +201,8 @@ the method. The default depends on the printer.
   a bed about as warm), it uses your printer's own time. There is nothing
   to set. A print that is paused or canceled before its first layer isn't
   counted, nor is one that waits for a warm chamber.
+  Printers without Klipper (Bambu Lab, for example) aren't adjusted like
+  this: the time left they report can include the preparation already.
 
 ### Planned pauses
 

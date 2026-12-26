@@ -630,6 +630,8 @@ It needs three of them, and where the harness has a time of its own, they
 must agree and have been clearly closer than it. A harness without
 `prep_minutes` gets an estimate that way too, unless its default time
 left is the printer's own, which may include the preparation already.
+A printer without Klipper never gets one: its own time left may have the
+preparation in it (6 of 10 minutes in a small cube from Bambu Studio).
 What is measured needs the first layer: `print_stats.info.current_layer`,
 or layer markers in the file. `prep_minutes` still matters. Measure;
 don't guess:
