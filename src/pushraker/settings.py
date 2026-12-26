@@ -6031,16 +6031,27 @@ def mutes_row(rid: str) -> bool:
         and mutemod.muted_row(rid, group)
 
 
-def auto_page(s: Dict[str, Any], rid: str, live: Collection[str]) -> str:
+def about_spools(rid: str) -> bool:
+    """Whether this notification is about how much filament there is, so
+    that Spoolman is what helps (decided by the owner, 26 Dec 2026)."""
+    base = OPTION_KEYS.get(rid, rid)
+    base = TEMPLATE[base][1] if base in TEMPLATE else base
+    return base in ROW and ROW[base][6] in ("spoolman", "refill")
+
+
+def auto_page(s: Dict[str, Any], rid: str, live: Collection[str],
+              spoolman: bool = False) -> str:
     """The page of Pushraker's own that the third button stands for at its
     default (Automatic) on this notification now: "stop" while it is
     repeated (that ends what bothers, and the print's end is still told),
     else "mute" on a running print's; "" for neither (Spoolman). live:
-    the pages that would do something now."""
+    the pages that would do something now. spoolman: the printer has one:
+    it stays the button of what is about filament running out."""
     if "stop" in live and rid in REMIND_KEYS and clean_remind(
             ((s.get("templates") or {}).get(rid) or {}).get("remind")):
         return "stop"
-    return "mute" if "mute" in live and mutes_row(rid) else ""
+    return "mute" if "mute" in live and mutes_row(rid) and not (
+        spoolman and about_spools(rid)) else ""
 
 
 def button_slots(s: Dict[str, Any], rid: str, env: Optional[Env],
@@ -6073,7 +6084,8 @@ def button_slots(s: Dict[str, Any], rid: str, env: Optional[Env],
                        else button(s, note_button(own[i]), env))
         else:
             b = slots[i] if i < len(slots) else {}
-            page = auto_page(s, rid, live) \
+            page = auto_page(s, rid, live, bool(
+                button(s, {"kind": "spoolman"}, env))) \
                 if i == BUTTON_SLOTS - 1 and b.get("kind") == "auto" else ""
             if any(x and x[0] == page for x in out):
                 page = ""           # (on another button already)
@@ -8252,7 +8264,8 @@ def public_view(s: Dict[str, Any], env: Env, busy: bool,
         # printer's faults have codes (an example of one)
         "mute_button": bool(getattr(env, "mute_url", "")),
         # The notifications whose third button is Mute this print by default
-        "mute_rows": [k for k in TEMPLATE_KEYS if mutes_row(k)],
+        "mute_rows": [k for k in TEMPLATE_KEYS if mutes_row(k) and not (
+            env.spoolman_url and about_spools(k))],
         "fault_code": str((getattr(env, "fault_codes", None) or {})
                           .get("example") or ""),
         "progress_marks": list(PROGRESS_MARKS),

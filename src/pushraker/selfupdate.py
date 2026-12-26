@@ -75,7 +75,8 @@ HOW = {"pip": "srv.upd.how.pip", "installer": "srv.upd.how.pip",
        "source": "srv.upd.how.git"}
 # Why an update by pip was taken back on a printer (putback.py)
 WHY = {"srv.upd.why.cut", "srv.upd.why.early", "srv.upd.why.hung"}
-RX_VERSION = re.compile(r"^\d+(\.\d+){1,3}$")
+RX_VERSION = re.compile(r"^\d+(\.\d+){1,3}((b|rc)\d+)?$")
+RX_BETA = re.compile(r"(b|rc)\d+$")
 
 log = logging.getLogger(__name__)
 
@@ -316,10 +317,23 @@ def newer(latest: str, current: str = __version__) -> bool:
     return versions.newer(latest, current)
 
 
+def _newest(d: Dict[str, Any], current: str = "") -> str:
+    """The newest release, from PyPI's answer: the newest finished one;
+    whoever has a beta is told of a newer beta too (a security update can
+    be one)."""
+    v = str(d["info"]["version"])
+    if RX_BETA.search((current or __version__).split("+")[0]):
+        for x, files in (d.get("releases") or {}).items():
+            if RX_VERSION.match(str(x)) and files and not all(
+                    f.get("yanked") for f in files) and newer(x, v):
+                v = str(x)
+    return v
+
+
 def _fetch_latest(opener: Any = None) -> str:
     opener = opener or urllib.request.urlopen
     with opener(PYPI, timeout=TIMEOUT) as r:
-        v = str(json.loads(r.read().decode("utf-8"))["info"]["version"])
+        v = _newest(json.loads(r.read().decode("utf-8")))
     if not RX_VERSION.match(v):
         raise ValueError(i18n.t("srv.upd.odd", version=f'{v!r}'))
     return v
@@ -336,7 +350,7 @@ def _fetch_info(opener: Any = None) -> Dict[str, Any]:
     opener = opener or urllib.request.urlopen
     with opener(PYPI, timeout=TIMEOUT) as r:
         d = json.loads(r.read().decode("utf-8"))
-    v = str(d["info"]["version"])
+    v = _newest(d)
     if not RX_VERSION.match(v):
         raise ValueError(i18n.t("srv.upd.odd", version=f'{v!r}'))
     files = (d.get("releases") or {}).get(v) or d.get("urls") or []
@@ -412,7 +426,11 @@ def status(latest_version: str = "", error: str = "",
             # Check for updates: only where the user can get the new
             # version now (not a firmware that may not have it yet)
             "checkable": how in CHECKABLE,
-            "commands": DOCKER_COMMANDS if how == "docker" else "",
+            # (without its tag, the newest finished version is built)
+            "commands": DOCKER_COMMANDS.replace(
+                "pushraker.git\n", f"pushraker.git#v{latest_version}\n"
+                if RX_BETA.search(latest_version) else "pushraker.git\n")
+            if how == "docker" else "",
             # The last update, when it didn't work: why; or that it waits
             "failed": i18n.t("srv.upd.failed", version=no, why=why)
             if no else i18n.t("srv.upd.staged", version=waits)

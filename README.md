@@ -22,6 +22,9 @@ Centauri, Anycubic's Kobra, Prusa's printers and printers that run Marlin.
   a schedule, or whenever you turn it on.
   [Mute this print](docs/guide.md#mute-this-print) stops the notifications
   about the print that is running, except faults.
+- **An ETA that learns from your prints.** Pushraker measures how long
+  your printer takes to heat up and calibrate, and allows for it in the
+  ETA of the next print.
 - **Maintenance reminders.** Pushraker can
   [remind you of maintenance jobs](docs/guide.md#maintenance-reminders),
   such as greasing the rails, after so many hours of printing.

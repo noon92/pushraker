@@ -128,6 +128,25 @@ def main():
     except ValueError:
         check("...an odd version refused", True)
 
+    # Whoever has a beta is told of a newer beta, nobody else
+    d = {"info": {"version": "0.4.8"}, "releases": {
+        "0.4.8": [{}], "0.5.0b2": [{}], "0.5.0b10": [{}],
+        "0.5.0b11": [{"yanked": True}], "0.5.0b12": [], "0.6.0.dev1": [{}]}}
+    check("a beta: the newest beta, not one taken back or a dev build",
+          su._newest(d, "0.5.0b2") == "0.5.0b10", su._newest(d, "0.5.0b2"))
+    check("a finished version: only finished ones",
+          su._newest(d, "0.4.6") == "0.4.8")
+    check("a beta once the finished version is out: that one", su._newest(
+        dict(d, info={"version": "0.5.0"}), "0.5.0b2") == "0.5.0")
+    os.environ["PUSHRAKER_DOCKER"] = "1"
+    try:
+        beta, done = (su.status(v, "", plain)["commands"]
+                      for v in ("99.0.0b3", "99.0.0"))
+    finally:
+        del os.environ["PUSHRAKER_DOCKER"]
+    check("...Docker builds the beta itself, not the newest finished one",
+          "pushraker.git#v99.0.0b3\n" in beta and "#v" not in done, beta)
+
     # The automatic check: the release's date, and "(security)" in its
     # GitHub title
     def opener(url, timeout=None):
