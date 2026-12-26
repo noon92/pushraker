@@ -883,6 +883,7 @@ RX_DND_BY = re.compile(r"(?:^|,)by(\d)(?=,|$)")
 DND_NAME = 60               # letters
 DND_HOURS = 24 * 30         # the most
 DND_ON = -1                 # "until": on, without an end
+DND_LATEST = 4102444800     # the latest "until" (the year 2100)
 RX_DND_RULE = re.compile(
     r"(?:now\s+(?:(?P<hours>\d+(?:\.\d+)?)h|stay)"
     r"|(?P<days>\S+)\s+(?P<from>\d{1,2}:\d{2})\s*-\s*(?P<to>\d{1,2}:\d{2}))"
@@ -964,6 +965,8 @@ def _dnd_rule(r: Any) -> Optional[Dict[str, Any]]:
             return None
         by = RX_DND_BY.search(does)
         over = (m["until"] or "").lower()
+        if over.isdecimal() and int(over) > DND_LATEST:
+            return None         # (no date a calendar here has)
         r = {"days": m["days"], "from": m["from"], "to": m["to"],
              **{w: True for w in does.split(",") if w in DND_WHAT},
              "dests": m["dests"], "printers": m["printers"],
