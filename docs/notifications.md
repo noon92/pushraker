@@ -1,36 +1,44 @@
 [Pushraker](../README.md) › [Guide](guide.md) › Notifications
 
-# Notifications
+# Notifications: what is sent and when
 
 This page describes every notification Pushraker can send, when each
-one is sent, and what it contains. The notifications that come with
-Pushraker are called stock notifications; they are listed on each
-printer's **Stock notifications** tab. You can also
-[write your own](templates.md#custom-notifications), sent when a
-condition becomes true or has been true for some time, such as "the
-chamber has been above 60 °C for 3 minutes".
+one is sent, and what it contains.
 
-Each notification has its own
-[destinations](destinations.md#which-notifications-go-where), its own
-priority, picture and [buttons](templates.md#buttons), and a title and
-text that you can [edit](templates.md).
+- **During a print**
+  - [Print job](#print-job): [started](#print-started), [paused](#print-paused) and [why](#why-a-print-paused), [upcoming pause](#upcoming-pause), [layer](#layer-complete), [progress](#progress), [complete](#print-complete), [bed cooled](#bed-cooled)
+  - [Filament](#filament): [not enough](#not-enough-filament), [running low](#spool-running-low), [filament changes](#filament-change-started--complete), [Spoolman](#spoolman), [Bambu Lab AMS](#bambu-lab-ams)
+  - [Chamber](#chamber)
+- **When something is wrong**
+  - [Faults](#faults): [error codes](#error-codes), [power loss](#power-loss-recovery), [hot driver](#driver-running-hot), [disk almost full](#disk-almost-full), [connection lost](#connection-lost--restored)
+- **The printer and Pushraker**
+  - [Printer](#printer): [maintenance due](#maintenance-due), [software updates](#software-updates)
+  - [Dryer](#dryer)
+  - [Pushraker](#pushraker): [its errors](#pushraker-errors), [its updates](#pushraker-updates)
+  - [Created by plugins](#created-by-plugins)
+- **How they are sent**
+  - [In every notification](#in-every-notification)
+  - [Repeat until dealt with](#repeat-until-dealt-with)
+  - [While Pushraker was away](#while-pushraker-was-away)
+  - [Sending and retries](#sending-and-retries), when one arrived late or not at all
+- **Change them**
+  - [Edit a notification](templates.md): its text, picture and priority, and its [buttons](buttons-links.md)
+  - [Write your own](custom-notifications.md), sent when a condition is true
+  - [Send one from a macro, a script or another program](incoming.md)
 
-- A printer's **Stock notifications** tab only lists the notifications
-  that printer can send. [Features by printer](printers.md) shows which
-  those are.
+The notifications that come with Pushraker are called stock notifications.
+They are listed on each printer's **Stock notifications** tab, where you
+choose which [destinations](destinations.md#which-notifications-go-where) each
+one goes to.
+
+- The tab only lists the notifications that the printer can send.
+  [Compare printers](printers.md) shows which those are.
 - In the tables on this page, "(off)" after a name means that the
   notification isn't sent until you turn it on. A destination that you
   add starts with the others, so they are sent as soon as notifications
   are enabled and a destination is set up.
 - Fault notifications, **Power loss recovery** and **Not enough
   filament** are also sent by email by default.
-
-[Print job](#print-job) · [Filament](#filament) ·
-[Printer](#printer) · [Dryer](#dryer) · [Chamber](#chamber) ·
-[Faults](#faults) · [Pushraker](#pushraker) ·
-[Created by plugins](#created-by-plugins) ·
-[In every notification](#in-every-notification) ·
-[Sending and retries](#sending-and-retries)
 
 ## Print job
 
@@ -62,7 +70,7 @@ model that the slicer saves in the file).
   U1 and the Creality Hi, the ETA allows for the time the printer takes
   to prepare, and is marked as approximate, for example "ETA ~18:20".
   After the first print, Pushraker knows how long your own printer takes. See
-  [Time left and ETA](guide.md#time-left-and-eta).
+  [Time left and ETA](printer-settings.md#time-left-and-eta).
 - If more prints are waiting in Moonraker's job queue, the notification
   says how many remain and how long they take together.
 - If pauses are written into the file, the notification lists them, for
@@ -187,13 +195,13 @@ ETA. The interval counts print time, so the clock stops during a pause.
 - A file without filament weights gets no such line. The slicer needs the
   filament's density to write them.
 - You can add what the print cost to the text: see
-  [Print cost](guide.md#print-cost).
+  [Print cost](printer-settings.md#print-cost).
 - When the printer prints one object after another, Pushraker can also
   send "📦 object complete" as each object finishes. You choose between
   that and one notification for the print job. This needs the slicer's
   **Exclude objects** setting to be on, because that setting labels the
   objects in the file.
-- With the [print-end macros](guide.md#print-end-macros), the picture is
+- With the [print-end macros](print-end-macros.md), the picture is
   taken before the print head parks: the nozzle lifts 15 mm so that the
   camera sees the print. The same applies to **Print cancelled**.
 
@@ -223,7 +231,7 @@ uses the first of these sources that has a reason:
 1. A macro that gave a reason just before it paused, with the command
    `_PUSHRAKER_PAUSE_REASON MSG="Lane 2 ran out"`. You can add this
    command to your own macros. It needs version 3 or newer of
-   Pushraker's [macros](guide.md#print-end-macros). Its older name,
+   Pushraker's [macros](print-end-macros.md). Its older name,
    `_NTFY_PAUSE_REASON`, still works.
 2. Happy Hare, the software that runs many multi-material units, when
    it paused the print.
@@ -297,6 +305,10 @@ until you turn it on.
 
 ### Not enough filament
 
+**What it needs:** [Spoolman](#spoolman), a program that keeps track of your
+spools, or on a Bambu Lab printer an [AMS](#bambu-lab-ams) that measures
+accurately.
+
 - The notification is red when a spool doesn't hold enough filament for
   the print, and orange when it holds only just enough (within 20 g or
   5%).
@@ -310,6 +322,35 @@ until you turn it on.
   of filament left is unknown". If you don't record spool weights in
   Spoolman, turn this warning off with the checkbox under the **Stock
   notifications** table.
+
+**When it isn't sent.** Pushraker never estimates how much the print needs
+from a spool, because a false warning is worse than none. If it can't know,
+nothing is sent.
+
+With Spoolman, that is so in these cases. **Spool running low** is still sent
+in all of them, because it needs only the spool's own weight.
+
+- The file gives only a total weight, and the print changes filament
+  or uses several tools. Files from Bambu Studio give only a total.
+- The print uses several filaments, and the printer has one toolhead
+  and no AFC or Happy Hare plugin.
+- With AFC or Happy Hare, a spool was assigned to its lane or gate only
+  after the print started, or Spoolman could not be reached when the
+  print started.
+- The print was recovered from a power loss.
+
+On a Bambu Lab printer, it is so in these cases:
+
+- The AMS says that its amounts are only a rough estimate. Bambu Studio
+  follows the same rule before it warns.
+- The print's file isn't on the printer's SD card. It says how much of each
+  filament the print needs.
+- Pushraker wasn't connected when the print started, which is when the
+  printer says which slot each filament comes from.
+- **AMS auto refill** is on, and the amount in one of the slots with the same
+  filament in the same colour isn't known. With auto refill, the printer
+  continues from those slots, and the notification is sent only when all of
+  them together don't hold enough.
 
 ### Spool running low
 
@@ -352,8 +393,6 @@ Lab printers, where they use [what the AMS reports](#bambu-lab-ams).
   spool, minus what has been used so far, with what Spoolman says is
   left on that spool. Spoolman must therefore be recording filament
   use.
-- After a print is recovered from a power loss, only **Spool running
-  low** is sent.
 
 Pushraker must also know which spool the print uses. How it knows
 depends on the printer:
@@ -365,22 +404,6 @@ depends on the printer:
 | AFC or Happy Hare, with the matching [plugin](plugins.md) | The spool assigned to each lane or gate that the print uses. The notification names the lane or gate. |
 | Several toolheads, without AFC or Happy Hare | Not available. Moonraker has only one active spool, so nothing says which spool is on which toolhead. The two notifications are not shown on the printer's page. |
 | Bambu Lab | Spoolman isn't used. See [Bambu Lab AMS](#bambu-lab-ams). |
-
-**Not enough filament** is sent only when the file says how much the
-print needs from that one spool. Pushraker never estimates the amount,
-because a false warning is worse than none. It is not sent in these
-cases:
-
-- The file gives only a total weight, and the print changes filament
-  or uses several tools. Files from Bambu Studio give only a total.
-- The print uses several filaments, and the printer has one toolhead
-  and no AFC or Happy Hare plugin.
-- With AFC or Happy Hare, a spool was assigned to its lane or gate only
-  after the print started, or Spoolman could not be reached when the
-  print started.
-
-**Spool running low** is still sent in all three cases. It needs only
-the spool's own weight.
 
 ### AMS humidity high
 
@@ -420,18 +443,8 @@ Spoolman isn't needed.
   it off, the AMS doesn't measure, and nothing is sent.
 - **Spool running low** is sent for the spools that the print uses. The
   amount is the AMS's estimate and can be some way off.
-- **Not enough filament** is sent only when the AMS reports that its
-  amounts are accurate. An AMS can also report that they are a rough
-  estimate, and a rough estimate would give false warnings. Bambu Studio
-  follows the same rule before it warns about too little filament.
-- **Not enough filament** also needs the print's file on the printer's SD
-  card, which says how much of each filament the print needs, and
-  Pushraker must be connected when the print starts, which is when the
-  printer says which slot each filament comes from.
-- With **AMS auto refill** on, the printer continues from another slot
-  that holds the same filament in the same colour. **Not enough filament**
-  is then sent only when those slots together don't hold enough. It isn't
-  sent when the amount in one of them isn't known.
+- **Not enough filament** is sent only when the AMS reports that its amounts
+  are accurate. See [when it isn't sent](#not-enough-filament).
 
 ## Printer
 
@@ -448,62 +461,28 @@ a picture.
 
 ### Maintenance due
 
-Sent when a job in the printer's list of
-[maintenance reminders](guide.md#maintenance-reminders) is due, with its count:
-"Grease the rails: 304 of 300 hours". The notification comes between prints: at
-least 10 minutes after a print has completed, failed or been cancelled. If the
-next print starts within those 10 minutes, the notification waits until the
-printer has been without a print for 10 minutes. If the printer has had no print
-for that long when a job becomes due, the notification is sent at once. Each job
-is told once, unless you choose otherwise under **Repeat**: the next time is
-after you press **Done** beside the job and its hours have been printed again.
-With an empty list, nothing is sent. A destination whose [Do not disturb](guide.md#do-not-disturb)
-holds the notification back gets it once that time is over; the other
-destinations get it only once.
+This notification is sent when a job in the printer's list of
+[maintenance reminders](printer-settings.md#maintenance-reminders) is due, with its
+count, for example "Grease the rails: 304 of 300 hours". It comes between
+prints, at least 10 minutes after a print has ended. Each job is told once,
+unless you set **Repeat** under the notification, and nothing is sent while
+the list is empty.
+[Maintenance reminders](printer-settings.md#maintenance-reminders) explains the list, the
+repeats and when they end.
 
-**Repeat**, under the notification, sends it again while a job is still due.
-Choose how often, from every day to every 30 days, and then either **until
-done** or how many times. It is **never** unless you change it.
+The notification has two buttons of its own:
 
-- The repeats of a job end when you press **Done** beside it, delete it, or
-  give it more hours, so that it is no longer due.
-- A [**Stop reminding**](guide.md#stop-reminding) button on the
-  notification ends the repeats without starting the count over, until the
-  job is done and due again.
-- A repeat is sent at the time of day of the first notification. If a print is
-  running then, or ended less than 10 minutes ago, the repeat waits in the same
-  way as the first notification.
-- If Pushraker or the printer is off on the day of a repeat, one repeat is sent
-  when both are on again. The ones that were missed aren't sent later.
-- A repeat waits while Do not disturb holds it back from every destination. It
-  is then sent once.
-- Several jobs that are due are repeated in one notification. Each job has its
-  own count of repeats.
-- In a template, `event.repeat.number` says which repeat it is,
-  `event.repeat.waiting` how long ago the first notification was sent, and
-  `event.repeat.last` whether it is the last one. For several jobs, these are
-  the values of the job that has been told the most times and the longest. In a
-  notification that tells of any job for the first time, `event.repeat` is
-  empty. Each job in `event.tasks` has its own `repeats` and `waiting`. For
-  example:
-
-  ```jinja
-  {% if event.repeat %}Due for {{ event.repeat.waiting|duration("D") }} days{% endif %}
-  ```
-
-The notification's second button, **Maintenance guide**, opens the printer
-maker's own web page about maintenance, such as greasing and tightening belts.
-It takes the place of **Live Camera**, on printers whose maker has such a page:
-the Snapmaker U1, the Creality Hi, Bambu Lab printers, the Qidi Q2, the Elegoo
-Neptune 4 Pro, Plus and Max, the Flashforge AD5X, Adventurer 5M and Creator 5,
-the FLSUN T1 and T1 Pro, and the Anycubic Kobra 3, S1, 4 and X. If you have chosen another second button, on the
-[Buttons/links tab](buttons-links.md) or in the notification's
-[editor](templates.md#buttons), yours stays.
-
-The third button, **Maintenance**, opens the list on the
-printer's page, where **Done** is. Opening the link changes nothing by itself.
-In Docker or on another computer, the button needs the
-[Pushraker address](guide.md#address-port-and-password).
+- **Maintenance guide** opens the printer maker's own web page about
+  maintenance, such as greasing and tightening belts. It takes the place of
+  **Live Camera**, on printers whose maker has such a page: the Anycubic Kobra
+  3, S1, 4 and X, Bambu Lab printers, the Creality Hi, the Elegoo Neptune 4
+  Pro, Plus and Max, the Flashforge AD5X, Adventurer 5M and Creator 5, the
+  FLSUN T1 and T1 Pro, the Qidi Q2 and the Snapmaker U1. If you have chosen
+  another second button, yours stays.
+- **Maintenance**, the third button, opens the list on the printer's page,
+  where **Done** is. Opening the link changes nothing by itself. In Docker or
+  on another computer, the button needs the
+  [Pushraker address](tailscale.md#address-port-and-password).
 
 ### Software updates
 
@@ -605,7 +584,7 @@ A fault you don't want to hear about can be muted by its code: enter the
 code under **Mute error codes** on the printer's **General** tab. A
 muted code sends no Error or Warning notification. A print that pauses
 or is cancelled because of the fault is still reported, with the code.
-See [Mute error codes](guide.md#mute-error-codes).
+See [Mute error codes](quiet.md#mute-error-codes).
 
 ### Power loss recovery
 
@@ -664,7 +643,7 @@ the printer's programs can't save anything.
   on is watched too, whatever the printer.
 
 What Pushraker itself does when its disk is almost full is in the guide:
-[When the disk is almost full](guide.md#when-the-disk-is-almost-full).
+[When the disk is almost full](troubleshooting.md#disk-almost-full).
 
 ### Connection lost / restored
 
@@ -677,74 +656,6 @@ What Pushraker itself does when its disk is almost full is in the guide:
   under **At most one every** in the notification's editor. If Pushraker
   still can't reach the printer when that time is over, "lost" is sent
   then. "Restored" is sent only after a "lost" that was sent.
-
-### While Pushraker was away
-
-Pushraker can miss what a printer does: while Pushraker restarts (for
-an update, or when the printer's own software restarts), and, when
-Pushraker runs on another computer, while that computer can't reach the
-printer.
-
-- When Pushraker is back, it compares the printer with what Pushraker
-  last sent about the print. A print that started, paused, resumed,
-  failed, was cancelled or completed in that time gets its notification
-  then. For a print that started or ended a minute or more before, the
-  notification says how long ago.
-- **Klipper shutdown** is sent in the same way when the printer's
-  firmware (Klipper) shut down in that time.
-- The layers and progress marks that a print passed in that time are
-  not sent.
-- **Connection restored** is sent when the printer answers again, also
-  when Pushraker restarted after it sent "lost".
-- The interval of the **Status report** goes on over a restart of
-  Pushraker. A report that was due in that time is sent when Pushraker is
-  back.
-- A custom notification that is sent once per print job isn't sent again
-  in the same print. For one that is sent at most once in a number of
-  minutes, the minutes go on. One that was sent isn't sent again only
-  because Pushraker is still reading the print job's file.
-- "Lost" is still sent at most once an hour.
-- Nothing is sent about a print that Pushraker never followed. An
-  example is a printer that is added to Pushraker in the middle of a
-  print, or with a failed print from the day before.
-- If Pushraker was stopped while a notification was being sent, the
-  notification is sent again when Pushraker is back. It can then arrive
-  twice.
-
-### Repeat until dealt with
-
-**Print paused**, **Error** and **Klipper shutdown** are about a printer
-that waits for somebody. In the editor of each of them, **Repeat until
-dealt with** sends the notification again every 5, 10, 15 or 30 minutes or
-every hour. It is off unless you turn it on.
-
-- Each repeat has a new picture and says how long the printer has waited,
-  for example "⏳ Paused for 25m."
-- The repeats of **Print paused**, and of an **Error** that paused the
-  print, end when the print resumes, ends or is cancelled. An **Error**
-  that ended the print is repeated until the printer no longer shows it,
-  for example because the next print starts. **Klipper shutdown** is
-  repeated until Klipper runs again.
-- An error that neither paused nor ended a print is repeated only if the
-  printer says when the error is over. Bambu Lab printers and MMUs
-  (multi-material units) with their plugin installed do.
-- After 12 repeats Pushraker stops, and the last one says that it is the
-  last.
-- A repeat that no destination would get, because of
-  [Do not disturb](guide.md#do-not-disturb) or **Mute this print**,
-  isn't one of the 12. The next repeat is sent when a destination can get
-  it, and says how long the printer has waited by then. The last of the
-  12 repeats waits until no destination's Do not disturb holds it back.
-- A pause and the error behind it are repeated as one.
-- A [**Stop reminding**](guide.md#stop-reminding) button on the
-  notification ends its repeats from your phone.
-- If **At most one every** is a longer time, the repeats keep to that
-  time. A repeat never keeps a new pause or error from being sent.
-- If Pushraker restarts while the printer waits, the repeats go on with
-  the time and the count they had. Repeats that were missed aren't sent
-  later.
-- A template can use `event.repeat.number`, `event.repeat.waiting` and
-  `event.repeat.last`. If it does, the line about the time isn't added.
 
 ## Pushraker
 
@@ -759,7 +670,7 @@ tab.
 | ⚠️ Pushraker errors | When Pushraker itself has a problem (see below) | None |
 | ⬆️ Pushraker updates | When a newer version of Pushraker, or an update to a plugin or harness, is available | None |
 | 🧩 New supported hardware detected | When a printer has hardware that one of Pushraker's plugins supports, and that plugin isn't added to the printer | None |
-| 📦 Diagnostics ready | When a [diagnostics file](guide.md#diagnostics) is ready, with its link | None |
+| 📦 Diagnostics ready | When a [diagnostics file](troubleshooting.md#diagnostics) is ready, with its link | None |
 | 📣 Incoming (external) notifications | When G-code, a macro or another program sends a notification through Pushraker | Camera |
 
 ### Pushraker errors
@@ -794,7 +705,7 @@ other error Pushraker writes to its log.
 - The notification has default priority. For a security update it has
   high priority.
 - The notification says how to update your install. See
-  [Updates](guide.md#updates).
+  [Updates](updates.md#updates).
 - Where Pushraker is part of the printer's firmware (the Snapmaker U1's
   extended firmware), this notification isn't sent, because Pushraker is
   updated with the firmware.
@@ -839,7 +750,7 @@ not disturb** lets only faults and errors through.
 ## In every notification
 
 - **Time left and ETA** are worked out by the method you choose. See
-  [Time left and ETA](guide.md#time-left-and-eta).
+  [Time left and ETA](printer-settings.md#time-left-and-eta).
 - **File names** are shown without the `.gcode` ending.
 - **Pictures are sent as files** with the notification, named with the
   time, the printer, the notification and the print job. Your phone
@@ -847,14 +758,11 @@ not disturb** lets only faults and errors through.
 - **When a picture can't be taken,** the notification is still sent, and
   its last line says why there is no picture.
 - **Buttons:** notifications carry **Web UI** and **Live Camera**
-  buttons. The notifications about a running print also carry a **Mute
-  this print** button, and fault notifications an **Error page** button.
-  You choose the buttons on each printer's
+  buttons. The notifications about a running print also carry a
+  [**Mute this print**](quiet.md#mute-this-print) button, which stops the
+  notifications about that print except faults, and fault notifications an
+  **Error page** button. You choose the buttons on each printer's
   [Buttons/links](buttons-links.md) tab.
-- **Mute this print:** the notifications about the print that is
-  running can be stopped from the printer's **General** tab, or from the
-  **Mute this print** button on its notifications. Faults still arrive. See
-  [Mute this print](guide.md#mute-this-print).
 - **Long messages:** a notification about spools or filament that is too
   long for the destination is split into several messages. A toolhead's
   lines are never split across two messages. Any other text that is too
@@ -863,9 +771,74 @@ not disturb** lets only faults and errors through.
 - **A picture that a service refuses** never holds the text up. Slack,
   Matrix, Signal and Home Assistant then get the text at once, and
   **History** shows no picture for that destination.
-- **Retries:** a notification that can't be delivered is tried five
-  times within a minute, and then once a minute for 10 minutes. See
-  [Sending and retries](#sending-and-retries).
+
+## Repeat until dealt with
+
+**Print paused**, **Error** and **Klipper shutdown** are about a printer
+that waits for somebody. In the editor of each of them, **Repeat until
+dealt with** sends the notification again every 5, 10, 15 or 30 minutes or
+every hour. It is off unless you turn it on.
+
+- Each repeat has a new picture and says how long the printer has waited,
+  for example "⏳ Paused for 25m."
+- The repeats of **Print paused**, and of an **Error** that paused the
+  print, end when the print resumes, ends or is cancelled. An **Error**
+  that ended the print is repeated until the printer no longer shows it,
+  for example because the next print starts. **Klipper shutdown** is
+  repeated until Klipper runs again.
+- An error that neither paused nor ended a print is repeated only if the
+  printer says when the error is over. Bambu Lab printers and MMUs
+  (multi-material units) with their plugin installed do.
+- After 12 repeats Pushraker stops, and the last one says that it is the
+  last.
+- A repeat that no destination would get, because of
+  [Do not disturb](quiet.md#do-not-disturb) or **Mute this print**,
+  isn't one of the 12. The next repeat is sent when a destination can get
+  it, and says how long the printer has waited by then. The last of the
+  12 repeats waits until no destination's Do not disturb holds it back.
+- A pause and the error behind it are repeated as one.
+- A [**Stop reminding**](quiet.md#stop-reminding) button on the
+  notification ends its repeats from your phone.
+- If **At most one every** is a longer time, the repeats keep to that
+  time. A repeat never keeps a new pause or error from being sent.
+- If Pushraker restarts while the printer waits, the repeats go on with
+  the time and the count they had. Repeats that were missed aren't sent
+  later.
+- A template can use `event.repeat.number`, `event.repeat.waiting` and
+  `event.repeat.last`. If it does, the line about the time isn't added.
+
+## While Pushraker was away
+
+Pushraker can miss what a printer does: while Pushraker restarts (for
+an update, or when the printer's own software restarts), and, when
+Pushraker runs on another computer, while that computer can't reach the
+printer.
+
+- When Pushraker is back, it compares the printer with what Pushraker
+  last sent about the print. A print that started, paused, resumed,
+  failed, was cancelled or completed in that time gets its notification
+  then. For a print that started or ended a minute or more before, the
+  notification says how long ago.
+- **Klipper shutdown** is sent in the same way when the printer's
+  firmware (Klipper) shut down in that time.
+- The layers and progress marks that a print passed in that time are
+  not sent.
+- **Connection restored** is sent when the printer answers again, also
+  when Pushraker restarted after it sent "lost".
+- The interval of the **Status report** goes on over a restart of
+  Pushraker. A report that was due in that time is sent when Pushraker is
+  back.
+- A custom notification that is sent once per print job isn't sent again
+  in the same print. For one that is sent at most once in a number of
+  minutes, the minutes go on. One that was sent isn't sent again only
+  because Pushraker is still reading the print job's file.
+- "Lost" is still sent at most once an hour.
+- Nothing is sent about a print that Pushraker never followed. An
+  example is a printer that is added to Pushraker in the middle of a
+  print, or with a failed print from the day before.
+- If Pushraker was stopped while a notification was being sent, the
+  notification is sent again when Pushraker is back. It can then arrive
+  twice.
 
 ## Sending and retries
 
@@ -937,7 +910,7 @@ meant for looking into a notification that arrived late or not at all.
 - **Do not disturb.** A destination can have times at which
   notifications are sent to it at a lower priority, only when they
   report a fault or an error, or not at all:
-  [Do not disturb](guide.md#do-not-disturb). A notification
+  [Do not disturb](quiet.md#do-not-disturb). A notification
   that isn't sent for that reason is never sent later, and
   **Pushraker › History** says so beside the destination. There are three
   exceptions: [Repeat until dealt with](#repeat-until-dealt-with) sends
