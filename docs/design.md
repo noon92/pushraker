@@ -282,6 +282,9 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   destinations it applies to in the menu, wraps with the name's last word
   and never lies over the arrow (its tooltip: "Do not disturb
   until 07:00"); pressing it opens the tab. It goes by what is saved.
+- **An update of Pushraker** (decided 26 Dec): while one is available, an
+  arrow stands left of **About** in the menu, the banner closed or not.
+  Opening About then glows the button for it.
 - Column headers line up whether or not they have a **?**; on phones the
   channel column's header is centred over its boxes.
 - **Links to a setting** (from another tab, a message, later a setup

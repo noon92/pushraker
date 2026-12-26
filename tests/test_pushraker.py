@@ -3895,9 +3895,12 @@ async def test_file_mode():
           and view["meta"]["sending"] == "current", view["meta"]["sending"])
     # A hand edit that leaves a destination not fully set up: applied,
     # that destination marked (not sent to until fixed), the page told
-    # (the destination's section is the file's last)
-    with open(conf_path, "a") as f:
-        f.write("server: ftp://nope\n")
+    with open(conf_path) as f:
+        text = f.read()
+    head = re.search(r"(?m)^\[pushraker destination .*\]\n", text)
+    with open(conf_path, "w") as f:
+        f.write(text[:head.end()] + "server: ftp://nope\n" + re.sub(
+            r"(?m)^server:.*\n", "", text[head.end():], count=1))
     await parts.pause(0.4)
     view = await server.endpoints["/server/pushraker/config"](
         WebRequest("GET"))
@@ -8285,7 +8288,7 @@ async def test_pushraker_values():
           await r("{{ pushraker.complete.fired }} {{ pushraker.complete.count }}"
                   " {{ pushraker.complete.push }} {{ pushraker.complete.email }}"
                   " {{ pushraker.push.service }} {{ pushraker.enabled }}")
-          == "no 0 yes no ntfy yes")
+          == "no 0 yes yes ntfy yes")
     await start_job(server)
     STATE["print_stats"] = ps("complete")
     # (still hot: a bed below its temperature already gets no Bed cooled,
@@ -11571,9 +11574,8 @@ async def test_software_updates():
     hooked = cs.validate({"enabled": True, "push_enabled": False,
                           "webhook_enabled": True,
                           "webhook_url": "https://example.com/hook"}, s)
-    check("...the webhook doesn't get it unless push or email is on for "
-          "it (it makes the component check for updates)",
-          "updates" not in cs.webhook_rows(hooked, env)
+    check("...the webhook gets it, as every notification (decided 26 Dec)",
+          "updates" in cs.webhook_rows(hooked, env)
           and "updates" in cs.webhook_rows(cs.validate(
               {"rows": {"updates": {"email": True}}}, hooked), env)
           and "driver_hot" in cs.webhook_rows(hooked, env))

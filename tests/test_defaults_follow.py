@@ -218,6 +218,8 @@ def test_groups():
             r["to"] = [d["id"] for d in dest if (
                 on if d["id"] in push + ["mqtt"] else mail
                 if d["id"] == "email" else True)]
+            # (as those versions' page sent it: on with a destination)
+            r["enabled"] = bool(r["to"])
         for rid, to in kw.items():
             s["rows"][rid].update(to=to, enabled=bool(to))
         return Files(s, old=old).later()
@@ -232,6 +234,21 @@ def test_groups():
               got == left, {r: v for r, v in got.items() if v != left[r]})
         check("...a choice stays", goes(s, "maintenance") == ["ntfy"],
               goes(s, "maintenance"))
+
+
+def test_email_of_0_4():
+    print("0.4's push at its default, and email chosen")
+    bad = []
+    for rid in st.ROW_IDS:
+        base = st.row_default(rid)
+        for mail in (True, False):
+            r = {"enabled": not base["enabled"], "priority": base["priority"],
+                 "email": mail, "to": None}
+            # (its push was the default then, its email wasn't)
+            st.follow_row(r, ["on" if r["enabled"] else "off"], base)
+            if r["email"] is not mail or r["enabled"] != base["enabled"]:
+                bad.append((rid, mail, r))
+    check("push follows its default, email stays as chosen", not bad, bad)
 
 
 def test_every_notification():
@@ -877,7 +894,8 @@ def test_languages():
 
 def main():
     logging.disable(logging.CRITICAL)
-    for t in (test_every_setting, test_every_notification, test_parts,
+    for t in (test_every_setting, test_groups, test_every_notification, test_parts,
+              test_email_of_0_4,
               test_where_it_goes, test_system_texts, test_web_ui, test_web_ui_unknown, test_backup, test_own_files,
               test_languages):
         t()

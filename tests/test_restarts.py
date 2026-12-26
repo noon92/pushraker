@@ -926,6 +926,34 @@ async def test_lost_job_in_the_history():
                 await w.close()
 
 
+async def test_job_listed_late():
+    print("the job history's running job, when Moonraker lists it late")
+    from types import SimpleNamespace as NS
+    sys.path.insert(0, os.path.join(HERE, ".."))
+    from harnesses.moonraker import shim as mod
+    listed = []
+
+    async def call(_method, _args):
+        return {"jobs": list(listed)}
+    h = mod.History(NS(client=NS(call=call)))
+
+    async def seen(state, *jobs):
+        listed[:] = [{"job_id": i, "status": s, "start_time": 1.}
+                     for i, s in jobs]
+        await h.refresh(state)
+        return h.current_job_id
+    lost, old = ("0001", "in_progress"), ("0000", "completed")
+    got = [await seen("standby", lost, old), await seen("printing", lost, old),
+           await seen("printing", ("0002", "in_progress"), lost, old),
+           await seen("paused", ("0002", "in_progress"), lost, old),
+           await seen("cancelled", ("0002", "cancelled"), lost, old),
+           await seen("", ("0003", "in_progress"), lost, old),
+           await seen("printing", ("0003", "in_progress"), lost, old)]
+    check("a job lost in a power cut is never the print that begins; none "
+          "until its own is listed", got == [
+              "0001", None, "0002", "0002", None, "0003", "0003"], got)
+
+
 async def test_cold_bed():
     print("Print complete on a bed that is cool already")
     with tempfile.TemporaryDirectory() as data:

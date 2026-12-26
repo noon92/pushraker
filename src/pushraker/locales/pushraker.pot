@@ -5918,6 +5918,11 @@ msgctxt "nav.plugins_banner.close"
 msgid "Close"
 msgstr ""
 
+#. A tooltip, and read out by screen readers: the arrow beside About in the menu, while a new version of Pushraker is available.
+msgctxt "nav.update_available"
+msgid "Update available"
+msgstr ""
+
 #. Read out by screen readers: the ✕ that closes the banner about a new version at the top of the page.
 msgctxt "nav.updates_banner.close"
 msgid "Close"

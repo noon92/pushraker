@@ -1958,6 +1958,8 @@ class PushNotifications:
         # "moonraker": none, a plain Klipper printer
         self._harness = str(app_args.get("pushraker_harness")
                             or config.get("harness", "") or "").strip()
+        # (standalone: the one it was found to need when last connected)
+        self._harness_seen = str(app_args.get("pushraker_detected") or "")
         # Given by the install (moonraker.conf, or standalone's add): the
         # printer is chosen
         self._config_harness = self._harness
@@ -3051,6 +3053,16 @@ class PushNotifications:
             try:
                 self.printer = guarded(printers.detect(
                     [], self._on_printer, self._harness))
+            except Exception:
+                pass
+        # What this printer couldn't send in earlier versions, known before
+        # it is reached: settings can be saved while it is switched off
+        if self.store is not None:
+            try:
+                kind = self.printer if self._harness or \
+                    not self._harness_seen else printers.detect(
+                        [], self._on_printer, self._harness_seen)
+                self.store.newly = tuple(kind.rows_newly)
             except Exception:
                 pass
         # The slicer's settings from the job's file (per-filament
@@ -20962,19 +20974,36 @@ class PushNotifications:
         if self.update_taken_back() is False and self._on_printer:
             selfupdate.back_said()
 
-    async def pushraker_update(self, info: Dict[str, Any]) -> bool:
+    async def pushraker_update(self, info: Dict[str, Any],
+                               others: Sequence[Any] = ()) -> bool:
         """Pushraker updates: a newer release than this one, not notified
         before. True when it went out. A security update goes to every
         destination, email accounts too, whichever this notification has
-        (decided 26 Dec); not when it is off."""
+        (decided 26 Dec); not when it is off. `others`: the settings of the
+        other printers, for the channel of a destination that has none
+        here (standalone sends from one printer)."""
         row = "pushraker_update"
-        if not info.get("security") or row not in self.rows or \
-                not self.settings:
+        r = ((self.settings or {}).get("rows") or {}).get(row) or {}
+        # (off by the settings: on with a destination that can't be used
+        # isn't)
+        on = bool(r.get("to")) if r.get("to") is not None else bool(
+            r.get("enabled") or r.get("email"))
+        if not info.get("security") or not on:
             return await self._pushraker_update(info)
         mine = self.rows
         try:
             s = json.loads(json.dumps(self.settings))
             s["rows"][row]["to"] = [d["id"] for d in s["destinations"]]
+            for d in s["destinations"]:
+                if any((s.get(k) or {}).get(d["id"]) for k in (
+                        "system_channels", "dest_channels")):
+                    continue
+                theirs = next((c for o in others for k in (
+                    "system_channels", "dest_channels")
+                    for c in [((o or {}).get(k) or {}).get(d["id"])] if c),
+                    None)
+                if theirs:
+                    s.setdefault("system_channels", {})[d["id"]] = theirs
             everywhere = self._as_edited(s, row)[0].rows[row]
             self.rows = wide = dict(mine, **{row: everywhere})
         except Exception:
