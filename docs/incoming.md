@@ -42,8 +42,9 @@ RESPOND PREFIX=notify MSG="Print ejection failed || Plate still occupied || max"
 - The command can't contain a `;` anywhere, because Klipper treats
   everything after a `;` as a comment. A `*` cuts the message off the
   same way (to Klipper, what follows it is the line's checksum).
-- In a macro, Klipper's own values can be used, such as
-  `{printer.print_stats.filename}`.
+- Klipper's own values, such as `{printer.print_stats.filename}` in the
+  first example, only work in a macro. In the console or in a print file,
+  Klipper sends them as they are written.
 - [Pushraker's values](pushraker-values.md) can be named too, and
   Pushraker fills them in. Only a value by its name: the text is never
   run as a template, so filters, sums, `{% if %}` and `{% set %}` are
