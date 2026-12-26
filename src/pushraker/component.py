@@ -13518,7 +13518,6 @@ class PushNotifications:
                 self._tell("paused",
                            self._unplanned_pause(filename, rec=rec))
         elif job_event == JobEvent.RESUMED:
-            self._print_told("printing")
             rec, self._pause_rec = self._pause_rec, None
             if rec is not None:
                 rec["over"] = True
@@ -13530,7 +13529,7 @@ class PushNotifications:
             self._status["print_stats"].update(
                 {k: ps[k] for k in ("print_duration",) if k in ps})
             left = self._time_left()
-            self._spawn(self._resumed(
+            self._tell("printing", self._resumed(
                 rec, self._title("resumed"),
                 lambda: self._lines(shown(filename), left,
                                     self._next_pause_line())))

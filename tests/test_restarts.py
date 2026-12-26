@@ -400,6 +400,16 @@ async def test_stopped_while_telling():
                   w.kept()[1])
             GATE[0] = asyncio.Event()
             del SENT[:]
+            await f.update(state="printing", total_duration=60)
+            await asyncio.sleep(1.)
+            GATE[0] = None
+            await w.restart()
+            check("the same for a print that was resumed",
+                  await told("resumed"), SENT)
+            await w.restart()
+            check("...once", await told(wait=1.), SENT)
+            GATE[0] = asyncio.Event()
+            del SENT[:]
             f.ended("error")
             await f.update(state="error", message="Move out of range")
             await asyncio.sleep(1.)
@@ -906,12 +916,13 @@ async def test_connection_restored():
 class ReadyTwice(Printer):
     """Moonraker has just started: it says that Klipper is ready while the
     first look at the printer, which takes a while, is still going on."""
-    twice = False
+    twice = 0
 
     async def answer(self, method, params):
         if self.twice:
             await asyncio.sleep(.02)
-            if method == "printer.info":
+            if method == "printer.info" and self.twice > 1:
+                self.twice = 1      # (once for each connection)
                 asyncio.get_running_loop().call_soon(
                     lambda: asyncio.ensure_future(
                         self.push("notify_klippy_ready", [])))
@@ -929,20 +940,20 @@ async def test_ready_twice():
             check("(a print begins)", await told("started"), SENT)
 
             async def over():
-                f.twice = True
+                f.twice = 2
                 f.ended("completed", ago=20)
                 f.ps = dict(f.ps, state="complete", total_duration=300)
             await w.drop(over)
             check("it completed meanwhile: told once, and no restart of the "
                   "firmware that never was", await told("complete"), SENT)
-            f.twice = False
+            f.twice = 0
             del SENT[:]
             await f.begin("0002")
             await told("started")
             await w.restart(over)
             check("...the same after a restart of Pushraker",
                   await told("complete"), SENT)
-            f.twice = False
+            f.twice = 0
             del SENT[:]
             await f.klipper_restarts()
             check("Klipper really restarted: told",
