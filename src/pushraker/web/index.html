@@ -2276,6 +2276,15 @@ window.Onboard = {
             return Object.assign({ plugins: r.plugins || [], helixscreen: !!r.helixscreen }, r.macros_present ? { macros: false } : {});
         } catch (e) { return {}; }
     },
+    // The state of a job that runs on by itself: a request that got lost
+    // (Wi-Fi) is asked again, up to ten in a row
+    async patient(ask) {
+        for (let lost = 0; ; lost++) {
+            try { return await ask(); }
+            catch (e) { if (lost >= 9) throw e; }
+            await new Promise(res => setTimeout(res, 1000));
+        }
+    },
     // Standalone, a list of printers to add (Restore): each one looked
     // at and asked about, then all added in one job. lines(list): the
     // console as it goes. The job's report: [{name, ok, id, error,
@@ -2292,7 +2301,11 @@ window.Onboard = {
         for (let n = 0; ; n++) {
             if (n > 600) throw new Error(T('setup.add.too_long'));
             await new Promise(res => setTimeout(res, 700));
-            const j = await (await fetch(`/api/jobs/${d.job}`, { credentials: 'same-origin' })).json();
+            const j = await this.patient(async () => {
+                const r = await fetch(`/api/jobs/${d.job}`, { credentials: 'same-origin' });
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            });
             if (lines) lines(j.lines || []);
             if (j.done) {
                 if (j.error) throw new Error(j.error);
@@ -9891,7 +9904,7 @@ window.Restore = {
                 await api('/server/pushraker/printer', 'POST', { harness: el('pf-harness').value, job: true });
                 let j;
                 for (;;) {
-                    j = await api('/server/pushraker/printer?job=1');
+                    j = await Onboard.patient(() => api('/server/pushraker/printer?job=1'));
                     showConsole(lines.concat(j.lines || []));
                     if (j.done) break;
                     await new Promise(r => setTimeout(r, 700));
@@ -10637,12 +10650,13 @@ window.Restore = {
         diagEnd(T('about.js2.diag.cancelled'));
     };
     // The finished download (21 Dec): built in the background, kept 24
-    // hours; its link here (and in the Diagnostics ready notification)
+    // hours; its link here (and in the Diagnostics ready notification).
+    // undefined: no answer, which isn't "no file"
     async function diagInfo() {
         try {
-            if (SA) { const r = await fetch('/api/diagnostics/info', { credentials: 'same-origin' }); return r.ok ? (await r.json()).file : null; }
+            if (SA) { const r = await fetch('/api/diagnostics/info', { credentials: 'same-origin' }); return r.ok ? (await r.json()).file : undefined; }
             return (await api('/server/pushraker/diagnostics', 'POST', { action: 'file' })).file;
-        } catch (e) { return null; }
+        } catch (e) { return undefined; }
     }
     function diagShowFile(f) {
         const box = el('ab-file');
@@ -10698,6 +10712,7 @@ window.Restore = {
         clearInterval(dsPoll);
         dsPoll = setInterval(async () => {
             const f = await diagInfo();
+            if (f === undefined || !dsPoll) return;     // (asked again; or closed meanwhile)
             if (!f || !f.name) return dsClose();
             if (f.code) { clearInterval(dsPoll); return dsStage('done', f); }
             const up = f.upload || {};
@@ -10777,7 +10792,7 @@ window.Restore = {
         catch (e) { el('ds-copy').textContent = T('send.copy_failed'); }
         setTimeout(() => { el('ds-copy').textContent = T('send.copy'); }, 1500);
     };
-    async function diagRefresh() { diagShowFile(await diagInfo()); }
+    async function diagRefresh() { const f = await diagInfo(); if (f !== undefined) diagShowFile(f); }
     el('ab-file-del').onclick = async () => {
         if (!await confirmDanger(T('about.js2.diag.delete.title'), T('about.js2.diag.delete.text'), T('about.js2.diag.delete.yes'))) return;
         try {
@@ -10837,6 +10852,7 @@ window.Restore = {
                     diagShow(r.percent || 0, r.stage);
                     if (!r.running) {
                         const f = await diagInfo();
+                        if (f === undefined) continue;
                         return diagEnd(f && f.error ? '⚠️ ' + f.error : (f && f.name ? T('about.js2.diag.ready') : ''));
                     }
                 }
