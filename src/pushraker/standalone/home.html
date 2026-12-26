@@ -1602,7 +1602,7 @@ el('hm-scan').onclick = async () => {
         const d = await api('/api/scan', 'POST', scanRange ? { network: scanRange } : {});
         let j;
         for (;;) {
-            j = await api('/api/jobs/' + d.job);
+            j = await Onboard.patient(() => api('/api/jobs/' + d.job));
             const pr = j.progress || {};
             const pct = pr.total ? Math.floor(100 * pr.done / pr.total) : 0;
             el('hm-scanbar').value = pct;
@@ -2245,7 +2245,7 @@ async function apply(say, rep, lines) {
             const d = await api('/api/apply', 'POST', {printers: sent});
             let j;
             for (;;) {
-                j = await api('/api/jobs/' + d.job);
+                j = await Onboard.patient(() => api('/api/jobs/' + d.job));
                 lines(j.lines);
                 if (j.done) break;
                 await new Promise(r => setTimeout(r, 700));
