@@ -185,12 +185,16 @@ def _by_jpegtran(data: bytes, to: int) -> Optional[bytes]:
         and out[-2:] == b"\xff\xd9" else None
 
 
-def _by_pillow(data: bytes, to: int) -> Optional[bytes]:
+def _by_pillow(data: bytes, to: int,
+               most: float = float("inf")) -> Optional[bytes]:
     try:
         import io
 
         from PIL import Image, JpegImagePlugin
         with Image.open(io.BytesIO(data)) as img:
+            if img.width * img.height > most:
+                # (a file whose size _frame couldn't tell)
+                raise ValueError(f"{img.width} x {img.height}: too large")
             how = {"qtables": img.quantization,
                    "subsampling": JpegImagePlugin.get_sampling(img)}
             if img.info.get("icc_profile"):
@@ -219,14 +223,15 @@ def turned(data: bytes, to: int, pixels: int = 20_000_000,
         if to == 1:
             return plain
         wide, high, *_blocks = _frame(plain)
-        if wide * high > pixels or 0 <= free_mb < SPARE_MB + \
-                wide * high * PIXEL_BYTES / 1e6:
+        most = pixels if free_mb < 0 else min(
+            pixels, (free_mb - SPARE_MB) * 1e6 / PIXEL_BYTES)
+        if wide * high > most:
             logging.info("[pushraker] a camera picture of %d x %d gets a "
                          "note which way up it is: too large to turn with "
                          "the memory there is", wide, high)
             return _with_note(plain, to)
         with _ONE:
-            return _by_jpegtran(plain, to) or _by_pillow(plain, to) or \
+            return _by_jpegtran(plain, to) or _by_pillow(plain, to, most) or \
                 _with_note(plain, to)
     except Exception as e:
         logging.warning("[pushraker] a camera picture isn't turned: %s", e)
