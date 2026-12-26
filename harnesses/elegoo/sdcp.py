@@ -22,12 +22,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import socket
 import time
 import urllib.parse
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from . import codes
 from .base import (CHAMBER, CONNECT_TIMEOUT, THUMB_MAX, ElegooBase, Job,
@@ -349,6 +350,7 @@ class SdcpClient(ElegooBase):
         rid, board = uuid.uuid4().hex, self._board or self.serial
         if not board:
             raise RpcError(no_answer())     # (never with an empty id)
+        self._light_sent |= cmd == CHANGE
         await self._say(json.dumps({
             "Id": uuid.uuid4().hex, "Topic": f"sdcp/request/{board}",
             "Data": {"Cmd": cmd, "Data": data or {}, "RequestID": rid,
@@ -378,6 +380,46 @@ class SdcpClient(ElegooBase):
         ack = number(got.get("Ack"), -1.) if isinstance(got, dict) else -1.
         if ack != 0:
             raise RpcError(f"the printer refused (Ack {ack:g})")
+
+    # ---- the light's first time ------------------------------------------
+
+    _light_sent = False
+    # The firmware that did what Cmd 403 says; None: not read yet
+    _light_known: Optional[str] = None
+
+    async def set_light(self, name: str, want: Sequence[
+            Tuple[float, float, float, float]]) -> None:
+        """A command this printer's one program can't take ends the print
+        with it. So the light's first one with each firmware is only sent
+        while the printer says that it is idle; once that firmware has done
+        it, in prints too (kept in light.json)."""
+        if self._light_known is None:
+            self._light_known = self._light_read()
+        known = bool(self.firmware) and self._light_known == self.firmware
+        if not known and (self.job is not None or self._last is None
+                          or not self._last.idle):
+            raise RpcError("not tried with this firmware yet, which waits "
+                           "until nothing prints")
+        self._light_sent = False
+        await super().set_light(name, want)
+        if self._light_sent and not known and self.firmware:
+            self._light_known = self.firmware
+            try:
+                os.makedirs(self.cache, exist_ok=True)
+                with open(self._path("light.json") + ".part", "w",
+                          encoding="utf-8") as f:
+                    json.dump({"works": self.firmware}, f)
+                os.replace(self._path("light.json") + ".part",
+                           self._path("light.json"))
+            except OSError as e:        # (tried once more after a restart)
+                log.info("[pushraker] %s: light.json: %s", self.host, e)
+
+    def _light_read(self) -> str:
+        try:
+            with open(self._path("light.json"), encoding="utf-8") as f:
+                return str(json.load(f)["works"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return ""
 
     # ---- a print's record ------------------------------------------------
 
