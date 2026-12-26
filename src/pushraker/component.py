@@ -2575,6 +2575,7 @@ class PushNotifications:
         # Custom notifications: each condition's last state, when each was
         # last sent (and in which print job), the last error logged
         self._custom_was: Dict[str, bool] = {}
+        self._custom_when: Dict[str, str] = {}      # (the When it is of)
         self._custom_sent: Dict[str, float] = {}
         self._custom_job: Dict[str, Tuple[int, int]] = {}
         # When each was last sent (epoch s), kept over a restart; and the
@@ -14557,12 +14558,7 @@ class PushNotifications:
         seconds for an event); once per print job, or at most every N
         minutes, when asked."""
         name = c["name"]
-        self._custom_load()
-        last = self._custom_sent.get(name)
-        now = time.monotonic()
-        gap = CUSTOM_GAP if c.get("evaluate", "poll") == "poll" \
-            else CUSTOM_EVENT_GAP
-        if last is not None and now - last < gap:
+        if self._custom_soon(c):
             return False
         if c["repeat"] == "job":
             return self._custom_job.get(name, (None,))[0] != \
@@ -14570,14 +14566,26 @@ class PushNotifications:
         if c["repeat"] == "job_pause":
             return self._custom_job.get(name) != (self._job_number,
                                                   self._resumes_told)
+        return True
+
+    def _custom_soon(self, c: Dict[str, Any]) -> bool:
+        """Whether it is only too soon after the last one (_custom_due)."""
+        name = c["name"]
+        self._custom_load()
+        last = self._custom_sent.get(name)
+        now = time.monotonic()
+        gap = CUSTOM_GAP if c.get("evaluate", "poll") == "poll" \
+            else CUSTOM_EVENT_GAP
+        if last is not None and now - last < gap:
+            return True
         if c["repeat"] == "minutes":
             every = c["repeat_minutes"] * 60.
             if last is not None:
-                return now - last >= every
+                return now - last < every
             # (sent before Pushraker restarted)
             ago = self._custom_ago.get(name)
-            return ago is None or ago + now - self._custom_from >= every
-        return True
+            return ago is not None and ago + now - self._custom_from < every
+        return False
 
     def _custom_waits(self, c: Dict[str, Any]) -> bool:
         """Whether a condition the computer was too busy for still waits
@@ -14696,12 +14704,20 @@ class PushNotifications:
             if look is not None:
                 self._holds_of(c).take(look)
             # The first look only learns the state: a condition already
-            # true when pushraker starts isn't news
-            was = self._custom_was.get(name)
+            # true when pushraker starts isn't news, nor one that is true
+            # already when it is written in place of another
+            was = self._custom_was.get(name) \
+                if self._custom_when.get(name) == c["when"] else None
+            self._custom_when[name] = c["when"]
             self._custom_was[name] = now
             self._custom_state[name] = bool(now)
-            if now and was is False and self._custom_due(c):
-                self._spawn(self._send_custom(c, "condition"))
+            if now and was is False:
+                if self._custom_due(c):
+                    self._spawn(self._send_custom(c, "condition"))
+                elif self._custom_soon(c):
+                    # Too soon after the last one, not told: asked again
+                    # at the next look, for as long as it stays true
+                    self._custom_was[name] = False
         self._holds_save()
         self._custom_save()
 
