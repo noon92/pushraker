@@ -514,15 +514,21 @@ def run_publish_tests():
     script = re.sub(r"(?m)^ {10}", "", m.group(1)) if m else "exit 9"
     work = tempfile.mkdtemp(prefix="pushraker_publish_")
 
-    def tried(tag, ref="", version="0.5.0", current=True):
-        for d in ("src/pushraker", "tools"):
+    def tried(tag, ref="", version="", current=True):
+        # (every file has the tag's version, but for the one given)
+        own = tag[1:]
+        for d in ("src/pushraker", "tools", "install/bespok3d"):
             os.makedirs(os.path.join(work, d), exist_ok=True)
         for name, text in (
                 ("src/pushraker/extensions.json",
                  json.dumps({"ref": ref} if ref else {})),
                 ("src/pushraker/__init__.py",
-                 f'__version__ = "{version}"\n'),
-                ("pyproject.toml", 'version = "0.5.0"\n'),
+                 f'__version__ = "{version or own}"\n'),
+                ("pyproject.toml", f'version = "{own}"\n'),
+                ("install/bespok3d/klipper_requirements.txt",
+                 f"pushraker=={own}\n"),
+                ("install/bespok3d/manifest.json",
+                 json.dumps({"version": own})),
                 ("tools/catalog.py",
                  f"import sys; sys.exit({0 if current else 1})\n")):
             with open(os.path.join(work, name), "w") as f:
@@ -537,6 +543,7 @@ def run_publish_tests():
               tried("v0.5.0") == 0
               and tried("v0.5.0", ref="architecture") == 1
               and tried("v0.5.0", version="0.5.0+test2") == 1
+              and tried("v0.5.0", version="0.5.0b3") == 1
               and tried("v0.5.0", current=False) == 1)
         check("...a pre-release may have a branch's catalogue (0.5.0b1 and "
               "b2 did), nothing else",
