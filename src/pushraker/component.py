@@ -10113,7 +10113,9 @@ class PushNotifications:
                 else None,
                 layer=v("layer"), layers=v("layers"))
             if rid in ("complete", "cancelled") and not event.get("object"):
-                out.update(state=rid, progress=None, layer=None, layers=None)
+                out.update(state=rid, progress=None, layer=None, layers=None,
+                           file=out["file"] or shown(
+                               self._job_filename or "") or None)
             elif left is not None:
                 out["eta"] = (now + datetime.timedelta(seconds=float(
                     left) + float(v("time", "prep") or 0.))).isoformat(

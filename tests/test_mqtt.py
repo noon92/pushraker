@@ -266,6 +266,15 @@ async def test_from_a_print():
                   and (got["layer"] is None) == (got["progress"] is None)
                   == (state != "printing")
                   and (state == "printing" or got["eta"] is None), got)
+        # (Klipper shows the end before it is sent: its file all the same)
+        c._status["print_stats"].update(state="complete")
+        n = len(b.messages)
+        await c._send("complete", "x", "Big part")
+        await tp.came(lambda: len(b.messages) > n, 5.)
+        got = json.loads(b.of("u1")[-1])
+        check("...sent a moment later: with the file too", got["file"]
+              == "sub/Big part" and got["state"] == "complete", got)
+        c._status["print_stats"].update(state="printing")
         for rid, name in (("progress_25", "progress"),
                           ("macro_high", "macro"),
                           ("custom_progress_25", "custom_progress_25")):
