@@ -15,6 +15,7 @@ second (scaled()); the times checked are in real seconds.
 
 import asyncio
 import datetime
+import json
 import logging
 import os
 import re
@@ -1412,6 +1413,41 @@ async def test_pushraker_error_sent():
     check("one raised while a repeat was sent isn't dropped with that "
           "repeat", len(got(log)) == 1, log)
 
+
+
+async def test_object_complete():
+    print("Print by object: one object complete, then the print")
+    for limit in (0, 10):
+        log, cards = [], []
+        server, c = mk(["complete"], {"Chat": Svc(log, "discord")})
+        c.settings["templates"] = {"complete": {"limit": limit}}
+        card = c._status_card
+
+        async def keep(*a, **k):
+            cards.append(await card(*a, **k))
+            return cards[-1]
+        c._status_card = keep
+        tp.STATE["print_stats"] = tp.ps("printing", filename="three.gcode")
+        c._status["print_stats"].update(tp.STATE["print_stats"])
+        c._status["exclude_object"].update(
+            objects=[{"name": n} for n in "ABC"], current_object="B")
+        c.complete_objects = "each"
+        c._job_filename, c._job_active = "three.gcode", True
+        c._object_done("A", "three.gcode")
+        await asyncio.sleep(.3)
+        check(f"limit {limit}: the object's status card says that the print "
+              "goes on", [x["state"] for x in cards] == ["printing"], cards)
+        await c._report_end("complete", dict(
+            c._status["print_stats"], state="complete"))
+        await asyncio.sleep(.3)
+        check("...the print's own arrives too, its card complete",
+              len([e for e in log if e["ok"]]) == 2
+              and cards[-1]["state"] == "complete",
+              ([e["title"] for e in log], cards))
+        c._object_done("B", "three.gcode")
+        await asyncio.sleep(.3)
+        check("...and the limit holds between objects",
+              len(log) == (2 if limit else 3), [e["title"] for e in log])
 
 
 async def main():
