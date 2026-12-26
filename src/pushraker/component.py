@@ -419,14 +419,14 @@ FAULT_ROWS = ("error", "warning", "shutdown")
 # the Error page button (_links, _at_priority)
 ERROR_PAGE: "contextvars.ContextVar[Optional[Tuple[str, str]]]" = \
     contextvars.ContextVar("pushraker_error_page", default=None)
-# While a notification is sent: (its row, the (kind, title, url) of its
-# The Mute this print button's page and, with the running print's key,
-# the address a notification sent now carries in place of it
 # The email thread of the print a notification is about, as it was when that
 # happened ((thread or None,); None: not in a send): its emails can be on
 # their way when the next print has begun
 THREAD: "contextvars.ContextVar[Optional[Tuple[Any]]]" = \
     contextvars.ContextVar("pushraker_thread", default=None)
+# While a notification is sent: (its row, the (kind, title, url) of its
+# The Mute this print button's page and, with the running print's key,
+# the address a notification sent now carries in place of it
 MUTE_PAGE: "contextvars.ContextVar[Optional[Tuple[str, str]]]" = \
     contextvars.ContextVar("pushraker_mute_page", default=None)
 # buttons) where its template set one ({% set button3 = "mmu" %})
@@ -10186,7 +10186,7 @@ class PushNotifications:
         tickets = [self._reserve(f"{d.channel}:{d.name}", rid, d)
                    for d in dests]
         taking = None if picture is None else \
-            asyncio.ensure_future(picture())
+            self._spawn(picture())
         past = lambda: of_job is not None and of_job != self._job_number
         try:
             if delay:
@@ -10222,8 +10222,14 @@ class PushNotifications:
                 if card is None or past():
                     card, ctitle, cbody = None, title, body
             if taking is not None:
-                snapshot, snapshot_ready = await taking, True
-                taking = None
+                taken, taking = taking, None
+                snapshot_ready = True
+                try:
+                    snapshot = await taken
+                except Exception as e:
+                    # Pictures never block a notification
+                    logging.warning("[pushraker] %s: sent without its "
+                                    "picture: %s", key, i18n.in_english(e))
             own = dests
             topic, swap, mute, btns, dests = self._with_sets(
                 rid, key, sets, event, own)
