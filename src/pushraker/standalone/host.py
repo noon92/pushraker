@@ -984,7 +984,8 @@ class Host:
         self.record_added(p, "macros", True)
         p.component.macros_old = None
         if restart:
-            r["restarted"] = await macros.restart_if_idle(p.client)
+            r["restarted"] = await macros.restart_if_idle(
+                p.client, p.component.printer)
         return r
 
     async def macro_remove(self, p: Printer) -> Dict[str, Any]:
@@ -2941,7 +2942,8 @@ class Host:
                     # Last: Klipper restarted, the macros in effect
                     try:
                         say(i18n.t("srv.host.klipper.restart")
-                            if await macros.restart_if_idle(p.client)
+                            if await macros.restart_if_idle(
+                                p.client, p.component.printer)
                             else i18n.t("srv.host.klipper.later"))
                     except Exception as e:
                         say("!! " + i18n.t("srv.host.klipper.failed",
@@ -3728,9 +3730,9 @@ class Host:
         """Klipper restarted when the user presses it (the macros take
         effect then); refused while the printer prints or does anything
         else (homing, a mesh, heating), and when it doesn't say. RESTART (the config
-        reloaded), not FIRMWARE_RESTART: that resets the MCUs too, more
-        than macros need, and on the Creality Hi it left Klipper in
-        shutdown twice (\"mcu 'mcu': Serial connection closed\", 21 Dec)."""
+        reloaded), not FIRMWARE_RESTART, which resets the boards too,
+        except where the printer can't home after RESTART
+        (Printer.restart_call: the Creality Hi)."""
         p = self._printer(request)
         try:
             st = await p.client.call("printer.objects.query", {
@@ -3752,7 +3754,7 @@ class Host:
             if no:
                 return web.json_response({"error": {"message": no}},
                                          status=409)
-            await p.client.call("printer.restart")
+            await macros.restart(p.client, p.component.printer)
         except Exception as e:
             return web.json_response({"error": {"message": str(e)}},
                                      status=502)

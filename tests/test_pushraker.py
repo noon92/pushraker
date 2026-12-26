@@ -8387,7 +8387,7 @@ async def test_preprint():
             {"machine_state_manager": {"main_state": 1,
                                        "action_code": action}}, 0)
     await start_job(server)
-    await asyncio.sleep(0.3)
+    await came(lambda: log)
     check("Print started lists the chosen calibrations",
           len(log) == 1 and "Pre-print calibrations selected: Bed levelling, "
           "Extrusion flow calibration (pressure advance)." in log[0]["body"],
@@ -8400,7 +8400,7 @@ async def test_preprint():
           log == [], [e["title"] for e in log])
     await msm(323)
     await msm(0)
-    await asyncio.sleep(0.3)
+    await came(lambda: log)
     check("complete once the last one is back to idle",
           [e["title"] for e in log] ==
           ["📐 U1 pre-print calibrations complete"]
@@ -8564,6 +8564,61 @@ async def test_preprint_ahead():
           and said('{"code":"key61, "msg":"Unknown command:RESPOND", '
                    '"values": ["RESPOND"]}') == "Unknown command:RESPOND (key61)"
           and said("Must home axis first") == "Must home axis first")
+    down = ('{"code":"key1", "msg":"MCU mcu shutdown: Timer too close\\n'
+            'Once the underlying issue is corrected"}')
+    check("...a shutdown's, and a line that was cut",
+          said(down).split("\n")[0]
+          == "MCU mcu shutdown: Timer too close (key1)"
+          and said('{"code":"key112", "msg":"Move exceeds maximum extrusion')
+          == "Move exceeds maximum extrusion (key112)", said(down))
+    for line in ("// print prepared 111", "// print prepared"):
+        c.printer.preprint_console(line)
+    c.printer._prep_at -= 600.
+    check("a print prepared long ago isn't the one that starts now",
+          c.printer.preprint_before() is None)
+    log = []
+    c.rows = dict(c.rows)
+    server2, c2 = make({}, {"shutdown": [("ntfy", FakeService(log, "ntfy"),
+                                          False)]})
+    STATE["webhooks"] = {"state": "ready", "state_message": ""}
+    await server2.handlers["server:klippy_ready"]()
+    STATE["webhooks"] = {"state": "shutdown", "state_message": down}
+    await c2._handle_shutdown()
+    check("Klipper shutdown says it in words",
+          log and "Timer too close (key1)" in log[0]["body"]
+          and "{" not in log[0]["body"], log)
+    STATE.pop("webhooks", None)
+    called = []
+
+    class Calls:
+        async def call(self, method, params=None):
+            called.append(method)
+            return {"status": {}}
+    from pushraker import macros as mac
+    mac.UP_AGAIN = (.01, .01, 40)
+    await mac.restart(Calls(), c.printer)
+    await mac.restart(Calls(), pn.printers.Printer([]))
+    await mac.restart(Calls())
+    check("Klipper is restarted so that the Hi can still home",
+          [x for x in called if x != "printer.info"] == [
+              "printer.firmware_restart", "printer.restart",
+                     "printer.restart"], called)
+    for said, times in (("Can not update MCU rpi config as it is shutdown", 2),
+                        ("Option 'x' in section 'y' must be specified", 1),
+                        ("Printer is ready", 1)):
+        class Down:
+            calls: list = []
+
+            async def call(self, method, params=None):
+                self.calls.append(method)
+                return {"state": "ready" if said.endswith("ready")
+                        else "error", "state_message": said}
+        Down.calls = []
+        await mac.restart(Down(), c.printer)
+        await asyncio.sleep(.15)
+        check(f"...once more when a board wasn't back: {said}",
+              Down.calls.count("printer.firmware_restart") == times,
+              Down.calls)
     mesh = "// [G29_TIME]Execution time: 44.127 seconds, Time spent at " \
         "each point: 0.5"
     for calibrate in (True, False):

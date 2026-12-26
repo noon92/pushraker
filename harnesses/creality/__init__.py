@@ -202,7 +202,9 @@ def last_frame(data: bytes) -> Optional[bytes]:
     return data[starts[-1]:] if starts else None
 
 ERROR_JSON = re.compile(r'\{"code"\s*:\s*"(key\d+)"?\s*,\s*"msg"\s*:\s*"'
-                        r'((?:[^"\\]|\\.)*)"')
+                        r'((?:[^"\\]|\\.)*)(?:"|$)', re.S)
+# A print starts within seconds of "print prepared"
+PREPARED_FOR = 90.
 MESH_TIME = re.compile(r"\[G29_TIME\]Execution time: ([\d.]+) seconds")
 
 
@@ -239,6 +241,11 @@ class Creality(Printer):
     timelapse = TIMELAPSE
     print_refer = PRINT_REFER
     proc = "/proc"
+    # After RESTART the Hi can't home Y until its boards are reset too ("No
+    # trigger on y after full movement", key22): its X and Y motors have
+    # boards of their own (motor_control). 5 of 5 on a Hi, 26 Dec 2026, and
+    # none after FIRMWARE_RESTART
+    restart_call = "printer.firmware_restart"
     # Its START_PRINT meshes the bed when its variable "prepare" is 0: a
     # print from Fluidd or by Moonraker (gcode_macro.cfg of a Hi)
     status_fields = dict(Printer.status_fields, **{
@@ -251,6 +258,7 @@ class Creality(Printer):
     # to 0 just as the print starts, so the variable can't tell
     _prep_mesh: Optional[float] = None
     _prep_done = False
+    _prep_at = 0.
 
     def error_words(self, text: str) -> str:
         """Creality's Klipper writes its errors as {"code": "key22", "msg":
@@ -259,7 +267,10 @@ class Creality(Printer):
         m = ERROR_JSON.match(text.strip())
         if not m or not m.group(2).strip():
             return text
-        return f"{m.group(2).strip()} ({m.group(1)})"
+        # (its first line, the code after it: a shutdown has advice below)
+        lines = m.group(2).replace("\\n", "\n").strip().split("\n")
+        lines[0] = f"{lines[0].strip()} ({m.group(1)})"
+        return "\n".join(lines)
 
     def preprint_console(self, line: str) -> None:
         text = line.strip()
@@ -268,6 +279,7 @@ class Creality(Printer):
             self._prep_mesh, self._prep_done = None, False
         elif text == "print prepared":
             self._prep_done = True
+            self._prep_at = time.monotonic()
         else:
             m = MESH_TIME.match(text)
             if m:
@@ -277,6 +289,8 @@ class Creality(Printer):
         if not self._prep_done:
             return None
         self._prep_done = False
+        if time.monotonic() - self._prep_at > PREPARED_FOR:
+            return None         # (that print never came: another one)
         return [] if self._prep_mesh is None else \
             [("Bed mesh", self._prep_mesh)]
 

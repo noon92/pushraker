@@ -598,7 +598,11 @@ def model(self, hostname=""):
 - After `preprint_before()` said that a print was prepared, its ETA allows for `prep_minutes_after` instead of `prep_minutes`.
 - A vendor that announces the job's calibrations: `preprint_calibrations = {<flag in a status object>: "<name>"}` and `preprint_codes = {<action code>: (<flag>, <toolhead or None>)}`, as in `harnesses/snapmaker_u1/__init__.py`. They are then also listed in *Print started*.
 
-#### 5.8.0 Error texts
+#### 5.8.0 Restarting Klipper
+
+`restart_call`: how Pushraker restarts Klipper so that it reads new macros: `"printer.restart"` (the default), or `"printer.firmware_restart"` for a printer that can't home after a RESTART (the Creality Hi). Try it on the real printer: restart, then home.
+
+#### 5.8.0b Error texts
 
 `error_words(text)`: the printer's own error text as people should read it, for a printer that wraps it in something else (Creality's Klipper: JSON).
 
