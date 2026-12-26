@@ -199,8 +199,12 @@ class KlippyAPIs:
         # Updates wait until this answer is the component's: one that came
         # just behind it (the print paused, the filament ran out) was told
         # first, and the answer, older, put back over it
-        gate = self.shim._answering = asyncio.get_event_loop() \
-            .create_future()
+        # (one gate for all that are asked at once, open when the last is
+        # answered: a second one's answer, the first to come, let the
+        # updates through, and the first one's, older, came over them)
+        self.shim._asking += 1
+        if self.shim._answering is None:
+            self.shim._answering = asyncio.get_event_loop().create_future()
         try:
             status = await self.shim.subscribe_now()
             self.shim.seen_status(status)
@@ -221,10 +225,11 @@ class KlippyAPIs:
                 return default
             raise
         finally:
-            if self.shim._answering is gate:
-                self.shim._answering = None
-            if not gate.done():
-                gate.set_result(None)
+            self.shim._asking -= 1
+            if not self.shim._asking:
+                gate, self.shim._answering = self.shim._answering, None
+                if gate is not None and not gate.done():
+                    gate.set_result(None)
 
     async def run_gcode(self, script: str, default: Any = None) -> Any:
         try:
@@ -717,6 +722,7 @@ class Shim:
         # While a subscription's answer is on its way to the component
         # (KlippyAPIs.subscribe_objects): status updates wait for it
         self._answering: Optional["asyncio.Future[Any]"] = None
+        self._asking = 0
         self._ready = False
         self._ept_task: Optional[asyncio.Task] = None
         # When the printer stopped answering (None: it answers)
