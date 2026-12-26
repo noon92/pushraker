@@ -17,6 +17,7 @@ import contextlib
 import email
 import email.header
 import io
+import importlib
 import json
 import os
 import re
@@ -1063,7 +1064,25 @@ async def test_on_the_page():
         await pg.close()
 
 
-TESTS = [test_name_kept, test_name_sent, test_name_added, test_time_left,
+def test_rows_without_klipper():
+    """What a printer without Klipper can never send isn't offered."""
+    print("Rows of printers without Klipper")
+    ex.REGISTRY.install_dir = None
+    for i in ("anycubic", "bambu", "elegoo", "marlin", "prusa"):
+        p = ex.REGISTRY.module(i)
+        p = importlib.import_module(p.__name__ + ".printer").FALLBACK(
+            ["extruder", "heater_bed", i])
+        gone = set(p.rows_unavailable) | p.missing_rows()
+        check(f"{i}: no Klipper shutdown", "shutdown" in gone
+              and "error" not in gone, sorted(gone))
+        # (component._watch_known: without them nothing is compared)
+        knows = getattr(p, "own_spools", None) is not None
+        check(f"{i}: spool notifications only where it says what is left",
+              ({"filament_short", "filament_low"} <= gone) != knows,
+              sorted(gone))
+
+
+TESTS = [test_rows_without_klipper, test_name_kept, test_name_sent, test_name_added, test_time_left,
          test_camera_restored, test_added_once, test_address_kind,
          test_address_links, test_links_a_phone_opens,
          test_third_party_again, test_last_destination,

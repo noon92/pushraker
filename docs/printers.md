@@ -61,7 +61,7 @@ table yet), [Bambu Lab printers](printers/bambu-lab.md),
 | Dryer | ➖ | ➖ | ✅ ⁷ | ✅ ¹¹ | ➖ | ✅ ¹² | ✅ ¹² | ✅ ³⁸ | ➖ | ➖ | ➖ |
 | Driver running hot | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ ¹³ | ✅ ¹³ | ➖ | ➖ | ➖ | ➖ |
 | **Faults** | | | | | | | | | | | |
-| Error, Klipper shutdown | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³² | ➖ ⁴¹ |
+| Error, Klipper shutdown | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³² | ✅ ³² | ✅ ³² | ✅ ³² ⁴¹ |
 | Disk almost full ³⁹ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ |
 | Error codes and warnings | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ✅ ³⁰ | ➖ | ➖ ⁴¹ |
 | Power loss recovery | ✅ | ✅ ⁴⁴ | ➖ | ✅ ¹⁴ | ✅ | ➖ | ➖ | ➖ ² | ➖ | ➖ | ➖ ⁴² |
@@ -110,7 +110,7 @@ table yet), [Bambu Lab printers](printers/bambu-lab.md),
 ²⁹ No chamber notifications are sent. On the Centauri Carbon and Centauri Carbon 2, a template can show the chamber temperature.  
 ³⁰ The codes of Elegoo's wiki on the Centauri Carbon 2 and Centauri 2; on the Centauri Carbon, the reason a print paused or failed.  
 ³¹ Not for a print from the printer's own SD card. See [Marlin printers](printers/marlin.md#what-works).  
-³² The printer's own errors, for example thermal runaway. Klipper shutdown is for Klipper printers.  
+³² Only **Error**, for the printer's own errors. **Klipper shutdown** is for Klipper printers.  
 ³³ Standalone only.  
 ³⁴ Only if the printer reports a light.  
 ³⁵ Needs an AMS that measures humidity, which the AMS Lite doesn't. Anycubic Kobra printers have the same notification, named **ACE humidity high**, for an ACE that reports its humidity.  
@@ -119,7 +119,7 @@ table yet), [Bambu Lab printers](printers/bambu-lab.md),
 ³⁸ Only **Drying done**, for an AMS 2 Pro or AMS HT.  
 ³⁹ Of the printer's own disk. Standalone, the notification also tells you when the disk of the computer Pushraker runs on is almost full, with any printer.  
 ⁴⁰ **Upcoming pause** works, by time: 5 minutes before a pause or filament change, if the printer's firmware is 6.1.3 or newer. The printer doesn't tell other programs its layers.  
-⁴¹ A Prusa printer only says that it needs attention, not why. Pushraker sends that as a **Warning**.  
+⁴¹ A Prusa printer only says that it needs attention, not why. Pushraker sends that as a **Warning**. **Error** is sent when the printer reports an error, or when a print is over and how it ended isn't known.  
 ⁴² Told by **Print paused**, **Warning** or **Error** instead. See [Prusa printers](printers/prusa.md#what-works).  
 ⁴³ The printer has no camera that Pushraker can read. The **Live Camera** button can open an address of your own.  
 ⁴⁴ Experimental: not seen on a real power cut yet. It needs the Hi's own power loss recovery, which is turned on or off on its screen.
