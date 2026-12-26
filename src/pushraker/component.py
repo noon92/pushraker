@@ -12049,10 +12049,9 @@ class PushNotifications:
             body = discord.escape(body.strip() or title)
             body, rest = self._update_changes(rid, body, discord.escape,
                                               discord.link)
-            links = " · ".join(discord.link(t, u)
-                               for t, u in self._links(rid, False) + rest)
-            if links:
-                body += "\n\n" + links
+            body = discord.with_links(body, " · ".join(
+                discord.link(t, u)
+                for t, u in self._links(rid, False) + rest))
         elif dest.channel in services.TEXT_LINKS:
             esc = services.escape_for(dest.channel)
             body, rest = self._update_changes(
