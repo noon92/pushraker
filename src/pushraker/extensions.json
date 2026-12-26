@@ -705,9 +705,9 @@
    "files": {
     "NOTICE.md": "5a692580bd44ecfa1af36a7b06d33ee6784941a578068ad127b720b6ba98a172",
     "__init__.py": "1eacd6efc3f24053a959f3d104f0c2930d3b00fcf64ec0eb4ba86156bce9bed9",
-    "client.py": "0b6ed9bc6cb23c02f22e60869d49ccc010035f2b5d83f08de359617a61c84c37",
+    "client.py": "56eed5b076672e5f07162acf1cfc9616b08ae5e195173c181a8c5de054f1002f",
     "diagnostics.py": "27cecc56da8de5d8f00e7c0f330f2763547bb4bb186c8b8b2ef29107db7ef967",
-    "harness.json": "a2e7f75320f923c63ded7364e18a058575bb5aafb1b94508b0d0b710688427ce",
+    "harness.json": "c9734817bb13db4da1a79abd0afb20cfad4f17b58784419113d489215f100079",
     "moonraker.py": "0fc59a5860fd071a5bc5390accd287b4ffdcf30b1cf123721cce97c868adc296",
     "printer.py": "00c358b6494e5dae9488fe38aadec5751a3c70c07f563a7e0fc5e1116a08e062",
     "protocol.py": "8fcfd89a118010bcf3c68843fae65de248af2e5a8d720ca4f80e49c57f6a7816",
@@ -717,8 +717,8 @@
    "kind": "harness",
    "name": "Prusa",
    "rows": [],
-   "size": 62554,
-   "version": "1.0.1"
+   "size": 62770,
+   "version": "1.0.2"
   },
   {
    "connector": "prusa",

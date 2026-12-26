@@ -243,6 +243,19 @@ async def test_ends_unseen():
               SENT)
     await with_printer(dismissed)
 
+    async def never_began(link, w):
+        link.print()
+        await told("started")
+        link.print("ATTENTION")
+        await told("started", "warning")
+        del SENT[:]
+        link.over("IDLE")
+        await wait_for(lambda: SENT, 8)
+        await asyncio.sleep(.5)
+        check("given up at a question before it began (no time printed, "
+              "0 %), then IDLE: cancelled", rids() == ["cancelled"], SENT)
+    await with_printer(never_began)
+
     async def error(link, w):
         link.print(progress=50., left=600, printed=600)
         await told("started")
@@ -722,6 +735,12 @@ async def test_replay_quick_cancel():
         with open(path, "w", encoding="ascii") as f:
             f.write("".join(json.dumps(x) + "\n" for x in lines))
         replay = pp.Replay(path)
+        packed = os.path.join(d, "kit.zip")
+        with zipfile.ZipFile(packed, "w") as z:
+            z.write(path, "prusa-kit/recording.jsonl")
+            z.writestr("prusa-kit/notes.txt", "made up")
+        check("the kit's .zip is replayed as its recording.jsonl is",
+              pp.Replay(packed).lines == replay.lines)
 
     class Link:
         raw = {}
@@ -769,7 +788,7 @@ async def main():
     tr.MORE[:] = ["warning", "upcoming_pause", "bed_cooled"]
     stand, fast = tr.stand_in(), faster()
     try:
-        if only and only[0].endswith(".jsonl"):
+        if only and only[0].endswith((".jsonl", ".zip")):
             await replayed(only[0], int(only[1]) if only[1:] else 1, True)
             return
         for name, t in list(globals().items()):
