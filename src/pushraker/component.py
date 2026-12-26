@@ -547,6 +547,8 @@ ORDINALS = {1: "1st", 2: "2nd", 3: "3rd"}
 SNAPSHOT_TIMEOUT = 5.
 SNAPSHOT_TOTAL = 10.        # seconds for a whole picture, however it trickles
 SNAPSHOT_MAX = 5 * 1024 * 1024
+# How a camera's answer starts that is a picture of another kind
+OTHER_PICTURES = (b"\x89PNG", b"RIFF", b"GIF8")
 # ...and for any camera at all (a printer's own, FFmpeg's), whatever holds
 # it up: after this its notification goes out without the picture
 SNAPSHOT_WAIT = 45.
@@ -10227,7 +10229,10 @@ class PushNotifications:
                     if not chunk:
                         break
                     buf += chunk
-                    start = buf.find(b"\xff\xd8")
+                    # (a PNG, WebP or GIF holds a JPEG's two bytes by
+                    # chance: read whole, and converted below)
+                    start = -1 if buf.startswith(OTHER_PICTURES) else \
+                        buf.find(b"\xff\xd8")
                     if start >= 0:
                         end = jpeg_end(buf, start)
                         if end:
@@ -10248,7 +10253,8 @@ class PushNotifications:
             return None, i18n.t("srv.cmp.cam.silent", why=why)
         if len(buf) > SNAPSHOT_MAX:
             return None, i18n.t("srv.cmp.cam.none")
-        start = buf.find(b"\xff\xd8")
+        start = -1 if buf.startswith(OTHER_PICTURES) else \
+            buf.find(b"\xff\xd8")
         if start >= 0:
             return buf[start:], ""
         try:
