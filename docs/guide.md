@@ -14,6 +14,7 @@ settings page.
 - **A printer's settings:** [Camera](#camera) ·
   [Time left and ETA](#time-left-and-eta) · [Muting](#muting) ·
   [Maintenance reminders](#maintenance-reminders) ·
+  [Print cost](#print-cost) ·
   [Mainsail sidebar link](#mainsail-sidebar-link) ·
   [Print-end macros](#print-end-macros)
 - **Standalone:** [Adding printers](#adding-printers) ·
@@ -393,6 +394,63 @@ installation of Pushraker, the counts go on from the ones in the backup. On
 another model of printer, or on a printer of another name that already has
 counts of its own, they start from 0. If the backup is from a printer of
 another name or model, the restore says which it did.
+
+## Print cost
+
+Pushraker can work out what a print cost. The standard notifications don't
+say it; add it to a text of your own. For example, open **Print complete**
+in the notification editor and add this line to its contents:
+
+```
+Cost: {{ event.cost_text }}
+```
+
+The notification then says "Cost: 4.20 €". `event.cost_text` and the plain
+number `event.cost` are for **Print complete** and **Print cancelled**. In
+a custom notification and its condition, use `job.cost`, the cost of the
+print so far, for example `job.cost > 10`. [All values](values.md) lists
+the others.
+
+The prices are on a printer's **General** tab, under **Print cost**: press
+**Enter prices**, fill in what you need, then press **Save & Apply**.
+
+The cost is that of the filament the print really used, so a cancelled
+print costs only what was printed. With several filaments, each is counted
+at its own price. The price of a filament is the first of these that is
+known:
+
+1. The price of its spool in Spoolman (a program that keeps track of
+   filament spools), or of the spool's filament there. Pushraker has to
+   know which spool is in use, as for
+   [Spool running low](notifications.md#spoolman).
+2. The price you enter under **Filament price per kg**. Write the material
+   as your slicer does: a price for PLA isn't used for PLA-CF. **Any
+   other** is the price of every material that isn't in the list. When you
+   fill it in, the price in the file is never used.
+3. The price in the printed file. OrcaSlicer, PrusaSlicer, Bambu Studio and
+   Creality Print write the price per kilogram from their filament settings
+   into every file. Many of the filament profiles that come with these
+   slicers have a price already: check that it is what you pay. Cura
+   writes the cost only when its start G-code has the line
+   `; filament cost = {filament_cost}`. The price in PrusaSlicer's
+   `.bgcode` files can't be read.
+
+If the price of one of the filaments isn't known, the cost is empty, and a
+text that uses it says "n/a" there.
+
+Printers without Klipper, such as Bambu Lab printers, don't say how much
+filament was used. There, the cost of a completed print is that of the
+filament the slicer planned. While a print runs, and when it is cancelled,
+the cost is empty.
+
+**Currency** is written with the cost. Enter the currency that your prices
+in Spoolman and in your slicer are in: Pushraker doesn't convert them. If
+you leave it empty, the currency chosen in Spoolman is used.
+
+To count electricity too, enter the printer's **Average power** in watts,
+which a plug with a power meter shows, and the **Electricity price per
+kWh**. Electricity is counted for the print time that **Print complete**
+gives, without the time for heating up and for pauses.
 
 ## Mainsail sidebar link
 

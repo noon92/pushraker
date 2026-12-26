@@ -183,6 +183,8 @@ ETA. The interval counts print time, so the clock stops during a pause.
   part, it gives only the total, or nothing.
 - A file without filament weights gets no such line. The slicer needs the
   filament's density to write them.
+- You can add what the print cost to the text: see
+  [Print cost](guide.md#print-cost).
 - When the printer prints one object after another, Pushraker can also
   send "📦 object complete" as each object finishes. You choose between
   that and one notification for the print job. This needs the slicer's

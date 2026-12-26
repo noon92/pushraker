@@ -131,6 +131,10 @@ name: U1
 # update_notify: changes       # changes: only when something new turns up; always
 # update_ignore:               # update manager entries left out, e.g. system, mainsail
 # mute_codes:                  # error codes that send no notification of their own, e.g. 0002-0532-0000-0002, 0003-0523-0000-0001 (Mute error codes)
+# cost_currency:               # Print cost: written with the cost, e.g. € or USD; empty: the one chosen in Spoolman, if any
+# cost_per_kg:                 # prices per kilogram where Spoolman has none; used before the price in the file, e.g. PLA=20, PETG=24.5, other=30
+# cost_watts:                  # the printer's average power while printing, in watts; empty: electricity isn't counted
+# cost_kwh:                    # the price of a kilowatt-hour of electricity
 # When printing by object: each | once
 # first_layer_objects: each
 # complete_objects: each
