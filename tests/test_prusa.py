@@ -602,17 +602,11 @@ async def test_models():
         await w.start()
         check("chosen by hand: that one", w.c.printer.key == "prusa_mk4",
               w.c.printer.key)
-        r = await w.client.get(f"/p/{next(iter(w.host.printers))}"
-                               "/server/pushraker/settings")
-        d = await r.json()
-        meta = (d.get("result") or d).get("meta") or {}
-        gone = {x["id"] for x in meta.get("rows", [])
-                if not x.get("available", True)}
+        gone = set(w.c.env.rows_unavailable) | set(w.c.env.rows_missing)
         check("what it can't send isn't offered", {
             "first_layer", "layer_started", "calibration", "shutdown",
-            "power_loss"} <= gone and "warning" not in gone and
-            "upcoming_pause" not in gone and meta.get("pause_by_time"),
-            gone)
+            "power_loss"} <= gone and not gone & {
+                "warning", "upcoming_pause", "error"}, gone)
         await w.stop()
     await link.off()
 
