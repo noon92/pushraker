@@ -17817,6 +17817,7 @@ class PushNotifications:
         if self.store is not None:
             # The printer, its webcams and Spoolman are known now
             self.store.unavailable = tuple(self.printer.rows_unavailable)
+            self.store.newly = tuple(self.printer.rows_newly)
             try:
                 if not self.store.exists():
                     # A settings file to edit by hand from the start: the
