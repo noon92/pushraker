@@ -97,6 +97,28 @@ def test_start_card(b, url, errors):
     pg.close()
 
 
+def test_disk_stored(b, url, errors):
+    """A limit in the file that can't be used: what is used is said."""
+    print("Disk almost full's limit in the file can't be used")
+    pg = page(b, url, errors)
+
+    def bad(r):
+        got = r.fetch()
+        d = got.json()
+        d["result"]["meta"].update(
+            disk_auto=163, stored_error="Too low", stored_problem={
+                "message": "Too low", "field": "disk_limit", "dest": "",
+                "value": "40", "using": ""})
+        r.fulfill(response=got, json=d)
+    pg.route("**/server/pushraker/config*", bad)
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    said = pg.locator("#nt-stored-error").text_content()
+    check("the disk's own limit, in MB", "using 163 MB" in said
+          and "keep 163 MB" in said, said)
+    pg.unroute_all()
+
+
 def test_email_port(b, url, errors):
     """An Email destination's port emptied: said, and shown as it is
     saved, not as 587."""
@@ -882,7 +904,7 @@ def test_removed_with_destination(pg, url):
           and "HTTP" not in own + said, (got, own, said))
 
 
-ONE = (test_start_card, test_email_port, test_hours, test_jobs, test_minutes, test_late_answers,
+ONE = (test_start_card, test_disk_stored, test_email_port, test_hours, test_jobs, test_minutes, test_late_answers,
        test_camera_again)
 TWO = (test_status, test_macros_wait, test_webhooks, test_reset_unread, test_tailscale_list,
        test_discard_kept, test_system_channel,
