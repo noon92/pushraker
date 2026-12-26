@@ -1115,7 +1115,8 @@ class AnycubicClient:
         name = ap.job_name(p.get("filename"))
         # (a printer that is free can still show the print that was
         # cancelled while paused: local issue 24)
-        if name and not free and word not in ap.ENDS:
+        if name and not free and word not in ap.ENDS and \
+                not self._still_told(p):
             if job is not None and self._other(job, p):
                 self._end_unsaid(job, last)
                 self._changed()     # (told before the next one begins)
@@ -1146,6 +1147,17 @@ class AnycubicClient:
         if self._gone is None:
             self._rejoin = False
         self._keep()
+
+    def _still_told(self, p: Dict[str, Any]) -> bool:
+        """Whether "info" still shows, as if it ran, the print that "print"
+        said was over: by its own numbers, so the same file printed again
+        is a new print."""
+        ended = self.jobs[-1] if self.jobs else None
+        ids = self._ids(p)
+        return ended is not None and not ended.running and \
+            ended.end_seen and bool(ids) and \
+            ap.same_file(ap.job_name(p.get("filename")), ended.filename) \
+            and all(ended.ids.get(k) == v for k, v in ids.items())
 
     def _verdict(self, job: Job, last: Any) -> str:
         """How the followed print ended, by last_project; "": it doesn't
