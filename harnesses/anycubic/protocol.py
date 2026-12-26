@@ -16,7 +16,9 @@ import json
 import math
 import re
 import secrets
+import socket
 import string
+import threading
 import time
 import urllib.parse
 from functools import partial
@@ -217,12 +219,26 @@ def strange() -> str:
              "the printer's answer couldn't be read")
 
 
+def _hang_up(line: socket.socket) -> None:
+    """Ends a connection that another thread may be reading from."""
+    try:
+        line.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+
+
 def _ask(host: str, port: int, method: str, path: str,
          timeout: float) -> Any:
     """One request, always to the printer's own address, wherever its
     answers point (no redirect is followed)."""
     c = http.client.HTTPConnection(host, port, timeout=timeout)
+    late: Optional[threading.Timer] = None
     try:
+        c.connect()
+        # (a limit for the whole answer: the socket's is for each read)
+        late = threading.Timer(2 * timeout, _hang_up, (c.sock,))
+        late.daemon = True
+        late.start()
         c.request(method, path, headers={"Accept": "application/json"})
         r = c.getresponse()
         body = r.read(ANSWER_MAX + 1)
@@ -232,6 +248,8 @@ def _ask(host: str, port: int, method: str, path: str,
     except (http.client.HTTPException, ValueError, RecursionError):
         raise Refused(strange()) from None
     finally:
+        if late is not None:
+            late.cancel()
         c.close()
 
 

@@ -8,7 +8,8 @@
                    when something changes, or asked for), a print's record,
                    the picture, five connections at most, and a "crash" on
                    any command the real one isn't known to take, or one that
-                   doesn't name its own board id
+                   doesn't name its own board id (but Cmd 1, which may
+                   have an empty one: its own web page asks like that)
   Centauri2        an MQTT broker of its own (Broker): login, registration,
                    PING, requests by method, what changed pushed
   Broker           MQTT 3.1.1, as much as that needs (QoS 0)
@@ -76,7 +77,7 @@ class CentauriCarbon:
     """A Centauri Carbon. `parks`: the state it shows all through a print
     (13, or 20 as firmware 1.4.46 does). `keeps_end`: whether "complete"
     is still there at the next look."""
-    KNOWN = (0, 1, 321, 403)
+    KNOWN = (0, 1, 321, 386, 403)
 
     def __init__(self, parks=13, keeps_end=True, pushes=True,
                  model="Centauri Carbon", board=BOARD):
@@ -93,6 +94,10 @@ class CentauriCarbon:
         self.udp_port, self.udp_asked = 0, 0
         self.light_ack = 0          # Cmd 403's answer; None: none
         self.light_asked = []       # what came with it
+        self.light_toggles = False  # it switches over, whatever came
+        self.camera_ack = 0         # Cmd 386's answer
+        self.camera_asked = 0
+        self.mute = False           # doesn't answer Cmd 1 without its id
         self.silent = False         # never says by itself what it is
         self.no_records = False     # doesn't answer Cmd 321
         self.opened = 0             # WebSockets, ever
@@ -191,17 +196,23 @@ class CentauriCarbon:
     async def _asked(self, ws, d):
         cmd, data = d["Data"]["Cmd"], d["Data"]["Data"]
         self.asked.append(cmd)
+        board = d["Data"]["MainboardID"]
+        if not board and cmd == 1 and self.mute:
+            return
         if cmd not in self.KNOWN or \
-                d["Data"]["MainboardID"] != self.board or \
-                d["Topic"] != "sdcp/request/" + self.board:
+                board != self.board and (board or cmd != 1) or \
+                d["Topic"] != "sdcp/request/" + board:
             self.crashed = True
             await self.drop()
             return
         answer = {"Ack": 0}
         if cmd == 403:
             light = data.get("LightStatus")
-            if set(data) != {"LightStatus"} or \
-                    set(light) != {"SecondLight", "RgbLight"}:
+            if set(data) != {"LightStatus"} or light not in (
+                    {"SecondLight": True, "RgbLight": [0, 0, 0]},
+                    {"SecondLight": False, "RgbLight": [0, 0, 0]}) or \
+                    not isinstance(light["SecondLight"], bool):
+                # (not as the printer's own web page sends it)
                 self.crashed = True
                 return
             self.light_asked.append(light["SecondLight"])
@@ -209,7 +220,18 @@ class CentauriCarbon:
                 return
             answer = {"Ack": self.light_ack}
             if self.light_ack == 0:
-                self.status["LightStatus"] = light
+                on = not self.status["LightStatus"]["SecondLight"] \
+                    if self.light_toggles else light["SecondLight"]
+                self.status["LightStatus"] = dict(light, SecondLight=int(on))
+        if cmd == 386:
+            self.camera_asked += 1
+            answer = {"Ack": self.camera_ack}
+            if data != {"Enable": 1}:
+                self.crashed = True
+                return
+            if self.camera_ack == 0:
+                self.camera_off = False
+                answer["VideoUrl"] = "192.168.1.77:3031/video"
         if cmd == 321 and self.no_records:
             return
         if cmd == 321:
@@ -467,6 +489,9 @@ class Centauri2:
         self.pings = 0
         self.crashed = False
         self.others = 0             # places taken by other programs
+        self.holds = False          # keeps the place of a lost connection
+        self.held = set()           # clients whose place it keeps
+        self.deaf = set()           # ...and answers nobody there
         self.mute = False           # answers nobody
         self.light_error = 0        # 1029's answer; None: none
         self.light_asked = []       # what came with it
@@ -520,6 +545,8 @@ class Centauri2:
 
     async def drop(self):
         self.broker.drop()
+        if self.holds:
+            self.held |= set(self.registered)
         self.registered.clear()
 
     def _published(self, topic, payload):
@@ -529,8 +556,10 @@ class Centauri2:
         if topic == f"{base}/api_register":
             error = "too many clients" if len(self.registered) \
                 + self.others >= self.MOST else "ok"
+            if d["client_id"] in self.held:
+                error = "already registered"
             self.logged_out.discard(d["client_id"])
-            if error == "ok":
+            if error != "too many clients":
                 self.registered[d["client_id"]] = True
             self.broker.publish(f"{base}/{d['request_id']}/"
                                 "register_response",
@@ -540,7 +569,7 @@ class Centauri2:
         cid = parts[2]
         self.sent_to.append((time.monotonic(), d.get("method")
                              or d.get("type")))
-        if cid in self.logged_out:
+        if cid in self.logged_out or cid in self.deaf:
             return
         if parts[-1] != "api_request" or cid not in self.registered or \
                 self.mute:

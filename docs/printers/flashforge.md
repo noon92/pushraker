@@ -66,7 +66,7 @@ printers.
 
 **With pip** (Zmod only, because Kiln OS has no pip). pip is the program
 that installs Python software. Run these commands with the pip and Python of the Python environment that
-Moonraker runs in:
+Moonraker runs in. If you don't know where that is, use the way without pip.
 
 ```sh
 pip install pushraker

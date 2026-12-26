@@ -151,6 +151,7 @@ from . import rtsplive
 from . import dryers
 from . import webpage
 from . import thumbs
+from . import within
 from . import gmeta
 from . import jobfile
 from . import lights
@@ -466,6 +467,8 @@ REMINDER: "contextvars.ContextVar[Optional[Tuple[Dict[str, Any], int]]]" = \
     contextvars.ContextVar("pushraker_reminder", default=None)
 # ...how often that is looked at, and how many times it is repeated at most
 REMIND_POLL = 5.
+# The computer's clock moved by more than this (seconds): it was set
+CLOCK_SET = 60.
 # ...and how often a print's end or pause looks whether the fault behind
 # it has been sent, before it counts as told (_tell)
 TOLD_POLL = .5
@@ -517,6 +520,9 @@ ORDINALS = {1: "1st", 2: "2nd", 3: "3rd"}
 SNAPSHOT_TIMEOUT = 5.
 SNAPSHOT_TOTAL = 10.        # seconds for a whole picture, however it trickles
 SNAPSHOT_MAX = 5 * 1024 * 1024
+# ...and for any camera at all (a printer's own, FFmpeg's), whatever holds
+# it up: after this its notification goes out without the picture
+SNAPSHOT_WAIT = 45.
 # A pause is reported when it starts; the head moves away from the part
 # afterwards, so the snapshot waits (the bed doesn't lower on a pause).
 PAUSE_SNAPSHOT_DELAY = 3.
@@ -936,6 +942,9 @@ PL_WAIT_TIME = 60.
 BOOT_WINDOW = 600.
 # Seconds between tries at a harness or plugin that couldn't be downloaded
 EXT_RETRY = (60, 120, 300, 600, 1800, 3600, 3600, 3600)
+# A camera that wasn't there yet at Klipper's ready (its own service starts
+# later): looked for again after these seconds, and as a print starts
+CAMERA_AGAIN = (60, 240, 600)
 EXT_WAIT = 10.      # seconds Klipper ready waits for their download, at most
 # A harness or plugin that arrived during a print waits for its end: looked
 # for this often, twice in a row without a print
@@ -2341,13 +2350,18 @@ class PushNotifications:
                             "web", "index.html")
 
         def made(code: str) -> bytes:
-            with open(path, encoding="utf-8") as f:
+            # (each byte as one character: as text its emoji make every
+            # copy four times the page's size, and what several copies took
+            # was kept by the process, 20 MB of a small printer's memory)
+            with open(path, encoding="latin-1") as f:
                 return door.in_page(i18n.localize(
-                    extensions.docs_links(f.read()), code)).encode("utf-8")
+                    extensions.docs_links(f.read()), code,
+                    as_bytes=True)).encode("latin-1")
 
-        # (standalone puts its own parts in and sends the bytes: as text
-        # the page is four times its size, for its emoji)
-        raw = bool(getattr(web_request, "page_bytes", False))
+        # (the bytes as they are: standalone puts its own parts in, and
+        # Moonraker sends bytes as well as text)
+        raw = bool(getattr(web_request, "page_bytes", False)
+                   or self._on_printer)
 
         def page() -> Any:
             global _PAGE
@@ -2360,8 +2374,8 @@ class PushNotifications:
             had = _PAGE
             if had is None or had[0] != stamp:
                 had = _PAGE = (stamp, made(code))
-                if raw:
-                    # (several whole copies went into making it)
+                if getattr(web_request, "page_bytes", False):
+                    # (standalone: several whole copies went into making it)
                     resources.trim()
             return had[1] if raw else had[1].decode("utf-8")
         try:
@@ -2451,6 +2465,9 @@ class PushNotifications:
             i18n.warm()     # (set_language began it, unless in moonraker.conf)
             # (debug logging: the memory in use every 30 s)
             debuglog.start_memory_log("Moonraker, Pushraker in it")
+            # A Pushraker that wasn't compiled when it was installed is
+            # compiled by this start: 45 MB that Moonraker would keep
+            self._spawn(lowprio.run(resources.trim, False))
             # A diagnostics download from before a restart: kept for the
             # rest of its 24 hours (older ones deleted)
             self._diag_find()
@@ -2765,6 +2782,8 @@ class PushNotifications:
         # (_remind_begin), and as kept for a restart of Pushraker
         self._remind: Optional[Dict[str, Any]] = None
         self._remind_kept: Optional[Dict[str, Any]] = None
+        # The clock less time.monotonic() as that was kept
+        self._remind_wall = time.time() - time.monotonic()
         self._pause_at: Any = None      # the file position it paused at
         # The last of the file's pauses it came to, by index (-1: none yet)
         self._pause_last = -1
@@ -2856,6 +2875,8 @@ class PushNotifications:
         self._found_cams: Dict[str, Dict[str, str]] = {}
         # Moonraker webcams whose snapshot gave no picture at Klippy ready
         self._bad_webcams: Set[str] = set()
+        self._cams_gen = 0              # (counts Klippy readies)
+        self._cams_again = False        # (_cameras_again is at it)
         # Each notification's last send, for its "at most one every"
         self._last_sent: Dict[str, float] = {}
         # Progress as one message that is updated: each print's record, when
@@ -2931,7 +2952,7 @@ class PushNotifications:
         self._job_slicer: Dict[str, str] = {}
         # The file's M73 R lines (byte offset -> minutes remaining), for the
         # m73 method; the print time when layer 1 began (first_layer)
-        self._job_m73: List[Tuple[int, float]] = []
+        self._job_m73 = jobfile.Marks()
         # The searches of the job's file (jobfile.py), begun when something
         # needs them: what was searched for -> its task
         self._job_read: Dict[str, "asyncio.Future[Any]"] = {}
@@ -2946,6 +2967,9 @@ class PushNotifications:
             lambda: lights.load(self._light_path), self._light_config)
         # Its section of Klipper's configuration, by its name
         self._light_section: Dict[str, Any] = {}
+        # configfile's settings and config, where a template reads them (a
+        # new one at each start of Klipper)
+        self._klipper_config: Dict[str, Any] = {}
         # The printer's own request for the light is there (looked up:
         # _light_probe); until that's known, SET_LED
         self._light_request = self._light_looked = False
@@ -3372,9 +3396,8 @@ class PushNotifications:
         catch-all answering any path) doesn't, nor one without the
         panel's name when it gives one."""
         import urllib.error
-        import urllib.request
         try:
-            with urllib.request.urlopen(url, timeout=3) as r:
+            with within.urlopen(url, 3, 9) as r:
                 if r.status >= 400:
                     return False
                 text = r.read(65536).decode("utf-8", "replace").lower()
@@ -6751,7 +6774,7 @@ class PushNotifications:
         if cam and cam.get("snapshot"):
             async with self._lit(cam["snapshot"], wanted=bool(
                     s.get("picture_light"))):
-                path = await self.eventloop.run_in_thread(
+                path = await self.eventloop.take_picture(
                     self._fetch_snapshot_sync, True, cam["snapshot"])
             if getattr(path, "why", ""):
                 lines.append(i18n.t(CAMERA_ERROR, why=path.why))
@@ -7082,7 +7105,7 @@ class PushNotifications:
                 return None, None, None
             async with self._lit(url, wanted=bool(
                     (self.settings or {}).get("picture_light"))):
-                path = await self.eventloop.run_in_thread(
+                path = await self.eventloop.take_picture(
                     self._fetch_snapshot_sync, True, url)
             if path or not getattr(path, "why", ""):
                 return path or None, path or None, path
@@ -7209,6 +7232,14 @@ class PushNotifications:
             tokens += [tp.Token("", ext, ["filament", "name"], "")
                        for ext in exts]
         state: Dict[str, Any] = {}
+        # Klipper's configuration as it reads it when it starts: asked for
+        # once, not every 5 seconds of a print for one condition. It is
+        # large, and Klipper itself writes it out
+        config = self._klipper_config
+        fields = need.get("configfile")
+        fixed = bool(fields) and set(fields or ()) <= {"settings", "config"}
+        if fixed and all(f in config for f in fields or ()):
+            del need["configfile"]
         if need:
             # (print_stats asked for as well: every printer has it, so an
             # empty reply is no answer, not an object the printer lacks)
@@ -7225,6 +7256,12 @@ class PushNotifications:
             elif extra:
                 state = {o: v for o, v in state.items()
                          if o != "print_stats"}
+            if fixed:
+                config.update((f, v) for f, v in (
+                    state.get("configfile") or {}).items() if v)
+        if fixed and not isinstance(state, NoAnswer):
+            state = dict(state, configfile={
+                f: config[f] for f in fields or () if f in config})
         if what is not None:
             state = what.over("printer", state)
         if (queue or any(t.obj == tp.JOB for t in tokens)) and \
@@ -8710,19 +8747,22 @@ class PushNotifications:
             "srv.tree.cat.machine"),
                      "children": self._value_tree(
                          "machine", jj.prune(self._machine()))})
+        method = self._method_name()
         for cat in cats:
-            self._explain(cat["children"], key)
+            self._explain(cat["children"], key, method)
         return {"categories": [c for c in cats if c["children"]]}
 
-    def _explain(self, entries: List[Dict[str, Any]], note: str) -> None:
+    def _explain(self, entries: List[Dict[str, Any]], note: str,
+                 method: str) -> None:
         """What each value in the picker's tree is (value_texts.py). note:
-        the notification whose event.* it is."""
+        the notification whose event.* it is; method: _method_name(), asked
+        once (it reads every method's texts)."""
         for n in entries:
-            said = value_texts.about(n["expr"], note, self._method_name()) \
+            said = value_texts.about(n["expr"], note, method) \
                 if n.get("expr") else ""
             if said:
                 n["info"] = said
-            self._explain(n.get("children") or [], note)
+            self._explain(n.get("children") or [], note, method)
 
     def _method_name(self) -> str:
         """The time-left method in use, as the page calls it."""
@@ -9680,7 +9720,7 @@ class PushNotifications:
             light = args.get("light")
             async with self._lit(url, wanted=None if light is None else
                                  str(light).lower() in ("true", "1")):
-                tmp, why = await self.eventloop.run_in_thread(
+                tmp, why = await self.eventloop.take_picture(
                     self._snapshot_why, url)
             if tmp is None:
                 logging.info("[pushraker] editor snapshot from %s: %s",
@@ -9889,7 +9929,7 @@ class PushNotifications:
 
         async def look() -> None:
             for u in urls:
-                await self.eventloop.run_in_thread(self._picture, u)
+                await self.eventloop.take_picture(self._picture, u)
         self._spawn(look())
 
     def _camera_picture(self, url: str) -> Tuple[Optional[bytes], str]:
@@ -9949,7 +9989,6 @@ class PushNotifications:
             return None, i18n.t("srv.cmp.cam.stream", kind=kind)
         if scheme not in ("http", "https"):
             return None, i18n.t("srv.cmp.cam.scheme")
-        deadline = time.monotonic() + SNAPSHOT_TOTAL
         # A user name and password in the address (http://user:pw@cam/…):
         # sent as the login they are (urllib takes them for a port, and
         # its error then spelled the password out, into the notification,
@@ -9968,15 +10007,12 @@ class PushNotifications:
                     f"{urllib.parse.unquote(parts.username or '')}:"
                     f"{urllib.parse.unquote(secret)}".encode()).decode()})
         try:
-            with urllib.request.urlopen(req, timeout=SNAPSHOT_TIMEOUT) as resp:
+            with within.urlopen(req, SNAPSHOT_TIMEOUT,
+                                SNAPSHOT_TOTAL) as resp:
                 buf = b""
                 while len(buf) <= SNAPSHOT_MAX:
-                    if time.monotonic() > deadline:
-                        return None, (i18n.t("srv.cmp.cam.slow",
-                                             seconds=f'{SNAPSHOT_TOTAL:.0f}'))
                     # What has arrived (read() waits for all 64 kB)
-                    chunk = resp.read1(65536) if hasattr(resp, "read1") \
-                        else resp.read(65536)
+                    chunk = resp.read1(65536)
                     if not chunk:
                         break
                     buf += chunk
@@ -9985,6 +10021,9 @@ class PushNotifications:
                         end = jpeg_end(buf, start)
                         if end:
                             return buf[start:end], ""
+        except within.TooLong:
+            return None, i18n.t("srv.cmp.cam.slow",
+                                seconds=f"{SNAPSHOT_TOTAL:.0f}")
         except Exception as e:
             why = str(e)
             if secret:
@@ -10056,8 +10095,16 @@ class PushNotifications:
         url = url if url is not None else self.snapshot_urls.get(key)
         try:
             async with self._lit(url or self.snapshot_url, rush):
-                return await self.eventloop.run_in_thread(
-                    self._fetch_snapshot_sync, quiet, url)
+                shot = asyncio.ensure_future(self.eventloop.take_picture(
+                    self._fetch_snapshot_sync, quiet, url))
+                await asyncio.wait({shot}, timeout=SNAPSHOT_WAIT)
+                if shot.done():
+                    return shot.result()
+            shot.add_done_callback(self._onemsg_late)
+            logging.warning("[pushraker] %s: no snapshot in %.0f s",
+                            self.name, SNAPSHOT_WAIT)
+            return SnapshotProblem("", i18n.t(
+                "srv.cmp.cam.slow", seconds=f"{SNAPSHOT_WAIT:.0f}"))
         except Exception as e:
             # Whatever a picture fails with, its notification is sent
             logging.warning("[pushraker] %s: no snapshot: %s", self.name,
@@ -10405,12 +10452,12 @@ class PushNotifications:
         """This version of the file, None when it isn't here."""
         if not filename:
             return None
+        path = jobfile.place(fm, filename, own=True)
         try:
-            path = os.path.join(fm.get_directory("gcodes"), filename)
-            st = os.stat(path)
-        except Exception:
+            st = os.stat(path or "")
+        except OSError:
             return None
-        return (path, st.st_size, st.st_mtime_ns)
+        return (str(path), st.st_size, st.st_mtime_ns)
 
     def _read_meta(self, filename: str, fm: Any = None) -> Dict[str, Any]:
         """_meta, the file's own comments read first (once per version of
@@ -10461,24 +10508,29 @@ class PushNotifications:
         try:
             fm = self.server.lookup_component("file_manager")
             meta = self._read_meta(filename, fm)
-            root = fm.get_directory("gcodes")
         except Exception as e:
             logging.warning("[pushraker] metadata lookup failed: %s",
                             i18n.in_english(e))
             return None
-        thumbs = [t for t in meta.get("thumbnails") or []
-                  if t.get("relative_path")]
-        if thumbs:
-            best = max(thumbs, key=lambda t: t.get("width", 0) or 0)
-            rel = best["relative_path"]
-            for path in (os.path.join(root, os.path.dirname(filename), rel),
-                         os.path.join(root, rel)):
-                if os.path.isfile(path):
+        found = meta.get("thumbnails")
+        pics = [(t.get("width"), t["relative_path"])
+                for t in (found if isinstance(found, list) else [])
+                if isinstance(t, dict) and t.get("relative_path")
+                and isinstance(t["relative_path"], str)]
+        if pics:
+            _w, rel = max(pics, key=lambda t: t[0] if isinstance(
+                t[0], (int, float)) else 0)
+            for names in ((os.path.dirname(filename), rel), (rel,)):
+                path = jobfile.place(fm, *names)
+                if path and thumbs.is_picture(path):
                     return path
         # None from Moonraker (an older one doesn't know the Orca family of
         # slicers): the file's own thumbnail block
+        own = jobfile.place(fm, filename, own=True)
+        if own is None:
+            return None
         with self._thumb_lock:
-            return self._header_thumbnail(os.path.join(root, filename))
+            return self._header_thumbnail(own)
 
     def _header_thumbnail(self, gcode: str) -> Optional[str]:
         """The G-code file's own thumbnail (pushraker.thumbs), kept in
@@ -11251,6 +11303,9 @@ class PushNotifications:
                 # and no setting read isn't "not repeated")
                 continue
             now = time.monotonic()
+            if abs(time.time() - now - self._remind_wall) > CLOCK_SET:
+                # (what is kept goes by the clock, which was set)
+                self._remind_keep()
             on = self._remind_on(c, self._status, False)
             if on is False or on and (c["place"] is None or
                                       c["every"] and not c["stopped"]
@@ -11395,7 +11450,7 @@ class PushNotifications:
         """For a restart of Pushraker, only while it is repeated."""
         c, kept = self._remind, None
         if c is not None and c["every"]:
-            wall = time.time() - time.monotonic()
+            wall = self._remind_wall = time.time() - time.monotonic()
             kept = dict(c, since=c["since"] + wall, last=c["last"] + wall)
             try:
                 kept = json.loads(json.dumps(kept))
@@ -13259,17 +13314,8 @@ class PushNotifications:
         pos = self._status["virtual_sdcard"].get("file_position")
         if not marks or pos is None:
             return None
-        pos = int(pos)
-        before = None
-        for off, mins in marks:
-            if off <= pos:
-                before = (off, mins)
-            else:
-                if before is None:
-                    return mins * 60.
-                frac = (pos - before[0]) / max(1, off - before[0])
-                return (before[1] + (mins - before[1]) * frac) * 60.
-        return before[1] * 60. if before else None
+        left = marks.at(int(pos))
+        return None if left is None else left * 60.
 
     def _filament_total(self, filename: str) -> float:
         try:
@@ -13479,6 +13525,8 @@ class PushNotifications:
                     "started", self._title("started"),
                     self._started_text(filename),
                     filename=filename))
+            # (behind it, never waited for)
+            self._spawn(self._cameras_again())
             # After the started notification has taken its place in the
             # queues, so filament warnings always arrive after it
             self._start_filament_watch(filename, progress, check_start=True)
@@ -13511,7 +13559,6 @@ class PushNotifications:
                 self._tell("paused",
                            self._unplanned_pause(filename, rec=rec))
         elif job_event == JobEvent.RESUMED:
-            self._print_told("printing")
             rec, self._pause_rec = self._pause_rec, None
             if rec is not None:
                 rec["over"] = True
@@ -13523,7 +13570,7 @@ class PushNotifications:
             self._status["print_stats"].update(
                 {k: ps[k] for k in ("print_duration",) if k in ps})
             left = self._time_left()
-            self._spawn(self._resumed(
+            self._tell("printing", self._resumed(
                 rec, self._title("resumed"),
                 lambda: self._lines(shown(filename), left,
                                     self._next_pause_line())))
@@ -16140,7 +16187,7 @@ class PushNotifications:
                 self._spawn(self._send(
                     "calibration",
                     self._title("calibration", what=name(done)),
-                    "Printer is idle." if state == self.printer.msm_idle else
+                    "Printer idle." if state == self.printer.msm_idle else
                     f"{name(state)} starts next.", camera_wait=0.,
                     event={"calibration": {
                         "name": name(done), "result": "complete",
@@ -16614,7 +16661,7 @@ class PushNotifications:
             if hold != self._cal_hold or self._job_active:
                 return      # the calibration moved on (or ended) meanwhile
         await self._send("calibration", self._title("intervention"),
-                         self._lines(what, "The screen is waiting for you."),
+                         self._lines(what, "Screen waiting for you."),
                          camera_wait=0., event={"calibration": {
                              "name": what, "result": "intervention",
                              "waiting_for": "screen"}})
@@ -16967,6 +17014,7 @@ class PushNotifications:
         self._light_deaf = 0.
         self._same_host = {}
         self._light_section = {}
+        self._klipper_config = {}
         self._spawn(self._light.recover())
         self._light_look()
         self._start_macros = None
@@ -17260,7 +17308,7 @@ class PushNotifications:
                     not self._booted_recently():
                 self._spawn(self._send(
                     "klipper_restart", self._title("klipper_restart"),
-                    "The printer is ready again."))
+                    "Printer ready again."))
         elif getattr(self.server, "same_klipper", False) or \
                 self._quiet_ready:
             # Standalone, back after losing the connection: Klipper itself
@@ -17270,7 +17318,7 @@ class PushNotifications:
         elif "klipper_restart" in self.rows:
             self._spawn(self._send(
                 "klipper_restart", self._title("klipper_restart"),
-                "The printer is ready again."))
+                "Printer ready again."))
 
     async def _repick(self) -> bool:
         """A plugin installed or removed: the printer and its plugins
@@ -17391,12 +17439,14 @@ class PushNotifications:
         out.discard("")
         return out
 
-    async def _check_webcams(self) -> None:
+    async def _check_webcams(self, only: Optional[Set[str]] = None) -> None:
         """Moonraker's webcams whose snapshot address gives no JPEG or PNG
-        (the same probe as discovery), once per Klippy ready: not offered
+        (the same probe as discovery), at each Klippy ready: not offered
         (_env). Only an explicit snapshot address is asked; one made from a
-        stream (an MJPEG stream's first frame) is left alone."""
+        stream (an MJPEG stream's first frame) is left alone. `only`: the
+        ones that gave none before (_cameras_again)."""
         bad: Set[str] = set()
+        gen = self._cams_gen
         try:
             wc = self.server.lookup_component("webcam", None)
             found = wc.get_webcams() if wc is not None else {}
@@ -17404,7 +17454,8 @@ class PushNotifications:
                 found = await found
             for name, cam in dict(found).items():
                 snap = str(getattr(cam, "snapshot_url", "") or "")
-                if not snap or not getattr(cam, "enabled", True):
+                if not snap or not getattr(cam, "enabled", True) or \
+                        only is not None and str(name) not in only:
                     continue
                 try:
                     url = await cam.get_snapshot_url(convert_local=False)
@@ -17418,15 +17469,66 @@ class PushNotifications:
         except Exception as e:
             logging.warning("[pushraker] webcam check: %s", i18n.in_english(e))
             return
+        if gen != self._cams_gen:
+            return                      # (Klipper's next ready asks anew)
         self._bad_webcams = bad
-        if bad:
+        if bad and only is None:
             logging.info("[pushraker] webcams with no snapshot picture, not "
                          "offered unless chosen: %s", ", ".join(sorted(bad)))
+
+    def _cameras_away(self) -> bool:
+        """Whether a camera gave no picture when last looked at, or one
+        that is chosen wasn't found."""
+        return getattr(self, "_cams_checked", False) and bool(
+            self._bad_webcams or self.printer.finds_cameras and
+            self._chosen_cameras() - set(self.env.cameras))
+
+    async def _cameras_again(self) -> None:
+        """The cameras that were away, looked for once more; used from now
+        on when they are there. The others aren't asked: one that is busy
+        just now would be left out."""
+        if self._cams_again or not self._cameras_away():
+            return
+        self._cams_again, gen = True, self._cams_gen
+        try:
+            gone, was = set(self._bad_webcams), dict(self._found_cams)
+            if gone:
+                await self._check_webcams(gone)
+            if self.printer.finds_cameras and \
+                    self._chosen_cameras() - set(self.env.cameras):
+                known = [c.get("snapshot", "") for c in
+                         (await self._env()).cameras.values()]
+                found = await self.eventloop.run_in_thread(functools.partial(
+                    FIND_CAMERAS, known, **(
+                        {} if self._on_printer else {"host": self._host})))
+                if gen == self._cams_gen:
+                    self._found_cams = dict(was, **found)
+            if gen != self._cams_gen:
+                return
+            if self._bad_webcams != gone or self._found_cams != was:
+                logging.info("[pushraker] cameras there now: %s", ", ".join(
+                    sorted((gone - self._bad_webcams) |
+                           (set(self._found_cams) - set(was)))))
+                await self._reload("cameras found")
+        except Exception as e:
+            logging.warning("[pushraker] camera discovery: %s",
+                            i18n.in_english(e))
+        finally:
+            self._cams_again = False
+
+    async def _cameras_later(self) -> None:
+        gen = self._cams_gen
+        for delay in CAMERA_AGAIN:
+            await asyncio.sleep(delay)
+            if gen != self._cams_gen or not self._cameras_away():
+                return
+            await self._cameras_again()
 
     async def _discover_cameras(self) -> None:
         """Camera servers Moonraker doesn't know (pushraker.discover), once
         per Klippy ready: they appear in the camera choices; none is ever
         chosen for the user."""
+        self._cams_gen += 1
         self._found_cams = {}
         self._cams_checked = False
         await self._check_webcams()
@@ -17459,6 +17561,8 @@ class PushNotifications:
                 # camera somebody chose, or the default one, gave no
                 # pictures until the next save
                 await self._reload("cameras found")
+        if self._cameras_away():
+            self._spawn(self._cameras_later())
         await self._discover_web_pages()
 
     async def _discover_web_pages(self) -> None:
@@ -17696,6 +17800,14 @@ class PushNotifications:
             self._print["report"] = due
             self._print_keep()
 
+    @staticmethod
+    def _job_file_here(fm: Any, filename: str) -> str:
+        """The print job's file on this computer; raises when it isn't."""
+        path = jobfile.place(fm, filename, own=True)
+        if path is None:
+            raise FileNotFoundError("the file isn't here")
+        return path
+
     def _sliced_at(self, filename: str) -> Optional[datetime.datetime]:
         """When the slicer wrote the file (its header): in UTC when the
         slicer says so, else as written (the slicer's own clock). Runs in a
@@ -17704,7 +17816,7 @@ class PushNotifications:
             return None
         try:
             fm = self.server.lookup_component("file_manager")
-            path = os.path.join(fm.get_directory("gcodes"), filename)
+            path = self._job_file_here(fm, filename)
             with open(path, "rb") as f:
                 m = RX_SLICED.search(f.read(HEADER_HEAD))
             if m is None:
@@ -17729,7 +17841,7 @@ class PushNotifications:
         self._job_file_stop.set()
         self._job_file_stop = threading.Event()
         self._job_file, self._job_read = None, {}
-        self._job_m73, self._job_pauses = [], jobfile.Pauses()
+        self._job_m73, self._job_pauses = jobfile.Marks(), jobfile.Pauses()
         self._upcoming_sent = set()
         run = self.eventloop.run_in_thread
         if not self._on_printer:
@@ -17737,8 +17849,7 @@ class PushNotifications:
             # it's here (_on_file_ready), not before
             try:
                 fm = self.server.lookup_component("file_manager")
-                if not os.path.exists(os.path.join(
-                        fm.get_directory("gcodes"), filename)):
+                if jobfile.place(fm, filename, own=True) is None:
                     # Nothing of the last job's file until this one's is
                     # here (or for good, if it never arrives)
                     self._by_object = False
@@ -17828,7 +17939,7 @@ class PushNotifications:
         began = time.monotonic()
         try:
             fm = self.server.lookup_component("file_manager")
-            path = os.path.join(fm.get_directory("gcodes"), filename)
+            path = self._job_file_here(fm, filename)
             marks, pauses = await self.eventloop.run_in_thread(
                 jobfile.scan, path, want, stop.is_set)
         except Exception as e:
@@ -17916,10 +18027,11 @@ class PushNotifications:
             return False
         try:
             fm = self.server.lookup_component("file_manager")
-            path = os.path.join(fm.get_directory("gcodes"), filename)
+            path = self._job_file_here(fm, filename)
             with open(path, "rb") as f:
                 f.seek(max(0, os.path.getsize(path) - CONFIG_TAIL))
-                return RX_BY_OBJECT.search(f.read()) is not None
+                return RX_BY_OBJECT.search(
+                    f.read(CONFIG_TAIL)) is not None
         except Exception as e:
             logging.warning("[pushraker] could not read %s: %s",
                             shown(filename), i18n.in_english(e))
@@ -17932,10 +18044,10 @@ class PushNotifications:
             return {}
         try:
             fm = self.server.lookup_component("file_manager")
-            path = os.path.join(fm.get_directory("gcodes"), filename)
+            path = self._job_file_here(fm, filename)
             with open(path, "rb") as f:
                 f.seek(max(0, os.path.getsize(path) - CONFIG_TAIL))
-                return tp.slicer_settings(f.read())
+                return tp.slicer_settings(f.read(CONFIG_TAIL))
         except Exception as e:
             logging.warning("[pushraker] could not read %s: %s",
                             shown(filename), i18n.in_english(e))
@@ -18051,11 +18163,11 @@ class PushNotifications:
         state, at = self._start_state, self._start_at
         try:
             fm = self.server.lookup_component("file_manager")
-            path = os.path.join(fm.get_directory("gcodes"), filename)
+            path = jobfile.place(fm, filename, own=True) or ""
             known = self.printer.preprint_known(self._status)
 
             def look() -> Optional[List[str]]:
-                if not filename or not os.path.isfile(path):
+                if not filename or not path:
                     return None     # (standalone: not here yet)
                 lines = startmacro.head(path)
                 # Klipper's place in the file is a line's end: the macro
@@ -18335,7 +18447,7 @@ class PushNotifications:
             self._lines(shown(filename) if filename else "",
                         f"{where} didn't happen: the printer can't pause "
                         "while the nozzle is inside an excluded object.",
-                        "The print carries on."),
+                        "Print continuing."),
             event={"layer": layer, "pause": {"layer": at or None,
                                              "skipped": True}}))
 
@@ -19647,7 +19759,9 @@ class PushNotifications:
                 seconds, time.time() - since, self.reconnect_minutes * 60),
                 since))
         elif announced and seconds >= self.reconnect_minutes * 60:
-            await self._send_restored(seconds, since)
+            # (never waited for: the printer isn't looked at before this
+            # returns, and a send can take minutes)
+            self._spawn(self._send_restored(seconds, since))
         else:
             self._lost_keep(None)
 

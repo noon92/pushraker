@@ -15,15 +15,25 @@ from __future__ import annotations
 
 import array
 import bisect
+import os
 import re
-from typing import Any, Callable, Collection, Dict, List, Optional, Tuple
+import stat
+from typing import (Any, Callable, Collection, Dict, Iterator, List,
+                    Optional, Tuple)
 
 M73 = "m73"
 PAUSES = "pauses"
 
 PIECE = 256 * 1024      # read and searched this much at a time
-RX_M73 = re.compile(rb"^M73\s+(?:[^;\r\n]*?\s)?R(\d+(?:\.\d+)?)", re.I)
-RX_M73_DONE = re.compile(rb"[ \t]P(\d+(?:\.\d+)?)", re.I)
+# The file is somebody else's: no line of these is longer, and a search
+# that goes over one again and again (an expression with two open ends)
+# holds up everything else in the process, whatever thread it is in
+LINE_MAX = 1024
+PAUSES_MAX = 10000
+MARKS_MAX = 500000
+RX_M73 = re.compile(rb"^M73([ \t][^;\r\n]*)", re.I)
+RX_M73_LEFT = re.compile(rb"[ \t]R(\d{1,9}(?:\.\d{1,9})?)", re.I)
+RX_M73_DONE = re.compile(rb"[ \t]P(\d{1,9}(?:\.\d{1,9})?)", re.I)
 # Pauses the print job itself asks for, put there by the slicer ("add
 # pause", "change filament") or by hand: PAUSE, M601, M226, M0, M1, M600,
 # M25 (Klipper pauses on it too), Bambu Lab's M400 U1, and Orca's
@@ -36,14 +46,14 @@ RX_M0_TIME = re.compile(rb"^(?:[SP]\d+(?:\.\d+)?(?:[ \t]+|$))+", re.I)
 RX_PAUSE_MARK = re.compile(rb"^;[ \t]*PAUSE_PRINT\b", re.I)
 # (not "; layer_change_gcode = ...", in the settings Bambu Studio writes at
 # the top of the file: with it every pause was at layer 1)
-RX_LAYER = re.compile(rb"^;[ \t]*(LAYER_CHANGE\b|LAYER:[ \t]*(\d+))", re.I)
+RX_LAYER = re.compile(rb"^;[ \t]*(LAYER_CHANGE\b|LAYER:[ \t]*(\d{1,7}))", re.I)
 # Bambu's (Bambu Studio's and Orca's for Bambu printers): counted only in
 # a file without the usual marker. Bambu's pause is M400 U1 (above).
 RX_BBL_LAYER = re.compile(rb"^;[ \t]*CHANGE_LAYER\b")
 RX_M117 = re.compile(rb"^M117[ \t]+([^\r\n]*)", re.I)
 PAUSE_MERGE = 400
 # Cura's clock: the seconds printed so far, at each layer's end
-RX_ELAPSED = re.compile(rb"^;[ \t]*TIME_ELAPSED:[ \t]*(\d+(?:\.\d+)?)", re.I)
+RX_ELAPSED = re.compile(rb"^;[ \t]*TIME_ELAPSED:[ \t]*(\d{1,9}(?:\.\d{1,9})?)", re.I)
 
 # The lines that may be one of the above, each from the line end before it:
 # a search that starts with one fixed byte skips the moves in between fast.
@@ -57,6 +67,35 @@ _FIND = {
             rb"|[Pp][Aa][Uu][Ss][Ee](?![A-Za-z0-9_])"
             rb"|[Mm](?:0|1|25|117|226|400|600|601)(?![A-Za-z0-9_])",
 }
+
+
+def _inside(folder: str, path: str) -> bool:
+    try:
+        return path != folder and os.path.commonpath(
+            [folder, path]) == folder
+    except ValueError:          # (another drive)
+        return False
+
+
+def place(files: Any, *names: str, own: bool = False) -> Optional[str]:
+    """Where a file the printer names (a print job's, its thumbnail) is on
+    this computer: in its folder of G-code files, and a file, not a device
+    (which may have no end). None when it isn't there, or the name leads
+    elsewhere. `files`: the file manager; `own`: the print job's own file,
+    which on the printer itself may be anywhere (Klipper has it open). A
+    link in that folder (a USB stick's) is the owner's, and followed."""
+    try:
+        folder = os.path.normpath(files.get_directory("gcodes"))
+        path = os.path.normpath(os.path.join(folder, *names))
+        if not (own and os.path.isabs(names[-1])
+                and getattr(files, "on_printer", True)) and \
+                not _inside(folder, path) and not _inside(
+                    os.path.realpath(folder), os.path.realpath(path)):
+            return None
+        return path if stat.S_ISREG(os.stat(path).st_mode) else None
+    except (OSError, ValueError, TypeError):
+        # (ValueError: a name with a character no file name has)
+        return None
 
 
 def finder(want: Collection[str]) -> "re.Pattern[bytes]":
@@ -141,6 +180,44 @@ class Clock:
         return secs
 
 
+class Marks:
+    """The minutes left, by byte offset: (offset, minutes), in file order.
+    16 bytes each. Of more than two alike in a row the first and the last,
+    which is all that a time between two markers needs."""
+
+    def __init__(self) -> None:
+        self._at = array.array("q")
+        self._left = array.array("d")
+
+    def add(self, offset: int, left: float) -> None:
+        if len(self._at) > 1 and self._left[-1] == left == self._left[-2]:
+            self._at[-1] = offset
+        elif len(self._at) < MARKS_MAX:
+            self._at.append(offset)
+            self._left.append(left)
+
+    def __len__(self) -> int:
+        return len(self._at)
+
+    def __iter__(self) -> Iterator[Tuple[int, float]]:
+        return zip(self._at, self._left)
+
+    def __eq__(self, other: Any) -> bool:
+        return list(self) == list(other)
+
+    def at(self, pos: int) -> Optional[float]:
+        """The minutes left at this place, between two markers by the
+        bytes; None without any."""
+        if not self._at:
+            return None
+        i = bisect.bisect_right(self._at, pos)
+        if i == 0 or i == len(self._at):
+            return self._left[max(0, i - 1)]
+        begin, left = self._at[i - 1], self._left[i - 1]
+        share = (pos - begin) / max(1, self._at[i] - begin)
+        return left + (self._left[i] - left) * share
+
+
 class Pauses(List[Dict[str, Any]]):
     """The file's pauses, and the slicer's clock over it."""
 
@@ -151,12 +228,12 @@ class Pauses(List[Dict[str, Any]]):
 
 def scan(path: str, want: Collection[str],
          stop: Optional[Callable[[], bool]] = None
-         ) -> Tuple[List[Tuple[int, float]], List[Dict[str, Any]]]:
+         ) -> Tuple[Marks, List[Dict[str, Any]]]:
     """([(byte offset, minutes left)], [{offset, layer, message, kind}]),
     in file order; what isn't in `want` stays empty. Runs in a thread.
     The pauses (Pauses) come with the slicer's clock.
     `stop` is asked between pieces: true ends it."""
-    marks: List[Tuple[int, float]] = []
+    marks = Marks()
     pauses = Pauses()
     clock = pauses.clock
     if not want:
@@ -185,19 +262,20 @@ def scan(path: str, want: Collection[str],
                 begin = hit.start() + 1
                 if begin >= len(data):
                     continue
-                end = data.find(b"\n", begin)
-                line = data[begin:end if end >= 0 else len(data)]
+                end = data.find(b"\n", begin, begin + LINE_MAX)
+                line = data[begin:end if end >= 0 else begin + LINE_MAX]
                 pos = shift + begin
                 m = RX_M73.match(line)
+                m = m and RX_M73_LEFT.search(m.group(1))
                 if m:
                     if times:
-                        marks.append((pos, float(m.group(1))))
+                        marks.add(pos, float(m.group(1)))
                     if breaks:
-                        done = RX_M73_DONE.search(line, 3, m.end())
+                        done = RX_M73_DONE.search(m.string, 0, m.end())
                         clock.m73(pos, float(m.group(1)),
                                   float(done.group(1)) if done else 0.)
                     continue
-                if not breaks:
+                if not breaks or len(pauses) >= PAUSES_MAX:
                     continue
                 m = RX_LAYER.match(line)
                 if m:

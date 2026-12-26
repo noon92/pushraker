@@ -635,7 +635,7 @@
     .dn-x { position: absolute; top: 12px; inset-inline-end: 12px; width: 34px; height: 34px; padding: 0; border-radius: 6px; border: 1px solid #666; background: none; color: #ccc; font-size: 16px; line-height: 1; cursor: pointer; }
     .dn-x:hover { color: #fff; border-color: #999; }
     /* All day, From and to and "the next day": one line, on a phone too
-       (a clock with AM and PM is wider: there the last words wrap) */
+       (a clock with AM and PM is wider: dn-ampm, smaller there) */
     .dn-time { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 12px 0 8px; color: #fff; font-size: 14px; min-height: 34px; }
     .dn-time label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
     .dn-time label:first-child { cursor: pointer; margin-inline-end: 8px; }
@@ -663,10 +663,16 @@
         .dn-time label:first-child { margin-inline-end: 2px; }
         .dn-time input[type=time] { padding: 4px 3px; }
     }
+    @media (max-width: 420px) {
+        .dn-time.dn-ampm { gap: 6px 2px; font-size: 12px; margin-inline-end: -10px; }
+        .dn-time.dn-ampm label { gap: 2px; }
+        .dn-time.dn-ampm input[type=time] { padding: 4px 1px; }
+    }
     @media (max-width: 380px) {
         .dn-rule { padding-inline: 10px; }
         .dn-x { inset-inline-end: 10px; }
         .dn-time { column-gap: 3px; }
+        .dn-time.dn-ampm { margin-inline-start: -4px; }
         .dn-time label { gap: 3px; }
         .dn-time input[type=time] { padding: 4px 1px; }
     }
@@ -697,7 +703,7 @@
     .st-menu { position: absolute; inset-inline-end: 0; top: calc(100% + 4px); background: var(--card); border: 1px solid #555; border-radius: 8px; padding: 8px 12px; z-index: 50; box-shadow: 0 6px 20px #0008; min-width: 170px; }
     .st-menu label { display: flex; align-items: center; gap: 8px; padding: 5px 0; color: #fff; font-size: 14px; white-space: nowrap; cursor: pointer; }
     .st-menu input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
-    .st-menu .mn-i { padding: 7px 0; color: #fff; font-size: 14px; white-space: nowrap; cursor: pointer; }
+    .st-menu .mn-i { display: block; width: 100%; background: none; border: 0; font-family: inherit; text-align: start; padding: 7px 0; color: #fff; font-size: 14px; white-space: nowrap; cursor: pointer; }
     .st-menu .mn-i:hover { color: var(--accent); }
     .st-menu .mn-sel { border-top: 1px solid #444; margin-top: 4px; padding-top: 9px; }
     .nt-table td.nt-data .btn { height: 34px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
@@ -1526,17 +1532,17 @@
         </div>
         <div class="nt-grid" id="nt-pushover">
             <div class="nt-field">
-                <label for="nt-po-user">[[t:dest.pushover.user]]</label>
+                <label for="nt-po-user">[[t:dest.pushover.user]] <button type="button" class="nt-i pr-info" data-from="tip-po-user" aria-label="[[t:gen.js1.about]]">?</button></label>
                 <input class="nt-input" id="nt-po-user" autocomplete="off" spellcheck="false">
-                <div class="nt-hint">[[t:dest.pushover.user_hint.before]] <a href="https://pushover.net" target="_blank">Pushover</a> [[t:dest.pushover.user_hint.after]]</div>
+                <div class="nt-hint" id="tip-po-user" hidden>[[t:dest.pushover.user_hint.before]] <a href="https://pushover.net" target="_blank">Pushover</a> [[t:dest.pushover.user_hint.after]]</div>
             </div>
             <div class="nt-field">
-                <label for="nt-po-token">[[t:dest.pushover.token]]</label>
+                <label for="nt-po-token">[[t:dest.pushover.token]] <button type="button" class="nt-i pr-info" data-from="tip-po-token" aria-label="[[t:gen.js1.about]]">?</button></label>
                 <div class="nt-secret">
                     <input class="nt-input" id="nt-po-token" type="password" autocomplete="new-password" spellcheck="false">
                     <button type="button" class="btn btn-secondary" data-toggle="nt-po-token">[[t:dest.pushover.show]]</button>
                 </div>
-                <div class="nt-hint">[[t:dest.pushover.token_hint]]</div>
+                <div class="nt-hint" id="tip-po-token" hidden>[[t:dest.pushover.token_hint]]</div>
             </div>
             <div class="nt-field">
                 <label for="nt-po-device">[[t:dest.pushover.device]]</label>
@@ -1545,12 +1551,12 @@
         </div>
         <div class="nt-grid" id="nt-telegram">
             <div class="nt-field">
-                <label for="nt-tg-token">[[t:dest.telegram.token]]</label>
+                <label for="nt-tg-token">[[t:dest.telegram.token]] <button type="button" class="nt-i pr-info" data-from="tip-tg-token" aria-label="[[t:gen.js1.about]]">?</button></label>
                 <div class="nt-secret">
                     <input class="nt-input" id="nt-tg-token" type="password" autocomplete="new-password" spellcheck="false" placeholder="123456789:ABC...">
                     <button type="button" class="btn btn-secondary" data-toggle="nt-tg-token">[[t:dest.telegram.show]]</button>
                 </div>
-                <div class="nt-hint">[[t:dest.telegram.token_hint.before]] <a href="https://t.me/BotFather" target="_blank">@BotFather</a>[[t:dest.telegram.token_hint.after]]</div>
+                <div class="nt-hint" id="tip-tg-token" hidden>[[t:dest.telegram.token_hint.before]] <a href="https://t.me/BotFather" target="_blank">@BotFather</a>[[t:dest.telegram.token_hint.after]]</div>
             </div>
             <div class="nt-field">
                 <label for="nt-tg-chat">[[t:dest.telegram.chat]]</label>
@@ -1560,12 +1566,12 @@
         </div>
         <div class="nt-grid" id="nt-discord-dm">
             <div class="nt-field">
-                <label for="nt-dc-token">[[t:dest.discord_dm.token]]</label>
+                <label for="nt-dc-token">[[t:dest.discord_dm.token]] <button type="button" class="nt-i pr-info" data-from="tip-dc-token" aria-label="[[t:gen.js1.about]]">?</button></label>
                 <div class="nt-secret">
                     <input class="nt-input" id="nt-dc-token" type="password" autocomplete="new-password" spellcheck="false">
                     <button type="button" class="btn btn-secondary" data-toggle="nt-dc-token">[[t:dest.discord_dm.show]]</button>
                 </div>
-                <div class="nt-hint">[[t:dest.discord_dm.token_hint.before]] <a href="https://discord.com/developers/applications" target="_blank">[[t:dest.discord_dm.token_hint.link]]</a>[[t:dest.discord_dm.token_hint.after]]</div>
+                <div class="nt-hint" id="tip-dc-token" hidden>[[t:dest.discord_dm.token_hint.before]] <a href="https://discord.com/developers/applications" target="_blank">[[t:dest.discord_dm.token_hint.link]]</a>[[t:dest.discord_dm.token_hint.after]]</div>
             </div>
             <div class="nt-field">
                 <label for="nt-dc-user">[[t:dest.discord_dm.user]]</label>
@@ -1575,17 +1581,17 @@
         </div>
         <div class="nt-grid" id="nt-discord">
             <div class="nt-field">
-                <label for="nt-dc-hook">[[t:dest.discord.hook]]</label>
+                <label for="nt-dc-hook">[[t:dest.discord.hook]] <button type="button" class="nt-i pr-info" data-from="tip-dc-hook" aria-label="[[t:gen.js1.about]]">?</button></label>
                 <div class="nt-secret">
                     <input class="nt-input" id="nt-dc-hook" type="password" autocomplete="new-password" spellcheck="false" placeholder="https://discord.com/api/webhooks/...">
                     <button type="button" class="btn btn-secondary" data-toggle="nt-dc-hook">[[t:dest.discord.show]]</button>
                 </div>
-                <div class="nt-hint">[[t:dest.discord.hook_hint]]</div>
+                <div class="nt-hint" id="tip-dc-hook" hidden>[[t:dest.discord.hook_hint]]</div>
             </div>
             <div class="nt-field">
-                <label for="nt-dc-mention">[[t:dest.discord.mention]]</label>
+                <label for="nt-dc-mention">[[t:dest.discord.mention]] <button type="button" class="nt-i pr-info" data-from="tip-dc-mention" aria-label="[[t:gen.js1.about]]">?</button></label>
                 <input class="nt-input" id="nt-dc-mention" placeholder="[[t:dest.discord.mention_none]]" autocomplete="off" spellcheck="false">
-                <div class="nt-hint">[[t:dest.discord.mention_hint]]</div>
+                <div class="nt-hint" id="tip-dc-mention" hidden>[[t:dest.discord.mention_hint]]</div>
             </div>
         </div>
         <!-- Slack, Matrix, Signal... and any Apprise address: one form, its
@@ -1614,12 +1620,12 @@
         <div class="nt-public" id="nt-sv-problem" role="alert" hidden></div>
         <div class="nt-grid" id="nt-ntfy">
             <div class="nt-field" id="nt-server-field">
-                <label for="nt-server">[[t:dest.ntfy.server]]</label>
+                <label for="nt-server">[[t:dest.ntfy.server]] <button type="button" class="nt-i pr-info" data-from="tip-server" aria-label="[[t:gen.js1.about]]">?</button></label>
                 <div class="nt-inline">
                     <input class="nt-input" id="nt-server" placeholder="https://ntfy.example.com" autocomplete="off" spellcheck="false">
                     <button type="button" class="btn btn-secondary" id="nt-use-public">[[t:dest.ntfy.use_public]]</button>
                 </div>
-                <div class="nt-hint">[[t:dest.ntfy.server_hint]]</div>
+                <div class="nt-hint" id="tip-server" hidden>[[t:dest.ntfy.server_hint]]</div>
                 <div class="nt-public" id="nt-public-warn" style="display:none">
                     [[t:dest.ntfy.public_warning]]
                 </div>
@@ -1658,16 +1664,12 @@
         <input type="checkbox" id="nt-wh-enabled" hidden>
         <div class="nt-grid" id="nt-webhook">
             <div class="nt-field">
-                <label for="nt-wh-url">[[t:dest.webhook.url]]</label>
+                <label for="nt-wh-url">[[t:dest.webhook.url]] <button type="button" class="nt-i pr-info" data-from="tip-wh-url" aria-label="[[t:gen.js1.about]]">?</button></label>
                 <div class="nt-secret">
                     <input class="nt-input" id="nt-wh-url" type="password" autocomplete="new-password" spellcheck="false" placeholder="https://example.com/hook">
                     <button type="button" class="btn btn-secondary" data-toggle="nt-wh-url">[[t:dest.webhook.show]]</button>
                 </div>
-                <div class="nt-hint">[[t:dest.webhook.hint]]</div>
-            </div>
-            <div class="nt-field">
-                <label>[[t:dest.webhook.sent]]</label>
-                <div class="nt-hint" style="margin-top:0">[[t:dest.webhook.sent.start]] <code>title</code>, <code>message</code>, <code>type</code> (info, success, warning, failure), <code>event</code> [[t:dest.webhook.sent.event]] <code>printer</code>[[t:dest.webhook.sent.rest]] <code>attachments</code> (base64).</div>
+                <div class="nt-hint" id="tip-wh-url" hidden>[[t:dest.webhook.hint]]<br>[[t:dest.webhook.sent.start]] <code>title</code>, <code>message</code>, <code>type</code> (info, success, warning, failure), <code>event</code> [[t:dest.webhook.sent.event]] <code>printer</code>[[t:dest.webhook.sent.rest]] <code>attachments</code> (base64).</div>
             </div>
         </div>
         </div>
@@ -1675,13 +1677,13 @@
         <input type="checkbox" id="nt-email-enabled" hidden>
         <div class="nt-grid" id="nt-email">
             <div class="nt-field">
-                <label for="nt-email-preset">[[t:dest.email.provider]]</label>
+                <label for="nt-email-preset">[[t:dest.email.provider]] <button type="button" class="nt-i pr-info" data-from="nt-email-hint" aria-label="[[t:gen.js1.about]]">?</button></label>
                 <select class="nt-input" id="nt-email-preset">
                     <option value="gmail">Gmail</option>
                     <option value="brevo">Brevo</option>
                     <option value="other">[[t:dest.email.other]]</option>
                 </select>
-                <div class="nt-hint" id="nt-email-hint"></div>
+                <div class="nt-hint" id="nt-email-hint" hidden></div>
             </div>
             <div class="nt-field">
                 <label for="nt-email-host">[[t:dest.email.server]]</label>
@@ -1740,18 +1742,16 @@
                     <input class="nt-input" id="nt-fl-percent" type="number" min="0" max="90" inputmode="numeric">
                     <span>[[t:stock.spool.percent_unit]]</span>
                 </div>
-                <div class="nt-hint">[[t:stock.spool.percent_off]]</div>
             </div>
             <div class="nt-field">
-                <label for="nt-fl-grams">[[t:stock.spool.grams]]</label>
+                <label for="nt-fl-grams">[[t:stock.spool.grams]] <button type="button" class="nt-i pr-info" data-info="[[t:stock.spool.grams_off]]" aria-label="[[t:gen.js1.about]]">?</button></label>
                 <div class="nt-inline nt-unit">
                     <input class="nt-input" id="nt-fl-grams" type="number" min="0" max="5000" inputmode="numeric">
                     <span>[[t:stock.spool.grams_unit]]</span>
                 </div>
-                <div class="nt-hint">[[t:stock.spool.grams_off]]</div>
             </div>
             <div class="nt-field" style="grid-column:1 / -1">
-                <label><input type="checkbox" id="nt-fl-unknown"> [[t:stock.spool.unknown]]</label>
+                <label><input type="checkbox" id="nt-fl-unknown"> [[t:stock.spool.unknown]]</label> <button type="button" class="nt-i pr-info" data-info="[[t:stock.spool.unknown.tip]]" aria-label="[[t:gen.js1.about]]">?</button>
             </div>
         </div>
 
@@ -2236,7 +2236,7 @@ window.Onboard = {
         const title = T('setup.add.title', { name: info.name });
         const out = { macros: false, plugins: (info.also || []).slice(), helixscreen: false };
         if (info.macros !== false)
-            out.macros = await ask(title, `${TH('setup.add.macros', { printer: info.model || T('setup.add.this_printer') })} <a href="${this.DOCS}guide.md#print-end-macros" target="_blank" rel="noopener">${TH('setup.add.macros.more')}</a>`, T('setup.add.macros.yes'));
+            out.macros = await ask(title, `${TH('setup.add.macros', { printer: info.name })} <a href="${this.DOCS}guide.md#print-end-macros" target="_blank" rel="noopener">${TH('setup.add.macros.more')}</a>`, T('setup.add.macros.yes'));
         for (const x of info.plugins || [])
             if (await ask(title, `${x.installed ? TH('setup.add.plugin_add', { printer: info.name, plugin: x.name }) : TH('setup.add.plugin_install', { printer: info.name, plugin: x.name })} <a href="${this.esc(x.docs || this.DOCS + 'plugins.md')}" target="_blank" rel="noopener">${TH('setup.add.plugin.more')}</a>`, x.installed ? T('setup.add.plugin_add.yes') : T('setup.add.plugin_install.yes')))
                 out.plugins.push(x.id);
@@ -2280,6 +2280,15 @@ window.Onboard = {
             return Object.assign({ plugins: r.plugins || [], helixscreen: !!r.helixscreen }, r.macros_present ? { macros: false } : {});
         } catch (e) { return {}; }
     },
+    // The state of a job that runs on by itself: a request that got lost
+    // (Wi-Fi) is asked again, up to ten in a row
+    async patient(ask) {
+        for (let lost = 0; ; lost++) {
+            try { return await ask(); }
+            catch (e) { if (lost >= 9) throw e; }
+            await new Promise(res => setTimeout(res, 1000));
+        }
+    },
     // Standalone, a list of printers to add (Restore): each one looked
     // at and asked about, then all added in one job. lines(list): the
     // console as it goes. The job's report: [{name, ok, id, error,
@@ -2296,7 +2305,11 @@ window.Onboard = {
         for (let n = 0; ; n++) {
             if (n > 600) throw new Error(T('setup.add.too_long'));
             await new Promise(res => setTimeout(res, 700));
-            const j = await (await fetch(`/api/jobs/${d.job}`, { credentials: 'same-origin' })).json();
+            const j = await this.patient(async () => {
+                const r = await fetch(`/api/jobs/${d.job}`, { credentials: 'same-origin' });
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            });
             if (lines) lines(j.lines || []);
             if (j.done) {
                 if (j.error) throw new Error(j.error);
@@ -2758,6 +2771,19 @@ window.Restore = {
             }
         }
     }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    // A link that is a button (no address): Enter and Space press it
+    document.addEventListener('keydown', e => {
+        if (e.defaultPrevented || !['Enter', ' '].includes(e.key) || !e.target.matches || !e.target.matches('a[role=button]:not([href])')) return;
+        e.preventDefault();
+        e.target.click();
+    });
+    // The dark area behind a window closes it only when the press began
+    // there: not after selecting text and letting go outside the window
+    let pressed = null;
+    window.addEventListener('mousedown', e => { pressed = e.target; }, true);
+    window.addEventListener('click', e => {
+        if (e.detail && pressed && pressed !== e.target && e.target.classList && e.target.classList.contains('pr-modal')) e.stopPropagation();
+    }, true);
     let was = null;     // (in front as the key went down: one Escape closes one window)
     window.addEventListener('keydown', e => { was = e.key === 'Escape' ? front() : null; }, true);
     window.addEventListener('keydown', e => {
@@ -2879,7 +2905,9 @@ window.Restore = {
                 let data;
                 try { data = JSON.parse(text); } catch (e) { data = null; }
                 if (r.status === 404 && base === null && (!data || !data.error)) { last = new Error('not here'); continue; }
-                base = b;
+                // (only the first answer says where Pushraker is: a slow one
+                // for a printer since left would send all that is next there)
+                if (base === null) base = b;
                 // Standalone: its own sign-in ran out, not Moonraker's key
                 if (r.status === 401 && Array.isArray(window.PUSHRAKER_PRINTERS)) {
                     location.href = '/login?next=' + encodeURIComponent(location.pathname);
@@ -2911,7 +2939,7 @@ window.Restore = {
             // version), gone when the box closes
             const row = yes.parentElement;
             row.querySelectorAll('.pr-left').forEach(x => x.remove());
-            if (leftLink) { leftLink.classList.add('pr-left'); row.prepend(leftLink); }
+            if (leftLink) { leftLink.classList.add('pr-left'); leftLink.tabIndex = 0; row.prepend(leftLink); }
             yes.className = 'btn ' + (green ? 'btn-keep' : 'btn-discard');
             if (!no.dataset.label) no.dataset.label = no.textContent;
             no.className = 'btn ' + (green || noLabel ? 'btn-secondary' : 'btn-keep');
@@ -3275,12 +3303,31 @@ window.Restore = {
     // Which notifications there are, read again: a plugin that connected
     // can have its own from then on. What was typed stays
     async function rowsNow() {
+        const asked = window.PUSHRAKER_PRINTER;
         const now = await api('/server/pushraker/config');
+        if (asked !== window.PUSHRAKER_PRINTER) return;     // (another printer opened meanwhile)
+        // The rows' numbers and choices are only in their boxes until they
+        // are saved: put back in the new ones, with what they are compared to
+        const boxes = () => ROW_LISTS.flatMap(x => [...el(x).querySelectorAll('input[id], select[id]')]);
+        // (one still being typed in is done with first: see switchPrinter)
+        if (boxes().includes(document.activeElement)) document.activeElement.blur();
+        const typed = new Map(boxes().map(c => [c.id, { value: ctlValue(c), was: fieldSnap.get(c) }]));
         state.meta = now.meta;
         diskLine();
         renderRows();
         renderCustomRows();
+        boxes().forEach(c => {
+            const t = typed.get(c.id);
+            fieldSnap.set(c, t && t.was !== undefined ? t.was : ctlValue(c));
+            if (!t || t.value === ctlValue(c)) return;
+            if (c.type === 'checkbox') c.checked = t.value; else c.value = t.value;
+            ['input', 'change'].forEach(e => c.dispatchEvent(new Event(e, { bubbles: true })));
+        });
     }
+    // What a notification is about, where its name doesn't say it: its ?
+    const ROW_TIPS = { calibration: T('stock.js1.sub.calibration'), preprint_done: T('stock.js1.sub.preprint'), chamber_waiting: T('stock.js1.sub.chamber_wait'),
+        chamber_fault: T('stock.js1.sub.chamber_fault'), spool_switch: T('stock.js1.sub.spool_switch'), slot_empty: T('stock.js1.sub.slot_empty'),
+        paused: T('stock.js1.sub.paused'), dryer_done: T('stock.js1.dryer.done'), dryer_lost: T('stock.js1.dryer.lost') };
     function renderRows() {
         let group = null;
         if (flBox.parentNode) flBox.remove();    // kept across re-renders
@@ -3335,10 +3382,6 @@ window.Restore = {
                 ? `<span class="nt-sub">${slots(TH('stock.js1.dryer.humid'), { percent: `<input class="nt-input nt-layer nt-deg" id="nt-dryer-humidity" type="number" min="10" max="90" inputmode="numeric" value="${esc(state.dryer_humidity)}">` })}</span>`
                 : meta.id === 'mmu_humid'
                 ? `<span class="nt-sub">${slots(TH('stock.js1.mmu.humid'), { percent: `<input class="nt-input nt-layer nt-deg" id="nt-mmu-humidity" type="number" min="10" max="90" inputmode="numeric" value="${esc(state.mmu_humidity)}">` })}${(state.meta.spool_notes || {})['mmu_humid.tip'] ? infoButton(state.meta.spool_notes['mmu_humid.tip']) : ''}</span>`
-                : meta.id === 'dryer_done'
-                ? '<span class="nt-sub">' + TH('stock.js1.dryer.done') + '</span>'
-                : meta.id === 'dryer_lost'
-                ? '<span class="nt-sub">' + TH('stock.js1.dryer.lost') + '</span>'
                 : '';
             const upcoming = meta.id === 'upcoming_pause'
                 ? `<span class="nt-sub">${slots(TH('stock.js1.upcoming'), { count: `<select class="nt-input nt-layer" id="nt-upcoming-layers">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n =>
@@ -3359,31 +3402,17 @@ window.Restore = {
                     `<option value="${esc(v)}"${v === state.update_days ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` })}${infoButton(T('stock.js1.updates.check_tip'))}</span><span class="nt-sub">${slots(TH('stock.js1.updates.notify'), { when: `<select class="nt-input nt-layer" id="nt-upd-notify">${[['changes', TH('stock.js1.updates.changes')], ['always', TH('stock.js1.updates.always')]].map(([v, l]) =>
                     `<option value="${v}"${v === state.update_notify ? ' selected' : ''}>${l}</option>`).join('')}</select>` })}</span><span class="nt-sub">${slots(TH('stock.js1.updates.leave_out'), { names: `<input class="nt-input nt-upd nt-upd-wide" id="nt-upd-ignore" type="text" placeholder="${TH('stock.js1.updates.leave_eg')}" value="${esc(state.update_ignore)}">` })}</span><span class="nt-sub"><button type="button" class="btn btn-secondary nt-mini" id="nt-upd-check" style="margin-inline-start:0">${TH('stock.js1.updates.now')}</button>${infoButton(T('stock.js1.updates.now_tip'))} <span class="nt-dim" id="nt-upd-result"></span></span>`
                 : '';
-            const calib = meta.id === 'calibration'
-                ? '<span class="nt-sub">' + TH('stock.js1.sub.calibration') + '</span>'
-                : meta.id === 'preprint_done'
-                ? '<span class="nt-sub">' + TH('stock.js1.sub.preprint') + '</span>'
-                : meta.id === 'filament_change'
+            const calib = meta.id === 'filament_change'
                 ? `<span class="nt-sub"><label style="margin-inline-end:12px"><input type="checkbox" id="nt-fc-loaded"${String(state.filament_change_events || '').split(',').includes('loaded') ? ' checked' : ''}> ${TH('stock.js1.sub.loaded')}</label><label><input type="checkbox" id="nt-fc-unloaded"${String(state.filament_change_events || '').split(',').includes('unloaded') ? ' checked' : ''}> ${TH('stock.js1.sub.unloaded')}</label></span>`
-                : meta.id === 'chamber_waiting'
-                ? '<span class="nt-sub">' + TH('stock.js1.sub.chamber_wait') + '</span>'
-                : meta.id === 'chamber_fault'
-                ? '<span class="nt-sub">' + TH('stock.js1.sub.chamber_fault') + '</span>'
-                : meta.id === 'spool_switch'
-                ? '<span class="nt-sub">' + TH('stock.js1.sub.spool_switch') + '</span>'
-                : meta.id === 'slot_empty'
-                ? '<span class="nt-sub">' + TH('stock.js1.sub.slot_empty') + '</span>'
                 : meta.id === 'maintenance'
                 ? `<span class="nt-sub">${slots(TH('stock.js1.sub.maintenance'), { list: `<a href="#" data-mr-list>${TH('gen.maint')}</a>` })}</span>${maintRepeat()}`
                 : (state.meta.spool_notes || {})[meta.id]
                 ? `<span class="nt-sub">${esc(state.meta.spool_notes[meta.id])}${infoButton(state.meta.spool_notes[meta.id + '.tip'])}</span>`
-                : meta.id === 'paused'
-                ? '<span class="nt-sub">' + TH('stock.js1.sub.paused') + '</span>'
-                    : '';
+                : '';
             // (the words beside the list are the notification's name)
             const layerName = layer && slots(TH('stock.js1.layer.name').replace(/\{layer\}|[^\s{][^{]*[^\s{]|[^\s{]/g, m => m === '{layer}' ? m : `<span class="nt-name">${m}</span>`), { layer });
             return html + `<tr data-row="${meta.id}">
-                <td><div class="nt-cell"><span class="nt-icon">${meta.icon}</span>${layer ? layerName : `<span class="nt-name">${esc(mmuWord(meta.label))}</span>`}${objects}${marks}${driver}${bed}${recon}${dryer}${upcoming}${report}${updates}${calib}</div></td>
+                <td><div class="nt-cell"><span class="nt-icon">${meta.icon}</span>${layer ? layerName : `<span class="nt-name">${esc(mmuWord(meta.label))}</span>${infoButton(ROW_TIPS[meta.id])}`}${objects}${marks}${driver}${bed}${recon}${dryer}${upcoming}${report}${updates}${calib}</div></td>
                 <td class="nt-data"><span class="nt-dim">${editButton(meta.id)}</span></td>
                 <td class="nt-c nt-col-push" data-st="${meta.id}"></td>
             </tr>`;
@@ -3485,7 +3514,12 @@ window.Restore = {
         if (el('nt-add-custom')) el('nt-add-custom').onclick = e => { e.preventDefault(); start({}); };
         // Load example: a new one, filled in (its name with a number when
         // there is one of that name)
-        if (el('nt-example')) el('nt-example').onchange = e => {
+        // (by keyboard, with the list closed, each arrow key is a choice:
+        // Enter takes the one shown)
+        let key = '', shown = false;
+        const example = e => {
+            if (e.type === 'change' && key && !['Enter', ' ', 'Tab'].includes(key)) { shown = true; return; }
+            shown = false;
             const x = (state.meta.custom_examples || []).find(o => o.id === e.target.value);
             e.target.value = '';
             if (!x) return;
@@ -3493,6 +3527,9 @@ window.Restore = {
             for (let n = 2; customs.some(c => c.name.toLowerCase() === set.name.toLowerCase()); n++) set.name = name + '_' + n;
             start(set);
         };
+        if (el('nt-example')) Object.assign(el('nt-example'), { onchange: example, onpointerdown: () => { key = ''; },
+            onblur: e => { if (shown) e.target.value = ''; shown = false; },
+            onkeydown: e => { key = e.key; if (key === 'Enter' && shown) { e.preventDefault(); example(e); } } });
         updateRowDimming();
         updateGuides();
     }
@@ -4171,14 +4208,15 @@ window.Restore = {
     }
     // Standalone asks its host; on the printer, the printer's pushraker.
     // Macros that are part of the firmware can't be removed: no button
-    async function mxCall(act) {
-        const pid = window.PUSHRAKER_PRINTER;
+    async function mxCall(act, pid = window.PUSHRAKER_PRINTER) {
         if (!pid) return api('/server/pushraker/macros', act ? 'POST' : 'GET', act ? { action: act } : undefined);
         const r = await fetch('/api/printers/' + encodeURIComponent(pid) + '/macros', { method: act === 'add' ? 'POST' : act === 'remove' ? 'DELETE' : 'GET' });
         const x = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error((x.error && x.error.message) || r.status);
         return x;
     }
+    // (the printers whose macros are being added or removed right now)
+    const mxBusy = new Set();
     async function mxLoad() {
         let m;
         // Not a Klipper printer (Bambu Lab): no macros to add
@@ -4192,11 +4230,13 @@ window.Restore = {
             el('mx-wrap').style.display = (pfView && pfView.needed) ? 'none' : '';
             el('mx-btn').style.display = 'none';
             el('mx-status').textContent = String(e.message || e);
+            el('mx-status').classList.add('err');
             return;
         }
         el('mx-wrap').style.display = (pfView && pfView.needed) ? 'none' : '';
         const on = m.file && m.included;
         const b = el('mx-btn');
+        b.disabled = mxBusy.has(asked);
         // (the firmware's own macros: the firmware keeps them up)
         el('mx-keep-field').style.display = m.elsewhere ? 'none' : '';
         if (m.elsewhere) {
@@ -4229,6 +4269,7 @@ window.Restore = {
         // (only where Pushraker can't run before the print head parks by
         // itself: a printer with no macro for the end of a print)
         el('mx-call').hidden = !on || replace || !(m.missing && m.missing.includes('end'));
+        if (rewrap || replace) el('mx-status').classList.remove('err');
         if (rewrap) el('mx-status').textContent = T('gen.js1.macros.rewrap');
         else if (replace && m.current) el('mx-status').textContent = T('gen.js1.macros.skipped');
         else if (replace) el('mx-status').textContent = m.compare === 'newer' ? T('gen.js1.macros.has_newer', vers)
@@ -4249,16 +4290,23 @@ window.Restore = {
             if (replace && !await confirmModal(T('gen.js1.macros.replace_title'), swap + (wrapNew ? ' ' + T('gen.js1.macros.replace_wraps', { macros: wrapNew }) : '') + (m.printer_pushraker ? ' ' + T('gen.js1.macros.replace_shared') : '') + ' ' + T('gen.js1.macros.replace_restart'), T('gen.js1.macros.replace_yes'), T('gen.js1.macros.replace_no'))) return;
             // Adding restarts Klipper (when it isn't busy): said first
             if (!remove && !replace && !await confirmModal(T('gen.js1.macros.add_title'), wrapNew ? T('gen.js1.macros.add_wraps', { macros: wrapNew }) : T('gen.js1.macros.add_text'), T('gen.js1.macros.add_yes'), T('gen.js1.macros.add_no'))) return;
+            // (another printer opened before it is done: said on this one's page only)
+            const say = t => { if (asked === window.PUSHRAKER_PRINTER) el('mx-status').textContent = t; };
+            mxBusy.add(asked);
             b.disabled = true;
-            el('mx-status').textContent = remove ? T('gen.js1.macros.removing') : T('gen.js1.macros.adding');
+            el('mx-status').classList.remove('err');
+            say(remove ? T('gen.js1.macros.removing') : T('gen.js1.macros.adding'));
             try {
-                const r = await mxCall(remove ? 'remove' : 'add');
-                el('mx-status').textContent = remove ? T('gen.js1.macros.done_removed')
+                const r = await mxCall(remove ? 'remove' : 'add', asked);
+                say(remove ? T('gen.js1.macros.done_removed')
                     : r && r.restarted ? (replace ? T('gen.js1.macros.done_replaced_now') : T('gen.js1.macros.done_added_now'))
-                    : replace ? T('gen.js1.macros.done_replaced') : T('gen.js1.macros.done_added');
-            } catch (e) { el('mx-status').textContent = e.message; }
-            b.disabled = false;
-            mxLoad();
+                    : replace ? T('gen.js1.macros.done_replaced') : T('gen.js1.macros.done_added'));
+            } catch (e) {
+                say(e.message);
+                if (asked === window.PUSHRAKER_PRINTER) el('mx-status').classList.add('err');
+            }
+            mxBusy.delete(asked);
+            if (asked === window.PUSHRAKER_PRINTER) mxLoad();
         };
     }
     mxLoad();
@@ -4448,7 +4496,7 @@ window.Restore = {
             const tag = (t, c) => { const s = document.createElement('span'); s.className = 'px-tag' + (c ? ' ' + c : ''); s.textContent = t; tags.append(s); };
             if (h.installed) tag(h.version ? T('plug.js1.harness.installed_version', { version: h.version }) : T('plug.js1.harness.installed'), 'on');
             if (h.connector) tag(h.connector);
-            const models = (h.models || []).concat((h.experimental || []).map(m => T('plug.js1.harness.experimental', { model: m })));
+            const models = (h.models || []).filter(m => m !== h.name).concat((h.experimental || []).map(m => T('plug.js1.harness.experimental', { model: m })));
             if (models.length) { const m = document.createElement('span'); m.className = 'px-hx-models'; m.textContent = models.join(' · '); info.append(m); }
             if (h.custom) tag(T('plug.js1.harness.custom'), 'custom');
             const up = h.installed ? (d.updates || []).find(u => u.id === h.id) : null;
@@ -4515,7 +4563,7 @@ window.Restore = {
             name.textContent = h.name;
             info.append(name);
             if (h.connector) { const t = document.createElement('span'); t.className = 'px-tags'; t.innerHTML = '<span class="px-tag"></span>'; t.firstChild.textContent = h.connector; info.append(t); }
-            const models = (h.models || []).concat((h.experimental || []).map(m => T('plug.js1.harness.experimental', { model: m })));
+            const models = (h.models || []).filter(m => m !== h.name).concat((h.experimental || []).map(m => T('plug.js1.harness.experimental', { model: m })));
             if (models.length) { const m = document.createElement('span'); m.className = 'px-hx-models'; m.textContent = models.join(' · '); info.append(m); }
             row.append(info);
             list.append(row);
@@ -4581,7 +4629,7 @@ window.Restore = {
         const rmDraw = () => {
             rm.innerHTML = gone ? `${TH('plug.js1.gear.gone')} · <a role="button" tabindex="0">${TH('plug.js1.gear.gone_undo')}</a>` : `<a role="button" tabindex="0">${slots(TH('plug.js1.gear.remove'), { name: esc(x.name) })}</a>`;
             rm.classList.toggle('gone', gone);
-            rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); };
+            rm.querySelector('a').onclick = () => { gone = !gone; rmDraw(); rm.querySelector('a').focus(); };
         };
         rmDraw();
         // Automatically check for updates (each plugin's own; greyed while
@@ -4900,7 +4948,7 @@ window.Restore = {
         if (catalogues[key]) return catalogues[key];
         const asked = window.PUSHRAKER_PRINTER;
         try {
-            const r = await api('/server/pushraker/objects?key=' + encodeURIComponent(key));
+            const r = await inTime(api('/server/pushraker/objects?key=' + encodeURIComponent(key)), 8);
             // (another printer opened meanwhile: not kept as its values)
             if (asked !== window.PUSHRAKER_PRINTER) return (r && r.categories) || [];
             catalogues[key] = (r && r.categories) || [];
@@ -5115,7 +5163,9 @@ window.Restore = {
     // The status card, as a sample for its tooltip
     const TIP_IMAGES = { card: 'data:image/jpeg;base64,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IgIiICIiAiIgIiICIiAiIgIiICIiAiIgIiII5/VO8kSf1TvJECD1TfJSKOD1TfJSICxbWRpU5BHassieRvBrupHespUduWSHaQOiqvsk0tN1rmjT7fXmgsoshTmgknisMdFH9946NUrrMLeFvStHGIEf4iRryVfkZJJcFddLWdXdw3DccQT068lDc+7gv/2s/wDYgu1X/PmLPS9F+v7LPPQrXsBZtMxFVkeMfKwA6SCRg1+0ew80GwghwBB1BGoK+oiAiIgIiICIiAiIgIiICIiAiIgIiICIiAiIgIiICIiAiIgIiICIiAiIgIiICIiAiIgIiICIiAiIgIiICIiAiIgIiICIiAiIgIiICIiAiIgIiICIiAiIgjn9U7yRJ/VO8kQIPVN8lIo4PVN8lIgLE9D/AOa+ncT/AKjg7mn4tddVloggv1/S6U1fe3OKwt3tNdNVi3MdLPDTbDYbFJVcHNe6PeBIGnTVWKIMSpFdY9xt245mEaAMh3ND56lYVPG5KlWjrwZGHhx6hutbU9dfF71cIg+N1DQHHU6czp1X1EQEREBERAREQEREBERAREQEREBERAREQEREBERAREQEREBERAREQEREBERAREQEREBERAREQEREBERAREQEREBERAREQEREBERAREQEREBERAREQEREEc/qneSJP6p3kiBB6pvkpFHB6pvkpEBa7tLTz2Tv06OMtOoY5zXOt3Ii3i69jGg9Ne/3rYlW3b9CW6cHLcMV2zA57GNO68s5guae8c/gg1el847M7Z47DHLWsnRyUMjyy2Q6SBzP5g7roeiisR5XNbfZfGw7QX8fVqV4ZGMrBhGruv3gVj/NZ2K2yxMla3LfZmHmtKLhEkzNBqHNfpru94Vlg/8A7pbR/wDk6/8Aug8S287shkKPztkzlsPbmbXdNLEGS13u+6SRyLSeSbVuyVzbnEYall7eOr2KcsshrBpJc08uoK9fKlMyzjqGDgcHX792LhRD7wa12pfp2Ad6wtsMY3K/KRgqb7NmuDj5jxK0m48aHvQTzvzWyefw0E2cny1PJ2DXfDajaJGHTXeaWgcu9bLn9pMXs+IhkrDmyza8KGON0kj9OujQNdPetMzWGGxWVxecrXZ77pbLKkkWQcJX7rzprG7TVpHbovtkZ13yo5c4huNdYipxCL5wD/sxHrubpH82uqDdMBtFjNoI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' };
     function showTip(btn) {
-        tipBox.textContent = btn.dataset.info;
+        // (data-from: a hidden piece of the page, with its links)
+        if (btn.dataset.from) tipBox.innerHTML = el(btn.dataset.from).innerHTML;
+        else tipBox.textContent = btn.dataset.info;
         if (btn.dataset.img && TIP_IMAGES[btn.dataset.img]) {
             const img = document.createElement('img');
             img.src = TIP_IMAGES[btn.dataset.img];
@@ -5269,6 +5319,7 @@ window.Restore = {
     }
     // Where the cursor is: in {{ }}, in {% %}, or in plain text
     function tagAt(v, a) {
+        if (a <= 0) return null;        // (lastIndexOf takes -1 as 0)
         const o1 = v.lastIndexOf('{{', a - 1), c1 = v.lastIndexOf('}}', a - 1);
         const o2 = v.lastIndexOf('{%', a - 1), c2 = v.lastIndexOf('%}', a - 1);
         const inExpr = o1 >= 0 && o1 > c1, inStmt = o2 >= 0 && o2 > c2;
@@ -5419,7 +5470,8 @@ window.Restore = {
         if (editing && isCustom(editing.key)) {
             const c = customById(Number(editing.key.slice(7)));
             const nameBad = !RX_CUSTOM_NAME.test(editing.name) ? TH('edit.js1.err.name')
-                : customs.some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase()) ? TH('edit.js1.err.name_taken') : '';
+                : !customs.some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase()) ? ''
+                : customsKept().some(o => o !== c && o.name.toLowerCase() === editing.name.toLowerCase()) ? TH('edit.js1.err.name_taken') : TH('edit.js1.err.name_going');
             if (nameBad) add('name', nameBad, true);
             if (editing.repeat === 'minutes' && !minutesOk(editing.repeat_minutes)) add('repeat_minutes', TH('edit.js1.err.minutes'));
             // State: what the condition is now (empty: never true)
@@ -6012,7 +6064,8 @@ window.Restore = {
         if (!isCustom(key)) editing.priority = (state.rows[key] || {}).priority || 'default';
         delete imgCache['camera:' + (editing.camera || el('nt-camera').value)];
         el('pr-data-title').textContent = mmuWord(meta.label);
-        el('pr-prev-in').innerHTML = '';
+        // (one that takes longer than the editor waits for: not an empty box)
+        el('pr-prev-in').innerHTML = `<div class="mini-spin" role="img" aria-label="${TH('edit.loading')}"></div>`;
         nbSet = [];
         // Until everything in it is ready: a placeholder at full size, not
         // the window appearing in parts
@@ -6025,23 +6078,37 @@ window.Restore = {
         previewOf = '';
         // (its text and the picture's room, or no answer for too long)
         const drawn = new Promise(r => { previewDrawn = r; });
+        // (Escape closes it meanwhile, and another can be opened)
+        const mine = editing;
         try {
             await cmRefresh();
+            if (editing !== mine) return;
             await mountEditor();
+            if (editing !== mine) return;
             fillEditor();
             activeField = isCustom(key) && !editing.when ? 'when' : 'contents';
-            await renderPicker(await loadCatalogue(catKey(key)));
+            const values = await loadCatalogue(catKey(key));
+            if (editing !== mine) return;
+            await renderPicker(values);
+            if (editing !== mine) return;
             clearTimeout(previewTimer);
             preview();
             await Promise.race([drawn, new Promise(r => setTimeout(r, 1500))]);
         } finally {
-            previewDrawn = null;
-            el('pr-data').classList.remove('pr-ed-loading');
+            if (editing === mine || !editing) {
+                previewDrawn = null;
+                el('pr-data').classList.remove('pr-ed-loading');
+            }
         }
+        if (editing !== mine) return;
         // From the top (a new one: on its name)
         el('pr-data').querySelector('.pr-modal-box').scrollTop = 0;
         if (isCustom(key) && !editing.name) el('pr-cname').focus({ preventScroll: true });
     }
+    // Escape while it loads (its Close can't be seen yet)
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !e.defaultPrevented && el('pr-data').matches('.open.pr-ed-loading')) closeEditor();
+    });
     // Closed however it is (Save, Close, Delete): the window with it
     new MutationObserver(() => {
         if (!el('pr-data').classList.contains('open') && wiOpen()) wiShut();
@@ -6252,8 +6319,11 @@ window.Restore = {
     // the contents. Managed in the list of plugins; from here it is only
     // installed or turned on (the link above Contents, gone once it is)
     let cmStatus = null;
+    // The editor waits for these: not for ever, when the connection is gone
+    // (each does without its answer, and is asked again next time)
+    const inTime = (p, seconds) => Promise.race([p, new Promise((ok, no) => setTimeout(no, seconds * 1000, new Error('no answer')))]);
     async function cmRefresh() {
-        try { cmStatus = await api('/server/pushraker/codemirror'); } catch (e) { cmStatus = null; }
+        try { cmStatus = await inTime(api('/server/pushraker/codemirror'), 8); } catch (e) { cmStatus = null; }
         const to = !cmStatus || cmStatus.installed ? '' : cmStatus.off ? 'enable' : 'install';
         el('pr-cm-link').textContent = to === 'enable' ? T('edit.js1.cm.enable') : T('edit.js1.cm.install');
         el('pr-cm-tool').style.display = to ? '' : 'none';
@@ -6263,7 +6333,7 @@ window.Restore = {
     async function cmLoad() {
         if (window.PushrakerCM) return true;
         try {
-            const r = await api('/server/pushraker/codemirror_js');
+            const r = await inTime(api('/server/pushraker/codemirror_js'), 20);
             if (!r || !r.js) return false;
             const url = URL.createObjectURL(new Blob([r.js], { type: 'text/javascript' }));
             await new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = url; sc.onload = ok; sc.onerror = bad; document.head.append(sc); });
@@ -6562,6 +6632,12 @@ window.Restore = {
     let stOpen = null;
     function stClose() { if (stOpen) { stOpen.remove(); stOpen = null; } }
     document.addEventListener('click', e => { if (stOpen && !stOpen.contains(e.target)) stClose(); });
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || !stOpen) return;
+        const b = stOpen.parentNode.querySelector('button');
+        stClose();
+        if (b) b.focus({ preventScroll: true });
+    });
     function stMenu(anchor, key) {
         const again = stOpen && stOpen.parentNode === anchor;
         stClose();
@@ -6650,7 +6726,7 @@ window.Restore = {
             if (again) return;
             const menu = document.createElement('div');
             menu.className = 'st-menu';
-            const item = (text, fn, cls) => { const i = document.createElement('div'); i.className = 'mn-i' + (cls ? ' ' + cls : ''); i.textContent = text; i.onclick = ev => { ev.stopPropagation(); stClose(); fn(); }; menu.append(i); };
+            const item = (text, fn, cls) => { const i = document.createElement('button'); i.type = 'button'; i.className = 'mn-i' + (cls ? ' ' + cls : ''); i.textContent = text; i.onclick = ev => { ev.stopPropagation(); const at = dd.firstChild.id; stClose(); fn(); if (at && el(at)) el(at).focus({ preventScroll: true }); }; menu.append(i); };
             item(T('dest.js2.menu.add', { n: m }), () => { pg.keys.forEach(k => { const ids = pg.to(k); if (!ids.includes(d.id)) pg.setTo(k, ids.concat(d.id)); }); afterBulk(); });
             item(T('dest.js2.menu.remove', { n: m }), () => { pg.keys.forEach(k => pg.setTo(k, pg.to(k).filter(x => x !== d.id))); afterBulk(); });
             if (pg.live) item(T('dest.js2.menu.choose'), () => showTab(pg.sys ? 'backup' : 'stock'), 'mn-sel');
@@ -6674,7 +6750,7 @@ window.Restore = {
         inp.className = 'nt-input';
         const optional = CHANNEL_OPTIONAL.includes(d.type);
         inp.setAttribute('aria-label', placeholder || label);
-        inp.placeholder = optional ? T('dest.js2.chan.optional', { what: placeholder || label }) : (placeholder || label);
+        inp.placeholder = optional ? T('dest.js2.chan.optional') : (placeholder || label);
         // (the System notifications have none of their own: this printer's,
         // which is what is used; it isn't theirs until it is changed)
         const own = !pg.sys || !!pg.chan[d.id];
@@ -6975,8 +7051,8 @@ window.Restore = {
     function randomTopic() {
         const bytes = new Uint8Array(12);
         crypto.getRandomValues(bytes);
-        const prefix = (el('nt-name').value.trim() || 'printer').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'printer';
-        return prefix + '-' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+        // (one topic for every printer: not the open one's name)
+        return 'pushraker-' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
     }
 
     // RFC 1918 private ranges, link-local and mDNS names: reachable on the LAN only
@@ -7555,6 +7631,7 @@ window.Restore = {
     const fillChoice = (url, what, at, label) => ({ url, label: label || what, html: `${esc(what)}: <code>${esc(at)}</code>` });
     async function fillOptions() {
         if (fillChoices) return fillChoices;
+        const asked = state;
         const out = [];
         // The maker's app (Bambu Handy), first; a printer with no web UI
         // of its own (not Klipper) has nothing else to link to
@@ -7603,6 +7680,8 @@ window.Restore = {
                 }
             }
         } catch (e) { /* the browser's address is still offered */ }
+        // (another printer's page meanwhile: not its addresses, no menu)
+        if (asked !== state) return null;
         // On the printer: the addresses Moonraker leaves out (Tailscale's),
         // read by the printer's own pushraker
         for (const a of (state && state.meta && state.meta.own_addresses) || []) {
@@ -7626,6 +7705,7 @@ window.Restore = {
     async function openFill() {
         const menu = el('nt-fill-menu');
         const choices = await fillOptions();
+        if (!choices) return;
         menu.innerHTML = choices.map((c, i) =>
             `<button type="button" role="menuitem" data-i="${i}">${c.html}</button>`).join('') +
             // No web UI of its own (Bambu): your own page for it, typed in
@@ -7657,8 +7737,9 @@ window.Restore = {
     }
     async function rhOpen() {
         const menu = el('rh-fill-menu');
-        const seen = new Set(), hosts = [];
-        for (const c of await fillOptions()) {
+        const seen = new Set(), hosts = [], choices = await fillOptions();
+        if (!choices) return;
+        for (const c of choices) {
             let h = '';
             try { h = new URL(c.url).hostname; } catch (e) { continue; }
             if (!h || seen.has(h)) continue;
@@ -7701,6 +7782,12 @@ window.Restore = {
         if (!await confirmModal(T('dest.js2.public.title'), PUBLIC_WARNING, T('dest.js2.public.use'))) return;
         el('nt-server').value = PUBLIC_SERVER;
         if (el('nt-topic').value.trim().length < 16) el('nt-topic').value = randomTopic();
+        // (each printer's Topic box that is empty: the topic it gets, shown)
+        document.querySelectorAll('#dp-table input[data-chan-of]').forEach(i => {
+            if (i.value.trim()) return;
+            i.value = el('nt-topic').value;
+            i.dispatchEvent(new Event('input'));
+        });
         el('nt-auth').value = 'none';
         updateAuth();
         updatePublicWarning();
@@ -7976,7 +8063,6 @@ window.Restore = {
             // (another printer's channel: its row's box outlined here)
             const go = () => { openDest(d.id); if (d.problem) destProblemOutline(d); else if (missing) destOutline(d); who.forEach(n => chanBad(d.id, n)); };
             a.onclick = go;
-            a.onkeydown = e => { if (e.key === 'Enter') go(); };
             const name = d.name || defaultDestName(d.type);
             if (who.length) putText(line, T('dest.js2.disabled.for'), { destination: name, printers: who.join(', '), check: a });
             else putText(line, T('dest.js2.disabled'), { destination: name, check: a });
@@ -8356,6 +8442,7 @@ window.Restore = {
     // (dnChanged); its switch is stored at once (dnTurn)
     const DN_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
     const DN_WHAT = ['lower', 'faults', 'off'];
+    const AMPM = new Intl.DateTimeFormat([], { hour: 'numeric' }).resolvedOptions().hour12;
     const DN_OWN = '@pushraker';
     const DN_STEPS = 4;     // from max to min
     const dnBy = n => Math.max(1, Math.min(DN_STEPS, Math.round(Number(n)) || 1));
@@ -8617,7 +8704,7 @@ window.Restore = {
                 + `<label><input type="radio" name="${group}" class="dn-stay"${r.stay ? ' checked' : ''}> ${TH('dnd.js.stay')}</label></span></div>`
                 + `<div class="dn-when"><div class="dn-days" role="group" aria-label="${TH('dnd.js.days')}">`
                 + dnWeek.map(x => `<button type="button" class="dn-day${r.days.includes(x) ? ' on' : ''}" data-day="${x}" aria-pressed="${r.days.includes(x)}">${esc(dnDayName(x))}</button>`).join('') + '</div>'
-                + `<div class="dn-time"><label><input type="checkbox" class="dn-all"${all ? ' checked' : ''}> ${TH('dnd.js.allday')}</label>`
+                + `<div class="dn-time${AMPM ? ' dn-ampm' : ''}"><label><input type="checkbox" class="dn-all"${all ? ' checked' : ''}> ${TH('dnd.js.allday')}</label>`
                 + `<label class="dn-grey-with">${TH('dnd.js.from')} <input type="time" class="nt-input dn-from" value="${all ? '22:00' : esc(r.from)}" required></label>`
                 + `<label class="dn-grey-with">${TH('dnd.js.to')} <input type="time" class="nt-input dn-to" value="${all ? '07:00' : esc(r.to)}" required></label>`
                 + `<span class="dn-next"></span></div></div>`
@@ -8759,7 +8846,6 @@ window.Restore = {
         a.textContent = T('gen.js2.none.choose');
         const go = () => goToSetting('stock', '#nt-rows td[data-st]');
         a.onclick = go;
-        a.onkeydown = e => { if (e.key === 'Enter') go(); };
         const who = window.PUSHRAKER_PRINTER && (window.PUSHRAKER_PRINTERS || []).length > 1 ? (el('nt-name').value.trim() || state.name || '') : '';
         box.replaceChildren();
         if (who) putText(box, T('gen.js2.none.named'), { printer: who, choose: a });
@@ -9701,7 +9787,9 @@ window.Restore = {
             busy(false);
             // (typed while it loaded: it counts, and a notification opened
             // meanwhile is this printer's, so its page stays)
-            if (editing || !leavable()) { switching = false; el('pr-status').textContent = ''; return; }
+            // (a window opened meanwhile too: what is confirmed in it, or typed,
+            // is for this printer)
+            if (editing || document.querySelector('.pr-modal.open') || !leavable()) { switching = false; el('pr-status').textContent = ''; return; }
         }
         // (everything below reads the page as it is now, after the wait)
         // (a box still being typed in is done with first: taken off the page
@@ -9812,6 +9900,9 @@ window.Restore = {
         renderDestNav();
         if (hooksWired) hookCall();
         if (kept) mpAgain();        // (its print may have ended since)
+        // (the last printer's text and button, until this one's are read)
+        el('mx-status').textContent = '';
+        el('mx-btn').style.display = 'none';
         mxLoad();
         hxLoad();
         const tab = toTab || (kept ? kept.tab : (document.querySelector('.tb-tab.on[data-tab]') || { dataset: { tab: 'general' } }).dataset.tab);
@@ -9917,7 +10008,7 @@ window.Restore = {
                 await api('/server/pushraker/printer', 'POST', { harness: el('pf-harness').value, job: true });
                 let j;
                 for (;;) {
-                    j = await api('/server/pushraker/printer?job=1');
+                    j = await Onboard.patient(() => api('/server/pushraker/printer?job=1'));
                     showConsole(lines.concat(j.lines || []));
                     if (j.done) break;
                     await new Promise(r => setTimeout(r, 700));
@@ -10663,12 +10754,13 @@ window.Restore = {
         diagEnd(T('about.js2.diag.cancelled'));
     };
     // The finished download (21 Dec): built in the background, kept 24
-    // hours; its link here (and in the Diagnostics ready notification)
+    // hours; its link here (and in the Diagnostics ready notification).
+    // undefined: no answer, which isn't "no file"
     async function diagInfo() {
         try {
-            if (SA) { const r = await fetch('/api/diagnostics/info', { credentials: 'same-origin' }); return r.ok ? (await r.json()).file : null; }
+            if (SA) { const r = await fetch('/api/diagnostics/info', { credentials: 'same-origin' }); return r.ok ? (await r.json()).file : undefined; }
             return (await api('/server/pushraker/diagnostics', 'POST', { action: 'file' })).file;
-        } catch (e) { return null; }
+        } catch (e) { return undefined; }
     }
     function diagShowFile(f) {
         const box = el('ab-file');
@@ -10724,6 +10816,7 @@ window.Restore = {
         clearInterval(dsPoll);
         dsPoll = setInterval(async () => {
             const f = await diagInfo();
+            if (f === undefined || !dsPoll) return;     // (asked again; or closed meanwhile)
             if (!f || !f.name) return dsClose();
             if (f.code) { clearInterval(dsPoll); return dsStage('done', f); }
             const up = f.upload || {};
@@ -10803,7 +10896,7 @@ window.Restore = {
         catch (e) { el('ds-copy').textContent = T('send.copy_failed'); }
         setTimeout(() => { el('ds-copy').textContent = T('send.copy'); }, 1500);
     };
-    async function diagRefresh() { diagShowFile(await diagInfo()); }
+    async function diagRefresh() { const f = await diagInfo(); if (f !== undefined) diagShowFile(f); }
     el('ab-file-del').onclick = async () => {
         if (!await confirmDanger(T('about.js2.diag.delete.title'), T('about.js2.diag.delete.text'), T('about.js2.diag.delete.yes'))) return;
         try {
@@ -10863,6 +10956,7 @@ window.Restore = {
                     diagShow(r.percent || 0, r.stage);
                     if (!r.running) {
                         const f = await diagInfo();
+                        if (f === undefined) continue;
                         return diagEnd(f && f.error ? '⚠️ ' + f.error : (f && f.name ? T('about.js2.diag.ready') : ''));
                     }
                 }
@@ -10942,7 +11036,7 @@ window.Restore = {
     // destinations, plugins and harnesses; standalone: every printer
     // removed), and each printer's parts (a grid: a printer a row, a part
     // a column), as a new install has them, at once
-    let rsLeft = 0, rsTimer = null, rsInfo = {};
+    let rsLeft = 0, rsTimer = null, rsInfo = {}, rsBusy = false;
     const RS_PORT = 4665;
     // In the grid's order (Stock and Custom side by side, under
     // "Notifications" and its bracket)
@@ -11019,6 +11113,7 @@ window.Restore = {
         root.querySelector('[data-all]').checked = pks.every(b => b.checked) && cells.every(b => b.checked);
     }
     function rsShow() {
+        if (rsBusy) return;
         rsSync();
         const w = rsWhat();
         // The countdown runs once something is ticked (from the start again
@@ -11046,8 +11141,10 @@ window.Restore = {
     el('rs-open').onclick = async () => {
         if (!state) return;
         // (a reset reloads the page: what's unsaved would go with it, unasked)
-        if (dirtyPrinters().length) { el('rs-status').textContent = T('reset.js2.unsaved'); return; }
-        el('rs-status').textContent = '';
+        const said = el('rs-status');
+        said.classList.add('err');
+        if (dirtyPrinters().length) { said.textContent = T('reset.js2.unsaved'); return; }
+        said.textContent = '';
         rsMacros = {};
         rsInfo = {};
         if (BK_SA) {
@@ -11107,7 +11204,12 @@ window.Restore = {
     el('rs-yes').onclick = async () => {
         if (el('rs-yes').disabled) return;
         const w = rsWhat();
-        el('rs-yes').disabled = true;
+        // (it can't be stopped or changed any more: nothing in the window
+        // looks as if it could)
+        rsBusy = true;
+        el('rs-yes').disabled = el('rs-no').disabled = true;
+        el('rs-yes').textContent = T('reset.js2.busy');
+        el('rs-what').querySelectorAll('input').forEach(b => { b.disabled = true; });
         const lines = [], go = {};
         const ps = bkPrinters(), many = ps.length > 1;
         const who = id => many ? bkName(id) : (BK_SA ? bkName(id) : T('reset.js2.this'));
@@ -11219,6 +11321,7 @@ window.Restore = {
             } catch (e) { lines.push(T('reset.js2.failed.port', { error: e.message })); }
         }
         el('rs-modal').classList.remove('open');
+        rsBusy = el('rs-no').disabled = false;
         bkDone(T('reset.js2.complete'), lines, go);
     };
     function bkPick() {
@@ -12227,6 +12330,9 @@ window.Restore = {
         if (hkSaved !== null) { el('hk-keep').value = String(hkSaved); if (hkMbSaved) el('hk-mb').value = String(hkMbSaved); hiOffNote(); hkBad(); el('hk-mb-wrap').style.display = hkSaved === 0 ? 'none' : ''; el('hk-warn').style.display = 'none'; }
         if (pfSaved !== null) el('pf-harness').value = pfSaved;
         dnLoad(null);
+        // (every printer's, not this page's: as it is stored now, not as it
+        // was when this printer's page was read)
+        if (savedState && dnSaved !== null) savedState.do_not_disturb = JSON.parse(dnSaved);
         render(savedState || state);
         // (a field outlined before is as it was saved)
         document.querySelectorAll(LIVE).forEach(i => { if (i.classList.contains('nt-live-bad')) liveCheck(i); });

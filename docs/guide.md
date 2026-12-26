@@ -227,8 +227,8 @@ notification.
 ### Mute this print
 
 **Mute this print** stops the notifications about the print that is
-running. Faults still arrive: errors, warnings, shutdowns, **Power loss
-recovery**, **Possible print failure**, a hot stepper driver, a chamber
+running. Faults still arrive: errors, warnings, shutdowns, **Disk almost
+full**, **Power loss recovery**, **Possible print failure**, a hot stepper driver, a chamber
 or dryer heating fault, and a lost connection.
 Pushraker's own notifications (its errors and updates) and notifications
 from an [incoming webhook](incoming.md#incoming-webhooks) also still
@@ -951,7 +951,8 @@ Plugins and harnesses are updated separately; see
 **No notifications arrive.** Press **Send Test** on the destination's
 tab. If the test doesn't arrive either, look for lines that start with
 `[pushraker]` in the file `printer_data/logs/moonraker.log`
-(standalone: in `pushraker.log`, in Pushraker's data folder).
+(standalone: in `pushraker.log`, in Pushraker's data folder; with
+Docker, run `docker logs pushraker`).
 
 **You want to see what was sent.** Open
 [**Pushraker › History**](#notification-history). The console in Fluidd

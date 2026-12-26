@@ -16,6 +16,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import tracemalloc
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -272,6 +273,43 @@ async def test_page_packed():
             pid = j["result"]["id"]
             own = await host.printers[pid].component._ep_page(
                 hostmod.Request("GET", {}))
+            comp, asked = host.printers[pid].component, []
+            methods = comp._time_methods
+            with mock.patch.object(comp, "_time_methods", lambda: (
+                    asked.append(1), methods())[1]):
+                tree = await comp._ep_objects(
+                    hostmod.Request("GET", {"key": "complete"}))
+            check("the editor's list of values: the ways of working out the "
+                  "time left are read a few times, not for each value",
+                  len(tree["categories"]) > 3 and 0 < len(asked) < 12,
+                  len(asked))
+            print("Klipper's configuration, read by a condition")
+            real, asked, text = comp._query, [], "{{ printer.configfile." \
+                "settings.printer.max_accel }} {{ printer.extruder.target }}"
+            answer = {"configfile": {"settings": {"printer": {
+                "max_accel": 5000}}}, "extruder": {"target": 210}}
+
+            async def query(objects):
+                if "extruder" not in objects:
+                    return await real(objects)
+                asked.append(set(objects))
+                return {o: v for o, v in answer.items() if o in objects}
+            with mock.patch.object(comp, "_query", query):
+                async def said():
+                    return await comp._render(
+                        text, await comp._template_context([text]))
+                first, second = await said(), await said()
+                check("asked of the printer once, and still read",
+                      first == second == "5000 210" and [
+                          "configfile" in a for a in asked] == [True, False],
+                      (first, second, asked))
+                answer["configfile"]["settings"] = {
+                    "printer": {"max_accel": 9000}}
+                await comp._on_klippy_ready()
+                asked.clear()
+                third = await said()
+                check("...and again after Klipper restarted", third ==
+                      "9000 210" and "configfile" in asked[0], (third, asked))
             got = {}
             for how in ("identity", "gzip"):
                 r = await client.get(f"/p/{pid}/", auto_decompress=False,
@@ -306,6 +344,77 @@ async def test_page_packed():
         finally:
             await client.close()
     await moon.close()
+
+
+async def test_page_on_printer():
+    print("A printer: the settings page costs little memory")
+    from pushraker import component, door, extensions, i18n
+
+    class Printer:
+        _on_printer, server = True, None
+
+        def _unknown_name(self, *_a, **_k):
+            return ""
+
+    class Asked:
+        def __init__(self, args):
+            self.args = args
+
+        def get_args(self):
+            return self.args
+    path = os.path.join(os.path.dirname(component.__file__), "web",
+                        "index.html")
+    with open(path, encoding="utf-8") as f:
+        text = extensions.docs_links(f.read())
+    for args, code in (({}, "en"), ({"klingon": ""}, "tlh")):
+        want = door.in_page(i18n.localize(text, code)).encode("utf-8")
+        component._PAGE = None
+        tracemalloc.start()
+        try:
+            got = await component.PushNotifications._ep_page(
+                Printer(), Asked(args))
+            peak = tracemalloc.get_traced_memory()[1] / len(want)
+        finally:
+            tracemalloc.stop()
+        check(f"the page in {code}: bytes, the same as made from its text",
+              got == want, (type(got), len(got), len(want)))
+        check("...made with a few times its size in memory, not fifteen",
+              peak < 6, round(peak, 1))
+
+
+async def test_start_hands_back():
+    print("A printer: what starting took is handed back")
+    from pushraker import component, resources
+    ran = []
+
+    class Client:
+        def start(self):
+            pass
+
+    class Server:
+        host, client = object(), Client()
+
+    class Printer:
+        _on_printer, server, _guard, _obico = True, Server(), None, None
+
+        def __getattr__(self, _name):
+            return lambda *_a, **_k: None
+
+        def _spawn(self, coro):
+            if getattr(coro, "__qualname__", "") == "run":
+                ran.append(asyncio.ensure_future(coro))
+    took = []
+    with mock.patch.object(resources, "trim",
+                           lambda *a: took.append(a)), \
+            mock.patch.object(component.debuglog, "start_memory_log",
+                              lambda *_a: None), \
+            mock.patch.object(component.obicomod.LINK, "attach",
+                              lambda *_a: None):
+        await component.PushNotifications.component_init(Printer())
+        for t in ran:
+            await t
+    check("Moonraker keeps nothing of what compiling Pushraker took; "
+          "nothing stops the rest meanwhile", took == [(False,)], took)
 
 
 async def test_download_paced():
@@ -436,6 +545,8 @@ if __name__ == "__main__":
     test_unchanged_files()
     test_history_sizes()
     asyncio.run(test_page_packed())
+    asyncio.run(test_page_on_printer())
+    asyncio.run(test_start_hands_back())
     asyncio.run(test_download_paced())
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

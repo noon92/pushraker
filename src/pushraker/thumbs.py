@@ -25,11 +25,23 @@ from typing import List, Optional, Tuple
 
 HEADER_BYTES = 1024 * 1024      # thumbnails sit at the top of the file
 RX_BEGIN = re.compile(
-    rb";\s*thumbnail(?:_(PNG|JPG|JPEG))?\s+begin\s+(\d+)\s*x\s*(\d+)",
+    rb";\s*thumbnail(?:_(PNG|JPG|JPEG))?\s+begin\s+(\d{1,6})\s*x\s*(\d{1,6})",
     re.I)
 RX_END = re.compile(rb";\s*thumbnail(?:_\w+)?\s+end", re.I)
 PNG = b"\x89PNG\r\n\x1a\n"
 JPEG = b"\xff\xd8\xff"
+
+
+def is_picture(path: str) -> bool:
+    """Whether the file begins as a picture does: a printer says which
+    file its thumbnail is, and it is sent as one."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(12)
+    except OSError:
+        return False
+    return head.startswith((PNG, JPEG, b"GIF8")) or \
+        head[:4] == b"RIFF" and head[8:] == b"WEBP"
 
 
 def extract(path: str, limit: int = HEADER_BYTES
