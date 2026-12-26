@@ -7817,8 +7817,8 @@ msgstr "leQ"
 # Machine translated.
 #, fuzzy
 msgctxt "btn.js2.auto.tip"
-msgid "Automatic: Mute this print while a print runs, Stop reminding on a notification that is repeated, the maker's error page on an error. Otherwise Spoolman, if you use it."
-msgstr "nIteb wIv: chenmoHtaHvIS jan, chenmoHghach yItamHa'moH; ngeHqa'lu'chugh QIn, qawmoHghach yImevmoH; Qaghchugh, chenmoHwI' Qagh tenwal. latlh ghu'mey: Spoolman, Dalo'chugh."
+msgid "Automatic: Mute this print while printing, else Spoolman."
+msgstr "nIteb wIv: chenmoHtaHvIS jan, chenmoHghach yItamHa'moH; latlh ghu'mey, Spoolman."
 
 #. For screen readers: the ? button beside Button 3.
 # Machine translated.

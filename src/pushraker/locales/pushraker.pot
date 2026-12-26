@@ -5605,7 +5605,7 @@ msgstr ""
 
 #. The ? beside Button 3: what Automatic, a choice in its list, does.
 msgctxt "btn.js2.auto.tip"
-msgid "Automatic: Mute this print while a print runs, Stop reminding on a notification that is repeated, the maker's error page on an error. Otherwise Spoolman, if you use it."
+msgid "Automatic: Mute this print while printing, else Spoolman."
 msgstr ""
 
 #. For screen readers: the ? button beside Button 3.
