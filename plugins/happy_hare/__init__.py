@@ -237,12 +237,36 @@ class Dryer:
         return ""
 
 
-def dryer_adapters(objects: Sequence[str]) -> List[Any]:
-    """A dryer per unit with a heater of its own (heater_generic
-    unitN_heater; the Qidi Box's), with its humidity sensor (…unitN_Env)."""
+# pushraker.dryers: dryer_adapters also takes what mmu_machine says
+DRYERS_BY_STATUS = True
+
+
+def _sensor(objects: Sequence[str], name: str) -> str:
+    """The object with a sensor's humidity: a [temperature_sensor box] has
+    it in the object of its chip (aht10 box), as Happy Hare reads it."""
+    return next((x for x in objects if x.startswith(HUMIDITY)
+                 and x.split(" ", 1)[1] == name.split(" ", 1)[-1]), name)
+
+
+def dryer_adapters(objects: Sequence[str],
+                   status: Optional[Dict[str, Any]] = None) -> List[Any]:
+    """A dryer per unit with a heater of its own, with its humidity sensor:
+    as mmu_machine names them (filament_heater, environment_sensor); where
+    it doesn't, by the names the Qidi Box has (heater_generic unitN_heater,
+    …unitN_Env)."""
     if "mmu" not in objects:
         return []
     out = []
+    for key, u in ((status or {}).get("mmu_machine") or {}).items():
+        m = re.fullmatch(r"unit_(\d+)", str(key))
+        heater = str(u.get("filament_heater") or "") \
+            if m and isinstance(u, dict) else ""
+        if not m or heater not in objects:
+            continue
+        env = _sensor(objects, str(u.get("environment_sensor") or ""))
+        out.append(Dryer(int(m.group(1)), str(u.get("name") or key), heater,
+                         env if env in objects else ""))
+    named = {d.heater: d for d in out}
     for o in objects:
         m = re.fullmatch(r"heater_generic ((unit(\d+))_heater)", o)
         if not m:
@@ -250,6 +274,12 @@ def dryer_adapters(objects: Sequence[str]) -> List[Any]:
         unit, idx = m.group(2), int(m.group(3))
         env = next((x for x in objects if x.startswith(HUMIDITY)
                     and x.split(" ", 1)[1].lower() == f"{unit}_env"), "")
+        if o in named:
+            # (Happy Hare before environment_sensor: by its name)
+            if env and not named[o].env:
+                out[out.index(named[o])] = Dryer(
+                    named[o].index, named[o].unit, o, env)
+            continue
         out.append(Dryer(idx, unit, o, env))
     return sorted(out, key=lambda d: d.index)
 

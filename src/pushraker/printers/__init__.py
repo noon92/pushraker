@@ -450,6 +450,8 @@ class Printer:
     # sensors are neither the chamber's heater nor the printer's runout
     # sensor
     mmu_heaters: Tuple[str, ...] = ()
+    # What mmu_machine said then
+    mmu_setup: Dict[str, Any] = {}
     MMU_SENSORS = ("mmu_", "filament_tension", "filament_compression")
 
     async def find_mmu(self, query: Any) -> None:
@@ -463,6 +465,17 @@ class Printer:
             str(v["filament_heater"]) for k, v in st.items()
             if k.startswith("unit_") and isinstance(v, dict)
             and v.get("filament_heater")}))
+        self.mmu_setup = {"mmu_machine": st}
+
+    def find_dryers(self) -> List[Any]:
+        """The printer's dryers (pushraker.dryers), once find_mmu has asked:
+        their rows are then there too."""
+        found = dryers.find(self.objects, self.mmu_setup)
+        if found:
+            self.rows_unavailable = tuple(
+                r for r in self.rows_unavailable
+                if r not in dryers.DRYER_ROWS)
+        return found
 
     def chamber_heaters(self) -> List[str]:
         """The heaters that set a chamber target (M141/M191): every

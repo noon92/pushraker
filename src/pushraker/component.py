@@ -16068,6 +16068,11 @@ class PushNotifications:
         # Power loss recovery row available)
         await self.printer.find_recovery(self._query)
         await self.printer.find_model(self._query)
+        # An MMU's dryers, by the names it gives (makes their rows
+        # available)
+        await self.printer.find_mmu(self._query)
+        with extensions.excluding(self._plugins_off()):
+            found_dryers = self.printer.find_dryers()
         self._status_seen = False
         try:
             info = await kapis.get_klippy_info()
@@ -16113,7 +16118,6 @@ class PushNotifications:
             self._status.setdefault(obj, {})
         # multiACE: its plugin (plugins/ace) reads it
         self._ace_on = self.printer.ace_mod is not None
-        await self.printer.find_mmu(self._query)
         # The MMU's web panel: where it answers, looked for in the
         # background (never holding up Klipper's ready)
         self._mmu_ui_found = []
@@ -16165,9 +16169,7 @@ class PushNotifications:
                    if self._ch_device else {}))
             for obj in chamber:
                 self._status.setdefault(obj, {})
-        with extensions.excluding(self._plugins_off()):
-            self._dryers = [dryers.DryerWatch(a)
-                            for a in dryers.find(objs)]
+        self._dryers = [dryers.DryerWatch(a) for a in found_dryers]
         for w in self._dryers:
             for obj in dryers.subscriptions(w.adapter):
                 self._status.setdefault(obj, {})
