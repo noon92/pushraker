@@ -364,6 +364,26 @@ def include_macros(printer_cfg: str, owner: str) -> bool:
                           f"[include {name}]\n", owner, copy=True) or wrote
 
 
+def plain_includes(p: dict, owner: str) -> bool:
+    """Uninstall, on a Creality (KLIPPER_PLAIN_SIGNS): what stays included
+    is so by its plain name. A pattern ends its prints, and no Pushraker is
+    there any more to put it right (macros.includes_plain). The wrappers'
+    goes when their file isn't there: Klipper wouldn't start."""
+    from . import macros as _macros
+    lines = read_lines(p["printer_cfg"])
+    if not any(is_header(ln, sign) for ln in lines
+               for sign in KLIPPER_PLAIN_SIGNS):
+        return False
+    wraps = os.path.join(os.path.dirname(p["klipper_include"]),
+                         _macros.WRAP_FILE)
+    new = {_macros.INCLUDE: _macros.INCLUDE_PLAIN + "\n",
+           _macros.WRAP_INCLUDE: _macros.WRAP_INCLUDE_PLAIN + "\n"
+           if os.path.isfile(wraps) else ""}
+    text = "".join(new.get(ln.strip(), ln) for ln in lines)
+    return text != "".join(lines) and write(
+        p["printer_cfg"], text, owner=owner, copy=True)
+
+
 def others_here(a: argparse.Namespace, conf: str) -> List[str]:
     """The moonraker.conf of other printers on this computer (their data
     folders lie side by side) that have [pushraker]: they can load it
@@ -667,6 +687,7 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
     if stubbed and not a.klipper_include_dir:
         # The stand-ins stay included, as they were (klipper_include_as)
         include_macros(p["printer_cfg"], a.owner)
+        plain_includes(p, a.owner)
     else:
         for inc in (KLIPPER_INCLUDE_AS,) + KLIPPER_INCLUDE_OLD:
             if not a.klipper_include_dir and drop_section(

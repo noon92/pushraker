@@ -21,6 +21,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "install"))
+import install  # noqa: E402
 import test_wrappers as W  # noqa: E402
 from pushraker import __main__ as cli  # noqa: E402
 from pushraker import macros, settings, sidebar, webpage  # noqa: E402
@@ -202,6 +204,41 @@ def test_two_printers():
               os.listdir(comps))
 
 
+def test_creality():
+    print("Uninstalled on a Creality: no pattern stays included")
+    hi = "[include box.cfg]\n[printer]\n"
+    was = hi + f"{macros.INCLUDE}\n{macros.WRAP_INCLUDE}\n"
+    for wrap in (True, False):
+        want = hi + macros.INCLUDE_PLAIN + "\n" + (
+            macros.WRAP_INCLUDE_PLAIN + "\n" if wrap else "")
+        for how in ("python -m pushraker", "install.py"):
+            with tempfile.TemporaryDirectory() as home:
+                config = f"{home}/printer_data/config"
+                os.makedirs(config)
+                # (0.5.0b2 wrote this one)
+                mine = was.replace("cf?", "cf[g]") \
+                    if how == "install.py" else was
+                for name, text in (("printer.cfg", mine),
+                                   ("pushraker.cfg", "[gcode_macro X]\n"),
+                                   ("moonraker.conf", ""),
+                                   (macros.WRAP_FILE, "#\n")):
+                    if wrap or name != macros.WRAP_FILE:
+                        with open(f"{config}/{name}", "w") as f:
+                            f.write(text)
+                if how == "install.py":
+                    # (after a 0.5.0b2's own uninstall, which leaves them)
+                    install.plain_includes({"data_path": os.path.dirname(
+                        config)})
+                else:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        cli.main(["uninstall", "--moonraker-dir", home,
+                                  "--data-dir", os.path.dirname(config)])
+                with open(f"{config}/printer.cfg") as f:
+                    got = f.read()
+                check(f"{how}, {'with' if wrap else 'without'} the wrappers' "
+                      "file", got == want, got)
+
+
 def test_others():
     print("What another program brings")
     root = os.path.dirname(HERE)
@@ -226,6 +263,7 @@ if __name__ == "__main__":
     asyncio.run(run())
     test_installed()
     test_two_printers()
+    test_creality()
     test_others()
     print(f"{len(FAILED)} failed")
     sys.exit(1 if FAILED else 0)
