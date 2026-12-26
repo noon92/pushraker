@@ -64,8 +64,8 @@ KLIPPER_INCLUDE_OLD = (KLIPPER_INCLUDE, "pushraker.cf[g]")
 KLIPPER_PLAIN_SIGNS = ("include box.cfg", "box", "filament_rack")
 SHIM = '''# pushraker: Moonraker loads components from this folder; this file hands
 # over to the installed package. Written by `python -m pushraker install`.
-# To remove Pushraker:
-# {guide}
+# To remove Pushraker: docs/guide.md#removing-by-hand in
+# https://github.com/noon92/pushraker
 # While an update is being tried, the version before is in BEFORE, and is
 # put back when the new one doesn't work (pushraker/putback.py).
 import logging
@@ -104,9 +104,7 @@ def load_component(config):
 
 def shim_text(paths: List[str]) -> str:
     """Moonraker's file for this package."""
-    from .extensions import DOCS_MAIN
-    return SHIM.format(guide=DOCS_MAIN + "docs/guide.md#removing-by-hand",
-                       paths=list(paths), before=os.path.join(
+    return SHIM.format(paths=list(paths), before=os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
         putback.FOLDER))
 
