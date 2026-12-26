@@ -412,24 +412,24 @@
     "cc2.py": "a985b3e47bfc5a0137e0a566ac008945700cc3d8587ea8e41c6d02550833f480",
     "codes.py": "39d94dd8e91970fbdb675f3776b8227a3255afaefee4b0132679553ed8639398",
     "diagnostics.py": "98672a00c92f498e4169311ea2d869a746ea29b7d902bce49aa237953ff6e95a",
-    "harness.json": "ba9a123d269ed72bb20513fd150002429deac444d6d30eb0bdf08875eb21dcbf",
+    "harness.json": "de10b0ac4af65c29a02d64afad05cc6507bf948460d6f427cd75b161d42fb960",
     "moonraker.py": "0cfb49e49eccc0a0037831ace9cda6dca918a73997f9b708598aa59abcf7cc79",
     "printer.py": "293bc7cbdcad3bd0334435f56af8389d5940eff4716c65c4043c12892149545a",
-    "sdcp.py": "27e5d15100c8cf56a2f516e481d8171527360a94b8a54e3577e82c8e5eafbfe2",
+    "sdcp.py": "74529216dea732aab2e19ef3eb13bd5c38eb08ce85d9d0ed9d25d6725df97e1a",
     "words.py": "536585aac19a1a461b7ce5dd083ae5f0a603e709c71b50af3ccb2397f66d0344"
    },
    "id": "elegoo",
    "kind": "harness",
    "name": "Elegoo",
    "rows": [],
-   "size": 153445,
+   "size": 153990,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.1.4"
+   "version": "1.1.5"
   },
   {
    "connector": "elegoo",
