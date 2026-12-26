@@ -20,6 +20,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
 import test_quiet_page as Q  # noqa: E402
 
 P = Q.P
@@ -42,7 +43,7 @@ IMPORTED = "✓ Imported on this page: check the notification, then Save & Apply
 def tab(pg, name):
     pg.evaluate("n => document.querySelector(`.tb-tab[data-tab='${n}']`)"
                 ".click()", name)
-    pg.wait_for_timeout(250)
+    settle(pg, 250)
 
 
 def pick(pg, data, name="file.json", button="#nt-import-custom"):
@@ -52,14 +53,14 @@ def pick(pg, data, name="file.json", button="#nt-import-custom"):
     f.value.set_files({"name": name, "mimeType": "application/json",
                        "buffer": data if isinstance(data, bytes)
                        else json.dumps(data).encode()})
-    pg.wait_for_timeout(700)
+    settle(pg, 700)
 
 
 def yes(pg):
     pg.wait_for_function("!document.getElementById('nx-yes').disabled",
                          timeout=8000)
     pg.click("#nx-yes")
-    pg.wait_for_timeout(1200)
+    settle(pg, 1200)
 
 
 def unsaved(pg):
@@ -111,7 +112,7 @@ def test_import(url, p):
             ["nt-import-said", IMPORTED]], pg.evaluate(SAID))
         shot(pg, "import-1200")
         pg.set_viewport_size({"width": 390, "height": 844})
-        pg.wait_for_timeout(200)
+        settle(pg, 200)
         box = pg.evaluate("""['nt-import-custom', 'nt-import-said'].map(i =>
             document.getElementById(i).getBoundingClientRect())
             .map(r => [r.left, r.right, r.bottom])""")
@@ -140,7 +141,7 @@ def test_import(url, p):
         pg.set_input_files("#bk-file", {
             "name": "b.json", "mimeType": "application/json",
             "buffer": b'{"pushraker_backup": 2, "printers": []}'})
-        pg.wait_for_timeout(400)
+        settle(pg, 400)
         check("...on another tab: beside Save & Apply", pg.evaluate(SAID)
               == [["pr-status", "⚠️ Save or discard your changes first"]],
               pg.evaluate(SAID))
@@ -189,13 +190,13 @@ def test_state_line(url, p):
             pg = opened(b, url, width)
             tab(pg, "custom")
             pg.click("#nt-add-custom")
-            pg.wait_for_timeout(500)
+            settle(pg, 500)
             pg.fill("#pr-cname", "Warm")
             pg.evaluate("""() => { const c = document.querySelector(
                 '#pr-cm-when .cm-content'); if (c) c.focus();
                 else document.getElementById('pr-when').focus(); }""")
             pg.keyboard.type("bed.temperature > 500 for 3 minutes")
-            pg.wait_for_timeout(1800)
+            settle(pg, 1800)
             at = pg.evaluate("""[...document.querySelectorAll('#pr-now > *')]
                 .map(n => { const r = n.getBoundingClientRect();
                 return [n.textContent, r.left, r.right, r.top]; })""")
@@ -226,7 +227,7 @@ def test_other_printer(p):
 
         def go(pid):
             pg.click(f"[data-printer-dot='{pid}']")
-            pg.wait_for_timeout(1200)
+            settle(pg, 1200)
         for pid, name in (("beta", "OnBeta"), ("alpha", "OnAlpha")):
             go(pid)
             tab(pg, "custom")
@@ -234,7 +235,7 @@ def test_other_printer(p):
             yes(pg)
         pick(pg, dict(CUSTOM, name="Across"))
         pg.select_option("#nx-into", "beta")
-        pg.wait_for_timeout(900)
+        settle(pg, 900)
         yes(pg)
         names = pg.evaluate(NAMES)
         said = pg.evaluate(SAID)
@@ -252,7 +253,7 @@ def test_other_printer(p):
         # A stock one onto the other printer
         pick(pg, STOCK)
         pg.select_option("#nx-into", "beta")
-        pg.wait_for_timeout(900)
+        settle(pg, 900)
         yes(pg)
         Q.save(pg)
         a, z = (pg.evaluate(Q.CONFIG, x) for x in ("alpha", "beta"))

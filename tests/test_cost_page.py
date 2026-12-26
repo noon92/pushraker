@@ -17,6 +17,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
 import test_import_page as I  # noqa: E402
 
 P, Q, check, browser = I.P, I.Q, I.check, I.browser
@@ -39,7 +40,7 @@ def shot(pg, name):
     if Q.SHOTS:
         pg.locator("#co-sec").evaluate(
             "n => n.scrollIntoView({block: 'start'})")
-        pg.wait_for_timeout(200)
+        settle(pg, 200)
         I.shot(pg, name)
 
 
@@ -82,7 +83,7 @@ def test_page(url, p):
         want = ["€", "PLA=19.9, PETG=24.5, other=30", "120", "0.35"]
         check("saved", stored(pg) == want and not unsaved(pg), stored(pg))
         pg.reload()
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         I.tab(pg, "general")
         check("...and there when the page is opened again", pg.evaluate(
             "s => [...document.querySelectorAll(s)].map(i => i.value)",
@@ -101,7 +102,7 @@ def test_page(url, p):
         pg.locator(PRICES).first.fill("dear")
         I.tab(pg, "stock")
         Q.save(pg)
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         check("...from another tab: its tab opens, the box in view",
               pg.locator(PRICES).first.is_visible() and pg.evaluate(
                   "s => { const r = document.querySelector(s)"

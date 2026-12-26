@@ -22,6 +22,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 
 pn = tp.pn
@@ -516,7 +517,7 @@ async def test_the_computer():
                 c, log = p.component, []
                 # (its first look at the printer sets both itself)
                 await tp.came(lambda: c._ready_once)
-                await asyncio.sleep(0.5)
+                await parts.pause(0.5)
                 c.rows = {"disk_full": ("none", [pn.Destination(
                     "ntfy", tp.FakeService(log, "ntfy"), False)])}
                 e = c.history.start("paused", "paused", "", "t", "", [])

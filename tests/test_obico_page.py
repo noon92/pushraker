@@ -21,6 +21,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
 import obico_server as fake  # noqa: E402
 import test_quiet_page as Q  # noqa: E402
 
@@ -36,11 +37,11 @@ def pictures(pg, name, sel=""):
     was = pg.viewport_size
     for width in (390, 1200):
         pg.set_viewport_size({"width": width, "height": 800})
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         if sel:
             pg.locator(sel).first.evaluate(
                 "e => e.scrollIntoView({block: 'center'})")
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
         pg.screenshot(path=os.path.join(SHOTS, f"obico-{name}-{width}.png"))
     pg.set_viewport_size(was)
 
@@ -49,7 +50,7 @@ def tab(pg, name):
     pg.evaluate("""n => { const t = document.querySelector(
         `[data-tab='${n}']`); t.closest('.tb-acc').classList.add('open');
         t.click(); }""", name)
-    pg.wait_for_timeout(700)
+    settle(pg, 700)
 
 
 def row(pg, name="Obico"):
@@ -59,14 +60,14 @@ def row(pg, name="Obico"):
 def settings(pg, name="Obico"):
     row(pg, name).locator("button", has_text="Settings").click()
     pg.wait_for_selector(".px-gear-auto")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
 
 
 def done(pg):
     pg.evaluate("""() => { const c = document.getElementById('cf-yes');
         (c && document.getElementById('cf').classList.contains('open')
          ? c : document.getElementById('pr-danger-yes')).click(); }""")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
 
 
 def connect(pg, wait="Connected"):
@@ -75,7 +76,7 @@ def connect(pg, wait="Connected"):
         'px-con-said'); return e && !e.textContent.startsWith('Connecting')
         && e.textContent && (!t || e.textContent === t); }""", arg=wait,
         timeout=20000)
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     return pg.inner_text("#px-con-said")
 
 
@@ -97,15 +98,15 @@ def edit_title(pg, title):
     pg.evaluate("""() => { const t = [...document.querySelectorAll(
         '[data-tab]')].find(e => e.dataset.tab === 'custom');
         t.closest('.tb-acc').classList.add('open'); t.click(); }""")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     pg.locator("#nt-plrows tr[data-row=print_failure] button",
                has_text="Edit").click()
     pg.wait_for_selector("#pr-data.open")
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
     pg.fill("#pr-t-title", title)
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
     pg.click("#pr-data-ok")
-    pg.wait_for_timeout(600)
+    settle(pg, 600)
     save(pg)
 
 
@@ -133,7 +134,7 @@ def uninstall(pg, plugins, delete=False):
     pg.click("#pr-danger-yes")
     pg.wait_for_selector("#pr-run-close:enabled", timeout=30000)
     pg.click("#pr-run-close")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     return first, said
 
 
@@ -207,7 +208,7 @@ def test_printer(url, p):
     check("one Save & Apply, said once", text.count("Obico") == 1
           and "saved" in text, text)
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     check("both notifications, on Custom notifications under Obico",
           by_plugins(pg) == BOTH and pg.evaluate("""() => document
           .querySelectorAll('#nt-rows [data-row=print_failure]').length""")
@@ -224,7 +225,7 @@ def test_printer(url, p):
     check("...with the detective", pg.locator(
         "#nt-plrows .nt-icon").all_inner_texts() == ["🕵️"] * 2)
     P.open_editor(pg, "print_failure")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     check("its editor: no Obico button to an address that only works on "
           "this computer (tests/test_obico.py: the others)",
           "Obico" not in pg.inner_text("#nb-chips"),
@@ -249,7 +250,7 @@ def test_printer(url, p):
     check("Disabled in place of the dot", "Disabled" in row(pg).inner_text()
           and row(pg).locator(".px-dot").count() == 0)
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     check("its section is gone", by_plugins(pg) == [], by_plugins(pg))
     tab(pg, "plugins")
     settings(pg)
@@ -257,7 +258,7 @@ def test_printer(url, p):
     done(pg)
     save(pg)
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     check("on again: all of it back", by_plugins(pg) == BOTH
           and pg.evaluate("""() => fetch('/server/pushraker/extensions')
           .then(r => r.json()).then(d => (d.result || d).extensions
@@ -278,10 +279,10 @@ def test_others(url, p):
         [c.rows.slot_empty, c.templates.slot_empty || null]); })"""
     tab(pg, "stock")
     P.open_editor(pg, "slot_empty")
-    pg.wait_for_timeout(1000)
+    settle(pg, 1000)
     pg.select_option("#pr-prio", "max")
     pg.click("#pr-data-ok")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     save(pg)
     before = pg.evaluate(get)
     check("(a notification of multiACE's changed)", '"max"' in before, before)
@@ -292,12 +293,12 @@ def test_others(url, p):
     save(pg)
     # A save of something else meanwhile
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     P.open_editor(pg, "started")
-    pg.wait_for_timeout(1000)
+    settle(pg, 1000)
     pg.select_option("#pr-prio", "low")
     pg.click("#pr-data-ok")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     save(pg)
     tab(pg, "plugins")
     pictures(pg, "list-disabled", ".px-off")
@@ -342,7 +343,7 @@ def banner(pg):
     said = []
     for on[0] in (True, False):
         pg.reload()
-        pg.wait_for_timeout(3000)
+        settle(pg, 3000)
         said.append("Automated Filament" in pg.evaluate("""() => {
             const b = document.getElementById('px-banner');
             return b && !b.hidden ? b.textContent : ''; }"""))
@@ -371,7 +372,7 @@ def pulses(pg):
         route.fulfill(response=got, json=data)
     pg.route("**/api/plugins", lists)
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     pg.evaluate("""() => { window.glowed = []; new MutationObserver(l =>
         l.forEach(m => { const t = m.target; if (t.classList.contains(
         'pr-flash') && t.dataset.id) { window.glowed.push(t.dataset.id);
@@ -383,13 +384,13 @@ def pulses(pg):
     row(pg).locator("button", has_text="Install").click()
     pg.evaluate("scrollTo(0, 0)")
     save(pg)
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     check("just installed: its Settings pulses, in view", pg.evaluate(
         "() => [glowed.includes('obico'), window.seen]") == [True, True],
         pg.evaluate("() => [glowed, window.seen]"))
     pg.unroute("**/api/plugins")
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
 
 
 def backup(pg, s):
@@ -405,7 +406,7 @@ def backup(pg, s):
     go()
     with pg.expect_download() as f:
         pg.evaluate("document.querySelector('[data-bk=download]').click()")
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         pg.click("#bk-go")
     path = os.path.join(tempfile.mkdtemp(), "b.json")
     f.value.save_as(path)
@@ -496,41 +497,41 @@ def test_standalone(p):
         # version 1.0 had matched, taken over at the first look): there at
         # once after Connect
         pg.goto(url + "p/beta/")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         change = """v => fetch('/api/plugins', {method: 'POST', headers:
             {'Content-Type': 'application/json'}, body: JSON.stringify(
             {action: 'option', id: 'obico', key: 'printers',
              value: {beta: v}})}).then(r => r.json())"""
         pg.evaluate(change, "")
         pg.reload()
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         check("(not associated: no section)", by_plugins(pg) == [])
         pg.evaluate(change, 2)
         tab(pg, "hm-plugins")
         settings(pg)
         connect(pg)
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         check("connected: the section is there without a reload",
               by_plugins(pg) == BOTH, by_plugins(pg))
         pg.goto(url + "p/beta/")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         check("the associated printer has the section", by_plugins(pg)
               == BOTH, by_plugins(pg))
         pg.goto(url + "p/alpha/")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         check("...the other doesn't", by_plugins(pg) == [], by_plugins(pg))
         banner(pg)
         pulses(pg)
         backup(pg, s)
         pg.goto(url + "p/beta/")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         tab(pg, "hm-plugins")
         settings(pg)
         pg.fill("#px-con-secret", s.token)
         connect(pg)
         done(pg)
         pg.goto(url + "p/beta/")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         uninstalling(pg, "/p/beta", "hm-plugins")
         check("no errors on the page", pg.errors == [], pg.errors)
     finally:

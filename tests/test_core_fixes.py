@@ -25,6 +25,7 @@ import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 sys.path.insert(0, os.path.dirname(HERE))
 import test_pushraker as tp  # noqa: E402
 
@@ -240,7 +241,7 @@ async def test_error_before_the_loop():
         t.start()
         t.join()
         logging.disable(was)
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         await c.close()
 
     def moonraker():
@@ -439,7 +440,7 @@ async def test_parts_dont_wait():
     c._spawn(c._send_parts("filament_low", [("Spool low", "x", [])]))
     await asyncio.sleep(0.02)
     c._spawn(c._send("resumed", "Resumed", "x"))
-    await asyncio.sleep(0.4)
+    await parts.pause(0.4)
     got = [e["title"] for e in log if e["channel"] == "ntfy"]
     check("after a filament notification ntfy got, its next one goes out "
           "while the other destination still tries", len(got) == 2, got)
@@ -487,12 +488,12 @@ async def test_selfupdate_waits():
                  pip_install=pip), patched(pn, REPICK_POLL=.05):
         said = await refused(c._ep_selfupdate(
             Request("POST", {"action": "update"})))
-        await asyncio.sleep(1.3)
+        await parts.pause(1.3)
         check("Moonraker isn't restarted under it", calls == [], calls)
         check("...and the page says when it will be",
               "when the print is over" in said, said)
         c._status["print_stats"] = tp.ps("complete")
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         check("...restarted once it's over", calls == ["server.restart"],
               calls)
 
@@ -517,7 +518,7 @@ async def test_close_stops_diagnostics():
     pool = pn.lowprio.POOL
     with patched(pn.diagsend, send=send, available=lambda: True):
         await c._ep_diagnostics(Request("POST", {"action": "send"}))
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         up = c._diag_file["up"]
         check("(the upload runs)", up.running and not told, up.info())
         c._on_printer = False       # (no API connection to close here)
@@ -677,12 +678,12 @@ async def test_bridge_memory():
               "LookupError" in said and "memory" in said and not ran, said)
         free[0] = 400
         with patched(live, MEMORY_EVERY=.05):
-            _, parts = await c._live_video_open()
-            got = [await parts.__anext__() for _ in range(3)]
+            _, pieces = await c._live_video_open()
+            got = [await pieces.__anext__() for _ in range(3)]
             check("enough: it runs", got[0] == b"head", got)
             free[0] = 130
-            await asyncio.sleep(.2)
-            await parts.__anext__()
+            await parts.pause(.2)
+            await pieces.__anext__()
             check("...on, with what its own start took gone",
                   not c._rtsp_live._vtask.done())
             free[0] = 30
@@ -690,7 +691,7 @@ async def test_bridge_memory():
             with contextlib.suppress(asyncio.TimeoutError):
                 async def rest():
                     nonlocal n
-                    async for _ in parts:
+                    async for _ in pieces:
                         n += 1
                 await asyncio.wait_for(rest(), 3)
             check("...ended when the printer runs out, with the reason",
@@ -714,11 +715,11 @@ async def test_restart_after_sends():
         c._status["print_stats"]["state"] = "printing"
         with patched(pn, REPICK_POLL=.05, SENDS_POLL=.05, SENDS_WAIT=limit):
             t = asyncio.ensure_future(c._restart_moonraker(Client()))
-            await asyncio.sleep(.1)
+            await parts.pause(.1)
             sending = c._reserve("ntfy:x", "complete")
             c._status["print_stats"]["state"] = "complete"
             over = time.monotonic()
-            await asyncio.sleep(.25)
+            await parts.pause(.25)
             early = bool(asked)
             if held < limit:
                 await asyncio.sleep(held)
@@ -1409,7 +1410,7 @@ async def test_clock_set_back():
     c._last_sent["error"] -= 301       # 5 minutes and a second later
     with patched(time, time=lambda: real() - month):
         await c._send("error", "two", "x")
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
     check("a notification limited to one every 5 minutes: sent again "
           "after them, though the clock was set back",
           len([e for e in log if e["ok"]]) == 2, [e["title"] for e in log])

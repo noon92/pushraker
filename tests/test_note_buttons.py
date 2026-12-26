@@ -19,6 +19,7 @@ import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as T  # noqa: E402  (sets up the stand-in Moonraker)
 
 pn, st = T.pn, T.pn.cfgmod
@@ -52,7 +53,7 @@ async def component():
     c = pn.PushNotifications(T.Config(server, dict(name="U1")))
     T.STATE["print_stats"] = T.ps("standby")
     await server.handlers["server:klippy_ready"]()
-    await asyncio.sleep(0.2)
+    await parts.pause(0.2)
     c.printer.error_index_url = INDEX
     c.printer.error_page = lambda code: PAGE if code == "0300" else ""
     s = st.validate({

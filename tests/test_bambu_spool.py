@@ -24,6 +24,8 @@ import sys
 SHOTS = sys.argv.pop(1) if len(sys.argv) > 1 else ""
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
+from pages import settle  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 
 pn = tp.pn
@@ -283,13 +285,13 @@ async def test_short():
     await start(server)
     before = sent(log)
     tp.META["filament_weights"] = [300.]
-    await asyncio.sleep(POLL * 3)
+    await parts.pause(POLL * 3)
     check("the file there only after the start: said once it is",
           before == [] and [t for t, _b in sent(log)] == [SHORT],
           (before, sent(log)))
     log.clear()
     c._status["bambu"]["ams"]["ams"][0]["tray"][0]["remain"] = 15
-    await asyncio.sleep(POLL * 3)
+    await parts.pause(POLL * 3)
     check("...once", sent(log) == [], sent(log))
     await end(c)
 
@@ -349,19 +351,19 @@ async def test_low():
     t = c._status["bambu"]["ams"]["ams"][0]["tray"][0]
     before = sent(log)
     t["remain"] = 10
-    await asyncio.sleep(POLL * 3)
+    await parts.pause(POLL * 3)
     check("...after it, the slot in use, when it gets low",
           before == [] and [x for x, _b in sent(log)] == [LOW], sent(log))
     log.clear()
     for n in (11, 10, 14, 9, 19, 8):
         t["remain"] = n
-        await asyncio.sleep(POLL * 1.5)
+        await parts.pause(POLL * 1.5)
     check("an estimate going up and down around the limit: not again",
           sent(log) == [], sent(log))
     t.update(remain=100, tag_uid="BB", tray_uuid="BBBB")
-    await asyncio.sleep(POLL * 1.5)
+    await parts.pause(POLL * 1.5)
     t["remain"] = 6
-    await asyncio.sleep(POLL * 2)
+    await parts.pause(POLL * 2)
     check("another spool in that slot is a spool of its own",
           [x for x, _b in sent(log)] == [LOW], sent(log))
     with open(c._low_path) as f:
@@ -569,7 +571,7 @@ async def test_dryer_done():
         for a in readings[1:]:
             tp.STATE.update(objects(a))
             await c._on_status_update(objects(a), 0.)
-            await asyncio.sleep(.1)
+            await parts.pause(.1)
         gone = set(c.printer.rows_unavailable)
         await end(c)
         return sent(log), gone
@@ -652,7 +654,7 @@ async def test_whole_way():
                 await asyncio.sleep(.05)
         await until(lambda: getattr(comp.printer, "key", "") == "bambu_a1"
                     and c._subscribed)
-        await asyncio.sleep(1)
+        await parts.pause(1)
         ntfy = tp.FakeService(log, "ntfy")
         comp.rows = {r: ("spool", [pn.Destination("ntfy", ntfy, False)])
                      for r in ("filament_short", "filament_low")}
@@ -664,7 +666,7 @@ async def test_whole_way():
                                  "gcode_state": st, "print_type": "local",
                                  "subtask_name": "Cube",
                                  "gcode_file": "Cube.gcode.3mf"}})
-            await asyncio.sleep(.2)
+            await parts.pause(.2)
         await until(lambda: sent(log))
         got = sent(log)
         check("a Cube that needs 0.22 g of the 1 g left in slot 2",
@@ -726,19 +728,19 @@ def test_browser():
                              and not u.startswith(("data:", "blob:")),
                              lambda r: r.abort())
                     pg.goto(url)
-                    pg.wait_for_timeout(2500)
+                    settle(pg, 2500)
                     if pg.locator("[data-a=agree]").count():
                         pg.click("[data-a=agree]")
-                        pg.wait_for_timeout(900)
+                        settle(pg, 900)
                     pg.evaluate("document.querySelector("
                                 "'[data-tab=stock]').click()")
-                    pg.wait_for_timeout(500)
+                    settle(pg, 500)
                     seen[kind, width] = dict(pg.evaluate(look),
                                              errors=errors)
                     if SHOTS and kind:
                         pg.evaluate("document.getElementById('nt-filament')"
                                     ".scrollIntoView({block: 'center'})")
-                        pg.wait_for_timeout(300)
+                        settle(pg, 300)
                         pg.screenshot(path=os.path.join(
                             SHOTS, f"{kind}-spools-{width}.png"))
                     pg.close()

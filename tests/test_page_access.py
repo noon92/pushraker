@@ -20,6 +20,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
+from pages import settle  # noqa: E402
 import test_settings_page as S  # noqa: E402
 
 check = S.check
@@ -103,23 +105,23 @@ def opened(b, url, w=390, h=844):
     pg.on("pageerror", lambda e: pg.errors.append(str(e)[:300]))
     pg.goto(url)
     pg.wait_for_selector("button[data-tab=stock]", state="attached")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     if pg.locator("[data-a=agree]").count():
         pg.click("[data-a=agree]")
-        pg.wait_for_timeout(700)
+        settle(pg, 700)
     return pg
 
 
 def tab(pg, name):
     pg.evaluate("t => document.querySelector(`button[data-tab='${t}']`)"
                 ".click()", name)
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
 
 
 def press(pg, sel):
     pg.evaluate("s => document.querySelector(s).focus()", sel)
     pg.keyboard.press("Enter")
-    pg.wait_for_timeout(700)
+    settle(pg, 700)
 
 
 def window_test(pg, name, opener, window, shut=None, back=None):
@@ -145,7 +147,7 @@ def window_test(pg, name, opener, window, shut=None, back=None):
         press(pg, shut)
     else:
         pg.keyboard.press("Escape")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
     at = pg.evaluate("s => [!document.querySelector('.pr-modal.open'),"
                      " document.activeElement === document.querySelector(s),"
                      " document.activeElement.id]", back or opener)
@@ -166,27 +168,27 @@ def test_windows(b, url):
     held = pg.evaluate("document.getElementById('pr-obj').contains("
                        "document.activeElement)")
     pg.keyboard.press("Escape")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     now = pg.evaluate("[...document.querySelectorAll('.pr-modal.open')]"
                       ".map(m => m.id).concat(document.activeElement.id)")
     check("Objects over the editor: the keyboard in it, Escape closes "
           "Objects alone", held and now == ["pr-data", "pr-obj-open"], now)
     pg.fill("#pr-t-title", "Something else")
     pg.keyboard.press("Escape")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     now = pg.evaluate("[...document.querySelectorAll('.pr-modal.open')]"
                       ".map(m => m.id).concat(document.activeElement.id)")
     check("Escape with changes: asked first, on Keep editing",
           now == ["pr-data", "pr-reset", "pr-reset-no"], now)
     pg.keyboard.press("Escape")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     now = pg.evaluate("[...document.querySelectorAll('.pr-modal.open')]"
                       ".map(m => m.id)")
     check("...and Escape there keeps editing",
           now == ["pr-data"]
           and pg.input_value("#pr-t-title") == "Something else", now)
     pg.reload()
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     tab(pg, "backup")
     window_test(pg, "Reset", "#rs-open", "rs-modal")
     pg.click("#bk-send")
@@ -196,18 +198,18 @@ def test_windows(b, url):
     window_test(pg, "Download diagnostics", "#ab-diag", "dg-modal")
     tab(pg, "general")
     pg.fill("#nt-name", "Changed")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     window_test(pg, "Discard changes", "#pr-close", "pr-discard")
     # A field that can't be saved, after a window: found and said
     pg.fill("#nt-remote-host", "not a host !")
     pg.evaluate("document.getElementById('nt-remote-host').blur()")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     bad = "document.getElementById('nt-remote-host')"\
           ".getAttribute('aria-invalid')"
     was = pg.evaluate(bad)
     pg.fill("#nt-remote-host", "printer.lan")
     pg.evaluate("document.getElementById('nt-remote-host').blur()")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     check("a field outlined in red is said to be wrong, until it's right",
           was == "true" and pg.evaluate(bad) is None
           and pg.get_attribute("#pr-error", "role") == "alert",
@@ -239,7 +241,7 @@ def test_objects(b, url):
             break
     leaf = pg.evaluate("document.activeElement.className")
     pg.keyboard.press("Space")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     text = pg.input_value("#pr-data-text")
     check("a group opens and an object goes in, with keys only",
           reached and wide == "true" and "pr-leaf" in leaf
@@ -313,7 +315,7 @@ def test_printer(b, url):
     for host in ("192.168.100.215", "snapmaker-u1.tail12ab34.ts.net"):
         tab(pg, "general")
         pg.fill("#nt-remote-host", host)
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         tab(pg, "buttons")
         for w in (320, 390, 768):
             pg.set_viewport_size({"width": w, "height": 844})
@@ -336,7 +338,7 @@ def test_printer(b, url):
     tab(pg, "custom")
     press(pg, "#nt-add-custom")
     pg.wait_for_selector("#pr-data:not(.pr-ed-loading)")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     found = pg.evaluate(NAMELESS)
     check("every field of the editor has a name", not found, found)
     pg.context.close()
@@ -402,7 +404,7 @@ def serve_standalone():
             await SA.add_printer(client, address=f"127.0.0.1:{m.port}",
                                  name=name)
         print(client.make_url("/"), flush=True)
-        await asyncio.sleep(3600)
+        await parts.pause(3600)
     asyncio.run(run())
 
 

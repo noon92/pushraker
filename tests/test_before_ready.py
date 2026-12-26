@@ -24,6 +24,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 import test_restarts as tr  # noqa: E402
 
@@ -137,7 +138,7 @@ async def test_printer_off():
                       lambda: rids() == ["custom_Answers"], 60), SENT)
             await wait_for(lambda: w.c._ready_once, 20)
             await wait_for(lambda: "Bed" in w.c._custom_was, 8)
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             check("...once, and nothing else again at its ready",
                   rids() == ["custom_Answers"], SENT)
             # A quick restart with the printer on: nothing is news
@@ -145,7 +146,7 @@ async def test_printer_off():
             del SENT[:]
             await w.again()
             await wait_for(lambda: "Answers" in w.c._custom_was, 15)
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             check("a restart with the printer on: nothing",
                   w.c._ready_once and not SENT, SENT)
         finally:
@@ -173,7 +174,7 @@ async def test_klipper_not_ready():
             w.fake.klippy = "ready"
             await w.fake.push("notify_klippy_ready", [])
             await wait_for(lambda: "klippy ready" in seen, 10)
-            await asyncio.sleep(.6)
+            await parts.pause(.6)
             check("ready at last: the settings read again, nothing sent",
                   "klippy ready" in seen and w.c._ready_once
                   and not SENT, (seen, SENT))

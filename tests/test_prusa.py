@@ -96,7 +96,7 @@ class World:
         if self.host.printers:
             self.c = next(iter(self.host.printers.values())).component
             await wait_for(lambda: self.c._ready_once, 15)
-            await asyncio.sleep(.6)
+            await parts.pause(.6)
         return out
 
     async def stop(self):
@@ -146,7 +146,7 @@ async def test_prints():
               SENT)
         link.number += 1
         link.print("ATTENTION")
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         link.print(left=1500)
         ok = await told("started")
         check("started, after a question that was answered at once", ok, SENT)
@@ -157,7 +157,7 @@ async def test_prints():
               w.c.printer.key == "prusa_coreone" and
               w.c.printer.model() == "Prusa CORE One", w.c.printer.key)
         link.print(progress=40., left=900, printed=600)
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         st = w.mr._status()
         check("progress, times, temperatures",
               st["virtual_sdcard"]["progress"] == .4
@@ -174,17 +174,17 @@ async def test_prints():
         check("resumed", await told("paused", "resumed"), SENT)
         del SENT[:]
         link.print(progress=99., left=0, printed=1500)
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         link.over("FINISHED")
         check("complete", await told("complete"), SENT)
         link.over("ATTENTION")
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         link.over("FINISHED")
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         link.over("IDLE")
         link.more = {"temp_bed": 25., "target_bed": 0.}
         await wait_for(lambda: "bed_cooled" in rids(), 8)
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         check("...once, and the bed has cooled",
               sorted(rids()) == ["bed_cooled", "complete"], SENT)
         del SENT[:]
@@ -196,14 +196,14 @@ async def test_prints():
         await wait_for(lambda: "cancelled" in rids(), 8)
         check("cancelled", rids()[:2] == ["started", "cancelled"], SENT)
         link.over("IDLE")
-        await asyncio.sleep(.8)
+        await parts.pause(.8)
         del SENT[:]
         link.number += 1
         link.print("ATTENTION")
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         link.cancelling = True
         link.print()
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         link.cancelling = False
         link.over("IDLE")
         check("one refused at the question before it: nothing",
@@ -227,7 +227,7 @@ async def test_ends_unseen():
         await told("started")
         del SENT[:]
         link.over("IDLE")
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         link.print(progress=50., left=600, printed=600)
         check("IDLE for a moment isn't an end", await told(), SENT)
         link.over("IDLE")
@@ -252,7 +252,7 @@ async def test_ends_unseen():
         del SENT[:]
         link.over("IDLE")
         await wait_for(lambda: SENT, 8)
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         check("given up at a question before it began (no time printed, "
               "0 %), then IDLE: cancelled", rids() == ["cancelled"], SENT)
     await with_printer(never_began)
@@ -263,7 +263,7 @@ async def test_ends_unseen():
         del SENT[:]
         link.over("ERROR")
         await wait_for(lambda: SENT, 8)
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         check("ERROR ends the print, once", rids().count("error") == 1
               and "Its screen says which" in said(0), SENT)
     await with_printer(error)
@@ -284,7 +284,7 @@ async def test_attention():
         check("...the print isn't said to be paused",
               w.mr._status()["print_stats"]["state"] == "printing")
         link.state = "PRINTING"
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         link.state = "ATTENTION"
         check("...the next question of the same dialogue isn't news",
               await told("warning"), SENT)
@@ -292,14 +292,14 @@ async def test_attention():
               "filament change looks the same",
               await told("warning", "warning"), SENT)
         link.state = "PRINTING"
-        await asyncio.sleep(1.7)
+        await parts.pause(1.7)
         del SENT[:]
         link.print(progress=30., left=600, printed=300, change_in=280)
         check("a planned change ahead: told 5 minutes before",
               await told("upcoming_pause") and "in about 5 minutes" in
               said(), SENT)
         link.print(progress=40., left=500, printed=500, change_in=40)
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         link.state = "ATTENTION"
         check("...once, then at the change that it was planned",
               await told("upcoming_pause", "warning") and
@@ -308,12 +308,12 @@ async def test_attention():
         check("...and the next one", await told(
             "upcoming_pause", "warning", "upcoming_pause"), SENT)
         link.over("FINISHED")
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         link.over("IDLE")
-        await asyncio.sleep(1.5)
+        await parts.pause(1.5)
         del SENT[:]
         link.over("ATTENTION")
-        await asyncio.sleep(.25)
+        await parts.pause(.25)
         check("no print: not while somebody is likely there", rids() == [],
               SENT)
         check("...told when it stays", await told("warning"), SENT)
@@ -469,7 +469,7 @@ async def test_login():
             # A nonce that is too old, in the middle of it
             link.oldest = link.clock + 1
             n = len(link.asked)
-            await asyncio.sleep(.5)
+            await parts.pause(.5)
             check("an old nonce is replaced by a new one",
                   w.mr.connected.is_set() and [
                       ok for _m, _p, ok in link.asked[n:]].count(False) == 1
@@ -492,14 +492,14 @@ async def test_login():
             await other.off()
             link.redirect, link.realm = "", "Router"
             link.oldest = link.clock + 1000
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             n = w.mr._nonce
             check("another login gets no answer, and is named", w.mr._nonce
                   == n and "isn't PrusaLink" in w.mr.last_error,
                   w.mr.last_error)
             link.realm, link.oldest = "Printer API", 0
             link.serial = "CZPX0000X000XC00001"
-            await asyncio.sleep(2.)
+            await parts.pause(2.)
             check("another printer at this address isn't taken for it",
                   not w.mr.connected.is_set() and "Another printer" in
                   w.mr.last_error, w.mr.last_error)
@@ -510,7 +510,7 @@ async def test_login():
             link.oldest = link.clock + 1
             await wait_for(lambda: "password" in w.mr.last_error, 10)
             n = len(link.asked)
-            await asyncio.sleep(1.5)
+            await parts.pause(1.5)
             check("a password changed at the printer: said, and not tried "
                   "all the time", "password" in w.mr.last_error and
                   len(link.asked) - n <= 4, len(link.asked) - n)
@@ -546,12 +546,12 @@ async def test_hostile():
                 b'{"printer": {"state": "PRINTING", "temp_bed": 1' +
                 b"0" * 4000 + b"}}"):
             link.raw[pp.STATUS] = (200, body)
-            await asyncio.sleep(.12)
+            await parts.pause(.12)
         for status in (204, 404, 500, 503):
             link.raw[pp.STATUS] = (status, None)
-            await asyncio.sleep(.12)
+            await parts.pause(.12)
         link.raw.clear()
-        await asyncio.sleep(.8)
+        await parts.pause(.8)
         check("nothing is told, and it goes on", await told() and
               w.mr.connected.is_set(), SENT)
         st = w.mr._status()
@@ -567,7 +567,7 @@ async def test_hostile():
         check("a hostile name is a name", "/" not in name and "\n" not in
               name and len(name.encode()) <= 255, name)
         link.over("STOPPED")
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         link.number += 1
         link.raw[pp.JOB] = (500, None)
         del SENT[:]
@@ -700,7 +700,7 @@ async def replayed(path, printer=1, show=False):
 
     async def run(link, w):
         await replay.play(link, on)
-        await asyncio.sleep(1.5)
+        await parts.pause(1.5)
         on(replay.lines[-1][0], "end")
         link.raw.clear()
     await with_printer(run, prepare=replay.begin)

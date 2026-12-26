@@ -232,7 +232,7 @@ class World:
         if self.host.printers:
             self.c = next(iter(self.host.printers.values())).component
             await wait_for(lambda: self.c._ready_once, 15)
-            await asyncio.sleep(.6)
+            await parts.pause(.6)
         return out
 
     async def stop(self):
@@ -351,7 +351,7 @@ async def test_file_names():
 async def test_layers():
     async def run(octo, w):
         await octo.play("complete", until=printing(60))
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         st = w.mr._status()
         info = st["print_stats"]["info"]
         check("layers, from the file", info["total_layer"] == 4 and
@@ -406,7 +406,7 @@ async def test_restarts():
                 "name": "complete.gcode", "path": "complete.gcode",
                 "origin": "local"}}, "progress": {}, "logs": []}
         await octo.say({"current": octo.stamped(starting)})
-        await asyncio.sleep(.4)
+        await parts.pause(.4)
         check("(the last print's mark is still there)", octo.mark == old)
         await octo.play("complete", until=printing(40), start=lambda m: (
             m.get("event") or {}).get("type") == "PrinterStateChanged")
@@ -443,7 +443,7 @@ async def test_restarts():
         port = octo.srv.port
         await octo.stop()
         octo.last = octo.mark = None
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         await octo.start(port)
         ok = await told("started", "error", wait=20)
         check("OctoPrint restarted during a print: an error, never "
@@ -463,7 +463,7 @@ async def test_restarts():
         await octo.say({"current": octo.stamped(away)})
         await wait_for(lambda: lost, 5)
         await octo.say({"current": octo.stamped(here)})
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         check("the printer switched off and on: its connection, no "
               "firmware restart", lost and await told(), (lost, SENT))
     await with_octo(off)
@@ -517,7 +517,7 @@ async def test_key():
             octo.redirect = f"http://127.0.0.1:{other.srv.port}/api/version"
             for ws in list(octo.socks):
                 await ws.close()
-            await asyncio.sleep(2.5)
+            await parts.pause(2.5)
             check("a redirect isn't followed with the key",
                   other.asked == [], other.asked)
             await other.stop()
@@ -570,7 +570,7 @@ async def test_hostile():
                         "time": "NaN"}}}, {"plugin": None},
                     {"connected": []}, {"history": {}}):
             await o.say(msg)
-        await asyncio.sleep(.6)
+        await parts.pause(.6)
         ok = await told("started", "complete")
         check("odd messages: still connected; a print with a hostile name "
               "is told, by a clean one, and its file isn't asked for",
@@ -759,7 +759,7 @@ async def test_redirects():
             try:
                 await wait_for(lambda: "isn't OctoPrint" in
                                w.mr.last_error, 15)
-                await asyncio.sleep(.5)
+                await parts.pause(.5)
                 check("the push socket: the login neither", seen == [] and
                       "isn't OctoPrint" in w.mr.last_error,
                       (seen, w.mr.last_error))
@@ -995,10 +995,10 @@ async def test_diagnostics():
             "; path = /home/robinsmith/box.stl\n; wifi_ssid = RobinsWifi\n"
             "M117 mail robin@example.com\n" + gcode)
         await octo.play("complete", until=printing(40))
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
 
         async def talk():
-            await asyncio.sleep(.5)
+            await parts.pause(.5)
             cur = dict(octo.last, logs=[
                 "Recv: FIRMWARE_NAME:Marlin 2.0.9.7 MACHINE_TYPE:Ender-3 "
                 "V2 EXTRUDER_COUNT:1 UUID:cede2a2f-41a2-4748-9b12-"
@@ -1230,7 +1230,7 @@ async def test_cancelled_by_a_restart():
     c = begun()
 
     async def listening():
-        await asyncio.sleep(60.)
+        await parts.pause(60.)
     c._session_run = listening
     c._task = asyncio.ensure_future(c._run())
     await asyncio.sleep(0)

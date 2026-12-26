@@ -354,7 +354,7 @@ async def test_host(bp, tmp):
             j = await (await client.get("/api/jobs/" + jid)).json()
             if j.get("done"):
                 break
-            await asyncio.sleep(.1)
+            await parts.pause(.1)
         check("added and connected",
               j.get("done") and not j.get("error")
               and "Connected" in j.get("lines", []), j)
@@ -368,7 +368,7 @@ async def test_host(bp, tmp):
         for _ in range(100):
             if getattr(comp.printer, "key", "") == "bambu_a1":
                 break
-            await asyncio.sleep(.1)
+            await parts.pause(.1)
         check("the A1 harness, by the serial number",
               comp.printer.key == "bambu_a1"
               and comp.printer.model() == "Bambu Lab A1 mini",
@@ -456,7 +456,7 @@ async def test_host(bp, tmp):
         for _ in range(60):             # (the watcher above has gone)
             if cli._live_task is None or cli._live_task.done():
                 break
-            await asyncio.sleep(.1)
+            await parts.pause(.1)
         real_raw, used = cli.raw, []
         rjpg = b"\xff\xd8rtsp\xff\xd9"
 
@@ -496,7 +496,7 @@ async def test_host(bp, tmp):
             for _ in range(60):
                 if cli._live_task is None or cli._live_task.done():
                     break
-                await asyncio.sleep(.1)
+                await parts.pause(.1)
 
             # ...and its own video, passed on as it is, for a browser
             # that can play it: its type, its header, then each stretch;
@@ -535,7 +535,7 @@ async def test_host(bp, tmp):
             for _ in range(60):
                 if cli._video_task is None or cli._video_task.done():
                     break
-                await asyncio.sleep(.1)
+                await parts.pause(.1)
             check("...and ends when nobody watches",
                   cli._video_task.done())
             page = await (await client.get(f"/p/{pid}/live")).text()
@@ -608,8 +608,8 @@ async def test_host(bp, tmp):
         for _ in range(100):
             if any(x[0] == "complete" for x in sent):
                 break
-            await asyncio.sleep(.2)
-        await asyncio.sleep(2)
+            await parts.pause(.2)
+        await parts.pause(2)
         rids = [x[0] for x in sent]
         check("print started", "started" in rids, rids)
         check("the job before ended on layer 25, 100%: this one's first "
@@ -639,7 +639,7 @@ async def test_host(bp, tmp):
         for _ in range(30):
             if len(sent) > n:
                 break
-            await asyncio.sleep(.2)
+            await parts.pause(.2)
         new = sent[n:]
         check("Bambu's automatic switch to a matching spool: Switched to "
               "backup spool, from AMS Lite slot 4",
@@ -702,19 +702,19 @@ async def test_host(bp, tmp):
         printer.send({"print": {"command": "push_status",
                                 "gcode_state": "RUNNING", "stg_cur": 0,
                                 "subtask_name": "Cube", "mc_percent": 99}})
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         printer.send({"print": {"command": "push_status", "stg_cur": 199}})
         for _ in range(30):
             if any(x[0] == "complete" for x in sent[n:]):
                 break
-            await asyncio.sleep(.2)
+            await parts.pause(.2)
         check("the end-of-print marker (stage 199): Print complete while "
               "still printing, before the park",
               [x[0] for x in sent[n:]].count("complete") == 1,
               [x[0] for x in sent[n:]])
         printer.send({"print": {"command": "push_status",
                                 "gcode_state": "FINISH", "stg_cur": 255}})
-        await asyncio.sleep(1.5)
+        await parts.pause(1.5)
         check("...and FINISH after it sends no second Print complete",
               [x[0] for x in sent[n:]].count("complete") == 1,
               [x[0] for x in sent[n:]])
@@ -725,7 +725,7 @@ async def test_host(bp, tmp):
         printer.send({"print": {"command": "push_status",
                                 "gcode_state": "IDLE", "stg_cur": 0,
                                 "print_type": "idle"}})
-        await asyncio.sleep(1)
+        await parts.pause(1)
         jobs_before = len(p.client.jobs)
         n = len(sent)
         for row in (json.loads(x) for x in open(
@@ -735,8 +735,8 @@ async def test_host(bp, tmp):
         for _ in range(40):
             if any(x[0] == "calibration" for x in sent[n:]):
                 break
-            await asyncio.sleep(.2)
-        await asyncio.sleep(1)
+            await parts.pause(.2)
+        await parts.pause(1)
         new = sent[n:]
         cal = [x for x in new if x[0] == "calibration"]
         check("a calibration from the printer's menu: Calibration complete "
@@ -751,7 +751,7 @@ async def test_host(bp, tmp):
         printer.send({"print": {"command": "push_status",
                                 "gcode_state": "IDLE", "stg_cur": 0,
                                 "print_type": "idle"}})
-        await asyncio.sleep(1)
+        await parts.pause(1)
         n = len(sent)
         for row in (json.loads(x) for x in open(
                 os.path.join(FIX, "bambu-a1mini-calibration-2.jsonl"))):
@@ -760,7 +760,7 @@ async def test_host(bp, tmp):
         for _ in range(40):
             if len([x for x in sent[n:] if x[0] == "calibration"]) >= 2:
                 break
-            await asyncio.sleep(.2)
+            await parts.pause(.2)
         cal = [x[3]["calibration"] for x in sent[n:]
                if x[0] == "calibration"]
         check("two calibrations at once: vibration compensation complete, "
@@ -866,7 +866,7 @@ async def test_jobs(bp, bambu, tmp):
         await asyncio.wait_for(c.connected.wait(), 20)
         await until(lambda: getattr(comp.printer, "key", "") == "bambu_a1"
                     and c._subscribed)
-        await asyncio.sleep(1)
+        await parts.pause(1)
         comp._send = fake_send
         comp.settle_time = .3
 
@@ -922,7 +922,7 @@ async def test_jobs(bp, bambu, tmp):
                    subtask_name="B", **fresh)
         await feed(.1, gcode_state="FAILED", print_error=0x0300400C)
         await until(lambda: len(sent) >= at + 2)
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         check("cancelled a moment after it started: Print started, then "
               "Print cancelled, and not printing any more",
               rids(at) == ["started", "cancelled"]
@@ -1060,7 +1060,7 @@ async def test_jobs(bp, bambu, tmp):
         link.set()
         await asyncio.wait_for(c.connected.wait(), 30)
         await until(lambda: comp._job_filename == "Other.gcode.3mf")
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         rows()          # (the settings were read again)
         at = len(sent)
         await feed(.5, gcode_state="FINISH", mc_percent=100, gcode_file="")
@@ -1103,7 +1103,7 @@ async def test_jobs(bp, bambu, tmp):
             link.set()
             await asyncio.wait_for(c.connected.wait(), 40)
             await until(lambda: c._subscribed)
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             rows()
 
         def body(x):
@@ -1191,7 +1191,7 @@ async def test_jobs(bp, bambu, tmp):
 
         # Pushraker restarts, and the print ends meanwhile
         async def restarted(followed=True, **kw):
-            await asyncio.sleep(.3)
+            await parts.pause(.3)
             comp._print_keep()
             kept = pn.whichprint.load(comp._print_path) if followed else None
             c.jobs, c._state = [], ""
@@ -1199,7 +1199,7 @@ async def test_jobs(bp, bambu, tmp):
             comp._job_hist, comp._kept_due = "", True
             n = len(sent)
             await away(0, **kw)
-            await asyncio.sleep(.5)
+            await parts.pause(.5)
             return n
         for name, err, rid in (("N", 0, "complete"),
                                ("O", 0x03008009, "error"),
@@ -1231,7 +1231,7 @@ async def test_jobs(bp, bambu, tmp):
         c._report({"print": dict(full, command="push_status",
                                  gcode_state="FINISH", mc_percent=100)})
         full.update(gcode_state="FINISH")
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         check("something ends that was never a print: no job is made of it",
               not c.jobs and rids(at) == [], (sent[at:], c.jobs))
         await begin("Q", 60)
@@ -1241,12 +1241,12 @@ async def test_jobs(bp, bambu, tmp):
               rids(at) == ["complete"], sent[at:])
 
         # A printer that has gone quiet
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         asked = []
         c._pushall = lambda: asked.append(1)
         cm.QUIET_PUSHALL = 8.
         c._heard = time.monotonic() - 61
-        await asyncio.sleep(13)
+        await parts.pause(13)
         check("a printer that has gone quiet: asked for its status once "
               "in that time, not every 5 seconds", len(asked) == 1, asked)
     finally:
@@ -1671,7 +1671,7 @@ async def test_job_file_race(bp, bambu, tmp):
         c._prefetch("cube.gcode.3mf")
         first = c._file_tasks["cube.gcode.3mf"]
         waiter = asyncio.ensure_future(c._file("cube.gcode.3mf"))
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         # The same file started again (what _track_job does)
         old = c._file_tasks.pop("cube.gcode.3mf", None)
         old.cancel()
@@ -1687,7 +1687,7 @@ async def test_job_file_race(bp, bambu, tmp):
               len(seen) == 2 and seen[0] != seen[1]
               and "cube.gcode.3mf" in c.files, seen)
         go.set()
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         left = [f for f in os.listdir(c.cache) if f != os.path.basename(
             seen[0])]
         check("...only the current job's file on disk",
@@ -1697,7 +1697,7 @@ async def test_job_file_race(bp, bambu, tmp):
         go.clear()
         seen.clear()
         w2 = asyncio.ensure_future(c._file("cube.gcode.3mf"))
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         w2.cancel()
         try:
             await w2
@@ -1839,7 +1839,7 @@ async def test_rtsp_live():
             vid.append(part)
             if len(vid) >= 3:
                 break
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         check("its pictures and its video, the camera's password kept "
               "out of what FFmpeg says",
               len(got) == 3 and got[0][:2] == b"\xff\xd8"
@@ -1972,7 +1972,7 @@ async def test_rtsp_live():
             if n6 == 2:
                 url[0] = ""
             if n6 == 3:
-                await asyncio.sleep(.4)
+                await parts.pause(.4)
             if n6 >= 8:
                 break
         check("no camera listed for a moment: the video goes on",
@@ -2007,16 +2007,16 @@ async def test_rtsp_live():
                 return time.time() - t
         # (after one who came and left: that run's stop flag is set)
         await first_of(cam9.live_video())
-        await asyncio.sleep(.4)
+        await parts.pause(.4)
         took = await asyncio.gather(first_of(cam9.live_video()),
                                     first_of(cam9.live_video()))
         check("two viewers opening in the same moment: neither waits",
               max(took) < 2, took)
-        await asyncio.sleep(.4)
+        await parts.pause(.4)
         url[0] = "rtsp://192.168.1.9:8554/c"
         # A run that ended keeps its own stop flag: it never stops the next
         old_flag = cam6._stopping["video"]
-        await asyncio.sleep(.4)
+        await parts.pause(.4)
         seen7 = []
         async for part in cam6.live_video():
             seen7.append(part)
@@ -2026,7 +2026,7 @@ async def test_rtsp_live():
         check("a run before, ending late, doesn't stop the one after it",
               len(seen7) == 5 and cam6._stopping["video"] is not old_flag,
               len(seen7))
-        await asyncio.sleep(.4)
+        await parts.pause(.4)
 
         # FFmpeg fails with the address in what it says
         def bad(u, stop, timeout=20., secret=""):
@@ -2061,7 +2061,7 @@ async def test_rtsp_live():
         check("leave and come back at once: video again, from its start",
               len(again) == 2 and again[0][1] == b"HEAD"
               and not cam3.video_error, (again, cam3.video_error))
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         check("...nothing of the video kept once nobody watches",
               cam3._vtask.done() and cam3._vparts == [], cam3._vparts)
 
@@ -2087,7 +2087,7 @@ async def test_rtsp_live():
               "few stretches are kept for it",
               made[0] > 20 and most <= rtsplive.VIDEO_KEPT, (made[0], most))
         cam4.close()
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
     finally:
         rtsplive.plugin = real
     # The Live Camera link of such a camera: pushraker's own page, never

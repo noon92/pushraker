@@ -12,6 +12,7 @@ A file takes part by asking wanted() before each of its parts, in the order
 they are in. Each must then work without those before it. One that nobody
 named runs with "all the others", so a new one is never left out."""
 
+import asyncio
 import atexit
 import json
 import os
@@ -60,6 +61,15 @@ def _write():
     if _times_to and _took:
         with open(_times_to, "w") as f:
             json.dump(_took, f)
+
+
+async def pause(seconds):
+    """asyncio.sleep() for a test: this long, and time enough for what goes
+    on meanwhile. On a busy computer a picture that is drawn can hold the
+    loop up for all of a short sleep, which then ends before anything else
+    had its turn; in twenty steps, each gives everything a turn."""
+    for _ in range(20):
+        await asyncio.sleep(seconds / 20)
 
 
 def free_port():

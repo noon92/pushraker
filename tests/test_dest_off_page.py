@@ -18,6 +18,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
 import test_import_page as I  # noqa: E402
 
 P, Q = I.P, I.Q
@@ -58,19 +59,19 @@ def test_off(url, p):
               and pg.evaluate(CONFIG, False) == [True], got)
         pg.evaluate(CONFIG, True)
         pg.reload()
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         check("(it is off)", pg.evaluate(CONFIG, False) == [False])
         got = pg.evaluate(SHOWN)
         check("off: said in red above the buttons, its line in the menu red",
               got[0] == BAD and got[2] == OFF and got[3] == "#e5484d", got)
         pg.click("#pr-dest-bad a")
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         got = pg.evaluate(SHOWN)
         check("its tab says it, and opening it changes nothing",
               got[1] == OFF + " Turn on" and not got[4], got)
         shot(pg, "dest-off-1200")
         pg.set_viewport_size({"width": 390, "height": 844})
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         box = pg.evaluate("""(() => { const r = document.getElementById(
             'ds-turn-on').getBoundingClientRect();
             return [r.left, r.right]; })()""")
@@ -79,7 +80,7 @@ def test_off(url, p):
         shot(pg, "dest-off-390")
         pg.set_viewport_size({"width": 1280, "height": 900})
         pg.click("#ds-turn-on")
-        pg.wait_for_timeout(400)
+        settle(pg, 400)
         got = pg.evaluate(SHOWN)
         check("Turn on: a change to save, nothing red any more",
               got[:2] == ["", ""] and got[2] != OFF and got[4]
