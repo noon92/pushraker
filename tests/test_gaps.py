@@ -637,6 +637,31 @@ async def test_restart_when_idle():
         got = await macros.idle(c)
         check(f"{what}: " + ("may restart" if want else "not"),
               got is want, got)
+    # (Klipper says "Ready" for both: between the steps of PROBE_CALIBRATE,
+    # and with a bed warming up that nothing waits for)
+    at_rest = {"print_stats": {"state": "standby"},
+               "idle_timeout": {"state": "Ready"},
+               "configfile": {"save_config_pending": False}}
+    c.status = dict(at_rest, manual_probe={"is_active": True})
+    check("the nozzle's height being set by hand: not",
+          await macros.idle(c) is False)
+    restarts = []
+
+    async def restart(client, printer=None):
+        restarts.append(client)
+    real, macros.restart = macros.restart, restart
+    try:
+        for what, bed, want in (("a bed warming up: not", 60.0, False),
+                                ("every heater off: may restart", 0.0, True)):
+            c.status = dict(at_rest, heaters={"available_heaters": [
+                "heater_bed", "extruder"]}, heater_bed={"target": bed},
+                extruder={"target": 0.0})
+            del restarts[:]
+            got = await macros.restart_if_idle(c)
+            check("Add macros, " + what,
+                  got is want and len(restarts) == int(want), (got, restarts))
+    finally:
+        macros.restart = real
     for state, want in (("printing", True), ("paused", True),
                         ("standby", False), ("complete", False)):
         c.status = {"print_stats": {"state": state}}
