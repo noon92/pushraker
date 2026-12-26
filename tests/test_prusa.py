@@ -274,6 +274,9 @@ async def test_attention():
         link.state = "ATTENTION"
         check("...the next question of the same dialogue isn't news",
               await told("warning"), SENT)
+        check("...but one that stays is told: a runout just after a "
+              "filament change looks the same",
+              await told("warning", "warning"), SENT)
         link.state = "PRINTING"
         await asyncio.sleep(1.7)
         del SENT[:]
@@ -693,6 +696,43 @@ async def replayed(path, printer=1, show=False):
                   + "".join("\n" + " " * 15 + x for x in text.split("\n")
                             if x))
     return out
+
+
+async def test_replay_quick_cancel():
+    """A print cancelled seconds after it began: as it begins the replay
+    answers what the kit got then, not what it got ten seconds later."""
+    print("Replay: a print cancelled at once")
+    head = {"http": 200, "ms": 50, "content": "application/json"}
+    lines = [
+        [0., "printer-1", "answer", dict(head, path=pp.STATUS, body={
+            "printer": {"state": "IDLE"}})],
+        [2., "printer-1", "answer", dict(head, path=pp.OLD, body={
+            "state": "Operational"})],
+        [100., "printer-1", "change", {"path": pp.STATUS, "body": {
+            "job": {"id": "<id-1>", "progress": 0, "time_printing": 0},
+            "printer": {"state": "PRINTING"}}}],
+        [102., "printer-1", "change", {"path": pp.OLD, "body": {
+            "state": "Printing"}}],
+        [112., "printer-1", "change", {"path": pp.OLD, "body": {
+            "state": "Cancelling"}}],
+        [114., "printer-1", "change", {"path": pp.STATUS, "body": {
+            "job": pp.GONE, "printer": {"state": "STOPPED"}}}]]
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "recording.jsonl")
+        with open(path, "w", encoding="ascii") as f:
+            f.write("".join(json.dumps(x) + "\n" for x in lines))
+        replay = pp.Replay(path)
+
+    class Link:
+        raw = {}
+    replay.begin(Link)
+    replay.now = {}
+    for i, (when, _source, kind, data) in enumerate(replay.lines[:3]):
+        if data["path"] == pp.STATUS:
+            await replay.ahead(Link, i, when, set())
+        replay.take(Link, kind, data)
+    check("as it begins it is Printing, not yet Cancelling",
+          Link.raw[pp.OLD][1] == {"state": "Printing"}, Link.raw[pp.OLD])
 
 
 async def test_recording():
