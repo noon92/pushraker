@@ -242,6 +242,22 @@ LIVE_ENDS = ("complete", "cancelled", "error")
 # it had reached its end, so it was not cancelled
 GONE_LOOKS = (0., 1., 4.)
 GONE_AT_END = 98.
+# How the job history calls a print that its printer lost (_lost_job), and
+# the text that says so. "in_progress": Moonraker up to 2023, after a power
+# cut, for good
+LOST = {"klippy_disconnect": "srv.cmp.lost.stopped",
+        "klippy_shutdown": "srv.cmp.lost.shutdown",
+        "interrupted": "srv.cmp.lost.restarted",
+        "server_exit": "srv.cmp.lost.restarted",
+        "in_progress": "srv.cmp.lost.restarted"}
+# Klipper's program is gone in a print: the job history is asked after each
+# of these seconds. With no word of it there only the last look counts: a
+# Moonraker that stops says the same just before it is gone itself (one of
+# 2022 answers for more than two seconds after that)
+STOPPED_LOOKS = (.5, 2., 8.)
+# A print cancelled within these seconds of an error in it, its file not
+# read on since: that error ended it (_failed_with)
+FAILED_FOR = 180.
 # The end state that didn't get through: again after these seconds
 LIVE_END_RETRY = (60., 300., 1800., 7200.)
 # Room on the disk (_disk_watch): looked at this often (seconds): this
@@ -1462,7 +1478,7 @@ def short_cause(messages: List[str]) -> str:
     "401 Unauthorized", "timed out", "SSL error", "535 login rejected"."""
     said = services.cause_of(messages)
     if said:
-        return said
+        return run
     text = " | ".join(messages)
     low = text.lower()
     # ntfy's own codes have five digits, the HTTP status first (40301)
@@ -4833,6 +4849,11 @@ class PushNotifications:
         case it can't start because of a wrapper (_wraps_heal)."""
         if not getattr(self, "_wraps_watching", False):
             self._spawn(self._wraps_watch())
+        ps = self._status["print_stats"]
+        if self._job_active and not self._job_done_sent and \
+                getattr(self.printer, "klipper", True) and \
+                ps.get("state") in ("printing", "paused"):
+            self._spawn(self._klipper_stopped(dict(ps)))
 
     async def _wraps_watch(self) -> None:
         self._wraps_watching = True
@@ -13677,6 +13698,13 @@ class PushNotifications:
         # Pushraker was restarting)
         ps = new_stats
         filename = ps.get("filename") or ""
+        if job_event == JobEvent.CANCELLED and "error" in self.rows and \
+                self._live_fault(ps) is None and self._failed_with():
+            job_event = JobEvent.ERROR
+            ps = dict(ps, state="error", message=self._failed_with())
+        elif job_event in (JobEvent.STARTED, JobEvent.PAUSED,
+                           JobEvent.RESUMED):
+            self._stopped_by = None
         self._maint_job(job_event, prev_stats, ps)
         if job_event == JobEvent.STARTED:
             self._print_end_keep(0.)
@@ -13737,7 +13765,13 @@ class PushNotifications:
             rec = self._pause_rec = {
                 "at": time.monotonic(), "over": False, "told": None,
                 "decided": asyncio.Event()}
-            if ex is not None and self._refill_expected(ex, found):
+            if self._klippy_shutdown() or \
+                    self._shut_in == self._print_id() != "":
+                # Klipper calls the print paused half a second after it
+                # shut down: the shutdown tells of it
+                self._pause_decided(rec, False)
+                self._skip("paused", "Klipper is shut down")
+            elif ex is not None and self._refill_expected(ex, found):
                 self._pause_decided(rec, True)
                 self._mark_fault(fault_key(ex))
                 self._tell("paused", self._runout_hold(filename, ex,
@@ -13752,7 +13786,8 @@ class PushNotifications:
                     event={"kind": "paused", "file": shown(filename),
                            "fault": self._fault_event(ex)}))
             elif "paused" in self.rows:
-                self._tell("paused", self._file_pause_alert(filename, rec))
+                rec["task"] = self._tell(
+                    "paused", self._file_pause_alert(filename, rec))
             else:
                 # (who else tells of it goes by why it paused)
                 self._tell("paused",
@@ -14049,6 +14084,7 @@ class PushNotifications:
                 return
             self._job_done_sent = True
             self._hook_said = event
+            failed = self._failed_with() if event == "cancelled" else ""
             at = self._reading()
             state = await self._query({"print_stats": None})
             ps = state.get("print_stats") or {}
@@ -14058,8 +14094,11 @@ class PushNotifications:
                 # Mark now, so the job 'error' event that follows a
                 # fault-cancel is not reported a second time
                 self._mark_fault(fault_key(ex))
-            self._tell(event, self._report_end(event, ps, from_hook=True,
-                                               fault_reported=reported))
+            if ex is not None or "error" not in self.rows:
+                failed = ""
+            self._tell("error" if failed else event, self._report_end(
+                event, ps, from_hook=True, fault_reported=reported,
+                failed=failed))
             self._spawn(self._hook_mid_print(event, self._job_number, at))
         else:
             logging.warning("[pushraker] unknown hook event: %s",
@@ -14106,7 +14145,7 @@ class PushNotifications:
                 if again is not None and again > now \
                         and job == self._job_number:
                     self._job_done_sent = False
-                    self._hook_said = ""
+                    self._hook_said = self._hook_in = ""
                     self._print_told("printing")
                     logging.warning(
                         "[pushraker] the print hook said %s, but the "
@@ -14156,6 +14195,10 @@ class PushNotifications:
             if cur is None and last:
                 ids = list(getattr(hist, "cached_job_ids", None) or [])
                 cur = ids[-1] if ids else None
+            if isinstance(cur, int):
+                # (Moonraker since 2024, on the printer: a number, and
+                # get_job reads a text as hexadecimal)
+                return f"{cur:06X}"
             return str(cur) if cur is not None else ""
         except Exception:
             return ""
@@ -14309,7 +14352,7 @@ class PushNotifications:
             self._print_keep()
 
     def _tell(self, state: str, telling: Optional[Awaitable] = None,
-              shutdown: bool = False) -> None:
+              shutdown: bool = False) -> "asyncio.Task[Any]":
         """What happened to the print is told by `telling` (None: it was
         told already, or isn't to be): run, and once it is out, kept as
         told. Kept after the send, not before: Pushraker stopped in between
@@ -14322,6 +14365,7 @@ class PushNotifications:
             earlier))
         self._tellings.add(task)
         task.add_done_callback(self._tellings.discard)
+        return task
 
     async def _tell_run(self, state: str, telling: Optional[Awaitable],
                         shutdown: bool, pid: str, n: int,
@@ -14459,7 +14503,18 @@ class PushNotifications:
         # print the printer shows, the one before it the one followed)
         job = await self._history_end(old_id, old, ended and not old_id
                                       and old == (ps.get("filename") or ""),
-                                      began)
+                                      began, lost=bool(old_id))
+        status = str((job or {}).get("status") or "")
+        if job is not None and status in LOST and (
+                status == "server_exit" and not first_ready
+                or old == (ps.get("filename") or "") and
+                self._recovers()):
+            # (Moonraker was restarted in that print and wrote nothing of
+            # it since; or the printer goes on with the print after a
+            # power cut, as a new job)
+            job = None
+        elif job is not None and not told:
+            job = self._lost_job(job)
         self._onemsg_end({"completed": "complete", "cancelled": "cancelled"}
                          .get(str((job or {}).get("status")), "ended"), job)
         if told and (job or {}).get("status") != "error":
@@ -14477,11 +14532,13 @@ class PushNotifications:
 
     async def _history_end(self, job_id: str, filename: str,
                            second: bool = False,
-                           began: Optional[float] = None
+                           began: Optional[float] = None,
+                           lost: bool = False
                            ) -> Optional[Dict[str, Any]]:
         """The job history's record of a print that is over: by its id,
         else the newest of that file (`second`: the one before it;
-        `began`: only one that began then, epoch s)."""
+        `began`: only one that began then, epoch s). `lost`: it is known
+        to be over, also when the record says it goes on."""
         try:
             hist = self.server.lookup_component("history", None)
             ids = [str(i) for i in
@@ -14490,7 +14547,8 @@ class PushNotifications:
                 job = await hist.get_job(i)
                 if isinstance(job, dict) and \
                         str(job.get("filename") or "") == filename and \
-                        job.get("status") not in (None, "", "in_progress"):
+                        job.get("status") not in (None, "") and \
+                        (lost or job["status"] != "in_progress"):
                     if began is not None and not self._began_then(job, began):
                         continue
                     if not second:
@@ -14511,24 +14569,60 @@ class PushNotifications:
     # Klipper calls it complete: a print that had reached its end is never
     # told as cancelled.
 
-    async def _gone_job(self, live: bool) -> Optional[Dict[str, Any]]:
+    #
+    # A print that the printer lost (Klipper's program stopped or was
+    # restarted, the power went) is an error. Klipper's shutdown is told as
+    # it happens, and has settled the print then (_shutdown_print).
+
+    def _recovers(self) -> bool:
+        """The printer can go on with a print after a power cut."""
+        return bool(self.printer.power_loss_env_paths or
+                    self.printer.recovery)
+
+    @staticmethod
+    def _lost_job(job: Dict[str, Any]) -> Dict[str, Any]:
+        """A record of the job history; that of a lost print as an error
+        that says why."""
+        why = LOST.get(str(job.get("status") or ""))
+        return dict(job, status="error", message=i18n.t(why), lost=True) \
+            if why else job
+
+    async def _gone_job(self, live: bool, stopped: str = ""
+                        ) -> Optional[Dict[str, Any]]:
         """The job history's record of the followed print, which the
         printer doesn't have any more, when it says how it ended and that
         is to be told. `live`: seen until its end, so how far it was is
-        known. A record that isn't to be told settles the print."""
+        known. `stopped`: Klipper's program was seen to stop in it, "sure"
+        or "maybe" (then the record has to say so). A record that isn't to
+        be told settles the print."""
         rec = self._print
         if not self._job_active or self._job_done_sent or rec is None or \
                 whichprint.settled(rec) or \
                 not getattr(self.printer, "klipper", True):
             return None
-        pid, hist = rec["id"], self._job_hist
+        pid = rec["id"]
+        hist = self._job_hist or str(rec["ids"].get("job") or "")
         job = await self._history_end(
             hist, self._job_filename,
-            began=None if hist else rec.get("start") or 0.)
-        if job is None or not self._job_active or self._job_done_sent or \
+            began=None if hist else rec.get("start") or 0., lost=not live)
+        if not self._job_active or self._job_done_sent or \
                 self._print_id() != pid:
             return None
-        status = job.get("status")
+        if stopped and (job or {}).get("status") not in (
+                "completed", "error", "cancelled", "klippy_disconnect"):
+            return self._lost_job(dict(job or {}, status="klippy_disconnect")
+                                  ) if stopped == "sure" else None
+        if job is None:
+            return None
+        status = str(job.get("status"))
+        if status == "klippy_shutdown" and (
+                pid == self._shut_in or self._was_shut):
+            logging.info("[pushraker] %s: Klipper's shutdown tells of it",
+                         self._job_filename)
+            self._print_gone()
+            return None
+        if status in LOST and (not live or status.startswith("klippy_")):
+            return self._lost_job(job)
         if status in ("completed", "error") or \
                 status == "cancelled" and self._stopped_short(job, live):
             return job
@@ -14555,6 +14649,42 @@ class PushNotifications:
     # highest)
     _last_pct = 0.
 
+    async def _klipper_stopped(self, prev: Dict[str, Any]) -> None:
+        """Klipper's program is gone in the middle of a print (it was
+        restarted, or crashed): the print is lost, whenever Klipper is
+        back. Not when it is Moonraker that stops, or the connection to it
+        that is lost: the print can go on then."""
+        pid, losses = self._print_id(), self._conn_losses
+        running = getattr(self.server, "is_running", None)
+        for wait in STOPPED_LOOKS:
+            await asyncio.sleep(wait)
+            if self._print_id() != pid or losses != self._conn_losses or \
+                    getattr(self, "_closed", False) or \
+                    not self._maint_reached() or pid == self._shut_in or \
+                    callable(running) and running() is False:
+                return
+            job = await self._gone_job(True, stopped="sure" if wait
+                                       == STOPPED_LOOKS[-1] else "maybe")
+            if job is not None:
+                await self._ended_as(job, prev)
+                return
+
+    # Times the connection to the printer was lost (standalone)
+    _conn_losses = 0
+
+    async def _ended_as(self, job: Dict[str, Any],
+                        prev: Dict[str, Any]) -> None:
+        """The followed print's end as the job history's record has it."""
+        event = {"completed": JobEvent.COMPLETE,
+                 "cancelled": JobEvent.CANCELLED}.get(
+                     str(job["status"]), JobEvent.ERROR)
+        ps = dict(prev, state=event.name.lower(),
+                  filename=self._job_filename)
+        if job.get("message"):
+            # (no fault from earlier in the print beside it)
+            ps.update(message=job["message"], exception=None)
+        await self._on_job_event(event, prev, ps)
+
     async def _ended_unsaid(self, prev: Dict[str, Any]) -> None:
         """The followed print went straight to standby: its end is told
         as the job history has it (which can take a moment to say)."""
@@ -14571,11 +14701,7 @@ class PushNotifications:
             if self._job_active and self._print_id() == pid:
                 self._let_go()
             return
-        event = {"completed": JobEvent.COMPLETE,
-                 "cancelled": JobEvent.CANCELLED}.get(
-                     str(job["status"]), JobEvent.ERROR)
-        await self._on_job_event(event, prev, dict(
-            prev, state=event.name.lower(), filename=self._job_filename))
+        await self._ended_as(job, prev)
 
     def _let_go(self) -> None:
         """The followed print is gone, and there is nothing (more) to tell
@@ -14596,15 +14722,37 @@ class PushNotifications:
         self._job_ended = time.monotonic()
         self._job_gen += 1
 
-    async def _gone_unseen(self) -> bool:
+    # A print lost while the printer was off, on a printer that may be able
+    # to go on with it: [its record's id, file, the job history's record].
+    # Told once that is known (_check_power_loss, _check_interrupted)
+    _lost_maybe: Optional[List[Any]] = None
+
+    def _lost_decided(self, resumable: bool) -> None:
+        """Whether the printer can go on with the print it lost: told by
+        Power loss recovery then, else (or with that off) as an Error."""
+        was, self._lost_maybe = self._lost_maybe, None
+        if was is None or self._print_id() != was[0] or \
+                self._job_active and self._job_filename == was[1]:
+            return      # (another print's turn; or it goes on already)
+        if resumable and "power_loss" in self.rows:
+            self._print_gone()
+            return
+        self._onemsg_end("error", was[2])
+        self._tell("error", self._report_gone(was[1], was[2]))
+        self._print_over()
+
+    async def _gone_unseen(self, booted: bool = False) -> bool:
         """At Klipper's ready the printer has no print, but one was being
         followed: its end is told from the job history, if that says.
-        True then."""
+        True then. `booted`: the printer was just switched on."""
         if not (self._print or {}).get(whichprint.LOOKS):
             return False        # (it ended before the upgrade)
         job = await self._gone_job(False)
         if job is None:
             return False
+        if job.get("lost") and booted and self._recovers():
+            self._lost_maybe = [self._print_id(), self._job_filename, job]
+            return True
         state = {"completed": "complete"}.get(
             str(job["status"]), str(job["status"]))
         self._onemsg_end(state, job)
@@ -14658,10 +14806,13 @@ class PushNotifications:
                      "message": detail}
         if rid not in self.rows:
             return
-        await self._send(rid, title, self._lines(body, self._ended_line(ago)),
+        if not job.get("lost") or ago is not None and ago >= 60:
+            # (a lost print says itself what happened; when, if known)
+            body = self._lines(body, self._ended_line(ago))
+            event = dict(event, **self._ended_event(ago))
+        await self._send(rid, title, body,
                          filename=filename, snapshot=None,
-                         snapshot_ready=True, plain=True,
-                         event=dict(event, **self._ended_event(ago)))
+                         snapshot_ready=True, plain=True, event=event)
 
     def _began_unseen(self, ps: Dict[str, Any]) -> bool:
         """Whether the print the printer has began while Pushraker
@@ -15031,21 +15182,23 @@ class PushNotifications:
 
     async def _report_end(
         self, event: str, ps: Dict[str, Any], from_hook: bool = False,
-        fault_reported: bool = False, ended_ago: Any = False
+        fault_reported: bool = False, ended_ago: Any = False,
+        failed: str = ""
     ) -> None:
         """`fault_reported`: the fault behind this cancel was already sent
         with its pause, so this is a plain cancel that names it.
+        `failed`: Klipper's error that this cancel comes from.
         `ended_ago`: seconds (None: unknown) since a job ended while the
         printer couldn't be reached; False: it ended now."""
         try:
             await self._report_end_run(event, ps, from_hook, fault_reported,
-                                       ended_ago)
+                                       ended_ago, failed)
         finally:
             self._light_ahead_over()
 
     async def _report_end_run(self, event: str, ps: Dict[str, Any],
                               from_hook: bool, fault_reported: bool,
-                              ended_ago: Any) -> None:
+                              ended_ago: Any, failed: str = "") -> None:
         self._job_done_sent = True
         filename = ps.get("filename") or ""
         # (the queue can start its next print before this one is sent)
@@ -15092,6 +15245,12 @@ class PushNotifications:
             body = f"{shown(filename)}\n{self._fault_text(ex)}"
             event = {"kind": "cancelled", "file": shown(filename),
                      "fault": self._fault_event(ex)}
+        elif failed:
+            rid, title = "error", self._title("error", kind="error")
+            words = self.printer.error_words(failed)
+            body = f"{shown(filename)}\n{words}"
+            event = {"kind": "error", "file": shown(filename),
+                     "message": words}
         else:
             rid, title, body = "cancelled", self._title("cancelled"), shown(filename)
             event = {"kind": "cancelled", "file": shown(filename)}
@@ -15304,6 +15463,34 @@ class PushNotifications:
 
     # ---- exceptions ----------------------------------------------------
 
+    # The error Klipper wrote in a print that was printing: [its text, where
+    # the file was at the first update after it, when]. mainsail.cfg and
+    # fluidd.cfg set [virtual_sdcard] on_error_gcode: CANCEL_PRINT, and a
+    # print that fails then ends as cancelled, its error said nowhere else.
+    # An error that didn't end the print (one typed in the console) is
+    # forgotten once the file is read on.
+    _stopped_by: Optional[List[Any]] = None
+    # The print (_print_id) whose end the print hook has reported
+    _hook_in = ""
+
+    def _failed_with(self) -> str:
+        """The error that the print being cancelled failed with, or ""."""
+        by = self._stopped_by
+        return by[0] if by is not None and \
+            time.monotonic() - by[2] < FAILED_FOR else ""
+
+    def _failed_look(self, data: Dict[str, Any]) -> None:
+        """A status update: whether the file is read on after an error."""
+        pos = (data.get("virtual_sdcard") or {}).get("file_position")
+        by = self._stopped_by
+        if by is None or not isinstance(pos, int) or self._job_done_sent:
+            return
+        if by[1] is None:
+            # (the first can still be of the lines before the error)
+            by[1] = pos
+        elif pos > by[1]:
+            self._stopped_by = None
+
     # Event handlers must return quickly; do the waiting in a task.
     def _on_gcode_response(self, response: str) -> None:
         """Notifications from G-code and macros: a console line
@@ -15332,9 +15519,19 @@ class PushNotifications:
                      HOOK_PREFIX)):
                 self._custom_fire("console", {"message": line.strip()})
                 if line.startswith("!! "):
-                    self._console_errors.append(
-                        (time.monotonic(), line[3:].strip()))
+                    said = line[3:].strip()
+                    self._console_errors.append((time.monotonic(), said))
+                    # (the first: CANCEL_PRINT can fail in its turn. None
+                    # after the print hook: that is CANCEL_PRINT's own)
+                    if said and not self._failed_with() and \
+                            not self._job_done_sent and \
+                            self._hook_in != self._print_id() and \
+                            said not in self.printer.cancel_errors and \
+                            self._status["print_stats"].get("state") \
+                            == "printing":
+                        self._stopped_by = [said, None, time.monotonic()]
             if line.startswith(HOOK_PREFIX):
+                self._hook_in = self._print_id()
                 self._spawn(self._on_remote(
                     event=line[len(HOOK_PREFIX):].strip()))
                 continue
@@ -16926,27 +17123,79 @@ class PushNotifications:
             return
         at, why = self._shutdown_why
         ps = self._status["print_stats"]
+        self._shutdown_begins(ps)
         self._spawn(self._shutdown_heard(
-            now, why if now - at < SHUTDOWN_WHY else "",
-            str(ps.get("filename") or "")
-            if ps.get("state") in ("printing", "paused") else ""))
+            now, why if now - at < SHUTDOWN_WHY else "", dict(ps)))
+
+    def _shutdown_begins(self, ps: Dict[str, Any]) -> None:
+        """Heard as it happens, told within seconds: until then nothing
+        else tells of the print it ended."""
+        if not self._job_active or self._job_done_sent or \
+                ps.get("state") not in ("printing", "paused") or \
+                not self._shutdown_row(True):
+            return
+        self._shut_in = self._print_id()
+        rec = self._pause_rec
+        if rec is not None and rec.get("task") is not None and \
+                not rec["task"].done() and \
+                time.monotonic() - rec["at"] < PAUSE_SNAPSHOT_DELAY:
+            # (an emergency stop: "paused" is heard first, and still waits
+            # for its picture)
+            self._pause_decided(rec, False)
+            rec["task"].cancel()
+            self._remind_over()
+            self._skip("paused", "Klipper is shut down")
 
     async def _shutdown_heard(self, at: float, why: str,
-                              filename: str) -> None:
+                              ps: Dict[str, Any]) -> None:
         """Told here only when Klipper isn't shut down any more once
         _handle_shutdown has looked (it tells nothing then)."""
         await asyncio.sleep(self.settle_time + 3.)
-        if self._last_fault_send >= at or "shutdown" not in self.rows:
+        if self._last_fault_send >= at:
             return
         wh = (await self._query({"webhooks": None})).get("webhooks") or {}
         if wh.get("state") == "shutdown" or self._last_fault_send >= at:
             return
+        await self._send_shutdown(ps, why or "Klipper shutdown")
+
+    # The followed print's id (_print_id) that a shutdown ended, once that
+    # is being told; and whether a shutdown told before Pushraker restarted
+    # was over at this ready
+    _shut_in = ""
+    _was_shut = False
+
+    def _shutdown_row(self, printing: bool) -> Optional[str]:
+        """Where a shutdown is told: with Klipper shutdown off, one that
+        ended a print is that print's Error."""
+        return "shutdown" if "shutdown" in self.rows else \
+            "error" if printing and "error" in self.rows else None
+
+    def _shutdown_print(self, ps: Dict[str, Any]) -> str:
+        """Klipper's shutdown is being told, and it ended the print in
+        `ps`: that print's end is told by it. The print's id."""
+        if not self._print_is(ps):
+            return ""
+        self._shut_in = pid = self._print_id()
+        if self._job_active:
+            self._job_done_sent, self._hook_said = True, ""
+            self._onemsg_end("error", ps)
+        return pid
+
+    async def _send_shutdown(self, ps: Dict[str, Any], words: str) -> None:
+        printing = ps.get("state") in ("printing", "paused")
+        filename = str(ps.get("filename") or "") if printing else ""
+        rid = self._shutdown_row(printing)
+        if rid is None:
+            return
         self._last_fault_send = time.monotonic()
-        msg = why or "Klipper shutdown"
-        await self._send("shutdown", self._title("shutdown"),
-                         self._lines(shown(filename), msg),
-                         event={"kind": "shutdown", "file": shown(filename),
-                                "message": msg})
+        pid = self._shutdown_print(ps) if printing else ""
+        await self._send(rid, self._title("shutdown") if rid == "shutdown"
+                         else self._title("error", kind="error"),
+                         self._lines(shown(filename), words),
+                         event={"kind": rid, "file": shown(filename),
+                                "message": words})
+        if pid:
+            self._print_told("error", pid)
 
     async def _shutdown_told(self) -> None:
         """Klipper's shutdown has been told: kept, so that it isn't told
@@ -17039,8 +17288,11 @@ class PushNotifications:
             state = await self._query({"print_stats": None, "webhooks": None})
             ps = state.get("print_stats") or {}
             shutdown = (state.get("webhooks") or {}).get("state") == "shutdown"
+            printing = ps.get("state") in ("printing", "paused")
             if shutdown:
-                rid, title = "shutdown", self._title("shutdown")
+                rid = self._shutdown_row(printing) or "shutdown"
+                title = self._title("shutdown") if rid == "shutdown" \
+                    else self._title("error", kind="fault")
             elif level <= 1:
                 rid, title = "warning", self._title("warning")
             else:
@@ -17055,9 +17307,12 @@ class PushNotifications:
                 filename = ""
             self._mark_fault(key)
             self._faults_sent[same] = time.monotonic()
+            pid = self._shutdown_print(ps) if shutdown and printing else ""
             await self._send(rid, title, details.strip(), event={
                 "kind": "fault", "file": shown(filename),
                 "fault": self._fault_event(excep)})
+            if pid:
+                self._print_told("error", pid)
             if shutdown:
                 await self._shutdown_told()
         finally:
@@ -17073,13 +17328,24 @@ class PushNotifications:
         added: one that has stood like that for days isn't news)."""
         if found:
             await self._settings_early()
-        if "shutdown" not in self.rows:
+        if self._shutdown_row(True) is None:
             return
+        first: Dict[str, Any] = {}
         if not found:
+            # (at once: whoever restarts Klipper in the next seconds takes
+            # its words, and the print, away)
+            begun = dict(self._status["print_stats"])
+            self._shutdown_begins(begun)
+            first = await self._query({"webhooks": None})
+            first["print_stats"] = begun
             await asyncio.sleep(self.settle_time + 2.)
             if time.monotonic() - self._last_fault_send \
                     < self.settle_time + 10.:
                 self._skip("shutdown", "already reported with its error code")
+                if not self._job_done_sent:
+                    # (that was a fault before the shutdown: the print's
+                    # end is still to be told)
+                    self._shut_in = ""
                 return
         if found and self._last_fault_send and time.monotonic() \
                 - self._last_fault_send < self.settle_time + 10.:
@@ -17088,8 +17354,11 @@ class PushNotifications:
             await asyncio.sleep(self.settle_time + 10.)
         state = await self._query({"print_stats": None, "webhooks": None})
         wh = state.get("webhooks") or {}
-        if wh.get("state") != "shutdown":
-            return
+        still = wh.get("state") == "shutdown"
+        if not still:
+            state, wh = first, first.get("webhooks") or {}
+            if wh.get("state") != "shutdown":
+                return
         ps = state.get("print_stats") or {}
         msg = self._shutdown_line(wh)
         # (what was told is kept as Klipper wrote it)
@@ -17105,16 +17374,11 @@ class PushNotifications:
                     "told before" if was else "not seen running before"))
                 self._klipper_keep("shutdown", msg)
                 return
-        # print_stats keeps the last file name after the job: name it only
+        # print_stats keeps the last file name after the job: named only
         # if the shutdown interrupted it
-        filename = (ps.get("filename") or "") \
-            if ps.get("state") in ("printing", "paused") else ""
-        self._last_fault_send = time.monotonic()
-        await self._send("shutdown", self._title("shutdown"),
-                         f"{shown(filename)}\n{words}" if filename else words,
-                         event={"kind": "shutdown", "file": shown(filename),
-                                "message": words})
-        self._klipper_keep("shutdown", msg)
+        await self._send_shutdown(ps, words)
+        if still and self._klippy_shutdown():
+            self._klipper_keep("shutdown", msg)
 
     # ---- print progress ------------------------------------------------
 
@@ -17132,6 +17396,7 @@ class PushNotifications:
         # Klipper is back is news as well
         was_shut = first_ready and (self._klipper_told or {}).get(
             "state") == "shutdown"
+        self._was_shut = was_shut
         self._klipper_keep("ready")
         # Klipper restarted: its macro variables are back at their defaults,
         # and macros Pushraker removed are gone from it
@@ -17311,7 +17576,7 @@ class PushNotifications:
             status = await kapis.subscribe_objects(self._with_printer_fields(
                 dict({"print_stats": ["state", "filename", "info",
                                       "print_duration", "total_duration",
-                                      "filament_used"],
+                                      "filament_used", "message"],
                       "virtual_sdcard": ["progress", "file_position"],
                       "exclude_object": ["objects", "current_object",
                                          "excluded_objects"],
@@ -17478,7 +17743,8 @@ class PushNotifications:
                 # values kept for it until then)
                 self._spawn(self._report_unseen_end(dict(ps)))
             else:
-                gone = ps["state"] == "standby" and await self._gone_unseen()
+                gone = ps["state"] == "standby" and await self._gone_unseen(
+                    first_ready and self._booted_recently())
                 self._job_active = False
             # (a print that ended while Pushraker wasn't looking: its
             # Mute this print link is good for nothing more)
@@ -17498,7 +17764,8 @@ class PushNotifications:
         # Not while a print job runs: nothing is waiting to be resumed
         # then (Zmod's record is there during every print job, and read
         # as "interrupted" when Moonraker restarts soon after a boot)
-        if first_ready and "power_loss" in self.rows and \
+        if first_ready and ("power_loss" in self.rows or
+                            self._lost_maybe is not None) and \
                 ps.get("state") not in ("printing", "paused") and \
                 self._booted_recently():
             if self.printer.power_loss_env_paths:
@@ -17833,6 +18100,7 @@ class PushNotifications:
         if self._pp_follow:
             self._preprint_follow()
         ps = self._status["print_stats"]
+        self._failed_look(data)
         if "print_task_config" in data and self._job_active:
             self._check_spool_switch()
         idle = (data.get("idle_timeout") or {}).get("state")
@@ -20042,6 +20310,7 @@ class PushNotifications:
     async def _on_connection_lost(self, *_a: Any) -> None:
         """The printer stopped answering (standalone): Connection lost if
         it still doesn't after reconnect_minutes."""
+        self._conn_losses += 1
         self._end_look = True
         if self._job_active and not self._job_hist:
             # (as the printer's job history had it when last read: at
@@ -20611,6 +20880,10 @@ class PushNotifications:
                 break
             await asyncio.sleep(2.)
         else:
+            self._lost_decided(False)
+            return
+        self._lost_decided(True)
+        if "power_loss" not in self.rows:
             return
         filename = ""
         env_path = next((p for p in self.printer.power_loss_env_paths
@@ -20683,8 +20956,9 @@ class PushNotifications:
         except Exception as e:
             logging.warning("[pushraker] print recovery record "
                             "unreadable: %s", i18n.in_english(e))
-            return
-        if not info:
+            info = None
+        self._lost_decided(bool(info))
+        if not info or "power_loss" not in self.rows:
             return
         filename = info["file"]
         self._pl_file = filename
@@ -20744,7 +21018,7 @@ class PushNotifications:
                 raise self.server.error(
                     f"{type(e).__name__}: {e}" if str(e)
                     else type(e).__name__, 500) from None
-        return run
+        return said
 
     # ---- Spoolman: filament checks ----------------------------------------
     #

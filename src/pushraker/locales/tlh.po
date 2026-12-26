@@ -21407,6 +21407,27 @@ msgctxt "srv.cmp.left.m73.tip"
 msgid "The slicer's own M73 R markers at the current point of the file; Blend if it has none."
 msgstr "taDaq M73 R ghItlhpu'bogh SIjwI', DaH Daq; tu'lu'be'chugh, «DuDlu'» lo'lu'."
 
+#. Why a print failed, in the notification "Error", below the file's name. Klipper is the printer's firmware.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.lost.stopped"
+msgid "Klipper stopped during the print job."
+msgstr "chu'taHvIS Qu', mev Klipper."
+
+#. Why a print failed, in the notification "Error", below the file's name. Klipper is the printer's firmware.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.lost.shutdown"
+msgid "Klipper shut down during the print job."
+msgstr "chu'taHvIS Qu', chu'Ha' Klipper."
+
+#. Why a print failed, in the notification "Error", below the file's name. Klipper is the printer's firmware.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.cmp.lost.restarted"
+msgid "The printer restarted during the print job."
+msgstr "chu'taHvIS Qu', chu'qa' jan."
+
 #. The last line of a notification sent again without its picture.
 # Machine translated.
 #, fuzzy
