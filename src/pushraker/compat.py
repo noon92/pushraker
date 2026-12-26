@@ -20,6 +20,7 @@ import inspect
 import sys
 import logging
 import os
+import re
 from enum import Enum
 from typing import Any, Callable, Dict, Optional
 
@@ -233,6 +234,28 @@ def register_open(server: Any, path: str, callback: Callable[..., Any]
     if "auth_required" in params:
         kw["auth_required"] = False
     server.register_endpoint(path, ["POST"], callback, **kw)
+
+
+def trusts_name(server: Any, name: str) -> bool:
+    """Whether moonraker.conf names this host: its cors_domains (websites
+    that may use this Moonraker) or allowed_hosts (names it may be opened
+    by). Moonraker keeps both as patterns. One that fits any website says
+    nothing of this one."""
+    try:
+        auth = server.lookup_component("authorization", None)
+        rules = [str(p) for k in ("cors_domains", "allowed_hosts")
+                 for p in getattr(auth, k, None) or []]
+    except Exception:
+        return False
+
+    def fits(rule: str, host: str) -> bool:
+        try:
+            return any(re.fullmatch(rule, s + host)
+                       for s in ("", "http://", "https://"))
+        except re.error:
+            return False
+    return any(fits(p, name) and not fits(p, "any.website.example")
+               for p in rules)
 
 
 async def update_status(server: Any, refresh: bool) -> Optional[Dict[str, Any]]:
