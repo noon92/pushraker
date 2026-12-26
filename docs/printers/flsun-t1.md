@@ -34,15 +34,16 @@ Pushraker's settings page is then at
 `http://<printer>/server/pushraker/page`.
 
 **With pip.** pip is the program that installs Python software. Run
-these commands with the pip and Python of the Python environment that
-Moonraker runs in:
+these commands. `~/moonraker-env` is the folder of the Python environment
+that Moonraker usually runs in:
 
 ```sh
-pip install pushraker
-python -m pushraker install
+~/moonraker-env/bin/pip install pushraker && \
+~/moonraker-env/bin/python -m pushraker install
 ```
 
-Then restart Moonraker and Klipper.
+Then restart Moonraker and Klipper. If the answer is "No such file or
+directory", Moonraker is installed somewhere else: use the way without pip.
 
 **Without pip.** One command over SSH downloads Pushraker and sets it
 up:

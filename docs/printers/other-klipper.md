@@ -16,19 +16,26 @@ access to the printer, which is a way to type commands on the printer
 from your computer.
 
 **With pip.** pip is the program that installs Python software. Use
-this way if you installed Moonraker yourself. Run the commands with the
-pip and Python of the Python environment that Moonraker runs in:
+this way on a Raspberry Pi or another computer on which you installed
+Moonraker yourself, or with MainsailOS or KIAUH. Moonraker then has a
+Python environment of its own in the folder `~/moonraker-env`, and
+Pushraker is installed in the same one. Log in over SSH as the user that
+Moonraker runs as, copy this whole command and run it:
 
 ```sh
-pip install pushraker
-python -m pushraker install      # ~/moonraker and ~/printer_data by default
+~/moonraker-env/bin/pip install pushraker && \
+~/moonraker-env/bin/python -m pushraker install && \
+sudo systemctl restart moonraker klipper
 ```
 
-Then restart Moonraker and Klipper.
-
-⚠️ Both commands are needed. `pip install` only downloads Pushraker;
-`python -m pushraker install` is the command that sets Pushraker up on
-the printer.
+- The first line downloads Pushraker, the second sets Pushraker up on the
+  printer, and the third restarts Moonraker and Klipper. Don't run it
+  during a print.
+- If the first line answers "No such file or directory", Moonraker is
+  installed somewhere else. Use the way without pip.
+- Plain `pip install pushraker`, without the folder in front, doesn't
+  work: Raspberry Pi OS refuses it ("externally managed environment"), and
+  Moonraker wouldn't find Pushraker.
 
 **Without pip.** Use this way if Moonraker came with the printer's
 firmware. One command downloads Pushraker and then runs the same
@@ -65,10 +72,10 @@ The `install` step changes these things on the printer:
 
 | To | With pip | With the one command |
 |---|---|---|
-| Update Pushraker | Run `pip install -U pushraker`, then restart Moonraker | Run the command again |
-| Remove Pushraker | Run `python -m pushraker uninstall` | Add `--uninstall` after the command |
+| Update Pushraker | Run `~/moonraker-env/bin/pip install -U pushraker`, then `sudo systemctl restart moonraker` | Run the command again |
+| Remove Pushraker | Run `~/moonraker-env/bin/python -m pushraker uninstall` | Add `--uninstall` after the command |
 | Remove Pushraker's settings too | Add `--purge` | Add `--purge` |
-| See every option | Run `python -m pushraker install --help` | Add `--help` after the command |
+| See every option | Run `~/moonraker-env/bin/python -m pushraker install --help` | Add `--help` after the command |
 
 Updating keeps your settings.
 

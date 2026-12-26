@@ -385,6 +385,7 @@ def run_mute_tests():
     said = {"error": "errors", "warning": "warnings", "shutdown": "shutdowns",
             "power_loss": "**Power loss recovery**",
             "print_failure": "**Possible print failure**",
+            "disk_full": "**Disk almost full**",
             "driver_hot": "hot stepper driver", "chamber_fault": "chamber",
             "dryer_fault": "dryer heating fault",
             "reconnected": "lost connection"}

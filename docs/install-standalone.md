@@ -26,7 +26,9 @@ To install Pushraker on the printer itself instead, see
 
 Docker is a program that runs software in self-contained packages. It
 runs on Linux, a Raspberry Pi, most NAS devices, and on a Mac or PC
-(with Docker Desktop or OrbStack). Run these two commands:
+(with Docker Desktop or OrbStack).
+
+**On Linux, a Raspberry Pi or a NAS,** run these two commands:
 
 ```sh
 docker build -t pushraker https://github.com/noon92/pushraker.git
@@ -34,14 +36,36 @@ docker run -d --name pushraker --network host -v pushraker-data:/data \
     --restart unless-stopped pushraker
 ```
 
+**On Windows or a Mac:**
+
+1. Install
+   [Docker Desktop for Windows ↗](https://docs.docker.com/desktop/setup/install/windows-install/)
+   or
+   [Docker Desktop for Mac ↗](https://docs.docker.com/desktop/setup/install/mac-install/),
+   start Docker Desktop and accept its terms.
+2. Open PowerShell on Windows, or Terminal on a Mac.
+3. Copy these two commands and run them, one after the other:
+
+   ```sh
+   docker build -t pushraker https://github.com/noon92/pushraker.git
+   docker run -d --name pushraker -p 4665:4665 -v pushraker-data:/data --restart unless-stopped pushraker
+   ```
+
+4. In Docker Desktop, open **Settings › General** and tick **Start Docker
+   Desktop when you sign in to your computer**. Pushraker only runs while
+   Docker Desktop is running.
+
+With Docker Desktop, Bambu Lab printers have to be added by their IP
+address.
+
+About both ways:
+
 - Your settings and Pushraker's log (`pushraker.log`) are kept in the
   Docker volume `pushraker-data`, so they survive updates.
 - In a new install, Pushraker runs inside Docker as a user of its own
   and not as root (the administrator). An install made with an earlier
   version keeps running as root, because its settings belong to root.
-- **On Docker Desktop (Mac and Windows),** replace `--network host`
-  with `-p 4665:4665`. Bambu Lab printers then have to be added by
-  their IP address.
+- **To see Pushraker's log,** run `docker logs pushraker`.
 - **To use another port,** add
   `python -m pushraker standalone --port 8080` at the end of the
   `docker run` command (8080 is an example). If you use `-p`, change it
@@ -78,13 +102,14 @@ python3 -m venv ~/pushraker-env && \
   somewhere else.
 - Pushraker uses port 4665. Add `--port` and a number to use another
   port.
-- Pushraker stops when you log out of the computer. To keep it running,
-  run it as a service, the way you would any other program (with
-  systemd on Linux, for example).
+- Started this way, Pushraker stops when you log out of the computer or
+  the computer restarts. To keep Pushraker running, do the steps in
+  [Starting Pushraker with the computer](#starting-pushraker-with-the-computer).
 - **To update,** press **Update** in Pushraker under **Pushraker ›
   About**. You can also run
   `~/pushraker-env/bin/pip install --upgrade "pushraker[standalone]"`,
-  then restart Pushraker. If you press **Update** and the new version
+  then restart Pushraker (as a service:
+  `sudo systemctl restart pushraker`). If you press **Update** and the new version
   can't start, Pushraker goes back to the version you had.
 - **If the power went out during an update and Pushraker no longer
   starts,** copy this whole command and run it. It puts back the version
@@ -103,6 +128,44 @@ python3 -m venv ~/pushraker-env && \
   If the command answers "No such file or directory", there is no version
   to put back. Run `python3 -m venv --clear ~/pushraker-env`, then the
   install command at the top of this section. Your settings are kept.
+
+### Starting Pushraker with the computer
+
+On a Raspberry Pi, or another computer with Debian or Ubuntu, Pushraker
+can run as a service: a program that the computer starts by itself and
+keeps running when nobody is logged in.
+
+1. If Pushraker is running in the terminal, stop it with Ctrl+C.
+2. Copy this whole command and run it, logged in as the user who installed
+   Pushraker. It writes the service's file, then starts Pushraker now and
+   at every start of the computer.
+
+   ```sh
+   sudo tee /etc/systemd/system/pushraker.service > /dev/null <<EOF && \
+   sudo systemctl daemon-reload && \
+   sudo systemctl enable --now pushraker
+   [Unit]
+   Description=Pushraker
+   Wants=network-online.target
+   After=network-online.target
+
+   [Service]
+   User=$USER
+   ExecStart=$HOME/pushraker-env/bin/python -m pushraker standalone
+   Restart=on-failure
+   RestartSec=10
+
+   [Install]
+   WantedBy=multi-user.target
+   EOF
+   ```
+
+3. Run `systemctl status pushraker`. It says "active (running)". Press Q
+   to leave it.
+
+If you start Pushraker with `--port` or `--data`, add them after
+`standalone` in the line that starts with `ExecStart`. To take the service
+away again, run `sudo systemctl disable --now pushraker`.
 
 ## Adding your printers
 
