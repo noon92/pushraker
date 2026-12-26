@@ -7244,6 +7244,136 @@
    "type": "software",
    "url": "https://www.home-assistant.io",
    "version": "1.0.0"
+  },
+  {
+   "commit": "101206d9f8e497b6d2ead137cdf92ba6f8149399",
+   "connector": "prusa",
+   "description": "Prusa's CORE One printers, over PrusaLink: prints, time left, pauses, when the printer needs attention, temperatures. Experimental: not yet tested on one.",
+   "experimental": [
+    "Prusa CORE One",
+    "Prusa CORE One L",
+    "Prusa CORE One INDX",
+    "Prusa CORE One L INDX"
+   ],
+   "files": {
+    "__init__.py": "d4abebe0e79a08543faec1012a6dca96fad4f6a71f45165b21b5b99a8b5b8b9e",
+    "harness.json": "b965edbaf23ae7e8d8b59e6fd99fac15bf3c137e97aecce7730d86bcdecfb07c"
+   },
+   "id": "prusa_coreone",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Prusa",
+   "match": {
+    "objects_any": [
+     "prusa_model core_one",
+     "prusa_model core_one_l",
+     "prusa_model core_one_indx",
+     "prusa_model core_one_l_indx"
+    ]
+   },
+   "models": [],
+   "name": "Prusa CORE One",
+   "rows": [
+    "warning"
+   ],
+   "size": 1923,
+   "version": "1.0.0"
+  },
+  {
+   "commit": "101206d9f8e497b6d2ead137cdf92ba6f8149399",
+   "connector": "prusa",
+   "description": "Prusa's MINI and MINI+, over PrusaLink: prints, time left, pauses, when the printer needs attention, temperatures. Experimental: not yet tested on one.",
+   "experimental": [
+    "Prusa MINI"
+   ],
+   "files": {
+    "__init__.py": "fc8dfdd8cffdfa6c3003987c982ad47781554e706787e015e1d14fb326ea7801",
+    "harness.json": "fb8e6d5e87e7d20ce77709b5e89abcb764b16a0de3c7afbbc90295fd646e11d7"
+   },
+   "id": "prusa_mini",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Prusa",
+   "match": {
+    "objects_any": [
+     "prusa_model mini"
+    ]
+   },
+   "models": [],
+   "name": "Prusa MINI",
+   "rows": [
+    "warning"
+   ],
+   "size": 1431,
+   "version": "1.0.0"
+  },
+  {
+   "commit": "101206d9f8e497b6d2ead137cdf92ba6f8149399",
+   "connector": "prusa",
+   "description": "Prusa's MK4, MK4S, MK3.9, MK3.9S, MK3.5 and MK3.5S, over PrusaLink: prints, time left, pauses, when the printer needs attention, temperatures. Experimental: not yet tested on one.",
+   "experimental": [
+    "Prusa MK4",
+    "Prusa MK4S",
+    "Prusa MK3.9",
+    "Prusa MK3.9S",
+    "Prusa MK3.5",
+    "Prusa MK3.5S"
+   ],
+   "files": {
+    "__init__.py": "2272d2ae150ad30a6474842e68c539eb1430140c1160ceff956158b45998be09",
+    "harness.json": "b0aa17ec748dc181d9108c77b895d58a5985394922a017554092607fdf0d32a3"
+   },
+   "id": "prusa_mk4",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Prusa",
+   "match": {
+    "objects_any": [
+     "prusa_model mk4",
+     "prusa_model mk4s",
+     "prusa_model mk3_9",
+     "prusa_model mk3_9s",
+     "prusa_model mk3_5",
+     "prusa_model mk3_5s"
+    ]
+   },
+   "models": [],
+   "name": "Prusa MK4 / MK3.9 / MK3.5",
+   "rows": [
+    "warning"
+   ],
+   "size": 1849,
+   "version": "1.0.0"
+  },
+  {
+   "commit": "101206d9f8e497b6d2ead137cdf92ba6f8149399",
+   "connector": "prusa",
+   "description": "Prusa's XL, over PrusaLink: prints, time left, pauses, when the printer needs attention, temperatures. Experimental: not yet tested on one.",
+   "experimental": [
+    "Prusa XL",
+    "Prusa XL+"
+   ],
+   "files": {
+    "__init__.py": "72d8fa5bfdbd4979f938c9bdc5ef8023dd728ede5e3136387bb9a58984a6fc1c",
+    "harness.json": "99934b1f879dcdc99ffaad0e61c164df854bf061cf1d34dbcaeb3d7002c9f1ab"
+   },
+   "id": "prusa_xl",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Prusa",
+   "match": {
+    "objects_any": [
+     "prusa_model xl",
+     "prusa_model xl_plus"
+    ]
+   },
+   "models": [],
+   "name": "Prusa XL",
+   "rows": [
+    "warning"
+   ],
+   "size": 1568,
+   "version": "1.0.0"
   }
  ]
 }
