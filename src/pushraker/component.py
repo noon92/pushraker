@@ -1034,7 +1034,7 @@ PL_CAMERA_WAIT = 45.
 PL_CAMERA_POLL = 5.
 
 FaultKey = Tuple[Any, ...]
-GCODE_EXTS = (".gcode", ".gco", ".g")
+GCODE_EXTS = (".gcode", ".gco", ".g", ".bgcode")
 # The X and Y (on a delta A, B, C) stepper drivers report their own
 # temperature (TMC2240 and TMC5160 ADC);
 # the alert goes once per print job, and again after a pause (so a print
@@ -1164,7 +1164,8 @@ def cam_shown(url: str) -> str:
 
 def shown(filename: str) -> str:
     """File name as shown to people: without the G-code extension (Klipper
-    only prints .gcode, .gco and .g files; Bambu Lab prints .gcode.3mf)."""
+    only prints .gcode, .gco and .g files; Bambu Lab prints .gcode.3mf, Prusa
+    .bgcode)."""
     low = filename.lower()
     if low.endswith(".gcode.3mf") and len(filename) > 10:
         return filename[:-10]
