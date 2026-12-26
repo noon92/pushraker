@@ -363,7 +363,7 @@ def test_buttons_tab(pg, errors, url):
     # What Save & Apply sends
     sent = []
     pg.on("request", lambda r: sent.append(r.post_data) if r.method == "POST"
-          and r.url.endswith("/server/pushraker/config") else None)
+          and r.url.split("?")[0].endswith("/server/pushraker/config") else None)
     pg.evaluate("document.getElementById('pr-save').click()")
     pg.wait_for_timeout(2500)
     bt = (json.loads(sent[0]) if sent else {}).get("buttons") or {}
@@ -542,7 +542,7 @@ def test_language(pg, errors, url):
         posts.append(json.loads(route.request.post_data or "{}"))
         route.fulfill(status=200, content_type="application/json",
                       body=json.dumps({"result": {"language": "tlh"}}))
-    pg.route(lambda u: u.endswith("/server/pushraker/language"), lang)
+    pg.route(lambda u: u.split("?")[0].endswith("/server/pushraker/language"), lang)
     pg.evaluate("document.querySelector(\"button[data-tab='backup']\")"
                 ".click()")
     pg.wait_for_timeout(500)
@@ -571,7 +571,7 @@ def test_language(pg, errors, url):
     pg.wait_for_timeout(800)
     check("...choosing a language saves it at once and opens the page "
           "again (no Save & Apply)", posts == [{"language": "zz"}], posts)
-    pg.unroute(lambda u: u.endswith("/server/pushraker/language"))
+    pg.unroute(lambda u: u.split("?")[0].endswith("/server/pushraker/language"))
     # The page opened again at each tab: its script runs to the end
     here = pg.url.split("#")[0].split("?")[0]
     for tab in ("backup", "general", "stock", "custom", "history",
@@ -632,7 +632,7 @@ def test_buttons_hardware(pg, errors):
         res["plugin_links"] = {"other": "http://10.0.0.9/x"}
         route.fulfill(response=r, json=d)
     def config(u):
-        return u.endswith("/server/pushraker/config")
+        return u.split("?")[0].endswith("/server/pushraker/config")
     pg.route(config, lambda route: with_hardware(route)
              if route.request.method == "GET" else route.continue_())
     pg.reload()
@@ -710,7 +710,7 @@ def test_buttons_hardware(pg, errors):
           and pg.locator("#bu-row-spoolman .bu-reset").is_enabled())
     sent = []
     pg.on("request", lambda r: sent.append(r.post_data) if r.method == "POST"
-          and r.url.endswith("/server/pushraker/config") else None)
+          and r.url.split("?")[0].endswith("/server/pushraker/config") else None)
     pg.evaluate("document.getElementById('pr-save').click()")
     pg.wait_for_timeout(2500)
     d = json.loads(sent[0]) if sent else {}
@@ -755,7 +755,7 @@ def test_buttons_review(pg, errors):
         route.fulfill(response=r, json=d)
 
     def config(u):
-        return u.endswith("/server/pushraker/config")
+        return u.split("?")[0].endswith("/server/pushraker/config")
     sent = []
     pg.route(config, lambda route: shaped(
         route, route.request.method != "GET"))
@@ -1120,7 +1120,7 @@ def test_note_buttons(pg, errors):
     mmu = "http://192.168.1.5:8291/"
 
     def config(u):
-        return u.endswith("/server/pushraker/config")
+        return u.split("?")[0].endswith("/server/pushraker/config")
 
     def with_hardware(route):
         if route.request.method != "GET":
@@ -1337,7 +1337,7 @@ def test_small_fixes(pg, errors):
     pg.unroute_all()
     # The plugins' list still on its way: a printer that never answers
     held = []
-    pg.route(lambda u: u.endswith("/server/pushraker/extensions"),
+    pg.route(lambda u: u.split("?")[0].endswith("/server/pushraker/extensions"),
              lambda r: held.append(r))
     pg.reload()
     pg.wait_for_timeout(2500)
@@ -1423,7 +1423,7 @@ def test_diagnostics_send(pg, errors):
             out = {"started": True}
         route.fulfill(status=200, content_type="application/json",
                       body=json.dumps({"result": out}))
-    pg.route(lambda u: u.endswith("/server/pushraker/diagnostics"), diag)
+    pg.route(lambda u: u.split("?")[0].endswith("/server/pushraker/diagnostics"), diag)
     issue = {"version": "0.5.0b2", "printer": "Snapmaker U1",
              "install": "Pushraker 0.5.0b2, on the printer\n"
                         "Printer: Snapmaker U1; harness: snapmaker_u1 1.2; "
@@ -1571,7 +1571,7 @@ def test_diagnostics_send(pg, errors):
     pg.wait_for_timeout(700)
     check("...(again)", pg.is_visible("#ds-done") and len(sends()) == 3)
     pg.click("#ds-cancel")
-    pg.unroute(lambda u: u.endswith("/server/pushraker/diagnostics"))
+    pg.unroute(lambda u: u.split("?")[0].endswith("/server/pushraker/diagnostics"))
     check("...with no script error", len(errors) == before, errors[before:])
 
 
@@ -1723,7 +1723,7 @@ def test_odd_name(url, p):
             d["result"]["remote_host"] = d["result"]["printer_url"] = ""
             d["result"]["meta"]["own_ip"] = own["ip"]
             route.fulfill(response=r, json=d)
-        pg.route(lambda u: u.endswith("/server/pushraker/config"), config)
+        pg.route(lambda u: u.split("?")[0].endswith("/server/pushraker/config"), config)
         for ip in ("", "192.168.1.20"):
             own["ip"] = ip
             pg.goto(f"http://my_printer:{port}/")
