@@ -1041,6 +1041,8 @@ LIGHT_DEAF = 600.
 # Macros to bring up to date, with the printer printing: looked at again
 # this often
 MACROS_EVERY = 3600.
+# ...and for a printer at rest, to put its includes right (_includes_right)
+INCLUDES_EVERY = 300.
 # After Pushraker restarted Klipper for new macros: how often, and how long,
 # to look whether it started with them...
 MACROS_START = (2., 120.)
@@ -4791,8 +4793,58 @@ class PushNotifications:
         self._spawn(self._macros_first())
 
     async def _macros_first(self) -> None:
+        await self._includes_right()
         await self._macros_keep_up()
         await self._wraps_follow()
+
+    _includes_waiting = False
+
+    async def _includes_right(self, wait: bool = True) -> None:
+        """Klipper is ready, on a printer that can't save its configuration
+        with a pattern in an include (Printer.plain_include: every print
+        started from Fluidd ends at Creality's CXSAVE_CONFIG): Pushraker's
+        includes in printer.cfg by their plain names
+        (macros.includes_plain). Whatever Keep macros up to date says, and
+        with the macros removed or wrappers their owner changed: what
+        Klipper reads stays the same. Never under a print: `wait`, looked
+        at again until the printer is at rest."""
+        client = getattr(self.server, "client", None)
+        if client is None or self.disk_low() or \
+                not getattr(self.printer, "plain_include", False):
+            return
+        try:
+            self._client_told()
+            if not await macros.at_rest(client):
+                if wait and not self._includes_waiting:
+                    self._spawn(self._includes_wait())
+                return
+            if await macros.includes_plain(client):
+                logging.info("[pushraker] %s: printer.cfg includes "
+                             "Pushraker's files by their plain names now",
+                             self.name)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            # (tried again when Klipper is ready next)
+            self._macros_unwritten(e)
+            logging.info("[pushraker] %s: includes not looked at: %s",
+                         self.name, i18n.in_english(e))
+
+    async def _includes_wait(self) -> None:
+        self._includes_waiting = True
+        try:
+            while not getattr(self, "_closed", False):
+                await asyncio.sleep(INCLUDES_EVERY)
+                try:
+                    if await macros.at_rest(self.server.client):
+                        await self._includes_right(wait=False)
+                        return
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    return      # (not answering: at its next ready)
+        finally:
+            self._includes_waiting = False
 
     # The wrappers Klipper was last restarted for (once for each set:
     # never a second restart for the same thing)
@@ -4806,6 +4858,7 @@ class PushNotifications:
         macros were added from here, with Keep macros up to date on, and
         never under a print. Klipper is restarted for them only when
         that costs nothing; else they wait for its next start."""
+        await self._includes_right()
         client = getattr(self.server, "client", None)
         if client is None or not (self.settings or {}).get(
                 "macros_update", True) or self.disk_low():
