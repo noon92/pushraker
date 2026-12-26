@@ -44,6 +44,9 @@ import requests
 # over for longer has it already when it is given up, and sent again.
 # (component.SEND_READ_TIMEOUT, for those that aren't requests)
 MAIL_TIMEOUT = 60.
+# What a mail server says when it is busy, whatever the message holds
+# (component.RX_REFUSED leaves the same out for the others: 408, 425, 429)
+BUSY = (421, 450, 451)
 RX_TELEGRAM = re.compile(r"/bot[^/]+/(send\w+)(?:\?|$)", re.I)
 RX_CHAT = re.compile(rb'"chat_id": ?"?([^",}]+)|'
                      rb'name="chat_id"\r\n(?:[^\r\n]+\r\n)*\r\n([^\r\n]*)')
@@ -287,8 +290,9 @@ def _mail(real: Any, smtp: Any, from_addr: Any, to_addrs: Any, args: Any,
             record.failures.append("later")
         raise
     except smtplib.SMTPResponseException as e:
-        # The sender or the message
-        if record.pictured:
+        # The sender or the message. (A busy server's "try again later"
+        # isn't about the picture: that stays for the next attempt)
+        if record.pictured and e.smtp_code not in BUSY:
             record.failures.append("picture")
         elif not _never(e.smtp_code, e.smtp_error):
             record.failures.append("later")
