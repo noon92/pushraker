@@ -2908,6 +2908,9 @@ class PushNotifications:
             lambda: lights.load(self._light_path), self._light_config)
         # Its section of Klipper's configuration, by its name
         self._light_section: Dict[str, Any] = {}
+        # configfile's settings and config, where a template reads them (a
+        # new one at each start of Klipper)
+        self._klipper_config: Dict[str, Any] = {}
         # The printer's own request for the light is there (looked up:
         # _light_probe); until that's known, SET_LED
         self._light_request = self._light_looked = False
@@ -7146,6 +7149,14 @@ class PushNotifications:
             tokens += [tp.Token("", ext, ["filament", "name"], "")
                        for ext in exts]
         state: Dict[str, Any] = {}
+        # Klipper's configuration as it reads it when it starts: asked for
+        # once, not every 5 seconds of a print for one condition. It is
+        # large, and Klipper itself writes it out
+        config = self._klipper_config
+        fields = need.get("configfile")
+        fixed = bool(fields) and set(fields or ()) <= {"settings", "config"}
+        if fixed and all(f in config for f in fields or ()):
+            del need["configfile"]
         if need:
             # (print_stats asked for as well: every printer has it, so an
             # empty reply is no answer, not an object the printer lacks)
@@ -7162,6 +7173,12 @@ class PushNotifications:
             elif extra:
                 state = {o: v for o, v in state.items()
                          if o != "print_stats"}
+            if fixed:
+                config.update((f, v) for f, v in (
+                    state.get("configfile") or {}).items() if v)
+        if fixed and not isinstance(state, NoAnswer):
+            state = dict(state, configfile={
+                f: config[f] for f in fields or () if f in config})
         if what is not None:
             state = what.over("printer", state)
         if (queue or any(t.obj == tp.JOB for t in tokens)) and \
@@ -16797,6 +16814,7 @@ class PushNotifications:
         self._light_deaf = 0.
         self._same_host = {}
         self._light_section = {}
+        self._klipper_config = {}
         self._spawn(self._light.recover())
         self._light_look()
         self._start_macros = None
