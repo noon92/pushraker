@@ -103,6 +103,40 @@ def run_preprint_tests():
           w.ran() == ["Bed mesh (1 min 0 s)"] or
           w.ran() == ["Bed mesh (1 min)"], w.ran())
 
+    # A start macro clears the mesh first, then heats the bed for 12
+    # minutes; Klipper's adaptive mesh (bed_mesh.py)
+    w = pp.PreprintWatch(["bed_mesh"], now=0)
+    w.status({"bed_mesh": {"profile_name": ""}}, 5)
+    w.console("// Found 2 objects", 725)
+    w.console("// Original mesh bounds: (10.0,10.0)", 725)
+    w.console("// Adapted mesh bounds: (90.0, 90.0)", 725)
+    w.console("// probe at 90.000,90.000 is z=0.1", 731)
+    w.console("// Mesh Bed Leveling Complete", 770)
+    check("an adaptive mesh: not the heating before it",
+          w.ran() == ["Bed mesh (45 s)"], w.ran())
+
+    # The same with a whole mesh: from its first point
+    w = pp.PreprintWatch(["bed_mesh"], now=0)
+    w.status({"bed_mesh": {"profile_name": ""}}, 5)
+    w.console("// probe at 5.000,5.000 is z=0.1", 300)      # (homing)
+    for i in range(30):
+        w.console("// probe at 9.000,9.000 is z=0.1", 725 + 4 * i)
+    w.console("// Mesh Bed Leveling Complete", 845)
+    check("a whole mesh: from its first point",
+          w.ran() == ["Bed mesh (2 min)"], w.ran())
+
+    # Beacon and Cartographer measure in one sweep and say it their way
+    w = pp.PreprintWatch(["bed_mesh", "z_tilt"], now=0)
+    w.console("// Mesh calibration complete", 400)
+    check("Beacon's: it ran, how long isn't known",
+          w.ran() == ["Bed mesh"], w.ran())
+    w = pp.PreprintWatch(["bed_mesh"], now=0)
+    w.status({"bed_mesh": {"profile_name": ""}}, 380)
+    w.console("// Mesh calibration complete", 400)
+    w.console("// Mesh Bed Leveling Complete", 400.5)
+    check("...known from the clear before it; one mesh, said twice",
+          w.ran() == ["Bed mesh (20 s)"], w.ran())
+
 
 if __name__ == "__main__":
     run_preprint_tests()
