@@ -3,13 +3,13 @@
 # Porting Pushraker to a new printer
 
 **Scope: printers that run Klipper with Moonraker (§1–§10), Bambu Lab
-printers (§11) and printers that run Marlin (§13).** Other firmware (Prusa,
-RepRapFirmware) can't be ported with this guide.
+printers (§11), printers that run Marlin (§13) and Prusa's printers (§14).**
+Other firmware (RepRapFirmware) can't be ported with this guide.
 
 Other firmware needs a new **connector** first: the part of Pushraker that
-talks to a printer. Pushraker has three: Moonraker's API (Klipper), Bambu
-Lab's MQTT, and Marlin's (through OctoPrint). A new one would
-speak the printer's own interface (PrusaLink, RepRapFirmware's HTTP API) and
+talks to a printer. Pushraker has, among others: Moonraker's API (Klipper),
+Bambu Lab's MQTT, Marlin's (through OctoPrint) and Prusa's PrusaLink. A new one would
+speak the printer's own interface (RepRapFirmware's HTTP API) and
 translate its state and events into what Pushraker reads, as
 `harnesses/bambu/` does for Bambu Lab. That is a larger job than a harness, and Pushraker's diagnostics
 can't be gathered from such a printer until it exists. To ask for one,
@@ -61,6 +61,7 @@ Tell me what you found and what you propose before writing anything, and never c
 11. [Bambu Lab](#11-bambu-lab)
 12. [Adding your harness to Pushraker](#12-adding-your-harness-to-pushraker)
 13. [Marlin](#13-marlin)
+14. [Prusa](#14-prusa)
 
 ## 1. What a port is
 
@@ -881,7 +882,7 @@ any Bambu printer) and a **harness** per model group, as for Klipper
 printers. The Elegoo Centauri printers are done the same way
 (`harnesses/elegoo/`; its `NOTICE.md` says where each fact is from and
 what isn't known; `tests/fake_elegoo.py` plays the printers).
-Printers that run Marlin too (§13).
+Printers that run Marlin too (§13), and Prusa's (§14).
 
 ### 11.1 The design: make it look like Moonraker
 
@@ -1058,3 +1059,36 @@ Get the diagnostics file (`docs/printers/marlin.md` says how):
 adds (its name, `maintenance_url`, `prep_minutes`); model-specific things
 never go into the connector. `tests/test_marlin.py` replays recordings of
 OctoPrint 1.11.8 and 2.0.3 on a real Marlin: add one of the new model.
+
+## 14. Prusa
+
+`harnesses/prusa/` is the connector, for Prusa's printers with a network
+connection of their own (Buddy firmware), over PrusaLink, the web server in
+the printer. `prusa_coreone`, `prusa_mk4`, `prusa_xl` and `prusa_mini` are the
+harnesses. **Experimental: written from Prusa's source, not yet tried on a
+printer;** `harnesses/prusa/NOTICE.md` says which file each fact is from.
+
+- **Asked:** `GET /api/v1/status` every 3 seconds during a print, every 10
+  otherwise; a few other paths once for each connection or print
+  (`client.GETS`). Never another method, never the print's file: the web
+  server is small, and the printer is printing.
+- **The login** is HTTP Digest without qop, user `maker`. It is only answered
+  when the challenge is exactly PrusaLink's. Half of the nonce is new after
+  each start of the printer: that is how a power cut is told from a network
+  that went away (`client._booted`).
+- **A print** is known by the printer's own job number. `FINISHED` and
+  `STOPPED` come without it, and are gone when somebody leaves that screen: a
+  print whose end wasn't seen is told as an error that says so, never as
+  complete.
+- **`ATTENTION`** is all the printer says when it wants somebody, whatever the
+  reason. It is told as a Warning, not as a pause or an error, and no reason is
+  made up. The print's state stays as it was.
+- **The next pause:** `filament_change_in` (seconds). `Printer.pause_by_time`
+  and `pause_ahead()` make **Upcoming pause** go by it, for any printer that
+  says a time and has no layers.
+- **Models:** `/api/version` has the model from firmware 6.5 on
+  (`protocol.MODELS`; the scan has the same list). Before that the owner
+  chooses the harness.
+- **Tests:** `tests/prusa_printer.py` is a stand-in printer. `tests/test_prusa.py
+  path/to/recording.jsonl` replays a recording of the test kit for Prusa owners
+  and prints what Pushraker would have sent at each step.

@@ -198,6 +198,8 @@ opens on **Pushraker › Printers**.
    - **Anycubic Kobra printers:** the printer's LAN mode has to be on.
      Read [LAN mode](printers/anycubic-kobra.md#lan-mode) before you turn
      it on: it removes the printer from your Anycubic account.
+   - **Prusa printers:** enter the printer's **PrusaLink password**. See
+     [Prusa](printers/prusa.md) for where to find it.
    - **Printers that run Marlin:** enter an API key of OctoPrint, the
      program that runs the printer. See [Marlin](printers/marlin.md) for
      how to make one.

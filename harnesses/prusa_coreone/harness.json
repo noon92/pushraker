@@ -1,0 +1,23 @@
+{
+  "id": "prusa_coreone",
+  "name": "Prusa CORE One",
+  "version": "1.0.0",
+  "maker": "Prusa",
+  "models": [],
+  "description": "Prusa's CORE One printers, over PrusaLink: prints, time left, pauses, when the printer needs attention, temperatures. Experimental: not yet tested on one.",
+  "match": {
+    "objects_any": [
+      "prusa_model core_one",
+      "prusa_model core_one_l",
+      "prusa_model core_one_indx",
+      "prusa_model core_one_l_indx"
+    ]
+  },
+  "connector": "prusa",
+  "experimental": [
+    "Prusa CORE One",
+    "Prusa CORE One L",
+    "Prusa CORE One INDX",
+    "Prusa CORE One L INDX"
+  ]
+}

@@ -1,0 +1,104 @@
+msgid ""
+msgstr ""
+"X-Language-Name: English\n"
+"X-Language-Name-English: English\n"
+"Project-Id-Version: pushraker prusa\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. Plugins and harnesses: what this harness or plugin is for. Printer and program names stay as they are.
+msgctxt "prusa.manifest.description"
+msgid "Prusa's printers, over PrusaLink on your own network: the connector the Prusa harnesses run on."
+msgstr ""
+
+#. What went wrong, in the Error notification: the print ended while nobody watched.
+msgctxt "prusa.unseen"
+msgid "Whether the print finished isn't known: its end wasn't seen"
+msgstr ""
+
+#. In the Warning or Error notification: what is known of a print after the printer was switched off and on.
+msgctxt "prusa.restart.gone"
+msgid "The printer was restarted during the print (a power cut, for example), and the print didn't go on"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "prusa.why.lost"
+msgid "Connection lost"
+msgstr ""
+
+#. The Warning notification: the printer waits for somebody, or warns, and doesn't say why.
+msgctxt "prusa.attention"
+msgid "The printer needs attention. Its screen says why"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "prusa.why.password"
+msgid "The printer doesn't accept the password"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "prusa.why.other_answer"
+msgid "What answers at this address isn't PrusaLink"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "prusa.why.timeout"
+msgid "No answer: timed out"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "prusa.why.refused"
+msgid "Nothing answered at this address"
+msgstr ""
+
+#. The Error notification: the printer doesn't say which error.
+msgctxt "prusa.error"
+msgid "The printer reports an error. Its screen says which"
+msgstr ""
+
+#. The Warning notification: the printer waits for somebody, or warns, and doesn't say why.
+msgctxt "prusa.attention.change"
+msgid "The printer needs attention. A pause or filament change was planned for about now"
+msgstr ""
+
+#. Why the printer isn't connected, on its page and when it is added.
+msgctxt "prusa.why.other"
+msgid "Another printer answers at this address"
+msgstr ""
+
+#. In place of the name of the file that is printed, where the printer doesn't say it.
+msgctxt "prusa.unnamed"
+msgid "Unnamed file"
+msgstr ""
+
+#. In the Warning or Error notification: what is known of a print after the printer was switched off and on.
+msgctxt "prusa.restart.paused"
+msgid "The printer was restarted during the print (a power cut, for example) and is paused"
+msgstr ""
+
+#. In the Warning or Error notification: what is known of a print after the printer was switched off and on.
+msgctxt "prusa.restart.printing"
+msgid "The printer was restarted during the print (a power cut, for example) and is printing on"
+msgstr ""
+
+#. What went wrong, in Pushraker's log and the console.
+msgctxt "prusa.needs_moonraker"
+msgid "The Prusa connector needs the Moonraker connector, which didn't load"
+msgstr ""
+
+#. Why the print is paused, in the Print paused notification.
+msgctxt "prusa.pause.restart"
+msgid "The printer was restarted during the print (a power cut, for example)"
+msgstr ""
+
+#. Time left, on the printer's General tab: the printer's own estimate.
+msgctxt "prusa.time"
+msgid "Printer's estimate"
+msgstr ""
+
+#. Time left, on the printer's General tab: the printer's own estimate.
+msgctxt "prusa.time.tip"
+msgid "The time left the printer itself shows."
+msgstr ""

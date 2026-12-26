@@ -48,7 +48,8 @@ ALSO = frozenset({
     "event.after_fault", "event.bed_cold", "event.calibration.extruder",
     "event.calibration.waiting_for", "event.chamber.stalled_minutes",
     "event.down_minutes", "event.ended_ago", "event.ended_minutes",
-    "event.lane", "event.lane.label", "event.minutes", "event.part",
+    "event.lane", "event.lane.label", "event.minutes",
+    "event.minutes_left", "event.part",
     "event.parts", "event.pause.skipped", "event.resume", "event.started_ago",
     "event.unseen",
     "event.z", "job.time.estimated"})
