@@ -1112,6 +1112,32 @@ async def test_lines():
               pauses[0]["message"] == "Insert the magnets", pauses)
 
 
+async def test_cancelled_for_an_error():
+    """OctoPrint set to cancel a print at an error of the printer's (and
+    stay connected) says which error with PrintCancelling, not with
+    PrintCancelled (its events' documentation; serial_comm.py)."""
+    print("A print OctoPrint cancelled for the printer's error")
+    c = part("octoprint").OctoPrintClient("octoprint://127.0.0.1:9", KEY)
+    file = {"name": "a.gcode", "path": "a.gcode", "origin": "local"}
+    c._event("PrintStarted", file)
+    c._event("Error", {"error": "Probing Failed", "reason": "firmware",
+                       "consequence": "cancel"})
+    c._event("PrintCancelling", dict(file, firmwareError="Probing Failed"))
+    c._event("PrintCancelled", dict(file, time=12.))
+    c._event("PrintFailed", dict(file, time=12., reason="cancelled"))
+    job = c.jobs[-1]
+    check("told as an error, with what the printer said",
+          job.status == "error" and "probing failed" in job.error.lower(),
+          (job.status, job.error))
+    c._event("PrintStarted", file)
+    c._event("PrintCancelling", dict(file, user="someone"))
+    c._event("PrintCancelled", dict(file, time=3., user="someone"))
+    job = c.jobs[-1]
+    check("the next one, cancelled by somebody: cancelled",
+          len(c.jobs) == 2 and job.status == "cancelled" and not job.error,
+          (job.status, job.error))
+
+
 async def main():
     only = sys.argv[1:]
     tr.REPEAT = 600.        # (Repeat until dealt with isn't what is tested)
