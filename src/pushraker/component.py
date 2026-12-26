@@ -762,6 +762,23 @@ _NO_ERROR_REPORT: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "pushraker_no_error_report", default=False)
 
 
+def _whole_text(value: Any) -> Any:
+    """What another program sent (JSON), with every text made of whole
+    characters: half of a surrogate pair, which UTF-8 can't hold, becomes
+    a question mark."""
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+            return value
+        except UnicodeEncodeError:
+            return value.encode("utf-8", "replace").decode("utf-8")
+    if isinstance(value, dict):
+        return {_whole_text(k): _whole_text(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_whole_text(v) for v in value]
+    return value
+
+
 def hist_source(event: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
     """Who sent a notification, for its history entry: G-code (the
     console, a macro or the print job) or an incoming webhook (by name);
@@ -15697,7 +15714,8 @@ class PushNotifications:
         mark = self._custom_sent[name] = time.monotonic()
         job = self._custom_job[name] = (self._job_number, self._resumes_told)
         pid = self._print_id()
-        event = {"name": c["name"], "trigger": trigger, **(values or {})}
+        # (its own name and trigger: never a value's of the same name)
+        event = {**(values or {}), "name": c["name"], "trigger": trigger}
         added: str = ""
         sets: Dict[str, str] = {}
         if extra:
@@ -16471,7 +16489,9 @@ class PushNotifications:
         notifications (an unknown name: the external notification
         instead). event.source is the webhook's name. Answers whether it
         was queued, and if not, why."""
-        args = dict(web_request.get_args())
+        # Half an emoji (a text cut in the middle of one, as JSON's
+        # \ud83d): can't be sent or kept, so it is a question mark here
+        args = _whole_text(dict(web_request.get_args()))
         await self._settings_early()
         hook = self._hook_for(str(args.pop("key", "") or ""))
         if hook is None:

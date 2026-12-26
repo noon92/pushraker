@@ -561,6 +561,39 @@ async def test_webhook_text():
           and log[0]["body"] == text and not seen, (log, seen))
 
 
+async def test_webhook_half_emoji():
+    """A webhook's text cut in the middle of an emoji is still sent, and
+    its values can't rename the custom notification"""
+    cut = json.loads('"Print failed \\ud83d"')
+    c, key, log = await hooked()
+    r = await c._ep_hook(Request("POST", {"key": key, "title": cut,
+                                          "message": cut}))
+    await asyncio.sleep(0.4)
+    check("half an emoji in title and message: sent, as a question mark",
+          r["queued"] and [(e["title"], e["body"]) for e in log] == [
+              ("📣 U1 Print failed ?", "Print failed ?")], (r, log))
+    said = await refused(c._ep_hook(Request("POST", {"key": "\ud83d",
+                                                     "title": "x"})))
+    check("...in the key: unknown key, not a crash",
+          said.startswith("401"), said)
+    log.clear()
+    c.rows["custom_spaghetti"] = ("none", [pn.Destination(
+        "ntfy", FakeService(log, "ntfy"), False)])
+    c.settings = dict(c.settings, custom=st.clean_custom([{
+        "name": "spaghetti", "when": "", "title": "T {{ event.name }}",
+        "contents": "{{ event.trigger }} {{ event.source }}: "
+                    "{{ event.where }}"}]))
+    await c._ep_hook(Request("POST", {
+        "key": key, "notification": "spaghetti",
+        "values": {"where": cut, "name": "FAKE", "trigger": "condition",
+                   "source": "gcode"}}))
+    await asyncio.sleep(0.4)
+    check("...in a custom notification's value; event.name, event.trigger "
+          "and event.source stay the notification's own",
+          [(e["title"], e["body"]) for e in log] == [
+              ("T spaghetti", "webhook Obico: Print failed ?")], log)
+
+
 async def test_webhook_picture_size():
     """A webhook's picture has a limit"""
     c, key, log = await hooked()
