@@ -51,7 +51,8 @@ from types import ModuleType
 from typing import (Any, Callable, Dict, Iterable, Iterator, List, Optional,
                     Sequence, Set, Tuple)
 
-from . import __version__, i18n
+from . import __version__, i18n, versions
+from .versions import newer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CATALOG_FILE = os.path.join(HERE, "extensions.json")
@@ -220,18 +221,6 @@ def catalog_ref(path: str = CATALOG_FILE) -> str:
             return str(json.load(f).get("ref") or "")
     except (OSError, ValueError):
         return ""
-
-
-def _vkey(v: Any) -> Tuple[int, ...]:
-    """A version's numbers ("1.2.0", "0.5.0.dev3", "0.5.0+test2"), to
-    compare."""
-    return tuple(int(x) for x in re.findall(r"\d+", str(v).split("+")[0]
-                                            .split(".dev")[0])[:4])
-
-
-def newer(a: Any, b: Any) -> bool:
-    """Version a is newer than b."""
-    return _vkey(a) > _vkey(b)
 
 
 def load_catalog(path: str = CATALOG_FILE) -> Dict[str, Dict[str, Any]]:
@@ -1288,7 +1277,8 @@ class Registry:
         """This Pushraker is new enough for a plugin's entry."""
         need = str(entry.get("requires_pushraker") or "")
         try:
-            return not need or not newer(need, self.version)
+            return not need or versions.key(need) <= versions.key(
+                self.version)
         except ValueError:
             return False
 
@@ -1456,7 +1446,7 @@ class Registry:
                         "ok": self.compatible(v),
                         "current": str(v.get("version")) == now
                         and not self.custom(ext_id)})
-        out.sort(key=lambda v: _vkey(v["version"]), reverse=True)
+        out.sort(key=lambda v: versions.order(v["version"]), reverse=True)
         return out
 
     def install_version(self, ext_id: str, version: str,

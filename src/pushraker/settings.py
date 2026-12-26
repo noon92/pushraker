@@ -35,6 +35,7 @@ from . import examples, i18n, old_defaults, services
 from . import mute as mutemod
 from . import maintenance
 from . import updates as updmod
+from . import versions
 
 PROVIDERS = ["ntfy", "gotify", "pushover", "telegram", "discord",
              "discord_dm", *services.TYPES, services.OTHER]
@@ -6269,7 +6270,8 @@ def backup_knows(printer: Dict[str, Any], version: str = "") -> List[str]:
     if isinstance(bt, dict) and (bt.get("urls") or bt.get("custom")):
         # (24 Dec's: a notification's own buttons are from then too)
         knows.add("urls")
-    if _version_key(version) >= (0, 5) or "limit" in knows:
+    if versions.order(version) >= versions.key("0.5.0.dev0") or \
+            "limit" in knows:
         knows.add("limit")
     if s.get("custom_kept") is not None:
         knows.add("custom_kept")
@@ -6998,11 +7000,6 @@ def _an(word: str) -> str:
     return "_an" if word[:1].lower() in "aeiou" else ""
 
 
-def _version_key(v: str) -> Tuple[int, ...]:
-    # 0.3.7.1+multiprinter: the local part doesn't count
-    return tuple(int(x) for x in re.findall(r"\d+", v.split("+")[0])) or (0,)
-
-
 def restore_notes(data: Any, version: str, model: str,
                   hidden_rows: Sequence[str] = ()) -> List[str]:
     """The Restore dialog's lines for a backup file (see RESTORE_NOTES):
@@ -7017,7 +7014,7 @@ def restore_notes(data: Any, version: str, model: str,
         out.append(i18n.t(RESTORE_NOTES["unknown"]))
     else:
         theirs = str(frm.get("pushraker") or "")
-        a, b = _version_key(theirs), _version_key(version)
+        a, b = versions.order(theirs), versions.order(version)
         if theirs and a != b:
             out.append(i18n.t(RESTORE_NOTES["older" if a < b else "newer"],
                               version=theirs.split("+")[0]))
@@ -7394,7 +7391,7 @@ def import_notes(data: Any, version: str, model: str) -> List[str]:
     if not isinstance(frm, dict):
         return out
     theirs = str(frm.get("pushraker") or "")
-    a, b = _version_key(theirs), _version_key(version)
+    a, b = versions.order(theirs), versions.order(version)
     if theirs and a != b:
         out.append(i18n.t(IMPORT_NOTES["older" if a < b else "newer"],
                           version=theirs.split("+")[0]))
