@@ -69,7 +69,7 @@ _SETTINGS = frozenset(("enabled", "push", "email", "priority", "image",
 
 def _same_every_time(path: Path) -> bool:
     if path in LEFT_OUT or path[0] == "machine" and \
-            path[1:2] != ("connected",):
+            path[1:2] not in (("connected",), ("cost",)):
         return True
     return path[0] == "pushraker" and (
         path[1] in _SETTINGS or len(path) > 2 and path[2] in _SETTINGS
@@ -90,7 +90,8 @@ _NUMBERS = frozenset((
     "nozzle_temperature", "nozzle_diameter", "bed_temperature",
     "heater_temperature", "previous_layer", "layers_left", "part", "parts",
     "filament_grams", "total", "printed", "every", "level", "z",
-    "cost", "cost_filament", "cost_electricity"))
+    "cost", "cost_filament", "cost_electricity",
+    "week", "week_prints", "week_unknown"))
 _SPANS = frozenset(("elapsed", "estimated", "prep", "prep_took",
                     "prep_usual", "first_layer", "left",
                     "down", "ended_ago", "started_ago", "waiting", "stalled",

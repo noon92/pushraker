@@ -59,9 +59,9 @@ def test_u1(url, p):
         I.tab(pg, "custom")
         shot(pg, "examples-tab-1200")
         got = pg.evaluate(OPTIONS)
-        check("Load example, then the ten: no line for Obico without its "
+        check("Load example, then the eleven: no line for Obico without its "
               "plugin, none greyed out", got[0][1] == "Load example"
-              and len(got) == 11 and "obico" not in [o[0] for o in got]
+              and len(got) == 12 and "obico" not in [o[0] for o in got]
               and not any(o[2] for o in got), got)
         a, i, x = pg.evaluate(ROW)
         check("the three on one line, level, Load example last and a bit "
@@ -132,7 +132,7 @@ def test_p1s(url, p):
         I.tab(pg, "custom")
         got = pg.evaluate(OPTIONS)
         check("the chamber's isn't in the list, the nine others are",
-              len(got) == 10 and "chamber" not in [o[0] for o in got]
+              len(got) == 11 and "chamber" not in [o[0] for o in got]
               and not any(o[2] for o in got), got)
         load(pg, "nozzle")
         check("another one opens, no error", not pg.evaluate(EDITOR)[5],

@@ -20368,3 +20368,53 @@ msgstr ""
 msgctxt "srv.hass.failed"
 msgid "Print failed"
 msgstr ""
+
+#. Custom notifications, Load example: a line of the drop-down.
+msgctxt "srv.example.week_cost"
+msgid "Every Sunday: what the week's prints cost"
+msgstr ""
+
+#. Load example: the new notification's title. {printer} is the printer's name, {cost} an amount of money with its currency.
+msgctxt "srv.example.week_cost.title"
+msgid "💰 {printer} {cost} spent on printing this week"
+msgstr ""
+
+#. Load example: a comment at the start of the new notification's contents. General, Print cost: a tab and a heading of the settings page.
+msgctxt "srv.example.week_cost.note"
+msgid "The amount is only right when Print cost, on the printer's General tab, is filled in accurately: a price per kg for every material you use, and for electricity the average power and the price per kWh. Prices in Spoolman are used first. A material with no price in either is counted at the price in your slicer's profile, which may not be what you paid."
+msgstr ""
+
+#. Load example: a second comment in the new notification's contents. When is a box of the editor; Sunday stands in it in English.
+msgctxt "srv.example.week_cost.day"
+msgid "Sent on Sunday at 9:00, for the last 7 days. For another day or hour, change \"Sunday\" (in English) or 9 in When. Counting starts when this notification is saved."
+msgstr ""
+
+#. Load example: the new notification's contents. {count} is a number.
+msgctxt "srv.example.week_cost.text"
+msgid "Prints in the last 7 days: {count}"
+msgstr ""
+
+#. Load example: the new notification's contents, a line that is only there when it applies. {count} is a number.
+msgctxt "srv.example.week_cost.unknown"
+msgid "Not counted, cost not known: {count}"
+msgstr ""
+
+#. What a value is, in the template editor's Objects.
+msgctxt "srv.about.mc_week"
+msgid "What the prints of the last 7 days cost together. A number. Prints whose cost isn't known are left out. Counting starts when a notification that uses a cost is saved."
+msgstr ""
+
+#. What a value is, in the template editor's Objects.
+msgctxt "srv.about.mc_week_text"
+msgid "What the prints of the last 7 days cost together, with the currency."
+msgstr ""
+
+#. What a value is, in the template editor's Objects.
+msgctxt "srv.about.mc_week_prints"
+msgid "How many prints ended in the last 7 days, canceled and failed ones too."
+msgstr ""
+
+#. What a value is, in the template editor's Objects.
+msgctxt "srv.about.mc_week_unknown"
+msgid "How many prints of the last 7 days have no known cost. The price of a filament wasn't known, or how much of it was used."
+msgstr ""
