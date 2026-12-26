@@ -329,7 +329,7 @@ def run_printer_lists_tests(found):
             guide, "its macros are\nbuilt in.", "don't use macros"),
          lambda p: not p.klipper),
         ("maintenance hours without history", between(
-            guide, "clearing that history changes nothing.", "doesn't give"),
+            guide, "clearing that history changes nothing.", "don't give"),
          lambda p: not p.klipper),
     )
     for title, text, has in lists:
@@ -337,6 +337,12 @@ def run_printer_lists_tests(found):
                  for i, p in found.items()
                  if i in NAMED and has(p) != bool(re.search(NAMED[i], text))}
         check(title, bool(text) and not wrong, wrong or "not found")
+    codes = between(guide, "### Mute error codes", "## Maintenance")
+    missing = {i: p.fault_code_example for i, p in found.items()
+               if p.fault_code_example
+               and f"`{p.fault_code_example}`" not in codes}
+    check("Mute error codes: an example of each printer's code", not missing,
+          missing)
     table = read("docs", "installation.md")
     table = "\n".join(x for x in table.split("\n") if x.startswith("| ["))
     missing = [i for i, n in NAMED.items() if not re.search(n, table)]
