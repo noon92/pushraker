@@ -238,7 +238,7 @@ def main():
               and c.there() == ("4.0", True, []), (said, c.there()))
         # The power gone while pip had both versions half there: the
         # command in the docs, as it is written
-        with open(os.path.join(HERE, "..", "docs", "install-standalone.md"),
+        with open(os.path.join(HERE, "..", "docs", "updates.md"),
                   encoding="utf-8") as f:
             block = [b for b in f.read().split("```sh\n")
                      if "pushraker.before" in b.split("```")[0]]

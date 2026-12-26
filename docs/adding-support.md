@@ -57,7 +57,7 @@ When the diagnostics file is ready, turn **Debug logging** off.
 
 Passwords, keys, IP addresses and Wi-Fi names are removed from the
 diagnostics file. **It may still contain identifying information.** Use
-caution when sharing. [Diagnostics](guide.md#diagnostics) in the guide
+caution when sharing. [Diagnostics](troubleshooting.md#diagnostics)
 lists what the file holds and what is removed.
 
 ## Next steps
@@ -75,8 +75,8 @@ lists what the file holds and what is removed.
 If **Send to Pushraker team** isn't shown, open a
 [printer support issue](https://github.com/noon92/pushraker/issues/new?template=issue.yml)
 and attach the file. Anyone can then download the file.
-[Sending the file to the Pushraker team](guide.md#sending-the-file-to-the-pushraker-team)
-in the guide says more.
+[Sending the file to the Pushraker team](troubleshooting.md#sending-the-file-to-the-pushraker-team)
+says more.
 
 ### Rather not share your diagnostics?
 
