@@ -188,13 +188,25 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   directly under the Type drop-down. Rocket.Chat, Mattermost and
   Pushbullet aren't offered (decided 25 Dec).
 - **A destination not fully set up is saved as it is** (decided 20 Dec):
-  its missing or wrong fields outlined red, red text above the buttons
+  all its missing and wrong fields outlined red (next rule), each printer's
+  topic or recipients too, red text above the buttons
   ("Destination Email disabled, check configuration", the link opening
   its tab; on a phone, more than three become one line, "5 destinations
   disabled, check configuration", opening the first), its menu line red.
   It isn't sent to until it's fixed. Only
   what can't be stored (control characters, a name taken) refuses a
   save.
+- **A form says everything that is missing or wrong in it at once**
+  (decided 26 Dec), once it is saved, sent or added, never one field after
+  the other: each such field is outlined in red and has its own short red text
+  right under it (in a table, under the box), and the first one is
+  scrolled to and has the focus. An optional field never counts. A field put
+  right loses its outline and text at once; the others keep theirs. The
+  same everywhere: destinations, each printer's settings, Pushraker's own,
+  Add printer, the notification editor, the small windows, a plugin's
+  Settings. In the code there is one way to do it (`window.Fields` in
+  web/index.html); the server gives a destination's `problems` as a list
+  (`problem` and `problem_field` are the first of them).
 - **Status lines in the menu** (decided 15 Dec; no dots: a long name left
   no room for the chevron): a thin line on the left of the name, with the
   accordion head's rounded ends, as far from the name as a printer's (so
@@ -437,11 +449,11 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   (Remove macros) keeps its own box.
 - **Every modal scrolls**, never the page behind it, down to an iPhone
   SE's screen.
-- **A field that can't be saved blocks the save** (decided 24 Dec): on
-  whichever tab the field is, nothing is saved, the field is outlined in
-  red, and its tab opens with the field in view. Fixing it and saving
-  again leads to the next one. A value is never replaced by its default
-  unasked.
+- **A field that can't be saved blocks the save** (decided 24 Dec; all of
+  them at once since 26 Dec): on whichever tabs such fields are, nothing is
+  saved, all of them are outlined in red with their texts, and the tab of
+  the first opens with that field in view. A value is never replaced by its
+  default unasked.
 - **The notification editor** (decided 24 Dec): **Close**, not Cancel;
   with changes it asks "Discard all changes to this notification?" (the
   destructive box above). **Export** downloads at once. Order: contents,

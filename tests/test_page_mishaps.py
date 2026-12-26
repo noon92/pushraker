@@ -266,7 +266,7 @@ def test_custom_editor(b, url, errors):
     pg.wait_for_selector(ready, timeout=20000)
     pg.fill("#pr-cname", "again")
     pg.wait_for_timeout(1500)
-    got = pg.inner_text("#pr-data-err")
+    got = pg.inner_text("#pr-cname-wrap + .nt-live-msg")
     check("a deleted one's name: said that it is free after saving",
           "until you save" in got, got)
     pg.close()
