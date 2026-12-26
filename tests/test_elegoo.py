@@ -1603,6 +1603,111 @@ async def test_light2(w):
     await light_test(w, state, refuse)
 
 
+class Sent:
+    """What a Centauri Carbon 2 is asked, and when; it answers nothing."""
+
+    def __init__(self):
+        self.sent, self.t0 = [], time.monotonic()
+
+    def publish(self, _topic, text):
+        self.sent.append((round(time.monotonic() - self.t0, 1),
+                          json.loads(text).get("method")))
+
+
+def cc2_alone(m):
+    cl = m["cc2"].Cc2Client("elegoo2://192.0.2.1", username="SN12345678",
+                            password="x")
+    cl._mqtt = Sent()
+    cl.connected.set()
+    cl._light_says(0)
+    return cl
+
+
+async def test_light2_ahead():
+    """Centauri Carbon 2: the light doesn't wait behind a print's details"""
+    m = connector()
+    cc2, base = m["cc2"], m["base"]
+    was = cc2.SPACING, cc2.ASK_TIMEOUT, cc2.LIGHT_TIMEOUT, cc2.LIGHT_TURN
+    cc2.SPACING, cc2.ASK_TIMEOUT, cc2.LIGHT_TIMEOUT = .2, 3., .3
+    cc2.LIGHT_TURN = .5
+    try:
+        cl = cc2_alone(m)
+        job = base.Job(base.Seen(file="cube.gcode", task="u1"))
+        details = asyncio.ensure_future(cl._file_details(job))
+        await asyncio.sleep(.05)        # (as a print begins)
+        t, how = time.monotonic(), ""
+        try:
+            await cl.set_light("", [(0., 0., 0., 1.)])
+        except Exception as e:
+            how = type(e).__name__
+        took = time.monotonic() - t
+        check("sent while the details are waited for",
+              [x[1] for x in cl._mqtt.sent] == [cc2.FILE_DETAIL,
+                                                 cc2.SET_LIGHT]
+              and took < 1., (cl._mqtt.sent, took))
+        check("...no answer: a TimeoutError", how == "TimeoutError", how)
+        # -- its turn doesn't come: not sent late --
+        del cl._mqtt.sent[:]
+        cc2.SPACING = 2.
+        cl._sent_at = time.monotonic()
+        t, how = time.monotonic(), None
+        try:
+            await cl.set_light("", [(0., 0., 0., 1.)])
+        except Exception as e:
+            how = e
+        await asyncio.sleep(.3)
+        check("no turn in time: given up, nothing sent after it",
+              isinstance(how, base.RpcError) and cl._mqtt.sent == []
+              and time.monotonic() - t < 1.5, (how, cl._mqtt.sent))
+        details.cancel()
+        await asyncio.wait([details])
+    finally:
+        cc2.SPACING, cc2.ASK_TIMEOUT, cc2.LIGHT_TIMEOUT, cc2.LIGHT_TURN = was
+
+
+async def test_cancelled_as_it_hangs_up():
+    """Centauri: a task stopped while the connection goes stays stopped"""
+    m = connector()
+    cc2, base = m["cc2"], m["base"]
+    was = cc2.SPACING
+    cc2.SPACING = 0.
+    try:
+        cl = cc2_alone(m)
+        job = base.Job(base.Seen(file="cube.gcode", task="u1"))
+        t = asyncio.ensure_future(cl._file_details(job))
+        await asyncio.sleep(.05)
+        t.cancel()                      # (close(), a timeout)
+        await cl._hang_up()
+        await asyncio.wait([t], timeout=3.)
+        check("Centauri Carbon 2: cancelled", t.done() and t.cancelled(), t)
+        # hung up alone: no answer, and it goes on
+        cl = cc2_alone(m)
+        t = asyncio.ensure_future(cl._ask(cc2.STATUS))
+        await asyncio.sleep(.05)
+        await cl._hang_up()
+        await asyncio.wait([t], timeout=3.)
+        check("...hung up only: no answer",
+              t.done() and not t.cancelled() and t.result() is None, t)
+        # the same of the other Centauris' way
+        f = asyncio.get_running_loop().create_future()
+        t = asyncio.ensure_future(base.answer(f, 5.))
+        await asyncio.sleep(0)
+        t.cancel()
+        f.cancel()
+        await asyncio.wait([t], timeout=3.)
+        check("Centauri Carbon: cancelled", t.cancelled(), t)
+        f = asyncio.get_running_loop().create_future()
+        t = asyncio.ensure_future(base.answer(f, 5.))
+        await asyncio.sleep(0)
+        f.cancel()
+        await asyncio.wait([t], timeout=3.)
+        check("...hung up only: HungUp, a TimeoutError",
+              isinstance(t.exception(), base.HungUp)
+              and isinstance(t.exception(), asyncio.TimeoutError), t)
+    finally:
+        cc2.SPACING = was
+
+
 @world(lambda: without_light(fe.CentauriCarbon()))
 async def test_no_light(w):
     """Centauri: a printer that reports no light"""

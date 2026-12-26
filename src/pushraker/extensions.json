@@ -407,29 +407,29 @@
    "files": {
     "NOTICE.md": "4e7867f1a7ae6409153ba3cb7950e2e8779a98b34fd712fba527be850f612242",
     "__init__.py": "4e1d4a6863f1e50e57a02d9045a25ac634b716c011af9ff244f716bcc77a39f4",
-    "base.py": "80411b9bd33e687ebbec69b4bb43d42f4b3127edcb72f6187bcd100e0ebabcf5",
+    "base.py": "3b2798b82e00c58490cbc4c2111372a4f3a923b67f7daede98a8b6a2867827dc",
     "camera.py": "dbe0ea015e70f8b0376b828152b5b023e484fb95bd9fb96d2ba1670850d86cfc",
-    "cc2.py": "a985b3e47bfc5a0137e0a566ac008945700cc3d8587ea8e41c6d02550833f480",
+    "cc2.py": "9d32bb2d656f42ba0ef42b8973b2fbdad8133438740be6b4135ed79aa4e77d0a",
     "codes.py": "39d94dd8e91970fbdb675f3776b8227a3255afaefee4b0132679553ed8639398",
     "diagnostics.py": "98672a00c92f498e4169311ea2d869a746ea29b7d902bce49aa237953ff6e95a",
-    "harness.json": "de10b0ac4af65c29a02d64afad05cc6507bf948460d6f427cd75b161d42fb960",
+    "harness.json": "2dbd5e2239a28f557c7a88d9ffe86beaffac85baeae93df7092ed5c0a489ed1b",
     "moonraker.py": "0cfb49e49eccc0a0037831ace9cda6dca918a73997f9b708598aa59abcf7cc79",
     "printer.py": "293bc7cbdcad3bd0334435f56af8389d5940eff4716c65c4043c12892149545a",
-    "sdcp.py": "74529216dea732aab2e19ef3eb13bd5c38eb08ce85d9d0ed9d25d6725df97e1a",
+    "sdcp.py": "fcacd3c62163ff81f88443fc64dc48225bda8e186a03e86ab28d1165e07741d5",
     "words.py": "536585aac19a1a461b7ce5dd083ae5f0a603e709c71b50af3ccb2397f66d0344"
    },
    "id": "elegoo",
    "kind": "harness",
    "name": "Elegoo",
    "rows": [],
-   "size": 153990,
+   "size": 155066,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.1.5"
+   "version": "1.1.6"
   },
   {
    "connector": "elegoo",
@@ -614,11 +614,11 @@
     "__init__.py": "d0c7073e9b20d8d92e30f64a4217fb3cd92e6e50d121aa4bc424d993168c14d0",
     "base.py": "61ede3e255355a05e9b6dd779d6dc85db97eb8bd24bebb996abdaa8cdaa832b5",
     "diagnostics.py": "7b8ba32d095c35f5d24bdad2d2bd64ec5634fb38aa55128c4595bb3735306364",
-    "harness.json": "13b9dc2115901022df92c2453e6e14e781969d34224033e6af713a42f6c14c77",
+    "harness.json": "3e014e6d6dd89ec4614f447650c7942a223ac1ea4d149e8c7fcd216090006a12",
     "lines.py": "34e61c0e9f1b3bb564130ecb560e196061704091d640fcacd8a297e6d10eaf16",
-    "locales/tlh.po": "c3dc4e522b9e025c11f782b461d8bc3180708ebae50eef3703b406096f149e4d",
+    "locales/tlh.po": "70822c386b5f7c75aaab0ba0f6cc51cd3915c4bdba44a527aec334cdfee21f17",
     "moonraker.py": "912940248b9d0b7bdfe5c35c6ce16da598013e4d92257c848e9e428d8aa802ea",
-    "octoprint.py": "0bef95d368c3d0b3f71e34f01bf6bd0021cf07315f3a40e6f463b85c77b25d2a",
+    "octoprint.py": "9a00b88b14434da5a37299c45241f56d4ae095f048a6b9c8c9cf649a8a38e3aa",
     "printer.py": "0b41ce18bd902c49ada669963586bf7192f3606de4c387cecd231b1700a5241a",
     "words.py": "f91b7cd860b776964a27fd6c8e9edde298da5ca0eba7a312a2f900bb95b5a399"
    },
@@ -626,13 +626,13 @@
    "kind": "harness",
    "name": "Marlin",
    "rows": [],
-   "size": 121148,
+   "size": 123626,
    "translations": {
     "tlh": {
      "marlin.manifest.description": "Marlin lo'bogh chenmoHwI'mey, OctoPrint lo'taHvIS: rarwI', Marlin harnessmey lo'bogh."
     }
    },
-   "version": "1.0.2"
+   "version": "1.0.3"
   },
   {
    "connector": "marlin",
