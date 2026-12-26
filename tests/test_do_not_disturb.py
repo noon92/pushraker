@@ -399,7 +399,7 @@ def test_lowered():
 
 def test_faults():
     print("Do not disturb: what counts as a fault or error")
-    yes = ["error", "warning", "shutdown", "power_loss", "driver_hot",
+    yes = ["error", "warning", "shutdown", "power_loss", "driver_hot", "disk_full",
            "print_failure", "chamber_fault", "dryer_fault", "reconnected", "pushraker_error"]
     got = [r for r in st.ROW_IDS if r != "macro" and st.dnd_fault(r, "max")]
     check("the stock and system notifications that are", sorted(got)

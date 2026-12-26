@@ -4978,9 +4978,9 @@ msgctxt "edit.js1.set.button_hint"
 msgid "what it opens"
 msgstr ""
 
-#. Notification editor, the list of objects: the ? tooltip beside "button1". ui, camera, error, spoolman, mmu, mute and none are typed as they are: don't translate them. {number}: 1, 2 or 3.
+#. Notification editor, the list of objects: the ? tooltip beside "button1". ui, camera, error, spoolman, mmu, mute, stop and none are typed as they are: don't translate them. {number}: 1, 2 or 3.
 msgctxt "edit.js1.set.button"
-msgid "What button {number} opens: ui, camera, error, spoolman, mmu, mute, none, or a custom button's name."
+msgid "What button {number} opens: ui, camera, error, spoolman, mmu, mute, stop, none, or a custom button's name."
 msgstr ""
 
 #. Notification editor, the list of objects: small text beside "timezone". ETA: when the print will be done.
@@ -5615,7 +5615,7 @@ msgstr ""
 
 #. The ? beside Button 3: what Automatic, a choice in its list, does.
 msgctxt "btn.js2.auto.tip"
-msgid "Automatic: changes by notification."
+msgid "Automatic: Mute this print while printing, else Spoolman."
 msgstr ""
 
 #. For screen readers: the ? button beside Button 3.
@@ -10736,6 +10736,31 @@ msgctxt "srv.tpl.driver_hot.driver"
 msgid "{driver} driver: {temperature} °C"
 msgstr ""
 
+#. Default text of the notification "Disk almost full": its title. {name} is the printer's name.
+msgctxt "srv.tpl.disk_full.title"
+msgid "💾 {name} disk almost full"
+msgstr ""
+
+#. Default text of the notification "Disk almost full": its title when it is about the computer Pushraker runs on, not a printer.
+msgctxt "srv.tpl.disk_full.title_computer"
+msgid "💾 Pushraker's computer: disk almost full"
+msgstr ""
+
+#. Default text of the notification "Disk almost full": how much room is left. {free} and {total} are sizes, such as 96 MB and 6.9 GB.
+msgctxt "srv.tpl.disk_full.left"
+msgid "{free} of {total} left."
+msgstr ""
+
+#. Default text of the notification "Disk almost full": what to do.
+msgctxt "srv.tpl.disk_full.delete"
+msgid "Delete files you no longer need."
+msgstr ""
+
+#. Default text of the notification "Disk almost full": what Pushraker doesn't do meanwhile. Notification history is a tab's name.
+msgctxt "srv.tpl.disk_full.history"
+msgid "Until there is room, no notification history is kept."
+msgstr ""
+
 #. Default text of the notification "Drying done" (a filament dryer): its title. {name} is the printer's name, {dryer} the dryer's, {chamber} which of its chambers.
 msgctxt "srv.tpl.dryer_done.title_chamber"
 msgid "💨 {name} {dryer} chamber {chamber} done drying"
@@ -13495,6 +13520,61 @@ msgctxt "srv.cmp.diag.disk"
 msgid "Not now: the printer has only {free} MB of disk free (diagnostics need {need})"
 msgstr ""
 
+#. An error on the settings pages: something that needs room (a plugin, an update, a diagnostics file) wasn't started. {free} is a size, such as 96 MB.
+msgctxt "srv.disk.wait"
+msgid "Disk almost full: only {free} left. Delete some files first."
+msgstr ""
+
+#. The same, for a printer's disk, when Pushraker's macros can't be added to it. {printer} is the printer's name.
+msgctxt "srv.disk.wait_printer"
+msgid "{printer}: disk almost full, only {free} left. Delete some files first."
+msgstr ""
+
+#. An error on the settings pages: the settings weren't saved. What was typed is still on the page.
+msgctxt "srv.disk.not_saved"
+msgid "The disk is full: nothing was saved. Delete some files, then save again."
+msgstr ""
+
+#. Why something couldn't be saved; in the middle of a sentence, after a colon.
+msgctxt "srv.disk.full"
+msgid "the disk is full"
+msgstr ""
+
+#. In the notification Disk almost full: what fills the disk, before a size (Timelapses: 4.1 GB). Videos of finished prints.
+msgctxt "srv.disk.timelapses"
+msgid "Timelapses"
+msgstr ""
+
+#. The same: the files that are printed.
+msgctxt "srv.disk.gcodes"
+msgid "G-code files"
+msgstr ""
+
+#. The same: log files.
+msgctxt "srv.disk.logs"
+msgid "Logs"
+msgstr ""
+
+#. In red above Save & Apply, on the printer's own page. {free} is a size, such as 96 MB.
+msgctxt "srv.disk.page_printer"
+msgid "Disk almost full: {free} left. No notification history is kept until there is room."
+msgstr ""
+
+#. The same, for the computer Pushraker runs on.
+msgctxt "srv.disk.page_computer"
+msgid "The disk of Pushraker's computer is almost full: {free} left. No notification history is kept until there is room."
+msgstr ""
+
+#. The same, for a printer's disk. {printer} is the printer's name.
+msgctxt "srv.disk.page_far"
+msgid "{printer}: disk almost full, {free} left."
+msgstr ""
+
+#. After one of the three before it: not even settings can be saved.
+msgctxt "srv.disk.page_saving"
+msgid "Settings can't be saved."
+msgstr ""
+
 #. An error on the settings pages: a part of Pushraker is missing.
 msgctxt "srv.cmp.diag.connector"
 msgid "Diagnostics need the printer's connector, which isn't here"
@@ -14728,6 +14808,11 @@ msgstr ""
 #. Name of a notification, in the lists of notifications and in messages about it.
 msgctxt "srv.row.driver_hot"
 msgid "Driver running hot"
+msgstr ""
+
+#. Name of a notification, in the lists of notifications and in messages about it: the printer's storage (its disk or memory card) is almost full.
+msgctxt "srv.row.disk_full"
+msgid "Disk almost full"
 msgstr ""
 
 #. Name of a notification, in the lists of notifications and in messages about it.
@@ -17305,6 +17390,11 @@ msgctxt "srv.set.title.mute"
 msgid "Mute this print"
 msgstr ""
 
+#. A button of a notification that is repeated until somebody deals with it: opens a page of Pushraker's own with one button that stops the repeats.
+msgctxt "srv.set.title.stop"
+msgid "Stop reminding"
+msgstr ""
+
 #. Shown when settings can't be saved (settings pages): a printer's General tab, the box "Mute error codes". {code}: what was typed that isn't an error code. {example}: an error code of this printer.
 msgctxt "srv.set.mute_codes.bad"
 msgid "“{code}” isn't an error code. Example: {example}"
@@ -17353,6 +17443,36 @@ msgstr ""
 #. The page a notification's "Mute this print" button opens: the button was pressed and Pushraker didn't answer.
 msgctxt "srv.mute.page.failed"
 msgid "Couldn't reach Pushraker. Try again."
+msgstr ""
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): its title and its one button.
+msgctxt "srv.stop.page.stop"
+msgid "Stop reminding"
+msgstr ""
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): its button once it was pressed: the notification is repeated again.
+msgctxt "srv.stop.page.undo"
+msgid "Remind me again"
+msgstr ""
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): said once it was pressed.
+msgctxt "srv.stop.page.done"
+msgid "Reminders stopped."
+msgstr ""
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): under the button, what pressing it does.
+msgctxt "srv.stop.page.what"
+msgid "This notification isn't repeated any more. Others still arrive."
+msgstr ""
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): under the button, once it was pressed.
+msgctxt "srv.stop.page.still"
+msgid "Other notifications still arrive."
+msgstr ""
+
+#. The page a notification's "Stop reminding" button opens (a notification that is repeated until somebody deals with it): said when what it reminded of was dealt with, or it was repeated for the last time.
+msgctxt "srv.stop.page.over"
+msgid "These reminders are over."
 msgstr ""
 
 #. A printer's General tab: label of a box to type error codes in. Faults with these codes send no notification.
@@ -17408,6 +17528,16 @@ msgstr ""
 #. Buttons/links and the notification editor: the name of a notification's button that opens Pushraker's page for muting the print that is running.
 msgctxt "btn.js2.name.mute"
 msgid "Mute this print"
+msgstr ""
+
+#. The notification editor: the name of a notification's button that opens Pushraker's page for stopping its repeats.
+msgctxt "btn.js2.name.stop"
+msgid "Stop reminding"
+msgstr ""
+
+#. The notification editor, a button's drop-down: the "Stop reminding" button, which is on the notification only while it is set to be repeated.
+msgctxt "btn.js2.choice.stop"
+msgid "Stop reminding (when repeated)"
 msgstr ""
 
 #. Notification history: a small mark on a notification that wasn't sent because its print was muted.
@@ -18463,6 +18593,46 @@ msgstr ""
 #. The notification editor: the ? of a value a template can use (driver_hot:event.limit). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.hot_limit"
 msgid "The temperature a motor driver has to reach for this notification, in °C."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.free). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.df_free"
+msgid "How much room is left on the disk, for example 96 MB."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.free_mb). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.df_free_mb"
+msgid "How much room is left on the disk, in MB, as a number."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (disk_full:event.total). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.df_total"
+msgid "The size of the whole disk, for example 7.0 GB."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.computer). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.df_computer"
+msgid "Yes when it is the disk of the computer Pushraker runs on, and not the printer's."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.history_off). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.df_history"
+msgid "Yes when no notification history is kept until there is room."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.fills). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.df_fills"
+msgid "What fills the disk, each with its name and its size, the largest first. For a loop. Empty when that isn't known."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.fills[].name). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.df_name"
+msgid "What it is: timelapses, G-code files or logs."
+msgstr ""
+
+#. The notification editor: the ? of a value a template can use (event.fills[].size). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.df_size"
+msgid "How much room these files take, for example 4.1 GB."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (event.drivers). Words of the template language and values in quotes or after a colon stay in English.

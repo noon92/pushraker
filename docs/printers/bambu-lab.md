@@ -101,6 +101,8 @@ don't have it.
 - **AMS humidity high,** for an AMS that measures humidity (not the AMS
   Lite). See
   [AMS humidity high](../notifications.md#ams-humidity-high).
+- **Drying done,** for an AMS 2 Pro or AMS HT that dried its filament.
+  See [Dryer](../notifications.md#dryer).
 - **AMS runout,** and the automatic switch to another spool of the same
   filament. The notification names both slots.
 - **Manual calibrations.** A calibration started from the printer's
