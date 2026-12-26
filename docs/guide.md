@@ -845,6 +845,13 @@ Updating restarts Pushraker. When Pushraker is installed on a printer,
 the printer's web interface reconnects after about a minute. Your
 settings are kept.
 
+If the new version doesn't work after you press **Update**, Pushraker
+goes back to the version you had and sends a **Pushraker errors**
+notification that says why. On a printer, leave the printer switched on
+for 3 minutes after an update: if it is switched off at the wall earlier,
+Pushraker also goes back to the version you had. You can then update
+again.
+
 Plugins and harnesses are updated separately; see
 [Updating plugins and harnesses](plugins.md#updating-plugins-and-harnesses).
 
