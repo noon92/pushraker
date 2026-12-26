@@ -2004,18 +2004,26 @@ async function pxGear(x) {
     if (!x.third_party) box.append(auto);
     box.append(rm);
     // Install another version: far left of the buttons (ours only)
-    let other = null, wantOther = false;
+    let other = null, wantOther = false, versions = null;
     if (!x.third_party || x.custom) {
         other = document.createElement('a');
         other.role = 'button';
         other.textContent = x.custom ? T('home.px.set.revert') : T('home.px.set.other');
-        other.onclick = () => { wantOther = true; (el('cf-no') && el('cf').classList.contains('open') ? el('cf-no') : document.getElementById('pr-danger-no')).click(); };
+        other.onclick = async () => {
+            if (wantOther) return;
+            wantOther = true;
+            if (!x.custom) versions = await pxVersionsOf(x.id);
+            const own = el('cf-no') && el('cf').classList.contains('open');
+            // (closed meanwhile: not opened again)
+            if (!other.isConnected || !(own || document.getElementById('pr-danger').classList.contains('open'))) { wantOther = false; return; }
+            (own ? el('cf-no') : document.getElementById('pr-danger-no')).click();
+        };
     }
     const ok = await confirmBox(`${x.name}${x.version ? ' ' + x.version : ''}`, '', T('home.px.set.done'), box, true, other);
     // Install another version opens over Settings; Settings comes back
     if (wantOther) {
         if (x.custom) { pxRevert(x); return; }
-        await pxVersions(x, 'plugin');
+        await pxVersions(x, 'plugin', versions);
         return pxGear(x);
     }
     if (!ok) { renderPlugins(); return; }
@@ -2046,25 +2054,26 @@ async function pxGear(x) {
 // Install another version: an earlier one of ours (from the list of every
 // version there has been), held there until "Back to the newest". Someone
 // else's version comes through Third-party instead.
-async function pxVersions(x, kind) {
-    let d;
-    try { d = await api('/api/plugins', 'POST', {action: 'versions', id: x.id}); }
-    catch (e) { d = {versions: [], error: e.message}; }
+// (read while Settings is still open: its window is then replaced at once)
+const pxVersionsOf = id => api('/api/plugins', 'POST', {action: 'versions', id}).catch(e => ({versions: [], error: e.message}));
+async function pxVersions(x, kind, known) {
+    const d = known || await pxVersionsOf(x.id);
     const box = document.createElement('div');
     box.className = 'px-ver-list';
     if (d.error) box.innerHTML = `<p style="color:var(--error)">${esc(d.error)}</p>`;
     else if (!d.versions.length) box.innerHTML = `<p>${TH('home.ver.none')}</p>`;
+    const sel = document.createElement('select');
+    sel.className = 'nt-input';
+    sel.setAttribute('aria-label', T('home.ver.pick'));
+    const opt = (value, text, off) => { const o = new Option(text, value); o.disabled = !!off; sel.append(o); };
+    opt('-', T('home.ver.pick'), true);
+    if (x.held) opt('', `${T('home.ver.newest')} · ${T('home.ver.newest.note')}`);
     for (const v of d.versions || []) {
-        const lab = document.createElement('label');
-        const why = !v.ok ? TH('home.ver.needs', {version: v.requires}) : v.current ? TH('home.ver.current') : v.made_for ? TH('home.ver.with', {version: v.made_for}) : '';
-        lab.innerHTML = `<input type="radio" name="px-ver" value="${esc(v.version)}"${v.current || !v.ok ? ' disabled' : ''}><span>${esc(v.version)}</span><small>${why}</small>`;
-        box.append(lab);
+        const why = !v.ok ? T('home.ver.needs', {version: v.requires}) : v.current ? T('home.ver.current') : v.made_for ? T('home.ver.with', {version: v.made_for}) : '';
+        opt(v.version, v.version + (why ? ' · ' + why : ''), v.current || !v.ok);
     }
-    if (x.held) {
-        const back = document.createElement('label');
-        back.innerHTML = `<input type="radio" name="px-ver" value=""><span>${TH('home.ver.newest')}</span><small>${TH('home.ver.newest.note')}</small>`;
-        box.prepend(back);
-    }
+    sel.value = '-';
+    if (sel.options.length > 1) box.append(sel);
     const note = document.createElement('p');
     note.className = 'px-ver-note';
     note.innerHTML = TH('home.ver.note');
@@ -2075,8 +2084,8 @@ async function pxVersions(x, kind) {
     yes.disabled = true;
     box.onchange = () => { yes.disabled = false; };
     if (!await go) return;
-    const pick = box.querySelector('input[name="px-ver"]:checked');
-    if (!pick) return;
+    const pick = sel;
+    if (sel.value === '-') return;
     pxPending = pxPending.filter(a => !(a.id === x.id && ['version', 'release', 'update', 'revert'].includes(a.action)));
     pxPending.push(pick.value ? {action: 'version', id: x.id, name: x.name, version: pick.value, harness: kind === 'harness'}
         : {action: 'release', id: x.id, name: x.name, harness: kind === 'harness'});

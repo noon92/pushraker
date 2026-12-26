@@ -367,6 +367,12 @@ class Printer:
             self.status_fields = fields
             self.rows_unavailable = tuple(
                 r for r in self.rows_unavailable if r != "preprint_done")
+        # A harness that knows its firmware's own print recovery: Power loss
+        # recovery is there, also before the printer was reached, until the
+        # printer says that it has none (find_recovery)
+        if self.RESUME:
+            self.rows_unavailable = tuple(
+                r for r in self.rows_unavailable if r != "power_loss")
         # AFC (plugins/afc): loads and unloads, backup lanes (infinite
         # spool). With a toolhead map of its own (the U1) only the backup
         # lanes: its feeders tell loads and unloads, and its map which
@@ -582,9 +588,13 @@ class Printer:
             self.recovery = await self.recovery_kind(query)
         except Exception:
             self.recovery = ""
+            return              # (not reached: not known)
         if self.recovery:
             self.rows_unavailable = tuple(
                 r for r in self.rows_unavailable if r != "power_loss")
+        elif "power_loss" not in self.rows_unavailable:
+            self.rows_unavailable = tuple(self.rows_unavailable) + (
+                "power_loss",)
 
     async def interrupted_print(self, query: Any
                                 ) -> Optional[Dict[str, Any]]:
@@ -596,6 +606,9 @@ class Printer:
     def recovery_resume(self) -> str:
         """How the firmware's recovery resumes a print (the notification
         says it), or ""."""
+        if not self.recovery and len(self.RESUME) == 1:
+            # (the only one it can be: the printer wasn't reached yet)
+            return next(iter(self.RESUME.values()))
         return self.RESUME.get(self.recovery, "")
 
     def own_addresses(self) -> List[Dict[str, str]]:

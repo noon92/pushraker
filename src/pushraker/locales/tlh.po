@@ -28720,3 +28720,17 @@ msgstr "yItaH"
 msgctxt "save.sys.back"
 msgid "Go back"
 msgstr "yIchegh"
+
+#. On the printer, Install another version: the first line of the drop-down list.
+# Machine translated.
+#, fuzzy
+msgctxt "plug.js1.ver.pick"
+msgid "Choose a version…"
+msgstr "mI' yIwIv…"
+
+#. Standalone, Install another version: the first line of the drop-down list.
+# Machine translated.
+#, fuzzy
+msgctxt "home.ver.pick"
+msgid "Choose a version…"
+msgstr "mI' yIwIv…"

@@ -15,6 +15,7 @@ skipped, and said so, without them."""
 import json
 import os
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -308,6 +309,32 @@ def test_mouse_and_keys(b, url, errors):
         stops.append(pg.evaluate("document.activeElement.className"))
     check("Tab stops at Install another version",
           any("pr-left" in x for x in stops), stops)
+    # Install another version: in the same window, never a moment without
+    # one, though the list takes a while
+    pg.route("**/server/pushraker/extensions*", lambda r: (
+        time.sleep(.6), r.continue_())[1])
+    pg.evaluate("""() => { window.away = 0; const b = document
+        .getElementById('pr-danger'), look = () => { if (!b.classList
+        .contains('open')) window.away++; requestAnimationFrame(look); };
+        requestAnimationFrame(look); }""")
+    pg.click("#pr-danger a.pr-left")
+    pg.wait_for_selector(".px-ver-list select", timeout=9000)
+    pg.unroute_all()
+    pg.wait_for_timeout(200)
+    shot(pg, "another-version")
+    lines = pg.eval_on_selector_all(".px-ver-list select option",
+                                    "x => x.map(o => o.text)")
+    check("Install another version: a drop-down, in place of Settings at "
+          "once", len(lines) > 2 and pg.evaluate("window.away") == 0
+          and pg.is_disabled("#pr-danger-yes"),
+          (lines[:4], pg.evaluate("window.away")))
+    old = pg.evaluate("""[...document.querySelectorAll('.px-ver-list option')]
+        .find(o => !o.disabled).value""")
+    pg.select_option(".px-ver-list select", old)
+    pg.click("#pr-danger-yes")
+    pg.wait_for_timeout(400)
+    check("...one chosen: Settings is back, and it waits for Save & Apply",
+          pg.is_visible("#pr-danger") and pg.is_visible("#pr-unsaved"))
     pg.mouse.click(8, 8)
     pg.wait_for_timeout(300)
     check("a click outside closes it, as before",
