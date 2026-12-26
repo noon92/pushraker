@@ -12,7 +12,9 @@ printers, found on 26 Dec 2026: each with the case that went wrong.
 import asyncio
 import logging
 import os
+import ssl
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -122,6 +124,210 @@ async def test_zone_and_address():
         finally:
             await beta.close()
             await srv.close()
+
+
+async def test_no_internet():
+    print("Plugins, versions and updates without internet")
+    import urllib.error
+    from pushraker import extensions, i18n
+    was = extensions.REGISTRY.opener
+
+    def refuse(e):
+        def opener(*_a, **_k):
+            raise e
+        return opener
+    reg = extensions.REGISTRY
+    try:
+        for ask in (reg.check_updates, reg._history):
+            for e, want in (
+                    (urllib.error.URLError(OSError(
+                        -2, "Name or service not known")), "no internet"),
+                    (TimeoutError("timed out"), "no internet"),
+                    (urllib.error.HTTPError("x", 503, "Busy", None, None),
+                     "503")):
+                reg.opener = refuse(e)
+                try:
+                    said = ask()
+                except RuntimeError as err:
+                    said = i18n.in_english(err)
+                check(f"{ask.__name__}: {want}", want in str(said)
+                      and "urlopen" not in str(said), said)
+    finally:
+        reg.opener = was
+
+
+async def test_dest_names():
+    print("A destination's name: as a printer's")
+    for name in ("Dad's phone", "Phone #2", "Phone # 2", "# 1", '"q"',
+                 "a, b", "[x]", "50% off", "naïve 📱", "x" * 32):
+        with tempfile.TemporaryDirectory() as d:
+            x = dict(st.new_destination("ntfy", "a1"), name=name)
+            try:
+                st.DestinationStore(d).save(
+                    st.validate_destinations([x], [], {}))
+                got = st.DestinationStore(d).load()[0]["name"]
+            except st.ConfigError as e:
+                got = e
+        check(f"{name}: stored and read as it is", got == name, got)
+    for name in ("x" * 33, "a\nb"):
+        try:
+            got = st.validate_destinations([dict(
+                st.new_destination("ntfy", "a1"), name=name)], [], {})
+        except st.ConfigError:
+            got = None
+        check(f"{name[:5]!r}...: refused", got is None, got)
+
+
+async def login(client, p, word):
+    r = await client.post(f"/api/printers/{p.id}/login",
+                          json={"login": word})
+    d = await r.json()
+    return r.status, d.get("line") or (d.get("error") or {}).get("message")
+
+
+async def changed(client, host, kind, refuse, new, bad):
+    """What the General tab does: another code, key or password typed for
+    this printer, which `refuse` made the printer want."""
+    p = next(iter(host.printers.values()))
+    pid, field = p.id, host.LOGINS[kind][0]
+    was = p.conf[field]
+    await config(client, p, name="Mine", bed_cool_temp=37)
+    page = await (await client.get(f"/p/{pid}/")).text()
+    check(f"{kind}: the page has a box for it, never what is stored",
+          f'"login": "{kind}"' in page and f'"{was}"' not in page)
+    st_, said = await login(client, p, bad)
+    p = host.printers[pid]
+    check("...a wrong one: said, and not kept",
+          st_ == 400 and "refused" in str(said) and p.conf[field] == was,
+          (st_, said))
+    st_, said = await login(client, p, "")
+    check("...an empty one is none", st_ == 400
+          and host.printers[pid].conf[field] == was, (st_, said))
+    refuse(new)
+    st_, said = await login(client, p, new)
+    p = host.printers[pid]
+    await ts.wait_for(p.client.connected.is_set, 10)
+    got = await config(client, p)
+    with open(host.path, encoding="utf-8") as f:
+        kept = new in f.read()
+    check("...the new one: connected with it, its settings kept",
+          st_ == 200 and said == "Connected" and kept
+          and got["name"] == "Mine" and got["bed_cool_temp"] == 37
+          and new not in str(got), (st_, said, p.client.last_error))
+
+
+async def test_new_key():
+    print("Another access code, key or password for a printer added before")
+    import test_marlin as tm
+    import test_prusa as tpr
+    import prusa_printer as pp
+
+    async def octo(o, w):
+        def refuse(new):
+            tm.KEY = new
+        old = tm.KEY
+        try:
+            await changed(w.client, w.host, "octoprint", refuse,
+                          "N" * 32, "W" * 32)
+        finally:
+            tm.KEY = old
+    await tm.with_octo(octo)
+
+    async def prusa(link, w):
+        def refuse(new):
+            link.password = new
+        await changed(w.client, w.host, "prusa", refuse, "N3wPw", "Wr0ng")
+    await tpr.with_printer(prusa)
+
+    fake = ts.FakeMoonraker()
+    fake.login = True
+    word = ["KEY"]
+    fake.authorised = lambda r: r.headers.get("X-Api-Key") == word[0] or \
+        r.query.get("token") == "ONESHOT"
+    async with gs.standalone() as (host, client, alpha):
+        await host.remove_printer(alpha.id)
+        srv = ts.TestServer(fake.app())
+        await srv.start_server()
+        await ts.add_printer(client, address=f"127.0.0.1:{srv.port}",
+                             name="Klip", api_key="KEY")
+        try:
+            await changed(client, host, "key",
+                          lambda new: word.__setitem__(0, new),
+                          "NEWKEY", "WRONG")
+        finally:
+            for p in list(host.printers.values()):
+                await p.close()
+            await srv.close()
+
+
+async def test_own_login():
+    print("Pushraker's own password: its login page still lets in")
+    async with gs.standalone() as (_host, client, _alpha):
+        await client.post("/api/password", json={"password": "right"})
+        client.session.cookie_jar.clear()
+        for word, want in (("wrong", 200), ("right", 302)):
+            r = await client.post("/login", data={"password": word},
+                                  allow_redirects=False)
+            check(f"{word}: {'in' if want == 302 else 'not in'}",
+                  (r.status == 302) == (want == 302) and r.status < 500,
+                  r.status)
+
+
+async def test_new_code():
+    print("Another access code for an Elegoo and a Bambu Lab printer")
+    import fake_elegoo as fe
+    import test_elegoo as te
+
+    async def cc2(w):
+        await w.client.post(f"/api/printers/{w.p.id}/login",
+                            json={"login": "x"})
+
+        def refuse(new):
+            w.fake.broker.password = new
+        await changed(w.client, w.host, "cc2", refuse, "N3wCode", "Wr0ng")
+        w.p = next(iter(w.host.printers.values()))
+    await te.world(fe.Centauri2)(cc2)()
+
+    import mqtt_broker as mb
+    with tempfile.TemporaryDirectory() as d:
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(*mb.certificate(d))
+
+        def asked(topic, _payload):
+            broker.publish(topic.replace("/request", "/report"), {
+                "print": {"command": "push_status", "msg": 0,
+                          "gcode_state": "IDLE", "hms": [],
+                          "print_error": 0, "nozzle_temper": 25.,
+                          "bed_temper": 24., "mc_percent": 0}})
+        broker = fe.Broker("bblp", "12345678", asked, tls=tls)
+        await broker.start()
+        async with gs.standalone() as (host, client, alpha):
+            await host.remove_printer(alpha.id)
+            await host.ensure_connector(name="bambu")
+            pr = await host.add_printer(
+                "A1", "127.0.0.1", "", "03919A000000000", "12345678",
+                kind="bambu")
+            bp = sys.modules[type(pr.client).__module__].bp
+            was, bp.MQTT_PORT = bp.MQTT_PORT, broker.port
+            try:
+                await ts.wait_for(pr.client.connected.is_set, 15)
+
+                def refuse(new):
+                    broker.password = new
+                await changed(client, host, "bambu", refuse, "87654321",
+                              "00000000")
+                await broker.stop()
+                p = next(iter(host.printers.values()))
+                await ts.wait_for(lambda: not p.client.connected.is_set())
+                st_, said = await login(client, p, "11112222")
+                p = next(iter(host.printers.values()))
+                check("switched off: kept for when it is back, and said",
+                      st_ == 200 and str(said).startswith("Saved, not conn")
+                      and p.conf["password"] == "11112222", (st_, said))
+            finally:
+                bp.MQTT_PORT = was
+                for p in list(host.printers.values()):
+                    await p.close()
 
 
 async def main():

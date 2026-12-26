@@ -506,6 +506,24 @@ class Printer:
             return "cc2" if url.startswith("elegoo2:") else "sdcp"
         return ""
 
+    def login(self) -> str:
+        """What this printer is logged in to with, for its General tab:
+        "bambu" or "cc2" (an access code), "octoprint" or "key" (an API
+        key), "prusa" (PrusaLink's password), "user" (a Moonraker user's
+        password); "" where there is nothing of the kind. A Moonraker
+        without one that asks for it now: "key"."""
+        kind = str(self.conf.get("connector") or CONNECTOR)
+        if kind in OTHER_CONNECTORS:
+            return {"bambu": "bambu", "marlin": "octoprint",
+                    "prusa": "prusa"}.get(kind) or (
+                        "cc2" if self.way() == "cc2" else "")
+        if self.conf.get("username"):
+            return "user"
+        return "key" if self.conf.get("api_key") or (
+            not self.client.connected.is_set() and re.search(
+                r"\b401\b|unauthori[sz]ed|wants a login", i18n.in_english(
+                    self.client.last_error or ""), re.I)) else ""
+
     def harness_name(self) -> str:
         key = self.harness()
         return "" if key == "generic" else str(
@@ -1248,6 +1266,7 @@ class Host:
         r.add_post("/api/test", self.h_test)
         r.add_post("/api/backup/read", self.h_backup_read)
         r.add_post("/api/printers/{pid}/address", self.h_address)
+        r.add_post("/api/printers/{pid}/login", self.h_new_login)
         r.add_post("/api/printers/{pid}/same", self.h_same)
         r.add_post("/api/printers/{pid}/harness", self.h_harness)
         r.add_post("/api/port", self.h_port)
@@ -1396,7 +1415,7 @@ class Host:
     SAVES = re.compile(
         r"/api/(printers|apply|agree|password|port|address|language|"
         r"tailscale|logging|plugins|history|destinations/reset|"
-        r"printers/[^/]+/(address|same|harness))$")
+        r"printers/[^/]+/(address|login|same|harness))$")
 
     async def _not_saved(self, request: web.Request) -> str:
         """Why this request can't be done on a full disk ("" otherwise)."""
@@ -1871,6 +1890,97 @@ class Host:
                 self.save()
         return web.json_response({"address": scan.host_of(r["url"]),
                                   "url": r["url"]})
+
+    # What each kind of login (Printer.login) is kept as and looks like
+    LOGINS = {"bambu": ("password", r"\S{4,16}"),
+              "cc2": ("password", r"\S{4,64}"),
+              "prusa": ("password", r"\S{1,64}"),
+              "octoprint": ("api_key", r"[\x21-\x7e]{8,200}"),
+              "key": ("api_key", r"[\x21-\x7e]{1,200}"),
+              "user": ("password", r"[^\x00-\x1f]{1,200}")}
+
+    async def _new_login_refused(self, p: Printer, kind: str,
+                             word: str) -> str:
+        """Why the printer refuses this new code, key or password, asked
+        before it is stored; "": it takes it, it doesn't answer now, or
+        only its own connection can tell (Bambu Lab, Elegoo)."""
+        at = str(p.conf["url"])
+        if p.other():
+            return ""           # (never sent to another printer)
+        if kind == "prusa":
+            r = await scan.probe_prusa(self.session, scan.address_of(at),
+                                       password=word)
+            return i18n.t("srv.host.printer.login.prusa") \
+                if r.get("key_ok") is False else ""
+        if kind == "octoprint":
+            r = await scan.probe_octoprint(
+                self.session, scan.address_of(at), {"X-Api-Key": word})
+            return i18n.t("srv.host.printer.login.octoprint") \
+                if r.get("key_ok") is False else ""
+        if kind == "key":
+            r = await scan.probe(self.session, scan.address_of(at),
+                                 {"X-Api-Key": word})
+            return i18n.t("srv.host.printer.login.key") \
+                if r.get("login") else ""
+        if kind == "user":
+            try:
+                await self._auth_headers({
+                    "address": scan.address_of(at), "password": word,
+                    "username": p.conf.get("username")})
+            except ValueError:
+                return i18n.t("srv.host.printer.login.user")
+        return ""
+
+    async def _again(self, pid: str, **new: Any) -> Printer:
+        """A printer reconnected, with `new` in its record; its settings
+        stay."""
+        async with self._printer_lock(pid):
+            if self.printers.get(pid) is None:
+                # (removed)
+                raise web.HTTPNotFound(text=i18n.t("srv.host.no_printer"))
+            p = self.printers[pid]
+            p.conf.update(new)
+            self.save()
+            await p.close()
+            self.printers.pop(pid, None)
+            return self._add(p.conf)
+
+    async def h_new_login(self, request: web.Request) -> web.Response:
+        """Another access code, API key or password for a printer that is
+        added already (its General tab, on Save & Apply): one that the
+        printer refuses isn't kept. The stored one is never given out."""
+        p = self._printer(request)
+        word = str((await request.json()).get("login") or "").strip()
+        kind = p.login()
+
+        def no(why: str) -> web.Response:
+            return web.json_response({"error": {"message": why}}, status=400)
+        if not kind:
+            return no(i18n.t("srv.host.printer.login.none"))
+        field, like = self.LOGINS[kind]
+        if not re.fullmatch(like, word):
+            return no(i18n.t("srv.host.printer.login.bad"))
+        why = await self._new_login_refused(p, kind, word)
+        if why:
+            return no(why)
+        was = p.conf.get(field) or ""
+        p = await self._again(p.id, **{field: word})
+        up = p.client.connected
+        for _ in range(100):
+            # (its first try over, one way or the other)
+            if up.is_set() or p.client.last_error:
+                break
+            await asyncio.sleep(.2)
+        said = str(p.client.last_error or "")
+        if not up.is_set() and kind in ("bambu", "cc2") and \
+                "refused the access code" in i18n.in_english(said):
+            if was and was != word:
+                await self._again(p.id, **{field: was})
+            return no(i18n.t("srv.host.printer.login.code"))
+        return web.json_response({"line": i18n.t(
+            "srv.host.printer.login.connected") if up.is_set() else i18n.t(
+                "srv.host.printer.login.waiting", error=said or i18n.t(
+                    "srv.host.printer.login.trying"))})
 
     async def h_same(self, request: web.Request) -> web.Response:
         """"It's the same printer" (its General tab): what answers at its
@@ -4547,6 +4657,11 @@ class Host:
                         else "",
                         # How it is reached (Elegoo, Marlin)
                         "way": x.way(),
+                        # Which box its General tab has for its access
+                        # code, key or password (never what is stored)
+                        "login": x.login(),
+                        "login_saved": bool(x.conf.get("api_key")
+                                            or x.conf.get("password")),
                         # Not connected: the harness it will run with,
                         # and why it isn't connected (the General tab)
                         "connected": x.client.connected.is_set(),
