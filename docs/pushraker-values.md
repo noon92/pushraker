@@ -91,6 +91,7 @@ lists what each one has.
 | Incoming (external) | `.title`, `.message`, `.priority`, `.source`, `.webhook` |
 | Manual calibrations | `.calibration.name` `.result` `.next` |
 | Driver running hot | `.limit`, `.drivers` (each: `name`, `temperature`, `hot`) |
+| Disk almost full | `.free`, `.free_mb`, `.total`, `.computer`, `.history_off`, `.fills` (each: `name`, `size`) |
 | Printer on | `.uptime` |
 | Power loss recovery | `.file`; some printers: `.z`, `.duration`, `.resume` |
 | Bed cooled | `.kind`, `.file`, `.limit`, `.temperature`, `.cooled_in` |

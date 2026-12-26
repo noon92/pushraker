@@ -96,12 +96,16 @@ class Klipper:
         # (G92, an offset), relative moves, and a delta's cone
         self.z, self.shift, self.relative = 20., 0., False
         self.top, self.cone, self.saved = 270., None, None
+        # (a Klipper from before August 2022, or FLSUN's: a delta's cone is
+        # there, and not said)
+        self.cone_said = True
         self.lines, self.ran = [], []
 
     def printer(self):
         out = {MACRO + n: v for n, v in self.vars.items()}
-        out["configfile"] = {"config": {"respond": {}} if self.respond
-                             else {}}
+        out["configfile"] = {"config": {
+            **({"respond": {}} if self.respond else {}),
+            **({"stepper_a": {}} if self.cone else {})}}
         out.update({
             "print_stats": {"state": self.state, "total_duration":
                             self.now - self.started},
@@ -109,7 +113,7 @@ class Klipper:
                          "axis_maximum": {"z": self.top},
                          "position": {"z": self.z},
                          **({"cone_start_z": self.cone} if self.cone
-                            else {}),
+                            and self.cone_said else {}),
                          "estimated_print_time": self.now * 1.00001 - 40.},
             "virtual_sdcard": {"file_position": self.position},
             "gcode_move": {"gcode_position": {"z": self.z - self.shift}}})
@@ -291,6 +295,11 @@ def run_lift():
             ("a delta, 60 mm under its cone", {"cone": 200., "z": 130.}, 140.),
             ("a delta, near its cone", {"cone": 200., "z": 190.}, 190.),
             ("a delta, in its cone", {"cone": 200., "z": 200.}, 200.),
+            ("a delta that doesn't say where its cone is, 60 mm under it",
+             {"cone": 212., "cone_said": False, "z": 145.}, 150.),
+            ("...near its cone",
+             {"cone": 212., "cone_said": False, "z": 185.}, 185.),
+            ("...low", {"cone": 212., "cone_said": False, "z": 50.}, 65.),
             ("after G92 Z0 near the top", {"z": 200., "shift": 200.}, 210.),
             ("with a Z offset", {"z": 100., "shift": -2.5}, 115.),
             ("in relative mode", {"relative": True}, 35.)):
@@ -344,7 +353,7 @@ def run_cancel_ends():
 def run_mixes():
     check("the version Klipper is asked for is the file's",
           Klipper(NEW).vars["_NTFY_HOOKS"]["version"]
-          == macros.macro_version(NEW) == 6)
+          == macros.macro_version(NEW) == 7)
     old_end = macro("PRINT_END", OLD_END, "PARK", "HEATERS_OFF")
     old_cancel = macro("CANCEL_PRINT", OLD_CANCEL, "PARK", "HEATERS_OFF")
     done = (["pushraker_hook complete"], 1, True)

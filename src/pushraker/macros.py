@@ -85,11 +85,19 @@ gcode:
     {{% set nothing = 0 %}}
 """
 
+# ...and where a printer plugin (Zmod's, Kiln OS's, Bespok3d) brings the
+# macros as well: nothing in it, or it would replace the plugin's
+STUB_NONE = f"""{STUB_HEAD} from here: the ones that came with the printer
+# plugin go on working. This file and its [include] in printer.cfg can be
+# deleted.
+"""
+
 # Every version of the macros there has been (_body's SHA-256), newest
 # first; a new one is added here (the tests say so). A copy that is one of
 # these is as Pushraker wrote it: "Keep macros up to date" replaces it. Any
 # other was edited by its owner, or is newer: left alone
 KNOWN = frozenset((
+    "420c2320a0e3f03d44a071d71d6b338339561a3c07c4a23a0f2be7ed2966ca92",
     "36535370a6d9676ecee95aa7b011bd3eb3877fc6b572ac359c23825eedf274ec",
     "8e884b090152ae7039ffd7a35da37cb7cf3afa8a7d80965fd71588a2727106b5",
     "ba063a0e3bf136f4473d4c174c867fba15c85970edb4637544170e36f2979721",
@@ -330,6 +338,8 @@ async def _not_restarted(client: Any, stub: str, objs: Sequence[str]) -> bool:
     restarted since. Told by the printer itself, as whoever removed them may
     be gone: the printer removed from Pushraker and added again, Pushraker
     restarted, or another Pushraker."""
+    if "[gcode_macro" not in stub:
+        return False            # (STUB_NONE: a printer plugin's go on)
     if f"[{STUB_OBJECT}]" in stub:
         return STUB_OBJECT not in objs
     # Stand-ins an earlier version left: by what Klipper runs (not known
@@ -396,10 +406,26 @@ def wrapping(config: Dict[str, Any]) -> list:
             and _is_wrapper(v)]
 
 
+async def _file_there(client: Any, name: str) -> Optional[str]:
+    """A file of the config folder as text; None only where the printer
+    says that there is none. No answer, or any other one, raises: what
+    follows would write over an owner's file, or give up on Klipper."""
+    path = "/server/files/config/" + name
+    if not hasattr(client, "fetch"):        # (an earlier connector's)
+        return await client.fetch_text(path)
+    try:
+        status, text = await client.fetch(path)
+    except Exception as e:
+        raise RuntimeError(f"Couldn't read {name}: {e}") from e
+    if status not in (200, 404):
+        raise RuntimeError(f"Couldn't read {name}: HTTP {status}")
+    return text if status == 200 else None
+
+
 async def put_back(client: Any, text: str, new: str) -> bool:
     """The macros from before an update, in place of the new ones (not of
     anything else: then False). Their include is as it was."""
-    theirs = await client.fetch_text("/server/files/config/" + MACRO_FILE)
+    theirs = await _file_there(client, MACRO_FILE)
     if theirs is None or _body(theirs) != _body(new):
         return False
     await wholefile.put(client, MACRO_FILE, text.encode(), must=True)
@@ -580,7 +606,7 @@ async def wrap_sync(client: Any, config: Optional[Dict[str, Any]],
     pairs in the file afterwards; None when the file is
     left alone (its owner changed it). Nothing is written that is there
     already. In effect when Klipper restarts."""
-    theirs = await client.fetch_text("/server/files/config/" + WRAP_FILE)
+    theirs = await _file_there(client, WRAP_FILE)
     have = wrapped_in(theirs)
     if have is None:
         return None
@@ -619,12 +645,11 @@ async def heal(client: Any, info: Optional[Dict[str, Any]]) -> str:
     m = RX_MISSING.search(said)
     if m:
         name = m.group(1)
-        if await client.fetch_text("/server/files/config/" + name) is None:
+        if await _file_there(client, name) is None:
             await client.upload("config", name, (
                 STUB if name == MACRO_FILE else WRAP_NONE).encode())
             return name
-    have = wrapped_in(await client.fetch_text(
-        "/server/files/config/" + WRAP_FILE))
+    have = wrapped_in(await _file_there(client, WRAP_FILE))
     if not have:
         return ""
     gone = RX_GONE.search(said)
@@ -711,15 +736,17 @@ async def install(client: Any, objects: Sequence[str] = (),
 
 
 async def remove(client: Any, objects: Sequence[str] = (),
-                 model: str = "", own_only: bool = False) -> Dict[str, Any]:
+                 model: str = "", own_only: bool = False,
+                 brought: bool = False) -> Dict[str, Any]:
     """Undo install, safely: the file becomes the do-nothing stand-ins
     (STUB), still included (by the pattern), so a PRINT_END or
     CANCEL_PRINT that still calls them keeps working. Only from the
-    user's button."""
+    user's button. `brought`: a printer plugin has them too (STUB_NONE)."""
     cfg = await _printer_cfg(client)
     if cfg is None:
         raise RuntimeError("Couldn't read printer.cfg")
-    await wholefile.put(client, MACRO_FILE, STUB.encode())
+    await wholefile.put(client, MACRO_FILE,
+                        (STUB_NONE if brought else STUB).encode())
     # The wrappers go, an owner's changed ones too (they are Pushraker's
     # macros all the same): the printer's own macros are the commands
     # again when Klipper restarts
@@ -729,12 +756,22 @@ async def remove(client: Any, objects: Sequence[str] = (),
     # Klipper keeps the macros until it restarts (the component clears
     # this then): adding them again before that is safe
     try:
-        client.macros_removed = True
+        client.macros_removed = not brought
     except AttributeError:
         pass
     if _righted(client, cfg) != cfg:
         await _write_cfg(client, _righted(client, cfg), cfg)
     return await status(client, objects, model, own_only)
+
+
+async def unstub(client: Any) -> None:
+    """The do-nothing stand-ins an earlier version's Remove macros left
+    where a printer plugin brings the macros: read last, they replaced the
+    plugin's, and no print's end had its picture before the head parks."""
+    theirs = await client.fetch_text("/server/files/config/" + MACRO_FILE)
+    if is_stub(theirs) and "[gcode_macro" in (theirs or "") and \
+            not await printing(client):
+        await wholefile.put(client, MACRO_FILE, STUB_NONE.encode())
 
 
 async def restart(client: Any, printer: Any = None) -> None:

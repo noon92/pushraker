@@ -84,7 +84,9 @@ def dryer_adapters(objects):
 ```
 
 A chamber can also have `paused`, `minutes` (left), `temperature`, and
-`finished` (True when the dryer says it ended by itself). Notifications:
+`finished` (True when the dryer says it ended by itself). A dryer that
+can't give all of them names the ones it can: `rows = ("dryer_done",)`.
+Notifications:
 drying done, fault, humidity high, not responding, back.
 
 ### An MMU
