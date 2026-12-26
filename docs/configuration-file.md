@@ -306,11 +306,13 @@ in the same folders as the files:
 
 To go back to the older version:
 
-1. Stop Moonraker, or stop Pushraker if it runs standalone.
-2. Install the older version.
+1. Install the older version. With the one-command installer on a printer,
+   add `--version` and its number after the command. The installer restarts
+   Moonraker itself.
+2. Stop Pushraker if it runs standalone.
 3. Delete `pushraker.conf`, and `pushraker.secrets` if it has a copy.
 4. Rename the copies to `pushraker.conf` and `pushraker.secrets`.
-5. Start Moonraker or Pushraker again.
+5. Restart Moonraker, or start Pushraker again.
 
 Changes you made after the upgrade aren't in the copies.
 
