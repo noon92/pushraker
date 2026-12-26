@@ -6718,7 +6718,7 @@
    "version": "1.0.22"
   },
   {
-   "commit": "4d00ecaa10bcb34cc88a848203c7f1fefc6dd224",
+   "commit": "0d58654d0b852f1a1a1ca6db4239e8d302e264e5",
    "connector": "bambu",
    "description": "Bambu Lab H2D, H2D Pro, H2S and H2C, with or without an AMS: status, HMS errors, both nozzles (Right nozzle, Left nozzle) on the H2D, the chamber temperature, the camera (through the FFmpeg plugin), the job's thumbnail.",
    "files": {

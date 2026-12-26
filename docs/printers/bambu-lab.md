@@ -160,7 +160,12 @@ Pushraker also has harnesses for these Bambu Lab printers.
   nozzle**. The chamber temperature is reported.
 - **P2S.** The chamber temperature is reported.
 
-Everything under [What works](#what-works) applies to them too.
+Everything under [What works](#what-works) applies to them too, with one
+exception. On the H2D and the P2S, owners report that a print sent from
+Bambu Studio is kept in the printer's internal storage, where other
+programs can't read it. Such a print has no model preview, slicer's time
+estimate or **Upcoming pause**, and **Not enough filament** isn't sent
+for it. A print started from a USB stick has all of these.
 
 The cameras on these printers send a video stream (RTSP) instead of
 single pictures. For camera pictures in notifications and for the
