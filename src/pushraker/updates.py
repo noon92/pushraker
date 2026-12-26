@@ -55,9 +55,14 @@ def parse_days(text: str) -> List[int]:
     for part in re.split(r"[,\s]+", text):
         if not part:
             continue
-        if part[:3] not in DAYS:
+        # "mon-fri": every day from the first to the last (around the
+        # week: "sat-mon"), not just the first.
+        ends = [e[:3] for e in part.split("-")]
+        if len(ends) > 2 or any(e not in DAYS for e in ends):
             raise ValueError(i18n.t("srv.upd.day_bad", text=part))
-        out.append(DAYS.index(part[:3]))
+        first, last = DAYS.index(ends[0]), DAYS.index(ends[-1])
+        out.extend((first + n) % 7
+                   for n in range((last - first) % 7 + 1))
     if not out:
         raise ValueError(i18n.t("srv.upd.day_none"))
     return sorted(set(out))
