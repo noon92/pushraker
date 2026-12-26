@@ -8283,7 +8283,10 @@ class PushNotifications:
                       ((2, 3) if f in tools else (None,))]
         else:
             chosen = list(getattr(self, "_pp_chosen", ()) or ())
-        names = [cal[f] for f in cal if sample] if sample \
+        # (the preview on a printer whose calibrations are seen as they run:
+        # the one that most have)
+        names = [cal[f] for f in cal] or [
+            preprint.said(preprint.BED_MESH)] if sample \
             else list(getattr(self, "_pp_names", []) or [])
         each: Dict[str, Any] = {}
         for flag, cid in ids.items():
