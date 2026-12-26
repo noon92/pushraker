@@ -494,6 +494,10 @@ NOTE_BUTTONS: "contextvars.ContextVar[Optional[Tuple[str, List[Any]]]]" = \
 # While a notification is repeated (_remind_run): what it is about and which
 # repeat it is; one that was dealt with, or that the next repeat overtook,
 # before it could be sent isn't sent any more
+# The print job a filament watch is for (_filament_job at its start): what
+# it finds once that job is over, or another began, isn't said
+FILAMENT_JOB: "contextvars.ContextVar[Optional[int]]" = \
+    contextvars.ContextVar("pushraker_filament_job", default=None)
 REMINDER: "contextvars.ContextVar[Optional[Tuple[Dict[str, Any], int]]]" = \
     contextvars.ContextVar("pushraker_reminder", default=None)
 # ...how often that is looked at, and how many times it is repeated at most
@@ -22297,6 +22301,12 @@ class PushNotifications:
     ) -> None:
         """One notification (or as few as the service's length limit
         allows) for all toolheads at risk, in toolhead order."""
+        job = FILAMENT_JOB.get()
+        if job is not None and job != self._filament_job:
+            # (Spoolman answered late: that print job ended meanwhile)
+            logging.info("[pushraker] filament: not said, the print job "
+                         "it was found for is over")
+            return
         issues = sorted(issues, key=lambda i: i["ch"])
         title = self._short_title(issues)
         await self._send_parts("filament_short", None, packer=(
@@ -22307,6 +22317,7 @@ class PushNotifications:
     async def _filament_watch(
         self, job: int, filename: str, progress: float, check_start: bool
     ) -> None:
+        FILAMENT_JOB.set(job)
         # (never asked of a printer that doesn't list it: Anycubic's own
         # Klipper, GoKlipper, can stop working over an object it hasn't,
         # by Rinkhals' account)
