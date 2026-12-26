@@ -417,6 +417,7 @@
     .bk-mrow .bk-red:empty { display: none; }
     .bk-code label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
     .bk-code input { width: 12ch; }
+    .bk-code label + label { margin-top: 6px; }
     .bk-code small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
     .bk-mrow small { display: block; color: var(--muted); font-size: 12px; }
     .bk-mrow .bk-red { grid-column: 1 / -1; margin: 0; font-size: 13px; }
@@ -2582,6 +2583,9 @@ window.Restore = {
         el('bk-in-file').textContent = '📄 ' + file;
         el('bk-in-list').innerHTML = (when || rd.version) ? `<li>${[when, rd.version ? 'Pushraker ' + rd.version.split('+')[0] : ''].filter(Boolean).map(esc).join(', ')}</li>` : '';
         const lc = x => String(x || '').toLowerCase();
+        // A Klipper printer (a backup from before the other kinds names none)
+        const klipper = p => !['bambu', 'elegoo', 'marlin', 'prusa', 'anycubic'].includes(p.connector);
+        const filled = inp => /^[^\x00-\x1f]{1,200}$/.test(inp.dataset.user !== undefined ? inp.value.trim() : inp.value);
         const makeable = p => sa && p.address && (p.connector !== 'bambu' || p.serial);
         // Onto which printer here: the one of the same name; else the only
         // one of the same model; else, one printer each side, that one.
@@ -2646,12 +2650,19 @@ window.Restore = {
                 // (through OctoPrint: its API key)
                 (p.connector === 'marlin' ? `<div class="bk-code" data-mc="${i}" data-okey hidden><label>${TH('backup.in.okey')} <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${TH('backup.in.okey.box', { printer: p.name })}"></label><small>${TH('backup.in.okey.note')}</small></div>` : '') +
                 (p.connector === 'prusa' ? `<div class="bk-code" data-mc="${i}" data-ppass hidden><label>${TH('backup.in.prusa')} <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${TH('backup.in.prusa.box', { printer: p.name })}"></label><small>${TH('backup.in.prusa.note')}</small></div>` : '') +
+                // (Klipper with a login: its API key, or a user's name and
+                // password; the backup says which, in "way")
+                (klipper(p) && p.way === 'key' ? `<div class="bk-code" data-mc="${i}" data-mkey hidden><label>${TH('backup.in.key')} <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${TH('backup.in.key.box', { printer: p.name })}"></label><small>${TH('backup.in.key.note')}</small></div>` : '') +
+                (klipper(p) && p.way === 'user' ? `<div class="bk-code" data-mc="${i}" data-muser hidden><label>${TH('backup.in.user')} <input class="nt-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-user="${i}" aria-label="${TH('backup.in.user.box', { printer: p.name })}"></label>` +
+                    `<label>${TH('backup.in.pass')} <input class="nt-input" type="password" autocomplete="off" spellcheck="false" data-code="${i}" aria-label="${TH('backup.in.pass.box', { printer: p.name })}"></label><small>${TH('backup.in.user.note')}</small></div>` : '') +
                 `<p class="bk-red" data-mw="${i}"></p>` +
                 `<div class="rs-list bk-parts">${p.parts.map(k => `<label><input type="checkbox" data-mp="${i}" data-part="${esc(k)}" checked> <span><b>${esc(ctx.part(k))}</b></span></label>`).join('')}</div></div>`;
         }).join('');
         map.innerHTML = h;
         // What a printer that is added again needs, by its box
-        const need = box => (box.hasAttribute('data-okey') ? /^\S{8,200}$/ : box.hasAttribute('data-ppass') ? /^\S{1,64}$/ : rd.printers[+box.dataset.mc].connector === 'elegoo' ? /^\S{4,64}$/ : /^\S{4,16}$/).test(box.querySelector('input').value.trim());
+        // (a user: both the name and the password; a password may have spaces)
+        const need = box => box.hasAttribute('data-muser') ? [...box.querySelectorAll('input')].every(filled)
+            : (box.hasAttribute('data-mkey') ? /^[\x21-\x7e]{1,200}$/ : box.hasAttribute('data-okey') ? /^\S{8,200}$/ : box.hasAttribute('data-ppass') ? /^\S{1,64}$/ : rd.printers[+box.dataset.mc].connector === 'elegoo' ? /^\S{4,64}$/ : /^\S{4,16}$/).test(box.querySelector('input').value.trim());
         el('bk-in-red').textContent = '⚠️ ' + T('backup.in.warning');
         const on = id => !!(el(id) && el(id).checked);
         const boxes = () => [...map.querySelectorAll('input[type=checkbox]:not([data-all]):not(:disabled):not(#bk-ts-adv):not(#bk-plug3):not([data-apart])')];
@@ -2692,12 +2703,12 @@ window.Restore = {
             if (left > 0 && timer === null) timer = setTimeout(() => { timer = null; left--; show(); }, 1000);
             el('bk-yes').disabled = left > 0 || !any || noCode;
             el('bk-yes').textContent = left > 0 ? T('backup.in.yes_wait', { seconds: left }) : T('backup.in.yes');
-            map.querySelectorAll('[data-code]').forEach(inp => {
+            map.querySelectorAll('[data-code], [data-user]').forEach(inp => {
                 const box = inp.closest('.bk-code');
-                inp.classList.toggle('nt-live-bad', !box.hidden && !need(box));
+                inp.classList.toggle('nt-live-bad', !box.hidden && !(box.hasAttribute('data-muser') ? filled(inp) : need(box)));
             });
         };
-        map.oninput = e => { if (e.target.dataset && 'code' in e.target.dataset) show(); };
+        map.oninput = e => { if (e.target.dataset && ('code' in e.target.dataset || 'user' in e.target.dataset)) show(); };
         map.onchange = e => {
             if (e.target.type === 'checkbox' && 'all' in e.target.dataset) boxes().forEach(b => { b.checked = e.target.checked; });
             show();
@@ -2713,7 +2724,9 @@ window.Restore = {
                 // What was chosen when Restore was pressed
                 const chosen = [...map.querySelectorAll('[data-mi]')].map(sel => {
                     const codeIn = map.querySelector(`[data-code="${sel.dataset.mi}"]`);
-                    return { i: +sel.dataset.mi, value: sel.value, code: codeIn ? codeIn.value.trim() : '',
+                    const userIn = map.querySelector(`[data-user="${sel.dataset.mi}"]`);
+                    return { i: +sel.dataset.mi, value: sel.value, code: codeIn ? (userIn ? codeIn.value : codeIn.value.trim()) : '',
+                        user: userIn ? userIn.value.trim() : '',
                         parts: [...map.querySelectorAll(`[data-mp="${sel.dataset.mi}"]:checked`)].map(b => b.dataset.part) };
                 });
                 close({ chosen, want: { own: on('bk-own'), addr: on('bk-addr'), ts: on('bk-ts'), adv: on('bk-ts-adv'), plug: on('bk-plug'), plug3: on('bk-plug3'), dest: on('bk-dest') } });
@@ -10888,7 +10901,10 @@ window.Restore = {
             // Where each printer is, for a restore to add it back
             printers.forEach((pr, n) => {
                 const id = w.ids[n], x = (window.PUSHRAKER_PRINTERS || []).find(y => y.id === id);
-                if (x) Object.assign(pr, { address: x.address || '', harness: x.harness || '', connector: x.connector || '' }, x.serial ? { serial: x.serial } : {}, x.way ? { way: x.way } : {});
+                if (x) Object.assign(pr, { address: x.address || '', harness: x.harness || '', connector: x.connector || '' }, x.serial ? { serial: x.serial } : {},
+                    // (a Klipper printer with a login: which kind, an API
+                    // key or a user, never the key, the name or the password)
+                    x.way ? { way: x.way } : x.login === 'key' || x.login === 'user' ? { way: x.login } : {});
                 else if (state && state.meta && state.meta.own_ip) pr.address = state.meta.own_ip;
             });
             const data = await bkApi(bkMe(), { how: 'bundle', printers, destinations: withDests ? dests : null, pushraker: own,
@@ -11678,7 +11694,10 @@ window.Restore = {
                     : p.connector === 'elegoo' ? { kind: 'elegoo', way: p.way || '', name, model: p.model || '', address: p.address, serial: p.serial || '', access_code: c.code || '', harness: p.harness || '' }
                     : p.connector === 'marlin' ? { kind: 'marlin', way: p.way || '', name, model: p.model || '', address: p.address, api_key: c.code, harness: p.harness || '' }
                     : p.connector === 'prusa' ? { kind: 'prusa', name, model: p.model || '', address: p.address, prusa_password: c.code, harness: p.harness || '' }
-                    : Object.assign(p.connector === 'anycubic' ? { kind: 'anycubic' } : {}, { name, model: p.model || '', address: p.address, harness: p.harness || '' });
+                    // (Klipper: with its API key, or as its user, when the
+                    // backup says it has one)
+                    : Object.assign(p.connector === 'anycubic' ? { kind: 'anycubic' } : p.way === 'user' && c.user ? { username: c.user, password: c.code }
+                        : p.way === 'key' && c.code ? { api_key: c.code } : {}, { name, model: p.model || '', address: p.address, harness: p.harness || '' });
             });
             let got = [];
             try { got = await Onboard.add(bodies, pfAsk, l => showConsole(lines.concat(l))); }
