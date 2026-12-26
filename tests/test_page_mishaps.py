@@ -748,8 +748,15 @@ def test_update_arrow(b, url, errors):
                 `.tb-tab[data-tab=${k}]`).lastChild; r.selectNodeContents(t);
                 return r.getBoundingClientRect().left; };
             return of('about') - of('history'); }""")
+        at = """(() => { const a = document.querySelector('.tb-new');
+            return a && [a.getBoundingClientRect().right, a.closest('.tb-tab')
+                .getBoundingClientRect().left]; })()"""
+        before = pg.evaluate(at)
         pg.click("[data-tab=about]")
         pg.wait_for_timeout(900)
+        check("...the arrow is left of the open tab's line, and doesn't "
+              "move", not want or (pg.evaluate(at) == before
+                                   and before[0] <= before[1]), before)
         got = pg.evaluate("window.glowed.filter(x => x.startsWith('up-'))")
         check(f"{what}: the arrow, its banner closed, and the button that "
               "glows", (there, got) == (int(bool(want)), want), (there, got))
