@@ -20,6 +20,8 @@ took, from what stock Klipper reports:
   first of its "probe at x,y is z=..." lines. Beacon and Cartographer probes
   measure in one sweep, without those lines, and end with "Mesh calibration
   complete". With none of them the time isn't known, and isn't said.
+- (The same goes for what follows: where nothing says when it began, it has
+  no time. It is never counted from the print's start, with the heating.)
 - Z tilt / gantry level (Z_TILT_ADJUST, QUAD_GANTRY_LEVEL): `applied` goes
   False at the start and True when within tolerance (z_tilt.py,
   quad_gantry_level.py); without those updates, the console's "Making
@@ -83,11 +85,12 @@ class PreprintWatch:
     lines until the first layer; `ran()` lists what completed."""
 
     def __init__(self, objects: Sequence[str],
-                 now: Optional[float] = None,
-                 before: Sequence[Tuple[str, float]] = ()) -> None:
+                 before: Sequence[Tuple[str, float]] = (),
+                 homing: Sequence[str] = ()) -> None:
         # `before`: what ran before the job began (Printer.preprint_before)
+        # `homing`: what is part of homing here (Printer.preprint_homing)
+        self.homing = tuple(homing)
         self.gantry = "quad_gantry_level" in objects
-        self.start = time.monotonic() if now is None else now
         # (seconds None: it ran, how long isn't known)
         self.done: List[Tuple[str, Optional[float]]] = list(before)
         self._mesh_start: Optional[float] = None
@@ -96,6 +99,7 @@ class PreprintWatch:
         self._probing: Optional[Tuple[float, float]] = None  # first, last
         self._tilt_start: Optional[float] = None
         self._tilt_made: Optional[float] = None
+        self._tilt_began: Optional[float] = None
 
     def _add(self, name: str, secs: Optional[float]) -> None:
         for i, (n, s) in enumerate(self.done):
@@ -105,34 +109,24 @@ class PreprintWatch:
                 return
         self.done.append((name, secs))
 
-    def _last_end(self) -> Optional[float]:
-        return getattr(self, "_ended", None)
-
-    def _finish(self, name: str, began: Optional[float], now: float
-                ) -> None:
-        if began is None:
-            began = self._last_end()
-        self._add(name, max(0., now - (self.start if began is None
-                                       else began)))
-        self._ended = now
-        self._probing = None
+    def _from(self, began: Optional[float], now: float) -> Optional[float]:
+        """When it began: at this sign of it, or at the first point it
+        measured when the sign came long before that. None: not known."""
+        if self._probing is not None and now - self._probing[1] < MESH_STEP:
+            first = self._probing[0]
+            if began is None or first - began > MESH_WAY:
+                return first
+        return began
 
     def _mesh_done(self, now: float) -> None:
         if self._meshed is not None and now - self._meshed < 2. and \
                 self._adaptive is self._probing is None:
             return              # (one mesh, said in both ways)
         self._meshed = now
-        began, first = self._mesh_start, None
-        if self._probing is not None and now - self._probing[1] < MESH_STEP:
-            first = self._probing[0]
-        if self._adaptive is not None:
-            began = self._adaptive
-        elif first is not None and (
-                began is None or first - began > MESH_WAY):
-            began = first
+        began = self._from(self._mesh_start, now) \
+            if self._adaptive is None else self._adaptive
         self._mesh_start = self._adaptive = self._probing = None
         self._add(BED_MESH, None if began is None else max(0., now - began))
-        self._ended = now
 
     def status(self, data: Dict[str, Any], now: Optional[float] = None
                ) -> None:
@@ -146,15 +140,19 @@ class PreprintWatch:
             if not isinstance(st, dict) or "applied" not in st:
                 continue
             if not st["applied"]:
-                if self._tilt_start is None:
+                # (the motors went off, or it begins: the last time counts)
+                if self._tilt_made is None:
                     self._tilt_start = now
             elif self._tilt_start is not None or self._tilt_made:
                 self._tilt_done(now)
 
     def _tilt_done(self, now: float) -> None:
-        began = self._tilt_start
-        self._tilt_start = self._tilt_made = None
-        self._finish(GANTRY if self.gantry else Z_TILT, began, now)
+        began = self._from(self._tilt_start, now) \
+            if self._tilt_made is None else self._tilt_began
+        self._tilt_start = self._tilt_made = self._tilt_began = None
+        self._probing = None
+        self._add(GANTRY if self.gantry else Z_TILT,
+                  None if began is None else max(0., now - began))
 
     def console(self, line: str, now: Optional[float] = None) -> None:
         now = time.monotonic() if now is None else now
@@ -170,9 +168,9 @@ class PreprintWatch:
             first, last = self._probing or (now, now)
             self._probing = (now if now - last > MESH_STEP else first, now)
         elif text.startswith(TILT_MADE):
-            if self._tilt_start is None:
-                self._tilt_start = self._last_end() or self.start
-            self._tilt_made = now
+            if self._tilt_made is None:
+                self._tilt_began = self._from(self._tilt_start, now)
+            self._tilt_made, self._probing = now, None
         else:
             m = RX_RETRIES.search(text)
             if m and (self._tilt_start is not None or self._tilt_made):
@@ -192,4 +190,4 @@ class PreprintWatch:
     def ran(self) -> List[str]:
         """["Bed mesh (3 min 20 s)", ...] in the order they finished."""
         return [said(n) if s is None else f"{said(n)} ({duration_text(s)})"
-                for n, s in self.done]
+                for n, s in self.done if n not in self.homing]

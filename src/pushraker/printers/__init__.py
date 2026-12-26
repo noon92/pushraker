@@ -232,6 +232,10 @@ class Printer:
     # the reading of the start macro (pushraker.startmacro): {"G29.0":
     # preprint.BED_MESH}. One that only checks whether it has to isn't one
     preprint_commands: Dict[str, str] = {}
+    # The steps preprint.py knows (preprint.BED_MESH, Z_TILT, GANTRY) that are
+    # part of homing on this printer, so no calibration: neither listed when
+    # the print starts nor told when it is prepared
+    preprint_homing: Sequence[str] = ()
     # What the printer is going to do before the print can change (or only
     # be known) after Print started's place was taken: preprint_ahead is
     # asked again with each update until layer 1 (Bambu Lab's stages)
