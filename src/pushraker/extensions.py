@@ -51,7 +51,7 @@ from types import ModuleType
 from typing import (Any, Callable, Dict, Iterable, Iterator, List, Optional,
                     Sequence, Set, Tuple)
 
-from . import __version__, i18n, versions
+from . import __version__, i18n, versions, wholefile
 from .versions import newer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1655,6 +1655,7 @@ class Registry:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(all_, f)
+            wholefile.to_disk(f)
         os.replace(tmp, path)
 
     def set_option(self, ext_id: str, key: str, value: Any) -> None:

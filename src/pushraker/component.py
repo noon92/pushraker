@@ -155,7 +155,7 @@ from . import jobfile
 from . import lights
 from . import preprint
 from . import macros
-from . import sidebar
+from . import sidebar, wholefile
 from . import updates as updmod
 from . import selfupdate
 from .compat import JobEvent
@@ -3699,8 +3699,8 @@ class PushNotifications:
             if new == entries:
                 return True, ""
             if new:
-                await client.upload("config", "navi.json", (json.dumps(
-                    new, indent=2) + "\n").encode(), path=".theme")
+                await wholefile.put(client, "navi.json", (json.dumps(
+                    new, indent=2) + "\n").encode(), ".theme")
             else:
                 await client.delete_file(path)
             return True, ("Mainsail sidebar link added" if want
@@ -4609,8 +4609,18 @@ class PushNotifications:
         except asyncio.CancelledError:
             raise
         except Exception as e:
+            self._macros_unwritten(e)
             logging.info("[pushraker] %s: wrappers not looked at: %s",
                          self.name, i18n.in_english(e))
+
+    def _macros_unwritten(self, e: Exception) -> None:
+        """Nobody asked for this change of the printer's files, so what
+        kept it from being written is told in a notification. (Not when it
+        is tried again by itself: no answer, or somebody else's change)"""
+        if isinstance(e, wholefile.NotWritten) and e.kind not in (
+                "changed", "unread", "gone"):
+            self._pushraker_error(i18n.t("srv.cmp.macros.unwritten"),
+                                  str(e), mine=True)
 
     async def _on_klippy_gone(self) -> None:
         """Klipper stopped or restarts: looked at until it is ready, in
@@ -4634,6 +4644,7 @@ class PushNotifications:
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:
+                    self._macros_unwritten(e)
                     logging.debug("[pushraker] %s: wrappers: %s",
                                   self.name, i18n.in_english(e))
         finally:
@@ -4709,6 +4720,7 @@ class PushNotifications:
         except Exception as e:
             # (tried again when Klipper is ready next)
             self._macros_looked = False
+            self._macros_unwritten(e)
             logging.info("[pushraker] %s: macros not looked at: %s",
                          self.name, i18n.in_english(e))
 
@@ -4771,6 +4783,7 @@ class PushNotifications:
                     return got
             except Exception as e:
                 # (Klipper or the printer on its way up)
+                self._macros_unwritten(e)
                 logging.debug("[pushraker] %s: macros: %s", self.name,
                               i18n.in_english(e))
             if time.monotonic() >= until:
@@ -5009,10 +5022,10 @@ class PushNotifications:
                 data_files = mod.files()
             for rel, data in data_files.items():
                 folder, _, name = (mod.TARGET + "/" + rel).rpartition("/")
-                await client.upload("config", name, data, folder)
+                await wholefile.put(client, name, data, folder)
             ver = str((reg.manifest("helixscreen") or {}).get("version")
                       or "")
-            await client.upload("config", mod.MARKER,
+            await wholefile.put(client, mod.MARKER,
                                 f"pushraker {__version__} {me} {ver}\n"
                                 .encode(), mod.TARGET)
             self.on_added("helixscreen", True)
