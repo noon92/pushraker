@@ -793,6 +793,18 @@ def _whole_text(value: Any) -> Any:
     return value
 
 
+def _cut_texts(value: Any) -> Any:
+    """An incoming webhook's values, each text in them no longer than a
+    message may be."""
+    if isinstance(value, str) and len(value) > HOOK_MESSAGE_MAX:
+        return value[:HOOK_MESSAGE_MAX - 1].rstrip() + "\u2026"
+    if isinstance(value, dict):
+        return {k: _cut_texts(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_cut_texts(v) for v in value]
+    return value
+
+
 def hist_source(event: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
     """Who sent a notification, for its history entry: G-code (the
     console, a macro or the print job) or an incoming webhook (by name);
@@ -16663,7 +16675,7 @@ class PushNotifications:
             if not isinstance(values, dict):
                 raise self.server.error("values must be an object", 400)
             # (names of _send's own, _held and _nobody, start with _)
-            values = {k: v for k, v in values.items()
+            values = {k: _cut_texts(v) for k, v in values.items()
                       if not str(k).startswith("_")}
             if c is not None:
                 rid = cfgmod.custom_rid(c["name"])
