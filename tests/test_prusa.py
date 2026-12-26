@@ -149,7 +149,8 @@ async def test_prints():
         link.print(left=1500)
         ok = await told("started")
         check("started, after a question that was answered at once", ok, SENT)
-        check("...by its name", "Box 0.2mm PLA" in said(), said())
+        check("...by its name, without the G-code extension",
+              "Box 0.2mm PLA" in said() and "bgcode" not in said(), said())
         st = w.mr._status()
         check("...with its picture", w.mr.jobs[-1].thumb == pp.PNG)
         check("the model", "prusa_model core_one" in st and
