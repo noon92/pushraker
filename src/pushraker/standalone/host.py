@@ -790,6 +790,8 @@ class Host:
         p.component.universal = lambda: self.conf.get("universal")
         p.component.set_universal = self.set_universal
         p.component.first_channels = self.first_channels
+        p.component.zone_known = self.zone
+        p.component.zone_saved = self.zone_saved
         p.component.dnd_zones = lambda: {
             q.id: q.component._local_now()
             for q in self.printers.values()}
@@ -810,6 +812,50 @@ class Host:
         finally:
             hostlog.PRINTER.set("")
         return p
+
+    def zone(self) -> str:
+        """The time zone of the browser Pushraker is used from, for a
+        printer none was stored for ("": not known yet). At the first start
+        with it: as the printer saved last has it."""
+        if "browser_timezone" not in self.conf:
+            found = []
+            for c in self.conf["printers"]:
+                path = os.path.join(self.data_dir, "printers", str(c["id"]),
+                                    "config", cfgmod.CONF_NAME)
+                try:
+                    with open(path, encoding="utf-8") as f:
+                        m = re.search(r"(?m)^browser_timezone:[ \t]*(\S+)",
+                                      f.read())
+                    if m and cfgmod.RX_TIMEZONE.fullmatch(m.group(1)):
+                        found.append((os.path.getmtime(path), m.group(1)))
+                except (OSError, ValueError):
+                    continue
+            # (written with whatever is saved next)
+            self.conf["browser_timezone"] = max(found)[1] if found else ""
+        return str(self.conf["browser_timezone"] or "")
+
+    def zone_saved(self, zone: str) -> None:
+        """A browser's time zone, from a printer's page saved, or from a
+        page opened while none was known."""
+        if not zone or zone == self.zone() or \
+                not cfgmod.RX_TIMEZONE.fullmatch(zone):
+            return
+        self.conf["browser_timezone"] = zone
+        try:
+            self.save()
+        except OSError as e:
+            # (nobody asked for it)
+            log.info("[pushraker] %s can't be written: %s", self.path, e)
+        for p in list(self.printers.values()):
+            p.component.zone_new()
+
+    async def h_zone(self, request: web.Request) -> web.Response:
+        """The time zone of the browser that opened a page, where none was
+        known (GET /api/printers says so)."""
+        zone = str((await request.json()).get("timezone") or "")
+        if not self.zone():
+            self.zone_saved(zone)
+        return web.json_response({"timezone": self.zone()})
 
     def first_channels(self) -> Dict[str, Any]:
         """Each destination's topic or recipients for the first printer
@@ -1206,6 +1252,7 @@ class Host:
         r.add_post("/api/printers/{pid}/harness", self.h_harness)
         r.add_post("/api/port", self.h_port)
         r.add_post("/api/address", self.h_own_address)
+        r.add_post("/api/timezone", self.h_zone)
         r.add_get("/api/tailscale", self.h_tailscale)
         r.add_post("/api/tailscale", self.h_tailscale)
         r.add_post("/api/probe", self.h_probe)
@@ -2045,6 +2092,7 @@ class Host:
             "password": bool(self.conf.get("password")),
             "port": int(self.conf.get("port") or PORT),
             "address": str(self.conf.get("address") or ""),
+            "timezone": self.zone(),
             # (its disk almost full: in red on the page)
             "disk": self.disk_line(),
             "docker": in_docker(),
