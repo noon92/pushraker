@@ -16140,7 +16140,7 @@ class PushNotifications:
                 self._spawn(self._send(
                     "calibration",
                     self._title("calibration", what=name(done)),
-                    "Printer is idle." if state == self.printer.msm_idle else
+                    "Printer idle." if state == self.printer.msm_idle else
                     f"{name(state)} starts next.", camera_wait=0.,
                     event={"calibration": {
                         "name": name(done), "result": "complete",
@@ -16614,7 +16614,7 @@ class PushNotifications:
             if hold != self._cal_hold or self._job_active:
                 return      # the calibration moved on (or ended) meanwhile
         await self._send("calibration", self._title("intervention"),
-                         self._lines(what, "The screen is waiting for you."),
+                         self._lines(what, "Screen waiting for you."),
                          camera_wait=0., event={"calibration": {
                              "name": what, "result": "intervention",
                              "waiting_for": "screen"}})
@@ -17260,7 +17260,7 @@ class PushNotifications:
                     not self._booted_recently():
                 self._spawn(self._send(
                     "klipper_restart", self._title("klipper_restart"),
-                    "The printer is ready again."))
+                    "Printer ready again."))
         elif getattr(self.server, "same_klipper", False) or \
                 self._quiet_ready:
             # Standalone, back after losing the connection: Klipper itself
@@ -17270,7 +17270,7 @@ class PushNotifications:
         elif "klipper_restart" in self.rows:
             self._spawn(self._send(
                 "klipper_restart", self._title("klipper_restart"),
-                "The printer is ready again."))
+                "Printer ready again."))
 
     async def _repick(self) -> bool:
         """A plugin installed or removed: the printer and its plugins
@@ -18335,7 +18335,7 @@ class PushNotifications:
             self._lines(shown(filename) if filename else "",
                         f"{where} didn't happen: the printer can't pause "
                         "while the nozzle is inside an excluded object.",
-                        "The print carries on."),
+                        "Print continuing."),
             event={"layer": layer, "pause": {"layer": at or None,
                                              "skipped": True}}))
 
