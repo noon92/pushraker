@@ -4810,9 +4810,12 @@ class PushNotifications:
         (macros.includes_plain). Whatever Keep macros up to date says, and
         with the macros removed or wrappers their owner changed: what
         Klipper reads stays the same. Never under a print: `wait`, looked
-        at again until the printer is at rest."""
+        at again until the printer is at rest. On a disk that is almost
+        full too (printer.cfg doesn't grow by it): wholefile.put writes
+        beside it and renames, or leaves it, and says nothing where even
+        that has no room (Disk almost full has been said)."""
         client = getattr(self.server, "client", None)
-        if client is None or self.disk_low() or \
+        if client is None or \
                 not getattr(self.printer, "plain_include", False):
             return
         try:
@@ -4829,7 +4832,8 @@ class PushNotifications:
             raise
         except Exception as e:
             # (tried again when Klipper is ready next)
-            self._macros_unwritten(e)
+            if getattr(e, "kind", "") != "room":
+                self._macros_unwritten(e)
             logging.info("[pushraker] %s: includes not looked at: %s",
                          self.name, i18n.in_english(e))
 

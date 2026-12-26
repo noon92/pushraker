@@ -1007,6 +1007,30 @@ async def run_plain_ready():
               and not c._includes_waiting, saves(p))
     finally:
         pn.INCLUDES_EVERY = real
+    # A disk that is almost full: put right all the same (the file doesn't
+    # grow); with no room for the file beside it, left whole and not told
+    p, c = await before()
+    c._disk = object()
+    told = []
+    c._pushraker_error = lambda *a, **k: told.append(a)
+    await c._includes_right()
+    check("disk almost full: put right all the same", c.disk_low()
+          and not saves(p) and "?" not in p.files["printer.cfg"].decode()
+          and told == [], (saves(p), told))
+    p, c = await before()
+    c._disk = object()
+    c._pushraker_error = lambda *a, **k: told.append(a)
+    was, call = dict(p.files), p.call
+
+    async def full(method, params=None):
+        got = await call(method, params)
+        if method == "server.files.get_directory":
+            got["disk_usage"]["free"] = 4096
+        return got
+    p.call = full
+    await c._includes_right()
+    check("...no room at all: nothing written, nothing left behind, "
+          "nothing told", p.files == was and told == [], (p.uploads, told))
     # A printer that takes patterns: never touched
     p, c = await before()
     c.printer.plain_include = False
