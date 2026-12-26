@@ -117,6 +117,26 @@ def method(pkg: Optional[str] = None,
     return "pip"
 
 
+# What the FLSUN T1's printer plugin leaves behind (platform/flsun/sync.sh)
+FLSUN_STAMP = "/home/pi/printer_data/.pushraker_plugin_code"
+
+
+def brings_macros(pkg: Optional[str] = None,
+                  env: Optional[Dict[str, str]] = None,
+                  firmware_dirs: Tuple[str, ...] = FIRMWARE_DIRS,
+                  flsun: str = FLSUN_STAMP) -> bool:
+    """Whether the way this pushraker came to the printer has Klipper load
+    the macros from there: a firmware, Bespok3d, or a printer plugin
+    (Zmod's, Kiln OS's: pushraker_extensions beside the package, which
+    their Klipper files include). Not FLSUN's: it is laid out the same, but
+    writes pushraker.cfg into the config folder, as the page does."""
+    pkg = pkg or package_dir()
+    return method(pkg, env, firmware_dirs) in ("firmware", "bespok3d") or \
+        (not os.path.exists(flsun) and os.path.isfile(os.path.join(
+            os.path.dirname(pkg), "pushraker_extensions", "moonraker",
+            "pushraker.cfg")))
+
+
 # Check for updates automatically: on unless this file exists (Pushraker ›
 # About; load_auto points it at the data folder); what the last check found
 auto = True

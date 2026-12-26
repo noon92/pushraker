@@ -309,17 +309,26 @@ class MoonrakerClient:
                                             {"client_name": self.agent,
                                              **ident})
                         except RpcError as e:
+                            if e.code == -32601:
+                                # A Moonraker from before March 2022: its
+                                # connections have no names. The rest is
+                                # asked as always
+                                log.info("[pushraker] %s: an older "
+                                         "Moonraker, connected without a "
+                                         "name", self.url)
                             # After a drop only this side noticed,
                             # Moonraker still holds the connection from
                             # before, under that name, for a moment: tried
                             # again, on a new connection (this one counts
                             # as identified, and can't be a second time)
-                            if "already registered" not in str(e).lower() \
-                                    or taken >= len(AGENT_WAITS):
+                            elif "already registered" not in \
+                                    str(e).lower() or \
+                                    taken >= len(AGENT_WAITS):
                                 raise
-                            wait = AGENT_WAITS[taken]
-                            taken += 1
-                            raise NameTaken()
+                            else:
+                                wait = AGENT_WAITS[taken]
+                                taken += 1
+                                raise NameTaken()
                         taken = 0
                         for name in self.remote:
                             try:

@@ -137,6 +137,65 @@ async def run():
         await srv.close()
 
 
+async def older(cl):
+    """A Moonraker from before server.connection.identify (March 2022), in
+    memory."""
+    import json
+    web = cl.web_client
+    for what, error, want in (
+            ("a Moonraker from before connections had names",
+             {"code": -32601, "message": "Method not found"}, True),
+            ("...but one that refuses the connection isn't one",
+             {"code": 401, "message": "Unauthorized"}, False)):
+        asked = []
+
+        class WS:
+            closed = False
+
+            def __init__(self):
+                self.q = asyncio.Queue()
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                self.closed = True
+
+            def __aiter__(self):
+                return self
+
+            async def __anext__(self):
+                return web._Msg(web.WSMsgType.TEXT, await self.q.get())
+
+            async def close(self):
+                self.closed = True
+
+            async def send_json(self, d):
+                asked.append(d["method"])
+                self.q.put_nowait(json.dumps(dict(
+                    {"jsonrpc": "2.0", "id": d["id"]}, **(
+                        {"error": error} if d["method"] ==
+                        "server.connection.identify" else {"result": {}}))))
+
+        async def ws_connect(self, url, **kw):
+            return WS()
+        was = web.ClientSession.ws_connect
+        web.ClientSession.ws_connect = ws_connect
+        c = cl.MoonrakerClient("http://old:7125")
+        try:
+            c.start()
+            await asyncio.sleep(.3)
+            got = c.connected.is_set()
+            check(f"{what}: " + ("connected" if want else "said"),
+                  got == want and (await c.call("server.info") == {}
+                                   if want else c.last_error
+                                   == error["message"]),
+                  (got, c.last_error, asked))
+        finally:
+            await c.close()
+            web.ClientSession.ws_connect = was
+
+
 async def streams(th):
     """A download arrives in pieces and is never held whole: the first
     piece is read while the server still holds back the rest (on a
@@ -356,6 +415,11 @@ async def stalls(th, app, srv, s, piece):
 
 def run_tornado_client_tests():
     asyncio.run(run())
+    try:
+        from moonraker import client as cl
+    except ImportError:         # (no Tornado)
+        return _failures
+    asyncio.run(older(cl))
     return _failures
 
 

@@ -38,6 +38,11 @@ class Frame(bytes):
         return obj
 
 
+RX_ERROR_JSON = re.compile(r'\{"code"\s*:\s*"(key\d+)"?\s*,\s*"msg"\s*:\s*"'
+                           r'((?:[^"\\]|\\.)*)"')
+RX_ERROR_INFO = re.compile(r"error_info:(\S+)\s+(\S.*?)\s*$")
+
+
 class Printer:
     """A plain Moonraker printer."""
     name = "generic"
@@ -210,6 +215,11 @@ class Printer:
     # can't home after one: then "printer.firmware_restart"
     restart_call = "printer.restart"
 
+    # What Klipper says in the console ("!! ...") when a print is being
+    # canceled, on a firmware that pauses the print for a moment first: that
+    # is no pause to tell of
+    cancel_errors: Sequence[str] = ()
+
     # printer.cfg includes Pushraker's files by their plain names, not by a
     # pattern: for a printer whose Klipper can't save its configuration
     # with a pattern in it (macros.INCLUDE_PLAIN)
@@ -217,8 +227,25 @@ class Printer:
 
     def error_words(self, text: str) -> str:
         """The printer's own error text as people should read it, on a
-        printer that wraps it in something else (the Hi: JSON)."""
-        return text
+        printer that wraps it in something else. Creality's Klipper, on
+        every printer of theirs (the K1s and the Ender-3 V3 KE have no
+        harness): {"code": "key22", "msg": "No trigger on y after full
+        movement", "values": ["y"]}, now and then with a quote missing."""
+        m = RX_ERROR_JSON.match(text.strip())
+        if not m or not m.group(2).strip():
+            return text
+        # (its first line, the code after it: a shutdown has advice below)
+        lines = m.group(2).replace("\\n", "\n").strip().split("\n")
+        lines[0] = f"{lines[0].strip()} ({m.group(1)})"
+        return "\n".join(lines)
+
+    def shutdown_said(self, line: str) -> str:
+        """Why Klipper shuts down, from a console line just before
+        "Klipper state: Shutdown"; "" for any other line. FLSUN's Klipper
+        (rotate_logger.py): "error_info:00-00-004  Lost communication
+        with MCU 'mcu'"."""
+        m = RX_ERROR_INFO.match(line)
+        return f"{m.group(2)} ({m.group(1)})" if m else ""
 
     def preprint_console(self, line: str) -> None:
         """Each line of the printer's console, on a printer whose
