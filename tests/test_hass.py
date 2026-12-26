@@ -438,11 +438,34 @@ async def test_gone():
     b2.stop()
 
 
+async def test_off_then_uninstalled():
+    print("Turned off, then uninstalled")
+    b, (_server, c, _log) = fake.Broker(), world()
+    await linked(b, c)
+    REG.set_enabled(ID, False)
+    await hs.LINK.refresh()
+    await tp.came(lambda: b.kept("/status") == b"offline", 5)
+    check("turned off: there, but offline", b.kept("/config"))
+    was, REG.installed = REG.installed, lambda i: i != ID and was(i)
+    try:
+        await hs.LINK.refresh()
+    finally:
+        REG.installed = was
+        REG.set_enabled(ID, True)
+    await asyncio.sleep(.3)
+    check("uninstalled after that: nothing left at the broker",
+          not b.retained, b.retained.keys())
+    check("...nor here", not os.path.exists(hs.LINK._file()))
+    check("no packet was wrong", not b.wrong, b.wrong)
+    await over(c)
+    b.stop()
+
+
 async def main():
     await over(world()[1])          # (where the plugins' settings go)
     test_settings()
     for t in (test_connect, test_tls, test_values, test_not_sent, test_slow,
-              test_gone):
+              test_gone, test_off_then_uninstalled):
         await t()
     fresh()
 
