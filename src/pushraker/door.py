@@ -120,13 +120,20 @@ def _by_https(headers: Mapping[str, Any]) -> bool:
     """Whether the browser opened this name over https. Then the name is
     the owner's own (a reverse proxy, a tunnel): whatever answers has a
     certificate for it, which this computer hasn't for a website's. Told
-    by headers that no page can set: Origin, Referer, and the Sec-Fetch
-    ones, which browsers send over https only (on this same computer
-    also over http)."""
+    by the Sec-Fetch headers, which no page can set and browsers send
+    over https only (on this same computer also over http). A browser too
+    old for them: by its Origin or Referer, where the owner's proxy says
+    https too. Never by those two alone: a website's https page says them
+    as well, when it sends the browser on to its own name over http (a
+    link or a form: neither can write the proxy's header)."""
     for said in ("Origin", "Referer"):
         value = str(headers.get(said) or "").strip().lower()
         if bare(value) == bare(headers.get("Host")):
-            return value.startswith("https://")
+            if not value.startswith("https://"):
+                return False
+            if str(headers.get("X-Forwarded-Proto") or "").split(
+                    ",")[0].strip().lower() == "https":
+                return True
     return bool(headers.get("Sec-Fetch-Site"))
 
 
