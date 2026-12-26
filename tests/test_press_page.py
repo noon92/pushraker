@@ -8,7 +8,7 @@ third button unless another is chosen) and Stop reminding in a
 notification's editor, and the pages those buttons open. What they stop: tests/test_mute.py, tests/test_pauses.py and
 tests/test_maintenance.py.
 
-  python3 tests/test_press_page.py [folder for pictures]
+  python3 tests/test_press_page.py [--shots=folder]
 
 Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""

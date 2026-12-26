@@ -6,7 +6,7 @@
 """In a real browser (as tests/test_import_page.py): Print cost, on a
 printer's General tab. The cost itself: tests/test_cost.py.
 
-  python3 tests/test_cost_page.py [folder for pictures]
+  python3 tests/test_cost_page.py [--shots=folder]
 
 Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""

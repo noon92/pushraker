@@ -7,7 +7,7 @@
 Maintenance due on Stock notifications. When it is sent again:
 tests/test_maintenance.py.
 
-  python3 tests/test_maintenance_page.py [folder for pictures]
+  python3 tests/test_maintenance_page.py [--shots=folder]
 
 Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""

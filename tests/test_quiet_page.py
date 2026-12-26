@@ -6,7 +6,7 @@
 """In a real browser (as tests/test_settings_page.py): the notifications a new destination starts with, and "No
 notifications chosen." above the buttons.
 
-  python3 tests/test_quiet_page.py [folder for pictures]
+  python3 tests/test_quiet_page.py [--shots=folder]
 
 Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""
@@ -19,10 +19,11 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from pages import settle  # noqa: E402
+import parts  # noqa: E402
 import test_settings_page as P  # noqa: E402
 
 check, browser = P.check, P.browser
-SHOTS = sys.argv[1] if len(sys.argv) > 1 else ""
+SHOTS = parts.shots()
 ALWAYS = "mon,tue,wed,thu,fri,sat,sun"
 
 

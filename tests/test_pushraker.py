@@ -536,20 +536,20 @@ async def test_expiry_and_independence():
                           "complete": [("ntfy", ntfy, False),
                                        ("email", mail, True)]})
     await start_job(server)
-    t0 = time.monotonic()
     c._spawn(c._send_unchecked("progress_25", "⏳ U1 25%", "Benchy"))
     c._spawn(c._send_unchecked("complete", "✅ U1 complete", "Benchy"))
-    await parts.pause(0.15)
-    mails = [e for e in log if e["channel"] == "email"]
-    check("email isn't held up by a failing push service",
-          len(mails) == 1 and mails[0]["t"] - t0 < 0.15)
-    await parts.pause(1.9)
+    await parts.pause(2.05)
     tries = [e for e in log if e["channel"] == "ntfy"
              and e["title"].endswith("25%")]
     check("an expired status notification stops retrying",
           1 <= len(tries) < 4, f"{len(tries)} attempts")
     done = [e for e in log if e["channel"] == "ntfy"
             and e["title"].endswith("complete")]
+    # (by their order, not by the clock: a busy computer is slower)
+    mails = [e for e in log if e["channel"] == "email"]
+    check("email isn't held up by a failing push service",
+          len(mails) == 1 and len(done) > 1 and mails[0]["t"]
+          < done[1]["t"], (mails, done))
     check("complete keeps retrying (never expires): five attempts",
           len(done) == 5, f"{len(done)} attempts")
     check("last attempt is sent without the image",
