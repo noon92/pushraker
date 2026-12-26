@@ -7449,7 +7449,7 @@
    "version": "1.0.12"
   },
   {
-   "commit": "8c214390ea9716b1aa53cc57559a1283b1edb110",
+   "commit": "f9cc4067914e1148202b5f3d52ca0031b22f3f1c",
    "description": "Your printers in Home Assistant, through its MQTT broker: print state, what needs attention, and every notification as an event.",
    "docs": "plugins.md#home-assistant",
    "experimental": true,
