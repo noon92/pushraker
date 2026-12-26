@@ -951,6 +951,36 @@ async def test_ready_twice():
             await w.close()
 
 
+async def test_restored_not_waited_for():
+    print("Connection restored can't be sent yet: the printer is followed "
+          "all the same")
+    MORE[:] = ["reconnected"]
+    with tempfile.TemporaryDirectory() as data:
+        w = World(data)
+        try:
+            await w.start()
+            OPTIONS["reconnect_minutes"] = w.c.reconnect_minutes = .005
+            GATE[0] = asyncio.Event()
+            await w.fake.drop()
+            ok = await wait_for(lambda: w.c._lost_announced, 5)
+            check("(Connection lost is on its way)", ok)
+            ok = await wait_for(lambda: w.client is not None and next(iter(
+                w.host.printers.values())).client.connected.is_set(), 15)
+            await asyncio.sleep(1.)
+            await w.fake.begin("0001")
+            check("a print that begins now is followed",
+                  ok and await wait_for(lambda: w.c._job_active, 4))
+            GATE[0].set()
+            check("...and everything is told once the internet is back",
+                  await wait_for(lambda: sorted(rids()) == [
+                      "reconnected", "reconnected", "started"], 4), SENT)
+        finally:
+            GATE[0] = None
+            del MORE[:], SENT[:]
+            OPTIONS.clear()
+            await w.close()
+
+
 async def test_maintenance_between_prints():
     print("Maintenance due comes between prints, over a restart too")
     from pushraker import component as comp
