@@ -29,6 +29,7 @@ The record, kept in print.json:
           again after a pause")
   report  the print time (seconds) the next status report is due at; None:
           not worked out yet
+  chamber "Waiting for chamber temperature" was told in this print
 """
 
 from __future__ import annotations
@@ -41,7 +42,7 @@ from typing import Any, Dict, Optional
 # it is worked out from the clock and the print's time)
 START_SLACK = 180.
 KEYS = ("id", "file", "ids", "start", "total", "pct", "over", "told",
-        "sent", "report")
+        "sent", "report", "chamber")
 # In every record this version writes. One without it is of a version that
 # never told of a print that went straight to standby (component._gone_job),
 # and left it as "printing", whenever that was
@@ -82,7 +83,7 @@ def new(now: Dict[str, Any], told: str = "printing") -> Dict[str, Any]:
     return dict({k: now.get(k) for k in KEYS}, id=secrets.token_hex(8),
                 over=False, **{LOOKS: True},
                 told=told if told in TOLD else "printing",
-                sent={}, report=None)
+                sent={}, report=None, chamber=False)
 
 
 def settled(kept: Dict[str, Any]) -> bool:
@@ -122,6 +123,7 @@ def load(path: str) -> Optional[Dict[str, Any]]:
                     id=data["id"], file=str(data["file"]),
                     ids={str(k): str(v) for k, v in data["ids"].items()},
                     over=data.get("over") is True,
+                    chamber=data.get("chamber") is True,
                     **({LOOKS: True} if data.get(LOOKS) is True else {}),
                     told=data["told"] if data.get("told") in TOLD else None)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):

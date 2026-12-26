@@ -15216,6 +15216,9 @@ class PushNotifications:
             values = args.get("values") or {}
             if not isinstance(values, dict):
                 raise self.server.error("values must be an object", 400)
+            # (names of _send's own, _held and _nobody, start with _)
+            values = {k: v for k, v in values.items()
+                      if not str(k).startswith("_")}
             if c is not None:
                 rid = cfgmod.custom_rid(c["name"])
                 if rid not in self.rows:
@@ -15509,10 +15512,13 @@ class PushNotifications:
                     source != "purifier_idle" and (
                         temp < target if source == "purifier"
                         else temp < target - CHAMBER_TOLERANCE):
+                # (told before Pushraker restarted: not a second time)
+                told = bool((self._print or {}).get("chamber"))
                 ch.update(phase="waiting", target=target, source=source,
                           ref=temp, ref_time=now, wait_start=now,
-                          announced=False, gen=ch["gen"] + 1)
-                self._spawn(self._chamber_announce(ch["gen"], filename))
+                          announced=told, gen=ch["gen"] + 1)
+                if not told:
+                    self._spawn(self._chamber_announce(ch["gen"], filename))
             elif ch["phase"] == "waiting":
                 if target > 0 and source != "purifier_idle":
                     ch["target"] = target
@@ -15663,10 +15669,18 @@ class PushNotifications:
         ch["announced"] = True
         if temp is None:
             temp = ch["ref"] or 0.
-        self._chamber_send("chamber_waiting", "chamber_waiting", filename,
-                           f"Chamber {temp:.0f} °C, target "
-                           f"{ch['target']:.0f} °C.", "Printer waiting…",
-                           event=dict(temperature=temp, target=ch["target"]))
+        pid = self._print_id()
+        sent = self._chamber_send(
+            "chamber_waiting", "chamber_waiting", filename,
+            f"Chamber {temp:.0f} °C, target {ch['target']:.0f} °C.",
+            "Printer waiting…",
+            event=dict(temperature=temp, target=ch["target"]))
+        # Kept with the print once it is out, for a restart of Pushraker
+        if sent is not None and await sent and self._print is not None and \
+                self._print["id"] == pid and \
+                not getattr(self, "_closed", False):
+            self._print["chamber"] = True
+            self._print_keep()
 
     def _idle_heater_faults(self) -> None:
         """The DragonBreath heater outside a print job: a fault, or losing it
@@ -15706,13 +15720,14 @@ class PushNotifications:
 
     def _chamber_send(self, rid: str, title: str, filename: str,
                       *lines: str,
-                      event: Optional[Dict[str, Any]] = None) -> None:
+                      event: Optional[Dict[str, Any]] = None
+                      ) -> "Optional[asyncio.Task[Any]]":
         if rid not in self.rows:
-            return
-        self._spawn(self._send(rid, self._title(title),
-                               self._lines(filename, *lines),
-                               event={"chamber": event or {},
-                                      "file": filename}))
+            return None
+        return self._spawn(self._send(rid, self._title(title),
+                                      self._lines(filename, *lines),
+                                      event={"chamber": event or {},
+                                             "file": filename}))
 
     # ---- filament loaded / unloaded ----------------------------------
 
@@ -16807,12 +16822,15 @@ class PushNotifications:
         if crossed:
             # Only report the highest one if several were crossed at once
             self._milestones_sent.update(crossed)
+            top = max(vals[m] for m in crossed)
             for m in sorted(crossed, key=lambda x: vals[x], reverse=True):
                 if f"progress_{m}" in self.rows:
+                    # (past a higher mark that is off: how far it is)
+                    at = vals[m] if vals[m] == top else int(pct)
                     self._spawn(self._send(
-                        f"progress_{m}", self._title("progress", pct=vals[m]),
+                        f"progress_{m}", self._title("progress", pct=at),
                         self._lines(shown(filename), self._time_left()),
-                        event={"progress": vals[m]}, key="progress"))
+                        event={"progress": at}, key="progress"))
                     break
         if "status_report" in self.rows:
             self._status_report(filename, pct)
