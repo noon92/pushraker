@@ -653,6 +653,10 @@ class PrusaClient:
             # (100 % is only said by the end of the file: while it has no
             # M73 the printer stops at 99, marlin_server.cpp:3733)
             job.over("completed")
+        elif not job.printed and not job.pct:
+            # Given up at a question before it began (the wrong filament,
+            # say): the printer goes to IDLE, without STOPPED
+            job.over("cancelled")
         else:
             job.over("error", not_known(), seen=False)
         self._ended()

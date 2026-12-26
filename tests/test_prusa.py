@@ -243,6 +243,19 @@ async def test_ends_unseen():
               SENT)
     await with_printer(dismissed)
 
+    async def never_began(link, w):
+        link.print()
+        await told("started")
+        link.print("ATTENTION")
+        await told("started", "warning")
+        del SENT[:]
+        link.over("IDLE")
+        await wait_for(lambda: SENT, 8)
+        await asyncio.sleep(.5)
+        check("given up at a question before it began (no time printed, "
+              "0 %), then IDLE: cancelled", rids() == ["cancelled"], SENT)
+    await with_printer(never_began)
+
     async def error(link, w):
         link.print(progress=50., left=600, printed=600)
         await told("started")
