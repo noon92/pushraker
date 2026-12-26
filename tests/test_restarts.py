@@ -933,13 +933,18 @@ async def test_job_listed_late():
     from harnesses.moonraker import shim as mod
     listed = []
 
-    async def call(_method, _args):
+    now = [""]
+
+    async def call(method, _args):
+        if method == "printer.objects.query":
+            return {"status": {"print_stats": {"state": now[0]}}}
         return {"jobs": list(listed)}
     h = mod.History(NS(client=NS(call=call)))
 
-    async def seen(state, *jobs):
+    async def seen(state, *jobs, really=""):
         listed[:] = [{"job_id": i, "status": s, "start_time": 1.}
                      for i, s in jobs]
+        now[0] = really or state
         await h.refresh(state)
         return h.current_job_id
     lost, old = ("0001", "in_progress"), ("0000", "completed")
@@ -952,6 +957,11 @@ async def test_job_listed_late():
     check("a job lost in a power cut is never the print that begins; none "
           "until its own is listed", got == [
               "0001", None, "0002", "0002", None, "0003", "0003"], got)
+    new = ("0004", "in_progress")
+    got = [await seen("standby", new, really="printing"),
+           await seen("printing", new)]
+    check("...an old message, with the next print listed already: its id is "
+          "kept", got == ["0004", "0004"], got)
 
 
 async def test_cold_bed():

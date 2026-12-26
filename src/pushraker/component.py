@@ -21004,6 +21004,11 @@ class PushNotifications:
                     None)
                 if theirs:
                     s.setdefault("system_channels", {})[d["id"]] = theirs
+                    # (and it isn't missing any more)
+                    if all(p.get("field") == "system_channels"
+                           for p in d.get("problems") or []):
+                        for k in cfgmod.PROBLEM_KEYS:
+                            d.pop(k, None)
             everywhere = self._as_edited(s, row)[0].rows[row]
             self.rows = wide = dict(mine, **{row: everywhere})
         except Exception:
