@@ -152,6 +152,7 @@ from . import gmeta
 from . import jobfile
 from . import lights
 from . import preprint
+from . import startmacro
 from . import macros
 from . import sidebar
 from . import updates as updmod
@@ -779,6 +780,8 @@ PTC_FIELDS = ["extruder_map_table", "filament_spool_id", "extruders_used",
               "filament_exist", "filament_vendor", "filament_type",
               "filament_sub_type", "filament_color_rgba",
               "filament_color_multi"]
+# Seconds Print started waits, at most, for its start macro to be read
+START_READ_WAIT = 1.5
 # The pre-print calibrations chosen for a job (printers that have them)
 PREPRINT_FIELDS = ["auto_bed_leveling", "flow_calibrate",
                    "flow_calib_extruders", "shaper_calibrate",
@@ -2751,6 +2754,15 @@ class PushNotifications:
         # The generic pre-print watch (pushraker.preprint), during a job's
         # start routine on printers without detection of their own
         self._ppw: Optional[preprint.PreprintWatch] = None
+        # The printer's macros as Klipper loaded them (pushraker.startmacro),
+        # read while it doesn't print; and what the job that starts now will
+        # run by them (None: not read)
+        self._start_macros: Optional[startmacro.Macros] = None
+        self._start_gen = 0
+        self._start_ahead: Optional[List[str]] = None
+        self._start_state: Dict[str, Any] = {}
+        self._start_at: Optional[int] = None
+        self._pp_follow = False
         self._milestones_sent: Set[int] = set()
         # Print time (which stops while paused) the next status report is
         # due at; None until the job's first status update sets it
@@ -12957,6 +12969,7 @@ class PushNotifications:
             self._job_active = False
             self._job_ended = time.monotonic()
             self._job_gen += 1
+            self._start_macros_look(done=True)
             # Any end of a print: Bed cooled starts waiting
             self._spawn(self._watch_bed(
                 "complete" if job_event == JobEvent.COMPLETE
@@ -13028,11 +13041,26 @@ class PushNotifications:
         self._marks_back()
         mine = (self._job_number, self._job_gen)
         self._pause_now = None
+        read, self._start_ahead, self._start_state = None, None, {}
         if query:
+            read = self._start_macros
+            was = {o: self._status.get(o, {}).get("applied")
+                   for o in ("z_tilt", "quad_gantry_level")}
             state = await self._query(self._with_printer_fields(
-                {"print_stats": ["info"], "virtual_sdcard": ["file_position"],
+                {**(read.needs if read is not None else {}),
+                 "print_stats": ["info"], "virtual_sdcard": ["file_position"],
                  **({"print_task_config": PREPRINT_FIELDS}
                     if self.printer.preprint_calibrations else {})}))
+            if read is not None:
+                at = (state.get("virtual_sdcard") or {}).get("file_position")
+                self._start_at = at if isinstance(at, int) else None
+                self._start_state = {o: dict(state.get(o) or {})
+                                     for o in read.needs}
+                (state.get("bed_mesh") or {}).pop("profiles", None)
+                for o, applied in was.items():
+                    if applied is not False:
+                        # (it may be the start macro that undid it)
+                        self._start_state.pop(o, None)
             for obj in self._status:
                 self._status[obj].update(state.get(obj) or {})
             self.printer.adjust_status(state, self._status)
@@ -13043,6 +13071,16 @@ class PushNotifications:
         except Exception as e:
             logging.warning("[pushraker] file metadata: %s",
                             i18n.in_english(e))
+        if read is not None:
+            # (never what Print started waits for: long macros on a slow
+            # printer are listed if they are read in time)
+            reading = asyncio.ensure_future(self._start_read(read, filename))
+            await asyncio.wait({reading}, timeout=START_READ_WAIT)
+            if reading.done():
+                if mine == (self._job_number, self._job_gen):
+                    self._start_ahead = reading.result()
+            else:
+                self._spawn(self._start_read_slow(reading, mine))
         if mine != (self._job_number, self._job_gen):
             # It ended (or the next one began) while its file was read:
             # nothing of this one set up over what is there now
@@ -16108,6 +16146,8 @@ class PushNotifications:
         self._light_section = {}
         self._spawn(self._light.recover())
         self._light_look()
+        self._start_macros = None
+        self._start_gen += 1
         if first_ready:
             logging.info("[pushraker] printer: %s (drivers: %s, "
                          "extruders: %d)", self.printer.name,
@@ -16230,6 +16270,7 @@ class PushNotifications:
         for obj in self._status:
             self._status[obj].update(status.get(obj) or {})
         self.printer.adjust_status(status, self._status)
+        self._start_macros_look()
         # Each runout sensor as it is now: Moonraker only sends what
         # changes, so the first thing heard of a loaded sensor is that its
         # filament is gone
@@ -16636,6 +16677,8 @@ class PushNotifications:
         self.printer.adjust_status(data, self._status)
         if self._ppw is not None and not self._pp_sent:
             self._ppw.status(data)
+        if self._pp_follow:
+            self._preprint_follow()
         ps = self._status["print_stats"]
         if "print_task_config" in data and self._job_active:
             self._check_spool_switch()
@@ -17014,6 +17057,7 @@ class PushNotifications:
             layer = int((self._status["print_stats"].get("info") or {})
                         .get("current_layer") or 0)
             sent = set(self._upcoming_sent)
+            await self._start_read_late(filename, layer)
             await self._scan_job_file(filename, layer)
             self._upcoming_sent |= sent
             tasks = set(self._job_read.values())
@@ -17067,6 +17111,7 @@ class PushNotifications:
         self._pp_chosen: List[Any] = []
         self._pp_running, self._pp_sent = None, True
         self._ppw = None
+        self._pp_follow = self.printer.preprint_follow and not recovered
         if getattr(self.printer, "generic_preprint", False) and \
                 not recovered:
             # What runs isn't known in advance: watched until layer 1
@@ -17075,13 +17120,16 @@ class PushNotifications:
             self._ppw = preprint.PreprintWatch(self.printer.objects,
                                                before=before or ())
             self._pp_sent = False
-            # (but for what ran before the job, or a start macro the
-            # harness knows)
+            # (but for what ran before the job, or what the start macro
+            # certainly runs: read, or known by the harness)
             self._pp_names = [preprint.said(x) for x in (
-                self.printer.preprint_ahead(self._status) if before is None
-                else [name for name, secs in before])]
+                [name for name, secs in before] if before is not None
+                else self._start_ahead if self._start_ahead is not None
+                else self.printer.preprint_ahead(self._status))]
             return
         cal = self.printer.preprint_calibrations
+        if self._pp_follow:
+            self._preprint_follow()
         if not cal or recovered:
             return
         ptc = self._status["print_task_config"]
@@ -17105,6 +17153,100 @@ class PushNotifications:
         # empties as they run)
         self._pp_chosen = sorted(self._pp_pending, key=str)
         self._pp_sent = not self._pp_names
+
+    def _preprint_follow(self) -> None:
+        """A printer that says in words of its own what it is going to do
+        (Bambu Lab's stages): until layer 1, as it says it."""
+        layer = (self._status["print_stats"].get("info") or {}).get(
+            "current_layer")
+        if layer is not None and int(layer) >= 1:
+            self._pp_follow = False
+            return
+        self._pp_names = [preprint.said(x) for x in
+                          self.printer.preprint_ahead(self._status) or ()]
+
+    # -- the start macro, read (pushraker.startmacro)
+
+    def _start_macros_look(self, done: bool = False) -> None:
+        """Read the printer's macros, once for each start of Klipper and
+        never under a print (`done`: one just ended): the whole
+        configuration comes with them."""
+        if self._start_macros is not None or \
+                not getattr(self.printer, "generic_preprint", False) or \
+                not getattr(self.printer, "klipper", True) or \
+                not done and self._status["print_stats"].get(
+                    "state") in ("printing", "paused"):
+            return
+        self._spawn(self._start_macros_read(self._start_gen))
+
+    async def _start_macros_read(self, gen: int) -> None:
+        try:
+            config = ((await self._query({"configfile": ["config"]})).get(
+                "configfile") or {}).get("config")
+            if not isinstance(config, dict) or not config:
+                return
+            got = await self.eventloop.run_in_thread(
+                startmacro.Macros, config, self.printer.objects,
+                self.printer.preprint_commands)
+            if gen == self._start_gen:
+                self._start_macros = got
+        except Exception as e:
+            # (nothing is listed then)
+            logging.info("[pushraker] the start macro wasn't read: %s",
+                         i18n.in_english(e))
+
+    async def _start_read(self, read: startmacro.Macros, filename: str
+                          ) -> Optional[List[str]]:
+        """The calibrations this job certainly runs (in a thread: the top
+        of its file is read). None: that can't be told."""
+        state, at = self._start_state, self._start_at
+        try:
+            fm = self.server.lookup_component("file_manager")
+            path = os.path.join(fm.get_directory("gcodes"), filename)
+            known = self.printer.preprint_known(self._status)
+
+            def look() -> Optional[List[str]]:
+                if not filename or not os.path.isfile(path):
+                    return None     # (standalone: not here yet)
+                lines = startmacro.head(path)
+                # Klipper's place in the file is a line's end: the macro
+                # hasn't begun while an earlier line is still running
+                first = read.first(lines)
+                return read.ahead(
+                    "\n".join(line for _at, line in lines), state, known,
+                    fresh=first is not None and at is not None
+                    and at < first)
+            return await self.eventloop.run_in_thread(look)
+        except Exception as e:
+            logging.info("[pushraker] the start of %s wasn't read: %s",
+                         shown(filename), i18n.in_english(e))
+            return None
+
+    async def _start_read_late(self, filename: str, layer: int) -> None:
+        """Standalone: the job's file came after the job began, but Print
+        started may still be waiting for it."""
+        read = self._start_macros
+        if read is None or self._ppw is None or self._pp_sent or \
+                layer >= 1 or self._pp_before or \
+                self._start_ahead is not None:
+            return
+        ppw = self._ppw
+        self._start_said(ppw, await self._start_read(read, filename))
+
+    async def _start_read_slow(self, reading: "asyncio.Future[Any]",
+                               mine: Tuple[int, int]) -> None:
+        ahead = await reading
+        if mine == (self._job_number, self._job_gen) and \
+                not self._pp_before:
+            self._start_ahead = ahead
+            self._start_said(self._ppw, ahead)
+
+    def _start_said(self, ppw: Optional[preprint.PreprintWatch],
+                    ahead: Optional[List[str]]) -> None:
+        if ahead is not None and ppw is not None and self._ppw is ppw \
+                and not self._pp_sent:
+            self._start_ahead = ahead
+            self._pp_names = [preprint.said(x) for x in ahead]
 
     def _preprint_line(self) -> str:
         if not self._pp_names:

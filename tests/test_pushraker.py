@@ -8517,26 +8517,61 @@ async def test_preprint_generic():
           not in [e["title"] for e in log], [e["title"] for e in log])
 
 
+async def server_ready(c):
+    await c.server.handlers["server:klippy_ready"]()
+
+
 async def test_preprint_ahead():
-    print("The Creality Hi: its bed mesh said at the start")
-    for prepare, listed in ((0, True), (1, False), (None, False)):
+    print("Print started lists the calibrations the start macro runs")
+    with open(os.path.join(HERE, "fixtures", "start-macros.json"),
+              encoding="utf-8") as f:
+        real = {k: v["config"] for k, v in json.load(f).items()}
+    path = os.path.join(GCODES, "Ahead.gcode")
+
+    async def prints(name, line, objs, late=False):
+        """(the component, what it sent) with a print of this begun"""
         reset_world()
         log = []
         server, c = make({}, {r: [("ntfy", FakeService(log, "ntfy"), False)]
                               for r in ("started", "preprint_done")})
         STATE.pop("print_task_config", None)
-        STATE["box"] = {}
-        STATE["bed_mesh"] = {"profile_name": "default"}
-        STATE["gcode_macro START_PRINT"] = {} if prepare is None \
-            else {"prepare": prepare}
+        STATE.update(objs)
+        STATE["configfile"] = {"config": dict(
+            {k: {} for k in objs if " " not in k}, **real[name])}
+        for k in real[name]:
+            if k.startswith("gcode_macro "):
+                STATE.setdefault(k, {})
+        if os.path.exists(path + ".part"):
+            os.unlink(path + ".part")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(f"; HEADER\nM73 P0 R9\n{line}\n;LAYER_CHANGE\nG1 X1\n")
         await server.handlers["server:klippy_ready"]()
-        await start_job(server)
+        await came(lambda: c._start_macros is not None, 5)
+        STATE["print_stats"] = ps("printing", "Ahead.gcode")
+        STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
+        if late:                # (standalone: the file is still on its way)
+            os.rename(path, path + ".part")
+        await server.handlers["job_state:state_changed"](
+            JobEvent.STARTED, {}, STATE["print_stats"])
         await came(lambda: log, 5)
+        return c, log
+
+    orca = "START_PRINT EXTRUDER_TEMP=220 BED_TEMP=60"
+    mesh = {"bed_mesh": {"profile_name": "default"}}
+    for name, prepare, listed in (
+            ("creality-hi", 0, True), ("creality-hi", 1, False),
+            ("creality-hi", None, False), ("creality-k2-plus", 0, False),
+            ("creality-k1-max", 0, False)):
+        c, log = await prints(name, orca, dict(mesh, box={}, **{
+            "gcode_macro START_PRINT": {} if prepare is None
+            else {"prepare": prepare}}))
         text = log[0]["body"] if log else ""
-        check(f"prepare {prepare}: {'listed' if listed else 'not listed'}",
+        check(f"{name}, prepare {prepare}: "
+              f"{'the bed mesh' if listed else 'nothing'}",
               c.printer.key == "creality" and len(log) == 1
               and ("Pre-print calibrations selected: Bed mesh." in text)
-              == listed, (c.printer.key, text))
+              == listed and ("calibrations" in text) == listed,
+              (c.printer.key, text))
         if not listed:
             continue
         # START_PRINT sets it back while it runs; what ran is still timed
@@ -8549,6 +8584,59 @@ async def test_preprint_ahead():
         check("...and at the first layer what ran, with its time",
               [e for e in log[1:] if "Bed mesh (0 s) done." in e["body"]],
               [e["body"] for e in log[1:]])
+
+    # A Qidi's own bed levelling switch, asked for as the print starts; and
+    # a printer without a harness
+    for k, want in ((1, "Z tilt, Bed mesh."), (0, "Z tilt.")):
+        c, log = await prints(
+            "qidi-plus4", "PRINT_START BED=60 HOTEND=220",
+            dict(mesh, z_tilt={"applied": True},
+                 **{"gcode_macro G29": {"k": k}}))
+        check(f"a Qidi Plus 4, bed levelling {k}: {want}",
+              log and f"calibrations selected: {want}\n" in
+              log[0]["body"] + "\n", [e["body"] for e in log])
+    check("...the meshes themselves aren't kept",
+          "profiles" not in c._status["bed_mesh"], c._status["bed_mesh"])
+    # Klipper restarted during the print: read once it is over
+    await server_ready(c)
+    check("the macros aren't read under a print", c._start_macros is None)
+    STATE["print_stats"] = ps("complete", "Ahead.gcode")
+    await c._on_job_event(JobEvent.COMPLETE, ps("printing"),
+                          STATE["print_stats"])
+    await came(lambda: c._start_macros is not None, 5)
+    check("...but after it", c._start_macros is not None)
+
+    c, log = await prints("sovol-sv08-max", "START_PRINT", dict(
+        mesh, quad_gantry_level={"applied": False}), late=True)
+    was = list(c._pp_names)
+    os.rename(path + ".part", path)
+    await c._file_arrived("Ahead.gcode")
+    check("a file that came after the print began: known from then on",
+          was == [] and c._pp_names == ["Gantry level", "Bed mesh"],
+          (was, c._pp_names))
+
+    # A slow printer: Print started doesn't wait for the macros to be read
+    limit, pn.START_READ_WAIT = pn.START_READ_WAIT, .05
+    real_read = pn.PushNotifications._start_read
+
+    async def slow(self, *a):
+        await asyncio.sleep(.6)
+        return await real_read(self, *a)
+    pn.PushNotifications._start_read = slow
+    try:
+        began = time.monotonic()
+        c, log = await prints("sovol-sv08-max", "START_PRINT", dict(
+            mesh, quad_gantry_level={"applied": False}))
+        took = time.monotonic() - began
+        text = log[0]["body"] if log else ""
+        await came(lambda: c._pp_names, 5)
+        check("macros that take long: Print started goes out without them",
+              took < .6 and text and "calibrations" not in text
+              and c._pp_names == ["Gantry level", "Bed mesh"],
+              (took, text, c._pp_names))
+    finally:
+        pn.START_READ_WAIT = limit
+        pn.PushNotifications._start_read = real_read
 
     # From Creality's app: its program prepares before the print starts, and
     # "prepare" is back at 0 when it does (a Hi's console, 26 Dec 2026)

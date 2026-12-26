@@ -250,8 +250,8 @@ class Creality(Printer):
     # Hi's and the K2's) opens each [include] of printer.cfg by the name as it
     # is written. A print on a Hi ended by it, 26 Dec 2026
     plain_include = True
-    # Its START_PRINT meshes the bed when its variable "prepare" is 0: a
-    # print from Fluidd or by Moonraker (gcode_macro.cfg of a Hi)
+    # The Hi's START_PRINT meshes the bed when its variable "prepare" is 0:
+    # a print from Fluidd or by Moonraker (gcode_macro.cfg of a Hi)
     status_fields = dict(Printer.status_fields, **{
         "gcode_macro START_PRINT": ["prepare"]})
     # A print from Creality's app or screen is prepared by Creality's program
@@ -298,10 +298,13 @@ class Creality(Printer):
         return [] if self._prep_mesh is None else \
             [("Bed mesh", self._prep_mesh)]
 
-    def preprint_ahead(self, status: Dict[str, Dict[str, Any]]) -> list:
-        prepare = (status.get("gcode_macro START_PRINT") or {}).get("prepare")
-        return ["Bed mesh"] if prepare is not None and \
-            str(prepare) in ("0", "0.0") else []
+    def preprint_known(self, status: Dict[str, Dict[str, Any]]) -> dict:
+        """"prepare" as the print began, though START_PRINT changes it. What
+        START_PRINT does by it, Pushraker reads in the macro itself: the K2
+        family, which this harness is for too, has the bed mesh there only
+        as a comment."""
+        return {o: {"prepare": v["prepare"]} for o, v in status.items()
+                if o == "gcode_macro START_PRINT" and "prepare" in (v or {})}
 
     # Turn on light for pictures (light_read, light_set)
     picture_light = "creality_light"
