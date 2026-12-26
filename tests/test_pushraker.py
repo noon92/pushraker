@@ -8387,7 +8387,7 @@ async def test_preprint():
             {"machine_state_manager": {"main_state": 1,
                                        "action_code": action}}, 0)
     await start_job(server)
-    await asyncio.sleep(0.3)
+    await came(lambda: log)
     check("Print started lists the chosen calibrations",
           len(log) == 1 and "Pre-print calibrations selected: Bed levelling, "
           "Extrusion flow calibration (pressure advance)." in log[0]["body"],
@@ -8400,7 +8400,7 @@ async def test_preprint():
           log == [], [e["title"] for e in log])
     await msm(323)
     await msm(0)
-    await asyncio.sleep(0.3)
+    await came(lambda: log)
     check("complete once the last one is back to idle",
           [e["title"] for e in log] ==
           ["📐 U1 pre-print calibrations complete"]
@@ -8564,6 +8564,19 @@ async def test_preprint_ahead():
           and said('{"code":"key61, "msg":"Unknown command:RESPOND", '
                    '"values": ["RESPOND"]}') == "Unknown command:RESPOND (key61)"
           and said("Must home axis first") == "Must home axis first")
+    called = []
+
+    class Calls:
+        async def call(self, method, params=None):
+            called.append(method)
+            return {"status": {}}
+    from pushraker import macros as mac
+    await mac.restart(Calls(), c.printer)
+    await mac.restart(Calls(), pn.printers.Printer([]))
+    await mac.restart(Calls())
+    check("Klipper is restarted so that the Hi can still home",
+          called == ["printer.firmware_restart", "printer.restart",
+                     "printer.restart"], called)
     mesh = "// [G29_TIME]Execution time: 44.127 seconds, Time spent at " \
         "each point: 0.5"
     for calibrate in (True, False):

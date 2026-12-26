@@ -4362,10 +4362,12 @@ class PushNotifications:
                 # (restart false: the caller restarts later, action
                 # restart)
                 if web_request.get_args().get("restart", True):
-                    out["restarted"] = await macros.restart_if_idle(client)
+                    out["restarted"] = await macros.restart_if_idle(
+                        client, self.printer)
                 return out
             if action == "restart":
-                return {"restarted": await macros.restart_if_idle(client)}
+                return {"restarted": await macros.restart_if_idle(
+                        client, self.printer)}
             if action == "remove":
                 self.macros_old = None
                 return await macros.remove(client, objs, own_only=own)
@@ -4494,7 +4496,7 @@ class PushNotifications:
                          key or "nothing")
             if await macros.nothing_to_lose(client):
                 self._wraps_restarted = key
-                await client.call("printer.restart")
+                await macros.restart(client, self.printer)
         except asyncio.CancelledError:
             raise
         except Exception as e:
@@ -4551,7 +4553,7 @@ class PushNotifications:
         logging.info("[pushraker] %s: Klipper couldn't start without %s: "
                      "its wrapper is out", self.name, command)
         try:
-            await client.call("printer.restart")
+            await macros.restart(client, self.printer)
         except Exception as e:
             logging.info("[pushraker] %s: Klipper not restarted: %s",
                          self.name, i18n.in_english(e))
@@ -4627,7 +4629,7 @@ class PushNotifications:
             # (another Pushraker on this printer may have been first)
             if (await macros.running(client) or 0) < now and \
                     await macros.nothing_to_lose(client):
-                await client.call("printer.restart")
+                await macros.restart(client, self.printer)
                 started = await self._macros_started(MACROS_START[1])
             elif (await macros.running(client) or 0) >= now:
                 started = await self._macros_started(0.)
@@ -4681,7 +4683,7 @@ class PushNotifications:
         if not back:
             return True         # changed since, by someone else
         try:
-            await client.call("printer.restart")
+            await macros.restart(client, self.printer)
         except Exception as e:
             logging.info("[pushraker] %s: Klipper not restarted: %s",
                          self.name, i18n.in_english(e))

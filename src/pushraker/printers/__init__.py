@@ -202,6 +202,11 @@ class Printer:
     # the harness reads and sets it (light_read, light_set)
     light_by_harness = False
 
+    # How Klipper is restarted so that it reads its settings again (new
+    # macros): RESTART, which leaves the boards alone, unless the printer
+    # can't home after one: then "printer.firmware_restart"
+    restart_call = "printer.restart"
+
     def error_words(self, text: str) -> str:
         """The printer's own error text as people should read it, on a
         printer that wraps it in something else (the Hi: JSON)."""
