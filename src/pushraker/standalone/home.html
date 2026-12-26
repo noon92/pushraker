@@ -1380,6 +1380,14 @@ el('hm-harness').onchange = () => {
     setKind(conn ? (KINDS[conn] ? conn : '') : (detected && KINDS[detected.kind] ? detected.kind : ''));
 };
 const chosenHarness = () => el('hm-harness').value;
+// A name for what was found, unless one was typed: the one filled in for
+// an address before isn't this printer's
+let nameMade = '';
+function nameFound(name) {
+    const box = el('hm-name');
+    if (box.value.trim() && box.value !== nameMade) return;
+    box.value = nameMade = name || '';
+}
 let lastValid = '';
 // An address being looked at: a bar and its percentage (the longest it
 // takes is known: lookTime). Its answer counts only while it is still the
@@ -1434,15 +1442,16 @@ el('hm-test').onclick = async () => {
     else setKind(r.kind === 'marlin' || r.kind === 'prusa' ? r.kind : '');
     if (r.kind === 'prusa') {
         showDetected(r);
-        if (!el('hm-name').value.trim()) el('hm-name').value = r.model || '';
+        nameFound(r.model);
         return r.key_ok === false ? addMsg(esc(r.error || '')) : r.key_ok ? addMsg(TH('home.add.prusa.ok'), '') : el('hm-ppass').focus();
     }
     if (r.kind === 'marlin') {
         // OctoPrint: the printer behind it has no name here
+        nameFound('');
         showDetected(r);
         return r.key_ok === false ? addMsg(esc(r.error || '')) : r.key_ok ? addMsg(TH('home.add.octoprint.ok'), '') : el('hm-okey').focus();
     }
-    if (!el('hm-name').value.trim()) el('hm-name').value = r.model || '';
+    nameFound(r.model);
     if (r.login) { el('hm-auth').open = true; addMsg(TH('home.add.need.login'), 'warn'); }
     showDetected(r);
     if (r.kind === 'elegoo') elegooFound(r);
@@ -1491,7 +1500,7 @@ el('hm-add').onclick = async () => {
         // A Bambu Lab printer after all: its access code is needed
         setKind('bambu');
         el('hm-serial').value = r.serial || '';
-        if (!el('hm-name').value.trim()) el('hm-name').value = r.model || '';
+        nameFound(r.model);
         el('hm-code').focus();
         return addMsg(r.model ? TH('home.add.is.model', {model: r.model}) : TH('home.add.is.bambu'), 'warn');
     }
@@ -1582,7 +1591,7 @@ function pickChanged(user) {
     // Found by the scan: what it is, and the harness to use
     harnessPicked = false;
     showDetected(f);
-    el('hm-name').value = f.kind === 'marlin' ? '' : f.model || f.hostname || '';
+    el('hm-name').value = nameMade = f.kind === 'marlin' ? '' : f.model || f.hostname || '';
     setKind(KINDS[f.kind] ? f.kind : '');
     if (f.kind === 'elegoo') elegooFound(f);
     if (f.kind === 'marlin') el('hm-okey').focus();
@@ -2374,7 +2383,21 @@ async function ready(why, warned) {
     }
     return true;
 }
-window.PushrakerHome = {anyChange, apply, fieldsOk, ready, warnings, pluginsWait: () => pxPending.length > 0, discard, loadPlugins, unhookSteps,
+// What couldn't be added stays listed over a reload of this page, in this
+// browser tab only and taken out as soon as it is read (it has what was
+// typed, an access code too)
+const FAILED = 'pushraker-failed';
+function keepFailed() {
+    if (!pending.length && !pxPending.length) return;
+    try { sessionStorage.setItem(FAILED, JSON.stringify({pending, pxPending})); } catch (e) { return; }     // (private window: asked about, as before)
+    pending = []; pxPending = [];
+}
+try {
+    const held = JSON.parse(sessionStorage.getItem(FAILED) || 'null');
+    sessionStorage.removeItem(FAILED);
+    if (held) { pending = held.pending || []; pxPending = held.pxPending || []; }
+} catch (e) { /* private window */ }
+window.PushrakerHome = {anyChange, apply, keepFailed, fieldsOk, ready, warnings, pluginsWait: () => pxPending.length > 0, discard, loadPlugins, unhookSteps,
     // Installed or turned on from the notification editor, at once: not
     // left waiting for Save & Apply too
     pluginDone: did => { if (pxPending.some(did)) { pxPending = pxPending.filter(a => !did(a)); dirty(); } loadPlugins(); },
