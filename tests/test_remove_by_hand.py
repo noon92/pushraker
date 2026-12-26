@@ -175,6 +175,33 @@ def test_installed():
               open(conf).read().strip() == before.strip(), open(conf).read())
 
 
+def test_two_printers():
+    print("pip, two printers with one Moonraker folder")
+    with tempfile.TemporaryDirectory() as home:
+        comps = f"{home}/moonraker/moonraker/components"
+        os.makedirs(comps)
+        args = []
+        for n in (1, 2):
+            os.makedirs(f"{home}/printer_{n}_data/config")
+            with open(f"{home}/printer_{n}_data/config/moonraker.conf",
+                      "w") as f:
+                f.write("[server]\n")
+            args.append(["--moonraker-dir", f"{home}/moonraker", "--data-dir",
+                         f"{home}/printer_{n}_data", "--no-klipper"])
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            for a in args:
+                cli.main(["install", *a])
+            cli.main(["uninstall", *args[0]])
+        check("out of the first: the file the second loads stays, and it is "
+              "said", os.path.isfile(f"{comps}/pushraker.py")
+              and "Kept" in said.getvalue(), said.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli.main(["uninstall", *args[1]])
+        check("out of the last: it goes", not os.listdir(comps),
+              os.listdir(comps))
+
+
 def test_others():
     print("What another program brings")
     root = os.path.dirname(HERE)
@@ -198,6 +225,7 @@ async def run():
 if __name__ == "__main__":
     asyncio.run(run())
     test_installed()
+    test_two_printers()
     test_others()
     print(f"{len(FAILED)} failed")
     sys.exit(1 if FAILED else 0)
