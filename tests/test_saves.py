@@ -270,6 +270,31 @@ async def test_pairs():
     logging.disable(logging.NOTSET)
 
 
+def test_typed_token():
+    """A token typed on a page opened before another page changed the
+    destination's server goes to the server that page shows."""
+    print("A token typed on an older page")
+    s = base()
+    loaded = st.shown(s)
+    was = {"destinations": [dict({k: d[k] for k in (
+        "id", "type", "name", "enabled") + st.DEST_STRING_FIELDS}, secret="")
+        for d in loaded["destinations"]]}
+    s["destinations"][0].update(server="https://other.example.com",
+                                username="else")
+    s["destinations"][0]["name"] = "Renamed"
+    new = json.loads(json.dumps(was))
+    new["destinations"][0]["secret"] = "tk_typed"
+    got = st.merge_page(dict(new, page={"was": was, "loaded": loaded}), s)
+    d = got["destinations"][0]
+    check("the server it was typed for", (d["server"], d["secret"]) == (
+        "https://ntfy.example.com", "tk_typed"), d)
+    check("...what else was changed elsewhere stays", d["name"] == "Renamed")
+    got = st.merge_page(dict(json.loads(json.dumps(was)), page={
+        "was": was, "loaded": loaded}), s)
+    check("nothing typed: the server changed elsewhere", got["destinations"]
+          [0]["server"] == "https://other.example.com")
+
+
 async def main():
     # (what is saved is the test's, nothing is sent: these destinations'
     # servers aren't this computer)
@@ -278,6 +303,7 @@ async def main():
     async def no_send(self, rid, *a, **k):
         sent.append((rid,) + a[:2])
         return True
+    test_typed_token()
     with patched(pn.PushNotifications, _send=no_send):
         await test_pairs()
         # What the printers still do in the background ends before their
