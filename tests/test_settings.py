@@ -4110,6 +4110,23 @@ def run_folded_tests():
               == ("192.0.2.9", "me", "pw"), got)
 
 
+def run_disk_limit_tests():
+    print("Disk almost full's limit typed into the settings file")
+    got = {}
+    for typed in ("800 MB", "5 %", "5%  # mine", "750", "", "40", "a lot"):
+        s = st.parse_section(st._parse_ini(
+            f"[pushraker]\nformat: 3\ndisk_limit: {typed}\n")[0]["pushraker"],
+            st.defaults("U1"))
+        out, fixes, _ = st.usable(s)
+        got[typed] = out["disk_limit"], [f["field"] for f in fixes]
+    check("as the page takes it, with its unit",
+          [got[x] for x in ("800 MB", "5 %", "5%  # mine", "750", "")]
+          == [("800", []), ("5%", []), ("5%", []), ("750", []), ("", [])],
+          got)
+    check("one that can't be used: automatic, and said so",
+          got["40"] == got["a lot"] == ("", ["disk_limit"]), got)
+
+
 if __name__ == "__main__":
     run_damaged_secrets_tests()
     run_read_error_tests()
@@ -4118,6 +4135,7 @@ if __name__ == "__main__":
     run_kept_destination_tests()
     run_going_back_tests()
     run_two_pages_tests()
+    run_disk_limit_tests()
     run_folded_tests()
     run_last_review_tests()
     run_many_damaged_files_tests()
