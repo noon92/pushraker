@@ -487,7 +487,9 @@ only).
 
 - **Address** is the address you open Pushraker with, without the port.
   Pushraker uses it for links that lead back to Pushraker, such as the
-  Mainsail sidebar link.
+  Mainsail sidebar link. A name entered as the address can also be used to
+  open Pushraker (see
+  [Opening Pushraker by a name of your own](#opening-pushraker-by-a-name-of-your-own)).
 - **Port** is the port of Pushraker's settings page, 4665 unless you
   change it. When Pushraker runs in Docker, the port is set by the
   `docker run` command instead
@@ -914,6 +916,32 @@ For other questions, ask in the
 on the Snapmaker Discord server. You need to
 [join the server ↗](https://discord.com/invite/snapmaker-official-1086575708903571536)
 before the channel opens.
+
+### Opening Pushraker by a name of your own
+
+Pushraker opens by any IP address, by a name on your own network (such as
+`printer.local` or `printer`), by a Tailscale name, and by any name over
+`https://`. A web page that says **Unknown name** means that you opened
+Pushraker over `http://` by another kind of name, for example
+`printer.example.com`. Pushraker stays closed under such a name until you
+enter it, because a harmful website could otherwise use a name of its own
+to reach Pushraker through your browser.
+
+To use the name:
+
+1. Open Pushraker by its IP address. The **Unknown name** page shows the
+   address when Pushraker knows it.
+2. On a printer, open the printer's **General** tab and enter the name
+   under **Remote access IP or hostname**. The Web UI and Live Camera
+   buttons of notifications then open this name too. With standalone,
+   enter the name under **Pushraker › General › Address**.
+3. Press **Save & Apply**.
+
+On a printer, a name listed under `cors_domains` or `allowed_hosts` in
+`moonraker.conf` works too. With standalone, more names can be listed in
+[`allowed_hosts`](install-standalone.md#settings-set-by-hand).
+Notifications, incoming webhooks, the **Mute this print** button and other
+programs (Home Assistant, for example) work under every name.
 
 ## Diagnostics
 

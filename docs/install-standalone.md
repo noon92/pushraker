@@ -194,11 +194,11 @@ trusted_proxies: 192.168.1.5            # a reverse proxy's IP address, comma-se
   button in a confirmation window (Reset, Remove, Restore) can be
   pressed. The default is 3. To change it, delete the `#` and the space
   after it, and write another number (0 to 60). With 0 there is no wait.
-- `allowed_hosts` lists the names, besides local names and addresses,
-  under which Pushraker's settings page may be opened. You need it when
-  you reach Pushraker through a reverse proxy with a name of its own.
-  Opening Pushraker under a name that isn't local and isn't listed
-  gives the error "Unknown host name".
+- `allowed_hosts` lists more names under which Pushraker's settings page
+  may be opened. You need it only when you open Pushraker by several
+  names of your own: for one name, enter it under **Pushraker › General ›
+  Address** (see
+  [Opening Pushraker by a name of your own](guide.md#opening-pushraker-by-a-name-of-your-own)).
 - `trusted_proxies` is for a reverse proxy, a web server through which you
   open Pushraker. Write the proxy's IP address, or its network (for
   example `172.17.0.0/16`), as Pushraker sees it. Pushraker holds logins
