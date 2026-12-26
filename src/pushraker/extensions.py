@@ -1673,7 +1673,7 @@ class Registry:
         kind = decl[key].get("type", "bool")
         if kind == "bool":
             value = bool(value)
-        elif kind in ("address", "secret"):
+        elif kind in ("address", "login", "secret"):
             # (as the plugin itself wants it; what it can't use is refused)
             clean = getattr(self.module(ext_id), "clean_option", None)
             value = clean(key, value) if clean else str(value or "").strip()

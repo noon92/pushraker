@@ -50,6 +50,7 @@ from aiohttp import web
 from .. import __version__, extensions, history, lowprio, macros, selfupdate
 from .. import debuglog, diagsend, i18n, livepage, old_defaults, resources
 from .. import diskroom, door, wholefile
+from .. import hass as hassmod
 from .. import obico as obicomod
 from .. import scrub as scrubmod
 from . import tailscale
@@ -797,12 +798,14 @@ class Host:
         # (whose hardware is remembered: New supported hardware detected)
         p.component.printer_key = p.id
         p.component._obico.shown = p.display_name
+        p.component._hass.shown = p.display_name
         self.printers[p.id] = p
         p.start()
         # (what Obico sees of it, logged as this printer's too)
         hostlog.PRINTER.set(p.display_name())
         try:
             obicomod.LINK.attach(p.component._obico)
+            hassmod.LINK.attach(p.component._hass)
         finally:
             hostlog.PRINTER.set("")
         return p
@@ -1022,6 +1025,7 @@ class Host:
                                  if c["id"] != pid]
         (self.conf.get("plugins_off") or {}).pop(pid, None)
         await obicomod.gone(pid)
+        await hassmod.LINK.gone(pid)
         # Saved now, before its folder goes: a failure further down (a
         # harness that can't be removed) used to leave the printer listed
         # with its settings gone, back at the next start with defaults
@@ -3580,7 +3584,8 @@ class Host:
         reg = extensions.REGISTRY
         out = []
         ups = {u["id"]: u for u in reg.updates()}
-        for x in obicomod.LINK.describe(reg.overview([], on_printer=False)):
+        for x in hassmod.LINK.describe(obicomod.LINK.describe(
+                reg.overview([], on_printer=False))):
             if x["kind"] == "harness" and not x["third_party"]:
                 continue
             man = reg.manifest(x["id"]) or {}
@@ -3781,9 +3786,13 @@ class Host:
                         (reg.manifest(ext_id) or {}).get("name") or ext_id))
                     if ext_id == obicomod.ID:
                         await obicomod.LINK.changed()
+                    elif ext_id == hassmod.ID:
+                        await hassmod.LINK.refresh()
                 elif action == "connect" and ext_id == obicomod.ID:
                     # Settings › Connect: at once, not at Save & Apply
                     connected = await obicomod.connect(body)
+                elif action == "connect" and ext_id == hassmod.ID:
+                    connected = await hassmod.connect(body)
                 elif action == "enable":
                     self._not_printing(ext_id)
                     on = bool(body.get("on"))
@@ -3960,6 +3969,7 @@ class Host:
                                     p.conf.get("name"), e)
             if action in obicomod.CHANGES:
                 await obicomod.LINK.refresh()
+                await hassmod.LINK.refresh()
         return web.json_response({"plugins": self.plugins(
             await self.screens()), "done": done,
                                   "harness_list": self.harness_list(),
