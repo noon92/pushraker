@@ -3099,7 +3099,10 @@ class PushNotifications:
         await self._history_own()
         self._maint_follow()
         logging.info("[pushraker] settings applied (%s)", i18n.in_english(why))
-        await self._push_hooks()
+        # (not waited for: Klipper runs it after the command it is in. At
+        # Klipper's ready, the print was looked at only after its start
+        # macro's minutes of heating, and a pause meanwhile never told)
+        self._spawn(self._push_hooks())
 
     # (said once that the settings can't be read, until they can)
     _unread_said = False
