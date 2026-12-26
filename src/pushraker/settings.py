@@ -2800,7 +2800,7 @@ def _save_files(files: _Files, lines: List[str],
         # next save, of a whole file again, would drop them)
         _keep_unread(settings_path, raw)
         _keep_unread(secrets_path, raw_secrets, 0o600)
-    if cfg.has_section(SECTION) and _format(cfg) < SETTINGS_FORMAT and \
+    if _format(cfg) < SETTINGS_FORMAT and \
             not os.path.exists(settings_path + BEFORE_UPGRADE):
         # (the settings' copy last: it says both are made)
         if raw_secrets and not os.path.exists(secrets_path + BEFORE_UPGRADE):
@@ -2829,8 +2829,12 @@ def _format_of(sec: Any) -> int:
 
 
 def _format(cfg: Any) -> int:
-    return _format_of(cfg[SECTION]) if cfg.has_section(SECTION) \
-        else SETTINGS_FORMAT
+    """A settings file's format; standalone's file of the destinations has
+    no [pushraker]: the oldest of theirs."""
+    if cfg.has_section(SECTION):
+        return _format_of(cfg[SECTION])
+    return min([_format_of(cfg[x]) for x in _dest_sections(cfg).values()]
+               + [SETTINGS_FORMAT])
 
 
 def _secrets_text(secrets: Dict[str, str]) -> str:
@@ -6810,9 +6814,6 @@ def _backup_own(own: Any, dests: Any = None) -> Optional[Dict[str, Any]]:
         for k, t in out["system"]["templates"].items():
             if isinstance(t, dict):
                 # What the backup has at its default says so (whole_notes)
-                out["system"]["templates"][k] = dict(
-                    {f: None for f in known if f in TEMPLATE_FIELDS},
-                    **_in_language(t, str(sysn.get("texts_language") or "")))
                 known = strs(sysn.get("knows"))
                 if "knows" not in sysn:
                     # (0.5's betas wrote a changed one out whole: a text
@@ -6821,6 +6822,9 @@ def _backup_own(own: Any, dests: Any = None) -> Optional[Dict[str, Any]]:
                         k, {}).items() if isinstance(t.get(f), str)
                         and old_defaults.old_text(t[f]) in were]
                     t = {f: v for f, v in t.items() if f not in known}
+                out["system"]["templates"][k] = dict(
+                    {f: None for f in known if f in TEMPLATE_FIELDS},
+                    **_in_language(t, str(sysn.get("texts_language") or "")))
         if isinstance(sysn.get("channels"), dict):
             out["system"]["channels"] = {
                 k: v for k, v in sysn["channels"].items()
