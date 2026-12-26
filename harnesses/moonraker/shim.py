@@ -649,6 +649,9 @@ class Shim:
         # finds it further on is the same Klipper, not a restart
         self._ept: Optional[float] = None
         self.same_klipper = False
+        # One look at the printer at a time (_on_ready). (Made when it is
+        # first needed: before Python 3.10 a lock belongs to a loop)
+        self._ready_turn: Optional[asyncio.Lock] = None
         # While the component is told of a shutdown: found so when the
         # printer was reached, not heard as it happened
         self.shutdown_found = False
@@ -939,22 +942,35 @@ class Shim:
         still_same = getattr(self.client, "still_same", None)
         if still_same is not None and not await still_same():
             return
-        same = False
         # Soon after connecting, Klipper's ready can be Moonraker's own
         # start (Moonraker restarted, Klipper kept running): told apart the
         # same way, by Klipper's clock, so it isn't a firmware restart
         soon = time.monotonic() - getattr(self, "_connected_at", -1e9) \
             < READY_AFTER_CONNECT
-        if (reconnect or soon) and self._ready and self._ept is not None:
-            try:
-                r = await self.client.call(
-                    "printer.objects.query",
-                    {"objects": {"toolhead": ["estimated_print_time"]}})
-                ept = float(((r.get("status") or {}).get("toolhead") or {})
-                            .get("estimated_print_time") or 0)
-                same = ept >= self._ept
-            except Exception:
-                same = False
+        # Connected again, and Moonraker's own "Klipper is ready" just
+        # after it: one after the other. Side by side, both found the same
+        # print over and told its end twice
+        if self._ready_turn is None:
+            self._ready_turn = asyncio.Lock()
+        async with self._ready_turn:
+            await self._ready_now(reconnect or soon)
+
+    async def _ready_now(self, maybe_same: bool) -> None:
+        same = False
+        try:
+            r = await self.client.call(
+                "printer.objects.query",
+                {"objects": {"toolhead": ["estimated_print_time"]}})
+            ept = float(((r.get("status") or {}).get("toolhead") or {})
+                        .get("estimated_print_time") or 0)
+            same = maybe_same and self._ready and \
+                self._ept is not None and ept >= self._ept
+            # (kept from the start: the next one, waiting for this one, is
+            # known to be the same Klipper. One that restarts meanwhile
+            # says so, and it is forgotten: _on_disconnected)
+            self._ept = ept or self._ept
+        except Exception:
+            pass
         self.conn.state = KlippyState.READY
         was_ready = self._ready
         self._ready = True
