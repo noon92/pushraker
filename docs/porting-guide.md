@@ -553,6 +553,7 @@ rows_unavailable = ("calibration", "filament_change", "spool_switch",
 - `snapshot(name, ctx)` → `(jpeg_bytes, "")` or `(None, "why")`. Blocking: runs in a thread. `ctx`: `state` (print_stats.state), `since_end` (seconds since a print ended, or None). Put the reason in plain words: it is appended to the notification ("Error sending camera image: <why>").
 - A picture taken earlier: return `Frame(jpeg, taken=<time.time() it was taken>)`. Over 60 s old, the text ends with "Camera image from 74 s ago: `<frame_note>`."
 - `frame_note`: why it can be old ("Creality takes one per layer"), or `""` for the age alone.
+- A Moonraker webcam's `flip_horizontal`, `flip_vertical` and `rotation` are applied to its pictures (`turn.py`, **Flip or rotate pictures**). A `printer:` picture never is: return it the right way up.
 - Never leave pictures on disk: decode in a temp folder, remove it in `finally`.
 
 ```python

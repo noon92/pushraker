@@ -95,6 +95,7 @@ from . import mute as mutemod
 from . import obico as obicomod
 from . import whichprint
 from . import resources
+from . import turn
 
 try:
     from . import images
@@ -2134,6 +2135,9 @@ class PushNotifications:
         # ...and a job's file, downloaded after the job started
         self.server.register_event_handler(
             "pushraker:file_ready", self._on_file_ready)
+        # A camera added, changed or turned in Fluidd or Mainsail
+        self.server.register_event_handler(
+            "webcam:webcams_changed", self._on_webcams_changed)
         self.server.register_remote_method(REMOTE_METHOD, self._on_remote)
         self.server.register_remote_method(OLD_REMOTE_METHOD, self._on_remote)
         self.server.register_event_handler(
@@ -3066,7 +3070,8 @@ class PushNotifications:
 
     async def _env(self) -> cfgmod.Env:
         """What the printer offers right now."""
-        cams: Dict[str, Dict[str, str]] = {}
+        cams: Dict[str, Dict[str, Any]] = {}
+        turns: Dict[str, List[Tuple[str, int, bool]]] = {}
         try:
             wc = self.server.lookup_component("webcam", None)
             if wc is not None:
@@ -3094,6 +3099,12 @@ class PushNotifications:
                         cams[f"{name} (RTSP)"] = {"snapshot": url,
                                                   "stream": url,
                                                   "also": "rtsp"}
+                        way = turn.of_camera(cam)
+                        if way != 1:
+                            cams[f"{name} (RTSP)"].update(
+                                turn=way, turn_fits=True)
+                        turns.setdefault(url, []).append(
+                            (f"{name} (RTSP)", way, True))
                         continue
                     if bad or (str(name) not in chosen and not rtsp_url
                                and str(getattr(cam, "service", "") or "")
@@ -3122,12 +3133,35 @@ class PushNotifications:
                         snap = stream if "://" in stream else \
                             f"http://{discover.netloc(self._host)}/" + stream.lstrip("/")
                     cams[str(name)] = {"snapshot": snap, "stream": stream}
+                    way, fits = turn.of_camera(cam), True
+                    if way != 1:
+                        # Flipped or rotated in Fluidd or Mainsail
+                        live = stream if not stream or "://" in stream else \
+                            f"http://{discover.netloc(self._host)}/" \
+                            + stream.lstrip("/")
+                        live = await self.eventloop.run_in_thread(
+                            discover.local_url, live, self._host)
+                        # ("adaptive": what they show, and what was set
+                        # right by eye, is the snapshot itself)
+                        fits = not live or turn.same_source(snap, live) or \
+                            str(getattr(cam, "service", "") or "").lower() \
+                            == "mjpegstreamer-adaptive"
+                        cams[str(name)].update(turn=way, turn_fits=fits)
+                    turns.setdefault(snap, []).append((str(name), way, fits))
                     if rtsp and snap != stream:
                         # Its RTSP stream too, as a source of its own (the
                         # FFmpeg plugin reads it): chosen where preferred
                         cams[f"{name} (RTSP)"] = {"snapshot": stream,
                                                   "stream": stream,
                                                   "also": "rtsp"}
+                        if way != 1:
+                            cams[f"{name} (RTSP)"].update(
+                                turn=way, turn_fits=True)
+                        turns.setdefault(stream, []).append(
+                            (f"{name} (RTSP)", way, True))
+                # (kept while the printer can't be asked: a picture is taken
+                # by its address then too)
+                self._turns = turns
         except Exception as e:
             logging.log(logging.WARNING if self._maint_reached()
                         else logging.DEBUG,
@@ -3932,6 +3966,13 @@ class PushNotifications:
             size = self._cam_size(str(cam.get("snapshot") or ""))
             if size and name in out["meta"].get("cameras", {}):
                 out["meta"]["cameras"][name]["size"] = size
+            if cam.get("turn") and name in out["meta"].get("cameras", {}):
+                # Flipped or rotated in Fluidd or Mainsail: whether its
+                # pictures are too unless chosen, and whether that changes
+                # wide and high
+                out["meta"]["cameras"][name]["turn"] = {
+                    "auto": bool(cam.get("turn_fits")),
+                    "side": cam["turn"] in turn.SIDEWAYS}
         url = self._maint_url()
         out["meta"]["maintenance_button"] = {
             "title": i18n.t("srv.set.title.maintenance"), "url": url} \
@@ -6775,7 +6816,8 @@ class PushNotifications:
             async with self._lit(cam["snapshot"], wanted=bool(
                     s.get("picture_light"))):
                 path = await self.eventloop.take_picture(
-                    self._fetch_snapshot_sync, True, cam["snapshot"])
+                    self._fetch_snapshot_sync, True, cam["snapshot"],
+                    str(s.get("picture_turn") or ""))
             if getattr(path, "why", ""):
                 lines.append(i18n.t(CAMERA_ERROR, why=path.why))
                 body = with_camera_error(body, path)
@@ -9721,7 +9763,7 @@ class PushNotifications:
             async with self._lit(url, wanted=None if light is None else
                                  str(light).lower() in ("true", "1")):
                 tmp, why = await self.eventloop.take_picture(
-                    self._snapshot_why, url)
+                    self._snapshot_why, url, str(args.get("turn") or ""))
             if tmp is None:
                 logging.info("[pushraker] editor snapshot from %s: %s",
                              cam_shown(url), i18n.in_english(why))
@@ -9833,11 +9875,12 @@ class PushNotifications:
         return None
 
     def _fetch_snapshot_sync(self, quiet: bool = False,
-                             url: Optional[str] = None) -> Optional[str]:
+                             url: Optional[str] = None,
+                             turning: str = "") -> Optional[str]:
         url = url or self.snapshot_url
         if not url:
             return None
-        data, why = self._picture(url)
+        data, why = self._picture(url, turning)
         if data is None:
             if not quiet:
                 # (named: on standalone this runs in a thread, where the
@@ -9868,14 +9911,41 @@ class PushNotifications:
             getattr(self.printer, "frame_note", ""))
         return SnapshotPath(path, note) if note else path
 
-    def _picture(self, url: str) -> Tuple[Optional[bytes], str]:
-        """A JPEG from a camera, or why there's none (_camera_picture); its
-        width and height are kept for the editor. Blocking."""
+    def _picture(self, url: str, turning: str = ""
+                 ) -> Tuple[Optional[bytes], str]:
+        """A JPEG from a camera, turned as the camera is (turn.py), or why
+        there's none (_camera_picture); its width and height, not turned,
+        are kept for the editor. turning: "Flip or rotate pictures" as the
+        page has it, not saved yet. Blocking."""
         data, why = self._camera_picture(url)
-        size = jpeg_size(data) if data else None
+        if not data:
+            return data, why
+        size = jpeg_size(data)
         if size:
+            if turn.noted(data) in turn.SIDEWAYS:
+                size = size[1], size[0]
             self._keep_cam_size(url, size)
+        way = self._turn_of(url, turning)
+        if way != 1:
+            free = bootguard.free_mb() if self._on_printer else -1
+            data = turn.turned(data, way, PICTURE_PIXELS, free if free < 0
+                               else max(0, free - bootguard.MIN_FREE_MB))
         return data, why
+
+    # The cameras' addresses -> each camera with it: its name, how Fluidd and
+    # Mainsail turn it, and whether its pictures surely need the same
+    # (turn.same_source)
+    _turns: Dict[str, List[Tuple[str, int, bool]]] = {}
+
+    def _turn_of(self, url: str, turning: str = "") -> int:
+        named = self._turns.get(url) or [("", 1, False)]
+        # Two cameras with one address, turned differently: the one in use
+        used = self._chosen_cameras() if len(named) > 1 else ()
+        _name, way, fits = next((t for t in named if t[0] in used), named[0])
+        # (lower case: "Yes" written by hand)
+        want = (turning or str((self.settings or {}).get("picture_turn")
+                               or "auto")).lower()
+        return way if want == "yes" or want == "auto" and fits else 1
 
     # ---- how wide and high each camera's picture is ----------------------
     # The notification editor keeps the room for a picture that isn't there
@@ -10072,9 +10142,10 @@ class PushNotifications:
             shutil.rmtree(tmpdir, ignore_errors=True)
             return None
 
-    def _snapshot_why(self, url: str) -> Tuple[Optional[str], str]:
+    def _snapshot_why(self, url: str, turning: str = ""
+                      ) -> Tuple[Optional[str], str]:
         """A snapshot for the editor, or why there's none."""
-        data, why = self._picture(url)
+        data, why = self._picture(url, turning)
         if data is None:
             return None, why
         try:
@@ -17438,6 +17509,16 @@ class PushNotifications:
                 out.add(str(tpl["camera"]))
         out.discard("")
         return out
+
+    async def _on_webcams_changed(self, *_a: Any) -> None:
+        """Moonraker's cameras changed: known by the next picture, not only
+        once the page is opened or Klipper restarts."""
+        if self._ready_once and self.settings and \
+                not getattr(self, "_closed", False):
+            try:
+                await self._reload("cameras changed")
+            except Exception as e:
+                logging.warning("[pushraker] webcams: %s", i18n.in_english(e))
 
     async def _check_webcams(self, only: Optional[Set[str]] = None) -> None:
         """Moonraker's webcams whose snapshot address gives no JPEG or PNG

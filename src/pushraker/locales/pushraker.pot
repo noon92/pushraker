@@ -3434,6 +3434,36 @@ msgctxt "gen.mainsail.hidden"
 msgid "Hidden"
 msgstr ""
 
+#. A printer's General tab: label of a list (Yes, No). Shown when a camera is flipped or rotated in Fluidd, Mainsail or OctoPrint: whether pictures in notifications are too.
+msgctxt "gen.turn"
+msgid "Flip or rotate pictures"
+msgstr ""
+
+#. The tooltip of the ? beside "Flip or rotate pictures". Fluidd, Mainsail and OctoPrint are names.
+msgctxt "gen.turn.tip"
+msgid "As the camera is set in Fluidd, Mainsail or OctoPrint. No if pictures were already the right way up."
+msgstr ""
+
+#. Read out by screen readers: the round ? button beside "Flip or rotate pictures".
+msgctxt "gen.turn.about"
+msgid "About"
+msgstr ""
+
+#. A printer's General tab, "Flip or rotate pictures": a choice, only where cameras differ: Pushraker decides for each camera.
+msgctxt "gen.turn.auto"
+msgid "Automatic"
+msgstr ""
+
+#. A printer's General tab, "Flip or rotate pictures": a choice.
+msgctxt "gen.turn.yes"
+msgid "Yes"
+msgstr ""
+
+#. A printer's General tab, "Flip or rotate pictures": a choice.
+msgctxt "gen.turn.no"
+msgid "No"
+msgstr ""
+
 #. A printer's General tab: label of a list (Yes, No): the printer's light on while its camera takes a picture for a notification.
 msgctxt "gen.light"
 msgid "Turn on light for pictures"
@@ -12828,6 +12858,11 @@ msgstr ""
 #. Shown when settings can't be saved (settings pages): a camera's name with characters it can't have.
 msgctxt "srv.set.camera"
 msgid "Invalid camera"
+msgstr ""
+
+#. Shown when settings can't be saved (settings pages): the setting "Flip or rotate pictures"; auto, yes and no are its values, keep them.
+msgctxt "srv.set.turn"
+msgid "Flip or rotate pictures: auto, yes or no"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages): the setting for what Pushraker writes in the printer's console; all, failures and none are its values, keep them.
