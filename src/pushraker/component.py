@@ -152,6 +152,7 @@ from . import gmeta
 from . import jobfile
 from . import lights
 from . import preprint
+from . import preptimes
 from . import macros
 from . import sidebar
 from . import updates as updmod
@@ -502,6 +503,9 @@ REFILL_WAIT = 150.
 REFILL_MOST = 600.
 # A refill the printer refused this shortly before its pause was seen
 REFILL_REFUSED = 10.
+# A preparation is measured when the print job was followed from this soon
+# (s), and the printer's time and the clock agree this closely
+PREP_JUST = 60.
 # A print found printing that began less than this long ago may still be
 # told by its own start
 STARTED_JUST = 5.
@@ -1906,6 +1910,9 @@ class PushNotifications:
         # Maintenance reminders: the print time counted for them
         self._maint = maintenance.Counter(os.path.join(
             data_path, "pushraker", "maintenance.json"))
+        # How long this printer took to prepare its last prints
+        self._prep_times = preptimes.PrepTimes(os.path.join(
+            data_path, "pushraker", "prep.json"))
         # (made by _maint_watch: on Python 3.9 one belongs to the event
         # loop it is made on)
         self._maint_wake: Optional[asyncio.Event] = None
@@ -7698,8 +7705,17 @@ class PushNotifications:
         return url if url.startswith("https://") else ""
 
     def _prep_allowance(self, sample: bool = False) -> float:
-        """Seconds the printer's preparation is expected to take: the
-        profile's prep_minutes (every print's, measured: as it is), plus
+        """Seconds the printer's preparation is expected to take: as it
+        took for its last prints like this one (pushraker.preptimes), to
+        the minute; until there are enough, the harness's."""
+        learned = None if sample else self._prep_learned()
+        if learned is not None:
+            return math.floor(learned.secs / 60. + .5) * 60.
+        return self._prep_usual(sample)
+
+    def _prep_usual(self, sample: bool = False) -> float:
+        """The harness's own: its prep_minutes (every print's, measured:
+        as it is), plus
         each pre-print calibration chosen for this job that the profile
         times (prep_steps; a per-toolhead one once per toolhead it runs
         on) with 10% more, rounded to the minute. 0: not known."""
@@ -7760,9 +7776,13 @@ class PushNotifications:
                                or {}).values() if i is not None}
 
     def _prep_known(self, sample: bool = False) -> bool:
-        """Whether the whole preparation can be estimated: the profile's
-        own time known, and every calibration chosen timed (one not
-        timed: no estimate, job.time.first_layer empty)."""
+        """Whether the whole preparation can be estimated: measured, the
+        last ones agreeing; or the profile's own time known, and every
+        calibration chosen timed (one not timed: no estimate,
+        job.time.first_layer empty)."""
+        learned = None if sample else self._prep_learned()
+        if learned is not None and learned.sure:
+            return True
         steps = getattr(self.printer, "prep_steps", None) or {}
         # (a printer that can't tell which calibrations a job chose: not
         # known in advance, the Creality Hi's start macro, the A1's)
@@ -7772,15 +7792,141 @@ class PushNotifications:
             steps.get(f) for f, _ in self._prep_chosen(sample))
 
     def _prep_left(self, printed: float) -> float:
-        """Seconds of the printer's usual preparation still to come (the
-        profile's prep_minutes): only before printing begins, less the
-        time the print job has already been preparing."""
-        allowance = self._prep_allowance()
-        if not allowance or printed > 0. or not self._job_active:
+        """Seconds of the printer's preparation still to come
+        (_prep_allowance): only before printing begins, less the time the
+        print job has already been preparing."""
+        if not self._job_active:
             return 0.
-        total = float(self._status["print_stats"].get("total_duration")
-                      or 0.)
-        return max(0., allowance - total)
+        job, learned = self._prep_job, self._prep_learned()
+        if job is not None and learned is not None:
+            # (filament moves in a flow calibration too: until the first
+            # layer, where that can be told)
+            if job["begun"] or printed > 0. and not self._prep_going():
+                return 0.
+        elif printed > 0.:
+            return 0.
+        total = self._prep_total()
+        if job is not None and learned is not None and \
+                learned.rest is not None and job["calibrated"] is not None:
+            return max(0., job["calibrated"] + learned.rest - total)
+        return max(0., self._prep_allowance() - total)
+
+    # ---- how long the printer really takes to prepare (preptimes) --------
+
+    # The print job's preparation, from its start on (_prep_begin); None:
+    # none is followed (no print job, or one found running)
+    _prep_job: Optional[Dict[str, Any]] = None
+    _prep_bed: Optional[float] = None       # °C as the job started
+    # The calibrations a start macro was going to run, or the maker's
+    # program had (_preprint_seed), by the names in pushraker.preprint
+    _pp_known: Sequence[str] = ()
+
+    def _prep_total(self) -> float:
+        return preptimes.number(self._status["print_stats"].get(
+            "total_duration")) or 0.
+
+    def _prep_begin(self, ps: Dict[str, Any], filename: str,
+                    recovered: bool) -> None:
+        """At the print job's start, its calibrations known: what it is
+        like, and how long those like it took."""
+        self._prep_job = None
+        if recovered or not self._job_active or self._prep_layer1():
+            return
+        # (each per-toolhead calibration with how many toolheads)
+        tools = self._preprint_per_tool()
+        chosen = [f for f, _ in self._prep_chosen()]
+        what = [getattr(self.printer, "key", "") or "klipper"] + (
+            ["prepared"] if self._pp_before else []) + sorted(
+                set(self._pp_known)) + sorted(
+                f"{f}:{chosen.count(f)}" if f in tools else str(f)
+                for f in set(chosen))
+        try:
+            target = preptimes.number(self._meta(filename).get(
+                "first_layer_bed_temp")) or None
+        except Exception:
+            target = None
+        like = {"what": "|".join(what), "bed": self._prep_bed,
+                "target": target}
+        began = preptimes.number(ps.get("total_duration")) or 0.
+        self._prep_job = {
+            "like": like, "began": began, "at": time.monotonic(),
+            # Whether it can be measured: from its very start, and nothing
+            # but the printer's own work (a pause, a wait: _prep_tick)
+            "whole": began < PREP_JUST and
+            self.printer.print_time_known(self._status),
+            "begun": False, "calibrated": None,
+            "learned": self._prep_times.expect(like, self._prep_usual())}
+
+    def _prep_learned(self) -> Optional[preptimes.Expected]:
+        job = self._prep_job
+        if job is None or job["learned"] is None:
+            return None
+        # (the printer's own time left: it may have its preparation in it,
+        # unless the harness says to add that)
+        if not self.printer.prep_minutes and \
+                self._time_method() not in TIME_METHODS:
+            return None
+        return job["learned"]
+
+    def _prep_layer1(self) -> Optional[bool]:
+        """Whether the first layer has begun: by the printer's count, or
+        the place in the file where it does; None: neither tells."""
+        here, layer = self._here()
+        if layer >= 1:
+            return True
+        starts = self._job_pauses.clock.layers
+        if starts and here is not None:
+            return here > starts[0]
+        info = self._status["print_stats"].get("info") or {}
+        return None if info.get("current_layer") is None else False
+
+    def _prep_going(self) -> bool:
+        """Still before the first layer, though filament may have moved
+        (a print that takes far longer than the others: not sure)."""
+        job, learned = self._prep_job, self._prep_learned()
+        return job is not None and learned is not None and \
+            not job["begun"] and self._prep_layer1() is False and \
+            self._prep_total() < learned.secs + max(120., learned.secs / 2)
+
+    def _prep_tick(self, ps: Dict[str, Any]) -> None:
+        """Each update until the first layer begins: then it is known how
+        long the preparation took."""
+        job = self._prep_job
+        if job is None or job["begun"]:
+            return
+        try:
+            action = int((self._status.get("machine_state_manager") or {})
+                         .get("action_code") or 0)
+        except (TypeError, ValueError):
+            action = 0
+        if ps.get("state") == "paused" or action in \
+                self.printer.manual_clean or self._ch.get("wait_start"):
+            # Paused, waiting for a person or for a warm chamber: as long
+            # as that takes, which says nothing about the next print
+            job["whole"] = False
+        if not self._prep_layer1():
+            return
+        job["begun"] = True
+        total = self._prep_total()
+        # (a clock set meanwhile, a computer that slept)
+        passed = time.monotonic() - job["at"]
+        if not job["whole"] or \
+                abs(total - job["began"] - passed) > PREP_JUST:
+            return
+        if self._prep_times.add(
+                job["like"], total, None if job["calibrated"] is None
+                else total - job["calibrated"]):
+            logging.info("[pushraker] preparing took %s (bed at %s, for %s; "
+                         "%s), expected: %s", format_duration(total),
+                         job["like"]["bed"], job["like"]["target"],
+                         job["like"]["what"],
+                         format_duration(job["learned"].secs)
+                         if job["learned"] else "not known yet")
+            self._spawn(self._prep_save())
+
+    async def _prep_save(self) -> None:
+        await self.eventloop.run_in_thread(functools.partial(
+            self._prep_times.save, self._prep_times.text()))
 
     def _eta(self, left: Optional[float],
              sample: bool = False) -> Optional[tp.Clock]:
@@ -8514,6 +8660,8 @@ class PushNotifications:
                leaf("queue.next.eta"),
                leaf("queue.next.grams"), leaf("queue.next.meters"),
                leaf("queue.next.materials")]
+        measured = self._prep_times.known(
+            getattr(self.printer, "key", "") or "klipper")
         return [
             leaf("file"),
             leaf("progress"),
@@ -8524,12 +8672,13 @@ class PushNotifications:
                 leaf("time.elapsed"),
                 leaf("time.eta"),
                 *([leaf("time.prep")]
-                  if self.printer.prep_minutes else []),
+                  if self.printer.prep_minutes or measured else []),
                 *([leaf("time.first_layer")]
                   # (a printer that can't tell which calibrations a job
-                  # chose never has it: the Creality Hi)
+                  # chose has it once it was measured: the Creality Hi)
                   if self.printer.prep_minutes
-                  and self.printer.preprint_calibrations else []),
+                  and self.printer.preprint_calibrations
+                  or measured else []),
                 leaf("time.started"),
                 leaf("time.sliced"),
             ]),
@@ -12547,7 +12696,9 @@ class PushNotifications:
         if p >= 1.:
             return None
         est = self._estimated_time(self._job_filename)
-        pd1 = pd - (self._layer1_pd or 0.)     # print time since layer 1
+        going = self._prep_going()      # (still preparing: none printed)
+        layer1_pd = pd if going else self._layer1_pd
+        pd1 = pd - (layer1_pd or 0.)    # print time since layer 1
         if method == "slicer":
             return est - pd if est > 0 else None
         if method == "slicer_first_layer":
@@ -12577,7 +12728,7 @@ class PushNotifications:
             if not total_file:
                 return est - pd1 if est > 0 else None
             # The slicer's total, placed on the first-layer clock
-            slicer_total = est + (self._layer1_pd or 0.)
+            slicer_total = est + (layer1_pd or 0.)
             w_s = 1. + BLEND_ABOVE - p if est > 0 and pd < slicer_total \
                 else 0.
             w_f = min(p - BLEND_ABOVE, 0.33) if total_fil and pd < total_fil \
@@ -12595,7 +12746,7 @@ class PushNotifications:
                 "estimated": est, "print_duration": pd, "progress": p,
                 "sd_progress": float(
                     self._status["virtual_sdcard"].get("progress") or 0.),
-                "layer1_pd": self._layer1_pd})
+                "layer1_pd": layer1_pd})
         except Exception as e:
             logging.warning("[pushraker] time left (%s): %s", method,
                             i18n.in_english(e))
@@ -12814,6 +12965,7 @@ class PushNotifications:
             self._thread_start(filename, recovered)
             self._onemsg_begin(filename)
             self._preprint_seed(recovered)
+            self._prep_begin(ps, filename, recovered)
             if recovered:
                 # Snapmaker resumes a power-loss print as a new job
                 left = self._time_left()
@@ -12936,6 +13088,7 @@ class PushNotifications:
                            else "error" if job_event == JobEvent.ERROR
                            else "cancelled", ps)
             self._job_active = False
+            self._prep_job = None
             self._job_ended = time.monotonic()
             self._job_gen += 1
             # Any end of a print: Bed cooled starts waiting
@@ -13002,6 +13155,7 @@ class PushNotifications:
         can't report old progress."""
         self._job_active = False
         self._job_done_sent = False
+        self._prep_job = None
         self._light_ahead_over()
         self._ahead = self._ahead_next = None
         self._ahead_said = ""
@@ -13009,14 +13163,18 @@ class PushNotifications:
         self._marks_back()
         mine = (self._job_number, self._job_gen)
         self._pause_now = None
+        self._prep_bed = None
         if query:
             state = await self._query(self._with_printer_fields(
                 {"print_stats": ["info"], "virtual_sdcard": ["file_position"],
+                 "heater_bed": ["temperature"],
                  **({"print_task_config": PREPRINT_FIELDS}
                     if self.printer.preprint_calibrations else {})}))
             for obj in self._status:
                 self._status[obj].update(state.get(obj) or {})
             self.printer.adjust_status(state, self._status)
+            self._prep_bed = preptimes.number(
+                (state.get("heater_bed") or {}).get("temperature"))
         # The file's own metadata, where Moonraker has none, read in a thread
         # (a fraction of a second on a slow printer), then cached
         try:
@@ -16264,6 +16422,10 @@ class PushNotifications:
             self._track_feed(obj, self._status[obj])
         self._cal_hold += 1
         ps = self._status["print_stats"]
+        if self._prep_job is not None:
+            # (the printer was away: when its first layer began may have
+            # been missed)
+            self._prep_job["whole"] = False
         self._end_look = True
         if ps.get("state") in ("printing", "paused"):
             self._print_end_keep(0.)
@@ -16659,6 +16821,7 @@ class PushNotifications:
             # Not printing (drying, a preheat): its faults all the same
             self._idle_heater_faults()
         if self._job_active:
+            self._prep_tick(ps)
             self._track_used(ps, data)
             self._custom_events(data)
             self._print_tick(ps)
@@ -17040,6 +17203,7 @@ class PushNotifications:
         (print_task_config), and so which runs to wait for."""
         self._pp_names, self._pp_pending = [], set()
         self._pp_before = False
+        self._pp_known = ()
         self._pp_chosen: List[Any] = []
         self._pp_running, self._pp_sent = None, True
         self._ppw = None
@@ -17053,9 +17217,10 @@ class PushNotifications:
             self._pp_sent = False
             # (but for what ran before the job, or a start macro the
             # harness knows)
-            self._pp_names = [preprint.said(x) for x in (
+            self._pp_known = list(
                 self.printer.preprint_ahead(self._status) if before is None
-                else [name for name, secs in before])]
+                else [name for name, secs in before])
+            self._pp_names = [preprint.said(x) for x in self._pp_known]
             return
         cal = self.printer.preprint_calibrations
         if not cal or recovered:
@@ -17110,6 +17275,8 @@ class PushNotifications:
         self._pp_pending.discard(self._pp_running)
         self._pp_running = None
         if not self._pp_pending:
+            if self._prep_job is not None:
+                self._prep_job["calibrated"] = self._prep_total()
             self._preprint_done(self._job_filename)
 
     def _preprint_done(self, filename: str) -> None:
@@ -17215,6 +17382,8 @@ class PushNotifications:
         printed = float(self._status["print_stats"].get(
             "print_duration") or 0.)
         prep = 0. if begun else self._prep_left(printed)
+        if self._prep_going():
+            printed = 0.
         pace = self._pace(here, est) if begun and here is not None else 1.
 
         def left(i: int) -> Optional[float]:
