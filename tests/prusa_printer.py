@@ -11,6 +11,7 @@ import asyncio
 import hashlib
 import json
 import re
+import zipfile
 
 PASSWORD = "Pr1saL1nkPw77"
 SERIAL = "CZPX4720X004XC34242"
@@ -147,6 +148,7 @@ class PrusaLink:
 # ---- the kit's recordings ----------------------------------------------------
 
 GONE, OTHERS = "<gone>", "<other fields>"
+RECORDING_MAX = 200 << 20   # (no more of a recording is read)
 
 
 def merged(old, change):
@@ -181,6 +183,21 @@ def only_numbers(v):
         else type(v) in (int, float)
 
 
+def recorded(path):
+    """The lines of a recording.jsonl, or of the one in the .zip that the
+    kit's owner sends (in a folder or not; it isn't unpacked)."""
+    if not zipfile.is_zipfile(path):
+        with open(path, encoding="ascii") as f:
+            return f.read(RECORDING_MAX).splitlines()
+    with zipfile.ZipFile(path) as z:
+        names = [n for n in z.namelist()
+                 if n.rsplit("/", 1)[-1] == "recording.jsonl"]
+        if len(names) != 1:
+            raise ValueError(f"{len(names)} recording.jsonl in {path}")
+        with z.open(names[0]) as f:
+            return f.read(RECORDING_MAX).decode("ascii").splitlines()
+
+
 class Replay:
     """One printer of a recording.jsonl, played by a PrusaLink as fast as
     SPEED times. `on(when, text)` is told each step and each new state."""
@@ -189,11 +206,10 @@ class Replay:
 
     def __init__(self, path, printer=1):
         self.lines, self.source = [], f"printer-{printer}"
-        with open(path, encoding="ascii") as f:
-            for raw in f:
-                when, source, kind, data = json.loads(raw)
-                if source in (self.source, "owner"):
-                    self.lines.append((when, source, kind, data))
+        for raw in recorded(path):
+            when, source, kind, data = json.loads(raw)
+            if source in (self.source, "owner"):
+                self.lines.append((when, source, kind, data))
         self.now = {}           # path: (status, body as kept)
 
     def take(self, link, kind, data):
