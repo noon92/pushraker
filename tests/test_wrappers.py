@@ -915,6 +915,107 @@ async def run_plain():
           not saves(old) and old.klipper is not None, old.error)
 
 
+async def run_plain_ready():
+    """...and where the wrappers don't follow (_wraps_follow returns
+    early), printer.cfg is still put right when Klipper is ready."""
+    print("...whatever the macros' state, when Klipper is ready")
+    import test_review_core as rc
+    pn = rc.pn
+
+    def saves(p):
+        for line in p.files["printer.cfg"].decode().splitlines():
+            m = RX_INCLUDE.match(line.strip())
+            if m and m.group(1) not in p.files:
+                return f"can't open {m.group(1)}"
+        return ""
+    own = ("[printer]\n" + macro("END_PRINT", "PARK", "HEATERS_OFF")
+           + "\n#*# <---------------------- SAVE_CONFIG ----\n#*# [mesh]\n")
+
+    async def before():
+        """As every Pushraker before left a Hi: both includes patterns"""
+        p = Printer(**{"printer.cfg": own})
+        await macros.install(p)
+        p.start()
+        server, c, _ = rc.mk(["pushraker_error"])
+        server.client = p
+        c._on_printer = False
+        c.printer = type("Hi", (), {"plain_include": True, "objects": (),
+                                    "restart_call": ""})()
+        return p, c
+
+    async def ready(p, c):
+        was = p.restarts
+        await c._wraps_follow()
+        cfg = p.files["printer.cfg"].decode()
+        p.start()
+        return (not saves(p) and "?" not in cfg and "[mesh]" in cfg
+                and p.klipper is not None and p.restarts == was + 1), cfg
+
+    p, c = await before()
+    check("both includes patterns: it can't save",
+          saves(p) == "can't open pushraker.cf?"
+          and "[include pushraker_wrap.con?]"
+          in p.files["printer.cfg"].decode(), saves(p))
+    p.plain_include = True
+    await macros.remove(p)
+    p.start()
+    ok, cfg = await ready(p, c)
+    check("Remove macros: put right, the stand-ins as they were, no "
+          "wrappers, Klipper not restarted", ok and cfg.count("[include") == 2
+          and macros.is_stub(p.files["pushraker.cfg"].decode())
+          and b"rename_existing" not in p.files["pushraker_wrap.conf"],
+          (saves(p), cfg))
+    p, c = await before()
+    c.settings = dict(c.settings or {}, macros_update=False)
+    wraps_were = p.files["pushraker_wrap.conf"]
+    ok, cfg = await ready(p, c)
+    check("Keep macros up to date off: put right, the files untouched",
+          ok and cfg.count("[include") == 2
+          and p.files["pushraker_wrap.conf"] == wraps_were
+          and p.uploads[-1] == "printer.cfg", (saves(p), cfg, p.uploads))
+    p, c = await before()
+    theirs = p.files["pushraker_wrap.conf"] + b"\n[gcode_macro MINE]\n" \
+        b"gcode:\n    M117 mine\n"
+    p.files["pushraker_wrap.conf"] = theirs
+    ok, cfg = await ready(p, c)
+    check("wrappers their owner changed: put right, their file untouched",
+          ok and p.files["pushraker_wrap.conf"] == theirs
+          and "MINE" in p.klipper.bodies, (saves(p), cfg))
+    p, c = await before()
+    del p.files["pushraker.cfg"], p.files["pushraker_wrap.conf"]
+    p.start()
+    ok, cfg = await ready(p, c)
+    check("both files deleted by their owner: the includes go, nothing "
+          "comes back, Klipper starts", ok and "pushraker" not in cfg.lower()
+          and "pushraker.cfg" not in p.files
+          and "pushraker_wrap.conf" not in p.files, (saves(p), cfg, p.error))
+    p.uploads.clear()
+    await c._wraps_follow()
+    check("...and nothing written again", p.uploads == [], p.uploads)
+    p, c = await before()
+    p.state = "printing"
+    was = p.files["printer.cfg"]
+    real, pn.INCLUDES_EVERY = pn.INCLUDES_EVERY, .02
+    try:
+        await c._wraps_follow()
+        await asyncio.sleep(.1)
+        check("under a print: nothing written",
+              p.files["printer.cfg"] == was and c._includes_waiting)
+        p.state = "complete"
+        await asyncio.sleep(.2)
+        check("...and put right once the print is over", not saves(p)
+              and not c._includes_waiting, saves(p))
+    finally:
+        pn.INCLUDES_EVERY = real
+    # A printer that takes patterns: never touched
+    p, c = await before()
+    c.printer.plain_include = False
+    was = p.files["printer.cfg"]
+    await c._includes_right()
+    check("a printer that saves with patterns: as it was",
+          p.files["printer.cfg"] == was)
+
+
 def run_versions():
     print("The macros' version")
     import hashlib
@@ -940,6 +1041,7 @@ if __name__ == "__main__":
     asyncio.run(run_follow())
     asyncio.run(run_unsteady())
     asyncio.run(run_plain())
+    asyncio.run(run_plain_ready())
     run_versions()
     print(f"\n{tm._passes} passed, {tm._failures} failed")
     sys.exit(1 if tm._failures else 0)
