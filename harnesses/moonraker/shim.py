@@ -201,6 +201,10 @@ class Webcam:
         self.stream_url = str(d.get("stream_url") or "")
         self.enabled = bool(d.get("enabled", True))
         self.service = str(d.get("service") or "")
+        # How Fluidd and Mainsail turn it (pushraker/turn.py)
+        self.flip_horizontal = bool(d.get("flip_horizontal"))
+        self.flip_vertical = bool(d.get("flip_vertical"))
+        self.rotation = d.get("rotation") or 0
 
     async def get_snapshot_url(self, convert_local: bool = False) -> str:
         return self.shim.absolute(self.snapshot_url)

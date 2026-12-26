@@ -94,6 +94,7 @@ from . import mute as mutemod
 from . import obico as obicomod
 from . import whichprint
 from . import resources
+from . import turn
 
 try:
     from . import images
@@ -2895,7 +2896,8 @@ class PushNotifications:
 
     async def _env(self) -> cfgmod.Env:
         """What the printer offers right now."""
-        cams: Dict[str, Dict[str, str]] = {}
+        cams: Dict[str, Dict[str, Any]] = {}
+        turns: Dict[str, Tuple[int, bool]] = {}
         try:
             wc = self.server.lookup_component("webcam", None)
             if wc is not None:
@@ -2923,6 +2925,11 @@ class PushNotifications:
                         cams[f"{name} (RTSP)"] = {"snapshot": url,
                                                   "stream": url,
                                                   "also": "rtsp"}
+                        way = turn.of_camera(cam)
+                        if way != 1:
+                            cams[f"{name} (RTSP)"].update(
+                                turn=way, turn_fits=True)
+                            turns.setdefault(url, (way, True))
                         continue
                     if bad or (str(name) not in chosen and not rtsp_url
                                and str(getattr(cam, "service", "") or "")
@@ -2951,12 +2958,30 @@ class PushNotifications:
                         snap = stream if "://" in stream else \
                             f"http://{discover.netloc(self._host)}/" + stream.lstrip("/")
                     cams[str(name)] = {"snapshot": snap, "stream": stream}
+                    way = turn.of_camera(cam)
+                    if way != 1:
+                        # Flipped or rotated in Fluidd or Mainsail
+                        live = stream if not stream or "://" in stream else \
+                            f"http://{discover.netloc(self._host)}/" \
+                            + stream.lstrip("/")
+                        live = await self.eventloop.run_in_thread(
+                            discover.local_url, live, self._host)
+                        fits = not live or turn.same_source(snap, live)
+                        cams[str(name)].update(turn=way, turn_fits=fits)
+                        turns.setdefault(snap, (way, fits))
                     if rtsp and snap != stream:
                         # Its RTSP stream too, as a source of its own (the
                         # FFmpeg plugin reads it): chosen where preferred
                         cams[f"{name} (RTSP)"] = {"snapshot": stream,
                                                   "stream": stream,
                                                   "also": "rtsp"}
+                        if way != 1:
+                            cams[f"{name} (RTSP)"].update(
+                                turn=way, turn_fits=True)
+                            turns.setdefault(stream, (way, True))
+                # (kept while the printer can't be asked: a picture is taken
+                # by its address then too)
+                self._turns = turns
         except Exception as e:
             logging.warning("[pushraker] webcams: %s", i18n.in_english(e))
         # The printer's own, then camera servers Moonraker doesn't know
@@ -3742,6 +3767,13 @@ class PushNotifications:
             size = self._cam_size(str(cam.get("snapshot") or ""))
             if size and name in out["meta"].get("cameras", {}):
                 out["meta"]["cameras"][name]["size"] = size
+            if cam.get("turn") and name in out["meta"].get("cameras", {}):
+                # Flipped or rotated in Fluidd or Mainsail: whether its
+                # pictures are too unless chosen, and whether that changes
+                # wide and high
+                out["meta"]["cameras"][name]["turn"] = {
+                    "auto": bool(cam.get("turn_fits")),
+                    "side": cam["turn"] in turn.SIDEWAYS}
         url = self._maint_url()
         out["meta"]["maintenance_button"] = {
             "title": i18n.t("srv.set.title.maintenance"), "url": url} \
@@ -6515,7 +6547,8 @@ class PushNotifications:
             async with self._lit(cam["snapshot"], wanted=bool(
                     s.get("picture_light"))):
                 path = await self.eventloop.run_in_thread(
-                    self._fetch_snapshot_sync, True, cam["snapshot"])
+                    self._fetch_snapshot_sync, True, cam["snapshot"],
+                    str(s.get("picture_turn") or ""))
             if getattr(path, "why", ""):
                 lines.append(i18n.t(CAMERA_ERROR, why=path.why))
                 body = with_camera_error(body, path)
@@ -9240,7 +9273,7 @@ class PushNotifications:
             async with self._lit(url, wanted=None if light is None else
                                  str(light).lower() in ("true", "1")):
                 tmp, why = await self.eventloop.run_in_thread(
-                    self._snapshot_why, url)
+                    self._snapshot_why, url, str(args.get("turn") or ""))
             if tmp is None:
                 logging.info("[pushraker] editor snapshot from %s: %s",
                              cam_shown(url), i18n.in_english(why))
@@ -9352,11 +9385,12 @@ class PushNotifications:
         return None
 
     def _fetch_snapshot_sync(self, quiet: bool = False,
-                             url: Optional[str] = None) -> Optional[str]:
+                             url: Optional[str] = None,
+                             turning: str = "") -> Optional[str]:
         url = url or self.snapshot_url
         if not url:
             return None
-        data, why = self._picture(url)
+        data, why = self._picture(url, turning)
         if data is None:
             if not quiet:
                 # (named: on standalone this runs in a thread, where the
@@ -9387,14 +9421,36 @@ class PushNotifications:
             getattr(self.printer, "frame_note", ""))
         return SnapshotPath(path, note) if note else path
 
-    def _picture(self, url: str) -> Tuple[Optional[bytes], str]:
-        """A JPEG from a camera, or why there's none (_camera_picture); its
-        width and height are kept for the editor. Blocking."""
+    def _picture(self, url: str, turning: str = ""
+                 ) -> Tuple[Optional[bytes], str]:
+        """A JPEG from a camera, turned as the camera is (turn.py), or why
+        there's none (_camera_picture); its width and height, not turned,
+        are kept for the editor. turning: "Flip or rotate pictures" as the
+        page has it, not saved yet. Blocking."""
         data, why = self._camera_picture(url)
-        size = jpeg_size(data) if data else None
+        if not data:
+            return data, why
+        size = jpeg_size(data)
         if size:
+            if turn.noted(data) in turn.SIDEWAYS:
+                size = size[1], size[0]
             self._keep_cam_size(url, size)
+        way = self._turn_of(url, turning)
+        if way != 1:
+            free = bootguard.free_mb() if self._on_printer else -1
+            data = turn.turned(data, way, PICTURE_PIXELS, free if free < 0
+                               else max(0, free - bootguard.MIN_FREE_MB))
         return data, why
+
+    # The cameras' addresses -> how Fluidd and Mainsail turn them, and
+    # whether their pictures surely need the same (turn.same_source)
+    _turns: Dict[str, Tuple[int, bool]] = {}
+
+    def _turn_of(self, url: str, turning: str = "") -> int:
+        way, fits = self._turns.get(url, (1, False))
+        want = turning or str((self.settings or {}).get("picture_turn")
+                              or "auto")
+        return way if want == "yes" or want == "auto" and fits else 1
 
     # ---- how wide and high each camera's picture is ----------------------
     # The notification editor keeps the room for a picture that isn't there
@@ -9592,9 +9648,10 @@ class PushNotifications:
             shutil.rmtree(tmpdir, ignore_errors=True)
             return None
 
-    def _snapshot_why(self, url: str) -> Tuple[Optional[str], str]:
+    def _snapshot_why(self, url: str, turning: str = ""
+                      ) -> Tuple[Optional[str], str]:
         """A snapshot for the editor, or why there's none."""
-        data, why = self._picture(url)
+        data, why = self._picture(url, turning)
         if data is None:
             return None, why
         try:

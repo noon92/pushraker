@@ -614,11 +614,11 @@
     "__init__.py": "d0c7073e9b20d8d92e30f64a4217fb3cd92e6e50d121aa4bc424d993168c14d0",
     "base.py": "61ede3e255355a05e9b6dd779d6dc85db97eb8bd24bebb996abdaa8cdaa832b5",
     "diagnostics.py": "7b8ba32d095c35f5d24bdad2d2bd64ec5634fb38aa55128c4595bb3735306364",
-    "harness.json": "8fbd5691c73bfe81277931f921f7ef05e675fe06b62cefbe9898d6a1341bde4d",
+    "harness.json": "25c7f56408e3677e042d5364bb0525082a4c08892c74a68af73f70e514c4353e",
     "lines.py": "34e61c0e9f1b3bb564130ecb560e196061704091d640fcacd8a297e6d10eaf16",
     "locales/tlh.po": "c3dc4e522b9e025c11f782b461d8bc3180708ebae50eef3703b406096f149e4d",
     "moonraker.py": "912940248b9d0b7bdfe5c35c6ce16da598013e4d92257c848e9e428d8aa802ea",
-    "octoprint.py": "ff035206840c778b9c79e1c000e02b2ea306fb71d3b5c6b546769a27a4a36c75",
+    "octoprint.py": "1c52e4c770807ddc2604ad99fcb5554d24ee3d60b88417a5b7cc5df15b0477c1",
     "printer.py": "0b41ce18bd902c49ada669963586bf7192f3606de4c387cecd231b1700a5241a",
     "words.py": "f91b7cd860b776964a27fd6c8e9edde298da5ca0eba7a312a2f900bb95b5a399"
    },
@@ -626,13 +626,13 @@
    "kind": "harness",
    "name": "Marlin",
    "rows": [],
-   "size": 120242,
+   "size": 120813,
    "translations": {
     "tlh": {
      "marlin.manifest.description": "Marlin lo'bogh chenmoHwI'mey, OctoPrint lo'taHvIS: rarwI', Marlin harnessmey lo'bogh."
     }
    },
-   "version": "1.0.0"
+   "version": "1.0.1"
   },
   {
    "connector": "marlin",
@@ -678,10 +678,10 @@
     "api_check.py": "96f5f44decd5c16ad0f3d0ce6450b78b1f354021dedb39648da27c5926755315",
     "client.py": "179986f221c45ded1af236e91761b725e8f6b8df347768e6df5bc2bf31c81a8e",
     "diagnostics.py": "50f9110ec5e532ea7d4d2ffa2a7c0c599eab01162b70e0f9f731e690e57be775",
-    "harness.json": "f809ad1efde4630475054d56cad18650a2889de3f776b0ca5b04602e23a73663",
+    "harness.json": "35706222b06f601b6bfddccb7a8f8230d534fda25241f89412f209124239923f",
     "locales/tlh.po": "b9d09a19d2139966d969c0cbbb2514d63a632f65ff7e302418383e4696851410",
     "pushraker.cfg": "85a886e4c8602c332f557a915e4b8baea4f1cd646c687ec2dce733fa0613d053",
-    "shim.py": "a3821d516978c0cb7ab31f29ca6ca16933f3b1349a112859186fa77044c0caa9",
+    "shim.py": "8a056f899f6add4041b5e14dad7cd593c0a7c4281b539f57af479e320deb5206",
     "tornado_http.py": "c8199f532b9761545580341432462ac5048d9cb112ba4556d0ef0608c4107314",
     "words.py": "1e76ac049d0f9d9c38b9cd19a0bdffec53a27c8918fdcc52c4e4b975808b9423"
    },
@@ -689,7 +689,7 @@
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 148994,
+   "size": 149223,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -697,7 +697,7 @@
      "moonraker.manifest.description": "Klipper chenmoHwI'mey, Moonraker lo'taHvIS: rarwI'vam lulo' chenmoHwI' ngaqmey."
     }
    },
-   "version": "1.6.33"
+   "version": "1.6.34"
   },
   {
    "connector": "moonraker",
