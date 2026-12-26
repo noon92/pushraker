@@ -120,16 +120,52 @@ def run_facts_tests():
     check("ntfy: every command for its container runs in it", not re.search(
         r"(?<!exec -it ntfy )\bntfy (user|access|token) ", ntfy))
     sections = re.split(r"^(##+) (.+)$", ntfy, flags=re.M)
-    steps = {"As a direct message", "In a server channel", "Email",
-             "Home Assistant", "ntfy", "ntfy server", "Telegram", "Webhook",
-             "Bark", "Gotify", "Matrix", "Pushover", "Signal", "Slack",
-             "Other (Apprise address)"}
-    body = dict(zip(sections[2::3], sections[3::3]))
-    unsaved = sorted(n for n in steps
-                     if "**Save & Apply**" not in " ".join(
-                         body.get(n, "").split()))
+    steps = {"discord_dm": "As a direct message",
+             "discord": "In a server channel", "email": "Email",
+             "homeassistant": "Home Assistant", "ntfy": "ntfy",
+             "telegram": "Telegram", "webhook": "Webhook", "bark": "Bark",
+             "gotify": "Gotify", "matrix": "Matrix", "pushover": "Pushover",
+             "signal": "Signal", "slack": "Slack",
+             "apprise": "Other (Apprise address)"}
+    check("destinations: every type has its section",
+          set(steps) == set(settings.DEST_TYPES),
+          sorted(set(steps) ^ set(settings.DEST_TYPES)))
+    body = {n: " ".join(t.split())
+            for n, t in zip(sections[2::3], sections[3::3])}
+
+    def saved(text):
+        # Right after the first Send Test, not somewhere in the section
+        # (Discord's direct messages are saved without a test)
+        _, test, after = text.partition("**Send Test**")
+        return "**Save & Apply**" in (after[:120] if test else text)
+    unsaved = sorted(n for n in [*steps.values(), "ntfy server"]
+                     if not saved(body.get(n, "")))
     check("destinations: every type's steps end in Save & Apply (Send Test "
           "saves nothing)", not unsaved, unsaved)
+    # Telegram, to a group: what the page says of a saved destination
+    asked = []
+    find = settings.telegram_find_chat
+    try:
+        def group(v):
+            if v["provider"] == "telegram" and not v["telegram_chat"]:
+                asked.append(v["dest_id"])
+                v["telegram_chat"] = "-100222"
+            return ""
+        settings.telegram_find_chat = group
+        dest = {"type": "telegram", "enabled": True,
+                "secret": "123456789:" + "A" * 35}
+        now = settings.validate({"enabled": True, "destinations": [
+            dict(dest, id="old", name="Old", telegram_chat="111"),
+            dict(dest, id="new", name="New")],
+            "dest_channels": {"old": "", "new": ""}},
+            settings.defaults("U1", []), None)
+        settings.dest_lookups(now)
+    finally:
+        settings.telegram_find_chat = find
+    check("Telegram: an emptied Channel isn't looked up again, a new "
+          "destination's is", asked == ["new"]
+          and "doesn't make Pushraker look for the group" in body["Telegram"],
+          asked)
     updates = read("docs", "guide.md")
     check("Updates: an install that never checks has its row",
           "source" not in selfupdate.CHECKABLE
