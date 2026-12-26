@@ -2845,6 +2845,7 @@ class PushNotifications:
         self._holds_kept: Optional[Dict[str, Tuple[str, List[int]]]] = None
         self._holds_disk: Dict[str, Tuple[str, List[int]]] = {}
         self._holds_saved_at: Optional[float] = None
+        self._holds_tried: Optional[Dict[str, Tuple[str, List[int]]]] = None
         # job.pause: the pause now (planned in the file or not)
         self._pause_now: Optional[Dict[str, Any]] = None
         # What waits for a person and is repeated until dealt with
@@ -16104,10 +16105,18 @@ class PushNotifications:
         now.update((name, (h.when, h.done()))
                    for name, h in self._holds.items() if h.done())
         at, last = time.monotonic(), self._holds_saved_at
-        if now == self._holds_disk or (
+        # One that has just been true for its time is written at once (it
+        # is being sent: after a restart it would be sent again); one
+        # that turned false waits, and so does a write that failed
+        fresh = now != self._holds_tried and any(
+            set(held) - set(self._holds_disk.get(name, ("", []))[1]
+                            if self._holds_disk.get(name, ("",))[0] == when
+                            else ())
+            for name, (when, held) in now.items())
+        if now == self._holds_disk or not fresh and (
                 last is not None and at - last < HOLDS_SAVE_EVERY):
             return
-        self._holds_saved_at = at
+        self._holds_saved_at, self._holds_tried = at, now
         try:
             os.makedirs(os.path.dirname(self._holds_path), exist_ok=True)
             tmp = self._holds_path + ".tmp"
