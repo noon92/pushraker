@@ -21,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, os.path.join(HERE, "..", "harnesses"))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 
 _passes = 0
 _failures = 0
@@ -115,7 +116,7 @@ async def run():
                     return
             ended.append("ended")
         w = asyncio.ensure_future(watch())
-        await asyncio.sleep(2.2)
+        await parts.pause(2.2)
         check("a healthy connection stays open through its keep-alive "
               "pings (five of them)", not ended and not ws.closed, ended)
         w.cancel()
@@ -129,7 +130,7 @@ async def run():
         await streams(th)
         dead = cl.MoonrakerClient("http://127.0.0.1:9")
         dead.start()
-        await asyncio.sleep(1.5)
+        await parts.pause(1.5)
         check("nothing answering: an error in words, no crash",
               not dead.connected.is_set() and dead.last_error, dead.last_error)
         await dead.close()
@@ -184,7 +185,7 @@ async def older(cl):
         c = cl.MoonrakerClient("http://old:7125")
         try:
             c.start()
-            await asyncio.sleep(.3)
+            await parts.pause(.3)
             got = c.connected.is_set()
             check(f"{what}: " + ("connected" if want else "said"),
                   got == want and (await c.call("server.info") == {}
@@ -329,7 +330,7 @@ async def stalls(th, app, srv, s, piece):
         return r
 
     async def silent(request):
-        await asyncio.sleep(8)
+        await parts.pause(8)
         return web.Response(text="late")
 
     async def slow(request):
@@ -337,7 +338,7 @@ async def stalls(th, app, srv, s, piece):
         await r.prepare(request)
         for _ in range(12):
             await r.write(b"y" * 100)
-            await asyncio.sleep(.25)
+            await parts.pause(.25)
         return r
     app.router._frozen = False
     app.router.add_get("/stall", stall)
@@ -397,14 +398,14 @@ async def stalls(th, app, srv, s, piece):
                 total=None, sock_read=60)) as r:
             await r.read()
     t = asyncio.ensure_future(forever())
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     t.cancel()
     check("...the same when whoever reads it is cancelled",
           await ended("3"))
     # The event loop itself busy past the limit isn't a stall
     async def busy():
         import time
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         time.sleep(1.3)
     b = asyncio.ensure_future(busy())
     got, err, took = await limited("/slow", 1.)

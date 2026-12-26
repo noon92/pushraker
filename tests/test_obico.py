@@ -18,6 +18,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 import obico_server as fake  # noqa: E402
 
@@ -344,12 +345,12 @@ async def test_alerts():
     server, c, log = world()
     await tp.start_job(server)
     await link(c)
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     check("an alert from before the first look isn't told", log == [], log)
     p.print["alert_acknowledged_at"] = fake.iso()
     p.alert()
     await tp.came(lambda: log)
-    await asyncio.sleep(.6)
+    await parts.pause(.6)
     check("a new one is, once", titles(log)
           == ["U1 possible print failure"], log)
     check("...with who saw it, and the score", "Found by Obico. The print is "
@@ -360,7 +361,7 @@ async def test_alerts():
     p.print["alert_acknowledged_at"] = fake.iso()
     p.alert()
     await tp.came(lambda: len(log) > 1)
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     check("a second alert in the print: a second notification",
           len(log) == 2, titles(log))
     # Restarted in the middle: nothing twice, nothing missed
@@ -369,7 +370,7 @@ async def test_alerts():
     connect(s)
     await tp.start_job(server)
     await link(c)
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     check("Pushraker restarted: not told again", log == [], log)
     await over(c)
     p.print["alert_acknowledged_at"] = fake.iso()
@@ -389,7 +390,7 @@ async def test_alerts():
     connect(s)
     await tp.start_job(server)
     await link(c)
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     check("one that was answered meanwhile isn't", log == [], log)
     # The next print's
     p.start(8)
@@ -429,12 +430,12 @@ async def test_pause():
     pn.PAUSE_SNAPSHOT_DELAY = short
     check("Print paused has Obico's picture", sent
           == [("paused", fake.JPEG, True)] and log[0]["attach"], sent)
-    await asyncio.sleep(2.5)
+    await parts.pause(2.5)
     check("one notification: Print paused, and why", titles(log)
           == ["U1 print paused"] and "Obico found a possible print failure"
           in log[0]["body"], log)
     await event(server, JobEvent.RESUMED, "printing")
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     log.clear()
     await event(server, JobEvent.PAUSED, "paused")
     await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + 1)
@@ -448,7 +449,7 @@ async def test_pause():
     await tp.start_job(server)
     await link(c)
     p.alert()
-    await asyncio.sleep(.8)
+    await parts.pause(.8)
     check("seen before the printer has paused: nothing yet", log == [], log)
     await event(server, JobEvent.PAUSED, "paused")
     await asyncio.sleep(pn.PAUSE_SNAPSHOT_DELAY + 2.5)
@@ -475,11 +476,11 @@ async def test_pause():
     await tp.start_job(server)
     await link(c)
     p.alert()
-    await asyncio.sleep(.8)
+    await parts.pause(.8)
     early = list(log)
     await event(server, JobEvent.PAUSED, "paused")
     await tp.came(lambda: log)
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     check("...which waits for the pause, and doesn't say it is still "
           "running", not early and len(log) == 1
           and "which paused the print" in log[0]["body"], (early, log))
@@ -493,14 +494,14 @@ async def test_pause():
     dropped = []
 
     async def late(*_a):
-        await asyncio.sleep(1.5)
+        await parts.pause(1.5)
         return "/tmp/late.jpg"
     c._obico._picture = late
     c._drop_picture = dropped.append
     p.alert()
     await event(server, JobEvent.PAUSED, "paused")
     await tp.came(lambda: log)
-    await asyncio.sleep(2)
+    await parts.pause(2)
     check("a picture that is late: the camera's, and it isn't left behind",
           len(log) == 1 and log[0]["attach"]
           and "/tmp/late.jpg" in dropped, (log, dropped))
@@ -544,7 +545,7 @@ async def test_slow():
     await tp.start_job(server)
     await link(c)
     ob.PRINTING, was = 30., ob.PRINTING
-    await asyncio.sleep(.4)
+    await parts.pause(.4)
     slow = [True]
 
     def answer(h):
@@ -563,7 +564,7 @@ async def test_slow():
           (took, log))
     slow[0], ob.PRINTING = False, was
     ob.LINK.poke()
-    await asyncio.sleep(3)
+    await parts.pause(3)
     check("...and that it was a failure once Obico says so", titles(log)
           == ["U1 print paused", "U1 possible print failure"]
           and "which paused the print" in log[1]["body"], log)
@@ -625,7 +626,7 @@ async def test_away():
     known, ob.KNOWN = ob.KNOWN, (.5, 2.5)
     s.answer = lambda h: h.send(503)
     n = len(s.asked)
-    await asyncio.sleep(2.2)
+    await parts.pause(2.2)
     tries = len(s.asked) - n
     check("asked less and less often", 2 <= tries <= 6, tries)
     got = await c._render_template(read)
@@ -643,11 +644,11 @@ async def test_away():
     ob.KNOWN = known
     # Too many requests
     s.answer = lambda h: h.send(429, b"", Retry_After="60")
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     n = len(s.asked)
     for _ in range(4):
         ob.LINK.poke()
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
     check("429: not one more request before its time", len(s.asked) == n
           and ob.LINK.pause() > 50, (len(s.asked) - n, ob.LINK.pause()))
     log.clear()
@@ -663,7 +664,7 @@ async def test_away():
     REG.set_option("obico", "token", "wrong")
     await link(c)
     n = len(s.asked)
-    await asyncio.sleep(1)
+    await parts.pause(1)
     check("a wrong token: said, and not tried over and over",
           "access token" in ob.LINK.status()["text"]
           and len(s.asked) == n and log == [],
@@ -685,26 +686,26 @@ async def test_unwatched():
     p.watching = False
     await tp.start_job(server)
     await link(c)
-    await asyncio.sleep(1.6)
+    await parts.pause(1.6)
     check("not before Obico knows of the print", log == [], log)
     p.start(7)
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     check("not at once", log == [], log)
     await tp.came(lambda: log, 5)
     check("then once, and why", titles(log) == [
         "U1 Obico isn't watching this print"] and "turned off for this "
         "printer in Obico" in log[0]["body"], log)
     p.watching = True
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     p.print["alert_muted_at"] = fake.iso()
-    await asyncio.sleep(1.6)
+    await parts.pause(1.6)
     check("once for each print", len(log) == 1, titles(log))
     await over(c)
     server, c, log = world(fresh=False)
     connect(s)
     await tp.start_job(server)
     await link(c)
-    await asyncio.sleep(1.8)
+    await parts.pause(1.8)
     # (start_job is a print of its own to a component that starts; the same
     # print, by its id, is what a restart goes on with)
     kept = c._obico.kept().get("unwatched")
@@ -718,9 +719,9 @@ async def test_unwatched():
     await tp.start_job(server)
     await link(c)
     p.agent = False
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     p.agent = True
-    await asyncio.sleep(1.5)
+    await parts.pause(1.5)
     check("a connection that was lost for a moment isn't told", log == [],
           log)
     await event(server, JobEvent.PAUSED, "paused")
@@ -755,11 +756,11 @@ async def test_unwatched():
     await link(c)
     long, ob.UNREACHED_FOR = ob.UNREACHED_FOR, 2.5
     s.answer = lambda h: h.send(502)
-    await asyncio.sleep(1.6)
+    await parts.pause(1.6)
     check("a server that can't be reached: not at once", log == [], log)
     s.answer = None
     ob.LINK.poke()
-    await asyncio.sleep(1.5)
+    await parts.pause(1.5)
     check("...nor one that answers again in time", log == [], log)
     s.answer = lambda h: h.send(502)
     ob.LINK.poke()
@@ -768,14 +769,14 @@ async def test_unwatched():
           == ["U1 Obico isn't watching this print"]
           and "hasn't answered for" in log[0]["body"]
           and "127.0.0.1" not in log[0]["body"], log)
-    await asyncio.sleep(3)
+    await parts.pause(3)
     check("...once for the print", len(log) == 1, titles(log))
     await over(c)
     # Away before the print began, and the token refused
     server, c, log = world()
     connect(s)
     await link(c)
-    await asyncio.sleep(3)
+    await parts.pause(3)
     check("not while nothing prints", log == [], titles(log))
     s.answer = lambda h: h.send(401)
     await tp.start_job(server)
@@ -807,7 +808,7 @@ async def test_restart_same_print():
     await server.handlers["server:klippy_ready"]()
     await link(c)
     await tp.came(lambda: c._print_id() != "", 5)
-    await asyncio.sleep(1.8)
+    await parts.pause(1.8)
     check("not told again", c._print_id() == ident and log == [],
           (ident, c._print_id(), log))
     await over(c)
@@ -832,12 +833,12 @@ async def test_two():
     await link(d)
     ob.PRINTING = ob.IDLE = .3
     n = len(s.asked)
-    await asyncio.sleep(1.5)
+    await parts.pause(1.5)
     check("one request for both", 3 <= len(s.asked) - n <= 6,
           len(s.asked) - n)
     b.alert()
     await tp.came(lambda: log2, 5)
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     check("each hears of its own", log == [] and titles(log2)
           == ["Martha possible print failure"], (log, log2))
     said = ob.LINK.describe(REG.overview([]))
@@ -983,7 +984,7 @@ async def test_connect():
 async def link_quiet(c):
     """Attached, with nothing set up yet."""
     ob.LINK.attach(c._obico)
-    await asyncio.sleep(.2)
+    await parts.pause(.2)
 
 
 async def test_disabled():
@@ -1000,7 +1001,7 @@ async def test_disabled():
     await ob.LINK.refresh()
     n = len(s.asked)
     p.alert()
-    await asyncio.sleep(.6)
+    await parts.pause(.6)
     got = await c._render_template(
         "{% if obico.score > 0.6 %}yes{% else %}no{% endif %}|"
         "{{ obico.printer }}")
@@ -1098,7 +1099,7 @@ async def test_score():
         return got.strip()
     check("over the limit", await holds() == "yes", await holds())
     p.watching = False
-    await asyncio.sleep(.5)
+    await parts.pause(.5)
     check("unknown isn't over it", await holds() != "yes", await holds())
     await over(c)
     s.close()
@@ -1106,15 +1107,15 @@ async def test_score():
 
 async def main():
     await over(world()[1])          # (where the plugins' settings go)
-    test_reading()
-    test_hostile()
-    test_settings()
-    test_which()
+    for t in (test_reading, test_hostile, test_settings, test_which):
+        if parts.wanted(t.__name__):
+            t()
     for t in (test_alerts, test_pause, test_slow, test_away, test_unwatched,
               test_restart_same_print, test_two, test_adopted, test_connect,
               test_disabled, test_shown, test_button,
               test_score):
-        await t()
+        if parts.wanted(t.__name__):
+            await t()
     REG._forget_versions("obico")
 
 

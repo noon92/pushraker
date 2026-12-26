@@ -18,6 +18,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_standalone as ts  # noqa: E402
 
 check, wait_for = ts.check, ts.wait_for
@@ -111,7 +112,7 @@ async def test_gap():
                               "progress_25", "progress_50", "first_layer",
                               "layer_started"])
             # (what adding the printer still does is over)
-            await asyncio.sleep(2.)
+            await parts.pause(2.)
             fake.jobs = [job("0001", "in_progress")]
             fake.ps = dict(fake.ps, state="printing",
                            filename="benchy.gcode", print_duration=100,
@@ -216,7 +217,7 @@ async def test_busy():
                 r = await client.post("/api/selfupdate",
                                       json={"action": "update"})
                 d = await r.json()
-                await asyncio.sleep(1.6)
+                await parts.pause(1.6)
                 waited = not calls
                 c._status["print_stats"]["state"] = "complete"
                 ok = await wait_for(lambda: calls, 5)

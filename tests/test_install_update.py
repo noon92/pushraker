@@ -476,6 +476,9 @@ def run_power_cuts():
     for kind, fine in (("works", ("1.0", "2.0")), ("fails to load",
                                                    ("1.0",))):
         for where in ("install.py", "Moonraker"):
+            if not parts.wanted(f"power cut, {kind}, {where}".replace(
+                    ", ", "/")):
+                continue
             bad, n = [], 0
             while n < 60:
                 n += 1
@@ -522,10 +525,11 @@ def run_power_cuts():
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--moonraker"]:
         moonraker(sys.argv[2], int(sys.argv[3]))
-    run_page()
-    run_updates()
-    run_prints()
-    run_full_disk()
+    sys.path.insert(0, HERE)
+    import parts
+    for part in (run_page, run_updates, run_prints, run_full_disk):
+        if parts.wanted(part.__name__):
+            part()
     run_power_cuts()
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)

@@ -20,6 +20,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 from pushraker import jobfile as jf  # noqa: E402
 
@@ -255,7 +256,7 @@ async def test_needed():
                                      for r in rows})
             c.time_left_method = method
             await tp.start_job(server, "Need.gcode")
-            await asyncio.sleep(.1)
+            await parts.pause(.1)
             check(name, s.asked in (want, want * 2),
                   s.asked)
             await c.close()
@@ -270,7 +271,7 @@ async def test_changed_mid_print():
     with Slow() as s:
         server, c = tp.make({}, {"complete": [("ntfy", ntfy, False)]})
         await tp.start_job(server, "Mid.gcode")
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         check("nothing read at the start", s.asked == [], s.asked)
         got = await c._render_template("{{ job.pauses.count }}")
         check("a template that reads the pauses: read then", got == "1"
@@ -285,7 +286,7 @@ async def test_changed_mid_print():
         await c._render_template("{{ job.pauses.count }}")
         check("...once", s.asked == [["pauses"]], s.asked)
         c._apply_options({"time_left": "m73"})
-        await asyncio.sleep(.1)
+        await parts.pause(.1)
         check("time left set to M73: read then", len(c._job_m73) == 60
               and s.asked == [["pauses"], ["m73"]], s.asked)
         await c.close()
@@ -328,12 +329,12 @@ async def test_nothing_waits():
             await tp.start_job(server, "Wait.gcode")
             check("the print is followed at once", c._job_active and
                   time.monotonic() - began < .5, time.monotonic() - began)
-            await asyncio.sleep(.2)
+            await parts.pause(.2)
             check("Print started gives it a moment", not log, log)
             for _ in range(60):
                 if log:
                     break
-                await asyncio.sleep(.1)
+                await parts.pause(.1)
             took = time.monotonic() - began
             check("...then goes out without the pauses", len(log) == 1
                   and took < 2 and "pause" not in log[0]["body"], (took, log))
@@ -342,7 +343,7 @@ async def test_nothing_waits():
             check("another print job: the last file's search ends",
                   old.is_set() and not c._job_pauses)
             s.gate.set()
-            await asyncio.sleep(.5)
+            await parts.pause(.5)
             check("...and its own pauses are the ones there",
                   [p["layer"] for p in c._job_pauses] == [20]
                   and "layer 20" in log[-1]["body"],
@@ -377,13 +378,13 @@ async def test_pause_meanwhile():
                 tp.STATE["print_stats"] = tp.ps("paused", "Early.gcode")
                 await server.handlers["job_state:state_changed"](
                     JobEvent.PAUSED, {}, tp.STATE["print_stats"])
-                await asyncio.sleep(.6)
+                await parts.pause(.6)
                 tp.STATE["print_stats"] = tp.ps("printing", "Early.gcode")
                 await server.handlers["job_state:state_changed"](
                     JobEvent.RESUMED, {}, tp.STATE["print_stats"])
-                await asyncio.sleep(.3)
+                await parts.pause(.3)
                 s.gate.set()
-                await asyncio.sleep(.8)
+                await parts.pause(.8)
                 titles = [e["title"] for e in log]
                 if said:
                     check("with a reason: told at once, before Resumed",

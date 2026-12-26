@@ -23,6 +23,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 
 pn = tp.pn
@@ -609,7 +610,7 @@ async def test_send():
         ("complete", [("A", "off")])], held(c))
     check("...it doesn't count as sent", c._sent == before, c._sent)
     c._dnd_at = lambda event: at(2026, 12, 27, 12, 0)
-    await asyncio.sleep(0.3)
+    await parts.pause(0.3)
     check("...and nothing arrives later, the rule over", log == [], log)
     ok = await c._send("complete", "Done", "x", sets={"skip": "A"})
     check("a template leaves a destination out: Do not disturb isn't "

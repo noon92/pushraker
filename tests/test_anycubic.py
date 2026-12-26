@@ -34,6 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path[:0] = [os.path.join(ROOT, "src"), HERE]
 import anycubic_printer as fake  # noqa: E402
+import parts  # noqa: E402
 
 _passes = _failures = 0
 
@@ -106,7 +107,10 @@ class World:
             (cm, "INFO_PRINTING"), (cm, "UNITS_EVERY"), (cm, "GONE"),
             (cm, "LEAVE"), (cm, "SILENT"), (cm, "LEAVE_MAX"),
             (cm, "TAKEN_MAX"), (cm, "STEADY"), (cm, "NEVER_MAX"),
+            (scan, "MOONRAKER_PORTS"), (scan, "OCTOPRINT_PORTS"),
             (comp, "PAUSE_SNAPSHOT_DELAY"))}
+        # (not another printer's stand-in on this computer: nothing is at 9)
+        scan.MOONRAKER_PORTS = scan.OCTOPRINT_PORTS = (9,)
         cm.INFO_EVERY = cm.INFO_PRINTING = .4
         cm.UNITS_EVERY, cm.GONE, cm.LEAVE, cm.SILENT = 1., 1.2, .8, 6.
         cm.LEAVE_MAX = cm.TAKEN_MAX = cm.NEVER_MAX = 3.
@@ -157,7 +161,7 @@ class World:
             await until(lambda: self.host.printers)
             await until(lambda: self.c.connected.is_set() and
                         self.comp._ready_once, 10)
-            await asyncio.sleep(.5)
+            await parts.pause(.5)
             return {}
         r = await self.http.post("/api/printers", json={
             "kind": "anycubic", "name": "Kobra", "address": self.address})
@@ -183,7 +187,7 @@ class World:
             j = await (await self.http.get("/api/jobs/" + d["job"])).json()
             if j.get("done"):
                 break
-            await asyncio.sleep(.1)
+            await parts.pause(.1)
         return j
 
     async def ask(self, method, url, body=None):
@@ -213,7 +217,7 @@ class World:
         """Exactly these arrived (by the start of their titles), and
         nothing after them. They are taken."""
         await until(lambda: len(self.got) >= len(want), wait if want else 0)
-        await asyncio.sleep(after)
+        await parts.pause(after)
         got, self.got = self.got, []
         ok = len(got) == len(want) and all(
             w.lower() in t.lower() for w, (t, _b) in zip(want, got))
@@ -223,9 +227,9 @@ class World:
     async def print_on(self, name="cube.gcode.3mf", **k):
         """A print, begun and well on its way."""
         self.k.step("preheating", filename=name, **k)
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         self.k.step("printing", progress=1, curr_layer=1)
-        await asyncio.sleep(.4)
+        await parts.pause(.4)
         self.k.step("printing", progress=20, curr_layer=20, print_time=1,
                     remain_time=48, supplies_usage=900)
 
@@ -341,7 +345,7 @@ async def test_prints(tmp):
                       ("ready", "PLA", "ff0000"),
                       ("ready", "PETG", "0000ff"), ("empty", "", "000000"),
                       ("empty", "", "000000")], u)
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         w.got.clear()
 
         k = w.k
@@ -446,21 +450,21 @@ async def test_missed(tmp):
     print("what happens while the connection, or Pushraker, is away")
     async with World(tmp) as w:
         await w.start()
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         k = w.k
 
         async def begin(name="cube.gcode.3mf", **more):
             await w.print_on(name, **more)
             await w.told("started", "first layer started", wait=6.)
-            await asyncio.sleep(.6)
+            await parts.pause(.6)
             w.got.clear()
 
         async def drop(what):
             """The network is gone; `what` happens; it's back."""
             await k.off()
-            await asyncio.sleep(.4)
+            await parts.pause(.4)
             what()
-            await asyncio.sleep(.2)
+            await parts.pause(.2)
             await k.on()
             await until(lambda: w.c.connected.is_set(), 15)
 
@@ -512,7 +516,7 @@ async def test_missed(tmp):
             # The power goes: how it ended nobody says
             await begin()
             await k.power_cut()
-            await asyncio.sleep(.5)
+            await parts.pause(.5)
             if away is restart:
                 await w.stop()
                 await k.on()
@@ -520,7 +524,7 @@ async def test_missed(tmp):
             else:
                 await k.on()
                 await until(lambda: w.c.connected.is_set(), 15)
-            await asyncio.sleep(2.)
+            await parts.pause(2.)
             check(f"{name}: a power cut: told once, as an end that isn't "
                   "known", await w.told("error", after=2.)
                   and "isn't known" in w.last[0][1], w.last)
@@ -541,7 +545,7 @@ async def test_old_last_print(tmp):
         k.last = {"filename": "cube.gcode.3mf", "state": "finished",
                   "print_time": 30, "progress": 100, "task_id": -1}
         await w.start()
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         check("an earlier print there when Pushraker starts: nothing",
               await w.told(), w.last)
         names = [u["name"] for u in w.comp.printer.mmu_units(w.comp._status)]
@@ -553,7 +557,7 @@ async def test_old_last_print(tmp):
         for how in ("network", "Pushraker"):
             await w.print_on()
             await w.told("started", "first layer started")
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             if how == "Pushraker":
                 await w.stop()
             else:
@@ -564,7 +568,7 @@ async def test_old_last_print(tmp):
             else:
                 await k.on()
                 await until(lambda: w.c.connected.is_set(), 15)
-            await asyncio.sleep(2.)
+            await parts.pause(2.)
             check(f"{how} away, the same file cancelled: the earlier "
                   "print's \"finished\" isn't taken for this one; how it "
                   "ended isn't known, and that is told, once",
@@ -601,9 +605,9 @@ async def test_unsaid_ends(tmp):
         await begin()
         k.send("print", {"filename": "cube.gcode.3mf"}, "start", "failed",
                10115, "a request")
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         k.step("printing", progress=40, curr_layer=40)
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         k.project = None
         check("a request that failed as it went on isn't why it ended",
               await w.told("error", after=2.5)
@@ -635,7 +639,7 @@ async def test_connection(tmp):
     print("the connection")
     async with World(tmp) as w:
         await w.start()
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         k, c = w.k, w.c
         check("one connection, never two", len(k.clients) == 1)
         # Another program has the only place
@@ -643,7 +647,7 @@ async def test_connection(tmp):
         k.drop()
         await until(lambda: "no more connections" in c.last_error)
         n = len(k.logins)
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         check("no place left: said, and left alone for a while",
               "no more connections" in c.last_error
               and len(k.logins) - n <= 2, (c.last_error, len(k.logins) - n))
@@ -654,7 +658,7 @@ async def test_connection(tmp):
         k.kick = True
         n = len(k.logins)
         k.drop()
-        await asyncio.sleep(3.)
+        await parts.pause(3.)
         check("ended again and again: fewer and fewer tries",
               len(k.logins) - n <= 6, len(k.logins) - n)
         k.kick = False
@@ -695,7 +699,7 @@ async def test_slicer_first(tmp):
     print("another program takes the printer's one place")
     async with World(tmp) as w:
         await w.start()
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         k, c = w.k, w.c
         await w.print_on()
         await w.told("started", "first layer started")
@@ -712,7 +716,7 @@ async def test_slicer_first(tmp):
                     if len(k.logins) > n + len(at):
                         at.append(time.monotonic() - began)
                     k.drop()
-                await asyncio.sleep(.1)
+                await parts.pause(.1)
         fight = asyncio.ensure_future(slicer())
         await until(lambda: "seems to have the printer" in c.last_error, 6)
         check("its page says that another program has the printer",
@@ -744,7 +748,7 @@ async def test_slicer_first(tmp):
         cm.LEAVE = 30.
         await until(c.connected.is_set, 5)
         await k.off()
-        await asyncio.sleep(1.5)
+        await parts.pause(1.5)
         await k.on()
         check("a network that was gone: connected again without a wait",
               await until(c.connected.is_set, 10), c.last_error)
@@ -771,7 +775,7 @@ async def test_certificate(tmp):
         check("said in plain words, only what is known", "only Anycubic's own programs" in
               c.last_error and "Slicer" not in c.last_error, c.last_error)
         n = len(k.logins)
-        await asyncio.sleep(4.)
+        await parts.pause(4.)
         check("tried less and less often", len(k.logins) - n <= 3,
               len(k.logins) - n)
         s = await tries(c)
@@ -850,7 +854,10 @@ async def test_left_alone(tmp):
         async def visit(r, w, port=port):
             came.append(port)
             w.close()
-        doors.append(await asyncio.start_server(visit, here, port))
+        try:
+            doors.append(await asyncio.start_server(visit, here, port))
+        except OSError:
+            print(f"  (something here has port {port}: not watched)")
     async with World(tmp, address=here, model_id="20028",
                      name="Anycubic Kobra 4") as w:
         await w.start()
@@ -858,7 +865,7 @@ async def test_left_alone(tmp):
         w.k.drop()              # (each connection looks again)
         await until(lambda: not w.c.connected.is_set(), 5)
         await until(w.c.connected.is_set, 15)
-        await asyncio.sleep(2.)
+        await parts.pause(2.)
         check("no search for camera servers and web pages",
               ok and not came, came)
         check("only the requests in NOTICE.md", set(w.k.asked) <= ALLOWED,
@@ -877,7 +884,7 @@ async def test_untrusted(tmp):
     print("nonsense from the printer")
     async with World(tmp) as w:
         await w.start()
-        await asyncio.sleep(.5)
+        await parts.pause(.5)
         k, c = w.k, w.c
         errors = []
 
@@ -907,12 +914,12 @@ async def test_untrusted(tmp):
                         {"index": v, "color": v}], "drying_status": v}]},
                         v, v, v, v)
         k.send("info", {"state": "free"})
-        await asyncio.sleep(1.5)
+        await parts.pause(1.5)
         logging.getLogger().removeHandler(seen)
         check("nothing breaks, and it goes on listening",
               not errors and c.connected.is_set(), errors[:3])
         await until(lambda: c.job is None, 8)
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         check("no print is told as complete for it", not any(
             "complete" in t.lower() for t, _ in w.got), w.got)
         w.got.clear()
@@ -930,7 +937,7 @@ async def test_humidity(tmp):
             b.update(model_id=40002, humidity=25)
         w.k.temp["curr_chamber_temp"] = 41
         await w.start()
-        await asyncio.sleep(1.2)
+        await parts.pause(1.2)
         p, st = w.comp.printer, w.comp._status
         h = p.mmu_humidity(st)
         check("each ACE's humidity, by name", [(x["name"], x["humidity"])
@@ -965,7 +972,7 @@ async def test_camera(tmp):
     was, video = ff.PROGRAM, flv(tmp)
     async with World(tmp, model_id="20028", name="Anycubic Kobra 4") as w:
         await w.start()
-        await asyncio.sleep(1.)
+        await parts.pause(1.)
         p, loop = w.comp.printer, asyncio.get_event_loop()
         try:
             def shot():
@@ -1129,13 +1136,15 @@ async def test_memory(tmp):
             "temp": {f"curr_a{i}x{j}_temp": 1 for j in range(200)}}}
         c._message(topic, d, len(json.dumps(d)))
     tracemalloc.start()
-    for i in range(60):
+    # (what would be held if each was: 50 MB of the long ones, 80 MB of
+    # the others)
+    for i in range(12):
         one(i, 130000)          # (0.9 MB each)
-    for i in range(600):
+    for i in range(320):
         one(i, 7000)            # (just short enough to be kept)
     held = tracemalloc.get_traced_memory()[0]
     tracemalloc.stop()
-    check("600 long messages: little of them is held", held < 30e6, held)
+    check("330 long messages: little of them is held", held < 30e6, held)
     check("...no more temperatures than a printer can have",
           len(c.temps) <= 40, len(c.temps))
     c._message(topic, {"type": "print", "state": "x", "data": {}}, 60)
@@ -1241,11 +1250,11 @@ async def test_light(tmp):
                   == f"anycubic_light {kind}"
                   and (await c._env()).picture_light, c.printer.light())
             await picture(False)
-            await asyncio.sleep(.3)
+            await parts.pause(.3)
             check("at No: nothing asked, nothing sent", not sent(), sent())
             await picture()
             await until(lambda: k.lights[kind] == 0, 4)
-            await asyncio.sleep(.5)
+            await parts.pause(.5)
             check("on, the picture, off; no other light", seen[-1] == 1
                   and k.lights == {1: 0, kind: 0} and [
                       a for a in sent() if a[1] == "control"]
@@ -1253,7 +1262,7 @@ async def test_light(tmp):
             k.lights[kind] = 1
             k.asked.clear()
             await picture()
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
             check("on already: left alone", k.lights[kind] == 1 and
                   ("light", "control") not in sent(), sent())
             k.lights[kind] = 0
@@ -1288,9 +1297,8 @@ TESTS = [v for k, v in list(globals().items()) if k.startswith("test_")]
 
 
 def main():
-    want = sys.argv[1:]
     for t in TESTS:
-        if want and t.__name__ not in want:
+        if not parts.wanted(t.__name__):
             continue
         with tempfile.TemporaryDirectory() as tmp:
             # (another program's files in /tmp aren't counted)

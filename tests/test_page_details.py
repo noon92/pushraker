@@ -21,6 +21,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
 import test_page_saves as V  # noqa: E402
 from test_quiet_page import add_dest, bulk  # noqa: E402
 from test_settings_page import check  # noqa: E402
@@ -40,27 +41,27 @@ def shot(pg, name, sel=""):
     was = pg.viewport_size
     for w, h in ((1280, 900), (360, 740)):
         pg.set_viewport_size({"width": w, "height": h})
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         if sel:
             pg.locator(sel).first.evaluate(
                 "e => e.scrollIntoView({block: 'center'})")
-            pg.wait_for_timeout(200)
+            settle(pg, 200)
         pg.screenshot(path=os.path.join(SHOTS, f"show-{name}-{w}.png"))
     pg.set_viewport_size(was)
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
 
 
 def new_custom(pg, name):
     V.tab(pg, "custom")
     pg.click("#nt-add-custom")
     pg.wait_for_selector("#pr-data.open:not(.pr-ed-loading)")
-    pg.wait_for_timeout(1200)
+    settle(pg, 1200)
     pg.fill("#pr-cname", name)
     pg.fill("#pr-when", "printer.heater_bed.temperature > 50")
-    pg.wait_for_timeout(1000)
+    settle(pg, 1000)
     pg.evaluate("document.getElementById('pr-data-ok').click()")
     pg.wait_for_selector("#pr-data:not(.open)", state="attached")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
 
 
 # ---- on a printer ------------------------------------------------------
@@ -167,7 +168,7 @@ def test_many_lines(b, url, errors):
         add_dest(pg, "ntfy", f"D{i}")
     V.save(pg)
     pg.set_viewport_size({"width": 360, "height": 740})
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     text = "document.getElementById('pr-dest-bad').innerText"
     got = pg.evaluate(text)
     check("three on a phone: a line for each",
@@ -180,14 +181,14 @@ def test_many_lines(b, url, errors):
     check("five on a computer: a line for each",
           got.count("check configuration") == 5, got)
     pg.set_viewport_size({"width": 360, "height": 740})
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     got = pg.evaluate(text)
     check("five on a phone: one line",
           got == "5 destinations disabled, check configuration", got)
     V.tab(pg, "general")
     shot(pg, "idea4-many-lines")
     pg.locator("#pr-dest-bad a:visible").click()
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     got = pg.input_value("#ds-name"), pg.locator(
         "#ds-form .nt-live-bad, #dp-table .nt-live-bad").count()
     check("...its link opens the first, what it needs outlined",
@@ -223,7 +224,7 @@ def test_guide_links(b, url, errors):
             pg.set_viewport_size({"width": w, "height": h})
             pg.evaluate("s => document.querySelector(s).click()", row)
             pg.wait_for_selector("#pr-data.open:not(.pr-ed-loading)")
-            pg.wait_for_timeout(500)
+            settle(pg, 500)
             got = pg.evaluate(look)
             check(f"{key}, {w} px: right of the name, in the window's "
                   "heading, as Plugins and harnesses has it",
@@ -256,49 +257,49 @@ def test_guide_links(b, url, errors):
 # ---- standalone, two printers --------------------------------------------
 def to(pg, pid):
     pg.click(f"[data-printer-dot='{pid}']")
-    pg.wait_for_timeout(1200)
+    settle(pg, 1200)
 
 
 def test_editor_first_press(pg, url):
     print("The editor: the first press on a button at its end")
     pg.goto(url + "p/beta/")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     pg.set_viewport_size({"width": 1366, "height": 768})
     V.tab(pg, "stock")
     for button in ("#pr-data-cancel", "#pr-data-ok"):
         pg.evaluate("document.querySelector(\"[data-tpl='complete']\")"
                     ".click()")
         pg.wait_for_selector("#pr-data.open:not(.pr-ed-loading)")
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         top = "document.querySelector('#pr-data .pr-modal-box').scrollTop"
         # (the pointer beside the boxes that scroll themselves)
         x = pg.locator("#pr-data .pr-modal-box").bounding_box()["x"] + 8
         pg.mouse.move(x, 400)
         pg.mouse.wheel(0, 3000)
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         was = pg.evaluate(top)
         at = pg.locator(button).bounding_box()
         pg.mouse.click(at["x"] + at["width"] / 2, at["y"] + at["height"] / 2)
-        pg.wait_for_timeout(700)
+        settle(pg, 700)
         check(f"scrolled to its end, {button} closes it at once", was > 20
               and not pg.locator("#pr-data.open").count(),
               (was, pg.evaluate(top)))
         if pg.locator("#pr-data.open").count():
             pg.evaluate("document.getElementById('pr-data-cancel').click()")
-            pg.wait_for_timeout(500)
+            settle(pg, 500)
     pg.set_viewport_size({"width": 1280, "height": 900})
 
 
 def test_add_title(pg, url):
     print("Standalone: + Add destination from a printer's tab")
     pg.goto(url + "p/beta/")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     V.tab(pg, "stock")
     look = """[document.querySelector('h1 > span').textContent,
         document.getElementById('pr-off-all').checkVisibility()]"""
     was = pg.evaluate(look)
     pg.evaluate("document.querySelector('#ds-body .ds-add').click()")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     got = pg.evaluate(look)
     check("no printer's name in the title, nor its red line",
           was == ["Pushraker - Beta", True] and got == ["Pushraker", False],
@@ -309,7 +310,7 @@ def test_add_title(pg, url):
 def test_enable_ask(pg, url):
     print("Standalone: Notifications disabled, and a console")
     pg.goto(url + "p/alpha/")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     add_dest(pg, "ntfy", "Phone")
     pg.fill("#nt-server", "http://127.0.0.1:9")
     for who in ("Alpha", "Beta"):
@@ -319,13 +320,13 @@ def test_enable_ask(pg, url):
     pg.wait_for_selector("#pr-run-close:enabled", timeout=30000)
     pg.route("**/api/printers", lambda r: held.append(r))
     pg.click("#pr-run-close")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     # (another console before the answer: here Send Test's)
     pg.evaluate("document.getElementById('ds-test').click()")
     pg.wait_for_selector("#pr-run.open")
     for r in held:
         r.continue_()
-    pg.wait_for_timeout(1000)
+    settle(pg, 1000)
     pg.unroute("**/api/printers")
     over = pg.locator("#en-modal.open").count()
     check("asked late, a console open: not over it", held and not over,
@@ -334,7 +335,7 @@ def test_enable_ask(pg, url):
         pg.click("#en-no")
     pg.wait_for_selector("#pr-run-close:enabled", timeout=60000)
     pg.click("#pr-run-close")
-    pg.wait_for_timeout(1000)
+    settle(pg, 1000)
     n = pg.locator("#en-modal.open").count()
     check("...but once that is closed", n == 1, n)
     if n:
@@ -372,15 +373,15 @@ def test_other_printer(pg, url):
     pg.route("**/p/*/server/pushraker/maintenance", lambda r: r.fulfill(
         json={"result": {"maintenance": zero}}))
     pg.goto(url + "p/alpha/")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     V.tab(pg, "general")
     here = pg.inner_text("#mp-row")
     pg.click("#mp-btn")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     to(pg, "beta")
     for r in held:
         r.fulfill(json={"result": dict(prints, muted=True)})
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     got = pg.is_visible("#mp-row"), pg.is_disabled("#mp-btn")
     check("Mute this print, answered once another printer is open: not "
           "shown there", "alpha.gcode" in here and held
@@ -390,12 +391,12 @@ def test_other_printer(pg, url):
     check("...but on its own page, come back to", got == "Unmute", got)
     # A reminder's Done, on a page just loaded
     pg.goto(url + "p/alpha/")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     V.tab(pg, "general")
     say = "document.querySelector('.mr-count').textContent"
     was = pg.evaluate(say)
     pg.click("[data-mr-done]")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     done = pg.evaluate(say)
     to(pg, "beta")
     to(pg, "alpha")
@@ -418,13 +419,13 @@ def test_other_printer(pg, url):
     # Done, then Discard changes
     pg.click("#pr-close")
     pg.click("#pr-discard-yes")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     pg.click("[data-mr-done]")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     pg.fill("#nt-name", "Beta 2")
     pg.click("#pr-close")
     pg.click("#pr-discard-yes")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     got = pg.evaluate(say)
     check("...and after Discard changes", got.startswith("0 of"), got)
     pg.unroute_all()

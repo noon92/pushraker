@@ -18,6 +18,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 sys.path.insert(0, os.path.dirname(HERE))
 import test_gaps_standalone as gs  # noqa: E402
 
@@ -377,9 +378,8 @@ async def test_removal_stopped_halfway():
 
 
 async def main():
-    only = sys.argv[1:]
     for name, t in list(globals().items()):
-        if name.startswith("test_") and (not only or name in only):
+        if name.startswith("test_") and parts.wanted(name):
             try:
                 await asyncio.wait_for(t(), 90)
             except BaseException as e:

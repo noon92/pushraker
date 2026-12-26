@@ -55,5 +55,17 @@ package, publishes it to PyPI and fills in the release notes.
 
 ## Tests
 
-`python tests/test_pushraker.py` (about a minute; needs apprise and
-Pillow). New behaviour comes with a test.
+`python3 tests/run.py` runs every test file side by side and prints only
+what failed. While working:
+
+- `python3 tests/run.py --changed main`: only the files that matter for
+  what changed since `main` (without a name: since the last commit).
+- `python3 tests/run.py --quick`: a selection of the cheap ones.
+- `python3 tests/run.py restarts bambu`: these files. Each is still a
+  script of its own too (`python3 tests/test_restarts.py`).
+
+They need apprise and Pillow; those of the settings page also need
+Playwright, and say so when it isn't there. New behaviour comes with a test.
+Wait for what is to happen, not for a fixed time (`tests/pages.py` for a
+page, `tests/parts.py` for the rest), and use no fixed port: other tests run
+beside yours.

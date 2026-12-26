@@ -15,10 +15,12 @@ import datetime
 import os
 import sys
 import textwrap
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "harnesses"))
+import parts  # noqa: E402
 import test_hold as H  # noqa: E402
 
 T, pn, cfg, CLOCK, check = H.T, H.pn, H.cfg, H.CLOCK, H.check
@@ -73,6 +75,7 @@ class Print:
         self.c.tz = datetime.timezone.utc
         await self.server.handlers["server:klippy_ready"]()
         self.of, self.gone = minutes * 60., 0.
+        self.lasting = set()
         await self.go(20)
         return self
 
@@ -105,12 +108,19 @@ class Print:
                                           "total_layer": 400}
         await self.go(15)
 
-    async def go(self, seconds, step=5.):
-        """Time passes; a print that runs gets on."""
+    async def go(self, seconds, step=None):
+        """Time passes; a print that runs gets on. Looked at as often as
+        Pushraker looks (CUSTOM_INTERVAL, sooner when a "for 3 minutes" is
+        up before then), and in a long wait less often while nothing is
+        about to be up: three times less by itself, or every `step`."""
         end = CLOCK.at + seconds
+        often = pn.CUSTOM_INTERVAL
+        if step is None:
+            step = often * 3 if seconds >= 10 * MINUTE else often
         while CLOCK.at < end:
             was = CLOCK.at
-            CLOCK.at = min(end, was + min(step, self.c._custom_sleep()))
+            nap = self.c._custom_sleep()
+            CLOCK.at = min(end, was + (step if nap >= often else nap))
             self.at += CLOCK.at - was
             ps = T.STATE["print_stats"]
             if ps.get("state") == "printing":
@@ -128,7 +138,13 @@ class Print:
                 None)
             await self.c._custom_check()
             await asyncio.sleep(0)
-        await asyncio.sleep(.15)
+        # What it began by itself (a send) is over; what goes on for good
+        # is waited for only once
+        since = time.monotonic()
+        while time.monotonic() < since + 2. and any(
+                not t.done() for t in self.c._tasks - self.lasting):
+            await asyncio.sleep(.005)
+        self.lasting = set(self.c._tasks)
 
     def sent(self):
         return [e["title"] for e in self.log]
@@ -193,7 +209,7 @@ async def test_times():
     await p.start()
     await p.go(80 * MINUTE)
     check("40 minutes left: nothing yet", not p.log, p.log)
-    await p.go(20 * MINUTE)
+    await p.go(20 * MINUTE, 5.)
     await once("30 minutes left", p, "U1 30m left", ("ETA",))
     await p.go(19 * MINUTE)
     await p.end()
@@ -601,16 +617,15 @@ def test_list():
 
 
 async def run():
-    await test_layers()
-    await test_times()
-    await test_petg_example()
-    await test_week_cost()
-    await test_lasting()
-    await test_asa()
+    for t in (test_layers, test_times, test_petg_example, test_week_cost,
+              test_lasting, test_asa):
+        if parts.wanted(t.__name__):
+            await t()
 
 
 def main():
-    test_list()
+    if parts.wanted("test_list"):
+        test_list()
     pn.time = CLOCK
     asyncio.run(run())
     print(f"{T._passes} passed, {T._failures} failed")

@@ -23,6 +23,7 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 os.environ.pop("PUSHRAKER_PARITY", None)
 import test_pushraker as tp  # noqa: E402
 os.environ.pop("PUSHRAKER_PARITY", None)
@@ -100,28 +101,28 @@ async def test_afc():
     await afc.show()
     await afc.warn("Something to look at")
     await afc.fail(HUB)
-    await asyncio.sleep(2.4)
+    await parts.pause(2.4)
     check("an error behind a warning: sent, in plain words",
           len(log) == 1 and "The hub isn't clearing" in log[0]["body"], log)
     await afc.fail(LOAD)
-    await asyncio.sleep(2.4)
+    await parts.pause(2.4)
     check("...and one behind that error",
           len(log) == 2 and "lane3: the filament didn't load"
           in log[-1]["body"], log)
     c.repeat_interval = 0.      # (however much later they're cleared)
     await afc.clear()
     await afc.clear()
-    await asyncio.sleep(2.4)
+    await parts.pause(2.4)
     check("...neither again when the messages before it are cleared",
           len(log) == 2, [e["body"] for e in log])
     await afc.clear()
     await afc.fail(HUB)
-    await asyncio.sleep(2.4)
+    await parts.pause(2.4)
     check("...the same error later: its own notification, once",
           len(log) == 3, [e["body"] for e in log])
     server.handlers["server:gcode_response"](
         "!! Cannot eject lane while printer is printing")
-    await asyncio.sleep(2.4)
+    await parts.pause(2.4)
     check("...an answer to a command typed wrong: not sent", len(log) == 3)
 
     # What the pause says, and that the error isn't sent beside it
@@ -138,7 +139,7 @@ async def test_afc():
     check("a pause gives the error as its reason, not the old warning",
           why["reason"].startswith("lane3: the filament didn't load")
           and why["reason_source"] == "afc", why)
-    await asyncio.sleep(2.4)
+    await parts.pause(2.4)
     check("...and the error isn't sent a second time", not log, log)
     c._console_errors.clear()
     getattr(c, "_mmu_console", []).clear()
@@ -177,14 +178,14 @@ async def test_ace_labels():
         STATE["print_task_config"] = dict(tp.ACE_PTC)
         STATE["ace"] = tp.ace_state(slots)
         await tp.start_job(server)
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         if row == "slot_empty":
             STATE["ace"]["aces"][0]["slots"][3]["status"] = "empty"
             await c._on_status_update(
                 {"ace": {"aces": STATE["ace"]["aces"]}}, 0)
         else:
             await c._ace_switch_alert(3, (0, 2), (0, 3))
-        await asyncio.sleep(0.4)
+        await parts.pause(0.4)
         body = log[0]["body"] if log else ""
         check(f"{row}: Quad Replenish is on, no word of no match or of a "
               "pause", bodies[0] in body and body.endswith(
@@ -242,7 +243,7 @@ async def test_dryer_names():
                 "drying": [None], "drying_state": ["complete"] * 2}}, 0.)
             await c._on_status_update({chip: {"humidity": 70.}}, 0.)
             for _ in range(50):
-                await asyncio.sleep(0.1)
+                await parts.pause(0.1)
                 if len(log) == 2:
                     break
             check("...drying done and humidity high are sent", sorted(
@@ -305,7 +306,7 @@ async def test_broken_plugin():
                 await server.handlers["job_state:state_changed"](
                     tp.JobEvent.COMPLETE, {}, STATE["print_stats"])
                 for _ in range(50):
-                    await asyncio.sleep(0.1)
+                    await parts.pause(0.1)
                     if log:
                         break
             except Exception as e:
@@ -335,13 +336,13 @@ async def test_loose_cable():
     for _ in range(5):
         await link(lost)
         await link(None)
-    await asyncio.sleep(2.4)
+    await parts.pause(2.4)
     check("lost five times within a second: one Error", len(log) == 1, log)
     log.clear()
     for key in list(c._faults_sent):
         c._faults_sent[key] -= c.repeat_interval + 1
     await link(lost)
-    await asyncio.sleep(2.4)
+    await parts.pause(2.4)
     check("...again once the repeat interval is over", len(log) == 1, log)
     done(c)
 
@@ -401,7 +402,7 @@ async def test_no_answer():
             await c._custom_check()
         finally:
             tp.Klippy.query_objects = real
-        await asyncio.sleep(0.1)
+        await parts.pause(0.1)
     custom(c, "printer.heater_bed.temperature < 40 and "
               "not printer.heater_bed.target")
     await look()
@@ -415,7 +416,7 @@ async def test_no_answer():
     async def late_once(self, *a, **k):
         if left:
             left.pop()
-            await asyncio.sleep(1.)
+            await parts.pause(1.)
         return await real(self, *a, **k)
     tp.Klippy.query_objects = late_once
     try:
@@ -510,7 +511,7 @@ async def test_preview_zone():
         got = await c._ep_preview(tp.WebRequest("POST", {
             "key": "custom_x", "title": title, "contents": contents}))
         await c._send_custom(x, "gcode")
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         check(f"set in the {what}: both as they're sent",
               log and (got["title"], got["text"], got["error"])
               == (log[0]["title"], log[0]["body"], None)
@@ -670,7 +671,7 @@ async def test_huge_answers():
         for name, dest in zip(urls, dests):
             kept.clear()
             await dest.ap.async_notify(title="t", body="b")
-            await asyncio.sleep(0.2)
+            await parts.pause(0.2)
             check(f"{name}: 64 kB kept, the rest never fetched",
                   kept == [65536] and big.sent < 20 << 20,
                   (kept, big.sent))
@@ -717,7 +718,14 @@ def test_windows():
     # (not os.name itself: tempfile and pathlib read it too)
     windows = mock.Mock(wraps=os)
     windows.name = "nt"
+    # (a Pushraker of its own to update: the version before is kept beside
+    # it, and this one's folder is the other tests' too)
+    here = os.path.join(tmp, "site", "pushraker")
+    os.makedirs(here)
+    with open(os.path.join(here, "__init__.py"), "w") as f:
+        f.write('__version__ = "0.0.1"\n')
     with mock.patch.object(lowprio, "os", windows), \
+            mock.patch.object(selfupdate, "package_dir", lambda: here), \
             mock.patch.object(subprocess, "run", run):
         got = reg.requirements_for("creality", [], force=True)
         check("a harness's Python package is installed",

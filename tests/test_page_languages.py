@@ -29,6 +29,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
 import test_settings_page as P  # noqa: E402
 from pushraker import email_html, i18n  # noqa: E402
 
@@ -171,17 +172,17 @@ def open_page(b, url, code, width, errors):
              lambda r: r.fulfill(status=200, content_type="text/html",
                                  body=body))
     pg.goto(url)
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     if pg.locator("[data-a=agree]").count():
         pg.click("[data-a=agree]")
-        pg.wait_for_timeout(1200)
+        settle(pg, 1200)
     return pg
 
 
 def go(pg, tab):
     pg.evaluate("t => document.querySelector(`button[data-tab='${t}']`)"
                 ".click()", tab)
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
 
 
 def tabs_of(pg):
@@ -201,7 +202,7 @@ def test_narrow(b, url, errors):
                   got[0] <= 0, got)
         go(pg, "custom")
         pg.evaluate("document.getElementById('nt-add-custom').click()")
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         got = pg.evaluate("""() => { const m = document.querySelector('#pr-data .pr-modal-box');
             return m.scrollWidth - m.clientWidth; }""")
         check(f"{way}: the notification editor neither", got <= 0, got)
@@ -255,7 +256,7 @@ def test_right_to_left(b, url, errors):
           said)
     go(pg, "stock")
     pg.evaluate("document.querySelector(\"[data-tpl='complete']\").click()")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     got = pg.evaluate("""() => { const e = document.getElementById('pr-prev-in');
         return [getComputedStyle(e).direction, getComputedStyle(document.querySelector('#pr-pick .pr-ar')).transform,
                 getComputedStyle(document.querySelector('.pr-j')).direction]; }""")

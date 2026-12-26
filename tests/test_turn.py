@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 from PIL import Image, ImageChops, ImageOps, ImageStat  # noqa: E402
 
@@ -200,7 +201,7 @@ async def test_changed():
     tp.STATE["print_stats"] = tp.ps("standby")
     try:
         await server.handlers["server:klippy_ready"]()
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         used = []
         for name in ("plain", "turned"):
             c.settings["camera"] = name
@@ -238,7 +239,7 @@ async def test_printer():
         os.remove(c._cam_sizes_path)
     tp.STATE["print_stats"] = tp.ps("standby")
     await server.handlers["server:klippy_ready"]()
-    await asyncio.sleep(.3)
+    await parts.pause(.3)
     plain_lookup = server.lookup_component
     img = scene()
     try:

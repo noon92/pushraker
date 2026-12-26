@@ -7,7 +7,7 @@
 Maintenance due on Stock notifications. When it is sent again:
 tests/test_maintenance.py.
 
-  python3 tests/test_maintenance_page.py [folder for pictures]
+  python3 tests/test_maintenance_page.py [--shots=folder]
 
 Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""
@@ -18,6 +18,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
 import test_import_page as I  # noqa: E402
 
 P, Q, check, browser = I.P, I.Q, I.check, I.browser
@@ -28,7 +29,7 @@ ROW = "#nt-rows tr[data-row=maintenance]"
 def shot(pg, name):
     if Q.SHOTS:
         pg.locator(ROW).evaluate("n => n.scrollIntoView({block: 'center'})")
-        pg.wait_for_timeout(200)
+        settle(pg, 200)
         I.shot(pg, name)
 
 
@@ -60,7 +61,7 @@ def test_repeat(url, p):
                   chosen(pg) == ["never"], chosen(pg))
             shot(pg, f"maintenance-repeat-never-{width}")
             pg.select_option(DAYS, "2")
-            pg.wait_for_timeout(200)
+            settle(pg, 200)
             check("...every 2 days: until done, unless changed",
                   chosen(pg) == ["every 2 days", "until done"]
                   and unsaved(pg), chosen(pg))
@@ -77,7 +78,7 @@ def test_repeat(url, p):
             check("...on one line, within the page", apart < 2
                   and over <= 0, (apart, over))
             pg.locator(f"{ROW} .nt-sub .nt-i").last.click()
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
             shot(pg, f"maintenance-repeat-tooltip-{width}")
             check("no errors on the page", not pg.errors, pg.errors)
             pg.close()
@@ -89,7 +90,7 @@ def test_repeat(url, p):
         Q.save(pg)
         check("saved", stored(pg) == (1, 1) and not unsaved(pg), stored(pg))
         pg.reload()
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         I.tab(pg, "stock")
         check("...and there when the page is opened again",
               chosen(pg) == ["every day", "once"], chosen(pg))

@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 sys.path.insert(0, os.path.dirname(HERE))
 import test_pushraker as tp  # noqa: E402
 import test_core_fixes as cf  # noqa: E402
@@ -45,25 +46,25 @@ async def test_lost_for_good():
     c._send = send
     with patched(pn, LOST_EVERY_MINUTES=1.5 / 60):
         await c._on_connection_lost()
-        await asyncio.sleep(.4)
+        await parts.pause(.4)
         await c._on_reconnected(.4)
         await c._on_connection_lost()
-        await asyncio.sleep(.4)
+        await parts.pause(.4)
         check("the second time: not sent while the limit lasts",
               [k for k, _ in texts] == ["lost", "restored"], texts)
-        await asyncio.sleep(1.4)
+        await parts.pause(1.4)
         check("...sent once it is over, with the whole time without an "
               "answer", [k for k, _ in texts] == [
                   "lost", "restored", "lost"] and texts[-1][1] > .9, texts)
         await c._on_reconnected(2.)
-        await asyncio.sleep(.2)
+        await parts.pause(.2)
         check("...and then its Connection restored",
               [k for k, _ in texts][3:] == ["restored"], texts)
         del texts[:]
         await c._on_connection_lost()
-        await asyncio.sleep(.4)
+        await parts.pause(.4)
         await c._on_reconnected(.4)
-        await asyncio.sleep(1.5)
+        await parts.pause(1.5)
         check("back before the limit is over: nothing", not texts, texts)
 
 
@@ -214,7 +215,7 @@ async def test_stop_with_camera():
             try:
                 while True:
                     yield b"\xff\xd8\xff" + b"x" * 2000
-                    await asyncio.sleep(.1)
+                    await parts.pause(.1)
             finally:
                 ended.append("pictures")
 
@@ -223,7 +224,7 @@ async def test_stop_with_camera():
                 yield "video/mp4", b"head"
                 while True:
                     yield b"part"
-                    await asyncio.sleep(.1)
+                    await parts.pause(.1)
             finally:
                 ended.append("video")
     with tempfile.TemporaryDirectory() as d:
@@ -283,7 +284,7 @@ async def test_update_behind_answer():
                 return {"status": {"print_stats": {
                     "state": "printing", "filename": "a.gcode"}}}
             if method == "server.files.metadata":
-                await asyncio.sleep(.2)
+                await parts.pause(.2)
                 return {"size": 1, "modified": 1}
             return {}
 

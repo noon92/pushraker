@@ -22,13 +22,16 @@ with names, only those parts."""
 import json
 import os
 import shutil
-import socket
 import subprocess
 import sys
 import time
 import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from pages import settle, watched  # noqa: E402
+import parts  # noqa: E402
+
 _passes = _failures = 0
 
 
@@ -42,24 +45,19 @@ def check(name, ok, detail=""):
         print(f"  FAIL  {name}  {detail}")
 
 
-def free_port():
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+free_port = parts.free_port
 
 
 def browser(p, *more, **kw):
     """Chrome or Chromium: Playwright's own, else one installed here."""
     try:
-        return p.chromium.launch(args=["--no-sandbox", *more], **kw)
+        return watched(p.chromium.launch(args=["--no-sandbox", *more], **kw))
     except Exception:
         for name in ("google-chrome", "chromium", "chromium-browser"):
             path = shutil.which(name)
             if path:
-                return p.chromium.launch(executable_path=path,
-                                         args=["--no-sandbox", *more], **kw)
+                return watched(p.chromium.launch(
+                    executable_path=path, args=["--no-sandbox", *more], **kw))
         raise
 
 
@@ -73,12 +71,12 @@ def test_page(url, p):
         # stand-in printer refuses)
         pg.on("pageerror", lambda e: errors.append(str(e)))
         pg.goto(url)
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         check("the page opens with no script error", not errors, errors)
         # (the notice open: a wheel over it leaves the page where it is)
         pg.mouse.move(640, 860)
         pg.mouse.wheel(0, 600)
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         locked = pg.evaluate("[getComputedStyle(document.body).overflowY,"
                              " scrollY, !!document.querySelector("
                              "'div[role=dialog] [data-a=agree]')]")
@@ -88,7 +86,7 @@ def test_page(url, p):
         agree = pg.locator("div[role=dialog] button", has_text="Agree")
         if agree.count() and agree.first.is_visible():
             agree.first.click()
-            pg.wait_for_timeout(1500)
+            settle(pg, 1500)
         check("...past the first visit's notice, no script error",
               not errors, errors)
         check("...and the page scrolls again", pg.evaluate(
@@ -101,17 +99,17 @@ def test_page(url, p):
         for tab in tabs:
             before = len(errors)
             pg.click(f"button[data-tab='{tab}']")
-            pg.wait_for_timeout(700)
+            settle(pg, 700)
             check(f"tab {tab}: opens with no script error",
                   len(errors) == before, errors[before:])
         pg.click("button[data-tab='history']")
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         text = pg.inner_text("body")
         check("History on a printer: its own history loads (not "
               "standalone's address)", "Couldn't load the history" not in
               text, text[:300])
         pg.click("button[data-tab='plugins']")
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         check("Plugins and harnesses: the other harnesses listed",
               pg.locator("#hx-more summary").inner_text()
               .startswith("Other harnesses ("))
@@ -129,14 +127,14 @@ def test_page(url, p):
                     # (a notification's editor, with its own buttons)
                     pg.evaluate("document.querySelector(\"button[data-tab="
                                 "'custom']\").click()")
-                    pg.wait_for_timeout(500)
+                    settle(pg, 500)
                     pg.evaluate("document.getElementById('nt-add-custom')"
                                 ".click()")
-                    pg.wait_for_timeout(1500)
+                    settle(pg, 1500)
                 else:
                     pg.evaluate("document.querySelector(\"button[data-tab="
                                 f"'{tab}']\").click()")
-                    pg.wait_for_timeout(700)
+                    settle(pg, 700)
                 odd += pg.evaluate("""tab => [...document.querySelectorAll(
                     '.btn:not(.nt-mini), .st-btn, input.nt-input, select.nt-input')]
                     .filter(e => e.offsetParent !== null && !['checkbox',
@@ -189,11 +187,11 @@ def test_buttons_tab(pg, errors, url):
     buttons added, chosen and deleted, and what Save & Apply sends."""
     # (a fresh page: the editor from the checks before is still open)
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     before = len(errors)
     pg.evaluate("document.querySelector(\"button[data-tab='buttons']\")"
                 ".click()")
-    pg.wait_for_timeout(700)
+    settle(pg, 700)
     edges = pg.evaluate("""() => {
         const x = q => [...document.querySelectorAll(q)].map(e => {
             const r = e.getBoundingClientRect();
@@ -310,7 +308,7 @@ def test_buttons_tab(pg, errors, url):
     pg.click("#bu-row-c4 .bu-x")
     for width in (1280, 390):
         pg.set_viewport_size({"width": width, "height": 900})
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         rows = pg.evaluate("""() => [...document.querySelectorAll('.bu-row')]
             .map(r => [...r.children].filter(c => !c.matches(
                 '.bu-note, .nt-live-msg')).map(c => {
@@ -346,7 +344,7 @@ def test_buttons_tab(pg, errors, url):
           and over[3] == ["dashed"], over)
     for width in (390, 1280):
         pg.set_viewport_size({"width": width, "height": 900})
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         f = pg.evaluate("""() => ['#bt-fchip', '#bt-f-kind'].map(q => {
             const r = document.querySelector(q).getBoundingClientRect();
             return [Math.round(r.top + r.height / 2), Math.round(r.height),
@@ -365,7 +363,7 @@ def test_buttons_tab(pg, errors, url):
     pg.on("request", lambda r: sent.append(r.post_data) if r.method == "POST"
           and r.url.split("?")[0].endswith("/server/pushraker/config") else None)
     pg.evaluate("document.getElementById('pr-save').click()")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     bt = (json.loads(sent[0]) if sent else {}).get("buttons") or {}
     check("Save & Apply sends them: the places, each kind's address, the "
           "user's own buttons",
@@ -432,7 +430,7 @@ def test_script_texts(pg, errors):
     pg.on("request", note)
     try:
         pg.goto(here + "?words#general")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         pg.click("button[data-tab='general']")
         was = pg.input_value("#nt-name")
         pg.fill("#nt-name", "Words")
@@ -464,7 +462,7 @@ def test_script_texts(pg, errors):
         pg.set_input_files("#bk-file", {
             "name": "b.json", "mimeType": "application/json",
             "buffer": b'{"pushraker_backup": 2, "printers": []}'})
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         # (on General it would be beside its button)
         said_there = "document.querySelector('#pr-status').textContent"
         a = pg.evaluate(said_there)
@@ -500,7 +498,7 @@ def test_script_texts(pg, errors):
             language did: the console, what was sent to /language."""
             del posts[:]
             pg.goto(here + "?words=" + code + "#backup")
-            pg.wait_for_timeout(2000)
+            settle(pg, 2000)
             mine = {"language": code, "updates":
                     data["pushraker"].get("updates") or {"auto": True}}
             pg.set_input_files("#bk-file", {
@@ -545,7 +543,7 @@ def test_language(pg, errors, url):
     pg.route(lambda u: u.split("?")[0].endswith("/server/pushraker/language"), lang)
     pg.evaluate("document.querySelector(\"button[data-tab='backup']\")"
                 ".click()")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     got = pg.evaluate("""() => { const p = document.querySelector('.tb-panel[data-panel="backup"]'), s = document.querySelector('#lang-pick');
         return {first: p.firstElementChild.contains(s), label: document.querySelector('label[for="lang-pick"]').textContent,
                 names: [...s.options].map(o => o.textContent), codes: [...s.options].map(o => o.value), now: s.value,
@@ -568,7 +566,7 @@ def test_language(pg, errors, url):
         document.querySelector('#lang-pick').appendChild(o); }""")
     with pg.expect_navigation():
         pg.select_option("#lang-pick", "zz")
-    pg.wait_for_timeout(800)
+    settle(pg, 800)
     check("...choosing a language saves it at once and opens the page "
           "again (no Save & Apply)", posts == [{"language": "zz"}], posts)
     pg.unroute(lambda u: u.split("?")[0].endswith("/server/pushraker/language"))
@@ -578,7 +576,7 @@ def test_language(pg, errors, url):
                 "about", "plugins"):
         n = len(errors)
         pg.goto(here + "?again#" + tab)
-        pg.wait_for_timeout(1200)
+        settle(pg, 1200)
         check(f"the page opened at the tab {tab}: no script error",
               len(errors) == n, errors[n:])
     # Klingon isn't in the list: a page opened with ?klingon is in it,
@@ -586,7 +584,7 @@ def test_language(pg, errors, url):
     # tests/test_i18n.py)
     here = pg.url.split("#")[0].split("?")[0]
     pg.goto(here + "?klingon")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     agree = pg.locator("div[role=dialog] button", has_text="Agree")
     if agree.count() and agree.first.is_visible():
         agree.first.click()
@@ -636,10 +634,10 @@ def test_buttons_hardware(pg, errors):
     pg.route(config, lambda route: with_hardware(route)
              if route.request.method == "GET" else route.continue_())
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     pg.evaluate("document.querySelector(\"button[data-tab='buttons']\")"
                 ".click()")
-    pg.wait_for_timeout(700)
+    settle(pg, 700)
     names = pg.eval_on_selector_all(".bu-row .bu-name",
                                     "els => els.map(e => e.textContent)")
     chips = lambda: pg.eval_on_selector_all(  # noqa: E731
@@ -670,7 +668,7 @@ def test_buttons_hardware(pg, errors):
               "#bt-s0-kind option", "els => els.map(e => e.textContent)"),
           chips())
     pg.select_option("#bu-cam-mode", "custom")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     check("...Custom URL: the drop-down becomes a box for the address, an "
           "arrow at its right to go back",
           pg.locator("#bu-cam-url").count() == 1
@@ -689,7 +687,7 @@ def test_buttons_hardware(pg, errors):
           in pg.inner_text("#bu-row-camera")
           and pg.locator("#bu-row-camera .bu-reset").is_enabled())
     pg.select_option("#bu-row-camera .bu-chev select", "bridge")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     check("...the arrow: back to the bridge",
           pg.locator("#bu-cam-mode").count() == 1
           and cam_choice() == "Live Camera (bridge)")
@@ -712,7 +710,7 @@ def test_buttons_hardware(pg, errors):
     pg.on("request", lambda r: sent.append(r.post_data) if r.method == "POST"
           and r.url.split("?")[0].endswith("/server/pushraker/config") else None)
     pg.evaluate("document.getElementById('pr-save').click()")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     d = json.loads(sent[0]) if sent else {}
     host = pg.evaluate("document.getElementById('nt-remote-host').value")
     check("Save & Apply sends them: the Live Camera's address, Spoolman's, "
@@ -767,14 +765,14 @@ def test_buttons_review(pg, errors):
                      live_camera=live_camera)
         del sent[:]
         pg.reload()
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         pg.evaluate("document.querySelector(\"button[data-tab='buttons']\")"
                     ".click()")
-        pg.wait_for_timeout(600)
+        settle(pg, 600)
 
     def save():
         pg.evaluate("document.getElementById('pr-save').click()")
-        pg.wait_for_timeout(1200)
+        settle(pg, 1200)
         return sent[-1] if sent else {}
     host = lambda: pg.evaluate(  # noqa: E731
         "document.getElementById('nt-remote-host').value")
@@ -796,7 +794,7 @@ def test_buttons_review(pg, errors):
           and "urls" in d.get("buttons", {}), d.get("buttons"))
     load(off, dict(plain, urls={"camera": "http://10.0.0.60:8080/stream"}))
     pg.click("#bu-row-camera .bu-reset")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     row = pg.locator("#bu-cam").count()
     d = save()
     check("...Reset: the camera's own port and path again, nothing saved "
@@ -823,7 +821,7 @@ def test_buttons_review(pg, errors):
                 "'nt-remote-host'); i.value = 'u1.tail.ts.net';"
                 " i.dispatchEvent(new Event('input', {bubbles: true}));"
                 " i.dispatchEvent(new Event('change', {bubbles: true})); })()")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     box = pg.input_value("#bu-cam-url")
     d = save()
     check("...and the remote access name changed before saving: the "
@@ -857,7 +855,7 @@ def test_buttons_review(pg, errors):
                 "'nt-remote-host'); while (i.value) { i.value = "
                 "i.value.slice(0, -1); i.dispatchEvent(new Event('input',"
                 " {bubbles: true})); } })()")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     check("...the name deleted letter by letter: the address as it was "
           "when the page opened, not at what was left of the name",
           pg.input_value("#bu-cam-url") == at_load
@@ -911,7 +909,7 @@ def test_buttons_review(pg, errors):
     pg.fill("#bu-ui", "")
     pg.fill("#bu-mmu", "")
     pg.fill("#bu-spoolman", "javascript:alert(1)")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     href = pg.get_attribute("#bu-row-spoolman .bu-name", "href")
     chip = pg.eval_on_selector("#bt-chips .bt-chip:nth-child(3)",
                                "e => e.tagName")
@@ -927,7 +925,7 @@ def test_buttons_review(pg, errors):
           [d.get("buttons"), d.get("plugin_links")])
     pg.unroute(config)
     pg.reload()
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     check("...with no script error", len(errors) == before, errors[before:])
 
 
@@ -939,10 +937,10 @@ def test_editor_and_save_checks(pg, errors):
     before = len(errors)
     pg.set_viewport_size({"width": 1280, "height": 900})
     pg.click("button[data-tab='stock']")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     pg.locator("[data-tpl='complete']").first.click()
     pg.wait_for_selector("#pr-data.open")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     check("the editor: Close (not Cancel), a plain Export with no menu",
           pg.inner_text("#pr-data-cancel") == "Close"
           and pg.inner_text("#nx-send") == "Export"
@@ -958,19 +956,19 @@ def test_editor_and_save_checks(pg, errors):
           and order[2][1] > order[0][1], order)
     # Close with nothing changed: at once
     pg.click("#pr-data-cancel")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     check("Close with nothing changed: closed at once, nothing asked",
           not pg.is_visible("#pr-data") and not pg.is_visible("#pr-reset"))
     # Close with a change: asked first; Keep editing keeps it
     pg.locator("[data-tpl='complete']").first.click()
     pg.wait_for_selector("#pr-data.open")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     pg.click("#pr-t-title")
     pg.keyboard.press("End")
     pg.keyboard.type(" changed")
     typed = pg.input_value("#pr-t-title")
     pg.click("#pr-data-cancel")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     check("Close with a change: Discard all changes to this notification? "
           "A red Discard on the countdown, a green Keep editing",
           pg.is_visible("#pr-reset")
@@ -981,7 +979,7 @@ def test_editor_and_save_checks(pg, errors):
           and pg.inner_text("#pr-reset-no") == "Keep editing",
           pg.inner_text("#pr-reset"))
     pg.click("#pr-reset-no")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     check("...Keep editing: the editor still open, the change still there",
           pg.is_visible("#pr-data")
           and pg.input_value("#pr-t-title") == typed)
@@ -997,22 +995,22 @@ def test_editor_and_save_checks(pg, errors):
         "() => !document.getElementById('pr-reset-yes').disabled",
         timeout=9000)
     pg.click("#pr-reset-yes")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     check("...Discard: closed, the change gone",
           not pg.is_visible("#pr-data"))
     pg.locator("[data-tpl='complete']").first.click()
     pg.wait_for_selector("#pr-data.open")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     check("...opened again: the title as it was",
           pg.input_value("#pr-t-title") != typed)
     pg.click("#pr-data-cancel")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     # A phone (iPhone SE, and 360 wide)
     for width in (375, 360):
         pg.set_viewport_size({"width": width, "height": 800})
         pg.locator("[data-tpl='complete']").first.click()
         pg.wait_for_selector("#pr-data.open")
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         got = pg.evaluate("""() => { const top = q => Math.round(
             document.querySelector(q).getBoundingClientRect().top);
             const bs = [...document.querySelectorAll('#pr-data .pr-buttons '
@@ -1039,39 +1037,39 @@ def test_editor_and_save_checks(pg, errors):
         check("...the objects not on the page: a Objects button on "
               "the Contents line", not got["side"] and got["obj"], got)
         pg.click("#pr-obj-open")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         check("...Objects: a pop-up with if / for each and the objects",
               pg.is_visible("#pr-obj") and pg.is_visible("#pr-obj #pr-jj")
               and pg.is_visible("#pr-obj #pr-pick"))
         was = pg.evaluate("() => document.querySelector("
                           "'#pr-data-text').value")
         pg.locator("#pr-obj [data-j='if']").click()
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         check("...if: put in the contents, the pop-up closed",
               not pg.is_visible("#pr-obj"))
         pg.click("#pr-data-cancel")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         if pg.is_visible("#pr-reset"):
             pg.wait_for_function(
                 "() => !document.getElementById('pr-reset-yes').disabled",
                 timeout=9000)
             pg.click("#pr-reset-yes")
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
     pg.set_viewport_size({"width": 1280, "height": 900})
     # A number emptied on one tab, Save & Apply pressed on another
     pg.click("button[data-tab='stock']")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     box = pg.locator("#nt-driver-hot")
     if box.count() and box.is_visible():
         kept = box.input_value()
         box.fill("")
         pg.click("button[data-tab='general']")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         posts = []
         pg.on("request", lambda r: posts.append(r.url)
               if r.method == "POST" and "/settings" in r.url else None)
         pg.click("#pr-save")
-        pg.wait_for_timeout(900)
+        settle(pg, 900)
         check("a number emptied on another tab: Save & Apply saves "
               "nothing", not posts, posts)
         check("...that tab opened, the box outlined in red and focused",
@@ -1095,20 +1093,20 @@ def open_editor(pg, key):
     pg.wait_for_selector("#pr-data.open")
     pg.wait_for_function("() => document.querySelector('#pr-prev .pr-pt')",
                          timeout=15000)
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
 
 
 def close_editor(pg):
     """Closed, its changes discarded if it asks. Whether it asked."""
     pg.click("#pr-data-cancel")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     asked = pg.is_visible("#pr-reset")
     if asked:
         pg.wait_for_function(
             "() => !document.getElementById('pr-reset-yes').disabled",
             timeout=9000)
         pg.click("#pr-reset-yes")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
     return asked
 
 
@@ -1146,7 +1144,7 @@ def test_note_buttons(pg, errors):
     pg.route(config, with_hardware)
     pg.set_viewport_size({"width": 1280, "height": 900})
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     pg.click("button[data-tab='stock']")
     chips = lambda: pg.eval_on_selector_all(  # noqa: E731
         "#pr-prev .nb-chips > *", "els => els.map(e => [e.textContent.trim(),"
@@ -1230,7 +1228,7 @@ def test_note_buttons(pg, errors):
     check("...discarded: Default again", picked() == ["", "", ""], picked())
     choose(2, "mmu")
     pg.click("#pr-data-ok")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     check("...saved in the editor: an unsaved change on the page",
           pg.is_visible("#pr-unsaved"))
     open_editor(pg, "complete")
@@ -1252,13 +1250,13 @@ def test_note_buttons(pg, errors):
     pg.on("request", lambda r: posts.append(r.post_data_json) if
           r.method == "POST" and config(r.url) else None)
     pg.evaluate("document.getElementById('pr-save').click()")
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     kept = [((p.get("templates") or {}).get("complete") or {}).get("buttons")
             for p in posts]
     check("Save & Apply sends it", ",,mmu" in kept, (kept, pg.inner_text(
         "#pr-error")))
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     pg.click("button[data-tab='stock']")
     open_editor(pg, "complete")
     check("...there after a reload", picked() == ["", "", "mmu"], picked())
@@ -1267,7 +1265,7 @@ def test_note_buttons(pg, errors):
         "() => !document.getElementById('pr-reset-yes').disabled",
         timeout=9000)
     pg.click("#pr-reset-yes")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     check("Reset: Default again", picked() == ["", "", ""]
           and names()[2] == "", (picked(), names()))
     close_editor(pg)
@@ -1294,25 +1292,25 @@ def test_note_buttons(pg, errors):
         check("Pushraker errors has an editor", False)
     # A custom notification, and its custom button deleted
     pg.click("button[data-tab='custom']")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     pg.click("#nt-add-custom")
     pg.wait_for_selector("#pr-data.open")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     pg.fill("#pr-cname", "door_open")
     choose(0, "custom:c1")
-    pg.wait_for_timeout(800)
+    settle(pg, 800)
     pg.click("#pr-data-ok")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     row = pg.locator("#nt-crows [data-ctpl]").last
     row.click()
     pg.wait_for_selector("#pr-data.open")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     check("a custom notification: chosen, kept, opened again",
           picked() == ["custom:c1", "", ""] and names()[0] == "Shop cam",
           (picked(), names()))
     close_editor(pg)
     pg.click("button[data-tab='buttons']")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     pg.click("#bu-list [data-del='c1']")
     pg.click("#bu-add")
     pg.fill("#bu-c1-name", "Another")
@@ -1320,7 +1318,7 @@ def test_note_buttons(pg, errors):
     pg.click("button[data-tab='custom']")
     pg.locator("#nt-crows [data-ctpl]").last.click()
     pg.wait_for_selector("#pr-data.open")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     check("its custom button deleted on Buttons/links: Default again, not "
           "the next button added", picked() == ["", "", ""]
           and names()[0] == "Web UI", (picked(), names()))
@@ -1340,13 +1338,13 @@ def test_small_fixes(pg, errors):
     pg.route(lambda u: u.split("?")[0].endswith("/server/pushraker/extensions"),
              lambda r: held.append(r))
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     pg.evaluate("document.querySelector(\"button[data-tab='plugins']\")"
                 ".click()")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     pg.fill("#px-url", "https://github.com/someone/their-plugin")
     pg.evaluate("document.getElementById('px-add').click()")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     check("a third-party plugin added before the plugins' list has come: "
           "listed as waiting, no script error", len(errors) == before
           and "someone/their-plugin" in pg.inner_text("#px-list"),
@@ -1359,15 +1357,15 @@ def test_small_fixes(pg, errors):
     held.clear()
     pg.unroute_all()
     pg.reload()
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     clean = not pg.is_visible("#pr-unsaved")
     pg.evaluate("document.getElementById('ds-add-first').click()")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     pg.select_option("#ds-type", "ntfy")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     for box in pg.locator("#dp-table input").all():
         box.fill("elsewhere")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     asked = pg.is_visible("#pr-unsaved")
     # (narrow, with a destination in the table)
     for width in (320, 360):
@@ -1376,7 +1374,7 @@ def test_small_fixes(pg, errors):
             pg.evaluate("t => { const b = [...document.querySelectorAll("
                         "'[data-tab]')].filter(x => x.dataset.tab === t);"
                         " b[b.length - 1].click(); }", tab)
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
             got = pg.evaluate("""id => { const t = document.getElementById(
                 id); if (!t.offsetParent) return null;
                 return [t.getBoundingClientRect().right
@@ -1387,7 +1385,7 @@ def test_small_fixes(pg, errors):
                   got is not None and got[0] <= 0.5 and got[1] <= 0, got)
     pg.set_viewport_size({"width": 1280, "height": 900})
     pg.evaluate("document.getElementById('ds-remove').click()")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     check("a destination added, its topic typed, then removed: nothing "
           "unsaved", clean and asked and not pg.is_visible("#pr-unsaved"),
           (clean, asked))
@@ -1434,10 +1432,10 @@ def test_diagnostics_send(pg, errors):
          "until": time.time() + 80000, "code": "", "can_send": False}
     state["file"] = f
     pg.reload()
-    pg.wait_for_timeout(2000)
+    settle(pg, 2000)
     pg.evaluate("document.querySelector(\"button[data-tab='about']\")"
                 ".click()")
-    pg.wait_for_timeout(1200)
+    settle(pg, 1200)
     check("diagnostics: the notification history isn't ticked, and isn't "
           "among what's always included",
           pg.is_checked("#ab-history") is False
@@ -1447,10 +1445,10 @@ def test_diagnostics_send(pg, errors):
           and not pg.is_visible("#ab-sent"))
     def download():
         pg.click("#ab-diag")
-        pg.wait_for_timeout(600)
+        settle(pg, 600)
         if pg.is_visible("#dg-go"):         # (what to include: as offered)
             pg.click("#dg-go")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
     download()
     start = [b for b in state["posts"] if b.get("action") == "start"]
     pg.check("#ab-history")
@@ -1462,14 +1460,14 @@ def test_diagnostics_send(pg, errors):
           and start2[-1].get("history") is True, (start, start2[-1:]))
     state["file"] = dict(f, can_send=True)
     pg.reload()
-    pg.wait_for_timeout(2000)
+    settle(pg, 2000)
     pg.evaluate("document.querySelector(\"button[data-tab='about']\")"
                 ".click()")
-    pg.wait_for_timeout(1200)
+    settle(pg, 1200)
     shown = pg.is_visible("#ab-send")
     del state["posts"][:]
     pg.click("#ab-send")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     under = pg.evaluate("""() => { const r = e => document.querySelector(e).getBoundingClientRect();
         return r('#ab-send').top >= r('#ab-file-link').bottom && Math.abs(r('#ab-send').left - r('#ab-file-link').left) < 4; }""")
     check("...Send to Pushraker team is on the line under the file's link",
@@ -1480,12 +1478,12 @@ def test_diagnostics_send(pg, errors):
                 no: n.textContent, dark: n.classList.contains('btn-secondary')}; }"""
     pop = pg.evaluate(POP)
     pg.click("#ds-send", force=True)
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     early = [b for b in state["posts"] if b.get("action") == "send"]
-    pg.wait_for_timeout(3200)
+    settle(pg, 3200)
     ready = pg.evaluate(POP)
     pg.click("#ds-cancel")
-    pg.wait_for_timeout(500)
+    settle(pg, 500)
     sends = lambda: [b for b in state["posts"] if b.get("action") == "send"]
     check("somewhere to send to: Send to Pushraker team opens a box with "
           "the two sentences, a green Send that waits 3 seconds (pressed "
@@ -1499,9 +1497,9 @@ def test_diagnostics_send(pg, errors):
           and not sends() and not pg.is_visible("#ds-modal"),
           (asked, pop, ready))
     pg.click("#ab-send")
-    pg.wait_for_timeout(3600)
+    settle(pg, 3600)
     pg.click("#ds-send")
-    pg.wait_for_timeout(1600)
+    settle(pg, 1600)
     going = pg.evaluate("""() => ({bar: document.querySelector('#ds-bar').value,
         text: document.querySelector('#ds-pct').textContent,
         send: document.querySelector('#ds-send').hidden,
@@ -1511,29 +1509,29 @@ def test_diagnostics_send(pg, errors):
           and going == {"bar": 42, "text": "Uploading 42%", "send": True,
                         "cancel": "Cancel"}, going)
     pg.click("#ds-cancel")
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
     check("...Cancel while it uploads: the upload stopped, the box closed",
           [b for b in state["posts"] if b.get("action") == "send_cancel"]
           and not pg.is_visible("#ds-modal"))
     # A send that failed: the reason, Try again
     state["file"] = dict(f, can_send=True)
     pg.click("#ab-send")
-    pg.wait_for_timeout(3600)
+    settle(pg, 3600)
     pg.click("#ds-send")
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
     state["file"] = dict(state["file"], upload={
         "running": False, "percent": 10,
         "error": "Not sent: the relay is full"})
-    pg.wait_for_timeout(1200)
+    settle(pg, 1200)
     failed = pg.inner_text("#ds-modal")
     check("...a send that failed: why, Try again and Close",
           "the relay is full" in failed and "Try again" in failed
           and pg.inner_text("#ds-cancel") == "Close", failed)
     pg.click("#ds-send")
-    pg.wait_for_timeout(900)
+    settle(pg, 900)
     state["file"] = dict(f, can_send=True, code="K7M2QX", upload={
         "running": False, "percent": 100, "error": ""})
-    pg.wait_for_timeout(1200)
+    settle(pg, 1200)
     done = pg.inner_text("#ds-modal")
     links = pg.evaluate("""() => [...document.querySelectorAll('.ds-id a')].map(a => [a.textContent, a.href])""")
     asked_for = dict(urllib.parse.parse_qsl(
@@ -1560,7 +1558,7 @@ def test_diagnostics_send(pg, errors):
     with pg.context.expect_page() as opened:
         pg.click("#ds-issue")
     opened.value.close()
-    pg.wait_for_timeout(600)
+    settle(pg, 600)
     check("...opening an issue closes the box; nothing about it is left "
           "by Download diagnostics, and the button opens the box at the "
           "identifier again (no second upload)",
@@ -1568,7 +1566,7 @@ def test_diagnostics_send(pg, errors):
           and "Sent" not in pg.inner_text("#ab-status")
           and pg.is_visible("#ab-send") and len(sends()) == 3, sends())
     pg.click("#ab-send")
-    pg.wait_for_timeout(700)
+    settle(pg, 700)
     check("...(again)", pg.is_visible("#ds-done") and len(sends()) == 3)
     pg.click("#ds-cancel")
     pg.unroute(lambda u: u.split("?")[0].endswith("/server/pushraker/diagnostics"))
@@ -1626,7 +1624,7 @@ def test_live_page(p):
                 first = 1
             except Exception:
                 first = 0
-            pg.wait_for_timeout(6000 if picture == "empty" else 3000)
+            settle(pg, 6000 if picture == "empty" else 3000)
             out = (first, pg.locator("#wait").count(),
                    pg.locator("p").inner_text() if pg.locator("p").count()
                    else "", errors)
@@ -1665,25 +1663,25 @@ def test_done_at_once(pg, errors):
     pg.unroute_all()
     pg.set_viewport_size({"width": 1280, "height": 900})
     pg.click("button[data-tab='stock']")
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     open_editor(pg, "complete")
     title = pg.input_value("#pr-t-title")
     now = """v => { const t = document.getElementById('pr-t-title');
         t.value = v; t.dispatchEvent(new Event('input', {bubbles: true}));
         document.getElementById('pr-data-ok').click(); }"""
     pg.evaluate(now, title + " {% if %}")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     check("a mistake typed and Done pressed at once: the editor stays "
           "open and says why", pg.is_visible("#pr-data")
           and pg.is_visible("#pr-block-pop"))
     pg.evaluate(now.replace(".click(); }", ".click(); document"
                             ".getElementById('pr-data-ok').click(); }"),
                 title + " {% if %} ")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     check("...pressed twice at once: the same", pg.is_visible("#pr-data")
           and pg.is_visible("#pr-block-pop"))
     pg.evaluate(now, title + " x")
-    pg.wait_for_timeout(1500)
+    settle(pg, 1500)
     check("...put right and Done pressed at once: closed",
           not pg.is_visible("#pr-data"))
     open_editor(pg, "complete")
@@ -1691,7 +1689,7 @@ def test_done_at_once(pg, errors):
           pg.input_value("#pr-t-title") == title + " x")
     close_editor(pg)
     pg.reload()
-    pg.wait_for_timeout(2000)
+    settle(pg, 2000)
     check("Done at once: no script error", len(errors) == before,
           errors[before:])
 
@@ -1706,7 +1704,7 @@ def test_odd_name(url, p):
     for path in (None, *map(shutil.which, ("google-chrome", "chromium",
                                           "chromium-browser"))):
         try:
-            b = p.chromium.launch(executable_path=path, args=args)
+            b = watched(p.chromium.launch(executable_path=path, args=args))
             break
         except Exception:
             continue
@@ -1718,7 +1716,8 @@ def test_odd_name(url, p):
             r = route.fetch(url=route.request.url.replace(
                 "my_printer", "127.0.0.1"))
             d = r.json()
-            if "result" not in d:
+            # (the notice agreed to is an answer of its own, with no meta)
+            if "meta" not in (d.get("result") or {}):
                 return route.fulfill(response=r)
             d["result"]["remote_host"] = d["result"]["printer_url"] = ""
             d["result"]["meta"]["own_ip"] = own["ip"]
@@ -1727,17 +1726,17 @@ def test_odd_name(url, p):
         for ip in ("", "192.168.1.20"):
             own["ip"] = ip
             pg.goto(f"http://my_printer:{port}/")
-            pg.wait_for_timeout(2500)
+            settle(pg, 2500)
             if pg.locator("[data-a=agree]").count():
                 pg.click("[data-a=agree]")
-                pg.wait_for_timeout(800)
+                settle(pg, 800)
             pg.click("button[data-tab='general']")
             pg.fill("#nt-name", "Odd " + (ip or "one"))
             posts = []
             pg.on("request", lambda r: posts.append(r.url)
                   if r.method == "POST" and "/config" in r.url else None)
             pg.click("#pr-save")
-            pg.wait_for_timeout(1500)
+            settle(pg, 1500)
             check("its own IP " + (ip or "not known") + ": the box "
                   + ("has it" if ip else "is empty")
                   + ", and another setting can be saved",
@@ -1770,7 +1769,7 @@ def serve_standalone():
             await S.add_printer(client, address=f"127.0.0.1:{m.port}",
                                 name=name)
         print(client.make_url("/"), flush=True)
-        await asyncio.sleep(3600)
+        await parts.pause(3600)
     asyncio.run(run())
 
 
@@ -1793,11 +1792,11 @@ def test_two_printers(p):
         def tab(name):
             pg.evaluate("t => document.querySelector(`button[data-tab='${t}"
                         "']`).click()", name)
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
 
         def to(pid):
             pg.click(f"[data-printer-dot='{pid}']")
-            pg.wait_for_timeout(900)
+            settle(pg, 900)
 
         def here():
             return pg.evaluate("window.PUSHRAKER_PRINTER")
@@ -1811,13 +1810,13 @@ def test_two_printers(p):
         def save_sends():
             posts.clear()
             pg.click("#pr-save")
-            pg.wait_for_timeout(900)
+            settle(pg, 900)
             return [u for u in posts if "/preview" not in u]
         pg.goto(url)
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         if pg.locator("[data-a=agree]").count():
             pg.click("[data-a=agree]")
-            pg.wait_for_timeout(1000)
+            settle(pg, 1000)
         box = "#nt-report-interval"
         to("alpha")
         # Beta's settings slow to come the first time: typing goes on
@@ -1825,12 +1824,12 @@ def test_two_printers(p):
         pg.route("**/p/beta/server/pushraker/config*",
                  lambda r: wait.append(r))
         pg.click("[data-printer-dot='beta']")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         tab("stock")
         pg.fill(box, "45")
         wait[0].continue_()
         pg.unroute_all()
-        pg.wait_for_timeout(900)
+        settle(pg, 900)
         there = here()
         to("alpha")
         tab("stock")
@@ -1892,20 +1891,20 @@ def test_two_printers(p):
                   (sent, pg.inner_text("#pr-status")))
         # (the port as it was)
         pg.evaluate("window.PushrakerHome.reload()")
-        pg.wait_for_timeout(800)
+        settle(pg, 800)
         # Two clicks in one moment
         posts.clear()
         pg.evaluate("() => { const b = document.getElementById('pr-save');"
                     " b.click(); b.click(); }")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         sent = [u for u in posts if u.endswith("/p/beta/server/pushraker/"
                                                "config")]
         check("Save & Apply clicked twice: saved once", len(sent) == 1, sent)
         pg.click("#pr-run-close")
-        pg.wait_for_timeout(800)
+        settle(pg, 800)
         # A plugin change refused (a printer prints): still waiting
         tab("hm-plugins")
-        pg.wait_for_timeout(800)
+        settle(pg, 800)
 
         def refuse(route):
             if route.request.method != "POST":
@@ -1917,7 +1916,7 @@ def test_two_printers(p):
         pg.click("#hm-px-add")
         waiting = pg.evaluate("window.PushrakerHome.anyChange()")
         sent = save_sends()
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         pg.click("#pr-run-close")
         check("a plugin change that was refused stays, to save again",
               waiting and any(u.endswith("/api/plugins") for u in sent)
@@ -1931,15 +1930,15 @@ def test_two_printers(p):
         pg.evaluate("""() => { window.rmLeft = 'waiting';
             window.PushrakerHome.unhookSteps({id: 'beta', name: 'Beta'})
                 .then(v => { window.rmLeft = v; }); }""")
-        pg.wait_for_timeout(800)
+        settle(pg, 800)
         said = pg.inner_text("#hm-rm")
         first = pg.evaluate("window.rmLeft")
         shown = pg.is_visible("#hm-rm-retry")
         if shown:
             pg.click("#hm-rm-retry")
-            pg.wait_for_timeout(500)
+            settle(pg, 500)
             pg.click("#hm-rm-go", timeout=10000)
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
         left = pg.evaluate("window.rmLeft")
         check("removing a printer, the check failed: Cancel, Try again or "
               "Remove anyway, and what may be left is in the report",
@@ -1961,10 +1960,10 @@ def test_two_printers(p):
             "site": 65535, "socket": False, "printers": rows,
             "command_rest": "tailscale set", "advertised": []}))
         pg.reload()
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         tab("hm-tailscale")
         pg.set_viewport_size({"width": 320, "height": 800})
-        pg.wait_for_timeout(400)
+        settle(pg, 400)
         got = pg.evaluate("""() => [document.documentElement.scrollWidth
             - innerWidth, ...[...document.querySelectorAll('.ts-table,"""
                           """ .ts-approve')].map(t =>
@@ -1977,7 +1976,7 @@ def test_two_printers(p):
         pg.set_viewport_size({"width": 1280, "height": 900})
         asked.clear()
         pg.goto(url + "p/alpha/?klingon")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         to("beta")
         mine = [u for u in asked if "/api/" in u
                 or "/server/pushraker/" in u]
@@ -1988,7 +1987,7 @@ def test_two_printers(p):
                   "/p/beta/?klingon"), (pg.url, [
                       u for u in mine if "lang=tlh" not in u][:5]))
         pg.evaluate("document.getElementById('ds-add-first').click()")
-        pg.wait_for_timeout(400)
+        settle(pg, 400)
         check("...a new destination's name too", pg.inner_text(
             "#ds-heading") not in ("", "New destination"),
             pg.inner_text("#ds-heading"))
@@ -2015,35 +2014,35 @@ def test_mac_findings(p):
         def tab(name):
             pg.evaluate("t => document.querySelector(`button[data-tab='${t}"
                         "']`).click()", name)
-            pg.wait_for_timeout(400)
+            settle(pg, 400)
 
         def to(pid):
             pg.click(f"[data-printer-dot='{pid}']")
-            pg.wait_for_timeout(1000)
+            settle(pg, 1000)
 
         def save(wait=2000):
             pg.click("#pr-save")
-            pg.wait_for_timeout(wait)
+            settle(pg, wait)
 
         def lines():
             """The console's lines, then closed."""
             got = pg.evaluate("[...document.querySelectorAll('#pr-console "
                               "div')].map(x => [x.className, x.textContent])")
             pg.click("#pr-run-close")
-            pg.wait_for_timeout(700)
+            settle(pg, 700)
             if pg.locator("#en-modal.open").count():
                 pg.click("#en-no")
             return got
         pg.goto(url + "p/alpha/")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         if pg.locator("[data-a=agree]").count():
             pg.click("[data-a=agree]")
-            pg.wait_for_timeout(1000)
+            settle(pg, 1000)
         pg.reload()
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         tab("history")
         pg.goto(url + "p/alpha/")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         got = pg.evaluate("""() => [document.querySelector(
             '#tb-navin .tb-tab.on').dataset.tab, ...[...document
             .querySelectorAll('#tb-navin > .tb-acc')].map(a =>
@@ -2077,7 +2076,7 @@ def test_mac_findings(p):
               if r.method == "POST" and ("/config" in r.url
                                          or "/universal" in r.url) else None)
         pg.click("[data-dest]")
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         theirs = "input[data-chan-of='*system']:visible"
         his = "#dp-table input[data-chan-of='Alpha']"
         first = pg.input_value(theirs)
@@ -2086,7 +2085,7 @@ def test_mac_findings(p):
         pg.fill(theirs, "x")
         pg.fill(theirs, "alphas")
         pg.fill(his, "alphas")
-        pg.wait_for_timeout(200)
+        settle(pg, 200)
         check("System notifications' topic: filled in with the printer's, "
               "and once saved it stays", (first, then,
                                           pg.input_value(theirs))
@@ -2100,14 +2099,14 @@ def test_mac_findings(p):
         check("...one typed: saved as theirs", uni and list(
             uni[-1]["channels"].values()) == ["pushrakers"], uni[-1:])
         pg.click("[data-dest]")
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         was = pg.input_value(theirs)
         pg.fill(theirs, "")
         sent.clear()
         save()
         lines()
         pg.click("[data-dest]")
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         uni = [b for u, b in sent if "/universal" in u]
         check("...emptied: filled in with the printer's again",
               was == "pushrakers" and uni
@@ -2128,7 +2127,7 @@ def test_mac_findings(p):
         # A custom notification deleted
         tab("custom")
         pg.evaluate("document.getElementById('nt-add-custom').click()")
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         low = pg.evaluate("[...document.querySelectorAll('#pr-check,"
                           " #pr-repeat')].map(e => e.offsetHeight)")
         check("the editor's When and Send lists: as high as the others",
@@ -2139,7 +2138,7 @@ def test_mac_findings(p):
               "alphas" in got, got)
         pg.fill("#pr-cname", "mine")
         pg.click("#pr-data-ok")
-        pg.wait_for_timeout(1000)
+        settle(pg, 1000)
         save()
         lines()
         gone = "document.querySelector('#nt-crows .nt-x').click()"
@@ -2152,29 +2151,29 @@ def test_mac_findings(p):
             route.fulfill(response=r, json=d)
         pg.route("**/server/pushraker/config*", one_only)
         pg.reload()
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         tab("custom")
         add = "#nt-add-custom"
         full = pg.locator(add).count()
         pg.evaluate(gone)
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         check("as many custom notifications as there can be: no Add; one "
               "deleted, before saving: Add", full == 0
               and pg.locator(add).count() == 1, full)
         pg.unroute_all()
         pg.click("[data-cundo]")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         pg.reload()
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         tab("custom")
         pg.evaluate(gone)
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         check("deleted: nothing asked, struck out, with Undo",
               not pg.is_visible("#pr-reset")
               and pg.locator(".nt-gone [data-cundo]").count() == 1
               and pg.is_visible("#pr-unsaved"))
         pg.click("[data-cundo]")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         check("...Undo: as it was, nothing unsaved",
               not pg.locator(".nt-gone").count()
               and not pg.is_visible("#pr-unsaved"))
@@ -2192,7 +2191,7 @@ def test_mac_findings(p):
         pg.wait_for_function("!document.getElementById('pr-danger-yes')"
                              ".disabled", timeout=9000)
         pg.click("#pr-danger-yes")
-        pg.wait_for_timeout(2000)
+        settle(pg, 2000)
         lines()
         to("alpha")
         check("...then gone", not pg.locator("#nt-crows [data-crow]").count())
@@ -2216,7 +2215,7 @@ def test_mac_findings(p):
         pg.wait_for_selector("#nx-modal.open")
         first = pg.inner_text("#nx-in-fit"), pg.inner_text("#nx-yes")
         pg.select_option("#nx-into", "beta")
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         check("Import into: what doesn't fit is the chosen printer's, the "
               "countdown 3 seconds", first == ("not on alpha", "Import (3)")
               and pg.inner_text("#nx-in-fit") == "not on beta"
@@ -2228,7 +2227,7 @@ def test_mac_findings(p):
         pg.set_input_files("#bk-file", {
             "name": "x.json", "mimeType": "application/json",
             "buffer": b'{"a": 1}'})
-        pg.wait_for_timeout(800)
+        settle(pg, 800)
         check("a file that isn't a backup: said in red", pg.evaluate(
             "getComputedStyle(document.querySelector('#bk-status')).color "
             "=== getComputedStyle(document.querySelector('#pr-error')).color"),
@@ -2237,29 +2236,29 @@ def test_mac_findings(p):
         pg.clock.set_fixed_time("2026-12-24T22:30:00Z")
         pg.evaluate("""() => { document.querySelector('#bk-send').click();
             document.querySelector('[data-bk="download"]').click(); }""")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         got = pg.inner_text(".pr-modal.open")
         check("a backup's file name after midnight: today's date here",
               "2026-12-25" in got and "2026-12-24" not in got, got[:300])
         pg.reload()
-        pg.wait_for_timeout(2000)
+        settle(pg, 2000)
         # An address tested, then another: only the last one's answer
         tab("printers")
         held = []
         pg.route("**/api/probe*", lambda r: held.append(r))
         pg.fill("#hm-addr", "10.9.9.9")
         pg.click("#hm-test")
-        pg.wait_for_timeout(1300)
+        settle(pg, 1300)
         said = pg.inner_text("#hm-addout")
         pg.fill("#hm-addr", "10.9.9.8")
         empty = pg.inner_text("#hm-addout")
         pg.click("#hm-test")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         held[1].fulfill(json={"found": True, "model": "Snapmaker U1",
                               "harness": "snapmaker_u1"})
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         held[0].fulfill(json={"found": False, "error": "No answer"})
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         check("Test connection: a percentage; another address: the first "
               "one's answer isn't shown", "%" in said and empty == ""
               and pg.inner_text("#hm-addout") == ""
@@ -2273,14 +2272,14 @@ def test_mac_findings(p):
         for press in ("#hm-test", "#hm-add"):
             held.clear()
             pg.click(press)
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
             seen.append(pg.evaluate(grey))
             held[0].fulfill(json={"found": False, "error": "No answer"})
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
             seen.append(pg.evaluate(grey))
         held.clear()
         pg.click("#hm-test")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         pg.fill("#hm-addr", "10.9.9.7")
         seen.append(pg.evaluate(grey))
         held[0].abort()
@@ -2291,9 +2290,9 @@ def test_mac_findings(p):
         # Pushraker not answering
         pg.route("**/api/plugins*", lambda r: r.abort())
         pg.reload()
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         tab("hm-plugins")
-        pg.wait_for_timeout(600)
+        settle(pg, 600)
         check("the plugins can't be read: said in words, no wheel left "
               "turning", pg.inner_text("#hm-px-list")
               == "No answer from Pushraker" and not pg.locator(
@@ -2339,11 +2338,11 @@ def test_mac_cycle3(p):
         def tab(name):
             pg.evaluate("t => document.querySelector(`button[data-tab='${t}"
                         "']`).click()", name)
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
 
         def to(pid):
             pg.click(f"[data-printer-dot='{pid}']")
-            pg.wait_for_timeout(900)
+            settle(pg, 900)
 
         def save(danger=False):
             pg.click("#pr-save")
@@ -2352,21 +2351,21 @@ def test_mac_cycle3(p):
                                      "'pr-danger-yes').disabled",
                                      timeout=9000)
                 pg.click("#pr-danger-yes")
-            pg.wait_for_timeout(2500)
+            settle(pg, 2500)
             got = pg.evaluate("[...document.querySelectorAll('#pr-console "
                               "div')].map(x => [x.className, x.textContent])")
             pg.click("#pr-run-close")
-            pg.wait_for_timeout(700)
+            settle(pg, 700)
             if pg.locator("#en-modal.open").count():
                 pg.click("#en-no")
             return [x for x in got if x[1]]
 
         def add(server):
             pg.click(".ds-add")
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
             pg.select_option("#ds-type", "ntfy")
             pg.fill("#nt-server", server)
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
 
         def topics():
             return pg.evaluate("Object.fromEntries([...document"
@@ -2376,18 +2375,18 @@ def test_mac_cycle3(p):
         def unsaved():
             return pg.is_visible("#pr-unsaved")
         pg.goto(url + "p/alpha/")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         if pg.locator("[data-a=agree]").count():
             pg.click("[data-a=agree]")
-            pg.wait_for_timeout(1000)
+            settle(pg, 1000)
         add("https://ntfy.example.com")
         none = {"Alpha": "", "Beta": "", "*system": ""}
         seen = topics()
         save()
         pg.reload()
-        pg.wait_for_timeout(2000)
+        settle(pg, 2000)
         pg.click("[data-dest]")
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         check("a new ntfy destination, no topic typed: none anywhere, "
               "saved or not, and it is said", seen == none
               and topics() == none and "check configuration"
@@ -2396,12 +2395,12 @@ def test_mac_cycle3(p):
             pg.fill(f"#dp-table input[data-chan-of='{who}']", "old" + who)
         save()
         pg.click("[data-dest]")
-        pg.wait_for_timeout(1200)
+        settle(pg, 1200)
         had = topics()
         pg.click("#ds-remove")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         save(danger=True)
-        pg.wait_for_timeout(800)
+        settle(pg, 800)
         add("https://ntfy2.example.com")
         check("a destination removed and saved, a new one added on the same "
               "page: no printer's old topic in it", had["Beta"] == "oldBeta"
@@ -2409,7 +2408,7 @@ def test_mac_cycle3(p):
         for who in ("Alpha", "Beta"):
             pg.fill(f"#dp-table input[data-chan-of='{who}']", "testtopic")
         got = save()
-        pg.wait_for_timeout(800)
+        settle(pg, 800)
         check("...saved: nothing says it is disabled for one of them",
               not pg.is_visible("#pr-dest-bad"),
               pg.inner_text("#pr-dest-bad"))
@@ -2431,7 +2430,7 @@ def test_mac_cycle3(p):
             tab("general")
             posts.clear()
             pg.click("#pr-save")
-            pg.wait_for_timeout(600)
+            settle(pg, 600)
             check(f"Pushraker's address {wrong!r}: nothing is sent, its box "
                   "shown, outlined and focused", not posts
                   and pg.is_visible("#hm-own-addr") and "bad"
@@ -2456,17 +2455,17 @@ def test_mac_cycle3(p):
         pg.wait_for_function("!document.getElementById('pr-discard-yes')"
                              ".disabled", timeout=9000)
         pg.click("#pr-discard-yes")
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         check("...discarded: as it was, no outline", not unsaved()
               and pg.input_value(box) == was
               and not pg.locator(".nt-live-bad").count())
         # An edited notification, saved; another printer and back
         pg.evaluate("""() => { document.querySelector(
             '[data-tpl="complete"]').click(); }""")
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         pg.fill("#pr-t-title", "Mine")
         pg.click("#pr-data-ok")
-        pg.wait_for_timeout(1200)
+        settle(pg, 1200)
         save()
         to("beta")
         to("alpha")
@@ -2493,14 +2492,14 @@ def test_mac_cycle3(p):
         pg.wait_for_function("!document.getElementById('nx-yes').disabled",
                              timeout=9000)
         pg.click("#nx-yes")
-        pg.wait_for_timeout(900)
+        settle(pg, 900)
         said = pg.inner_text("#bk-status")
         pg.unroute_all()
         pg.click("#pr-close")
         pg.wait_for_function("!document.getElementById('pr-discard-yes')"
                              ".disabled", timeout=9000)
         pg.click("#pr-discard-yes")
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         check("Import over a notification: a warning in the title; "
               "\"Imported on this page\" goes when it is discarded",
               title.startswith("\u26a0") and "Save & Apply" in said
@@ -2514,7 +2513,7 @@ def test_mac_cycle3(p):
         check("only another printer's change saved: its lines name it",
               got and all("Alpha 2" in t for _c, t in got), got)
         tab("hm-plugins")
-        pg.wait_for_timeout(800)
+        settle(pg, 800)
         pg.route("**/api/plugins*", lambda r: r.fulfill(json={"result": {
             "lines": ["Downloading it", "Installed it 1.2"]}, "lines": [
                 "Downloading it", "Installed it 1.2"]})
@@ -2560,21 +2559,21 @@ def test_two_pages(p):
             pg.on("pageerror", lambda e: errors.append(
                 (e.stack or str(e))[:400]))
             pg.goto(url + "p/alpha/")
-            pg.wait_for_timeout(2500)
+            settle(pg, 2500)
             if pg.locator("[data-a=agree]").count():
                 pg.click("[data-a=agree]")
-                pg.wait_for_timeout(600)
+                settle(pg, 600)
             return pg
 
         def save(pg):
             pg.click("#pr-save")
             pg.wait_for_selector("#pr-run-close:not([disabled])")
-            pg.wait_for_timeout(1500)
+            settle(pg, 1500)
             close(pg)
 
         def close(pg):
             pg.click("#pr-run-close")
-            pg.wait_for_timeout(600)
+            settle(pg, 600)
             no = pg.locator("#en-modal button", has_text="Continue without "
                             "enabling")
             if no.count() and no.first.is_visible():
@@ -2582,11 +2581,11 @@ def test_two_pages(p):
 
         def add(pg, name):
             pg.evaluate("document.getElementById('ds-add-first').click()")
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
             pg.select_option("#ds-type", "ntfy")
             pg.fill("#ds-name", name)
             pg.fill("#nt-server", "https://ntfy.example.com")
-            pg.wait_for_timeout(200)
+            settle(pg, 200)
 
         def names(pg, pid="alpha"):
             return sorted(d["name"] for d in ask(pg, pid)["destinations"])
@@ -2621,12 +2620,12 @@ def test_two_pages(p):
         # Removed here, now that it's on the page: gone
         one.evaluate("[...document.querySelectorAll('#ds-body *')].find("
                      "e => e.textContent.trim() === 'Phone').click()")
-        one.wait_for_timeout(400)
+        settle(one, 400)
         one.click("#ds-remove")
         one.click("#pr-save")
         one.click("#pr-danger-yes")        # (waits for the countdown)
         one.wait_for_selector("#pr-run-close:not([disabled])")
-        one.wait_for_timeout(1500)
+        settle(one, 1500)
         check("removed on a page that has it: gone",
               names(one) == ["Tablet"], names(one))
         close(one)
@@ -2637,9 +2636,9 @@ def test_two_pages(p):
               names(two) == ["Tablet", "Watch"] and two.locator(
                   "#ds-body", has_text="Phone").count() == 0, names(two))
         # Another printer's page, opened after the other browser added one
-        one.wait_for_timeout(300)
+        settle(one, 300)
         one.click("[data-printer-dot='beta']")
-        one.wait_for_timeout(1200)
+        settle(one, 1200)
         one.evaluate("""() => { const e = document.getElementById(
             'nt-name'); e.value = 'Beta 2'; e.dispatchEvent(
             new Event('input', {bubbles: true})); }""")
@@ -2650,9 +2649,9 @@ def test_two_pages(p):
               and ask(one, "beta")["name"] == "Beta 2", names(one, "beta"))
         # What was changed on the other page and not on this one
         two.goto(url + "p/alpha/")
-        two.wait_for_timeout(2000)
+        settle(two, 2000)
         one.goto(url + "p/alpha/")
-        one.wait_for_timeout(2000)
+        settle(one, 2000)
 
         def put(pg, box, value):
             pg.evaluate("""([b, v]) => { const e = document.getElementById(b);
@@ -2671,7 +2670,7 @@ def test_two_pages(p):
         # A destination added on one page, on the other after its save: as
         # it is for the other printer too
         two.evaluate("document.querySelector('[data-dest]').click()")
-        two.wait_for_timeout(1200)
+        settle(two, 1200)
         ask(one, "alpha", {"destinations": [
             {k: d[k] for k in ("id", "type", "name", "enabled", "server",
                                "topic")} for d in got["destinations"]] + [
@@ -2682,7 +2681,7 @@ def test_two_pages(p):
         save(two)
         two.evaluate("[...document.querySelectorAll('#ds-body *')].find("
                      "e => e.textContent.trim() === 'Later').click()")
-        two.wait_for_timeout(1500)
+        settle(two, 1500)
         shown = two.evaluate("[...document.querySelectorAll('#dp-table tr')]"
                              ".find(r => r.textContent.includes('Beta'))"
                              ".querySelector('.st-btn').textContent")
@@ -2718,13 +2717,13 @@ def test_mac_cycle4(p):
         def tab(name):
             pg.evaluate("t => document.querySelector(`button[data-tab='${t}"
                         "']`).click()", name)
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
 
         def save():
             pg.click("#pr-save")
-            pg.wait_for_timeout(2500)
+            settle(pg, 2500)
             pg.click("#pr-run-close")
-            pg.wait_for_timeout(700)
+            settle(pg, 700)
             if pg.locator("#en-modal.open").count():
                 pg.click("#en-no")
 
@@ -2738,10 +2737,10 @@ def test_mac_cycle4(p):
                                "input.nt-live-bad')].map(i => i.dataset"
                                ".chanOf)")
         pg.goto(url + "p/alpha/")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         if pg.locator("[data-a=agree]").count():
             pg.click("[data-a=agree]")
-            pg.wait_for_timeout(1000)
+            settle(pg, 1000)
         # A save that doesn't touch Buttons/links
         pg.fill("#nt-remote-host", "192.168.7.7")
         pg.fill("#nt-name", "Alpha 1")
@@ -2760,7 +2759,7 @@ def test_mac_cycle4(p):
         check("...one typed is, and is used", ui() == (
             ":8123/x", "http://192.168.7.7:8123/x"), ui())
         pg.reload()
-        pg.wait_for_timeout(2000)
+        settle(pg, 2000)
         tab("buttons")
         check("...and is there after a reload",
               pg.input_value("#bu-ui") == ":8123/x")
@@ -2771,7 +2770,7 @@ def test_mac_cycle4(p):
               and pg.input_value("#bu-ui") == shown, (ui(), shown))
         # Two printers and the System notifications without a topic
         pg.click(".ds-add")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         pg.select_option("#ds-type", "ntfy")
         pg.fill("#nt-server", "https://ntfy.example.com")
         for i in range(2):
@@ -2779,19 +2778,19 @@ def test_mac_cycle4(p):
             pg.locator("text=Add to all").locator("visible=true").first\
                 .click()
             pg.keyboard.press("Escape")
-            pg.wait_for_timeout(200)
+            settle(pg, 200)
         save()
         pg.click("[data-dest]")
-        pg.wait_for_timeout(1200)
+        settle(pg, 1200)
         got = outlined()
         check("no topic for either printer: both are outlined",
               {"Alpha", "Beta"} <= set(got), got)
         pg.fill("#dp-table input[data-chan-of='Beta']", "topicb")
         save()
         pg.goto(url + "p/beta/")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         pg.click("[data-dest]")
-        pg.wait_for_timeout(1200)
+        settle(pg, 1200)
         got = outlined()
         check("...one of them, seen from the other printer's page after a "
               "reload: outlined, the other not", "Alpha" in got
@@ -2801,17 +2800,17 @@ def test_mac_cycle4(p):
         save()
         # A notification exported and imported as it is
         pg.goto(url + "p/alpha/")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         pg.evaluate("""() => { document.querySelector(
             '[data-tpl="complete"]').click(); }""")
-        pg.wait_for_timeout(1500)
+        settle(pg, 1500)
         # (below the window's edge: scrolling to it, the mouse can miss)
         with pg.expect_download() as d:
             pg.evaluate("document.getElementById('nx-send').click()")
         with open(d.value.path(), "rb") as f:
             file = f.read()
         pg.evaluate("document.getElementById('pr-data-cancel').click()")
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         tab("backup")
         pg.set_input_files("#bk-file", {
             "name": "n.json", "mimeType": "application/json",
@@ -2820,7 +2819,7 @@ def test_mac_cycle4(p):
         pg.wait_for_function("!document.getElementById('nx-yes').disabled",
                              timeout=9000)
         pg.click("#nx-yes")
-        pg.wait_for_timeout(900)
+        settle(pg, 900)
         said = pg.inner_text("#bk-status")
         check("the same notification imported over itself: nothing to save, "
               "and it says so", not pg.is_visible("#pr-unsaved")
@@ -2851,7 +2850,7 @@ def test_mac_cycle4(p):
             tab("backup")
         pg.fill("#hk-keep", "x")
         pg.click("#pr-save")
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         why = pg.inner_text(".hi-top ~ .nt-live-msg")
         ring = pg.evaluate("""() => { const e = document.getElementById(
             'hk-keep'); e.focus(); const s = getComputedStyle(e),
@@ -2893,19 +2892,19 @@ def test_language_texts(p):
 
         def save():
             pg.evaluate("document.getElementById('pr-save').click()")
-            pg.wait_for_timeout(2500)
+            settle(pg, 2500)
             pg.click("#pr-run-close")
-            pg.wait_for_timeout(700)
+            settle(pg, 700)
 
         def edit():
             # (once its preview is drawn: under its placeholder for longer
             # than a fixed wait on a busy computer)
             open_editor(pg, "complete")
         pg.goto(url + "p/alpha/?klingon")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         if pg.locator("[data-a=agree]").count():
             pg.click("[data-a=agree]")
-            pg.wait_for_timeout(1000)
+            settle(pg, 1000)
         edit()
         title = pg.input_value("#pr-t-title")
         seen = pg.inner_text("#pr-data")
@@ -2913,7 +2912,7 @@ def test_language_texts(p):
               "the preview's too", "rInta'" in title
               and "\u2705 Printer: rInta'" in seen, (title, seen[:300]))
         pg.evaluate("document.getElementById('pr-data-cancel').click()")
-        pg.wait_for_timeout(500)
+        settle(pg, 500)
         pg.fill("#nt-name", "Alpha 9")
         save()
         got = stored()
@@ -2922,7 +2921,7 @@ def test_language_texts(p):
         edit()
         pg.fill("#pr-t-title", "Mine {{ job.file }}")
         pg.evaluate("document.getElementById('pr-data-ok').click()")
-        pg.wait_for_timeout(1200)
+        settle(pg, 1200)
         save()
         got = stored()[0]
         check("one title edited and saved: that, as typed, and nothing else",
@@ -2946,7 +2945,7 @@ def test_language_texts(p):
         pg.fill("#nt-name", "Alpha 7")
         for who in ("beta", "alpha"):
             pg.click(f"[data-printer-dot='{who}']")
-            pg.wait_for_timeout(2500)
+            settle(pg, 2500)
         edit()
         text = pg.evaluate("""() => (document.querySelector(
             '#pr-data .cm-content') || {}).innerText
@@ -2984,16 +2983,16 @@ def test_added_on_page(p):
         def tick(row):
             pg.evaluate("r => document.querySelector(`tr[data-row='${r}'] "
                         "td[data-st] input[type=checkbox]`).click()", row)
-            pg.wait_for_timeout(150)
+            settle(pg, 150)
 
         def save(danger=False):
             pg.click("#pr-save")
             if danger:
                 pg.click("#pr-danger-yes")
-            pg.wait_for_timeout(3500)
+            settle(pg, 3500)
             text = pg.inner_text("#pr-console")
             pg.click("#pr-run-close")
-            pg.wait_for_timeout(700)
+            settle(pg, 700)
             if pg.locator("#en-modal.open").count():
                 pg.click("#en-no")
             return text
@@ -3006,16 +3005,16 @@ def test_added_on_page(p):
                           and not m["hidden"]
                           and not m["id"].startswith("pushraker"))
         pg.goto(url + "p/alpha/")
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         if pg.locator("[data-a=agree]").count():
             pg.click("[data-a=agree]")
-            pg.wait_for_timeout(1000)
+            settle(pg, 1000)
         pg.click(".ds-add")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         pg.select_option("#ds-type", "ntfy")
         pg.fill("#ds-name", "Phone")
         pg.fill("#nt-server", "https://ntfy.example.com")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         for who in ("Alpha", "Beta"):
             pg.fill(f"#dp-table input[data-chan-of='{who}']", "topic")
         # (a new destination starts with the notifications that are on by
@@ -3023,11 +3022,11 @@ def test_added_on_page(p):
         for n in range(2):
             pg.locator("#dp-table td[data-dp-printer] .st-btn").nth(n).click()
             pg.locator("#dp-table .st-menu .mn-i").nth(1).click()
-            pg.wait_for_timeout(150)
+            settle(pg, 150)
         tick("complete")
         tick("pushraker_update")
         pg.click("[data-printer-dot='beta']")
-        pg.wait_for_timeout(1200)
+        settle(pg, 1200)
         tick("complete")
         said = save()
         did = config("alpha")["destinations"][0]["id"]
@@ -3043,12 +3042,12 @@ def test_added_on_page(p):
               {k: r["to"] for k, r in rows.items() if "pushraker" in k})
         # The open printer's save fails, the other's stores a destination
         pg.evaluate("document.querySelector('.ds-add').click()")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         pg.select_option("#ds-type", "ntfy")
         pg.fill("#ds-name", "Later")
         pg.fill("#nt-server", "https://ntfy.example.com")
         pg.fill("#dp-table input[data-chan-of='Alpha']", "later")
-        pg.wait_for_timeout(200)
+        settle(pg, 200)
         mine = "**/p/beta/server/pushraker/config"
         pg.route(mine, lambda r: r.fulfill(status=500, json={
             "error": {"message": "no answer"}})
@@ -3057,7 +3056,7 @@ def test_added_on_page(p):
         there = [d["name"] for d in config("alpha")["destinations"]]
         pg.unroute_all()
         pg.click("#ds-remove")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         save(danger=True)
         after = [d["name"] for d in config("alpha")["destinations"]]
         check("stored with one printer, the open one's save having failed, "
@@ -3100,18 +3099,18 @@ def test_picture_light(url, p, shots=""):
 
         def opened():
             pg.goto(url)
-            pg.wait_for_timeout(2500)
+            settle(pg, 2500)
             agree = pg.locator("div[role=dialog] button", has_text="Agree")
             if agree.count() and agree.first.is_visible():
                 agree.first.click()
-                pg.wait_for_timeout(1500)
+                settle(pg, 1500)
 
         def save():
             pg.click("#pr-save")
             pg.wait_for_function("!document.querySelector('#pr-run-close')"
                                  ".disabled")
             pg.click("#pr-run-close")
-            pg.wait_for_timeout(300)
+            settle(pg, 300)
         opened()
         name, console, cam, light, tz = boxes(
             "nt-name", "nt-console", "nt-camera", "nt-light", "nt-tz")
@@ -3129,7 +3128,7 @@ def test_picture_light(url, p, shots=""):
         if shots:
             pg.screenshot(path=shots + "-desktop.png")
         pg.set_viewport_size({"width": 375, "height": 900})
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         at = boxes("nt-console", "nt-camera", "nt-light", "nt-tz")
         check("on a phone, one under the other in that order",
               [x[1] for x in at] == sorted({x[1] for x in at})
@@ -3138,7 +3137,7 @@ def test_picture_light(url, p, shots=""):
             pg.screenshot(path=shots + "-phone.png")
         pg.set_viewport_size({"width": 1280, "height": 900})
         pg.select_option("#nt-light", "yes")
-        pg.wait_for_timeout(200)
+        settle(pg, 200)
         waits = pg.is_visible("#pr-unsaved")
         save()
         opened()
@@ -3189,7 +3188,6 @@ def main():
                 print(f"skipped: no Chrome or Chromium ({e})")
                 must_run()
                 return
-            want = [a for a in sys.argv[1:] if not a.startswith("-")]
             for part, args in (
                     (test_page, (url, p)), (test_picture_light, (url, p)),
                     (test_odd_name, (url, p)), (test_live_page, (p,)),
@@ -3197,7 +3195,7 @@ def main():
                     (test_mac_cycle3, (p,)), (test_two_pages, (p,)),
                     (test_mac_cycle4, (p,)), (test_added_on_page, (p,)),
                     (test_language_texts, (p,))):
-                if want and part.__name__ not in want:
+                if not parts.wanted(part.__name__):
                     continue
                 began = time.time()
                 part(*args)

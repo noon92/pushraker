@@ -6,7 +6,7 @@
 """In a real browser (as tests/test_settings_page.py): the notifications a new destination starts with, and "No
 notifications chosen." above the buttons.
 
-  python3 tests/test_quiet_page.py [folder for pictures]
+  python3 tests/test_quiet_page.py [--shots=folder]
 
 Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""
@@ -18,10 +18,12 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from pages import settle  # noqa: E402
+import parts  # noqa: E402
 import test_settings_page as P  # noqa: E402
 
 check, browser = P.check, P.browser
-SHOTS = sys.argv[1] if len(sys.argv) > 1 else ""
+SHOTS = parts.shots()
 ALWAYS = "mon,tue,wed,thu,fri,sat,sun"
 
 
@@ -41,32 +43,32 @@ def opened(b, url, width=1280, height=900, before=None):
     if before:
         before(pg)
     pg.goto(url)
-    pg.wait_for_timeout(2500)
+    settle(pg, 2500)
     if pg.locator("[data-a=agree]").count():
         pg.click("[data-a=agree]")
-        pg.wait_for_timeout(900)
+        settle(pg, 900)
     return pg
 
 
 def add_dest(pg, kind, name):
     pg.evaluate("document.querySelector('#ds-body .ds-add').click()")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     pg.select_option("#ds-type", kind)
     pg.fill("#ds-name", name)
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
 
 
 def save(pg, danger=False):
     pg.click("#pr-save")
     if danger:
         pg.click("#pr-danger-yes")
-    pg.wait_for_timeout(3500)
+    settle(pg, 3500)
     text = pg.inner_text("#pr-console")
     pg.click("#pr-run-close")
-    pg.wait_for_timeout(700)
+    settle(pg, 700)
     if pg.locator("#en-modal.open").count():
         pg.click("#en-no")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
     return text
 
 
@@ -94,13 +96,13 @@ def defaults(pg, kind, pid=""):
 def tick(pg, row):
     pg.evaluate("r => document.querySelector(`#nt-rows tr[data-row='${r}'] "
                 "td[data-st] input[type=checkbox]`).click()", row)
-    pg.wait_for_timeout(150)
+    settle(pg, 150)
 
 
 def open_dest(pg, name):
     pg.evaluate("n => [...document.querySelectorAll('#ds-body [data-dest]')]"
                 ".find(b => b.textContent === n).click()", name)
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
 
 
 def bulk(pg, which, row=0):
@@ -108,7 +110,7 @@ def bulk(pg, which, row=0):
     all (0) or Remove from all (1)."""
     pg.locator("#dp-table td[data-dp-printer] .st-btn").nth(row).click()
     pg.locator("#dp-table .st-menu .mn-i").nth(which).click()
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
 
 
 def goes(pg, pid, did):
@@ -139,19 +141,19 @@ def test_new_destination(url, p):
               pg.inner_text("#dp-table .st-btn").startswith(
                   f"{len(want)} of "), pg.inner_text("#dp-table"))
         pg.select_option("#ds-type", "email")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         mail = defaults(pg, "email")
         got = pg.evaluate(TICKED)
         check("the type changed to email, nothing ticked by hand: email's "
               "defaults (the faults)", got == mail and "error" in mail
               and "complete" not in mail, (got, mail))
         pg.select_option("#ds-type", "ntfy")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         tick(pg, "complete")
         tick(pg, "progress")
         mine = pg.evaluate(TICKED)
         pg.select_option("#ds-type", "gotify")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         check("ticks changed by hand stay when the type changes again",
               pg.evaluate(TICKED) == mine
               and "complete" not in mine and "progress" in mine, mine)
@@ -182,7 +184,7 @@ def test_new_destination(url, p):
         open_dest(pg, "Phone")
         before = pg.inner_text("#dp-table .st-btn")
         pg.select_option("#ds-type", "gotify")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         check("a saved destination's type changed: its notifications "
               "don't", pg.inner_text("#dp-table .st-btn") == before
               and before.startswith(f"{len(mine)} of "), before)
@@ -207,7 +209,7 @@ def test_types_and_banner(url, p):
               == "u1-martha: Macros v3", text)
         shot(pg, "banner-macros-1200", "#px-banner")
         pg.evaluate("document.querySelector('#ds-body .ds-add').click()")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         groups = pg.evaluate(
             "[...document.querySelectorAll('#ds-type optgroup')].map(g => "
             "[g.label, [...g.children].map(o => o.textContent)])")
@@ -227,7 +229,7 @@ def test_types_and_banner(url, p):
         for kind in ("gotify", "bark", "matrix", "apprise",
                      "email", "webhook", "ntfy"):
             pg.select_option("#ds-type", kind)
-            pg.wait_for_timeout(150)
+            settle(pg, 150)
             got[kind] = pg.evaluate(gap)
         check("each limit right under the drop-down, and only where there "
               "is one", all(got[k] and 0 <= got[k][1] <= 8 for k in (
@@ -266,7 +268,7 @@ def test_none_chosen(url, p):
                "document.getElementById('pr-none').innerText"
         pg.evaluate("document.querySelector(\"#me-acc [data-tab='general']"
                     "\").click()")
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         if not pg.is_checked("#nt-enabled"):
             pg.evaluate("document.getElementById('nt-enabled').click()")
         check("some chosen: nothing said", pg.evaluate(said) == "",
@@ -282,16 +284,16 @@ def test_none_chosen(url, p):
               pg.evaluate(said))
         shot(pg, "none-chosen-1280")
         pg.set_viewport_size({"width": 360, "height": 740})
-        pg.wait_for_timeout(300)
+        settle(pg, 300)
         shot(pg, "none-chosen-360")
         pg.set_viewport_size({"width": 1280, "height": 900})
         pg.click("#pr-none-go")
-        pg.wait_for_timeout(600)
+        settle(pg, 600)
         check("the link opens Stock notifications", pg.evaluate(
             "document.querySelector('.tb-tab.on[data-tab]').dataset.tab")
             == "stock")
         pg.evaluate("document.getElementById('nt-enabled').click()")
-        pg.wait_for_timeout(200)
+        settle(pg, 200)
         check("notifications disabled: that is said, not this",
               pg.evaluate(said) == "")
         pg.evaluate("document.getElementById('nt-enabled').click()")
@@ -337,7 +339,7 @@ def test_history(url, p):
                                                         "size": 10}}}))
         pg.evaluate("document.querySelector(\"[data-tab='history']\")"
                     ".click()")
-        pg.wait_for_timeout(1200)
+        settle(pg, 1200)
         flags = pg.evaluate("[...document.querySelectorAll('#hi-grid .hi-n')]"
                             ".map(n => [(n.querySelector('.hi-flag') || {})"
                             ".textContent || '', !!n.querySelector("
@@ -347,7 +349,7 @@ def test_history(url, p):
               flags == [["Do not disturb", False], ["", False]], flags)
         shot(pg, "history-1280")
         pg.click("#hi-grid .hi-n")
-        pg.wait_for_timeout(400)
+        settle(pg, 400)
         text = pg.inner_text("#hi-sends")
         check("opened: each destination says why",
               "Not sent: Do not disturb" in text
@@ -388,7 +390,7 @@ def test_two_printers(p):
         # another unticked there
         tick(pg, "started")
         pg.click("[data-printer-dot='beta']")
-        pg.wait_for_timeout(1200)
+        settle(pg, 1200)
         check("the other printer's page, opened: ticked there too",
               pg.evaluate(TICKED) == want, pg.evaluate(TICKED))
         tick(pg, "cancelled")
@@ -401,7 +403,7 @@ def test_two_printers(p):
                   [r for r in want if r != "cancelled"]), (got, said))
         # A second destination, the other printer never opened
         pg.reload()
-        pg.wait_for_timeout(2500)
+        settle(pg, 2500)
         add_dest(pg, "ntfy", "Tablet")
         pg.fill("#nt-server", "http://127.0.0.1:9")
         for who in ("Alpha", "Beta"):

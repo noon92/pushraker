@@ -24,6 +24,7 @@ import socket
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["PUSHRAKER_DIAG_RELAY"] = "none"
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 sys.path.insert(0, os.path.dirname(HERE))
 import test_standalone as ts  # noqa: E402
 from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
@@ -259,7 +260,7 @@ async def test_host():
         check("not connected, and why", s["other"] and not s["connected"]
               and s["error"] == "Another printer answers at 127.0.0.1:"
               f"{port}: Bob", s)
-        await asyncio.sleep(3)
+        await parts.pause(3)
         check("...Martha's API key never sent to Bob's printer, nothing "
               "registered on it", not bob2.keys and not bob2.agents,
               (bob2.keys, bob2.agents))
@@ -368,7 +369,7 @@ async def test_bambu():
         except Exception as e:
             why = str(e)
         c._stop_mqtt()
-        await asyncio.sleep(.3)
+        await parts.pause(.3)
         return why, any(b"12345678" in x for x in srv.got), c.identity
     try:
         bob = {"name": "Bob", "connector": "bambu", "username": other}

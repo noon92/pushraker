@@ -25,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import parts  # noqa: E402
 import test_pushraker as tp  # noqa: E402
 
 # (out of the software since 25 Dec; its code is kept and goes on being tested)
@@ -358,11 +359,11 @@ async def test_ends():
     W.answers = [(500, {}), (500, {})]
     with patched(pn, LIVE_END_RETRY=(0.4,)):
         await event(server, tp.JobEvent.COMPLETE, "complete")
-        await asyncio.sleep(0.1)
+        await parts.pause(0.1)
         await event(server, tp.JobEvent.STARTED, "printing", "Boat.gcode")
         c._onemsg_due = 0.
         await to(server, 5, file="Boat.gcode")
-        await asyncio.sleep(0.2)
+        await parts.pause(0.2)
         got = [texts(m) for m in W.messages.values()]
         check("the next print has a message of its own at once",
               len(got) == 4 and all("Boat" in t for t in got[2:])
@@ -684,7 +685,7 @@ async def test_slow_camera():
     c._fetch_snapshot = slow
     c._onemsg_due = 0.
     await to(server, 20)
-    await asyncio.sleep(0.1)
+    await parts.pause(0.1)
     await to(server, 26)
     check("...is waited for", "10%" in m["text"], m["text"])
     # A pause meanwhile isn't
@@ -701,7 +702,7 @@ async def test_slow_camera():
         for pct in (30, 40):
             c._onemsg_due = 0.
             await to(server, pct)
-            await asyncio.sleep(0.4)
+            await parts.pause(0.4)
             check(f"no picture in time: {pct} % all the same",
                   f"{pct}%" in m["text"], m["text"])
     check("...and never two waiting for the camera", len(made) == 2, made)
@@ -709,7 +710,7 @@ async def test_slow_camera():
     with patched(c, _drop_picture=dropped.append):
         gate.set()
         await quiet(c)
-        await asyncio.sleep(0.1)
+        await parts.pause(0.1)
     check("...the late one's file is removed", len(dropped) == 1, dropped)
     c._onemsg_due = 0.
     await to(server, 50)
