@@ -64,7 +64,8 @@ KLIPPER_INCLUDE_OLD = (KLIPPER_INCLUDE, "pushraker.cf[g]")
 KLIPPER_PLAIN_SIGNS = ("include box.cfg", "box", "filament_rack")
 SHIM = '''# pushraker: Moonraker loads components from this folder; this file hands
 # over to the installed package. Written by `python -m pushraker install`.
-# To remove Pushraker: the [pushraker] section of moonraker.conf says how.
+# To remove Pushraker: docs/guide.md#removing-by-hand in
+# https://github.com/noon92/pushraker
 # While an update is being tried, the version before is in BEFORE, and is
 # put back when the new one doesn't work (pushraker/putback.py).
 import logging
@@ -364,6 +365,40 @@ def include_macros(printer_cfg: str, owner: str) -> bool:
                           f"[include {name}]\n", owner, copy=True) or wrote
 
 
+def plain_includes(p: dict, owner: str) -> bool:
+    """Uninstall, on a Creality (KLIPPER_PLAIN_SIGNS): what stays included
+    is so by its plain name. A pattern ends its prints, and no Pushraker is
+    there any more to put it right (macros.includes_plain). The wrappers'
+    goes when their file isn't there: Klipper wouldn't start."""
+    from . import macros as _macros
+    lines = read_lines(p["printer_cfg"])
+    if not any(is_header(ln, sign) for ln in lines
+               for sign in KLIPPER_PLAIN_SIGNS):
+        return False
+    wraps = os.path.join(os.path.dirname(p["klipper_include"]),
+                         _macros.WRAP_FILE)
+    new = {_macros.INCLUDE: _macros.INCLUDE_PLAIN + "\n",
+           _macros.WRAP_INCLUDE: _macros.WRAP_INCLUDE_PLAIN + "\n"
+           if os.path.isfile(wraps) else ""}
+    text = "".join(new.get(ln.strip(), ln) for ln in lines)
+    return text != "".join(lines) and write(
+        p["printer_cfg"], text, owner=owner, copy=True)
+
+
+def others_here(a: argparse.Namespace, conf: str) -> List[str]:
+    """The moonraker.conf of other printers on this computer (their data
+    folders lie side by side) that have [pushraker]: they can load it
+    through the same file in one Moonraker's components folder."""
+    import glob
+    data = os.path.abspath(a.data_dir)
+    return [c for c in sorted(glob.glob(os.path.join(
+        glob.escape(os.path.dirname(data)), "*", "config",
+        "moonraker.conf")))
+        if os.path.realpath(c) != os.path.realpath(conf)
+        and os.access(c, os.R_OK)
+        and any(is_header(ln, SECTION) for ln in read_lines(c))]
+
+
 def macro_file() -> str:
     """The Moonraker connector's macro file (harnesses/moonraker/
     pushraker.cfg). From a checkout, its own copy; installed, the
@@ -429,22 +464,25 @@ BY_HAND = """\
 #
 # To remove Pushraker from this printer: run the command that installed it
 # again with --uninstall --purge after it (installed with pip: python -m
-# pushraker uninstall --purge). By hand, while nothing is printing:
+# pushraker uninstall --purge). By hand, while nothing is printing (while
+# another printer of this computer has Pushraker too, without 3 and 7):
 #   1. The macros, if there is a pushraker.cfg beside printer.cfg: the top
 #      of that file says how, with Mainsail's link and HelixScreen's page.
 #   2. Delete this section, up to the next line in square brackets.
 #   3. Delete pushraker.py in Moonraker's folder components (moonraker/
 #      moonraker/components or moonraker/components).
-#   4. Beside this file, delete every file whose name begins with pushraker
-#      or ends in .bak-pushraker.
-#   5. One folder up (printer_data), delete everything whose name begins with
-#      pushraker, and the same in the folder logs there.
-#   6. Delete the folder pushraker-install. Installed with pip: run pip
+#   4. Restart Moonraker. (Before the next steps: as it stops, Pushraker
+#      still writes a file.)
+#   5. Beside this file, and in the folder config of printer_data, delete
+#      every file whose name begins with pushraker or ends in
+#      .bak-pushraker.
+#   6. In the folder printer_data, and in its folder logs, delete everything
+#      whose name begins with pushraker.
+#   7. Delete the folder pushraker-install. Installed with pip: run pip
 #      uninstall pushraker, with the pip of Moonraker's Python, and delete
 #      the folder pushraker.before in its site-packages, if there is one.
-#   7. If there is a pushraker-page.conf in /etc/nginx: delete it, and
+#   8. If there is a pushraker-page.conf in /etc/nginx: delete it, and
 #      restart nginx.
-#   8. Restart Moonraker.
 # More: %s
 #"""
 
@@ -610,12 +648,20 @@ def cmd_install(a: argparse.Namespace) -> int:
 def cmd_uninstall(a: argparse.Namespace) -> int:
     p = places(a)
     removed = []
-    for path in (p["shim"], p["old_shim"], p["moonraker_include"]):
+    # (install.py sees to it itself: its take_out)
+    keep = [] if os.environ.get("PUSHRAKER_INSTALLER") else \
+        others_here(a, p["moonraker_conf"])
+    if keep and os.path.isfile(p["shim"]):
+        print(f"Kept {p['shim']}: another printer here has Pushraker too ("
+              + ", ".join(keep) + ").")
+    for path in ("" if keep else p["shim"], p["old_shim"],
+                 p["moonraker_include"]):
         if path and remove(path):
             removed.append(path)
     # (an update that waits for Moonraker's restart, or is being tried)
-    putback.discard(os.path.join(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))), putback.FOLDER))
+    if not keep:
+        putback.discard(os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), putback.FOLDER))
     # The Klipper macros: left as do-nothing stand-ins (macros.STUB), still
     # included, so a PRINT_END that still calls them keeps working
     stubbed = False
@@ -645,6 +691,7 @@ def cmd_uninstall(a: argparse.Namespace) -> int:
     if stubbed and not a.klipper_include_dir:
         # The stand-ins stay included, as they were (klipper_include_as)
         include_macros(p["printer_cfg"], a.owner)
+        plain_includes(p, a.owner)
     else:
         for inc in (KLIPPER_INCLUDE_AS,) + KLIPPER_INCLUDE_OLD:
             if not a.klipper_include_dir and drop_section(

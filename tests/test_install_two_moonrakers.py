@@ -131,6 +131,32 @@ def run():
               rc == 0 and os.path.isfile(shim) and os.path.isdir(idir)
               and not inst.has_section(confs[0]), said)
 
+        # Installed for the second, which doesn't come back with it: taken
+        # out of that one only
+        work, proc, shim, confs, idir = host()
+        a = inst.parse(["--pid", "901"])
+        m = inst.find(a, proc)
+        keep = {k: getattr(inst, k) for k in (
+            "check_floor", "prepare", "back_to_before", "restart_idle")}
+        inst.check_floor = lambda m: {"python": [3, 11]}
+        inst.prepare = lambda *a: ("2.0", True)
+        inst.back_to_before = lambda *a: None
+        inst.restart_idle = lambda *a, **k: True
+        inst.wait_healthy = lambda *a, **k: (False, None)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                inst.install(a, m)
+            said = "no Stop"
+        except inst.Stop as e:
+            said = str(e)
+        for k, v in keep.items():
+            setattr(inst, k, v)
+        inst.wait_healthy = lambda *a, **k: (True, "")
+        check("an install that fails on one leaves the other's file",
+              "removed again" in said and os.path.isfile(shim)
+              and inst.has_section(confs[0])
+              and not inst.has_section(confs[1]), said + out.getvalue())
+
         # One Moonraker: as before
         work, proc, shim, confs, idir = host(both_recorded=False)
         inst.SEARCH = (work,)

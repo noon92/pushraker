@@ -102,7 +102,8 @@ PAGE_SHORT = "/pushraker"     # the same page, where Moonraker serves it
 # Pushraker from loading.
 LOADER = '''# Pushraker: Moonraker loads components from this folder; this file hands
 # over to Pushraker's own folder. Written by Pushraker's install.py.
-# To remove Pushraker: the [pushraker] section of moonraker.conf says how.
+# To remove Pushraker:
+# https://github.com/noon92/pushraker/blob/main/docs/guide.md#removing-by-hand
 import asyncio
 import logging
 import os
@@ -1483,7 +1484,8 @@ def install(a, m):
             say("  " + line)
         if update:
             back_to_before(m, names, version, was_loaded, need_klippy)
-        run_cli(m, "uninstall", cli_args(m, a))
+        # (not another Moonraker's component file: take_out)
+        take_out(a, m)
         if not restart_idle(m, rescue=True):
             raise Stop("Pushraker was removed again. Restart Moonraker "
                        "when the print is over.")
@@ -1556,6 +1558,35 @@ def take_out_files(a, m):
         remove_by_hand(m)
     if not os.path.isfile(os.path.join(m["lib"], PACKAGE, "__main__.py")):
         remove_by_hand(m)
+    plain_includes(m)
+
+
+def plain_includes(m):
+    """On a Creality (a Hi, a K2), Pushraker's files that stay behind are
+    included by their plain names: a pattern ends every print started from
+    Fluidd, and the uninstall of a version before 0.5.0b3 leaves one
+    (pushraker/__main__.py, plain_includes)."""
+    folder = os.path.join(m["data_path"], "config")
+    path = os.path.join(folder, "printer.cfg")
+    try:
+        with open(path, encoding="utf-8", errors="surrogateescape") as f:
+            lines = f.read().splitlines(True)
+        st = os.stat(path)
+    except OSError:
+        return
+    if not any(re.match(r"\[(include box\.cfg|box|filament_rack)\]",
+                        ln.strip()) for ln in lines):
+        return
+    new = {}
+    for pattern, name in (("pushraker.cf?", "pushraker.cfg"),
+                          ("pushraker.cf[g]", "pushraker.cfg"),
+                          ("pushraker_wrap.con?", "pushraker_wrap.conf")):
+        # (its file gone: by its plain name Klipper wouldn't start)
+        new[f"[include {pattern}]"] = f"[include {name}]\n" \
+            if os.path.isfile(os.path.join(folder, name)) else ""
+    text = "".join(new.get(ln.strip(), ln) for ln in lines)
+    if text != "".join(lines):
+        put_whole(path, text, st)
 
 
 def remove_install_dir(m):

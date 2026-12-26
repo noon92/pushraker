@@ -670,16 +670,21 @@ Moonraker's Python, then `pip uninstall pushraker`. To do it by hand:
    line in square brackets.
 2. Delete the file `pushraker.py` in the folder `components` of Moonraker,
    the program that Pushraker runs in.
-3. Beside `moonraker.conf`, delete every file whose name begins with
-   `pushraker` or ends in `.bak-pushraker`.
-4. In the folder `printer_data`, delete every file and folder whose name
+3. Restart Moonraker. Do this before the next steps, because Pushraker
+   still writes a file when Moonraker stops.
+4. Beside `moonraker.conf`, and in the folder `config` of `printer_data`,
+   delete every file whose name begins with `pushraker` or ends in
+   `.bak-pushraker`.
+5. In the folder `printer_data`, delete every file and folder whose name
    begins with `pushraker`. Do the same in its folder `logs`.
-5. Delete the folder `pushraker-install`. If you used pip, run
+6. Delete the folder `pushraker-install`. If you used pip, run
    `pip uninstall pushraker` instead, and delete the folder
    `pushraker.before` in the folder `site-packages`, if there is one.
-6. If there is a file `pushraker-page.conf` in one of the folders of
+7. If there is a file `pushraker-page.conf` in one of the folders of
    `/etc/nginx`, delete it and restart nginx, the printer's web server.
-7. Restart Moonraker.
+
+If another printer on the same computer has Pushraker too, leave out steps
+2 and 6: both printers can use those files.
 
 If Pushraker came with the printer's firmware or with a plugin for it
 (Zmod, Kiln OS, Bespok3d), turn it off or uninstall it there first. Then
