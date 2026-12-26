@@ -364,6 +364,20 @@ def include_macros(printer_cfg: str, owner: str) -> bool:
                           f"[include {name}]\n", owner, copy=True) or wrote
 
 
+def others_here(a: argparse.Namespace, conf: str) -> List[str]:
+    """The moonraker.conf of other printers on this computer (their data
+    folders lie side by side) that have [pushraker]: they can load it
+    through the same file in one Moonraker's components folder."""
+    import glob
+    data = os.path.abspath(a.data_dir)
+    return [c for c in sorted(glob.glob(os.path.join(
+        glob.escape(os.path.dirname(data)), "*", "config",
+        "moonraker.conf")))
+        if os.path.realpath(c) != os.path.realpath(conf)
+        and os.access(c, os.R_OK)
+        and any(is_header(ln, SECTION) for ln in read_lines(c))]
+
+
 def macro_file() -> str:
     """The Moonraker connector's macro file (harnesses/moonraker/
     pushraker.cfg). From a checkout, its own copy; installed, the
@@ -610,12 +624,20 @@ def cmd_install(a: argparse.Namespace) -> int:
 def cmd_uninstall(a: argparse.Namespace) -> int:
     p = places(a)
     removed = []
-    for path in (p["shim"], p["old_shim"], p["moonraker_include"]):
+    # (install.py sees to it itself: its take_out)
+    keep = [] if os.environ.get("PUSHRAKER_INSTALLER") else \
+        others_here(a, p["moonraker_conf"])
+    if keep and os.path.isfile(p["shim"]):
+        print(f"Kept {p['shim']}: another printer here has Pushraker too ("
+              + ", ".join(keep) + ").")
+    for path in ("" if keep else p["shim"], p["old_shim"],
+                 p["moonraker_include"]):
         if path and remove(path):
             removed.append(path)
     # (an update that waits for Moonraker's restart, or is being tried)
-    putback.discard(os.path.join(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))), putback.FOLDER))
+    if not keep:
+        putback.discard(os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), putback.FOLDER))
     # The Klipper macros: left as do-nothing stand-ins (macros.STUB), still
     # included, so a PRINT_END that still calls them keeps working
     stubbed = False
