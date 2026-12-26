@@ -1010,6 +1010,9 @@ REPICK_POLL = 15.
 HOOK_RECHECK = (10., 20., 60.)
 HOOK_READ_ON = 4096
 HOOK_RATE = 6       # notifications a minute from one incoming webhook
+# The longest title and message an incoming webhook may send (characters):
+# longer is cut here, with an ellipsis
+HOOK_TITLE_MAX, HOOK_MESSAGE_MAX = 250, 20000
 # Printer on: Klipper's first ready this long after boot at most counts as
 # the printer being switched on (BOOT_WINDOW); the boot's ID makes it once
 # per boot, also when Moonraker restarts soon after (the tests swap both)
@@ -16601,6 +16604,12 @@ class PushNotifications:
         if not title:
             raise self.server.error("a title is required", 400)
         message = str(args.get("message") or "")
+        # Another program's text can be any length: no megabyte to every
+        # destination, the history and the log
+        if len(title) > HOOK_TITLE_MAX:
+            title = title[:HOOK_TITLE_MAX - 1].rstrip() + "\u2026"
+        if len(message) > HOOK_MESSAGE_MAX:
+            message = message[:HOOK_MESSAGE_MAX - 1].rstrip() + "\u2026"
         priority = str(args.get("priority") or self.macro_priority
                        ).strip().lower()
         if priority not in MACRO_LEVELS:
