@@ -55,7 +55,7 @@ table yet), [Bambu Lab printers](printers/bambu-lab.md),
 | MMU slots in templates | ✅ ⁶ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ✅ ⁵ | ✅ ²⁸ | ➖ |
 | **Hardware** | | | | | | | | | | |
 | Chamber temperature | ✅ ⁹ | ➖ | ✅ | ✅ ¹⁰ | ➖ | ✅ ⁹ | ✅ ⁹ | ➖ ²² | ➖ ²⁹ | ➖ |
-| Dryer | ➖ | ➖ | ✅ ⁷ | ✅ ¹¹ | ➖ | ✅ ¹² | ✅ ¹² | ➖ | ➖ | ➖ |
+| Dryer | ➖ | ➖ | ✅ ⁷ | ✅ ¹¹ | ➖ | ✅ ¹² | ✅ ¹² | ✅ ³³ | ➖ | ➖ |
 | Driver running hot | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ ¹³ | ✅ ¹³ | ➖ | ➖ | ➖ |
 | **Faults** | | | | | | | | | | |
 | Error, Klipper shutdown | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³² |
@@ -104,6 +104,7 @@ table yet), [Bambu Lab printers](printers/bambu-lab.md),
 ²⁹ No chamber notifications are sent. On the Centauri Carbon and Centauri Carbon 2, a template can show the chamber temperature.  
 ³⁰ The codes of Elegoo's wiki on the Centauri Carbon 2 and Centauri 2; on the Centauri Carbon, the reason a print paused or failed.  
 ³¹ Not for a print from the printer's own SD card. See [Marlin printers](printers/marlin.md#what-works).  
-³² The printer's own errors, for example thermal runaway. Klipper shutdown is for Klipper printers.
+³² The printer's own errors, for example thermal runaway. Klipper shutdown is for Klipper printers.  
+³³ Only **Drying done**, for an AMS 2 Pro or AMS HT.
 
 To install Pushraker, see [Installation](installation.md).

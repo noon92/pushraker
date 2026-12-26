@@ -167,6 +167,41 @@ def humidity(b: Dict[str, Any], lite: bool) -> List[Dict[str, Any]]:
     return out
 
 
+# The AMS that dry filament: the AMS 2 Pro and the AMS HT (`info` as
+# above; an AMS HT's number is 128 to 135). `dry_time` is the minutes left.
+DRIES = (3, 4)
+DRYERS = tuple(range(8)) + tuple(range(128, 136))
+
+
+def dryer_object(uid: int) -> str:
+    """What the client calls an AMS's dryer."""
+    return f"ams_dryer {uid}"
+
+
+def dryers(b: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """Every AMS that dries: {its object: {"minutes" left (0: it isn't
+    drying), "temperature", "humidity" (None: not said)}}."""
+    out: Dict[str, Dict[str, Any]] = {}
+    for u in (b.get("ams") or {}).get("ams") or []:
+        uid = _int(u.get("id"))
+        if uid not in DRYERS:
+            continue
+        kind = (_int(str(u.get("info") or ""), 16) or 0) & 0xF
+        minutes = max(0, _int(u.get("dry_time")) or 0)
+        if kind not in DRIES and uid < 128 and not minutes:
+            continue
+        percent = _int(u.get("humidity_raw"))
+        try:
+            temp: Optional[float] = float(u.get("temp"))
+        except (TypeError, ValueError):
+            temp = None
+        out[dryer_object(uid)] = {
+            "minutes": minutes, "temperature": temp or None,
+            "humidity": percent if percent is not None
+            and 1 <= percent <= 100 else None}
+    return out
+
+
 def _nozzle(u: Dict[str, Any], nozzles: int) -> Optional[int]:
     """Which nozzle an AMS feeds, on a printer with two (0 the right one,
     as `extruder`); None: both, or not said."""
