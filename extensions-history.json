@@ -7376,7 +7376,7 @@
    "version": "1.0.0"
   },
   {
-   "commit": "07fa031220d4bbb7f6dcc838e3531aa9329ab66b",
+   "commit": "dd79691c19059682120bc130c03d85729d808777",
    "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
    "docs": "plugins.md#happy-hare",
    "files": {
@@ -7406,7 +7406,7 @@
    "version": "1.3.6"
   },
   {
-   "commit": "07fa031220d4bbb7f6dcc838e3531aa9329ab66b",
+   "commit": "dd79691c19059682120bc130c03d85729d808777",
    "connector": "moonraker",
    "description": "Snapmaker U1 with the extended firmware.",
    "events": [
