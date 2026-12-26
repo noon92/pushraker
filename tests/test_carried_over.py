@@ -351,6 +351,70 @@ async def test_heater_fault_once():
     await close(c)
 
 
+async def test_chamber_wait_told_once():
+    print("Pushraker restarts during the chamber wait")
+    server, c, log = await chamber()
+    await quiet(log)
+    await close(c)
+    kept = pn.whichprint.load(c._print_path)
+    check("kept with the print", kept and kept["chamber"], kept)
+    server, c, log = printer(CHAMBER)
+    await server.handlers["server:klippy_ready"]()
+    await layer(c, 0, **{HEATER: {"temperature": 33, "target": 45}})
+    got = await quiet(log)
+    check("the wait isn't told again", not got, got)
+    await layer(c, 0, **{HEATER: {"temperature": 46}})
+    got = await quiet(log)
+    check("its end is", got == ["🌡️ U1 chamber temperature reached"], got)
+    await close(c)
+
+
+async def test_mark_passed_late():
+    print("Two progress marks passed at once, the higher one off")
+    tp.reset_world()
+    server, c, log = printer(["progress_25"])
+    await tp.start_job(server)
+    await tp.came(lambda: c._job_active)
+    await c._on_status_update({"virtual_sdcard": {
+        "file_position": 6500, "progress": .55}}, 0)
+    await tp.came(lambda: log)
+    got = await quiet(log)
+    check("told with how far the print is", len(got) == 1
+          and "55%" in got[0], got)
+    await close(c)
+
+
+async def test_webhook_names():
+    print("A webhook's values with names of Pushraker's own")
+    tp.reset_world()
+    server, c, log = printer(["custom_door"])
+    c.settings = {"hooks": [{"name": "Door", "key": "k" * 40}],
+                  "custom": [{"name": "door"}]}
+    got = []
+
+    async def custom(_c, _why, values=None):
+        got.append(values)
+    c._send_custom = custom
+
+    class Request:
+        def get_args(self):
+            return {"key": "k" * 40, "notification": "door",
+                    "values": {"_held": "x", "_nobody": 1, "open": "yes"}}
+    r = await c._ep_hook(Request())
+    await tp.came(lambda: got)
+    check("left out", r["queued"] and got == [
+        {"open": "yes", "source": "Door", "webhook": True}], got)
+    await close(c)
+
+
+def test_bypass_gate():
+    print("Happy Hare: no tool, or the bypass")
+    hh = tp._ext("happy_hare")
+    st = {"mmu": {"ttg_map": [3, 2, 1, 0]}}
+    check("has no gate", [hh.tool_gate(st, t) for t in (-2, -1, 0, 3)]
+          == [None, None, 3, 0])
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):

@@ -6716,6 +6716,36 @@
     }
    },
    "version": "1.0.22"
+  },
+  {
+   "commit": "835022f05d04d9ea3bca87397607bb00c87fc868",
+   "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
+   "docs": "plugins.md#happy-hare",
+   "files": {
+    "__init__.py": "b0d86408d6d9287a48f919f94a2ae8d547c32d611687ffda90aa7d5d2a631d00",
+    "locales/tlh.po": "c4618b1887b80f6407de2f8c7165a56ab55fb7edd537c85a6b289e1349d6ae71",
+    "plugin.json": "d1dcfc2c8cd573623b44aca3d36b1eb377f27390b453f2a0ecb7d4cff96cf74e"
+   },
+   "id": "happy_hare",
+   "kind": "plugin",
+   "made_for": "0.5.0b2",
+   "match": {
+    "objects_all": [
+     "mmu",
+     "mmu_machine"
+    ]
+   },
+   "name": "Happy Hare",
+   "rows": [],
+   "size": 13458,
+   "translations": {
+    "tlh": {
+     "happy_hare.manifest.description": "MMUmey SeHbogh Happy Hare (Qidi Box, ERCF, Tradrack, latlh je): ghuHmoHwI'meyDaq lanmeH Daqmeychaj, QaDmoHwI'meychaj je (rInpu' QaDmoHghach, yIQqu' muD)."
+    }
+   },
+   "type": "hardware",
+   "url": "https://github.com/moggieuk/Happy-Hare",
+   "version": "1.3.5"
   }
  ]
 }
