@@ -22,7 +22,8 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, HERE)
 
-from pushraker import printers, selfupdate, settings, webpage  # noqa: E402
+from pushraker import extensions, printers, selfupdate  # noqa: E402
+from pushraker import settings, webpage  # noqa: E402
 
 _passes = 0
 _failures = 0
@@ -179,9 +180,158 @@ def run_page_tests():
           f"`{code}: {title}`" in re.sub(r"\s+", " ", notes))
 
 
+# Each harness as the docs name it (a regular expression). A new harness
+# is added here, and then to every list it belongs in
+CENTAURI_2 = r"Centauri (?:Carbon )?2|Elegoo Centauri(?! Carbon)"
+CENTAURI = r"Centauri(?! (?:Carbon )?2)"
+NAMED = {
+    "snapmaker_u1": "Snapmaker U1", "creality": "Creality Hi",
+    "qidi": "Qidi Q2", "flashforge": "Flashforge", "flsun_t1": "FLSUN",
+    "elegoo_neptune4": "Neptune 4", "elegoo_centauri": CENTAURI,
+    "elegoo_centauri2": CENTAURI_2, "bambu_a1": "Bambu Lab",
+    "bambu_p1": "Bambu Lab", "bambu_p2s": "Bambu Lab",
+    "bambu_x1": "Bambu Lab", "bambu_x2d": "Bambu Lab",
+    "bambu_h2": "Bambu Lab", "anycubic_kobra3": "Anycubic Kobra",
+    "anycubic_kobra4": "Anycubic Kobra",
+    "anycubic_kobra_s1": "Anycubic Kobra", "marlin_generic": "Marlin"}
+# A harness whose answer depends on what the printer has: a printer with it
+FIXTURES = {"flashforge": "objects-flashforge-creator5-zmod.json",
+            "flsun_t1": "objects-flsun-t1-pro.json"}
+
+
+def harnesses():
+    """{id: a printer of that harness}, every harness there is."""
+    extensions.REGISTRY.install_dir = None
+    out = {}
+    for ext_id in sorted(os.listdir(os.path.join(ROOT, "harnesses"))):
+        cls = extensions.REGISTRY.harness_class(ext_id)
+        if cls is None:
+            continue
+        objects = []
+        if ext_id in FIXTURES:
+            got = json.loads(read("tests", "fixtures", FIXTURES[ext_id]))
+            objects = got.get("objects", got) if isinstance(got, dict) else got
+            objects = list(objects)
+        out[ext_id] = cls(objects)
+    return out
+
+
+def between(text, start, end):
+    m = re.search(re.escape(start) + r"(.*?)" + re.escape(end), text, re.S)
+    return " ".join(m.group(1).split()) if m else ""
+
+
+def run_names_tests(found):
+    print("Docs: the notifications' names in the tables")
+    rows = {r[0]: (r[2], r[1]) for r in settings.ROWS}
+    # The page calls an MMU what the printer's owners call it (mmuWord)
+    words = sorted({p.mmu_word for p in found.values() if p.humidity_object})
+    humid = {rows["mmu_humid"][1].replace("MMU", w) for w in words}
+    names = {label: icon for icon, label in rows.values()}
+    names.update({n: rows["mmu_humid"][0] for n in humid})
+    said, wrong = set(), []
+    for line in read("docs", "notifications.md").split("\n"):
+        cell = line.split("|")[1].strip() if line.startswith("| ") else ""
+        icon, _, rest = cell.partition(" ")
+        if not rest or icon.isascii():
+            continue
+        for name in re.sub(r" \(off\)$", "", rest).split(", or "):
+            said.add(name)
+            if names.get(name) != icon:
+                wrong.append(f"{icon} {name}")
+    check("every one in a table of notifications.md is the page's", not wrong,
+          wrong)
+    missing = sorted(label for rid, (_, label) in rows.items()
+                     if rid != "mmu_humid" and label not in said)
+    check("...and every notification is in one", not missing, missing)
+    check(f"...the humidity one by each printer's name for it ({words})",
+          len(humid) > 0 and humid <= said, sorted(humid - said))
+    listed = dict(re.findall(r"^\| `(\w+)` \| ([^|(]+?)(?: \([^)]*\))? \|",
+                             read("docs", "notification-files.md"), re.M))
+    wrong = {rid: listed[rid] for rid, (_, label) in rows.items()
+             if rid in listed and listed[rid] != label}
+    check("notification files: the names beside the ids",
+          "started" in listed and not wrong, wrong)
+
+
+def run_printer_lists_tests(found):
+    print("Docs: the lists of printers are what the harnesses say")
+    check("every harness has its name here", set(found) == set(NAMED),
+          sorted(set(found) ^ set(NAMED)))
+    guide = read("docs", "guide.md")
+    light = between(guide, "| Printer | The light |\n|---|---|\n", "\n\n")
+    light = " / ".join(re.findall(r"\| ([^|]+) \| [^|]+ \|(?: |$)", light))
+
+    def has_light(p):
+        return bool(p.picture_light or p.light_by_client)
+
+    lists = (
+        ("Buttons/links: MFG error page", next((
+            x for x in read("docs", "buttons-links.md").split("\n")
+            if x.startswith("| MFG error page |")), ""),
+         lambda p: bool(p.error_index_url or hasattr(p, "error_index"))),
+        ("Maintenance guide", between(
+            read("docs", "notifications.md"),
+            "on printers whose maker has such a page:", "If you have"),
+         lambda p: bool(p.maintenance_url or p.maintenance_urls)),
+        ("Mute error codes", between(
+            guide, "Some printers give faults a code:", "On these printers"),
+         lambda p: bool(p.fault_code_example)),
+        ("the light table", light, has_light),
+        ("printers without macros", between(
+            guide, "its macros are\nbuilt in.", "don't use macros"),
+         lambda p: not p.klipper),
+        ("maintenance hours without history", between(
+            guide, "clearing that history changes nothing.", "doesn't give"),
+         lambda p: not p.klipper),
+    )
+    for title, text, has in lists:
+        wrong = {i: ("left out" if has(p) else "named, without it")
+                 for i, p in found.items()
+                 if i in NAMED and has(p) != bool(re.search(NAMED[i], text))}
+        check(title, bool(text) and not wrong, wrong or "not found")
+    table = read("docs", "installation.md")
+    table = "\n".join(x for x in table.split("\n") if x.startswith("| ["))
+    missing = [i for i, n in NAMED.items() if not re.search(n, table)]
+    check("installation.md: a row for every harness's printer", not missing,
+          missing)
+    # Features by printer: the rows that differ by printer
+    columns = {
+        "Snapmaker U1": ["snapmaker_u1"], "Creality Hi": ["creality"],
+        "Qidi Q2": ["qidi"], "Flashforge (Zmod, Kiln OS)": ["flashforge"],
+        "FLSUN T1": ["flsun_t1"], "Elegoo Neptune 4": ["elegoo_neptune4"],
+        "Other Klipper": [], "Marlin": ["marlin_generic"],
+        "Elegoo Centauri": ["elegoo_centauri", "elegoo_centauri2"],
+        "Bambu Lab": [i for i in found if i.startswith("bambu_")]}
+    lines = read("docs", "printers.md").split("\n")
+
+    def cells(start):
+        line = next((x for x in lines if x.startswith(start)), "")
+        return [c.strip() for c in line.split("|")[2:-1]]
+
+    head = cells("| | ")
+    for row, has in (("Turn on light for pictures", has_light),
+                     ("AMS humidity high", lambda p: bool(p.humidity_object))):
+        got = cells(f"| {row} |")
+        wrong = [c for c, cell in zip(head, got) if cell.startswith("✅")
+                 != any(has(found[i]) for i in columns.get(c, []))]
+        check(f"Features by printer: {row}",
+              len(got) == len(head) and set(head) == set(columns)
+              and not wrong, wrong or got)
+    # Mute this print through the printer's Moonraker: standalone is never
+    # "pushraker" there (that name is the printer's own)
+    check("Mute this print: standalone's name on the printer's Moonraker",
+          '"agent": "pushraker"' not in guide
+          and "/server/extensions/list" in guide
+          and "`pushraker-`" in guide)
+
+
 if __name__ == "__main__":
     run_pages_tests()
     run_facts_tests()
     run_page_tests()
+    FOUND = harnesses()
+    run_names_tests(FOUND)
+    run_printer_lists_tests(FOUND)
     print(f"\n{_passes} passed, {_failures} failed")
     sys.exit(1 if _failures else 0)
