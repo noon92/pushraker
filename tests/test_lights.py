@@ -1258,7 +1258,8 @@ async def test_restart_picture():
             return await asyncio.get_running_loop().run_in_executor(
                 None, fn, *a)
         c.eventloop = type("L", (), {
-            "run_in_thread": staticmethod(run), "create_task": staticmethod(
+            "run_in_thread": staticmethod(run),
+            "take_picture": staticmethod(run), "create_task": staticmethod(
                 lambda co: asyncio.get_running_loop().create_task(co))})()
         t = asyncio.ensure_future(c._fetch_snapshot())
         await asyncio.sleep(.1)
@@ -1283,7 +1284,8 @@ async def test_camera_name():
         return await asyncio.get_running_loop().run_in_executor(
             None, fn, *a)
     c.eventloop = type("L", (), {
-        "run_in_thread": staticmethod(run), "create_task": staticmethod(
+        "run_in_thread": staticmethod(run),
+        "take_picture": staticmethod(run), "create_task": staticmethod(
             lambda co: asyncio.get_running_loop().create_task(co))})()
 
     def slow(a, b):
