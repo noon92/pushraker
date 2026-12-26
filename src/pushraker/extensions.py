@@ -51,7 +51,7 @@ from types import ModuleType
 from typing import (Any, Callable, Dict, Iterable, Iterator, List, Optional,
                     Sequence, Set, Tuple)
 
-from . import __version__, i18n
+from . import __version__, diskroom, i18n
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CATALOG_FILE = os.path.join(HERE, "extensions.json")
@@ -764,6 +764,8 @@ class Registry:
             raise RuntimeError(i18n.t("srv.ext.unknown", id=f'{ext_id!r}'))
         if not self.install_dir:
             raise RuntimeError(i18n.t(NO_FOLDER))
+        # (nothing downloaded to a disk that is almost full)
+        diskroom.need(self.install_dir)
         folder = KINDS[entry["kind"]]
         for name in entry.get("files") or {}:
             # From a downloaded list: never outside its folder
@@ -1173,6 +1175,7 @@ class Registry:
         owner, repo, ref = m.group(1), m.group(2), m.group(3) or "HEAD"
         src = f"https://codeload.github.com/{owner}/{repo}/tar.gz/{ref}"
         opener = opener or self.opener or urllib.request.urlopen
+        diskroom.need(self.install_dir or "")
         try:
             with opener(src, timeout=TIMEOUT) as r:
                 blob = r.read(MAX_REPO_BYTES + 1)
@@ -1190,6 +1193,7 @@ class Registry:
         (Plugins › Upload): laid out as a repository (harness.json or
         plugin.json at its root or one folder down). A printer's
         connector never comes this way. At the user's own risk."""
+        diskroom.need(self.install_dir or "")
         if len(blob) > MAX_REPO_BYTES:
             raise RuntimeError(i18n.t("srv.ext.file_big"))
         if not blob.startswith(b"PK"):

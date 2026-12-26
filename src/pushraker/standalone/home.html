@@ -267,6 +267,7 @@
 </div>
 </div>
 <div class="pr-actions">
+    <div class="pr-unsaved" id="hm-disk" role="status" style="display:none"></div>
     <div class="pr-unsaved" id="unsaved" style="display:none">[[t:home.bar.unsaved]]</div>
     <span class="pr-save-wrap"><button type="button" class="btn btn-save" id="save" disabled>[[t:home.bar.save]]</button></span>
     <button type="button" class="btn btn-secondary" id="discard" disabled>[[t:home.bar.discard]]</button>
@@ -978,6 +979,8 @@ if (el('hm-rs-go')) {
 // ---- printers -----------------------------------------------------------
 async function load() {
     state = await api('/api/printers');
+    el('hm-disk').textContent = state.disk || '';
+    el('hm-disk').style.display = state.disk ? '' : 'none';
     fillHarness();
     if (!scanRange) { scanRange = state.network || ''; fillPick(); }
     if (!EMBED) { el('ver').textContent = T('home.head.version', {version: state.version}); nav(); }

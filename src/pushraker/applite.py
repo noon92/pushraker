@@ -119,13 +119,24 @@ def index() -> Dict[str, str]:
     return out
 
 
+def _temp() -> Any:
+    """Where: in memory when the disk is almost full (without its service
+    a notification can't go out)."""
+    from . import diskroom
+    try:
+        return diskroom.temp_dir()
+    except OSError:
+        return None
+
+
 def _load(names: Iterable[str]) -> None:
     """These plugin files, through the manager's own loader (it loads
     what a folder lists: a folder listing only these)."""
     names = [n for n in names if n not in dict.keys(_mgr._module_map)]
     if not names:
         return
-    with tempfile.TemporaryDirectory(prefix="pushraker-apprise-") as d:
+    with tempfile.TemporaryDirectory(prefix="pushraker-apprise-",
+                                     dir=_temp()) as d:
         for n in names:
             open(os.path.join(d, n + ".py"), "w").close()
         with _Quiet():
@@ -265,7 +276,7 @@ def install() -> bool:
                 return False
             _mgr = mgr
             with tempfile.TemporaryDirectory(
-                    prefix="pushraker-apprise-") as d:
+                    prefix="pushraker-apprise-", dir=_temp()) as d:
                 # Nothing listed: the manager counts as loaded, empty
                 with _Quiet():
                     mgr.load_modules(path=d)

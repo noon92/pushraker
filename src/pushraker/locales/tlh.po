@@ -14942,6 +14942,41 @@ msgctxt "srv.tpl.driver_hot.driver"
 msgid "{driver} driver: {temperature} °C"
 msgstr "{driver} QuQ SeHwI': {temperature} °C"
 
+#. Default text of the notification "Disk almost full": its title. {name} is the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.disk_full.title"
+msgid "💾 {name} disk almost full"
+msgstr "💾 {name}: tebchoH De' polmeH jan"
+
+#. Default text of the notification "Disk almost full": its title when it is about the computer Pushraker runs on, not a printer.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.disk_full.title_computer"
+msgid "💾 Pushraker's computer: disk almost full"
+msgstr "💾 Pushraker De'wI': tebchoH De' polmeH jan"
+
+#. Default text of the notification "Disk almost full": how much room is left. {free} and {total} are sizes, such as 96 MB and 6.9 GB.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.disk_full.left"
+msgid "{free} of {total} left."
+msgstr "{total} naQ; {free} chuv."
+
+#. Default text of the notification "Disk almost full": what to do.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.disk_full.delete"
+msgid "Delete files you no longer need."
+msgstr "teywI'mey DapoQbe'bogh yIQaw'."
+
+#. Default text of the notification "Disk almost full": what Pushraker doesn't do meanwhile. Notification history is a tab's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.tpl.disk_full.history"
+msgid "Until there is room, no notification history is kept."
+msgstr "logh tu'lu'pa', QIn qun pollu'be'."
+
 #. Default text of the notification "Drying done" (a filament dryer): its title. {name} is the printer's name, {dryer} the dryer's, {chamber} which of its chambers.
 # Machine translated.
 #, fuzzy
@@ -18769,6 +18804,83 @@ msgctxt "srv.cmp.diag.disk"
 msgid "Not now: the printer has only {free} MB of disk free (diagnostics need {need})"
 msgstr "DaH chaw'lu'be': jengva'Daq {free} MB chIm neH ghaj chenmoHwI' ({need} poQ pojmeH De')"
 
+#. An error on the settings pages: something that needs room (a plugin, an update, a diagnostics file) wasn't started. {free} is a size, such as 96 MB.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.wait"
+msgid "Disk almost full: only {free} left. Delete some files first."
+msgstr "tebchoH De' polmeH jan: {free} neH chuv. wa'DIch teywI'mey tIQaw'."
+
+#. The same, for a printer's disk, when Pushraker's macros can't be added to it. {printer} is the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.wait_printer"
+msgid "{printer}: disk almost full, only {free} left. Delete some files first."
+msgstr "{printer}: tebchoH De' polmeH jan, {free} neH chuv. wa'DIch teywI'mey tIQaw'."
+
+#. An error on the settings pages: the settings weren't saved. What was typed is still on the page.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.not_saved"
+msgid "The disk is full: nothing was saved. Delete some files, then save again."
+msgstr "teb De' polmeH jan: pagh pollu'ta'. teywI'mey tIQaw', ghIq yIpolqa'."
+
+#. Why something couldn't be saved; in the middle of a sentence, after a colon.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.full"
+msgid "the disk is full"
+msgstr "teb De' polmeH jan"
+
+#. In the notification Disk almost full: what fills the disk, before a size (Timelapses: 4.1 GB). Videos of finished prints.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.timelapses"
+msgid "Timelapses"
+msgstr "poH mIllogh HaSta"
+
+#. The same: the files that are printed.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.gcodes"
+msgid "G-code files"
+msgstr "G-code teywI'mey"
+
+#. The same: log files.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.logs"
+msgid "Logs"
+msgstr "QonoSmey"
+
+#. In red above Save & Apply, on the printer's own page. {free} is a size, such as 96 MB.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.page_printer"
+msgid "Disk almost full: {free} left. No notification history is kept until there is room."
+msgstr "tebchoH De' polmeH jan: {free} chuv. logh tu'lu'pa', QIn qun pollu'be'."
+
+#. The same, for the computer Pushraker runs on.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.page_computer"
+msgid "The disk of Pushraker's computer is almost full: {free} left. No notification history is kept until there is room."
+msgstr "tebchoH Pushraker De'wI' De' polmeH jan: {free} chuv. logh tu'lu'pa', QIn qun pollu'be'."
+
+#. The same, for a printer's disk. {printer} is the printer's name.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.page_far"
+msgid "{printer}: disk almost full, {free} left."
+msgstr "{printer}: tebchoH De' polmeH jan, {free} chuv."
+
+#. After one of the three before it: not even settings can be saved.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.disk.page_saving"
+msgid "Settings can't be saved."
+msgstr "SeHlaw pollaHbe'lu'."
+
 #. An error on the settings pages: a part of Pushraker is missing.
 # Machine translated.
 #, fuzzy
@@ -20476,6 +20588,13 @@ msgstr "HoS chIllu'pu'DI' taHqa'meH mIw"
 msgctxt "srv.row.driver_hot"
 msgid "Driver running hot"
 msgstr "tujqu' QuQ SeHwI'"
+
+#. Name of a notification, in the lists of notifications and in messages about it: the printer's storage (its disk or memory card) is almost full.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.row.disk_full"
+msgid "Disk almost full"
+msgstr "tebchoH De' polmeH jan"
 
 #. Name of a notification, in the lists of notifications and in messages about it.
 # Machine translated.
@@ -25675,6 +25794,62 @@ msgstr "bIrchoHmeH raS poH."
 msgctxt "srv.about.hot_limit"
 msgid "The temperature a motor driver has to reach for this notification, in °C."
 msgstr "jonta' SeHwI' Hat veH, °C."
+
+#. The notification editor: the ? of a value a template can use (event.free). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_free"
+msgid "How much room is left on the disk, for example 96 MB."
+msgstr "De' polmeH janDaq logh chuv, 96 MB rur."
+
+#. The notification editor: the ? of a value a template can use (event.free_mb). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_free_mb"
+msgid "How much room is left on the disk, in MB, as a number."
+msgstr "De' polmeH janDaq logh chuv, MB, mI'."
+
+#. The notification editor: the ? of a value a template can use (disk_full:event.total). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_total"
+msgid "The size of the whole disk, for example 7.0 GB."
+msgstr "De' polmeH jan naQ tIn, 7.0 GB rur."
+
+#. The notification editor: the ? of a value a template can use (event.computer). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_computer"
+msgid "Yes when it is the disk of the computer Pushraker runs on, and not the printer's."
+msgstr "HIja' Pushraker De'wI' De' polmeH jan 'oHchugh, 'ej 'oHbe'chugh nenHom jan De' polmeH jan'e'."
+
+#. The notification editor: the ? of a value a template can use (event.history_off). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_history"
+msgid "Yes when no notification history is kept until there is room."
+msgstr "HIja' logh tu'lu'pa' QIn qun pollu'be'chugh."
+
+#. The notification editor: the ? of a value a template can use (event.fills). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_fills"
+msgid "What fills the disk, each with its name and its size, the largest first. For a loop. Empty when that isn't known."
+msgstr "De' polmeH jan tebbogh Dochmey, wa' pong, wa' tIn je, wa'DIch tInwI''e'. Sovlu'be'chugh, chIm."
+
+#. The notification editor: the ? of a value a template can use (event.fills[].name). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_name"
+msgid "What it is: timelapses, G-code files or logs."
+msgstr "nuq 'oH: poH mIllogh HaSta, G-code teywI'mey, QonoSmey ghap."
+
+#. The notification editor: the ? of a value a template can use (event.fills[].size). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.df_size"
+msgid "How much room these files take, for example 4.1 GB."
+msgstr "teywI'mey logh, 4.1 GB rur."
 
 #. The notification editor: the ? of a value a template can use (event.drivers). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.

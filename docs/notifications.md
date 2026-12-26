@@ -555,6 +555,7 @@ you change it.
 | 🛑 Klipper shutdown | When Klipper shuts down: heater, temperature sensor and controller board faults, and the emergency stop | Camera |
 | 🔌 Power loss recovery | After the printer starts, when a print that was interrupted by a power loss can be resumed | Camera |
 | 🌡️ Driver running hot | When a stepper motor driver reaches the temperature limit (105 °C unless you change it) | Camera |
+| 💾 Disk almost full | When little room is left on the printer's disk; standalone, also when little is left on the disk of the computer Pushraker runs on | None |
 | 🔗 Connection lost / restored (off) | Standalone only: when Pushraker hasn't been able to reach the printer for the time you set (10 minutes unless you change it), and when the printer answers again after that | None |
 
 <img width="340" alt="An error notification in the ntfy app: a foreign object on the print bed, with the printer's own text and a camera snapshot" src="screenshots/ntfy-error-foreign-object.png" /><br>
@@ -595,6 +596,27 @@ Some of them, the TMC2240 and the TMC5160, report their temperature.
 - The notification can be sent at any time, whether or not the printer
   is printing. It is sent again only after the drivers have cooled by
   10 °C, after a pause, or in the next print job.
+
+### Disk almost full
+
+A printer stores its G-code files, timelapse videos and log files on its
+own disk or memory card. When that is full, files can't be uploaded and
+the printer's programs can't save anything.
+
+- The notification says how much room is left and, as far as that is
+  known, what takes the most: timelapses, G-code files and logs.
+- It is sent when less than 2 % of the disk is free: about 140 MB on a
+  printer with a 7 GB disk. On a large disk the limit is 500 MB, and on a
+  disk smaller than 2.5 GB it is 50 MB (or a quarter of the disk, if that
+  is less).
+- It is sent once. When there has been room again and the disk fills up
+  anew, it is sent again.
+- Standalone, Pushraker asks each Klipper printer how much room it has
+  left. Other printers don't say. The disk of the computer Pushraker runs
+  on is watched too, whatever the printer.
+
+What Pushraker itself does when its disk is almost full is in the guide:
+[When the disk is almost full](guide.md#when-the-disk-is-almost-full).
 
 ### Connection lost / restored
 

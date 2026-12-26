@@ -170,6 +170,11 @@ ROWS = [
     # job, again after a pause
     ("driver_hot", "Driver running hot", "🌡️", True, "max", "snapshot",
      "fault", True),
+    # The printer's disk (where Moonraker is) almost full; standalone, also
+    # that of the computer Pushraker runs on (diskroom.py). Once, until
+    # there is room again
+    ("disk_full", "Disk almost full", "💾", True, "max", None, "fault",
+     True),
     # The Obico plugin's (pushraker.obico): only on a printer that Obico
     # watches. Obico saw what looks like a failure; not a second time when
     # Obico paused the print and Print paused says why
@@ -273,6 +278,8 @@ TEMPLATES = [
     ("power_loss", "power_loss", "Power loss recovery", "camera",
      JOB_IMAGES),
     ("driver_hot", "driver_hot", "Driver running hot", "camera", JOB_IMAGES),
+    ("disk_full", "disk_full", "Disk almost full", "none",
+     ("none", "camera")),
     ("print_failure", "print_failure", "Possible print failure", "camera",
      JOB_IMAGES),
     ("printer_on", "printer_on", "Printer on", "none", ("none", "camera")),
@@ -451,6 +458,7 @@ ROW_LABELS = {
     "shutdown": "srv.row.shutdown",
     "power_loss": "srv.row.power_loss",
     "driver_hot": "srv.row.driver_hot",
+    "disk_full": "srv.row.disk_full",
     "print_failure": "srv.row.print_failure",
     "obico_unwatched": "srv.row.obico_unwatched",
     "reconnected": "srv.row.reconnected",
@@ -895,6 +903,7 @@ RX_DND_RULE = re.compile(
 # incoming notification has no kind: one sent at max priority counts
 # (dnd_fault)
 DND_FAULT_ROWS = ("error", "warning", "shutdown", "power_loss", "driver_hot",
+                  "disk_full",
                   "print_failure",
                   "chamber_fault", "dryer_fault", "reconnected",
                   "pushraker_error")
