@@ -4,9 +4,10 @@
 
 """How long this printer really takes to prepare a print (heating, homing,
 calibrations), measured from the print's start to its first layer, for the
-ETA before printing begins. Until there are enough like the print that
-starts, and whenever they would have been further off than the harness's
-own prep_minutes, those are used, as before.
+ETA before printing begins. One print like the one that starts is used as
+it is, two by their average, more by the middle one (one odd print doesn't
+move it). From three on, whenever they would have been further off than
+the harness's own prep_minutes, those are used.
 
 Which prints are alike: the same printer, the same calibrations (`what`),
 and a bed that had about as far to heat, to about the same temperature.
@@ -24,7 +25,7 @@ from typing import Any, Dict, List, NamedTuple, Optional
 
 KEEP = 80               # measurements a printer, the newest
 USE = 5                 # ...of those alike: the newest
-ENOUGH = 3              # fewer alike: not used yet
+ENOUGH = 3              # fewer alike can't agree: never told by itself
 BED_NEAR = 12.          # °C, how far the beds had to heat
 TARGET_NEAR = 10.       # °C, the beds' temperatures for the print
 SHORTEST, LONGEST = 5., 3 * 3600.       # s: anything else isn't a preparation
@@ -138,16 +139,14 @@ class PrepTimes:
             logging.warning("[pushraker] can't write %s: %s", self.path, e)
 
     def known(self, printer: str) -> bool:
-        """Whether this printer (the start of `what`) has been measured
-        often enough for some print."""
-        mine = [t for t in self.took if t["what"].split("|")[0] == printer]
-        return any(sum(alike(t, x) for x in mine) >= ENOUGH for t in mine)
+        """Whether this printer (the start of `what`) has been measured."""
+        return any(t["what"].split("|")[0] == printer for t in self.took)
 
     def usual(self, like: Dict[str, Any]) -> Optional[float]:
         """How long the prints like this one usually took, whatever the
-        harness says; None: too few yet."""
+        harness says; None: there was none yet."""
         times = [t["secs"] for t in self.took if alike(t, like)][-USE:]
-        return statistics.median(times) if len(times) >= ENOUGH else None
+        return statistics.median(times) if times else None
 
     def expect(self, like: Dict[str, Any],
                usual: float) -> Optional[Expected]:
@@ -155,16 +154,18 @@ class PrepTimes:
         `usual`, the harness's own seconds (0: it has none)."""
         near = [t for t in self.took if alike(t, like)][-USE:]
         times = [t["secs"] for t in near]
-        if len(times) < ENOUGH:
+        if not times:
             return None
-        secs = statistics.median(times)
+        secs = statistics.median(times)     # (of two: their average)
         close = max(AGREE, secs * AGREE_PART)
         agree = sum(abs(t - secs) <= close for t in times)
         sure = agree >= ENOUGH
         # (over the harness's own only when all but one of them agree)
-        if usual and (agree < max(ENOUGH, len(times) - 1)
-                      or not clearly_better(times, usual)):
+        if usual and len(times) >= ENOUGH and (
+                agree < max(ENOUGH, len(times) - 1)
+                or not clearly_better(times, usual)):
             return None
         rests = [t["rest"] for t in near if t["rest"] is not None]
         return Expected(secs, statistics.median(rests)
-                        if len(rests) >= ENOUGH else None, sure)
+                        if len(rests) >= min(ENOUGH, len(times)) else None,
+                        sure)

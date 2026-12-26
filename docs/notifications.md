@@ -61,7 +61,7 @@ model that the slicer saves in the file).
   the ETA (the time the print is expected to finish). On the Snapmaker
   U1 and the Creality Hi, the ETA allows for the time the printer takes
   to prepare, and is marked as approximate, for example "ETA ~18:20".
-  After a few prints, Pushraker knows how long your own printer takes. See
+  After the first print, Pushraker knows how long your own printer takes. See
   [Time left and ETA](guide.md#time-left-and-eta).
 - If more prints are waiting in Moonraker's job queue, the notification
   says how many remain and how long they take together.
@@ -652,7 +652,8 @@ the printer's programs can't save anything.
 - The notification says how much room is left and, as far as that is
   known, what takes the most: timelapses, G-code files and logs.
 - The line under its name sets the limit for the printer's disk: **Under
-  ... MB free**. It starts at 2 % of the disk, for example 140 MB on a
+  ... free**. Enter a number for MB (`800`) or a percentage of the disk
+  (`5%`). It starts at 2 % of the disk, for example 140 MB on a
   printer with a 7 GB disk. On a large disk it starts at 500 MB, and on a
   disk smaller than 2.5 GB at 50 MB (or a quarter of the disk, if that is
   less). It can be raised for an earlier warning, but not lowered.

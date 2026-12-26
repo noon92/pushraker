@@ -3441,7 +3441,7 @@ window.Restore = {
                 ? `<span class="nt-sub">${slots(TH('stock.js1.mmu.humid'), { percent: `<input class="nt-input nt-layer nt-deg" id="nt-mmu-humidity" type="number" min="10" max="90" inputmode="numeric" value="${esc(state.mmu_humidity)}">` })}${(state.meta.spool_notes || {})['mmu_humid.tip'] ? infoButton(state.meta.spool_notes['mmu_humid.tip']) : ''}</span>`
                 : '';
             const disk = meta.id === 'disk_full'
-                ? `<span class="nt-sub">${slots(TH('stock.js1.disk.under'), { size: `<span style="white-space:nowrap"><input class="nt-input nt-layer nt-deg" id="nt-disk-full" style="width:64px" type="number" min="${esc(state.meta.disk_auto || 50)}" max="1000000" inputmode="numeric" value="${esc(diskShown())}"> MB</span>` })}</span>`
+                ? `<span class="nt-sub">${slots(TH('stock.js1.disk.under'), { size: `<span style="white-space:nowrap"><input class="nt-input nt-layer nt-deg" id="nt-disk-full" style="width:72px" type="text" maxlength="12" autocomplete="off" value="${esc(diskShown())}" aria-label="${TH('stock.js1.disk.label')}"></span>` })}</span>`
                 : '';
             const upcoming = meta.id === 'upcoming_pause' && state.meta.pause_by_time
                 ? `<span class="nt-sub">${TH('stock.js1.upcoming.time')}</span>`
@@ -6886,14 +6886,30 @@ window.Restore = {
             cell.append(w);
         } else cell.append(inp);
     }
-    // A setting (its pushraker.conf name) and the field it is set in
-    // Disk almost full: the box shows the limit that is used. 0 is stored
-    // for this disk's own (2 % of it), which nothing goes below.
+    // Disk almost full: "500 MB" or "5%". The box shows the limit that is
+    // used; nothing is stored for this disk's own (2 % of it), which no
+    // other can be below.
     const diskAuto = () => state.meta.disk_auto || 500;
-    const diskShown = () => Math.max(state.disk_full_mb || 0, diskAuto());
-    const diskTyped = mb => mb === diskShown() ? state.disk_full_mb
-        : mb === diskAuto() ? 0 : mb;
-    const FIELD_INPUT = Object.assign({ picture_turn: 'nt-turn', driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', mmu_humidity: 'nt-mmu-humidity', disk_full_mb: 'nt-disk-full', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', maintenance_repeat_days: 'nt-maint-days', maintenance_repeat_times: 'nt-maint-times', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', mute_codes: 'nt-mute-codes', cost_currency: 'co-currency', cost_watts: 'co-watts', cost_kwh: 'co-kwh', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
+    const diskText = v => !v || v.endsWith('%') ? v : v + ' MB';
+    function diskParts(text) {
+        const m = /^(\d{1,7}(?:\.\d)?)\s*(%|MB)?$/i.exec(text.trim());
+        if (!m) return null;
+        const pct = m[2] === '%';
+        const total = state.meta.disk_total;
+        return { v: m[1] + (pct ? '%' : ''), ok: pct ? +m[1] > 0 && +m[1] <= 90 : +m[1] >= 50 && +m[1] <= 1000000,
+            mb: pct ? total ? +m[1] * total / 100 : null : +m[1] };
+    }
+    function diskShown() {
+        const p = diskParts(state.disk_limit || '');
+        return p && (p.mb === null || p.mb >= Math.floor(diskAuto())) ? diskText(p.v) : diskText(String(diskAuto()));
+    }
+    function diskTyped(text) {
+        if (text === diskShown()) return state.disk_limit;
+        const p = diskParts(text);
+        return !p ? text.trim() : p.v === String(diskAuto()) ? '' : p.v;
+    }
+    // A setting (its pushraker.conf name) and the field it is set in
+    const FIELD_INPUT = Object.assign({ picture_turn: 'nt-turn', driver_temp: 'nt-driver-hot', bed_cool_temp: 'nt-bed-cool', reconnect_minutes: 'nt-reconnect', dryer_humidity: 'nt-dryer-humidity', mmu_humidity: 'nt-mmu-humidity', disk_limit: 'nt-disk-full', upcoming_pause_layers: 'nt-upcoming-layers', report_interval: 'nt-report-interval', maintenance_repeat_days: 'nt-maint-days', maintenance_repeat_times: 'nt-maint-times', update_times: 'nt-upd-times', update_days: 'nt-upd-days', update_notify: 'nt-upd-notify', update_ignore: 'nt-upd-ignore', mute_codes: 'nt-mute-codes', cost_currency: 'co-currency', cost_watts: 'co-watts', cost_kwh: 'co-kwh', layers_complete: 'nt-layers', email_port: 'nt-email-port', filament_low_percent: 'nt-fl-percent' }, { name: 'nt-name', remote_host: 'nt-remote-host', console: 'nt-console', mainsail_link: 'nt-mainsail-link', filament_low_grams: 'nt-fl-grams',
         server: 'nt-server', email_host: 'nt-email-host', email_from: 'nt-email-from', email_username: 'nt-email-username', email_password: 'nt-email-password',
         gotify_server: 'nt-gt-server', pushover_user: 'nt-po-user', webhook_url: 'nt-wh-url',
         service_server: 'nt-sv-server', service_user: 'nt-sv-user', service_mention: 'nt-sv-mention' });
@@ -9491,7 +9507,7 @@ window.Restore = {
             reconnect_minutes: el('nt-reconnect') ? parseInt(el('nt-reconnect').value, 10) || 10 : state.reconnect_minutes,
             dryer_humidity: el('nt-dryer-humidity') ? parseInt(el('nt-dryer-humidity').value, 10) || 40 : state.dryer_humidity,
             mmu_humidity: el('nt-mmu-humidity') ? parseInt(el('nt-mmu-humidity').value, 10) || 40 : state.mmu_humidity,
-            disk_full_mb: el('nt-disk-full') ? diskTyped(parseInt(el('nt-disk-full').value, 10)) : state.disk_full_mb,
+            disk_limit: el('nt-disk-full') ? diskTyped(el('nt-disk-full').value) : state.disk_limit,
             upcoming_pause_layers: el('nt-upcoming-layers') ? parseInt(el('nt-upcoming-layers').value, 10) || 3 : state.upcoming_pause_layers,
             report_interval: el('nt-report-interval') ? parseInt(el('nt-report-interval').value, 10) || 30 : state.report_interval,
             maintenance_repeat_days: el('nt-maint-days') ? Number(el('nt-maint-days').value) : state.maintenance_repeat_days,
@@ -9611,6 +9627,9 @@ window.Restore = {
             if (input.value && !/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\ud800-\udfff]{1,60}$/u.test(input.value)) bad = T('save.js2.live.name');
             // (setting up a printer: the Printer screen asks for it)
             else if (input.id === 'nt-name' && !input.value.trim() && !(pfView && pfView.needed)) bad = T('save.js2.need.name');
+        } else if (input.id === 'nt-disk-full') {
+            const p = diskParts(input.value), least = state.meta.disk_auto || 50;
+            if (!p || !p.ok || (p.mb !== null && p.mb < least)) bad = T('save.js2.live.disk', { size: least });
         } else if (input.id === 'nt-upd-times') {
             // (updates.parse_times: 09:00, 21:30)
             const at = input.value.split(/[,\s]+/).filter(Boolean);

@@ -60,8 +60,14 @@ def secs(p, usual=300., **kw):
 
 def test_expect():
     print("What the next one is expected to take")
-    check("fewer than three: the harness's own", secs(times(400, 410))
-          is None)
+    check("none yet: the harness's own", secs(times()) is None)
+    check("one: as it was", secs(times(400)) == 400)
+    check("two: their average", secs(times(400, 460)) == 430)
+    check("...neither is enough to tell the first layer's time",
+          not times(400).expect(like(), 0.).sure
+          and not times(400, 401).expect(like(), 0.).sure)
+    check("four: the average of the middle two",
+          secs(times(400, 410, 420, 3000)) == 415)
     check("three: the middle one", secs(times(400, 410, 420)) == 410)
     check("the last five", secs(times(900, 900, 900, 400, 410, 420, 405,
                                       415)) == 410)
@@ -106,7 +112,8 @@ def test_expect():
 
 
 def test_never_worse():
-    print("Over many printers, never further off than the harness's own")
+    print("Over many printers, from the fourth print on never further off "
+          "than the harness's own (one or two prints are used as they are)")
     rnd = random.Random(16)
     worst = []
     for name, usual, real in (
@@ -124,13 +131,17 @@ def test_never_worse():
             p = times()
             for _n in range(30):
                 t = max(20., real())
+                if len(p.took) < pt.ENOUGH:
+                    p.add(like(), t)
+                    continue
                 e = p.expect(like(), usual)
                 was += abs(t - usual)
                 now += abs(t - (e.secs if e else usual))
                 p.add(like(), t)
-        off = (now - was) / 1800
-        print(f"        {name}: {was / 1800:.0f} s off, now "
-              f"{now / 1800:.0f} s")
+        n = 60 * (30 - pt.ENOUGH)
+        off = (now - was) / n
+        print(f"        {name}: {was / n:.0f} s off, now "
+              f"{now / n:.0f} s")
         worst.append((off, name))
     check("nowhere worse by more than a few seconds a print",
           max(worst)[0] < 4., sorted(worst)[-2:])
@@ -235,12 +246,12 @@ class World:
 
 
 async def test_used():
-    print("Measured, and used from the fourth print on")
+    print("Measured, and used from the second print on")
     w = World()
-    for took in (440., 450., 460.):
+    for took, told in ((440., 300.), (450., 420.), (460., 420.)):
         await w.begin()
-        check("the first prints: the harness's 5 minutes",
-              w.prep() == 300., w.prep())
+        check("the first print: the harness's 5 minutes; then what was "
+              "measured", w.prep() == told, w.prep())
         await w.at(took - 4)
         await w.at(took, layer=1, printed=20.)
         await w.end()
@@ -364,9 +375,10 @@ async def test_calibrations():
                 if step[0] == BED else None
         await w.at(end, printed=250.,
                    machine_state_manager={"action_code": 0})
+    first = None
     for took in (900., 910., 920.):
         await w.begin()
-        first = w.prep()
+        first = first or w.prep()
         await calibrate(took - 100.)
         if took == 900.:
             check("before enough are measured, as it always was: nothing "
@@ -415,10 +427,11 @@ async def test_any_printer():
     w = World(tp.pn.printers.Printer([]))
     for took in (300., 310., 320.):
         await w.begin()
-        check("at first: no allowance, as before", w.prep() is None
-              and "~" not in (w.log[0]["body"] if w.log else "~"), w.log)
-        check("...nor in the list of values", not re.search(
-            r"job\.time\.prep\b", json.dumps(w.c._job_tree())))
+        if took == 300.:
+            check("at first: no allowance, as before", w.prep() is None
+                  and "~" not in (w.log[0]["body"] if w.log else "~"), w.log)
+            check("...nor in the list of values", not re.search(
+                r"job\.time\.prep\b", json.dumps(w.c._job_tree())))
         await w.at(took - 5)
         await w.at(took, layer=1, printed=20.)
         await w.end()

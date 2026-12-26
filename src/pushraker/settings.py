@@ -779,6 +779,15 @@ RX_LINK_PATH = re.compile(r"(:\d{1,5})?(/[^\s\"<>]{0,500})?")
 RX_EMAIL = re.compile(r"[^@\s,;:<>\"'()\[\]\\]{1,64}@[A-Za-z0-9.\-]{1,253}\.[A-Za-z]{2,63}")
 RX_EMAIL_USER = re.compile(r"[^\s]{1,128}")
 MAX_RECIPIENTS = 5
+
+
+def disk_limit_ok(text: str) -> bool:
+    """Disk almost full's limit: MB, or a percentage of the disk."""
+    m = re.fullmatch(r"(\d{1,7}(?:\.\d)?)(%?)", text, re.A)
+    return m is not None and (0 < float(m[1]) <= 90 if m[2]
+                              else 50 <= float(m[1]) <= 1000000)
+
+
 # The printer's own settings ([pushraker])
 STRING_FIELDS = ("printer_url", "live_camera", "remote_host",
                  "camera", "name", "timezone", "browser_timezone",
@@ -786,13 +795,13 @@ STRING_FIELDS = ("printer_url", "live_camera", "remote_host",
                  "filament_change_events",
                  "complete_objects",
                  "progress_marks", "progress_values", "time_left", "console",
-                 "mainsail_link", "picture_turn", "update_times", "update_days",
+                 "mainsail_link", "disk_limit", "picture_turn", "update_times", "update_days",
                  "update_notify", "update_ignore", "mute_codes",
                  "cost_currency", "cost_per_kg", "cost_watts", "cost_kwh")
 INT_FIELDS = ("layers_complete", "filament_low_percent",
               "filament_low_grams", "driver_temp", "report_interval",
               "bed_cool_temp", "upcoming_pause_layers", "dryer_humidity",
-              "mmu_humidity", "disk_full_mb",
+              "mmu_humidity",
               "reconnect_minutes", "maintenance_repeat_days",
               "maintenance_repeat_times", "countdown")
 BOOL_FIELDS = ("enabled", "filament_unknown", "external_gcode",
@@ -1632,7 +1641,7 @@ def _defaults(name: str) -> Dict[str, Any]:
         "report_interval": 30,  # minutes of print time between status reports
         "dryer_humidity": 40,   # %RH in a dryer chamber (row: dryer_humid)
         "mmu_humidity": 40,     # %RH in an MMU (row: mmu_humid)
-        "disk_full_mb": 0,      # MB free (row: disk_full); 0: automatic
+        "disk_limit": "",       # "800" (MB) or "5%" (row: disk_full)
         # Software updates: when to check (times, days, in the time zone
         # above), whether to repeat what was already reported (changes:
         # only when something new turns up; always), and the update
@@ -2913,6 +2922,8 @@ def parse_section(sec: Any, s: Dict[str, Any]) -> Dict[str, Any]:
     for key in STRING_FIELDS:
         if key in sec:
             s[key] = _string(sec, key)
+    if not disk_limit_ok(s["disk_limit"]):
+        s["disk_limit"] = ""        # (a mistake in the file)
     if s["camera"] == "none":
         s["camera"], s["camera_none"] = "", True
     for key in INT_FIELDS:
@@ -3993,13 +4004,12 @@ def validate(data: Dict[str, Any], current: Dict[str, Any],
             raise ConfigError(i18n.t("srv.set.mmu_humidity"), "mmu_humidity")
     if not 10 <= s["mmu_humidity"] <= 90:
         raise ConfigError(i18n.t("srv.set.mmu_humidity"), "mmu_humidity")
-    if "disk_full_mb" in data:
-        try:
-            s["disk_full_mb"] = int(data["disk_full_mb"] or 0)
-        except (TypeError, ValueError, OverflowError):
-            raise ConfigError(i18n.t("srv.set.disk_full_mb"), "disk_full_mb")
-    if not (s["disk_full_mb"] == 0 or 50 <= s["disk_full_mb"] <= 1000000):
-        raise ConfigError(i18n.t("srv.set.disk_full_mb"), "disk_full_mb")
+    if "disk_limit" in data:
+        # "800", "800 MB": "800"; "5 %": "5%"
+        s["disk_limit"] = re.sub(r"(?i)\s*(MB$)?", "", str(
+            data["disk_limit"] or ""))
+    if s["disk_limit"] and not disk_limit_ok(s["disk_limit"]):
+        raise ConfigError(i18n.t("srv.set.disk_limit"), "disk_limit")
     if "upcoming_pause_layers" in data:
         try:
             s["upcoming_pause_layers"] = int(data["upcoming_pause_layers"])
@@ -6355,7 +6365,7 @@ RESET_SECTIONS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                "upcoming_pause_layers", "maintenance_repeat_days",
                "maintenance_repeat_times",
                "report_interval", "dryer_humidity", "mmu_humidity",
-               "disk_full_mb",
+               "disk_limit",
                "update_times",
                "update_days", "update_notify", "update_ignore"), ()),
     "custom": (("custom", "custom_kept"), ()),
@@ -7266,7 +7276,7 @@ ROW_OPTIONS: Dict[str, Tuple[str, ...]] = {
     "maintenance": ("maintenance_repeat_days", "maintenance_repeat_times"),
     "dryer_humid": ("dryer_humidity",),
     "mmu_humid": ("mmu_humidity",),
-    "disk_full": ("disk_full_mb",),
+    "disk_full": ("disk_limit",),
     "filament_low": ("filament_low_percent", "filament_low_grams"),
     "filament_short": ("filament_unknown",),
     "filament_change": ("filament_change_events",),
@@ -7899,7 +7909,7 @@ def render_options(s: Dict[str, Any], env: Env) -> Dict[str, str]:
     if "mmu_humid" in rows:
         out["mmu_humidity"] = str(s["mmu_humidity"])
     if "disk_full" in rows:
-        out["disk_full_mb"] = str(s["disk_full_mb"])
+        out["disk_limit"] = s["disk_limit"]
     if "updates" in rows:
         for key in ROW_OPTIONS["updates"]:
             out[key] = s[key]
