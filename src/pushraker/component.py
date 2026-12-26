@@ -17605,10 +17605,6 @@ class PushNotifications:
         self._job_sliced = await run(self._sliced_at, filename)
         self._job_slicer = await run(self._slicer_settings, filename)
         if filename:
-            # (Print complete makes its values before any text is made:
-            # the file's weights and prices have to be known by then)
-            with contextlib.suppress(Exception):
-                await run(self._read_meta, filename)
             stop = self._job_file_stop
             # (in a thread: every text is parsed, the first time)
             needs = await run(self._file_needs, self._file_texts())

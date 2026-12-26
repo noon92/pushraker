@@ -6775,6 +6775,12 @@ window.Restore = {
         }
         outlineInput(FIELD_INPUT[pb.field]);
         if (pb.field === 'cost_per_kg') coBad();
+        // (its tab, whichever is open; the box in view behind the console)
+        if (pb.field.startsWith('cost_')) {
+            coOpen(true);
+            const box = [...el('co-body').querySelectorAll('.nt-live-bad')][0];
+            goToSetting('general', box ? '#' + (box.id || 'co-list') : '#co-body');
+        }
         // (Mute error codes: which one isn't a code, under the box)
         if (pb.field === 'mute_codes' && el('nt-mute-codes-warn')) el('nt-mute-codes-warn').textContent = pb.message || '';
     }

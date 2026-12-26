@@ -242,24 +242,6 @@ async def test_line():
           ev["cost"] is None and "24 g" in body, body)
 
 
-async def test_file_read():
-    print("The price in the file, with Print started off")
-    with tempfile.TemporaryDirectory() as d:
-        fm = tp.FileManager
-        real, fm.get_directory = fm.get_directory, lambda self, root="": d
-        name = tp.STATE["print_stats"].get("filename") or "benchy.gcode"
-        for f in {name, tp.ps("printing")["filename"]}:
-            os.makedirs(os.path.dirname(os.path.join(d, f)), exist_ok=True)
-            with open(os.path.join(d, f), "w", encoding="utf-8") as out:
-                out.write("G28\n; filament_cost = 50\n")
-        try:
-            _g, ev, body = await printed([(None, 8000.)], wait=.5)
-        finally:
-            fm.get_directory = real
-        check("known when Print complete is made", ev.get("cost") == 1.2,
-              (ev, body))
-
-
 async def test_plate_materials():
     print("A Bambu plate names only the filaments it uses")
     server, c, log = rc.mk(["complete"])

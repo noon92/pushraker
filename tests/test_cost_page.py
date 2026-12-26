@@ -104,7 +104,9 @@ def test_page(url, p):
         pg.wait_for_timeout(500)
         check("...from another tab: its tab opens, the box in view",
               pg.locator(PRICES).first.is_visible() and pg.evaluate(
-                  "document.activeElement.classList.contains('co-price')")
+                  "s => { const r = document.querySelector(s)"
+                  ".getBoundingClientRect(); return r.top >= 0 && "
+                  "r.bottom <= innerHeight; }", PRICES)
               and stored(pg) == want)
         check("no errors on the page", not pg.errors, pg.errors)
         pg.close()
