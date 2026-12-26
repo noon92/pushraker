@@ -52,6 +52,10 @@ KEEPALIVE = 60
 # given up (a broker that stopped reading), not memory filled
 MAX_WAITING = 8 * 1024 * 1024
 MAX_PACKET = 256 * 1024         # from the broker: only short answers
+# The broker only ever answers (a ping, a message it was to confirm): more
+# packets than that from it, and the connection is given up (a flood of
+# them kept Pushraker, and on a printer Moonraker, from anything else)
+UNASKED = 20
 RX_HOST = re.compile(r"[A-Za-z0-9._:-]{1,253}")
 RX_CERT = re.compile(r"[0-9a-f]{64}")
 
@@ -149,6 +153,7 @@ class Client:
         self._number = 0
         self._pongs: List["asyncio.Future[bool]"] = []
         self._heard = 0.
+        self._owed = 0          # answers the broker has yet to give
 
     @property
     def name(self) -> str:
@@ -296,6 +301,9 @@ class Client:
             while True:
                 kind, body = await self._read()
                 self._heard = loop.time()
+                self._owed -= 1
+                if self._owed < -UNASKED:
+                    return
                 if kind == 4 and len(body) >= 2 and self.on_ack:
                     self.on_ack(struct.unpack("!H", body[:2])[0])
                 elif kind == 13 and self._pongs:
@@ -319,7 +327,9 @@ class Client:
     def _ping(self) -> "asyncio.Future[bool]":
         f: "asyncio.Future[bool]" = asyncio.get_running_loop().create_future()
         self._pongs.append(f)
-        if not self._write(_packet(0xC0, b"")) and not f.done():
+        if self._write(_packet(0xC0, b"")):
+            self._owed += 1
+        elif not f.done():
             f.set_result(False)
         return f
 
@@ -342,9 +352,12 @@ class Client:
         if sure:
             number = self._number = self._number % 65535 + 1
             body = struct.pack("!H", number) + body
-        return number if self._write(_packet(
-            0x30 | (2 if sure else 0) | (1 if retain else 0),
-            _text(topic) + body)) else 0
+        if not self._write(_packet(
+                0x30 | (2 if sure else 0) | (1 if retain else 0),
+                _text(topic) + body)):
+            return 0
+        self._owed += 1 if sure else 0
+        return number
 
     async def flush(self, timeout: float = 5.) -> bool:
         """Whether the broker has everything that was sent (it answers in
