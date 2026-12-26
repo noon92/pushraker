@@ -2531,8 +2531,6 @@ class PushNotifications:
                 get("buttons", "")) if get("buttons", "") else None
         except ValueError:
             self.buttons = None
-        if opts.get("error_index_url"):
-            self.error_index_url = opts["error_index_url"]
         # RESPOND PREFIX=notify MSG="title || message || priority"
         self.macro_priority: str = get("macro_priority", "default")
         # Connection lost / restored: restored at the row's priority, lost
@@ -3058,6 +3056,8 @@ class PushNotifications:
         validation keep the last applied ones (the page shows why)."""
         if self.store is None:
             return
+        # (the maker's error page: by the model as it is now)
+        self._error_index_for = (None, "")
         env = await self._env()
         # (read and taken over with nothing in between: a save made while
         # the cameras are asked is in what is read)
@@ -3066,8 +3066,6 @@ class PushNotifications:
             return
         self.env = env
         self._applied_in = i18n.language()
-        # (the maker's error page: by the model as it is now)
-        self._error_index_for = (None, "")
         self.settings = self._in_use(self._universal_in(stored))
         damage = self.store.damage()
         # (the camera bridge's address, by the settings and cameras just
@@ -7684,8 +7682,9 @@ class PushNotifications:
 
     @property
     def error_index_url(self) -> str:
-        """The printer maker's error-code index: the one the harness or
-        pushraker.conf names, else the printer profile's own."""
+        """The printer maker's error-code index: moonraker.conf's own
+        ([pushraker] error_index_url), else the printer profile's, as the
+        printer is now."""
         profile = getattr(self, "printer", None)
         if self._error_index_url:
             return self._error_index_url
