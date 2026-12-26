@@ -609,6 +609,10 @@ def model(self, hostname=""):
 
 `restart_call`: how Pushraker restarts Klipper so that it reads new macros: `"printer.restart"` (the default), or `"printer.firmware_restart"` for a printer that can't home after a RESTART (the Creality Hi). Try it on the real printer: restart, then home.
 
+`cancel_errors`: what Klipper says in the console ("!! ...") when a print is being canceled, on a firmware that pauses it for a moment first (Zmod). Print paused isn't sent then.
+
+`shutdown_said(line)`: why Klipper shuts down, from a console line just before "Klipper state: Shutdown", on a firmware that says it only there (FLSUN); `""` for any other line.
+
 `plain_include`: True for a printer whose Klipper can't save its configuration while `printer.cfg` includes a file by a pattern (Creality's `CXSAVE_CONFIG`). Pushraker then includes its files by their plain names. Try it on the real printer: add the macros, then run the command its start macro saves with.
 
 #### 5.8.0b Error texts

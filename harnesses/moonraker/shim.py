@@ -595,6 +595,7 @@ async def _screen_only(handler: Callable[..., Any],
 # What the plugin reads of the settings: each part's fields (None: as it
 # is). Everything else stays here (topics, accounts, addresses, texts)
 SCREEN_DEST = ("id", "name", "type", "enabled", "ready")
+SCREEN_ROW = SCREEN_ROW_KEYS + ("to",)      # (to: its destinations' ids)
 SCREEN_META = ("version", "spoolman", "summary")
 SCREEN_META_ROW = ("id", "label", "group", "available", "hidden")
 
@@ -608,7 +609,7 @@ def _screen_view(view: Any) -> Dict[str, Any]:
     view = view if isinstance(view, dict) else {}
     meta = view.get("meta") or {}
     out = only(view, ("enabled", "notes"))
-    out["rows"] = {k: only(v, SCREEN_ROW_KEYS)
+    out["rows"] = {k: only(v, SCREEN_ROW)
                    for k, v in (view.get("rows") or {}).items()}
     out["destinations"] = [only(d, SCREEN_DEST)
                            for d in view.get("destinations") or []]
