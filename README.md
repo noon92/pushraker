@@ -17,6 +17,11 @@ Centauri, Anycubic's Kobra and printers that run Marlin.
   receives each notification as data), to Bark, Gotify, Matrix,
   Pushover, Signal or Slack, and to many other services by an address. See
   [Destinations](docs/destinations.md).
+- **Quiet when you want it.**
+  [Do not disturb](docs/guide.md#do-not-disturb) works on a schedule or by
+  a switch, and [Mute this print](docs/guide.md#mute-this-print) stops the
+  notifications about one print. Pushraker can also
+  [remind you of maintenance jobs](docs/guide.md#maintenance-reminders).
 - **Where Pushraker runs.** Pushraker can be installed on a Klipper
   printer itself. It can also run standalone, which means on another
   computer that watches one printer or several over your network.
@@ -56,7 +61,10 @@ has the steps for one printer:
 **Standalone.** Pushraker runs on a Raspberry Pi, a NAS or any other
 computer that is always on, and nothing is installed on the printers.
 This works for every printer above, and it is the only way for
-[Bambu Lab printers](docs/printers/bambu-lab.md). See
+[Bambu Lab](docs/printers/bambu-lab.md),
+[Elegoo Centauri](docs/printers/elegoo-centauri.md),
+[Anycubic Kobra](docs/printers/anycubic-kobra.md) and
+[Marlin](docs/printers/marlin.md) printers. See
 [Installing Pushraker standalone](docs/install-standalone.md).
 
 After installing, follow the [beginner's guide](docs/guide.md) to set up
@@ -77,8 +85,8 @@ Pushraker.
 - **Elegoo Centauri printers** (Centauri Carbon, Centauri, Centauri
   Carbon 2, Centauri 2): experimental, not yet tested on one. See
   [Elegoo Centauri](docs/printers/elegoo-centauri.md).
-- **Other Bambu Lab printers:** the X1, X1 Carbon and X1E are supported
-  but haven't been tested yet.
+- **Other Bambu Lab printers:** the A2L, X1, X1 Carbon and X1E are
+  experimental, not yet tested on one.
 - **Anycubic Kobra 3, S1, 4 and X:** experimental, not tested on a real
   printer yet. Their LAN mode has to be on, which
   [removes the printer from your Anycubic account](docs/printers/anycubic-kobra.md#lan-mode).
@@ -109,7 +117,9 @@ If your printer is missing, or some notifications don't work on it, see
 - [Incoming notifications](docs/incoming.md) explains how G-code, macros
   and other programs can send a notification through Pushraker.
 - [Plugins and harnesses](docs/plugins.md) describes the add-ons for
-  multi-material units, filament dryers and touchscreens.
+  multi-material units, filament dryers and touchscreens, and for Obico
+  (which watches prints for failures), camera video (FFmpeg) and a better
+  text editor (CodeMirror).
 - [Notification files](docs/notification-files.md) explains how to share
   one notification as a file, or have an
   [AI assistant write one](docs/notification-files.md#writing-one-with-an-ai-assistant).
