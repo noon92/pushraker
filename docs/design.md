@@ -77,7 +77,8 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
 - **Concise beats complete.** A 3-word label that gets the idea across
   beats a 15-word accurate one. Cut words, never information that matters.
 - **No help text on the page.** Explanations go in a **?** tooltip next
-  to the label. A label plus a field is the default.
+  to the label, with their links (`data-from`). A label plus a field is the
+  default.
 - **No redundancy.** Don't repeat the heading in the hint ("pushraker
   password: a password for these pages, not a printer's" → just the
   heading).
@@ -154,12 +155,15 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   list; picking a tab closes it. Only the section holding the open tab
   has a bold heading.
 - **Tab list, the same on the printer and standalone** (decided 13 Dec):
-  **Pushraker** (an accordion: General, Printers, Plugins, About), then
-  **Destinations** (an accordion: one tab each, + Add destination), then
-  under a "Printers" label each printer, alphabetical, an accordion of its
-  own tabs (General, Stock notifications, Custom notifications). The
-  "Printers" label is always there. On the printer there's one printer
-  and no Printers tab; nothing else differs.
+  **Pushraker** (an accordion: General, Printers, Plugins and harnesses, Do
+  not disturb, Tailscale, History, About), then **Destinations** (an
+  accordion: one tab each, + Add destination), then under a "Printers"
+  label each printer, alphabetical, an accordion of its own tabs (General,
+  Buttons/links, Stock notifications, Custom notifications). The "Printers"
+  label is always there. On the printer there's one printer: **Printer**,
+  with its harness, is in the place of Printers (where the firmware
+  installs Pushraker it isn't shown), and there is no Tailscale. Nothing
+  else differs.
 - **Pushraker › General:** address, port and password (standalone only;
   labelled just Address, Port, Password), then Backup and Reset. First in
   the list; a new standalone install still opens on Printers.
@@ -234,11 +238,13 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   other two. **Applies to** has a list of destinations and one of
   printers, with **All** first in each, ticked for new times: ones added
   later are then included, and the others are ticked and greyed. Under
-  Printers, **Pushraker** is its own notifications; with one printer that
-  is the only box. A set of times whose last destination or printer was
+  Printers, **Pushraker** is its own notifications. With one printer there
+  is no list of printers: **Also** has the only box, **Pushraker's own
+  notifications**. A set of times whose last destination or printer was
   removed does nothing, and says so in red; it never becomes "all". A
   destination's tab only shows the times that apply to it, as a link.
-  All day and From … to … the next day are one line, on a phone too;
+  All day and From … to … the next day are one line, on a phone too, with
+  a 12-hour clock as well;
   All day greys the times, it doesn't hide them. In each printer's time
   zone, by the clock. A template's priority and destinations come first,
   Do not disturb last. Stored, backed up, restored and reset with the
@@ -436,7 +442,8 @@ blocked event loop), and a starved host can shut Klipper down mid-print.
   uses, and only those; one that is the same every time (the printer's
   name, its addresses, Pushraker's settings) isn't listed. The preview
   follows what is set there, and the line above it says how many are set.
-  The window never covers the preview. **Reset** is the way back; there is
+  On a computer the window never covers the preview; on a phone the end of a
+  long one is behind it. **Reset** is the way back; there is
   no Undo. What is set is **saved with that notification**, and goes with
   it into an export and a backup, but never reaches the printer or a real
   notification, and never makes a stock notification count as changed.
