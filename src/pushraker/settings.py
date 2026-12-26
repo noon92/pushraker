@@ -756,6 +756,23 @@ def remote_host_ok(host: str) -> bool:
     if not RX_REMOTE_NAME.fullmatch(h):
         return False
     return not all(p.isdigit() for p in h.rstrip(".").split("."))
+
+
+def phone_host_ok(host: str) -> bool:
+    """Whether a link on this host can open on a phone: not this
+    computer's address for itself (127.0.0.1, localhost, ::1), not a name
+    only this computer or its Docker network knows (one without a dot,
+    host.docker.internal)."""
+    h = host.strip().strip("[]").rstrip(".").lower()
+    if not h or not remote_host_ok(h):
+        return False
+    try:
+        ip = ipaddress.ip_address(h)
+        return not (ip.is_loopback or ip.is_unspecified)
+    except ValueError:
+        pass
+    return "." in h and h != "localhost" and not h.endswith(
+        (".localhost", ".docker.internal"))
 # A Web UI or Live Camera button's address after the IP or hostname:
 # a port and/or a path (":4408/", "/webcam/?action=stream")
 RX_LINK_PATH = re.compile(r"(:\d{1,5})?(/[^\s\"<>]{0,500})?")

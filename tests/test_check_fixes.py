@@ -49,6 +49,9 @@ def zone(p):
 async def test_zone_and_address():
     print("A printer whose own page was never saved: time zone and address")
     from pushraker.standalone import host as hostmod
+    # (the stand-in printers are on this computer, 127.0.0.1: taken here
+    # as an address a phone can open, which a real one's is)
+    opens, st.phone_host_ok = st.phone_host_ok, st.remote_host_ok
     async with gs.standalone() as (host, client, alpha):
         srv, beta = await second(client, host)
         try:
@@ -122,6 +125,7 @@ async def test_zone_and_address():
             finally:
                 await other.close()
         finally:
+            st.phone_host_ok = opens
             await beta.close()
             await srv.close()
 
