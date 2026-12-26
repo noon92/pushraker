@@ -14842,20 +14842,6 @@ msgctxt "srv.tpl.complete.used_each"
 msgid "{filament}: {grams} g"
 msgstr "{filament}: {grams} g"
 
-#. Default text of "Print complete" and "Print cancelled": what the print cost. {cost}: an amount with its currency.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tpl.complete.cost"
-msgid "Cost: {cost}"
-msgstr "wagh: {cost}"
-
-#. The same, when electricity is counted too. {electricity}: the part of {cost} that is for electricity.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.tpl.complete.cost_power"
-msgid "Cost: {cost} (including {electricity} electricity)"
-msgstr "wagh: {cost} ('ul: {electricity})"
-
 #. Default text of the notification "Print complete": objects left out during the print.
 # Machine translated.
 #, fuzzy
@@ -24224,8 +24210,8 @@ msgstr "ghItlh wagh"
 # Machine translated.
 #, fuzzy
 msgctxt "gen.cost.tip"
-msgid "What the filament a print really used costs. The price comes from Spoolman; without one there, from the file (your slicer's filament settings); without one there either, from the list here."
-msgstr "SIrgh natlhlu'bogh wagh. Spoolman lo'; pagh ghajchugh, teywI' lo'; pagh ghajchugh, naDev tetlh lo'."
+msgid "For the value event.cost in your own notification texts. The price comes from Spoolman; without one there, from the file (your slicer's filament settings); without one there either, from the list here."
+msgstr "QIn ghItlhmeylIj: event.cost. Spoolman lo'; pagh ghajchugh, teywI' lo'; pagh ghajchugh, naDev tetlh lo'."
 
 #. A printer's General tab: what a screen reader says for the ? button beside "Print cost".
 # Machine translated.
@@ -24241,12 +24227,12 @@ msgctxt "gen.cost.guide"
 msgid "Guide"
 msgstr "DevwI'"
 
-#. A printer's General tab, "Print cost": a checkbox. Print complete and Print cancelled are the names of two notifications.
+#. A printer's General tab, "Print cost": a button that opens the boxes for prices.
 # Machine translated.
 #, fuzzy
-msgctxt "gen.cost.show"
-msgid "Show in Print complete and Print cancelled"
-msgstr "Print complete Print cancelled je: wagh yI'ang"
+msgctxt "gen.cost.open"
+msgid "Enter prices"
+msgstr "waghmey yIghItlh"
 
 #. A printer's General tab, "Print cost": label of a small box for a currency's sign or letters (€, USD).
 # Machine translated.
@@ -25515,6 +25501,13 @@ msgctxt "srv.about.cost"
 msgid "What the print cost: its filament, and electricity when that is set in Print cost. A number. Empty when the price of a filament isn't known."
 msgstr "ghItlh wagh: SIrgh, 'ul je. mI'. SIrgh wagh Sovbe'lu'chugh, chIm."
 
+#. The notification editor: the ? of a value a template can use (job.cost). Words of the template language and values in quotes or after a colon stay in English.
+# Machine translated.
+#, fuzzy
+msgctxt "srv.about.job_cost"
+msgid "What the print cost so far, or in all once it has ended. A number. Empty when the price of a filament isn't known."
+msgstr "DaH ghItlh wagh, rInchugh Hoch. mI'. SIrgh wagh Sovbe'lu'chugh, chIm."
+
 #. The notification editor: the ? of a value a template can use (event.cost_text). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
 #, fuzzy
@@ -25536,26 +25529,12 @@ msgctxt "srv.about.cost_power"
 msgid "What the electricity of the print cost. Empty when electricity isn't set up in Print cost."
 msgstr "'ul wagh. 'ul lajbe'chugh Print cost, chIm."
 
-#. The notification editor: the ? of a value a template can use (event.cost_electricity_text). Words of the template language and values in quotes or after a colon stay in English.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.about.cost_power_text"
-msgid "What the electricity of the print cost, with the currency. Empty when electricity isn't set up in Print cost."
-msgstr "'ul wagh, Huch Segh je. 'ul lajbe'chugh Print cost, chIm."
-
 #. The notification editor: the ? of a value a template can use (event.cost_currency). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.
 #, fuzzy
 msgctxt "srv.about.cost_currency"
 msgid "The currency set in Print cost, else the one chosen in Spoolman. Empty when neither is set."
 msgstr "Huch Segh: Print cost, Spoolman ghap. pagh wIvlu'chugh, chIm."
-
-#. The notification editor: the ? of a value a template can use (event.cost_shown). Words of the template language and values in quotes or after a colon stay in English.
-# Machine translated.
-#, fuzzy
-msgctxt "srv.about.cost_shown"
-msgid "Yes when Print cost is on in the printer's General tab and the cost is known, no otherwise."
-msgstr "Print cost chu'lu'chugh 'ej wagh Sovlu'chugh, HIja'. pagh ghobe'."
 
 #. The notification editor: the ? of a value a template can use (event.filaments[].cost). Words of the template language and values in quotes or after a colon stay in English.
 # Machine translated.

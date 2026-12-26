@@ -124,7 +124,9 @@ async def printed(steps, end="complete", grams=(30.,), mm=(10000.,),
         events[-1] if events else {}, body
 
 
-ON = {"print_cost": True}
+# Print complete and cancelled, changed to say it
+SAID = "Cost: {{ event.cost_text }} / {{ job.cost }}"
+ON = {"templates": {k: {"contents": SAID} for k in ("complete", "cancelled")}}
 
 
 async def test_numbers():
@@ -197,91 +199,94 @@ async def test_files():
 
 
 async def test_line():
-    print("The line, and when there is none")
+    print("The values, in a text that has them")
     price = {"cost_per_kg": "PLA=20, PETG=40", "cost_currency": "€"}
     got, ev, body = await printed([(None, 5000.), (None, 8000.)],
                                   settings={**ON, **price})
-    check("what was really used, not what was planned: 24 g",
-          got == "Cost: 0.48 €" and ev["cost"] == .48, body)
+    check("what was really used, not what was planned: 24 g; job.cost too",
+          got == "Cost: 0.48 € / 0.48" and ev["cost"] == .48, body)
     got, _e, body = await printed([(None, 5000.)], "cancelled",
                                   settings={**ON, **price})
-    check("cancelled: as far as it came", got == "Cost: 0.30 €", body)
-    got, ev, body = await printed([(None, 8000.)], settings=price)
-    check("off: no line, the values are there",
-          not got and ev["cost_text"] == "0.48 €", (body, ev))
-    got, ev, body = await printed([(None, 8000.)], settings=ON)
-    check("on, and no price known: no line",
-          not got and ev["cost"] is None and "24 g" in body, (body, ev))
-    got, ev, body = await printed([(None, 8000.)], settings={
-        **ON, "cost_watts": "100", "cost_kwh": "1"})
+    check("cancelled: as far as it came", got == "Cost: 0.30 € / 0.3", body)
+    got, _e, body = await printed([(None, 8000.)], settings=price)
+    check("the default text never says it", "ost" not in body
+          and "24 g" in body, body)
+    _g, ev, body = await printed([(None, 8000.)], settings={
+        "cost_watts": "100", "cost_kwh": "1"})
     check("only electricity known: not said to be the cost",
-          not got and ev["cost_electricity"] == .1, (body, ev))
-    got, ev, body = await printed([(None, 8000.)], settings={
-        **ON, **price, "cost_watts": "100", "cost_kwh": "1"})
-    check("with electricity", got == "Cost: 0.58 € (including 0.10 € "
-          "electricity)" and ev["cost_filament"] == .48, (body, ev))
-    got, _e, body = await printed([(None, 8000.)], settings={
-        **ON, **price}, meta={"filament_price": [50.]})
-    check("the file's price before the typed one", got == "Cost: 1.20 €",
-          body)
-    got, _e, body = await printed([(None, 8000.)], settings=dict(
-        ON, cost_per_kg="nonsense"))
+          ev["cost"] is None and ev["cost_electricity"] == .1, ev)
+    _g, ev, body = await printed([(None, 8000.)], settings={
+        **price, "cost_watts": "100", "cost_kwh": "1"})
+    check("with electricity", ev["cost_text"] == "0.58 €"
+          and ev["cost_filament"] == .48, ev)
+    _g, ev, body = await printed([(None, 8000.)], settings=price,
+                                 meta={"filament_price": [50.]})
+    check("the file's price before the typed one", ev["cost"] == 1.2, ev)
+    _g, ev, body = await printed([(None, 8000.)], settings={
+        "cost_per_kg": "nonsense"})
     check("a mistake typed into the settings file: still sent",
-          not got and "24 g" in body, body)
+          ev["cost"] is None and "24 g" in body, body)
 
 
 async def test_several():
     print("Several filaments")
     two = dict(grams=(30., 12.), mm=(10000., 4000.), one_head=False)
     steps = [(None, 6000.), ("extruder1", 6000.), (None, 10000.)]
-    s = {**ON, "cost_per_kg": "PLA=20, PETG=50"}
-    got, ev, body = await printed(steps, settings=s, **two)
     # 18 g PLA, 12 g PETG
-    check("each at its own price", got == "Cost: 0.96" and
-          (ev[0], ev[1]) == (.36, .6), (body, ev))
-    got, ev, body = await printed(steps, settings=dict(
-        s, cost_per_kg="PLA=20"), **two)
-    check("one without a price: no sum that leaves it out", not got and
-          ev[0] == .36 and ev[1] is None and ev["cost"] is None, (body, ev))
-    got, _e, body = await printed(steps, settings=dict(
-        s, cost_per_kg="PLA=20, other=100"), **two)
-    check("...any other's", got == "Cost: 1.56", body)
+    _g, ev, _b = await printed(steps, settings={
+        "cost_per_kg": "PLA=20, PETG=50"}, **two)
+    check("each at its own price", (ev["cost_text"], ev[0], ev[1])
+          == ("0.96", .36, .6), ev)
+    _g, ev, _b = await printed(steps, settings={"cost_per_kg": "PLA=20"},
+                               **two)
+    check("one without a price: no sum that leaves it out",
+          ev[0] == .36 and ev[1] is None and ev["cost"] is None, ev)
+    _g, ev, _b = await printed(steps, settings={
+        "cost_per_kg": "PLA=20, other=100"}, **two)
+    check("...any other's", ev["cost"] == 1.56, ev)
     # Which spool is on which toolhead: Spoolman's price for one of them
     http = Http({7: {"filament": {"price": 100., "weight": 1000.}}}, "ILS")
-    got, _e, body = await printed(steps, settings=s, spoolman=http,
-                                  ids=(0, 7, 0, 0), **two)
+    _g, ev, _b = await printed(steps, settings={
+        **ON, "cost_per_kg": "PLA=20, PETG=50"}, spoolman=http,
+        ids=(0, 7, 0, 0), **two)
     check("one from Spoolman, one typed; Spoolman's currency",
-          got == "Cost: 1.56 ILS", (body, http.asked))
+          ev["cost_text"] == "1.56 ILS", (ev, http.asked))
 
 
 async def test_spoolman():
     print("Spoolman, the printer's one spool")
     spools = {3: {"price": 30., "initial_weight": 1000., "filament": {}}}
-    s = {**ON, "cost_per_kg": "PLA=20", "cost_currency": "$"}
+    price = {"cost_per_kg": "PLA=20", "cost_currency": "$"}
+    s = {**ON, **price}
+
+    async def cost_of(http, settings=s, **kw):
+        return (await printed([(None, 8000.)], settings=settings, active=3,
+                              spoolman=http, **kw))[1]["cost_text"]
     http = Http(spools)
-    got, _e, body = await printed([(None, 8000.)], settings=s, active=3,
-                                  spoolman=http)
-    check("before the file and the typed price", got == "Cost: $0.72",
-          (body, http.asked))
+    check("before the file and the typed price",
+          await cost_of(http) == "$0.72", http.asked)
     check("...its currency isn't asked for when one is typed",
           http.asked == ["spool/3"], http.asked)
     http = Http(spools)
-    got, _e, body = await printed([(None, 8000.)], active=3, spoolman=http,
-                                  settings=dict(s, print_cost=False))
-    check("off: never asked", not http.asked, http.asked)
+    await cost_of(http, price)
+    check("no text that has the cost: never asked", not http.asked,
+          http.asked)
+    http = Http(spools)
+    await cost_of(http, dict(price, custom=[dict(
+        st.CUSTOM_DEFAULT, name="dear", when="job.cost > 10")]))
+    check("...a custom notification's condition has it: asked",
+          http.asked == ["spool/3"], http.asked)
     http = Http(spools, fails=99)
-    got, _e, body = await printed([(None, 8000.)], settings=s, active=3,
-                                  spoolman=http)
-    check("Spoolman is off: the typed price", got == "Cost: $0.48", body)
+    check("Spoolman is off: the typed price",
+          await cost_of(http) == "$0.48", http.asked)
     http = Http(spools, fails=1)
     poll, tp.pn.FILAMENT_POLL = tp.pn.FILAMENT_POLL, .05
     try:
-        got, _e, body = await printed([(None, 8000.)], settings=s, active=3,
-                                      spoolman=http, wait=.3)
+        got = await cost_of(http, wait=.3)
     finally:
         tp.pn.FILAMENT_POLL = poll
-    check("...back during the print: asked again", got == "Cost: $0.72",
-          (body, http.asked))
+    check("...back during the print: asked again", got == "$0.72",
+          http.asked)
 
 
 async def test_settings():
@@ -295,7 +300,7 @@ async def test_settings():
         except st.ConfigError as e:
             return e.field
         return None
-    s = st.validate({"print_cost": True, "cost_currency": " ₪ ",
+    s = st.validate({"cost_currency": " ₪ ",
                      "cost_per_kg": "PLA = 20.0,PETG=24.50",
                      "cost_watts": "120", "cost_kwh": "0,64"}, now, env)
     check("written one way", [s[k] for k in (

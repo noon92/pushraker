@@ -85,7 +85,7 @@ lists what each one has.
 | Print cancelled | `.kind`, `.file`, `.fault`, `.filaments`, `.filament_grams`, `.cost` and the values beside it (as Print complete) |
 | Layer complete, Progress | `.layer`, `.progress` |
 | Upcoming pause | `.layer`, `.layers_left`, `.pause.number` `.layer` |
-| Print complete | `.filaments` (each: `name`, `label`, `grams`, `cost`), `.filament_grams` (all together, whole grams), `.cost` (a number), `.cost_text` (with the currency), `.cost_filament`, `.cost_electricity`, `.cost_electricity_text`, `.cost_currency`, `.cost_shown` ([Print cost](guide.md#print-cost) is on); one object: `.object.name` `.number` `.count` |
+| Print complete | `.filaments` (each: `name`, `label`, `grams`, `cost`), `.filament_grams` (all together, whole grams), `.cost` (a number), `.cost_text` (with the currency), `.cost_filament`, `.cost_electricity`, `.cost_currency` ([Print cost](guide.md#print-cost)); one object: `.object.name` `.number` `.count` |
 | Print paused | `.planned`, `.pause.number` `.layer` `.kind` `.message`, `.reason`, `.reason_source`, `.reason_detail` |
 | Incoming (external) | `.title`, `.message`, `.priority`, `.source`, `.webhook` |
 | Manual calibrations | `.calibration.name` `.result` `.next` |

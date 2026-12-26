@@ -20,7 +20,7 @@ sys.path.insert(0, HERE)
 import test_import_page as I  # noqa: E402
 
 P, Q, check, browser = I.P, I.Q, I.check, I.browser
-KEYS = ("print_cost", "cost_currency", "cost_per_kg", "cost_watts",
+KEYS = ("cost_currency", "cost_per_kg", "cost_watts",
         "cost_kwh")
 NAMES, PRICES = "#co-list .co-name", "#co-list .co-price"
 
@@ -44,7 +44,7 @@ def shot(pg, name):
 
 
 def filled(pg):
-    pg.check("#co-on")
+    pg.click("#co-open")
     pg.fill("#co-currency", "€")
     pg.locator(NAMES).first.fill("PLA")
     pg.locator(PRICES).first.fill("19,90")
@@ -63,12 +63,11 @@ def test_page(url, p):
         for width in (1280, 360):
             pg = I.opened(b, url, width)
             I.tab(pg, "general")
-            check(f"at {width} px: off, only the checkbox",
-                  not pg.is_checked("#co-on")
-                  and not pg.is_visible("#co-body") and not unsaved(pg))
+            check(f"at {width} px: only the button",
+                  pg.is_visible("#co-open") and not pg.is_visible("#co-body") and not unsaved(pg))
             shot(pg, f"cost-off-{width}")
             filled(pg)
-            check("...on: everything else", pg.is_visible("#co-watts")
+            check("...pressed: everything else", pg.is_visible("#co-watts")
                   and unsaved(pg))
             shot(pg, f"cost-on-{width}")
             over = pg.evaluate("document.documentElement.scrollWidth"
@@ -80,7 +79,7 @@ def test_page(url, p):
         I.tab(pg, "general")
         filled(pg)
         Q.save(pg)
-        want = [True, "€", "PLA=19.9, PETG=24.5, other=30", "120", "0.35"]
+        want = ["€", "PLA=19.9, PETG=24.5, other=30", "120", "0.35"]
         check("saved", stored(pg) == want and not unsaved(pg), stored(pg))
         pg.reload()
         pg.wait_for_timeout(2500)

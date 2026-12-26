@@ -316,10 +316,22 @@ another name or model, the restore says which it did.
 
 ## Print cost
 
-Pushraker can say what a print cost in **Print complete** and **Print
-cancelled**, for example "Cost: 4.20 €". On a printer's **General** tab,
-under **Print cost**, tick **Show in Print complete and Print cancelled**,
-then press **Save & Apply**.
+Pushraker can work out what a print cost. The standard notifications don't
+say it; add it to a text of your own. For example, open **Print complete**
+in the notification editor and add this line to its contents:
+
+```
+Cost: {{ event.cost_text }}
+```
+
+The notification then says "Cost: 4.20 €". `event.cost_text` and the plain
+number `event.cost` are for **Print complete** and **Print cancelled**. In
+a custom notification and its condition, use `job.cost`, the cost of the
+print so far, for example `job.cost > 10`. [All values](values.md) lists
+the others.
+
+The prices are on a printer's **General** tab, under **Print cost**: press
+**Enter prices**, fill in what you need, then press **Save & Apply**.
 
 The cost is that of the filament the print really used, so a cancelled
 print costs only what was printed. With several filaments, each is counted
@@ -340,8 +352,7 @@ known:
    as your slicer does: a price for PLA isn't used for PLA-CF. **Any
    other** is the price of every material that isn't in the list.
 
-If the price of one of the filaments isn't known, the notification has no
-cost.
+If the price of one of the filaments isn't known, the cost is empty.
 
 **Currency** is written with the cost. Enter the currency that your prices
 in Spoolman and in your slicer are in: Pushraker doesn't convert them. If
@@ -349,12 +360,8 @@ you leave it empty, the currency chosen in Spoolman is used.
 
 To count electricity too, enter the printer's **Average power** in watts,
 which a plug with a power meter shows, and the **Electricity price per
-kWh**. The notification then reads "Cost: 4.20 € (including 0.35 €
-electricity)". Electricity is counted for the print time that the
-notification gives, without the time for heating up and for pauses.
-
-The cost can also be used in the text of these two notifications, when the
-line itself is off: see `event.cost` in [All values](values.md).
+kWh**. Electricity is counted for the print time that **Print complete**
+gives, without the time for heating up and for pauses.
 
 ## Mainsail sidebar link
 

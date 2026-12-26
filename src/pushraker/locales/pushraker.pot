@@ -10652,16 +10652,6 @@ msgctxt "srv.tpl.complete.used_each"
 msgid "{filament}: {grams} g"
 msgstr ""
 
-#. Default text of "Print complete" and "Print cancelled": what the print cost. {cost}: an amount with its currency.
-msgctxt "srv.tpl.complete.cost"
-msgid "Cost: {cost}"
-msgstr ""
-
-#. The same, when electricity is counted too. {electricity}: the part of {cost} that is for electricity.
-msgctxt "srv.tpl.complete.cost_power"
-msgid "Cost: {cost} (including {electricity} electricity)"
-msgstr ""
-
 #. Default text of the notification "Print complete": objects left out during the print.
 msgctxt "srv.tpl.complete.excluded"
 msgid "{n} object excluded"
@@ -17377,7 +17367,7 @@ msgstr ""
 
 #. A printer's General tab, "Print cost": the explanation that opens from its ? button. Spoolman is a program's name.
 msgctxt "gen.cost.tip"
-msgid "What the filament a print really used costs. The price comes from Spoolman; without one there, from the file (your slicer's filament settings); without one there either, from the list here."
+msgid "For the value event.cost in your own notification texts. The price comes from Spoolman; without one there, from the file (your slicer's filament settings); without one there either, from the list here."
 msgstr ""
 
 #. A printer's General tab: what a screen reader says for the ? button beside "Print cost".
@@ -17390,9 +17380,9 @@ msgctxt "gen.cost.guide"
 msgid "Guide"
 msgstr ""
 
-#. A printer's General tab, "Print cost": a checkbox. Print complete and Print cancelled are the names of two notifications.
-msgctxt "gen.cost.show"
-msgid "Show in Print complete and Print cancelled"
+#. A printer's General tab, "Print cost": a button that opens the boxes for prices.
+msgctxt "gen.cost.open"
+msgid "Enter prices"
 msgstr ""
 
 #. A printer's General tab, "Print cost": label of a small box for a currency's sign or letters (€, USD).
@@ -18300,6 +18290,11 @@ msgctxt "srv.about.cost"
 msgid "What the print cost: its filament, and electricity when that is set in Print cost. A number. Empty when the price of a filament isn't known."
 msgstr ""
 
+#. The notification editor: the ? of a value a template can use (job.cost). Words of the template language and values in quotes or after a colon stay in English.
+msgctxt "srv.about.job_cost"
+msgid "What the print cost so far, or in all once it has ended. A number. Empty when the price of a filament isn't known."
+msgstr ""
+
 #. The notification editor: the ? of a value a template can use (event.cost_text). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.cost_text"
 msgid "What the print cost, with the currency. Empty when the price of a filament isn't known."
@@ -18315,19 +18310,9 @@ msgctxt "srv.about.cost_power"
 msgid "What the electricity of the print cost. Empty when electricity isn't set up in Print cost."
 msgstr ""
 
-#. The notification editor: the ? of a value a template can use (event.cost_electricity_text). Words of the template language and values in quotes or after a colon stay in English.
-msgctxt "srv.about.cost_power_text"
-msgid "What the electricity of the print cost, with the currency. Empty when electricity isn't set up in Print cost."
-msgstr ""
-
 #. The notification editor: the ? of a value a template can use (event.cost_currency). Words of the template language and values in quotes or after a colon stay in English.
 msgctxt "srv.about.cost_currency"
 msgid "The currency set in Print cost, else the one chosen in Spoolman. Empty when neither is set."
-msgstr ""
-
-#. The notification editor: the ? of a value a template can use (event.cost_shown). Words of the template language and values in quotes or after a colon stay in English.
-msgctxt "srv.about.cost_shown"
-msgid "Yes when Print cost is on in the printer's General tab and the cost is known, no otherwise."
 msgstr ""
 
 #. The notification editor: the ? of a value a template can use (event.filaments[].cost). Words of the template language and values in quotes or after a colon stay in English.
