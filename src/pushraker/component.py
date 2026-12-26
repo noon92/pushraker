@@ -533,6 +533,8 @@ CONNECTOR = "moonraker"
 PAUSE_REASON_WAIT = 60.
 # A Klipper error ("!! ...") this recent explains a pause
 PAUSE_CONSOLE_WAIT = 10.
+# A console line saying why Klipper shuts down comes this long before it
+SHUTDOWN_WHY = 5.
 # A runout sensor that lost its filament this recently explains a pause.
 # Its state at the pause says nothing: on a printer with an MMU, sensors are
 # empty in normal use (the toolhead's during a filament change, a gate's
@@ -4698,7 +4700,10 @@ class PushNotifications:
         except Exception as e:
             logging.info("[pushraker] %s: Klipper not restarted: %s",
                          self.name, i18n.in_english(e))
-        self._pushraker_error(i18n.t("srv.cmp.macros.back"), why, mine=True)
+        self._pushraker_error(i18n.t("srv.cmp.macros.back"),
+                              self.printer.error_words(
+                                  str(info["state_message"]).strip()).split(
+                                      "\n")[0].strip() or why, mine=True)
         return False
 
     async def _macros_watch(self) -> None:
@@ -14327,6 +14332,7 @@ class PushNotifications:
                 self.printer.preprint_console(line)
             if self._ppw is not None and not self._pp_sent:
                 self._ppw.console(line)
+            self._shutdown_line_seen(line)
             # (the macros' way where the printer has no RESPOND)
             if line.startswith(("// " + HOOK_PREFIX, "// " + PAUSE_PREFIX)):
                 line = line[3:]
@@ -15849,6 +15855,44 @@ class PushNotifications:
     def _shutdown_line(webhooks: Dict[str, Any]) -> str:
         msg = str(webhooks.get("state_message") or "").strip()
         return msg.splitlines()[0] if msg else "Klipper shutdown"
+
+    # What the console said of why, just before a shutdown: (when, text)
+    _shutdown_why: Tuple[float, str] = (0., "")
+
+    def _shutdown_line_seen(self, line: str) -> None:
+        """A line of the console. A Klipper that restarts by itself as soon
+        as it is shut down (FLSUN's invoke_shutdown asks for
+        FIRMWARE_RESTART) is gone before Moonraker has seen its state: the
+        console is all that is heard of it."""
+        now = time.monotonic()
+        if line.strip() != "// Klipper state: Shutdown":
+            why = self.printer.shutdown_said(line)
+            if why:
+                self._shutdown_why = (now, why)
+            return
+        at, why = self._shutdown_why
+        ps = self._status["print_stats"]
+        self._spawn(self._shutdown_heard(
+            now, why if now - at < SHUTDOWN_WHY else "",
+            str(ps.get("filename") or "")
+            if ps.get("state") in ("printing", "paused") else ""))
+
+    async def _shutdown_heard(self, at: float, why: str,
+                              filename: str) -> None:
+        """Told here only when Klipper isn't shut down any more once
+        _handle_shutdown has looked (it tells nothing then)."""
+        await asyncio.sleep(self.settle_time + 3.)
+        if self._last_fault_send >= at or "shutdown" not in self.rows:
+            return
+        wh = (await self._query({"webhooks": None})).get("webhooks") or {}
+        if wh.get("state") == "shutdown" or self._last_fault_send >= at:
+            return
+        self._last_fault_send = time.monotonic()
+        msg = why or "Klipper shutdown"
+        await self._send("shutdown", self._title("shutdown"),
+                         self._lines(shown(filename), msg),
+                         event={"kind": "shutdown", "file": shown(filename),
+                                "message": msg})
 
     async def _shutdown_told(self) -> None:
         """Klipper's shutdown has been told: kept, so that it isn't told
@@ -17476,7 +17520,15 @@ class PushNotifications:
         `rec`: the pause (_on_job_event). One that nothing explains and
         that is over when its picture would be taken isn't told, nor its
         resume: a timelapse that parks the head pauses and resumes the
-        print at every layer."""
+        print at every layer. Nor is a cancel that pauses the print
+        first (Printer.cancel_errors)."""
+        if rec is not None and (self._job_done_sent or any(
+                time.monotonic() - at <= PAUSE_CONSOLE_WAIT
+                and line in self.printer.cancel_errors
+                for at, line in self._console_errors)):
+            self._pause_decided(rec, False)
+            self._skip("paused", "the print is being canceled")
+            return
         try:
             why = why or await self._pause_reason()
         except BaseException:
@@ -17488,7 +17540,7 @@ class PushNotifications:
                 wait = rec["at"] + PAUSE_SNAPSHOT_DELAY - time.monotonic()
                 if wait > 0:
                     await asyncio.sleep(wait)
-                if rec["over"]:
+                if rec["over"] or self._job_done_sent:
                     self._pause_decided(rec, False)
                     self._skip("paused", "over within "
                                f"{PAUSE_SNAPSHOT_DELAY:.0f} s, nothing "
