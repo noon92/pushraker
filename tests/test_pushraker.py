@@ -8564,6 +8564,30 @@ async def test_preprint_ahead():
           and said('{"code":"key61, "msg":"Unknown command:RESPOND", '
                    '"values": ["RESPOND"]}') == "Unknown command:RESPOND (key61)"
           and said("Must home axis first") == "Must home axis first")
+    down = ('{"code":"key1", "msg":"MCU mcu shutdown: Timer too close\\n'
+            'Once the underlying issue is corrected"}')
+    check("...a shutdown's, and a line that was cut",
+          said(down).split("\n")[0]
+          == "MCU mcu shutdown: Timer too close (key1)"
+          and said('{"code":"key112", "msg":"Move exceeds maximum extrusion')
+          == "Move exceeds maximum extrusion (key112)", said(down))
+    for line in ("// print prepared 111", "// print prepared"):
+        c.printer.preprint_console(line)
+    c.printer._prep_at -= 600.
+    check("a print prepared long ago isn't the one that starts now",
+          c.printer.preprint_before() is None)
+    log = []
+    c.rows = dict(c.rows)
+    server2, c2 = make({}, {"shutdown": [("ntfy", FakeService(log, "ntfy"),
+                                          False)]})
+    STATE["webhooks"] = {"state": "ready", "state_message": ""}
+    await server2.handlers["server:klippy_ready"]()
+    STATE["webhooks"] = {"state": "shutdown", "state_message": down}
+    await c2._handle_shutdown()
+    check("Klipper shutdown says it in words",
+          log and "Timer too close (key1)" in log[0]["body"]
+          and "{" not in log[0]["body"], log)
+    STATE.pop("webhooks", None)
     called = []
 
     class Calls:

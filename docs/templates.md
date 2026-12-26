@@ -453,6 +453,9 @@ notification named `bed_cool`:
 RESPOND PREFIX=notify_custom MSG=pushraker.bed_cool
 ```
 
+If the console answers "Unknown command", see
+[From G-code and macros](incoming.md#from-g-code-and-macros).
+
 Text after the name is added at the end of the notification. The text
 can name values, which Pushraker fills in:
 
