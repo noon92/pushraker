@@ -608,8 +608,9 @@ Some of them, the TMC2240 and the TMC5160, report their temperature.
   `{% set priority = event.lost_priority %}`.
 - In a template, `event.kind` is `lost` or `restored`.
 - "Lost" is sent at most once an hour, unless you set another time
-  under **At most one every** in the notification's editor. "Restored"
-  is sent only after a "lost" that was sent.
+  under **At most one every** in the notification's editor. If Pushraker
+  still can't reach the printer when that time is over, "lost" is sent
+  then. "Restored" is sent only after a "lost" that was sent.
 
 ### While Pushraker was away
 
