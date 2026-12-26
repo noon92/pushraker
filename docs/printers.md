@@ -1,127 +1,217 @@
-[Pushraker](../README.md) › Features by printer
+[Pushraker](../README.md) › Compare printers
 
-# Features by printer
+<a id="features-by-printer"></a>
 
-This page shows which of Pushraker's features work on which printer.
-The rows of the table are notifications and other features;
-[Notifications](notifications.md) describes each notification. The
-columns are the printers Pushraker has a harness for (a harness is the
-part of Pushraker that knows one printer model), and "Other Klipper"
-for every other printer that runs Klipper and Moonraker. The Marlin
-column covers every printer that runs Marlin, and the Prusa column every
-Prusa model that Pushraker has a harness for; support for these printers is
-experimental.
+# Compare printers
 
-In the table, ✅ means the feature works on that printer, and ➖ means it
-doesn't. A small number after ✅ or ➖ refers to a note under the table,
-which gives a condition or an explanation. The Bambu Lab column covers
-every Bambu Lab model that Pushraker has a harness for;
-[Other Bambu Lab printers](printers/bambu-lab.md#other-bambu-lab-printers)
-says what differs by model.
+This page shows which of Pushraker's features work on which printer. Each
+printer's name in the tables links to the printer's own page, which has
+the installation steps and what to know about that printer.
+[Notifications](notifications.md) describes each notification.
 
-Each printer also has a page of its own, with how to install Pushraker
-and what to know about that printer:
-[Snapmaker U1](printers/snapmaker-u1.md),
-[Creality Hi](printers/creality-hi.md),
-[Qidi Q2](printers/qidi-q2.md),
-[Flashforge AD5X, Adventurer 5M and Creator 5](printers/flashforge.md)
-(on the Zmod or Kiln OS firmware),
-[FLSUN T1 and T1 Pro](printers/flsun-t1.md),
-[Elegoo Neptune 4](printers/elegoo-neptune-4.md),
-[Elegoo Centauri](printers/elegoo-centauri.md) (experimental),
-[Anycubic Kobra](printers/anycubic-kobra.md) (experimental; not in the
-table yet), [Bambu Lab printers](printers/bambu-lab.md),
-[Prusa](printers/prusa.md) (experimental),
-[printers that run Marlin](printers/marlin.md) (experimental) and
-[other Klipper printers](printers/other-klipper.md).
+- [The same on every printer](#the-same-on-every-printer)
+- [On the printer or standalone](#on-the-printer-or-standalone)
+- [What differs by printer](#what-differs-by-printer)
+  - [Where Pushraker runs](#where-pushraker-runs)
+  - [Print job](#print-job)
+  - [Filament](#filament)
+  - [Faults and the printer](#faults-and-the-printer)
+  - [Pictures and buttons](#pictures-and-buttons)
+  - [Other features](#other-features)
 
-| | Snapmaker U1 | Creality Hi | Qidi Q2 | Flashforge (Zmod, Kiln OS) | FLSUN T1 | Elegoo Neptune 4 | Other Klipper | Bambu Lab | Elegoo Centauri | Marlin | Prusa |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| **Where Pushraker runs** | | | | | | | | | | | |
-| On the printer | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ |
-| Standalone | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Print job** | | | | | | | | | | | |
-| Started, paused, resumed, complete, cancelled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Progress, status report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| First layer, layer complete, upcoming pause | ✅ | ✅ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ | ✅ ²⁷ | ✅ ³¹ | ➖ ⁴⁰ |
-| Pre-print calibrations finished | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² | ➖ | ➖ | ➖ |
-| Bed cooled | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Manual calibrations | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ ²¹ | ➖ | ➖ | ➖ |
-| Incoming webhooks | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| From G-code and macros | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ³ | ➖ | ➖ | ➖ |
-| **Filament** | | | | | | | | | | | |
-| Not enough filament, spool running low | ✅ ²⁵ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁴ | ✅ ²⁶ | ➖ | ➖ | ➖ |
-| Filament loaded / unloaded | ✅ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ➖ | ➖ | ➖ | ➖ |
-| Switched to backup spool | ✅ | ➖ | ➖ | ✅ ⁴ | ➖ | ✅ ⁴ | ✅ ⁴ | ✅ ⁵ | ➖ | ➖ | ➖ |
-| Spool in MMU ran out | ✅ ⁶ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
-| MMU slots in templates | ✅ ⁶ | ➖ | ✅ ⁷ | ✅ ⁴ | ➖ | ✅ ⁸ | ✅ ⁸ | ✅ ⁵ | ✅ ²⁸ | ➖ | ➖ |
-| AMS humidity high | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ ³⁵ | ➖ | ➖ | ➖ |
-| **Hardware** | | | | | | | | | | | |
-| Chamber temperature | ✅ ⁹ | ➖ | ✅ | ✅ ¹⁰ | ➖ | ✅ ⁹ | ✅ ⁹ | ➖ ²² | ➖ ²⁹ | ➖ | ➖ |
-| Dryer | ➖ | ➖ | ✅ ⁷ | ✅ ¹¹ | ➖ | ✅ ¹² | ✅ ¹² | ✅ ³⁸ | ➖ | ➖ | ➖ |
-| Driver running hot | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ ¹³ | ✅ ¹³ | ➖ | ➖ | ➖ | ➖ |
-| **Faults** | | | | | | | | | | | |
-| Error, Klipper shutdown | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³² | ➖ ⁴¹ |
-| Disk almost full ³⁹ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ➖ | ➖ | ➖ |
-| Error codes and warnings | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ✅ ³⁰ | ➖ | ➖ ⁴¹ |
-| Power loss recovery | ✅ | ✅ ⁴⁴ | ➖ | ✅ ¹⁴ | ✅ | ➖ | ➖ | ➖ ² | ➖ | ➖ | ➖ ⁴² |
-| Connection lost / restored | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ | ✅ ³³ |
-| **Printer** | | | | | | | | | | | |
-| Printer on, Firmware restarted | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ ² | ➖ | ➖ | ➖ |
-| Maintenance due | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Software updates | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ✅ ¹⁵ | ➖ | ➖ | ➖ | ➖ |
-| **Pictures and links** | | | | | | | | | | | |
-| Camera picture | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²³ | ✅ | ✅ ³¹ | ➖ ⁴³ |
-| Live Camera link | ✅ | ✅ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ¹⁶ | ✅ ²⁰ ²³ | ✅ ²⁰ | ✅ ³¹ | ➖ ⁴³ |
-| Model preview | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ ³¹ | ✅ |
-| Turn on light for pictures | ✅ | ✅ ³⁶ | ✅ ³⁶ | ✅ ³⁶ | ✅ ³⁶ | ✅ ³⁶ ³⁷ | ➖ | ✅ ³⁶ | ✅ ³⁴ ³⁶ | ➖ | ➖ |
-| Picture before the printer parks | ✅ | ➖ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁷ | ✅ ¹⁹ | ➖ | ➖ | ➖ |
-| Time left and ETA | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| On the printer's screen | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ✅ ¹⁸ | ➖ | ➖ | ➖ | ➖ |
+## The same on every printer
 
-¹ Needs layer information in the file, which the slicer writes as `SET_PRINT_STATS_INFO` commands.  
-² Not available on Bambu Lab printers.  
-³ A Bambu Lab printer has no console that Pushraker can read. Incoming webhooks work.  
-⁴ Needs AFC (software that runs multi-filament units) and its [plugin](plugins.md#afc).  
-⁵ Needs an AMS, Bambu Lab's multi-spool unit.  
-⁶ Needs multiACE (software that connects Anycubic ACE units to the Snapmaker U1) and its [plugin](plugins.md#multiace).  
-⁷ Needs Happy Hare (software that runs multi-material units) and its [plugin](plugins.md#happy-hare).  
-⁸ Needs AFC or Happy Hare, and the matching plugin.  
-⁹ Needs a chamber heater.  
-¹⁰ On the Creator 5 only.  
-¹¹ Needs a Flashforge VDS filament dryer and its [plugin](plugins.md#flashforge-vds).  
-¹² Needs a Flashforge VDS, or a dryer run by Happy Hare, and the matching plugin.  
-¹³ Needs TMC2240 or TMC5160 stepper drivers, which report their temperature.  
-¹⁴ On the Zmod firmware, only when Pushraker is installed on the printer, not standalone.  
-¹⁵ Needs an `[update_manager]` section in the printer's `moonraker.conf`.  
-¹⁶ Needs a camera set up in Moonraker, or a camera server on the printer.  
-¹⁷ Needs the [print-end macros](guide.md#print-end-macros).  
-¹⁸ Needs HelixScreen, a touchscreen app for Klipper printers, and its [plugin](plugins.md#helixscreen).  
-¹⁹ Needs [one line in the slicer's end G-code](printers/bambu-lab.md#picture-before-the-park).  
-²⁰ Standalone, the button opens Pushraker's own [camera bridge](printers/bambu-lab.md#camera-bridge), or an address of your own.  
-²¹ For calibrations started from the printer's menu (Settings › Calibration): bed levelling, vibration compensation and motor noise.  
-²² No chamber notifications are sent. On the X1, H2, X2D and P2S, a template can show the chamber temperature.  
-²³ The X1, H2, X2D and P2S need the [FFmpeg plugin](plugins.md#ffmpeg) and the printer's **LAN Mode Liveview** setting turned on.  
-²⁴ Needs [Spoolman](notifications.md#spoolman), a program that keeps track of filament spools, and a `[spoolman]` section in Moonraker's configuration. On a printer with one toolhead, the spool checked is Moonraker's active spool. With AFC or Happy Hare and the matching plugin, each lane's or gate's spool is checked. Not available on a printer with several toolheads and neither of the two: nothing says which spool is on which toolhead. See [Spoolman](notifications.md#spoolman) for when **Not enough filament** can't be sent.  
-²⁵ Needs [Spoolman](notifications.md#spoolman).  
-²⁶ Needs an AMS, and covers only Bambu Lab's own spools in it. **Not enough filament** also needs an AMS that reports accurate amounts. See [Bambu Lab AMS](notifications.md#bambu-lab-ams).  
-²⁷ No **Upcoming pause**: the printer doesn't give out the print's file while it prints.  
-²⁸ Needs a Canvas on a Centauri Carbon 2 or Centauri 2.  
-²⁹ No chamber notifications are sent. On the Centauri Carbon and Centauri Carbon 2, a template can show the chamber temperature.  
-³⁰ The codes of Elegoo's wiki on the Centauri Carbon 2 and Centauri 2; on the Centauri Carbon, the reason a print paused or failed.  
-³¹ Not for a print from the printer's own SD card. See [Marlin printers](printers/marlin.md#what-works).  
-³² The printer's own errors, for example thermal runaway. Klipper shutdown is for Klipper printers.  
-³³ Standalone only.  
-³⁴ Only if the printer reports a light.  
-³⁵ Needs an AMS that measures humidity, which the AMS Lite doesn't. Anycubic Kobra printers have the same notification, named **ACE humidity high**, for an ACE that reports its humidity.  
-³⁶ Experimental: it hasn't been tested on this kind of printer yet. See [Turn on light for pictures](guide.md#turn-on-light-for-pictures).  
-³⁷ Needs OpenNept4une, a community firmware for the Neptune 4 printers.  
-³⁸ Only **Drying done**, for an AMS 2 Pro or AMS HT.  
-³⁹ Of the printer's own disk. Standalone, the notification also tells you when the disk of the computer Pushraker runs on is almost full, with any printer.  
-⁴⁰ **Upcoming pause** works, by time: 5 minutes before a pause or filament change, if the printer's firmware is 6.1.3 or newer. The printer doesn't tell other programs its layers.  
-⁴¹ A Prusa printer only says that it needs attention, not why. Pushraker sends that as a **Warning**.  
-⁴² Told by **Print paused**, **Warning** or **Error** instead. See [Prusa printers](printers/prusa.md#what-works).  
-⁴³ The printer has no camera that Pushraker can read. The **Live Camera** button can open an address of your own.  
-⁴⁴ Experimental: not seen on a real power cut yet. It needs the Hi's own power loss recovery, which is turned on or off on its screen.
+These work on every printer, so they aren't in the tables:
 
-To install Pushraker, see [Installation](installation.md).
+- **Notifications:** Print started, paused, resumed, complete and
+  cancelled, Progress, Status report, Bed cooled, Error and Maintenance
+  due.
+- **Model preview, time left and ETA.** Two kinds of prints have no model
+  preview: a print from the SD card of a Marlin printer, and a print that a
+  Bambu Lab H2D or P2S keeps in its
+  [internal storage](printers/bambu-lab.md#other-bambu-lab-printers).
+- **Your own notifications:** every text can be edited, and you can write
+  [custom notifications](custom-notifications.md).
+- **[Incoming webhooks](incoming.md#incoming-webhooks),** with which
+  another program sends a notification through Pushraker.
+- **Every [destination](destinations.md),** and up to four
+  [custom buttons](buttons-links.md#custom-buttons).
+- **[Mute this print](quiet.md#mute-this-print),
+  [Do not disturb](quiet.md#do-not-disturb)** and
+  [repeating a notification](notifications.md#repeat-until-dealt-with)
+  until you deal with it.
+- **[Maintenance reminders](printer-settings.md#maintenance-reminders).** On printers
+  without Klipper, prints made while Pushraker isn't running aren't
+  counted.
+- **[Notification history](troubleshooting.md#notification-history)** and
+  [backups](backup.md).
+- **[Obico](plugins.md#obico)** (experimental), a program that looks for
+  failing prints, for a printer that is set up on your own Obico server.
+
+## On the printer or standalone
+
+Pushraker can run on a Klipper printer itself, or standalone, which means
+on another computer that watches your printers over your network.
+
+| | On the printer | Standalone |
+|---|---|---|
+| Printers it works with | Klipper printers | All |
+| Several printers in one install | ➖ | ✅ |
+| Nothing to install on the printer | ➖ | ✅ |
+| Works without another computer | ✅ | ➖ |
+| Connection lost / restored | ➖ | ✅ |
+| [Remote access with Tailscale](tailscale.md), set up in Pushraker | ➖ | ✅ |
+
+## What differs by printer
+
+✅ means that the feature works, and ➖ that it doesn't. 🔌 means that it
+works with extra hardware or software, which the note names. A small number
+refers to a note under the same table.
+
+"Elegoo Centauri" is the Centauri Carbon, Centauri, Centauri Carbon 2 and
+Centauri 2. "Flashforge" is the AD5X, Adventurer 5M and Creator 5 on the
+Zmod or Kiln OS firmware. "Marlin" is every printer that runs Marlin and is
+connected to OctoPrint.
+
+### Where Pushraker runs
+
+Every printer works standalone. Klipper printers can also have Pushraker
+installed on the printer itself. The table under
+[On the printer or standalone](#on-the-printer-or-standalone) compares the
+two.
+
+| | [Anycubic Kobra](printers/anycubic-kobra.md) | [Bambu Lab](printers/bambu-lab.md) | [Creality Hi](printers/creality-hi.md) | [Elegoo Centauri](printers/elegoo-centauri.md) | [Elegoo Neptune 4](printers/elegoo-neptune-4.md) | [Flashforge](printers/flashforge.md) | [FLSUN T1](printers/flsun-t1.md) | [Marlin](printers/marlin.md) | [Prusa](printers/prusa.md) | [Qidi Q2](printers/qidi-q2.md) | [Snapmaker U1](printers/snapmaker-u1.md) | [Other Klipper printers](printers/other-klipper.md) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| On the printer itself | ➖ | ➖ | ✅ | ➖ | ✅ | ✅ | ✅ | ➖ | ➖ | ✅ | ✅ | ✅ |
+| Tested on a real printer | ➖ | ✅ ¹ | ✅ | ➖ | ✅ ² | ✅ ³ | ✅ | ➖ | ➖ | ✅ ⁴ | ✅ | varies |
+
+¹ The A1 mini, P1S, H2D, X2D and P2S. The A2L, X1, X1 Carbon and X1E haven't been tested yet. The A1, P1P, H2D Pro, H2S and H2C use the same harness as a tested model.  
+² The Neptune 4 Pro with OpenNept4une, a community firmware. The Plus and Max haven't been tested yet.  
+³ The AD5X and Creator 5, on the Zmod or Kiln OS firmware.  
+⁴ With mainline Klipper and Happy Hare. A Q2 on Qidi's own firmware hasn't been tested yet.
+
+### Print job
+
+| | [Anycubic Kobra](printers/anycubic-kobra.md) | [Bambu Lab](printers/bambu-lab.md) | [Creality Hi](printers/creality-hi.md) | [Elegoo Centauri](printers/elegoo-centauri.md) | [Elegoo Neptune 4](printers/elegoo-neptune-4.md) | [Flashforge](printers/flashforge.md) | [FLSUN T1](printers/flsun-t1.md) | [Marlin](printers/marlin.md) | [Prusa](printers/prusa.md) | [Qidi Q2](printers/qidi-q2.md) | [Snapmaker U1](printers/snapmaker-u1.md) | [Other Klipper printers](printers/other-klipper.md) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| First layer started, Layer complete | ✅ | ✅ | ✅ | ✅ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ² | ➖ | ✅ ¹ | ✅ ¹ | ✅ ¹ |
+| Upcoming pause, and when planned pauses come | ➖ | ✅ ³ | ✅ | ➖ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ² | ✅ ⁴ | ✅ ¹ | ✅ ¹ | ✅ ¹ |
+| Pre-print calibrations finished | ➖ | ➖ ⁵ | ✅ | ➖ | ✅ | ✅ | ✅ | ➖ | ➖ | ✅ | ✅ | ✅ |
+| Manual calibrations | ➖ | ✅ ⁶ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ➖ |
+| Notifications from G-code and macros | ➖ | ➖ | ✅ | ➖ | ✅ | ✅ | ✅ | ➖ | ➖ | ✅ | ✅ | ✅ |
+
+¹ Needs layer information in the file. Turn it on in your slicer.  
+² Not for a print from the printer's own SD card.  
+³ Not for a print that an H2D or P2S keeps in its [internal storage](printers/bambu-lab.md#other-bambu-lab-printers).  
+⁴ Only **Upcoming pause**, 5 minutes before the pause. Needs firmware 6.1.3 or newer.  
+⁵ **Print started** lists the calibrations that the print begins with.  
+⁶ Bed levelling, vibration compensation and motor noise, started from the printer's menu.
+
+### Filament
+
+AFC, Happy Hare and multiACE are programs that run multi-material units
+(MMUs) on Klipper printers. The AMS is Bambu Lab's multi-spool unit, the
+ACE is Anycubic's and the Canvas is Elegoo's.
+
+| | [Anycubic Kobra](printers/anycubic-kobra.md) | [Bambu Lab](printers/bambu-lab.md) | [Creality Hi](printers/creality-hi.md) | [Elegoo Centauri](printers/elegoo-centauri.md) | [Elegoo Neptune 4](printers/elegoo-neptune-4.md) | [Flashforge](printers/flashforge.md) | [FLSUN T1](printers/flsun-t1.md) | [Marlin](printers/marlin.md) | [Prusa](printers/prusa.md) | [Qidi Q2](printers/qidi-q2.md) | [Snapmaker U1](printers/snapmaker-u1.md) | [Other Klipper printers](printers/other-klipper.md) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Not enough filament, Spool running low | ➖ | 🔌 ¹ | 🔌 ² | ➖ | 🔌 ² | 🔌 ² | 🔌 ² | ➖ | ➖ | 🔌 ² | 🔌 ³ | 🔌 ² |
+| Filament loaded / unloaded | ➖ | ➖ | ➖ | ➖ | 🔌 ⁴ | 🔌 ⁵ | 🔌 ⁴ | ➖ | ➖ | 🔌 ⁶ | ✅ | 🔌 ⁴ |
+| Filament change started / complete | ➖ | ➖ | ➖ | ➖ | 🔌 ⁶ | ➖ | 🔌 ⁶ | ➖ | ➖ | 🔌 ⁶ | ➖ | 🔌 ⁶ |
+| Switched to backup spool | ➖ | 🔌 ⁷ | ➖ | ➖ | 🔌 ⁵ | 🔌 ⁵ | 🔌 ⁵ | ➖ | ➖ | ➖ | ✅ | 🔌 ⁵ |
+| Spool in MMU ran out | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | 🔌 ⁸ | ➖ |
+| AMS or ACE humidity high | 🔌 ⁹ | 🔌 ⁹ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ |
+| Dryer | ➖ | 🔌 ¹⁰ | ➖ | ➖ | 🔌 ¹¹ | 🔌 ¹² | 🔌 ¹¹ | ➖ | ➖ | 🔌 ¹³ | ➖ | 🔌 ¹¹ |
+| The multi-spool unit's slots in templates | 🔌 ¹⁴ | 🔌 ⁷ | ➖ | 🔌 ¹⁵ | 🔌 ⁴ | 🔌 ⁵ | 🔌 ⁴ | ➖ | ➖ | 🔌 ⁶ | 🔌 ¹⁶ | 🔌 ⁴ |
+
+¹ Needs an AMS, and covers only Bambu Lab's own spools. **Not enough filament** also needs an AMS that reports accurate amounts. See [Bambu Lab AMS](notifications.md#bambu-lab-ams).  
+² Needs [Spoolman](notifications.md#spoolman), a program that keeps track of filament spools. A printer with several toolheads, such as the Creator 5, also needs AFC or Happy Hare and its plugin.  
+³ Needs [Spoolman](notifications.md#spoolman).  
+⁴ Needs [AFC](plugins.md#afc) or [Happy Hare](plugins.md#happy-hare), and its plugin.  
+⁵ Needs [AFC](plugins.md#afc) and its plugin.  
+⁶ Needs [Happy Hare](plugins.md#happy-hare) and its plugin.  
+⁷ Needs an AMS.  
+⁸ Needs [multiACE](plugins.md#multiace) and its plugin.  
+⁹ Needs a unit that measures humidity. The AMS Lite doesn't, and some ACE units don't.  
+¹⁰ Only **Drying done**, for an AMS 2 Pro or AMS HT.  
+¹¹ Needs a [Flashforge VDS](plugins.md#flashforge-vds) and its plugin, or Happy Hare as on the Qidi Q2.  
+¹² Needs a [Flashforge VDS](plugins.md#flashforge-vds), a filament dryer, and its plugin.  
+¹³ **Drying done** and **Dryer humidity high**, for a multi-material unit with a dryer that [Happy Hare](plugins.md#happy-hare) runs, with its plugin.  
+¹⁴ Needs an ACE. The Kobra X's own filament changer is shown too.  
+¹⁵ Needs a Canvas on a Centauri Carbon 2 or Centauri 2.  
+¹⁶ Needs [multiACE](plugins.md#multiace) or [AFC](plugins.md#afc), and its plugin.
+
+### Faults and the printer
+
+| | [Anycubic Kobra](printers/anycubic-kobra.md) | [Bambu Lab](printers/bambu-lab.md) | [Creality Hi](printers/creality-hi.md) | [Elegoo Centauri](printers/elegoo-centauri.md) | [Elegoo Neptune 4](printers/elegoo-neptune-4.md) | [Flashforge](printers/flashforge.md) | [FLSUN T1](printers/flsun-t1.md) | [Marlin](printers/marlin.md) | [Prusa](printers/prusa.md) | [Qidi Q2](printers/qidi-q2.md) | [Snapmaker U1](printers/snapmaker-u1.md) | [Other Klipper printers](printers/other-klipper.md) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Warning | ➖ | ✅ | ➖ | ✅ | ➖ | ➖ | ➖ | ➖ | ✅ ¹ | ➖ | ✅ | ➖ |
+| Error codes in plain words | ✅ ² | ✅ | ➖ | ✅ ³ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ➖ |
+| Power loss recovery | ➖ | ➖ | ✅ ⁴ | ➖ | ➖ | ✅ ⁵ | ✅ | ➖ | ➖ ⁶ | ➖ | ✅ | ➖ |
+| Chamber temperature | ➖ ⁷ | ➖ ⁷ | ➖ | ➖ ⁷ | 🔌 ⁸ | ✅ ⁹ | 🔌 ⁸ | ➖ | ➖ | ✅ | 🔌 ⁸ | 🔌 ⁸ |
+| Driver running hot | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ➖ | ➖ | ✅ | ✅ | ✅ ¹⁰ |
+| Klipper shutdown, Printer on, Firmware restarted, Disk almost full | ➖ | ➖ | ✅ | ➖ | ✅ | ✅ | ✅ | ➖ | ➖ | ✅ | ✅ | ✅ |
+| Software updates of the printer | ➖ | ➖ | ✅ ¹¹ | ➖ | ✅ ¹¹ | ✅ ¹¹ | ✅ ¹¹ | ➖ | ➖ | ✅ ¹¹ | ✅ ¹¹ | ✅ ¹¹ |
+
+¹ The printer only says that it needs attention, not why.  
+² Common codes only. For other codes, you get the printer's own words, which can be in Chinese.  
+³ On the Centauri Carbon and Centauri, the reason why a print paused or failed.  
+⁴ Experimental: not seen on a real power cut yet. It must be turned on on the printer's screen.  
+⁵ On Zmod, only when Pushraker runs on the printer, not standalone.  
+⁶ After a power cut, you get **Print paused**, **Warning** or **Error** instead.  
+⁷ No notifications, but a [template](templates.md) can show the chamber temperature on the Kobra S1 Max, the Bambu Lab X1, H2, X2D and P2S, the Centauri Carbon and the Centauri Carbon 2.  
+⁸ Needs a chamber heater.  
+⁹ On the Creator 5.  
+¹⁰ Needs stepper motor drivers that report their temperature (TMC2240 or TMC5160).  
+¹¹ Needs an `[update_manager]` section in the printer's `moonraker.conf`.
+
+### Pictures and buttons
+
+The buttons are explained in
+[Notification buttons/links](buttons-links.md).
+
+| | [Anycubic Kobra](printers/anycubic-kobra.md) | [Bambu Lab](printers/bambu-lab.md) | [Creality Hi](printers/creality-hi.md) | [Elegoo Centauri](printers/elegoo-centauri.md) | [Elegoo Neptune 4](printers/elegoo-neptune-4.md) | [Flashforge](printers/flashforge.md) | [FLSUN T1](printers/flsun-t1.md) | [Marlin](printers/marlin.md) | [Prusa](printers/prusa.md) | [Qidi Q2](printers/qidi-q2.md) | [Snapmaker U1](printers/snapmaker-u1.md) | [Other Klipper printers](printers/other-klipper.md) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Camera picture | 🔌 ¹ | ✅ ² | ✅ | ✅ | ✅ ³ | ✅ ³ | ✅ ³ | ✅ ⁴ | ➖ | ✅ ³ | ✅ | ✅ ³ |
+| Picture before the printer parks | ➖ | ✅ ⁵ | ✅ ⁶ | ➖ | ✅ ⁶ | ✅ ⁶ | ✅ ⁶ | ➖ | ➖ | ✅ ⁶ | ✅ ⁶ | ✅ ⁶ |
+| Turn on light for pictures | ✅ ⁷ ⁸ | ✅ ⁷ | ✅ ⁷ | ✅ ⁷ ⁹ | ✅ ⁷ ¹⁰ | ✅ ⁷ | ✅ ⁷ | ➖ | ➖ | ✅ ⁷ | ✅ | ➖ |
+| **Live Camera** button | ➖ ¹¹ | ✅ ² ¹² | ✅ | ✅ ¹² | ✅ ³ | ✅ ³ | ✅ ³ | ✅ ⁴ | ➖ ¹¹ | ✅ ³ | ✅ | ✅ ³ |
+| **Web UI** button | ➖ | ✅ ¹³ | ✅ | ✅ ¹⁴ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **MFG error page** button | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ ¹⁵ | ✅ | ➖ | ➖ | ✅ | ✅ | ➖ |
+| **Spoolman** button | ➖ | ➖ | 🔌 ¹⁶ | ➖ | 🔌 ¹⁶ | 🔌 ¹⁶ | 🔌 ¹⁶ | ➖ | ➖ | 🔌 ¹⁶ | 🔌 ¹⁶ | 🔌 ¹⁶ |
+| **MMU** button | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | 🔌 ¹⁷ | ➖ |
+
+¹ On the Kobra 4 and Kobra X only, with the [FFmpeg plugin](plugins.md#ffmpeg).  
+² The X1, H2, X2D and P2S need the [FFmpeg plugin](plugins.md#ffmpeg), and **LAN Mode Liveview** turned on on the printer.  
+³ Needs a camera that is set up in Moonraker, or a camera server on the printer.  
+⁴ The webcam that is set up in OctoPrint.  
+⁵ Needs [one line in the slicer's end G-code](printers/bambu-lab.md#picture-before-the-park).  
+⁶ Needs the [print-end macros](print-end-macros.md). They come with the U1's extended firmware and Bespok3d, and with the Zmod and Kiln OS plugins. On other printers, you add them with a button.  
+⁷ Experimental: not tested on this kind of printer yet. See [Turn on light for pictures](printer-settings.md#turn-on-light-for-pictures).  
+⁸ Not on the Kobra 3 V2 and Kobra 3 Max. Only of use on the Kobra 4 and Kobra X, whose camera Pushraker can read.  
+⁹ Only if the printer reports a light.  
+¹⁰ Needs OpenNept4une.  
+¹¹ The button can open an address of your own.  
+¹² The button opens Pushraker's [camera bridge](printers/bambu-lab.md#camera-bridge), a page that shows the camera live.  
+¹³ The button is named **Handy app** and opens Bambu Lab's phone app.  
+¹⁴ On the Centauri Carbon and Centauri.  
+¹⁵ Not on the Adventurer 5M.  
+¹⁶ Needs Spoolman, set up in the printer's Moonraker.  
+¹⁷ Needs [multiACE](plugins.md#multiace) and its plugin.
+
+### Other features
+
+| | [Anycubic Kobra](printers/anycubic-kobra.md) | [Bambu Lab](printers/bambu-lab.md) | [Creality Hi](printers/creality-hi.md) | [Elegoo Centauri](printers/elegoo-centauri.md) | [Elegoo Neptune 4](printers/elegoo-neptune-4.md) | [Flashforge](printers/flashforge.md) | [FLSUN T1](printers/flsun-t1.md) | [Marlin](printers/marlin.md) | [Prusa](printers/prusa.md) | [Qidi Q2](printers/qidi-q2.md) | [Snapmaker U1](printers/snapmaker-u1.md) | [Other Klipper printers](printers/other-klipper.md) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ETA that learns from your prints | ➖ | ➖ | ✅ | ➖ | ✅ | ✅ | ✅ | ➖ | ➖ | ✅ | ✅ | ✅ |
+| Print cost | ✅ ¹ ² | ✅ ¹ ³ | ✅ | ✅ ¹ ² ⁴ | ✅ | ✅ | ✅ | ✅ ¹ ⁵ | ➖ | ✅ | ✅ | ✅ |
+| **Maintenance guide** button | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ✅ | ➖ | ➖ | ✅ | ✅ | ➖ |
+| Mute error codes | ✅ | ✅ | ➖ | ✅ ⁴ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ➖ |
+| Settings on the printer's touchscreen | ➖ | ➖ | 🔌 ⁶ | ➖ | 🔌 ⁶ | 🔌 ⁶ | 🔌 ⁶ | ➖ | ➖ | 🔌 ⁶ | 🔌 ⁶ | 🔌 ⁶ |
+
+¹ Only for completed prints, by the weight that the slicer planned.  
+² Needs a price under **Any other**, because the printer doesn't give Pushraker the file's material.  
+³ Not for a print that an H2D or P2S keeps in its [internal storage](printers/bambu-lab.md#other-bambu-lab-printers).  
+⁴ On the Centauri Carbon 2 and Centauri 2.  
+⁵ Not for a print from the printer's own SD card.  
+⁶ Needs [HelixScreen](plugins.md#helixscreen), a touchscreen app for Klipper printers, and its plugin.

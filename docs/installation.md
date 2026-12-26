@@ -2,59 +2,42 @@
 
 # Installation
 
-Pushraker can be installed in two ways. On a printer that runs Klipper,
-it can be installed on the printer itself. It can also run standalone:
-on another computer that watches your printers over the network, with
-nothing installed on the printers. Standalone is the only way for Bambu
-Lab printers, Elegoo's Centauri printers, Anycubic's Kobra printers,
-Prusa's printers and printers that run Marlin.
+Pushraker can run in two places. Choose one:
 
-Each printer has its own page with the steps:
+- **[On a Klipper printer](install-klipper.md):** Pushraker is installed on
+  the printer itself, so you need no other computer. This is only for
+  printers that run Klipper, the open-source printer firmware.
+- **[On another computer](install-standalone.md)** (standalone): Pushraker
+  runs on a Raspberry Pi, a NAS, a Mac or a PC that is always on, and
+  watches one printer or several over your network. Nothing is installed on
+  the printers. This works with every printer.
 
-| Printer | How Pushraker is installed |
-|---|---|
-| [Snapmaker U1](printers/snapmaker-u1.md) | Built into the extended firmware, or added with Bespok3d on the stock firmware |
-| [Creality Hi](printers/creality-hi.md) | One command over SSH |
-| [Qidi Q2](printers/qidi-q2.md) | With pip, or one command over SSH |
-| [Flashforge AD5X, Adventurer 5M, Creator 5](printers/flashforge.md) | As a plugin of the Zmod or Kiln OS firmware, with pip (Zmod only), or one command over SSH |
-| [FLSUN T1, T1 Pro](printers/flsun-t1.md) | As a plugin, with pip, or one command over SSH |
-| [Elegoo Neptune 4 Pro, Plus, Max](printers/elegoo-neptune-4.md) | With pip, or one command over SSH |
-| [Bambu Lab A1, A1 mini, P1, X1, H2, X2D, P2S](printers/bambu-lab.md) | Standalone only |
-| [Elegoo Centauri Carbon, Centauri, Centauri Carbon 2, Centauri 2](printers/elegoo-centauri.md) (experimental) | Standalone only |
-| [Anycubic Kobra 3, S1, 4, X](printers/anycubic-kobra.md) (experimental) | Standalone only |
-| [Prusa CORE One, MK4, MK3.9, MK3.5, XL, MINI](printers/prusa.md) (experimental) | Standalone only |
-| [Printers that run Marlin](printers/marlin.md) (experimental) | Standalone only, through OctoPrint |
-| [Other Klipper printers](printers/other-klipper.md) | With pip, or one command over SSH |
-| [Standalone](install-standalone.md) | On another computer, for any of the printers above, with Docker or pip |
+[Compare printers](printers.md#on-the-printer-or-standalone) shows what
+differs between the two.
 
-SSH is a way to type commands on the printer from your computer. pip is
-the program that installs Python software.
+## Your printer
 
-After installing, [set up Pushraker](guide.md).
+| Printer | On the printer | On another computer |
+|---|---|---|
+| [Anycubic Kobra 3, S1, 4, X](printers/anycubic-kobra.md) (experimental) | ➖ | [Yes](install-standalone.md) |
+| [Bambu Lab A1, A1 mini, A2L, H2, P1, P2S, X1, X2D](printers/bambu-lab.md) | ➖ | [Yes](install-standalone.md) |
+| [Creality Hi](printers/creality-hi.md) | [One command](install-klipper.md#creality-hi) | [Yes](install-standalone.md) |
+| [Elegoo Centauri Carbon, Centauri, Centauri Carbon 2, Centauri 2](printers/elegoo-centauri.md) (experimental) | ➖ | [Yes](install-standalone.md) |
+| [Elegoo Neptune 4 Pro, Plus, Max](printers/elegoo-neptune-4.md) | [One command, or pip](install-klipper.md#elegoo-neptune-4) | [Yes](install-standalone.md) |
+| [Flashforge AD5X, Adventurer 5M, Creator 5](printers/flashforge.md) (with the Zmod or Kiln OS firmware) | [A plugin of the firmware](install-klipper.md#flashforge) | [Yes](install-standalone.md) |
+| [FLSUN T1, T1 Pro](printers/flsun-t1.md) | [A plugin, one command, or pip](install-klipper.md#flsun-t1) | [Yes](install-standalone.md) |
+| [Printers that run Marlin](printers/marlin.md), through OctoPrint (experimental) | ➖ | [Yes](install-standalone.md) |
+| [Prusa CORE One, MK4, MK4S, MK3.9, MK3.5, XL, MINI](printers/prusa.md) (experimental) | ➖ | [Yes](install-standalone.md) |
+| [Qidi Q2](printers/qidi-q2.md) | [One command, or pip](install-klipper.md#qidi-q2) | [Yes](install-standalone.md) |
+| [Snapmaker U1](printers/snapmaker-u1.md) | [Built into the extended firmware, or an app](install-klipper.md#snapmaker-u1) | [Yes](install-standalone.md) |
+| [Other Klipper printers](printers/other-klipper.md), for example a Voron | [pip, or one command](install-klipper.md#other-klipper-printers) | [Yes](install-standalone.md) |
 
-## Requirements
+"One command" is a line that you copy and run on the printer. pip is the
+program that installs Python software.
 
-To install Pushraker on a printer, the printer needs:
+After installing, [get your first notification](guide.md#setup).
 
-- **Moonraker** (the program that lets other software talk to Klipper)
-  from November 2021 or newer.
-- **Python** 3.7 or newer (3.9 or newer to install with pip), with the
-  Python packages apprise 1.2 or newer, Jinja2 3.0 or newer, and
-  requests.
-- **Pillow** 8.2 or newer, a Python package for pictures. Pushraker uses
-  it to draw the spool pictures and to prepare model previews.
+## Sections on other pages
 
-## Where things live
-
-When Pushraker is installed on a printer, it keeps its files in the
-printer's `printer_data` folder:
-
-- `printer_data/config/pushraker.conf` holds your settings. See
-  [Configuration file](configuration-file.md) for its format.
-- `printer_data/pushraker.secrets` holds tokens and passwords. A
-  plugin's own token is in
-  `printer_data/pushraker/extensions/_plugins.secrets`.
-- `printer_data/pushraker/extensions/` holds the printer's harness and
-  your plugins.
-- `printer_data/pushraker/history/` holds the
-  [notification history](guide.md#notification-history).
+- <a id="requirements"></a>[Requirements](install-klipper.md#requirements)
+- <a id="where-things-live"></a>[Where things live](install-klipper.md#where-things-live)
