@@ -972,15 +972,21 @@ async def test_restored_not_waited_for():
             await w.start()
             OPTIONS["reconnect_minutes"] = w.c.reconnect_minutes = .005
             GATE[0] = asyncio.Event()
+            asked, answer = [], w.fake.answer
+
+            async def noted(method, params):
+                asked.append(method)
+                return await answer(method, params)
+            w.fake.answer = noted
             await w.fake.drop()
             ok = await wait_for(lambda: w.c._lost_announced, 5)
             check("(Connection lost is on its way)", ok)
-            ok = await wait_for(lambda: w.client is not None and next(iter(
-                w.host.printers.values())).client.connected.is_set(), 15)
-            await asyncio.sleep(1.)
+            # (Moonraker tells a new connection nothing before that)
+            check("connected again: what the printer does is subscribed to",
+                  await wait_for(lambda: "printer.objects.subscribe" in asked,
+                                 15), asked)
             await w.fake.begin("0001")
-            check("a print that begins now is followed",
-                  ok and await wait_for(lambda: w.c._job_active, 4))
+            await wait_for(lambda: w.c._job_active, 4)
             GATE[0].set()
             check("...and everything is told once the internet is back",
                   await wait_for(lambda: sorted(rids()) == [
