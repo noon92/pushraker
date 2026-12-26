@@ -3229,8 +3229,9 @@ async def test_file_mode():
     c = pn.PushNotifications(Config(server, dict(
         name="U1", settle_time="0.1",
         error_index_url="https://wiki.example.com/errors")))
-    served = await c._ep_page(WebRequest("GET"))
-    klingon = await c._ep_page(WebRequest("GET", {"klingon": ""}))
+    served = (await c._ep_page(WebRequest("GET"))).decode("utf-8")
+    klingon = (await c._ep_page(WebRequest(
+        "GET", {"klingon": ""}))).decode("utf-8")
     lang_set = await c._ep_language(WebRequest("POST", {"language": "tlh"}))
     check("the page as the printer serves it: its texts filled in, in "
           "English; opened with ?klingon, in Klingon that once; Klingon "
@@ -4667,11 +4668,12 @@ async def test_old_moonraker():
     check("...shutdown seen", c._klippy_shutdown())
     OldServer.klippy_connection.state = "ready"
     kw = server.endpoint_kw["/server/pushraker/page"]
-    page = await server.endpoints["/server/pushraker/page"](WebRequest("GET"))
+    page = (await server.endpoints["/server/pushraker/page"](
+        WebRequest("GET"))).decode("utf-8")
     check("settings page served by an old Moonraker: unwrapped, HTTP only "
-          "(tornado sends a str as text/html)",
+          "(tornado sends bytes as text/html)",
           kw == dict(transports=["http"], wrap_result=False)
-          and isinstance(page, str) and "/server/pushraker/config" in page
+          and "/server/pushraker/config" in page
           and page.lstrip().lower().startswith("<!doctype html"), kw)
     for t in list(c._tasks):
         t.cancel()
@@ -4694,7 +4696,7 @@ async def test_page_current_moonraker():
     b = await server.endpoints["/server/pushraker/page"](WebRequest("GET"))
     kept = pn._PAGE
     check("page read once, then from memory (one copy for every printer, "
-          "as UTF-8)", a == b and "<html" in a.lower() and kept is not None
+          "as UTF-8)", a == b and b"<html" in a.lower() and kept is not None
           and pn._PAGE is kept and isinstance(kept[1], bytes))
     for t in list(c._tasks):
         t.cancel()

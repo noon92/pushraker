@@ -3528,7 +3528,7 @@ async def test_memory_trim():
         loop.call_later = real
     ran = []
     was = resources.trim
-    resources.trim = lambda: ran.append(1)
+    resources.trim = lambda *_a: ran.append(1)
     try:
         calls[0][1]()
         await asyncio.sleep(0.2)
