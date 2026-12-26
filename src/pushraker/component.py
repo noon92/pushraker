@@ -155,8 +155,10 @@ from . import cost as costmod
 from . import jobfile
 from . import lights
 from . import preprint
+from . import preptimes
+from . import startmacro
 from . import macros
-from . import sidebar
+from . import sidebar, wholefile
 from . import updates as updmod
 from . import selfupdate
 from .compat import JobEvent
@@ -515,6 +517,10 @@ REFILL_WAIT = 150.
 REFILL_MOST = 600.
 # A refill the printer refused this shortly before its pause was seen
 REFILL_REFUSED = 10.
+# A preparation is measured when the print job was followed from this soon
+# (s), and the printer's time and the clock agree this closely
+PREP_JUST = 60.
+SAMPLE_PREP = (7 * 60., 8 * 60.)    # the preview's: this print's, the usual
 # A print found printing that began less than this long ago may still be
 # told by its own start
 STARTED_JUST = 5.
@@ -563,6 +569,9 @@ RX_CUSTOM_CALL = re.compile(r"pushraker\.([A-Za-z0-9_]+)(?:\s+(.*))?",
 # isn't sent again within CUSTOM_GAP of the last
 CUSTOM_INTERVAL = 5.
 CUSTOM_GAP = 60.
+# Seconds after Pushraker started before those that don't need the printer
+# are looked at without it
+CUSTOM_ALONE = 60.
 # One the computer was too busy to work out: looked at again after this
 # long, twice as long each time in a row, up to the second
 CUSTOM_BUSY = 30.
@@ -797,6 +806,8 @@ PTC_FIELDS = ["extruder_map_table", "filament_spool_id", "extruders_used",
               "filament_exist", "filament_vendor", "filament_type",
               "filament_sub_type", "filament_color_rgba",
               "filament_color_multi"]
+# Seconds Print started waits, at most, for its start macro to be read
+START_READ_WAIT = 1.5
 # The pre-print calibrations chosen for a job (printers that have them)
 PREPRINT_FIELDS = ["auto_bed_leveling", "flow_calibrate",
                    "flow_calib_extruders", "shaper_calibrate",
@@ -1940,6 +1951,9 @@ class PushNotifications:
         # Maintenance reminders: the print time counted for them
         self._maint = maintenance.Counter(os.path.join(
             data_path, "pushraker", "maintenance.json"))
+        # How long this printer took to prepare its last prints
+        self._prep_times = preptimes.PrepTimes(os.path.join(
+            data_path, "pushraker", "prep.json"))
         # (made by _maint_watch: on Python 3.9 one belongs to the event
         # loop it is made on)
         self._maint_wake: Optional[asyncio.Event] = None
@@ -2389,6 +2403,10 @@ class PushNotifications:
     async def component_init(self) -> None:
         """Moonraker, on the printer, once its components are loaded:
         start reading the printer over its API (load_component)."""
+        if ErrorLog.installed is not None:
+            # (an older Moonraker makes its components before its loop
+            # runs: ErrorLog.add found none)
+            ErrorLog.installed.loop = asyncio.get_running_loop()
         if self._on_printer and getattr(self.server, "host", None):
             self.server.client.start()
         if self._on_printer:
@@ -2398,6 +2416,7 @@ class PushNotifications:
             # A diagnostics download from before a restart: kept for the
             # rest of its 24 hours (older ones deleted)
             self._diag_find()
+        self.read_early()
         self.remind_restore()
         obicomod.LINK.attach(self._obico)
         if self._guard is not None:
@@ -2599,8 +2618,6 @@ class PushNotifications:
                 get("buttons", "")) if get("buttons", "") else None
         except ValueError:
             self.buttons = None
-        if opts.get("error_index_url"):
-            self.error_index_url = opts["error_index_url"]
         # RESPOND PREFIX=notify MSG="title || message || priority"
         self.macro_priority: str = get("macro_priority", "default")
         # Connection lost / restored: restored at the row's priority, lost
@@ -2647,6 +2664,7 @@ class PushNotifications:
         # Custom notifications: each condition's last state, when each was
         # last sent (and in which print job), the last error logged
         self._custom_was: Dict[str, bool] = {}
+        self._custom_when: Dict[str, str] = {}      # (the When it is of)
         self._custom_sent: Dict[str, float] = {}
         self._custom_job: Dict[str, Tuple[int, int]] = {}
         # When each was last sent (epoch s), kept over a restart; and the
@@ -2790,6 +2808,12 @@ class PushNotifications:
         self._faults_pending: Set[FaultKey] = set()
         self._last_fault_send = 0.
         self._ready_once = False
+        # The settings read before that (_settings_early); the printer has
+        # answered since (what it has is read again with them); and whether
+        # they have been applied since Klipper's first ready
+        self._early: Optional["asyncio.Task[Any]"] = None
+        self._early_again = False
+        self._ready_applied = False
         self._hostname = ""          # Klipper's (printer.info)
         # The files' own metadata (pushraker.gmeta), per file version
         self._gmeta_cache: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
@@ -2834,6 +2858,15 @@ class PushNotifications:
         # The generic pre-print watch (pushraker.preprint), during a job's
         # start routine on printers without detection of their own
         self._ppw: Optional[preprint.PreprintWatch] = None
+        # The printer's macros as Klipper loaded them (pushraker.startmacro),
+        # read while it doesn't print; and what the job that starts now will
+        # run by them (None: not read)
+        self._start_macros: Optional[startmacro.Macros] = None
+        self._start_gen = 0
+        self._start_ahead: Optional[List[str]] = None
+        self._start_state: Dict[str, Any] = {}
+        self._start_at: Optional[int] = None
+        self._pp_follow = False
         self._milestones_sent: Set[int] = set()
         # Print time (which stops while paused) the next status report is
         # due at; None until the job's first status update sets it
@@ -3041,7 +3074,9 @@ class PushNotifications:
                                                   "stream": stream,
                                                   "also": "rtsp"}
         except Exception as e:
-            logging.warning("[pushraker] webcams: %s", i18n.in_english(e))
+            logging.log(logging.WARNING if self._maint_reached()
+                        else logging.DEBUG,
+                        "[pushraker] webcams: %s", i18n.in_english(e))
         # The printer's own, then camera servers Moonraker doesn't know
         # (found at Klippy ready): never one Moonraker already has
         try:
@@ -3124,6 +3159,8 @@ class PushNotifications:
         validation keep the last applied ones (the page shows why)."""
         if self.store is None:
             return
+        # (the maker's error page: by the model as it is now)
+        self._error_index_for = (None, "")
         env = await self._env()
         # (read and taken over with nothing in between: a save made while
         # the cameras are asked is in what is read)
@@ -3132,8 +3169,6 @@ class PushNotifications:
             return
         self.env = env
         self._applied_in = i18n.language()
-        # (the maker's error page: by the model as it is now)
-        self._error_index_for = (None, "")
         self.settings = self._in_use(self._universal_in(stored))
         damage = self.store.damage()
         # (the camera bridge's address, by the settings and cameras just
@@ -3149,7 +3184,11 @@ class PushNotifications:
                                                       self.env)
         except Exception as e:
             err = f"unreadable ({e})"
-        if err and self.rows:
+        first = self._ready_once and not self._ready_applied
+        self._ready_applied = self._ready_once
+        if err and self.rows and not first:
+            # (not at Klipper's first ready: the ones applied then were
+            # read before the printer and its cameras were known)
             logging.warning("[pushraker] settings need attention "
                             "(%s); keeping the last applied ones",
                             i18n.in_english(err))
@@ -3230,6 +3269,8 @@ class PushNotifications:
         if not self._on_printer:
             # (remembered only once it is so on the printer: one that
             # couldn't be reached is written at the next look)
+            if not self._maint_reached():
+                return      # (nothing here waits for one that is off)
             done, msg = await self._sidebar_write(want)
             if done:
                 self._sidebar_want = want
@@ -3693,8 +3734,8 @@ class PushNotifications:
             if new == entries:
                 return True, ""
             if new:
-                await client.upload("config", "navi.json", (json.dumps(
-                    new, indent=2) + "\n").encode(), path=".theme")
+                await wholefile.put(client, "navi.json", (json.dumps(
+                    new, indent=2) + "\n").encode(), ".theme")
             else:
                 await client.delete_file(path)
             return True, ("Mainsail sidebar link added" if want
@@ -3707,11 +3748,18 @@ class PushNotifications:
         while True:
             try:
                 await asyncio.sleep(SETTINGS_POLL)
-                if self.store is not None and self.store.changed() \
-                        and self._ready_once:
-                    await self._reload("file changed")
-                if self.store is not None:
-                    await lowprio.run(self.store.keep_last)
+                if self.store is None:
+                    continue
+                if self._ready_once:
+                    if self.store.changed():
+                        await self._reload("file changed")
+                elif self.store.exists() and (
+                        self.store.changed() or self._early_again):
+                    # (before Klipper's first ready as well: it may be
+                    # long in coming)
+                    self._early_again = False
+                    await self._reload("Klipper isn't ready yet")
+                await lowprio.run(self.store.keep_last)
             except asyncio.CancelledError:
                 return
             except Exception as e:
@@ -3987,9 +4035,10 @@ class PushNotifications:
         assert self.store is not None
         if self.store.changed() or not self.settings or \
                 self._applied_in not in ("", i18n.language()):
-            if self._ready_once:
+            if self._ready_once or self.store.exists():
                 await self._reload("file changed")
             else:
+                # (a new printer: its file is written at Klipper's ready)
                 self.env = await self._env()
                 stored = self._stored()
                 if stored is not None:
@@ -4595,8 +4644,18 @@ class PushNotifications:
         except asyncio.CancelledError:
             raise
         except Exception as e:
+            self._macros_unwritten(e)
             logging.info("[pushraker] %s: wrappers not looked at: %s",
                          self.name, i18n.in_english(e))
+
+    def _macros_unwritten(self, e: Exception) -> None:
+        """Nobody asked for this change of the printer's files, so what
+        kept it from being written is told in a notification. (Not when it
+        is tried again by itself: no answer, or somebody else's change)"""
+        if isinstance(e, wholefile.NotWritten) and e.kind not in (
+                "changed", "unread", "gone"):
+            self._pushraker_error(i18n.t("srv.cmp.macros.unwritten"),
+                                  str(e), mine=True)
 
     async def _on_klippy_gone(self) -> None:
         """Klipper stopped or restarts: looked at until it is ready, in
@@ -4620,6 +4679,7 @@ class PushNotifications:
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:
+                    self._macros_unwritten(e)
                     logging.debug("[pushraker] %s: wrappers: %s",
                                   self.name, i18n.in_english(e))
         finally:
@@ -4695,6 +4755,7 @@ class PushNotifications:
         except Exception as e:
             # (tried again when Klipper is ready next)
             self._macros_looked = False
+            self._macros_unwritten(e)
             logging.info("[pushraker] %s: macros not looked at: %s",
                          self.name, i18n.in_english(e))
 
@@ -4757,6 +4818,7 @@ class PushNotifications:
                     return got
             except Exception as e:
                 # (Klipper or the printer on its way up)
+                self._macros_unwritten(e)
                 logging.debug("[pushraker] %s: macros: %s", self.name,
                               i18n.in_english(e))
             if time.monotonic() >= until:
@@ -4995,10 +5057,10 @@ class PushNotifications:
                 data_files = mod.files()
             for rel, data in data_files.items():
                 folder, _, name = (mod.TARGET + "/" + rel).rpartition("/")
-                await client.upload("config", name, data, folder)
+                await wholefile.put(client, name, data, folder)
             ver = str((reg.manifest("helixscreen") or {}).get("version")
                       or "")
-            await client.upload("config", mod.MARKER,
+            await wholefile.put(client, mod.MARKER,
                                 f"pushraker {__version__} {me} {ver}\n"
                                 .encode(), mod.TARGET)
             self.on_added("helixscreen", True)
@@ -7782,8 +7844,9 @@ class PushNotifications:
 
     @property
     def error_index_url(self) -> str:
-        """The printer maker's error-code index: the one the harness or
-        pushraker.conf names, else the printer profile's own."""
+        """The printer maker's error-code index: moonraker.conf's own
+        ([pushraker] error_index_url), else the printer profile's, as the
+        printer is now."""
         profile = getattr(self, "printer", None)
         if self._error_index_url:
             return self._error_index_url
@@ -7829,11 +7892,20 @@ class PushNotifications:
         return url if url.startswith("https://") else ""
 
     def _prep_allowance(self, sample: bool = False) -> float:
-        """Seconds the printer's preparation is expected to take: the
-        profile's prep_minutes (every print's, measured: as it is), plus
-        each pre-print calibration chosen for this job that the profile
-        times (prep_steps; a per-toolhead one once per toolhead it runs
-        on) with 10% more, rounded to the minute. 0: not known."""
+        """Seconds the printer's preparation is expected to take: as it
+        took for its last prints like this one (pushraker.preptimes), to
+        the minute; until there are enough, the harness's."""
+        learned = None if sample else self._prep_learned()
+        if learned is not None:
+            return math.floor(learned.secs / 60. + .5) * 60.
+        return self._prep_usual(sample)
+
+    def _prep_usual(self, sample: bool = False) -> float:
+        """The harness's own: its prep_minutes (every print's, measured:
+        as it is), plus each pre-print calibration chosen for this job
+        that the profile times (prep_steps; a per-toolhead one once per
+        toolhead it runs on) with 10% more, rounded to the minute. 0: not
+        known."""
         base = float((self.printer.prep_minutes_after
                       if self._pp_before and not sample
                       else self.printer.prep_minutes) or 0)
@@ -7891,9 +7963,13 @@ class PushNotifications:
                                or {}).values() if i is not None}
 
     def _prep_known(self, sample: bool = False) -> bool:
-        """Whether the whole preparation can be estimated: the profile's
-        own time known, and every calibration chosen timed (one not
-        timed: no estimate, job.time.first_layer empty)."""
+        """Whether the whole preparation can be estimated: measured, the
+        last ones agreeing; or the profile's own time known, and every
+        calibration chosen timed (one not timed: no estimate,
+        job.time.first_layer empty)."""
+        learned = None if sample else self._prep_learned()
+        if learned is not None and learned.sure:
+            return True
         steps = getattr(self.printer, "prep_steps", None) or {}
         # (a printer that can't tell which calibrations a job chose: not
         # known in advance, the Creality Hi's start macro, the A1's)
@@ -7903,15 +7979,175 @@ class PushNotifications:
             steps.get(f) for f, _ in self._prep_chosen(sample))
 
     def _prep_left(self, printed: float) -> float:
-        """Seconds of the printer's usual preparation still to come (the
-        profile's prep_minutes): only before printing begins, less the
-        time the print job has already been preparing."""
-        allowance = self._prep_allowance()
-        if not allowance or printed > 0. or not self._job_active:
+        """Seconds of the printer's preparation still to come
+        (_prep_allowance): only before printing begins, less the time the
+        print job has already been preparing."""
+        if not self._job_active:
             return 0.
-        total = float(self._status["print_stats"].get("total_duration")
-                      or 0.)
-        return max(0., allowance - total)
+        job, learned = self._prep_job, self._prep_learned()
+        if job is not None and learned is not None:
+            # (filament moves in a flow calibration too: until the first
+            # layer, where that can be told)
+            if job["begun"] or printed > 0. and not self._prep_going():
+                return 0.
+        elif printed > 0.:
+            return 0.
+        total = self._prep_total()
+        if job is not None and learned is not None and \
+                learned.rest is not None and job["calibrated"] is not None:
+            return max(0., job["calibrated"] + learned.rest - total)
+        return max(0., self._prep_allowance() - total)
+
+    # ---- how long the printer really takes to prepare (preptimes) --------
+
+    # The print job's preparation, from its start on (_prep_begin); None:
+    # none is followed (no print job, or one found running)
+    _prep_job: Optional[Dict[str, Any]] = None
+    _prep_bed: Optional[float] = None       # °C as the job started
+    # The calibrations a start macro was going to run, or the maker's
+    # program had (_preprint_seed), by the names in pushraker.preprint
+    _pp_known: Sequence[str] = ()
+
+    def _prep_total(self) -> float:
+        return preptimes.number(self._status["print_stats"].get(
+            "total_duration")) or 0.
+
+    def _prep_try(self, what: Callable[..., None], *a: Any) -> None:
+        """An estimate must never keep a notification from being sent."""
+        try:
+            what(*a)
+        except Exception as e:
+            self._prep_job = None       # (the harness's time, as before)
+            logging.warning("[pushraker] preparation time: %s",
+                            i18n.in_english(e))
+
+    def _prep_begin(self, ps: Dict[str, Any], filename: str,
+                    recovered: bool) -> None:
+        """At the print job's start, its calibrations known: what it is
+        like, and how long those like it took."""
+        self._prep_job = None
+        if recovered or not self._job_active or self._prep_layer1():
+            return
+        # (each per-toolhead calibration with how many toolheads)
+        tools = self._preprint_per_tool()
+        chosen = [f for f, _ in self._prep_chosen()]
+        what = [getattr(self.printer, "key", "") or "klipper"] + (
+            ["prepared"] if self._pp_before else []) + sorted(
+                set(self._pp_known)) + sorted(
+                f"{f}:{chosen.count(f)}" if f in tools else str(f)
+                for f in set(chosen))
+        try:
+            target = preptimes.number(self._meta(filename).get(
+                "first_layer_bed_temp")) or None
+        except Exception:
+            target = None
+        like = {"what": "|".join(what), "bed": self._prep_bed,
+                "target": target}
+        began = preptimes.number(ps.get("total_duration")) or 0.
+        self._prep_job = {
+            "like": like, "began": began, "at": time.monotonic(),
+            # Whether it can be measured: from its very start, and nothing
+            # but the printer's own work (a pause, a wait: _prep_tick)
+            "whole": began < PREP_JUST and
+            self.printer.print_time_known(self._status),
+            "begun": False, "calibrated": None,
+            # ...and whether its time is known at all, waits included
+            "seen": began < PREP_JUST and
+            self.printer.print_time_known(self._status),
+            "learned": self._prep_times.expect(like, self._prep_usual())}
+        self._prep_times.last = {
+            "print": self._print_id(), "took": None,
+            "usual": self._prep_times.usual(like)}
+
+    def _prep_learned(self) -> Optional[preptimes.Expected]:
+        job = self._prep_job
+        if job is None or job["learned"] is None:
+            return None
+        # (without Klipper the time left is the printer's own, which may
+        # have the preparation in it: Bambu Studio counts 6 of the 10
+        # minutes of a small cube for it)
+        if not self.printer.klipper:
+            return None
+        # (the printer's own time left: it may have its preparation in it,
+        # unless the harness says to add that)
+        if not self.printer.prep_minutes and \
+                self._time_method() not in TIME_METHODS:
+            return None
+        return job["learned"]
+
+    def _prep_layer1(self) -> Optional[bool]:
+        """Whether the first layer has begun: by the printer's count, or
+        the place in the file where it does; None: neither tells."""
+        here, layer = self._here()
+        if layer >= 1:
+            return True
+        starts = self._job_pauses.clock.layers
+        if starts and here is not None:
+            return here > starts[0]
+        info = self._status["print_stats"].get("info") or {}
+        return None if info.get("current_layer") is None else False
+
+    def _prep_going(self) -> bool:
+        """Still before the first layer, though filament may have moved
+        (a print that takes far longer than the others: not sure)."""
+        job, learned = self._prep_job, self._prep_learned()
+        return job is not None and learned is not None and \
+            not job["begun"] and self._prep_layer1() is False and \
+            self._prep_total() < learned.secs + max(120., learned.secs / 2)
+
+    def _prep_tick(self, ps: Dict[str, Any]) -> None:
+        """Each update until the first layer begins: then it is known how
+        long the preparation took."""
+        job = self._prep_job
+        if job is None or job["begun"]:
+            return
+        try:
+            action = int((self._status.get("machine_state_manager") or {})
+                         .get("action_code") or 0)
+        except (TypeError, ValueError):
+            action = 0
+        if ps.get("state") == "paused" or action in \
+                self.printer.manual_clean or self._ch.get("wait_start"):
+            # Paused, waiting for a person or for a warm chamber: as long
+            # as that takes, which says nothing about the next print
+            job["whole"] = False
+        if not self._prep_layer1():
+            return
+        job["begun"] = True
+        total = self._prep_total()
+        # (a clock set meanwhile, a computer that slept)
+        passed = time.monotonic() - job["at"]
+        if not job["seen"] or \
+                abs(total - job["began"] - passed) > PREP_JUST:
+            return
+        self._prep_times.last["took"] = total
+        if job["whole"] and self._prep_times.add(
+                job["like"], total, None if job["calibrated"] is None
+                else total - job["calibrated"]):
+            logging.info("[pushraker] preparing took %s (bed at %s, for %s; "
+                         "%s), expected: %s", format_duration(total),
+                         job["like"]["bed"], job["like"]["target"],
+                         job["like"]["what"],
+                         format_duration(job["learned"].secs)
+                         if job["learned"] else "not known yet")
+        self._spawn(self._prep_save())
+
+    def _prep_values(self, sample: bool = False) -> Dict[str, Any]:
+        """job.time.prep_took and .prep_usual: how long this print's
+        preparation took, and what prints like it usually take."""
+        if sample:
+            took, usual = SAMPLE_PREP
+        else:
+            last = self._prep_times.last
+            mine = bool(last.get("print")) and \
+                last["print"] == self._print_id()
+            took, usual = (last.get(k) if mine else None
+                           for k in ("took", "usual"))
+        return {"prep_took": self._dur(took), "prep_usual": self._dur(usual)}
+
+    async def _prep_save(self) -> None:
+        await self.eventloop.run_in_thread(functools.partial(
+            self._prep_times.save, self._prep_times.text()))
 
     def _eta(self, left: Optional[float],
              sample: bool = False) -> Optional[tp.Clock]:
@@ -7982,7 +8218,7 @@ class PushNotifications:
             "time": dict(self._times(
                 {m: self._left_seconds(m) for m in self._time_methods()},
                 self._left_seconds(self._time_method()), pd,
-                prep=self._prep_left(pd)),
+                prep=self._prep_left(pd)), **self._prep_values(),
                 **({} if whole else {"elapsed": None}),
                 estimated=self._dur(self._estimated_time(filename) or None),
                 started=self._clock_at(self._started_at()) if whole
@@ -8161,6 +8397,7 @@ class PushNotifications:
                 "time": dict(self._times(
                     spread, SAMPLE_LEFT, 18 * 3600 + 51 * 60, sample=True,
                     prep=self._prep_allowance(sample=True)),
+                             **self._prep_values(sample=True),
                              estimated=self._dur(46 * 3600 + 3 * 60),
                              started=self._clock_at(
                                  self._wall() - (18 * 3600 + 51 * 60), True),
@@ -8654,6 +8891,8 @@ class PushNotifications:
                leaf("queue.next.eta"),
                leaf("queue.next.grams"), leaf("queue.next.meters"),
                leaf("queue.next.materials")]
+        measured = self.printer.klipper and self._prep_times.known(
+            getattr(self.printer, "key", "") or "klipper")
         return [
             leaf("file"),
             leaf("progress"),
@@ -8665,12 +8904,14 @@ class PushNotifications:
                 leaf("time.elapsed"),
                 leaf("time.eta"),
                 *([leaf("time.prep")]
-                  if self.printer.prep_minutes else []),
+                  if self.printer.prep_minutes or measured else []),
                 *([leaf("time.first_layer")]
                   # (a printer that can't tell which calibrations a job
-                  # chose never has it: the Creality Hi)
+                  # chose has it once it was measured: the Creality Hi)
                   if self.printer.prep_minutes
-                  and self.printer.preprint_calibrations else []),
+                  and self.printer.preprint_calibrations
+                  or measured else []),
+                leaf("time.prep_took"), leaf("time.prep_usual"),
                 leaf("time.started"),
                 leaf("time.sliced"),
             ]),
@@ -10952,7 +11193,9 @@ class PushNotifications:
                     "virtual_sdcard": ["file_position"]}))
                 if self._remind is not c:
                     return
-            if on is None and now - c["seen"] < REMIND_LOST:
+            if on is None and (not self._ready_once or
+                               now - c["seen"] < REMIND_LOST):
+                # (nor given up before the printer was ever read)
                 continue
             if not on:
                 self._remind_over()
@@ -12842,7 +13085,9 @@ class PushNotifications:
         if p >= 1.:
             return None
         est = self._estimated_time(self._job_filename)
-        pd1 = pd - (self._layer1_pd or 0.)     # print time since layer 1
+        going = self._prep_going()      # (still preparing: none printed)
+        layer1_pd = pd if going else self._layer1_pd
+        pd1 = pd - (layer1_pd or 0.)    # print time since layer 1
         if method == "slicer":
             return est - pd if est > 0 else None
         if method == "slicer_first_layer":
@@ -12872,7 +13117,7 @@ class PushNotifications:
             if not total_file:
                 return est - pd1 if est > 0 else None
             # The slicer's total, placed on the first-layer clock
-            slicer_total = est + (self._layer1_pd or 0.)
+            slicer_total = est + (layer1_pd or 0.)
             w_s = 1. + BLEND_ABOVE - p if est > 0 and pd < slicer_total \
                 else 0.
             w_f = min(p - BLEND_ABOVE, 0.33) if total_fil and pd < total_fil \
@@ -12890,7 +13135,7 @@ class PushNotifications:
                 "estimated": est, "print_duration": pd, "progress": p,
                 "sd_progress": float(
                     self._status["virtual_sdcard"].get("progress") or 0.),
-                "layer1_pd": self._layer1_pd})
+                "layer1_pd": layer1_pd})
         except Exception as e:
             logging.warning("[pushraker] time left (%s): %s", method,
                             i18n.in_english(e))
@@ -13109,6 +13354,7 @@ class PushNotifications:
             self._thread_start(filename, recovered)
             self._onemsg_begin(filename)
             self._preprint_seed(recovered)
+            self._prep_try(self._prep_begin, ps, filename, recovered)
             if recovered:
                 # Snapmaker resumes a power-loss print as a new job
                 left = self._time_left()
@@ -13233,8 +13479,10 @@ class PushNotifications:
                            else "error" if job_event == JobEvent.ERROR
                            else "cancelled", ps)
             self._job_active = False
+            self._prep_job = None
             self._job_ended = time.monotonic()
             self._job_gen += 1
+            self._start_macros_look(done=True)
             # Any end of a print: Bed cooled starts waiting
             self._spawn(self._watch_bed(
                 "complete" if job_event == JobEvent.COMPLETE
@@ -13312,6 +13560,7 @@ class PushNotifications:
         self._job_active = False
         self._job_done_sent = bool(said)
         self._hook_said = said
+        self._prep_job = None
         self._light_ahead_over()
         self._ahead = self._ahead_next = None
         self._ahead_said = ""
@@ -13319,17 +13568,36 @@ class PushNotifications:
         self._marks_back()
         mine = (self._job_number, self._job_gen)
         self._pause_now = None
+        read, self._start_ahead, self._start_state = None, None, {}
         # (the last print's calibrations; a print that starts now has its
         # own set up after this: _preprint_seed)
         self._preprint_none()
+        self._prep_bed = None
         if query:
+            read = self._start_macros
+            was = {o: self._status.get(o, {}).get("applied")
+                   for o in ("z_tilt", "quad_gantry_level")}
             state = await self._query(self._with_printer_fields(
-                {"print_stats": ["info"], "virtual_sdcard": ["file_position"],
+                {**(read.needs if read is not None else {}),
+                 "print_stats": ["info"], "virtual_sdcard": ["file_position"],
+                 "heater_bed": ["temperature"],
                  **({"print_task_config": PREPRINT_FIELDS}
                     if self.printer.preprint_calibrations else {})}))
+            if read is not None:
+                at = (state.get("virtual_sdcard") or {}).get("file_position")
+                self._start_at = at if isinstance(at, int) else None
+                self._start_state = {o: dict(state.get(o) or {})
+                                     for o in read.needs}
+                (state.get("bed_mesh") or {}).pop("profiles", None)
+                for o, applied in was.items():
+                    if applied is not False:
+                        # (it may be the start macro that undid it)
+                        self._start_state.pop(o, None)
             for obj in self._status:
                 self._status[obj].update(state.get(obj) or {})
             self.printer.adjust_status(state, self._status)
+            self._prep_bed = preptimes.number(
+                (state.get("heater_bed") or {}).get("temperature"))
         # The file's own metadata, where Moonraker has none, read in a thread
         # (a fraction of a second on a slow printer), then cached
         try:
@@ -13337,6 +13605,16 @@ class PushNotifications:
         except Exception as e:
             logging.warning("[pushraker] file metadata: %s",
                             i18n.in_english(e))
+        if read is not None:
+            # (never what Print started waits for: long macros on a slow
+            # printer are listed if they are read in time)
+            reading = asyncio.ensure_future(self._start_read(read, filename))
+            await asyncio.wait({reading}, timeout=START_READ_WAIT)
+            if reading.done():
+                if mine == (self._job_number, self._job_gen):
+                    self._start_ahead = reading.result()
+            else:
+                self._spawn(self._start_read_slow(reading, mine))
         if mine != (self._job_number, self._job_gen):
             # It ended (or the next one began) while its file was read:
             # nothing of this one set up over what is there now
@@ -14903,12 +15181,7 @@ class PushNotifications:
         seconds for an event); once per print job, or at most every N
         minutes, when asked."""
         name = c["name"]
-        self._custom_load()
-        last = self._custom_sent.get(name)
-        now = time.monotonic()
-        gap = CUSTOM_GAP if c.get("evaluate", "poll") == "poll" \
-            else CUSTOM_EVENT_GAP
-        if last is not None and now - last < gap:
+        if self._custom_soon(c):
             return False
         if c["repeat"] == "job":
             return self._custom_job.get(name, (None,))[0] != \
@@ -14916,14 +15189,26 @@ class PushNotifications:
         if c["repeat"] == "job_pause":
             return self._custom_job.get(name) != (self._job_number,
                                                   self._resumes_told)
+        return True
+
+    def _custom_soon(self, c: Dict[str, Any]) -> bool:
+        """Whether it is only too soon after the last one (_custom_due)."""
+        name = c["name"]
+        self._custom_load()
+        last = self._custom_sent.get(name)
+        now = time.monotonic()
+        gap = CUSTOM_GAP if c.get("evaluate", "poll") == "poll" \
+            else CUSTOM_EVENT_GAP
+        if last is not None and now - last < gap:
+            return True
         if c["repeat"] == "minutes":
             every = c["repeat_minutes"] * 60.
             if last is not None:
-                return now - last >= every
+                return now - last < every
             # (sent before Pushraker restarted)
             ago = self._custom_ago.get(name)
-            return ago is None or ago + now - self._custom_from >= every
-        return True
+            return ago is not None and ago + now - self._custom_from < every
+        return False
 
     def _custom_waits(self, c: Dict[str, Any]) -> bool:
         """Whether a condition the computer was too busy for still waits
@@ -14939,9 +15224,19 @@ class PushNotifications:
         except Exception:
             return False
 
-    async def _custom_check(self) -> None:
+    @staticmethod
+    def _custom_alone(text: str) -> bool:
+        """Whether a condition reads nothing that the printer has to say:
+        the time, what Pushraker sent, whether the printer is connected."""
+        return all(root in ("event", "pushraker") or root == "machine"
+                   and path and path[0] in ("name", "connected",
+                                            "pushraker_version")
+                   for root, path in jj.chains(text))
+
+    async def _custom_check(self, alone: bool = False) -> None:
         """One look at every custom notification's condition: one query
-        for all of them; one that turns true (false before) is sent."""
+        for all of them; one that turns true (false before) is sent.
+        alone: only those that can be told without the printer."""
         # One whose When ran too long waits until its When is changed
         items = [c for c in (self.settings or {}).get("custom") or []
                  if c["when"] and c.get("evaluate", "poll") == "poll"
@@ -14953,7 +15248,8 @@ class PushNotifications:
                 del self._custom_was[name]
         if self.settings is not None:
             self._holds_prune({c["name"]: c["when"] for c in items})
-        items = [c for c in items if not self._custom_waits(c)]
+        items = [c for c in items if not self._custom_waits(c) and (
+            not alone or self._custom_alone(cfgmod.when_template(c["when"])))]
         if not items:
             return
         texts = [cfgmod.when_template(c["when"]) for c in items]
@@ -15031,12 +15327,20 @@ class PushNotifications:
             if look is not None:
                 self._holds_of(c).take(look)
             # The first look only learns the state: a condition already
-            # true when pushraker starts isn't news
-            was = self._custom_was.get(name)
+            # true when pushraker starts isn't news, nor one that is true
+            # already when it is written in place of another
+            was = self._custom_was.get(name) \
+                if self._custom_when.get(name) == c["when"] else None
+            self._custom_when[name] = c["when"]
             self._custom_was[name] = now
             self._custom_state[name] = bool(now)
-            if now and was is False and self._custom_due(c):
-                self._spawn(self._send_custom(c, "condition"))
+            if now and was is False:
+                if self._custom_due(c):
+                    self._spawn(self._send_custom(c, "condition"))
+                elif self._custom_soon(c):
+                    # Too soon after the last one, not told: asked again
+                    # at the next look, for as long as it stays true
+                    self._custom_was[name] = False
         self._holds_save()
         self._custom_save()
 
@@ -15404,15 +15708,20 @@ class PushNotifications:
 
     async def _custom_watch(self) -> None:
         """Custom notifications' conditions, every CUSTOM_INTERVAL
-        seconds while Klipper is up, and when a "for 3 minutes" is up."""
+        seconds, and when a "for 3 minutes" is up. While Klipper isn't up,
+        only those that don't read the printer; and none in the first
+        minute after Pushraker started, unless Klipper is ready before
+        that: that the printer isn't connected yet isn't news then."""
         while True:
             await asyncio.sleep(self._custom_sleep())
             try:
                 # (nor while it's starting: its temperatures read 0 then)
-                if not self._ready_once or self._klippy_shutdown() or \
-                        compat.klippy_starting(self.server):
+                alone = not self._ready_once or self._klippy_shutdown() or \
+                    compat.klippy_starting(self.server)
+                if not self._ready_once and time.monotonic() \
+                        - self._custom_from < CUSTOM_ALONE:
                     continue
-                await self._custom_check()
+                await self._custom_check(alone)
             except asyncio.CancelledError:
                 raise
             except Exception as e:
@@ -15519,6 +15828,7 @@ class PushNotifications:
         instead). event.source is the webhook's name. Answers whether it
         was queued, and if not, why."""
         args = dict(web_request.get_args())
+        await self._settings_early()
         hook = self._hook_for(str(args.pop("key", "") or ""))
         if hook is None:
             raise self.server.error("unknown key", 401)
@@ -16250,16 +16560,30 @@ class PushNotifications:
             self._klipper_keep("shutdown", self._shutdown_line(wh))
 
     async def _settings_early(self) -> None:
-        """Klipper found shut down by a Pushraker that has just started:
-        the settings, read at Klipper's ready otherwise, are read now, so
-        that its shutdown is told and goes on being repeated."""
+        """The settings, read when Pushraker starts and not only at
+        Klipper's first ready: that can be hours away (a printer that is
+        off, a Klipper that can't start), and an incoming webhook, an
+        update or an error of Pushraker's own doesn't need the printer.
+        Read once: whoever needs them meanwhile waits for it here."""
         if self._ready_once or self.store is None:
             return
+        if self._early is None or self._early.done():
+            if self.settings:
+                return
+            self._early = self._spawn(self._early_read())
+        await asyncio.wait({self._early})
+
+    async def _early_read(self) -> None:
+        assert self.store is not None
         try:
             if self.store.exists():
-                await self._reload("Klipper is shut down")
+                await self._reload("Pushraker started")
         except Exception as e:
             logging.error("[pushraker] settings: %s", i18n.in_english(e))
+
+    def read_early(self) -> None:
+        """Pushraker starts (component_init; standalone, the host)."""
+        self._spawn(self._settings_early())
 
     async def _handle_exception(self, excep: Dict[str, Any]) -> None:
         key = fault_key(excep)
@@ -16476,6 +16800,11 @@ class PushNotifications:
         # Power loss recovery row available)
         await self.printer.find_recovery(self._query)
         await self.printer.find_model(self._query)
+        # An MMU's dryers, by the names it gives (makes their rows
+        # available)
+        await self.printer.find_mmu(self._query)
+        with extensions.excluding(self._plugins_off()):
+            found_dryers = self.printer.find_dryers()
         self._status_seen = False
         try:
             info = await kapis.get_klippy_info()
@@ -16494,6 +16823,8 @@ class PushNotifications:
         self._light_section = {}
         self._spawn(self._light.recover())
         self._light_look()
+        self._start_macros = None
+        self._start_gen += 1
         if first_ready:
             logging.info("[pushraker] printer: %s (drivers: %s, "
                          "extruders: %d)", self.printer.name,
@@ -16510,6 +16841,9 @@ class PushNotifications:
                     self.store.save(self._first_settings())
                     logging.info("[pushraker] wrote %s",
                                  self.store.settings_path)
+                if self._early is not None and not self._early.done():
+                    # (one after the other: this one knows the printer)
+                    await asyncio.wait({self._early}, timeout=EXT_WAIT)
                 await self._reload("klippy ready")
             except Exception as e:
                 logging.error("[pushraker] settings: %s", i18n.in_english(e))
@@ -16521,7 +16855,6 @@ class PushNotifications:
             self._status.setdefault(obj, {})
         # multiACE: its plugin (plugins/ace) reads it
         self._ace_on = self.printer.ace_mod is not None
-        await self.printer.find_mmu(self._query)
         # The MMU's web panel: where it answers, looked for in the
         # background (never holding up Klipper's ready)
         self._mmu_ui_found = []
@@ -16573,9 +16906,7 @@ class PushNotifications:
                    if self._ch_device else {}))
             for obj in chamber:
                 self._status.setdefault(obj, {})
-        with extensions.excluding(self._plugins_off()):
-            self._dryers = [dryers.DryerWatch(a)
-                            for a in dryers.find(objs)]
+        self._dryers = [dryers.DryerWatch(a) for a in found_dryers]
         for w in self._dryers:
             for obj in dryers.subscriptions(w.adapter):
                 self._status.setdefault(obj, {})
@@ -16616,6 +16947,7 @@ class PushNotifications:
         for obj in self._status:
             self._status[obj].update(status.get(obj) or {})
         self.printer.adjust_status(status, self._status)
+        self._start_macros_look()
         # Each runout sensor as it is now: Moonraker only sends what
         # changes, so the first thing heard of a loaded sensor is that its
         # filament is gone
@@ -16674,6 +17006,10 @@ class PushNotifications:
             self._track_feed(obj, self._status[obj])
         self._cal_hold += 1
         ps = self._status["print_stats"]
+        if self._prep_job is not None:
+            # (the printer was away: when its first layer began may have
+            # been missed)
+            self._prep_job["whole"] = self._prep_job["seen"] = False
         self._end_look = True
         if ps.get("state") in ("printing", "paused"):
             self._print_end_keep(0.)
@@ -17031,6 +17367,8 @@ class PushNotifications:
         self.printer.adjust_status(data, self._status)
         if self._ppw is not None and not self._pp_sent:
             self._ppw.status(data)
+        if self._pp_follow:
+            self._preprint_follow()
         ps = self._status["print_stats"]
         if "print_task_config" in data and self._job_active:
             self._check_spool_switch()
@@ -17078,6 +17416,7 @@ class PushNotifications:
             # Not printing (drying, a preheat): its faults all the same
             self._idle_heater_faults()
         if self._job_active:
+            self._prep_try(self._prep_tick, ps)
             self._track_used(ps, data)
             self._custom_events(data)
             self._print_tick(ps)
@@ -17416,6 +17755,7 @@ class PushNotifications:
             layer = int((self._status["print_stats"].get("info") or {})
                         .get("current_layer") or 0)
             sent = set(self._upcoming_sent)
+            await self._start_read_late(filename, layer)
             await self._scan_job_file(filename, layer)
             self._upcoming_sent |= sent
             tasks = set(self._job_read.values())
@@ -17465,29 +17805,38 @@ class PushNotifications:
         """No pre-print calibrations to tell about."""
         self._pp_names, self._pp_pending = [], set()
         self._pp_before = False
+        self._pp_known = ()
         self._pp_chosen: List[Any] = []
         self._pp_running, self._pp_sent = None, True
         self._ppw = None
+        self._pp_follow = False
 
     def _preprint_seed(self, recovered: bool) -> None:
         """At the job's start: which pre-print calibrations were chosen
         (print_task_config), and so which runs to wait for."""
         self._preprint_none()
+        self._pp_follow = self.printer.preprint_follow and not recovered
         if getattr(self.printer, "generic_preprint", False) and \
                 not recovered:
             # What runs isn't known in advance: watched until layer 1
             before = self.printer.preprint_before()
             self._pp_before = before is not None
-            self._ppw = preprint.PreprintWatch(self.printer.objects,
-                                               before=before or ())
+            homing = self.printer.preprint_homing
+            self._ppw = preprint.PreprintWatch(
+                self.printer.objects, before=before or (), homing=homing)
             self._pp_sent = False
-            # (but for what ran before the job, or a start macro the
-            # harness knows)
-            self._pp_names = [preprint.said(x) for x in (
-                self.printer.preprint_ahead(self._status) if before is None
-                else [name for name, secs in before])]
+            # (but for what ran before the job, or what the start macro
+            # certainly runs: read, or known by the harness)
+            self._pp_known = [x for x in (
+                [name for name, secs in before] if before is not None
+                else self._start_ahead if self._start_ahead is not None
+                else self.printer.preprint_ahead(self._status))
+                if x not in homing]
+            self._pp_names = [preprint.said(x) for x in self._pp_known]
             return
         cal = self.printer.preprint_calibrations
+        if self._pp_follow:
+            self._preprint_follow()
         if not cal or recovered:
             return
         ptc = self._status["print_task_config"]
@@ -17511,6 +17860,101 @@ class PushNotifications:
         # empties as they run)
         self._pp_chosen = sorted(self._pp_pending, key=str)
         self._pp_sent = not self._pp_names
+
+    def _preprint_follow(self) -> None:
+        """A printer that says in words of its own what it is going to do
+        (Bambu Lab's stages): until layer 1, as it says it."""
+        layer = (self._status["print_stats"].get("info") or {}).get(
+            "current_layer")
+        if layer is not None and int(layer) >= 1:
+            self._pp_follow = False
+            return
+        self._pp_names = [preprint.said(x) for x in
+                          self.printer.preprint_ahead(self._status) or ()]
+
+    # -- the start macro, read (pushraker.startmacro)
+
+    def _start_macros_look(self, done: bool = False) -> None:
+        """Read the printer's macros, once for each start of Klipper and
+        never under a print (`done`: one just ended): the whole
+        configuration comes with them."""
+        if self._start_macros is not None or \
+                not getattr(self.printer, "generic_preprint", False) or \
+                not getattr(self.printer, "klipper", True) or \
+                not done and self._status["print_stats"].get(
+                    "state") in ("printing", "paused"):
+            return
+        self._spawn(self._start_macros_read(self._start_gen))
+
+    async def _start_macros_read(self, gen: int) -> None:
+        try:
+            config = ((await self._query({"configfile": ["config"]})).get(
+                "configfile") or {}).get("config")
+            if not isinstance(config, dict) or not config:
+                return
+            got = await self.eventloop.run_in_thread(
+                startmacro.Macros, config, self.printer.objects,
+                self.printer.preprint_commands)
+            if gen == self._start_gen:
+                self._start_macros = got
+        except Exception as e:
+            # (nothing is listed then)
+            logging.info("[pushraker] the start macro wasn't read: %s",
+                         i18n.in_english(e))
+
+    async def _start_read(self, read: startmacro.Macros, filename: str
+                          ) -> Optional[List[str]]:
+        """The calibrations this job certainly runs (in a thread: the top
+        of its file is read). None: that can't be told."""
+        state, at = self._start_state, self._start_at
+        try:
+            fm = self.server.lookup_component("file_manager")
+            path = os.path.join(fm.get_directory("gcodes"), filename)
+            known = self.printer.preprint_known(self._status)
+
+            def look() -> Optional[List[str]]:
+                if not filename or not os.path.isfile(path):
+                    return None     # (standalone: not here yet)
+                lines = startmacro.head(path)
+                # Klipper's place in the file is a line's end: the macro
+                # hasn't begun while an earlier line is still running
+                first = read.first(lines)
+                return read.ahead(
+                    "\n".join(line for _at, line in lines), state, known,
+                    fresh=first is not None and at is not None
+                    and at < first)
+            return await self.eventloop.run_in_thread(look)
+        except Exception as e:
+            logging.info("[pushraker] the start of %s wasn't read: %s",
+                         shown(filename), i18n.in_english(e))
+            return None
+
+    async def _start_read_late(self, filename: str, layer: int) -> None:
+        """Standalone: the job's file came after the job began, but Print
+        started may still be waiting for it."""
+        read = self._start_macros
+        if read is None or self._ppw is None or self._pp_sent or \
+                layer >= 1 or self._pp_before or \
+                self._start_ahead is not None:
+            return
+        ppw = self._ppw
+        self._start_said(ppw, await self._start_read(read, filename))
+
+    async def _start_read_slow(self, reading: "asyncio.Future[Any]",
+                               mine: Tuple[int, int]) -> None:
+        ahead = await reading
+        if mine == (self._job_number, self._job_gen) and \
+                not self._pp_before:
+            self._start_ahead = ahead
+            self._start_said(self._ppw, ahead)
+
+    def _start_said(self, ppw: Optional[preprint.PreprintWatch],
+                    ahead: Optional[List[str]]) -> None:
+        if ahead is not None and ppw is not None and self._ppw is ppw \
+                and not self._pp_sent:
+            self._start_ahead = ahead
+            self._pp_names = [preprint.said(x) for x in ahead
+                              if x not in self.printer.preprint_homing]
 
     def _preprint_line(self) -> str:
         if not self._pp_names:
@@ -17540,6 +17984,8 @@ class PushNotifications:
         self._pp_pending.discard(self._pp_running)
         self._pp_running = None
         if not self._pp_pending:
+            if self._prep_job is not None:
+                self._prep_job["calibrated"] = self._prep_total()
             self._preprint_done(self._job_filename)
 
     def _preprint_done(self, filename: str) -> None:
@@ -17645,6 +18091,8 @@ class PushNotifications:
         printed = float(self._status["print_stats"].get(
             "print_duration") or 0.)
         prep = 0. if begun else self._prep_left(printed)
+        if self._prep_going():
+            printed = 0.
         pace = self._pace(here, est) if begun and here is not None else 1.
 
         def left(i: int) -> Optional[float]:
@@ -18636,7 +19084,7 @@ class PushNotifications:
                     UPDATE_WAKE * 3
                 if (not jumped and now >= due) or (
                         retry is not None and now >= retry):
-                    if self._busy():
+                    if await self._printing_now():
                         retry = now + datetime.timedelta(
                             seconds=UPDATE_BUSY_RETRY)
                     else:
@@ -18981,6 +19429,9 @@ class PushNotifications:
         if getattr(self, "_closed", False):
             return
         self._low_load()
+        # (what its Moonraker has, e.g. updates, is known now: read again
+        # with the settings, if Klipper's ready doesn't do it first)
+        self._early_again = not self._ready_once
         since = self._lost_kept
         if since is not None and not announced:
             # Sent before Pushraker restarted: long enough then
@@ -19304,15 +19755,15 @@ class PushNotifications:
         before runs (selfupdate.taken_back): said once, as a Pushraker
         error. False: nothing to say, or not by this printer (it has
         Pushraker errors off). None: this printer's settings aren't read
-        yet (they are at Klipper's first ready), so it can't tell: it
-        asks again then (_taken_back_late)."""
+        yet (a printer just added), so it can't tell: it asks again at
+        Klipper's first ready (_taken_back_late)."""
         if not selfupdate.back_due:
             return False
         what, why = selfupdate.taken_back()
         if not what:
             selfupdate.back_said()
             return False
-        if not self._ready_once and not self.rows:
+        if not self._ready_once and not self.settings:
             return None
         if ERROR_ROW not in self.rows:
             return False
@@ -19512,10 +19963,16 @@ class PushNotifications:
         if "updates" not in self.rows:
             raise self.server.error(
                 i18n.t("srv.cmp.updates.off"), 400)
-        if self._busy():
+        if await self._printing_now():
             raise self.server.error(
                 i18n.t("srv.cmp.updates.printing"), 409)
         return await self._update_check(manual=True)
+
+    async def _printing_now(self) -> bool:
+        """Whether a print is running; asked of the printer before its
+        first ready, when nothing is known of it yet."""
+        return self._busy() or not self._ready_once and \
+            bool(await self._maint_printing())
 
     @staticmethod
     def _uptime() -> Optional[float]:
@@ -21457,14 +21914,18 @@ class PushNotifications:
                 if (t in tools if tools is not None
                     else u["active"] or t in watch["track"])}
 
-    def _known_need(self, filename: str, key: int, t: Dict[str, Any],
+    def _known_need(self, filename: str, keys: Sequence[int],
                     watch: Dict[str, Any]) -> float:
-        """Grams the rest of the print job needs of this tool's spool; 0
-        when that can't be measured. With one spool for the whole job:
-        the file's weight, less the part of its length Klipper has
-        printed. Else less what Spoolman says the tool's spools lost
-        since the start, when they were read from the start."""
-        grams = watch["grams"].get(key) or 0.
+        """Grams the rest of the print job needs of the spool behind these
+        tools (an MMU's slot can stand for several); 0 when that can't be
+        measured. With one spool for the whole job: the file's weight,
+        less the part of its length Klipper has printed. Else less what
+        Spoolman says the tools' spools lost since the start, when they
+        were read from the start."""
+        track = watch["track"]
+        if not watch["single"]:
+            keys = [k for k in keys if track[k]["measured"]]
+        grams = sum(watch["grams"].get(k) or 0. for k in keys)
         if not grams or self._job_progress0 > RECOVERY_MIN_PROGRESS:
             return 0.
         if watch["single"]:
@@ -21473,12 +21934,14 @@ class PushNotifications:
                 done = float(self._status["print_stats"].get(
                     "filament_used") or 0.)
                 return grams * min(1., max(0., 1. - done / length))
-        if not t["measured"]:
-            return 0.
+            keys = [k for k in keys if track[k]["measured"]]
+            if not keys:
+                return 0.
         used = self._used()
         if used is None:
             return 0.
-        return max(0., grams - sum(used.get(sid, 0.) for sid in t["spools"]))
+        return max(0., grams - sum(used.get(sid, 0.) for sid in set().union(
+            *(track[k]["spools"] for k in keys))))
 
     async def _check_known(self, filename: str, watch: Dict[str, Any],
                            first: bool, check_start: bool) -> None:
@@ -21528,8 +21991,14 @@ class PushNotifications:
         for key, (spool, remaining) in read.items():
             t, u = track[key], units[key]
             sid, ch = t["sid"], u["ch"]
+            # Several tools on one spool (a lane or gate that stands for
+            # them all): looked at once, for what they need together
+            same = [key] if watch["own"] else [
+                k for k in read if track[k]["sid"] == sid]
+            if same[0] != key:
+                continue
             where = {"mmu": u["mmu"]} if "mmu" in u else {}
-            need = self._known_need(filename, key, t, watch)
+            need = self._known_need(filename, same, watch)
             if watch["own"] and not (spool or {})["own"]["exact"]:
                 need = 0.       # (a rough amount: nothing to compare)
             # A spool's first check in a print job watched from its start
@@ -21553,11 +22022,14 @@ class PushNotifications:
             if first and not check_start:
                 # Watched from partway (Pushraker started during the print
                 # job): what was so before isn't said again
-                t["ranks"][sid] = rank
+                for k in same:
+                    track[k]["ranks"][sid] = rank
             # Only when it got worse than already reported; then it isn't
             # also reported as running low
-            if rank > t["ranks"].get(sid, 0) and short_on:
-                t["ranks"][sid] = rank
+            if rank > max(track[k]["ranks"].get(sid, 0) for k in same) \
+                    and short_on:
+                for k in same:
+                    track[k]["ranks"][sid] = rank
                 it = await self._issue({}, ch, sid, spool, remaining, need,
                                        {ch: need})
                 it.update(where)
@@ -21864,20 +22336,25 @@ class PushNotifications:
 
     def _ace_none_lines(self, ch: int) -> List[str]:
         """Why Quad Replenish has nothing for head `ch` (an ACE-fed head
-        only)."""
+        only); only that it is on when it could have (a slot whose
+        filament the ACE doesn't tell)."""
         qr = self._qr_event(ch)
         if qr is None:
             return []
         if not qr["on"]:
             return [i18n.t("srv.pic.quad_off")]
-        return [i18n.t("srv.pic.quad_on"),
-                i18n.t("srv.pic.no_slot", where=qr["where"])]
+        return [i18n.t("srv.pic.quad_on")] + (
+            [i18n.t("srv.pic.no_slot", where=qr["where"])]
+            if qr["where"] else [])
 
     def _qr_event(self, ch: int) -> Optional[Dict[str, Any]]:
         """event.*.quad_replenish for an ACE-fed head: on, and where it
-        looks for a matching slot ("ACE 1", or "the other ACEs")."""
+        looks for a matching slot ("ACE 1", or "the other ACEs"; empty
+        when it isn't known whether one matches)."""
         m = self.printer.ace_mod
-        return m.quad_replenish(self._ace(), ch) if m else None
+        qr = m.quad_replenish(self._ace(), ch) if m else None
+        return qr and {"on": qr["on"], "where": None if qr["on"]
+                       and qr.get("unsure") else qr["where"]}
 
     def _next_event(self, ch: int) -> List[Dict[str, Any]]:
         """The slots Quad Replenish would load next for head `ch`."""
@@ -22091,7 +22568,8 @@ class PushNotifications:
                     "exact match."
                     for n, b in enumerate(self._ace_backups(ch))]
         none = self._ace_none_lines(ch)
-        if none:
+        qr = self._qr_event(ch)
+        if none and not (qr and qr["on"] and not qr["where"]):
             none[-1] = none[-1].rstrip(".") + f": {runs_out}"
         return none
 

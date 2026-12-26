@@ -6823,6 +6823,224 @@
    "type": "hardware",
    "url": "https://github.com/moggieuk/Happy-Hare",
    "version": "1.3.5"
+  },
+  {
+   "commit": "d3d509e0e9189ede653f36a1cf265ec6c3cb6567",
+   "connector": "moonraker",
+   "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
+   "files": {
+    "__init__.py": "d4dac801f0d725b4d5f3f550710ff5f4ee92e60b42eb161bc60d259235dc0865",
+    "harness.json": "a6462d29812a37f55f663902c4f1cf9dfc449adab9fa7268b2e394476626b2f5",
+    "locales/tlh.po": "c9fab2b4a7d43bb0cb8d33289e84fe017c8373662d4e65679375d30f6697231a"
+   },
+   "id": "creality",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Creality",
+   "match": {
+    "objects_any": [
+     "box",
+     "filament_rack"
+    ]
+   },
+   "models": [
+    "Creality Hi"
+   ],
+   "name": "Creality Hi",
+   "rows": [],
+   "size": 51632,
+   "standalone_requires": [
+    {
+     "import": "aiortc",
+     "pip": "aiortc>=1.6"
+    }
+   ],
+   "translations": {
+    "tlh": {
+     "creality.manifest.description": "Creality Hi: CFS, RFID gho laDwI', mIllogh qonwI' je."
+    }
+   },
+   "version": "1.0.25"
+  },
+  {
+   "commit": "5d252e9983c5da45aaaf7a2e65e2928a1e7df730",
+   "description": "Anycubic ACE units on the Snapmaker U1's extended firmware (multiACE): their slots in notifications.",
+   "docs": "plugins.md#multiace",
+   "files": {
+    "__init__.py": "7147a254b6c500b5321559b63deb2909ecfdef63724efdee1294bf9254b9aee1",
+    "locales/tlh.po": "9987c13c905d024f23690eef9767e79ac2e7e2cae53432ba5a1ae158488ff6be",
+    "plugin.json": "8c54f7152abe58d4f383c4ce0529c2253b8695a51a57ccd01bf02d32c7e9a59a"
+   },
+   "id": "ace",
+   "kind": "plugin",
+   "made_for": "0.5.0b2",
+   "match": {
+    "objects_all": [
+     "ace"
+    ]
+   },
+   "name": "multiACE",
+   "rows": [],
+   "size": 16372,
+   "translations": {
+    "tlh": {
+     "ace.manifest.description": "Snapmaker U1 extended firmwareDaq Anycubic ACE 'ay'mey (multiACE): ghuHmoHwI'meyDaq lanmeH Daqmeychaj lucha'lu'."
+    }
+   },
+   "type": "hardware",
+   "url": "https://github.com/decay71/multiACE",
+   "version": "1.2.4"
+  },
+  {
+   "commit": "5d252e9983c5da45aaaf7a2e65e2928a1e7df730",
+   "description": "AFC (Box Turtle and others): lanes loaded and unloaded, and backup lanes taking over, in notifications.",
+   "docs": "plugins.md#afc",
+   "files": {
+    "__init__.py": "462e449bb0cd353d5598015100d7daf6aee0e4e724d4c74e69ce07a98c70886c",
+    "locales/tlh.po": "74468023da0184a7331b01f469f0d8aef3021c140489d0a3dfc0c50678630b76",
+    "plugin.json": "1973e86ec0cff00d6ce93afa645939426e593a6295dd53c068d7dcbd9626ed43"
+   },
+   "id": "afc",
+   "kind": "plugin",
+   "made_for": "0.5.0b2",
+   "match": {
+    "objects_all": [
+     "AFC"
+    ]
+   },
+   "name": "Automated Filament Control (AFC Klipper Add-on)",
+   "rows": [
+    "filament_change",
+    "spool_switch"
+   ],
+   "size": 21163,
+   "translations": {
+    "tlh": {
+     "afc.manifest.description": "AFC (Box Turtle, latlh je): ghuHmoHwI'meyDaq Hemey lulanlu'bogh, Hemey lulellu'bogh, qa'choHbogh qa'meH Hemey je lucha'lu'."
+    }
+   },
+   "type": "hardware",
+   "url": "https://github.com/AFCProject/AFC-Klipper-Add-On",
+   "version": "1.2.5"
+  },
+  {
+   "builds": {
+    "aarch64": {
+     "file": "ffmpeg-aarch64.gz",
+     "program": "ffmpeg",
+     "sha256": "23e6a28552e685c7a93c214b90e1ddd99cf4c067de09d68a2e0325964c3b84df",
+     "size": 1655156
+    },
+    "armv6": {
+     "file": "ffmpeg-armv6.gz",
+     "program": "ffmpeg",
+     "sha256": "50ce17935138304c29fcd4285fb5a155f4f6139b2b2c24f4b89ad966d1f3d135",
+     "size": 1637206
+    },
+    "armv7": {
+     "file": "ffmpeg-armv7.gz",
+     "program": "ffmpeg",
+     "sha256": "626ccbd631afb5a678f1eacf244c1e77323870777f8d6b03d03d1fb5f13a5aaa",
+     "size": 1635005
+    },
+    "darwin-arm64": {
+     "file": "ffmpeg-darwin-arm64.gz",
+     "program": "ffmpeg",
+     "sha256": "a7015eac21aa30939e72db371adae9fb2a0d1eefdce3f54746ff9d87af4c603c",
+     "size": 1504199
+    },
+    "darwin-x86_64": {
+     "file": "ffmpeg-darwin-x86_64.gz",
+     "program": "ffmpeg",
+     "sha256": "bb26c40a9da37e97e36300741b8d7e8df4180ca39ef480b7a4a5f07f482b86ab",
+     "size": 1565852
+    },
+    "mipsel": {
+     "file": "ffmpeg-mipsel.gz",
+     "program": "ffmpeg",
+     "sha256": "413a978826b17c903cb8713a30bc343e5cd584501d66cf6c3a901b5be019444b",
+     "size": 1860748
+    },
+    "riscv64": {
+     "file": "ffmpeg-riscv64.gz",
+     "program": "ffmpeg",
+     "sha256": "580dc3982a4732eb89fc098eb0418a18cae83e0e68be48e212377dfffacb646b",
+     "size": 1646174
+    },
+    "windows-x86_64": {
+     "file": "ffmpeg-windows-x86_64.gz",
+     "program": "ffmpeg.exe",
+     "sha256": "746b2c06fdecdcfb6d9ceea440ac9028b4ec4ec543a9aebf5289bf489dd5936d",
+     "size": 1585610
+    },
+    "x86_64": {
+     "file": "ffmpeg-x86_64.gz",
+     "program": "ffmpeg",
+     "sha256": "1d4422294625340d3c679fb0bfa5e1dd5f00cc8c76f9b3cf67bb7dd524913d44",
+     "size": 1624805
+    }
+   },
+   "commit": "5d252e9983c5da45aaaf7a2e65e2928a1e7df730",
+   "description": "Pictures and live video from cameras that only offer RTSP (Bambu Lab X1, H2 and P2, and others). One for every printer.",
+   "docs": "plugins.md#ffmpeg",
+   "files": {
+    "__init__.py": "d351b45573414c25e655bfd35d119d92f8365f2fd1598ab47a9940ffbda076d3",
+    "locales/tlh.po": "34d8481018c8f03e7217a8c1eb7f0a61b0cb03a0031cd1c835bb4a4d94bdf195",
+    "plugin.json": "f5e5b7a255fe9c43e1ba0f03cdb81094d0bcb08154d73cf1b650a077aebd1144"
+   },
+   "global": true,
+   "id": "ffmpeg",
+   "kind": "plugin",
+   "made_for": "0.5.0b2",
+   "match": {
+    "objects_any": [
+     "rtsp_camera"
+    ]
+   },
+   "name": "FFmpeg",
+   "release": "ffmpeg-7.1.1-3",
+   "rows": [],
+   "size": 26305,
+   "translations": {
+    "tlh": {
+     "ffmpeg.manifest.description": "RTSP neH nobbogh mIllogh qonwI'meyvo' mIlloghmey, DaH vIHbogh mIlloghmey je (Bambu Lab X1, H2, P2, latlh je). Hoch chenmoHwI'vaD wa' yap."
+    }
+   },
+   "type": "software",
+   "url": "https://ffmpeg.org",
+   "version": "1.2.11"
+  },
+  {
+   "commit": "5d252e9983c5da45aaaf7a2e65e2928a1e7df730",
+   "description": "Pushraker's settings on the printer's screen, for printers with HelixScreen.",
+   "docs": "plugins.md#helixscreen",
+   "files": {
+    "__init__.py": "b3034fc61a53cedff38cf2c56fa7d347fc5c023235b94855818736ee462e64dd",
+    "locales/tlh.po": "e9e7f227e44b89667d5f9b1c698264d77d7193b1df93ac01020dbd6b762d4d7a",
+    "plugin.json": "01b2f656cecbf6e037f60b70ad0831359ededbd8d75857c5174b63ba2a95f436",
+    "screen/main.lua": "1ba70db44373e76812ee9c0d61a39346a03751aeeac335a7a1fb43a213d5a4db",
+    "screen/manifest.json": "12b5f2799a64b46854b703839f82e1d84c07bb45bcaf2557de5c2a0c44e60e17",
+    "screen/ui/pushraker__choose.xml": "3a35e966044a466b26b03fe997f0e23e759dab299f9d17d780b02ec284437a13",
+    "screen/ui/pushraker__page.xml": "2b567a4579212bda2ec2b5553b09681e462c5370bfff361b2465e4c073232145",
+    "screen/ui/pushraker__tile.xml": "9a5efda24a5550502e61b8d1f440b0ea2273c37e3fa7a510dc3b8cc1392e99ed"
+   },
+   "id": "helixscreen",
+   "installed_note": "Settings: install it on the printer's screen",
+   "kind": "plugin",
+   "made_for": "0.5.0b2",
+   "match": {},
+   "name": "HelixScreen",
+   "rows": [],
+   "size": 51734,
+   "translations": {
+    "tlh": {
+     "helixscreen.manifest.description": "chenmoHwI' HaStaDaq Pushraker SeHlaw, HelixScreen ghajbogh chenmoHwI'meyvaD.",
+     "helixscreen.manifest.installed_note": "SeHlaw: chenmoHwI' HaStaDaq yIjom"
+    }
+   },
+   "type": "software",
+   "url": "https://github.com/prestonbrown/helixscreen",
+   "version": "1.0.8"
   }
  ]
 }

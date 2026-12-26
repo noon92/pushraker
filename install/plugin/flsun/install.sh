@@ -38,7 +38,16 @@ if [ ! -f "${CONFIG_DIR}/${CONF}" ]; then
 fi
 if ! grep -q "^\[include ${CONF//./\\.}\]" "$MOONRAKER_CONF"; then
     cp "$MOONRAKER_CONF" "${MOONRAKER_CONF}.pushraker_plugin.bak"
-    printf '\n[include %s]\n' "$CONF" >> "$MOONRAKER_CONF"
+    # Beside it, then renamed: a full disk never leaves half a line in it
+    NEW="${MOONRAKER_CONF}.pushraker-new"
+    if cp -p "$MOONRAKER_CONF" "$NEW" &&
+            printf '\n[include %s]\n' "$CONF" >> "$NEW" &&
+            cmp -s "$NEW" <(cat "$MOONRAKER_CONF"; printf '\n[include %s]\n' "$CONF"); then
+        mv "$NEW" "$MOONRAKER_CONF"
+    else
+        rm -f "$NEW"
+        die "$MOONRAKER_CONF couldn't be written, so it was left as it was. Is the disk full?"
+    fi
 fi
 # Moonraker may only restart services listed here.
 ASVC="${HOME}/printer_data/moonraker.asvc"

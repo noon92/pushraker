@@ -257,6 +257,8 @@ VALUES: Dict[str, Tuple[str, ...]] = {
     'job.time.eta': ('creality', 'generic', 'snapmaker_u1'),
     'job.time.first_layer': ('snapmaker_u1',),
     'job.time.prep': ('creality', 'snapmaker_u1'),
+    'job.time.prep_took': ('creality', 'generic', 'snapmaker_u1'),
+    'job.time.prep_usual': ('creality', 'generic', 'snapmaker_u1'),
     'job.time.remaining.blend': ('creality', 'generic', 'snapmaker_u1'),
     'job.time.remaining.default': ('creality', 'generic', 'snapmaker_u1'),
     'job.time.remaining.filament': ('creality', 'generic', 'snapmaker_u1'),

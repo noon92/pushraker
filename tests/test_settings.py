@@ -1142,6 +1142,40 @@ def run_usable_tests():
     check("...and what was stored isn't touched", ok["report_interval"]
           == st.defaults()["report_interval"])
     check("...and the result passes", not st.stored_error(out, ENV))
+    # Every text setting typed wrong, each beside a number out of range:
+    # its own default, and the rest of the file is used
+    methods = st.Env(time_methods=[{"id": "slicer"}], time_default="slicer")
+    left = {}
+    for key, bad in [(k, "\x01") for k in st.STRING_FIELDS] + [
+            ("time_left", "guess"), ("progress_marks", "25 50"),
+            ("camera", "c" * 99), ("first_layer_objects", "Each"),
+            ("complete_objects", "Each"), ("timezone", "Mars!"),
+            ("browser_timezone", "Mars!"), ("printer_url", "the printer"),
+            ("filament_change_events", "loaded, sold"),
+            ("filament_low_grams", 9999)]:
+        out, fixes, why = st.usable(dict(fresh(), driver_temp=999,
+                                         **{key: bad}), methods)
+        if why or out["driver_temp"] != 150 or out[key] == bad:
+            left[key] = (why, fixes)
+    check("a text setting typed wrong: its default, and the others are "
+          "used", not left, left)
+    out, fixes, why = st.usable(dict(
+        fresh(), filament_change_events="loaded, unloaded"), ENV)
+    check("...a space after a comma isn't wrong",
+          out["filament_change_events"] == "loaded,unloaded" or
+          not fixes and not why, (out["filament_change_events"], fixes, why))
+    out, fixes, why = st.usable(dict(fresh(), name="n" * 80,
+                                     driver_temp=999), ENV)
+    check("...a name that is too long: as much of it as fits",
+          out["name"] == "n" * 60 and out["driver_temp"] == 150 and not why,
+          (out["name"], why))
+    try:
+        st.validate({"filament_low_grams": 9999}, fresh(), ENV)
+        said = ""
+    except st.ConfigError as e:
+        said = e.field
+    check("Filament alert's grams out of range: that box is named",
+          said == "filament_low_grams", said)
     real = st.validate
 
     def bad(_old, _s, _env=None):

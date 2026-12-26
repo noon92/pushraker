@@ -867,7 +867,7 @@ async def test_dryer_raises():
                 raise KeyError("humidity")
             return {}
     find = pn.dryers.find
-    pn.dryers.find = lambda objs: [Adapter()]
+    pn.dryers.find = lambda *_args: [Adapter()]
     try:
         for mode in ("ready", "update"):
             Adapter.mode, Adapter.n = mode, 0

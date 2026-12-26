@@ -196,6 +196,14 @@ the method. The default depends on the printer.
   same tab.
 - A [template](templates.md) can use any method, whichever is chosen:
   for example, `job.time.remaining.blend`.
+- Before printing begins, the ETA allows for the time your printer takes
+  to heat up, home and calibrate. Pushraker measures that time on each
+  print. After three prints that start alike (the same calibrations, and
+  a bed about as warm), it uses your printer's own time. There is nothing
+  to set. A print that is paused or canceled before its first layer isn't
+  counted, nor is one that waits for a warm chamber.
+  Printers without Klipper (Bambu Lab, for example) aren't adjusted like
+  this: the time left they report can include the preparation already.
 
 ### Planned pauses
 
@@ -426,6 +434,12 @@ these things on the printer:
   `[include pushraker_wrap.con?]` as the last line. The lines are
   written this way so that Klipper still starts if a file is ever
   missing.
+- Before it changes `printer.cfg`, it copies the file. The copy is in the
+  same folder, and its name ends in `.pushraker-` and the date and time.
+  Pushraker keeps the three newest copies.
+
+If the printer's disk is almost full, Pushraker changes nothing and says
+so. Delete old print files, timelapses or logs, then try again.
 
 Klipper then restarts so that the macros take effect, unless the printer
 is busy or a calibration is waiting to be saved. In that case the macros

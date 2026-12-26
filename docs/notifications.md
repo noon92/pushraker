@@ -61,17 +61,29 @@ model that the slicer saves in the file).
   the ETA (the time the print is expected to finish). On the Snapmaker
   U1 and the Creality Hi, the ETA allows for the time the printer takes
   to prepare, and is marked as approximate, for example "ETA ~18:20".
+  After a few prints, Pushraker knows how long your own printer takes. See
+  [Time left and ETA](guide.md#time-left-and-eta).
 - If more prints are waiting in Moonraker's job queue, the notification
   says how many remain and how long they take together.
 - If pauses are written into the file, the notification lists them, for
   example "⏸️ Print job contains 3 pauses (layers 12, 40 and 55)." The line under it says about
   when the first one comes. See
   [When a planned pause comes](#when-a-planned-pause-comes).
-- On the Snapmaker U1, the notification lists the pre-print calibrations
-  chosen for the print. On the Creality Hi, it lists the bed mesh
-  when the printer measures the bed for the print: always when the print is
-  started from Fluidd or Pushraker, and as Print Calibration was set when it
-  is sent from Creality Print.
+- If the printer calibrates itself before the print, such as measuring the
+  bed, the notification lists the calibrations that are certain to run, for
+  example "📐 Pre-print calibrations selected: Z tilt, Bed mesh."
+  - On the Snapmaker U1, these are the calibrations chosen for the print.
+  - On printers that run Klipper, Pushraker reads them from the start of the
+    G-code file and from the printer's own start macro (the commands the
+    printer runs before each print). A calibration that the printer only
+    decides on while it prepares isn't listed: a Creality K1, for example,
+    measures the bed only when it finds that the last measurement is off.
+  - On the Creality Hi, a print sent from Creality Print lists the bed mesh
+    when Print Calibration was on.
+  - On Bambu Lab printers, these are the calibrations the printer announces a
+    few seconds after the print starts. If the notification is sent before
+    that, it lists only the bed levelling, when the print was started with it
+    on. Bed levelling and flow calibration set to Auto aren't listed.
 
 ### Pre-print calibrations finished
 
@@ -81,7 +93,8 @@ Many printers run calibrations before a print, such as bed levelling.
   chosen for the print are done, before the printer heats up.
 - On other printers, it is sent when the first layer starts, and lists
   the calibrations that ran and how long each took, for example "Bed
-  mesh (3 min 20 s) done." If no calibration ran, nothing is sent.
+  mesh (3 min 20 s) done." The time is left out when the printer doesn't
+  say when a calibration began. If no calibration ran, nothing is sent.
 
 ### Print paused
 

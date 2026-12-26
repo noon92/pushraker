@@ -594,7 +594,12 @@ def model(self, hostname=""):
 
 - Generic (default): `bed_mesh`/`z_tilt`/`quad_gantry_level` present and the harness declares none → reported at the first layer.
 - A maker's program that calibrates before the print starts (Creality's, for prints from its app): follow its console lines in `preprint_console(line)`, and return what ran from `preprint_before()`, with its seconds. *Print started* lists it.
-- A start macro that decides by something Klipper shows (the Creality Hi: `START_PRINT`'s variable `prepare`): `preprint_ahead(status)` returns what it is going to run (`"Bed mesh"`, `"Z tilt"`, `"Gantry level"`), with the object in `status_fields`. *Print started* then lists it; what really ran, and how long it took, is still watched.
+- *Print started* lists what certainly runs, on every Klipper printer with the generic watch: `startmacro.py` reads the top of the job's file and the macros as Klipper loaded them (once for each start of Klipper, never under a print), and follows them the way Klipper runs them. A condition it can't tell is followed both ways, and only what comes either way is listed. A harness adds only what the text can't show:
+  - `preprint_known(status)`: what the start macro reads and also changes itself, as it was when the print began (the Creality Hi: `START_PRINT`'s variable `prepare`), with the object in `status_fields`.
+  - `preprint_commands = {"G29.0": "Bed mesh"}`: the maker's own commands that certainly calibrate. Never one that only checks whether it has to (`CX_PRINT_LEVELING_CALIBRATION` of the K1).
+  - `preprint_ahead(status)`: where the macros can't be read. With `preprint_follow = True` it is asked again until layer 1, and its names are shown as they are (Bambu Lab's announced stages).
+  - A new printer's real macros go into `tests/fixtures/start-macros.json`, with what they run in `tests/test_start_macros.py`. A list with something false in it is worse than none.
+- `preprint_homing = ("Z tilt",)`: which of the generic watch's steps (`"Bed mesh"`, `"Z tilt"`, `"Gantry level"`) are part of homing on this printer. They are left out of both notifications, and *Pre-print calibrations complete* isn't sent when nothing else ran. The Creality Hi lines up its Z motors each time it homes, and says so in the words of Klipper's Z tilt.
 - After `preprint_before()` said that a print was prepared, its ETA allows for `prep_minutes_after` instead of `prep_minutes`.
 - A vendor that announces the job's calibrations: `preprint_calibrations = {<flag in a status object>: "<name>"}` and `preprint_codes = {<action code>: (<flag>, <toolhead or None>)}`, as in `harnesses/snapmaker_u1/__init__.py`. They are then also listed in *Print started*.
 
@@ -620,7 +625,20 @@ to the minute; the notification shows it with "~". *Print started* says
 has a `prep_steps` time (none chosen: `prep_minutes` alone), and only
 on a harness that can tell which calibrations a job chose
 (`preprint_calibrations`). A harness with no timings, or one that
-can't tell, still works: the line is simply left out. Measure;
+can't tell, still works: the line is simply left out.
+
+These numbers are for a printer's first prints. Pushraker measures each
+print from its start to its first layer (`preptimes.py`, kept in
+`prep.json`) and uses the middle one of the last five like the print that
+starts: the same calibrations, a bed about as far from its temperature.
+It needs three of them, and where the harness has a time of its own, they
+must agree and have been clearly closer than it. A harness without
+`prep_minutes` gets an estimate that way too, unless its default time
+left is the printer's own, which may include the preparation already.
+A printer without Klipper never gets one: its own time left may have the
+preparation in it (6 of 10 minutes in a small cube from Bambu Studio).
+What is measured needs the first layer: `print_stats.info.current_layer`,
+or layer markers in the file. `prep_minutes` still matters. Measure;
 don't guess:
 
 1. Get a diagnostics file from a session with several prints: one with
@@ -684,7 +702,7 @@ pre-print calibration there.
 | `error_index_url`, `error_page(code)`, `error_index(model)` | the maker's page of error codes, its page for one code, and its page for one model when a harness covers several (the Error page button) |
 | `maintenance_url`, `maintenance_urls` | the maker's own page about looking after the printer (greasing, belts, screws): the **Maintenance guide** button of the Maintenance due notification. One address for the harness, or `{model: address}` where the models' pages differ, the model as `model()` names it; a model that isn't in it has `maintenance_url`, and with neither there is no such button. Data only, in the harness, never in a connector. An `https://` page of the maker's official site or wiki, in English, that you have opened: never a shop or a video |
 | `recovery_kind()`, `interrupted_print()`, `RESUME`, `recovery_resume()` | a firmware's own power-loss recovery: which one is there, its record of the interrupted print, and how to resume (`harnesses/flashforge`, `harnesses/flsun_t1`). `find_recovery()` calls `recovery_kind()` at Klippy ready, unless `power_loss_env_paths` is set |
-| `chamber_heaters()`, `runout_sensors()`; `find_mmu()`, `mmu_heaters` | which heaters and filament sensors are the printer's own, not an MMU's. Override `chamber_heaters()` when a `heater_generic` isn't the chamber's (`harnesses/elegoo_neptune4`) |
+| `chamber_heaters()`, `runout_sensors()`; `find_mmu()`, `mmu_heaters`, `mmu_setup`, `find_dryers()` | which heaters and filament sensors are the printer's own, not an MMU's; `find_dryers()`: the filament dryers, an MMU's by the names `mmu_setup` has. Override `chamber_heaters()` when a `heater_generic` isn't the chamber's (`harnesses/elegoo_neptune4`) |
 | `find_model()` | the model, read from Klipper's settings at connect, where the manifest has `model_by` |
 | `app_urls` | the maker's phone app as a choice for the first button (Bambu Handy) |
 | `own_addresses()` | on the printer: network addresses that Moonraker leaves out of its list (Tailscale) |
@@ -744,7 +762,7 @@ A request that is merely built proves nothing.
 ```sh
 python3 tests/test_pushraker.py      # the component against a stand-in Moonraker (also runs test_settings.py, test_install.py)
 python3 tests/test_settings.py
-python3 tests/test_creality_camera.py; python3 tests/test_preprint.py; python3 tests/test_discover.py; python3 tests/test_ntfy.py
+python3 tests/test_creality_camera.py; python3 tests/test_preprint.py; python3 tests/test_start_macros.py; python3 tests/test_discover.py; python3 tests/test_ntfy.py
 python3 tests/test_values.py         # also: the generated values docs match the Objects tree
 python3 tests/gen_values.py          # after changing what the Objects tree offers: regenerate them
 python3 tests/serve_page.py 7813     # the settings page in a browser, no printer

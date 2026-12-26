@@ -66,18 +66,19 @@ elif state in ("standby", "complete", "cancelled", "error"):
     print("busy" if st["idle_timeout"]["state"] == "Printing" else "yes")'
 }
 # "yes" when a restart of Klipper loses nothing, as Pushraker itself asks
-# (macros.nothing_to_lose): no heater is on, no axis homed, no calibration
-# waiting to be saved. "" otherwise, or when Klipper doesn't say
+# (macros.nothing_to_lose): no heater is on, no axis homed, nothing printed
+# since it started, no calibration waiting to be saved. "" otherwise, or when Klipper doesn't say
 nothing_to_lose() {
     case "$(query "/server/info" \
         'import sys, json; print(json.load(sys.stdin)["result"]["klippy_state"])')" in
         error|shutdown) echo yes; return ;;
     esac
-    heaters=$(query "/printer/objects/query?toolhead=homed_axes&heaters=available_heaters&configfile=save_config_pending&manual_probe=is_active" '
+    heaters=$(query "/printer/objects/query?print_stats=state&toolhead=homed_axes&heaters=available_heaters&configfile=save_config_pending&manual_probe=is_active" '
 import sys, json, urllib.parse
 st = json.load(sys.stdin)["result"]["status"]
 names = st["heaters"]["available_heaters"]
-if st["toolhead"]["homed_axes"] == "" \
+if st["print_stats"]["state"] == "standby" \
+        and st["toolhead"]["homed_axes"] == "" \
         and st["configfile"]["save_config_pending"] is False \
         and not (st.get("manual_probe") or {}).get("is_active"):
     print("&".join(urllib.parse.quote(n) + "=target" for n in names) or "none")')

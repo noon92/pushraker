@@ -1081,6 +1081,82 @@ def test_harnesses_other():
               == ["bambu_p1", "bambu", "moonraker"])
 
 
+def test_other_python():
+    print("Packages that another Python installed (a system upgrade)")
+    spec = [{"pip": "fakertc", "import": "fakertc_of_a_test"}]
+    ours = "%d%d" % sys.version_info[:2]
+    for name, usable in (("_core.cpython-306-x86_64-linux-gnu.so", False),
+                         ("_core.cp306-win_amd64.pyd", False),
+                         (f"_core.cpython-{ours}-darwin.so", True),
+                         ("_core.abi3.so", True), ("core.py", True)):
+        with tempfile.TemporaryDirectory() as tmp:
+            lib = os.path.join(tmp, "_python")
+            os.makedirs(os.path.join(lib, "fakertc_of_a_test"))
+            for n in ("__init__.py", name):
+                open(os.path.join(lib, "fakertc_of_a_test", n), "w").close()
+
+            def registry():
+                r = ex.Registry(tmp, dev=False, catalog={"creality": {
+                    "id": "creality", "kind": "harness", "version": "1",
+                    "files": {}, "standalone_requires": spec}})
+                r.configure(tmp)
+                return r
+
+            def pip(cmd):
+                ran.append(cmd[-2])
+                os.makedirs(os.path.join(cmd[-2], "fakertc_of_a_test"))
+                open(os.path.join(cmd[-2], "fakertc_of_a_test",
+                                  "__init__.py"), "w").close()
+                return True
+            ran, path = [], list(sys.path)
+            try:
+                reg = registry()
+                reg.pip = pip
+                reg.requirements_for("creality")
+                own = lib + "-%d.%d" % sys.version_info[:2]
+                check(f"{name}: " + ("used as it is" if usable else
+                                     "installed again, for this Python"),
+                      ran == ([] if usable else [own])
+                      and os.path.isdir(lib) == usable, ran)
+                del ran[:]
+                sys.path[:] = path
+                sys.path_importer_cache.clear()
+                reg = registry()
+                reg.pip = pip
+                check("...and there after a restart",
+                      reg.requirements_for("creality") == [] and not ran
+                      and reg.pylib() == (lib if usable else own), ran)
+            finally:
+                sys.path[:] = path
+                sys.path_importer_cache.clear()
+
+
+def test_replaced_never_installed():
+    print("Someone else's version of a plugin that ours was never here for")
+    with tempfile.TemporaryDirectory() as tmp:
+        cat = {"obico": dict(ex.load_catalog()["obico"], options=[
+            {"id": "address", "type": "address", "default": ""},
+            {"id": "token", "type": "secret"}])}
+        reg = ex.Registry(tmp, dev=False, catalog=cat)
+        reg.configure(tmp)
+        theirs = os.path.join(tmp, "third_party", "obico")
+        os.makedirs(theirs)
+        with open(os.path.join(theirs, "plugin.json"), "w") as f:
+            json.dump({"id": "obico", "name": "Mine", "version": "1",
+                       "options": cat["obico"]["options"]}, f)
+        open(os.path.join(theirs, "__init__.py"), "w").close()
+        reg.set_option("obico", "address", "http://192.0.2.1")
+        reg.set_option("obico", "token", "not-a-real-token")
+        was = (reg.custom("obico"), reg.secret("obico", "token"))
+        reg.remove("obico")
+        check("removed: its settings and its token go too",
+              was == (True, "not-a-real-token")
+              and not reg.installed("obico")
+              and reg.secret("obico", "token") == ""
+              and "obico" not in (reg._state().get("options") or {}),
+              (was, reg._state()))
+
+
 def test_builds():
     """A plugin with a program built for each kind of computer (FFmpeg):
     this computer's build downloaded from its release, checked,
@@ -1302,6 +1378,8 @@ def test_builds():
 if __name__ == "__main__":
     run_tests()
     test_builds()
+    test_other_python()
+    test_replaced_never_installed()
     test_harnesses_other()
     test_odd_manifests()
     test_build_keys()
