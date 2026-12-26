@@ -389,7 +389,7 @@ def test_tab(url, p):
             if route.request.method != "GET":
                 return route.fallback()
             route.fulfill(json={"result": moons})
-        pg.route("**/server/pushraker/do_not_disturb", answer)
+        pg.route("**/server/pushraker/do_not_disturb*", answer)
         pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         pg.wait_for_timeout(600)
         none = pg.locator(".tb-moon").count()
@@ -457,7 +457,7 @@ def test_tab(url, p):
         pg.wait_for_timeout(2500)
         check("...and it goes by itself",
               pg.locator(".tb-moon").count() == 0)
-        pg.unroute("**/server/pushraker/do_not_disturb")
+        pg.unroute("**/server/pushraker/do_not_disturb*")
         # How many
         tab(pg)
         while pg.locator("#dn-add").is_visible():
