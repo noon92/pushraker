@@ -1004,10 +1004,13 @@ class AnycubicClient:
                "local": ap.text(p.get("localtask"), 60)}
         return {k: v for k, v in ids.items() if v not in ("", "-1", "0")}
 
-    def _progress(self, job: Job, p: Dict[str, Any]) -> None:
+    def _progress(self, job: Job, p: Dict[str, Any], word: str = "") -> None:
         """How far it is. Never back: between two steps the printer can say
-        0 (control)."""
+        0 (control). While it fetches the file, "progress" is how much of
+        the file it has (lan): not the print's."""
         job.ids.update(self._ids(p))
+        if word in ap.FETCHING:
+            return
         job.pct = max(job.pct, min(1., (ap.num(p.get("progress"), 0.)
                                         or 0.) / 100.))
         job.layers = max(0, ap.whole(p.get("total_layers"))) or job.layers
@@ -1098,7 +1101,7 @@ class AnycubicClient:
             job = self._begin(data)
             # (which print was the last one, as this one runs: _verdict)
             self._ask("info")
-        self._progress(job, data)
+        self._progress(job, data, word)
         self._phase(job, word, code, body.get("msg"))
         self._keep()
 
@@ -1121,7 +1124,7 @@ class AnycubicClient:
                 job = self._begin(p)
             self._gone = None
             job.last = _last_print(last)
-            self._progress(job, p)
+            self._progress(job, p, word)
             if ap.whole(p.get("pause")) == 1 and word not in (
                     "resuming", "resumed", "stopping"):
                 word = "paused"

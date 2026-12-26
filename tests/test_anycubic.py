@@ -1143,6 +1143,34 @@ async def test_memory(tmp):
           list(c.recent)[-1]["msg"]["type"] == "print")
 
 
+async def test_download(tmp):
+    print("a print the slicer sends: the file's download isn't the print")
+    c = cm.AnycubicClient("127.0.0.1")
+    c._rejoin = False
+    at = "a/b/v1/printer/public/20025/x/"
+
+    def step(word, **d):
+        c._message(at + "print/report", {
+            "type": "print", "action": "start", "state": word, "code": 200,
+            "data": dict(d, filename="cube.gcode", taskid="-1")})
+
+    def far():
+        return c._status()["virtual_sdcard"]["progress"]
+    for pct in (0, 40, 100):
+        step("downloading", progress=pct)
+    check("the file all there: a print that began, at 0%",
+          c.job is not None and far() == 0., far())
+    c._message(at + "info/report", {"type": "info", "data": {
+        "state": "busy", "project": {
+            "filename": "cube.gcode", "state": "downloading",
+            "progress": 100}}})
+    check("...as \"info\" has it too", far() == 0., far())
+    step("checking", progress=0)
+    step("preheating", progress=0)
+    step("printing", progress=3, curr_layer=2, total_layers=100)
+    check("printing: as far as the print is", far() == .03, far())
+
+
 async def test_diagnostics(tmp):
     print("diagnostics")
     diag.RECORD = 1.5
