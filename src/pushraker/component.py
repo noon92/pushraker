@@ -2341,13 +2341,18 @@ class PushNotifications:
                             "web", "index.html")
 
         def made(code: str) -> bytes:
-            with open(path, encoding="utf-8") as f:
+            # (each byte as one character: as text its emoji make every
+            # copy four times the page's size, and what several copies took
+            # was kept by the process, 20 MB of a small printer's memory)
+            with open(path, encoding="latin-1") as f:
                 return door.in_page(i18n.localize(
-                    extensions.docs_links(f.read()), code)).encode("utf-8")
+                    extensions.docs_links(f.read()), code,
+                    as_bytes=True)).encode("latin-1")
 
-        # (standalone puts its own parts in and sends the bytes: as text
-        # the page is four times its size, for its emoji)
-        raw = bool(getattr(web_request, "page_bytes", False))
+        # (the bytes as they are: standalone puts its own parts in, and
+        # Moonraker sends bytes as well as text)
+        raw = bool(getattr(web_request, "page_bytes", False)
+                   or self._on_printer)
 
         def page() -> Any:
             global _PAGE
@@ -2360,8 +2365,8 @@ class PushNotifications:
             had = _PAGE
             if had is None or had[0] != stamp:
                 had = _PAGE = (stamp, made(code))
-                if raw:
-                    # (several whole copies went into making it)
+                if getattr(web_request, "page_bytes", False):
+                    # (standalone: several whole copies went into making it)
                     resources.trim()
             return had[1] if raw else had[1].decode("utf-8")
         try:
@@ -2451,6 +2456,9 @@ class PushNotifications:
             i18n.warm()     # (set_language began it, unless in moonraker.conf)
             # (debug logging: the memory in use every 30 s)
             debuglog.start_memory_log("Moonraker, Pushraker in it")
+            # A Pushraker that wasn't compiled when it was installed is
+            # compiled by this start: 45 MB that Moonraker would keep
+            self._spawn(lowprio.run(resources.trim, False))
             # A diagnostics download from before a restart: kept for the
             # rest of its 24 hours (older ones deleted)
             self._diag_find()
@@ -2946,6 +2954,9 @@ class PushNotifications:
             lambda: lights.load(self._light_path), self._light_config)
         # Its section of Klipper's configuration, by its name
         self._light_section: Dict[str, Any] = {}
+        # configfile's settings and config, where a template reads them (a
+        # new one at each start of Klipper)
+        self._klipper_config: Dict[str, Any] = {}
         # The printer's own request for the light is there (looked up:
         # _light_probe); until that's known, SET_LED
         self._light_request = self._light_looked = False
@@ -7209,6 +7220,14 @@ class PushNotifications:
             tokens += [tp.Token("", ext, ["filament", "name"], "")
                        for ext in exts]
         state: Dict[str, Any] = {}
+        # Klipper's configuration as it reads it when it starts: asked for
+        # once, not every 5 seconds of a print for one condition. It is
+        # large, and Klipper itself writes it out
+        config = self._klipper_config
+        fields = need.get("configfile")
+        fixed = bool(fields) and set(fields or ()) <= {"settings", "config"}
+        if fixed and all(f in config for f in fields or ()):
+            del need["configfile"]
         if need:
             # (print_stats asked for as well: every printer has it, so an
             # empty reply is no answer, not an object the printer lacks)
@@ -7225,6 +7244,12 @@ class PushNotifications:
             elif extra:
                 state = {o: v for o, v in state.items()
                          if o != "print_stats"}
+            if fixed:
+                config.update((f, v) for f, v in (
+                    state.get("configfile") or {}).items() if v)
+        if fixed and not isinstance(state, NoAnswer):
+            state = dict(state, configfile={
+                f: config[f] for f in fields or () if f in config})
         if what is not None:
             state = what.over("printer", state)
         if (queue or any(t.obj == tp.JOB for t in tokens)) and \
@@ -8710,19 +8735,22 @@ class PushNotifications:
             "srv.tree.cat.machine"),
                      "children": self._value_tree(
                          "machine", jj.prune(self._machine()))})
+        method = self._method_name()
         for cat in cats:
-            self._explain(cat["children"], key)
+            self._explain(cat["children"], key, method)
         return {"categories": [c for c in cats if c["children"]]}
 
-    def _explain(self, entries: List[Dict[str, Any]], note: str) -> None:
+    def _explain(self, entries: List[Dict[str, Any]], note: str,
+                 method: str) -> None:
         """What each value in the picker's tree is (value_texts.py). note:
-        the notification whose event.* it is."""
+        the notification whose event.* it is; method: _method_name(), asked
+        once (it reads every method's texts)."""
         for n in entries:
-            said = value_texts.about(n["expr"], note, self._method_name()) \
+            said = value_texts.about(n["expr"], note, method) \
                 if n.get("expr") else ""
             if said:
                 n["info"] = said
-            self._explain(n.get("children") or [], note)
+            self._explain(n.get("children") or [], note, method)
 
     def _method_name(self) -> str:
         """The time-left method in use, as the page calls it."""
@@ -16967,6 +16995,7 @@ class PushNotifications:
         self._light_deaf = 0.
         self._same_host = {}
         self._light_section = {}
+        self._klipper_config = {}
         self._spawn(self._light.recover())
         self._light_look()
         self._start_macros = None
