@@ -405,14 +405,14 @@
    "connector": "elegoo",
    "description": "Elegoo's Centauri printers, over their own local network API: the connector the Elegoo Centauri harnesses run on.",
    "files": {
-    "NOTICE.md": "cea45dd839e27bb245c9926ae5c8c834c3c2996c290d90c8a9f82633894a577d",
+    "NOTICE.md": "776babeb04404889b754b0c04cccd78c7ca0835187edd16dbc13d3c71e66e9cf",
     "__init__.py": "4e1d4a6863f1e50e57a02d9045a25ac634b716c011af9ff244f716bcc77a39f4",
     "base.py": "c0793e8abf56af5937ac8422ca5ba7105a77229349738cb80115cd936ac4b099",
     "camera.py": "ed295a1481bc07a9f9538a9701a7b329faed14d205114cb9f0e95db7eb750050",
-    "cc2.py": "bf50038bd15bc73d11b9bfde62c76c24e83f46600e574289d1b7c91bf0eb88b5",
+    "cc2.py": "aba10544610ecc535e4795fffc10e1f594f4380abc1f620fd9bd68addb8f34e6",
     "codes.py": "39d94dd8e91970fbdb675f3776b8227a3255afaefee4b0132679553ed8639398",
     "diagnostics.py": "98672a00c92f498e4169311ea2d869a746ea29b7d902bce49aa237953ff6e95a",
-    "harness.json": "392951952fbe3a925af35c5caa380cb7f5e1bdb35c355f306f08e6310a239710",
+    "harness.json": "87253c4309b883c26cd6eb0a2133b4820c5d28cfd45cf9bb69da1f902b7ea4e4",
     "moonraker.py": "0cfb49e49eccc0a0037831ace9cda6dca918a73997f9b708598aa59abcf7cc79",
     "printer.py": "293bc7cbdcad3bd0334435f56af8389d5940eff4716c65c4043c12892149545a",
     "sdcp.py": "3966287b9025b594ba938636d1bb4d268d49e759f41fa331d9302aac91c58315",
@@ -422,14 +422,14 @@
    "kind": "harness",
    "name": "Elegoo",
    "rows": [],
-   "size": 142827,
+   "size": 144102,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.1.0"
+   "version": "1.1.1"
   },
   {
    "connector": "elegoo",
