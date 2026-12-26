@@ -7715,10 +7715,10 @@ class PushNotifications:
 
     def _prep_usual(self, sample: bool = False) -> float:
         """The harness's own: its prep_minutes (every print's, measured:
-        as it is), plus
-        each pre-print calibration chosen for this job that the profile
-        times (prep_steps; a per-toolhead one once per toolhead it runs
-        on) with 10% more, rounded to the minute. 0: not known."""
+        as it is), plus each pre-print calibration chosen for this job
+        that the profile times (prep_steps; a per-toolhead one once per
+        toolhead it runs on) with 10% more, rounded to the minute. 0: not
+        known."""
         base = float((self.printer.prep_minutes_after
                       if self._pp_before and not sample
                       else self.printer.prep_minutes) or 0)
@@ -7824,6 +7824,15 @@ class PushNotifications:
     def _prep_total(self) -> float:
         return preptimes.number(self._status["print_stats"].get(
             "total_duration")) or 0.
+
+    def _prep_try(self, what: Callable[..., None], *a: Any) -> None:
+        """An estimate must never keep a notification from being sent."""
+        try:
+            what(*a)
+        except Exception as e:
+            self._prep_job = None       # (the harness's time, as before)
+            logging.warning("[pushraker] preparation time: %s",
+                            i18n.in_english(e))
 
     def _prep_begin(self, ps: Dict[str, Any], filename: str,
                     recovered: bool) -> None:
@@ -12965,7 +12974,7 @@ class PushNotifications:
             self._thread_start(filename, recovered)
             self._onemsg_begin(filename)
             self._preprint_seed(recovered)
-            self._prep_begin(ps, filename, recovered)
+            self._prep_try(self._prep_begin, ps, filename, recovered)
             if recovered:
                 # Snapmaker resumes a power-loss print as a new job
                 left = self._time_left()
@@ -16821,7 +16830,7 @@ class PushNotifications:
             # Not printing (drying, a preheat): its faults all the same
             self._idle_heater_faults()
         if self._job_active:
-            self._prep_tick(ps)
+            self._prep_try(self._prep_tick, ps)
             self._track_used(ps, data)
             self._custom_events(data)
             self._print_tick(ps)
