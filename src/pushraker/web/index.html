@@ -1971,7 +1971,7 @@
     <span class="pr-status" id="pr-status"></span>
 </div>
 
-<div class="pr-modal pr-run" id="pr-run" role="dialog" aria-labelledby="pr-run-title">
+<div class="pr-modal pr-run" id="pr-run" data-esc="pr-run-close" role="dialog" aria-labelledby="pr-run-title" style="z-index:15">
     <div class="pr-modal-box">
         <h3 id="pr-run-title"></h3>
         <div class="pr-run-msg" id="pr-run-msg"></div>
@@ -2940,6 +2940,7 @@ window.Restore = {
     const opened = m => {
         before.set(m, trail.filter(x => !m.contains(x)));
         m.setAttribute('aria-modal', 'true');
+        keepEntry();
         if (front() === m && !m.contains(document.activeElement)) into(m);
     };
     const closed = m => {
@@ -2967,6 +2968,25 @@ window.Restore = {
             }
         }
     }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    // A phone's back button (decided 26 Dec) closes the window in front, as
+    // Escape does, and leaves the page and what was changed on it alone. For
+    // it, an entry in the browser's history: added as a window opens, one
+    // for all of them. With no window open it is only passed over
+    let entry = !!(history.state && history.state.prWindow);
+    const keepEntry = () => {
+        if (entry) return;
+        try { history.pushState({ prWindow: 1 }, ''); entry = true; } catch (e) { /* (a page in a frame that may not) */ }
+    };
+    window.addEventListener('popstate', () => {
+        if (!entry) return;
+        entry = false;
+        const m = front();
+        if (!m) { history.back(); return; }
+        (m.contains(document.activeElement) ? document.activeElement : m).dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        // (a window behind it, or one that asks first)
+        setTimeout(() => { if (front()) keepEntry(); }, 60);
+    });
     // A link that is a button (no address): Enter and Space press it
     document.addEventListener('keydown', e => {
         if (e.defaultPrevented || !['Enter', ' '].includes(e.key) || !e.target.matches || !e.target.matches('a[role=button]:not([href])')) return;
@@ -5981,6 +6001,7 @@ window.Restore = {
     el('pr-data-test').onclick = async () => {
         if (!editing || testing) return;
         const ed = editing, btn = el('pr-data-test');
+        let console_ = false;
         testing = btn.disabled = true;
         testSaid(T('edit.test.sending'), true);
         try {
@@ -5995,12 +6016,21 @@ window.Restore = {
                 el('pr-said').innerHTML = previewMsgs.join('<br>');
                 return;
             }
-            const r = await api('/server/pushraker/test_notification', 'POST', testPayload());
-            if (editing !== ed) return;
-            if (r.ok) testSaid(T('edit.test.sent', { destinations: r.sent.join(', ') }), true);
-            else testSaid([r.error, ...(r.failed || []), ...((r.sent || []).length ? [T('edit.test.sent', { destinations: r.sent.join(', ') })] : [])].filter(Boolean).join(' '), false);
+            // In the console, as a destination's Send Test (decided 26
+            // Dec): closed, the editor is there as it was
+            const payload = testPayload();
+            testSaid('', true);
+            runStart(T('dest.js2.test.title'), TH('dest.js2.test.running'));
+            console_ = true;
+            const r = await api('/server/pushraker/test_notification', 'POST', payload);
+            showConsole([...(r.sent || []).map(d => '++ ' + T('edit.test.sent', { destinations: d })),
+                ...[r.error, ...(r.failed || [])].filter(Boolean).map(x => '!! ' + x)]);
+            runEnd(r.ok ? TH('dest.js2.test.run.sent') : TH('dest.js2.test.failed') + guideLink('troubleshooting', TH('dest.js2.test.help')), r.ok);
         } catch (e) {
-            if (editing === ed) testSaid(e.message, false);
+            if (console_) {
+                showConsole(['!! ' + e.message]);
+                runEnd(TH('dest.js2.test.failed') + guideLink('troubleshooting', TH('dest.js2.test.help')), false);
+            } else if (editing === ed) testSaid(e.message, false);
         } finally { testing = btn.disabled = false; }
     };
     // ---- the notification's own buttons ----
@@ -6121,6 +6151,8 @@ window.Restore = {
         }
         return imgCache[id];
     }
+    // The camera's picture is here, or on its way
+    const camHere = t => ('camera:' + (t.camera || el('nt-camera').value)) in imgCache;
     // A picture's width and height, before it is here: a camera's as the
     // server knows it (one it has no picture of yet: as most are), the
     // model's as the sample is; the spool picture's isn't known
@@ -6142,12 +6174,14 @@ window.Restore = {
         });
         const cams = Object.keys(state.meta.cameras || {});
         const def = el('nt-camera').value;
-        // More than one camera: each as a picture to click; one: its list
+        // More than one camera: each as a picture to click; one: its list,
+        // when there is something to choose (the default is another, or none)
         const many = t.image === 'camera' && cams.length > 1;
+        const only = cams.length === 1 && def === cams[0] && [def, '', undefined].includes(t.camera);
         el('pr-imgopts').innerHTML =
             (many ? `<div class="pr-imgs pr-cams" id="pr-cams">${[['', def ? slots(TH('edit.js1.cam.default'), { camera: esc(def) }) : TH('edit.js1.cam.default_none')]].concat(cams.map(c => [c, esc(c)])).map(([v, l]) =>
                 `<button type="button" class="pr-img${v === (t.camera || '') ? ' on' : ''}" data-cam="${esc(v)}"><div class="pr-th"></div>${l}</button>`).join('')}</div>`
-                : t.image === 'camera' ? `<label>${TH('edit.js1.cam.label')} <select id="pr-cam">${[['', def ? T('edit.js1.cam.list_default', { camera: def }) : T('edit.js1.cam.list_none')]].concat(cams.map(c => [c, c])).map(([v, l]) =>
+                : t.image === 'camera' && !only ? `<label>${TH('edit.js1.cam.label')} <select id="pr-cam">${[['', def ? T('edit.js1.cam.list_default', { camera: def }) : T('edit.js1.cam.list_none')]].concat(cams.map(c => [c, c])).map(([v, l]) =>
                 `<option value="${esc(v)}"${v === (t.camera || '') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : '') +
             (t.image === 'graphic' ? `<label><input type="checkbox" id="pr-remaining"${t.remaining ? ' checked' : ''}> ${TH('edit.js1.img.remaining')}</label>` : '');
         if (el('pr-cam')) el('pr-cam').onchange = () => { editing.camera = el('pr-cam').value; renderImages(); preview(); };
@@ -6170,8 +6204,15 @@ window.Restore = {
         const ths = Object.fromEntries(meta.images.map(k => [k, box.querySelector(`[data-img="${k}"] .pr-th`)]));
         for (const k of meta.images) {
             if (k === 'none') continue;
-            const src = await imageFor(t, k);
             const th = ths[k];
+            // The camera's: only once the notification uses it, or its
+            // picture is here already. Taking one can be slow, and the
+            // editor would wait for it (decided 26 Dec)
+            if (k === 'camera' && t.image !== 'camera' && !camHere(t)) {
+                if (th) th.textContent = '📷';
+                continue;
+            }
+            const src = await imageFor(t, k);
             if (th && src) th.style.backgroundImage = `url(${src})`;
             else if (th) {
                 th.innerHTML = k === 'camera' && !(t.camera || el('nt-camera').value) ? `<small>${TH('edit.js1.img.no_camera')}</small>` : k === 'camera' ? `<small>${TH('edit.js1.img.no_picture')}</small>` : '—';
@@ -6381,7 +6422,12 @@ window.Restore = {
         el('pr-data').querySelector('.pr-modal-box').scrollTop = 0;
         if (isCustom(key) && !editing.name) el('pr-cname').focus({ preventScroll: true });
     }
-    // Escape while it loads (its Close can't be seen yet)
+    // While it loads (its Close can't be seen yet): Escape, a click beside
+    // it, or a phone's back button. A slow printer takes many seconds; what
+    // was changed on the page is as it was
+    el('pr-data').addEventListener('click', e => {
+        if (e.target === el('pr-data') && el('pr-data').matches('.open.pr-ed-loading')) closeEditor();
+    });
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape' && !e.defaultPrevented && el('pr-data').matches('.open.pr-ed-loading')) closeEditor();
     });
