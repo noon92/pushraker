@@ -637,8 +637,9 @@ These numbers are for a printer's first prints. Pushraker measures each
 print from its start to its first layer (`preptimes.py`, kept in
 `prep.json`) and uses the middle one of the last five like the print that
 starts: the same calibrations, a bed about as far from its temperature.
-It needs three of them, and where the harness has a time of its own, they
-must agree and have been clearly closer than it. A harness without
+One is used as it is, two by their average. From three on, where the
+harness has a time of its own, they must agree and have been clearly
+closer than it. A harness without
 `prep_minutes` gets an estimate that way too, unless its default time
 left is the printer's own, which may include the preparation already.
 A printer without Klipper never gets one: its own time left may have the
