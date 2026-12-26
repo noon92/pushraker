@@ -2101,6 +2101,11 @@ msgid "Enter the port (1 to 65535)."
 msgstr ""
 
 #. In red: what an Email destination still needs.
+msgctxt "dest.js2.missing.email.user"
+msgid "Enter email username."
+msgstr ""
+
+#. In red: what an Email destination still needs.
 msgctxt "dest.js2.missing.email.password"
 msgid "Enter email password."
 msgstr ""
@@ -13427,6 +13432,11 @@ msgstr ""
 #. Shown when settings can't be saved (settings pages).
 msgctxt "srv.set.mail.password_other"
 msgid "The saved email password was entered for another server or account. Enter it again."
+msgstr ""
+
+#. An Email destination that uses Gmail, for example.
+msgctxt "srv.set.mail.user_missing"
+msgid "Email username is missing"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages).

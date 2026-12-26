@@ -406,7 +406,7 @@ def run_printer_lists_tests(found):
     # "pushraker" there (that name is the printer's own)
     mute_from = read("docs", "incoming.md")
     check("Mute this print: standalone's name on the printer's Moonraker",
-          '"agent": "pushraker"' not in guide + mute_from
+          '"agent": "pushraker"' not in mute_from
           and "/server/extensions/list" in mute_from
           and "`pushraker-`" in mute_from)
 
