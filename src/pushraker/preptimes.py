@@ -87,9 +87,17 @@ class PrepTimes:
     def __init__(self, path: str) -> None:
         self.path = path
         self.took: List[Dict[str, Any]] = []        # the newest last
+        # The print followed last, for templates (over a restart too):
+        # "print" (its id), "took", "usual" (seconds, None: not known)
+        self.last: Dict[str, Any] = {}
         try:
             with open(path, encoding="utf-8") as f:
-                took = json.load(f)["took"]
+                data = json.load(f)
+            took, last = data["took"], data.get("last")
+            if isinstance(last, dict):
+                self.last = {"print": str(last.get("print") or ""),
+                             **{k: number(last.get(k))
+                                for k in ("took", "usual")}}
             for t in took[-KEEP:]:
                 secs = number(t["secs"])
                 if secs is not None and SHORTEST <= secs <= LONGEST:
@@ -102,7 +110,7 @@ class PrepTimes:
         except (OSError, ValueError, TypeError, KeyError, AttributeError,
                 RecursionError) as e:
             # (measured again, a few prints from now)
-            self.took = []
+            self.took, self.last = [], {}
             logging.info("[pushraker] %s can't be used: %s", path, e)
 
     def add(self, like: Dict[str, Any], secs: float,
@@ -116,7 +124,7 @@ class PrepTimes:
         return True
 
     def text(self) -> str:
-        return json.dumps({"took": self.took})
+        return json.dumps({"took": self.took, "last": self.last})
 
     def save(self, text: str) -> None:
         """(in a thread) A power cut can leave it empty: measured again."""
@@ -134,6 +142,12 @@ class PrepTimes:
         often enough for some print."""
         mine = [t for t in self.took if t["what"].split("|")[0] == printer]
         return any(sum(alike(t, x) for x in mine) >= ENOUGH for t in mine)
+
+    def usual(self, like: Dict[str, Any]) -> Optional[float]:
+        """How long the prints like this one usually took, whatever the
+        harness says; None: too few yet."""
+        times = [t["secs"] for t in self.took if alike(t, like)][-USE:]
+        return statistics.median(times) if len(times) >= ENOUGH else None
 
     def expect(self, like: Dict[str, Any],
                usual: float) -> Optional[Expected]:

@@ -38,6 +38,7 @@ templates written with them, but aren't offered any more.
 | `job.time.estimated` | The slicer's estimate |
 | `job.time.eta` | When it should finish |
 | `job.time.prep` | Before printing begins: the printer's preparation still to come (an estimate, added to the ETA) |
+| `job.time.prep_took` `.prep_usual` | How long the printer's preparation took for this print, up to its first layer; how long it usually takes for a print like this one |
 | `job.time.first_layer` | Print started: time to the first layer, only when all of the preparation can be estimated |
 | `job.time.started` `.sliced` | When it was started; when it was sliced |
 | `job.filaments` | The job's filaments: a list, or `.names` `.materials` `.colors` `.grams` `.count` `.total_grams` |
