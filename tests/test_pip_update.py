@@ -240,7 +240,7 @@ def main():
         # command in the docs, as it is written
         with open(os.path.join(HERE, "..", "docs", "updates.md"),
                   encoding="utf-8") as f:
-            block = [b for b in f.read().split("```sh\n")
+            block = [b for b in f.read().split("```sh\n")[1:]
                      if "pushraker.before" in b.split("```")[0]]
         command = block[0].split("```")[0] if block else "false"
         os.symlink(os.path.join(c.dir, "venv"),
