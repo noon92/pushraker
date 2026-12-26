@@ -61,6 +61,8 @@ model that the slicer saves in the file).
   the ETA (the time the print is expected to finish). On the Snapmaker
   U1 and the Creality Hi, the ETA allows for the time the printer takes
   to prepare, and is marked as approximate, for example "ETA ~18:20".
+  After a few prints, Pushraker knows how long your own printer takes. See
+  [Time left and ETA](guide.md#time-left-and-eta).
 - If more prints are waiting in Moonraker's job queue, the notification
   says how many remain and how long they take together.
 - If pauses are written into the file, the notification lists them, for

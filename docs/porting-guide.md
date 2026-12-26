@@ -614,7 +614,18 @@ to the minute; the notification shows it with "~". *Print started* says
 has a `prep_steps` time (none chosen: `prep_minutes` alone), and only
 on a harness that can tell which calibrations a job chose
 (`preprint_calibrations`). A harness with no timings, or one that
-can't tell, still works: the line is simply left out. Measure;
+can't tell, still works: the line is simply left out.
+
+These numbers are for a printer's first prints. Pushraker measures each
+print from its start to its first layer (`preptimes.py`, kept in
+`prep.json`) and uses the middle one of the last five like the print that
+starts: the same calibrations, a bed about as far from its temperature.
+It needs three of them, and where the harness has a time of its own, they
+must agree and have been clearly closer than it. A harness without
+`prep_minutes` gets an estimate that way too, unless its default time
+left is the printer's own, which may include the preparation already.
+What is measured needs the first layer: `print_stats.info.current_layer`,
+or layer markers in the file. `prep_minutes` still matters. Measure;
 don't guess:
 
 1. Get a diagnostics file from a session with several prints: one with
