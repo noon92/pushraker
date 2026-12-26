@@ -235,6 +235,8 @@ from . import putback
 def write(path, text):
     with open(path + ".tmp", "w") as f:
         f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(path + ".tmp", path)
 '''
 PLAIN = '''# pushraker: Moonraker loads components from this folder; this file hands
