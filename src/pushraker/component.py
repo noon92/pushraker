@@ -15557,6 +15557,7 @@ class PushNotifications:
         dev = self._status.get(DRAGONBREATH) or {}
         if not ch["used"]:
             ch["connected"] = dev.get("connected")
+            self._heater_known(ch, dev)
             return
 
         def heater_t() -> Optional[float]:
@@ -15596,6 +15597,19 @@ class PushNotifications:
             ch["fault"] = reason
         else:
             ch["fault"] = None
+        self._heater_known(ch, dev)
+
+    def _heater_known(self, ch: Dict[str, Any], dev: Dict[str, Any]) -> None:
+        """The DragonBreath heater as the print knows it, for after the
+        print (_idle_heater_faults): what was told isn't told again."""
+        idle = self._db_idle
+        idle["connected"] = ch["connected"]
+        idle["target"] = float((self._status.get(
+            f"heater_generic {DRAGONBREATH}") or {}).get("target") or 0.)
+        if not dev.get("fault"):
+            idle["faults"] = set()
+        elif ch["fault"]:
+            idle.setdefault("faults", set()).add(ch["fault"])
 
     def _chamber_printing(self, ch: Dict[str, Any], ps: Dict[str, Any],
                           source: str, now: float) -> bool:
