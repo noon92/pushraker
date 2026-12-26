@@ -13840,6 +13840,12 @@ class PushNotifications:
             self._remind_over()
         if job_event == JobEvent.STARTED:
             self._stale_fault = None
+            if self._lost_maybe is not None and \
+                    os.path.basename(str(self._lost_maybe[1])) != \
+                    os.path.basename(filename):
+                # (another print before that was known: told now, while
+                # the lost one is still the followed one)
+                self._lost_decided(False)
             was, was_mute = self._print, self._mute
             self._print_begin(ps)
             self._job_gen += 1
