@@ -2732,8 +2732,8 @@ class PushNotifications:
         self.dryer_humidity: float = num("dryer_humidity", 40., 10., 90.)
         # MMU humidity high: a unit at or over this (%RH), not drying
         self.mmu_humidity: float = num("mmu_humidity", 40., 10., 90.)
-        # Disk almost full: told under this many MB (0: diskroom.limit)
-        self.disk_full_mb: float = num("disk_full_mb", 0., 0., 1e6)
+        # Disk almost full: told under this ("": diskroom.limit)
+        self.disk_limit: str = str(get("disk_limit", "") or "")
         # Bed cooled: below this after a print ends (the row: bed_cooled)
         self.bed_cool: float = num(
             "bed_cool_temp", BED_COOL_DEFAULT, 20., 100.)
@@ -4198,8 +4198,10 @@ class PushNotifications:
         # Mute this print: its button's page, and the print running now
         out["meta"]["mute_url"] = self._mute_url()
         out["meta"]["mute"] = self._mute_view()
-        # Disk almost full's own limit on this printer's disk, in MB
-        # (None: not known yet)
+        # Disk almost full's own limit on this printer's disk, and the
+        # disk, in MB (None: not known yet)
+        out["meta"]["disk_total"] = self._disk_total and int(
+            self._disk_total // diskroom.MB)
         out["meta"]["disk_auto"] = (
             int(diskroom.limit(self._disk_total) // diskroom.MB)
             if self._disk_total else None)
@@ -21196,10 +21198,12 @@ class PushNotifications:
         took = format_duration(seen["printed"]) \
             if seen.get("printed") else ""
         resume = self.printer.recovery_resume()
-        details = "Print interrupted by power loss" + \
+        details = "Print interrupted by power loss or a crash" + \
             (f" at Z {z} mm" if z else "") + \
-            (f" after {took}" if took else "") + ". " + (
-                resume or "Resume is available on the touchscreen.")
+            (f" after {took}" if took else "") + \
+            f". {resume} Don't move the bed or the toolhead first." \
+            if resume else "Print interrupted by power loss. " \
+            "Resume is available on the touchscreen."
         await self._send("power_loss", self._title("power_loss"),
                          f"{shown(filename)}\n{details}" if filename else details,
                          camera_wait=PL_CAMERA_WAIT,
@@ -22186,7 +22190,8 @@ class PushNotifications:
         self._disk_total = sp.total
         # (told earlier than that, when a higher limit was chosen: what
         # Pushraker writes still goes by its own)
-        near = low or sp.free < self.disk_full_mb * diskroom.MB * (
+        near = low or sp.free < diskroom.chosen(
+            self.disk_limit, sp.total) * (
             diskroom.BACK if self._disk_told else 1)
         if low and self._disk is None:
             logging.warning("[pushraker] %s: disk almost full, %s left",

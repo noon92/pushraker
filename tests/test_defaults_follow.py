@@ -36,7 +36,8 @@ FACTS = {"enabled", "name", "timezone", "browser_timezone", "printer_url",
          "hooks", "custom_kept", "reminders"}
 PARTS = {"rows", "buttons", "templates", "custom"}
 # Another default, and a value somebody chose, where any text won't do
-TEXTS = {"first_layer_objects": ("once", "each"),
+TEXTS = {
+    "disk_limit": ("5%", "800"),"first_layer_objects": ("once", "each"),
          "complete_objects": ("once", "each"),
          "console": ("failures", "none"), "mainsail_link": ("shown", "hidden"),
          "filament_change_events": ("loaded", "unloaded"),

@@ -100,6 +100,16 @@ def limit(total: int) -> int:
     return int(min(max(LEAST, min(MOST, total * PART)), total * QUARTER))
 
 
+def chosen(text: str, total: int) -> float:
+    """The user's own limit in bytes: "800" is MB, "5%" a part of the
+    disk; empty (0): the one above."""
+    n = text.rstrip("% ")
+    try:
+        return float(n) * (total / 100. if "%" in text else MB) if n else 0.
+    except ValueError:
+        return 0.
+
+
 def is_low(space: Optional[Space], was: bool = False) -> bool:
     if space is None or space.total <= 0:
         return False

@@ -225,12 +225,13 @@ the method. The default depends on the printer.
   for example, `job.time.remaining.blend`.
 - **Pushraker learns from your prints.** Before printing begins, the ETA
   allows for the time your printer takes to heat up, home and calibrate.
-  Pushraker measures that time on each print. After three prints that
-  start alike (the same calibrations, and a bed that has about as far to
-  heat), the ETA of the next one goes by your printer's own time: the
-  middle one of the last five such prints, so that one odd print doesn't
-  change it. There is nothing to set. A print that is paused or canceled before its first layer isn't
-  counted, nor is one that waits for a warm chamber.
+  Pushraker measures that time on each print. The ETA of the next print that
+  starts alike (the same calibrations, and a bed that has about as far to
+  heat) goes by your printer's own time. After two such prints, it goes by
+  their average. From three on, it goes by the middle one of the last five,
+  so that one odd print doesn't change it. There is nothing to set. A
+  print that is paused or canceled before its first layer isn't counted,
+  nor is one that waits for a warm chamber.
   Printers without Klipper (Bambu Lab, for example) aren't adjusted like
   this: the time left they report can include the preparation already.
 

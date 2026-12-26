@@ -20409,12 +20409,22 @@ msgctxt "srv.about.mc_week_unknown"
 msgid "How many prints of the last 7 days have no known cost. The price of a filament wasn't known, or how much of it was used."
 msgstr ""
 
-#. Stock notifications: a line under the notification "Disk almost full". {size}: a box with a number and MB.
+#. Stock notifications: a line under the notification "Disk almost full". {size}: a box with, for example, 500 MB or 5%.
 msgctxt "stock.js1.disk.under"
 msgid "Under {size} free"
 msgstr ""
 
 #. Shown when settings can't be saved (settings pages): it starts with the notification's name.
-msgctxt "srv.set.disk_full_mb"
-msgid "Disk almost full: the limit must be 50 MB or more"
+msgctxt "srv.set.disk_limit"
+msgid "Disk almost full: the limit must be 50 MB or more, or a percentage up to 90 %"
+msgstr ""
+
+#. Stock notifications, "Disk almost full": the name of the box, for a screen reader.
+msgctxt "stock.js1.disk.label"
+msgid "MB or %"
+msgstr ""
+
+#. In red beside the box of "Disk almost full". {size}: a number.
+msgctxt "save.js2.live.disk"
+msgid "MB or %, at least {size} MB."
 msgstr ""

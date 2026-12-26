@@ -28511,7 +28511,7 @@ msgctxt "srv.about.mc_week_unknown"
 msgid "How many prints of the last 7 days have no known cost. The price of a filament wasn't known, or how much of it was used."
 msgstr "7 jaj Qav ghItlhmey'e' wagh Sovbe'lu'bogh 'ar. SIrgh wagh Sovbe'lu', lo'lu'bogh 'ar Sovbe'lu' joq."
 
-#. Stock notifications: a line under the notification "Disk almost full". {size}: a box with a number and MB.
+#. Stock notifications: a line under the notification "Disk almost full". {size}: a box with, for example, 500 MB or 5%.
 # Machine translated.
 #, fuzzy
 msgctxt "stock.js1.disk.under"
@@ -28521,6 +28521,20 @@ msgstr "{size} chIm law'be'chugh"
 #. Shown when settings can't be saved (settings pages): it starts with the notification's name.
 # Machine translated.
 #, fuzzy
-msgctxt "srv.set.disk_full_mb"
-msgid "Disk almost full: the limit must be 50 MB or more"
+msgctxt "srv.set.disk_limit"
+msgid "Disk almost full: the limit must be 50 MB or more, or a percentage up to 90 %"
 msgstr "Disk almost full: 50 MB pagh law' yIghItlh"
+
+#. Stock notifications, "Disk almost full": the name of the box, for a screen reader.
+# Machine translated.
+#, fuzzy
+msgctxt "stock.js1.disk.label"
+msgid "MB or %"
+msgstr "MB %"
+
+#. In red beside the box of "Disk almost full". {size}: a number.
+# Machine translated.
+#, fuzzy
+msgctxt "save.js2.live.disk"
+msgid "MB or %, at least {size} MB."
+msgstr "MB % ghap, {size} MB'e' law'"

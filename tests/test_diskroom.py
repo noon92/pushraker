@@ -179,7 +179,10 @@ async def test_own_limit():
         fill(DATA, 30 * MB)
         await c._disk_look()
         check("30 of 64 MB free, automatic: nothing", not log, log)
-        c.disk_full_mb = 50.
+        c.disk_limit = "40%"
+        await c._disk_look()
+        check("30 of 64 MB free, 40 % chosen: nothing", not log, log)
+        c.disk_limit = "50"
         await c._disk_look()
         await c._disk_look()
         check("told under 50 MB: once", len(log) == 1, log)
