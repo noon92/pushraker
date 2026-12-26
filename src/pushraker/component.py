@@ -20452,7 +20452,10 @@ class PushNotifications:
             self._spawn(self._send_restored(max(
                 seconds, time.time() - since, self.reconnect_minutes * 60),
                 since))
-        elif announced and seconds >= self.reconnect_minutes * 60:
+        elif announced:
+            # (its Connection lost went out: restored follows whatever
+            # `seconds` says, e.g. reconnect_minutes raised or the clock
+            # set back while it was away)
             # (never waited for: the printer isn't looked at before this
             # returns, and a send can take minutes)
             self._spawn(self._send_restored(seconds, since))
