@@ -993,8 +993,11 @@ async def test_on_the_page():
                           "public_port", "public_port_at", "address",
                           # (rows not shown for a U1, shown while it isn't
                           # known: written for the first time)
+                          "dryer_done", "dryer_fault", "dryer_lost",
+                          "dryer_humid", "mmu_humid", "slot_empty",
+                          "driver_hot",
                           "chamber_fault", "chamber_reached",
-                          "chamber_waiting", "driver_hot"}, (sorted(hit), [
+                          "chamber_waiting"}, (sorted(hit), [
                               x for f, v in files(w).items() for x in v
                               if x not in was.get(f, [])][:12], said))
         await w.post(a, {"name": "Martha #1"})

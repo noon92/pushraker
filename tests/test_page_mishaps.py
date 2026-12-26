@@ -711,7 +711,60 @@ def test_editor_left(b, url, errors):
     pg.close()
 
 
-ONE = (test_editor_left, test_typed_stays, test_reset_running, test_lost_upload_answer,
+def test_update_arrow(b, url, errors):
+    """An update is available: the arrow left of About, and what glows as
+    About is opened."""
+    print("An update is available: the arrow beside About")
+    says = {}
+
+    def answer(r):
+        got = {"checkable": True, "auto_offered": True, "auto": True,
+               "method": "pip", "can_update": True, "newer": True,
+               "latest": "9.9.9", "date": "", "closed": "9.9.9"}
+        r.fulfill(json={"result": dict(got, **says), **dict(got, **says)})
+    glow = """() => { window.glowed = [];
+        new MutationObserver(l => l.forEach(m => {
+            if (m.target.classList.contains('pr-flash')
+                && !window.glowed.includes(m.target.id))
+                window.glowed.push(m.target.id);
+        })).observe(document.body, {subtree: true, attributes: true,
+                                    attributeFilter: ['class']}); }"""
+    pg = page(b, url, errors)
+    pg.route("**/selfupdate*", answer)
+    for what, now, want in (
+            ("one that installs itself", {}, ["up-go"]),
+            ("one that is installed another way",
+             {"can_update": False, "method": "docker"}, ["up-check"]),
+            ("none", {"newer": False}, [])):
+        says.clear()
+        says.update(now)
+        pg.reload()
+        settle(pg, 1500)
+        tab(pg, "general")
+        pg.evaluate(glow)
+        there = pg.locator("[data-tab=about] .tb-new:visible").count()
+        x = pg.evaluate("""() => { const r = document.createRange();
+            const of = k => { const t = document.querySelector(
+                `.tb-tab[data-tab=${k}]`).lastChild; r.selectNodeContents(t);
+                return r.getBoundingClientRect().left; };
+            return of('about') - of('history'); }""")
+        pg.click("[data-tab=about]")
+        pg.wait_for_timeout(900)
+        got = pg.evaluate("window.glowed.filter(x => x.startsWith('up-'))")
+        check(f"{what}: the arrow, its banner closed, and the button that "
+              "glows", (there, got) == (int(bool(want)), want), (there, got))
+        check("...About stays in line with the others", abs(x) < .6, x)
+        if os.environ.get("ARROW_SHOTS") and want:
+            pg.screenshot(path=os.path.join(
+                os.environ["ARROW_SHOTS"], f"arrow-{want[0]}.png"))
+        if want == ["up-go"]:
+            pg.click("[data-tab=general]")
+            check("...and the arrow stays", pg.locator(
+                "[data-tab=about] .tb-new:visible").count() == 1)
+    pg.unroute_all()
+
+
+ONE = (test_editor_left, test_update_arrow, test_typed_stays, test_reset_running, test_lost_upload_answer,
        test_editor_slow, test_custom_editor, test_mouse_and_keys)
 TWO = (test_first_answer_lost, test_dnd_discard, test_late_answer,
        test_fill_in, test_add_next, test_macros_of, test_menu_keys)

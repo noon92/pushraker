@@ -1824,8 +1824,11 @@ def follow_row(r: Dict[str, Any], words: Sequence[str],
             else bool(r.get("enabled")) == bool(r["to"])):
         r["enabled"] = bool(base["enabled"])
         if r.get("to") is not None or base["enabled"]:
-            # (its destinations: the ones the default gives)
-            r["to"], r["email"] = None, bool(base["email"])
+            # (its destinations: the ones the default gives. Without a
+            # list, from 0.4, email is a choice of its own: below)
+            if r.get("to") is not None:
+                r["email"] = bool(base["email"])
+            r["to"] = None
     if mine[1] in words:
         r["priority"] = base["priority"]
     if len(mine) > 2 and mine[2] in words:

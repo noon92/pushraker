@@ -1532,6 +1532,15 @@ async def run_tests():
                   host.conf["printers"][-1].get("harness") == "creality"
                   and host.printers["u1-martha-2"].shim.app_args[
                       "pushraker_harness"] == "creality")
+            # (found by itself, and switched off when Pushraker starts: its
+            # settings can be saved before it is there)
+            off = type(host.printers["u1-martha-2"])(host, {
+                "id": "off", "url": maddr3, "detected": "creality"})
+            check("a detected printer that is off: what earlier versions "
+                  "couldn't send is known all the same",
+                  "power_loss" in off.component.store.newly
+                  and off.component._harness == "",
+                  off.component.store.newly)
             st, j = await add_printer(client, name="Again", address=maddr3)
             check("the same address again: refused, naming the printer "
                   "already there", "Already added, as U1-Martha" in

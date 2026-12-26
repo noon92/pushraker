@@ -291,6 +291,13 @@
     .tb-menu { display: none; }
     /* Standalone: Pushraker, then the printers as accordions */
     a.tb-tab { text-decoration: none; display: block; }
+    /* An update of Pushraker is available: an arrow left of About, in the
+       room before its name, which stays where it is */
+    .tb-tab:has(> .tb-new) { position: relative; }
+    .tb-new { position: absolute; inset-inline-start: 0; top: 50%; transform: translateY(-50%); line-height: 0; color: var(--accent); }
+    /* (the open tab has its line there) */
+    .tb-tab.on > .tb-new { inset-inline-start: -17px; }
+    .tb-new svg { width: 10px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
     .tb-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin: 12px 12px 2px; }
     .tb-acc-head { display: block; text-decoration: none; color: var(--muted); font-size: 14px; padding: 9px 12px; border-radius: 8px; border-inline-start: 3px solid transparent; }
     .tb-acc-head:hover { background: var(--item); color: var(--text); }
@@ -625,7 +632,7 @@
     .dn-open::after { content: "▸"; color: #aaa; flex: none; }
     [dir=rtl] .dn-open::after { transform: scaleX(-1); }
     .dn-open[aria-expanded=true]::after { content: "▾"; }
-    .dn-rule.dn-is-off .dn-open :is(b, small) { color: #999; }
+    .dn-rule.dn-is-off .dn-open :is(b, small) { color: #aaa; }
     .dn-body { border-top: 1px solid #555; margin-top: 12px; padding-top: 10px; }
     .dn-body[hidden] { display: none; }
     .dn-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; color: #fff; font-size: 14px; }
@@ -2982,6 +2989,11 @@ window.Restore = {
         entry = false;
         const m = front();
         if (!m) { history.back(); return; }
+        // (standalone: another printer was opened since; the address is the
+        // open one's again)
+        if (window.PUSHRAKER_PRINTER && location.pathname.startsWith('/p/')) {
+            try { history.replaceState(history.state, '', `/p/${encodeURIComponent(window.PUSHRAKER_PRINTER)}/${location.search}`); } catch (e) { /* (as above) */ }
+        }
         (m.contains(document.activeElement) ? document.activeElement : m).dispatchEvent(
             new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         // (a window behind it, or one that asks first)
@@ -3993,7 +4005,7 @@ window.Restore = {
         return d;
     }
     const UP_TEXT = { firmware: T('about.js1.up.firmware'), source: T('about.js1.up.git'), bespok3d: T('about.js1.up.bespok3d'), docker: T('about.js1.up.docker') };
-    let upLoaded = false, upBusy = false;
+    let upLoaded = false, upBusy = false, upReady = Promise.resolve();
     // Check for updates automatically: applied with Save & Apply (as
     // Debug logging); upAutoSaved: as it is now, null until read
     var upAutoSaved = null;
@@ -4118,7 +4130,23 @@ window.Restore = {
         };
         setTimeout(look, 150);
     }
+    // An update is available: an arrow left of About in the menu, for as long
+    // as it is, the banner closed or not. Opening About then glows the button
+    // for it: Update, or Check for updates where it is updated another way
+    // (decided 26 Dec)
+    let upNewer = false;
+    function upArrow(d) {
+        upNewer = !!(d && d.newer && d.latest);
+        const t = document.querySelector('.tb-tab[data-tab="about"]'), was = t.querySelector('.tb-new');
+        if (was && !upNewer) was.remove();
+        if (!upNewer || was) return;
+        t.insertAdjacentHTML('afterbegin', `<span class="tb-new" role="img" aria-label="${TH('nav.update_available')}" title="${TH('nav.update_available')}"><svg viewBox="2 1 12 14" aria-hidden="true"><path d="M8 13.6V2.6M3.4 7L8 2.4L12.6 7"/></svg></span>`);
+    }
+    function upGlow() {
+        if (upNewer) pxGlowWhenShown(['#up-go:not([hidden]), .up-row:has(#up-go[hidden]) #up-check']);
+    }
     function upBanner(d) {
+        upArrow(d);
         const b = el('up-banner');
         // Closed: that version skipped (kept by Pushraker, not this
         // browser), until a newer one or Check for updates
@@ -4259,7 +4287,7 @@ window.Restore = {
     }
     function showTab(k) {
         if (k === 'general') enableNudge();
-        if (k === 'about' && !upLoaded) upLoad();
+        if (k === 'about' && !upLoaded) upReady = upLoad();
         if (k === 'about') abResources();
         // (these two after the whole script: the page may open at them)
         if (k === 'history') setTimeout(() => hiLoad(), 0);
@@ -4436,6 +4464,8 @@ window.Restore = {
     })();
     document.querySelectorAll('.tb-tab[data-tab]').forEach(b => { b.onclick = () => {
         showTab(b.dataset.tab);
+        // (once what was found is on the tab)
+        if (b.dataset.tab === 'about') upReady.then(upGlow);
         if (b.dataset.tab === 'plugins') loadPlugins();
         if (b.dataset.tab === 'hm-plugins' && window.PushrakerHome) window.PushrakerHome.loadPlugins();
     }; });

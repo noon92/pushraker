@@ -367,7 +367,8 @@ class Printer:
             "pushraker_destinations": host.data_dir,
             # A harness chosen when the printer was added (its model
             # wasn't recognised); "" = by what it reports
-            "pushraker_harness": conf.get("harness", "")})
+            "pushraker_harness": conf.get("harness", ""),
+            "pushraker_detected": conf.get("detected", "")})
         from ..component import PushNotifications
         self.component = PushNotifications(mr.Config(self.shim, {
             # (one added before names were checked can have any length)
@@ -1499,11 +1500,14 @@ class Host:
                 try:
                     info = await selfupdate.check() \
                         if selfupdate.checks_itself() else {}
-                    for p in sorted(self.printers.values(),
-                                    key=lambda x: x.display_name().lower()):
-                        comp = getattr(p, "component", None)
-                        if comp is not None and \
-                                await comp.pushraker_update(info):
+                    comps = [c for p in sorted(
+                        self.printers.values(),
+                        key=lambda x: x.display_name().lower())
+                        for c in [getattr(p, "component", None)]
+                        if c is not None]
+                    for comp in comps:
+                        if await comp.pushraker_update(info, [
+                                c.settings for c in comps if c is not comp]):
                             break
                 except Exception as e:
                     log.info("[pushraker] update check: %s", e)

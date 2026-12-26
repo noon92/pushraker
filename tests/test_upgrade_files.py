@@ -103,7 +103,9 @@ def run_new_notifications():
     for when in ("loaded", "saved and loaded again"):
         s = store.load()
         got = [r for r, to in st.all_to(s) if "d2" in to]
-        chosen = [r for r in OFF_THEN if r in got]
+        # (Software updates: the only one that those versions didn't give a
+        # webhook by default, so nobody had turned it off there)
+        chosen = [r for r in OFF_THEN if r in got and r != "updates"]
         check(f"{when}: what was turned off for the webhook stays off, the "
               "ones that came since go to it (its default is every one)",
               not chosen and {"complete", "error", "mmu_humid"} <= set(got),

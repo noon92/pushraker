@@ -285,6 +285,10 @@ class Job:
         self.start_time = start_time
 
 
+# The printer has no print
+IDLE = ("standby", "complete", "cancelled", "error")
+
+
 class History:
     """What the component reads: the job in progress's start, the last
     jobs' ids, a job by id. Refreshed when the print state changes."""
@@ -294,8 +298,11 @@ class History:
         self.current_job: Optional[Job] = None
         self.current_job_id: Optional[str] = None
         self.cached_job_ids: List[str] = []
+        self.lost_id: Any = None
 
-    async def refresh(self) -> None:
+    async def refresh(self, state: str = "") -> None:
+        """state: what the printer does now, by its print_stats ("": not
+        known)."""
         try:
             r = await self.shim.client.call("server.history.list",
                                             {"limit": 5, "order": "desc"})
@@ -307,6 +314,14 @@ class History:
         # for good, below the print that went on with it as a new job)
         cur = jobs[0] if jobs and jobs[0].get("status") == "in_progress" \
             else None
+        # (nor is the one that was there while nothing printed, once
+        # something prints: Moonraker hasn't listed the new one yet, and is
+        # asked again, _track_ept)
+        if state in IDLE:
+            self.lost_id = cur.get("job_id") if cur else None
+        elif state and cur and cur.get("job_id") == self.lost_id \
+                and self.lost_id is not None:
+            cur = None
         self.current_job = Job(cur.get("start_time")) if cur else None
         # (which print this is, after a time the printer couldn't be
         # reached: the component compares it)
@@ -1027,11 +1042,14 @@ class Shim:
             await self._ready_now(reconnect or soon)
 
     async def _ready_now(self, maybe_same: bool) -> None:
-        same = False
+        same, state = False, ""
         try:
             r = await self.client.call(
                 "printer.objects.query",
-                {"objects": {"toolhead": ["estimated_print_time"]}})
+                {"objects": {"toolhead": ["estimated_print_time"],
+                             "print_stats": ["state"]}})
+            state = str(((r.get("status") or {}).get("print_stats") or {})
+                        .get("state") or "")
             ept = float(((r.get("status") or {}).get("toolhead") or {})
                         .get("estimated_print_time") or 0)
             same = maybe_same and self._ready and \
@@ -1048,7 +1066,7 @@ class Shim:
         new_boot = await self._read_uptime() and was_ready
         if new_boot:
             same = False
-        await self.history.refresh()
+        await self.history.refresh(state)
         await self.job_queue.refresh()
         self.same_klipper = same
         self.new_boot = new_boot
@@ -1077,7 +1095,7 @@ class Shim:
                     self.history.current_job_id is None:
                 # Asked at the print's start, before Moonraker had listed
                 # it
-                await self.history.refresh()
+                await self.history.refresh(self._state)
             await asyncio.sleep(EPT_EVERY)
 
     async def _on_lost(self) -> None:
@@ -1149,7 +1167,7 @@ class Shim:
                 pass
             self.files.fetch_file(new_file)
         if "state" in ps and ps.get("state") != self._state:
-            await self.history.refresh()
+            await self.history.refresh(str(ps.get("state") or ""))
             await self.job_queue.refresh()
         prev = dict(self._ps)
         self.seen_status(status)

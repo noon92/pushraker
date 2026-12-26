@@ -55,6 +55,8 @@ restart Pushraker (as a service: `sudo systemctl restart pushraker`).
 - When a newer version is found, a banner appears at the top of the
   settings page and the
   [Pushraker updates](notifications.md#pushraker) notification is sent.
+- An arrow stands left of **About** in the menu for as long as an update is
+  available, also after the banner is closed.
 - Closing the banner skips that version. The banner returns for the next
   version, or when you press **Check for updates**.
 

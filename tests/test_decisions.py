@@ -439,10 +439,22 @@ async def test_security_update():
         check("an ordinary one where it is ticked, a security update "
               "everywhere, email too, and then as before", went == [
                   ["Phone"], ["Mail", "Phone", "Tablet"], ["Phone"]], went)
-        s["rows"]["pushraker_update"].update(to=[], enabled=False)
+        # The only one that it goes to can't be used, and another has its
+        # topic at another printer only (standalone sends from one)
+        s["destinations"][0]["server"] = ""
+        del s["dest_channels"]["n2"]
         c._apply_options(st.render_options(s, c.env))
         del went[:]
         await c.pushraker_update({"latest": "99.0.3", "security": True})
+        await c.pushraker_update({"latest": "99.0.4", "security": True}, [
+            None, {"dest_channels": {"n2": "b"}}])
+        check("its only destination can't be used: the others all the same, "
+              "with another printer's topic too", went == [
+                  ["Mail"], ["Mail", "Tablet"]], went)
+        s["rows"]["pushraker_update"].update(to=[], enabled=False)
+        c._apply_options(st.render_options(s, c.env))
+        del went[:]
+        await c.pushraker_update({"latest": "99.0.5", "security": True})
         check("turned off: not even that", went == [], went)
     finally:
         su.notified_file = was
