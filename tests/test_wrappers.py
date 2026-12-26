@@ -253,6 +253,34 @@ def run_wrapped():
           and k.ran[-1] == "HEATERS_OFF", k.lines)
 
 
+def run_room():
+    print("A tall print: the printer's own macro lifts too, without looking")
+    lifts = (macro("PRINT_END", "G91", "G1 Z50", "G90", "HEATERS_OFF")
+             + macro("CANCEL_PRINT", "PRINT_END").replace(
+                 "gcode:", "rename_existing: BASE_CANCEL_PRINT\ngcode:"))
+    for what, cone in (("", None), ("a delta, ", 200.)):
+        bad, lifted = [], 0
+        for command, state in (("PRINT_END", "printing"),
+                               ("CANCEL_PRINT", "printing"),
+                               ("CANCEL_PRINT", "paused")):
+            for z in range(20, 271 if cone is None else 201, 5):
+                ends = []
+                for texts in ((lifts,), (lifts, NEW, BOTH)):
+                    k = on(*texts)
+                    k.z, k.cone, k.state = float(z), cone, state
+                    try:
+                        k.run(command)
+                    except tm.OutOfRange:
+                        pass
+                    ends.append("HEATERS_OFF" in k.ran)
+                lifted += k.z > z + 50
+                if ends[0] != ends[1]:
+                    bad.append((command, state, z))
+        check(what + "it ends with Pushraker's lift before it wherever it "
+              "ends without, printing or paused", not bad and lifted > 50,
+              (bad, lifted))
+
+
 def run_refused():
     print("What Klipper refuses, and what the wrappers' file is")
     try:
@@ -735,6 +763,7 @@ def run_versions():
 if __name__ == "__main__":
     extensions.REGISTRY  # (the package's macros: macros.install reads them)
     run_wrapped()
+    run_room()
     run_refused()
     run_wants()
     asyncio.run(run_install())
