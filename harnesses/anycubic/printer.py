@@ -37,7 +37,9 @@ class AnycubicPrinter(Printer):
                         "slot_empty", "power_loss", "warning",
                         # (its G-code can't be had: client.download)
                         "upcoming_pause",
-                        "preprint_done", "filament_short", "filament_low")
+                        "preprint_done", "filament_short", "filament_low",
+                        # (no Klipper that says so)
+                        "shutdown")
     hidden_objects = tuple(sorted(
         "anycubic_model " + k for k, _n in protocol.MODELS.values())) + (
         "anycubic_model unknown", "rtsp_camera", "ace_humidity",

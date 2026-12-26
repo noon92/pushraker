@@ -50,6 +50,9 @@ Next, [set up Pushraker](../guide.md).
   the print's file. This needs firmware 6.1.3 or newer.
 - **A power cut during a print:** when the printer is back, Pushraker says that
   it was restarted, and whether it is paused, printing on, or lost the print.
+- **Error:** when the printer reports an error, when a print was lost in a power
+  cut, and when a print is over and how it ended isn't known. It can't say which
+  error it is.
 - **Bed cooled.**
 - **The picture of the model.**
 
