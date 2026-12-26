@@ -283,6 +283,33 @@ async def test_page_packed():
                   "time left are read a few times, not for each value",
                   len(tree["categories"]) > 3 and 0 < len(asked) < 12,
                   len(asked))
+            print("Klipper's configuration, read by a condition")
+            real, asked, text = comp._query, [], "{{ printer.configfile." \
+                "settings.printer.max_accel }} {{ printer.extruder.target }}"
+            answer = {"configfile": {"settings": {"printer": {
+                "max_accel": 5000}}}, "extruder": {"target": 210}}
+
+            async def query(objects):
+                if "extruder" not in objects:
+                    return await real(objects)
+                asked.append(set(objects))
+                return {o: v for o, v in answer.items() if o in objects}
+            with mock.patch.object(comp, "_query", query):
+                async def said():
+                    return await comp._render(
+                        text, await comp._template_context([text]))
+                first, second = await said(), await said()
+                check("asked of the printer once, and still read",
+                      first == second == "5000 210" and [
+                          "configfile" in a for a in asked] == [True, False],
+                      (first, second, asked))
+                answer["configfile"]["settings"] = {
+                    "printer": {"max_accel": 9000}}
+                await comp._on_klippy_ready()
+                asked.clear()
+                third = await said()
+                check("...and again after Klipper restarted", third ==
+                      "9000 210" and "configfile" in asked[0], (third, asked))
             got = {}
             for how in ("identity", "gzip"):
                 r = await client.get(f"/p/{pid}/", auto_decompress=False,
