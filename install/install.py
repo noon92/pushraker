@@ -110,10 +110,16 @@ import sys
 import threading
 
 FOLDER = @FOLDER@
+# Pushraker's secrets and settings
+FILES = @FILES@
 LIB = os.path.join(FOLDER, "lib")
 NEW, OLD, BAD = LIB + ".new", LIB + ".old", LIB + ".bad"
 STATE = os.path.join(FOLDER, "update-state")
 PROVEN = 180.
+# In lib.old: whether the settings had a copy when the update began
+BEGAN = "update-began"
+# What Pushraker calls the copy its first save after an update keeps
+COPY = ".before-upgrade"
 
 
 def state():
@@ -158,6 +164,24 @@ def put_state(word):
     on_disk()
 
 
+def settings_back():
+    """The settings as the version before left them, when the update kept a
+    copy of them at its first save: it can't read all of the update's.
+    Whether they were."""
+    try:
+        with open(os.path.join(OLD, BEGAN)) as f:
+            if f.read() != "no copy" or not os.path.exists(FILES[-1] + COPY):
+                return False
+        # (the settings last: a power cut in between, and the next start
+        # does the rest)
+        for path in FILES:
+            if os.path.exists(path + COPY):
+                os.replace(path + COPY, path)
+        return True
+    except OSError:
+        return False
+
+
 def undo(why="The printer restarted before the update had run for 3 "
          "minutes."):
     """The version before, back in place. why (a text or what was raised):
@@ -169,6 +193,9 @@ def undo(why="The printer restarted before the update had run for 3 "
         why = " ".join(why.split())[:300]
     except Exception:
         why = ""
+    if settings_back():
+        why = (why + " The settings are as they were before the update."
+               ).strip()
     if os.path.isdir(OLD):
         if os.path.isdir(LIB):
             shutil.rmtree(BAD, ignore_errors=True)
@@ -208,6 +235,9 @@ def settle():
         shutil.rmtree(OLD, ignore_errors=True)
         if os.path.exists(OLD):
             raise OSError(OLD + " is in the way")
+        with open(os.path.join(LIB, BEGAN), "w") as f:
+            f.write("a copy" if os.path.exists(FILES[-1] + COPY)
+                    else "no copy")
         put_state("trying")
         try:
             os.rename(LIB, OLD)
@@ -1066,10 +1096,22 @@ def restart_klipper(m):
              "pushraker's macros.")
 
 
+def settings_files(m):
+    """Pushraker's secrets and settings (pushraker/compat.py, config_dir:
+    beside moonraker.conf when that is in the data path)."""
+    data, here = m["data_path"], os.path.dirname(m["conf"])
+    top = os.path.realpath(data)
+    if os.path.commonpath([os.path.realpath(here), top]) != top:
+        here = os.path.join(data, "config")
+    return [os.path.join(data, "pushraker.secrets"),
+            os.path.join(here, "pushraker.conf")]
+
+
 def loader(m):
     """components/pushraker.py's text for this install, and its functions
     (install.py uses the same)."""
-    text = LOADER.replace("@FOLDER@", repr(m["install_dir"]))
+    text = LOADER.replace("@FOLDER@", repr(m["install_dir"])).replace(
+        "@FILES@", repr(settings_files(m)))
     names = {}
     exec(compile(text, "pushraker-loader", "exec"), names)
     return text, names
