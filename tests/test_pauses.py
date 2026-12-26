@@ -689,7 +689,8 @@ def test_standalone_start():
     host.Printer.start(NS(
         display_name=lambda: "U1",
         client=NS(start=lambda: did.append("connects")),
-        component=NS(remind_restore=lambda: did.append("restores"))))
+        component=NS(read_early=lambda: None,
+                     remind_restore=lambda: did.append("restores"))))
     check("each printer's, with its connection",
           did == ["connects", "restores"], did)
 
