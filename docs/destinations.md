@@ -146,6 +146,7 @@ gives you for that channel.
 3. Optionally, fill in **Mention (optional)** to have high and max
    priority notifications mention someone. Enter a user ID, `role:`
    followed by a role ID, `everyone` or `here`.
+4. Press **Send Test**, then **Save & Apply**.
 
 Discord has no priorities of its own. Pushraker shows a notification's
 priority as the colour of the stripe beside the message: blue for low
@@ -161,9 +162,15 @@ The recipients are set for each printer, in the **Channel** column of
 the **Destinations** table on the printer's **General** tab. Enter up to
 5 addresses, separated by commas.
 
+To add an email destination, press **+ Add destination**, set **Type** to
+**Email** and choose your provider under **Email provider**. Fill in the
+username and password that the table below names, and enter the
+recipients in the printer's **Channel**. Press **Send Test**, then
+**Save & Apply**.
+
 | Provider | Server | Username | Password |
 |---|---|---|---|
-| **Gmail** | `smtp.gmail.com`, port 587, STARTTLS | Your Gmail address | An [app password ↗](https://myaccount.google.com/apppasswords), not your Google password |
+| **Gmail** | `smtp.gmail.com`, port 587, STARTTLS | Your Gmail address | An [app password ↗](https://myaccount.google.com/apppasswords), not your Google password (Google offers app passwords only when 2-Step Verification is on) |
 | **Brevo** (an email-sending service with a free plan) | `smtp-relay.brevo.com`, port 587, STARTTLS | Your SMTP login (it ends in `@smtp-brevo.com`) | An [SMTP key ↗](https://app.brevo.com/settings/keys/smtp) |
 | **Other** | Your provider's SMTP server; usually port 587 with STARTTLS, or port 465 with SSL/TLS | Your provider's | Your provider's |
 
@@ -208,7 +215,7 @@ instead (for example, to flash a lamp when a print fails), use a
 4. In Home Assistant, open **Developer tools > Actions** and type
    `notify`. Your phone's action is called `notify.mobile_app_` followed by
    the phone's name. Enter it in the printer's **Notify action** in the
-   **Destinations** table. Press **Send Test**.
+   **Destinations** table. Press **Send Test**, then **Save & Apply**.
 
 - **Pictures** are saved in Home Assistant's media folder, under ten names
   that are used in turn, so they don't fill it. Away from home, the phone
@@ -237,6 +244,7 @@ ntfy.sh, or a self-hosted server.
    with `tk_`), or **Username & password**.
 5. Install the [ntfy app ↗](https://docs.ntfy.sh/subscribe/phone/) on
    your phone and subscribe to the same topic.
+6. Press **Send Test**, then **Save & Apply**.
 
 ⚠️ **The public server is public.** Anyone who knows or guesses your
 topic can read your notifications, including camera pictures and file
@@ -317,7 +325,7 @@ Pushraker runs on) and your phone must be able to reach the server.
    `http://192.168.1.10:8080`), set **Authentication** to **Access
    token**, and paste the token. Then enter the topic (in this example,
    `u1`) in the **Channel** column of the **Destinations** table on the
-   printer's **General** tab. Press **Send Test**.
+   printer's **General** tab. Press **Send Test**, then **Save & Apply**.
 
 6. On your phone, add your server in the ntfy app (**Settings > Manage
    users**) and subscribe to the topic. On Android, make sure
@@ -356,21 +364,23 @@ belongs only to you.
    write to someone who has started it.
 4. Press **Send Test**. Pushraker finds your chat from your Start
    message.
+5. Press **Save & Apply**.
 
 To send a printer's notifications to a different chat, enter that chat's
 ID in the printer's **Channel** for the destination (the
 **Destinations** table on the printer's **General** tab).
 
 **To send to a group instead,** add the bot to the group and send any
-message in the group. Then press **Save & Apply** with the printer's
-**Channel** left empty.
+message in the group. Then delete the number in the printer's
+**Channel**, if there is one, and press **Save & Apply**.
 
 ## Webhook
 
 A webhook destination is for your own software: home automation such as
 Home Assistant, automation tools such as Node-RED and n8n, or a script
 you wrote. Add a destination, set its **Type** to **Webhook**, and paste
-your software's address into **Webhook URL**.
+your software's address into **Webhook URL**. Press **Send Test**, then
+**Save & Apply**.
 
 Pushraker sends each notification you ticked for the destination to that
 address, as an HTTP POST request with JSON data. For example:
@@ -415,7 +425,7 @@ or a self-hosted one.
    the device key.
 2. In Pushraker, add a destination, set its **Type** to **Bark** and enter
    the key in **Device key**. Leave **Server URL** empty for the public
-   server. Press **Send Test**.
+   server. Press **Send Test**, then **Save & Apply**.
 
 Bark can only show pictures that are on a public website, so notifications
 arrive as text. Tapping one opens its first button's address. High and max
@@ -434,6 +444,7 @@ public server.
 2. In Pushraker, add a destination and set its **Type** to **Gotify**.
    Enter your server's address in **Server URL** and paste the token
    into **App token**.
+3. Press **Send Test**, then **Save & Apply**.
 
 ⚠️ Gotify can't show pictures. Notifications arrive as text only.
 
@@ -484,7 +495,7 @@ public server such as matrix.org or a self-hosted one, and both are free.
 6. In Element, open the room's **Settings**. Enter the room's address (for
    example, `#printer:example.com`) or its internal room ID, which is
    under **Advanced**, in the printer's **Room** in the **Destinations**
-   table. Press **Send Test**.
+   table. Press **Send Test**, then **Save & Apply**.
 
 A notification with a picture arrives as two messages, the text first.
 Notifications with min or low priority are sent as notices, which Matrix
@@ -504,7 +515,7 @@ In Pushraker, add a destination and set its **Type** to **Pushover**.
 Enter your **User key**, which is shown on your Pushover dashboard, and
 an **Application API token**, which you get by creating an application
 on pushover.net. To send to one device only, enter its name in
-**Device (optional)**.
+**Device (optional)**. Press **Send Test**, then **Save & Apply**.
 
 ## Signal
 
@@ -546,7 +557,8 @@ port to the internet.
    **Recipients** in the **Destinations** table: up to 5 numbers,
    usernames or group IDs, separated by commas. The address
    `http://<computer>:8080/v1/groups/<your number>` lists your groups with
-   their IDs, which start with `group.`. Press **Send Test**.
+   their IDs, which start with `group.`. Press **Send Test**, then
+   **Save & Apply**.
 
 Signal doesn't alert you about messages from your own account. If the
 linked account is your own, send to a group, or link a second account.
@@ -575,7 +587,7 @@ an automated account that you create and that belongs to your workspace
 6. Click the channel's name. The channel's ID is at the bottom of the
    window that opens, and starts with C. Enter the ID in the printer's
    **Channel ID** in the **Destinations** table.
-7. Press **Send Test**.
+7. Press **Send Test**, then **Save & Apply**.
 
 Unless you changed it, Slack only alerts your phone when a message
 mentions you. To be alerted, do one of these:
@@ -607,7 +619,7 @@ Some of these services cost money or need a company's account.
    address looks like `zulip://botname@organization/token/channel`.
 2. In Pushraker, add a destination, set its **Type** to **Other (Apprise
    address)** and enter the address in **Apprise address**. Press **Send
-   Test**.
+   Test**, then **Save & Apply**.
 
 ⚠️ Only the text is sure to arrive, and perhaps the picture. Pushraker
 adds the buttons as addresses under the text. Priorities and a channel for
