@@ -645,7 +645,7 @@ class AnycubicClient:
             c = mqtt.Client(client_id=me)
         c.username_pw_set(got["username"], got["password"])
         c.tls_set_context(await loop.run_in_executor(
-            None, tls, got if cert else None))
+            None, tls, got if cert else None, this))
         try:
             c.connect_timeout = CONNECT_TIMEOUT
             # (_run decides when to try again, not paho)
@@ -1411,9 +1411,10 @@ def look(host: str, got: Dict[str, Any]) -> Dict[str, Any]:
     login sent: hangs up over it, or waits for the login ("open").
     (Blocking.)"""
     said, how = [], ""
+    this = {"with_certificate": bool(got["cert"] and got["key"])}
     try:
         with socket.create_connection((host, got["port"]), timeout=8) as s, \
-                tls(got).wrap_socket(s) as t:
+                tls(got, this).wrap_socket(s) as t:
             t.settimeout(3)
             how = "dropped" if not t.recv(1) else "open"
     except socket.timeout:
@@ -1421,16 +1422,16 @@ def look(host: str, got: Dict[str, Any]) -> Dict[str, Any]:
     except OSError as e:
         said.append(str(e))
         how = certificate_wanted(said)
-    return {"with_certificate": bool(got["cert"] and got["key"]),
-            "result": how,
-            "tls": " ".join(said)[:300]}
+    return dict(this, result=how, tls=" ".join(said)[:300])
 
 
-def tls(got: Optional[Dict[str, Any]]) -> ssl.SSLContext:
+def tls(got: Optional[Dict[str, Any]],
+        note: Optional[Dict[str, Any]] = None) -> ssl.SSLContext:
     """The printer signs its own certificate, so there is nothing to check
     it against (local, lan, link). `got`: with the certificate the printer
     gave out for this connection; Python reads one only from a file, which
-    is gone again at once. (Blocking.)"""
+    is gone again at once. One that couldn't be used is said in `note`
+    (last_try in the diagnostics). (Blocking.)"""
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
@@ -1440,9 +1441,17 @@ def tls(got: Optional[Dict[str, Any]]) -> ssl.SSLContext:
             with os.fdopen(fd, "w") as f:
                 f.write(got["cert"].strip() + "\n" + got["key"].strip()
                         + "\n")
-            ctx.load_cert_chain(path)
-        except (ssl.SSLError, ValueError):
-            pass                # (not one: without, then)
+            try:
+                ctx.load_cert_chain(path)
+            except ssl.SSLError:
+                # (signed with SHA-1, or a short key: too weak for OpenSSL's
+                # own rules, but it is the printer that asks for it)
+                ctx.set_ciphers("DEFAULT:@SECLEVEL=0")
+                ctx.load_cert_chain(path)
+        except (ssl.SSLError, ValueError) as e:
+            if note is not None:        # (without, then)
+                note.update(with_certificate=False,
+                            not_loaded=str(e)[:200])
         finally:
             os.remove(path)
     return ctx

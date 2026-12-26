@@ -12,6 +12,9 @@ code is from a public source. Facts of a protocol only: no code was copied.
 | pycentauri | [bjan/pycentauri](https://github.com/bjan/pycentauri), `docs/PROTOCOL.md`: tried on both printers | Apache-2.0 |
 | sdcp-cc | [WalkerFrederick/sdcp-centauri-carbon](https://github.com/WalkerFrederick/sdcp-centauri-carbon): messages of a Centauri Carbon, firmware 1.1.29 | none given |
 | elegoo-web | [runnane/elegoo-web](https://github.com/runnane/elegoo-web): the Centauri Carbon 2's code lists | none given |
+| obico-cc | [julian-nld/obico-centauri-carbon](https://github.com/julian-nld/obico-centauri-carbon), `docs/PRINTER-NOTES.md`: tried on 1.4.49 and 0.4.0-o | AGPL-3.0 |
+| OctoEverywhere | [QuinnDamerell/OctoPrint-OctoEverywhere](https://github.com/QuinnDamerell/OctoPrint-OctoEverywhere), `elegoo_octoeverywhere` | AGPL-3.0 |
+| ha-generic | [dnviti/ha-generic-3dprinter-controller](https://github.com/dnviti/ha-generic-3dprinter-controller): tried on 1.4.49 | MIT |
 | FLG | [First Layer Guide's error code index](https://firstlayerguide.com/guide/elegoo-centauri-carbon-2-combo-error-code-index/), from Elegoo's wiki | |
 
 ## Centauri Carbon, Centauri (sdcp.py)
@@ -19,8 +22,8 @@ code is from a public source. Facts of a protocol only: no code was copied.
 | What | Source |
 |---|---|
 | WebSocket on 3030, `/websocket`, no login; requests and topics | SDCP, OpenCentauri, elegoo-link, pycentauri |
-| Every request names the printer's board id. Only sdcp-cc shows requests with an empty one (and without a topic): never sent like that | SDCP, OpenCentauri, pycentauri |
-| The printer sends what it is (`Attributes`, with the board id) by itself as one connects, but not while it is paused or stopped by an error | pycentauri |
+| Every request names the printer's board id. The printer's own web page sends an empty one, and obico-cc asks Cmd 0 and 1 with an empty one at each connection. Here: Cmd 1 only, and only while nothing else has said the id | SDCP, OpenCentauri, pycentauri; elegoo-ha #150, obico-cc |
+| The printer sends what it is (`Attributes`, with the board id) by itself as one connects, but not while it is paused or stopped by an error. Firmware 1.4.49 says nothing while idle | pycentauri; obico-cc |
 | Print states (`PrintInfo.Status`): 13 printing, 5 and 6 pausing and paused, 8 stopped, 9 complete, 14 error, 10 to 12 and 15 to 22 before and between | elegoo-link, elegoo-ha, pycentauri. sdcp-cc names 8, 9 and 10 otherwise, from watching: not used |
 | Firmware 1.4.46 stays on 20 for a whole print | elegoo-ha |
 | Once a print is over, `TaskId` and `Filename` are empty, and the state can be 0 by the next look | elegoo-ha #447 (1.1.29), sdcp-cc |
@@ -32,8 +35,11 @@ code is from a public source. Facts of a protocol only: no code was copied.
 | At most 5 WebSocket connections; one that is silent for 60 s is closed | pycentauri; sdcp-cc |
 | An unknown command can crash the printer's program, and the print with it | pycentauri |
 | Discovery: `M99999` to UDP 3000. Firmware 1.4.49 may not answer it | SDCP, elegoo-link; elegoo-ha #464 |
-| The light, only for a picture and only where somebody chose that: Cmd 403, `{"LightStatus": {"SecondLight": 0 or 1, "RgbLight": [r, g, b]}}`, answered with `Ack` 0; its state is `LightStatus.SecondLight` in the status. Sent in elegoo-ha's form (with `RgbLight`, 255 or 0), as that one is in use on Elegoo's firmware; pycentauri sends `SecondLight` alone, tried on OpenCentauri's. Not sent to a printer whose status has no `LightStatus` | elegoo-ha, sdcp-cc (1.1.29), pycentauri |
+| The light, only for a picture and only where somebody chose that: Cmd 403, `{"LightStatus": {"SecondLight": true or false, "RgbLight": [0, 0, 0]}}`, answered with `Ack` 0; its state is `LightStatus.SecondLight` in the status (1 or 0). Sent as the printer's own web page sends it, since a known command in an unexpected form is said to crash the program too. Not sent to a printer whose status has no `LightStatus` | elegoo-ha #150 (the page's own traffic), pycentauri |
+| Firmware 1.1.46 switches the light over, whatever value is sent: the status is asked for first, 403 is sent only when the light isn't as wanted, and the status is asked for again | elegoo-ha #278, OctoEverywhere |
+| Firmware 1.1.29 refuses 403 while it prints (its own web page too: "modification failed") | elegoo-ha #150, obico-cc |
 | Camera: MJPEG on 3031, `/video`; few connections, let go of slowly | OpenCentauri, pycentauri |
+| The camera answers and sends no picture until Cmd 386, `{"Enable": 1}`: after a power cycle, and after somebody closed it on the printer's web page. Sent only while a picture is wanted and none comes, once for it; not again for a minute when that didn't help. `{"Enable": 0}` is never sent: it stops the camera for everybody. Sent during a print it did no harm (obico-cc); no source warns of a moment not to send it | OctoEverywhere, obico-cc, ha-generic |
 
 ## Centauri Carbon 2, Centauri 2 (cc2.py)
 
@@ -51,6 +57,7 @@ code is from a public source. Facts of a protocol only: no code was copied.
 | Files aren't served while printing | elegoo-ha |
 | Discovery: `{"id": 0, "method": 7000}` to UDP 52700 | elegoo-link, elegoo-ha |
 | Camera: MJPEG on 8080, no login | elegoo-ha, pycentauri |
+| "already registered": the printer still has the place of this client's lost connection, for a minute or two. Gone on with as it is; a new name only when nothing answers under the old one. In that report the printer later refused every connection until a power cycle; whether the name had to do with it isn't known | elegoo-ha #462 and its cc2/client.py |
 
 ## Not known
 

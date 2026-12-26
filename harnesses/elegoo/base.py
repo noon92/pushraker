@@ -22,8 +22,8 @@ How a print ended is only ever what the printer says: the state it is in as
 it ends, else its own list of prints (_ended). Where neither says, nothing
 is told: a wrong "complete" is worse than none.
 
-Read only but for the light, for "Turn on light for pictures" (set_light):
-printer.gcode.script is accepted and dropped. Every request the two ways send
+Read only but for the light, for "Turn on light for pictures" (set_light),
+and a camera that is switched off (wake_camera): printer.gcode.script is accepted and dropped. Every request the two ways send
 is in their READS, and what changes something in their CHANGES."""
 
 from __future__ import annotations
@@ -378,6 +378,8 @@ class ElegooBase:
         self._faults: set = set()
         # The live view (live()): viewers, the latest picture
         self._viewers = 0
+        # When the camera was asked to stream, and no picture came since
+        self._camera_asked = float("-inf")
         self._live_task: Optional[asyncio.Future] = None
         self._live_stop: List[bool] = [False]
         self._frame, self._frame_n, self._frame_at = b"", 0, 0.
@@ -1068,7 +1070,14 @@ class ElegooBase:
                 and not self._live_task.done() \
                 and time.monotonic() - self._frame_at < LIVE_FRESH:
             return self._frame
-        return camera.snapshot(self.host, self.CAMERA_PORT)
+        jpg = camera.snapshot(self.host, self.CAMERA_PORT, self.wake_camera)
+        self._camera_asked = float("-inf")
+        return jpg
+
+    def wake_camera(self) -> None:
+        """The camera is open and sends no picture: the printer asked to
+        switch it on, where it has a request for that. Blocking: called in
+        a thread, once at most for each picture or live view."""
 
     async def live(self) -> Any:
         """The camera's pictures for Pushraker's live view: one connection
@@ -1121,7 +1130,9 @@ class ElegooBase:
             shown = 0.
             try:
                 for jpg in camera.frames(self.host, self.CAMERA_PORT,
-                                         lambda: stop[0] or self._closing):
+                                         lambda: stop[0] or self._closing,
+                                         wake=self.wake_camera):
+                    self._camera_asked = float("-inf")
                     # (about ten a second come: five are plenty)
                     if time.monotonic() - shown < .2:
                         continue
