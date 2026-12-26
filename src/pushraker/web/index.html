@@ -3273,10 +3273,25 @@ window.Restore = {
     // Which notifications there are, read again: a plugin that connected
     // can have its own from then on. What was typed stays
     async function rowsNow() {
+        const asked = window.PUSHRAKER_PRINTER;
         const now = await api('/server/pushraker/config');
+        if (asked !== window.PUSHRAKER_PRINTER) return;     // (another printer opened meanwhile)
+        // The rows' numbers and choices are only in their boxes until they
+        // are saved: put back in the new ones, with what they are compared to
+        const boxes = () => ROW_LISTS.flatMap(x => [...el(x).querySelectorAll('input[id], select[id]')]);
+        // (one still being typed in is done with first: see switchPrinter)
+        if (boxes().includes(document.activeElement)) document.activeElement.blur();
+        const typed = new Map(boxes().map(c => [c.id, { value: ctlValue(c), was: fieldSnap.get(c) }]));
         state.meta = now.meta;
         renderRows();
         renderCustomRows();
+        boxes().forEach(c => {
+            const t = typed.get(c.id);
+            fieldSnap.set(c, t && t.was !== undefined ? t.was : ctlValue(c));
+            if (!t || t.value === ctlValue(c)) return;
+            if (c.type === 'checkbox') c.checked = t.value; else c.value = t.value;
+            ['input', 'change'].forEach(e => c.dispatchEvent(new Event(e, { bubbles: true })));
+        });
     }
     function renderRows() {
         let group = null;
