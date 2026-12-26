@@ -3643,6 +3643,7 @@ OWN_LEFT_OUT = {
     "api_key": "a password", "username": "goes with its password",
     "agent": "this install's own name on the printers",
     "agreed": "the no-warranty notice: read again on a new install",
+    "browser_timezone": "seen from the browser; each printer's is in its own",
     "public_port": "seen from the browser",
     "public_port_at": "seen from the browser", "detected": "seen from the printer",
     "added": "what is on the printers now",

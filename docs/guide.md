@@ -596,6 +596,21 @@ Add printers under **Pushraker › Printers** (standalone only).
 the steps. Each printer gets its own tabs in the menu, and all printers
 share the destinations.
 
+### Changing a printer's access code, key or password
+
+A Bambu Lab printer, a Centauri Carbon 2 or a Centauri 2 has an access
+code, a Prusa printer has a password, and OctoPrint has an API key. Some
+Klipper printers have an API key or a password too. When it changes,
+Pushraker can't connect to the printer any more. To connect again:
+
+1. Open the printer's **General** tab in Pushraker (standalone only).
+2. Type the new access code, key or password in its box. The box is
+   empty even though one is saved, because Pushraker never shows it.
+3. Press **Save & Apply**. The window says **Connected**, or why the
+   printer refused what you typed. A refused one isn't saved.
+
+The printer keeps all its settings.
+
 <a id="removing-by-hand"></a>
 
 ### Removing a printer

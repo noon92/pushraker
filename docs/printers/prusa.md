@@ -77,9 +77,9 @@ Next, [set up Pushraker](../guide.md).
 - If somebody leaves the **finished** or **stopped** screen on the printer
   within a few seconds, Pushraker can miss how the print ended. It then sends an
   **Error** that says that this isn't known.
-- If you make a new password on the printer, Pushraker can't connect any more.
-  Remove the printer from Pushraker and add it again with the new password.
-  [Download a backup](../guide.md#backup) first to keep its settings.
+- If you make a new password on the printer, Pushraker can't connect any more
+  until you type the new password on the printer's **General** tab, under
+  **PrusaLink password**, and press **Save & Apply**.
 
 ## Send us a diagnostics file
 

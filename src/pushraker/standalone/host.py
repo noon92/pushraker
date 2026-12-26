@@ -506,6 +506,24 @@ class Printer:
             return "cc2" if url.startswith("elegoo2:") else "sdcp"
         return ""
 
+    def login(self) -> str:
+        """What this printer is logged in to with, for its General tab:
+        "bambu" or "cc2" (an access code), "octoprint" or "key" (an API
+        key), "prusa" (PrusaLink's password), "user" (a Moonraker user's
+        password); "" where there is nothing of the kind. A Moonraker
+        without one that asks for it now: "key"."""
+        kind = str(self.conf.get("connector") or CONNECTOR)
+        if kind in OTHER_CONNECTORS:
+            return {"bambu": "bambu", "marlin": "octoprint",
+                    "prusa": "prusa"}.get(kind) or (
+                        "cc2" if self.way() == "cc2" else "")
+        if self.conf.get("username"):
+            return "user"
+        return "key" if self.conf.get("api_key") or (
+            not self.client.connected.is_set() and re.search(
+                r"\b401\b|unauthori[sz]ed|wants a login", i18n.in_english(
+                    self.client.last_error or ""), re.I)) else ""
+
     def harness_name(self) -> str:
         key = self.harness()
         return "" if key == "generic" else str(
@@ -790,6 +808,8 @@ class Host:
         p.component.universal = lambda: self.conf.get("universal")
         p.component.set_universal = self.set_universal
         p.component.first_channels = self.first_channels
+        p.component.zone_known = self.zone
+        p.component.zone_saved = self.zone_saved
         p.component.dnd_zones = lambda: {
             q.id: q.component._local_now()
             for q in self.printers.values()}
@@ -810,6 +830,50 @@ class Host:
         finally:
             hostlog.PRINTER.set("")
         return p
+
+    def zone(self) -> str:
+        """The time zone of the browser Pushraker is used from, for a
+        printer none was stored for ("": not known yet). At the first start
+        with it: as the printer saved last has it."""
+        if "browser_timezone" not in self.conf:
+            found = []
+            for c in self.conf["printers"]:
+                path = os.path.join(self.data_dir, "printers", str(c["id"]),
+                                    "config", cfgmod.CONF_NAME)
+                try:
+                    with open(path, encoding="utf-8") as f:
+                        m = re.search(r"(?m)^browser_timezone:[ \t]*(\S+)",
+                                      f.read())
+                    if m and cfgmod.RX_TIMEZONE.fullmatch(m.group(1)):
+                        found.append((os.path.getmtime(path), m.group(1)))
+                except (OSError, ValueError):
+                    continue
+            # (written with whatever is saved next)
+            self.conf["browser_timezone"] = max(found)[1] if found else ""
+        return str(self.conf["browser_timezone"] or "")
+
+    def zone_saved(self, zone: str) -> None:
+        """A browser's time zone, from a printer's page saved, or from a
+        page opened while none was known."""
+        if not zone or zone == self.zone() or \
+                not cfgmod.RX_TIMEZONE.fullmatch(zone):
+            return
+        self.conf["browser_timezone"] = zone
+        try:
+            self.save()
+        except OSError as e:
+            # (nobody asked for it)
+            log.info("[pushraker] %s can't be written: %s", self.path, e)
+        for p in list(self.printers.values()):
+            p.component.zone_new()
+
+    async def h_zone(self, request: web.Request) -> web.Response:
+        """The time zone of the browser that opened a page, where none was
+        known (GET /api/printers says so)."""
+        zone = str((await request.json()).get("timezone") or "")
+        if not self.zone():
+            self.zone_saved(zone)
+        return web.json_response({"timezone": self.zone()})
 
     def first_channels(self) -> Dict[str, Any]:
         """Each destination's topic or recipients for the first printer
@@ -1202,10 +1266,12 @@ class Host:
         r.add_post("/api/test", self.h_test)
         r.add_post("/api/backup/read", self.h_backup_read)
         r.add_post("/api/printers/{pid}/address", self.h_address)
+        r.add_post("/api/printers/{pid}/login", self.h_new_login)
         r.add_post("/api/printers/{pid}/same", self.h_same)
         r.add_post("/api/printers/{pid}/harness", self.h_harness)
         r.add_post("/api/port", self.h_port)
         r.add_post("/api/address", self.h_own_address)
+        r.add_post("/api/timezone", self.h_zone)
         r.add_get("/api/tailscale", self.h_tailscale)
         r.add_post("/api/tailscale", self.h_tailscale)
         r.add_post("/api/probe", self.h_probe)
@@ -1349,7 +1415,7 @@ class Host:
     SAVES = re.compile(
         r"/api/(printers|apply|agree|password|port|address|language|"
         r"tailscale|logging|plugins|history|destinations/reset|"
-        r"printers/[^/]+/(address|same|harness))$")
+        r"printers/[^/]+/(address|login|same|harness))$")
 
     async def _not_saved(self, request: web.Request) -> str:
         """Why this request can't be done on a full disk ("" otherwise)."""
@@ -1825,6 +1891,97 @@ class Host:
         return web.json_response({"address": scan.host_of(r["url"]),
                                   "url": r["url"]})
 
+    # What each kind of login (Printer.login) is kept as and looks like
+    LOGINS = {"bambu": ("password", r"\S{4,16}"),
+              "cc2": ("password", r"\S{4,64}"),
+              "prusa": ("password", r"\S{1,64}"),
+              "octoprint": ("api_key", r"[\x21-\x7e]{8,200}"),
+              "key": ("api_key", r"[\x21-\x7e]{1,200}"),
+              "user": ("password", r"[^\x00-\x1f]{1,200}")}
+
+    async def _new_login_refused(self, p: Printer, kind: str,
+                             word: str) -> str:
+        """Why the printer refuses this new code, key or password, asked
+        before it is stored; "": it takes it, it doesn't answer now, or
+        only its own connection can tell (Bambu Lab, Elegoo)."""
+        at = str(p.conf["url"])
+        if p.other():
+            return ""           # (never sent to another printer)
+        if kind == "prusa":
+            r = await scan.probe_prusa(self.session, scan.address_of(at),
+                                       password=word)
+            return i18n.t("srv.host.printer.login.prusa") \
+                if r.get("key_ok") is False else ""
+        if kind == "octoprint":
+            r = await scan.probe_octoprint(
+                self.session, scan.address_of(at), {"X-Api-Key": word})
+            return i18n.t("srv.host.printer.login.octoprint") \
+                if r.get("key_ok") is False else ""
+        if kind == "key":
+            r = await scan.probe(self.session, scan.address_of(at),
+                                 {"X-Api-Key": word})
+            return i18n.t("srv.host.printer.login.key") \
+                if r.get("login") else ""
+        if kind == "user":
+            try:
+                await self._auth_headers({
+                    "address": scan.address_of(at), "password": word,
+                    "username": p.conf.get("username")})
+            except ValueError:
+                return i18n.t("srv.host.printer.login.user")
+        return ""
+
+    async def _again(self, pid: str, **new: Any) -> Printer:
+        """A printer reconnected, with `new` in its record; its settings
+        stay."""
+        async with self._printer_lock(pid):
+            if self.printers.get(pid) is None:
+                # (removed)
+                raise web.HTTPNotFound(text=i18n.t("srv.host.no_printer"))
+            p = self.printers[pid]
+            p.conf.update(new)
+            self.save()
+            await p.close()
+            self.printers.pop(pid, None)
+            return self._add(p.conf)
+
+    async def h_new_login(self, request: web.Request) -> web.Response:
+        """Another access code, API key or password for a printer that is
+        added already (its General tab, on Save & Apply): one that the
+        printer refuses isn't kept. The stored one is never given out."""
+        p = self._printer(request)
+        word = str((await request.json()).get("login") or "").strip()
+        kind = p.login()
+
+        def no(why: str) -> web.Response:
+            return web.json_response({"error": {"message": why}}, status=400)
+        if not kind:
+            return no(i18n.t("srv.host.printer.login.none"))
+        field, like = self.LOGINS[kind]
+        if not re.fullmatch(like, word):
+            return no(i18n.t("srv.host.printer.login.bad"))
+        why = await self._new_login_refused(p, kind, word)
+        if why:
+            return no(why)
+        was = p.conf.get(field) or ""
+        p = await self._again(p.id, **{field: word})
+        up = p.client.connected
+        for _ in range(100):
+            # (its first try over, one way or the other)
+            if up.is_set() or p.client.last_error:
+                break
+            await asyncio.sleep(.2)
+        said = str(p.client.last_error or "")
+        if not up.is_set() and kind in ("bambu", "cc2") and \
+                "refused the access code" in i18n.in_english(said):
+            if was and was != word:
+                await self._again(p.id, **{field: was})
+            return no(i18n.t("srv.host.printer.login.code"))
+        return web.json_response({"line": i18n.t(
+            "srv.host.printer.login.connected") if up.is_set() else i18n.t(
+                "srv.host.printer.login.waiting", error=said or i18n.t(
+                    "srv.host.printer.login.trying"))})
+
     async def h_same(self, request: web.Request) -> web.Response:
         """"It's the same printer" (its General tab): what answers at its
         address is this printer, whatever was replaced in it."""
@@ -2045,6 +2202,7 @@ class Host:
             "password": bool(self.conf.get("password")),
             "port": int(self.conf.get("port") or PORT),
             "address": str(self.conf.get("address") or ""),
+            "timezone": self.zone(),
             # (its disk almost full: in red on the page)
             "disk": self.disk_line(),
             "docker": in_docker(),
@@ -4499,6 +4657,11 @@ class Host:
                         else "",
                         # How it is reached (Elegoo, Marlin)
                         "way": x.way(),
+                        # Which box its General tab has for its access
+                        # code, key or password (never what is stored)
+                        "login": x.login(),
+                        "login_saved": bool(x.conf.get("api_key")
+                                            or x.conf.get("password")),
                         # Not connected: the harness it will run with,
                         # and why it isn't connected (the General tab)
                         "connected": x.client.connected.is_set(),

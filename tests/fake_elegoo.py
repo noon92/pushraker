@@ -368,8 +368,9 @@ class Broker:
     """MQTT 3.1.1 with QoS 0. on_message(topic, payload): what a client
     published."""
 
-    def __init__(self, user, password, on_message, address="127.0.0.1"):
-        self.address = address
+    def __init__(self, user, password, on_message, address="127.0.0.1",
+                 tls=None):
+        self.address, self.tls = address, tls
         self.user, self.password, self.on_message = user, password, on_message
         self.clients = {}       # writer -> [filters]
         self.ids = {}           # writer -> client id
@@ -378,7 +379,7 @@ class Broker:
 
     async def start(self):
         self.srv = await asyncio.start_server(self._client, self.address,
-                                              self.port)
+                                              self.port, ssl=self.tls)
         self.port = self.srv.sockets[0].getsockname()[1]
 
     async def stop(self):

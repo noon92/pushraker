@@ -1364,6 +1364,10 @@
                 <label for="nt-addr">[[t:gen.addr]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.addr.tip]]" aria-label="[[t:gen.addr.about]]">?</button></label>
                 <input class="nt-input" id="nt-addr" autocomplete="off" inputmode="decimal" spellcheck="false" placeholder="192.168.1.50">
             </div>
+            <div class="nt-field" id="nt-login-field" style="display:none">
+                <label for="nt-login"><span id="nt-login-label"></span> <button type="button" class="nt-i pr-info" id="nt-login-tip" data-info="" aria-label="[[t:gen.login.about]]">?</button></label>
+                <input class="nt-input" id="nt-login" type="password" autocomplete="new-password" spellcheck="false">
+            </div>
             <div class="nt-field" id="nt-hn-field" style="display:none">
                 <label for="nt-hn">[[t:gen.harness]] <button type="button" class="nt-i pr-info" data-info="[[t:gen.harness.tip]]" aria-label="[[t:gen.harness.about]]">?</button></label>
                 <select class="nt-input" id="nt-hn"></select>
@@ -1715,9 +1719,9 @@
                 <label for="nt-email-host">[[t:dest.email.server]]</label>
                 <div class="nt-inline">
                     <input class="nt-input" id="nt-email-host" placeholder="smtp.example.com" autocomplete="off" spellcheck="false">
-                    <input class="nt-input" id="nt-email-port" style="width:80px;flex:none" inputmode="numeric" autocomplete="off">
+                    <input class="nt-input" id="nt-email-port" aria-label="[[t:dest.email.port]]" style="width:80px;flex:none" inputmode="numeric" autocomplete="off">
                 </div>
-                <select class="nt-input" id="nt-email-security" style="margin-top:6px">
+                <select class="nt-input" id="nt-email-security" aria-label="[[t:dest.email.security]]" style="margin-top:6px">
                     <option value="starttls">[[t:dest.email.starttls]]</option>
                     <option value="ssl">[[t:dest.email.ssl]]</option>
                     <option value="none">[[t:dest.email.none]]</option>
@@ -3491,6 +3495,8 @@ window.Restore = {
         flRow.firstChild.appendChild(flBox);
         if (filRows.length) filRows[filRows.length - 1].after(flRow);
         else el('nt-rows').appendChild(flRow);
+        // (a printer that has neither: nothing they would be for)
+        flRow.hidden = !['filament_low', 'filament_short'].some(r => el('nt-rows').querySelector(`tr[data-row="${r}"]`));
         wireEditButtons();
         wireTips(el('nt-rows'));
         nameRows(el('nt-rows'));
@@ -9076,6 +9082,22 @@ window.Restore = {
         el('nt-addr-field').style.display = me ? '' : 'none';
         // (an unsaved one, coming back to this printer: as it was left)
         if (me) el('nt-addr').value = data._address !== undefined ? data._address : (me.address || '');
+        // Standalone: its access code, API key or password, where its kind
+        // has one (never the one stored: only another one typed here)
+        const box = me && {
+            bambu: [T('gen.js2.login.code'), T('gen.js2.login.code.tip')],
+            cc2: [T('gen.js2.login.code'), T('gen.js2.login.cc2.tip')],
+            octoprint: [T('gen.js2.login.octoprint'), T('gen.js2.login.octoprint.tip')],
+            prusa: [T('gen.js2.login.prusa'), T('gen.js2.login.prusa.tip')],
+            key: [T('gen.js2.login.key'), T('gen.js2.login.key.tip')],
+            user: [T('gen.js2.login.user'), T('gen.js2.login.user.tip')] }[me.login];
+        el('nt-login-field').style.display = box ? '' : 'none';
+        el('nt-login').value = box && data._login || '';
+        if (box) {
+            el('nt-login-label').textContent = box[0];
+            el('nt-login-tip').dataset.info = box[1];
+            el('nt-login').placeholder = me.login_saved ? T('gen.js2.login.saved') : '';
+        }
         // Standalone: its harness, changeable (its connector isn't)
         el('nt-hn-field').style.display = me ? '' : 'none';
         if (me) {
@@ -9413,6 +9435,7 @@ window.Restore = {
             // (standalone: Pushraker's, saved on their own: uniPayload)
             ...(SA ? {} : { system_channels: Object.assign({}, state.system_channels || {}) }),
             ...(el('nt-addr-field').style.display !== 'none' ? { _address: el('nt-addr').value.trim() } : {}),
+            ...(el('nt-login-field').style.display !== 'none' ? { _login: el('nt-login').value.trim() } : {}),
             ...(el('nt-hn-field').style.display !== 'none' ? { _harness: el('nt-hn').value } : {}),
             name: el('nt-name').value.trim(),
             camera: el('nt-camera').value,
@@ -10204,10 +10227,11 @@ window.Restore = {
             // A blank line between printers
             if (lines.length && lines[lines.length - 1] !== '') { lines.push(''); showConsole(lines); }
             const say = l => { lines.push(many && !l.startsWith('!! ') ? (l.startsWith('++ ') ? '++ ' : '') + T('save.js2.line', { printer: name, line: l.replace(/^\+\+ /, '') }) : l); showConsole(lines); };
-            const address = job.payload._address, harness = job.payload._harness;
+            const address = job.payload._address, harness = job.payload._harness, login = job.payload._login;
             const body = Object.assign({}, job.payload, { page: job.opened });
             delete body._address;
             delete body._harness;
+            delete body._login;
             try {
                 // Standalone, a new address: the printer must answer there
                 const pr = (window.PUSHRAKER_PRINTERS || []).find(x => x.id === job.id);
@@ -10219,6 +10243,23 @@ window.Restore = {
                     if (!r.ok) throw new Error((d.error && d.error.message) || `HTTP ${r.status}`);
                     pr.address = d.address || address;
                     await new Promise(res => setTimeout(res, 1500));   // reconnecting
+                }
+                // Standalone, another access code, key or password: kept
+                // unless the printer refuses it
+                if (pr && login) {
+                    const r = await fetch(`/api/printers/${encodeURIComponent(pr.id)}/login`, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ login }), credentials: 'same-origin' });
+                    const d = await r.json().catch(() => ({}));
+                    if (!r.ok) {
+                        if (job.id === me) afterClose.push(() => { goToSetting('general', '#nt-login-field'); el('nt-login').focus({ preventScroll: true }); });
+                        throw new Error((d.error && d.error.message) || `HTTP ${r.status}`);
+                    }
+                    // (stored: not sent again if the rest can't be saved)
+                    delete job.payload._login;
+                    if (job.id === me) el('nt-login').value = '';
+                    else if (ctxs[job.id]) delete ctxs[job.id].page._login;
+                    if (d.line) say(d.line);
                 }
                 // Standalone, another harness: the printer reconnects with it
                 if (pr && harness !== undefined && harness !== (pr.harness || '')) {
@@ -10361,7 +10402,13 @@ window.Restore = {
         if (after) {
             // (something failed and edits are still unsaved: the browser's
             // own "leave this page?" asks first, as on any other way out)
-            el('pr-run-close').onclick = () => { if (ok || !dirtyPrinters().length) closing = true; location.href = after; };
+            // (printers and plugins that couldn't be added go along: kept
+            // over the page's reload, unless it opens on another port)
+            el('pr-run-close').onclick = () => {
+                if (H && H.keepFailed && !/^https?:/.test(after)) H.keepFailed();
+                if (ok || !dirtyPrinters().length) closing = true;
+                location.href = after;
+            };
         }
         markDirty();
         if (ok && destTouched && !after) afterClose.push(enableAsk);
