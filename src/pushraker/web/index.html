@@ -7566,6 +7566,7 @@ window.Restore = {
     const fillChoice = (url, what, at, label) => ({ url, label: label || what, html: `${esc(what)}: <code>${esc(at)}</code>` });
     async function fillOptions() {
         if (fillChoices) return fillChoices;
+        const asked = state;
         const out = [];
         // The maker's app (Bambu Handy), first; a printer with no web UI
         // of its own (not Klipper) has nothing else to link to
@@ -7614,6 +7615,8 @@ window.Restore = {
                 }
             }
         } catch (e) { /* the browser's address is still offered */ }
+        // (another printer's page meanwhile: not its addresses, no menu)
+        if (asked !== state) return null;
         // On the printer: the addresses Moonraker leaves out (Tailscale's),
         // read by the printer's own pushraker
         for (const a of (state && state.meta && state.meta.own_addresses) || []) {
@@ -7637,6 +7640,7 @@ window.Restore = {
     async function openFill() {
         const menu = el('nt-fill-menu');
         const choices = await fillOptions();
+        if (!choices) return;
         menu.innerHTML = choices.map((c, i) =>
             `<button type="button" role="menuitem" data-i="${i}">${c.html}</button>`).join('') +
             // No web UI of its own (Bambu): your own page for it, typed in
@@ -7668,8 +7672,9 @@ window.Restore = {
     }
     async function rhOpen() {
         const menu = el('rh-fill-menu');
-        const seen = new Set(), hosts = [];
-        for (const c of await fillOptions()) {
+        const seen = new Set(), hosts = [], choices = await fillOptions();
+        if (!choices) return;
+        for (const c of choices) {
             let h = '';
             try { h = new URL(c.url).hostname; } catch (e) { continue; }
             if (!h || seen.has(h)) continue;
