@@ -126,6 +126,9 @@ format: 3
 # Names besides the local ones that may open Pushraker (a reverse
 # proxy's), comma-separated
 allowed_hosts:
+# A reverse proxy's IP address (or network), comma-separated: wrong
+# passwords are then counted for each visitor, not for the proxy
+trusted_proxies:
 """
 COOKIE = "pushraker_session"
 SESSION_DAYS = 30
@@ -192,6 +195,34 @@ def login_source(addr: str) -> str:
         if not ip.is_loopback:
             return str(ipaddress.ip_network(f"{ip}/64", strict=False))
     return str(ip)
+
+
+def visitor(remote: str, forwarded: str, proxies: str) -> str:
+    """Who sent a request: its own address, or, from a proxy the owner
+    trusts (pushraker.conf's trusted_proxies), the one that proxy says it
+    was sent from: the last in X-Forwarded-For that isn't a trusted
+    proxy's too (what is before it, anybody can write)."""
+    nets = []
+    for p in re.split(r"[,\s]+", proxies):
+        try:
+            nets.append(ipaddress.ip_network(p, strict=False))
+        except ValueError:
+            pass
+
+    def address(text: str) -> Any:
+        try:
+            ip = ipaddress.ip_address(text.strip().strip("[]"))
+        except ValueError:
+            return None
+        return getattr(ip, "ipv4_mapped", None) or ip
+    who = remote
+    for before in reversed(forwarded.split(",")):
+        ip = address(who)
+        if ip is None or not any(ip in n for n in nets) or \
+                address(before) is None:
+            break
+        who = str(address(before))
+    return who
 
 
 def slug(name: str) -> str:
@@ -1381,7 +1412,10 @@ class Host:
         nxt = str(request.query.get("next") or "/")
         if not NEXT_RE.match(nxt):
             nxt = "/"
-        who = login_source(request.remote or "")
+        who = login_source(visitor(
+            request.remote or "",
+            ",".join(request.headers.getall("X-Forwarded-For", [])),
+            self.hand().get("trusted_proxies") or ""))
         wait = self.login_wait(who)
         if wait < 0:
             return self._login_page(request, i18n.t(

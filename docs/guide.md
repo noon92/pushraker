@@ -496,7 +496,10 @@ only).
   for until you tick **Use a password** and enter one. **Log out** signs
   out every browser. After 5 wrong passwords in a row from one network
   address, each further login from that address is held back a little
-  longer (5 seconds at most), until the right password is entered.
+  longer (5 seconds at most), until the right password is entered. If you
+  open Pushraker through a reverse proxy, set
+  [`trusted_proxies`](install-standalone.md#settings-set-by-hand):
+  otherwise everyone who comes through the proxy counts as one address.
 
 ## Do not disturb
 
