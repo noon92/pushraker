@@ -4568,7 +4568,9 @@ class PushNotifications:
                          self.name, i18n.in_english(e))
         self._pushraker_error(
             i18n.t("srv.cmp.macros.unwrapped", macro=command),
-            macros.blamed_line(info), mine=True)
+            self.printer.error_words(
+                str((info or {}).get("state_message") or "").strip()).split(
+                    "\n")[0].strip(), mine=True)
         return command
 
     async def _macros_keep_up(self) -> None:
@@ -16024,6 +16026,10 @@ class PushNotifications:
             return
         ps = state.get("print_stats") or {}
         msg = self._shutdown_line(wh)
+        # (what was told is kept as Klipper wrote it)
+        words = self.printer.error_words(
+            str(wh.get("state_message") or "").strip()).split("\n")[0].strip() \
+            or msg
         if found:
             self._low_load()
             was = self._klipper_told
@@ -16039,9 +16045,9 @@ class PushNotifications:
             if ps.get("state") in ("printing", "paused") else ""
         self._last_fault_send = time.monotonic()
         await self._send("shutdown", self._title("shutdown"),
-                         f"{shown(filename)}\n{msg}" if filename else msg,
+                         f"{shown(filename)}\n{words}" if filename else words,
                          event={"kind": "shutdown", "file": shown(filename),
-                                "message": msg})
+                                "message": words})
         self._klipper_keep("shutdown", msg)
 
     # ---- print progress ------------------------------------------------

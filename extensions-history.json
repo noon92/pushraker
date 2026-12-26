@@ -6716,6 +6716,43 @@
     }
    },
    "version": "1.0.22"
+  },
+  {
+   "commit": "b2b19aa5aa51ddf3e8fed6d4f214104eaafee437",
+   "connector": "moonraker",
+   "description": "Flashforge AD5X, Creator 5 and Adventurer 5M on Zmod or Kiln OS: the model, and its ADC readings kept out of the temperatures.",
+   "files": {
+    "__init__.py": "26cc6c961c7c4a72fda3d85b3b9f104b8724e6f3b4e15616e95a956b5362b358",
+    "harness.json": "fada0994fa4e7381b746814e4e8a7b022fd6ac20246bb4c513ee2ab9f056c97a",
+    "locales/tlh.po": "129556fa0dbc0c1824000065f19cb04490ee2da7eccdb867cf0da2500295dcd9"
+   },
+   "id": "flashforge",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Flashforge",
+   "match": {
+    "objects_any": [
+     "zmod_color",
+     "zmod_ifs",
+     "ad5x_config",
+     "ad5x_setup",
+     "mcu eheaterboard"
+    ]
+   },
+   "models": [
+    "Flashforge AD5X (Zmod, Kiln OS)",
+    "Flashforge Adventurer 5M (Zmod)",
+    "Flashforge Creator 5 (Zmod)"
+   ],
+   "name": "Flashforge AD5X / Creator 5",
+   "rows": [],
+   "size": 8740,
+   "translations": {
+    "tlh": {
+     "flashforge.manifest.description": "Flashforge AD5X, Creator 5, Adventurer 5M je, Zmod pagh Kiln OS lo'lu'chugh: chenmoHwI' Segh; HatmeyDaq ADC mI'meyDaj lucha'lu'be'."
+    }
+   },
+   "version": "1.0.6"
   }
  ]
 }
