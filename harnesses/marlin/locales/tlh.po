@@ -291,6 +291,13 @@ msgctxt "marlin.octo.restarted"
 msgid "OctoPrint was restarted or switched off during the print."
 msgstr "chenmoHtaHvIS OctoPrint taghqa'lu'pu' pagh chu'Ha'lu'pu'."
 
+#. What went wrong, in the Print error notification.
+# Machine translated.
+#, fuzzy
+msgctxt "marlin.octo.reset"
+msgid "The printer restarted during the print."
+msgstr "chenmoHtaHvIS jan taghqa'lu'pu'."
+
 #. Pushraker's choices for the time left: OctoPrint's own figure.
 # Machine translated.
 #, fuzzy

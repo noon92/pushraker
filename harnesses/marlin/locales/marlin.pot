@@ -208,6 +208,11 @@ msgctxt "marlin.octo.restarted"
 msgid "OctoPrint was restarted or switched off during the print."
 msgstr ""
 
+#. What went wrong, in the Print error notification.
+msgctxt "marlin.octo.reset"
+msgid "The printer restarted during the print."
+msgstr ""
+
 #. Pushraker's choices for the time left: OctoPrint's own figure.
 msgctxt "marlin.time"
 msgid "OctoPrint's estimate"

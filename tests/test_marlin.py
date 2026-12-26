@@ -1138,6 +1138,73 @@ async def test_cancelled_for_an_error():
           (job.status, job.error))
 
 
+async def test_cancelled_by_a_restart():
+    """The printer restarts in a print (its power, its reset button):
+    OctoPrint cancels the job itself, with the events of a cancelled
+    print and nobody named, then says PrinterReset (comm.py: "Printer sent
+    'start' while printing. External reset? Aborting job")."""
+    print("A print OctoPrint cancelled because the printer restarted")
+    octo = part("octoprint")
+    file = {"name": "a.gcode", "path": "a.gcode", "origin": "local"}
+    gone = {"state": {"text": "Operational", "flags": {"operational": True}}}
+
+    def begun():
+        c = octo.OctoPrintClient("octoprint://127.0.0.1:9", KEY)
+        c._rejoined = False
+        c._event("PrintStarted", file)
+        return c
+
+    def cancel(c, **who):
+        c._event("PrintCancelling", dict(file, **who))
+        c._event("PrintCancelled", dict(file, time=12., **who))
+        c._event("PrintFailed", dict(file, time=12., reason="cancelled"))
+
+    def how(c):
+        return [(j.status, j.error) for j in c.jobs]
+    c = begun()
+    cancel(c)
+    check("nobody named: not told yet", c.job is not None, how(c))
+    c._event("PrinterReset", {"idle": False})
+    check("PrinterReset behind it: an error, the printer restarted",
+          c.job is None and how(c)[-1][0] == "error"
+          and "restarted" in how(c)[-1][1], how(c))
+    c = begun()
+    c._event("PrinterReset", {"idle": False})
+    cancel(c)
+    check("...ahead of it: the same, at once",
+          c.job is None and how(c)[-1][0] == "error", how(c))
+    c = begun()
+    cancel(c)
+    await c._current(dict(gone, logs=["Recv: start", "Printer sent 'start' "
+                                      "while printing. External reset?"]),
+                     False)
+    check("...by the printer's line alone",
+          how(c)[-1][0] == "error" and "restarted" in how(c)[-1][1], how(c))
+    c = begun()
+    cancel(c)
+    await c._current(dict(gone, logs=["Recv: ok"]), False)
+    check("cancelled on the printer's screen: cancelled, with the next "
+          "state", how(c) == [("cancelled", "")], how(c))
+    c = begun()
+    cancel(c)
+    await asyncio.sleep(octo.CANCEL_HOLD + .2)
+    check("...or within a second without one", how(c) == [("cancelled", "")],
+          how(c))
+    c = begun()
+    c._event("PrinterReset", {"idle": True})
+    cancel(c, user="someone")
+    check("cancelled by somebody: cancelled at once",
+          how(c) == [("cancelled", "")], how(c))
+    c = begun()
+    cancel(c)
+    c._event("PrintStarted", dict(file, name="b.gcode", path="b.gcode"))
+    check("the next print begins meanwhile: told before it",
+          how(c)[0] == ("cancelled", "") and len(c.jobs) == 2
+          and c.job is not None and c.job.filename == "b.gcode", how(c))
+    await asyncio.sleep(octo.CANCEL_HOLD + .2)
+    check("...which goes on", c.job is not None, how(c))
+
+
 async def main():
     only = sys.argv[1:]
     tr.REPEAT = 600.        # (Repeat until dealt with isn't what is tested)
