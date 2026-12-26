@@ -14,14 +14,14 @@
     "harness.json": "c138c447a38f103f2510467d1cef9ededce8c07574e7a6c79b57e5891218fae3",
     "moonraker.py": "35a9eee26cb0326ef34831b6daefa568ee1358f79f638ec38c329c96e9308384",
     "printer.py": "7f9cbe8ff58a03b9c5a5fd691d67589efd4c6ba695f7f3fd9973d2efa86d5346",
-    "protocol.py": "4ea4a35b61b72c379069c2e8cd5b4cedfe10a7fbbf385c8a3122343a5e0ac6c5",
+    "protocol.py": "99f7a3fe8cb542fbc0694144efa88ad5fd309914287bc159f8f1b99e60507695",
     "words.py": "b1fad2a7402abe9692c8c74da6d9141f1de75d328c2824fdf3b5b45c7ad4a23f"
    },
    "id": "anycubic",
    "kind": "harness",
    "name": "Anycubic",
    "rows": [],
-   "size": 118237,
+   "size": 118767,
    "standalone_requires": [
     {
      "import": "paho",
@@ -120,13 +120,13 @@
     "NOTICE.md": "191b2a61a746e8514ff2f5fc9b863eca4c01f9c7617d34398fe35e09412589a3",
     "__init__.py": "5db762ebff839cee7557068dc5fd9e4cb7b493f32fc5ac0c4f08c288212998b6",
     "client.py": "bec5fff68dc6a69935d74a1bf4747b2fde26ddd26194e412f2a5219defab3830",
-    "diagnostics.py": "0986cfc1620f1c80893e3116adf7c2fd9946e39a450904f5ab97159150bcb309",
+    "diagnostics.py": "0b65173e3704a91ed06300f4f91be9c898a3f7ccd3466e11cdd1ebea1b2e2b5a",
     "harness.json": "171a44aff1b2cf6f28c0c9a9422d8251f0255ada5e1ab06ef1c78699d6a2917e",
     "hms_en.json.gz": "542bdf7447de74a28698f971960f326225deb3534b8d043b5db98f50b7212aae",
     "locales/tlh.po": "aa8ee3b46a3fe4c5f1f5698efdd9289096c02be3ccd55a2626819ac1a0881c19",
     "moonraker.py": "b1bc10aea259f84707fc5fb8dfc018002e815b44b36854cbb5651593927a11f0",
     "printer.py": "34352f63f0719bfee399ecfa25a391ac186ef9fb083b966cfdd3bd5688942f0e",
-    "protocol.py": "23f73f0d2461d55aad2379c9cee24c80180259328f9fbb8bccbe157bf365cb92",
+    "protocol.py": "f82f714f4dd984bf5f644e1cc26e27ff65be6e1cd5d9c6130c7fa9a18fa5ae03",
     "spools.py": "55f86479a0d61c927fd103533bcc68a8464d43018372ffbdb311190eae4f6ea4",
     "words.py": "5e8a4f4c7d196124192230de578aa8abfda84d611ee13af9f108eee42488b9e6"
    },
@@ -134,7 +134,7 @@
    "kind": "harness",
    "name": "Bambu Lab",
    "rows": [],
-   "size": 306167,
+   "size": 309329,
    "standalone_requires": [
     {
      "import": "paho",
@@ -369,8 +369,8 @@
    "connector": "moonraker",
    "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
    "files": {
-    "__init__.py": "d4dac801f0d725b4d5f3f550710ff5f4ee92e60b42eb161bc60d259235dc0865",
-    "harness.json": "a6462d29812a37f55f663902c4f1cf9dfc449adab9fa7268b2e394476626b2f5",
+    "__init__.py": "333039458043666ef870947edc831947f3afe243c5a29b002d329bca49b826a8",
+    "harness.json": "8dee7013598f0198284619e62e7feb5be5af2313c1e15e18716299d2919ea506",
     "locales/tlh.po": "c9fab2b4a7d43bb0cb8d33289e84fe017c8373662d4e65679375d30f6697231a"
    },
    "id": "creality",
@@ -387,7 +387,7 @@
    ],
    "name": "Creality Hi",
    "rows": [],
-   "size": 51632,
+   "size": 51866,
    "standalone_requires": [
     {
      "import": "aiortc",
@@ -399,7 +399,7 @@
      "creality.manifest.description": "Creality Hi: CFS, RFID gho laDwI', mIllogh qonwI' je."
     }
    },
-   "version": "1.0.25"
+   "version": "1.0.27"
   },
   {
    "connector": "elegoo",
@@ -408,11 +408,11 @@
     "NOTICE.md": "cea45dd839e27bb245c9926ae5c8c834c3c2996c290d90c8a9f82633894a577d",
     "__init__.py": "4e1d4a6863f1e50e57a02d9045a25ac634b716c011af9ff244f716bcc77a39f4",
     "base.py": "c0793e8abf56af5937ac8422ca5ba7105a77229349738cb80115cd936ac4b099",
-    "camera.py": "ed295a1481bc07a9f9538a9701a7b329faed14d205114cb9f0e95db7eb750050",
+    "camera.py": "4eef05ab953f55629815fad25bd728913b9ade27211b0cc3437a703e1f1ff2da",
     "cc2.py": "bf50038bd15bc73d11b9bfde62c76c24e83f46600e574289d1b7c91bf0eb88b5",
     "codes.py": "39d94dd8e91970fbdb675f3776b8227a3255afaefee4b0132679553ed8639398",
     "diagnostics.py": "98672a00c92f498e4169311ea2d869a746ea29b7d902bce49aa237953ff6e95a",
-    "harness.json": "87253c4309b883c26cd6eb0a2133b4820c5d28cfd45cf9bb69da1f902b7ea4e4",
+    "harness.json": "a4b94e0353801f7c229e73a948066ab9fdf6f364408a0cecfd55579d2257f87c",
     "moonraker.py": "0cfb49e49eccc0a0037831ace9cda6dca918a73997f9b708598aa59abcf7cc79",
     "printer.py": "293bc7cbdcad3bd0334435f56af8389d5940eff4716c65c4043c12892149545a",
     "sdcp.py": "01726a94bab9aedee9d0866c14ca9f1dd292ba7654a0e3df805fa17fb9858b06",
@@ -422,14 +422,14 @@
    "kind": "harness",
    "name": "Elegoo",
    "rows": [],
-   "size": 144853,
+   "size": 145240,
    "standalone_requires": [
     {
      "import": "paho",
      "pip": "paho-mqtt>=1.6"
     }
    ],
-   "version": "1.1.1"
+   "version": "1.1.3"
   },
   {
    "connector": "elegoo",
@@ -676,20 +676,20 @@
    "files": {
     "__init__.py": "b0f29c6820059b46e7cf1071195e9b65de6cf30b7f2ebaf9ec55b732531e34ce",
     "api_check.py": "816586b1620b7d67751237b5ff201533dc3356945eb87fe42c5ca730e4d160a0",
-    "client.py": "8b9c386fca6dcb2afcdb92781798794b06053c5b1bb596442ab6744a87f840c9",
+    "client.py": "949d7839336e8c1c01fdf619563ddf48900619448776a1cd923f7d59f7f137d6",
     "diagnostics.py": "5d1acd19235d740f6cd8f223b7a15a7025dbd5e18c0b0e844dbd00c3469058ba",
     "harness.json": "d9870ce719e4d21b1260ab01bdf0d483dbe76c8d2293e3487f8dbacfdd0a66fa",
     "locales/tlh.po": "b9d09a19d2139966d969c0cbbb2514d63a632f65ff7e302418383e4696851410",
     "pushraker.cfg": "1983d86e0ee33bf71072230dd2a81edf99e9d10c90197ca1140f67745f5a7a89",
-    "shim.py": "5407b32b03cd308698351885045af7016e8105253386e781bdc2b088bf98002a",
-    "tornado_http.py": "c8199f532b9761545580341432462ac5048d9cb112ba4556d0ef0608c4107314",
+    "shim.py": "674ed246316e5bfdbd55b1fa75dab41788a47a5ac5ca65a9d90366fd63c0fc9c",
+    "tornado_http.py": "b6e789bc9d9321dc8a74373498b3038378b41dfdcec2c3ce935b6e0f1b6e04f7",
     "words.py": "1e76ac049d0f9d9c38b9cd19a0bdffec53a27c8918fdcc52c4e4b975808b9423"
    },
    "id": "moonraker",
    "kind": "harness",
    "name": "Moonraker",
    "rows": [],
-   "size": 154597,
+   "size": 158175,
    "translations": {
     "tlh": {
      "moonraker.manifest.covers.models.1": "Klipper Moonraker je ghajbogh Hoch chenmoHwI'",
@@ -1060,9 +1060,9 @@
    "docs": "plugins.md#obico",
    "experimental": true,
    "files": {
-    "__init__.py": "89e187dbd8983b7e7634fcfa30b5f6ac53a9b31c2f9d892b7c3a37d8004f6bb5",
+    "__init__.py": "04f77ce5616e94d0038198514ad939b43942a150642445462d3be5cb8f58686c",
     "locales/tlh.po": "ecf8b53b7771572ab765da066130b7e20f9471a187ece0306dcbd3ec753de4cb",
-    "plugin.json": "2942a0b68ab6b7f23e9c5cfbead3e3dd2061e6b9ba245310765e3ba7320c2aa3"
+    "plugin.json": "5023693c9576834f1e75b34ae559064299c34c33db99582c378f6cc0c346e5f4"
    },
    "global": true,
    "id": "obico",
@@ -1101,7 +1101,7 @@
    ],
    "requires_pushraker": "0.5.0b2",
    "rows": [],
-   "size": 20918,
+   "size": 21401,
    "translations": {
     "tlh": {
      "obico.manifest.description": "AI lo'taHvIS Qu' bej Obico: luj 'e' DuHmoHDI' Qu' ghuHmoH; bejbe'chugh Obico, ghuHmoH. Obico jabwI' DaghajnIS.",
@@ -1116,7 +1116,7 @@
    },
    "type": "software",
    "url": "https://www.obico.io",
-   "version": "1.1.0"
+   "version": "1.1.1"
   }
  ],
  "ref": "architecture"

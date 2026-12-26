@@ -7078,6 +7078,109 @@
     }
    },
    "version": "1.0.6"
+  },
+  {
+   "commit": "0e572a88aa85f6e054bedebd652f051f592f0f04",
+   "connector": "moonraker",
+   "description": "Creality Hi: the CFS, the RFID spool reader and the camera.",
+   "files": {
+    "__init__.py": "333039458043666ef870947edc831947f3afe243c5a29b002d329bca49b826a8",
+    "harness.json": "8dee7013598f0198284619e62e7feb5be5af2313c1e15e18716299d2919ea506",
+    "locales/tlh.po": "c9fab2b4a7d43bb0cb8d33289e84fe017c8373662d4e65679375d30f6697231a"
+   },
+   "id": "creality",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Creality",
+   "match": {
+    "objects_any": [
+     "box",
+     "filament_rack"
+    ]
+   },
+   "models": [
+    "Creality Hi"
+   ],
+   "name": "Creality Hi",
+   "rows": [],
+   "size": 51866,
+   "standalone_requires": [
+    {
+     "import": "aiortc",
+     "pip": "aiortc>=1.6"
+    }
+   ],
+   "translations": {
+    "tlh": {
+     "creality.manifest.description": "Creality Hi: CFS, RFID gho laDwI', mIllogh qonwI' je."
+    }
+   },
+   "version": "1.0.27"
+  },
+  {
+   "commit": "0e572a88aa85f6e054bedebd652f051f592f0f04",
+   "description": "Obico watches prints with AI: a notification for a possible print failure, and one when Obico isn't watching. Self-hosted Obico servers only.",
+   "docs": "plugins.md#obico",
+   "experimental": true,
+   "files": {
+    "__init__.py": "04f77ce5616e94d0038198514ad939b43942a150642445462d3be5cb8f58686c",
+    "locales/tlh.po": "ecf8b53b7771572ab765da066130b7e20f9471a187ece0306dcbd3ec753de4cb",
+    "plugin.json": "5023693c9576834f1e75b34ae559064299c34c33db99582c378f6cc0c346e5f4"
+   },
+   "global": true,
+   "id": "obico",
+   "installed_note": "Settings: connect it to your Obico server",
+   "kind": "plugin",
+   "made_for": "0.5.0b2",
+   "match": {},
+   "name": "Obico",
+   "options": [
+    {
+     "default": "",
+     "example": "http://192.168.1.20:3334",
+     "id": "server",
+     "info": "Your own Obico server's address, as you open it in a browser. One server and one access token serve all your printers.",
+     "label": "Obico server",
+     "type": "address"
+    },
+    {
+     "default": "",
+     "id": "same",
+     "type": "own"
+    },
+    {
+     "default": "",
+     "id": "token",
+     "info": "Made with a command on the computer that runs Obico. The guide has it.",
+     "label": "Access token",
+     "type": "secret"
+    },
+    {
+     "default": {},
+     "id": "printers",
+     "info": "Which of Obico's printers is each of these.",
+     "label": "Associate printers",
+     "type": "printers"
+    }
+   ],
+   "requires_pushraker": "0.5.0b2",
+   "rows": [],
+   "size": 21401,
+   "translations": {
+    "tlh": {
+     "obico.manifest.description": "AI lo'taHvIS Qu' bej Obico: luj 'e' DuHmoHDI' Qu' ghuHmoH; bejbe'chugh Obico, ghuHmoH. Obico jabwI' DaghajnIS.",
+     "obico.manifest.installed_note": "SeHlaw: Obico jabwI'lIjDaq yIrar",
+     "obico.manifest.options.printers.info": "Obico chenmoHwI'mey, chenmoHwI'meylIj je: tIrar.",
+     "obico.manifest.options.printers.label": "chenmoHwI'mey tIrar",
+     "obico.manifest.options.server.info": "Obico jabwI'lIj Daq, nejwI'Daq Dapoj'bogh. Hoch chenmoHwI'meylIjvaD yap wa' jabwI', wa' 'elmeH ngoq je.",
+     "obico.manifest.options.server.label": "Obico jabwI'",
+     "obico.manifest.options.token.info": "Obico De'wI'Daq ra' lo'lu'taHvIS chenmoHlu'. DevwI' yIlaD.",
+     "obico.manifest.options.token.label": "'elmeH ngoq"
+    }
+   },
+   "type": "software",
+   "url": "https://www.obico.io",
+   "version": "1.1.1"
   }
  ]
 }
