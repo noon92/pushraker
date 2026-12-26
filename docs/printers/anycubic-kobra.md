@@ -141,9 +141,10 @@ for Pushraker. This hasn't been tested on a real printer either. From
 reading Rinkhals' code, we expect:
 
 - Print started, paused, resumed, complete and cancelled work.
-- Don't press **Add macros**. The macros need a restart that Rinkhals
-  refuses, because it can make the printer hang until it is switched off
-  and on.
+- When you add the printer, Pushraker asks whether to add the print-end
+  macros. Say no, and don't press **Add macros** later. The macros need a
+  restart that Rinkhals refuses, because it can make the printer hang until
+  it is switched off and on.
 
 ## Send us a diagnostics file
 

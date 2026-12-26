@@ -408,7 +408,7 @@ def run_mixes():
     check("macros removed: both sets of names do nothing, PRINT_END and "
           "CANCEL_PRINT run to their end", got == [([], 0, True)] * 2, got)
     called = set(re.findall(r"^\[gcode_macro (\S+)\]", NEW, re.M))
-    check("...every macro meant for owners has one", set(k.bodies)
+    check("...every macro meant for owners has one", set(k.bodies) - {"_PUSHRAKER_REMOVED"}
           - {"PRINT_END", "CANCEL_PRINT"} == {
               END, CANCEL, PAUSE, OLD_END, OLD_CANCEL, OLD_PAUSE} <= called)
 

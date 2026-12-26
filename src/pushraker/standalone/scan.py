@@ -362,7 +362,8 @@ async def macros_present(session: aiohttp.ClientSession, base: str,
                 base + "/server/files/config/" + macros.MACRO_FILE,
                 headers=headers, allow_redirects=not headers,
                 timeout=aiohttp.ClientTimeout(total=timeout)) as r:
-            if r.status == 200 and macros.is_stub(await r.text()):
+            if r.status == 200 and macros.STUB_OBJECT not in objs \
+                    and macros.is_stub(await r.text()):
                 return False
         return True
     except Exception:

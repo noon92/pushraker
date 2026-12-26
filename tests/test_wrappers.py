@@ -711,6 +711,65 @@ async def run_follow():
     del pn
 
 
+async def run_plain():
+    """Creality's Klipper opens each include of printer.cfg by the name as
+    it is written when it saves its configuration (CXSAVE_CONFIG, in the
+    Hi's START_PRINT): a pattern there ends the print."""
+    print("A printer whose Klipper can't save with a pattern in an include")
+
+    def saves(p):
+        """get_additional_included_config and the open after it"""
+        for line in p.files["printer.cfg"].decode().splitlines():
+            m = RX_INCLUDE.match(line.strip())
+            if m and m.group(1) not in p.files:
+                return f"can't open {m.group(1)}"
+        return ""
+    own = ("[printer]\n" + macro("END_PRINT", "PARK", "HEATERS_OFF")
+           + "\n#*# <---------------------- SAVE_CONFIG ----\n#*# [mesh]\n")
+    p = Printer(**{"printer.cfg": own})
+    p.plain_include = True
+    await macros.install(p)
+    p.start()
+    cfg = p.files["printer.cfg"].decode()
+    check("Add macros: the files' plain names, and it can save",
+          "[include pushraker.cfg]" in cfg and not saves(p)
+          and "[include pushraker_wrap.conf]" in cfg and "?" not in cfg
+          and p.klipper is not None, (saves(p), cfg, p.error))
+    st = await macros.status(p, [])
+    check("...seen as there", st["included"] and st["wrap_included"]
+          and not st["old_include"], st)
+    p.uploads.clear()
+    await macros.wrap_sync(p, p.klipper.config)
+    check("...and nothing written again", p.uploads == [], p.uploads)
+    # As every Pushraker before this one left it
+    old = Printer(**{"printer.cfg": own})
+    await macros.install(old)
+    old.start()
+    check("a pattern there: it can't save (as on the Hi)",
+          saves(old) == "can't open pushraker.cf?", saves(old))
+    old.plain_include = True
+    await macros.wrap_sync(old, old.klipper.config)
+    cfg = old.files["printer.cfg"].decode()
+    check("...put right the next time Klipper is ready",
+          not saves(old) and cfg.count("[include") == 2
+          and "[mesh]" in cfg, cfg)
+    old.start()
+    check("...and Klipper starts with it", old.klipper is not None, old.error)
+    for name in (macros.MACRO_FILE, macros.WRAP_FILE):
+        gone = old.files.pop(name)
+        old.start()
+        info = await old.call("printer.info")
+        got = await macros.heal(old, info)
+        old.start()
+        check(f"{name} deleted by hand: put back, and Klipper starts",
+              got == name and old.klipper is not None, (got, info, old.error))
+        old.files[name] = gone
+    await macros.remove(old)
+    old.start()
+    check("Remove macros: it can save and start",
+          not saves(old) and old.klipper is not None, old.error)
+
+
 def run_versions():
     print("The macros' version")
     import hashlib
@@ -733,6 +792,7 @@ if __name__ == "__main__":
     run_wants()
     asyncio.run(run_install())
     asyncio.run(run_follow())
+    asyncio.run(run_plain())
     run_versions()
     print(f"\n{tm._passes} passed, {tm._failures} failed")
     sys.exit(1 if tm._failures else 0)

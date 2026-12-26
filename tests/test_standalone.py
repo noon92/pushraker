@@ -1242,6 +1242,8 @@ async def run_tests():
                   not p.client.macros_removed)
             # The printer has them already (its firmware's): never a
             # second copy
+            # (Klipper runs the stand-ins now)
+            fake.objects.append("gcode_macro _PUSHRAKER_REMOVED")
             r = await client.get("/api/printers/u1-martha/macros")
             m2 = await r.json()
             r = await client.post("/api/printers/u1-martha/macros")
@@ -1251,6 +1253,7 @@ async def run_tests():
                   and _mac.is_stub(fake.files["config/pushraker.cfg"]
                                    .decode()), m2)
             fake.objects.remove("gcode_macro _NTFY_HOOKS")
+            fake.objects.remove("gcode_macro _PUSHRAKER_REMOVED")
             m = removed
             kept = [x for x in fake.files["config/printer.cfg"]
                     .decode().splitlines() if x.strip()]
@@ -2013,6 +2016,7 @@ async def test_on_printer():
                   and not st["elsewhere"], st)
             await mac.remove(c.server.client, [])
             c.server.client.macros_removed = False      # Klipper restarted
+            fake.objects.append(mac.STUB_OBJECT)
             try:
                 await mac.install(c.server.client, [])
                 refused = ""
@@ -2025,6 +2029,7 @@ async def test_on_printer():
                   and not st["elsewhere"], (refused, st))
             await mac.remove(c.server.client, [], own_only=True)
             fake.objects.remove(mac.MACRO_OBJECT)
+            fake.objects.remove(mac.STUB_OBJECT)
 
             class Offline:
                 connected = asyncio.Event()
