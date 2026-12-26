@@ -47,21 +47,23 @@ def _c() -> Any:
     if _libc is None:
         try:
             import ctypes
-            import ctypes.util
-            _libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6")
+            # (by glibc's own name: find_library starts programs to look)
+            _libc = ctypes.CDLL("libc.so.6")
             _libc.malloc_trim
         except (OSError, AttributeError):
             _libc = False
     return _libc
 
 
-def trim() -> None:
+def trim(collect: bool = True) -> None:
     """Hand memory freed after a big job (diagnostics: logs read and
     scrubbed, zips built, tens of MB each) back to the system. Python
     frees it, but glibc keeps the pages: standalone sat at 545 MB after
     two downloads (21 Dec). Linux with glibc only; nothing elsewhere.
-    Blocking for a moment: call it off the event loop."""
-    gc.collect()
+    Blocking for a moment: call it off the event loop. collect: Python's
+    garbage first, which stops every other thread meanwhile."""
+    if collect:
+        gc.collect()
     libc = _c()
     if libc:
         try:

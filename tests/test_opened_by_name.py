@@ -226,7 +226,7 @@ async def test_printer():
             put = await refused(Tornado("POST", dict(
                 h, Origin="http://" + host)).post(
                     ends["/server/pushraker/config"], {"name": "A"}))
-            if got or put or "Unknown name</h1>" in page:
+            if got or put or b"Unknown name</h1>" in page:
                 bad.append((what, got, put))
         check("by every name on the network: the page, reading and saving",
               not bad, bad)

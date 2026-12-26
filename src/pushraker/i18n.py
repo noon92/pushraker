@@ -861,15 +861,23 @@ def safe_html(text: str) -> str:
         "&lt;b&gt;", "<b>").replace("&lt;/b&gt;", "</b>")
 
 
-def fill(page: str, code: Optional[str] = None) -> str:
-    """Every [[t:key]] in `page` filled in."""
+def _bytewise(text: str) -> str:
+    """A text as UTF-8, each byte as one character."""
+    return text.encode("utf-8").decode("latin-1")
+
+
+def fill(page: str, code: Optional[str] = None,
+         as_bytes: bool = False) -> str:
+    """Every [[t:key]] in `page` filled in. as_bytes: the page is UTF-8
+    read as latin-1 (see _bytewise), and so is what comes back."""
     all_texts = _texts(known(code if code is not None else _current))
 
     def one(m: "re.Match[str]") -> str:
         text = all_texts.get(m.group(1), m.group(1))
         if isinstance(text, list):
             text = text[-1]
-        return safe_html(text)
+        text = safe_html(text)
+        return _bytewise(text) if as_bytes else text
     return RX_TOKEN.sub(one, page)
 
 
@@ -918,7 +926,7 @@ SCRIPT = r"""
 
 
 def localize(page: str, code: Optional[str] = None,
-             only: Optional[str] = None) -> str:
+             only: Optional[str] = None, as_bytes: bool = False) -> str:
     """A page as it is served: every [[t:key]] filled in (escaped for
     HTML), the page's language and direction set, and the texts, the list
     of languages and T() handed to its script (window.PUSHRAKER_I18N).
@@ -926,10 +934,12 @@ def localize(page: str, code: Optional[str] = None,
     only: a small page served apart from the settings page (the login,
     the camera's page): its script gets the texts whose keys start with
     this, and no list of languages; "" for a page without texts in its
-    script, which gets no script at all."""
+    script, which gets no script at all.
+
+    as_bytes: as fill's (for a large page: a quarter of the memory)."""
     code = known(code if code is not None else _current)
     lang = load(code)
-    page = fill(page, code)
+    page = fill(page, code, as_bytes)
     direction = lang.direction if lang is not None else "ltr"
     page = re.sub(r"<html lang=\"[^\"]*\"( dir=\"[^\"]*\")?>",
                   f'<html lang="{code}" dir="{direction}">', page, count=1)
@@ -952,6 +962,8 @@ def localize(page: str, code: Optional[str] = None,
         "plurals": {k: rule if isinstance(own.get(k), list) else "one-other"
                     for k, v in sent.items() if isinstance(v, list)},
     }, ensure_ascii=False).replace("</", "<\\/"), SCRIPT)
+    if as_bytes:
+        boot = _bytewise(boot)
     return page.replace("<head>", "<head>" + boot, 1) \
         if "<head>" in page else boot + page
 
