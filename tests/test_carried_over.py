@@ -191,6 +191,146 @@ async def test_first_look_fails():
         await close(c)
 
 
+async def chamber(rows=CHAMBER):
+    tp.reset_world()
+    tp.STATE.update({HEATER: {"temperature": 25, "target": 0},
+                     "dragonbreath": {"connected": True, "fault": False}})
+    server, c, log = printer(rows)
+    pn.CHAMBER_WAIT_MIN = .15
+    await tp.start_job(server)
+    c._status["print_stats"].update(total_duration=30., print_duration=0.)
+    await layer(c, 0, **{HEATER: {"temperature": 30, "target": 45}})
+    return server, c, log
+
+
+async def test_chamber_wait_over():
+    print("A chamber wait that ended while the printer couldn't be reached")
+    server, c, log = await chamber()
+    check("the wait is told",
+          await quiet(log) == ["🌡️ U1 waiting for chamber temperature"])
+    tp.STATE[HEATER] = {"temperature": 38, "target": 45}
+    await back(server, 60, 7000)
+    await layer(c, 61)
+    got = await quiet(log)
+    check("nothing about it at layer 60", not got, got)
+    await layer(c, 62, dragonbreath={"fault": True, "fault_reason": "hot"},
+                **{HEATER: {"temperature": 38, "target": 45}})
+    got = await quiet(log)
+    check("a fault after it is", got == ["⚠️ U1 chamber heater fault"], got)
+    await close(c)
+    server, c, log = await chamber()
+    await quiet(log)
+    tp.STATE[HEATER] = {"temperature": 36, "target": 45}
+    tp.STATE["print_stats"].update(total_duration=200., print_duration=0.)
+    await server.handlers["server:klippy_ready"]()
+    await layer(c, 0, **{HEATER: {"temperature": 46}})
+    got = await quiet(log)
+    check("still waiting when it is back: its end is told",
+          got == ["🌡️ U1 chamber temperature reached"], got)
+    await close(c)
+
+
+async def calibrating(rows, filename):
+    tp.reset_world()
+    server, c, log = printer(rows)
+    tp.STATE["print_task_config"] = dict(
+        auto_bed_leveling=True, flow_calibrate=False, shaper_calibrate=False,
+        flow_calib_extruders=[True] * 4,
+        extruders_used=[True, False, False, False])
+    await tp.start_job(server, filename)
+    c._status["print_stats"].update(total_duration=30., print_duration=0.)
+    await quiet(log, .3)
+    return server, c, log
+
+
+async def test_calibrations_over():
+    print("Pre-print calibrations, and a time the printer couldn't be "
+          "reached")
+    rows = ("started", "preprint_done", "cancelled")
+    server, c, log = await calibrating(rows, "A.gcode")
+    await back(server, 40, 3300)
+    await layer(c, 41)
+    got = await quiet(log)
+    check("not told at layer 40", not got, got)
+    await close(c)
+    server, c, log = await calibrating(rows, "A.gcode")
+    await ended(server, JobEvent.CANCELLED, "cancelled", "A.gcode")
+    await quiet(log)
+    tp.STATE["print_task_config"].update(auto_bed_leveling=False)
+    tp.STATE["print_stats"] = tp.ps("printing", "B.gcode")
+    await back(server, 5, 900)
+    await tp.came(lambda: log)
+    await layer(c, 6)
+    await asyncio.sleep(.4)
+    check("another print found running: not the last one's",
+          titles(log) == ["▶️ U1 print started"]
+          and "calibrations" not in log[0]["body"],
+          [(e["title"], e["body"]) for e in log])
+    await close(c)
+
+
+async def test_filament_unseen():
+    print("Filament used while the printer couldn't be reached")
+    import test_filament_used as fu
+    server, c, log = fu.rc.mk(["complete"])
+    tp.META.update(filament_weight=[30., 12.], filament_total=14000.)
+    tp.STATE["toolhead"] = {"extruder": "extruder"}
+    tp.STATE["print_stats"] = tp.ps("printing", filament_used=0.,
+                                    total_duration=10.)
+    tp.STATE["virtual_sdcard"] = {"file_position": 1000, "progress": 0}
+    await server.handlers["server:klippy_ready"]()
+    await server.handlers["job_state:state_changed"](
+        JobEvent.STARTED, {}, tp.STATE["print_stats"])
+    await tp.came(lambda: c._job_active)
+    c._job_slicer = {"filament used [mm]": "10000,4000",
+                     "filament used [g]": "30,12",
+                     "filament_settings_id": "Acme PLA @U1;Acme PETG @U1"}
+    c._job_ptc = {"extruder_map_table": [0, 1, 2, 3]}
+    tp.STATE["toolhead"] = {"extruder": "extruder1"}
+    await back(server, 90, 7000, filament_used=13000.)
+    await fu.rc.status(c, print_stats={"filament_used": 14000.})
+    await fu.rc.job(server, JobEvent.COMPLETE, "complete",
+                    filament_used=14000.)
+    await tp.came(lambda: any("complete" in x for x in titles(log)))
+    body = log[-1]["body"]
+    check("the slicer's shares, not all by one toolhead",
+          "Toolhead 1 (Acme PLA): 30 g\nToolhead 2 (Acme PETG): 12 g"
+          in body, body)
+    await close(c)
+
+
+async def test_paused_again():
+    print("Resumed and paused again while the printer couldn't be reached")
+    for further, want in ((0, []), (900, ["⏸️ U1 print paused"])):
+        tp.reset_world()
+        server, c, log = printer(["paused", "resumed"])
+        await tp.start_job(server)
+        c._status["print_stats"].update(total_duration=700.)
+        await ended(server, JobEvent.PAUSED, "paused", total_duration=700.)
+        await c._on_status_update({"print_stats": {"state": "paused"}}, 0)
+        await tp.came(lambda: log)
+        await quiet(log)
+        tp.STATE["print_stats"].update(print_duration=600. + further,
+                                       total_duration=5000.)
+        await server.handlers["server:klippy_ready"]()
+        if want:
+            await tp.came(lambda: log)
+        got = await quiet(log, 1.)
+        check("told" if want else "the same pause: not told again",
+              got == want, got)
+        await close(c)
+
+
+async def test_calibrations_dropped():
+    print("A print cancelled before its first layer")
+    server, c, log = await calibrating(("cancelled",), "A.gcode")
+    c._pp_sent, c._ppw = False, object()
+    await ended(server, JobEvent.CANCELLED, "cancelled", "A.gcode")
+    check("its calibrations are watched no more",
+          c._pp_sent and c._ppw is None)
+    await close(c)
+
+
 async def main():
     only = sys.argv[1:]
     for name, t in list(globals().items()):
