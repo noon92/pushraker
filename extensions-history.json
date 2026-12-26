@@ -7374,6 +7374,79 @@
    ],
    "size": 1568,
    "version": "1.0.0"
+  },
+  {
+   "commit": "07fa031220d4bbb7f6dcc838e3531aa9329ab66b",
+   "description": "MMUs run by Happy Hare (the Qidi Box, ERCF, Tradrack and others): their slots, and their dryers (drying done, humidity high), in notifications.",
+   "docs": "plugins.md#happy-hare",
+   "files": {
+    "__init__.py": "14f249abd4be712b5a6699f0c733f42d6a360fef7d2c72018753014d08c92cd9",
+    "locales/tlh.po": "c4618b1887b80f6407de2f8c7165a56ab55fb7edd537c85a6b289e1349d6ae71",
+    "plugin.json": "7d9a3be300d7ceafd1e3b0d3b429511265b65fe4ff9e12194fe9e30e5ba6231c"
+   },
+   "id": "happy_hare",
+   "kind": "plugin",
+   "made_for": "0.5.0b2",
+   "match": {
+    "objects_all": [
+     "mmu",
+     "mmu_machine"
+    ]
+   },
+   "name": "Happy Hare",
+   "rows": [],
+   "size": 14849,
+   "translations": {
+    "tlh": {
+     "happy_hare.manifest.description": "MMUmey SeHbogh Happy Hare (Qidi Box, ERCF, Tradrack, latlh je): ghuHmoHwI'meyDaq lanmeH Daqmeychaj, QaDmoHwI'meychaj je (rInpu' QaDmoHghach, yIQqu' muD)."
+    }
+   },
+   "type": "hardware",
+   "url": "https://github.com/moggieuk/Happy-Hare",
+   "version": "1.3.6"
+  },
+  {
+   "commit": "07fa031220d4bbb7f6dcc838e3531aa9329ab66b",
+   "connector": "moonraker",
+   "description": "Snapmaker U1 with the extended firmware.",
+   "events": [
+    "snapmaker:exception_notification"
+   ],
+   "files": {
+    "__init__.py": "be3a7ace69f106574e89745f2bc4dba9ccc2bfc93bc066bad09f8d15f7250eeb",
+    "exception_en-GB.json": "dbd945ec055139d837088dca7ff58ceb5afdd3f98021d104ce9b688b1ec51ba3",
+    "harness.json": "485bb5bb595292d40900176c28c7ea0d6bfb31274edfc62e56eeab2d0cfa27a5",
+    "locales/tlh.po": "b17ba23329c683f8198a0f2273fa127f3767c43654644bd2c170c66aed72ec08"
+   },
+   "id": "snapmaker_u1",
+   "kind": "harness",
+   "made_for": "0.5.0b2",
+   "maker": "Snapmaker",
+   "match": {
+    "objects_any": [
+     "print_task_config"
+    ]
+   },
+   "models": [
+    "Snapmaker U1"
+   ],
+   "name": "Snapmaker U1",
+   "rows": [
+    "calibration",
+    "filament_change",
+    "power_loss",
+    "preprint_done",
+    "slot_empty",
+    "spool_switch",
+    "warning"
+   ],
+   "size": 101400,
+   "translations": {
+    "tlh": {
+     "snapmaker_u1.manifest.description": "Snapmaker U1, extended firmware lo'bogh."
+    }
+   },
+   "version": "1.0.12"
   }
  ]
 }
