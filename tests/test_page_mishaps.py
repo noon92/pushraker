@@ -620,7 +620,97 @@ def test_menu_keys(pg, url):
     discard(pg)
 
 
-ONE = (test_typed_stays, test_reset_running, test_lost_upload_answer,
+def test_editor_left(b, url, errors):
+    """The editor on a slow printer: left while it loads; a phone's back
+    button; the camera only when the notification uses it."""
+    print("The editor, left while it loads, and a phone's back button")
+    asked = []
+
+    def slow(r):
+        time.sleep(4)
+        r.continue_()
+
+    def one(r):
+        got = r.fetch()
+        d = got.json()
+        cams = d["result"]["meta"]["cameras"]
+        d["result"]["meta"]["cameras"] = {"case": cams["case"]}
+        d["result"]["camera"] = "case"
+        r.fulfill(response=got, json=d)
+    pg = page(b, url, errors)
+    pg.route("**/server/pushraker/config*", lambda r: one(r)
+             if r.request.method == "GET" else r.continue_())
+    pg.on("request", lambda q: "preview_image" in q.url and asked.append(
+        json.loads(q.post_data or "{}").get("image")))
+    pg.reload()
+    settle(pg, 2500)
+    tab(pg, "general")
+    pg.fill("#nt-name", "changed-1")
+    tab(pg, "stock")
+    where = pg.url
+
+    def opened():
+        return pg.evaluate("document.querySelectorAll('.pr-modal.open')"
+                           ".length")
+    for how in ("a click beside it", "the back button", "Escape"):
+        pg.route("**/server/pushraker/objects*", slow)
+        pg.evaluate("document.querySelector(\"[data-tpl='bed_cooled']\")"
+                    ".click()")
+        pg.wait_for_selector("#pr-data.pr-ed-loading")
+        if how == "a click beside it":
+            pg.mouse.click(4, 4)
+        elif how == "Escape":
+            pg.keyboard.press("Escape")
+        else:
+            pg.evaluate("history.back()")
+        pg.wait_for_timeout(300)
+        check(f"while it loads, {how}: back on the page, what was changed "
+              "still there", not opened() and pg.url == where
+              and pg.input_value("#nt-name") == "changed-1", pg.url)
+        pg.unroute("**/server/pushraker/objects*")
+        pg.wait_for_timeout(4500 if how == "Escape" else 200)
+    check("...and it doesn't open by itself later", not opened())
+    # Loaded: the camera isn't asked for a picture, and back closes it
+    del asked[:]
+    pg.evaluate("document.querySelector(\"[data-tpl='bed_cooled']\").click()")
+    pg.wait_for_selector("#pr-data.open:not(.pr-ed-loading)")
+    settle(pg, 900)
+    tile = "#pr-imgs [data-img=camera] .pr-th"
+    pic = ("s => getComputedStyle(document.querySelector(s))"
+           ".backgroundImage")
+    check("a notification without the camera: an emoji, no picture taken",
+          pg.inner_text(tile) == "📷" and "camera" not in asked,
+          (pg.inner_text(tile), asked))
+    pg.click("#pr-imgs [data-img=camera]")
+    pg.wait_for_function(f"s => ({pic})(s) !== 'none'", arg=tile)
+    check("clicked: its picture, in the tile too", asked.count("camera") == 1,
+          asked)
+    check("one camera, which is the default: nothing to choose",
+          not pg.locator("#pr-cam, #pr-cams").count())
+    pg.click("#pr-imgs [data-img=none]")
+    settle(pg, 300)
+    check("another picture chosen: the tile keeps the camera's",
+          pg.evaluate(pic, tile) != "none" and asked.count("camera") == 1,
+          asked)
+    pg.evaluate("history.back()")
+    pg.wait_for_timeout(300)
+    check("back with a change in the editor: asks, as Close does",
+          pg.is_visible("#pr-reset") and pg.is_visible("#pr-data"))
+    pg.evaluate("history.back()")
+    pg.wait_for_timeout(300)
+    check("...back again: the question goes, the editor stays",
+          not pg.is_visible("#pr-reset") and pg.is_visible("#pr-data"))
+    pg.click("#pr-data-ok")
+    pg.wait_for_selector("#pr-data.open", state="hidden", timeout=9000)
+    was = pg.url
+    pg.evaluate("history.back()")
+    pg.wait_for_timeout(1200)
+    check("no window open: one press leaves the page, or asks to",
+          pg.url != was or pg.is_visible("body"), pg.url)
+    pg.close()
+
+
+ONE = (test_editor_left, test_typed_stays, test_reset_running, test_lost_upload_answer,
        test_editor_slow, test_custom_editor, test_mouse_and_keys)
 TWO = (test_first_answer_lost, test_dnd_discard, test_late_answer,
        test_fill_in, test_add_next, test_macros_of, test_menu_keys)

@@ -85,7 +85,14 @@ def press_test(pg):
     del Ntfy.got[:]
     pg.click("#pr-data-test")
     pg.wait_for_function("!document.getElementById('pr-data-test').disabled")
-    return pg.inner_text("#pr-said")
+    said = pg.inner_text("#pr-said").strip()
+    if pg.locator("#pr-run.open").count():
+        # (in the console, as a destination's Send Test; closed, the editor
+        # is there as it was)
+        said = pg.inner_text("#pr-console") + pg.inner_text("#pr-run-msg")
+        press_test.console = pg.evaluate(BOX, "#pr-run .pr-modal-box")
+        pg.click("#pr-run-close")
+    return said
 
 
 def close(pg):
@@ -199,9 +206,11 @@ def flow(pg, width):
     check("Test: sent as the preview shows it, and said so", "Sent to Phone"
           in said and len(Ntfy.got) == 1 and "Vase" in sent
           and "Toolhead 3 (ASA)" in sent, (said, Ntfy.got, text))
-    a, b = pg.evaluate(BOX, "#pr-said"), pg.evaluate(BOX, "#pr-data-test")
-    check("...right above the button, both in view", 0 <= b[1] - a[3] < 30
-          and b[3] <= pg.viewport_size["height"], (a, b))
+    b = press_test.console
+    check("...in the console, on the screen; closed, the editor is there",
+          b[0] >= 0 and b[2] <= width and b[1] >= 0
+          and pg.locator("#pr-data.open").count() == 1
+          and not pg.locator("#pr-run.open").count(), b)
     shot(pg, f"4-sent-{width}")
     conditions(pg)
     pg.click("#wi-reset")
