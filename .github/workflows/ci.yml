@@ -42,6 +42,7 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
         python: ["3.9", "3.12"]
     steps:
@@ -61,14 +62,19 @@ jobs:
       - run: pip install setuptools pyflakes lupa
       - run: pip install -e ".[standalone]" paho-mqtt && (python -c "import sys; sys.exit(sys.version_info < (3, 10))" && pip install aiortc amqtt playwright && python -m playwright install chromium || true)
       # Every test file, and the Bespok3d package's checks
+      # (a stand-in printer answers on port 80, which is the
+      # administrator's here)
+      - run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80
+      # All of them, also after one that fails: the last lines name those
       - name: Tests
         run: |
-          set -e
+          failed=""
           for t in tests/test_*.py; do
             echo "::group::$t"
-            python "$t"
+            timeout 1800 python "$t" || failed="$failed $t"
             echo "::endgroup::"
           done
+          if [ -n "$failed" ]; then echo "::error::Failed:$failed"; exit 1; fi
       - name: Bespok3d package
         run: sh install/bespok3d/tests/run.sh
       # The official harnesses' and plugins' checksums match their files
