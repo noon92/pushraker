@@ -8163,6 +8163,43 @@ async def test_bed_cooled():
         await c._resume_bed_watch()
         check("...not for an old end, another file, or while printing",
               not c._bed_watching and not log, (c._bed_watching, log))
+        # Today's Moonraker (since 2024) keeps its job history in a table:
+        # no list of ids, the ids are numbers
+        STATE["print_stats"] = ps("complete")
+        c._status["print_stats"] = dict(STATE["print_stats"])
+        ended.update(end_time=time.time() - 600, filename=fname)
+        asked = []
+
+        class Cursor:
+            async def fetchone(self):
+                return (7,)
+
+        class Table:
+            async def execute(self, sql, params=()):
+                asked.append((sql, tuple(params)))
+                return Cursor()
+
+        class HistNow:
+            history_table = Table()
+
+            async def get_job(self, job_id):
+                if isinstance(job_id, str):
+                    job_id = int(job_id, 16)
+                return dict(ended) if job_id == 7 else None
+        server.extra_components = {"history": HistNow()}
+        STATE["heater_bed"] = {"temperature": 55.0, "target": 0.0}
+        c._spawn(c._resume_bed_watch())
+        await asyncio.sleep(0.25)
+        check("after a restart, today's Moonraker: resumed too",
+              c._bed_watching and not log, (c._bed_watching, log, asked))
+        STATE["heater_bed"] = {"temperature": 38.0, "target": 0.0}
+        await asyncio.sleep(0.4)
+        cooled = [e for e in log if "bed cooled" in e["title"]]
+        check("...and sent once when cool",
+              len(cooled) == 1
+              and "10m after the print finished" in cooled[0]["body"],
+              [(e["title"], e["body"]) for e in log])
+        log.clear()
         server.extra_components = {}
     finally:
         pn.BED_COOL_POLL = poll
