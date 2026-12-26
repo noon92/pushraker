@@ -909,6 +909,15 @@ async def run_plain():
     hand.uploads.clear()
     await macros.wrap_sync(hand, hand.klipper.config)
     check("...and nothing written again", hand.uploads == [], hand.uploads)
+    # ...whose wrappers' file somebody deleted, the pattern still there
+    hand.files["printer.cfg"] = hand.files["printer.cfg"].replace(
+        b"\n#*#", b"\n[include pushraker_wrap.con?]\n\n#*#", 1)
+    hand.start()
+    await macros.wrap_sync(hand, hand.klipper.config)
+    hand.start()
+    check("...a pattern whose file is gone: Klipper starts with what is "
+          "written", not saves(hand) and hand.klipper is not None,
+          (saves(hand), hand.error))
     await macros.remove(old)
     old.start()
     check("Remove macros: it can save and start",
