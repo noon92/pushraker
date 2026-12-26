@@ -89,7 +89,11 @@ class Stand(http.server.BaseHTTPRequestHandler):
                 "?")[2].split("&")
         else:
             ok = head == KEY[0]
-        if not ok and "/hook" not in self.path and "/other" not in self.path:
+        if not ok and "errors=said" in self.path:
+            # (on a printer the page asks for an error as an answer)
+            self._send(200, json.dumps({"result": {"pushraker_error": {
+                "code": 428, "message": "refused"}}}))
+        elif not ok and "/hook" not in self.path and "/other" not in self.path:
             self._send(428, json.dumps({"error": {"message": "refused"}}))
         else:
             self._send(200, json.dumps({"result": {"ok": True}}))
@@ -149,6 +153,19 @@ def run(p, url):
                   "/server/pushraker/test", "/server/pushraker/status",
                   "/server/pushraker/test"]
               and '"pk":"second"' in SEEN[2][2], SEEN)
+        KEY[0] = "second again"
+        SEEN.clear()
+        st, said = pg.evaluate(POST, [
+            "/server/pushraker/config?errors=said", "POST", ""])
+        check("...the same where the refusal comes as an answer (the "
+              "page on a printer, ?errors=said): repeated, saved",
+              st == 200 and "pushraker_error" not in said
+              and [s[1] for s in SEEN] == [
+                  "/server/pushraker/config?errors=said",
+                  "/server/pushraker/status",
+                  "/server/pushraker/config?errors=said"], (said, SEEN))
+        KEY[0] = "second"
+        pg.evaluate(POST, ["/server/pushraker/test", "POST", ""])
         SEEN.clear()
         st = pg.evaluate("""() => fetch('/server/pushraker/x', {method:
             'POST', body: '{}'}).then(r => r.status)""")
