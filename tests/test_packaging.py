@@ -296,10 +296,11 @@ def run_packaging_tests():
                    '  *server/info*) printf \'{"result": {"klippy_state": '
                    '"%s"}}\' "${KLIPPY:-ready}" ;;\n'
                    '  *homed_axes*) printf \'{"result": {"status": '
-                   '{"toolhead": {"homed_axes": "%s"}, "heaters": '
+                   '{"print_stats": {"state": "%s"}, '
+                   '"toolhead": {"homed_axes": "%s"}, "heaters": '
                    '{"available_heaters": ["extruder", "heater_generic '
                    'chamber"]}, "configfile": {"save_config_pending": '
-                   '%s}}}}\' "${HOMED:-}" "${PENDING:-false}" ;;\n'
+                   '%s}}}}\' "$STATE" "${HOMED:-}" "${PENDING:-false}" ;;\n'
                    '  *heater_generic%20chamber=target*) printf '
                    '\'{"result": {"status": {"extruder": {"target": 0}, '
                    '"heater_generic chamber": {"target": %s}}}}\' '
@@ -329,6 +330,7 @@ def run_packaging_tests():
                         ("paused", {"STATE": "paused"}),
                         ("busy", {"STATE": "standby", "IDLE": "Printing"}),
                         ("idle", {"STATE": "standby", "IDLE": "Ready"}),
+                        ("printed", {"STATE": "complete", "IDLE": "Ready"}),
                         ("heated", {"STATE": "standby", "IDLE": "Ready",
                                     "TARGET": "60"}),
                         ("homed", {"STATE": "standby", "IDLE": "Ready",
@@ -357,7 +359,7 @@ def run_packaging_tests():
                         both if name == "sync.sh" else neither}
                 # (sync.sh runs unasked: a restart there costs nothing)
                 want.update(dict.fromkeys(
-                    ("heated", "homed", "calibrated"),
+                    ("printed", "heated", "homed", "calibrated"),
                     (True, False) if name == "sync.sh" else both))
                 check(f"FLSUN {name}: Moonraker restarted unless printing, "
                       "paused or not answering, Klipper only when idle",
