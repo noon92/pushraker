@@ -187,6 +187,7 @@ async def test_taken_back():
         """What a start of this version sends."""
         _server, c, log = rc.mk(["pushraker_error"] if error_on
                                 else ["complete"])
+        c._ready_once = True    # (its settings are read)
         pn._ERRORS_SEEN.clear()
         with patched(selfupdate, __version__=version, AUTO_FIRST=0.,
                      installer_dir=lambda pkg=None: d, _installer=None), \

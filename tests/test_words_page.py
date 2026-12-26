@@ -14,6 +14,7 @@ Needs Playwright and a Chrome or Chromium; skipped, and said so, without
 them."""
 
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -59,6 +60,10 @@ def test_texts():
     for key, (now, before) in was.items():
         text = defaults.english(key)[1].replace(now, before).replace(
             "Screen waiting for you.", "The screen is waiting for you.")
+        if key == "upcoming_pause":
+            # The one of 0.5.0b1 and b2 (a pause by time came after them)
+            text = re.sub(r"{% elif event\.minutes_left %}.*?(?={% else %})",
+                          "", text, flags=re.S)
         check(f"{key}: the text before is known as an old default",
               text != defaults.english(key)[1] and old_defaults.old_text(
                   text) in old_defaults.OLD_TEXTS[key]["contents"])

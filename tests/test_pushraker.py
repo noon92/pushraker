@@ -11078,6 +11078,10 @@ async def test_data():
     # Pushover's 1024-character limit: the body is cut, the data last
     c.settings = dict(c.settings, templates={"paused": {
         "contents": "{{ job.file }}\n" + "x" * 2000}})
+    # (a print of its own: a pause after the end of one isn't told)
+    await start_job(server)
+    await asyncio.sleep(0.2)
+    log.clear()
     STATE["print_stats"] = ps("paused")
     await server.handlers["job_state:state_changed"](
         JobEvent.PAUSED, {}, STATE["print_stats"])

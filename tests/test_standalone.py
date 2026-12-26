@@ -4183,7 +4183,13 @@ async def test_nothing_stops():
                     return "found"
                 return ""
             st.telegram_find_chat = found
-            await host.printers[b].component._retry_lookups()
+            # (one that looks by itself just now asked before that)
+            comp = host.printers[b].component
+            for _ in range(100):
+                await comp._retry_lookups()
+                if goes(b).get("Bot"):
+                    break
+                await asyncio.sleep(.1)
             await call(a, "config")
             check("...found: Beta's go there, Alpha's to its own",
                   goes(b).get("Bot") == "333" and goes(a) == all_a,

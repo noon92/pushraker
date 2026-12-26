@@ -109,7 +109,7 @@ def pushraker(folder, version, kind="works"):
              "pushraker/standalone/host.py":
                  HOST.replace("@LOAD@", load).replace("@START@", start)}
     for n in ("selfupdate.py", "putback.py", "i18n.py", "lowprio.py",
-              "bootguard.py", "versions.py",
+              "bootguard.py", "versions.py", "diskroom.py",
               os.path.join("locales", "pushraker.pot")):
         with open(os.path.join(SRC, n), encoding="utf-8") as f:
             files["pushraker/" + n.replace(os.sep, "/")] = f.read()

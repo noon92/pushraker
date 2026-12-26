@@ -98,6 +98,9 @@ LOOKS = {
 OPEN = {"camera": "which of the printer's webcams, by its name",
         "browser_timezone": "a time zone", "time_left": "a way of writing it",
         "update_ignore": "versions", "mute_codes": "a printer's error codes",
+        "cost_currency": "a currency, letters or a sign (check_cost)",
+        "cost_per_kg": "prices by material", "cost_watts": "a number",
+        "cost_kwh": "a number",
         "lookup_failed": "written by Pushraker: why a look-up failed",
         "secret_for": "written by Pushraker: the service a secret is for",
         "email_password_for": "written by Pushraker: the same for an email's"}
