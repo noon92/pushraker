@@ -873,7 +873,7 @@
     tr.nt-topic-bad, tr.nt-bad { outline: 2px solid var(--error); outline-offset: -2px; }
     input.nt-bad, select.nt-bad, input.nt-live-bad, select.nt-live-bad,
     input.nt-bad:focus, select.nt-bad:focus, input.nt-live-bad:focus, select.nt-live-bad:focus { outline: 2px solid var(--error); border-color: var(--error); }
-    .nt-live-msg { display: block; color: var(--error); font-size: 12px; line-height: 1.4; margin: 4px 0 0; overflow-wrap: anywhere; }
+    .nt-live-msg { display: block; color: var(--error); font-size: 12px; line-height: 1.4; margin: 4px 0 0; white-space: normal; overflow-wrap: anywhere; }
     .nt-sub .nt-live-msg { display: inline; margin: 0; margin-inline-start: 8px; }
     /* (in the notification editor each box has its own room under it) */
     #pr-data .nt-live-msg { margin: -6px 0 10px; }
@@ -4910,17 +4910,18 @@ window.Restore = {
         box.append(rm);
         // Far left: Install another version (ours); someone else's in
         // place of ours: back to Pushraker's release
-        let other = null, wantOther = false, versions = null;
+        let other = null, asked = false, wantOther = false, versions = null;
         if (!x.third_party || x.custom) {
             other = document.createElement('a');
             other.role = 'button';
             other.textContent = x.custom ? T('plug.js1.gear.revert') : T('plug.js1.gear.other_version');
             other.onclick = async () => {
-                if (wantOther) return;
-                wantOther = true;
+                if (asked) return;
+                asked = true;
                 if (!x.custom) versions = await pxVersionsOf(x.id);
                 // (closed meanwhile: not opened again)
-                if (!other.isConnected || !el('pr-danger').classList.contains('open')) { wantOther = false; return; }
+                if (!other.isConnected || !el('pr-danger').classList.contains('open')) return;
+                wantOther = true;
                 document.getElementById('pr-danger-no').click();
             };
         }
@@ -7063,7 +7064,7 @@ window.Restore = {
     }
     function diskShown() {
         const p = diskParts(state.disk_limit || '');
-        return p && (p.mb === null || p.mb >= Math.floor(diskAuto())) ? diskText(p.v) : diskText(String(diskAuto()));
+        return p && (p.mb === null || p.mb >= (state.meta.disk_auto || 50)) ? diskText(p.v) : diskText(String(diskAuto()));
     }
     function diskTyped(text) {
         if (text === diskShown()) return state.disk_limit;
@@ -9925,8 +9926,9 @@ window.Restore = {
             const d = curDest(), n = input.value.trim().toLowerCase();
             if (d && n && dests.some(x => x !== d && !x._removed && (x.name || defaultDestName(x.type)).toLowerCase() === n)) bad = T('save.js2.live.dest.twice');
         } else if (input.id === 'nt-disk-full') {
-            const p = diskParts(input.value), least = state.meta.disk_auto || 50;
-            if (!p || !p.ok || (p.mb !== null && p.mb < least)) bad = T('save.js2.live.disk', { size: least });
+            // (a very small disk's own limit is under 50 MB: as it is, it's right)
+            const p = diskParts(input.value), least = Math.max(50, state.meta.disk_auto || 50);
+            if (input.value !== diskShown() && (!p || !p.ok || (p.mb !== null && p.mb < least))) bad = T('save.js2.live.disk', { size: least });
         } else if (input.id === 'nt-upd-times') {
             // (updates.parse_times: 09:00, 21:30)
             const at = input.value.split(/[,\s]+/).filter(Boolean);
@@ -9961,7 +9963,7 @@ window.Restore = {
     }
     // (Not the Pushraker panels' own fields: they check their own)
     let liveSaid = false;
-    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]):not([id^="ts-"]), #nt-name, #pf-name, #nt-addr, #ds-name, #nt-remote-host, #nt-upd-times, #bu-list input';
+    const LIVE = 'input[type="number"][min][max]:not([id^="hm-"]):not([id^="ts-"]), #nt-name, #pf-name, #nt-addr, #ds-name, #nt-remote-host, #nt-upd-times, #nt-disk-full, #bu-list input';
     document.addEventListener('input', e => {
         if (e.target.matches && e.target.matches(LIVE) && !e.target.closest('.pr-modal')) {
             liveCheck(e.target);
@@ -10367,7 +10369,9 @@ window.Restore = {
             queued = kept.queued;
             fieldSnap = new Map(kept.snap.map(([p, v]) => [nodeAt(p), v]).filter(x => x[0]));
         } else {
+            const follow = sysFollow;
             render(data);
+            if (uniKeep) sysFollow = follow;
             openedDests = keepDests;
             queued = [];
             // Changed from a destination's tab before it was opened
