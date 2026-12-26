@@ -35,8 +35,11 @@ code is from a public source. Facts of a protocol only: no code was copied.
 | At most 5 WebSocket connections; one that is silent for 60 s is closed | pycentauri; sdcp-cc |
 | An unknown command can crash the printer's program, and the print with it | pycentauri |
 | Discovery: `M99999` to UDP 3000. Firmware 1.4.49 may not answer it | SDCP, elegoo-link; elegoo-ha #464 |
-| The light, only for a picture and only where somebody chose that: Cmd 403, `{"LightStatus": {"SecondLight": 0 or 1, "RgbLight": [r, g, b]}}`, answered with `Ack` 0; its state is `LightStatus.SecondLight` in the status. Sent in elegoo-ha's form (with `RgbLight`, 255 or 0), as that one is in use on Elegoo's firmware; pycentauri sends `SecondLight` alone, tried on OpenCentauri's. Not sent to a printer whose status has no `LightStatus` | elegoo-ha, sdcp-cc (1.1.29), pycentauri |
+| The light, only for a picture and only where somebody chose that: Cmd 403, `{"LightStatus": {"SecondLight": true or false, "RgbLight": [0, 0, 0]}}`, answered with `Ack` 0; its state is `LightStatus.SecondLight` in the status (1 or 0). Sent as the printer's own web page sends it, since a known command in an unexpected form is said to crash the program too. Not sent to a printer whose status has no `LightStatus` | elegoo-ha #150 (the page's own traffic), pycentauri |
+| Firmware 1.1.46 switches the light over, whatever value is sent: the status is asked for first, 403 is sent only when the light isn't as wanted, and the status is asked for again | elegoo-ha #278, OctoEverywhere |
+| Firmware 1.1.29 refuses 403 while it prints (its own web page too: "modification failed") | elegoo-ha #150, obico-cc |
 | Camera: MJPEG on 3031, `/video`; few connections, let go of slowly | OpenCentauri, pycentauri |
+| The camera answers and sends no picture until Cmd 386, `{"Enable": 1}`: after a power cycle, and after somebody closed it on the printer's web page. Sent only while a picture is wanted and none comes, once for it; not again for a minute when that didn't help. `{"Enable": 0}` is never sent: it stops the camera for everybody. Sent during a print it did no harm (obico-cc); no source warns of a moment not to send it | OctoEverywhere, obico-cc, ha-generic |
 
 ## Centauri Carbon 2, Centauri 2 (cc2.py)
 

@@ -9,10 +9,12 @@ On these printers one program does everything, the print too, and a command
 it doesn't know can crash it. So only the three commands in READS are ever
 sent, each in the form the protocol's maker describes, with the printer's
 own board id: they ask for the status, for what the printer is, and for the
-record of one print. And, where somebody chose Turn on light for pictures,
-the one in CHANGES. Until the board id is known, only what the printer
-is is asked for, with an empty id as its own web page does, and only when
-nothing else said it. The printer takes at most five connections; Pushraker has one, closed properly.
+record of one print. And the two in CHANGES, each as the printer's own web
+page sends it: the light, where somebody chose Turn on light for pictures,
+and the camera switched on, when a picture is wanted and it sends none.
+Until the board id is known, only what the printer is is asked for, with an
+empty id as its web page does, and only when nothing else said it. The
+printer takes at most five connections; Pushraker has one, closed properly.
 
 What the printer says of a print once it is over is little: its name and
 id are gone at once, and the state "complete" can be gone by the next look.
@@ -47,6 +49,12 @@ STATUS, ATTRIBUTES, PRINT_RECORD = 0, 1, 321
 # The light: this command changes whatever is named in it (NOTICE.md)
 CHANGE = 403
 LIGHT_TIMEOUT = 2.
+# A status this new is as good as one asked for (seconds)
+LIGHT_FRESH = .3
+# The camera on or off, for everybody. Asked again only after so long, when
+# no picture came of it
+CAMERA = 386
+CAMERA_TIMEOUT, CAMERA_AGAIN = 2., 60.
 # Asked for a status when none came for this long (seconds): printing, not
 POLL, POLL_IDLE = 4., 10.
 PING_EVERY = 20.            # (silent for 60 s, it is disconnected)
@@ -139,7 +147,9 @@ class SdcpClient(ElegooBase):
              "ping": "keeps the connection open",
              "UDP M99999": "which printer it is, where it didn't say so "
                            "by itself"}
-    CHANGES = {"Cmd 403": "the light on or off, for a picture"}
+    CHANGES = {"Cmd 403": "the light on or off, for a picture",
+               "Cmd 386": "the camera switched on, when a picture is wanted "
+                          "and it sends none"}
 
     def __init__(self, *a: Any, **k: Any) -> None:
         super().__init__(*a, **k)
@@ -153,11 +163,14 @@ class SdcpClient(ElegooBase):
         self._status_at = 0.
         self._clock: Optional[float] = None     # the printer's, less ours
         self._state: Any = None
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._light_heard = asyncio.Event()     # a status with the light
 
     # ---- the connection --------------------------------------------------
 
     async def _connect(self) -> None:
         import aiohttp
+        self._loop = asyncio.get_running_loop()
         where = f"[{self.host}]" if ":" in self.host else self.host
         self._looks.clear()
         self._first.clear()
@@ -332,6 +345,7 @@ class SdcpClient(ElegooBase):
             light = status.get("LightStatus")
             if isinstance(light, dict):
                 self._light_says(light.get("SecondLight"))
+                self._light_heard.set()
             self._looks.put(state, raw)
             self._first.set()
         elif isinstance(data, dict):
@@ -355,7 +369,7 @@ class SdcpClient(ElegooBase):
     async def _send(self, cmd: int, data: Optional[Dict[str, Any]] = None
                     ) -> str:
         """One of READS or CHANGES, never another."""
-        if cmd not in (STATUS, ATTRIBUTES, PRINT_RECORD, CHANGE):
+        if cmd not in (STATUS, ATTRIBUTES, PRINT_RECORD, CHANGE, CAMERA):
             raise ValueError(f"Cmd {cmd} is never sent")
         rid, board = uuid.uuid4().hex, self._board or self.serial
         if not board and cmd != ATTRIBUTES:
@@ -367,19 +381,14 @@ class SdcpClient(ElegooBase):
                      "From": 0}}))
         return rid
 
-    # ---- the light -------------------------------------------------------
-
-    async def _switch_light(self, on: bool) -> None:
-        """In the very form elegoo-ha sends it to Elegoo's own firmware
-        (NOTICE.md), and only to a printer that reports this light."""
-        if self._light_told[0] is None:
-            raise RpcError("the printer reports no light")
-        rid = await self._send(CHANGE, {"LightStatus": {
-            "SecondLight": int(on),
-            "RgbLight": [255, 255, 255] if on else [0, 0, 0]}})
+    async def _change(self, cmd: int, data: Dict[str, Any], timeout: float
+                      ) -> None:
+        """One of CHANGES, done: raises when the printer refuses, a
+        TimeoutError when it doesn't answer."""
+        rid = await self._send(cmd, data)
         f = self._answers[rid] = asyncio.get_running_loop().create_future()
         try:
-            got = await asyncio.wait_for(f, LIGHT_TIMEOUT)
+            got = await asyncio.wait_for(f, timeout)
         except asyncio.CancelledError:
             if f.cancelled():           # (hung up meanwhile: maybe over it)
                 raise asyncio.TimeoutError() from None
@@ -389,6 +398,65 @@ class SdcpClient(ElegooBase):
         ack = number(got.get("Ack"), -1.) if isinstance(got, dict) else -1.
         if ack != 0:
             raise RpcError(f"the printer refused (Ack {ack:g})")
+
+    # ---- the light -------------------------------------------------------
+
+    async def _light_asked(self) -> Optional[bool]:
+        """Whether the light is on, as a status from now says."""
+        self._light_heard.clear()
+        await self._send(STATUS)
+        await asyncio.wait_for(self._light_heard.wait(), LIGHT_TIMEOUT)
+        return self._light_told[0]
+
+    async def read_light(self, _name: str = "") -> Optional[bool]:
+        """None: the printer reports no light."""
+        told, at = self._light_told
+        if told is None or time.monotonic() - at <= LIGHT_FRESH:
+            return told
+        return await self._light_asked()
+
+    async def _switch_light(self, on: bool) -> None:
+        """As the printer's own web page sends it, and only to a printer
+        that reports this light. Some firmware (1.1.46) switches over
+        whatever is asked for: sent only when the light isn't as wanted, and
+        looked at again after it."""
+        try:
+            now = await self.read_light()
+        except asyncio.TimeoutError:
+            # (nothing was sent that could still switch it)
+            raise RpcError("the printer didn't say whether its light is on"
+                           ) from None
+        if now is None:
+            raise RpcError("the printer reports no light")
+        if now == on:
+            return
+        await self._change(CHANGE, {"LightStatus": {
+            "SecondLight": on, "RgbLight": [0, 0, 0]}}, LIGHT_TIMEOUT)
+        for wait in (0., .5):
+            # (a status from before it can still be on its way)
+            await asyncio.sleep(wait)
+            if await self._light_asked() == on:
+                return
+        raise asyncio.TimeoutError("the light hasn't changed")
+
+    # ---- the camera ------------------------------------------------------
+
+    def wake_camera(self) -> None:
+        """Off after a power cycle, and after somebody closed it on the
+        printer's web page. On again, it is on for everybody; it is never
+        switched off."""
+        loop, now = self._loop, time.monotonic()
+        if loop is None or not self.connected.is_set() or \
+                now - self._camera_asked < CAMERA_AGAIN:
+            return
+        self._camera_asked = now
+        try:
+            asyncio.run_coroutine_threadsafe(self._change(
+                CAMERA, {"Enable": 1}, CAMERA_TIMEOUT), loop
+                ).result(CAMERA_TIMEOUT + 1.)
+        except Exception as e:
+            log.info("[pushraker] %s: the camera wasn't switched on: %s",
+                     self.host, str(e) or type(e).__name__)
 
     # ---- a print's record ------------------------------------------------
 
